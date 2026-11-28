@@ -5,7 +5,7 @@ from django.db import migrations
 
 class Migration(migrations.Migration):
 
-    dependencies = [("db_main", "0207_external_tool")]
+    dependencies = [("db_main", "0208_user_avatar_choice")]
 
     operations = [
         migrations.RemoveField(model_name="agendaitem", name="session_confirmed")
