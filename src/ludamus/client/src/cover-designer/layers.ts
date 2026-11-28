@@ -27,7 +27,7 @@ export const drawLayers = (
   return layers.map((layer) =>
     layer.kind === "image"
       ? drawImageBlock(ctx, layer, palette)
-      : drawTextBlock(ctx, layer, palette),
+      : drawTextBlock(ctx, layer, { onPhoto: photo !== null, palette }),
   );
 };
 

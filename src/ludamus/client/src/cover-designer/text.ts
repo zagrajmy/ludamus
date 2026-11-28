@@ -65,12 +65,14 @@ const breakLines = (ctx: CanvasRenderingContext2D, text: string, maxWidth: numbe
   return lines;
 };
 
+const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
+/** Cuts whole characters, so an emoji or an accented letter never loses half of itself. */
 const ellipsize = (ctx: CanvasRenderingContext2D, line: string, maxWidth: number): string => {
-  let kept = line.replace(/…$/u, "");
-  while (kept.length > 1 && ctx.measureText(`${kept}…`).width > maxWidth) {
-    kept = kept.slice(0, -1).trimEnd();
-  }
-  return `${kept}…`;
+  const parts = Array.from(graphemes.segment(line.replace(/…$/u, "")), ({ segment }) => segment);
+  const kept = (): string => parts.join("").trimEnd();
+  while (parts.length > 1 && ctx.measureText(`${kept()}…`).width > maxWidth) parts.pop();
+  return `${kept()}…`;
 };
 
 /** A word longer than the block, with no space to break at, is cut rather than clipped. */
@@ -123,12 +125,34 @@ const measurePlate = (ctx: CanvasRenderingContext2D, text: CoverText, words: str
   };
 };
 
-/** On a plate, auto picks the opposite of the ground; on the pattern, the ground's own contrast. */
-const autoColor = (text: CoverText, palette: Palette): string =>
-  isDark(palette.ground) === text.plate ? palette.ink : palette.light;
+/** Every how many pixels the photo under a text is read for its tone. */
+const TONE_STEP = 8;
 
-const wordColor = (text: CoverText, palette: Palette): string =>
-  text.color === "auto" ? autoColor(text, palette) : palette[text.color];
+/** Whether what is already drawn under `box` is dark, from a sparse read of its pixels. */
+const drawnIsDark = (ctx: CanvasRenderingContext2D, box: Box): boolean => {
+  const x = Math.max(0, Math.floor(box.x));
+  const y = Math.max(0, Math.floor(box.y));
+  const width = Math.max(1, Math.min(ctx.canvas.width - x, Math.ceil(box.width)));
+  const height = Math.max(1, Math.min(ctx.canvas.height - y, Math.ceil(box.height)));
+  const { data } = ctx.getImageData(x, y, width, height);
+  let light = 0;
+  let read = 0;
+  for (let at = 0; at < data.length; at += 4 * TONE_STEP) {
+    light += 0.299 * data[at]! + 0.587 * data[at + 1]! + 0.114 * data[at + 2]!;
+    read += 1;
+  }
+  return light / Math.max(read, 1) < 128;
+};
+
+/** What a text sits on: its colors, and whether a photo lies under it rather than the pattern. */
+export interface Ground {
+  onPhoto: boolean;
+  palette: Palette;
+}
+
+/** On a plate, auto picks the opposite of the ground; on the ground itself, its contrast. */
+const autoColor = (text: CoverText, palette: Palette, groundIsDark: boolean): string =>
+  groundIsDark === text.plate ? palette.ink : palette.light;
 
 const paintPlate = (
   ctx: CanvasRenderingContext2D,
@@ -160,16 +184,29 @@ const paintWords = (
 
 const boxOf = ({ height, width, x, y }: Plate): Box => ({ height, width, x, y });
 
+/** The ground under a text: the photo drawn there, or else the palette's ground color. */
+const isGroundDark = (ctx: CanvasRenderingContext2D, plate: Plate, ground: Ground): boolean =>
+  ground.onPhoto ? drawnIsDark(ctx, boxOf(plate)) : isDark(ground.palette.ground);
+
+const wordColor = (
+  ctx: CanvasRenderingContext2D,
+  { plate, text }: { plate: Plate; text: CoverText },
+  ground: Ground,
+): string =>
+  text.color === "auto"
+    ? autoColor(text, ground.palette, isGroundDark(ctx, plate, ground))
+    : ground.palette[text.color];
+
 /** Draws one text block as `words` and returns where it landed. */
 const drawBlock = (
   ctx: CanvasRenderingContext2D,
   text: CoverText,
-  palette: Palette,
+  ground: Ground,
   words: string,
 ): Box => {
   const plate = measurePlate(ctx, text, words);
-  const color = wordColor(text, palette);
-  if (text.plate) paintPlate(ctx, plate, color, palette);
+  const color = wordColor(ctx, { plate, text }, ground);
+  if (text.plate) paintPlate(ctx, plate, color, ground.palette);
   paintWords(ctx, plate, text.align, color);
   return boxOf(plate);
 };
@@ -181,19 +218,19 @@ const hasWords = (text: CoverText): boolean => text.value.trim() !== "";
 export const drawTextBlock = (
   ctx: CanvasRenderingContext2D,
   text: CoverText,
-  palette: Palette,
-): Box | null => (hasWords(text) ? drawBlock(ctx, text, palette, text.value) : null);
+  ground: Ground,
+): Box | null => (hasWords(text) ? drawBlock(ctx, text, ground, text.value) : null);
 
 /** Preview only: an empty text shows its placeholder, faint, until something is typed. */
 export const drawGhost = (
   ctx: CanvasRenderingContext2D,
   text: CoverText,
-  palette: Palette,
+  ground: Ground,
   placeholder: string,
 ): Box => {
   ctx.save();
   ctx.globalAlpha = GHOST_ALPHA;
-  const box = drawBlock(ctx, text, palette, placeholder);
+  const box = drawBlock(ctx, text, ground, placeholder);
   ctx.restore();
   return box;
 };

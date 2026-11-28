@@ -19,6 +19,8 @@ from ludamus.pacts.errors import NotFoundError
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+    from django.db.models.fields.files import FieldFile
+
     from ludamus.pacts.ids import EventId, SphereId
     from ludamus.pacts.images import UploadedFileProtocol
 
@@ -30,6 +32,14 @@ def _as_file(upload: UploadedFileProtocol) -> File[bytes]:
     return ContentFile(upload.read(), name=upload.name)
 
 
+def _store(
+    field: FieldFile, *, upload: UploadedFileProtocol, written: list[FieldFile]
+) -> None:
+    file = _as_file(upload)
+    field.save(file.name or "image", file, save=False)
+    written.append(field)
+
+
 class CoverDesignRepository(CoverDesignRepositoryProtocol):
     @staticmethod
     def create(
@@ -39,15 +49,21 @@ class CoverDesignRepository(CoverDesignRepositoryProtocol):
         preview: UploadedFileProtocol,
         assets: Sequence[UploadedFileProtocol],
     ) -> int:
-        design = CoverDesign.objects.create(
-            event_id=event_id,
-            data=data.model_dump(mode="json"),
-            preview=_as_file(preview),
-        )
-        for position, image in enumerate(assets):
-            CoverDesignAsset.objects.create(
-                design=design, position=position, image=_as_file(image)
-            )
+        design = CoverDesign(event_id=event_id, data=data.model_dump(mode="json"))
+        written: list[FieldFile] = []
+        # SAFETY: storage writes are not part of the transaction; a failure after
+        # one would otherwise leave files no row points to.
+        try:
+            _store(design.preview, upload=preview, written=written)
+            design.save()
+            for position, image in enumerate(assets):
+                asset = CoverDesignAsset(design=design, position=position)
+                _store(asset.image, upload=image, written=written)
+                asset.save()
+        except Exception:
+            for stored in written:
+                stored.delete(save=False)
+            raise
         return design.pk
 
     @staticmethod

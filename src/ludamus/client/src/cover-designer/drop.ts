@@ -6,10 +6,18 @@
  * The target under the pointer rings while a file hovers over it.
  */
 import { type Point } from "./geometry";
-import { canvasPoint } from "./stage";
 
-/** Where a drop landed: the "Your image" tile, the preview (with the point), or elsewhere. */
-export type DropZone = { at: Point; zone: "preview" } | { zone: "dialog" | "photo" };
+/**
+ * Where a drop landed: the "Your image" tile, elsewhere in the dialog, or the
+ * preview, with the point as shares of its width and height, so a resize while
+ * the file decodes does not move it.
+ */
+export type DropZone = { share: Point; zone: "preview" } | { zone: "dialog" | "photo" };
+
+const shareOf = (canvas: HTMLCanvasElement, event: MouseEvent): Point => {
+  const box = canvas.getBoundingClientRect();
+  return { x: (event.clientX - box.left) / box.width, y: (event.clientY - box.top) / box.height };
+};
 
 const carriesFiles = (event: DragEvent): boolean =>
   event.dataTransfer?.types.includes("Files") ?? false;
@@ -28,7 +36,7 @@ export const wireDrop = (
   };
   const whereOf = (event: DragEvent): DropZone => {
     const zone = zoneOf(event.target)?.dataset.coverDesignerDrop;
-    if (zone === "preview") return { at: canvasPoint(canvas, event), zone };
+    if (zone === "preview") return { share: shareOf(canvas, event), zone };
     return { zone: zone === "photo" ? "photo" : "dialog" };
   };
   dialog.addEventListener("dragover", (event) => {

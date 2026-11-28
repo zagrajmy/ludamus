@@ -18,7 +18,7 @@ export interface StageGestures {
 }
 
 /** Where a pointer event lands on `canvas`, in the canvas's own pixels. */
-export const canvasPoint = (canvas: HTMLCanvasElement, event: MouseEvent): Point => {
+const canvasPoint = (canvas: HTMLCanvasElement, event: MouseEvent): Point => {
   const box = canvas.getBoundingClientRect();
   return {
     x: (event.clientX - box.left) * (canvas.width / box.width),
@@ -27,13 +27,18 @@ export const canvasPoint = (canvas: HTMLCanvasElement, event: MouseEvent): Point
 };
 
 export const wireStage = (canvas: HTMLCanvasElement, gestures: StageGestures): void => {
-  let pressed: Point | null = null;
+  /** Where the drag began, and the one pointer that drives it; a second finger is ignored. */
+  let pressed: { from: Point; pointer: number } | null = null;
+
+  /** A press starts no drag while one runs, off the main button, or with the Text tool on. */
+  const ignored = (event: PointerEvent): boolean =>
+    pressed !== null || event.button !== 0 || gestures.placing();
 
   canvas.addEventListener("pointerdown", (event) => {
-    if (event.button !== 0 || gestures.placing()) return;
+    if (ignored(event)) return;
     const point = canvasPoint(canvas, event);
     if (!gestures.pick(point)) return;
-    pressed = point;
+    pressed = { from: point, pointer: event.pointerId };
     canvas.setPointerCapture(event.pointerId);
   });
 
@@ -45,13 +50,16 @@ export const wireStage = (canvas: HTMLCanvasElement, gestures: StageGestures): v
 
   canvas.addEventListener("pointermove", (event) => {
     const point = canvasPoint(canvas, event);
-    if (pressed) gestures.drag({ x: point.x - pressed.x, y: point.y - pressed.y });
-    else canvas.dataset.hover = String(gestures.over(point));
+    if (!pressed) canvas.dataset.hover = String(gestures.over(point));
+    else if (event.pointerId === pressed.pointer) {
+      gestures.drag({ x: point.x - pressed.from.x, y: point.y - pressed.from.y });
+    }
   });
 
-  const release = (): void => {
-    pressed = null;
+  const release = (event: PointerEvent): void => {
+    if (event.pointerId === pressed?.pointer) pressed = null;
   };
   canvas.addEventListener("pointerup", release);
   canvas.addEventListener("pointercancel", release);
+  canvas.addEventListener("lostpointercapture", release);
 };

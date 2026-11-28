@@ -410,7 +410,15 @@ test.describe("Cover designer on the event settings", () => {
       .getByLabel("Cover image", { exact: true })
       .setInputFiles({ buffer: PIXEL_PNG, mimeType: "image/png", name: "poster.png" });
     await saveSettings();
+    // The list fills only once its request answers; an empty list before then proves nothing.
+    const listed = page.waitForResponse(
+      (response) => response.url().includes("/settings/cover-designs/") && response.ok(),
+    );
     const unkept = await reopen();
+    await (await listed).finished();
+    await page.evaluate(
+      () => new Promise((settled) => requestAnimationFrame(() => setTimeout(settled, 0))),
+    );
     await expect(unkept.getByRole("button", { name: /Cover Studio Night/u })).toHaveCount(0);
 
     await designAndSave(unkept, "Edycja 2027");

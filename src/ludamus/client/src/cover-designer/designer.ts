@@ -293,8 +293,15 @@ class Designer {
    * button and the status line alone.
    */
   private turn = 0;
-  /** Goes up on every pick of an earlier design; only the latest pick applies. */
+  /**
+   * Goes up on every pick of an earlier design and on every edit: an earlier
+   * design applies only if nothing has happened since it was picked.
+   */
   private pick = 0;
+  /** Goes up on every background choice: a photo still decoding yields to a later one. */
+  private backdropTurn = 0;
+  /** The layer a drag on the preview moves, whatever gets selected meanwhile. */
+  private dragged: Layer | null = null;
   /** The cover this designer last put in the input; any other file there drops the design. */
   private placed: File | null = null;
 
@@ -387,11 +394,16 @@ class Designer {
     try {
       this.earlier = await fetchDesigns(url);
     } catch (error) {
-      console.warn("cover designer: earlier designs did not load", error);
-      this.status(this.text("messageHistoryFailed"));
+      this.historyFailed(error);
       return;
     }
     this.showHistory(this.earlier);
+  }
+
+  private historyFailed(error: unknown): void {
+    console.warn("cover designer: earlier designs did not load", error);
+    // NOTE: a save in progress keeps the status line; its outcome matters more.
+    if (!this.busy) this.status(this.text("messageHistoryFailed"));
   }
 
   private showHistory(designs: readonly EarlierDesign[]): void {
@@ -496,9 +508,15 @@ class Designer {
     }
   }
 
+  /** Marks an edit, so an earlier design still loading does not overwrite it. */
+  private touch(): void {
+    this.pick += 1;
+  }
+
   private onInput(event: Event): void {
     const { target } = event;
     if (!(target instanceof HTMLInputElement)) return;
+    this.touch();
     const field = target.name.slice(this.inputId.length + 1);
     this.apply(field, target);
     this.sync();
@@ -536,6 +554,7 @@ class Designer {
 
   /** A pattern tile sets the pattern; "Your image" uses the photo, asking for one first. */
   private choose(value: string): void {
+    this.backdropTurn += 1;
     if (value !== "photo") {
       Object.assign(this.design, { backdrop: "pattern", pattern: value as PatternId });
     } else if (this.design.photo) {
@@ -561,6 +580,7 @@ class Designer {
       "[data-cover-designer-action]",
     );
     if (!button) return;
+    this.touch();
     this.actions[button.dataset.coverDesignerAction ?? ""]?.(button);
   }
 
@@ -608,8 +628,9 @@ class Designer {
 
   /** Dropped files: on the "Your image" tile, the background; elsewhere, images on the cover. */
   private async take(files: File[], where: DropZone): Promise<void> {
+    this.touch();
     if (where.zone === "photo") return this.addPhoto(files[0]);
-    return this.addImages(files, where.zone === "preview" ? where.at : undefined);
+    return this.addImages(files, where.zone === "preview" ? where.share : undefined);
   }
 
   /** Reads a picture, or says in the status line why the file is turned away. */
@@ -630,30 +651,38 @@ class Designer {
   }
 
   /** Adds image files one by one, while there is room. */
-  private async addImages(files: readonly File[], at?: Point): Promise<void> {
-    for (const file of files) await this.addImage(file, at);
+  private async addImages(files: readonly File[], share?: Point): Promise<void> {
+    for (const file of files) await this.addImage(file, share);
   }
 
-  private async addImage(file: File, at?: Point): Promise<void> {
+  private async addImage(file: File, share?: Point): Promise<void> {
     if (this.full()) return;
     const picture = await this.read(file);
-    if (!picture) return;
+    // Another layer may have taken the last place while the file decoded.
+    if (!picture || this.full()) return;
     this.insert(
-      this.placeImage({ ...NEW_IMAGE, kind: "image", name: file.name, picture, x: 0, y: 0 }, at),
+      this.placeImage({ ...NEW_IMAGE, kind: "image", name: file.name, picture, x: 0, y: 0 }, share),
     );
   }
 
   /** Makes the file the background, centred until the preview is dragged. */
   private async addPhoto(file: File | undefined): Promise<void> {
+    const turn = ++this.backdropTurn;
     const picture = file && (await this.read(file));
     if (!picture) return;
-    this.change({ backdrop: "photo", photo: { name: file.name, picture, x: 0.5, y: 0.5 } });
+    const photo = { name: file.name, picture, x: 0.5, y: 0.5 };
+    // A pattern picked while the photo decoded stays; the photo waits on its tile.
+    this.change(turn === this.backdropTurn ? { backdrop: "photo", photo } : { photo });
   }
 
-  /** Centres an image on the drop point, or puts it on the next free spot. */
-  private placeImage(image: CoverImage, at?: Point): CoverImage {
-    const spot = at
-      ? placeCentred(this.lettering, imageBox(this.lettering, image), at)
+  /** Centres an image on the drop point (shares of the preview), or puts it on the next free spot. */
+  private placeImage(image: CoverImage, share?: Point): CoverImage {
+    const { height, width } = this.lettering;
+    const spot = share
+      ? placeCentred(this.lettering, imageBox(this.lettering, image), {
+          x: share.x * width,
+          y: share.y * height,
+        })
       : this.nextSpot();
     return { ...image, ...spot };
   }
@@ -696,6 +725,7 @@ class Designer {
   private pickAt(point: Point): boolean {
     const index = this.layerAt(point);
     this.select(index);
+    this.dragged = this.design.layers[index] ?? null;
     this.dragFrom = this.boxes[index] ?? null;
     this.photoFrom = this.photoStart(index);
     return this.dragFrom !== null || this.photoFrom !== null;
@@ -708,12 +738,22 @@ class Designer {
   }
 
   private drag(moved: Point): void {
+    this.touch();
     if (this.dragFrom) this.dragLayer(this.dragFrom, moved);
     else if (this.photoFrom) this.dragPhoto(this.photoFrom, moved);
   }
 
   private dragLayer(from: Box, moved: Point): void {
-    this.edit(placeFor(this.lettering, from, { x: from.x + moved.x, y: from.y + moved.y }));
+    const layer = this.dragged;
+    // The layer may be gone: removed, or replaced by an earlier design.
+    if (!layer || !this.design.layers.includes(layer)) {
+      this.dragFrom = null;
+      return;
+    }
+    Object.assign(
+      layer,
+      placeFor(this.lettering, from, { x: from.x + moved.x, y: from.y + moved.y }),
+    );
     this.sync();
     this.render(false);
   }
@@ -921,7 +961,8 @@ class Designer {
 
   private ghost(ctx: CanvasRenderingContext2D, palette: Palette): Box | null {
     const text = this.currentText();
-    return text ? drawGhost(ctx, text, palette, this.text("textPlaceholder")) : null;
+    const ground = { onPhoto: this.backgroundPhoto() !== null, palette };
+    return text ? drawGhost(ctx, text, ground, this.text("textPlaceholder")) : null;
   }
 
   /** Redraws once Outfit has every glyph the words use (Polish letters live in another file). */
