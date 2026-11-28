@@ -9,8 +9,8 @@ from ludamus.links.db.django.models import (
     SessionParticipationStatus,
     User,
 )
+from ludamus.links.db.django.users import display_avatar_url
 from ludamus.pacts.safety import ShadowbanCandidateDTO, ShadowbanMeetSessionDTO
-from ludamus.pacts.user import gravatar_url
 from tests.integration.conftest import SessionFactory, UserFactory
 from tests.integration.utils import assert_response
 
@@ -32,17 +32,12 @@ def _candidate_dto(
     is_shadowbanned: bool,
     met_sessions: list[ShadowbanMeetSessionDTO] | None = None,
 ) -> ShadowbanCandidateDTO:
-    avatar_url = (
-        gravatar_url(user.email) or ""
-        if user.avatar_source == "gravatar"
-        else user.avatar_url or gravatar_url(user.email) or ""
-    )
     return ShadowbanCandidateDTO(
         pk=user.pk,
         full_name=user.full_name,
         username=user.username,
         slug=user.slug,
-        avatar_url=avatar_url,
+        avatar_url=display_avatar_url(user),
         is_shadowbanned=is_shadowbanned,
         met_sessions=met_sessions or [],
     )

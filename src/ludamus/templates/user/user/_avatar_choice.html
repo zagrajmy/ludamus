@@ -5,15 +5,15 @@
 {# above the stretched label, so a click on the circle opens the file picker. #}
 {# Expects: avatar (AvatarPageDTO), source, title, caption; picture_url or #}
 {# upload_field; optional link_href/link_label and remove_form/remove_label. #}
-<div class="relative flex min-w-0 flex-col items-center gap-2 rounded-xl border border-border bg-bg-secondary px-2 py-4 text-center transition-colors duration-150 has-[input[type=radio]:checked]:border-primary has-[input[type=radio]:checked]:ring-1 has-[input[type=radio]:checked]:ring-primary has-[input[type=radio]:focus-visible]:ring-2 has-[input[type=radio]:focus-visible]:ring-primary/50 sm:px-4{% if source in avatar.available_sources %} hover:border-primary/40{% endif %}">
+<div class="relative flex min-w-0 flex-col items-center gap-2 rounded-xl border border-border bg-bg-secondary px-2 py-4 text-center transition-colors duration-150 has-[input[type=radio]:checked]:border-primary has-[input[type=radio]:checked]:ring-1 has-[input[type=radio]:checked]:ring-primary has-[input[type=radio]:focus-visible]:ring-2 has-[input[type=radio]:focus-visible]:ring-primary/50 sm:px-4{% if source in avatar.pictures %} hover:border-primary/40{% endif %}">
     <input type="radio"
            name="avatar_source"
            id="avatar-source-{{ source }}"
            value="{{ source }}"
            data-action="submit-form"
            class="sr-only"
-           {% if avatar.shown_source == source and source in avatar.available_sources %}checked{% endif %}
-           {% if source not in avatar.available_sources %}disabled{% endif %}>
+           {% if avatar.shown_source == source %}checked{% endif %}
+           {% if source not in avatar.pictures %}disabled{% endif %}>
     {% if upload_field %}
         <div class="relative z-10">{% tessera_inplace upload_field %}</div>
     {% else %}
@@ -28,7 +28,7 @@
         </span>
     {% endif %}
     <label for="avatar-source-{{ source }}"
-           class="text-sm font-semibold {% if source in avatar.available_sources %}cursor-pointer after:absolute after:inset-0 after:rounded-xl after:content-['']{% else %}text-foreground-muted{% endif %}">
+           class="text-sm font-semibold {% if source in avatar.pictures %}cursor-pointer after:absolute after:inset-0 after:rounded-xl after:content-['']{% else %}text-foreground-muted{% endif %}">
         {{ title }}
     </label>
     <p class="text-xs text-pretty text-foreground-muted">{{ caption }}</p>
@@ -38,7 +38,7 @@
            rel="noopener"
            class="relative z-10 text-xs text-primary hover:underline">{{ link_label }}</a>
     {% endif %}
-    {% if remove_form and source in avatar.available_sources %}
+    {% if remove_form and source in avatar.pictures %}
         <button type="submit"
                 form="{{ remove_form }}"
                 class="relative z-10 inline-flex min-h-8 items-center px-2 text-xs text-foreground-secondary underline hover:text-danger">

@@ -1,4 +1,4 @@
-from ludamus.pacts.user import AvatarSource, display_avatar_url
+from ludamus.pacts.user import AvatarSource, display_avatar_url, no_gravatar
 
 
 def _gravatar(email: str) -> str:
@@ -49,3 +49,36 @@ class TestDisplayAvatarUrl:
         )
 
         assert url == "https://gravatar/me@example.com"
+
+    def test_a_gravatar_choice_without_an_email_falls_back_to_the_provider(self):
+        url = display_avatar_url(
+            email="",
+            avatar_url="https://provider/pic",
+            uploaded_avatar_url="",
+            avatar_source=AvatarSource.GRAVATAR,
+            gravatar=lambda email: f"https://gravatar/{email}" if email else None,
+        )
+
+        assert url == "https://provider/pic"
+
+    def test_without_gravatar_a_gravatar_choice_shows_the_provider_picture(self):
+        url = display_avatar_url(
+            email="me@example.com",
+            avatar_url="https://provider/pic",
+            uploaded_avatar_url="",
+            avatar_source=AvatarSource.GRAVATAR,
+            gravatar=no_gravatar,
+        )
+
+        assert url == "https://provider/pic"
+
+    def test_nothing_to_show_is_an_empty_url(self):
+        url = display_avatar_url(
+            email="me@example.com",
+            avatar_url="",
+            uploaded_avatar_url="",
+            avatar_source=AvatarSource.PROVIDER,
+            gravatar=no_gravatar,
+        )
+
+        assert not url

@@ -589,6 +589,7 @@ def _companion_dto():
         pk=3,
         slug="kid",
         avatar_source="provider",
+        uploaded_avatar_url="",
         user_type=UserType.CONNECTED,
         username="kid",
     )

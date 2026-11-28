@@ -48,6 +48,7 @@ def _user(pk, email="viewer@example.com", slug="viewer"):
         pk=pk,
         slug=slug,
         avatar_source="provider",
+        uploaded_avatar_url="",
         user_type=UserType.ACTIVE,
         username="viewer",
     )

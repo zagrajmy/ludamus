@@ -61,6 +61,7 @@ def make_user(pk=CREATOR_ID, **overrides):
         "pk": pk,
         "slug": f"user-{pk}",
         "avatar_source": "gravatar",
+        "uploaded_avatar_url": "",
         "user_type": UserType.ACTIVE,
         "username": "creator",
     }

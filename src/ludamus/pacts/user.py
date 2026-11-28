@@ -83,8 +83,7 @@ class UserDTO(BaseModel):
     name: str
     pk: UserId
     slug: str
-    uploaded_avatar_original_name: str = ""
-    uploaded_avatar_url: str = ""
+    uploaded_avatar_url: str
     avatar_source: AvatarSource
     user_type: UserType
     username: str
@@ -234,7 +233,7 @@ class CrowdAuthServiceProtocol(Protocol):
 
 
 class AvatarUrlProviderProtocol(Protocol):
-    def __call__(self, email: str) -> str | None: ...
+    def __call__(self, email: str, /) -> str | None: ...
 
 
 def looks_like_email(value: str) -> bool:
@@ -278,17 +277,36 @@ def gravatar_url(email: str) -> str | None:
     return f"https://www.gravatar.com/avatar/{digest}?{params}"
 
 
+def no_gravatar(_email: str) -> None:
+    # NOTE: the chat draws initials where a picture is missing, and a Gravatar
+    # URL is never missing (d=blank serves a transparent square), so the chat
+    # asks for avatars without one.
+    return None
+
+
+def avatar_pictures(
+    *,
+    email: str,
+    avatar_url: str,
+    uploaded_avatar_url: str,
+    gravatar: AvatarUrlProviderProtocol = gravatar_url,
+) -> dict[AvatarSource, str]:
+    """Map each source that has a picture to its URL; leave out the others."""
+    pictures = {
+        AvatarSource.UPLOADED: uploaded_avatar_url,
+        AvatarSource.PROVIDER: avatar_url,
+        AvatarSource.GRAVATAR: gravatar(email) or "",
+    }
+    return {source: url for source, url in pictures.items() if url}
+
+
 def shown_avatar_source(
-    *, chosen: AvatarSource, avatar_url: str, uploaded_avatar_url: str
-) -> AvatarSource:
-    # The one avatar rule: the member's choice, unless the picture it names
-    # is missing. A missing photo falls back to the provider picture, and a
-    # missing provider picture to Gravatar.
-    if chosen is AvatarSource.UPLOADED and uploaded_avatar_url:
-        return AvatarSource.UPLOADED
-    if chosen is not AvatarSource.GRAVATAR and avatar_url:
-        return AvatarSource.PROVIDER
-    return AvatarSource.GRAVATAR
+    chosen: AvatarSource, pictures: dict[AvatarSource, str]
+) -> AvatarSource | None:
+    # The one avatar rule: the member's choice, unless it has no picture;
+    # then the provider picture, then Gravatar.
+    fallbacks = (chosen, AvatarSource.PROVIDER, AvatarSource.GRAVATAR)
+    return next((source for source in fallbacks if source in pictures), None)
 
 
 def display_avatar_url(
@@ -299,17 +317,14 @@ def display_avatar_url(
     avatar_source: AvatarSource,
     gravatar: AvatarUrlProviderProtocol = gravatar_url,
 ) -> str:
-    match shown_avatar_source(
-        chosen=avatar_source,
+    pictures = avatar_pictures(
+        email=email,
         avatar_url=avatar_url,
         uploaded_avatar_url=uploaded_avatar_url,
-    ):
-        case AvatarSource.UPLOADED:
-            return uploaded_avatar_url
-        case AvatarSource.PROVIDER:
-            return avatar_url
-        case AvatarSource.GRAVATAR:
-            return gravatar(email) or ""
+        gravatar=gravatar,
+    )
+    shown = shown_avatar_source(avatar_source, pictures)
+    return pictures[shown] if shown else ""
 
 
 class AvatarSourceUnavailableError(ValueError):
@@ -318,10 +333,9 @@ class AvatarSourceUnavailableError(ValueError):
 
 class AvatarPageDTO(BaseModel):
     user: UserDTO
-    gravatar_url: str | None
-    # The sources with a picture behind them, in the order the page offers them.
-    available_sources: list[AvatarSource]
-    shown_source: AvatarSource
+    # Only sources with a picture, in the order the page offers them.
+    pictures: dict[AvatarSource, str]
+    shown_source: AvatarSource | None
 
 
 class ProfileServiceProtocol(Protocol):
@@ -329,9 +343,10 @@ class ProfileServiceProtocol(Protocol):
     def update(self, user_slug: str, data: UserData) -> None: ...
     def read_avatar(self, user_slug: str) -> AvatarPageDTO: ...
     def set_avatar_source(self, user_slug: str, source: AvatarSource) -> None: ...
-    def set_uploaded_avatar(
-        self, user_slug: str, avatar: UploadedFileProtocol | str
+    def upload_avatar_photo(
+        self, user_slug: str, photo: UploadedFileProtocol
     ) -> None: ...
+    def remove_avatar_photo(self, user_slug: str) -> None: ...
 
 
 class EmailVerificationAction(StrEnum):

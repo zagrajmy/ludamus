@@ -44,9 +44,4 @@ class Migration(migrations.Migration):
                 blank=True, upload_to=ludamus.links.db.django.uploads.unique_upload_to
             ),
         ),
-        migrations.AddField(
-            model_name="user",
-            name="uploaded_avatar_original_name",
-            field=models.CharField(blank=True, default="", max_length=255),
-        ),
     ]

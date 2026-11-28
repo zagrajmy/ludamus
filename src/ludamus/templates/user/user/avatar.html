@@ -24,16 +24,16 @@
                 {% endif %}
                 {% translate "Remove photo" as t_remove %}
                 {% include "user/user/_avatar_choice.html" with avatar=avatar source="uploaded" title=t_photo caption=t_photo_caption upload_field=form.uploaded_avatar remove_form="avatar-photo-remove" remove_label=t_remove only %}
-                {% if "provider" in avatar.available_sources %}
+                {% if "provider" in avatar.pictures %}
                     {% translate "Social login" as t_provider %}
                     {% translate "From the account you sign in with." as t_provider_caption %}
-                    {% include "user/user/_avatar_choice.html" with avatar=avatar source="provider" title=t_provider caption=t_provider_caption picture_url=avatar.user.avatar_url only %}
+                    {% include "user/user/_avatar_choice.html" with avatar=avatar source="provider" title=t_provider caption=t_provider_caption picture_url=avatar.pictures.provider only %}
                 {% endif %}
                 {% translate "Gravatar" as t_gravatar %}
-                {% if avatar.gravatar_url %}
+                {% if "gravatar" in avatar.pictures %}
                     {% translate "Based on your email address." as t_gravatar_caption %}
                     {% translate "Change it on gravatar.com" as t_gravatar_link %}
-                    {% include "user/user/_avatar_choice.html" with avatar=avatar source="gravatar" title=t_gravatar caption=t_gravatar_caption picture_url=avatar.gravatar_url link_href="https://gravatar.com" link_label=t_gravatar_link only %}
+                    {% include "user/user/_avatar_choice.html" with avatar=avatar source="gravatar" title=t_gravatar caption=t_gravatar_caption picture_url=avatar.pictures.gravatar link_href="https://gravatar.com" link_label=t_gravatar_link only %}
                 {% else %}
                     {% translate "Add an email address to your profile to use Gravatar." as t_gravatar_caption %}
                     {% include "user/user/_avatar_choice.html" with avatar=avatar source="gravatar" title=t_gravatar caption=t_gravatar_caption only %}

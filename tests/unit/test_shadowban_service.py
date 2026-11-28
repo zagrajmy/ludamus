@@ -120,6 +120,7 @@ def _warning():
             pk=_USER_ID_BY_SLUG["bob"],
             slug="bob",
             avatar_source="provider",
+            uploaded_avatar_url="",
             user_type=UserType.ACTIVE,
             username="bob",
         ),

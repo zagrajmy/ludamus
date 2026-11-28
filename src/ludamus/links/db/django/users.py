@@ -23,6 +23,7 @@ from ludamus.pacts.user import (
     UserDTO,
     UserRepositoryProtocol,
     UserType,
+    gravatar_url,
 )
 from ludamus.pacts.user import display_avatar_url as avatar_rule
 
@@ -33,14 +34,18 @@ if TYPE_CHECKING:
     from django.db.models import QuerySet
 
     from ludamus.pacts.images import UploadedFileProtocol
+    from ludamus.pacts.user import AvatarUrlProviderProtocol
 
 
-def display_avatar_url(user: User) -> str:
+def display_avatar_url(
+    user: User, *, gravatar: AvatarUrlProviderProtocol = gravatar_url
+) -> str:
     return avatar_rule(
         email=user.email,
         avatar_url=user.avatar_url,
         uploaded_avatar_url=user.uploaded_avatar_url,
         avatar_source=AvatarSource(user.avatar_source),
+        gravatar=gravatar,
     )
 
 

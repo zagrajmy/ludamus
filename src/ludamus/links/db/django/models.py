@@ -214,9 +214,6 @@ class User(AbstractBaseUser, PermissionsMixin):
         help_text=_("Which picture the member picked as their avatar"),
     )
     uploaded_avatar = models.ImageField(upload_to=unique_upload_to, blank=True)
-    uploaded_avatar_original_name = models.CharField(
-        max_length=ORIGINAL_FILENAME_MAX_LENGTH, blank=True, default=""
-    )
     # Single-use handle that lets the intended person sign in and take over a
     # managed companion row as their own account. Mirrors the waitlist-offer
     # claim_token pattern. Empty for active accounts.

@@ -75,8 +75,11 @@ class TestProfileService:
 
         page = _profile_service(users).read_avatar("auth0user")
 
-        assert (page.available_sources, page.shown_source) == (
-            [AvatarSource.PROVIDER, AvatarSource.GRAVATAR],
+        assert (page.pictures, page.shown_source) == (
+            {
+                AvatarSource.PROVIDER: "https://cdn/pic",
+                AvatarSource.GRAVATAR: "https://gravatar/me@example.com",
+            },
             AvatarSource.PROVIDER,
         )
 
@@ -87,7 +90,7 @@ class TestProfileService:
             "auth0user"
         )
 
-        assert (page.gravatar_url, page.available_sources) == (None, [])
+        assert (page.pictures, page.shown_source) == ({}, None)
 
     def test_set_avatar_source(self):
         users = FakeUsers(_user_dto(email="me@example.com"))

@@ -106,6 +106,7 @@ def user_dto(**overrides) -> UserDTO:
         "pk": 1,
         "slug": "manager",
         "avatar_source": "provider",
+        "uploaded_avatar_url": "",
         "user_type": UserType.ACTIVE,
         "username": "auth0|sub",
     }

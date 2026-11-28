@@ -10,6 +10,7 @@ from ludamus.links.db.django.models import (
     Party,
     User,
 )
+from ludamus.links.db.django.users import display_avatar_url
 from ludamus.pacts.parley import (
     CONVERSATION_POLICIES,
     ParleyConversationDTO,
@@ -21,7 +22,7 @@ from ludamus.pacts.parley import (
     ParleyMemberState,
     ParleyPersonDTO,
 )
-from ludamus.pacts.user import AgeBand, UserType
+from ludamus.pacts.user import AgeBand, UserType, no_gravatar
 
 _PRESENT = (ParleyMemberState.ACTIVE, ParleyMemberState.REQUEST)
 # An unnamed group goes by this many of its people, then a count of the rest.
@@ -40,7 +41,7 @@ def _person(user: User) -> ParleyPersonDTO:
     return ParleyPersonDTO(
         id=str(user.pk),
         name=user.get_full_name(),
-        avatar_url=user.uploaded_avatar_url or user.avatar_url,
+        avatar_url=display_avatar_url(user, gravatar=no_gravatar),
     )
 
 

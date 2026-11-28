@@ -5800,20 +5800,24 @@ msgstr ""
 "konto."
 
 #: src/ludamus/gates/web/django/user/profile.py
-msgid "Photo removed."
-msgstr "Usunięto zdjęcie."
+msgid "Pick an avatar or upload a photo."
+msgstr "Wybierz awatar albo prześlij zdjęcie."
 
 #: src/ludamus/gates/web/django/user/profile.py
-msgid "Photo saved."
-msgstr "Zapisano zdjęcie."
+msgid "That picture is no longer available."
+msgstr "Ten obrazek nie jest już dostępny."
+
+#: src/ludamus/gates/web/django/user/profile.py
+msgid "Photo removed."
+msgstr "Usunięto zdjęcie."
 
 #: src/ludamus/gates/web/django/user/profile.py
 msgid "Avatar updated."
 msgstr "Zaktualizowano awatar."
 
 #: src/ludamus/gates/web/django/user/profile.py
-msgid "Pick an avatar or upload a photo."
-msgstr "Wybierz awatar albo prześlij zdjęcie."
+msgid "Photo saved."
+msgstr "Zapisano zdjęcie."
 
 #: src/ludamus/gates/web/django/user/profile.py
 msgid "Mention emails turned on."

@@ -18,11 +18,15 @@ def _photo(name="me.png"):
     return SimpleUploadedFile(name, PNG_BYTES, content_type="image/png")
 
 
-def _page(user, *, available_sources, shown_source):
+def _page(user, *, sources, shown_source):
+    pictures = {
+        AvatarSource.UPLOADED: user.uploaded_avatar_url,
+        AvatarSource.PROVIDER: user.avatar_url,
+        AvatarSource.GRAVATAR: gravatar_url(user.email),
+    }
     return AvatarPageDTO(
         user=UserDTO.model_validate(user),
-        gravatar_url=gravatar_url(user.email),
-        available_sources=available_sources,
+        pictures={source: pictures[source] for source in sources},
         shown_source=shown_source,
     )
 
@@ -39,7 +43,7 @@ class TestProfileAvatarPageViewGet:
             context_data={
                 "avatar": _page(
                     active_user,
-                    available_sources=[AvatarSource.GRAVATAR],
+                    sources=[AvatarSource.GRAVATAR],
                     shown_source=AvatarSource.GRAVATAR,
                 ),
                 "form": ANY,
@@ -63,7 +67,7 @@ class TestProfileAvatarPageViewGet:
             context_data={
                 "avatar": _page(
                     active_user,
-                    available_sources=[
+                    sources=[
                         AvatarSource.UPLOADED,
                         AvatarSource.PROVIDER,
                         AvatarSource.GRAVATAR,
@@ -88,11 +92,7 @@ class TestProfileAvatarPageViewGet:
             response,
             HTTPStatus.OK,
             context_data={
-                "avatar": _page(
-                    active_user,
-                    available_sources=[],
-                    shown_source=AvatarSource.GRAVATAR,
-                ),
+                "avatar": _page(active_user, sources=[], shown_source=None),
                 "form": ANY,
                 "profile_active_tab": "avatar",
             },
@@ -135,7 +135,7 @@ class TestProfileAvatarPageViewPost:
             context_data={
                 "avatar": _page(
                     active_user,
-                    available_sources=[AvatarSource.GRAVATAR],
+                    sources=[AvatarSource.GRAVATAR],
                     shown_source=AvatarSource.GRAVATAR,
                 ),
                 "form": FormErrorsMatcher(
@@ -170,11 +170,10 @@ class TestProfileAvatarPageViewPost:
             url=URL,
         )
         user = User.objects.get(pk=active_user.pk)
-        assert (
-            user.avatar_source,
-            bool(user.uploaded_avatar),
-            user.uploaded_avatar_original_name,
-        ) == (AvatarSource.UPLOADED, True, "me.png")
+        assert (user.avatar_source, bool(user.uploaded_avatar)) == (
+            AvatarSource.UPLOADED,
+            True,
+        )
 
     def test_remove_deletes_the_photo_and_its_file(
         self, authenticated_client, active_user, django_capture_on_commit_callbacks
@@ -195,10 +194,7 @@ class TestProfileAvatarPageViewPost:
             url=URL,
         )
         user = User.objects.get(pk=active_user.pk)
-        assert (user.uploaded_avatar.name, user.uploaded_avatar_original_name) == (
-            "",
-            "",
-        )
+        assert not user.uploaded_avatar.name
         assert not storage.exists(name)
 
     def test_an_empty_post_changes_nothing(self, authenticated_client, active_user):
@@ -230,7 +226,7 @@ class TestProfileAvatarPageViewPost:
             context_data={
                 "avatar": _page(
                     active_user,
-                    available_sources=[AvatarSource.GRAVATAR],
+                    sources=[AvatarSource.GRAVATAR],
                     shown_source=AvatarSource.GRAVATAR,
                 ),
                 "form": FormErrorsMatcher(

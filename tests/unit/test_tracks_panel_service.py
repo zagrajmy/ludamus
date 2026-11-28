@@ -38,6 +38,7 @@ def _user(pk):
         pk=pk,
         slug=f"user-{pk}",
         avatar_source="gravatar",
+        uploaded_avatar_url="",
         user_type=UserType.ACTIVE,
         username=f"user{pk}",
     )
