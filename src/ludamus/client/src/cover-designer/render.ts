@@ -4,9 +4,9 @@
  */
 import tgpu, { d } from "typegpu";
 
+import { drawLayers, type Layer } from "./layers";
 import { hexToRgb, type Palette, type PatternId, PATTERNS } from "./palettes";
 import { buildShader, Params } from "./shader";
-import { type CoverText, drawCoverTexts, hasWords } from "./text";
 
 export interface PatternSettings {
   amount: number;
@@ -109,14 +109,15 @@ const fileFrom = (blob: Blob | null): File => {
   return new File([blob], `cover.${extension}`, { type: blob.type });
 };
 
-/** Renders the cover at full size, pattern and every text, as an image file. */
+/** Renders the cover at full size, pattern and every text and image, as an image file. */
 export const renderCoverFile = async (
   renderer: Renderer,
   settings: PatternSettings,
-  texts: readonly CoverText[],
+  layers: readonly Layer[],
 ): Promise<File> => {
-  const words = texts.filter(hasWords).map((text) => text.value);
-  if (words.length > 0) await document.fonts.load(WORDS_FONT, words.join(" "));
+  const words = layers.flatMap((layer) => (layer.kind === "text" ? [layer.value] : []));
+  if (words.some((value) => value.trim() !== ""))
+    await document.fonts.load(WORDS_FONT, words.join(" "));
   const pattern = fullSizeCanvas();
   const lettering = fullSizeCanvas();
   const out = fullSizeCanvas();
@@ -125,7 +126,7 @@ export const renderCoverFile = async (
   // NOTE: drawImage reads a WebGPU canvas only in the task that drew it, before
   // the browser presents the frame.
   ctx.drawImage(pattern, 0, 0);
-  drawCoverTexts(context2d(lettering), texts, settings.palette);
+  drawLayers(context2d(lettering), layers, settings.palette);
   ctx.drawImage(lettering, 0, 0);
   return fileFrom(await toBlob(out));
 };

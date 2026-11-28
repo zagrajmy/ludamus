@@ -7,6 +7,11 @@ import { expect, test } from "./helpers/fixtures";
 
 const SETTINGS_URL = "/panel/event/lakeside-weekend/settings/";
 const MAX_TEXTS = 6;
+/** A 1×1 PNG: enough for a picture the designer can read. */
+const PIXEL_PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
+  "base64",
+);
 
 // Headless runners draw no WebGPU, and some do; taking it away gives every
 // run the same path, the one a browser without WebGPU shows its people.
@@ -24,6 +29,15 @@ const openDesigner = async (page: Page): Promise<Locator> => {
   await expect(dialog).toBeVisible();
   return dialog;
 };
+
+/** A file dragged in from the desktop, as the drop event carries it. */
+const droppedFile = (page: Page, file: { name: string; type: string; base64: string }) =>
+  page.evaluateHandle(({ base64, name, type }) => {
+    const bytes = Uint8Array.from(atob(base64), (char) => char.codePointAt(0)!);
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([bytes], name, { type }));
+    return transfer;
+  }, file);
 
 /** A point on the preview, as fractions of its width and height. */
 const spot = async (preview: Locator, x: number, y: number) => {
@@ -73,7 +87,9 @@ test.describe("Cover designer on the event settings", () => {
     await dialog.getByRole("radio", { name: "Dice" }).check();
     await expect(accent).toBeVisible();
     await expect(dialog.getByRole("radio", { name: "Hall" })).toBeChecked();
-    await expect(dialog.getByRole("list", { name: "Texts" }).getByRole("listitem")).toHaveCount(0);
+    await expect(
+      dialog.getByRole("list", { name: "On the cover" }).getByRole("listitem"),
+    ).toHaveCount(0);
     await expect(dialog.getByRole("alert")).toHaveText(
       "This browser cannot draw covers. Open the page in a recent Chrome, Edge or Safari, or upload a picture instead.",
     );
@@ -87,7 +103,7 @@ test.describe("Cover designer on the event settings", () => {
 
   test("puts several texts on the cover, each with its own settings", async ({ page }) => {
     const dialog = await openDesigner(page);
-    const texts = dialog.getByRole("list", { name: "Texts" });
+    const texts = dialog.getByRole("list", { name: "On the cover" });
     const words = dialog.getByRole("textbox", { name: "Text", exact: true });
     const positions = dialog.getByRole("radiogroup", { name: "Position" });
     const preview = dialog.getByRole("img", { name: "Cover preview" });
@@ -174,10 +190,66 @@ test.describe("Cover designer on the event settings", () => {
 
     for (let added = 0; added < MAX_TEXTS; added += 1) await add.click();
 
-    await expect(dialog.getByRole("list", { name: "Texts" }).getByRole("listitem")).toHaveCount(
-      MAX_TEXTS,
-    );
+    await expect(
+      dialog.getByRole("list", { name: "On the cover" }).getByRole("listitem"),
+    ).toHaveCount(MAX_TEXTS);
     await expect(add).toBeDisabled();
-    await expect(dialog.getByText("A cover holds up to 6 texts.")).toBeVisible();
+    await expect(dialog.getByText("A cover holds up to 6 texts and images.")).toBeVisible();
+  });
+
+  test("puts a dropped or picked logo on the cover, and turns away other files", async ({
+    page,
+  }) => {
+    const dialog = await openDesigner(page);
+    const items = dialog.getByRole("list", { name: "On the cover" });
+    const preview = dialog.getByRole("img", { name: "Cover preview" });
+    const positions = dialog.getByRole("radiogroup", { name: "Position" });
+
+    const logo = await droppedFile(page, {
+      base64: PIXEL_PNG.toString("base64"),
+      name: "venue-logo.png",
+      type: "image/png",
+    });
+    await preview.dispatchEvent("dragenter", { dataTransfer: logo });
+    await preview.dispatchEvent("dragover", { dataTransfer: logo });
+    await preview.dispatchEvent("drop", { dataTransfer: logo });
+    await expect(
+      items.getByRole("button", { exact: true, name: "venue-logo.png" }),
+    ).toHaveAttribute("aria-current", "true");
+    await expect(dialog.getByRole("slider", { name: "Image size" })).toBeVisible();
+    await expect(dialog.getByRole("textbox", { name: "Text", exact: true })).toBeHidden();
+    await positions.getByRole("radio", { name: "Bottom right" }).check();
+    const plate = dialog.getByRole("checkbox", { name: "Background behind image" });
+    await expect(plate).not.toBeChecked();
+    await plate.check();
+    await dialog.getByRole("slider", { name: "Image size" }).fill("1.5");
+    await expect(dialog.getByText("150%")).toBeVisible();
+
+    const chooser = page.waitForEvent("filechooser");
+    await dialog.getByRole("button", { name: "Add image" }).click();
+    await (await chooser).setFiles({ buffer: PIXEL_PNG, mimeType: "image/png", name: "club.png" });
+    await expect(items.getByRole("listitem")).toHaveCount(2);
+    await expect(items.getByRole("button", { exact: true, name: "club.png" })).toHaveAttribute(
+      "aria-current",
+      "true",
+    );
+
+    const notes = await droppedFile(page, {
+      base64: btoa("hello"),
+      name: "notes.txt",
+      type: "text/plain",
+    });
+    await preview.dispatchEvent("drop", { dataTransfer: notes });
+    await expect(
+      dialog.getByRole("status").filter({ hasText: "notes.txt is not an image." }),
+    ).toBeVisible();
+    await expect(items.getByRole("listitem")).toHaveCount(2);
+
+    await items.getByRole("button", { exact: true, name: "venue-logo.png" }).click();
+    await expect(positions.getByRole("radio", { name: "Bottom right" })).toBeChecked();
+    await expect(plate).toBeChecked();
+    await dialog.getByRole("button", { name: "Remove “venue-logo.png”" }).click();
+    await expect(items.getByRole("listitem")).toHaveCount(1);
+    await assertNoCspViolations(page);
   });
 });

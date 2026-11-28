@@ -1,9 +1,10 @@
 /**
- * The words on a cover: any number of texts, each set in Outfit, placed
- * anywhere inside the margins and aligned inside its own block, on a plate or
- * straight on the pattern. One set of functions draws the preview and the
- * saved image, so what people see is what they get.
+ * The words on a cover: each text is set in Outfit, placed anywhere inside the
+ * margins and aligned inside its own block, on a plate or straight on the
+ * pattern. One set of functions draws the preview and the saved image, so what
+ * people see is what they get.
  */
+import { type Box, cornerFor, marginOf, placeCentred, type Point } from "./geometry";
 import { isDark, type Palette } from "./palettes";
 
 export type Align = "center" | "left" | "right";
@@ -13,6 +14,7 @@ export type TextColor = "accent" | "auto" | "ink" | "light";
 export interface CoverText {
   align: Align;
   color: TextColor;
+  kind: "text";
   plate: boolean;
   /** 1 is the size the plate was drawn for; the slider runs either side of it. */
   size: number;
@@ -26,32 +28,18 @@ export interface CoverText {
   y: number;
 }
 
-/** A rectangle in the canvas's pixels. */
-export interface Box {
-  height: number;
-  width: number;
-  x: number;
-  y: number;
-}
-
-export interface Point {
-  x: number;
-  y: number;
-}
-
 const MAX_LINES = 3;
 /** How faint an empty text's placeholder is drawn in the preview. */
 const GHOST_ALPHA = 0.45;
 
 /**
- * Measures at size 1: the font and the edge margin as fractions of the cover's
- * width, the padding and corner as fractions of the font, so a bigger text
- * gets a bigger plate.
+ * Measures at size 1: the font as a fraction of the cover's width, the
+ * padding and corner as fractions of the font, so a bigger text gets a bigger
+ * plate.
  */
 const PLATE = {
   font: 0.042,
   line: 1.16,
-  margin: 0.045,
   maxWidth: 0.56,
   padX: 0.52,
   padY: 0.4,
@@ -65,8 +53,6 @@ interface Plate extends Box {
   padX: number;
   padY: number;
 }
-
-const clamp01 = (value: number): number => Math.min(1, Math.max(0, value));
 
 const breakLines = (ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] => {
   const [first, ...rest] = text.trim().split(/\s+/u);
@@ -97,12 +83,6 @@ const clampLines = (ctx: CanvasRenderingContext2D, lines: string[], maxWidth: nu
   return kept;
 };
 
-const marginOf = (canvas: HTMLCanvasElement): number => canvas.width * PLATE.margin;
-
-/** The free room along one axis once the margins and the block are taken out. */
-const freeRoom = (room: number, size: number, margin: number): number =>
-  Math.max(0, room - 2 * margin - size);
-
 const alignedX = (align: Align, plate: Plate): number =>
   ({
     center: plate.x + plate.width / 2,
@@ -112,7 +92,7 @@ const alignedX = (align: Align, plate: Plate): number =>
 
 /** Sets the font on `ctx` and lays out `words` with `text`'s size and place. */
 const measurePlate = (ctx: CanvasRenderingContext2D, text: CoverText, words: string): Plate => {
-  const { height, width } = ctx.canvas;
+  const { width } = ctx.canvas;
   const fontSize = width * PLATE.font * text.size;
   const lineHeight = fontSize * PLATE.line;
   const padX = fontSize * PLATE.padX;
@@ -126,6 +106,11 @@ const measurePlate = (ctx: CanvasRenderingContext2D, text: CoverText, words: str
   const lines = clampLines(ctx, breakLines(ctx, words, maxWidth), maxWidth);
   const plateWidth = Math.max(...lines.map((line) => ctx.measureText(line).width)) + 2 * padX;
   const plateHeight = lines.length * lineHeight + 2 * padY - (lineHeight - fontSize) * 0.6;
+  const corner = cornerFor(
+    ctx.canvas,
+    { height: plateHeight, width: plateWidth, x: 0, y: 0 },
+    text,
+  );
   return {
     fontSize,
     height: plateHeight,
@@ -134,8 +119,7 @@ const measurePlate = (ctx: CanvasRenderingContext2D, text: CoverText, words: str
     padX,
     padY,
     width: plateWidth,
-    x: margin + clamp01(text.x) * freeRoom(width, plateWidth, margin),
-    y: margin + clamp01(text.y) * freeRoom(height, plateHeight, margin),
+    ...corner,
   };
 };
 
@@ -191,20 +175,14 @@ const drawBlock = (
 };
 
 /** Whether a text says something; an empty one is left off the cover. */
-export const hasWords = (text: CoverText): boolean => text.value.trim() !== "";
+const hasWords = (text: CoverText): boolean => text.value.trim() !== "";
 
-/**
- * Clears the canvas and draws every text that says something, first to last,
- * so a later text sits on top. Returns where each landed, null for an empty one.
- */
-export const drawCoverTexts = (
+/** Draws a text that says something and returns where it landed; an empty one draws nothing. */
+export const drawTextBlock = (
   ctx: CanvasRenderingContext2D,
-  texts: readonly CoverText[],
+  text: CoverText,
   palette: Palette,
-): (Box | null)[] => {
-  ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
-  return texts.map((text) => (hasWords(text) ? drawBlock(ctx, text, palette, text.value) : null));
-};
+): Box | null => (hasWords(text) ? drawBlock(ctx, text, palette, text.value) : null);
 
 /** Preview only: an empty text shows its placeholder, faint, until something is typed. */
 export const drawGhost = (
@@ -220,84 +198,10 @@ export const drawGhost = (
   return box;
 };
 
-/** Preview only: a ring around the text being edited, legible on any pattern. */
-export const drawSelection = (
-  ctx: CanvasRenderingContext2D,
-  box: Box,
-  pixelRatio: number,
-): void => {
-  const gap = 4 * pixelRatio;
-  ctx.save();
-  ctx.lineWidth = 1.5 * pixelRatio;
-  ctx.shadowColor = "rgb(0 0 0 / 0.55)";
-  ctx.shadowBlur = 2 * pixelRatio;
-  ctx.strokeStyle = "rgb(255 255 255 / 0.95)";
-  ctx.beginPath();
-  ctx.roundRect(
-    box.x - gap,
-    box.y - gap,
-    box.width + 2 * gap,
-    box.height + 2 * gap,
-    6 * pixelRatio,
-  );
-  ctx.stroke();
-  ctx.restore();
-};
-
-/** Where a block would land if its top-left corner went to `corner`, as x and y. */
-export const placeFor = (canvas: HTMLCanvasElement, box: Box, corner: Point): Point => {
-  const margin = marginOf(canvas);
-  const along = (start: number, room: number, size: number): number => {
-    const free = freeRoom(room, size, margin);
-    return free === 0 ? 0.5 : clamp01((start - margin) / free);
-  };
-  return {
-    x: along(corner.x, canvas.width, box.width),
-    y: along(corner.y, canvas.height, box.height),
-  };
-};
-
 /** The x and y that centre `text`, set as `words`, on a point, as near as the margins allow. */
-export const placeAround = (
+export const placeTextAround = (
   ctx: CanvasRenderingContext2D,
   text: CoverText,
   words: string,
   point: Point,
-): Point => {
-  const box = boxOf(measurePlate(ctx, text, words));
-  return placeFor(ctx.canvas, box, { x: point.x - box.width / 2, y: point.y - box.height / 2 });
-};
-
-/** Whether a point falls inside a box. */
-export const contains = (box: Box, point: Point): boolean =>
-  point.x >= box.x &&
-  point.x <= box.x + box.width &&
-  point.y >= box.y &&
-  point.y <= box.y + box.height;
-
-/**
- * The band every card and banner keeps: the dropzone's top-and-bottom guide
- * (components/file-dropzone.html), at the same insets, as fractions of height.
- */
-const CROP_BAND = { bottom: 0.64, top: 0.36 };
-
-export const drawCropGuide = (ctx: CanvasRenderingContext2D, pixelRatio: number): void => {
-  const { height, width } = ctx.canvas;
-  const top = height * CROP_BAND.top;
-  ctx.save();
-  ctx.setLineDash([5 * pixelRatio, 4 * pixelRatio]);
-  ctx.lineWidth = pixelRatio;
-  ctx.shadowColor = "rgb(0 0 0 / 0.7)";
-  ctx.shadowBlur = 1.5 * pixelRatio;
-  ctx.strokeStyle = "rgb(255 255 255 / 0.85)";
-  ctx.strokeRect(width * 0.02, top, width * 0.96, height * CROP_BAND.bottom - top);
-  ctx.restore();
-};
-
-/** Whether any drawn text reaches past the band, so some card cuts it. */
-export const leavesCropBand = (boxes: readonly (Box | null)[], height: number): boolean =>
-  boxes.some(
-    (box) =>
-      box !== null &&
-      (box.y < height * CROP_BAND.top || box.y + box.height > height * CROP_BAND.bottom),
-  );
+): Point => placeCentred(ctx.canvas, boxOf(measurePlate(ctx, text, words)), point);

@@ -1,7 +1,7 @@
 /**
- * Cover designer: draws a cover from a pattern, colors and any number of
- * texts, and puts the image into a cover dropzone's file input as if it were
- * uploaded. Loaded on demand by src/cover-designer.ts.
+ * Cover designer: draws a cover from a pattern, colors, texts and images (a
+ * venue's or organizer's logo), and puts the result into a cover dropzone's
+ * file input as if it were uploaded. Loaded on demand by src/cover-designer.ts.
  *
  * Markup: components/cover-designer.html renders the dialog inside a
  * <template>. The dialog moves into <body> on first open, outside the
@@ -9,6 +9,20 @@
  * time.
  */
 import { closeModal, openModal } from "../modal";
+import { wireDrop } from "./drop";
+import {
+  type Box,
+  contains,
+  drawCropGuide,
+  drawSelection,
+  leavesCropBand,
+  placeCentred,
+  placeFor,
+  type Point,
+} from "./geometry";
+import { type CoverImage, imageBox, readPicture } from "./image";
+import { syncLayerList } from "./layer-list";
+import { drawLayers, type Layer } from "./layers";
 import { customPalette, type Palette, PALETTES, type PatternId, PATTERNS, RAMPS } from "./palettes";
 import {
   createRenderer,
@@ -18,32 +32,17 @@ import {
   WORDS_FONT,
 } from "./render";
 import { wireStage } from "./stage";
-import {
-  type Align,
-  type Box,
-  contains,
-  type CoverText,
-  drawCoverTexts,
-  drawCropGuide,
-  drawGhost,
-  drawSelection,
-  leavesCropBand,
-  placeAround,
-  placeFor,
-  type Point,
-  type TextColor,
-} from "./text";
-import { syncTextList } from "./text-list";
+import { type Align, type CoverText, drawGhost, placeTextAround, type TextColor } from "./text";
 
 interface Design {
   amount: number;
   angle: number;
   custom: { accent: string; ground: string };
   density: number;
+  layers: Layer[];
   palette: string;
   pattern: PatternId;
   seed: number;
-  texts: CoverText[];
 }
 
 type Tool = "select" | "text";
@@ -55,28 +54,31 @@ type Message =
   | "labelEmpty"
   | "labelRemove"
   | "messageLost"
+  | "messageNotImage"
   | "messageSaveFailed"
   | "messageSaving"
+  | "messageUnreadable"
   | "messageUnsupported"
   | "textPlaceholder";
 
-/** More than this and a cover stops reading as a cover. */
-const MAX_TEXTS = 6;
+/** Texts and images together: more than this and a cover stops reading as a cover. */
+const MAX_LAYERS = 6;
 
 const STARTER: Design = {
   amount: 0.4,
   angle: 0,
   custom: { accent: RAMPS.coral[500], ground: RAMPS.warm[150] },
   density: 4.6,
+  layers: [],
   palette: "hall",
   pattern: "dice",
   seed: 1,
-  texts: [],
 };
 
 const NEW_TEXT: CoverText = {
   align: "left",
   color: "auto",
+  kind: "text",
   plate: true,
   size: 1,
   value: "",
@@ -84,7 +86,10 @@ const NEW_TEXT: CoverText = {
   y: 0.5,
 };
 
-/** The position grid's nine spots, as a text's x and y. */
+/** A new image's settings: no plate, since many logos come on their own white ground. */
+const NEW_IMAGE = { plate: false, size: 1 };
+
+/** The position grid's nine spots, as a layer's x and y. */
 const ANCHORS: Record<string, Point> = Object.fromEntries(
   (["top", "middle", "bottom"] as const).flatMap((row, y) =>
     (["left", "center", "right"] as const).map((column, x) => [
@@ -94,16 +99,28 @@ const ANCHORS: Record<string, Point> = Object.fromEntries(
   ),
 );
 
-/** Where "Add text" puts each new text in turn, so a run of them doesn't pile up. */
+/** Where "Add text" and "Add image" put each new layer in turn, so a run of them doesn't pile up. */
 const SPOTS: Point[] = ["middle-left", "top-left", "bottom-left", "top-right", "bottom-right"].map(
   (anchor) => ANCHORS[anchor]!,
 );
 
-/** Settings that only touch the words: they redraw the lettering, not the pattern. */
-const TEXT_FIELDS = new Set(["align", "anchor", "color", "plate", "text-size", "tool", "words"]);
+/** Settings that only touch the texts and images: they redraw those, not the pattern. */
+const LAYER_FIELDS = new Set([
+  "align",
+  "anchor",
+  "color",
+  "image-plate",
+  "image-size",
+  "plate",
+  "text-size",
+  "tool",
+  "words",
+]);
 
-const anchorOf = (text: CoverText | undefined): string =>
-  Object.entries(ANCHORS).find(([, at]) => at.x === text?.x && at.y === text.y)?.[0] ?? "";
+const anchorOf = (layer: Layer | undefined): string =>
+  Object.entries(ANCHORS).find(([, at]) => at.x === layer?.x && at.y === layer.y)?.[0] ?? "";
+
+const percent = (share: number): string => `${Math.round(share * 100)}%`;
 
 const paletteOf = (design: Design): Palette =>
   design.palette === "custom"
@@ -228,12 +245,12 @@ class Designer {
   private frame = 0;
   /** Whether the next frame must redraw the pattern too, not only the lettering. */
   private patternStale = true;
-  /** The text being edited, as an index into `design.texts`; -1 for none. */
+  /** The layer being edited, as an index into `design.layers`; -1 for none. */
   private selected = -1;
   private tool: Tool = "select";
-  /** Where each text landed in the last preview frame, in the lettering canvas's pixels. */
+  /** Where each layer landed in the last preview frame, in the lettering canvas's pixels. */
   private boxes: (Box | null)[] = [];
-  /** The picked text's box when a drag began. */
+  /** The picked layer's box when a drag began. */
   private dragFrom: Box | null = null;
   /**
    * Goes up on every open, dismissal and save. A save owns the dialog only
@@ -243,11 +260,12 @@ class Designer {
   private turn = 0;
 
   private readonly actions: Record<string, (button: HTMLButtonElement) => void> = {
-    "add-text": () => this.addText(SPOTS[this.design.texts.length % SPOTS.length]!),
+    "add-image": () => this.imageInput.click(),
+    "add-text": () => this.addText(this.nextSpot()),
     "new-layout": () => this.change({ seed: newSeed() }),
-    "remove-text": (button) => this.removeText(Number(button.dataset.index)),
+    "remove-layer": (button) => this.removeLayer(Number(button.dataset.index)),
     reroll: () => this.change(rerolled()),
-    "select-text": (button) => this.select(Number(button.dataset.index)),
+    "select-layer": (button) => this.select(Number(button.dataset.index)),
     use: (button) => void this.use(button),
   };
 
@@ -275,10 +293,18 @@ class Designer {
     new ResizeObserver(() => this.render()).observe(this.stage);
     wireStage(this.lettering, {
       drag: (moved) => this.drag(moved),
-      over: (point) => this.tool === "select" && this.textAt(point) >= 0,
+      over: (point) => this.tool === "select" && this.layerAt(point) >= 0,
       pick: (point) => this.pickAt(point),
       place: (point) => this.placeAt(point),
       placing: () => this.tool === "text",
+    });
+    wireDrop(dialog, this.part<HTMLElement>("[data-cover-designer-drop]")!, (files, at) => {
+      void this.addImages(files, at);
+    });
+    this.imageInput.addEventListener("change", () => {
+      void this.addImages([...(this.imageInput.files ?? [])]);
+      // Clear it, so choosing the same file again still counts as a change.
+      this.imageInput.value = "";
     });
   }
 
@@ -326,6 +352,10 @@ class Designer {
     return this.part<HTMLCanvasElement>("[data-cover-designer-words]")!;
   }
 
+  private get imageInput(): HTMLInputElement {
+    return this.part<HTMLInputElement>("[data-cover-designer-image-input]")!;
+  }
+
   private get wordsField(): HTMLInputElement {
     return this.part<HTMLInputElement>(`[name="${this.inputId}-words"]`)!;
   }
@@ -338,8 +368,23 @@ class Designer {
     return this.dialog.dataset[key] ?? "";
   }
 
-  private current(): CoverText | undefined {
-    return this.design.texts[this.selected];
+  /** A message about one file, with its name put in. */
+  private aboutFile(key: Message, file: File): string {
+    return this.text(key).replace("{name}", file.name);
+  }
+
+  private current(): Layer | undefined {
+    return this.design.layers[this.selected];
+  }
+
+  private currentText(): CoverText | undefined {
+    const layer = this.current();
+    return layer?.kind === "text" ? layer : undefined;
+  }
+
+  private currentImage(): CoverImage | undefined {
+    const layer = this.current();
+    return layer?.kind === "image" ? layer : undefined;
   }
 
   private buildRamps(): void {
@@ -367,7 +412,7 @@ class Designer {
     const field = target.name.slice(this.inputId.length + 1);
     this.apply(field, target);
     this.sync();
-    this.render(!TEXT_FIELDS.has(field));
+    this.render(!LAYER_FIELDS.has(field));
   }
 
   private apply(field: string, target: HTMLInputElement): void {
@@ -384,6 +429,8 @@ class Designer {
       density: () => (design.density = Number(value)),
       ground: () =>
         Object.assign(design, { custom: { ...design.custom, ground: value }, palette: "custom" }),
+      "image-plate": () => this.edit({ plate: target.checked }),
+      "image-size": () => this.edit({ size: Number(value) }),
       palette: () => (design.palette = value),
       pattern: () => (design.pattern = value as PatternId),
       plate: () => this.edit({ plate: target.checked }),
@@ -397,9 +444,10 @@ class Designer {
     updates[field]?.();
   }
 
-  private edit(update: Partial<CoverText>): void {
-    const text = this.current();
-    if (text) Object.assign(text, update);
+  /** Changes the selected layer; the panel shows only the settings its kind has. */
+  private edit(update: Partial<CoverImage> | Partial<CoverText>): void {
+    const layer = this.current();
+    if (layer) Object.assign(layer, update);
   }
 
   private onClick(event: Event): void {
@@ -430,29 +478,73 @@ class Designer {
     this.render();
   }
 
-  private addText(at: Point): void {
-    const { texts } = this.design;
-    if (texts.length >= MAX_TEXTS) return;
-    texts.push({ ...NEW_TEXT, ...at });
-    this.selected = texts.length - 1;
+  private full(): boolean {
+    return this.design.layers.length >= MAX_LAYERS;
+  }
+
+  private nextSpot(): Point {
+    return SPOTS[this.design.layers.length % SPOTS.length]!;
+  }
+
+  /** Puts a new layer on top and selects it. */
+  private insert(layer: Layer): void {
+    const { layers } = this.design;
+    layers.push(layer);
+    this.selected = layers.length - 1;
     this.useTool("select");
+  }
+
+  private addText(at: Point): void {
+    if (this.full()) return;
+    this.insert({ ...NEW_TEXT, ...at });
     this.wordsField.focus();
   }
 
-  private removeText(index: number): void {
-    const { texts } = this.design;
-    texts.splice(index, 1);
+  /** Adds image files one by one, while there is room; the status line says why any is turned away. */
+  private async addImages(files: readonly File[], at?: Point): Promise<void> {
+    for (const file of files) await this.addImage(file, at);
+  }
+
+  private async addImage(file: File, at?: Point): Promise<void> {
+    if (this.full()) return;
+    if (!file.type.startsWith("image/")) {
+      this.status(this.aboutFile("messageNotImage", file));
+      return;
+    }
+    try {
+      const picture = await readPicture(file);
+      this.insert(
+        this.placeImage({ ...NEW_IMAGE, kind: "image", name: file.name, picture, x: 0, y: 0 }, at),
+      );
+      this.status("");
+    } catch (error) {
+      console.warn(error);
+      this.status(this.aboutFile("messageUnreadable", file));
+    }
+  }
+
+  /** Centres an image on the drop point, or puts it on the next free spot. */
+  private placeImage(image: CoverImage, at?: Point): CoverImage {
+    const spot = at
+      ? placeCentred(this.lettering, imageBox(this.lettering, image), at)
+      : this.nextSpot();
+    return { ...image, ...spot };
+  }
+
+  private removeLayer(index: number): void {
+    const { layers } = this.design;
+    layers.splice(index, 1);
     if (this.selected >= index)
-      this.selected = Math.min(Math.max(this.selected - 1, 0), texts.length - 1);
+      this.selected = Math.min(Math.max(this.selected - 1, 0), layers.length - 1);
     this.sync();
     this.render(false);
     this.focusAfterRemoval();
   }
 
-  /** The removed row took focus with it; hand it to the text now selected, or to Add text. */
+  /** The removed row took focus with it; hand it to the layer now selected, or to Add text. */
   private focusAfterRemoval(): void {
     const row = this.part<HTMLButtonElement>(
-      `[data-cover-designer-action="select-text"][data-index="${this.selected}"]`,
+      `[data-cover-designer-action="select-layer"][data-index="${this.selected}"]`,
     );
     (row ?? this.part<HTMLButtonElement>('[data-cover-designer-action="add-text"]'))?.focus();
   }
@@ -463,13 +555,13 @@ class Designer {
     this.render(false);
   }
 
-  /** The topmost text under a point, or -1. */
-  private textAt(point: Point): number {
+  /** The topmost layer under a point, or -1. */
+  private layerAt(point: Point): number {
     return this.boxes.findLastIndex((box) => box !== null && contains(box, point));
   }
 
   private pickAt(point: Point): boolean {
-    const index = this.textAt(point);
+    const index = this.layerAt(point);
     this.select(index);
     this.dragFrom = this.boxes[index] ?? null;
     return index >= 0;
@@ -486,20 +578,20 @@ class Designer {
   private placeAt(point: Point): void {
     const ctx = this.lettering.getContext("2d");
     if (!ctx) return;
-    this.addText(placeAround(ctx, NEW_TEXT, this.text("textPlaceholder"), point));
+    this.addText(placeTextAround(ctx, NEW_TEXT, this.text("textPlaceholder"), point));
   }
 
   private sync(): void {
     this.syncRadios();
     this.syncSliders();
     this.syncPanels();
-    this.syncTexts();
+    this.syncLayers();
     this.syncWords();
   }
 
   private syncRadios(): void {
     const { custom, palette, pattern } = this.design;
-    const text = this.current() ?? NEW_TEXT;
+    const text = this.currentText() ?? NEW_TEXT;
     const values = {
       accent: custom.accent,
       align: text.align,
@@ -524,11 +616,13 @@ class Designer {
 
   private syncSliders(): void {
     const { amount, angle, density, seed } = this.design;
-    const { size } = this.current() ?? NEW_TEXT;
+    const textSize = (this.currentText() ?? NEW_TEXT).size;
+    const imageSize = (this.currentImage() ?? NEW_IMAGE).size;
     this.setControl("density", density, this.dialog.dataset[sizeKey(density)] ?? "");
-    this.setControl("amount", amount, `${Math.round(amount * 100)}%`);
+    this.setControl("amount", amount, percent(amount));
     this.setControl("angle", angle, `${angle}°`);
-    this.setControl("text-size", size, `${Math.round(size * 100)}%`);
+    this.setControl("text-size", textSize, percent(textSize));
+    this.setControl("image-size", imageSize, percent(imageSize));
     this.part<HTMLElement>('[data-cover-designer-out="seed"]')!.textContent = `#${seed}`;
   }
 
@@ -557,29 +651,42 @@ class Designer {
 
   private toolHint(): string {
     if (this.tool === "text") return this.text("hintPlace");
-    return this.design.texts.length > 0 ? this.text("hintDrag") : "";
+    return this.design.layers.length > 0 ? this.text("hintDrag") : "";
   }
 
-  private syncTexts(): void {
-    const { texts } = this.design;
-    syncTextList(
-      this.part<HTMLElement>("[data-cover-designer-texts]")!,
-      this.part<HTMLTemplateElement>("[data-cover-designer-text-row]")!,
-      texts,
+  private syncLayers(): void {
+    const { layers } = this.design;
+    syncLayerList(
+      this.part<HTMLElement>("[data-cover-designer-layers]")!,
+      this.part<HTMLTemplateElement>("[data-cover-designer-layer-row]")!,
+      layers,
       this.selected,
       { empty: this.text("labelEmpty"), remove: this.text("labelRemove") },
     );
-    const full = texts.length >= MAX_TEXTS;
-    this.part<HTMLButtonElement>('[data-cover-designer-action="add-text"]')!.disabled = full;
-    this.part<HTMLElement>("[data-cover-designer-texts-full]")!.hidden = !full;
-    this.part<HTMLElement>("[data-cover-designer-texts-empty]")!.hidden = texts.length > 0;
-    this.part<HTMLElement>("[data-cover-designer-text]")!.hidden = !this.current();
+    const full = this.full();
+    for (const add of this.dialog.querySelectorAll<HTMLButtonElement>(
+      '[data-cover-designer-action^="add-"]',
+    )) {
+      add.disabled = full;
+    }
+    this.part<HTMLElement>("[data-cover-designer-layers-full]")!.hidden = !full;
+    this.part<HTMLElement>("[data-cover-designer-layers-empty]")!.hidden = layers.length > 0;
+    this.syncSettings();
+  }
+
+  /** Shows the selected layer's settings, only those its kind has. */
+  private syncSettings(): void {
+    const kind = this.current()?.kind;
+    this.part<HTMLElement>("[data-cover-designer-layer]")!.hidden = !kind;
+    for (const part of this.dialog.querySelectorAll<HTMLElement>("[data-cover-designer-for]")) {
+      part.hidden = part.dataset.coverDesignerFor !== kind;
+    }
   }
 
   private syncWords(): void {
-    const text = this.current() ?? NEW_TEXT;
+    const text = this.currentText() ?? NEW_TEXT;
     if (this.wordsField.value !== text.value) this.wordsField.value = text.value;
-    this.part<HTMLInputElement>(`[name="${this.inputId}-plate"]`)!.checked = text.plate;
+    this.syncPlates(text);
     const palette = paletteOf(this.design);
     for (const swatch of this.dialog.querySelectorAll<HTMLElement>(
       "[data-cover-designer-text-swatch]",
@@ -587,6 +694,12 @@ class Designer {
       swatch.style.backgroundColor =
         palette[swatch.dataset.coverDesignerTextSwatch as keyof Palette];
     }
+  }
+
+  private syncPlates(text: CoverText): void {
+    const image = this.currentImage() ?? NEW_IMAGE;
+    this.part<HTMLInputElement>(`[name="${this.inputId}-plate"]`)!.checked = text.plate;
+    this.part<HTMLInputElement>(`[name="${this.inputId}-image-plate"]`)!.checked = image.plate;
   }
 
   /** Redraws on the next frame; `patterns` false when only the lettering changed. */
@@ -598,7 +711,7 @@ class Designer {
 
   private draw(): void {
     if (!this.dialog.open) return;
-    // Words and the crop note need no GPU, so they stay live without one.
+    // Texts, images and the crop note need no GPU, so they stay live without one.
     this.drawWords();
     if (this.patternStale && this.renderer?.alive()) {
       this.drawPatterns(this.renderer);
@@ -623,7 +736,7 @@ class Designer {
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
     const palette = paletteOf(this.design);
-    this.boxes = drawCoverTexts(ctx, this.design.texts, palette);
+    this.boxes = drawLayers(ctx, this.design.layers, palette);
     this.drawCurrent(ctx, palette, ratio);
     this.part<HTMLElement>("[data-cover-designer-crop-note]")!.hidden = !leavesCropBand(
       this.boxes,
@@ -634,14 +747,17 @@ class Designer {
     }
   }
 
-  /** Rings the text being edited; an empty one shows its placeholder so it can be found. */
+  /** Rings the layer being edited; an empty text shows its placeholder so it can be found. */
   private drawCurrent(ctx: CanvasRenderingContext2D, palette: Palette, ratio: number): void {
-    const text = this.current();
-    if (!text) return;
-    const box =
-      this.boxes[this.selected] ?? drawGhost(ctx, text, palette, this.text("textPlaceholder"));
+    const box = this.boxes[this.selected] ?? this.ghost(ctx, palette);
+    if (!box) return;
     this.boxes[this.selected] = box;
     drawSelection(ctx, box, ratio);
+  }
+
+  private ghost(ctx: CanvasRenderingContext2D, palette: Palette): Box | null {
+    const text = this.currentText();
+    return text ? drawGhost(ctx, text, palette, this.text("textPlaceholder")) : null;
   }
 
   /** Redraws once Outfit has every glyph the words use (Polish letters live in another file). */
@@ -665,12 +781,14 @@ class Designer {
     const [input, renderer] = target;
     // What the click saw is what gets saved, whatever changes during the encode.
     const settings = settingsOf(this.design);
-    const texts = structuredClone(this.design.texts);
+    // NOTE: a shallow copy per layer: a loaded picture never changes, and an
+    // <img> cannot be structured-cloned.
+    const layers = this.design.layers.map((layer) => ({ ...layer }));
     this.turn += 1;
     const save = this.turn;
     button.disabled = true;
     this.status(this.text("messageSaving"));
-    const file = await this.attempt(save, () => renderCoverFile(renderer, settings, texts));
+    const file = await this.attempt(save, () => renderCoverFile(renderer, settings, layers));
     if (file && this.stillWanted(save, renderer)) this.fill(input, file);
     this.settle(save, button, renderer);
   }

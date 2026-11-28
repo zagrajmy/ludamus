@@ -4435,6 +4435,7 @@ msgid "Remove %(name)s from the group?"
 msgstr "Usunąć z grupy: %(name)s?"
 
 #: src/ludamus/gates/web/django/parley/views.py
+#: src/ludamus/templates/components/cover-designer.html
 #: src/ludamus/templates/components/dynamic-field.html
 #: src/ludamus/templates/panel/bans.html
 #: src/ludamus/templates/panel/discounts/list.html
@@ -8363,12 +8364,22 @@ msgid "Your text"
 msgstr "Twój tekst"
 
 #: src/ludamus/templates/components/cover-designer.html
+#, python-brace-format
+msgid "{name} is not an image."
+msgstr "{name} to nie jest obraz."
+
+#: src/ludamus/templates/components/cover-designer.html
+#, python-brace-format
+msgid "{name} could not be read as an image."
+msgstr "Nie udało się odczytać obrazu {name}."
+
+#: src/ludamus/templates/components/cover-designer.html
 msgid "Click the preview where the text should go."
 msgstr "Kliknij podgląd tam, gdzie ma stanąć tekst."
 
 #: src/ludamus/templates/components/cover-designer.html
-msgid "Drag a text to move it."
-msgstr "Przeciągnij tekst, żeby go przesunąć."
+msgid "Drag a text or image to move it."
+msgstr "Przeciągnij tekst albo obraz, żeby go przesunąć."
 
 #: src/ludamus/templates/components/cover-designer.html
 msgid "The dashed box is the part every card and banner keeps."
@@ -8456,24 +8467,28 @@ msgid "New layout"
 msgstr "Nowy układ"
 
 #: src/ludamus/templates/components/cover-designer.html
-msgid "Texts"
-msgstr "Teksty"
+msgid "On the cover"
+msgstr "Na okładce"
 
 #: src/ludamus/templates/components/cover-designer.html
 msgid "Add text"
 msgstr "Dodaj tekst"
 
 #: src/ludamus/templates/components/cover-designer.html
-msgid ""
-"No text on the cover. Add one here, or pick the Text tool and click the "
-"preview."
-msgstr ""
-"Na okładce nie ma tekstu. Dodaj go tutaj albo wybierz narzędzie Tekst i "
-"kliknij podgląd."
+msgid "Add image"
+msgstr "Dodaj obraz"
 
 #: src/ludamus/templates/components/cover-designer.html
-msgid "A cover holds up to 6 texts."
-msgstr "Okładka mieści do 6 tekstów."
+msgid ""
+"Nothing on the cover yet. Add text or an image here, pick the Text tool and "
+"click the preview, or drop a logo onto the preview."
+msgstr ""
+"Na okładce jeszcze nic nie ma. Dodaj tu tekst albo obraz, wybierz narzędzie "
+"Tekst i kliknij podgląd albo upuść logo na podgląd."
+
+#: src/ludamus/templates/components/cover-designer.html
+msgid "A cover holds up to 6 texts and images."
+msgstr "Okładka mieści do 6 tekstów i obrazów."
 
 #: src/ludamus/templates/components/cover-designer.html
 msgid "Position"
@@ -8521,14 +8536,19 @@ msgid "Background behind text"
 msgstr "Tło pod tekstem"
 
 #: src/ludamus/templates/components/cover-designer.html
-msgid ""
-"Cards crop the top and bottom, so some of the text will be cut in places."
-msgstr ""
-"Karty przycinają górę i dół, więc część tekstu miejscami zostanie ucięta."
+msgid "Image size"
+msgstr "Rozmiar obrazu"
 
 #: src/ludamus/templates/components/cover-designer.html
-msgid "Remove text"
-msgstr "Usuń tekst"
+msgid "Background behind image"
+msgstr "Tło pod obrazem"
+
+#: src/ludamus/templates/components/cover-designer.html
+msgid ""
+"Cards crop the top and bottom, so part of what is on the cover will be cut "
+"in places."
+msgstr ""
+"Karty przycinają górę i dół, więc część okładki miejscami zostanie ucięta."
 
 #: src/ludamus/templates/components/cover-designer.html
 msgid "Reroll"
@@ -17089,6 +17109,12 @@ msgid ""
 msgstr ""
 "Bilety kupione na wydarzenia w tej sferze pojawią się tutaj, gotowe do "
 "pokazania przy wejściu."
+
+#~ msgid "Texts"
+#~ msgstr "Teksty"
+
+#~ msgid "Remove text"
+#~ msgstr "Usuń tekst"
 
 #~ msgid "Text on cover"
 #~ msgstr "Tekst na okładce"

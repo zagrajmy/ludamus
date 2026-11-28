@@ -1,23 +1,24 @@
 /**
  * Pointer gestures on the cover preview. With the Text tool on, a click places
- * a new text; otherwise a press picks the text under it (or none) and a drag
- * moves it. Points are in the canvas's own pixels.
+ * a new text; otherwise a press picks the text or image under it (or none) and
+ * a drag moves it. Points are in the canvas's own pixels.
  */
-import { type Point } from "./text";
+import { type Point } from "./geometry";
 
 export interface StageGestures {
-  /** Moves the picked text by how far the pointer has gone since the press. */
+  /** Moves the picked layer by how far the pointer has gone since the press. */
   drag: (moved: Point) => void;
-  /** Whether a text lies under the point, for the hover cursor. */
+  /** Whether a text or image lies under the point, for the hover cursor. */
   over: (point: Point) => boolean;
-  /** Selects the topmost text under the point; returns whether there was one. */
+  /** Selects the topmost layer under the point; returns whether there was one. */
   pick: (point: Point) => boolean;
   place: (point: Point) => void;
   /** Whether the Text tool is on, so the next press places a text. */
   placing: () => boolean;
 }
 
-const canvasPoint = (canvas: HTMLCanvasElement, event: MouseEvent): Point => {
+/** Where a pointer event lands on `canvas`, in the canvas's own pixels. */
+export const canvasPoint = (canvas: HTMLCanvasElement, event: MouseEvent): Point => {
   const box = canvas.getBoundingClientRect();
   return {
     x: (event.clientX - box.left) * (canvas.width / box.width),
