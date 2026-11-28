@@ -309,9 +309,10 @@
             {% tessera_range "t-range" min="0" max="10" step="1" value="3" aria_label="Example slider" extra_class="w-56" %}
         </div>
         <div class="relative bg-background pt-12 px-8 pb-8 min-h-48 flex items-center justify-center">
-            <code class="absolute top-3 left-3 text-xs text-foreground-muted">{% templatetag openblock %} tessera_swatch {% templatetag closeblock %}</code>
+            <code id="t-swatch-caption"
+                  class="absolute top-3 left-3 text-xs text-foreground-muted">{% templatetag openblock %} tessera_swatch {% templatetag closeblock %}</code>
             <div role="radiogroup"
-                 aria-label="Example colors"
+                 aria-labelledby="t-swatch-caption"
                  class="flex items-center gap-2">
                 {% tessera_swatch "auto" name="t-swatch" label="Auto" shape="word" checked=True %}
                 {% tessera_swatch "ink" name="t-swatch" label="Dark" color="#1c1917" %}
