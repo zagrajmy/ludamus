@@ -15,7 +15,7 @@ def copy_source_to_gravatar_flag(apps, _schema_editor):
 
 class Migration(migrations.Migration):
 
-    dependencies = [("db_main", "0206_merge_20261126_1955")]
+    dependencies = [("db_main", "0207_external_tool")]
 
     operations = [
         migrations.AddField(
