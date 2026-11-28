@@ -125,6 +125,12 @@ constructor, and own transactional boundaries.
   refactor without a behavior change (asserting call sequences, mock
   arguments, field-by-field mapping) costs more than it guards.
 
+## Smoke test
+
+Target: staging
+
+Staging is <https://test.zagrajmy.net>.
+
 ## Rules
 
 - Functions/methods with 3+ parameters (excluding `self`) take them as
