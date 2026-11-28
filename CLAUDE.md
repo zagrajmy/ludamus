@@ -125,12 +125,6 @@ constructor, and own transactional boundaries.
   refactor without a behavior change (asserting call sequences, mock
   arguments, field-by-field mapping) costs more than it guards.
 
-## Smoke test
-
-Target: staging
-
-Staging is <https://test.zagrajmy.net>.
-
 ## Rules
 
 - Functions/methods with 3+ parameters (excluding `self`) take them as
@@ -181,6 +175,8 @@ Staging is <https://test.zagrajmy.net>.
 - [Sandbox toolchain](docs/agents/sandbox.md) — fallbacks when the egress
   proxy blocks mise's GitHub downloads (Claude Code on the web)
 - [URL conventions](docs/CODE_LAYOUT.md)
+- [Staging](docs/DEPLOYMENT.md#7-staging-testzagrajmynet) — its address, the
+  one-PR-at-a-time limit, and how to put a PR there
 - [Moderation](docs/agents/moderation.md) — notices, chat reports, staff
   decisions, statements of reasons, police and UKE requests
 - [Verification](docs/VERIFICATION.md) — Hypothesis/CrossHair properties, Bend
