@@ -31,7 +31,7 @@
            class="text-sm font-semibold {% if source in avatar.available_sources %}cursor-pointer after:absolute after:inset-0 after:rounded-xl after:content-['']{% else %}text-foreground-muted{% endif %}">
         {{ title }}
     </label>
-    <p class="text-xs text-foreground-muted">{{ caption }}</p>
+    <p class="text-xs text-pretty text-foreground-muted">{{ caption }}</p>
     {% if link_href %}
         <a href="{{ link_href }}"
            target="_blank"
