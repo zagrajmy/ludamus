@@ -242,8 +242,7 @@ class EventSettingsForm(forms.Form):
             )
 
     def clean_cover_design(self) -> CoverDesignData | None:
-        raw = self.cleaned_data.get("cover_design") or ""
-        if not raw:
+        if not (raw := self.cleaned_data.get("cover_design") or ""):
             return None
         try:
             return CoverDesignData.model_validate_json(raw)

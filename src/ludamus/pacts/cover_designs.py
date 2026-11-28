@@ -133,7 +133,8 @@ class CoverDesignRepositoryProtocol(Protocol):
 
 
 class CoverDesignServiceProtocol(Protocol):
-    def check(self, *, data: CoverDesignData, asset_count: int) -> None: ...
+    @staticmethod
+    def check(*, data: CoverDesignData, asset_count: int) -> None: ...
     def save(
         self,
         *,

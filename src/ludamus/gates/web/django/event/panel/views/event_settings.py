@@ -46,6 +46,7 @@ if TYPE_CHECKING:
 
     from django.core.files.uploadedfile import UploadedFile
     from django.http import HttpResponse
+    from django.utils.functional import _StrPromise
 
     from ludamus.pacts.cover_designs import CoverDesignData
     from ludamus.pacts.event import EventDTO
@@ -62,17 +63,21 @@ class KeptDesign(NamedTuple):
     assets: Sequence[UploadedFileProtocol]
 
 
-# A refused save names the field to blame and what to say there.
+class _FieldError(NamedTuple):
+    """The field a refused save blames, and what to say there."""
+
+    field: str
+    message: _StrPromise
+
+
 _FIELD_ERRORS = {
-    EventSlugConflictError: (
-        "slug",
-        gettext_lazy("An event with this slug already exists."),
+    EventSlugConflictError: _FieldError(
+        "slug", gettext_lazy("An event with this slug already exists.")
     ),
-    EventDatesInvalidError: (
-        "end_time",
-        gettext_lazy("End time must be after start time."),
+    EventDatesInvalidError: _FieldError(
+        "end_time", gettext_lazy("End time must be after start time.")
     ),
-    EventPublicationInvalidError: (
+    EventPublicationInvalidError: _FieldError(
         "publication_time",
         gettext_lazy("Publication time must not be after start time."),
     ),
@@ -83,8 +88,8 @@ _REFUSALS = (*_FIELD_ERRORS, CoverDesignInvalidError)
 def _refusal(error: Exception) -> tuple[str, str]:
     if isinstance(error, CoverDesignInvalidError):
         return "cover_design", unreadable_design_error()
-    field, message = _FIELD_ERRORS[type(error)]
-    return field, str(message)
+    refusal = _FIELD_ERRORS[type(error)]
+    return refusal.field, str(refusal.message)
 
 
 def _designs_url(slug: str) -> str:

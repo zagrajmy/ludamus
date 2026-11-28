@@ -20,6 +20,7 @@ from ludamus.links.db.django.models import (
 from ludamus.links.db.django.users import user_dto
 from ludamus.pacts.availability import part_of, programme_date
 from ludamus.pacts.event import EventDTO, FacilitatorListItemDTO
+from ludamus.pacts.event_deletion import EventDeletionBallotDTO, EventDeletionStep
 from ludamus.pacts.integrations import (
     EventIntegrationDTO,
     IntegrationImplementationId,
@@ -109,6 +110,28 @@ def panel_context(event, *, active_nav: str | None = None, **stats: int) -> dict
     if active_nav:
         context["active_nav"] = active_nav
     return context
+
+
+SOLO_MANAGER_BALLOT = EventDeletionBallotDTO(
+    manager_count=1,
+    approvals_needed=1,
+    approvals=[],
+    next_step=EventDeletionStep.DELETE,
+    missing_after_viewer=0,
+)
+
+
+def settings_page_context(response: HttpResponse, event, *, form) -> dict:
+    # The event settings page of an event its viewer manages alone.
+    return {
+        **panel_context(event, active_nav="settings"),
+        "is_proposal_active": response.context["is_proposal_active"],
+        "active_tab": "general",
+        "tab_urls": response.context["tab_urls"],
+        "deletion": SOLO_MANAGER_BALLOT,
+        "deletion_form": ANY,
+        "form": form,
+    }
 
 
 def assert_not_a_manager(response: HttpResponse) -> None:

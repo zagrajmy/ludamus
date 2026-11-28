@@ -1,7 +1,6 @@
 import json
 from datetime import timedelta
 from http import HTTPStatus
-from unittest.mock import ANY
 
 from django.contrib import messages
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -9,7 +8,6 @@ from django.urls import reverse
 from django.utils import timezone
 
 from ludamus.links.db.django.models import CoverDesign, CoverDesignAsset
-from ludamus.pacts.event_deletion import EventDeletionBallotDTO, EventDeletionStep
 from tests.integration.conftest import PNG_BYTES, EventFactory, SphereFactory
 from tests.integration.utils import (
     FormErrorsMatcher,
@@ -18,16 +16,8 @@ from tests.integration.utils import (
 )
 from tests.integration.web.panel.helpers import (
     assert_not_a_manager,
-    panel_context,
+    settings_page_context,
     settings_post_data,
-)
-
-SOLO_MANAGER_BALLOT = EventDeletionBallotDTO(
-    manager_count=1,
-    approvals_needed=1,
-    approvals=[],
-    next_step=EventDeletionStep.DELETE,
-    missing_after_viewer=0,
 )
 
 DESIGN = {
@@ -108,15 +98,11 @@ def assert_design_refused(response, event) -> None:
         response,
         HTTPStatus.OK,
         template_name="panel/settings.html",
-        context_data={
-            **panel_context(event, active_nav="settings"),
-            "is_proposal_active": response.context["is_proposal_active"],
-            "active_tab": "general",
-            "tab_urls": response.context["tab_urls"],
-            "deletion": SOLO_MANAGER_BALLOT,
-            "deletion_form": ANY,
-            "form": FormErrorsMatcher(cover_design=[UNREADABLE_DESIGN_ERROR]),
-        },
+        context_data=settings_page_context(
+            response,
+            event,
+            form=FormErrorsMatcher(cover_design=[UNREADABLE_DESIGN_ERROR]),
+        ),
     )
 
 
