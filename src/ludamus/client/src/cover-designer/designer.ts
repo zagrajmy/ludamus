@@ -9,6 +9,7 @@
  * time.
  */
 import { closeModal, openModal } from "../modal";
+import { paintRange } from "../range";
 import { type DropZone, wireDrop } from "./drop";
 import {
   type Box,
@@ -208,20 +209,17 @@ const getRenderer = (): Promise<Renderer> => {
   return attempt;
 };
 
-const RAMP_CLASS =
-  "relative aspect-square cursor-pointer rounded ring-1 ring-black/10 has-checked:ring-2 has-checked:ring-foreground has-checked:ring-offset-2 has-checked:ring-offset-bg-tertiary has-focus-visible:outline-2 has-focus-visible:outline-primary";
-
-/** One color in a custom-color ramp: a swatch that is a radio. */
-const rampSwatch = (name: string, hex: string, title: string): HTMLLabelElement => {
-  const label = document.createElement("label");
-  label.className = RAMP_CLASS;
+/** One color in a custom-color ramp: Tessera's swatch, cloned from the dialog's template. */
+const rampSwatch = (
+  template: HTMLTemplateElement,
+  { hex, name, title }: { hex: string; name: string; title: string },
+): HTMLLabelElement => {
+  const label = template.content.firstElementChild!.cloneNode(true) as HTMLLabelElement;
   label.style.backgroundColor = hex;
   label.title = title;
-  const input = document.createElement("input");
-  Object.assign(input, { name, type: "radio", value: hex });
-  input.className = "absolute inset-0 cursor-pointer opacity-0";
+  const input = label.querySelector("input")!;
+  Object.assign(input, { name, value: hex });
   input.setAttribute("aria-label", title);
-  label.append(input);
   return label;
 };
 
@@ -477,12 +475,15 @@ class Designer {
   }
 
   private buildRamps(): void {
+    const swatch = this.part<HTMLTemplateElement>("[data-cover-designer-ramp-swatch]")!;
     for (const holder of this.dialog.querySelectorAll<HTMLElement>("[data-cover-designer-ramp]")) {
       const name = `${this.inputId}-${holder.dataset.coverDesignerRamp ?? ""}`;
       for (const [family, steps] of Object.entries(RAMPS)) {
         const label = this.dialog.dataset[`ramp${family[0]!.toUpperCase()}${family.slice(1)}`];
         holder.append(
-          ...Object.entries(steps).map(([step, hex]) => rampSwatch(name, hex, `${label} ${step}`)),
+          ...Object.entries(steps).map(([step, hex]) =>
+            rampSwatch(swatch, { hex, name, title: `${label} ${step}` }),
+          ),
         );
       }
     }
@@ -779,9 +780,7 @@ class Designer {
   private setControl(control: string, value: number, label: string): void {
     const slider = this.part<HTMLInputElement>(`input[name="${this.inputId}-${control}"]`)!;
     slider.value = String(value);
-    // components/range-input.html paints the filled part of the track up to --fill.
-    const share = (value - Number(slider.min)) / (Number(slider.max) - Number(slider.min));
-    slider.style.setProperty("--fill", `${share * 100}%`);
+    paintRange(slider);
     this.part<HTMLOutputElement>(`[data-cover-designer-out="${control}"]`)!.value = label;
   }
 

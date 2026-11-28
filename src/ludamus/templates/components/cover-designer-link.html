@@ -1,11 +1,6 @@
 {% load i18n tessera %}
 {# The quiet link that opens the cover designer for file input `id` (components/cover-designer.html). #}
 {# It runs on inside the field's hint, so it stays inline and keeps its icon and words together. #}
-<button type="button"
-        data-cover-designer-open="{{ id }}"
-        data-message-load-failed="{% translate "The cover designer did not load. Check your connection and try again." %}"
-        aria-haspopup="dialog"
-        class="group cursor-pointer whitespace-nowrap rounded-sm text-xs text-foreground-muted transition-colors hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
-    {% icon "paint-brush" variant="micro" class="inline size-3.5 align-[-0.2em]" %}
-    <span class="underline decoration-foreground-muted/40 underline-offset-3 group-hover:decoration-current">{% translate "Design a cover" %}</span>
-</button>
+{% translate "Design a cover" as design_label %}
+{% translate "The cover designer did not load. Check your connection and try again." as load_failed %}
+{% tessera_button design_label button_type="button" variant="link" size="sm" icon="paint-brush" data_cover_designer_open=id data_message_load_failed=load_failed aria_haspopup="dialog" %}

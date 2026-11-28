@@ -198,6 +198,34 @@ test.describe("Cover designer on the event settings", () => {
     await assertNoCspViolations(page);
   });
 
+  test("offers text colors and custom colors as choices", async ({ page }) => {
+    const dialog = await openDesigner(page);
+    await dialog.getByRole("button", { name: "Add text" }).click();
+
+    const textColor = dialog.getByRole("radiogroup", { name: "Text color" });
+    await expect(textColor.getByRole("radio")).toHaveCount(4);
+    await expect(textColor.getByRole("radio", { name: "Auto" })).toBeChecked();
+    await textColor.getByRole("radio", { name: "Light" }).check();
+    await expect(textColor.getByRole("radio", { name: "Light" })).toBeChecked();
+    await expect(textColor.getByRole("radio", { name: "Auto" })).not.toBeChecked();
+
+    await dialog.getByRole("radio", { name: /Custom/u }).check();
+    const ground = dialog.getByRole("radiogroup", { name: "Background" });
+    const accent = dialog.getByRole("radiogroup", { name: "Accent" });
+    await expect(ground).toBeVisible();
+    await ground.getByRole("radio", { name: "Teal 700" }).check();
+    await expect(ground.getByRole("radio", { name: "Teal 700" })).toBeChecked();
+    await accent.getByRole("radio", { name: "Coral 300" }).check();
+    await expect(accent.getByRole("radio", { name: "Coral 300" })).toBeChecked();
+
+    const facts = {
+      accent: "Coral 300",
+      ground: "Teal 700",
+      textColor: "Light",
+    };
+    await attachArtifacts(test.info(), { name: "cover-designer-colors", region: dialog, facts });
+  });
+
   test("stops adding texts at six", async ({ page }) => {
     const dialog = await openDesigner(page);
     const add = dialog.getByRole("button", { name: "Add text" });

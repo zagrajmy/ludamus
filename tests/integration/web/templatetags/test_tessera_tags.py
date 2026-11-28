@@ -1054,3 +1054,89 @@ class TestTable:
         table = re.search(r"<table[^>]*>", tpl.render(Context()))
         assert table is not None
         assert table.group() == '<table class="min-w-full divide-y divide-border">'
+
+
+class TestRange:
+    @staticmethod
+    def _render(tag: str, **context: object) -> str:
+        return Template("{% load tessera %}" + tag).render(Context(context))
+
+    def test_starts_filled_up_to_its_value(self) -> None:
+        html = self._render(
+            '{% tessera_range name="size" min="0" max="4" step="1" value=page %}',
+            page=1,
+        )
+        assert 'type="range"' in html
+        assert 'value="1"' in html
+        assert "--fill: 25%" in html
+
+    def test_without_a_value_starts_filled_to_the_middle(self) -> None:
+        html = self._render('{% tessera_range name="size" min="2.5" max="9" %}')
+        assert "value=" not in html
+        assert "--fill: 50%" in html
+
+    def test_a_range_of_one_page_reads_full(self) -> None:
+        html = self._render('{% tessera_range name="page" min="1" max="1" value="1" %}')
+        assert "--fill: 100%" in html
+
+    def test_passes_its_other_keywords_as_attributes(self) -> None:
+        html = self._render(
+            "{% tessera_range name='page' id='pager' min='1' max='3' value='2'"
+            " hx_get='/grid/' hx_trigger='change' data_room_page=True %}"
+        )
+        assert 'id="pager"' in html
+        assert 'hx-get="/grid/"' in html
+        assert 'hx-trigger="change"' in html
+        assert re.search(r"\sdata-room-page[\s>]", html)
+
+    def test_escapes_attribute_values(self) -> None:
+        html = self._render(
+            '{% tessera_range name="size" min="0" max="2" aria_label=label %}',
+            label='"><script>alert(1)</script>',
+        )
+        assert "<script>" not in html
+
+
+class TestSwatch:
+    @staticmethod
+    def _render(tag: str, **context: object) -> str:
+        return Template("{% load tessera %}" + tag).render(Context(context))
+
+    def test_a_color_is_a_radio_named_by_its_label(self) -> None:
+        html = self._render(
+            '{% tessera_swatch "ink" name="color" label="Dark" color="#1c1917" %}'
+        )
+        assert 'type="radio"' in html
+        assert 'name="color"' in html
+        assert 'value="ink"' in html
+        assert 'aria-label="Dark"' in html
+        assert "background-color: #1c1917" in html
+
+    def test_a_word_shows_its_label_instead_of_a_color(self) -> None:
+        html = self._render(
+            '{% tessera_swatch "auto" name="color" label="Auto" shape="word" %}'
+        )
+        assert ">Auto" in html
+        assert "aria-label" not in html
+        assert "background-color" not in html
+
+    def test_marks_the_chosen_one_checked(self) -> None:
+        html = self._render(
+            '{% tessera_swatch "auto" name="c" label="Auto" shape="word"'
+            " checked=True %}"
+        )
+        assert re.search(r"<input[^>]*\schecked[\s>]", html)
+
+    def test_passes_its_other_keywords_to_the_swatch(self) -> None:
+        html = self._render(
+            '{% tessera_swatch "ink" name="c" label="Dark" data_text_swatch="ink" %}'
+        )
+        assert 'data-text-swatch="ink"' in html
+
+    def test_escapes_label_and_color(self) -> None:
+        html = self._render(
+            '{% tessera_swatch "x" name="c" label=label color=color %}',
+            label='"><script>alert(1)</script>',
+            color='red"><script>alert(2)</script>',
+        )
+        assert "<script>" not in html

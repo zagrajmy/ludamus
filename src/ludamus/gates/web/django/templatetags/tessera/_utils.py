@@ -47,3 +47,33 @@ def format_tag_attrs(
         name = key.replace("_", "-") if key.startswith(("aria_", "data_")) else key
         parts.append(format_html('{}="{}"', name, value))
     return format_html_join(" ", "{}", ((part,) for part in parts))
+
+
+def render_html_attrs(attrs: Mapping[str, str | float | bool | None]) -> str:
+    """Render keywords as HTML attributes, each with a leading space.
+
+    Underscores become hyphens (``hx_get`` -> ``hx-get``), ``True`` renders the
+    bare attribute, and ``None`` or ``False`` leaves the attribute out.
+
+    Returns:
+        The escaped attributes, ready to follow a tag name.
+    """
+    kept = [
+        (key.replace("_", "-"), value)
+        for key, value in attrs.items()
+        if value is not None and value is not False
+    ]
+    return format_html_join(
+        "",
+        "{}",
+        (
+            (
+                (
+                    format_html(" {}", name)
+                    if value is True
+                    else format_html(' {}="{}"', name, value)
+                ),
+            )
+            for name, value in kept
+        ),
+    )

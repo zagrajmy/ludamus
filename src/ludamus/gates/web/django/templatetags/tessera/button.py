@@ -17,7 +17,20 @@ VARIANT_CLASSES = {
     "primary": "btn btn-primary",
     "secondary": "btn btn-secondary",
     "danger": "btn btn-danger",
+    # A quiet action that runs on inside text, such as a hint: underlined words,
+    # no box. Its icon stays outside the underline.
+    "link": (
+        "group cursor-pointer whitespace-nowrap rounded-sm text-foreground-muted"
+        " transition-colors hover:text-primary focus-visible:outline-2"
+        " focus-visible:outline-offset-2 focus-visible:outline-primary"
+        " [&_.btn-label]:underline [&_.btn-label]:underline-offset-3"
+        " [&_.btn-label]:decoration-foreground-muted/40"
+        " group-hover:[&_.btn-label]:decoration-current"
+    ),
 }
+# The link variant takes the size of the text around it, with no padding.
+_LINK_SIZE_CLASSES = {"sm": "text-xs", "md": "text-sm", "lg": "text-base"}
+_LINK_ICON_CLASS = "inline align-[-0.2em]"
 
 
 def render_button(
@@ -52,23 +65,23 @@ def render_button(
     Returns:
         HTML string of the rendered button.
     """
+    is_link = variant == "link"
     if full_width_mobile is None:
-        full_width_mobile = href is None
+        full_width_mobile = href is None and not is_link
+    sizes = _LINK_SIZE_CLASSES if is_link else SIZE_CLASSES
     class_str = clsx(
         VARIANT_CLASSES.get(variant, VARIANT_CLASSES["primary"]),
-        SIZE_CLASSES.get(size, SIZE_CLASSES["md"]),
+        sizes.get(size, sizes["md"]),
         full_width_mobile and "max-md:w-full",
         disabled and "opacity-50 cursor-not-allowed",
         extra_class,
     )
 
-    icon_html = (
-        render_icon(
-            icon, **{"class": _ICON_SIZE_CLASSES.get(size, _ICON_SIZE_CLASSES["md"])}
-        )
-        if icon
-        else ""
+    icon_class = clsx(
+        _ICON_SIZE_CLASSES.get(size, _ICON_SIZE_CLASSES["md"]),
+        is_link and _LINK_ICON_CLASS,
     )
+    icon_html = render_icon(icon, **{"class": icon_class}) if icon else ""
     # Span, not a bare text node: a surface can only hide what it can select.
     body = format_html('{}<span class="btn-label">{}</span>', icon_html, text)
     rendered_attrs = format_html_join(

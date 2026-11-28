@@ -115,6 +115,7 @@ export default defineConfig({
         "programme-space-order": resolve(rootDir, "src/programme-space-order.ts"),
         prologue: resolve(rootDir, "src/prologue.ts"),
         "propose-copy": resolve(rootDir, "src/propose-copy.ts"),
+        range: resolve(rootDir, "src/range.ts"),
         "room-lanes": resolve(rootDir, "src/room-lanes.ts"),
         "schedule-fold": resolve(rootDir, "src/schedule-fold.ts"),
         "schedule-now": resolve(rootDir, "src/schedule-now.ts"),
