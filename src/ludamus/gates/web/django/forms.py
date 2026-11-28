@@ -89,10 +89,12 @@ class SavedDesigns(NamedTuple):
 
 
 class DropzoneFileInput(forms.ClearableFileInput):
-    # `fit`, `crop`, `designer` and `designs` are read by the tessera dropzone
-    # renderer, never written to the input: they say how the preview frames the
-    # file and whether the cover designer is offered beside it (and keeps its
-    # designs), which is the renderer's business and not the browser's.
+    # `fit`, `crop`, `shape`, `designer` and `designs` are read by the tessera
+    # dropzone renderer, never written to the input: they say how the preview
+    # frames the file and whether the cover designer is offered beside it (and
+    # keeps its designs), which is the renderer's business and not the
+    # browser's. An "avatar" dropzone is the picture itself, a circle the size
+    # of the avatar it sets.
     designs: SavedDesigns | None = None
 
     def __init__(
@@ -101,11 +103,13 @@ class DropzoneFileInput(forms.ClearableFileInput):
         attrs: dict[str, str] | None = None,
         fit: Literal["cover", "contain"] = "cover",
         crop: CoverCrop | None = None,
+        shape: Literal["frame", "avatar"] = "frame",
         designer: bool = False,
     ) -> None:
         super().__init__(attrs)
         self.fit = fit
         self.crop = crop
+        self.shape = shape
         self.designer = designer
 
 

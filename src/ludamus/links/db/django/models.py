@@ -83,6 +83,7 @@ from ludamus.pacts.user import (
     MAX_AVATAR_URL_LENGTH,
     PROFILE_DISCORD_USERNAME_MAX_LENGTH,
     AgeBand,
+    AvatarSource,
     UserType,
     public_display_name,
 )
@@ -207,11 +208,14 @@ class User(AbstractBaseUser, PermissionsMixin):
         default="",
         help_text=_("Profile avatar URL (e.g. from Auth0)"),
     )
-    use_gravatar = models.BooleanField(
-        _("Use Gravatar"),
-        default=False,
-        help_text=_("Use Gravatar instead of provider avatar"),
+    avatar_source = models.CharField(
+        _("Avatar source"),
+        max_length=16,
+        choices=[(source.value, source.name) for source in AvatarSource],
+        default=AvatarSource.PROVIDER.value,
+        help_text=_("Which picture the member picked as their avatar"),
     )
+    uploaded_avatar = models.ImageField(upload_to=unique_upload_to, blank=True)
     # Single-use handle that lets the intended person sign in and take over a
     # managed companion row as their own account. Mirrors the waitlist-offer
     # claim_token pattern. Empty for active accounts.
@@ -245,6 +249,10 @@ class User(AbstractBaseUser, PermissionsMixin):
     @property
     def full_name(self) -> str:
         return self.get_full_name()
+
+    @property
+    def uploaded_avatar_url(self) -> str:
+        return self.uploaded_avatar.url if self.uploaded_avatar else ""
 
     class Meta:
         db_table = "user"
