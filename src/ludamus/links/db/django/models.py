@@ -2987,3 +2987,52 @@ class ExternalTool(models.Model):
 
     def __str__(self) -> str:
         return self.name
+
+
+class CoverDesign(models.Model):
+    """How an event's cover was made in the cover designer.
+
+    Kept so a later edition can start from it: `data` is the designer's own
+    description (pattern, colors, texts, where its images go), `preview` the
+    cover it made, and the images it names are `assets`, by position.
+    """
+
+    event = models.ForeignKey(
+        Event, on_delete=models.CASCADE, related_name="cover_designs"
+    )
+    data = models.JSONField()
+    preview = models.ImageField(upload_to=unique_upload_to)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "cover_design"
+        indexes = (
+            models.Index(
+                fields=("event", "-created_at"), name="cover_design_event_newest"
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"cover design {self.pk} of event {self.event_id}"
+
+
+class CoverDesignAsset(models.Model):
+    """An image a cover design uses: its photo background or a logo, scaled down."""
+
+    design = models.ForeignKey(
+        CoverDesign, on_delete=models.CASCADE, related_name="assets"
+    )
+    position = models.PositiveSmallIntegerField()
+    image = models.ImageField(upload_to=unique_upload_to)
+
+    class Meta:
+        db_table = "cover_design_asset"
+        ordering = ("position",)
+        constraints = (
+            models.UniqueConstraint(
+                fields=("design", "position"), name="cover_design_asset_unique_position"
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"image {self.position} of cover design {self.design_id}"

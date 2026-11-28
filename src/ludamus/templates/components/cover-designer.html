@@ -17,6 +17,9 @@
             class="modal w-[calc(100%-2rem)] max-w-5xl overflow-hidden p-0 sm:h-[min(44rem,calc(100dvh-2rem))] max-sm:h-dvh max-sm:max-h-dvh max-sm:w-full max-sm:max-w-full max-sm:rounded-none max-sm:border-0"
             aria-labelledby="cover-designer-{{ id }}-title"
             data-cover-designer="{{ id }}"
+            {% if designs %}data-designs-url="{{ designs.url }}" data-design-field="{{ designs.field }}" data-design-images-field="{{ designs.images_field }}"{% endif %}
+            data-message-started="{% translate "Started from the design of {name}." %}"
+            data-message-history-failed="{% translate "Earlier designs could not be loaded." %}"
             data-message-unsupported="{% translate "This browser cannot draw the patterns. Use your own image as the background, open the page in a recent Chrome, Edge or Safari, or upload a picture instead." %}"
             data-message-lost="{% translate "Drawing stopped. Close this window and open it again." %}"
             data-message-saving="{% translate "Saving the image…" %}"
@@ -82,6 +85,36 @@
                 </p>
             </div>
             <div class="grid content-start gap-5 p-4 sm:overflow-y-auto sm:border-l sm:border-border sm:p-5">
+                {% if designs %}
+                    <section data-cover-designer-history
+                             hidden
+                             class="grid min-w-0 gap-2"
+                             aria-labelledby="cover-designer-{{ id }}-history">
+                        <h3 id="cover-designer-{{ id }}-history"
+                            class="text-sm font-semibold text-foreground">
+                            {% translate "Start from an earlier design" %}
+                        </h3>
+                        <ul data-cover-designer-history-list
+                            aria-labelledby="cover-designer-{{ id }}-history"
+                            class="grid grid-cols-2 gap-2">
+                        </ul>
+                        <template data-cover-designer-history-item>
+                            <li>
+                                <button type="button"
+                                        data-cover-designer-action="use-design"
+                                        class="grid w-full cursor-pointer gap-1 rounded-lg p-1 text-left transition-colors duration-150 hover:bg-bg-tertiary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+                                    <img alt=""
+                                         loading="lazy"
+                                         class="aspect-video w-full rounded-md bg-bg-tertiary object-cover ring-1 ring-border">
+                                    <span data-cover-designer-history-name
+                                          class="truncate text-xs font-medium text-foreground"></span>
+                                    <span data-cover-designer-history-date
+                                          class="text-xs text-foreground-muted"></span>
+                                </button>
+                            </li>
+                        </template>
+                    </section>
+                {% endif %}
                 <fieldset class="grid min-w-0 gap-2">
                     <legend class="mb-2 text-sm font-semibold text-foreground">{% translate "Background" %}</legend>
                     <div class="grid grid-cols-3 gap-2">

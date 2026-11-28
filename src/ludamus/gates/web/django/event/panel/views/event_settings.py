@@ -2,15 +2,16 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 from django import forms
 from django.contrib import messages
 from django.shortcuts import redirect
 from django.template.response import TemplateResponse
+from django.urls import reverse
 from django.utils.timezone import localtime
 from django.utils.translation import gettext as _
-from django.utils.translation import pgettext
+from django.utils.translation import gettext_lazy, pgettext
 from django.views.generic.base import View
 
 from ludamus.gates.web.django.event.panel.views.base import EventPanelMixin
@@ -20,7 +21,9 @@ from ludamus.gates.web.django.request_ids import parse_ids
 from ludamus.gates.web.django.settings_forms import (
     EventDeletionConfirmForm,
     EventSettingsForm,
+    unreadable_design_error,
 )
+from ludamus.pacts.cover_designs import CoverDesignInvalidError
 from ludamus.pacts.errors import NotFoundError
 from ludamus.pacts.event import (
     EventDatesInvalidError,
@@ -31,14 +34,61 @@ from ludamus.pacts.event import (
     PublicationIntent,
 )
 from ludamus.pacts.ids import EventId
-from ludamus.pacts.images import StoredFile, resolve_uploaded_file_field, stored_file
+from ludamus.pacts.images import (
+    StoredFile,
+    parse_uploaded_file,
+    resolve_uploaded_file_field,
+    stored_file,
+)
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+    from django.core.files.uploadedfile import UploadedFile
     from django.http import HttpResponse
 
+    from ludamus.pacts.cover_designs import CoverDesignData
     from ludamus.pacts.event import EventDTO
     from ludamus.pacts.event_deletion import EventDeletionBallotDTO
     from ludamus.pacts.event_settings import ProposalSettingsUpdateData
+    from ludamus.pacts.images import UploadedFileProtocol
+
+
+class KeptDesign(NamedTuple):
+    """A cover design to keep beside the cover it made."""
+
+    data: CoverDesignData
+    preview: UploadedFileProtocol
+    assets: Sequence[UploadedFileProtocol]
+
+
+# A refused save names the field to blame and what to say there.
+_FIELD_ERRORS = {
+    EventSlugConflictError: (
+        "slug",
+        gettext_lazy("An event with this slug already exists."),
+    ),
+    EventDatesInvalidError: (
+        "end_time",
+        gettext_lazy("End time must be after start time."),
+    ),
+    EventPublicationInvalidError: (
+        "publication_time",
+        gettext_lazy("Publication time must not be after start time."),
+    ),
+}
+_REFUSALS = (*_FIELD_ERRORS, CoverDesignInvalidError)
+
+
+def _refusal(error: Exception) -> tuple[str, str]:
+    if isinstance(error, CoverDesignInvalidError):
+        return "cover_design", unreadable_design_error()
+    field, message = _FIELD_ERRORS[type(error)]
+    return field, str(message)
+
+
+def _designs_url(slug: str) -> str:
+    return reverse("panel:event-cover-designs", kwargs={"slug": slug})
 
 
 def _override_to_choice(*, value: bool | None) -> str:
@@ -153,7 +203,7 @@ class EventSettingsPageView(EventPanelMixin, View):
 
     def _saved_settings_form(self) -> EventSettingsForm:
         override = self.current_event.allow_facilitator_session_edit
-        return EventSettingsForm(
+        form = EventSettingsForm(
             initial={
                 "name": self.current_event.name,
                 "slug": self.current_event.slug,
@@ -182,6 +232,8 @@ class EventSettingsPageView(EventPanelMixin, View):
                 ),
             }
         )
+        form.offer_designs(_designs_url(self.current_event.slug))
+        return form
 
     def render_page(
         self,
@@ -212,6 +264,7 @@ class EventSettingsPageView(EventPanelMixin, View):
             self.request.FILES,
             initial=_stored_images(self.current_event),
         )
+        form.offer_designs(_designs_url(slug))
         if not form.is_valid():
             return self.render_page(form=form)
 
@@ -219,6 +272,11 @@ class EventSettingsPageView(EventPanelMixin, View):
         new_slug = cd["slug"]
 
         try:
+            kept = self._checked_design(
+                data=cd.get("cover_design"),
+                cover=cd.get("cover_image"),
+                uploads=cd.get("cover_design_assets") or [],
+            )
             self.request.services.event_settings.update_general(
                 sphere_id=self.request.context.current_sphere_id,
                 slug=slug,
@@ -228,23 +286,43 @@ class EventSettingsPageView(EventPanelMixin, View):
                     chosen_time=cd.get("publication_time"),
                 ),
             )
-        except EventSlugConflictError:
-            form.add_error("slug", _("An event with this slug already exists."))
-            return self.render_page(form=form)
-        except EventDatesInvalidError:
-            form.add_error("end_time", _("End time must be after start time."))
-            return self.render_page(form=form)
-        except EventPublicationInvalidError:
-            form.add_error(
-                "publication_time", _("Publication time must not be after start time.")
-            )
+        except _REFUSALS as error:
+            form.add_error(*_refusal(error))
             return self.render_page(form=form)
         except NotFoundError:
             messages.error(self.request, _("Event not found."))
             return redirect("panel:index")
 
+        if kept is not None:
+            self.request.services.cover_designs.save(
+                event_id=EventId(self.current_event.pk),
+                data=kept.data,
+                preview=kept.preview,
+                assets=kept.assets,
+            )
         messages.success(self.request, _("Event settings saved successfully."))
         return redirect("panel:event-settings", slug=new_slug)
+
+    def _checked_design(
+        self,
+        *,
+        data: CoverDesignData | None,
+        cover: UploadedFileProtocol | StoredFile | bool | None,
+        uploads: Sequence[UploadedFile[bytes]],
+    ) -> KeptDesign | None:
+        """Read the design posted beside a new cover; none without a new cover.
+
+        Returns:
+            The design to keep, or None when there is nothing to keep.
+
+        Raises:
+            CoverDesignInvalidError: it names images that did not come with it.
+        """
+        preview = parse_uploaded_file(cover)
+        if data is None or preview is None:
+            return None
+        self.request.services.cover_designs.check(data=data, asset_count=len(uploads))
+        return KeptDesign(data=data, preview=preview, assets=uploads)
 
 
 class EventDisplaySettingsPageView(EventPanelMixin, View):

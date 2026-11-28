@@ -1975,6 +1975,14 @@ msgid "Your approval is withdrawn."
 msgstr "Wycofano Twoją zgodę."
 
 #: src/ludamus/gates/web/django/event/panel/views/event_settings.py
+msgid "An event with this slug already exists."
+msgstr "Wydarzenie o tym slugu już istnieje."
+
+#: src/ludamus/gates/web/django/event/panel/views/event_settings.py
+msgid "Publication time must not be after start time."
+msgstr "Czas publikacji nie może być późniejszy niż czas rozpoczęcia."
+
+#: src/ludamus/gates/web/django/event/panel/views/event_settings.py
 #, python-brace-format
 msgid "Use sphere default (currently: {})"
 msgstr "Użyj domyślnego ustawienia sfery (obecnie: {})"
@@ -2053,14 +2061,6 @@ msgstr "Wymagane"
 #: src/ludamus/templates/panel/session-field-edit.html
 msgid "Optional"
 msgstr "Opcjonalne"
-
-#: src/ludamus/gates/web/django/event/panel/views/event_settings.py
-msgid "An event with this slug already exists."
-msgstr "Wydarzenie o tym slugu już istnieje."
-
-#: src/ludamus/gates/web/django/event/panel/views/event_settings.py
-msgid "Publication time must not be after start time."
-msgstr "Czas publikacji nie może być późniejszy niż czas rozpoczęcia."
 
 #: src/ludamus/gates/web/django/event/panel/views/event_settings.py
 msgid "Event settings saved successfully."
@@ -4640,6 +4640,14 @@ msgid ""
 msgstr ""
 "W krótkim czasie wysłano stąd kilka zgłoszeń. Spróbuj ponownie za godzinę "
 "albo napisz na %(email)s."
+
+#: src/ludamus/gates/web/django/settings_forms.py
+msgid ""
+"The cover design could not be read. Open the designer and use the cover "
+"again."
+msgstr ""
+"Nie udało się odczytać projektu okładki. Otwórz projektanta i użyj okładki "
+"jeszcze raz."
 
 #: src/ludamus/gates/web/django/settings_forms.py
 msgid "URL identifier for this event. Must be unique."
@@ -8360,6 +8368,15 @@ msgid "Design a cover"
 msgstr "Zaprojektuj okładkę"
 
 #: src/ludamus/templates/components/cover-designer.html
+#, python-brace-format
+msgid "Started from the design of {name}."
+msgstr "Zaczęto od projektu wydarzenia {name}."
+
+#: src/ludamus/templates/components/cover-designer.html
+msgid "Earlier designs could not be loaded."
+msgstr "Nie udało się wczytać wcześniejszych projektów."
+
+#: src/ludamus/templates/components/cover-designer.html
 msgid ""
 "This browser cannot draw the patterns. Use your own image as the background, "
 "open the page in a recent Chrome, Edge or Safari, or upload a picture "
@@ -8463,6 +8480,10 @@ msgstr "Linia kadrowania"
 #: src/ludamus/templates/components/cover-designer.html
 msgid "Cover preview"
 msgstr "Podgląd okładki"
+
+#: src/ludamus/templates/components/cover-designer.html
+msgid "Start from an earlier design"
+msgstr "Zacznij od wcześniejszego projektu"
 
 #: src/ludamus/templates/components/cover-designer.html
 msgid "Your image"

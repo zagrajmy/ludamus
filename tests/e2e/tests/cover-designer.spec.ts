@@ -6,6 +6,8 @@ import { assertNoCspViolations, installCspViolationCollector } from "./helpers/c
 import { expect, test } from "./helpers/fixtures";
 
 const SETTINGS_URL = "/panel/event/lakeside-weekend/settings/";
+// The round trip saves the settings; the cover lab above must stay untouched.
+const DESIGN_LAB_URL = "/panel/event/cover-studio-night/settings/";
 const MAX_TEXTS = 6;
 /** A 1×1 PNG: enough for a picture the designer can read. */
 const PIXEL_PNG = Buffer.from(
@@ -20,10 +22,10 @@ const withoutWebGpu = (page: Page) =>
     Object.defineProperty(Navigator.prototype, "gpu", { configurable: true, get: () => undefined });
   });
 
-const openDesigner = async (page: Page): Promise<Locator> => {
+const openDesigner = async (page: Page, url = SETTINGS_URL): Promise<Locator> => {
   await withoutWebGpu(page);
   await installCspViolationCollector(page);
-  await page.goto(SETTINGS_URL);
+  await page.goto(url);
   await page.getByRole("button", { name: "Design a cover" }).click();
   const dialog = page.getByRole("dialog", { name: "Design a cover" });
   await expect(dialog).toBeVisible();
@@ -286,6 +288,42 @@ test.describe("Cover designer on the event settings", () => {
       .getByLabel("Cover image", { exact: true })
       .evaluate((input: HTMLInputElement) => input.files?.[0]?.name ?? "");
     expect(saved).toMatch(/^cover\.(webp|png)$/u);
+    await assertNoCspViolations(page);
+  });
+
+  test("keeps the design with the event, so a later edition can start from it", async ({
+    page,
+  }) => {
+    const dialog = await openDesigner(page, DESIGN_LAB_URL);
+    const photo = await droppedFile(page, {
+      base64: PIXEL_PNG.toString("base64"),
+      name: "hall.png",
+      type: "image/png",
+    });
+    await dialog.getByText("Your image").dispatchEvent("drop", { dataTransfer: photo });
+    await expect(dialog.getByRole("radio", { name: "Your image" })).toBeChecked();
+    await dialog.getByRole("button", { name: "Add text" }).click();
+    await dialog.getByRole("textbox", { name: "Text", exact: true }).fill("Edycja 2027");
+    await dialog.getByRole("button", { name: "Use cover" }).click();
+    await expect(dialog).toBeHidden();
+    await page.getByRole("button", { name: "Save Settings" }).click();
+    await expect(page.getByText("Event settings saved successfully.")).toBeVisible();
+
+    await page.getByRole("button", { name: "Design a cover" }).click();
+    const reopened = page.getByRole("dialog", { name: "Design a cover" });
+    const earlier = reopened.getByRole("list", { name: "Start from an earlier design" });
+    await earlier
+      .getByRole("button", { name: /Cover Studio Night/u })
+      .first()
+      .click();
+
+    await expect(reopened.getByRole("radio", { name: "Your image" })).toBeChecked();
+    await expect(
+      reopened
+        .getByRole("list", { name: "On the cover" })
+        .getByRole("button", { exact: true, name: "Edycja 2027" }),
+    ).toBeVisible();
+    await expect(reopened.getByRole("button", { name: "Use cover" })).toBeEnabled();
     await assertNoCspViolations(page);
   });
 });

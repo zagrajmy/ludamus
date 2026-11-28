@@ -6,6 +6,7 @@ from ludamus.links.db.django.announcements import AnnouncementFanoutRepository
 from ludamus.links.db.django.billing import SpherePlanRepository
 from ludamus.links.db.django.bookmarks import BookmarkRepository
 from ludamus.links.db.django.content_change_log import ContentChangeLogRepository
+from ludamus.links.db.django.cover_designs import CoverDesignRepository
 from ludamus.links.db.django.enrollment import (
     AnonymousEnrollmentRepository,
     EnrollmentParticipationRepository,
@@ -288,6 +289,10 @@ class Repositories:
     @cached_property
     def bookmarks(self) -> BookmarkRepository:
         return BookmarkRepository()
+
+    @cached_property
+    def cover_designs(self) -> CoverDesignRepository:
+        return CoverDesignRepository()
 
     @cached_property
     def external_tools(self) -> ExternalToolRepository:

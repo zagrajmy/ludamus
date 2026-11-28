@@ -63,7 +63,10 @@ def render_file_input(field: BoundField, *, inplace: bool = False) -> str:
     )
     if not getattr(field.field.widget, "designer", False):
         return dropzone
-    return format_html("{}\n{}", dropzone, render_cover_designer(field.id_for_label))
+    designer = render_cover_designer(
+        field.id_for_label, designs=getattr(field.field.widget, "designs", None)
+    )
+    return format_html("{}\n{}", dropzone, designer)
 
 
 def render_file_help(field: BoundField) -> str:

@@ -20,6 +20,7 @@ import {
   placeFor,
   type Point,
 } from "./geometry";
+import { type EarlierDesign, fetchDesigns, renderHistory } from "./history";
 import { type CoverImage, imageBox, readPicture } from "./image";
 import { syncLayerList } from "./layer-list";
 import { drawLayers, type Layer } from "./layers";
@@ -33,10 +34,11 @@ import {
   type Renderer,
   WORDS_FONT,
 } from "./render";
+import { fromSaved, loadPicture, type SavedDesign, scaledFile, toSaved } from "./saved";
 import { wireStage } from "./stage";
 import { type Align, type CoverText, drawGhost, placeTextAround, type TextColor } from "./text";
 
-interface Design {
+export interface Design {
   amount: number;
   angle: number;
   /** Whether the pattern or the photo fills the cover; the other is kept for switching back. */
@@ -58,13 +60,23 @@ type Message =
   | "hintPlace"
   | "labelEmpty"
   | "labelRemove"
+  | "messageHistoryFailed"
   | "messageLost"
   | "messageNotImage"
   | "messageSaveFailed"
   | "messageSaving"
+  | "messageStarted"
   | "messageUnreadable"
   | "messageUnsupported"
   | "textPlaceholder";
+
+/** A design about to be kept with the event, and the form fields it goes up in. */
+interface KeptDesign {
+  data: SavedDesign;
+  field: HTMLInputElement;
+  images: HTMLInputElement;
+  pictures: ReturnType<typeof toSaved>["pictures"];
+}
 
 /** Texts and images together: more than this and a cover stops reading as a cover. */
 const MAX_LAYERS = 6;
@@ -264,6 +276,8 @@ class Designer {
   private photoFrom: Point | null = null;
   /** Whether a save is encoding, which holds "Use cover" down. */
   private busy = false;
+  /** The sphere's earlier designs, once fetched; null until then. */
+  private earlier: EarlierDesign[] | null = null;
   /**
    * Goes up on every open, dismissal and save. A save owns the dialog only
    * while its number is the latest: after that it fills nothing and leaves the
@@ -280,6 +294,7 @@ class Designer {
     reroll: () => this.change(rerolled()),
     "select-layer": (button) => this.select(Number(button.dataset.index)),
     use: () => void this.use(),
+    "use-design": (button) => void this.startFrom(Number(button.dataset.index)),
   };
 
   constructor(dialog: HTMLDialogElement, inputId: string) {
@@ -339,6 +354,7 @@ class Designer {
     this.status("");
     await openModal(this.dialog.id, { updateUrl: false });
     this.render();
+    void this.loadHistory();
     try {
       await this.startRenderer();
       this.render();
@@ -346,6 +362,39 @@ class Designer {
       console.error("cover designer: WebGPU is unavailable", error);
       this.fail("messageUnsupported");
     }
+  }
+
+  /** Fetches the sphere's earlier designs once, where the page keeps designs at all. */
+  private async loadHistory(): Promise<void> {
+    const url = this.dialog.dataset.designsUrl;
+    if (!url || this.earlier) return;
+    try {
+      this.earlier = await fetchDesigns(url);
+    } catch (error) {
+      console.warn("cover designer: earlier designs did not load", error);
+      this.status(this.text("messageHistoryFailed"));
+      return;
+    }
+    this.showHistory(this.earlier);
+  }
+
+  private showHistory(designs: readonly EarlierDesign[]): void {
+    this.part<HTMLElement>("[data-cover-designer-history]")!.hidden = designs.length === 0;
+    renderHistory(
+      this.part<HTMLElement>("[data-cover-designer-history-list]")!,
+      this.part<HTMLTemplateElement>("[data-cover-designer-history-item]")!,
+      designs,
+    );
+  }
+
+  /** Replaces the design with an earlier one; a picture that will not load is left out. */
+  private async startFrom(index: number): Promise<void> {
+    const earlier = this.earlier?.[index];
+    if (!earlier) return;
+    const pictures = await Promise.all(earlier.assets.map(loadPicture));
+    this.selected = -1;
+    this.change(fromSaved(earlier.design, pictures));
+    this.status(this.text("messageStarted").replace("{name}", earlier.event));
   }
 
   private async startRenderer(): Promise<void> {
@@ -890,14 +939,46 @@ class Designer {
     const input = document.getElementById(this.inputId);
     if (!(input instanceof HTMLInputElement) || !this.canSave()) return;
     const parts = this.partsOf();
+    const kept = this.keptDesign(input);
     this.turn += 1;
     const save = this.turn;
     this.busy = true;
     this.syncSave();
     this.status(this.text("messageSaving"));
     const file = await this.attempt(save, () => renderCoverFile(parts));
-    if (this.stillWanted(save, file, parts.renderer)) this.fill(input, file);
+    if (this.stillWanted(save, file, parts.renderer)) {
+      await this.attach(kept);
+      this.fill(input, file);
+    }
     this.settle(save);
+  }
+
+  /** The cover's form field named `name`, when the page posts one. */
+  private formInput(input: HTMLInputElement, name: string | undefined): HTMLInputElement | null {
+    const element = name ? input.form?.elements.namedItem(name) : null;
+    return element instanceof HTMLInputElement ? element : null;
+  }
+
+  /** The design as the click saw it, where the page keeps designs with the cover. */
+  private keptDesign(input: HTMLInputElement): KeptDesign | null {
+    const field = this.formInput(input, this.dialog.dataset.designField);
+    const images = this.formInput(input, this.dialog.dataset.designImagesField);
+    if (!field || !images) return null;
+    return { field, images, ...toSaved(this.design) };
+  }
+
+  /** Puts the design and its scaled pictures in the form; without them the cover still goes. */
+  private async attach(kept: KeptDesign | null): Promise<void> {
+    if (!kept) return;
+    try {
+      const transfer = new DataTransfer();
+      for (const file of await Promise.all(kept.pictures.map(scaledFile))) transfer.items.add(file);
+      kept.images.files = transfer.files;
+      kept.field.value = JSON.stringify(kept.data);
+    } catch (error) {
+      console.warn("cover designer: the design will not be kept", error);
+      kept.field.value = "";
+    }
   }
 
   /** Runs one save; on failure says so, unless the dialog has moved on since. */

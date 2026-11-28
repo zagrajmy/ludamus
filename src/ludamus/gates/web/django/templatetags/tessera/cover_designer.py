@@ -7,9 +7,14 @@ here are the ones `src/cover-designer/palettes.ts` and `text.ts` define.
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from django.template.loader import render_to_string
 from django.utils.translation import gettext_lazy as _
 from django.utils.translation import pgettext_lazy
+
+if TYPE_CHECKING:
+    from ludamus.gates.web.django.forms import SavedDesigns
 
 COVER_PATTERNS = (
     ("dice", pgettext_lazy("cover pattern", "Dice")),
@@ -51,8 +56,11 @@ def render_cover_designer_link(input_id: str) -> str:
     return render_to_string("components/cover-designer-link.html", {"id": input_id})
 
 
-def render_cover_designer(input_id: str) -> str:
+def render_cover_designer(input_id: str, *, designs: SavedDesigns | None = None) -> str:
     """Render the designer's dialog for the file input ``input_id``.
+
+    With ``designs``, the dialog saves its design into the form beside the
+    cover and offers the sphere's earlier designs to start from.
 
     Returns:
         HTML string of a ``<template>`` holding the dialog, with its script.
@@ -61,6 +69,7 @@ def render_cover_designer(input_id: str) -> str:
         "components/cover-designer.html",
         {
             "id": input_id,
+            "designs": designs,
             "patterns": COVER_PATTERNS,
             "palettes": COVER_PALETTES,
             "anchors": TEXT_ANCHORS,

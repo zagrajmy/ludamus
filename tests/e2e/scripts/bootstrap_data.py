@@ -1494,6 +1494,21 @@ def _create_cover_lab_event(sphere: Sphere) -> Event:
     )
 
 
+# Dedicated event for cover-designer.spec's saved-design round trip: it saves
+# the event's settings with a designed cover, so it must not touch the cover
+# lab above.
+def _create_design_lab_event(sphere: Sphere) -> Event:
+    return _create_event(
+        sphere,
+        name="Cover Studio Night",
+        slug="cover-studio-night",
+        description="An evening for trying out cover designs.",
+        start_offset=timedelta(days=24),
+        duration_hours=4,
+        publication_offset=timedelta(days=2),
+    )
+
+
 def _create_accept_lab_event(sphere: Sphere) -> Event:
     # One bookable room, one slot: the accept page has nothing to ask, so it
     # carries both answers and has to name them instead of asking.
@@ -2784,6 +2799,7 @@ def main() -> None:
         start_offset=timedelta(days=30),
     )
     _create_cover_lab_event(sphere)
+    _create_design_lab_event(sphere)
     _create_anon_proposals_event(sphere)
     _create_slot_availability_event(sphere, tester=tester)
     _create_discord_proposal_scenario(sphere)

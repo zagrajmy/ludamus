@@ -76,11 +76,25 @@ STORAGE_LIMIT_VALIDATOR = MaxValueValidator(
 )
 
 
+class SavedDesigns(NamedTuple):
+    """Where the cover designer keeps and finds designs.
+
+    `url` lists the designs it may start from; `field` and `images_field` are
+    the form's fields a design and its images post in, beside the cover.
+    """
+
+    url: str
+    field: str
+    images_field: str
+
+
 class DropzoneFileInput(forms.ClearableFileInput):
-    # `fit`, `crop` and `designer` are read by the tessera dropzone renderer,
-    # never written to the input: they say how the preview frames the file and
-    # whether the cover designer is offered beside it, which is the renderer's
-    # business and not the browser's.
+    # `fit`, `crop`, `designer` and `designs` are read by the tessera dropzone
+    # renderer, never written to the input: they say how the preview frames the
+    # file and whether the cover designer is offered beside it (and keeps its
+    # designs), which is the renderer's business and not the browser's.
+    designs: SavedDesigns | None = None
+
     def __init__(
         self,
         *,
