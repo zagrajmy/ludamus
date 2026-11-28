@@ -438,45 +438,6 @@ class TestContentEditPromotesWaiters:
         promotion.fill_freed_seats.assert_not_called()
 
 
-class TestSessionConfirmation:
-    @pytest.fixture
-    def agenda_items(self):
-        return MagicMock()
-
-    @pytest.fixture
-    def sessions(self):
-        return MagicMock()
-
-    @pytest.fixture
-    def service(self, agenda_items, sessions):
-        return SessionConfirmationService(agenda_items, sessions)
-
-    @staticmethod
-    def _event(pk):
-        event = MagicMock()
-        event.pk = pk
-        return event
-
-    def test_rejects_session_from_another_event(self, service, agenda_items, sessions):
-        sessions.read_event.return_value = self._event(2)
-
-        with pytest.raises(NotFoundError):
-            service.set_session_confirmed(event_pk=1, session_pk=3, confirmed=True)
-
-        sessions.update.assert_not_called()
-
-    def test_rejects_a_session_not_on_the_timetable(
-        self, service, agenda_items, sessions
-    ):
-        agenda_items.read_by_session.return_value = None
-        sessions.read_event.return_value = self._event(1)
-
-        with pytest.raises(NotFoundError):
-            service.set_session_confirmed(event_pk=1, session_pk=3, confirmed=True)
-
-        sessions.update.assert_not_called()
-
-
 _NOW = datetime(2024, 6, 1, 12, 0, tzinfo=UTC)
 _DEFAULT_DURATION_MINUTES = 60
 _END = _NOW + timedelta(minutes=_DEFAULT_DURATION_MINUTES)
@@ -865,17 +826,41 @@ class _FakeContentChangeLogs:
 _EVENT_PK = 9
 
 
-class TestSessionConfirmationOfOwnEvent:
-    def test_confirms_an_item_whose_session_belongs_to_the_event(self):
-        agenda_items = _FakeAgendaItems(agenda_item_dto(pk=7, session_id=_SESSION_PK))
-        sessions = _FakeSessions(_session_dto())
-        service = SessionConfirmationService(agenda_items, sessions)
+class _FakeConfirmableSessions:
+    def __init__(self, *placed):
+        self.placed = set(placed)
+        self.confirmed: dict[tuple[int, int], bool] = {}
+
+    def lock(self, pk):
+        pass
+
+    def set_schedule_confirmed(self, *, event_pk, session_pk, confirmed):
+        matched = self.placed & {(event_pk, session_pk)}
+        self.confirmed.update(dict.fromkeys(matched, confirmed))
+        return len(matched)
+
+
+class TestSessionConfirmation:
+    def test_confirms_a_placed_session_of_the_event(self):
+        sessions = _FakeConfirmableSessions((_EVENT_PK, _SESSION_PK))
+        service = SessionConfirmationService(FakeTransaction(), sessions)
 
         service.set_session_confirmed(
             event_pk=_EVENT_PK, session_pk=_SESSION_PK, confirmed=True
         )
 
-        assert sessions.updates == {_SESSION_PK: {"schedule_confirmed": True}}
+        assert sessions.confirmed == {(_EVENT_PK, _SESSION_PK): True}
+
+    def test_raises_not_found_when_no_session_matches(self):
+        sessions = _FakeConfirmableSessions()
+        service = SessionConfirmationService(FakeTransaction(), sessions)
+
+        with pytest.raises(NotFoundError):
+            service.set_session_confirmed(
+                event_pk=_EVENT_PK, session_pk=_SESSION_PK, confirmed=True
+            )
+
+        assert not sessions.confirmed
 
 
 class TestSessionDeletion:

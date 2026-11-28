@@ -387,6 +387,19 @@ class SessionRepository(SessionRepositoryProtocol, SessionModalRepositoryProtoco
         save_replacing_files(session, data)
 
     @staticmethod
+    def set_schedule_confirmed(
+        *, event_pk: int, session_pk: int, confirmed: bool
+    ) -> int:
+        """Set the schedule confirmation of one placed session of the event.
+
+        Returns:
+            How many sessions the filter matched.
+        """
+        return Session.objects.filter(
+            pk=session_pk, event_id=event_pk, agenda_item__isnull=False
+        ).update(schedule_confirmed=confirmed)
+
+    @staticmethod
     def set_schedule_confirmed_for_facilitator(
         *,
         event_pk: int,
