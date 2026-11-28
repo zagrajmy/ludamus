@@ -298,8 +298,10 @@ class Designer {
    * design applies only if nothing has happened since it was picked.
    */
   private pick = 0;
-  /** Goes up on every background choice: a photo still decoding yields to a later one. */
+  /** Goes up on every background change: a photo still decoding yields to a later one. */
   private backdropTurn = 0;
+  /** Goes up on every photo asked for: only the latest one decoded becomes the photo. */
+  private photoTurn = 0;
   /** The layer a drag on the preview moves, whatever gets selected meanwhile. */
   private dragged: Layer | null = null;
   /** The cover this designer last put in the input; any other file there drops the design. */
@@ -599,6 +601,8 @@ class Designer {
   }
 
   private change(update: Partial<Design>): void {
+    // A reroll or an earlier design changes the background too.
+    if (update.backdrop !== undefined) this.backdropTurn += 1;
     Object.assign(this.design, update);
     this.sync();
     this.render();
@@ -667,11 +671,18 @@ class Designer {
 
   /** Makes the file the background, centred until the preview is dragged. */
   private async addPhoto(file: File | undefined): Promise<void> {
+    if (!file) return;
     const turn = ++this.backdropTurn;
-    const picture = file && (await this.read(file));
-    if (!picture) return;
-    const photo = { name: file.name, picture, x: 0.5, y: 0.5 };
-    // A pattern picked while the photo decoded stays; the photo waits on its tile.
+    const asked = ++this.photoTurn;
+    const picture = await this.read(file);
+    // A photo asked for later wins, whichever decodes first.
+    if (picture && asked === this.photoTurn) {
+      this.usePhoto({ name: file.name, picture, x: 0.5, y: 0.5 }, turn);
+    }
+  }
+
+  /** A background picked while the photo decoded stays; the photo then waits on its tile. */
+  private usePhoto(photo: CoverPhoto, turn: number): void {
     this.change(turn === this.backdropTurn ? { backdrop: "photo", photo } : { photo });
   }
 
@@ -768,6 +779,7 @@ class Designer {
   private placeAt(point: Point): void {
     const ctx = this.lettering.getContext("2d");
     if (!ctx) return;
+    this.touch();
     this.addText(placeTextAround(ctx, NEW_TEXT, this.text("textPlaceholder"), point));
   }
 

@@ -425,17 +425,45 @@ test.describe("Cover designer on the event settings", () => {
     await saveSettings();
     const reopened = await reopen();
     const earlier = reopened.getByRole("list", { name: "Start from an earlier design" });
+    const onCover = reopened.getByRole("list", { name: "On the cover" });
+
+    // A design whose pictures are still loading yields to a text placed meanwhile.
+    let release = (): void => {};
+    const held = new Promise<void>((done) => {
+      release = done;
+    });
+    await page.route("**/cover-designs/*/images/*", async (route) => {
+      await held;
+      await route.continue();
+    });
+    await reopened.getByRole("radio", { name: "Select" }).focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(reopened.getByRole("radio", { name: "Text", exact: true })).toBeChecked();
+    await earlier
+      .getByRole("button", { name: /Cover Studio Night/u })
+      .first()
+      .click();
+    const target = await spot(reopened.getByRole("img", { name: "Cover preview" }), 0.5, 0.5);
+    await page.mouse.click(target.x, target.y);
+    await expect(onCover.getByRole("listitem")).toHaveCount(1);
+    const loaded = page.waitForResponse((response) => response.url().includes("/images/"));
+    release();
+    await (await loaded).finished();
+    await page.unroute("**/cover-designs/*/images/*");
+    await page.evaluate(
+      () => new Promise((settled) => requestAnimationFrame(() => setTimeout(settled, 50))),
+    );
+    await expect(onCover.getByRole("button", { exact: true, name: "Edycja 2027" })).toHaveCount(0);
+    await expect(onCover.getByRole("listitem")).toHaveCount(1);
+    await expect(reopened.getByRole("radio", { name: "Your image" })).not.toBeChecked();
+
     await earlier
       .getByRole("button", { name: /Cover Studio Night/u })
       .first()
       .click();
 
     await expect(reopened.getByRole("radio", { name: "Your image" })).toBeChecked();
-    await expect(
-      reopened
-        .getByRole("list", { name: "On the cover" })
-        .getByRole("button", { exact: true, name: "Edycja 2027" }),
-    ).toBeVisible();
+    await expect(onCover.getByRole("button", { exact: true, name: "Edycja 2027" })).toBeVisible();
     await expect(reopened.getByRole("button", { name: "Use cover" })).toBeEnabled();
 
     const facts = {
