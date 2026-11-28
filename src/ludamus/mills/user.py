@@ -21,6 +21,8 @@ from ludamus.pacts.user import (
     AgeBand,
     AgeBandRequiredError,
     AvatarPageDTO,
+    AvatarSource,
+    AvatarSourceUnavailableError,
     ChangeRequestOutcome,
     ClaimOutcome,
     ClaimResultDTO,
@@ -40,8 +42,10 @@ from ludamus.pacts.user import (
     UserData,
     UserType,
     VerificationRequestOutcome,
+    avatar_pictures,
     looks_like_email,
     public_display_name,
+    shown_avatar_source,
 )
 from ludamus.specs.email_verification import (
     EMAIL_VERIFICATION_REMINDER_INTERVAL,
@@ -50,6 +54,7 @@ from ludamus.specs.email_verification import (
 
 if TYPE_CHECKING:
     from ludamus.pacts.dashboard import SphereSubscriptionRepositoryProtocol
+    from ludamus.pacts.images import UploadedFileProtocol
     from ludamus.pacts.parley import ParleyRevocationServiceProtocol
     from ludamus.pacts.services import TransactionProtocol
     from ludamus.pacts.user import (
@@ -629,15 +634,37 @@ class ProfileService(ProfileServiceProtocol):
 
     def read_avatar(self, user_slug: str) -> AvatarPageDTO:
         user = self._users.read(user_slug)
+        pictures = self._pictures(user)
         return AvatarPageDTO(
             user=user,
-            gravatar_url=self._avatar_url(user.email),
-            has_provider_avatar=bool(user.avatar_url),
+            pictures=pictures,
+            shown_source=shown_avatar_source(user.avatar_source, pictures),
         )
 
-    def set_avatar_preference(self, user_slug: str, *, use_gravatar: bool) -> None:
+    def _pictures(self, user: UserDTO) -> dict[AvatarSource, str]:
+        return avatar_pictures(
+            email=user.email,
+            avatar_url=user.avatar_url,
+            uploaded_avatar_url=user.uploaded_avatar_url,
+            gravatar=self._avatar_url,
+        )
+
+    def set_avatar_source(self, user_slug: str, source: AvatarSource) -> None:
+        if source not in self._pictures(self._users.read(user_slug)):
+            raise AvatarSourceUnavailableError(source)
         with self._transaction.atomic():
-            self._users.update(user_slug, UserData(use_gravatar=use_gravatar))
+            self._users.update(user_slug, UserData(avatar_source=source))
+
+    def upload_avatar_photo(self, user_slug: str, photo: UploadedFileProtocol) -> None:
+        # A new photo is picked to be seen, so it becomes the avatar at once.
+        with self._transaction.atomic():
+            self._users.set_uploaded_avatar(user_slug, photo)
+            self._users.update(user_slug, UserData(avatar_source=AvatarSource.UPLOADED))
+
+    def remove_avatar_photo(self, user_slug: str) -> None:
+        # The choice stays; shown_avatar_source falls back past the missing photo.
+        with self._transaction.atomic():
+            self._users.set_uploaded_avatar(user_slug, "")
 
 
 class CompanionsService(CompanionsServiceProtocol):

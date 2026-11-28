@@ -19,20 +19,29 @@ from django.views.generic.base import ContextMixin, View
 from django.views.generic.detail import SingleObjectTemplateResponseMixin
 from django.views.generic.edit import FormMixin, ProcessFormView
 
-from ludamus.gates.web.django.user.forms import CompanionForm, UserForm
+from ludamus.gates.web.django.user.forms import AvatarForm, CompanionForm, UserForm
 from ludamus.gates.web.django.user.helpers import (
     COMPANION_CREATE_AUTO_ID,
     build_parties_context,
     companion_edit_auto_id,
 )
 from ludamus.pacts.errors import NotFoundError
+from ludamus.pacts.images import resolve_uploaded_file_field, stored_file
 from ludamus.pacts.party import MAX_COMPANIONS
-from ludamus.pacts.user import ChangeRequestOutcome, UserDTO
+from ludamus.pacts.user import (
+    AvatarPageDTO,
+    AvatarSource,
+    AvatarSourceUnavailableError,
+    ChangeRequestOutcome,
+    UserDTO,
+)
 
 if TYPE_CHECKING:
     from django.http import HttpRequest, HttpResponse
 
     from ludamus.gates.web.django.entities import AuthenticatedRootRequest, RootRequest
+    from ludamus.pacts.images import UploadedFileProtocol
+    from ludamus.pacts.user import ProfileServiceProtocol
 
 logger = logging.getLogger(__name__)
 
@@ -294,30 +303,92 @@ class ClaimPageView(View):
         return redirect(f"{login_url}?{urlencode({'next': next_url})}")
 
 
+def _blank_avatar_form(avatar: AvatarPageDTO) -> AvatarForm:
+    return AvatarForm(
+        available_sources=list(avatar.pictures),
+        initial={"uploaded_avatar": stored_file(avatar.user.uploaded_avatar_url)},
+    )
+
+
+def _avatar_page(
+    request: AuthenticatedRootRequest, *, avatar: AvatarPageDTO, form: AvatarForm
+) -> TemplateResponse:
+    return TemplateResponse(
+        request,
+        "user/user/avatar.html",
+        {"avatar": avatar, "form": form, "profile_active_tab": "avatar"},
+    )
+
+
 class ProfileAvatarPageView(LoginRequiredMixin, View):
     request: AuthenticatedRootRequest
 
     @staticmethod
     def get(request: AuthenticatedRootRequest) -> TemplateResponse:
         avatar = request.services.profile.read_avatar(request.context.current_user_slug)
-        return TemplateResponse(
-            request,
-            "user/user/avatar.html",
-            {
-                "user": avatar.user,
-                "gravatar_url": avatar.gravatar_url,
-                "has_provider_avatar": avatar.has_provider_avatar,
-                "profile_active_tab": "avatar",
-            },
-        )
+        return _avatar_page(request, avatar=avatar, form=_blank_avatar_form(avatar))
 
     @staticmethod
     def post(request: AuthenticatedRootRequest) -> HttpResponse:
-        use_gravatar = request.POST.get("use_gravatar") == "true"
-        request.services.profile.set_avatar_preference(
-            request.context.current_user_slug, use_gravatar=use_gravatar
+        profile = request.services.profile
+        user_slug = request.context.current_user_slug
+        avatar = profile.read_avatar(user_slug)
+        form = AvatarForm(
+            request.POST, request.FILES, available_sources=list(avatar.pictures)
         )
+        if not form.is_valid():
+            return ProfileAvatarPageView._reject(request, avatar=avatar, form=form)
+
+        photo = resolve_uploaded_file_field(form.cleaned_data["uploaded_avatar"])
+        source = form.cleaned_data["avatar_source"]
+        if photo is None and not source:
+            messages.info(request, _("Pick an avatar or upload a photo."))
+            return redirect("web:crowd:profile-avatar")
+        try:
+            change, message = ProfileAvatarPageView._apply(
+                profile, user_slug, photo=photo, source=source
+            )
+        except AvatarSourceUnavailableError:
+            form.add_error("avatar_source", _("That picture is no longer available."))
+            return ProfileAvatarPageView._reject(request, avatar=avatar, form=form)
+        logger.info(
+            "Avatar changed: user=%s change=%s", request.context.current_user_id, change
+        )
+        messages.success(request, message)
         return redirect("web:crowd:profile-avatar")
+
+    @staticmethod
+    def _apply(
+        profile: ProfileServiceProtocol,
+        user_slug: str,
+        *,
+        photo: UploadedFileProtocol | str | None,
+        source: str,
+    ) -> tuple[str, str]:
+        # A picked file outranks the radios it is submitted with; an empty
+        # string is the clear box.
+        match photo:
+            case str():
+                profile.remove_avatar_photo(user_slug)
+                return "photo removed", _("Photo removed.")
+            case None:
+                profile.set_avatar_source(user_slug, AvatarSource(source))
+                return f"source set to {source}", _("Avatar updated.")
+            case _:
+                profile.upload_avatar_photo(user_slug, photo)
+                return "photo uploaded", _("Photo saved.")
+
+    @staticmethod
+    def _reject(
+        request: AuthenticatedRootRequest, *, avatar: AvatarPageDTO, form: AvatarForm
+    ) -> TemplateResponse:
+        logger.info(
+            "Avatar change rejected: user=%s errors=%s",
+            request.context.current_user_id,
+            form.errors.as_json(),
+        )
+        messages.warning(request, _("Please correct the errors below."))
+        return _avatar_page(request, avatar=avatar, form=form)
 
 
 class ProfileNotificationsPageView(LoginRequiredMixin, View):

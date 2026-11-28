@@ -39,7 +39,8 @@ class UserInfo:
             avatar_url=display_avatar_url(
                 email=user_dto.email,
                 avatar_url=user_dto.avatar_url,
-                use_gravatar=user_dto.use_gravatar,
+                uploaded_avatar_url=user_dto.uploaded_avatar_url,
+                avatar_source=user_dto.avatar_source,
             )
             or None,
             discord_username=user_dto.discord_username,
