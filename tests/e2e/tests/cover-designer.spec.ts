@@ -440,13 +440,11 @@ test.describe("Cover designer on the event settings", () => {
     const target = await spot(reopened.getByRole("img", { name: "Cover preview" }), 0.5, 0.5);
     await page.mouse.click(target.x, target.y);
     await expect(onCover.getByRole("listitem")).toHaveCount(1);
-    const loaded = page.waitForResponse((response) => response.url().includes("/images/"));
+    // The list is busy while the picked design's pictures load, and settles once they have.
+    await expect(earlier).toHaveAttribute("aria-busy", "true");
     release();
-    await (await loaded).finished();
+    await expect(earlier).not.toHaveAttribute("aria-busy", "true");
     await page.unroute("**/cover-designs/*/images/*");
-    await page.evaluate(
-      () => new Promise((settled) => requestAnimationFrame(() => setTimeout(settled, 50))),
-    );
     await expect(onCover.getByRole("button", { exact: true, name: "Edycja 2027" })).toHaveCount(0);
     await expect(onCover.getByRole("listitem")).toHaveCount(1);
     await expect(reopened.getByRole("radio", { name: "Your image" })).not.toBeChecked();

@@ -300,8 +300,13 @@ class Designer {
   private pick = 0;
   /** Goes up on every background change: a photo still decoding yields to a later one. */
   private backdropTurn = 0;
-  /** Goes up on every photo asked for: only the latest one decoded becomes the photo. */
+  /**
+   * Goes up on every photo asked for, and when an earlier design or the photo
+   * already on its tile takes over: only the latest one becomes the photo.
+   */
   private photoTurn = 0;
+  /** How many earlier designs are loading their pictures; the list is busy meanwhile. */
+  private loadingPicks = 0;
   /** The layer a drag on the preview moves, whatever gets selected meanwhile. */
   private dragged: Layer | null = null;
   /** The cover this designer last put in the input; any other file there drops the design. */
@@ -422,11 +427,25 @@ class Designer {
     const earlier = this.earlier?.[index];
     if (!earlier) return;
     const pick = ++this.pick;
-    const pictures = await Promise.all(earlier.assets.map(loadPicture));
+    const pictures = await this.loadPictures(earlier.assets);
     if (pick !== this.pick) return;
+    this.photoTurn += 1;
     this.selected = -1;
     this.change(fromSaved(earlier.design, pictures));
     this.status(this.text("messageStarted").replace("{name}", earlier.event));
+  }
+
+  /** Loads an earlier design's pictures, with the list marked busy until they are in. */
+  private async loadPictures(urls: readonly string[]): Promise<(HTMLImageElement | null)[]> {
+    const list = this.part<HTMLElement>("[data-cover-designer-history-list]")!;
+    this.loadingPicks += 1;
+    list.setAttribute("aria-busy", "true");
+    try {
+      return await Promise.all(urls.map(loadPicture));
+    } finally {
+      this.loadingPicks -= 1;
+      list.setAttribute("aria-busy", String(this.loadingPicks > 0));
+    }
   }
 
   private async startRenderer(): Promise<void> {
@@ -560,6 +579,7 @@ class Designer {
     if (value !== "photo") {
       Object.assign(this.design, { backdrop: "pattern", pattern: value as PatternId });
     } else if (this.design.photo) {
+      this.photoTurn += 1;
       this.design.backdrop = "photo";
     } else {
       this.photoInput.click();
