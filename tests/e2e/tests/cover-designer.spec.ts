@@ -317,6 +317,38 @@ test.describe("Cover designer on the event settings", () => {
     await assertNoCspViolations(page);
   });
 
+  test("shows a refused design on the cover field, even when it already has a cover", async ({
+    page,
+  }) => {
+    await page.goto(DESIGN_LAB_URL);
+    const cover = page.getByLabel("Cover image", { exact: true });
+    await expect(page.getByRole("button", { name: "Remove image" })).toBeAttached();
+    // NOTE: the designer never writes a design the server cannot read; a stale
+    // or tampered form can, and the refusal must still be seen.
+    await page.evaluate(() => {
+      const field = document.forms.namedItem("settings-form")?.elements.namedItem("cover_design");
+      if (field instanceof HTMLInputElement) field.value = "{";
+    });
+
+    await page.getByRole("button", { name: "Save Settings" }).click();
+
+    const refusal = page.getByText(
+      "The cover design could not be read. Open the designer and use the cover again.",
+    );
+    await expect(refusal).toBeVisible();
+    await expect(cover).toHaveAttribute("aria-invalid", "true");
+    await expect(cover).toHaveAccessibleDescription(
+      "The cover design could not be read. Open the designer and use the cover again.",
+    );
+    await expect(page.getByRole("button", { name: "Remove image" })).toBeAttached();
+    const facts = { refusal: await refusal.innerText() };
+    await attachArtifacts(test.info(), {
+      name: "cover-designer-refused",
+      region: page.getByRole("main"),
+      facts,
+    });
+  });
+
   test("keeps the design with the event, so a later edition can start from it", async ({
     page,
   }) => {

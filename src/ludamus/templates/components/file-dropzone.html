@@ -10,6 +10,7 @@
            data-dropzone-input
            aria-label="{{ label }}"
            aria-invalid="{{ has_errors|yesno:'true,false' }}"
+           {% if has_errors %}aria-describedby="{{ id }}_error"{% endif %}
            {% if accept %}accept="{{ accept }}"{% endif %}
            {% if multiple %}multiple{% endif %}
            {% if required and not initial_url %}required{% endif %}
@@ -31,9 +32,6 @@
             <span class="font-semibold text-primary">{% translate "Click to upload" %}</span>
             <span class="text-foreground-secondary">{% translate "or drag and drop" %}</span>
         </p>
-        {% if has_errors %}
-            <p data-dropzone-error class="mt-2 text-sm font-medium text-danger">{{ errors.0 }}</p>
-        {% endif %}
     </div>
     <div data-dropzone-selected
          class="pointer-events-none hidden group-data-[state=image]:absolute group-data-[state=image]:-inset-px group-data-[state=image]:z-10 group-data-[state=image]:block group-data-[state=image]:rounded-[inherit] group-data-[state=image]:overflow-hidden group-data-[state=file]:relative group-data-[state=file]:z-10 group-data-[state=file]:flex group-data-[state=file]:items-center group-data-[state=file]:gap-3 group-data-[state=file]:w-full group-data-[state=file]:max-w-md">
@@ -88,3 +86,9 @@
         </div>
     </div>
 </label>
+{# Outside the label: a dropzone showing its file hides its empty state, and the error must show in both. #}
+{% if has_errors %}
+    <p id="{{ id }}_error"
+       data-dropzone-error
+       class="text-xs mt-1 text-danger">{{ errors.0 }}</p>
+{% endif %}

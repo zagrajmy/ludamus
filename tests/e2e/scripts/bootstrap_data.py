@@ -1520,7 +1520,9 @@ def _create_cover_lab_event(sphere: Sphere) -> Event:
 # the event's settings with a designed cover, so it must not touch the cover
 # lab above.
 def _create_design_lab_event(sphere: Sphere) -> Event:
-    return _create_event(
+    # Starts with a cover, so a refused design is checked against the dropzone
+    # showing an image, not its empty state.
+    event = _create_event(
         sphere,
         name="Cover Studio Night",
         slug="cover-studio-night",
@@ -1529,6 +1531,10 @@ def _create_design_lab_event(sphere: Sphere) -> Event:
         duration_hours=4,
         publication_offset=timedelta(days=2),
     )
+    cover = settings.BASE_DIR / "static" / "placeholder-images" / "02.webp"
+    with cover.open("rb") as image:
+        event.cover_image.save("cover-studio-night.webp", File(image))
+    return event
 
 
 def _create_accept_lab_event(sphere: Sphere) -> Event:
