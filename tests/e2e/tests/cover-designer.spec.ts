@@ -38,6 +38,13 @@ test.describe("Cover designer on the event settings", () => {
     await page.goto(SETTINGS_URL);
 
     await expect(page.getByRole("button", { name: "Design a cover" })).toHaveCount(1);
+    // The link closes the cover's own hint rather than taking a line of its own.
+    await expect(
+      page
+        .getByRole("paragraph")
+        .filter({ hasText: "works best" })
+        .getByRole("button", { name: "Design a cover" }),
+    ).toBeVisible();
     await expect(page.getByLabel("Logo", { exact: true })).toBeAttached();
     await expect(page.getByRole("dialog", { name: "Design a cover" })).toHaveCount(0);
   });

@@ -10,7 +10,8 @@ from django.utils.html import format_html
 
 from ludamus.pacts.images import StoredFile
 
-from .cover_designer import render_cover_designer
+from .cover_designer import render_cover_designer, render_cover_designer_link
+from .errors import help_text_id, render_help_text
 from .inplace import INPLACE_DROPZONE_LOOK
 
 if TYPE_CHECKING:
@@ -28,7 +29,8 @@ def render_file_input(field: BoundField, *, inplace: bool = False) -> str:
 
     ``inplace`` draws it as the cover strip a session card shows while empty,
     and at the upload's 16:9 with its crop guide once an image is picked. A
-    widget with ``designer`` set also gets the cover designer's link under it.
+    widget with ``designer`` set also gets the cover designer's dialog; its
+    link goes in the hint, see `render_file_help`.
 
     Returns:
         HTML string of the dropzone element.
@@ -62,3 +64,25 @@ def render_file_input(field: BoundField, *, inplace: bool = False) -> str:
     if not getattr(field.field.widget, "designer", False):
         return dropzone
     return format_html("{}\n{}", dropzone, render_cover_designer(field.id_for_label))
+
+
+def render_file_help(field: BoundField) -> str:
+    """Render a file field's hint, ending with the cover designer's link if any.
+
+    The hint keeps its own id, so the input's description stays the hint alone.
+
+    Returns:
+        HTML string of the hint paragraph, or empty string if there is nothing to say.
+    """
+    if not getattr(field.field.widget, "designer", False):
+        return render_help_text(field)
+    link = render_cover_designer_link(field.id_for_label)
+    if not field.help_text or field.errors:
+        return format_html('<p class="mt-1 text-xs">{}</p>', link)
+    help_id = help_text_id(field)
+    return format_html(
+        '<p class="mt-1 text-xs text-foreground-muted"><span{}>{}</span> {}</p>',
+        format_html(' id="{}"', help_id) if help_id else "",
+        field.help_text,
+        link,
+    )

@@ -8320,10 +8320,11 @@ msgstr ""
 "Odpowiadamy z konkretnym planem dla Twojego wydarzenia, a samo zapytanie do "
 "niczego Cię nie zobowiązuje."
 
-#: src/ludamus/templates/components/cover-designer.html
+#: src/ludamus/templates/components/cover-designer-link.html
 msgid "The cover designer did not load. Check your connection and try again."
 msgstr "Edytor okładki się nie wczytał. Sprawdź połączenie i spróbuj ponownie."
 
+#: src/ludamus/templates/components/cover-designer-link.html
 #: src/ludamus/templates/components/cover-designer.html
 msgid "Design a cover"
 msgstr "Zaprojektuj okładkę"

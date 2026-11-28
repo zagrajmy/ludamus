@@ -1,4 +1,4 @@
-"""Cover designer: a quiet link under a cover dropzone, and the dialog it opens.
+"""Cover designer: a quiet link in a cover field's hint, and the dialog it opens.
 
 The dialog draws a cover from a pattern, colors and optional words, then puts
 the image into the dropzone's file input as if it had been uploaded. The ids
@@ -42,11 +42,20 @@ TEXT_ANCHORS = (
 )
 
 
-def render_cover_designer(input_id: str) -> str:
-    """Render the designer link and its dialog for the file input ``input_id``.
+def render_cover_designer_link(input_id: str) -> str:
+    """Render the link that opens the designer for the file input ``input_id``.
 
     Returns:
-        HTML string of the link and a ``<template>`` holding the dialog.
+        HTML string of the link, to run on at the end of the field's hint.
+    """
+    return render_to_string("components/cover-designer-link.html", {"id": input_id})
+
+
+def render_cover_designer(input_id: str) -> str:
+    """Render the designer's dialog for the file input ``input_id``.
+
+    Returns:
+        HTML string of a ``<template>`` holding the dialog, with its script.
     """
     return render_to_string(
         "components/cover-designer.html",
