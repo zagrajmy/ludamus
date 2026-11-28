@@ -68,7 +68,8 @@ def _user(name="Ala") -> UserDTO:
         name=name,
         pk=_USER_PK,
         slug=f"code_{_CODE}",
-        use_gravatar=False,
+        avatar_source="provider",
+        uploaded_avatar_url="",
         user_type=UserType.ANONYMOUS,
         username="anon_x",
     )
