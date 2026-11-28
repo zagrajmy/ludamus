@@ -6,6 +6,7 @@ import tgpu, { d } from "typegpu";
 
 import { drawLayers, type Layer } from "./layers";
 import { hexToRgb, type Palette, type PatternId, PATTERNS } from "./palettes";
+import { type CoverPhoto } from "./photo";
 import { buildShader, Params } from "./shader";
 
 export interface PatternSettings {
@@ -109,24 +110,35 @@ const fileFrom = (blob: Blob | null): File => {
   return new File([blob], `cover.${extension}`, { type: blob.type });
 };
 
-/** Renders the cover at full size, pattern and every text and image, as an image file. */
-export const renderCoverFile = async (
-  renderer: Renderer,
-  settings: PatternSettings,
-  layers: readonly Layer[],
-): Promise<File> => {
-  const words = layers.flatMap((layer) => (layer.kind === "text" ? [layer.value] : []));
-  if (words.some((value) => value.trim() !== ""))
-    await document.fonts.load(WORDS_FONT, words.join(" "));
+/** What a saved cover is made of; the renderer is only needed when the background is a pattern. */
+export interface CoverParts {
+  layers: readonly Layer[];
+  photo: CoverPhoto | null;
+  renderer: Renderer | null;
+  settings: PatternSettings;
+}
+
+/** Draws the pattern onto `ctx`, unless a photo is the background: drawLayers lays that down. */
+const drawBackground = (ctx: CanvasRenderingContext2D, parts: CoverParts): void => {
+  if (parts.photo) return;
+  if (!parts.renderer) throw new Error("cover designer: a pattern needs a WebGPU renderer");
   const pattern = fullSizeCanvas();
-  const lettering = fullSizeCanvas();
-  const out = fullSizeCanvas();
-  const ctx = context2d(out);
-  renderer.draw(pattern, settings);
+  parts.renderer.draw(pattern, parts.settings);
   // NOTE: drawImage reads a WebGPU canvas only in the task that drew it, before
   // the browser presents the frame.
   ctx.drawImage(pattern, 0, 0);
-  drawLayers(context2d(lettering), layers, settings.palette);
+};
+
+/** Renders the cover at full size, background and every text and image, as an image file. */
+export const renderCoverFile = async (parts: CoverParts): Promise<File> => {
+  const words = parts.layers.flatMap((layer) => (layer.kind === "text" ? [layer.value] : []));
+  if (words.some((value) => value.trim() !== ""))
+    await document.fonts.load(WORDS_FONT, words.join(" "));
+  const lettering = fullSizeCanvas();
+  const out = fullSizeCanvas();
+  const ctx = context2d(out);
+  drawBackground(ctx, parts);
+  drawLayers(context2d(lettering), parts.layers, parts.settings.palette, parts.photo);
   ctx.drawImage(lettering, 0, 0);
   return fileFrom(await toBlob(out));
 };

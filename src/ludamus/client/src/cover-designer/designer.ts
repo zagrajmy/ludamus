@@ -9,7 +9,7 @@
  * time.
  */
 import { closeModal, openModal } from "../modal";
-import { wireDrop } from "./drop";
+import { type DropZone, wireDrop } from "./drop";
 import {
   type Box,
   contains,
@@ -24,7 +24,9 @@ import { type CoverImage, imageBox, readPicture } from "./image";
 import { syncLayerList } from "./layer-list";
 import { drawLayers, type Layer } from "./layers";
 import { customPalette, type Palette, PALETTES, type PatternId, PATTERNS, RAMPS } from "./palettes";
+import { type CoverPhoto, drawPhoto, focusAfterDrag } from "./photo";
 import {
+  type CoverParts,
   createRenderer,
   type PatternSettings,
   renderCoverFile,
@@ -37,11 +39,14 @@ import { type Align, type CoverText, drawGhost, placeTextAround, type TextColor 
 interface Design {
   amount: number;
   angle: number;
+  /** Whether the pattern or the photo fills the cover; the other is kept for switching back. */
+  backdrop: "pattern" | "photo";
   custom: { accent: string; ground: string };
   density: number;
   layers: Layer[];
   palette: string;
   pattern: PatternId;
+  photo: CoverPhoto | null;
   seed: number;
 }
 
@@ -67,11 +72,13 @@ const MAX_LAYERS = 6;
 const STARTER: Design = {
   amount: 0.4,
   angle: 0,
+  backdrop: "pattern",
   custom: { accent: RAMPS.coral[500], ground: RAMPS.warm[150] },
   density: 4.6,
   layers: [],
   palette: "hall",
   pattern: "dice",
+  photo: null,
   seed: 1,
 };
 
@@ -143,6 +150,7 @@ const pick = <T>(items: readonly T[]): T => items[Math.floor(Math.random() * ite
 const rerolled = (): Partial<Design> => ({
   amount: Number(between(0.2, 0.6).toFixed(2)),
   angle: Math.random() < 0.6 ? 0 : Math.round(between(-30, 30)),
+  backdrop: "pattern",
   density: Number(between(3.2, 6.8).toFixed(1)),
   palette: pick(Object.keys(PALETTES)),
   pattern: pick(PATTERNS).id,
@@ -252,6 +260,10 @@ class Designer {
   private boxes: (Box | null)[] = [];
   /** The picked layer's box when a drag began. */
   private dragFrom: Box | null = null;
+  /** The photo's focal point when a drag on the empty preview began. */
+  private photoFrom: Point | null = null;
+  /** Whether a save is encoding, which holds "Use cover" down. */
+  private busy = false;
   /**
    * Goes up on every open, dismissal and save. A save owns the dialog only
    * while its number is the latest: after that it fills nothing and leaves the
@@ -264,9 +276,10 @@ class Designer {
     "add-text": () => this.addText(this.nextSpot()),
     "new-layout": () => this.change({ seed: newSeed() }),
     "remove-layer": (button) => this.removeLayer(Number(button.dataset.index)),
+    "replace-photo": () => this.photoInput.click(),
     reroll: () => this.change(rerolled()),
     "select-layer": (button) => this.select(Number(button.dataset.index)),
-    use: (button) => void this.use(button),
+    use: () => void this.use(),
   };
 
   constructor(dialog: HTMLDialogElement, inputId: string) {
@@ -293,13 +306,15 @@ class Designer {
     new ResizeObserver(() => this.render()).observe(this.stage);
     wireStage(this.lettering, {
       drag: (moved) => this.drag(moved),
-      over: (point) => this.tool === "select" && this.layerAt(point) >= 0,
+      over: (point) => this.tool === "select" && this.movable(point),
       pick: (point) => this.pickAt(point),
       place: (point) => this.placeAt(point),
       placing: () => this.tool === "text",
     });
-    wireDrop(dialog, this.part<HTMLElement>("[data-cover-designer-drop]")!, (files, at) => {
-      void this.addImages(files, at);
+    wireDrop(dialog, this.lettering, (files, where) => void this.take(files, where));
+    this.photoInput.addEventListener("change", () => {
+      void this.addPhoto(this.photoInput.files?.[0]);
+      this.photoInput.value = "";
     });
     this.imageInput.addEventListener("change", () => {
       void this.addImages([...(this.imageInput.files ?? [])]);
@@ -318,6 +333,7 @@ class Designer {
 
   async open(): Promise<void> {
     this.turn += 1;
+    this.busy = false;
     this.tool = "select";
     this.sync();
     this.status("");
@@ -337,7 +353,7 @@ class Designer {
     if (renderer !== this.renderer) void renderer.lost.then(() => this.fail("messageLost"));
     this.renderer = renderer;
     this.part<HTMLElement>("[data-cover-designer-error]")!.hidden = true;
-    this.useButton.disabled = false;
+    this.syncSave();
   }
 
   private get useButton(): HTMLButtonElement {
@@ -354,6 +370,10 @@ class Designer {
 
   private get imageInput(): HTMLInputElement {
     return this.part<HTMLInputElement>("[data-cover-designer-image-input]")!;
+  }
+
+  private get photoInput(): HTMLInputElement {
+    return this.part<HTMLInputElement>("[data-cover-designer-photo-input]")!;
   }
 
   private get wordsField(): HTMLInputElement {
@@ -432,7 +452,7 @@ class Designer {
       "image-plate": () => this.edit({ plate: target.checked }),
       "image-size": () => this.edit({ size: Number(value) }),
       palette: () => (design.palette = value),
-      pattern: () => (design.pattern = value as PatternId),
+      pattern: () => this.choose(value),
       plate: () => this.edit({ plate: target.checked }),
       "text-size": () => this.edit({ size: Number(value) }),
       tool: () => (this.tool = value as Tool),
@@ -442,6 +462,22 @@ class Designer {
       },
     };
     updates[field]?.();
+  }
+
+  /** A pattern tile sets the pattern; "Your image" uses the photo, asking for one first. */
+  private choose(value: string): void {
+    if (value !== "photo") {
+      Object.assign(this.design, { backdrop: "pattern", pattern: value as PatternId });
+    } else if (this.design.photo) {
+      this.design.backdrop = "photo";
+    } else {
+      this.photoInput.click();
+    }
+  }
+
+  /** The photo when it is the background, else null. */
+  private backgroundPhoto(): CoverPhoto | null {
+    return this.design.backdrop === "photo" ? this.design.photo : null;
   }
 
   /** Changes the selected layer; the panel shows only the settings its kind has. */
@@ -500,27 +536,48 @@ class Designer {
     this.wordsField.focus();
   }
 
-  /** Adds image files one by one, while there is room; the status line says why any is turned away. */
+  /** Dropped files: on the "Your image" tile, the background; elsewhere, images on the cover. */
+  private async take(files: File[], where: DropZone): Promise<void> {
+    if (where.zone === "photo") return this.addPhoto(files[0]);
+    return this.addImages(files, where.zone === "preview" ? where.at : undefined);
+  }
+
+  /** Reads a picture, or says in the status line why the file is turned away. */
+  private async read(file: File): Promise<HTMLImageElement | null> {
+    if (!file.type.startsWith("image/")) {
+      this.status(this.aboutFile("messageNotImage", file));
+      return null;
+    }
+    try {
+      const picture = await readPicture(file);
+      this.status("");
+      return picture;
+    } catch (error) {
+      console.warn(error);
+      this.status(this.aboutFile("messageUnreadable", file));
+      return null;
+    }
+  }
+
+  /** Adds image files one by one, while there is room. */
   private async addImages(files: readonly File[], at?: Point): Promise<void> {
     for (const file of files) await this.addImage(file, at);
   }
 
   private async addImage(file: File, at?: Point): Promise<void> {
     if (this.full()) return;
-    if (!file.type.startsWith("image/")) {
-      this.status(this.aboutFile("messageNotImage", file));
-      return;
-    }
-    try {
-      const picture = await readPicture(file);
-      this.insert(
-        this.placeImage({ ...NEW_IMAGE, kind: "image", name: file.name, picture, x: 0, y: 0 }, at),
-      );
-      this.status("");
-    } catch (error) {
-      console.warn(error);
-      this.status(this.aboutFile("messageUnreadable", file));
-    }
+    const picture = await this.read(file);
+    if (!picture) return;
+    this.insert(
+      this.placeImage({ ...NEW_IMAGE, kind: "image", name: file.name, picture, x: 0, y: 0 }, at),
+    );
+  }
+
+  /** Makes the file the background, centred until the preview is dragged. */
+  private async addPhoto(file: File | undefined): Promise<void> {
+    const picture = file && (await this.read(file));
+    if (!picture) return;
+    this.change({ backdrop: "photo", photo: { name: file.name, picture, x: 0.5, y: 0.5 } });
   }
 
   /** Centres an image on the drop point, or puts it on the next free spot. */
@@ -555,23 +612,46 @@ class Designer {
     this.render(false);
   }
 
+  /** Whether a press here would move something: a layer, or the photo behind. */
+  private movable(point: Point): boolean {
+    return this.layerAt(point) >= 0 || this.backgroundPhoto() !== null;
+  }
+
   /** The topmost layer under a point, or -1. */
   private layerAt(point: Point): number {
     return this.boxes.findLastIndex((box) => box !== null && contains(box, point));
   }
 
+  /** Picks the layer under the point, or, over nothing with a photo background, the photo. */
   private pickAt(point: Point): boolean {
     const index = this.layerAt(point);
     this.select(index);
     this.dragFrom = this.boxes[index] ?? null;
-    return index >= 0;
+    this.photoFrom = this.photoStart(index);
+    return this.dragFrom !== null || this.photoFrom !== null;
+  }
+
+  /** Where the photo's focus starts a drag: only a press on no layer moves it. */
+  private photoStart(index: number): Point | null {
+    const photo = index < 0 ? this.backgroundPhoto() : null;
+    return photo && { x: photo.x, y: photo.y };
   }
 
   private drag(moved: Point): void {
-    const from = this.dragFrom;
-    if (!from) return;
+    if (this.dragFrom) this.dragLayer(this.dragFrom, moved);
+    else if (this.photoFrom) this.dragPhoto(this.photoFrom, moved);
+  }
+
+  private dragLayer(from: Box, moved: Point): void {
     this.edit(placeFor(this.lettering, from, { x: from.x + moved.x, y: from.y + moved.y }));
     this.sync();
+    this.render(false);
+  }
+
+  private dragPhoto(from: Point, moved: Point): void {
+    const { photo } = this.design;
+    if (!photo) return;
+    Object.assign(photo, focusAfterDrag(this.lettering, photo, from, moved));
     this.render(false);
   }
 
@@ -587,6 +667,7 @@ class Designer {
     this.syncPanels();
     this.syncLayers();
     this.syncWords();
+    this.syncSave();
   }
 
   private syncRadios(): void {
@@ -599,7 +680,7 @@ class Designer {
       color: text.color,
       ground: custom.ground,
       palette,
-      pattern,
+      pattern: this.design.backdrop === "photo" ? "photo" : pattern,
       tool: this.tool,
     };
     for (const [name, value] of Object.entries(values)) this.checkRadio(name, value);
@@ -636,10 +717,13 @@ class Designer {
   }
 
   private syncPanels(): void {
-    const { palette, pattern } = this.design;
+    const { backdrop, palette, pattern, photo } = this.design;
     this.part<HTMLElement>("[data-cover-designer-custom]")!.hidden = palette !== "custom";
     // The trail map draws one route in the accent; there is no share to set.
     this.part<HTMLElement>("[data-cover-designer-amount]")!.hidden = pattern === "trail";
+    this.part<HTMLElement>("[data-cover-designer-pattern-settings]")!.hidden = backdrop === "photo";
+    this.part<HTMLElement>("[data-cover-designer-photo-settings]")!.hidden = backdrop !== "photo";
+    this.part<HTMLElement>("[data-cover-designer-photo-name]")!.textContent = photo?.name ?? "";
     this.lettering.dataset.tool = this.tool;
     this.part<HTMLElement>("[data-cover-designer-hint]")!.textContent = this.hint();
   }
@@ -711,8 +795,9 @@ class Designer {
 
   private draw(): void {
     if (!this.dialog.open) return;
-    // Texts, images and the crop note need no GPU, so they stay live without one.
+    // Texts, images, the photo and the crop note need no GPU, so they stay live without one.
     this.drawWords();
+    this.drawPhotoThumb();
     if (this.patternStale && this.renderer?.alive()) {
       this.drawPatterns(this.renderer);
       this.patternStale = false;
@@ -736,7 +821,7 @@ class Designer {
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
     const palette = paletteOf(this.design);
-    this.boxes = drawLayers(ctx, this.design.layers, palette);
+    this.boxes = drawLayers(ctx, this.design.layers, palette, this.backgroundPhoto());
     this.drawCurrent(ctx, palette, ratio);
     this.part<HTMLElement>("[data-cover-designer-crop-note]")!.hidden = !leavesCropBand(
       this.boxes,
@@ -745,6 +830,17 @@ class Designer {
     if (this.part<HTMLInputElement>(".cover-designer-guide")!.checked) {
       drawCropGuide(ctx, ratio);
     }
+  }
+
+  /** Shows the photo on the "Your image" tile once there is one. */
+  private drawPhotoThumb(): void {
+    const { photo } = this.design;
+    const thumb = this.part<HTMLCanvasElement>("[data-cover-designer-photo-thumb]")!;
+    thumb.hidden = !photo;
+    const ctx = photo && thumb.getContext("2d");
+    if (!ctx) return;
+    fitCanvas(thumb);
+    drawPhoto(ctx, { ...photo, x: 0.5, y: 0.5 });
   }
 
   /** Rings the layer being edited; an empty text shows its placeholder so it can be found. */
@@ -768,29 +864,40 @@ class Designer {
     );
   }
 
-  /** The file input and a working renderer, when both are there to save with. */
-  private target(): [HTMLInputElement, Renderer] | null {
-    const input = document.getElementById(this.inputId);
-    const { renderer } = this;
-    return renderer?.alive() && input instanceof HTMLInputElement ? [input, renderer] : null;
+  /** Whether a cover can be saved now: a photo background needs no GPU, a pattern does. */
+  private canSave(): boolean {
+    return this.backgroundPhoto() !== null || Boolean(this.renderer?.alive());
   }
 
-  private async use(button: HTMLButtonElement): Promise<void> {
-    const target = this.target();
-    if (!target) return;
-    const [input, renderer] = target;
-    // What the click saw is what gets saved, whatever changes during the encode.
-    const settings = settingsOf(this.design);
-    // NOTE: a shallow copy per layer: a loaded picture never changes, and an
-    // <img> cannot be structured-cloned.
-    const layers = this.design.layers.map((layer) => ({ ...layer }));
+  private syncSave(): void {
+    this.useButton.disabled = this.busy || !this.canSave();
+  }
+
+  /** What the click saw is what gets saved, whatever changes during the encode. */
+  private partsOf(): CoverParts {
+    const photo = this.backgroundPhoto();
+    return {
+      // NOTE: shallow copies: a loaded picture never changes, and an <img>
+      // cannot be structured-cloned.
+      layers: this.design.layers.map((layer) => ({ ...layer })),
+      photo: photo ? { ...photo } : null,
+      renderer: photo ? null : this.renderer,
+      settings: settingsOf(this.design),
+    };
+  }
+
+  private async use(): Promise<void> {
+    const input = document.getElementById(this.inputId);
+    if (!(input instanceof HTMLInputElement) || !this.canSave()) return;
+    const parts = this.partsOf();
     this.turn += 1;
     const save = this.turn;
-    button.disabled = true;
+    this.busy = true;
+    this.syncSave();
     this.status(this.text("messageSaving"));
-    const file = await this.attempt(save, () => renderCoverFile(renderer, settings, layers));
-    if (file && this.stillWanted(save, renderer)) this.fill(input, file);
-    this.settle(save, button, renderer);
+    const file = await this.attempt(save, () => renderCoverFile(parts));
+    if (this.stillWanted(save, file, parts.renderer)) this.fill(input, file);
+    this.settle(save);
   }
 
   /** Runs one save; on failure says so, unless the dialog has moved on since. */
@@ -805,18 +912,25 @@ class Designer {
   }
 
   /**
-   * Whether a finished save still belongs in the input: its dialog is the one
-   * open (Cancel drops it), and the GPU survived.
+   * Whether a finished save still belongs in the input: it made a file, its
+   * dialog is the one open (Cancel drops it), and the GPU it drew with survived.
    */
-  private stillWanted(save: number, renderer: Renderer): boolean {
+  private stillWanted(save: number, file: File | null, renderer: Renderer | null): file is File {
     // NOTE: a lost GPU device draws nothing and raises no error, so a save
     // made across the loss would hold the words alone.
-    return this.dialog.open && save === this.turn && renderer.alive();
+    return file !== null && this.owns(save) && (renderer?.alive() ?? true);
+  }
+
+  /** Whether the save started in the dialog still open, with no open, dismissal or save since. */
+  private owns(save: number): boolean {
+    return this.dialog.open && save === this.turn;
   }
 
   /** Hands the button back once the save is done, unless the dialog has moved on since. */
-  private settle(save: number, button: HTMLButtonElement, renderer: Renderer): void {
-    if (save === this.turn) button.disabled = !renderer.alive();
+  private settle(save: number): void {
+    if (save !== this.turn) return;
+    this.busy = false;
+    this.syncSave();
   }
 
   /** Puts the rendered cover into the file input; dropzone.ts previews it on `change`. */
@@ -836,7 +950,7 @@ class Designer {
   private fail(key: Message): void {
     this.part<HTMLElement>("[data-cover-designer-error-text]")!.textContent = this.text(key);
     this.part<HTMLElement>("[data-cover-designer-error]")!.hidden = false;
-    this.useButton.disabled = true;
+    this.syncSave();
   }
 }
 

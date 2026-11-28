@@ -20,7 +20,7 @@ export interface Point {
 /** The edge margin, as a fraction of the cover's width. */
 const MARGIN = 0.045;
 
-const clamp01 = (value: number): number => Math.min(1, Math.max(0, value));
+export const clampUnit = (value: number): number => Math.min(1, Math.max(0, value));
 
 export const marginOf = (canvas: HTMLCanvasElement): number => canvas.width * MARGIN;
 
@@ -32,8 +32,8 @@ const freeRoom = (room: number, size: number, margin: number): number =>
 export const cornerFor = (canvas: HTMLCanvasElement, size: Box, at: Point): Point => {
   const margin = marginOf(canvas);
   return {
-    x: margin + clamp01(at.x) * freeRoom(canvas.width, size.width, margin),
-    y: margin + clamp01(at.y) * freeRoom(canvas.height, size.height, margin),
+    x: margin + clampUnit(at.x) * freeRoom(canvas.width, size.width, margin),
+    y: margin + clampUnit(at.y) * freeRoom(canvas.height, size.height, margin),
   };
 };
 
@@ -42,7 +42,7 @@ export const placeFor = (canvas: HTMLCanvasElement, box: Box, corner: Point): Po
   const margin = marginOf(canvas);
   const along = (start: number, room: number, size: number): number => {
     const free = freeRoom(room, size, margin);
-    return free === 0 ? 0.5 : clamp01((start - margin) / free);
+    return free === 0 ? 0.5 : clampUnit((start - margin) / free);
   };
   return {
     x: along(corner.x, canvas.width, box.width),

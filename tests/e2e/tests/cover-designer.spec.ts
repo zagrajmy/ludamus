@@ -91,7 +91,7 @@ test.describe("Cover designer on the event settings", () => {
       dialog.getByRole("list", { name: "On the cover" }).getByRole("listitem"),
     ).toHaveCount(0);
     await expect(dialog.getByRole("alert")).toHaveText(
-      "This browser cannot draw covers. Open the page in a recent Chrome, Edge or Safari, or upload a picture instead.",
+      "This browser cannot draw the patterns. Use your own image as the background, open the page in a recent Chrome, Edge or Safari, or upload a picture instead.",
     );
     await expect(dialog.getByRole("button", { name: "Use cover" })).toBeDisabled();
 
@@ -250,6 +250,42 @@ test.describe("Cover designer on the event settings", () => {
     await expect(plate).toBeChecked();
     await dialog.getByRole("button", { name: "Remove “venue-logo.png”" }).click();
     await expect(items.getByRole("listitem")).toHaveCount(1);
+    await assertNoCspViolations(page);
+  });
+
+  test("takes a photo as the background, and saves the cover without WebGPU", async ({ page }) => {
+    const dialog = await openDesigner(page);
+    const photoTile = dialog.getByRole("radio", { name: "Your image" });
+    const accent = dialog.getByRole("slider", { name: "Accent" });
+
+    const photo = await droppedFile(page, {
+      base64: PIXEL_PNG.toString("base64"),
+      name: "great-hall.png",
+      type: "image/png",
+    });
+    await dialog.getByText("Your image").dispatchEvent("drop", { dataTransfer: photo });
+    await expect(photoTile).toBeChecked();
+    await expect(accent).toBeHidden();
+    await expect(dialog.getByText("great-hall.png")).toBeVisible();
+    await expect(
+      dialog.getByRole("list", { name: "On the cover" }).getByRole("listitem"),
+    ).toHaveCount(0);
+    await dialog.getByRole("radio", { name: "Dice" }).check();
+    await expect(accent).toBeVisible();
+    await photoTile.check();
+    await expect(accent).toBeHidden();
+
+    await dialog.getByRole("button", { name: "Add text" }).click();
+    await dialog.getByRole("textbox", { name: "Text", exact: true }).fill("Edycja 2027");
+    const use = dialog.getByRole("button", { name: "Use cover" });
+    await expect(use).toBeEnabled();
+    await use.click();
+
+    await expect(dialog).toBeHidden();
+    const saved = await page
+      .getByLabel("Cover image", { exact: true })
+      .evaluate((input: HTMLInputElement) => input.files?.[0]?.name ?? "");
+    expect(saved).toMatch(/^cover\.(webp|png)$/u);
     await assertNoCspViolations(page);
   });
 });

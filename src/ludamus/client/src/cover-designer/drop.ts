@@ -1,41 +1,48 @@
 /**
  * Files dragged onto the cover designer. Anywhere in the dialog they are taken
- * in, so the browser does not open them in place of the page; dropped on the
- * preview, the drop point says where they go. The preview rings while a file
- * hovers over it.
+ * in, so the browser does not open them in place of the page. Where they land
+ * says what they become: on the "Your image" tile, the background; on the
+ * preview, a layer at the drop point; elsewhere, a layer on the next free spot.
+ * The target under the pointer rings while a file hovers over it.
  */
 import { type Point } from "./geometry";
 import { canvasPoint } from "./stage";
 
+/** Where a drop landed: the "Your image" tile, the preview (with the point), or elsewhere. */
+export type DropZone = { at: Point; zone: "preview" } | { zone: "dialog" | "photo" };
+
 const carriesFiles = (event: DragEvent): boolean =>
   event.dataTransfer?.types.includes("Files") ?? false;
 
-const within = (element: Element, target: EventTarget | null): boolean =>
-  target instanceof Node && element.contains(target);
+const zoneOf = (target: EventTarget | null): HTMLElement | null =>
+  target instanceof Element ? target.closest<HTMLElement>("[data-cover-designer-drop]") : null;
 
 export const wireDrop = (
   dialog: HTMLElement,
-  preview: HTMLElement,
-  take: (files: File[], at?: Point) => void,
+  canvas: HTMLCanvasElement,
+  take: (files: File[], where: DropZone) => void,
 ): void => {
-  const canvas = preview.querySelector<HTMLCanvasElement>("[data-cover-designer-words]")!;
-  const ring = (on: boolean): void => {
-    preview.dataset.dropping = String(on);
+  const zones = [...dialog.querySelectorAll<HTMLElement>("[data-cover-designer-drop]")];
+  const ring = (lit: HTMLElement | null): void => {
+    for (const zone of zones) zone.dataset.dropping = String(zone === lit);
+  };
+  const whereOf = (event: DragEvent): DropZone => {
+    const zone = zoneOf(event.target)?.dataset.coverDesignerDrop;
+    if (zone === "preview") return { at: canvasPoint(canvas, event), zone };
+    return { zone: zone === "photo" ? "photo" : "dialog" };
   };
   dialog.addEventListener("dragover", (event) => {
     if (!carriesFiles(event)) return;
     event.preventDefault();
-    ring(within(preview, event.target));
+    ring(zoneOf(event.target));
   });
-  preview.addEventListener("dragleave", (event) => {
-    if (!within(preview, event.relatedTarget)) ring(false);
+  dialog.addEventListener("dragleave", (event) => {
+    if (!zoneOf(event.relatedTarget)) ring(null);
   });
-  const pointOf = (event: DragEvent): Point | undefined =>
-    within(preview, event.target) ? canvasPoint(canvas, event) : undefined;
   dialog.addEventListener("drop", (event) => {
     if (!carriesFiles(event)) return;
     event.preventDefault();
-    ring(false);
-    take([...(event.dataTransfer?.files ?? [])], pointOf(event));
+    ring(null);
+    take([...(event.dataTransfer?.files ?? [])], whereOf(event));
   });
 };

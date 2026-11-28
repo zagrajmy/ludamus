@@ -8332,11 +8332,12 @@ msgstr "Zaprojektuj okładkę"
 
 #: src/ludamus/templates/components/cover-designer.html
 msgid ""
-"This browser cannot draw covers. Open the page in a recent Chrome, Edge or "
-"Safari, or upload a picture instead."
+"This browser cannot draw the patterns. Use your own image as the background, "
+"open the page in a recent Chrome, Edge or Safari, or upload a picture "
+"instead."
 msgstr ""
-"Ta przeglądarka nie potrafi rysować okładek. Otwórz stronę w aktualnym "
-"Chrome, Edge lub Safari albo wgraj obraz."
+"Ta przeglądarka nie narysuje wzorów. Użyj własnego obrazu jako tła, otwórz "
+"stronę w aktualnym Chrome, Edge albo Safari albo wgraj gotowy obraz."
 
 #: src/ludamus/templates/components/cover-designer.html
 msgid "Drawing stopped. Close this window and open it again."
@@ -8435,8 +8436,8 @@ msgid "Cover preview"
 msgstr "Podgląd okładki"
 
 #: src/ludamus/templates/components/cover-designer.html
-msgid "Pattern"
-msgstr "Wzór"
+msgid "Your image"
+msgstr "Twój obraz"
 
 #: src/ludamus/templates/components/cover-designer.html
 msgid "Colors"
@@ -8453,6 +8454,14 @@ msgstr "Akcent"
 #: src/ludamus/templates/components/cover-designer.html
 msgid "Layout"
 msgstr "Układ"
+
+#: src/ludamus/templates/components/cover-designer.html
+msgid "Replace image"
+msgstr "Zmień obraz"
+
+#: src/ludamus/templates/components/cover-designer.html
+msgid "Drag the preview to choose which part of the image fills the cover."
+msgstr "Przeciągnij podgląd, żeby wybrać, która część obrazu wypełni okładkę."
 
 #: src/ludamus/templates/components/cover-designer.html
 msgid "Size"
@@ -17109,6 +17118,9 @@ msgid ""
 msgstr ""
 "Bilety kupione na wydarzenia w tej sferze pojawią się tutaj, gotowe do "
 "pokazania przy wejściu."
+
+#~ msgid "Pattern"
+#~ msgstr "Wzór"
 
 #~ msgid "Texts"
 #~ msgstr "Teksty"

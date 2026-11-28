@@ -17,7 +17,7 @@
             class="modal w-[calc(100%-2rem)] max-w-5xl overflow-hidden p-0 sm:h-[min(44rem,calc(100dvh-2rem))] max-sm:h-dvh max-sm:max-h-dvh max-sm:w-full max-sm:max-w-full max-sm:rounded-none max-sm:border-0"
             aria-labelledby="cover-designer-{{ id }}-title"
             data-cover-designer="{{ id }}"
-            data-message-unsupported="{% translate "This browser cannot draw covers. Open the page in a recent Chrome, Edge or Safari, or upload a picture instead." %}"
+            data-message-unsupported="{% translate "This browser cannot draw the patterns. Use your own image as the background, open the page in a recent Chrome, Edge or Safari, or upload a picture instead." %}"
             data-message-lost="{% translate "Drawing stopped. Close this window and open it again." %}"
             data-message-saving="{% translate "Saving the image…" %}"
             data-message-save-failed="{% translate "The image could not be saved. Try again, or upload a picture instead." %}"
@@ -59,7 +59,7 @@
                     {% translate "Crop guide" as crop_guide_label %}
                     {% include "components/checkbox-field.html" with label=crop_guide_label checked=True hook_class="cover-designer-guide" only %}
                 </div>
-                <div data-cover-designer-drop
+                <div data-cover-designer-drop="preview"
                      class="relative aspect-video overflow-hidden rounded-xl bg-bg-secondary shadow-sm ring-1 ring-black/5 transition-shadow data-[dropping=true]:ring-2 data-[dropping=true]:ring-primary">
                     <canvas data-cover-designer-stage
                             aria-hidden="true"
@@ -83,7 +83,7 @@
             </div>
             <div class="grid content-start gap-5 p-4 sm:overflow-y-auto sm:border-l sm:border-border sm:p-5">
                 <fieldset class="grid min-w-0 gap-2">
-                    <legend class="mb-2 text-sm font-semibold text-foreground">{% translate "Pattern" %}</legend>
+                    <legend class="mb-2 text-sm font-semibold text-foreground">{% translate "Background" %}</legend>
                     <div class="grid grid-cols-3 gap-2">
                         {% for value, label in patterns %}
                             <label class="relative grid cursor-pointer gap-1">
@@ -99,7 +99,27 @@
                                 <span class="text-center text-xs text-foreground-muted peer-checked:font-semibold peer-checked:text-foreground">{{ label }}</span>
                             </label>
                         {% endfor %}
+                        <label data-cover-designer-drop="photo"
+                               class="group relative grid cursor-pointer gap-1">
+                            <input type="radio"
+                                   name="{{ id }}-pattern"
+                                   value="photo"
+                                   class="peer absolute inset-0 z-10 cursor-pointer opacity-0">
+                            <span class="relative grid aspect-[4/3] place-items-center overflow-hidden rounded-lg border border-dashed border-foreground-muted/50 bg-bg-tertiary text-foreground-muted transition-shadow peer-checked:border-transparent peer-checked:ring-2 peer-checked:ring-primary peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary group-data-[dropping=true]:ring-2 group-data-[dropping=true]:ring-primary">
+                                {% icon "photo" class="size-5" %}
+                                <canvas data-cover-designer-photo-thumb
+                                        hidden
+                                        aria-hidden="true"
+                                        class="absolute inset-0 size-full"></canvas>
+                            </span>
+                            <span class="text-center text-xs text-foreground-muted peer-checked:font-semibold peer-checked:text-foreground">{% translate "Your image" %}</span>
+                        </label>
                     </div>
+                    <input type="file"
+                           accept="image/*"
+                           hidden
+                           tabindex="-1"
+                           data-cover-designer-photo-input>
                 </fieldset>
                 <fieldset class="grid min-w-0 gap-2">
                     <legend class="mb-2 text-sm font-semibold text-foreground">{% translate "Colors" %}</legend>
@@ -141,36 +161,49 @@
                 </fieldset>
                 <fieldset class="grid min-w-0 gap-3">
                     <legend class="mb-2 text-sm font-semibold text-foreground">{% translate "Layout" %}</legend>
-                    <div class="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-0.5">
-                        <label for="cover-designer-{{ id }}-density"
-                               class="text-sm text-foreground">{% translate "Size" %}</label>
-                        <output data-cover-designer-out="density"
-                                for="cover-designer-{{ id }}-density"
-                                class="text-xs tabular-nums text-foreground-muted"></output>
-                        {% include "components/range-input.html" with name=id|add:"-density" id="cover-designer-"|add:id|add:"-density" min="2.5" max="9" step="0.1" class="col-span-2 w-full" only %}
+                    <div data-cover-designer-photo-settings hidden class="grid gap-2">
+                        <div class="flex items-center gap-2">
+                            <span data-cover-designer-photo-name
+                                  class="min-w-0 flex-1 truncate text-sm text-foreground"></span>
+                            {% translate "Replace image" as replace_photo %}
+                            {% tessera_button replace_photo button_type="button" variant="secondary" size="sm" full_width_mobile=False data_cover_designer_action="replace-photo" %}
+                        </div>
+                        <p class="text-xs text-foreground-muted text-pretty">
+                            {% translate "Drag the preview to choose which part of the image fills the cover." %}
+                        </p>
                     </div>
-                    <div data-cover-designer-amount
-                         class="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-0.5">
-                        <label for="cover-designer-{{ id }}-amount"
-                               class="text-sm text-foreground">{% translate "Accent" %}</label>
-                        <output data-cover-designer-out="amount"
-                                for="cover-designer-{{ id }}-amount"
-                                class="text-xs tabular-nums text-foreground-muted"></output>
-                        {% include "components/range-input.html" with name=id|add:"-amount" id="cover-designer-"|add:id|add:"-amount" min="0" max="1" step="0.01" class="col-span-2 w-full" only %}
-                    </div>
-                    <div class="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-0.5">
-                        <label for="cover-designer-{{ id }}-angle"
-                               class="text-sm text-foreground">{% translate "Angle" %}</label>
-                        <output data-cover-designer-out="angle"
-                                for="cover-designer-{{ id }}-angle"
-                                class="text-xs tabular-nums text-foreground-muted"></output>
-                        {% include "components/range-input.html" with name=id|add:"-angle" id="cover-designer-"|add:id|add:"-angle" min="-45" max="45" step="1" class="col-span-2 w-full" only %}
-                    </div>
-                    <div class="flex items-center gap-2">
-                        <span class="flex-1 text-sm text-foreground-muted">{% translate "Layout" %} <b data-cover-designer-out="seed"
-                                                                                                       class="font-semibold tabular-nums text-foreground"></b></span>
-                        {% translate "New layout" as new_layout %}
-                        {% tessera_button new_layout button_type="button" variant="secondary" full_width_mobile=False data_cover_designer_action="new-layout" %}
+                    <div data-cover-designer-pattern-settings class="grid gap-3">
+                        <div class="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-0.5">
+                            <label for="cover-designer-{{ id }}-density"
+                                   class="text-sm text-foreground">{% translate "Size" %}</label>
+                            <output data-cover-designer-out="density"
+                                    for="cover-designer-{{ id }}-density"
+                                    class="text-xs tabular-nums text-foreground-muted"></output>
+                            {% include "components/range-input.html" with name=id|add:"-density" id="cover-designer-"|add:id|add:"-density" min="2.5" max="9" step="0.1" class="col-span-2 w-full" only %}
+                        </div>
+                        <div data-cover-designer-amount
+                             class="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-0.5">
+                            <label for="cover-designer-{{ id }}-amount"
+                                   class="text-sm text-foreground">{% translate "Accent" %}</label>
+                            <output data-cover-designer-out="amount"
+                                    for="cover-designer-{{ id }}-amount"
+                                    class="text-xs tabular-nums text-foreground-muted"></output>
+                            {% include "components/range-input.html" with name=id|add:"-amount" id="cover-designer-"|add:id|add:"-amount" min="0" max="1" step="0.01" class="col-span-2 w-full" only %}
+                        </div>
+                        <div class="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-0.5">
+                            <label for="cover-designer-{{ id }}-angle"
+                                   class="text-sm text-foreground">{% translate "Angle" %}</label>
+                            <output data-cover-designer-out="angle"
+                                    for="cover-designer-{{ id }}-angle"
+                                    class="text-xs tabular-nums text-foreground-muted"></output>
+                            {% include "components/range-input.html" with name=id|add:"-angle" id="cover-designer-"|add:id|add:"-angle" min="-45" max="45" step="1" class="col-span-2 w-full" only %}
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <span class="flex-1 text-sm text-foreground-muted">{% translate "Layout" %} <b data-cover-designer-out="seed"
+                                                                                                           class="font-semibold tabular-nums text-foreground"></b></span>
+                            {% translate "New layout" as new_layout %}
+                            {% tessera_button new_layout button_type="button" variant="secondary" full_width_mobile=False data_cover_designer_action="new-layout" %}
+                        </div>
                     </div>
                 </fieldset>
                 <section class="grid min-w-0 gap-3"
