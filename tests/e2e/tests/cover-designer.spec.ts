@@ -42,6 +42,19 @@ test.describe("Cover designer on the event settings", () => {
     await expect(page.getByRole("dialog", { name: "Design a cover" })).toHaveCount(0);
   });
 
+  test("says so when the designer cannot be downloaded", async ({ page }) => {
+    // The designer and its GPU code load only when asked for; cut that download.
+    await page.route("**/assets/designer-*.js", (route) => route.abort());
+    await page.goto(SETTINGS_URL);
+
+    await page.getByRole("button", { name: "Design a cover" }).click();
+
+    await expect(
+      page.getByRole("alert").filter({ hasText: "The cover designer did not load." }),
+    ).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "Design a cover" })).toHaveCount(0);
+  });
+
   test("opens on the same calm design and says when the browser cannot draw", async ({ page }) => {
     const dialog = await openDesigner(page);
 

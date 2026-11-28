@@ -14,6 +14,7 @@
 {% endcomment %}
 <button type="button"
         data-cover-designer-open="{{ id }}"
+        data-message-load-failed="{% translate "The cover designer did not load. Check your connection and try again." %}"
         aria-haspopup="dialog"
         class="mt-1.5 inline-flex items-center gap-1 self-start rounded-sm text-xs text-foreground-muted underline decoration-foreground-muted/40 underline-offset-3 transition-colors hover:text-primary hover:decoration-current">
     {% icon "paint-brush" variant="micro" class="size-3.5" %}
