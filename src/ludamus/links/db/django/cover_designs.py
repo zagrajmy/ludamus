@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import mimetypes
 from typing import TYPE_CHECKING
 
@@ -32,6 +33,18 @@ def _as_file(upload: UploadedFileProtocol) -> File[bytes]:
     return ContentFile(upload.read(), name=upload.name)
 
 
+logger = logging.getLogger(__name__)
+
+
+def _discard(written: Sequence[FieldFile]) -> None:
+    # Every file gets its try: one that will not go must not keep the rest.
+    for stored in written:
+        try:
+            stored.delete(save=False)
+        except Exception:
+            logger.exception("cover design: %s outlived a failed save", stored.name)
+
+
 def _store(
     field: FieldFile, *, upload: UploadedFileProtocol, written: list[FieldFile]
 ) -> None:
@@ -61,8 +74,7 @@ class CoverDesignRepository(CoverDesignRepositoryProtocol):
                 _store(asset.image, upload=image, written=written)
                 asset.save()
         except Exception:
-            for stored in written:
-                stored.delete(save=False)
+            _discard(written)
             raise
         return design.pk
 
