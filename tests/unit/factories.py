@@ -65,6 +65,12 @@ class FakeUsers:
     def update(self, user_slug: str, user_data) -> None:
         self.users[user_slug] = self.users[user_slug].model_copy(update=dict(user_data))
 
+    def set_uploaded_avatar(self, user_slug: str, avatar) -> None:
+        url = f"/media/users/{avatar.name}" if avatar else ""
+        self.users[user_slug] = self.users[user_slug].model_copy(
+            update={"uploaded_avatar_url": url}
+        )
+
 
 class FakeTransaction:
     @staticmethod

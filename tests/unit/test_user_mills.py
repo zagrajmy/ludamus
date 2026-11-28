@@ -110,6 +110,46 @@ class TestProfileService:
         assert users.read("auth0user").avatar_source is AvatarSource.PROVIDER
 
 
+class _Photo:
+    name = "me.png"
+
+    @staticmethod
+    def read(size: int = -1) -> bytes:
+        return b""[:size]
+
+
+class TestProfileServicePhoto:
+    def test_an_uploaded_photo_becomes_the_shown_avatar(self):
+        users = FakeUsers(
+            _user_dto(email="me@example.com", avatar_url="https://cdn/pic")
+        )
+        service = _profile_service(users)
+
+        service.upload_avatar_photo("auth0user", _Photo())
+
+        page = service.read_avatar("auth0user")
+        assert (page.shown_source, page.pictures[AvatarSource.UPLOADED]) == (
+            AvatarSource.UPLOADED,
+            "/media/users/me.png",
+        )
+
+    def test_removing_the_photo_falls_back_and_keeps_the_choice(self):
+        users = FakeUsers(
+            _user_dto(email="me@example.com", avatar_url="https://cdn/pic")
+        )
+        service = _profile_service(users)
+        service.upload_avatar_photo("auth0user", _Photo())
+
+        service.remove_avatar_photo("auth0user")
+
+        page = service.read_avatar("auth0user")
+        assert (
+            page.user.avatar_source,
+            AvatarSource.UPLOADED in page.pictures,
+            page.shown_source,
+        ) == (AvatarSource.UPLOADED, False, AvatarSource.PROVIDER)
+
+
 class TestCompanionsService:
     @staticmethod
     def _service():
