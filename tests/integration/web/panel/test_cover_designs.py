@@ -101,7 +101,7 @@ def assert_design_refused(response, event) -> None:
         context_data=settings_page_context(
             response,
             event,
-            form=FormErrorsMatcher(cover_design=[UNREADABLE_DESIGN_ERROR]),
+            form=FormErrorsMatcher(cover_image=[UNREADABLE_DESIGN_ERROR]),
         ),
     )
 

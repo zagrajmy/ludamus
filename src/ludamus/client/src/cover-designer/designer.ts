@@ -141,6 +141,17 @@ const anchorOf = (layer: Layer | undefined): string =>
 
 const percent = (share: number): string => `${Math.round(share * 100)}%`;
 
+/** Files as a file input holds them. */
+const fileList = (files: readonly File[]): FileList => {
+  const transfer = new DataTransfer();
+  for (const file of files) transfer.items.add(file);
+  return transfer.files;
+};
+
+const empty = (field: HTMLInputElement | null): void => {
+  if (field) field.value = "";
+};
+
 const paletteOf = (design: Design): Palette =>
   design.palette === "custom"
     ? customPalette(design.custom.ground, design.custom.accent)
@@ -284,6 +295,10 @@ class Designer {
    * button and the status line alone.
    */
   private turn = 0;
+  /** Goes up on every pick of an earlier design; only the latest pick applies. */
+  private pick = 0;
+  /** The cover this designer last put in the input; any other file there drops the design. */
+  private placed: File | null = null;
 
   private readonly actions: Record<string, (button: HTMLButtonElement) => void> = {
     "add-image": () => this.imageInput.click(),
@@ -331,6 +346,9 @@ class Designer {
       void this.addPhoto(this.photoInput.files?.[0]);
       this.photoInput.value = "";
     });
+    const cover = document.getElementById(inputId);
+    if (cover instanceof HTMLInputElement)
+      cover.addEventListener("change", () => this.forget(cover));
     this.imageInput.addEventListener("change", () => {
       void this.addImages([...(this.imageInput.files ?? [])]);
       // Clear it, so choosing the same file again still counts as a change.
@@ -391,7 +409,9 @@ class Designer {
   private async startFrom(index: number): Promise<void> {
     const earlier = this.earlier?.[index];
     if (!earlier) return;
+    const pick = ++this.pick;
     const pictures = await Promise.all(earlier.assets.map(loadPicture));
+    if (pick !== this.pick) return;
     this.selected = -1;
     this.change(fromSaved(earlier.design, pictures));
     this.status(this.text("messageStarted").replace("{name}", earlier.event));
@@ -945,9 +965,12 @@ class Designer {
     this.busy = true;
     this.syncSave();
     this.status(this.text("messageSaving"));
-    const file = await this.attempt(save, () => renderCoverFile(parts));
+    const [file, pictures] = await Promise.all([
+      this.attempt(save, () => renderCoverFile(parts)),
+      this.scaled(kept),
+    ]);
     if (this.stillWanted(save, file, parts.renderer)) {
-      await this.attach(kept);
+      this.keep(kept, pictures);
       this.fill(input, file);
     }
     this.settle(save);
@@ -967,18 +990,30 @@ class Designer {
     return { field, images, ...toSaved(this.design) };
   }
 
-  /** Puts the design and its scaled pictures in the form; without them the cover still goes. */
-  private async attach(kept: KeptDesign | null): Promise<void> {
-    if (!kept) return;
+  /** The design's pictures as files, scaled down; null when one will not scale. */
+  private async scaled(kept: KeptDesign | null): Promise<File[] | null> {
+    if (!kept) return null;
     try {
-      const transfer = new DataTransfer();
-      for (const file of await Promise.all(kept.pictures.map(scaledFile))) transfer.items.add(file);
-      kept.images.files = transfer.files;
-      kept.field.value = JSON.stringify(kept.data);
+      return await Promise.all(kept.pictures.map(scaledFile));
     } catch (error) {
       console.warn("cover designer: the design will not be kept", error);
-      kept.field.value = "";
+      return null;
     }
+  }
+
+  /** Puts the design and its pictures in the form; without them the cover still goes. */
+  private keep(kept: KeptDesign | null, pictures: File[] | null): void {
+    if (!kept) return;
+    kept.images.files = fileList(pictures ?? []);
+    kept.field.value = pictures ? JSON.stringify(kept.data) : "";
+  }
+
+  /** Drops the kept design once the cover input holds a file this designer did not make. */
+  private forget(input: HTMLInputElement): void {
+    if (input.files?.[0] === this.placed) return;
+    this.placed = null;
+    const { designField, designImagesField } = this.dialog.dataset;
+    for (const name of [designField, designImagesField]) empty(this.formInput(input, name));
   }
 
   /** Runs one save; on failure says so, unless the dialog has moved on since. */
@@ -1016,9 +1051,8 @@ class Designer {
 
   /** Puts the rendered cover into the file input; dropzone.ts previews it on `change`. */
   private fill(input: HTMLInputElement, file: File): void {
-    const transfer = new DataTransfer();
-    transfer.items.add(file);
-    input.files = transfer.files;
+    input.files = fileList([file]);
+    this.placed = file;
     input.dispatchEvent(new Event("change", { bubbles: true }));
     this.status("");
     closeModal(this.dialog.id, { updateUrl: false });

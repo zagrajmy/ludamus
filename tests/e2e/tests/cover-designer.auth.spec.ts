@@ -1,5 +1,6 @@
 import path from "node:path";
 
+import { attachArtifacts } from "./helpers/artifacts";
 import { expect, test } from "./helpers/fixtures";
 
 const proposeUrl = "/event/mothership-nights-2/session/propose/";
@@ -18,7 +19,10 @@ test.describe("Cover designer on the session proposal", () => {
     const dialog = page.getByRole("dialog", { name: "Design a cover" });
     await expect(dialog).toBeVisible();
     await dialog.getByRole("button", { name: "Add text" }).click();
-    await expect(dialog.getByRole("textbox", { name: "Text", exact: true })).toHaveValue("");
+    const words = dialog.getByRole("textbox", { name: "Text", exact: true });
+    await expect(words).toHaveValue("");
+    const facts = { title: "Mothership for first-timers", words: await words.inputValue() };
+    await attachArtifacts(test.info(), { name: "cover-designer-session", region: dialog, facts });
 
     await dialog.getByRole("button", { name: "Close" }).click();
     await expect(dialog).toBeHidden();

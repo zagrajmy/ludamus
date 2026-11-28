@@ -87,7 +87,7 @@ _REFUSALS = (*_FIELD_ERRORS, CoverDesignInvalidError)
 
 def _refusal(error: Exception) -> tuple[str, str]:
     if isinstance(error, CoverDesignInvalidError):
-        return "cover_design", unreadable_design_error()
+        return "cover_image", unreadable_design_error()
     refusal = _FIELD_ERRORS[type(error)]
     return refusal.field, str(refusal.message)
 

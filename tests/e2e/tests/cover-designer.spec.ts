@@ -63,6 +63,10 @@ test.describe("Cover designer on the event settings", () => {
     ).toBeVisible();
     await expect(page.getByLabel("Logo", { exact: true })).toBeAttached();
     await expect(page.getByRole("dialog", { name: "Design a cover" })).toHaveCount(0);
+
+    const hint = page.getByRole("paragraph").filter({ hasText: "works best" });
+    const facts = { hint: await hint.innerText() };
+    await attachArtifacts(test.info(), { name: "cover-designer-link", region: hint, facts });
   });
 
   test("says so when the designer cannot be downloaded", async ({ page }) => {
@@ -72,10 +76,16 @@ test.describe("Cover designer on the event settings", () => {
 
     await page.getByRole("button", { name: "Design a cover" }).click();
 
-    await expect(
-      page.getByRole("alert").filter({ hasText: "The cover designer did not load." }),
-    ).toBeVisible();
+    const alert = page.getByRole("alert").filter({ hasText: "The cover designer did not load." });
+    await expect(alert).toBeVisible();
     await expect(page.getByRole("dialog", { name: "Design a cover" })).toHaveCount(0);
+
+    const facts = { alert: await alert.innerText() };
+    await attachArtifacts(test.info(), {
+      name: "cover-designer-load-failed",
+      region: alert,
+      facts,
+    });
   });
 
   test("opens on the same calm design and says when the browser cannot draw", async ({ page }) => {
@@ -96,6 +106,8 @@ test.describe("Cover designer on the event settings", () => {
       "This browser cannot draw the patterns. Use your own image as the background, open the page in a recent Chrome, Edge or Safari, or upload a picture instead.",
     );
     await expect(dialog.getByRole("button", { name: "Use cover" })).toBeDisabled();
+    const facts = { alert: await dialog.getByRole("alert").innerText(), pattern: "Dice" };
+    await attachArtifacts(test.info(), { name: "cover-designer-no-gpu", region: dialog, facts });
 
     await dialog.getByRole("button", { name: "Cancel" }).click();
     await expect(dialog).toBeHidden();
@@ -196,7 +208,11 @@ test.describe("Cover designer on the event settings", () => {
       dialog.getByRole("list", { name: "On the cover" }).getByRole("listitem"),
     ).toHaveCount(MAX_TEXTS);
     await expect(add).toBeDisabled();
-    await expect(dialog.getByText("A cover holds up to 6 texts and images.")).toBeVisible();
+    const note = dialog.getByText("A cover holds up to 6 texts and images.");
+    await expect(note).toBeVisible();
+
+    const facts = { note: await note.innerText(), texts: MAX_TEXTS };
+    await attachArtifacts(test.info(), { name: "cover-designer-six-texts", region: dialog, facts });
   });
 
   test("puts a dropped or picked logo on the cover, and turns away other files", async ({
@@ -252,6 +268,9 @@ test.describe("Cover designer on the event settings", () => {
     await expect(plate).toBeChecked();
     await dialog.getByRole("button", { name: "Remove “venue-logo.png”" }).click();
     await expect(items.getByRole("listitem")).toHaveCount(1);
+
+    const facts = { items: await items.getByRole("listitem").allInnerTexts() };
+    await attachArtifacts(test.info(), { name: "cover-designer-logo", region: dialog, facts });
     await assertNoCspViolations(page);
   });
 
@@ -288,29 +307,55 @@ test.describe("Cover designer on the event settings", () => {
       .getByLabel("Cover image", { exact: true })
       .evaluate((input: HTMLInputElement) => input.files?.[0]?.name ?? "");
     expect(saved).toMatch(/^cover\.(webp|png)$/u);
+
+    const field = page.getByRole("main");
+    await attachArtifacts(test.info(), {
+      name: "cover-designer-photo",
+      region: field,
+      facts: { saved },
+    });
     await assertNoCspViolations(page);
   });
 
   test("keeps the design with the event, so a later edition can start from it", async ({
     page,
   }) => {
-    const dialog = await openDesigner(page, DESIGN_LAB_URL);
-    const photo = await droppedFile(page, {
-      base64: PIXEL_PNG.toString("base64"),
-      name: "hall.png",
-      type: "image/png",
-    });
-    await dialog.getByText("Your image").dispatchEvent("drop", { dataTransfer: photo });
-    await expect(dialog.getByRole("radio", { name: "Your image" })).toBeChecked();
-    await dialog.getByRole("button", { name: "Add text" }).click();
-    await dialog.getByRole("textbox", { name: "Text", exact: true }).fill("Edycja 2027");
-    await dialog.getByRole("button", { name: "Use cover" }).click();
-    await expect(dialog).toBeHidden();
-    await page.getByRole("button", { name: "Save Settings" }).click();
-    await expect(page.getByText("Event settings saved successfully.")).toBeVisible();
+    const designAndSave = async (dialog: Locator, words: string) => {
+      const photo = await droppedFile(page, {
+        base64: PIXEL_PNG.toString("base64"),
+        name: "hall.png",
+        type: "image/png",
+      });
+      await dialog.getByText("Your image").dispatchEvent("drop", { dataTransfer: photo });
+      await expect(dialog.getByRole("radio", { name: "Your image" })).toBeChecked();
+      await dialog.getByRole("button", { name: "Add text" }).click();
+      await dialog.getByRole("textbox", { name: "Text", exact: true }).fill(words);
+      await dialog.getByRole("button", { name: "Use cover" }).click();
+      await expect(dialog).toBeHidden();
+    };
+    const saveSettings = async () => {
+      await page.getByRole("button", { name: "Save Settings" }).click();
+      await expect(page.getByText("Event settings saved successfully.")).toBeVisible();
+    };
+    const reopen = async () => {
+      await page.getByRole("button", { name: "Design a cover" }).click();
+      const dialog = page.getByRole("dialog", { name: "Design a cover" });
+      await expect(dialog).toBeVisible();
+      return dialog;
+    };
 
-    await page.getByRole("button", { name: "Design a cover" }).click();
-    const reopened = page.getByRole("dialog", { name: "Design a cover" });
+    // A picture chosen by hand after "Use cover" replaces the design with it.
+    await designAndSave(await openDesigner(page, DESIGN_LAB_URL), "Zastąpiona");
+    await page
+      .getByLabel("Cover image", { exact: true })
+      .setInputFiles({ buffer: PIXEL_PNG, mimeType: "image/png", name: "poster.png" });
+    await saveSettings();
+    const unkept = await reopen();
+    await expect(unkept.getByRole("button", { name: /Cover Studio Night/u })).toHaveCount(0);
+
+    await designAndSave(unkept, "Edycja 2027");
+    await saveSettings();
+    const reopened = await reopen();
     const earlier = reopened.getByRole("list", { name: "Start from an earlier design" });
     await earlier
       .getByRole("button", { name: /Cover Studio Night/u })
@@ -324,6 +369,19 @@ test.describe("Cover designer on the event settings", () => {
         .getByRole("button", { exact: true, name: "Edycja 2027" }),
     ).toBeVisible();
     await expect(reopened.getByRole("button", { name: "Use cover" })).toBeEnabled();
+
+    const facts = {
+      background: "Your image",
+      texts: await reopened
+        .getByRole("list", { name: "On the cover" })
+        .getByRole("listitem")
+        .allInnerTexts(),
+    };
+    await attachArtifacts(test.info(), {
+      name: "cover-designer-restored",
+      region: reopened,
+      facts,
+    });
     await assertNoCspViolations(page);
   });
 });

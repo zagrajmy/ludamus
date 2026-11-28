@@ -227,6 +227,11 @@ class EventSettingsForm(forms.Form):
         ):
             self.errors.pop("publication_time", None)
             self.cleaned_data["publication_time"] = None
+        # NOTE: the design's own fields are hidden; their errors belong on the
+        # cover they came with, where the fix (making it again) happens.
+        for name in ("cover_design", "cover_design_assets"):
+            for error in self.errors.pop(name, []):
+                self.add_error("cover_image", error)
 
     def offer_designs(self, url: str) -> None:
         """Let the cover designer keep its design here and list earlier ones.
