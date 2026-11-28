@@ -8,7 +8,7 @@ import ludamus.links.db.django.uploads
 
 class Migration(migrations.Migration):
 
-    dependencies = [("db_main", "0207_external_tool")]
+    dependencies = [("db_main", "0208_user_avatar_choice")]
 
     operations = [
         migrations.CreateModel(
