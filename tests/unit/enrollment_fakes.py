@@ -7,13 +7,12 @@ EVENT_ID = 11
 
 
 def enrollment_config(
-    pk=5, *, start_time=None, end_time=None, restrict_to_configured_users=True
+    pk=5,
+    *,
+    start_time=NOW - timedelta(days=1),
+    end_time=NOW + timedelta(days=1),
+    restrict_to_configured_users=True,
 ):
-    # Open now unless the caller says otherwise: virtual_config asks the repo
-    # for the windows open at the real clock, not at NOW.
-    now = datetime.now(tz=UTC)
-    start_time = now - timedelta(days=1) if start_time is None else start_time
-    end_time = now + timedelta(days=1) if end_time is None else end_time
     return EnrollmentConfigDTO(
         allow_anonymous_enrollment=False,
         banner_text="",

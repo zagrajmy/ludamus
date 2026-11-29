@@ -58,6 +58,15 @@ def _event(pk=EVENT_ID):
     )
 
 
+def _open_config(pk=5):
+    # NOTE: virtual_config asks the repo for the windows open at the real clock,
+    # not at NOW.
+    now = datetime.now(tz=UTC)
+    return enrollment_config(
+        pk, start_time=now - timedelta(days=1), end_time=now + timedelta(days=1)
+    )
+
+
 def _user_config(allowed_slots, *, last_check=NOW):
     return UserEnrollmentConfigDTO(
         allowed_slots=allowed_slots,
@@ -252,7 +261,7 @@ class TestEnrollmentService:
         # access, so the page says "no enrollment passes" instead of "up to 0".
         service = _service(
             enrollment_configs=FakeEnrollmentConfigs(
-                configs=[enrollment_config()], user_config=_user_config(0)
+                configs=[_open_config()], user_config=_user_config(0)
             ),
             ticket_api_resolver=FakeTicketApiResolver(),
         )
@@ -267,7 +276,7 @@ class TestEnrollmentService:
         # stand in for it.
         service = _service(
             enrollment_configs=FakeEnrollmentConfigs(
-                configs=[enrollment_config()],
+                configs=[_open_config()],
                 user_config=_user_config(0),
                 domain_configs=[_domain_config(2)],
             ),
@@ -283,7 +292,7 @@ class TestEnrollmentService:
         # domain would promise access the slot check then refuses.
         service = _service(
             enrollment_configs=FakeEnrollmentConfigs(
-                configs=[enrollment_config()], domain_configs=[_domain_config(0)]
+                configs=[_open_config()], domain_configs=[_domain_config(0)]
             ),
             ticket_api_resolver=FakeTicketApiResolver(),
         )
@@ -295,7 +304,7 @@ class TestEnrollmentService:
     def test_virtual_config_ignores_a_domain_row_for_another_domain(self):
         service = _service(
             enrollment_configs=FakeEnrollmentConfigs(
-                configs=[enrollment_config()], domain_configs=[_domain_config(2)]
+                configs=[_open_config()], domain_configs=[_domain_config(2)]
             ),
             ticket_api_resolver=FakeTicketApiResolver(),
         )
@@ -308,7 +317,7 @@ class TestEnrollmentService:
         slots = 4
         service = _service(
             enrollment_configs=FakeEnrollmentConfigs(
-                configs=[enrollment_config(), enrollment_config(pk=6)],
+                configs=[_open_config(), _open_config(pk=6)],
                 user_config=_user_config(slots),
                 domain_configs=[
                     _domain_config(2),
@@ -325,7 +334,7 @@ class TestEnrollmentService:
 
     def test_virtual_config_looks_up_no_domain_for_an_email_without_one(self):
         configs = FakeEnrollmentConfigs(
-            configs=[enrollment_config()], domain_configs=[_domain_config(2)]
+            configs=[_open_config()], domain_configs=[_domain_config(2)]
         )
         service = _service(
             enrollment_configs=configs, ticket_api_resolver=FakeTicketApiResolver()
@@ -339,7 +348,7 @@ class TestEnrollmentService:
     def test_virtual_config_combines_user_slots_with_domain_slots(self):
         service = _service(
             enrollment_configs=FakeEnrollmentConfigs(
-                configs=[enrollment_config()],
+                configs=[_open_config()],
                 user_config=_user_config(4),
                 domain_configs=[_domain_config(2)],
             )
@@ -352,7 +361,7 @@ class TestEnrollmentService:
         )
 
     def test_virtual_config_stores_the_membership_the_api_reports(self):
-        configs = FakeEnrollmentConfigs(configs=[enrollment_config()])
+        configs = FakeEnrollmentConfigs(configs=[_open_config()])
         slots = 7
         ticket_api = FakeTicketAPI(slots)
         service = _service(
@@ -377,7 +386,7 @@ class TestEnrollmentService:
         }
 
     def test_virtual_config_is_none_when_the_api_reports_no_membership(self):
-        configs = FakeEnrollmentConfigs(configs=[enrollment_config()])
+        configs = FakeEnrollmentConfigs(configs=[_open_config()])
         service = _service(
             enrollment_configs=configs,
             ticket_api_resolver=FakeTicketApiResolver(FakeTicketAPI(0)),
@@ -393,7 +402,7 @@ class TestEnrollmentService:
     @pytest.mark.parametrize("slots", (1, 7))
     def test_virtual_config_refetches_a_stale_row_granting_no_slots(self, slots):
         configs = FakeEnrollmentConfigs(
-            configs=[enrollment_config()],
+            configs=[_open_config()],
             user_config=_user_config(0, last_check=NOW - timedelta(days=10)),
         )
         ticket_api = FakeTicketAPI(slots)
@@ -414,7 +423,7 @@ class TestEnrollmentService:
 
     def test_virtual_config_keeps_a_refetched_row_that_still_grants_nothing(self):
         configs = FakeEnrollmentConfigs(
-            configs=[enrollment_config()],
+            configs=[_open_config()],
             user_config=_user_config(0, last_check=NOW - timedelta(days=10)),
         )
         service = _service(
@@ -437,7 +446,7 @@ class TestEnrollmentService:
         ticket_api = FakeTicketAPI(7)
         service = _service(
             enrollment_configs=FakeEnrollmentConfigs(
-                configs=[enrollment_config()],
+                configs=[_open_config()],
                 user_config=_user_config(1, last_check=NOW - timedelta(days=10)),
             ),
             ticket_api_resolver=FakeTicketApiResolver(ticket_api),
@@ -451,7 +460,7 @@ class TestEnrollmentService:
     def test_virtual_config_survives_a_membership_api_failure_with_no_row(self):
         # The API is the only source of a first row, so a failure leaves the
         # viewer without access rather than with an invented allowance.
-        configs = FakeEnrollmentConfigs(configs=[enrollment_config()])
+        configs = FakeEnrollmentConfigs(configs=[_open_config()])
         service = _service(
             enrollment_configs=configs,
             ticket_api_resolver=FakeTicketApiResolver(NoTicketAPI()),
@@ -466,7 +475,7 @@ class TestEnrollmentService:
         # A failing API is not an answer: the stored row stands, unwritten, and
         # the next read tries again instead of trusting a blank.
         configs = FakeEnrollmentConfigs(
-            configs=[enrollment_config()],
+            configs=[_open_config()],
             user_config=_user_config(0, last_check=NOW - timedelta(days=10)),
         )
         service = _service(
@@ -483,7 +492,7 @@ class TestEnrollmentService:
         ticket_api = FakeTicketAPI(7)
         service = _service(
             enrollment_configs=FakeEnrollmentConfigs(
-                configs=[enrollment_config()],
+                configs=[_open_config()],
                 user_config=_user_config(0, last_check=datetime.now(tz=UTC)),
             ),
             ticket_api_resolver=FakeTicketApiResolver(ticket_api),
@@ -500,7 +509,7 @@ class TestEnrollmentService:
         last_check = NOW - timedelta(minutes=MEMBERSHIP_CHECK_INTERVAL_MINUTES)
         service = _service(
             enrollment_configs=FakeEnrollmentConfigs(
-                configs=[enrollment_config()],
+                configs=[_open_config()],
                 user_config=_user_config(0, last_check=last_check),
             ),
             ticket_api_resolver=FakeTicketApiResolver(ticket_api),
@@ -692,7 +701,7 @@ class TestEnrollmentServiceSlots:
     def test_has_slot_access_is_denied_without_an_email(self):
         service = _service(
             enrollment_configs=FakeEnrollmentConfigs(
-                configs=[enrollment_config()], user_config=_user_config(4)
+                configs=[_open_config()], user_config=_user_config(4)
             )
         )
 
@@ -701,7 +710,7 @@ class TestEnrollmentServiceSlots:
     def test_has_slot_access_when_an_open_window_grants_slots(self):
         service = _service(
             enrollment_configs=FakeEnrollmentConfigs(
-                configs=[enrollment_config()], user_config=_user_config(4)
+                configs=[_open_config()], user_config=_user_config(4)
             )
         )
 
@@ -709,7 +718,7 @@ class TestEnrollmentServiceSlots:
 
     def test_has_slot_access_is_denied_when_nothing_is_granted(self):
         service = _service(
-            enrollment_configs=FakeEnrollmentConfigs(configs=[enrollment_config()]),
+            enrollment_configs=FakeEnrollmentConfigs(configs=[_open_config()]),
             ticket_api_resolver=FakeTicketApiResolver(),
         )
 

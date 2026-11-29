@@ -14,28 +14,17 @@ from tests.unit.enrollment_fakes import EVENT_ID, NOW, FakeWindows, enrollment_c
 from tests.unit.factories import FakeTransaction
 
 
-def _window_open_at_now(pk=5, *, restrict_to_configured_users=True):
-    return enrollment_config(
-        pk,
-        start_time=NOW - timedelta(days=1),
-        end_time=NOW + timedelta(days=1),
-        restrict_to_configured_users=restrict_to_configured_users,
-    )
-
-
 class TestEnrollmentAccess:
     def test_a_restricted_window_is_shut_for_a_viewer_without_passes(self):
         access = viewer_access(
-            windows=[_window_open_at_now()], configured_window_ids=frozenset(), now=NOW
+            windows=[enrollment_config()], configured_window_ids=frozenset(), now=NOW
         )
 
         assert access == EnrollmentAccessDTO(open_window_ids=frozenset(), opens_at=None)
 
     def test_a_restricted_window_is_open_for_a_pass_holder(self):
         access = viewer_access(
-            windows=[_window_open_at_now()],
-            configured_window_ids=frozenset({5}),
-            now=NOW,
+            windows=[enrollment_config()], configured_window_ids=frozenset({5}), now=NOW
         )
 
         assert access == EnrollmentAccessDTO(
@@ -107,8 +96,8 @@ class TestEnrollmentAccess:
     def test_an_open_window_is_named_by_id_so_a_session_can_be_asked_about(self):
         access = viewer_access(
             windows=[
-                _window_open_at_now(),
-                _window_open_at_now(pk=6, restrict_to_configured_users=False),
+                enrollment_config(),
+                enrollment_config(pk=6, restrict_to_configured_users=False),
             ],
             configured_window_ids=frozenset(),
             now=NOW,
