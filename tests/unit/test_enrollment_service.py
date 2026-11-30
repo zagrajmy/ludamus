@@ -63,7 +63,7 @@ def _open_config(pk=5):
     # not at NOW.
     now = datetime.now(tz=UTC)
     return enrollment_config(
-        pk, start_time=now - timedelta(days=1), end_time=now + timedelta(days=1)
+        pk=pk, start_time=now - timedelta(days=1), end_time=now + timedelta(days=1)
     )
 
 

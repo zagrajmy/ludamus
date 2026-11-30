@@ -7,8 +7,8 @@ EVENT_ID = 11
 
 
 def enrollment_config(
-    pk=5,
     *,
+    pk=5,
     start_time=NOW - timedelta(days=1),
     end_time=NOW + timedelta(days=1),
     restrict_to_configured_users=True,
