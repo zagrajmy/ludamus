@@ -160,6 +160,10 @@ class SessionRepositoryProtocol(Protocol):
     @staticmethod
     def update(pk: int, data: SessionUpdateData) -> None: ...
     @staticmethod
+    def set_schedule_confirmed(
+        *, event_pk: int, session_pk: int, confirmed: bool
+    ) -> int: ...
+    @staticmethod
     def set_schedule_confirmed_for_facilitator(
         *,
         event_pk: int,
@@ -498,10 +502,6 @@ class ProposalAcceptedNotifierProtocol(Protocol):
     def notify_anonymous_proposal_accepted(
         self, notification: AnonymousProposalAcceptedNotification
     ) -> None: ...
-
-
-class SpaceTimeConflictError(Exception):
-    """Another session already occupies that space during the chosen slot."""
 
 
 class ProposalAcceptDeniedError(Exception):

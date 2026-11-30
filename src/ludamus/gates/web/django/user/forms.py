@@ -1,14 +1,26 @@
-from typing import cast
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, cast
 
 from django import forms
 from django.utils.translation import gettext_lazy as _
 
+from ludamus.gates.uploads import validate_uploaded_image
+from ludamus.gates.web.django.forms import DropzoneFileInput
+from ludamus.pacts.images import IMAGE_ACCEPT, StoredFile
 from ludamus.pacts.user import (
     PROFILE_DISCORD_USERNAME_MAX_LENGTH,
     AgeBand,
+    AvatarSource,
     UserData,
     UserType,
+    looks_like_email,
 )
+
+if TYPE_CHECKING:
+    from django.core.files.uploadedfile import UploadedFile
+    from django.http import QueryDict
+    from django.utils.datastructures import MultiValueDict
 
 # Not an AgeBand: nobody under the minimum age holds an account, so this answer
 # is never stored, only acted on.
@@ -33,7 +45,33 @@ class AgeRangeForm(forms.Form):
 
 
 class SignupAgeForm(AgeRangeForm):
+    name = forms.CharField(
+        label=_("Display name"),
+        max_length=255,
+        required=False,
+        help_text=_(
+            "How others see you on sessions and your profile. "
+            "A nickname is fine — not an email address."
+        ),
+    )
     confirmation_token = forms.CharField(widget=forms.HiddenInput())
+    field_order = ("name", "age_band", "confirmation_token")
+
+    def clean(self) -> None:
+        super().clean()
+        cleaned = self.cleaned_data
+        # Under the minimum age the account is never activated, so a display
+        # name is not collected. Eligible ages must pick one before we create
+        # the account — otherwise Auth0's email-as-name leaks into public UI.
+        if cleaned.get("age_band") is None:
+            cleaned["name"] = ""
+            return
+        if not (name := str(cleaned.get("name") or "").strip()):
+            self.add_error("name", _("Enter a display name."))
+        elif looks_like_email(name):
+            self.add_error("name", _("Enter a display name, not an email address."))
+        else:
+            cleaned["name"] = name
 
 
 class BaseUserForm(forms.Form):
@@ -44,6 +82,14 @@ class BaseUserForm(forms.Form):
             "and does not need to be your legal name."
         ),
     )
+
+    def clean_name(self) -> str:
+        name = str(self.cleaned_data["name"]).strip()
+        if looks_like_email(name):
+            raise forms.ValidationError(
+                _("Enter a display name, not an email address.")
+            )
+        return name
 
     @property
     def user_data(self) -> UserData:
@@ -73,15 +119,7 @@ class PartyNameForm(forms.Form):
     name = forms.CharField(label=_("Party name"), max_length=255)
 
 
-class PartyEnrollsTogetherForm(forms.Form):
-    enrolls_together = forms.TypedChoiceField(
-        choices=[("True", "True"), ("False", "False")],
-        coerce=lambda value: value == "True",
-        widget=forms.HiddenInput(),
-    )
-
-
-class PartyCreateForm(PartyEnrollsTogetherForm, PartyNameForm):
+class PartyCreateForm(PartyNameForm):
     pass
 
 
@@ -101,3 +139,32 @@ class PartyCompanionForm(forms.Form):
         help_text=_("Enter one of your companions exactly as they are named."),
         max_length=255,
     )
+
+
+class AvatarForm(forms.Form):
+    # One form for the whole avatar page: each card's radio picks a source
+    # (`avatar_source`, offered only where there is a picture), and the photo
+    # card's circle uploads (or, with `-clear`, removes) a photo. Both submit
+    # as soon as they change, so there is no Save button.
+    uploaded_avatar = forms.ImageField(
+        label=_("Upload a photo"),
+        required=False,
+        validators=[validate_uploaded_image],
+        widget=DropzoneFileInput(
+            attrs={"accept": IMAGE_ACCEPT, "data-action": "submit-form"}, shape="avatar"
+        ),
+    )
+
+    def __init__(
+        self,
+        data: QueryDict | None = None,
+        files: MultiValueDict[str, UploadedFile[bytes]] | None = None,
+        *,
+        available_sources: list[AvatarSource],
+        initial: dict[str, StoredFile | None] | None = None,
+    ) -> None:
+        super().__init__(data, files, initial=initial)
+        self.fields["avatar_source"] = forms.ChoiceField(
+            required=False,
+            choices=[(source.value, source.value) for source in available_sources],
+        )
