@@ -5736,6 +5736,10 @@ msgstr "Nazwa wyświetlana osoby towarzyszącej"
 msgid "Enter one of your companions exactly as they are named."
 msgstr "Wpisz dokładną nazwę jednej z osób towarzyszących."
 
+#: src/ludamus/gates/web/django/user/forms.py
+msgid "Upload a photo"
+msgstr "Prześlij zdjęcie"
+
 #: src/ludamus/gates/web/django/user/profile.py
 msgid ""
 "This email address is already in use. Please use a different email address."
@@ -5794,6 +5798,26 @@ msgid ""
 msgstr ""
 "To konto jest już zalogowane. Wyloguj się, aby przejąć ten profil na nowe "
 "konto."
+
+#: src/ludamus/gates/web/django/user/profile.py
+msgid "Pick an avatar or upload a photo."
+msgstr "Wybierz awatar albo prześlij zdjęcie."
+
+#: src/ludamus/gates/web/django/user/profile.py
+msgid "That picture is no longer available."
+msgstr "Ten obrazek nie jest już dostępny."
+
+#: src/ludamus/gates/web/django/user/profile.py
+msgid "Photo removed."
+msgstr "Usunięto zdjęcie."
+
+#: src/ludamus/gates/web/django/user/profile.py
+msgid "Avatar updated."
+msgstr "Zaktualizowano awatar."
+
+#: src/ludamus/gates/web/django/user/profile.py
+msgid "Photo saved."
+msgstr "Zapisano zdjęcie."
 
 #: src/ludamus/gates/web/django/user/profile.py
 msgid "Mention emails turned on."
@@ -6094,12 +6118,12 @@ msgid "Profile avatar URL (e.g. from Auth0)"
 msgstr "URL awatara profilu (np. z Auth0)"
 
 #: src/ludamus/links/db/django/models.py
-msgid "Use Gravatar"
-msgstr "Użyj Gravatara"
+msgid "Avatar source"
+msgstr "Źródło awatara"
 
 #: src/ludamus/links/db/django/models.py
-msgid "Use Gravatar instead of provider avatar"
-msgstr "Użyj Gravatara zamiast awatara z konta"
+msgid "Which picture the member picked as their avatar"
+msgstr "Który obrazek osoba wybrała jako awatar"
 
 #: src/ludamus/links/db/django/models.py
 msgid "user"
@@ -6164,6 +6188,35 @@ msgstr "Odmowa"
 #: src/ludamus/templates/panel/timetable-log.html
 msgid "Removed"
 msgstr "Usunięto"
+
+#: src/ludamus/links/db/django/models.py
+msgid "Enter an https address with a plain domain name."
+msgstr "Podaj adres https ze zwykłą nazwą domeny."
+
+#: src/ludamus/links/db/django/models.py
+msgid "Enter domain names only, one per line, like cdn.example.org."
+msgstr ""
+"Podaj same nazwy domen, po jednej w wierszu, na przykład cdn.example.org."
+
+#: src/ludamus/links/db/django/models.py
+msgid "address"
+msgstr "adres"
+
+#: src/ludamus/links/db/django/models.py
+msgid "The https page that the frame opens."
+msgstr "Strona https, którą otwiera ramka."
+
+#: src/ludamus/links/db/django/models.py
+msgid ""
+"Other domains the tool moves the frame to, such as its login page. One per "
+"line. The domain of the address is always allowed."
+msgstr ""
+"Inne domeny, na które narzędzie przenosi ramkę, na przykład strona "
+"logowania. Po jednej w wierszu. Domena adresu jest zawsze dozwolona."
+
+#: src/ludamus/links/db/django/models.py
+msgid "An inactive tool is not found on any sphere."
+msgstr "Nieaktywnego narzędzia nie ma na żadnej sferze."
 
 #: src/ludamus/links/db/django/moderation_mail.py
 msgid "no action"
@@ -15812,6 +15865,10 @@ msgstr "Jego plik został wyczyszczony. E-maile, które zostały, są na liście
 msgid "Pick an email to read it."
 msgstr "Wybierz e-mail, żeby go przeczytać."
 
+#: src/ludamus/templates/tools/page.html
+msgid "Open in a new tab"
+msgstr "Otwórz w nowej karcie"
+
 #: src/ludamus/templates/user/_age_range_intro.html
 msgid ""
 "You can have your own account from age 13. Younger children join as a "
@@ -16196,16 +16253,32 @@ msgid "Avatar"
 msgstr "Awatar"
 
 #: src/ludamus/templates/user/user/avatar.html
-msgid "Provider avatar"
-msgstr "Awatar z konta"
+msgid "Pick the picture others see next to your name."
+msgstr "Wybierz obrazek, który inni widzą obok Twojego imienia."
 
 #: src/ludamus/templates/user/user/avatar.html
-msgid "Imported from your social login account."
-msgstr "Zaimportowany z Twojego konta logowania społecznościowego."
+msgid "Your photo"
+msgstr "Twoje zdjęcie"
 
 #: src/ludamus/templates/user/user/avatar.html
-msgid "Use this avatar"
-msgstr "Użyj tego awatara"
+msgid "Click or drop a photo on it to replace it."
+msgstr "Kliknij albo upuść zdjęcie, aby je zmienić."
+
+#: src/ludamus/templates/user/user/avatar.html
+msgid "Click or drop a square photo. Max 8 MB."
+msgstr "Kliknij albo upuść kwadratowe zdjęcie. Maks. 8 MB."
+
+#: src/ludamus/templates/user/user/avatar.html
+msgid "Remove photo"
+msgstr "Usuń zdjęcie"
+
+#: src/ludamus/templates/user/user/avatar.html
+msgid "Social login"
+msgstr "Konto logowania"
+
+#: src/ludamus/templates/user/user/avatar.html
+msgid "From the account you sign in with."
+msgstr "Z konta, którym się logujesz."
 
 #: src/ludamus/templates/user/user/avatar.html
 msgid "Gravatar"
@@ -16222,18 +16295,6 @@ msgstr "Zmień go na gravatar.com"
 #: src/ludamus/templates/user/user/avatar.html
 msgid "Add an email address to your profile to use Gravatar."
 msgstr "Dodaj adres e-mail do swojego profilu, aby korzystać z Gravatara."
-
-#: src/ludamus/templates/user/user/avatar.html
-msgid "Your avatar is provided by Gravatar, based on your email address."
-msgstr "Twój awatar pochodzi z Gravatara, na podstawie Twojego adresu email."
-
-#: src/ludamus/templates/user/user/avatar.html
-msgid ""
-"No provider avatar is available. Log in with a provider that supports "
-"avatars to get more options."
-msgstr ""
-"Brak awatara z konta. Zaloguj się kontem obsługującym awatary, aby uzyskać "
-"więcej opcji."
 
 #: src/ludamus/templates/user/user/notifications.html
 msgid "Mute"
@@ -16771,6 +16832,32 @@ msgid ""
 msgstr ""
 "Bilety kupione na wydarzenia w tej sferze pojawią się tutaj, gotowe do "
 "pokazania przy wejściu."
+
+#~ msgid "Use Gravatar"
+#~ msgstr "Użyj Gravatara"
+
+#~ msgid "Use Gravatar instead of provider avatar"
+#~ msgstr "Użyj Gravatara zamiast awatara z konta"
+
+#~ msgid "Provider avatar"
+#~ msgstr "Awatar z konta"
+
+#~ msgid "Imported from your social login account."
+#~ msgstr "Zaimportowany z Twojego konta logowania społecznościowego."
+
+#~ msgid "Use this avatar"
+#~ msgstr "Użyj tego awatara"
+
+#~ msgid "Your avatar is provided by Gravatar, based on your email address."
+#~ msgstr ""
+#~ "Twój awatar pochodzi z Gravatara, na podstawie Twojego adresu email."
+
+#~ msgid ""
+#~ "No provider avatar is available. Log in with a provider that supports "
+#~ "avatars to get more options."
+#~ msgstr ""
+#~ "Brak awatara z konta. Zaloguj się kontem obsługującym awatary, aby "
+#~ "uzyskać więcej opcji."
 
 #~ msgid "The leader can now enroll you directly."
 #~ msgstr "Od teraz lider może zapisywać Cię bezpośrednio."
@@ -19181,3 +19268,21 @@ msgstr ""
 #~ msgstr ""
 #~ "Grupa do grania: dołączenie nie pozwala nikomu zapisywać Cię na punkty "
 #~ "programu. Możesz odejść w dowolnej chwili."
+
+#~ msgid ""
+#~ "A square photo of at least 256×256 works best. We show it in a circle. "
+#~ "Max 8 MB. JPG, PNG, WebP, or AVIF."
+#~ msgstr ""
+#~ "Najlepiej kwadratowe zdjęcie, co najmniej 256×256. Pokazujemy je w kółku. "
+#~ "Maks. 8 MB. JPG, PNG, WebP lub AVIF."
+
+#~ msgid "Choose a photo to upload first."
+#~ msgstr "Najpierw wybierz zdjęcie do przesłania."
+
+#~ msgid "When you have no photo"
+#~ msgstr "Gdy nie masz zdjęcia"
+
+#~ msgid ""
+#~ "Your photo is shown now. Without it, we show the picture chosen below."
+#~ msgstr ""
+#~ "Teraz widać Twoje zdjęcie. Bez niego pokazujemy obrazek wybrany poniżej."

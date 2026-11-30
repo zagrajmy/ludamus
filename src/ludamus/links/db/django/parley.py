@@ -15,6 +15,7 @@ from ludamus.links.db.django.models import (
     SphereMembership,
     User,
 )
+from ludamus.links.db.django.users import display_avatar_url
 from ludamus.pacts.enrollment import SessionParticipationStatus
 from ludamus.pacts.parley import (
     ParleyAccessDTO,
@@ -29,7 +30,7 @@ from ludamus.pacts.parley import (
 )
 from ludamus.pacts.sessions import SessionStatus
 from ludamus.pacts.sphere import SphereRole
-from ludamus.pacts.user import UserType
+from ludamus.pacts.user import UserType, no_gravatar
 
 if TYPE_CHECKING:
     from datetime import datetime
@@ -185,7 +186,7 @@ class ParleyRepository(ParleyRepositoryProtocol):
         return ParleyAccessDTO(
             user_id=user.pk,
             user_name=user.get_full_name(),
-            user_avatar_url=user.avatar_url,
+            user_avatar_url=display_avatar_url(user, gravatar=no_gravatar),
             rooms=rooms,
         )
 
