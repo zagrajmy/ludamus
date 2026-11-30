@@ -30,7 +30,6 @@ from tests.unit.sessions_fakes import (
     SESSION_PK,
     FakeAgendaItems,
     FakeSessions,
-    numbered_facilitator,
     pending_session,
 )
 
@@ -527,8 +526,8 @@ class TestContentEditWithFakes:
     def test_replacing_assignments_logs_names_not_ids(self):
         sessions = FakeSessions(pending_session())
         sessions.related["facilitators"] = {
-            1: numbered_facilitator(1, "Bob"),
-            2: numbered_facilitator(2, "Alice"),
+            1: facilitator_dto(pk=1, display_name="Bob"),
+            2: facilitator_dto(pk=2, display_name="Alice"),
         }
         sessions.related_ids["facilitators"] = [1]
         sessions.related["tracks"] = {4: _track_dto(4, "RPG"), 5: _track_dto(5, "LARP")}

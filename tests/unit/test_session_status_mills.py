@@ -13,7 +13,7 @@ from ludamus.pacts.sessions import (
     SessionStatus,
 )
 from ludamus.pacts.timetable import ScheduleChangeAction
-from tests.unit.factories import FakeTransaction, agenda_item_dto
+from tests.unit.factories import FakeTransaction, agenda_item_dto, facilitator_dto
 from tests.unit.sessions_fakes import (
     EVENT_PK,
     SESSION_PK,
@@ -21,7 +21,6 @@ from tests.unit.sessions_fakes import (
     FakeScheduleChangeLogs,
     FakeSessions,
     RecordingNotifier,
-    numbered_facilitator,
     pending_session,
 )
 
@@ -150,9 +149,9 @@ class TestProposalStatus:
     def test_accepting_tells_the_presenter_and_facilitators_with_accounts(self):
         sessions = FakeSessions(pending_session(presenter_id=7, title="Dungeon Night"))
         sessions.related["facilitators"] = {
-            1: numbered_facilitator(1, "Presenter").model_copy(update={"user_id": 7}),
-            2: numbered_facilitator(2, "Co-host").model_copy(update={"user_id": 8}),
-            3: numbered_facilitator(3, "Guest"),
+            1: facilitator_dto(pk=1, display_name="Presenter", user_id=7),
+            2: facilitator_dto(pk=2, display_name="Co-host", user_id=8),
+            3: facilitator_dto(pk=3, display_name="Guest"),
         }
         sessions.related_ids["facilitators"] = [1, 2, 3]
         notifier = RecordingNotifier()
@@ -181,7 +180,9 @@ class TestProposalStatus:
                 contact_language="pl",
             )
         )
-        sessions.related["facilitators"] = {3: numbered_facilitator(3, "Guest")}
+        sessions.related["facilitators"] = {
+            3: facilitator_dto(pk=3, display_name="Guest")
+        }
         sessions.related_ids["facilitators"] = [3]
         notifier = RecordingNotifier()
 

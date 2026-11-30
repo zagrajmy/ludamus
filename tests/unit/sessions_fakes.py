@@ -1,7 +1,6 @@
 from datetime import UTC, datetime
 
 from ludamus.pacts.errors import NotFoundError
-from ludamus.pacts.facilitators import FacilitatorDTO
 from ludamus.pacts.sessions import SessionStatus
 from tests.unit.factories import event_dto, session_dto
 
@@ -29,7 +28,7 @@ def con_event(**overrides):
         **{
             "end_time": NOW,
             "name": "Con",
-            "pk": 9,
+            "pk": EVENT_PK,
             "slug": "con",
             "sphere_id": 3,
             "start_time": NOW,
@@ -159,14 +158,3 @@ class RecordingNotifier:
 
     def notify_anonymous_proposal_accepted(self, notification):
         self.sent.append(notification)
-
-
-def numbered_facilitator(pk, display_name):
-    return FacilitatorDTO(
-        accreditation_type="",
-        display_name=display_name,
-        event_id=EVENT_PK,
-        pk=pk,
-        slug=f"f-{pk}",
-        user_id=None,
-    )
