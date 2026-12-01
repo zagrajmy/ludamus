@@ -4,6 +4,7 @@
  */
 import tgpu, { d } from "typegpu";
 
+import { canvasFile } from "./image";
 import { drawLayers, type Layer } from "./layers";
 import { hexToRgb, type Palette, type PatternId, PATTERNS } from "./palettes";
 import { type CoverPhoto } from "./photo";
@@ -33,7 +34,7 @@ const OUTPUT = { height: 900, width: 1600 } as const;
 
 const vec4 = (hex: string) => d.vec4f(...hexToRgb(hex), 1);
 
-export const createRenderer = async (): Promise<Renderer> => {
+const createRenderer = async (): Promise<Renderer> => {
   const root = await tgpu.init();
   const params = root.createUniform(Params);
   const { fragment, vertex } = buildShader(params);
@@ -85,10 +86,24 @@ export const createRenderer = async (): Promise<Renderer> => {
   return { alive: () => alive, draw, lost: root.device.lost };
 };
 
-const toBlob = (canvas: HTMLCanvasElement): Promise<Blob | null> =>
-  new Promise((resolve) => {
-    canvas.toBlob(resolve, "image/webp", 0.9);
-  });
+let shared: Promise<Renderer> | null = null;
+
+/**
+ * One renderer for every designer on the page. Decided synchronously, so
+ * calls that arrive together share one attempt. An attempt that fails, or
+ * whose device is lost later, is forgotten and the next call starts afresh.
+ */
+export const sharedRenderer = (): Promise<Renderer> => {
+  if (shared) return shared;
+  const attempt = createRenderer();
+  shared = attempt;
+  const forget = (): void => {
+    if (shared === attempt) shared = null;
+  };
+  // A failed start rejects this chain, a lost device resolves it: either way it's forgotten.
+  void attempt.then((renderer) => renderer.lost).then(forget, forget);
+  return attempt;
+};
 
 const fullSizeCanvas = (): HTMLCanvasElement => {
   const canvas = document.createElement("canvas");
@@ -101,13 +116,6 @@ const context2d = (canvas: HTMLCanvasElement): CanvasRenderingContext2D => {
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("the browser gave no 2D canvas");
   return ctx;
-};
-
-/** Safari cannot write WebP and hands back a PNG; the name follows the type. */
-const fileFrom = (blob: Blob | null): File => {
-  if (!blob) throw new Error("the browser returned no image");
-  const extension = blob.type === "image/webp" ? "webp" : "png";
-  return new File([blob], `cover.${extension}`, { type: blob.type });
 };
 
 /** What a saved cover is made of; the renderer is only needed when the background is a pattern. */
@@ -140,5 +148,5 @@ export const renderCoverFile = async (parts: CoverParts): Promise<File> => {
   drawBackground(ctx, parts);
   drawLayers(context2d(lettering), parts.layers, parts.settings.palette, parts.photo);
   ctx.drawImage(lettering, 0, 0);
-  return fileFrom(await toBlob(out));
+  return canvasFile(out, "cover");
 };

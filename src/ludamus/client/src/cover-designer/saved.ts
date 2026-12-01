@@ -3,8 +3,8 @@
  * back. Pictures do not travel inside it: the design names them by position,
  * and they go up beside it as files, scaled down, then come back by address.
  */
-import type { Design } from "./designer";
-import type { CoverImage } from "./image";
+import type { Design } from "./design";
+import { canvasFile, type CoverImage } from "./image";
 import type { Layer } from "./layers";
 import type { CoverPhoto } from "./photo";
 import type { CoverText } from "./text";
@@ -62,24 +62,14 @@ export const toSaved = (design: Design): { data: SavedDesign; pictures: NamedPic
   };
 };
 
-const blobOf = (canvas: HTMLCanvasElement): Promise<Blob | null> =>
-  new Promise((resolve) => {
-    canvas.toBlob(resolve, "image/webp", 0.9);
-  });
-
-/** A picture as a file no wider or taller than the cover; Safari writes PNG, not WebP. */
+/** A picture as a file no wider or taller than the cover. */
 export const scaledFile = async ({ name, picture }: NamedPicture): Promise<File> => {
   const scale = Math.min(1, KEPT_SIDE / Math.max(picture.naturalWidth, picture.naturalHeight, 1));
   const canvas = document.createElement("canvas");
   canvas.width = Math.max(1, Math.round(picture.naturalWidth * scale));
   canvas.height = Math.max(1, Math.round(picture.naturalHeight * scale));
   canvas.getContext("2d")?.drawImage(picture, 0, 0, canvas.width, canvas.height);
-  const blob = await blobOf(canvas);
-  if (!blob) throw new Error(`cover designer: ${name} could not be scaled`);
-  const stem = name.replace(/\.[^.]*$/u, "") || "image";
-  return new File([blob], `${stem}.${blob.type === "image/webp" ? "webp" : "png"}`, {
-    type: blob.type,
-  });
+  return canvasFile(canvas, name.replace(/\.[^.]*$/u, "") || "image");
 };
 
 /** Reads a picture from this origin; null when it will not load. */

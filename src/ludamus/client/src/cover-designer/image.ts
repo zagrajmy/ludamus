@@ -76,6 +76,19 @@ export const drawImageBlock = (
   return imageBox(ctx.canvas, image);
 };
 
+/**
+ * Encodes a canvas as a file named `stem`. Safari cannot write WebP and hands
+ * back a PNG; the extension follows the type it gave.
+ */
+export const canvasFile = async (canvas: HTMLCanvasElement, stem: string): Promise<File> => {
+  const blob = await new Promise<Blob | null>((resolve) => {
+    canvas.toBlob(resolve, "image/webp", 0.9);
+  });
+  if (!blob) throw new Error(`cover designer: the browser made no image of ${stem}`);
+  const extension = blob.type === "image/webp" ? "webp" : "png";
+  return new File([blob], `${stem}.${extension}`, { type: blob.type });
+};
+
 /** Reads an image file into a picture the canvas can draw; rejects a file that is not one. */
 export const readPicture = (file: File): Promise<HTMLImageElement> =>
   new Promise((resolve, reject) => {
