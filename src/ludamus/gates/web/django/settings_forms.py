@@ -217,19 +217,6 @@ class EventSettingsForm(forms.Form):
         ),
     )
 
-    def clean(self) -> dict[str, object] | None:
-        # NOTE: a design is kept only beside a new cover, so only then must
-        # every image it names have come up with it.
-        design = self.cleaned_data.get("cover_design")
-        images = self.cleaned_data.get("cover_design_assets") or []
-        if (
-            design is not None
-            and parse_uploaded_file(self.cleaned_data.get("cover_image"))
-            and len(images) != len(design.asset_positions())
-        ):
-            self.add_error("cover_design", unreadable_design_error())
-        return super().clean()
-
     def full_clean(self) -> None:
         super().full_clean()
         # NOTE: the time field shows only for "Publish at", so its error would
@@ -266,6 +253,22 @@ class EventSettingsForm(forms.Form):
             return CoverDesignData.model_validate_json(raw)
         except SchemaError as error:
             raise ValidationError(unreadable_design_error()) from error
+
+    def clean_cover_design_assets(self) -> list[UploadedFile[bytes]]:
+        # NOTE: a design is kept only beside a new cover, so only then must
+        # every image it names have come up with it. The cover and the design
+        # are declared first, so they are cleaned by now.
+        images: list[UploadedFile[bytes]] = (
+            self.cleaned_data.get("cover_design_assets") or []
+        )
+        design = self.cleaned_data.get("cover_design")
+        if (
+            design is not None
+            and parse_uploaded_file(self.cleaned_data.get("cover_image"))
+            and len(images) != len(design.asset_positions())
+        ):
+            raise ValidationError(unreadable_design_error())
+        return images
 
     def clean_cover_image(self) -> object:
         image = self.cleaned_data.get("cover_image")

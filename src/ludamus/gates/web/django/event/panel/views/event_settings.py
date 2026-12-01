@@ -41,22 +41,27 @@ from ludamus.pacts.images import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from django.http import HttpResponse
 
+    from ludamus.pacts.cover_designs import CoverDesignData
     from ludamus.pacts.event import EventDTO
     from ludamus.pacts.event_deletion import EventDeletionBallotDTO
     from ludamus.pacts.event_settings import ProposalSettingsUpdateData
+    from ludamus.pacts.images import UploadedFileProtocol
 
 
-def _design_draft(cd: dict[str, Any]) -> CoverDesignDraft | None:
+def _design_draft(
+    *,
+    data: CoverDesignData | None,
+    preview: UploadedFileProtocol | None,
+    assets: Sequence[UploadedFileProtocol],
+) -> CoverDesignDraft | None:
     """Pair the posted design with its new cover; none without a new cover."""
-    preview = parse_uploaded_file(cd.get("cover_image"))
-    data = cd.get("cover_design")
     if data is None or preview is None:
         return None
-    return CoverDesignDraft(
-        data=data, preview=preview, assets=cd.get("cover_design_assets") or []
-    )
+    return CoverDesignDraft(data=data, preview=preview, assets=assets)
 
 
 def _designs_url(slug: str) -> str:
@@ -252,7 +257,11 @@ class EventSettingsPageView(EventPanelMixin, View):
                     choice=PublicationChoice(cd["publication"]),
                     chosen_time=cd.get("publication_time"),
                 ),
-                cover_design=_design_draft(cd),
+                cover_design=_design_draft(
+                    data=cd.get("cover_design"),
+                    preview=parse_uploaded_file(cd.get("cover_image")),
+                    assets=cd.get("cover_design_assets") or [],
+                ),
             )
         except EventSlugConflictError:
             form.add_error("slug", _("An event with this slug already exists."))
