@@ -7,6 +7,7 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from ludamus.links.db.django.models import Party, PartyMembership, User
+from ludamus.links.db.django.users import display_avatar_url
 from ludamus.pacts.party import (
     MAX_COMPANIONS,
     PartyConsentMode,
@@ -15,18 +16,12 @@ from ludamus.pacts.party import (
     PartyMemberDTO,
     PartyMembershipStatus,
 )
-from ludamus.pacts.user import CompanionDTO, UserType, gravatar_url
+from ludamus.pacts.user import CompanionDTO, UserType
 from tests.integration.conftest import UserFactory, sponsor_user
 from tests.integration.utils import assert_response
 
 URL = reverse("web:crowd:profile-parties")
 CREATE_FAILED = "Could not create this party. Check its name and try again."
-
-
-def _avatar_url(user):
-    if user.use_gravatar:
-        return gravatar_url(user.email) or ""
-    return user.avatar_url or gravatar_url(user.email) or ""
 
 
 def _member_dto(user, party, *, viewer=None, **overrides):
@@ -45,7 +40,7 @@ def _member_dto(user, party, *, viewer=None, **overrides):
         "consent_mode": PartyConsentMode(membership.consent_mode),
         "status": PartyMembershipStatus(membership.status),
         "claim_token": user.claim_token if is_managed_by_viewer else "",
-        "avatar_url": _avatar_url(user),
+        "avatar_url": display_avatar_url(user),
         "is_managed_by_viewer": is_managed_by_viewer,
     }
     values.update(overrides)
