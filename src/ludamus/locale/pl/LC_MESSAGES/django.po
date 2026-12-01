@@ -1975,14 +1975,6 @@ msgid "Your approval is withdrawn."
 msgstr "Wycofano Twoją zgodę."
 
 #: src/ludamus/gates/web/django/event/panel/views/event_settings.py
-msgid "An event with this slug already exists."
-msgstr "Wydarzenie o tym slugu już istnieje."
-
-#: src/ludamus/gates/web/django/event/panel/views/event_settings.py
-msgid "Publication time must not be after start time."
-msgstr "Czas publikacji nie może być późniejszy niż czas rozpoczęcia."
-
-#: src/ludamus/gates/web/django/event/panel/views/event_settings.py
 #, python-brace-format
 msgid "Use sphere default (currently: {})"
 msgstr "Użyj domyślnego ustawienia sfery (obecnie: {})"
@@ -2061,6 +2053,14 @@ msgstr "Wymagane"
 #: src/ludamus/templates/panel/session-field-edit.html
 msgid "Optional"
 msgstr "Opcjonalne"
+
+#: src/ludamus/gates/web/django/event/panel/views/event_settings.py
+msgid "An event with this slug already exists."
+msgstr "Wydarzenie o tym slugu już istnieje."
+
+#: src/ludamus/gates/web/django/event/panel/views/event_settings.py
+msgid "Publication time must not be after start time."
+msgstr "Czas publikacji nie może być późniejszy niż czas rozpoczęcia."
 
 #: src/ludamus/gates/web/django/event/panel/views/event_settings.py
 msgid "Event settings saved successfully."
