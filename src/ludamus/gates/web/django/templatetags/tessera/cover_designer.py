@@ -13,10 +13,20 @@ from django.template.loader import render_to_string
 from django.utils.translation import gettext_lazy as _
 from django.utils.translation import pgettext_lazy
 
-if TYPE_CHECKING:
-    from ludamus.gates.web.django.forms import SavedDesigns
+from ludamus.pacts.cover_designs import (
+    IMAGE_SIZE,
+    PATTERN_ANGLE,
+    PATTERN_DENSITY,
+    TEXT_SIZE,
+)
 
-COVER_PATTERNS = (
+if TYPE_CHECKING:
+    from django.utils.functional import Promise
+
+    from ludamus.gates.web.django.forms import SavedDesigns
+    from ludamus.pacts.cover_designs import CoverPaletteId, CoverPatternId
+
+COVER_PATTERNS: tuple[tuple[CoverPatternId, Promise], ...] = (
     ("dice", pgettext_lazy("cover pattern", "Dice")),
     ("hexes", pgettext_lazy("cover pattern", "Hex map")),
     ("trail", pgettext_lazy("cover pattern", "Trail map")),
@@ -24,7 +34,7 @@ COVER_PATTERNS = (
     ("cards", pgettext_lazy("cover pattern", "Cards")),
 )
 
-COVER_PALETTES = (
+COVER_PALETTES: tuple[tuple[CoverPaletteId, Promise], ...] = (
     ("hall", pgettext_lazy("cover colors", "Hall")),
     ("coral", pgettext_lazy("cover colors", "Coral")),
     ("sea", pgettext_lazy("cover colors", "Sea")),
@@ -73,5 +83,11 @@ def render_cover_designer(input_id: str, *, designs: SavedDesigns | None = None)
             "patterns": COVER_PATTERNS,
             "palettes": COVER_PALETTES,
             "anchors": TEXT_ANCHORS,
+            "spans": {
+                "density": PATTERN_DENSITY,
+                "angle": PATTERN_ANGLE,
+                "text_size": TEXT_SIZE,
+                "image_size": IMAGE_SIZE,
+            },
         },
     )

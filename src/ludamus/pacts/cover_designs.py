@@ -19,6 +19,25 @@ if TYPE_CHECKING:
     from ludamus.pacts.ids import EventId, SphereId
     from ludamus.pacts.images import UploadedFileProtocol
 
+
+class Span(NamedTuple):
+    """The lowest and highest value a designer slider holds."""
+
+    low: float
+    high: float
+
+
+# The designer's sliders render these bounds, so a design it saves passes here.
+PATTERN_DENSITY = Span(2.5, 9)
+PATTERN_ANGLE = Span(-45, 45)
+TEXT_SIZE = Span(0.6, 2.4)
+IMAGE_SIZE = Span(0.4, 3)
+
+CoverPatternId = Literal["cards", "dice", "hexes", "paths", "trail"]
+CoverPaletteId = Literal[
+    "coral", "custom", "hall", "mint", "night", "paper", "peach", "sea"
+]
+
 Unit = Annotated[float, Field(ge=0, le=1)]
 HexColor = Annotated[str, Field(pattern=r"^#[0-9a-f]{6}$")]
 AssetPosition = Annotated[int, Field(ge=0, le=6)]
@@ -36,11 +55,11 @@ class CoverDesignColors(_Strict):
 
 class CoverDesignPattern(_Strict):
     amount: Unit
-    angle: Annotated[float, Field(ge=-45, le=45)]
+    angle: Annotated[float, Field(ge=PATTERN_ANGLE.low, le=PATTERN_ANGLE.high)]
     custom: CoverDesignColors
-    density: Annotated[float, Field(ge=2.5, le=9)]
-    palette: Annotated[str, Field(pattern=r"^[a-z]{1,20}$")]
-    pattern: Literal["cards", "dice", "hexes", "paths", "trail"]
+    density: Annotated[float, Field(ge=PATTERN_DENSITY.low, le=PATTERN_DENSITY.high)]
+    palette: CoverPaletteId
+    pattern: CoverPatternId
     seed: Annotated[int, Field(ge=0, le=10_000)]
 
 
@@ -56,7 +75,7 @@ class CoverDesignText(_Strict):
     align: Literal["center", "left", "right"]
     color: Literal["accent", "auto", "ink", "light"]
     plate: bool
-    size: Annotated[float, Field(ge=0.6, le=2.4)]
+    size: Annotated[float, Field(ge=TEXT_SIZE.low, le=TEXT_SIZE.high)]
     value: Annotated[str, Field(max_length=80)]
     x: Unit
     y: Unit
@@ -67,7 +86,7 @@ class CoverDesignImage(_Strict):
     asset: AssetPosition
     name: FileName
     plate: bool
-    size: Annotated[float, Field(ge=0.4, le=3)]
+    size: Annotated[float, Field(ge=IMAGE_SIZE.low, le=IMAGE_SIZE.high)]
     x: Unit
     y: Unit
 

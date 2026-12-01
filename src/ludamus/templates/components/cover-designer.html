@@ -11,6 +11,7 @@
       patterns  (value, label) pairs, cover_designer.COVER_PATTERNS
       palettes  (value, label) pairs, cover_designer.COVER_PALETTES
       anchors   (value, label) pairs, cover_designer.TEXT_ANCHORS
+      spans     slider bounds by name, from pacts.cover_designs
 {% endcomment %}
 <template data-cover-designer-template="{{ id }}">
     <dialog id="cover-designer-{{ id }}"
@@ -216,7 +217,7 @@
                             <output data-cover-designer-out="density"
                                     for="cover-designer-{{ id }}-density"
                                     class="text-xs tabular-nums text-foreground-muted"></output>
-                            {% tessera_range id|add:"-density" id="cover-designer-"|add:id|add:"-density" min="2.5" max="9" step="0.1" extra_class="col-span-2 w-full" %}
+                            {% tessera_range id|add:"-density" id="cover-designer-"|add:id|add:"-density" min=spans.density.low max=spans.density.high step="0.1" extra_class="col-span-2 w-full" %}
                         </div>
                         <div data-cover-designer-amount
                              class="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-0.5">
@@ -233,7 +234,7 @@
                             <output data-cover-designer-out="angle"
                                     for="cover-designer-{{ id }}-angle"
                                     class="text-xs tabular-nums text-foreground-muted"></output>
-                            {% tessera_range id|add:"-angle" id="cover-designer-"|add:id|add:"-angle" min="-45" max="45" step="1" extra_class="col-span-2 w-full" %}
+                            {% tessera_range id|add:"-angle" id="cover-designer-"|add:id|add:"-angle" min=spans.angle.low max=spans.angle.high step="1" extra_class="col-span-2 w-full" %}
                         </div>
                         <div class="flex items-center gap-2">
                             <span class="flex-1 text-sm text-foreground-muted">{% translate "Layout" %} <b data-cover-designer-out="seed"
@@ -323,7 +324,7 @@
                                 <output data-cover-designer-out="text-size"
                                         for="cover-designer-{{ id }}-text-size"
                                         class="text-xs tabular-nums text-foreground-muted"></output>
-                                {% tessera_range id|add:"-text-size" id="cover-designer-"|add:id|add:"-text-size" min="0.6" max="2.4" step="0.05" extra_class="col-span-2 w-full" %}
+                                {% tessera_range id|add:"-text-size" id="cover-designer-"|add:id|add:"-text-size" min=spans.text_size.low max=spans.text_size.high step="0.05" extra_class="col-span-2 w-full" %}
                             </div>
                             <div role="radiogroup"
                                  aria-labelledby="cover-designer-{{ id }}-color"
@@ -352,7 +353,7 @@
                                 <output data-cover-designer-out="image-size"
                                         for="cover-designer-{{ id }}-image-size"
                                         class="text-xs tabular-nums text-foreground-muted"></output>
-                                {% tessera_range id|add:"-image-size" id="cover-designer-"|add:id|add:"-image-size" min="0.4" max="3" step="0.05" extra_class="col-span-2 w-full" %}
+                                {% tessera_range id|add:"-image-size" id="cover-designer-"|add:id|add:"-image-size" min=spans.image_size.low max=spans.image_size.high step="0.05" extra_class="col-span-2 w-full" %}
                             </div>
                             {% translate "Background behind image" as image_plate_label %}
                             {% include "components/checkbox-field.html" with name=id|add:"-image-plate" label=image_plate_label only %}
