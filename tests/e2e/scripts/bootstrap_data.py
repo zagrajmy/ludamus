@@ -2998,17 +2998,21 @@ def main() -> None:
         (3, "Waitlisted Heist", "waitlisted-heist", SessionParticipationStatus.WAITING),
         (5, "Offered Duel", "offered-duel", SessionParticipationStatus.OFFERED),
     ):
+        held = _scheduled_session(
+            foreign_event,
+            foreign_table,
+            title=title,
+            slug=slug,
+            presenter="Foreign GM",
+            description="A seat the tester waits for or was offered.",
+            seats=1,
+            hour=hour,
+        )
+        # A covered row, so the dashboard's cover strip has a shape to check.
+        if status is SessionParticipationStatus.WAITING:
+            held.cover_image.save(f"{slug}.png", _cover_png(), save=True)
         SessionParticipation.objects.create(
-            session=_scheduled_session(
-                foreign_event,
-                foreign_table,
-                title=title,
-                slug=slug,
-                presenter="Foreign GM",
-                description="A seat the tester waits for or was offered.",
-                seats=1,
-                hour=hour,
-            ),
+            session=held,
             user=tester,
             status=status.value,
             **(

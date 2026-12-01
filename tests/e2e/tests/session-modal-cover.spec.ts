@@ -317,6 +317,22 @@ test.describe("Session modal cover", () => {
     await expect(close).not.toBeInViewport();
   });
 
+  test("never makes a phone's cover taller than 16:9, so its sides stay whole", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.goto(EVENT_URL);
+    const dialog = await openSession(page, COVERED);
+    const cover = await boxOf(coverOf(dialog));
+    const facts = { width: cover.width, height: cover.height, ratio: cover.width / cover.height };
+    expect(facts.ratio).toBeGreaterThanOrEqual(16 / 9 - 0.01);
+    await attachArtifacts(test.info(), {
+      name: "session-modal-cover-phone",
+      region: dialog,
+      facts,
+    });
+  });
+
   test("keeps the plain header for a session without a cover", async ({ page }) => {
     await page.goto(EVENT_URL);
     const dialog = await openSession(page, BARE);
