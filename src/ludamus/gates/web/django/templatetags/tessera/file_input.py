@@ -86,7 +86,9 @@ def render_file_input(field: BoundField, *, inplace: bool = False) -> str:
     widget = field.field.widget
     if not isinstance(widget, CoverDropzoneInput):
         return dropzone
-    designer = render_cover_designer(field.id_for_label, designs=widget.designs)
+    designer = render_cover_designer(
+        field.id_for_label, designs=widget.designs, crop=widget.crop or "top-and-bottom"
+    )
     return format_html("{}\n{}", dropzone, designer)
 
 

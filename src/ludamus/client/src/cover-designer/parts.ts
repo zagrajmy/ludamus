@@ -44,6 +44,8 @@ export interface Parts {
   error: HTMLElement;
   errorText: HTMLElement;
   guide: HTMLInputElement;
+  /** The crop guide's upper edge, as a share of the cover's height (data-guide-top). */
+  guideTop: number;
   hint: HTMLElement;
   history: HistoryParts | null;
   imageInput: HTMLInputElement;
@@ -109,6 +111,7 @@ export const findParts = (dialog: HTMLDialogElement, inputId: string): Parts => 
   error: marked(dialog, "error"),
   errorText: marked(dialog, "error-text"),
   guide: need(dialog, ".cover-designer-guide"),
+  guideTop: Number(dialog.dataset.guideTop) || 0.36,
   hint: marked(dialog, "hint"),
   history: historyParts(dialog),
   imageInput: marked(dialog, "image-input"),

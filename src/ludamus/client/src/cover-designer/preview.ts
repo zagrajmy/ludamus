@@ -73,7 +73,7 @@ export const drawLettering = (parts: Parts, design: Design, editing: Editing): (
     boxes[editing.selected] = edited;
     drawSelection(ctx, edited, ratio);
   }
-  parts.cropNote.hidden = !leavesCropBand(boxes, canvas.height);
-  if (parts.guide.checked) drawCropGuide(ctx, ratio);
+  parts.cropNote.hidden = !leavesCropBand(boxes, canvas.height, parts.guideTop);
+  if (parts.guide.checked) drawCropGuide(ctx, ratio, parts.guideTop);
   return boxes;
 };

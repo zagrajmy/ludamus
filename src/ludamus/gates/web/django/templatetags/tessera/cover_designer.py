@@ -25,6 +25,7 @@ if TYPE_CHECKING:
 
     from ludamus.gates.web.django.forms import SavedDesigns
     from ludamus.pacts.cover_designs import CoverPaletteId, CoverPatternId
+    from ludamus.pacts.images import CoverCrop
 
 COVER_PATTERNS: tuple[tuple[CoverPatternId, Promise], ...] = (
     ("dice", pgettext_lazy("cover pattern", "Dice")),
@@ -57,6 +58,16 @@ TEXT_ANCHORS = (
 )
 
 
+# NOTE: the top of the dropzone's safe zone, as a share of the cover's height;
+# components/file-dropzone.html draws the same insets as Tailwind classes.
+# Strings, not floats, so a Polish locale does not render "0,21".
+_GUIDE_TOP: dict[CoverCrop, str] = {
+    "card": "0.21",
+    "edges": "0.36",
+    "top-and-bottom": "0.36",
+}
+
+
 def render_cover_designer_link(input_id: str) -> str:
     """Render the link that opens the designer for the file input ``input_id``.
 
@@ -66,11 +77,17 @@ def render_cover_designer_link(input_id: str) -> str:
     return render_to_string("components/cover-designer-link.html", {"id": input_id})
 
 
-def render_cover_designer(input_id: str, *, designs: SavedDesigns | None = None) -> str:
+def render_cover_designer(
+    input_id: str,
+    *,
+    designs: SavedDesigns | None = None,
+    crop: CoverCrop = "top-and-bottom",
+) -> str:
     """Render the designer's dialog for the file input ``input_id``.
 
     With ``designs``, the dialog saves its design into the form beside the
-    cover and offers the sphere's earlier designs to start from.
+    cover and offers the sphere's earlier designs to start from. ``crop`` is
+    the cover's, so the designer's crop guide matches the dropzone's.
 
     Returns:
         HTML string of a ``<template>`` holding the dialog, with its script.
@@ -83,6 +100,7 @@ def render_cover_designer(input_id: str, *, designs: SavedDesigns | None = None)
             "patterns": COVER_PATTERNS,
             "palettes": COVER_PALETTES,
             "anchors": TEXT_ANCHORS,
+            "guide_top": _GUIDE_TOP[crop],
             "spans": {
                 "density": PATTERN_DENSITY,
                 "angle": PATTERN_ANGLE,

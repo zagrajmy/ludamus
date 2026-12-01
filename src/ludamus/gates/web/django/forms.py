@@ -57,12 +57,13 @@ TOP_AND_BOTTOM_COVER_IMAGE_HELP_TEXT = _(
     "1920×1080 (16:9) works best. We crop the top and bottom, so keep the "
     "subject in the middle and leave text out. Max 8 MB. JPG, PNG, WebP, or AVIF."
 )
-# A session's cover is drawn at most 750 CSS px wide (its dialog), so 1280
+# A session's cover is drawn at most 790 CSS px wide (its dialog), so 1280
 # is sharp on a 2× screen; asking for an event hero's 1920 only makes every
 # card on the board download a bigger file, as it is served as uploaded.
 SESSION_COVER_IMAGE_HELP_TEXT = _(
-    "1280×720 (16:9) works best. We crop the top and bottom, so keep the "
-    "subject in the middle and leave text out. Max 8 MB. JPG, PNG, WebP, or AVIF."
+    "1280×720 (16:9) works best. Cards and shared links show roughly the "
+    "middle 60% of its height, so keep what matters inside the dashed frame. "
+    "Max 8 MB. JPG, PNG, WebP, or AVIF."
 )
 # Width of the PositiveIntegerField column on Postgres (`integer`). Dev sqlite
 # is wider, so an overflow only ever surfaces in production. A validator rather
@@ -148,6 +149,8 @@ def cover_image_field(*, crop: CoverCrop, designer: bool = False) -> forms.Image
             help_text = EDGES_COVER_IMAGE_HELP_TEXT
         case "top-and-bottom":
             help_text = TOP_AND_BOTTOM_COVER_IMAGE_HELP_TEXT
+        case "card":
+            help_text = SESSION_COVER_IMAGE_HELP_TEXT
         case _:
             assert_never(crop)
     return forms.ImageField(
@@ -161,9 +164,7 @@ def cover_image_field(*, crop: CoverCrop, designer: bool = False) -> forms.Image
 
 
 def session_cover_image_field() -> forms.ImageField:
-    field = cover_image_field(crop="top-and-bottom", designer=True)
-    field.help_text = SESSION_COVER_IMAGE_HELP_TEXT
-    return field
+    return cover_image_field(crop="card", designer=True)
 
 
 def logo_field(*, help_text: str | _StrPromise | None = None) -> forms.FileField:

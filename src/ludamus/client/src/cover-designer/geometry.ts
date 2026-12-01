@@ -86,28 +86,32 @@ export const drawSelection = (
 };
 
 /**
- * The band every card and banner keeps: the dropzone's top-and-bottom guide
- * (components/file-dropzone.html), at the same insets, as fractions of height.
+ * The band the cover's cards and banners keep, as the dropzone's guide draws
+ * it (components/file-dropzone.html): `top` is its upper edge as a share of
+ * the height, and the band is centred, so its lower edge is at `1 - top`.
  */
-const CROP_BAND = { bottom: 0.64, top: 0.36 };
-
-export const drawCropGuide = (ctx: CanvasRenderingContext2D, pixelRatio: number): void => {
+export const drawCropGuide = (
+  ctx: CanvasRenderingContext2D,
+  pixelRatio: number,
+  top: number,
+): void => {
   const { height, width } = ctx.canvas;
-  const top = height * CROP_BAND.top;
   ctx.save();
   ctx.setLineDash([5 * pixelRatio, 4 * pixelRatio]);
   ctx.lineWidth = pixelRatio;
   ctx.shadowColor = "rgb(0 0 0 / 0.7)";
   ctx.shadowBlur = 1.5 * pixelRatio;
   ctx.strokeStyle = "rgb(255 255 255 / 0.85)";
-  ctx.strokeRect(width * 0.02, top, width * 0.96, height * CROP_BAND.bottom - top);
+  ctx.strokeRect(width * 0.02, height * top, width * 0.96, height * (1 - 2 * top));
   ctx.restore();
 };
 
 /** Whether any drawn block reaches past the band, so some card cuts it. */
-export const leavesCropBand = (boxes: readonly (Box | null)[], height: number): boolean =>
+export const leavesCropBand = (
+  boxes: readonly (Box | null)[],
+  height: number,
+  top: number,
+): boolean =>
   boxes.some(
-    (box) =>
-      box !== null &&
-      (box.y < height * CROP_BAND.top || box.y + box.height > height * CROP_BAND.bottom),
+    (box) => box !== null && (box.y < height * top || box.y + box.height > height * (1 - top)),
   );
