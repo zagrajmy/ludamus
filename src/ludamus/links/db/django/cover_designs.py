@@ -113,6 +113,7 @@ class CoverDesignRepository(CoverDesignRepositoryProtocol):
             asset = CoverDesignAsset.objects.get(
                 design_id=design_id,
                 design__event__sphere_id=sphere_id,
+                design__event__deleted_at__isnull=True,
                 position=position,
             )
         except CoverDesignAsset.DoesNotExist as exception:

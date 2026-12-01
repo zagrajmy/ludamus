@@ -242,3 +242,12 @@ class TestCoverDesignAsset:
         response = panel_client.get(asset_url(event, design, 7))
 
         assert_response_404(response)
+
+    def test_not_found_for_a_deleted_event_design(self, panel_client, event, sphere):
+        gone = EventFactory(sphere=sphere)
+        design = saved_design(gone)
+        gone.soft_delete()
+
+        response = panel_client.get(asset_url(event, design, 0))
+
+        assert_response_404(response)
