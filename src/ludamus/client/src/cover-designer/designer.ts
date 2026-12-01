@@ -94,8 +94,8 @@ class Designer {
   private boxes: (Box | null)[] = [];
   /** The picked layer's box when a drag began. */
   private dragFrom: Box | null = null;
-  /** The photo's focal point when a drag on the empty preview began. */
-  private photoFrom: Point | null = null;
+  /** The photo a drag on the empty preview moves, and its focal point when the drag began. */
+  private photoDrag: { from: Point; photo: CoverPhoto } | null = null;
   /** Whether a save is encoding, which holds "Use cover" down. */
   private busy = false;
   /** The sphere's earlier designs, where the page keeps designs at all. */
@@ -201,8 +201,7 @@ class Designer {
       await this.history?.load();
     } catch (error) {
       console.warn("cover designer: earlier designs did not load", error);
-      // NOTE: a save in progress keeps the status line; its outcome matters more.
-      if (!this.busy) this.status(this.text("messageHistoryFailed"));
+      this.note(this.text("messageHistoryFailed"));
     }
   }
 
@@ -352,16 +351,16 @@ class Designer {
   /** Reads a picture, or says in the status line why the file is turned away. */
   private async read(file: File): Promise<HTMLImageElement | null> {
     if (!file.type.startsWith("image/")) {
-      this.status(this.aboutFile("messageNotImage", file));
+      this.note(this.aboutFile("messageNotImage", file));
       return null;
     }
     try {
       const picture = await readPicture(file);
-      this.status("");
+      this.note("");
       return picture;
     } catch (error) {
       console.warn(error);
-      this.status(this.aboutFile("messageUnreadable", file));
+      this.note(this.aboutFile("messageUnreadable", file));
       return null;
     }
   }
@@ -453,20 +452,20 @@ class Designer {
     this.select(index);
     this.dragged = this.design.layers[index] ?? null;
     this.dragFrom = this.boxes[index] ?? null;
-    this.photoFrom = this.photoStart(index);
-    return this.dragFrom !== null || this.photoFrom !== null;
+    this.photoDrag = this.photoStart(index);
+    return this.dragFrom !== null || this.photoDrag !== null;
   }
 
-  /** Where the photo's focus starts a drag: only a press on no layer moves it. */
-  private photoStart(index: number): Point | null {
+  /** The photo a drag moves, and where its focus starts: only a press on no layer moves it. */
+  private photoStart(index: number): { from: Point; photo: CoverPhoto } | null {
     const photo = index < 0 ? backgroundPhoto(this.design) : null;
-    return photo && { x: photo.x, y: photo.y };
+    return photo && { from: { x: photo.x, y: photo.y }, photo };
   }
 
   private drag(moved: Point): void {
     this.picks.skip();
     if (this.dragFrom) this.dragLayer(this.dragFrom, moved);
-    else if (this.photoFrom) this.dragPhoto(this.photoFrom, moved);
+    else if (this.photoDrag) this.dragPhoto(this.photoDrag, moved);
   }
 
   private dragLayer(from: Box, moved: Point): void {
@@ -484,9 +483,12 @@ class Designer {
     this.render(false);
   }
 
-  private dragPhoto(from: Point, moved: Point): void {
-    const { photo } = this.design;
-    if (!photo) return;
+  private dragPhoto({ from, photo }: { from: Point; photo: CoverPhoto }, moved: Point): void {
+    // A photo that finished decoding mid-drag replaced the one being moved.
+    if (this.design.photo !== photo) {
+      this.photoDrag = null;
+      return;
+    }
     Object.assign(photo, focusAfterDrag(this.parts.lettering, photo, from, moved));
     this.render(false);
   }
@@ -632,6 +634,11 @@ class Designer {
 
   private status(text: string): void {
     showStatus(this.parts, text);
+  }
+
+  /** A side note for the status line, held back while a save owns it: its outcome matters more. */
+  private note(text: string): void {
+    if (!this.busy) this.status(text);
   }
 
   private fail(key: Message): void {

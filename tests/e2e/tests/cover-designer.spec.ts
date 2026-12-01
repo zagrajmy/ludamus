@@ -8,6 +8,7 @@ import { expect, test } from "./helpers/fixtures";
 const SETTINGS_URL = "/panel/event/lakeside-weekend/settings/";
 // The round trip saves the settings; the cover lab above must stay untouched.
 const DESIGN_LAB_URL = "/panel/event/cover-studio-night/settings/";
+const DESIGNS_URL = `${DESIGN_LAB_URL}cover-designs/`;
 const MAX_TEXTS = 6;
 /** A 1×1 PNG: enough for a picture the designer can read. */
 const PIXEL_PNG = Buffer.from(
@@ -370,6 +371,12 @@ test.describe("Cover designer on the event settings", () => {
     );
     await expect(page.getByRole("button", { name: "Remove image" })).toBeAttached();
     const facts = { refusal: await refusal.innerText() };
+
+    // The error was about the file that went up; a new choice leaves it behind.
+    await cover.setInputFiles({ buffer: PIXEL_PNG, mimeType: "image/png", name: "poster.png" });
+    await expect(refusal).toBeHidden();
+    await expect(cover).toHaveAttribute("aria-invalid", "false");
+    await expect(cover).toHaveAccessibleDescription("");
     await attachArtifacts(test.info(), {
       name: "cover-designer-refused",
       region: page.getByRole("main"),
@@ -397,6 +404,16 @@ test.describe("Cover designer on the event settings", () => {
       await page.getByRole("button", { name: "Save Settings" }).click();
       await expect(page.getByText("Event settings saved successfully.")).toBeVisible();
     };
+    // NOTE: a retry finds the design an earlier attempt kept, so "kept nothing"
+    // compares the lab's listed design with the one listed when this run began.
+    const labDesign = async () => {
+      const response = await page.request.get(DESIGNS_URL, {
+        headers: { Accept: "application/json" },
+      });
+      expect(response.ok()).toBe(true);
+      const { designs } = (await response.json()) as { designs: { event: string; id: number }[] };
+      return designs.find((design) => design.event === "Cover Studio Night")?.id ?? null;
+    };
     const reopen = async () => {
       await page.getByRole("button", { name: "Design a cover" }).click();
       const dialog = page.getByRole("dialog", { name: "Design a cover" });
@@ -405,15 +422,17 @@ test.describe("Cover designer on the event settings", () => {
     };
 
     // A picture chosen by hand after "Use cover" replaces the design with it.
-    await designAndSave(await openDesigner(page, DESIGN_LAB_URL), "Zastąpiona");
+    const dialog = await openDesigner(page, DESIGN_LAB_URL);
+    const before = await labDesign();
+    await designAndSave(dialog, "Zastąpiona");
     await page
       .getByLabel("Cover image", { exact: true })
       .setInputFiles({ buffer: PIXEL_PNG, mimeType: "image/png", name: "poster.png" });
     await saveSettings();
+    expect(await labDesign()).toBe(before);
     const unkept = await reopen();
     // The last edition's design is always listed: once it shows, the list has loaded.
     await expect(unkept.getByRole("button", { name: /Cover Studio Spring/u })).toBeVisible();
-    await expect(unkept.getByRole("button", { name: /Cover Studio Night/u })).toHaveCount(0);
 
     await designAndSave(unkept, "Edycja 2027");
     await saveSettings();
