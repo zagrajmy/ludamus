@@ -8,7 +8,7 @@ import ludamus.links.db.django.uploads
 
 class Migration(migrations.Migration):
 
-    dependencies = [("db_main", "0208_user_avatar_choice")]
+    dependencies = [("db_main", "0209_remove_agendaitem_session_confirmed")]
 
     operations = [
         migrations.CreateModel(
