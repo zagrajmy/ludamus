@@ -7,9 +7,7 @@ from typing import Literal
 from django.utils.html import format_html
 
 from ._registry import register
-from ._utils import render_html_attrs
-
-type Attribute = str | float | bool | None
+from ._utils import Attribute, render_html_attrs
 
 _INPUT_CLASS = "absolute inset-0 cursor-pointer opacity-0"
 # NOTE: the chosen color is marked by an outline with a gap, which shows the

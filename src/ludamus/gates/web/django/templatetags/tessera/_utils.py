@@ -49,7 +49,10 @@ def format_tag_attrs(
     return format_html_join(" ", "{}", ((part,) for part in parts))
 
 
-def render_html_attrs(attrs: Mapping[str, str | float | bool | None]) -> str:
+type Attribute = str | float | bool | None
+
+
+def render_html_attrs(attrs: Mapping[str, Attribute]) -> str:
     """Render keywords as HTML attributes, each with a leading space.
 
     Underscores become hyphens (``hx_get`` -> ``hx-get``), ``True`` renders the

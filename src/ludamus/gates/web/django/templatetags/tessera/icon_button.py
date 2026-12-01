@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from django.utils.html import format_html, format_html_join
+from django.utils.html import format_html
 
 from ._registry import register
+from ._utils import Attribute, render_html_attrs
 from .icon import icon as render_icon
 
 # Deliberately not `.btn`: a text button is a pill that asks to be pressed,
@@ -34,7 +35,7 @@ def tessera_icon_button(
     variant: str = "mini",
     disabled: bool = False,
     extra_class: str = "",
-    **attrs: str | int | bool | None,
+    **attrs: Attribute,
 ) -> str:
     """Render an icon-only button.
 
@@ -61,15 +62,7 @@ def tessera_icon_button(
         )
         if part
     )
-    rendered_attrs = format_html_join(
-        "",
-        ' {}="{}"',
-        (
-            (name.replace("_", "-"), value)
-            for name, value in attrs.items()
-            if value is not None and value is not False
-        ),
-    )
+    rendered_attrs = render_html_attrs(attrs)
     return format_html(
         '<button type="{}" class="{}" aria-label="{}"{}{}>{}</button>',
         button_type,

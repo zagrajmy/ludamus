@@ -5,9 +5,7 @@ from __future__ import annotations
 from django.template.loader import render_to_string
 
 from ._registry import register
-from ._utils import render_html_attrs
-
-type Attribute = str | float | bool | None
+from ._utils import Attribute, render_html_attrs
 
 
 @register.simple_tag
