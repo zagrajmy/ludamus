@@ -6,7 +6,7 @@ that breaks it. Each layer of the code gets the tool that reaches it best.
 
 | Layer | Tool | What it checks | Where | Run |
 | --- | --- | --- | --- | --- |
-| Pure logic (`specs/`, pure `mills/` helpers) | Hypothesis, CrossHair as an optional backend | The real Python, on generated inputs | `tests/unit/test_*_properties.py` | `mise run test:py`, `mise run test:props:crosshair` |
+| Pure logic (`specs/`, pure `mills/` helpers) | Hypothesis, CrossHair as an optional backend | The real Python, on generated inputs | `tests/unit/specs/test_*_properties.py`, `tests/unit/test_*_properties.py` | `mise run test:py`, `mise run test:props:crosshair` |
 | Repositories and services on a database | Hypothesis | The real code against SQLite or Postgres | `tests/integration/**/test_*_properties.py` | `mise run test:py` |
 | Locks and transactions | Bend | A model of the code at transaction grain: proofs for every run, and traces for known races | `formal/<area>/` | `mise run formal` |
 | Model against code | Hypothesis, with Bend compiled to JS | The same steps run through the real view and the model must agree | `tests/integration/web/event/test_seats_model_differential.py` | `mise run test:py` |
@@ -51,9 +51,14 @@ A test or model that exposes a bug on `main` is kept, not skipped:
 
 | Area | Finding | Evidence |
 | --- | --- | --- |
-| Programme | Two accepts at once put two proposals in one room and slot | `formal/programme/finding_two_accepts.bend` |
 | Programme | A double-submitted accept answers with a 500 | `formal/programme/finding_double_submit.bend` |
 | Announcements | Overlapping sweeps announce an event twice (also printables reminders) | `formal/announcements/finding_overlapping_sweeps.bend` |
+
+A room overlap is supported, not advised. Two accepts of different proposals
+into one space and slot both place; `formal/programme/LAWS.bend`
+(`accepts_may_share_a_slot`) states that. The booking-conflict UI warns.
+The write is not refused. `finding_two_accepts.bend` recorded that trace as
+a bug and is retired.
 
 ## Limits
 

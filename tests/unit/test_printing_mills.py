@@ -12,9 +12,8 @@ from ludamus.mills.printing import (
 )
 from ludamus.pacts.printing import PrintablesReminderDTO, PrintOptionDTO, PrintQueryDTO
 from ludamus.pacts.timetable import AgendaItemDTO
-from ludamus.pacts.tracks import TrackDTO
 from ludamus.pacts.venues import SpaceDTO
-from tests.unit.factories import FakeTransaction, event_dto
+from tests.unit.factories import FakeTransaction, event_dto, track_dto
 
 
 def _event():
@@ -429,6 +428,28 @@ class TestBuildTimetable:
         assert page.space_range_name is None
         assert [(t.session.title, t.col) for t in page.tiles] == [("Board games", 1)]
 
+    def test_overlapping_sessions_in_one_room_sit_side_by_side(self):
+        items = [
+            _item(1, 1, 10, 12, title="Long", confirmed=True),
+            _item(2, 1, 10, 11, title="Beside", confirmed=True),
+            _item(3, 1, 11, 12, title="Follows", confirmed=True),
+            _item(4, 1, 12, 13, title="After", confirmed=True),
+        ]
+        service = _service(spaces=[_space(1, "Alfa", 0)], items=items)
+
+        (page,) = _timetable(service).pages
+
+        by_title = {tile.session.title: tile for tile in page.tiles}
+        assert page.space_names == ["Alfa"]
+        assert by_title["Beside"].col == by_title["Long"].col == 1
+        assert (by_title["Beside"].lane_index, by_title["Beside"].lane_count) == (0, 2)
+        assert (by_title["Long"].lane_index, by_title["Long"].lane_count) == (1, 2)
+        assert (by_title["Follows"].lane_index, by_title["Follows"].lane_count) == (
+            0,
+            2,
+        )
+        assert (by_title["After"].lane_index, by_title["After"].lane_count) == (0, 1)
+
     def test_overlapping_sessions_without_a_space_take_lanes_after_the_rooms(self):
         # Nothing stops two of them at once, and tiles in one column would
         # paint over each other; a lane frees as its session ends.
@@ -768,9 +789,7 @@ class TestBuildDoorCards:
 class TestListTracks:
     def test_public_tracks_become_print_options(self):
         service = _service(
-            spaces=[],
-            items=[],
-            tracks=[TrackDTO.model_construct(pk=5, name="Larp", slug="larp")],
+            spaces=[], items=[], tracks=[track_dto(pk=5, name="Larp", slug="larp")]
         )
 
         assert service.list_tracks(1) == [

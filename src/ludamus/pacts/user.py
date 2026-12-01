@@ -9,13 +9,16 @@ on the same row, so enrollment history is preserved.
 import hashlib
 from datetime import datetime, timedelta
 from enum import StrEnum
-from typing import Protocol, TypedDict
+from typing import TYPE_CHECKING, Protocol, TypedDict
 from urllib.parse import urlencode
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from ludamus.pacts.ids import UserId
+
+if TYPE_CHECKING:
+    from ludamus.pacts.images import UploadedFileProtocol
 
 MAX_CONNECTED_USERS = 6  # Maximum number of connected users per manager
 MAX_AVATAR_URL_LENGTH = 500  # Column width; a longer provider URL is dropped
@@ -48,6 +51,12 @@ class AgeBandRequiredError(ValueError):
     """An age range was confirmed as UNKNOWN, which is no answer at all."""
 
 
+class AvatarSource(StrEnum):
+    UPLOADED = "uploaded"
+    PROVIDER = "provider"
+    GRAVATAR = "gravatar"
+
+
 class UserType(StrEnum):
     ACTIVE = "active"
     CONNECTED = "connected"
@@ -74,7 +83,8 @@ class UserDTO(BaseModel):
     name: str
     pk: UserId
     slug: str
-    use_gravatar: bool
+    uploaded_avatar_url: str
+    avatar_source: AvatarSource
     user_type: UserType
     username: str
 
@@ -84,6 +94,10 @@ class UserDTO(BaseModel):
         # email-lifecycle notices need it up front, because they decide
         # whether to raise a notification at all from it.
         return self.email if self.email_verified else ""
+
+    @property
+    def needs_email_verification(self) -> bool:
+        return bool(self.pending_email or (self.email and not self.email_verified))
 
 
 class CompanionDTO(UserDTO):
@@ -107,7 +121,7 @@ class UserData(TypedDict, total=False):
     name: str
     password: str
     slug: str
-    use_gravatar: bool
+    avatar_source: AvatarSource
     user_type: UserType
     username: str
 
@@ -124,6 +138,10 @@ class UserRepositoryProtocol(Protocol):
     def read_by_email(self, email: str) -> UserDTO: ...
     @staticmethod
     def update(user_slug: str, user_data: UserData) -> None: ...
+    @staticmethod
+    def set_uploaded_avatar(
+        user_slug: str, avatar: UploadedFileProtocol | str
+    ) -> None: ...
     @staticmethod
     def set_age_band(user_slug: str, age_band: AgeBand) -> AgeBand: ...
     @staticmethod
@@ -215,7 +233,39 @@ class CrowdAuthServiceProtocol(Protocol):
 
 
 class AvatarUrlProviderProtocol(Protocol):
-    def __call__(self, email: str) -> str | None: ...
+    def __call__(self, email: str, /) -> str | None: ...
+
+
+def looks_like_email(value: str) -> bool:
+    """Return whether `value` is shaped like an email address, not a person name."""
+    text = value.strip()
+    if text.count("@") != 1 or " " in text:
+        return False
+    local, _, domain = text.partition("@")
+    return bool(local) and "." in domain
+
+
+def email_local_part(email: str) -> str:
+    """Return the part before `@`, or empty when `email` has no usable local part."""
+    local, sep, _domain = email.strip().partition("@")
+    return local.strip() if sep else ""
+
+
+def public_display_name(*, name: str, email: str = "") -> str:
+    """Return a name safe to show publicly — never a raw email address.
+
+    Prefers a non-email `name`. When the stored name *is* an email (Auth0
+    often copies the address into `name` on password signup), falls back to
+    the local-part of `email` or of that name. Callers that need a non-empty
+    label layer their own default on top.
+    """
+    candidate = (name or "").strip()
+    if candidate and not looks_like_email(candidate):
+        return candidate
+    for source in (email, candidate):
+        if local := email_local_part(source):
+            return local
+    return ""
 
 
 def gravatar_url(email: str) -> str | None:
@@ -227,31 +277,76 @@ def gravatar_url(email: str) -> str | None:
     return f"https://www.gravatar.com/avatar/{digest}?{params}"
 
 
+def no_gravatar(_email: str) -> None:
+    # NOTE: the chat draws initials where a picture is missing, and a Gravatar
+    # URL is never missing (d=blank serves a transparent square), so the chat
+    # asks for avatars without one.
+    return None
+
+
+def avatar_pictures(
+    *,
+    email: str,
+    avatar_url: str,
+    uploaded_avatar_url: str,
+    gravatar: AvatarUrlProviderProtocol = gravatar_url,
+) -> dict[AvatarSource, str]:
+    """Map each source that has a picture to its URL; leave out the others."""
+    pictures = {
+        AvatarSource.UPLOADED: uploaded_avatar_url,
+        AvatarSource.PROVIDER: avatar_url,
+        AvatarSource.GRAVATAR: gravatar(email) or "",
+    }
+    return {source: url for source, url in pictures.items() if url}
+
+
+def shown_avatar_source(
+    chosen: AvatarSource, pictures: dict[AvatarSource, str]
+) -> AvatarSource | None:
+    # The one avatar rule: the member's choice, unless it has no picture;
+    # then the provider picture, then Gravatar.
+    fallbacks = (chosen, AvatarSource.PROVIDER, AvatarSource.GRAVATAR)
+    return next((source for source in fallbacks if source in pictures), None)
+
+
 def display_avatar_url(
     *,
     email: str,
     avatar_url: str,
-    use_gravatar: bool,
+    uploaded_avatar_url: str,
+    avatar_source: AvatarSource,
     gravatar: AvatarUrlProviderProtocol = gravatar_url,
 ) -> str:
-    # The one avatar rule: the member's Gravatar choice wins; otherwise the
-    # provider picture, falling back to Gravatar when there is none.
-    if use_gravatar:
-        return gravatar(email) or ""
-    return avatar_url or gravatar(email) or ""
+    pictures = avatar_pictures(
+        email=email,
+        avatar_url=avatar_url,
+        uploaded_avatar_url=uploaded_avatar_url,
+        gravatar=gravatar,
+    )
+    shown = shown_avatar_source(avatar_source, pictures)
+    return pictures[shown] if shown else ""
+
+
+class AvatarSourceUnavailableError(ValueError):
+    """The chosen avatar source has no picture behind it for this member."""
 
 
 class AvatarPageDTO(BaseModel):
     user: UserDTO
-    gravatar_url: str | None
-    has_auth0_avatar: bool
+    # Only sources with a picture, in the order the page offers them.
+    pictures: dict[AvatarSource, str]
+    shown_source: AvatarSource | None
 
 
 class ProfileServiceProtocol(Protocol):
     def read(self, user_slug: str) -> UserDTO: ...
     def update(self, user_slug: str, data: UserData) -> None: ...
     def read_avatar(self, user_slug: str) -> AvatarPageDTO: ...
-    def set_avatar_preference(self, user_slug: str, *, use_gravatar: bool) -> None: ...
+    def set_avatar_source(self, user_slug: str, source: AvatarSource) -> None: ...
+    def upload_avatar_photo(
+        self, user_slug: str, photo: UploadedFileProtocol
+    ) -> None: ...
+    def remove_avatar_photo(self, user_slug: str) -> None: ...
 
 
 class EmailVerificationAction(StrEnum):
