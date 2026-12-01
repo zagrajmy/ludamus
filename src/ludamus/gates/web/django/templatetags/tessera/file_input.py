@@ -8,6 +8,7 @@ from django.forms import ImageField
 from django.template.loader import render_to_string
 from django.utils.html import format_html
 
+from ludamus.gates.web.django.forms import CoverDropzoneInput
 from ludamus.pacts.images import StoredFile
 
 from .cover_designer import render_cover_designer, render_cover_designer_link
@@ -82,11 +83,10 @@ def render_file_input(field: BoundField, *, inplace: bool = False) -> str:
             "inplace_class": INPLACE_DROPZONE_LOOK if inplace else "",
         },
     )
-    if not getattr(field.field.widget, "designer", False):
+    widget = field.field.widget
+    if not isinstance(widget, CoverDropzoneInput):
         return dropzone
-    designer = render_cover_designer(
-        field.id_for_label, designs=getattr(field.field.widget, "designs", None)
-    )
+    designer = render_cover_designer(field.id_for_label, designs=widget.designs)
     return format_html("{}\n{}", dropzone, designer)
 
 
@@ -98,7 +98,7 @@ def render_file_help(field: BoundField) -> str:
     Returns:
         HTML string of the hint paragraph, or empty string if there is nothing to say.
     """
-    if not getattr(field.field.widget, "designer", False):
+    if not isinstance(field.field.widget, CoverDropzoneInput):
         return render_help_text(field)
     link = render_cover_designer_link(field.id_for_label)
     if not field.help_text or field.errors:

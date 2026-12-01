@@ -89,13 +89,10 @@ class SavedDesigns(NamedTuple):
 
 
 class DropzoneFileInput(forms.ClearableFileInput):
-    # `fit`, `crop`, `shape`, `designer` and `designs` are read by the tessera
-    # dropzone renderer, never written to the input: they say how the preview
-    # frames the file and whether the cover designer is offered beside it (and
-    # keeps its designs), which is the renderer's business and not the
-    # browser's. An "avatar" dropzone is the picture itself, a circle the size
-    # of the avatar it sets.
-    designs: SavedDesigns | None = None
+    # `fit`, `crop` and `shape` are read by the tessera dropzone renderer,
+    # never written to the input: they say how the preview frames the file,
+    # which is the renderer's business and not the browser's. An "avatar"
+    # dropzone is the picture itself, a circle the size of the avatar it sets.
 
     def __init__(
         self,
@@ -104,13 +101,21 @@ class DropzoneFileInput(forms.ClearableFileInput):
         fit: Literal["cover", "contain"] = "cover",
         crop: CoverCrop | None = None,
         shape: Literal["frame", "avatar"] = "frame",
-        designer: bool = False,
     ) -> None:
         super().__init__(attrs)
         self.fit = fit
         self.crop = crop
         self.shape = shape
-        self.designer = designer
+
+
+class CoverDropzoneInput(DropzoneFileInput):
+    """A cover's dropzone, with the cover designer offered beside it.
+
+    With `designs`, the designer keeps its design in the form beside the cover
+    and offers earlier ones to start from; without, it only makes the image.
+    """
+
+    designs: SavedDesigns | None = None
 
 
 class MarkdownTextarea(forms.Textarea):
@@ -149,8 +154,8 @@ def cover_image_field(*, crop: CoverCrop, designer: bool = False) -> forms.Image
         label=_("Cover image"),
         required=False,
         help_text=help_text,
-        widget=DropzoneFileInput(
-            attrs={"accept": IMAGE_ACCEPT}, crop=crop, designer=designer
+        widget=(CoverDropzoneInput if designer else DropzoneFileInput)(
+            attrs={"accept": IMAGE_ACCEPT}, crop=crop
         ),
     )
 

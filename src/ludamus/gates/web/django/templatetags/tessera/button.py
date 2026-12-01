@@ -27,16 +27,16 @@ class _Look(NamedTuple):
     """How one variant draws: its classes, its sizes, and its icon's place."""
 
     classes: str
-    sizes: Mapping[str, str] = SIZE_CLASSES
+    sizes: Mapping[str, str]
     icon_class: str = ""
     # A boxed submit button fills a phone's width unless told otherwise.
     stretches: bool = True
 
 
 _LOOKS = {
-    "primary": _Look("btn btn-primary"),
-    "secondary": _Look("btn btn-secondary"),
-    "danger": _Look("btn btn-danger"),
+    "primary": _Look("btn btn-primary", SIZE_CLASSES),
+    "secondary": _Look("btn btn-secondary", SIZE_CLASSES),
+    "danger": _Look("btn btn-danger", SIZE_CLASSES),
     # A quiet action that runs on inside text, such as a hint: underlined words,
     # no box, the size of the text around it. Its icon stays outside the
     # underline.

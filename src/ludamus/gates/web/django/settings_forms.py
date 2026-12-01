@@ -14,7 +14,7 @@ from ludamus.gates.uploads import validate_uploaded_image
 from ludamus.gates.web.django.forms import (
     DATETIME_LOCAL_FORMATS,
     MAX_ADDRESS_LINES,
-    DropzoneFileInput,
+    CoverDropzoneInput,
     MarkdownTextarea,
     SavedDesigns,
     cover_image_field,
@@ -252,7 +252,7 @@ class EventSettingsForm(forms.Form):
         The design goes up beside a new cover; `url` lists the sphere's designs.
         """
         widget = self.fields["cover_image"].widget
-        if isinstance(widget, DropzoneFileInput):
+        if isinstance(widget, CoverDropzoneInput):
             widget.designs = SavedDesigns(
                 url=url,
                 field=self.add_prefix("cover_design"),
