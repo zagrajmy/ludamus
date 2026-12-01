@@ -9,9 +9,9 @@ them by position, and they travel and are stored beside it.
 from __future__ import annotations
 
 from datetime import datetime
-from typing import TYPE_CHECKING, Annotated, Literal, Protocol
+from typing import TYPE_CHECKING, Annotated, Literal, NamedTuple, Protocol, Self
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -94,9 +94,23 @@ class CoverDesignData(_Strict):
         named += [layer.asset for layer in self.layers if layer.kind == "image"]
         return named
 
+    @model_validator(mode="after")
+    def _positions_count_from_zero(self) -> Self:
+        # Each image travels as one file, in order: a repeat or a gap names a
+        # file that will not be there.
+        positions = self.asset_positions()
+        if sorted(positions) != list(range(len(positions))):
+            msg = "image positions must count up from 0 without repeats or gaps"
+            raise ValueError(msg)
+        return self
 
-class CoverDesignInvalidError(Exception):
-    """A design names images that did not come with it, or names one twice."""
+
+class CoverDesignDraft(NamedTuple):
+    """A design to keep beside the new cover it made, with its images in order."""
+
+    data: CoverDesignData
+    preview: UploadedFileProtocol
+    assets: Sequence[UploadedFileProtocol]
 
 
 class CoverDesignDTO(BaseModel):
@@ -133,16 +147,6 @@ class CoverDesignRepositoryProtocol(Protocol):
 
 
 class CoverDesignServiceProtocol(Protocol):
-    @staticmethod
-    def check(*, data: CoverDesignData, asset_count: int) -> None: ...
-    def save(
-        self,
-        *,
-        event_id: EventId,
-        data: CoverDesignData,
-        preview: UploadedFileProtocol,
-        assets: Sequence[UploadedFileProtocol],
-    ) -> None: ...
     def list_for_sphere(self, *, sphere_id: SphereId) -> list[CoverDesignDTO]: ...
     def read_asset(
         self, *, sphere_id: SphereId, design_id: int, position: int

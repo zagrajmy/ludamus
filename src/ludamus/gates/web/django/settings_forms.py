@@ -23,7 +23,7 @@ from ludamus.gates.web.django.forms import (
 )
 from ludamus.pacts.cover_designs import CoverDesignData
 from ludamus.pacts.event import PublicationChoice
-from ludamus.pacts.images import IMAGE_ACCEPT
+from ludamus.pacts.images import IMAGE_ACCEPT, parse_uploaded_file
 
 if TYPE_CHECKING:
     from django.core.files.uploadedfile import UploadedFile
@@ -216,6 +216,19 @@ class EventSettingsForm(forms.Form):
             "organizers share one chat. Turning it off closes it at once."
         ),
     )
+
+    def clean(self) -> dict[str, object] | None:
+        # NOTE: a design is kept only beside a new cover, so only then must
+        # every image it names have come up with it.
+        design = self.cleaned_data.get("cover_design")
+        images = self.cleaned_data.get("cover_design_assets") or []
+        if (
+            design is not None
+            and parse_uploaded_file(self.cleaned_data.get("cover_image"))
+            and len(images) != len(design.asset_positions())
+        ):
+            self.add_error("cover_design", unreadable_design_error())
+        return super().clean()
 
     def full_clean(self) -> None:
         super().full_clean()

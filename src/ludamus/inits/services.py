@@ -434,6 +434,7 @@ class Services:
                 event_proposal_settings=self._repos.event_proposal_settings,
                 proposal_categories=self._repos.proposal_categories,
                 session_fields=self._repos.session_fields,
+                cover_designs=self._repos.cover_designs,
             ),
             chat=self.parley_revocations,
         )
@@ -740,7 +741,7 @@ class Services:
 
     @cached_property
     def cover_designs(self) -> CoverDesignService:
-        return CoverDesignService(self._transaction, self._repos.cover_designs)
+        return CoverDesignService(self._repos.cover_designs)
 
     @cached_property
     def external_tools(self) -> ExternalToolService:
