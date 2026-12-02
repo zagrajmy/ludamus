@@ -50,7 +50,9 @@ from .icon_button import tessera_icon_button
 from .icon_toggle import tessera_icon_toggle
 from .link_tile import tessera_link_tile
 from .radio import RadioNode, do_radio
+from .range import tessera_range
 from .select import SelectNode, do_select
+from .swatch import tessera_swatch
 from .switcher import (
     ChoiceButtonNode,
     ChoiceButtonsNode,
@@ -110,7 +112,9 @@ __all__ = [
     "tessera_icon_toggle",
     "tessera_inplace",
     "tessera_link_tile",
+    "tessera_range",
     "tessera_segment",
     "tessera_sole_choice",
+    "tessera_swatch",
     "tessera_switcher",
 ]

@@ -317,12 +317,20 @@ const openModal = async (
   if (morphPromise) await morphPromise;
 };
 
+/**
+ * Fired on a dialog as closeModal starts to close it, whichever way the
+ * person left: the close button, Escape, a backdrop click or a script. The
+ * dialog itself closes later, after the view transition.
+ */
+const MODAL_CLOSING = "modal:closing";
+
 const closeModal = (
   id: string,
   { animate = true, replaceHistory = true, updateUrl = true } = {},
 ): void => {
   const dialog = getDialog(id);
   if (dialog.open) {
+    dialog.dispatchEvent(new Event(MODAL_CLOSING));
     const card = sessionCardForModal(id);
     const animated = animate && !closesWithoutTransition();
     if (animated && canMorph(card)) {
@@ -661,4 +669,4 @@ const setupModalLinkHandlers = (): void => {
 setupModalLinkHandlers();
 document.body.addEventListener("htmx:afterSwap", setupModalLinkHandlers);
 
-export { closeModal, openModal };
+export { closeModal, MODAL_CLOSING, openModal, wireCloseButtons };

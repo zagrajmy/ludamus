@@ -51,6 +51,7 @@ from ludamus.links.sklep_kapitularz import SklepKapitularzIntegration
 from ludamus.links.workos import WorkOSIdentityProvider
 from ludamus.mills.billing import PlanService
 from ludamus.mills.bookmarks import BookmarkService
+from ludamus.mills.cover_designs import CoverDesignService
 from ludamus.mills.dashboard import DashboardService, SphereSubscriptionService
 from ludamus.mills.discounts import DiscountsService
 from ludamus.mills.encounter_replies import EncounterReplyService
@@ -440,6 +441,7 @@ class Services:
                 event_proposal_settings=self._repos.event_proposal_settings,
                 proposal_categories=self._repos.proposal_categories,
                 session_fields=self._repos.session_fields,
+                cover_designs=self._repos.cover_designs,
             ),
             chat=self.parley_revocations,
         )
@@ -743,6 +745,10 @@ class Services:
     @cached_property
     def bookmarks(self) -> BookmarkService:
         return BookmarkService(self._transaction, self._repos.bookmarks)
+
+    @cached_property
+    def cover_designs(self) -> CoverDesignService:
+        return CoverDesignService(self._repos.cover_designs)
 
     @cached_property
     def external_tools(self) -> ExternalToolService:

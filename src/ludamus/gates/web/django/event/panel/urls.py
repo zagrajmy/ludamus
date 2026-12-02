@@ -8,6 +8,7 @@ from ludamus.gates.web.django.event.panel.views import (
     cfp,
     columns,
     confirmations,
+    cover_designs,
     discount_settings,
     discounts,
     enrollment_settings,
@@ -130,6 +131,16 @@ urlpatterns = [
         "event/<slug:slug>/settings/",
         event_settings.EventSettingsPageView.as_view(),
         name="event-settings",
+    ),
+    path(
+        "event/<slug:slug>/settings/cover-designs/",
+        cover_designs.EventCoverDesignsView.as_view(),
+        name="event-cover-designs",
+    ),
+    path(
+        "event/<slug:slug>/settings/cover-designs/<int:design_id>/images/<int:position>",
+        cover_designs.EventCoverDesignAssetView.as_view(),
+        name="event-cover-design-asset",
     ),
     path(
         "event/<slug:slug>/settings/do/approve-deletion",

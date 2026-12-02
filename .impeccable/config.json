@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "broken-image",
+        "value": "*",
+        "files": [
+          "src/ludamus/templates/components/cover-designer.html"
+        ],
+        "createdAt": "2026-11-28T20:03:07.318Z",
+        "reason": "Claude: the img sits in the inert <template data-cover-designer-history-item>; history.ts sets src to the design's preview on every clone before it is shown"
+      }
+    ]
+  }
+}

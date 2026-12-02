@@ -34,6 +34,7 @@ from PIL import Image
 
 from ludamus.pacts.availability import DayPart, programme_date
 from ludamus.links.db.django.models import (
+    CoverDesign,
     AgendaItem,
     Announcement,
     Connection,
@@ -1514,6 +1515,75 @@ def _create_cover_lab_event(sphere: Sphere) -> Event:
     )
 
 
+# Dedicated event for cover-designer.spec's saved-design round trip: it saves
+# the event's settings with a designed cover, so it must not touch the cover
+# lab above.
+def _create_design_lab_event(sphere: Sphere) -> Event:
+    # Starts with a cover, so a refused design is checked against the dropzone
+    # showing an image, not its empty state.
+    event = _create_event(
+        sphere,
+        name="Cover Studio Night",
+        slug="cover-studio-night",
+        description="An evening for trying out cover designs.",
+        start_offset=timedelta(days=24),
+        duration_hours=4,
+        publication_offset=timedelta(days=2),
+    )
+    cover = settings.BASE_DIR / "static" / "placeholder-images" / "02.webp"
+    with cover.open("rb") as image:
+        event.cover_image.save("cover-studio-night.webp", File(image))
+    _create_earlier_edition(sphere)
+    return event
+
+
+def _create_earlier_edition(sphere: Sphere) -> None:
+    # Its kept design is always on the earlier-designs list, so a test knows the
+    # list has loaded before it checks what else is, or is not, on it.
+    spring = _create_event(
+        sphere,
+        name="Cover Studio Spring",
+        slug="cover-studio-spring",
+        description="Another edition of the cover evening.",
+        start_offset=timedelta(days=26),
+        duration_hours=4,
+        publication_offset=timedelta(days=2),
+    )
+    design = CoverDesign(
+        event=spring,
+        data={
+            "version": 1,
+            "backdrop": "pattern",
+            "pattern": {
+                "amount": 0.4,
+                "angle": 0,
+                "custom": {"accent": "#f85a3c", "ground": "#f2ede8"},
+                "density": 4.6,
+                "palette": "hall",
+                "pattern": "dice",
+                "seed": 1,
+            },
+            "photo": None,
+            "layers": [
+                {
+                    "kind": "text",
+                    "align": "left",
+                    "color": "auto",
+                    "plate": True,
+                    "size": 1.2,
+                    "value": "Edycja wiosenna",
+                    "x": 0,
+                    "y": 0.5,
+                }
+            ],
+        },
+    )
+    preview = settings.BASE_DIR / "static" / "placeholder-images" / "03.webp"
+    with preview.open("rb") as image:
+        design.preview.save("cover-studio-spring.webp", File(image), save=False)
+    design.save()
+
+
 def _create_accept_lab_event(sphere: Sphere) -> Event:
     # One bookable room, one slot: the accept page has nothing to ask, so it
     # carries both answers and has to name them instead of asking.
@@ -2815,6 +2885,7 @@ def main() -> None:
         start_offset=timedelta(days=30),
     )
     _create_cover_lab_event(sphere)
+    _create_design_lab_event(sphere)
     _create_anon_proposals_event(sphere)
     _create_slot_availability_event(sphere, tester=tester)
     _create_discord_proposal_scenario(sphere)
@@ -2937,17 +3008,21 @@ def main() -> None:
         (3, "Waitlisted Heist", "waitlisted-heist", SessionParticipationStatus.WAITING),
         (5, "Offered Duel", "offered-duel", SessionParticipationStatus.OFFERED),
     ):
+        held = _scheduled_session(
+            foreign_event,
+            foreign_table,
+            title=title,
+            slug=slug,
+            presenter="Foreign GM",
+            description="A seat the tester waits for or was offered.",
+            seats=1,
+            hour=hour,
+        )
+        # A covered row, so the dashboard's cover strip has a shape to check.
+        if status is SessionParticipationStatus.WAITING:
+            held.cover_image.save(f"{slug}.png", _cover_png(), save=True)
         SessionParticipation.objects.create(
-            session=_scheduled_session(
-                foreign_event,
-                foreign_table,
-                title=title,
-                slug=slug,
-                presenter="Foreign GM",
-                description="A seat the tester waits for or was offered.",
-                seats=1,
-                hour=hour,
-            ),
+            session=held,
             user=tester,
             status=status.value,
             **(
