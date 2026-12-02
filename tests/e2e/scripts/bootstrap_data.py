@@ -232,11 +232,16 @@ def _create_session(
     return session
 
 
+def _base_url() -> str:
+    return os.environ.get("E2E_BASE_URL", "http://localhost:8000")
+
+
 def _cookie_domain() -> str:
-    return (
-        urlparse(os.environ.get("E2E_BASE_URL", "http://localhost:8000")).hostname
-        or "localhost"
-    )
+    return urlparse(_base_url()).hostname or "localhost"
+
+
+def _base_port() -> int:
+    return urlparse(_base_url()).port or 8000
 
 
 def _write_storage_state(
@@ -2421,7 +2426,9 @@ def _create_age_scenarios() -> None:
         session["pending_signup"] = {
             "userinfo": {"sub": f"e2e-age-{scenario}", "name": f"Age {scenario}"},
             "redirect_to": (
-                "http://another.localhost:8000/" if scenario == "cross-sphere" else ""
+                f"http://another.localhost:{_base_port()}/"
+                if scenario == "cross-sphere"
+                else ""
             ),
             "confirmation_token": "",
             "started_at": timezone.now().isoformat(),
