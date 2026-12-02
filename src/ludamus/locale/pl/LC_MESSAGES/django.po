@@ -7365,10 +7365,10 @@ msgstr "Przeklikujesz ją z nami i publikujemy, kiedy uznasz, że jest gotowa."
 #: src/ludamus/templates/about.html
 msgid ""
 "After that, the event is yours to run from the organizer panel, at its own "
-"address on zagrajmy.net."
+"address on zagrajmy.net. Your next events you create yourself."
 msgstr ""
 "Potem wydarzenie prowadzi już Twój zespół w panelu organizatora, pod własnym "
-"adresem w zagrajmy.net."
+"adresem w zagrajmy.net. Kolejne wydarzenia zakładacie już samodzielnie."
 
 #: src/ludamus/templates/about.html
 msgid "Key facts"
@@ -7563,13 +7563,13 @@ msgstr "Czy mogę samodzielnie założyć wydarzenie?"
 #
 #: src/ludamus/templates/about.html
 msgid ""
-"Not a convention or conference, not yet: we set those up with you, so the "
-"first version fits how your event works. A game night, yes: post it as an "
-"Encounter, right away and for free."
+"Yes. We set up your first convention or conference with you; after that, you "
+"create new events yourself with the Create event button. A game night needs "
+"no setup: post it as an Encounter, right away and for free."
 msgstr ""
-"Konwentu ani konferencji jeszcze nie: te ustawiamy razem z Tobą, żeby "
-"pierwsza wersja pasowała do tego, jak działa Twoje wydarzenie. Wieczór z grą "
-"tak: ogłoś go jako Spotkanie, od razu i za darmo."
+"Tak. Pierwszy konwent lub konferencję ustawiamy razem z Tobą, a kolejne "
+"wydarzenia zakładasz samodzielnie przyciskiem „Utwórz wydarzenie”. Wieczór z "
+"grą nie wymaga ustawiania: ogłoś go jako Spotkanie, od razu i za darmo."
 
 #: src/ludamus/templates/about.html
 #: src/ludamus/templates/landing/org_objections.html
