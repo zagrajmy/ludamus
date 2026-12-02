@@ -26,19 +26,28 @@ def _confirm_url(event):
 def _schedule(
     *, category, facilitator, track, email="ada@example.com", confirmed=False
 ):
-    session = SessionFactory(category=category, status="accepted", contact_email=email)
+    session = SessionFactory(
+        category=category,
+        status="accepted",
+        contact_email=email,
+        schedule_confirmed=confirmed,
+    )
     session.facilitators.add(facilitator)
     session.tracks.add(track)
-    return AgendaItemFactory(session=session, session_confirmed=confirmed)
+    AgendaItemFactory(session=session)
+    return session
 
 
-def _scheduled_group(*items, other_track_names=()):
+def _scheduled_group(*sessions, other_track_names=()):
     # One contact address, its placed program in the order the card renders it:
     # by start time, and every item of these fixtures is placed.
-    loaded = AgendaItem.objects.select_related("session__category", "space").in_bulk(
-        [item.pk for item in items]
-    )
-    items = [loaded[item.pk] for item in items]
+    loaded = {
+        item.session_id: item
+        for item in AgendaItem.objects.select_related(
+            "session__category", "space"
+        ).filter(session__in=sessions)
+    }
+    items = [loaded[session.pk] for session in sessions]
     return ConfirmationEmailGroupDTO(
         contact_email=items[0].session.contact_email,
         status_groups=[
@@ -54,7 +63,7 @@ def _scheduled_group(*items, other_track_names=()):
                         start_time=item.start_time,
                         end_time=item.end_time,
                         is_scheduled=True,
-                        is_confirmed=item.session_confirmed,
+                        is_confirmed=item.session.schedule_confirmed,
                         co_facilitator_names=[],
                         other_track_names=list(other_track_names),
                     )
@@ -118,7 +127,7 @@ class TestConfirmationsConfirmActionView:
         facilitator = Facilitator.objects.create(
             event=event, display_name="Ada", slug="ada"
         )
-        item = _schedule(
+        session = _schedule(
             category=proposal_category, facilitator=facilitator, track=track
         )
         other = _schedule(
@@ -131,20 +140,15 @@ class TestConfirmationsConfirmActionView:
                 "scope": "session",
                 "facilitator_pk": facilitator.pk,
                 "track_pk": track.pk,
-                "session_pk": item.session.pk,
+                "session_pk": session.pk,
                 "confirmed": "true",
             },
         )
 
-        item.refresh_from_db()
+        session.refresh_from_db()
         other.refresh_from_db()
-        item.session.refresh_from_db()
-        other.session.refresh_from_db()
-        assert item.session.schedule_confirmed
-        assert not other.session.schedule_confirmed
-        # The agenda-item column mirrors the session's until it is dropped.
-        assert item.session_confirmed
-        assert not other.session_confirmed
+        assert session.schedule_confirmed
+        assert not other.schedule_confirmed
         assert_response(
             response,
             HTTPStatus.OK,
@@ -153,7 +157,7 @@ class TestConfirmationsConfirmActionView:
                 event,
                 track,
                 facilitator,
-                _scheduled_group(item, other),
+                _scheduled_group(session, other),
                 confirmed_count=1,
                 scheduled_count=2,
             ),
@@ -167,7 +171,7 @@ class TestConfirmationsConfirmActionView:
         facilitator = Facilitator.objects.create(
             event=event, display_name="Ada", slug="ada"
         )
-        item = _schedule(
+        session = _schedule(
             category=proposal_category,
             facilitator=facilitator,
             track=track,
@@ -180,12 +184,12 @@ class TestConfirmationsConfirmActionView:
                 "scope": "session",
                 "facilitator_pk": facilitator.pk,
                 "track_pk": track.pk,
-                "session_pk": item.session.pk,
+                "session_pk": session.pk,
             },
         )
 
-        item.refresh_from_db()
-        assert not item.session_confirmed
+        session.refresh_from_db()
+        assert not session.schedule_confirmed
         assert_response(
             response,
             HTTPStatus.OK,
@@ -194,7 +198,7 @@ class TestConfirmationsConfirmActionView:
                 event,
                 track,
                 facilitator,
-                _scheduled_group(item),
+                _scheduled_group(session),
                 confirmed_count=0,
                 scheduled_count=1,
             ),
@@ -231,8 +235,8 @@ class TestConfirmationsConfirmActionView:
 
         mine.refresh_from_db()
         elsewhere.refresh_from_db()
-        assert mine.session_confirmed
-        assert not elsewhere.session_confirmed
+        assert mine.schedule_confirmed
+        assert not elsewhere.schedule_confirmed
         assert_response(
             response,
             HTTPStatus.OK,
@@ -283,11 +287,11 @@ class TestConfirmationsConfirmActionView:
             },
         )
 
-        for item in (here, elsewhere, untouched):
-            item.refresh_from_db()
-        assert here.session_confirmed
-        assert elsewhere.session_confirmed
-        assert not untouched.session_confirmed
+        for session in (here, elsewhere, untouched):
+            session.refresh_from_db()
+        assert here.schedule_confirmed
+        assert elsewhere.schedule_confirmed
+        assert not untouched.schedule_confirmed
         assert_response(
             response,
             HTTPStatus.OK,
@@ -318,7 +322,7 @@ class TestConfirmationsConfirmActionView:
         foreign_facilitator = Facilitator.objects.create(
             event=foreign_event, display_name="Ada", slug="ada"
         )
-        foreign_item = _schedule(
+        foreign_session = _schedule(
             category=ProposalCategoryFactory(event=foreign_event),
             facilitator=foreign_facilitator,
             track=Track.objects.create(
@@ -337,8 +341,8 @@ class TestConfirmationsConfirmActionView:
         )
 
         assert_response(response, HTTPStatus.UNPROCESSABLE_ENTITY)
-        foreign_item.refresh_from_db()
-        assert not foreign_item.session_confirmed
+        foreign_session.refresh_from_db()
+        assert not foreign_session.schedule_confirmed
 
     def test_rejects_a_track_from_another_event(
         self, authenticated_client, active_user, sphere, event, proposal_category
@@ -347,7 +351,7 @@ class TestConfirmationsConfirmActionView:
         facilitator = Facilitator.objects.create(
             event=event, display_name="Ada", slug="ada"
         )
-        item = _schedule(
+        session = _schedule(
             category=proposal_category,
             facilitator=facilitator,
             track=Track.objects.create(event=event, name="RPG", slug="rpg"),
@@ -369,7 +373,7 @@ class TestConfirmationsConfirmActionView:
                 "scope": "session",
                 "facilitator_pk": facilitator.pk,
                 "track_pk": foreign_track.pk,
-                "session_pk": item.session.pk,
+                "session_pk": session.pk,
                 "confirmed": "true",
             },
         )
@@ -397,14 +401,14 @@ class TestConfirmationsConfirmActionView:
                 "scope": "session",
                 "facilitator_pk": facilitator.pk,
                 "track_pk": track.pk,
-                "session_pk": theirs.session.pk,
+                "session_pk": theirs.pk,
                 "confirmed": "true",
             },
         )
 
         assert_response(response, HTTPStatus.UNPROCESSABLE_ENTITY)
         theirs.refresh_from_db()
-        assert not theirs.session_confirmed
+        assert not theirs.schedule_confirmed
 
     def test_rejects_a_malformed_request(
         self, authenticated_client, active_user, sphere, event

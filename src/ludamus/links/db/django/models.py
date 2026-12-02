@@ -83,6 +83,7 @@ from ludamus.pacts.user import (
     MAX_AVATAR_URL_LENGTH,
     PROFILE_DISCORD_USERNAME_MAX_LENGTH,
     AgeBand,
+    AvatarSource,
     UserType,
     public_display_name,
 )
@@ -207,11 +208,14 @@ class User(AbstractBaseUser, PermissionsMixin):
         default="",
         help_text=_("Profile avatar URL (e.g. from Auth0)"),
     )
-    use_gravatar = models.BooleanField(
-        _("Use Gravatar"),
-        default=False,
-        help_text=_("Use Gravatar instead of provider avatar"),
+    avatar_source = models.CharField(
+        _("Avatar source"),
+        max_length=16,
+        choices=[(source.value, source.name) for source in AvatarSource],
+        default=AvatarSource.PROVIDER.value,
+        help_text=_("Which picture the member picked as their avatar"),
     )
+    uploaded_avatar = models.ImageField(upload_to=unique_upload_to, blank=True)
     # Single-use handle that lets the intended person sign in and take over a
     # managed companion row as their own account. Mirrors the waitlist-offer
     # claim_token pattern. Empty for active accounts.
@@ -245,6 +249,10 @@ class User(AbstractBaseUser, PermissionsMixin):
     @property
     def full_name(self) -> str:
         return self.get_full_name()
+
+    @property
+    def uploaded_avatar_url(self) -> str:
+        return self.uploaded_avatar.url if self.uploaded_avatar else ""
 
     class Meta:
         db_table = "user"
@@ -1717,8 +1725,7 @@ class Session(SoftDeleteModel):
         choices=[(item.value, item.name) for item in SessionStatus],
         default=SessionStatus.PENDING,
     )
-    # The facilitator agreed to the placed time and room. Mirrors
-    # AgendaItem.session_confirmed until that column is dropped.
+    # The facilitator agreed to the placed time and room.
     schedule_confirmed = models.BooleanField(default=False)
     creation_time = models.DateTimeField(auto_now_add=True)
     modification_time = models.DateTimeField(auto_now=True)
@@ -1805,7 +1812,6 @@ class AgendaItem(models.Model):
     session = models.OneToOneField(
         Session, on_delete=models.CASCADE, related_name="agenda_item"
     )
-    session_confirmed = models.BooleanField(default=False)
     start_time = models.DateTimeField()
     end_time = models.DateTimeField()
 
@@ -1831,7 +1837,7 @@ class AgendaItem(models.Model):
     def __str__(self) -> str:
         return (
             f"{self.session.title} by {self.session.facilitator_name} "
-            f"({self.session_confirmed})"
+            f"({self.session.schedule_confirmed})"
         )
 
     @property

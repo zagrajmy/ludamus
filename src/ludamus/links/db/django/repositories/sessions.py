@@ -387,6 +387,19 @@ class SessionRepository(SessionRepositoryProtocol, SessionModalRepositoryProtoco
         save_replacing_files(session, data)
 
     @staticmethod
+    def set_schedule_confirmed(
+        *, event_pk: int, session_pk: int, confirmed: bool
+    ) -> int:
+        """Set the schedule confirmation of one placed session of the event.
+
+        Returns:
+            How many sessions the filter matched.
+        """
+        return Session.objects.filter(
+            pk=session_pk, event_id=event_pk, agenda_item__isnull=False
+        ).update(schedule_confirmed=confirmed)
+
+    @staticmethod
     def set_schedule_confirmed_for_facilitator(
         *,
         event_pk: int,
@@ -404,8 +417,7 @@ class SessionRepository(SessionRepositoryProtocol, SessionModalRepositoryProtoco
         Returns:
             How many sessions the filter matched.
         """
-        # One statement per column, whatever the scope — never a save loop.
-        # The agenda-item column is mirrored until it is dropped.
+        # One statement, whatever the scope — never a save loop.
         queryset = Session.objects.filter(
             event_id=event_pk,
             facilitators__pk=facilitator_pk,
@@ -415,11 +427,7 @@ class SessionRepository(SessionRepositoryProtocol, SessionModalRepositoryProtoco
             queryset = queryset.filter(contact_email=contact_email)
         if session_pk is not None:
             queryset = queryset.filter(pk=session_pk)
-        with transaction.atomic():
-            AgendaItem.objects.filter(session__in=queryset).update(
-                session_confirmed=confirmed
-            )
-            return queryset.update(schedule_confirmed=confirmed)
+        return queryset.update(schedule_confirmed=confirmed)
 
     @staticmethod
     def soft_delete(pk: int) -> None:

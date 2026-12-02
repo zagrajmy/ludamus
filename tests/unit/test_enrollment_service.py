@@ -5,27 +5,21 @@ from uuid import UUID
 import pytest
 from freezegun import freeze_time
 
-from ludamus.mills.enrollment import EnrollmentService, EnrollmentSettingsService
-from ludamus.mills.enrollment_windows import viewer_access
+from ludamus.mills.enrollment import EnrollmentService
 from ludamus.pacts.enrollment import (
     DomainEnrollmentConfigDTO,
     EnrollmentAccessDTO,
-    EnrollmentConfigDTO,
     EnrollmentRepos,
-    EnrollmentWindowData,
-    EnrollmentWindowDTO,
     GuestSeatData,
-    InvalidEnrollmentWindowError,
     MembershipAPIError,
     UserEnrollmentConfigDTO,
     VirtualEnrollmentConfig,
 )
 from ludamus.pacts.user import AgeBand, UserDTO, UserType
 from ludamus.specs.enrollment import MEMBERSHIP_CHECK_INTERVAL_MINUTES
+from tests.unit.enrollment_fakes import EVENT_ID, NOW, FakeWindows, enrollment_config
 from tests.unit.factories import FakeTransaction, event_dto
 
-_NOW = datetime(2026, 6, 4, 12, 0, tzinfo=UTC)
-_EVENT_ID = 11
 _SPHERE_ID = 1
 _VIEWER_EMAIL = "viewer@example.com"
 _GUEST_SLUG = re.compile(r"guest-[a-z0-9_-]{11}")
@@ -36,7 +30,7 @@ def _user(pk, email="viewer@example.com", slug="viewer"):
         privacy_revision=UUID(int=1),
         age_band=AgeBand.UNKNOWN,
         avatar_url="",
-        date_joined=_NOW,
+        date_joined=NOW,
         discord_username="",
         email=email,
         full_name="Viewer",
@@ -47,45 +41,33 @@ def _user(pk, email="viewer@example.com", slug="viewer"):
         name="Viewer",
         pk=pk,
         slug=slug,
-        use_gravatar=False,
+        avatar_source="provider",
+        uploaded_avatar_url="",
         user_type=UserType.ACTIVE,
         username="viewer",
     )
 
 
-def _event(pk=_EVENT_ID):
+def _event(pk=EVENT_ID):
     return event_dto(
-        end_time=_NOW + timedelta(days=2),
+        end_time=NOW + timedelta(days=2),
         name="Konwencik",
         pk=pk,
         slug="konwencik",
-        start_time=_NOW + timedelta(days=1),
+        start_time=NOW + timedelta(days=1),
     )
 
 
-def _enrollment_config(
-    pk=5, *, start_time=None, end_time=None, restrict_to_configured_users=True
-):
-    # Open now unless the caller says otherwise: virtual_config asks the repo
-    # for the windows open at the real clock, not at _NOW.
+def _open_config(pk=5):
+    # NOTE: virtual_config asks the repo for the windows open at the real clock,
+    # not at NOW.
     now = datetime.now(tz=UTC)
-    start_time = now - timedelta(days=1) if start_time is None else start_time
-    end_time = now + timedelta(days=1) if end_time is None else end_time
-    return EnrollmentConfigDTO(
-        allow_anonymous_enrollment=False,
-        banner_text="",
-        end_time=end_time,
-        event_id=_EVENT_ID,
-        limit_to_end_time=False,
-        max_waitlist_sessions=3,
-        percentage_slots=100,
-        pk=pk,
-        restrict_to_configured_users=restrict_to_configured_users,
-        start_time=start_time,
+    return enrollment_config(
+        pk=pk, start_time=now - timedelta(days=1), end_time=now + timedelta(days=1)
     )
 
 
-def _user_config(allowed_slots, *, last_check=_NOW):
+def _user_config(allowed_slots, *, last_check=NOW):
     return UserEnrollmentConfigDTO(
         allowed_slots=allowed_slots,
         enrollment_config_id=5,
@@ -111,7 +93,7 @@ class FakeParticipations:
         self.seated: list[GuestSeatData] = []
 
     def occupying_user_ids(self, *, user_ids, event_id):
-        return {_EVENT_ID: self._occupying}[event_id] & set(user_ids)
+        return {EVENT_ID: self._occupying}[event_id] & set(user_ids)
 
     def create_confirmed(self, seat):
         self.seated.append(seat)
@@ -176,39 +158,6 @@ class FakeEnrollmentConfigs:
         )
 
 
-class FakeWindows:
-    def __init__(self, windows=()):
-        self._windows = {window.pk: window for window in windows}
-
-    def list_for_event(self, event_id):
-        return [
-            window for window in self._windows.values() if window.event_id == event_id
-        ]
-
-    def read(self, event_id, pk):
-        window = self._windows.get(pk)
-        return window if window and window.event_id == event_id else None
-
-    def create(self, event_id, data):
-        window = EnrollmentWindowDTO(
-            pk=max(self._windows, default=0) + 1, event_id=event_id, **dict(data)
-        )
-        self._windows[window.pk] = window
-        return window
-
-    def update(self, *, event_id, pk, data):
-        if self.read(event_id, pk) is None:
-            return None
-        self._windows[pk] = EnrollmentWindowDTO(pk=pk, event_id=event_id, **dict(data))
-        return self._windows[pk]
-
-    def delete(self, event_id, pk):
-        if self.read(event_id, pk) is None:
-            return False
-        del self._windows[pk]
-        return True
-
-
 class FakeTicketAPI:
     def __init__(self, membership_count=0):
         self.calls: list[str] = []
@@ -231,7 +180,7 @@ class FakeTicketApiResolver:
         self.ticket_api = ticket_api or NoTicketAPI()
 
     def resolve(self, *, event_id, sphere_id):
-        return {(_EVENT_ID, _SPHERE_ID): self.ticket_api}[event_id, sphere_id]
+        return {(EVENT_ID, _SPHERE_ID): self.ticket_api}[event_id, sphere_id]
 
 
 def _service(
@@ -305,111 +254,6 @@ class TestSlotMath:
         assert available == 0
 
 
-def _window_open_at_now(pk=5, *, restrict_to_configured_users=True):
-    return _enrollment_config(
-        pk,
-        start_time=_NOW - timedelta(days=1),
-        end_time=_NOW + timedelta(days=1),
-        restrict_to_configured_users=restrict_to_configured_users,
-    )
-
-
-class TestEnrollmentAccess:
-    def test_a_restricted_window_is_shut_for_a_viewer_without_passes(self):
-        access = viewer_access(
-            windows=[_window_open_at_now()], configured_window_ids=frozenset(), now=_NOW
-        )
-
-        assert access == EnrollmentAccessDTO(open_window_ids=frozenset(), opens_at=None)
-
-    def test_a_restricted_window_is_open_for_a_pass_holder(self):
-        access = viewer_access(
-            windows=[_window_open_at_now()],
-            configured_window_ids=frozenset({5}),
-            now=_NOW,
-        )
-
-        assert access == EnrollmentAccessDTO(
-            open_window_ids=frozenset({5}), opens_at=None
-        )
-
-    def test_the_earliest_window_the_viewer_may_use_is_the_one_named(self):
-        general = _NOW + timedelta(days=2)
-        access = viewer_access(
-            windows=[
-                _enrollment_config(
-                    pk=6,
-                    start_time=_NOW + timedelta(days=1),
-                    end_time=_NOW + timedelta(days=4),
-                ),
-                _enrollment_config(
-                    pk=7,
-                    start_time=general,
-                    end_time=_NOW + timedelta(days=5),
-                    restrict_to_configured_users=False,
-                ),
-            ],
-            configured_window_ids=frozenset(),
-            now=_NOW,
-        )
-
-        assert access == EnrollmentAccessDTO(
-            open_window_ids=frozenset(), opens_at=general
-        )
-
-    def test_a_window_that_has_ended_is_not_something_to_wait_for(self):
-        access = viewer_access(
-            windows=[
-                _enrollment_config(
-                    start_time=_NOW - timedelta(days=3),
-                    end_time=_NOW - timedelta(days=2),
-                    restrict_to_configured_users=False,
-                )
-            ],
-            configured_window_ids=frozenset(),
-            now=_NOW,
-        )
-
-        assert access == EnrollmentAccessDTO(open_window_ids=frozenset(), opens_at=None)
-
-    def test_a_window_is_open_from_its_start_until_its_end(self):
-        access = viewer_access(
-            windows=[
-                _enrollment_config(
-                    start_time=_NOW,
-                    end_time=_NOW + timedelta(days=1),
-                    restrict_to_configured_users=False,
-                ),
-                _enrollment_config(
-                    pk=6,
-                    start_time=_NOW - timedelta(days=1),
-                    end_time=_NOW,
-                    restrict_to_configured_users=False,
-                ),
-            ],
-            configured_window_ids=frozenset(),
-            now=_NOW,
-        )
-
-        assert access == EnrollmentAccessDTO(
-            open_window_ids=frozenset({5}), opens_at=None
-        )
-
-    def test_an_open_window_is_named_by_id_so_a_session_can_be_asked_about(self):
-        access = viewer_access(
-            windows=[
-                _window_open_at_now(),
-                _window_open_at_now(pk=6, restrict_to_configured_users=False),
-            ],
-            configured_window_ids=frozenset(),
-            now=_NOW,
-        )
-
-        assert access == EnrollmentAccessDTO(
-            open_window_ids=frozenset({6}), opens_at=None
-        )
-
-
 class TestEnrollmentService:
     def test_virtual_config_is_none_for_a_stored_row_granting_no_slots(self):
         # A stale zero-slot row would normally trigger a refresh; with no
@@ -417,7 +261,7 @@ class TestEnrollmentService:
         # access, so the page says "no enrollment passes" instead of "up to 0".
         service = _service(
             enrollment_configs=FakeEnrollmentConfigs(
-                configs=[_enrollment_config()], user_config=_user_config(0)
+                configs=[_open_config()], user_config=_user_config(0)
             ),
             ticket_api_resolver=FakeTicketApiResolver(),
         )
@@ -432,7 +276,7 @@ class TestEnrollmentService:
         # stand in for it.
         service = _service(
             enrollment_configs=FakeEnrollmentConfigs(
-                configs=[_enrollment_config()],
+                configs=[_open_config()],
                 user_config=_user_config(0),
                 domain_configs=[_domain_config(2)],
             ),
@@ -448,7 +292,7 @@ class TestEnrollmentService:
         # domain would promise access the slot check then refuses.
         service = _service(
             enrollment_configs=FakeEnrollmentConfigs(
-                configs=[_enrollment_config()], domain_configs=[_domain_config(0)]
+                configs=[_open_config()], domain_configs=[_domain_config(0)]
             ),
             ticket_api_resolver=FakeTicketApiResolver(),
         )
@@ -460,7 +304,7 @@ class TestEnrollmentService:
     def test_virtual_config_ignores_a_domain_row_for_another_domain(self):
         service = _service(
             enrollment_configs=FakeEnrollmentConfigs(
-                configs=[_enrollment_config()], domain_configs=[_domain_config(2)]
+                configs=[_open_config()], domain_configs=[_domain_config(2)]
             ),
             ticket_api_resolver=FakeTicketApiResolver(),
         )
@@ -473,7 +317,7 @@ class TestEnrollmentService:
         slots = 4
         service = _service(
             enrollment_configs=FakeEnrollmentConfigs(
-                configs=[_enrollment_config(), _enrollment_config(pk=6)],
+                configs=[_open_config(), _open_config(pk=6)],
                 user_config=_user_config(slots),
                 domain_configs=[
                     _domain_config(2),
@@ -490,7 +334,7 @@ class TestEnrollmentService:
 
     def test_virtual_config_looks_up_no_domain_for_an_email_without_one(self):
         configs = FakeEnrollmentConfigs(
-            configs=[_enrollment_config()], domain_configs=[_domain_config(2)]
+            configs=[_open_config()], domain_configs=[_domain_config(2)]
         )
         service = _service(
             enrollment_configs=configs, ticket_api_resolver=FakeTicketApiResolver()
@@ -504,7 +348,7 @@ class TestEnrollmentService:
     def test_virtual_config_combines_user_slots_with_domain_slots(self):
         service = _service(
             enrollment_configs=FakeEnrollmentConfigs(
-                configs=[_enrollment_config()],
+                configs=[_open_config()],
                 user_config=_user_config(4),
                 domain_configs=[_domain_config(2)],
             )
@@ -517,7 +361,7 @@ class TestEnrollmentService:
         )
 
     def test_virtual_config_stores_the_membership_the_api_reports(self):
-        configs = FakeEnrollmentConfigs(configs=[_enrollment_config()])
+        configs = FakeEnrollmentConfigs(configs=[_open_config()])
         slots = 7
         ticket_api = FakeTicketAPI(slots)
         service = _service(
@@ -542,7 +386,7 @@ class TestEnrollmentService:
         }
 
     def test_virtual_config_is_none_when_the_api_reports_no_membership(self):
-        configs = FakeEnrollmentConfigs(configs=[_enrollment_config()])
+        configs = FakeEnrollmentConfigs(configs=[_open_config()])
         service = _service(
             enrollment_configs=configs,
             ticket_api_resolver=FakeTicketApiResolver(FakeTicketAPI(0)),
@@ -558,8 +402,8 @@ class TestEnrollmentService:
     @pytest.mark.parametrize("slots", (1, 7))
     def test_virtual_config_refetches_a_stale_row_granting_no_slots(self, slots):
         configs = FakeEnrollmentConfigs(
-            configs=[_enrollment_config()],
-            user_config=_user_config(0, last_check=_NOW - timedelta(days=10)),
+            configs=[_open_config()],
+            user_config=_user_config(0, last_check=NOW - timedelta(days=10)),
         )
         ticket_api = FakeTicketAPI(slots)
         service = _service(
@@ -579,8 +423,8 @@ class TestEnrollmentService:
 
     def test_virtual_config_keeps_a_refetched_row_that_still_grants_nothing(self):
         configs = FakeEnrollmentConfigs(
-            configs=[_enrollment_config()],
-            user_config=_user_config(0, last_check=_NOW - timedelta(days=10)),
+            configs=[_open_config()],
+            user_config=_user_config(0, last_check=NOW - timedelta(days=10)),
         )
         service = _service(
             enrollment_configs=configs,
@@ -602,8 +446,8 @@ class TestEnrollmentService:
         ticket_api = FakeTicketAPI(7)
         service = _service(
             enrollment_configs=FakeEnrollmentConfigs(
-                configs=[_enrollment_config()],
-                user_config=_user_config(1, last_check=_NOW - timedelta(days=10)),
+                configs=[_open_config()],
+                user_config=_user_config(1, last_check=NOW - timedelta(days=10)),
             ),
             ticket_api_resolver=FakeTicketApiResolver(ticket_api),
         )
@@ -616,7 +460,7 @@ class TestEnrollmentService:
     def test_virtual_config_survives_a_membership_api_failure_with_no_row(self):
         # The API is the only source of a first row, so a failure leaves the
         # viewer without access rather than with an invented allowance.
-        configs = FakeEnrollmentConfigs(configs=[_enrollment_config()])
+        configs = FakeEnrollmentConfigs(configs=[_open_config()])
         service = _service(
             enrollment_configs=configs,
             ticket_api_resolver=FakeTicketApiResolver(NoTicketAPI()),
@@ -631,8 +475,8 @@ class TestEnrollmentService:
         # A failing API is not an answer: the stored row stands, unwritten, and
         # the next read tries again instead of trusting a blank.
         configs = FakeEnrollmentConfigs(
-            configs=[_enrollment_config()],
-            user_config=_user_config(0, last_check=_NOW - timedelta(days=10)),
+            configs=[_open_config()],
+            user_config=_user_config(0, last_check=NOW - timedelta(days=10)),
         )
         service = _service(
             enrollment_configs=configs,
@@ -648,7 +492,7 @@ class TestEnrollmentService:
         ticket_api = FakeTicketAPI(7)
         service = _service(
             enrollment_configs=FakeEnrollmentConfigs(
-                configs=[_enrollment_config()],
+                configs=[_open_config()],
                 user_config=_user_config(0, last_check=datetime.now(tz=UTC)),
             ),
             ticket_api_resolver=FakeTicketApiResolver(ticket_api),
@@ -659,13 +503,13 @@ class TestEnrollmentService:
         assert config is None
         assert not ticket_api.calls
 
-    @freeze_time(_NOW)
+    @freeze_time(NOW)
     def test_virtual_config_does_not_refetch_a_row_checked_the_interval_ago(self):
         ticket_api = FakeTicketAPI(7)
-        last_check = _NOW - timedelta(minutes=MEMBERSHIP_CHECK_INTERVAL_MINUTES)
+        last_check = NOW - timedelta(minutes=MEMBERSHIP_CHECK_INTERVAL_MINUTES)
         service = _service(
             enrollment_configs=FakeEnrollmentConfigs(
-                configs=[_enrollment_config()],
+                configs=[_open_config()],
                 user_config=_user_config(0, last_check=last_check),
             ),
             ticket_api_resolver=FakeTicketApiResolver(ticket_api),
@@ -682,10 +526,8 @@ class TestEnrollmentService:
         now = datetime.now(tz=UTC)
         early_start = now + timedelta(days=1)
         windows = [
-            _enrollment_config(
-                start_time=early_start, end_time=now + timedelta(days=5)
-            ),
-            _enrollment_config(
+            enrollment_config(start_time=early_start, end_time=now + timedelta(days=5)),
+            enrollment_config(
                 pk=6,
                 start_time=now + timedelta(days=3),
                 end_time=now + timedelta(days=5),
@@ -710,10 +552,10 @@ class TestEnrollmentService:
         now = datetime.now(tz=UTC)
         general_start = now + timedelta(days=2)
         windows = [
-            _enrollment_config(
+            enrollment_config(
                 start_time=now - timedelta(hours=1), end_time=now + timedelta(days=1)
             ),
-            _enrollment_config(
+            enrollment_config(
                 pk=6,
                 start_time=general_start,
                 end_time=now + timedelta(days=3),
@@ -737,10 +579,10 @@ class TestEnrollmentService:
         now = datetime.now(tz=UTC)
         general_start = now + timedelta(days=2)
         windows = [
-            _enrollment_config(
+            enrollment_config(
                 start_time=now - timedelta(hours=1), end_time=now + timedelta(days=1)
             ),
-            _enrollment_config(
+            enrollment_config(
                 pk=6,
                 start_time=general_start,
                 end_time=now + timedelta(days=3),
@@ -761,7 +603,7 @@ class TestEnrollmentService:
     def test_access_asks_the_membership_api_for_a_viewer_without_a_stored_row(self):
         now = datetime.now(tz=UTC)
         windows = [
-            _enrollment_config(
+            enrollment_config(
                 start_time=now - timedelta(hours=1), end_time=now + timedelta(days=1)
             )
         ]
@@ -783,7 +625,7 @@ class TestEnrollmentService:
     def test_access_asks_no_membership_question_without_a_restricted_window(self):
         now = datetime.now(tz=UTC)
         windows = [
-            _enrollment_config(
+            enrollment_config(
                 start_time=now - timedelta(hours=1),
                 end_time=now + timedelta(days=1),
                 restrict_to_configured_users=False,
@@ -810,7 +652,7 @@ class TestEnrollmentService:
         # hold passes, and asking the API about "" is a wasted round trip.
         now = datetime.now(tz=UTC)
         windows = [
-            _enrollment_config(
+            enrollment_config(
                 start_time=now - timedelta(hours=1), end_time=now + timedelta(days=1)
             )
         ]
@@ -828,104 +670,6 @@ class TestEnrollmentService:
         assert not ticket_api.calls
 
 
-def _window_data(**overrides):
-    values = {
-        "start_time": _NOW,
-        "end_time": _NOW + timedelta(days=1),
-        "percentage_slots": 100,
-        "limit_to_end_time": False,
-        "banner_text": "",
-        "max_waitlist_sessions": 3,
-        "restrict_to_configured_users": False,
-        "allow_anonymous_enrollment": False,
-    }
-    values.update(overrides)
-    return EnrollmentWindowData(**values)
-
-
-def _settings(windows=()):
-    repo = FakeWindows(windows)
-    return EnrollmentSettingsService(FakeTransaction(), repo), repo
-
-
-class TestEnrollmentSettingsService:
-    def test_lists_the_event_windows(self):
-        window = _enrollment_config()
-        service, _ = _settings([window])
-
-        assert service.list_windows(_EVENT_ID) == [window]
-
-    def test_reads_one_window_of_the_event_only(self):
-        window = _enrollment_config()
-        service, _ = _settings([window])
-
-        assert service.read_window(_EVENT_ID, 5) == window
-        assert service.read_window(_EVENT_ID + 1, 5) is None
-
-    def test_rejects_a_window_that_ends_before_it_starts(self):
-        service, repo = _settings()
-
-        with pytest.raises(InvalidEnrollmentWindowError):
-            service.create_window(
-                _EVENT_ID, _window_data(end_time=_NOW - timedelta(hours=1))
-            )
-
-        assert not repo.list_for_event(_EVENT_ID)
-
-    def test_creates_a_window_for_the_event(self):
-        service, repo = _settings()
-        data = _window_data()
-
-        window = service.create_window(_EVENT_ID, data)
-
-        assert window == EnrollmentWindowDTO(pk=1, event_id=_EVENT_ID, **dict(data))
-        assert repo.list_for_event(_EVENT_ID) == [window]
-
-    def test_rejects_an_update_to_an_empty_period(self):
-        window = _enrollment_config()
-        service, repo = _settings([window])
-
-        with pytest.raises(InvalidEnrollmentWindowError):
-            service.update_window(
-                event_id=_EVENT_ID, pk=5, data=_window_data(end_time=_NOW)
-            )
-
-        assert repo.read(_EVENT_ID, 5) == window
-
-    def test_updates_a_window_of_the_event(self):
-        service, repo = _settings([_enrollment_config()])
-        data = _window_data(percentage_slots=50)
-
-        window = service.update_window(event_id=_EVENT_ID, pk=5, data=data)
-
-        assert window == EnrollmentWindowDTO(pk=5, event_id=_EVENT_ID, **dict(data))
-        assert repo.read(_EVENT_ID, 5) == window
-
-    def test_updating_a_foreign_window_changes_nothing(self):
-        window = _enrollment_config()
-        service, repo = _settings([window])
-
-        updated = service.update_window(
-            event_id=_EVENT_ID + 1, pk=5, data=_window_data()
-        )
-
-        assert updated is None
-        assert repo.read(_EVENT_ID, 5) == window
-
-    def test_deletes_a_window_of_the_event(self):
-        service, repo = _settings([_enrollment_config()])
-
-        assert service.delete_window(_EVENT_ID, 5) is True
-        assert not repo.list_for_event(_EVENT_ID)
-
-    def test_deleting_a_foreign_window_changes_nothing(self):
-        window = _enrollment_config()
-        service, repo = _settings([window])
-
-        assert service.delete_window(_EVENT_ID + 1, 5) is False
-        assert repo.list_for_event(_EVENT_ID) == [window]
-
-
 class TestEnrollmentServiceSlots:
     def test_virtual_config_is_none_when_no_window_is_open(self):
         # No open window means no allowance to sum and no integration to ask.
@@ -934,7 +678,7 @@ class TestEnrollmentServiceSlots:
         service = _service(
             enrollment_configs=FakeEnrollmentConfigs(
                 configs=[
-                    _enrollment_config(
+                    enrollment_config(
                         start_time=now + timedelta(days=1),
                         end_time=now + timedelta(days=2),
                     )
@@ -957,7 +701,7 @@ class TestEnrollmentServiceSlots:
     def test_has_slot_access_is_denied_without_an_email(self):
         service = _service(
             enrollment_configs=FakeEnrollmentConfigs(
-                configs=[_enrollment_config()], user_config=_user_config(4)
+                configs=[_open_config()], user_config=_user_config(4)
             )
         )
 
@@ -966,7 +710,7 @@ class TestEnrollmentServiceSlots:
     def test_has_slot_access_when_an_open_window_grants_slots(self):
         service = _service(
             enrollment_configs=FakeEnrollmentConfigs(
-                configs=[_enrollment_config()], user_config=_user_config(4)
+                configs=[_open_config()], user_config=_user_config(4)
             )
         )
 
@@ -974,7 +718,7 @@ class TestEnrollmentServiceSlots:
 
     def test_has_slot_access_is_denied_when_nothing_is_granted(self):
         service = _service(
-            enrollment_configs=FakeEnrollmentConfigs(configs=[_enrollment_config()]),
+            enrollment_configs=FakeEnrollmentConfigs(configs=[_open_config()]),
             ticket_api_resolver=FakeTicketApiResolver(),
         )
 
