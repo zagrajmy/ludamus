@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 from django.conf import settings
 from django.http import Http404
 from django.template.response import TemplateResponse
+from django.utils.translation import get_language
 from django.utils.translation import gettext_lazy as _
 
 if TYPE_CHECKING:
@@ -17,6 +18,8 @@ CONTENT_DIR = Path(__file__).resolve().parents[3] / "content"
 # Slug to page title, and the allowlist that keeps a request from becoming a
 # read of an arbitrary path under CONTENT_DIR. Every key needs a matching
 # {slug}.md beside it, which may name `$staff_email` for the contact address.
+# The Polish {slug}.md is binding; a {slug}.{language}.md beside it is a
+# translation served to readers of that language.
 PAGES = {
     "privacy-policy": _("Privacy Policy"),
     "terms-of-service": _("Terms of Service"),
@@ -24,7 +27,9 @@ PAGES = {
 
 
 def read_document(slug: str) -> str:
-    text = (CONTENT_DIR / f"{slug}.md").read_text(encoding="utf-8")
+    translated = CONTENT_DIR / f"{slug}.{get_language()}.md"
+    source = translated if translated.is_file() else CONTENT_DIR / f"{slug}.md"
+    text = source.read_text(encoding="utf-8")
     return Template(text).safe_substitute(staff_email=settings.STAFF_EMAIL)
 
 

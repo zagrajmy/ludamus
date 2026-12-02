@@ -114,6 +114,7 @@ local linters = new Mapping<String, Step> {
       ".claude/**",
       "**/node_modules/**",
       "src/ludamus/content/privacy-policy.md",
+      "src/ludamus/content/privacy-policy.en.md",
       "src/ludamus/content/terms-of-service.md",
     )
     check = "markdownlint-cli2 {{files}}"

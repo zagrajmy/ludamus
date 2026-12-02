@@ -11,13 +11,13 @@ from tests.integration.utils import assert_response
 
 class TestContentPageView:
     @pytest.mark.parametrize(
-        ("slug", "title"),
+        ("slug", "title", "filename"),
         (
-            ("privacy-policy", "Privacy Policy"),
-            ("terms-of-service", "Terms of Service"),
+            ("privacy-policy", "Privacy Policy", "privacy-policy.en.md"),
+            ("terms-of-service", "Terms of Service", "terms-of-service.md"),
         ),
     )
-    def test_renders_the_file_from_disk(self, *, client, slug, title):
+    def test_renders_the_file_from_disk(self, *, client, slug, title, filename):
         response = client.get(reverse(slug))
 
         assert_response(
@@ -27,9 +27,26 @@ class TestContentPageView:
             context_data={
                 "title": title,
                 "document": (
-                    (CONTENT_DIR / f"{slug}.md")
+                    (CONTENT_DIR / filename)
                     .read_text(encoding="utf-8")
                     .replace("$staff_email", "staff@zagrajmy.net")
+                ),
+            },
+        )
+
+    def test_polish_reader_gets_the_binding_polish_privacy_policy(self, *, client):
+        response = client.get(
+            reverse("privacy-policy"), headers={"accept-language": "pl"}
+        )
+
+        assert_response(
+            response,
+            HTTPStatus.OK,
+            template_name="content/page.html",
+            context_data={
+                "title": "Privacy Policy",
+                "document": (
+                    (CONTENT_DIR / "privacy-policy.md").read_text(encoding="utf-8")
                 ),
             },
         )
