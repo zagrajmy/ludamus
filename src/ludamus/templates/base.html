@@ -122,9 +122,12 @@
                 {% block site_footer %}
                     <footer class="border-t py-6 bg-bg-secondary border-border print:hidden">
                         <div class="max-w-7xl mx-auto px-4 md:px-6 lg:px-8 panel:max-w-none lg:panel:px-4">
-                            <div class="flex justify-end items-center gap-2 mb-4">
-                                {% include "components/sound_switcher.html" %}
-                                {% include "components/theme_switcher.html" %}
+                            <div class="flex justify-between items-center gap-2 mb-4">
+                                {% include "components/gdpr-badge.html" %}
+                                <div class="flex items-center gap-2">
+                                    {% include "components/sound_switcher.html" %}
+                                    {% include "components/theme_switcher.html" %}
+                                </div>
                             </div>
                             <div class="flex flex-col sm:flex-row justify-between sm:items-center gap-4 text-sm text-foreground-secondary [&_a]:underline [&_a]:decoration-foreground-muted/50 [&_a:hover]:text-primary [&_a:hover]:decoration-primary/50">
                                 <p class="text-pretty">

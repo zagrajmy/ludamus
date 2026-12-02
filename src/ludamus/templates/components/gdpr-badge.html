@@ -1,0 +1,21 @@
+{% load i18n %}
+{% comment %}
+    Drawn here rather than linked: an image from another host would hand every
+    visitor's IP address to that host, which the privacy policy does not list.
+{% endcomment %}
+<a href="{% url 'privacy-policy' %}"
+   class="inline-flex items-center gap-2 text-foreground hover:text-primary">
+    <svg xmlns="http://www.w3.org/2000/svg"
+         viewBox="0 0 48 48"
+         class="size-8 shrink-0"
+         aria-hidden="true"
+         focusable="false">
+        <circle cx="24" cy="24" r="24" class="fill-current" />
+        <path class="fill-bg-secondary" d="M24.00 4.30L24.65 6.11L26.57 6.17L25.05 7.34L25.59 9.18L24.00 8.10L22.41 9.18L22.95 7.34L21.43 6.17L23.35 6.11ZM32.50 6.58L33.15 8.39L35.07 8.44L33.55 9.62L34.09 11.46L32.50 10.38L30.91 11.46L31.45 9.62L29.93 8.44L31.85 8.39ZM38.72 12.80L39.37 14.61L41.29 14.67L39.77 15.84L40.31 17.68L38.72 16.60L37.14 17.68L37.68 15.84L36.15 14.67L38.08 14.61ZM41.00 21.30L41.65 23.11L43.57 23.17L42.05 24.34L42.59 26.18L41.00 25.10L39.41 26.18L39.95 24.34L38.43 23.17L40.35 23.11ZM38.72 29.80L39.37 31.61L41.29 31.67L39.77 32.84L40.31 34.68L38.72 33.60L37.14 34.68L37.68 32.84L36.15 31.67L38.08 31.61ZM32.50 36.02L33.15 37.83L35.07 37.89L33.55 39.06L34.09 40.91L32.50 39.82L30.91 40.91L31.45 39.06L29.93 37.89L31.85 37.83ZM24.00 38.30L24.65 40.11L26.57 40.17L25.05 41.34L25.59 43.18L24.00 42.10L22.41 43.18L22.95 41.34L21.43 40.17L23.35 40.11ZM15.50 36.02L16.15 37.83L18.07 37.89L16.55 39.06L17.09 40.91L15.50 39.82L13.91 40.91L14.45 39.06L12.93 37.89L14.85 37.83ZM9.28 29.80L9.92 31.61L11.85 31.67L10.32 32.84L10.86 34.68L9.28 33.60L7.69 34.68L8.23 32.84L6.71 31.67L8.63 31.61ZM7.00 21.30L7.65 23.11L9.57 23.17L8.05 24.34L8.59 26.18L7.00 25.10L5.41 26.18L5.95 24.34L4.43 23.17L6.35 23.11ZM9.28 12.80L9.92 14.61L11.85 14.67L10.32 15.84L10.86 17.68L9.28 16.60L7.69 17.68L8.23 15.84L6.71 14.67L8.63 14.61ZM15.50 6.58L16.15 8.39L18.07 8.44L16.55 9.62L17.09 11.46L15.50 10.38L13.91 11.46L14.45 9.62L12.93 8.44L14.85 8.39Z" />
+        <path class="stroke-bg-secondary" fill="none" stroke-width="2" stroke-linecap="round" d="M20.5 22.5v-2.25a3.5 3.5 0 0 1 7 0v2.25" />
+        <rect x="18" y="22" width="12" height="9" rx="1.75" class="fill-bg-secondary" />
+        <circle cx="24" cy="25.75" r="1.25" class="fill-current" />
+        <path class="stroke-current" stroke-width="1.25" stroke-linecap="round" d="M24 26.5v2" />
+    </svg>
+    <span class="text-[13px] font-semibold leading-snug">{% translate "GDPR compliant" %}</span>
+</a>
