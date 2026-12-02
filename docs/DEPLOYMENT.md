@@ -223,6 +223,9 @@ Scopes: **L** = local, **D** = docker local, **P** = prod.
 - `AUTH0_CLIENT_ID` — application client ID — L D P
 - `AUTH0_CLIENT_SECRET` — application client secret — L D P
 - `AUTH0_DOMAIN` — tenant domain — L D P
+- `AUTH0_MANAGEMENT_CLIENT_ID`, `AUTH0_MANAGEMENT_CLIENT_SECRET` — a separate
+  machine-to-machine application with only the Management API's
+  `delete:users` scope, used by staff account erasure (`/staff/erasure/`) — P
 
 **Static/Media files:**
 
@@ -268,6 +271,10 @@ URL — not through environment variables.
   are entirely disabled when unset — L(opt) D(opt) P(opt)
 - `POSTHOG_HOST` — ingestion host, default `https://eu.i.posthog.com`;
   point it at a first-party reverse proxy when one exists — L(opt) D(opt) P(opt)
+- `POSTHOG_PROJECT_ID`, `POSTHOG_PERSONAL_API_KEY` — the project id and a
+  personal API key with the `person:write` scope; staff account erasure deletes
+  the person, events and recordings with them. `POSTHOG_APP_HOST` defaults to
+  `https://eu.posthog.com` — P (required while `POSTHOG_API_KEY` is set)
 
 **Docker Compose** (prod only, from `prod.yaml`):
 

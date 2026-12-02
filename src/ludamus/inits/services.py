@@ -26,6 +26,7 @@ from ludamus.inits.dbos_scheduler import (
     parley_revocation_outbox,
     staff_thread,
 )
+from ludamus.inits.erasure import build_account_erasure
 from ludamus.inits.parley import parley_message_reader
 from ludamus.inits.repositories import Repositories
 from ludamus.links.cache import (
@@ -174,6 +175,7 @@ if TYPE_CHECKING:
 
     from ludamus.mills.encounter import EncounterService
     from ludamus.mills.encounter_calendar import EncounterGuests
+    from ludamus.mills.erasure import AccountErasureService
     from ludamus.mills.konwencik import KonwencikExportService
     from ludamus.mills.listing import ListingService
     from ludamus.pacts.integrations import (
@@ -337,6 +339,10 @@ class Services:
     @cached_property
     def guilds(self) -> GuildService:
         return GuildService(transaction=self._transaction, guilds=self._repos.guilds)
+
+    @cached_property
+    def account_erasure(self) -> AccountErasureService:
+        return build_account_erasure(self, self._repos.account_erasure)
 
     @cached_property
     def staff_cases(self) -> StaffCaseService:

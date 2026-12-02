@@ -8,17 +8,15 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, TypedDict
 
 from django.contrib import messages
-from django.http import Http404
 from django.shortcuts import redirect
 from django.template.response import TemplateResponse
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy
-from django.views.generic.base import View
 
 from ludamus.gates.web.django.pages import CONTENT_DIR
 from ludamus.gates.web.django.pagination import windowed_pagination_context
 from ludamus.gates.web.django.staff.forms import AssignForm, DecisionForm, ReplyForm
-from ludamus.pacts.errors import NotFoundError
+from ludamus.gates.web.django.staff.gate import StaffGate
 from ludamus.pacts.moderation import (
     CaseStatus,
     InvalidVerdictError,
@@ -29,10 +27,9 @@ from ludamus.pacts.staff_cases import StaffCaseError, StaffCaseErrorCode, StaffD
 
 if TYPE_CHECKING:
     from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
-    from django.http.response import HttpResponseBase
     from django.utils.functional import _StrPromise
 
-    from ludamus.gates.web.django.entities import AuthenticatedRootRequest, RootRequest
+    from ludamus.gates.web.django.entities import AuthenticatedRootRequest
     from ludamus.pacts.staff_cases import CaseDetailDTO
 
 _FAQ = CONTENT_DIR / "moderation-faq.md"
@@ -87,22 +84,6 @@ def _status(request: HttpRequest) -> CaseStatus:
 
 def _to_case(pk: int) -> HttpResponseRedirect:
     return redirect("web:staff:case", pk=pk)
-
-
-class _StaffGate(View):
-    """404 before anything else for anyone signed out; the service checks staff."""
-
-    request: RootRequest
-
-    def dispatch(
-        self, request: HttpRequest, *args: str, **kwargs: int
-    ) -> HttpResponseBase:
-        if self.request.context.current_user_id is None:
-            raise Http404
-        try:
-            return super().dispatch(request, *args, **kwargs)
-        except NotFoundError as error:
-            raise Http404 from error
 
 
 def _page(
@@ -162,7 +143,7 @@ def _page(
     )
 
 
-class StaffCasesPageView(_StaffGate):
+class StaffCasesPageView(StaffGate):
     request: AuthenticatedRootRequest
 
     @staticmethod
@@ -170,7 +151,7 @@ class StaffCasesPageView(_StaffGate):
         return _page(request, detail=None, status=_status(request))
 
 
-class StaffCasePageView(_StaffGate):
+class StaffCasePageView(StaffGate):
     request: AuthenticatedRootRequest
 
     @staticmethod
@@ -181,7 +162,7 @@ class StaffCasePageView(_StaffGate):
         return _page(request, detail=detail, status=detail.case.status)
 
 
-class StaffCaseReplyActionView(_StaffGate):
+class StaffCaseReplyActionView(StaffGate):
     request: AuthenticatedRootRequest
 
     @staticmethod
@@ -204,7 +185,7 @@ class StaffCaseReplyActionView(_StaffGate):
         return _to_case(pk)
 
 
-class StaffCaseAssignActionView(_StaffGate):
+class StaffCaseAssignActionView(StaffGate):
     request: AuthenticatedRootRequest
 
     @staticmethod
@@ -222,7 +203,7 @@ class StaffCaseAssignActionView(_StaffGate):
         return _to_case(pk)
 
 
-class StaffCaseCloseActionView(_StaffGate):
+class StaffCaseCloseActionView(StaffGate):
     request: AuthenticatedRootRequest
 
     @staticmethod
@@ -238,7 +219,7 @@ class StaffCaseCloseActionView(_StaffGate):
         return _to_case(pk)
 
 
-class StaffCaseDecideActionView(_StaffGate):
+class StaffCaseDecideActionView(StaffGate):
     request: AuthenticatedRootRequest
 
     @staticmethod

@@ -18,7 +18,7 @@ import { canModerate, canRead, canWrite, parseRoom, type Room, type RoomKind } f
 import { isEmoji } from "./emoji";
 import { DAY_MS, integer, MESSAGE_LIFETIME_MS, normalizeMessage } from "./limits";
 import { mentionsIn } from "./mentions";
-import { admittedPass, closeRevokedIn, passOf, sendWhere } from "./passes";
+import { admittedPass, closeErasedIn, closeRevokedIn, passOf, sendWhere } from "./passes";
 import {
   NOT_A_MEMBER,
   PASS_REVOKED,
@@ -534,6 +534,32 @@ export abstract class RoomAgent extends Agent<Env> {
       this.emit({ type: "message.deleted", v: 1, payload: { id } });
     }
     return true;
+  }
+
+  // Not @callable: a deleted account's erasure reaches this over Durable
+  // Object RPC. Unlike any other delete, the person's messages go for good,
+  // rows and words, and so does every trace of them in the room.
+  erase(userId: string): void {
+    const written = this.sql<{
+      id: number;
+    }>`SELECT id FROM messages WHERE author_id = ${userId}`.map((row) => row.id);
+    for (const id of written) this.forgetAbout(id);
+    void this.sql`DELETE FROM messages WHERE author_id = ${userId}`;
+    const reacted = this.sql<{ message_id: number }>`SELECT DISTINCT message_id FROM reactions
+      WHERE user_id = ${userId}`.map((row) => row.message_id);
+    void this.sql`DELETE FROM reactions WHERE user_id = ${userId}`;
+    void this.sql`DELETE FROM mentions WHERE user_id = ${userId}`;
+    void this.sql`DELETE FROM restrictions WHERE user_id = ${userId}`;
+    void this.sql`DELETE FROM rate_events WHERE user_id = ${userId}`;
+    for (const id of written) this.emit({ type: "message.deleted", v: 1, payload: { id } });
+    for (const messageId of reacted) {
+      this.emit({
+        type: "reaction.changed",
+        v: 1,
+        payload: { messageId, ...this.reactionsFor(messageId) },
+      });
+    }
+    closeErasedIn(this.getConnections<ConnectionState>(), userId, this.refusal());
   }
 
   // Not @callable: Django asks, over the Worker's own fetch, to keep a copy

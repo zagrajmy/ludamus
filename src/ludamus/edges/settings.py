@@ -32,6 +32,10 @@ env = environ.Env(
     AUTH0_CLIENT_ID=(str, ""),
     AUTH0_CLIENT_SECRET=(str, ""),
     AUTH0_DOMAIN=(str, ""),
+    # A machine-to-machine application with only the Management API's
+    # delete:users scope, for staff account erasure.
+    AUTH0_MANAGEMENT_CLIENT_ID=(str, ""),
+    AUTH0_MANAGEMENT_CLIENT_SECRET=(str, ""),
     DB_NAME=(str, ""),  # Database name or file path
     USE_POSTGRES=(bool, False),
     GIT_COMMIT_SHA=(str, "unknown"),
@@ -56,6 +60,11 @@ env = environ.Env(
     # computation happening client-side. That is why they cannot be linked in
     # code and have to move together by hand.
     POSTHOG_ASSETS_HOST=(str, "https://eu-assets.i.posthog.com"),
+    # Staff account erasure deletes the person in PostHog through its private
+    # API: a personal API key with the person:write scope, and the project id.
+    POSTHOG_APP_HOST=(str, "https://eu.posthog.com"),
+    POSTHOG_PROJECT_ID=(str, ""),
+    POSTHOG_PERSONAL_API_KEY=(str, ""),
     # Parley
     PARLEY_AGENT_HOST=(str, ""),
     PARLEY_SIGNING_PRIVATE_KEY=(str, ""),
@@ -434,6 +443,8 @@ SITE_ID = env("SITE_ID")
 AUTH0_CLIENT_ID = env("AUTH0_CLIENT_ID")
 AUTH0_CLIENT_SECRET = env("AUTH0_CLIENT_SECRET")
 AUTH0_DOMAIN = env("AUTH0_DOMAIN")
+AUTH0_MANAGEMENT_CLIENT_ID = env("AUTH0_MANAGEMENT_CLIENT_ID")
+AUTH0_MANAGEMENT_CLIENT_SECRET = env("AUTH0_MANAGEMENT_CLIENT_SECRET")
 
 # Shown on the error page and behind every Contact link.
 SUPPORT_EMAIL = "support@zagrajmy.net"
@@ -454,6 +465,9 @@ BOARD_PUBLIC = IS_STAGING
 POSTHOG_API_KEY = env("POSTHOG_API_KEY")
 POSTHOG_HOST = env("POSTHOG_HOST")
 POSTHOG_ASSETS_HOST = env("POSTHOG_ASSETS_HOST")
+POSTHOG_APP_HOST = env("POSTHOG_APP_HOST")
+POSTHOG_PROJECT_ID = env("POSTHOG_PROJECT_ID")
+POSTHOG_PERSONAL_API_KEY = env("POSTHOG_PERSONAL_API_KEY")
 
 INTERNAL_IPS = [
     # ...
@@ -510,8 +524,7 @@ if POSTHOG_API_KEY:
 # an injected script would reach for; everything else stays at the browser
 # default.
 PERMISSIONS_POLICY = (
-    "camera=(), microphone=(), geolocation=(), payment=(), usb=(), "
-    "display-capture=()"
+    "camera=(), microphone=(), geolocation=(), payment=(), usb=(), display-capture=()"
 )
 
 # CSP enforcement is normally production-only (see the block below), but the

@@ -21,6 +21,7 @@ from ludamus.pacts.sphere import DecryptionError
 if TYPE_CHECKING:
     from ludamus.pacts.parley import (
         ParleyCapabilityClaims,
+        ParleyErasureClaims,
         ParleyMembershipClaims,
         ParleyMessageLookupClaims,
         ParleyRevocationClaims,
@@ -57,6 +58,7 @@ class JwtSigner:
         self,
         claims: (
             ParleyCapabilityClaims
+            | ParleyErasureClaims
             | ParleyMembershipClaims
             | ParleyMessageLookupClaims
             | ParleyRevocationClaims

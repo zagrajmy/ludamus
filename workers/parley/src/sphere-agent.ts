@@ -9,7 +9,7 @@ import {
 
 import { canSeeRoom, inSphere, roomFromId } from "./access";
 import { retentionCutoff } from "./limits";
-import { admittedPass, closeRevokedIn, passOf, sendWhere } from "./passes";
+import { admittedPass, closeErasedIn, closeRevokedIn, passOf, sendWhere } from "./passes";
 import {
   PASS_REVOKED,
   type Capability,
@@ -128,6 +128,33 @@ export class ParleySphereAgent extends Agent<Env> {
         `Revocation reached ${rooms.length - failed.length} of ${rooms.length} rooms`,
       );
     }
+  }
+
+  // Not @callable: a deleted account's erasure reaches this over Durable
+  // Object RPC. The sphere fans out to its rooms, so one request to the
+  // Worker never makes a subrequest per room. Its revocation stays: it names
+  // only the id, expires on its own, and keeps refusing the person's passes.
+  async erase(userId: string): Promise<void> {
+    // NOTE: every kind of sphere room reports its news here, but a room
+    // without messages has none to report, and may still hold a mute or rate
+    // events; the person's admissions name the rooms they opened.
+    const rooms = this.sql<{ room_id: string }>`SELECT room_id FROM room_activity
+      UNION SELECT room_id FROM admissions WHERE user_id = ${userId}`;
+    const results = await Promise.allSettled(
+      // Only a room `holds` passed is listed, so its id always names one.
+      rooms.map(async ({ room_id }) =>
+        (await roomAgent(this.workerEnv, roomFromId(room_id)!)).erase(userId),
+      ),
+    );
+    const failed = results.filter((result) => result.status === "rejected");
+    // Django retries the whole erasure on an error, so the rows naming the
+    // person's rooms stay until every room has let go of them.
+    if (failed.length > 0) {
+      throw new Error(`Erasure reached ${rooms.length - failed.length} of ${rooms.length} rooms`);
+    }
+    void this.sql`DELETE FROM read_positions WHERE user_id = ${userId}`;
+    void this.sql`DELETE FROM admissions WHERE user_id = ${userId}`;
+    closeErasedIn(this.getConnections<ConnectionState>(), userId);
   }
 
   private holds(roomId: string): boolean {

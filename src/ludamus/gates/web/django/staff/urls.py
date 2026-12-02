@@ -8,6 +8,10 @@ from ludamus.gates.web.django.staff.cases import (
     StaffCaseReplyActionView,
     StaffCasesPageView,
 )
+from ludamus.gates.web.django.staff.erasure import (
+    StaffEraseActionView,
+    StaffErasurePageView,
+)
 
 urlpatterns = [
     path("cases/", StaffCasesPageView.as_view(), name="cases"),
@@ -20,4 +24,6 @@ urlpatterns = [
         "cases/<int:pk>/do/decide", StaffCaseDecideActionView.as_view(), name="decide"
     ),
     path("cases/<int:pk>/do/close", StaffCaseCloseActionView.as_view(), name="close"),
+    path("erasure/", StaffErasurePageView.as_view(), name="erasure"),
+    path("erasure/<slug:slug>/do/erase", StaffEraseActionView.as_view(), name="erase"),
 ]

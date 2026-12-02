@@ -12,7 +12,7 @@ import {
   snippet,
   type UnreadMention,
 } from "./mention-mail";
-import { admittedPass, passOf, sendWhere } from "./passes";
+import { admittedPass, closeErasedIn, passOf, sendWhere } from "./passes";
 import {
   type Capability,
   type ConnectionState,
@@ -156,6 +156,14 @@ export class ParleyInboxAgent extends Agent<Env> {
       type: "mentions.changed",
       v: 1,
     });
+  }
+
+  // Not @callable: a deleted account's erasure reaches this over Durable
+  // Object RPC. A mail still scheduled finds nothing left to send.
+  erase(): void {
+    void this.sql`DELETE FROM room_activity`;
+    void this.sql`DELETE FROM unread_mentions`;
+    closeErasedIn(this.getConnections<ConnectionState>(), this.name);
   }
 
   async mailMentions(): Promise<void> {

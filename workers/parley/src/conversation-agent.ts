@@ -87,6 +87,11 @@ export class ParleyConversationAgent extends RoomAgent {
     }
   }
 
+  erase(userId: string): void {
+    void this.sql`DELETE FROM members WHERE user_id = ${userId}`;
+    super.erase(userId);
+  }
+
   // Not @callable: Django notes a case's events here.
   // False until Django has said this room is a case's thread.
   post(post: ThreadPost): boolean {

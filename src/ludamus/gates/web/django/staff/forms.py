@@ -143,3 +143,11 @@ class DecisionForm(forms.Form):
             suspended_until=data.get("suspended_until"),
             affected_account=data.get("affected_account", ""),
         )
+
+
+class AccountLookupForm(forms.Form):
+    account = forms.CharField(
+        label=_("Account"),
+        max_length=254,
+        help_text=_("Username, slug or email, as the request names it."),
+    )

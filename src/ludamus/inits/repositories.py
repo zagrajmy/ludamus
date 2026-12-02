@@ -14,6 +14,7 @@ from ludamus.links.db.django.enrollment import (
     MemberEnrollmentRepository,
     ParticipationPromotionRepository,
 )
+from ludamus.links.db.django.erasure import AccountErasureRepository
 from ludamus.links.db.django.event_deletion import EventDeletionRepository
 from ludamus.links.db.django.external_tools import ExternalToolRepository
 from ludamus.links.db.django.facilitator_change_log import (
@@ -353,6 +354,10 @@ class Repositories:
     @cached_property
     def sphere_plans(self) -> SpherePlanRepository:
         return SpherePlanRepository()
+
+    @cached_property
+    def account_erasure(self) -> AccountErasureRepository:
+        return AccountErasureRepository()
 
     @cached_property
     def staff_cases(self) -> StaffCaseRepository:

@@ -92,11 +92,16 @@ jobs:
           # set here it wins, unset it falls back to .env.production, which is
           # the production baseline and would put staging in that project.
           POSTHOG_API_KEY: ${{ vars.POSTHOG_API_KEY }}
+          POSTHOG_PROJECT_ID: ${{ vars.POSTHOG_PROJECT_ID }}
+          AUTH0_MANAGEMENT_CLIENT_ID: ${{ vars.AUTH0_MANAGEMENT_CLIENT_ID }}
           # Sensitive config — GitHub Environment secrets.
           DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
           SECRET_KEY: ${{ secrets.SECRET_KEY }}
           CREDENTIALS_ENCRYPTION_KEY: ${{ secrets.CREDENTIALS_ENCRYPTION_KEY }}
           AUTH0_CLIENT_SECRET: ${{ secrets.AUTH0_CLIENT_SECRET }}
+          # Staff account erasure: delete the person in Auth0 and PostHog.
+          AUTH0_MANAGEMENT_CLIENT_SECRET: ${{ secrets.AUTH0_MANAGEMENT_CLIENT_SECRET }}
+          POSTHOG_PERSONAL_API_KEY: ${{ secrets.POSTHOG_PERSONAL_API_KEY }}
           GS_CREDENTIALS_JSON: ${{ secrets.GS_CREDENTIALS_JSON }}
           EMAIL_URL: ${{ secrets.EMAIL_URL }}
           # Turns the chat on; deploy-parley.yml deploys the Worker holding

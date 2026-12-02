@@ -1487,6 +1487,7 @@ msgstr "Nazwa wydarzenia jest wymagana."
 #: src/ludamus/templates/panel/facilitator-detail.html
 #: src/ludamus/templates/panel/parts/import-recipe-row.html
 #: src/ludamus/templates/panel/proposal-detail.html
+#: src/ludamus/templates/staff/erasure.html
 msgid "Slug"
 msgstr "Slug"
 
@@ -1847,6 +1848,7 @@ msgstr "Kategoria"
 #: src/ludamus/templates/panel/proposals.html
 #: src/ludamus/templates/panel/tickets.html
 #: src/ludamus/templates/sphere/panel/announcements/list.html
+#: src/ludamus/templates/staff/erasure.html
 msgid "Status"
 msgstr "Status"
 
@@ -3881,6 +3883,7 @@ msgstr[2] "%(count)s osób"
 msgstr[3] "%(count)s osoby"
 
 #: src/ludamus/gates/web/django/parley/views.py
+#: src/ludamus/gates/web/django/staff/erasure.py
 #: src/ludamus/templates/panel/settings.html
 #: src/ludamus/templates/sphere/panel/sphere-settings.html
 #: src/ludamus/templates/user/user/notifications.html
@@ -5183,6 +5186,7 @@ msgstr "Konto wskazuje się tylko przy zgłoszeniu z formularza."
 
 #
 #: src/ludamus/gates/web/django/staff/cases.py
+#: src/ludamus/gates/web/django/staff/erasure.py
 msgid "No single account matches. Give its username, slug or email."
 msgstr ""
 "Nie pasuje dokładnie jedno konto. Podaj nazwę użytkownika, slug lub email."
@@ -5218,6 +5222,107 @@ msgstr "Decyzja jest niepełna: %(reason)s"
 msgid "Decision recorded. The case is closed."
 msgstr "Decyzja zapisana. Sprawa zamknięta."
 
+#: src/ludamus/gates/web/django/staff/erasure.py
+msgid "This is your own account. Ask someone else on staff."
+msgstr "To Twoje konto. Poproś o to kogoś innego z zespołu."
+
+#: src/ludamus/gates/web/django/staff/erasure.py
+#: src/ludamus/templates/user/user/privacy.html
+msgid "Analytics"
+msgstr "Analityka"
+
+#: src/ludamus/gates/web/django/staff/erasure.py
+#: src/ludamus/templates/staff/erasure.html
+msgid "Sign-in"
+msgstr "Logowanie"
+
+#: src/ludamus/gates/web/django/staff/erasure.py
+#: src/ludamus/gates/web/django/staff/forms.py
+msgid "Account"
+msgstr "Konto"
+
+#: src/ludamus/gates/web/django/staff/erasure.py
+msgid "The chat"
+msgstr "Czat"
+
+#: src/ludamus/gates/web/django/staff/erasure.py
+msgid "PostHog"
+msgstr "PostHog"
+
+#: src/ludamus/gates/web/django/staff/erasure.py
+msgid "Auth0"
+msgstr "Auth0"
+
+#: src/ludamus/gates/web/django/staff/erasure.py
+msgid "messages, reactions and read marks erased."
+msgstr "usunięto wiadomości, reakcje i znaczniki przeczytania."
+
+#: src/ludamus/gates/web/django/staff/erasure.py
+msgid "PostHog queued the person, events and recordings for deletion."
+msgstr "PostHog przyjął do usunięcia osobę, jej zdarzenia i nagrania."
+
+#: src/ludamus/gates/web/django/staff/erasure.py
+msgid "the Auth0 user is deleted."
+msgstr "usunięto użytkownika w Auth0."
+
+#: src/ludamus/gates/web/django/staff/erasure.py
+msgid ""
+"erasure is not set up. Add the chat signing key to the settings, then erase "
+"again."
+msgstr ""
+"usuwanie nie jest skonfigurowane. Dodaj w ustawieniach klucz podpisujący "
+"czatu i usuń ponownie."
+
+#: src/ludamus/gates/web/django/staff/erasure.py
+msgid ""
+"erasure is not set up. Add the PostHog project id and personal API key to "
+"the settings, then erase again."
+msgstr ""
+"usuwanie nie jest skonfigurowane. Dodaj w ustawieniach identyfikator "
+"projektu PostHog i osobisty klucz API, a potem usuń ponownie."
+
+#: src/ludamus/gates/web/django/staff/erasure.py
+msgid ""
+"erasure is not set up. Add the Auth0 management keys to the settings, then "
+"erase again."
+msgstr ""
+"usuwanie nie jest skonfigurowane. Dodaj w ustawieniach klucze zarządzania "
+"Auth0, a potem usuń ponownie."
+
+#: src/ludamus/gates/web/django/staff/erasure.py
+#, python-format
+msgid "%(name)s and everything tied to it deleted."
+msgstr "usunięto konto %(name)s ze wszystkim, co z nim powiązane."
+
+#: src/ludamus/gates/web/django/staff/erasure.py
+msgid "not in use here, nothing to erase."
+msgstr "nieużywane w tym wdrożeniu, nie ma czego usuwać."
+
+#: src/ludamus/gates/web/django/staff/erasure.py
+msgid "this account never signed in."
+msgstr "to konto nigdy się nie logowało."
+
+#: src/ludamus/gates/web/django/staff/erasure.py
+msgid ""
+"kept, but deactivated, until every service above is erased. Erase it again."
+msgstr ""
+"zostaje, ale wyłączone, dopóki wszystkie usługi powyżej nie usuną danych. "
+"Usuń je ponownie."
+
+#: src/ludamus/gates/web/django/staff/erasure.py
+#, python-format
+msgid "%(service)s did not answer. Erase again."
+msgstr "%(service)s nie odpowiada. Usuń ponownie."
+
+#: src/ludamus/gates/web/django/staff/erasure.py
+#, python-format
+msgid ""
+"%(service)s refused the deletion (HTTP %(status)s). Check its key, then "
+"erase again."
+msgstr ""
+"%(service)s odrzuca usunięcie (HTTP %(status)s). Sprawdź klucz, a potem usuń "
+"ponownie."
+
 #: src/ludamus/gates/web/django/staff/forms.py
 msgid "Notice form"
 msgstr "Formularz zgłoszenia"
@@ -5230,6 +5335,7 @@ msgstr "Zgłoszenie z czatu"
 
 #
 #: src/ludamus/gates/web/django/staff/forms.py
+#: src/ludamus/templates/staff/erasure.html
 msgid "Email"
 msgstr "E-mail"
 
@@ -5383,6 +5489,10 @@ msgid ""
 msgstr ""
 "Nazwa użytkownika, slug lub email konta, do którego należy treść. To konto "
 "dostanie uzasadnienie."
+
+#: src/ludamus/gates/web/django/staff/forms.py
+msgid "Username, slug or email, as the request names it."
+msgstr "Nazwa użytkownika, slug lub e-mail, tak jak podaje je wniosek."
 
 #: src/ludamus/gates/web/django/staging_inbox.py
 msgid "No date"
@@ -8776,6 +8886,10 @@ msgstr "Zamknij"
 #: src/ludamus/templates/user/user/notifications.html
 msgid "Notifications"
 msgstr "Powiadomienia"
+
+#: src/ludamus/templates/components/gdpr-badge.html
+msgid "GDPR compliant"
+msgstr "Zgodne z RODO"
 
 #: src/ludamus/templates/components/guild_mark.html
 #, python-format
@@ -16095,6 +16209,53 @@ msgid "Moderation FAQ (internal guidance, not legal advice)"
 msgstr ""
 "Moderacja: najczęstsze pytania (wskazówki wewnętrzne, nie porada prawna)"
 
+#: src/ludamus/templates/staff/erasure.html
+msgid "Erase an account"
+msgstr "Usuń konto"
+
+#: src/ludamus/templates/staff/erasure.html
+msgid ""
+"For a deletion request under the privacy policy. Erasing removes the account "
+"here, in the chat, in PostHog and in Auth0. It cannot be undone."
+msgstr ""
+"Do wniosków o usunięcie danych zgodnie z polityką prywatności. Usunięcie "
+"kasuje konto tutaj, w czacie, w PostHog i w Auth0. Nie da się tego cofnąć."
+
+#
+#: src/ludamus/templates/staff/erasure.html
+msgid "Find account"
+msgstr "Znajdź konto"
+
+#: src/ludamus/templates/staff/erasure.html
+msgid "Joined"
+msgstr "Dołączenie"
+
+#: src/ludamus/templates/staff/erasure.html
+#, python-format
+msgid "Auth0 user %(sign_in_id)s"
+msgstr "Użytkownik Auth0 %(sign_in_id)s"
+
+#: src/ludamus/templates/staff/erasure.html
+msgid "Never signed in"
+msgstr "Nigdy się nie logowało"
+
+#: src/ludamus/templates/staff/erasure.html
+msgid "Deactivated, an earlier erasure did not finish"
+msgstr "Wyłączone, poprzednie usuwanie nie dobiegło końca"
+
+#: src/ludamus/templates/staff/erasure.html
+msgid "Also deleted with it"
+msgstr "Usunięte razem z nim"
+
+#: src/ludamus/templates/staff/erasure.html
+msgid "Nothing else in the database."
+msgstr "Nic więcej w bazie danych."
+
+#: src/ludamus/templates/staff/erasure.html
+#, python-format
+msgid "Erase %(name)s"
+msgstr "Usuń konto %(name)s"
+
 #: src/ludamus/templates/staging_email_inbox.html
 msgid "Captured emails"
 msgstr "Przechwycone e-maile"
@@ -17062,10 +17223,6 @@ msgid ""
 msgstr ""
 "Twój przedział wiekowy nie jest potwierdzony. Opcjonalna analityka, nagrania "
 "sesji i emaile promocyjne pozostają wyłączone. Twoje zapisy nadal działają."
-
-#: src/ludamus/templates/user/user/privacy.html
-msgid "Analytics"
-msgstr "Analityka"
 
 #: src/ludamus/templates/user/user/privacy.html
 msgid "Your current choice:"
@@ -19070,10 +19227,6 @@ msgstr ""
 
 #~ msgid "Release"
 #~ msgstr "Zwolnij"
-
-#, python-format
-#~ msgid "Release %(name)s"
-#~ msgstr "Zwolnij twórcę %(name)s"
 
 #, python-format
 #~ msgid ""

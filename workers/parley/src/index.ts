@@ -7,6 +7,7 @@ import type { ParleySphereAgent } from "./sphere-agent";
 import { roomFromId } from "./access";
 import {
   corsResponse,
+  erasureFromRequest,
   exchangeCapability,
   lookupFromRequest,
   membershipFromRequest,
@@ -15,6 +16,7 @@ import {
   revocationFromRequest,
   threadPostFromRequest,
 } from "./auth";
+import { erase } from "./erasure";
 import { roomAgent } from "./room-agent";
 
 export { ParleyConversationAgent } from "./conversation-agent";
@@ -49,6 +51,12 @@ export default {
         revocation.sphere,
       );
       await sphere.revoke(revocation);
+      return new Response(null, { status: 204 });
+    }
+    if (url.pathname === "/erasure" && request.method === "POST") {
+      const erasure = await erasureFromRequest(request, env);
+      if (erasure instanceof Response) return erasure;
+      await erase(env, erasure);
       return new Response(null, { status: 204 });
     }
     if (url.pathname === "/conversations" && request.method === "POST") {

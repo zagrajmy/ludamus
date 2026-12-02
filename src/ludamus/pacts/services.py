@@ -32,6 +32,7 @@ if TYPE_CHECKING:
         WaitlistPromotionServiceProtocol,
     )
     from ludamus.pacts.enrollment_member import MemberEnrollmentServiceProtocol
+    from ludamus.pacts.erasure import AccountErasureServiceProtocol
     from ludamus.pacts.errata import ErrataServiceProtocol
     from ludamus.pacts.event import (
         EventConfirmationsServiceProtocol,
@@ -161,6 +162,8 @@ class ServicesProtocol(Protocol):
     def parley_conversations(self) -> ParleyConversationServiceProtocol: ...
     @property
     def staff_cases(self) -> StaffCaseServiceProtocol: ...
+    @property
+    def account_erasure(self) -> AccountErasureServiceProtocol: ...
     @property
     def parley_mentions(self) -> ParleyMentionMailServiceProtocol: ...
     @property

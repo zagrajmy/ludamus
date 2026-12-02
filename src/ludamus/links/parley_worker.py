@@ -7,6 +7,7 @@ from urllib.parse import urlsplit
 import requests
 from pydantic import BaseModel, Field, ValidationError
 
+from ludamus.pacts.erasure import ErasureFailure, ErasureOutcome, ExternalErasureError
 from ludamus.pacts.parley import ParleyReportedMessage, ParleyWorkerUnavailableError
 
 # Cloudflare answers from the edge, so a revocation that takes longer is
@@ -60,6 +61,21 @@ class ParleyWorkerClient:
             raise ParleyWorkerUnavailableError from error
         if not response.ok and response.status_code != HTTPStatus.NOT_FOUND:
             raise ParleyWorkerUnavailableError(response.status_code)
+
+    def erase(self, token: str, /) -> ErasureOutcome:
+        body: dict[str, str] = {"token": token}
+        try:
+            response = requests.post(
+                f"{self._base_url}/erasure",
+                json=body,
+                # Every sphere fans out to its rooms before the Worker answers.
+                timeout=_TIMEOUT_SECONDS * 6,
+            )
+        except requests.RequestException as error:
+            raise ExternalErasureError(ErasureFailure.UNREACHABLE) from error
+        if not response.ok:
+            raise ExternalErasureError(ErasureFailure.REFUSED, response.status_code)
+        return ErasureOutcome.ERASED
 
     def read_message(self, token: str, /) -> ParleyReportedMessage | None:
         body: dict[str, str] = {"token": token}

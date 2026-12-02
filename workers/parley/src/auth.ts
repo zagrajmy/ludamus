@@ -3,6 +3,7 @@ import { importSPKI, jwtVerify } from "jose";
 import type {
   Capability,
   ConversationKind,
+  Erasure,
   Lookup,
   Member,
   Membership,
@@ -28,6 +29,7 @@ const CONVERSATION_KINDS: readonly unknown[] = [
 ] satisfies ConversationKind[];
 // A lookup's claims, as staff's order to delete the message they name.
 export const MODERATION_AUDIENCE = "parley-moderation";
+export const ERASURE_AUDIENCE = "parley-erasure";
 
 export type AuthEnv = {
   JWT_AUDIENCE: string;
@@ -290,6 +292,23 @@ export async function verifyThreadPost(token: string, env: AuthEnv): Promise<Thr
   };
 }
 
+function isIds(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((id) => typeof id === "string" && /^\d+$/u.test(id));
+}
+
+export async function verifyErasure(token: string, env: AuthEnv): Promise<Erasure> {
+  const payload = await verified(token, env, ERASURE_AUDIENCE);
+  if (
+    typeof payload.sub !== "string" ||
+    !/^\d+$/u.test(payload.sub) ||
+    !isIds(payload.spheres) ||
+    !isIds(payload.conversations)
+  ) {
+    throw new Error("Invalid erasure");
+  }
+  return { conversations: payload.conversations, spheres: payload.spheres, sub: payload.sub };
+}
+
 async function tokenFromBody(request: Request): Promise<string | null> {
   try {
     const body: unknown = await request.json();
@@ -359,6 +378,21 @@ export async function threadPostFromRequest(
     return await verifyThreadPost(token, env);
   } catch {
     return new Response("Invalid thread post", { status: 401 });
+  }
+}
+
+// Django erasing a deleted account's chat, server to server like a
+// revocation; replaying one erases nothing new.
+export async function erasureFromRequest(
+  request: Request,
+  env: AuthEnv,
+): Promise<Erasure | Response> {
+  const token = await tokenFromBody(request);
+  if (token === null) return new Response("Invalid request", { status: 400 });
+  try {
+    return await verifyErasure(token, env);
+  } catch {
+    return new Response("Invalid erasure", { status: 401 });
   }
 }
 

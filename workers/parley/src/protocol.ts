@@ -66,6 +66,10 @@ export type ThreadPost = {
   nonce: string;
 };
 
+// Everything the chat holds about one person, whose account Django deleted:
+// the spheres and conversations Django knows they were in.
+export type Erasure = { conversations: string[]; spheres: string[]; sub: string };
+
 export type Revocation = {
   exp: number;
   revokedBefore: number;

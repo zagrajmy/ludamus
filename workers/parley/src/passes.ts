@@ -62,6 +62,13 @@ export function closeRevokedIn(
   }
 }
 
+// An erased account's open tabs, which no new pass will reopen.
+export function closeErasedIn(sockets: Sockets, userId: string, code = PASS_REVOKED): void {
+  for (const connection of sockets) {
+    if (connection.state?.capability.sub === userId) connection.close(code, "Account erased");
+  }
+}
+
 // SAFETY: thrown from onConnect, a refusal closes the socket as a server
 // error, which the browser redials with the same pass. A pass close sends it
 // for a new one instead: none, one that no longer verifies, or one older than

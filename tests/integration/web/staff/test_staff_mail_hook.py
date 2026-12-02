@@ -276,7 +276,10 @@ class TestParsing:
 
         response = _post(client, raw)
 
-        assert response.status_code == HTTPStatus.OK
+        case = ModerationCase.objects.get()
+        assert_response(
+            response, HTTPStatus.OK, json={"outcome": "opened", "case": f"Z-{case.pk}"}
+        )
         assert CaseEmail.objects.get().body == "Proszę spojrzeć."
 
     @pytest.mark.parametrize(

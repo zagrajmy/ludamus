@@ -324,6 +324,19 @@ class ParleyMessageLookupClaims(BaseModel):
     jti: str
 
 
+class ParleyErasureClaims(BaseModel):
+    """Django asking the Worker to forget one person in every room it holds."""
+
+    iss: str
+    aud: str
+    sub: str
+    spheres: list[str]
+    conversations: list[str]
+    iat: int
+    exp: int
+    jti: str
+
+
 class ParleyWorkerUnavailableError(Exception):
     """The chat Worker could not be asked, or did not answer."""
 
@@ -420,6 +433,7 @@ class ParleySignerProtocol(Protocol):
         self,
         claims: (
             ParleyCapabilityClaims
+            | ParleyErasureClaims
             | ParleyMembershipClaims
             | ParleyMessageLookupClaims
             | ParleyRevocationClaims
