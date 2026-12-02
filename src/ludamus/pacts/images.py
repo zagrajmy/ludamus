@@ -56,8 +56,11 @@ ORIGINAL_FILENAME_MAX_LENGTH = 255
 # Which way a cover upload loses pixels once it is placed. Covers that meet a
 # full-bleed banner ("edges") are cropped on both axes; covers that only ever
 # sit in a wide strip inside a card ("top-and-bottom") keep their full width.
-# The upload help text and the dropzone's crop guide both follow from it.
-CoverCrop = Literal["edges", "top-and-bottom"]
+# Session covers ("card") show on cards, the session modal and shared links,
+# which keep about the middle 3:1 of a 16:9 upload: far more than an event
+# banner does. The upload help text and the dropzone's crop guide both follow
+# from it.
+CoverCrop = Literal["edges", "top-and-bottom", "card"]
 
 
 def original_filename(name: str) -> str:

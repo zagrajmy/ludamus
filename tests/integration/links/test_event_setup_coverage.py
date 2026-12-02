@@ -1,5 +1,6 @@
 from ludamus.links.db.django.models import (
     ContentChangeLog,
+    CoverDesign,
     Discount,
     Event,
     EventBan,
@@ -21,6 +22,9 @@ from ludamus.links.db.django.repositories.event_setup import (
 
 SKIPPED_RELATIONS = {
     ContentChangeLog,
+    # The cover is not copied either; the designer offers the old event's
+    # design to start from instead.
+    CoverDesign,
     Discount,
     EventBan,
     EventDeletionApproval,
