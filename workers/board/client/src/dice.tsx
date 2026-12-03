@@ -93,12 +93,14 @@ export function DiceSheet() {
   const newestFirst = useMemo(() => rolls.log.toReversed(), [rolls.log]);
 
   const roll = async (dice: number[]) => {
+    const submitted = pool;
     setBusy(true);
     setRefusal(null);
     const answer = await rolls.roll(dice);
     setBusy(false);
     setRefusal(answer);
-    if (answer === null) setPool([]);
+    // Dice added while the roll was in flight stay for the next roll.
+    if (answer === null) setPool((current) => (current === submitted ? [] : current));
   };
 
   return (
