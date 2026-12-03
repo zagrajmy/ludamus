@@ -4,6 +4,24 @@ const formatBytes = (bytes: number): string => {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 };
 
+/** Takes one id out of an element's description, keeping any others it has. */
+const dropDescription = (element: HTMLElement, id: string): void => {
+  const rest = (element.getAttribute("aria-describedby") ?? "")
+    .split(/\s+/u)
+    .filter((each) => each !== "" && each !== id);
+  element.setAttribute("aria-describedby", rest.join(" "));
+  if (rest.length === 0) element.removeAttribute("aria-describedby");
+};
+
+/** A server error was about the file that went up; a new choice leaves it behind. */
+const clearServerError = (input: HTMLInputElement): void => {
+  const error = document.getElementById(`${input.id}_error`);
+  if (error?.dataset.dropzoneError === undefined) return;
+  error.remove();
+  input.setAttribute("aria-invalid", "false");
+  dropDescription(input, error.id);
+};
+
 const initDropzone = (label: HTMLLabelElement): void => {
   // Idempotent: a label may be re-scanned after an HTMX swap.
   if (label.dataset.dropzoneReady === "1") return;
@@ -25,6 +43,7 @@ const initDropzone = (label: HTMLLabelElement): void => {
   };
 
   input.addEventListener("change", () => {
+    clearServerError(input);
     const chosen = [...(input.files ?? [])];
     const file = chosen[0];
     if (!file) {

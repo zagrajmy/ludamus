@@ -10,6 +10,7 @@ from ludamus.pacts.event_settings import (
     EventDisplaySettingsContextDTO,
     EventSettingsServiceProtocol,
 )
+from ludamus.pacts.ids import EventId
 from ludamus.pacts.services import DatabaseConstraintError
 from ludamus.specs.event_publication import resolve_publication
 from ludamus.specs.parley import event_chat_may_close
@@ -17,6 +18,7 @@ from ludamus.specs.parley import event_chat_may_close
 logger = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
+    from ludamus.pacts.cover_designs import CoverDesignDraft
     from ludamus.pacts.event import (
         EventDTO,
         EventProposalSettingsDTO,
@@ -71,7 +73,13 @@ class EventSettingsService(EventSettingsServiceProtocol):
         slug: str,
         data: EventUpdateData,
         publication: PublicationIntent | None = None,
+        cover_design: CoverDesignDraft | None = None,
     ) -> None:
+        """Write the patch onto the event, and keep the design of a new cover beside it.
+
+        ``cover_design`` comes only with a cover the designer made; it is kept
+        in the same transaction, so a refused update keeps no design.
+        """
         current_event = self._repos.events.read_by_slug(slug, sphere_id)
         if publication is not None:
             visibility, publication_time = resolve_publication(
@@ -110,6 +118,24 @@ class EventSettingsService(EventSettingsServiceProtocol):
                 data["parley_enabled"],
             )
             self._chat.revoke_event(event_id=current_event.pk)
+        if cover_design is not None:
+            self._keep_design(event_id=current_event.pk, draft=cover_design)
+
+    def _keep_design(self, *, event_id: int, draft: CoverDesignDraft) -> None:
+        with self._transaction.atomic():
+            design_id = self._repos.cover_designs.create(
+                event_id=EventId(event_id),
+                data=draft.data,
+                preview=draft.preview,
+                assets=draft.assets,
+            )
+        logger.info(
+            "cover design saved: event=%s design=%s images=%s layers=%s",
+            event_id,
+            design_id,
+            len(draft.assets),
+            len(draft.data.layers),
+        )
 
     def _slug_held_by_other(
         self, *, slug: str | None, sphere_id: int, own_slug: str

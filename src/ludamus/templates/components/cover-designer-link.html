@@ -1,0 +1,6 @@
+{% load i18n tessera %}
+{# The quiet link that opens the cover designer for file input `id` (components/cover-designer.html). #}
+{# It runs on inside the field's hint, so it stays inline and keeps its icon and words together. #}
+{% translate "Design a cover" as design_label %}
+{% translate "The cover designer did not load. Check your connection and try again." as load_failed %}
+{% tessera_button design_label button_type="button" variant="link" size="sm" icon="paint-brush" data_cover_designer_open=id data_message_load_failed=load_failed aria_haspopup="dialog" %}

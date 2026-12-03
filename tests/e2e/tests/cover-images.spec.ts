@@ -261,6 +261,6 @@ test.describe("Event cover image upload", () => {
     await expect(page.getByText(/We crop the top and bottom/)).toBeVisible();
 
     await page.goto("/panel/event/lakeside-weekend/proposals/create/");
-    await expect(page.getByText(/We crop the top and bottom/)).toBeVisible();
+    await expect(page.getByText(/show roughly the middle 60% of its height/)).toBeVisible();
   });
 });

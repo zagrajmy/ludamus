@@ -39,6 +39,9 @@
                                            required>
                                 </div>
                                 {% tessera_field form.cover_image %}
+                                {# Filled by the cover designer: how the new cover was made, kept for the next edition. #}
+                                {{ form.cover_design }}
+                                {{ form.cover_design_assets }}
                                 {% tessera_field form.slug %}
                                 {% tessera_field form.description %}
                                 {% tessera_field form.address %}
