@@ -73,8 +73,9 @@
                                 {{ counter }} matches for “{{ query }}”
                             {% endblocktranslate %}
                         </span>
-                        <a href="{% url 'web:staging-emails' %}"
-                           class="text-foreground-secondary underline decoration-border underline-offset-2 hover:text-foreground">{% translate "Clear search" %}</a>
+                        {% url 'web:staging-emails' as inbox_url %}
+                        {% translate "Clear search" as clear_search %}
+                        {% tessera_button clear_search href=inbox_url variant="link" %}
                     </p>
                 {% endif %}
                 <div data-inbox-list>
@@ -150,8 +151,9 @@
                                 <dd class="flex min-w-0 flex-wrap items-baseline gap-x-3">
                                     <span class="font-medium text-foreground [overflow-wrap:anywhere]">{{ selected.to|default:"—" }}</span>
                                     {% if selected.to and query != selected.to %}
-                                        <a href="{% querystring q=selected.to m=selected.id %}"
-                                           class="text-xs text-foreground-muted underline decoration-border underline-offset-2 hover:text-foreground">{% translate "Only this address" %}</a>
+                                        {% querystring q=selected.to m=selected.id as only_address_url %}
+                                        {% translate "Only this address" as only_address %}
+                                        {% tessera_button only_address href=only_address_url variant="link" size="sm" %}
                                     {% endif %}
                                 </dd>
                                 <dt class="text-foreground-muted">{% translate "From" %}</dt>

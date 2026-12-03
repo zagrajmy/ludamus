@@ -14,6 +14,10 @@ from typing import TYPE_CHECKING, Protocol, TypedDict
 if TYPE_CHECKING:
     from datetime import datetime
 
+    from ludamus.pacts.cover_designs import (
+        CoverDesignDraft,
+        CoverDesignRepositoryProtocol,
+    )
     from ludamus.pacts.event import (
         EventProposalSettingsDTO,
         EventProposalSettingsRepositoryProtocol,
@@ -31,6 +35,7 @@ class EventSettingsRepos:
     event_proposal_settings: EventProposalSettingsRepositoryProtocol
     proposal_categories: ProposalCategoryRepositoryProtocol
     session_fields: SessionFieldRepositoryProtocol
+    cover_designs: CoverDesignRepositoryProtocol
 
 
 @dataclass
@@ -58,6 +63,7 @@ class EventSettingsServiceProtocol(Protocol):
         slug: str,
         data: EventUpdateData,
         publication: PublicationIntent | None = None,
+        cover_design: CoverDesignDraft | None = None,
     ) -> None: ...
     def get_display_context(
         self, *, sphere_id: int, slug: str

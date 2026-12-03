@@ -55,6 +55,28 @@ test.describe("Dashboard", () => {
     await expect(card).toContainText(/\d{4}/);
   });
 
+  // NOTE: a session without a cover shows its event's, and organizers put
+  // sponsors' logos on those. The upload guide promises the middle 6:1 band
+  // survives, so no width may draw the strip any wider than that.
+  test("never draws a cover strip wider than the upload guide's 6:1 band", async ({ page }) => {
+    const ratios: Record<number, number> = {};
+    for (const width of [375, 900, 1023, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto("/dashboard/");
+      const row = page.getByRole("region", { name: "Coming up" }).locator("article").filter({
+        hasText: "Waitlisted Heist",
+      });
+      const cover = (await row.locator("[data-cover]").boundingBox())!;
+      ratios[width] = cover.width / cover.height;
+      expect(ratios[width]).toBeLessThanOrEqual(6.01);
+    }
+    await attachArtifacts(test.info(), {
+      name: "dashboard-cover-shape",
+      region: page.getByRole("main"),
+      facts: { ratios },
+    });
+  });
+
   for (const width of [375, 1440]) {
     test(`keeps your spheres with the agenda, rows lined up, and past events last at ${width}px`, async ({
       page,
