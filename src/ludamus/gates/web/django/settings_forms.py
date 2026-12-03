@@ -8,20 +8,68 @@ from django import forms
 from django.core.exceptions import ValidationError
 from django.utils.translation import gettext, pgettext_lazy
 from django.utils.translation import gettext_lazy as _
+from pydantic import ValidationError as SchemaError
 
 from ludamus.gates.uploads import validate_uploaded_image
 from ludamus.gates.web.django.forms import (
     DATETIME_LOCAL_FORMATS,
     MAX_ADDRESS_LINES,
+    CoverDropzoneInput,
     MarkdownTextarea,
+    SavedDesigns,
     cover_image_field,
     datetime_local_widget,
     logo_field,
 )
+from ludamus.pacts.cover_designs import CoverDesignData
 from ludamus.pacts.event import PublicationChoice
+from ludamus.pacts.images import IMAGE_ACCEPT, parse_uploaded_file
 
 if TYPE_CHECKING:
+    from django.core.files.uploadedfile import UploadedFile
     from django.http import QueryDict
+
+
+# A photo background and up to six logos.
+MAX_DESIGN_IMAGES = 7
+# The designer's JSON stays well under this; anything longer is not its.
+MAX_DESIGN_LENGTH = 20_000
+
+
+def unreadable_design_error() -> str:
+    return gettext(
+        "The cover design could not be read. "
+        "Open the designer and use the cover again."
+    )
+
+
+class _HiddenImagesInput(forms.FileInput):
+    # The cover designer fills it; nobody picks files here by hand.
+    allow_multiple_selected = True
+
+    def __init__(self) -> None:
+        super().__init__(
+            attrs={"hidden": True, "tabindex": "-1", "accept": IMAGE_ACCEPT}
+        )
+
+
+class DesignImagesField(forms.ImageField):
+    """The images a cover design uses, scaled down in the browser, in its order."""
+
+    widget = _HiddenImagesInput
+
+    def clean(
+        self, data: list[UploadedFile[bytes]] | None, _initial: None = None
+    ) -> list[UploadedFile[bytes]]:
+        uploads = data or []
+        if len(uploads) > MAX_DESIGN_IMAGES:
+            raise ValidationError(unreadable_design_error())
+        return [self._checked(upload) for upload in uploads]
+
+    def _checked(self, upload: UploadedFile[bytes]) -> UploadedFile[bytes]:
+        image: UploadedFile[bytes] = super().clean(upload)
+        validate_uploaded_image(image)
+        return image
 
 
 class EventSettingsForm(forms.Form):
@@ -63,7 +111,12 @@ class EventSettingsForm(forms.Form):
             raise ValidationError(gettext("An address can have at most two lines."))
         return "\n".join(kept)
 
-    cover_image = cover_image_field(crop="top-and-bottom")
+    cover_image = cover_image_field(crop="top-and-bottom", designer=True)
+    # How the designer made the cover, posted beside it; kept for the next edition.
+    cover_design = forms.CharField(
+        required=False, max_length=MAX_DESIGN_LENGTH, widget=forms.HiddenInput
+    )
+    cover_design_assets = DesignImagesField(required=False)
     logo = logo_field()
     start_time = forms.DateTimeField(
         label=_("Start time"),
@@ -174,6 +227,48 @@ class EventSettingsForm(forms.Form):
         ):
             self.errors.pop("publication_time", None)
             self.cleaned_data["publication_time"] = None
+        # NOTE: the design's own fields are hidden; their errors belong on the
+        # cover they came with, where the fix (making it again) happens.
+        for name in ("cover_design", "cover_design_assets"):
+            for error in self.errors.pop(name, []):
+                self.add_error("cover_image", error)
+
+    def offer_designs(self, url: str) -> None:
+        """Let the cover designer keep its design here and list earlier ones.
+
+        The design goes up beside a new cover; `url` lists the sphere's designs.
+        """
+        widget = self.fields["cover_image"].widget
+        if isinstance(widget, CoverDropzoneInput):
+            widget.designs = SavedDesigns(
+                url=url,
+                field=self.add_prefix("cover_design"),
+                images_field=self.add_prefix("cover_design_assets"),
+            )
+
+    def clean_cover_design(self) -> CoverDesignData | None:
+        if not (raw := self.cleaned_data.get("cover_design") or ""):
+            return None
+        try:
+            return CoverDesignData.model_validate_json(raw)
+        except SchemaError as error:
+            raise ValidationError(unreadable_design_error()) from error
+
+    def clean_cover_design_assets(self) -> list[UploadedFile[bytes]]:
+        # NOTE: a design is kept only beside a new cover, so only then must
+        # every image it names have come up with it. The cover and the design
+        # are declared first, so they are cleaned by now.
+        images: list[UploadedFile[bytes]] = (
+            self.cleaned_data.get("cover_design_assets") or []
+        )
+        design = self.cleaned_data.get("cover_design")
+        if (
+            design is not None
+            and parse_uploaded_file(self.cleaned_data.get("cover_image"))
+            and len(images) != len(design.asset_positions())
+        ):
+            raise ValidationError(unreadable_design_error())
+        return images
 
     def clean_cover_image(self) -> object:
         image = self.cleaned_data.get("cover_image")

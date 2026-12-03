@@ -11,7 +11,11 @@
     <a href="{{ card.url }}"
        class="flex flex-1 flex-col hover:bg-bg-tertiary transition-colors">
         {% if card.cover_url %}
-            {% include "components/cover_tint.html" with url=card.cover_url extra_class="min-h-28" only %}
+            {% comment %}
+                No wider than 6:1, the band the cover upload guide keeps: a
+                full-width row on a tablet would otherwise cut into it.
+            {% endcomment %}
+            {% include "components/cover_tint.html" with url=card.cover_url extra_class="min-h-28 aspect-[6/1]" only %}
         {% endif %}
         <div class="flex flex-col gap-1 p-4">
             <h3 {% if card.claim_url %}id="{{ card.claim_url|slugify }}"{% endif %}

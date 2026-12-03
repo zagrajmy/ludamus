@@ -15,12 +15,9 @@ class TestCoverImageCrops:
     def test_event_cover_only_crops_vertically(self) -> None:
         assert EventSettingsForm().fields["cover_image"].widget.crop == "top-and-bottom"
 
-    def test_session_covers_keep_their_width(self) -> None:
-        assert SessionEditForm().fields["cover_image"].widget.crop == "top-and-bottom"
-        assert (
-            SessionCoverImageForm().fields["cover_image"].widget.crop
-            == "top-and-bottom"
-        )
+    def test_session_covers_use_the_card_guide(self) -> None:
+        assert SessionEditForm().fields["cover_image"].widget.crop == "card"
+        assert SessionCoverImageForm().fields["cover_image"].widget.crop == "card"
 
     def test_encounter_header_keeps_its_width(self) -> None:
         assert EncounterForm().fields["header_image"].widget.crop == "top-and-bottom"

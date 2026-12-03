@@ -4,6 +4,10 @@ allowBuilds:
   # posthog-js transitive dep; its postinstall only prints the funding
   # banner — install without ever executing the script.
   core-js: false
+# NOTE: cross-spawn 7.1.2 fixes a critical advisory (CVE-2026-137199) and is
+# younger than .npmrc's 7-day cooldown. Remove this once it is a week old.
+minimumReleaseAgeExclude:
+  - cross-spawn
 packages:
   - "./src/ludamus/client"
   - "./tests/e2e"
@@ -11,3 +15,4 @@ packages:
   - "./workers/parley"
 patchedDependencies:
   eslint-plugin-better-tailwindcss@4.0.2: patches/eslint-plugin-better-tailwindcss@4.0.2.patch
+  typegpu@0.12.10: patches/typegpu@0.12.10.patch

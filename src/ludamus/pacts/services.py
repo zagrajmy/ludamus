@@ -16,6 +16,7 @@ if TYPE_CHECKING:
     from ludamus.pacts.billing import PlanServiceProtocol
     from ludamus.pacts.board import BoardServiceProtocol
     from ludamus.pacts.bookmarks import BookmarkServiceProtocol
+    from ludamus.pacts.cover_designs import CoverDesignServiceProtocol
     from ludamus.pacts.dashboard import (
         DashboardServiceProtocol,
         SphereSubscriptionServiceProtocol,
@@ -293,6 +294,8 @@ class ServicesProtocol(Protocol):
     def active_recipients(self) -> ActiveRecipientsServiceProtocol: ...
     @property
     def bookmarks(self) -> BookmarkServiceProtocol: ...
+    @property
+    def cover_designs(self) -> CoverDesignServiceProtocol: ...
     @property
     def external_tools(self) -> ExternalToolServiceProtocol: ...
     @property

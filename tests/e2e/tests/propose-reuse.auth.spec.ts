@@ -155,7 +155,9 @@ test.describe("The session step", () => {
       const guideBox = (await guide.boundingBox())!;
       ratios[width] = previewBox.width / previewBox.height;
       expect(ratios[width]).toBeCloseTo(16 / 9, 1);
-      expect(guideBox.height / previewBox.height).toBeCloseTo(0.28, 2);
+      // A session cover shows on cards and the session modal, which keep about
+      // the middle 3:1 of it: far more than an event banner's guide.
+      expect(guideBox.height / previewBox.height).toBeCloseTo(0.58, 2);
     }
     await attachArtifacts(test.info(), {
       name: "propose-cover-preview",
