@@ -17202,6 +17202,33 @@ msgstr ""
 "Bilety kupione na wydarzenia w tej sferze pojawią się tutaj, gotowe do "
 "pokazania przy wejściu."
 
+#~ msgid ""
+#~ "1280×720 (16:9) works best. We crop the top and bottom, so keep the "
+#~ "subject in the middle and leave text out. Max 8 MB. JPG, PNG, WebP, or "
+#~ "AVIF."
+#~ msgstr ""
+#~ "Najlepiej 1280×720 (16:9). Przycinamy górę i dół, więc trzymaj "
+#~ "najważniejsze elementy na środku i nie wstawiaj tekstu. Maks. 8 MB. JPG, "
+#~ "PNG, WebP lub AVIF."
+
+#
+#~ msgid ""
+#~ "After that, the event is yours to run from the organizer panel, at its "
+#~ "own address on zagrajmy.net."
+#~ msgstr ""
+#~ "Potem wydarzenie prowadzi już Twój zespół w panelu organizatora, pod "
+#~ "własnym adresem w zagrajmy.net."
+
+#
+#~ msgid ""
+#~ "Not a convention or conference, not yet: we set those up with you, so the "
+#~ "first version fits how your event works. A game night, yes: post it as an "
+#~ "Encounter, right away and for free."
+#~ msgstr ""
+#~ "Konwentu ani konferencji jeszcze nie: te ustawiamy razem z Tobą, żeby "
+#~ "pierwsza wersja pasowała do tego, jak działa Twoje wydarzenie. Wieczór z "
+#~ "grą tak: ogłoś go jako Spotkanie, od razu i za darmo."
+
 #~ msgid "Use Gravatar"
 #~ msgstr "Użyj Gravatara"
 
@@ -17227,27 +17254,6 @@ msgstr ""
 #~ msgstr ""
 #~ "Brak awatara z konta. Zaloguj się kontem obsługującym awatary, aby "
 #~ "uzyskać więcej opcji."
-
-#~ msgid "Pattern"
-#~ msgstr "Wzór"
-
-#~ msgid "Texts"
-#~ msgstr "Teksty"
-
-#~ msgid "Remove text"
-#~ msgstr "Usuń tekst"
-
-#~ msgid "Text on cover"
-#~ msgstr "Tekst na okładce"
-
-#
-#
-#~ msgid "No text"
-#~ msgstr "Bez tekstu"
-
-#~ msgctxt "cover pattern"
-#~ msgid "Tables"
-#~ msgstr "Stoły"
 
 #~ msgid "The leader can now enroll you directly."
 #~ msgstr "Od teraz lider może zapisywać Cię bezpośrednio."
@@ -18392,6 +18398,9 @@ msgstr ""
 #~ msgid "Sunday, 4:00 PM"
 #~ msgstr "Niedziela, 16:00"
 
+#~ msgid "Community center"
+#~ msgstr "Dom kultury"
+
 #~ msgid "Call of Cthulhu Night"
 #~ msgstr "Wieczór z Cthulhu"
 
@@ -19232,6 +19241,9 @@ msgstr ""
 #~ msgid "Pick venues of this event."
 #~ msgstr "Wybierz lokalizacje tego wydarzenia."
 
+#~ msgid "New map"
+#~ msgstr "Nowa mapa"
+
 #~ msgid "What are maps?"
 #~ msgstr "Czym są mapy?"
 
@@ -19258,6 +19270,9 @@ msgstr ""
 #~ msgstr ""
 #~ "Zwiń lub rozwiń zawartość %(name)s — przeciągnij lub użyj strzałek, aby "
 #~ "zmienić kolejność"
+
+#~ msgid "Export preview"
+#~ msgstr "Podgląd eksportu"
 
 #~ msgid ""
 #~ "Icon and background combinations in the programme. Updates as you edit; "
@@ -19668,11 +19683,23 @@ msgstr ""
 #~ msgstr ""
 #~ "Teraz widać Twoje zdjęcie. Bez niego pokazujemy obrazek wybrany poniżej."
 
-#~ msgid "Community center"
-#~ msgstr "Dom kultury"
+#~ msgid "Pattern"
+#~ msgstr "Wzór"
 
-#~ msgid "New map"
-#~ msgstr "Nowa mapa"
+#~ msgid "Texts"
+#~ msgstr "Teksty"
 
-#~ msgid "Export preview"
-#~ msgstr "Podgląd eksportu"
+#~ msgid "Remove text"
+#~ msgstr "Usuń tekst"
+
+#~ msgid "Text on cover"
+#~ msgstr "Tekst na okładce"
+
+#
+#
+#~ msgid "No text"
+#~ msgstr "Bez tekstu"
+
+#~ msgctxt "cover pattern"
+#~ msgid "Tables"
+#~ msgstr "Stoły"
