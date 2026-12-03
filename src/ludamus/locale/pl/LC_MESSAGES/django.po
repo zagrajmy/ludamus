@@ -17198,6 +17198,9 @@ msgstr ""
 "Bilety kupione na wydarzenia w tej sferze pojawią się tutaj, gotowe do "
 "pokazania przy wejściu."
 
+#~ msgid "Invalid redirect URL."
+#~ msgstr "Nieprawidłowy adres URL przekierowania."
+
 #~ msgid ""
 #~ "1280×720 (16:9) works best. We crop the top and bottom, so keep the "
 #~ "subject in the middle and leave text out. Max 8 MB. JPG, PNG, WebP, or "
@@ -17206,9 +17209,6 @@ msgstr ""
 #~ "Najlepiej 1280×720 (16:9). Przycinamy górę i dół, więc trzymaj "
 #~ "najważniejsze elementy na środku i nie wstawiaj tekstu. Maks. 8 MB. JPG, "
 #~ "PNG, WebP lub AVIF."
-
-#~ msgid "Invalid redirect URL."
-#~ msgstr "Nieprawidłowy adres URL przekierowania."
 
 #~ msgid "Use Gravatar"
 #~ msgstr "Użyj Gravatara"
@@ -19691,3 +19691,21 @@ msgstr ""
 #~ msgctxt "cover pattern"
 #~ msgid "Tables"
 #~ msgstr "Stoły"
+
+#
+#~ msgid ""
+#~ "After that, the event is yours to run from the organizer panel, at its "
+#~ "own address on zagrajmy.net."
+#~ msgstr ""
+#~ "Potem wydarzenie prowadzi już Twój zespół w panelu organizatora, pod "
+#~ "własnym adresem w zagrajmy.net."
+
+#
+#~ msgid ""
+#~ "Not a convention or conference, not yet: we set those up with you, so the "
+#~ "first version fits how your event works. A game night, yes: post it as an "
+#~ "Encounter, right away and for free."
+#~ msgstr ""
+#~ "Konwentu ani konferencji jeszcze nie: te ustawiamy razem z Tobą, żeby "
+#~ "pierwsza wersja pasowała do tego, jak działa Twoje wydarzenie. Wieczór z "
+#~ "grą tak: ogłoś go jako Spotkanie, od razu i za darmo."
