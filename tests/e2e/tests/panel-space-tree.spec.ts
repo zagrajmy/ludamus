@@ -1,5 +1,6 @@
 import { type Page } from "@playwright/test";
 
+import { attachArtifacts } from "./helpers/artifacts";
 import { managerState } from "./helpers/auth";
 import { expect, test } from "./helpers/fixtures";
 
@@ -94,7 +95,7 @@ test.describe("Venue tree handles", () => {
     await expect(gallery).toBeVisible();
   });
 
-  test("Enter toggles children without changing sibling order", async ({ page }) => {
+  test("Enter toggles children without changing sibling order", async ({ page }, testInfo) => {
     const toggle = disclosureHandle(page, auroraName);
     const aurora = venueNode(page, auroraName);
     const galleryLink = aurora.getByRole("link", { name: "Edit Frost Gallery", exact: true });
@@ -114,9 +115,16 @@ test.describe("Venue tree handles", () => {
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
     await expect(galleryLink).toBeVisible();
     expect(await aurora.getByRole("listitem").allTextContents()).toEqual(orderBefore);
+    await attachArtifacts(testInfo, {
+      name: "venue-tree-enter-toggle",
+      region: aurora,
+      facts: { url: page.url(), orderBefore },
+    });
   });
 
-  test("Space picks a venue up, Escape puts it back, and both are announced", async ({ page }) => {
+  test("Space picks a venue up, Escape puts it back, and both are announced", async ({
+    page,
+  }, testInfo) => {
     await page.route("**/venues/do/reorder", (route) => route.fulfill({ json: { success: true } }));
     const reorderPosts = await recordReorderPosts(page);
     const handle = dragHandle(page, "North Wing");
@@ -140,6 +148,11 @@ test.describe("Venue tree handles", () => {
     await expect(handle).toBeFocused();
     await expect(disclosureHandle(page, "North Wing")).toHaveAttribute("aria-expanded", "true");
     expect(await reorderPosts()).toEqual([]);
+    await attachArtifacts(testInfo, {
+      name: "venue-tree-space-escape",
+      region: venueNode(page, auroraName),
+      facts: { url: page.url(), originalOrder },
+    });
   });
 
   test("leaf drag handles and secondary clicks do not collapse the tree", async ({ page }) => {
