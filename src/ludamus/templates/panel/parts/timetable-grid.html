@@ -28,19 +28,9 @@
                 {% icon "chevron-left" class="size-4" %}
                 <span class="sr-only">{% translate "Previous rooms" %}</span>
             </button>
-            <input id="timetable-room-page"
-                   type="range"
-                   name="room_page"
-                   min="1"
-                   max="{{ grid.total_pages }}"
-                   step="1"
-                   value="{{ grid.page }}"
-                   class="w-40 max-w-full accent-primary"
-                   data-room-page
-                   hx-get="{% url 'panel:timetable-grid-part' slug=slug %}{% querystring room_page=None %}"
-                   hx-trigger="change"
-                   hx-target="#timetable-grid"
-                   hx-swap="innerHTML">
+            {% url 'panel:timetable-grid-part' slug=slug as grid_part_url %}
+            {% querystring room_page=None as other_params_qs %}
+            {% tessera_range "room_page" id="timetable-room-page" min="1" max=grid.total_pages step="1" value=grid.page extra_class="w-40 max-w-full" data_room_page=True hx_get=grid_part_url|add:other_params_qs hx_trigger="change" hx_target="#timetable-grid" hx_swap="innerHTML" %}
             {% querystring room_page=grid.page|add:"1" as next_page_qs %}
             <button type="button"
                     class="icon-btn"

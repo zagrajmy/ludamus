@@ -39,6 +39,7 @@
                     {% tessera_button text="Primary" variant="primary" size="md" %}
                     {% tessera_button text="Secondary" variant="secondary" size="md" %}
                     {% tessera_button text="Danger" variant="danger" size="md" %}
+                    {% tessera_button text="Link" variant="link" size="md" button_type="button" %}
                 </div>
                 <div class="flex flex-col items-start gap-3">
                     <code class="text-xs text-foreground-muted">lg</code>
@@ -316,6 +317,22 @@
         <div class="relative bg-background pt-12 px-8 pb-8 min-h-48 flex items-center justify-center">
             <code class="absolute top-3 left-3 text-xs text-foreground-muted">checkbox-field.html</code>
             {% include "components/checkbox-field.html" with id="t-checkbox" name="t-checkbox" label="Checkbox" checked=True only %}
+        </div>
+        <div class="relative bg-background pt-12 px-8 pb-8 min-h-48 flex items-center justify-center">
+            <code class="absolute top-3 left-3 text-xs text-foreground-muted">{% templatetag openblock %} tessera_range {% templatetag closeblock %}</code>
+            {% tessera_range "t-range" min="0" max="10" step="1" value="3" aria_label="Example slider" extra_class="w-56" %}
+        </div>
+        <div class="relative bg-background pt-12 px-8 pb-8 min-h-48 flex items-center justify-center">
+            <code id="t-swatch-caption"
+                  class="absolute top-3 left-3 text-xs text-foreground-muted">{% templatetag openblock %} tessera_swatch {% templatetag closeblock %}</code>
+            <div role="radiogroup"
+                 aria-labelledby="t-swatch-caption"
+                 class="flex items-center gap-2">
+                {% tessera_swatch "auto" name="t-swatch" label="Auto" shape="word" checked=True %}
+                {% tessera_swatch "ink" name="t-swatch" label="Dark" color="#1c1917" %}
+                {% tessera_swatch "light" name="t-swatch" label="Light" color="#fafaf9" %}
+                {% tessera_swatch "coral" name="t-swatch" label="Coral" color="#f85a3c" %}
+            </div>
         </div>
         <div class="relative bg-background pt-12 px-8 pb-8 min-h-48 flex flex-wrap items-center justify-center gap-2">
             <code class="absolute top-3 left-3 text-xs text-foreground-muted">tessera_checkbox_toggle</code>
