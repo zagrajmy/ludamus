@@ -1,17 +1,12 @@
 from datetime import UTC, datetime, timedelta, timezone
-from unittest.mock import call
 from zoneinfo import ZoneInfo
-
-import pytest
 
 from ludamus.mills.konwencik import ADULT_MIN_AGE, KONWENCIK_COLUMNS
 from ludamus.pacts.konwencik import (
     KonwencikExportOutcome,
-    KonwencikExportSettings,
     KonwencikLastRun,
     KonwencikSkipReason,
 )
-from ludamus.pacts.sheets import SheetExportError
 from tests.unit.factories import organizer_field_dto
 from tests.unit.konwencik_helpers import (
     CONNECTION_PK,
@@ -72,64 +67,6 @@ class TestKonwencikMatrix:
 
         env.decryptor.decrypt.assert_not_called()
         assert env.writer.write_rows.call_args.kwargs["secret"] == b""
-
-    def test_a_run_takes_the_lock_writes_and_records_the_outcome(self):
-        env = export_env(items=[agenda_item()], spaces=[venue_space()])
-
-        outcome = run_export(env)
-
-        assert outcome == KonwencikExportOutcome(rows_written=1, skipped={})
-        assert (
-            env.integrations.get_for_update.call_args_list == [
-                call(EVENT_PK, INTEGRATION_PK)
-            ] * 2
-        )
-        locked, released = env.integrations.update_settings.call_args_list
-        assert locked.kwargs["event_id"] == EVENT_PK
-        assert locked.kwargs["pk"] == INTEGRATION_PK
-        lock_time = KonwencikExportSettings.model_validate_json(
-            locked.kwargs["settings_json"]
-        ).export_lock_time
-        assert lock_time is not None
-        assert released.kwargs["event_id"] == EVENT_PK
-        assert released.kwargs["pk"] == INTEGRATION_PK
-        assert (
-            KonwencikExportSettings.model_validate_json(
-                released.kwargs["settings_json"]
-            ).export_lock_time
-            is None
-        )
-        env.integrations.update_last_run.assert_called_once()
-        last_run = env.integrations.update_last_run.call_args.kwargs
-        assert last_run["event_id"] == EVENT_PK
-        assert last_run["pk"] == INTEGRATION_PK
-        recorded = KonwencikLastRun.model_validate_json(last_run["last_run_json"])
-        assert recorded.ok is True
-        assert recorded.rows_written == 1
-        assert recorded.skipped == {}
-        assert not recorded.error_hint
-        assert recorded.time >= lock_time
-
-    def test_a_failed_write_releases_the_lock_and_records_the_error(self):
-        env = export_env(items=[agenda_item()], spaces=[venue_space()])
-        env.writer.write_rows.side_effect = SheetExportError("x" * 600)
-
-        with pytest.raises(SheetExportError):
-            run_export(env)
-
-        released = env.integrations.update_settings.call_args_list[-1]
-        assert (
-            KonwencikExportSettings.model_validate_json(
-                released.kwargs["settings_json"]
-            ).export_lock_time
-            is None
-        )
-        recorded = KonwencikLastRun.model_validate_json(
-            env.integrations.update_last_run.call_args.kwargs["last_run_json"]
-        )
-        assert recorded.ok is False
-        assert recorded.rows_written == 0
-        assert recorded.error_hint == "x" * 500
 
     def test_a_blank_settings_blob_reads_as_defaults(self):
         env = export_env(items=[agenda_item()], spaces=[venue_space()])

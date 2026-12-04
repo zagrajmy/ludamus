@@ -18,6 +18,8 @@ CONNECTION_PK = 11
 INTEGRATION_PK = 5
 SESSION_PK = 100
 CATEGORY_PK = 9
+TRACK_PK = 20
+PRIVATE_TRACK_PK = 21
 
 
 def agenda_item(**overrides):
@@ -59,7 +61,7 @@ def event_track(**overrides):
             "event_id": EVENT_PK,
             "modification_time": NOW,
             "name": "Main block",
-            "pk": 20,
+            "pk": TRACK_PK,
             "slug": "main-block",
             **overrides,
         }

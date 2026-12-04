@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, timedelta
+from unittest.mock import call
 
 import pytest
 from freezegun import freeze_time
@@ -22,7 +23,9 @@ from tests.unit.konwencik_helpers import (
     EVENT_PK,
     INTEGRATION_PK,
     NOW,
+    PRIVATE_TRACK_PK,
     SPHERE_PK,
+    TRACK_PK,
     agenda_item,
     event_track,
     export_env,
@@ -223,6 +226,64 @@ class TestKonwencikLock:
         assert saved[0].export_lock_time is not None
         assert saved[-1].export_lock_time is None
 
+    def test_a_run_takes_the_lock_writes_and_records_the_outcome(self):
+        env = export_env(items=[agenda_item()], spaces=[venue_space()])
+
+        outcome = run_export(env)
+
+        assert outcome == KonwencikExportOutcome(rows_written=1, skipped={})
+        assert (
+            env.integrations.get_for_update.call_args_list == [
+                call(EVENT_PK, INTEGRATION_PK)
+            ] * 2
+        )
+        locked, released = env.integrations.update_settings.call_args_list
+        assert locked.kwargs["event_id"] == EVENT_PK
+        assert locked.kwargs["pk"] == INTEGRATION_PK
+        lock_time = KonwencikExportSettings.model_validate_json(
+            locked.kwargs["settings_json"]
+        ).export_lock_time
+        assert lock_time is not None
+        assert released.kwargs["event_id"] == EVENT_PK
+        assert released.kwargs["pk"] == INTEGRATION_PK
+        assert (
+            KonwencikExportSettings.model_validate_json(
+                released.kwargs["settings_json"]
+            ).export_lock_time
+            is None
+        )
+        env.integrations.update_last_run.assert_called_once()
+        last_run = env.integrations.update_last_run.call_args.kwargs
+        assert last_run["event_id"] == EVENT_PK
+        assert last_run["pk"] == INTEGRATION_PK
+        recorded = KonwencikLastRun.model_validate_json(last_run["last_run_json"])
+        assert recorded.ok is True
+        assert recorded.rows_written == 1
+        assert recorded.skipped == {}
+        assert not recorded.error_hint
+        assert recorded.time >= lock_time
+
+    def test_a_failed_write_releases_the_lock_and_records_the_error(self):
+        env = export_env(items=[agenda_item()], spaces=[venue_space()])
+        env.writer.write_rows.side_effect = SheetExportError("x" * 600)
+
+        with pytest.raises(SheetExportError):
+            run_export(env)
+
+        released = env.integrations.update_settings.call_args_list[-1]
+        assert (
+            KonwencikExportSettings.model_validate_json(
+                released.kwargs["settings_json"]
+            ).export_lock_time
+            is None
+        )
+        recorded = KonwencikLastRun.model_validate_json(
+            env.integrations.update_last_run.call_args.kwargs["last_run_json"]
+        )
+        assert recorded.ok is False
+        assert recorded.rows_written == 0
+        assert recorded.error_hint == "x" * 500
+
     def test_a_stale_lock_is_taken_over(self):
         env = export_env(items=[], spaces=[])
         env.integrations.get_for_update.side_effect = lambda _event_pk, _pk: (
@@ -332,8 +393,6 @@ class TestKonwencikLockHeld:
         env.integrations.update_last_run.assert_not_called()
 
 
-TRACK_PK = 20
-PRIVATE_TRACK_PK = 21
 FIELD_PK = 77
 OTHER_CATEGORY_PK = 10
 
