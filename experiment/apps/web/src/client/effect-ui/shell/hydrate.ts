@@ -1,12 +1,9 @@
 import { Cause, Effect, Layer, Option, Schema } from "effect";
 import { HtmlHydrate } from "effect/ui/html";
 
-import { ConsentBanner } from "./consent-banner.js";
-import { Flashes } from "./flashes.js";
 import { islandStateId } from "./islands.js";
 import type { IslandName } from "./islands.js";
 import { ThemeSwitcher } from "./theme-switcher.js";
-import { ViewerMenus } from "./viewer-menus.js";
 
 const IslandState = Schema.fromJsonString(
   Schema.Record(Schema.String, Schema.Unknown)
@@ -60,21 +57,36 @@ export const hydrateIsland = <E, R>(
     )
   );
 
+const loaded = <A>(load: () => Promise<A>) =>
+  Effect.tryPromise({ catch: (error) => error, try: load });
+
 export const shellIslands = Layer.mergeAll(
   hydrateIsland("viewer-menus", (container, state) =>
-    HtmlHydrate.hydrate(
-      ViewerMenus,
-      HtmlHydrate.decodeProps(ViewerMenus, state),
-      container,
-      state
+    Layer.unwrap(
+      loaded(async () => await import("./viewer-menus.js")).pipe(
+        Effect.map(({ ViewerMenus }) =>
+          HtmlHydrate.hydrate(
+            ViewerMenus,
+            HtmlHydrate.decodeProps(ViewerMenus, state),
+            container,
+            state
+          )
+        )
+      )
     )
   ),
   hydrateIsland("flashes", (container, state) =>
-    HtmlHydrate.hydrate(
-      Flashes,
-      HtmlHydrate.decodeProps(Flashes, state),
-      container,
-      state
+    Layer.unwrap(
+      loaded(async () => await import("./flashes.js")).pipe(
+        Effect.map(({ Flashes }) =>
+          HtmlHydrate.hydrate(
+            Flashes,
+            HtmlHydrate.decodeProps(Flashes, state),
+            container,
+            state
+          )
+        )
+      )
     )
   ),
   hydrateIsland("theme", (container, state) =>
@@ -86,11 +98,17 @@ export const shellIslands = Layer.mergeAll(
     )
   ),
   hydrateIsland("consent", (container, state) =>
-    HtmlHydrate.hydrate(
-      ConsentBanner,
-      HtmlHydrate.decodeProps(ConsentBanner, state),
-      container,
-      state
+    Layer.unwrap(
+      loaded(async () => await import("./consent-banner.js")).pipe(
+        Effect.map(({ ConsentBanner }) =>
+          HtmlHydrate.hydrate(
+            ConsentBanner,
+            HtmlHydrate.decodeProps(ConsentBanner, state),
+            container,
+            state
+          )
+        )
+      )
     )
   )
 );

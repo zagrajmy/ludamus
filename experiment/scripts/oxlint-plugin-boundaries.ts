@@ -52,6 +52,7 @@ const surfaceConstructorNames = new Set([
 const browserContractModules = new Set([
   "packages/capability/rpc-group",
   "packages/core/contracts",
+  "packages/core/notification",
   "packages/devtools/contracts",
 ]);
 
