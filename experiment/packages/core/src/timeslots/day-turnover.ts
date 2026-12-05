@@ -150,43 +150,9 @@ export const turnoverWindows = (options: {
   return windows;
 };
 
-export const SlotSpan = Schema.Struct({
-  endTime: Schema.DateTimeUtcFromString,
-  startTime: Schema.DateTimeUtcFromString,
-});
-
-export type SlotSpan = typeof SlotSpan.Type;
-
 export const DayOfWindows = Schema.Struct({
   date: CivilDate,
   windows: Schema.Array(LocalWindow),
 });
 
 export type DayOfWindows = typeof DayOfWindows.Type;
-
-export const slotWindows = (options: {
-  readonly slot: SlotSpan;
-  readonly timeZone: DateTime.TimeZone;
-}): readonly LocalWindow[] =>
-  turnoverWindows({
-    end: options.slot.endTime,
-    start: options.slot.startTime,
-    timeZone: options.timeZone,
-    turnover: MIDNIGHT,
-  });
-
-export const slotWindowsByLocalDate = (options: {
-  readonly slots: readonly SlotSpan[];
-  readonly timeZone: DateTime.TimeZone;
-}): readonly DayOfWindows[] => {
-  const grouped = new Map<CivilDate, LocalWindow[]>();
-
-  for (const slot of options.slots) {
-    for (const window of slotWindows({ slot, timeZone: options.timeZone })) {
-      const date = dateOf({ local: window.start, turnover: MIDNIGHT });
-      grouped.set(date, [...(grouped.get(date) ?? []), window]);
-    }
-  }
-
-  return [...grouped].map(([date, windows]) => ({ date, windows }));
-};

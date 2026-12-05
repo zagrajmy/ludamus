@@ -14,14 +14,12 @@ import { ChangeLogStore } from "../ports/change-log-store.js";
 import { FacilitatorStore } from "../ports/facilitator-store.js";
 import { SessionStore } from "../ports/session-store.js";
 import { StoreTransaction } from "../ports/transaction.js";
+import { uniqueSlug } from "../unique-slug.js";
 import { requirePanelEvent } from "./access.js";
 import { FacilitatorHasSessions, FormInvalid, formError } from "./schemas.js";
 import type { FacilitatorEditForm, FacilitatorForm } from "./schemas.js";
-import { djangoSlugify, uniqueSlug } from "./slugs.js";
 
 const DISPLAY_NAME_MAX_LENGTH = 255;
-
-const SLUG_BASE_MAX_LENGTH = 45;
 
 const DELETED_LOG_VALUE = "yes";
 
@@ -74,14 +72,12 @@ const facilitatorSlug = Effect.fn("Panel.facilitatorSlug")(
     readonly name: string;
   }) {
     const facilitators = yield* FacilitatorStore;
-    const base = djangoSlugify(options.name);
 
     return yield* uniqueSlug({
-      attempts: 4,
-      base: (base === "" ? "facilitator" : base).slice(0, SLUG_BASE_MAX_LENGTH),
       exists: (slug) =>
         facilitators.slugExists({ eventId: options.eventId, slug }),
-      trim: (capped) => capped,
+      fallback: "facilitator",
+      title: options.name,
     });
   }
 );

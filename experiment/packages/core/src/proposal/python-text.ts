@@ -13,29 +13,6 @@ const DECIMAL_ZEROS: readonly number[] = [
   0x1_e1_40, 0x1_e2_f0, 0x1_e4_f0, 0x1_e5_f1, 0x1_e9_50, 0x1_fb_f0,
 ];
 
-const DIGIT_ONLY_RANGES: readonly CodePointRange[] = [
-  [0xb2, 0xb3],
-  [0xb9, 0xb9],
-  [0x13_69, 0x13_71],
-  [0x19_da, 0x19_da],
-  [0x20_70, 0x20_70],
-  [0x20_74, 0x20_79],
-  [0x20_80, 0x20_89],
-  [0x24_60, 0x24_68],
-  [0x24_74, 0x24_7c],
-  [0x24_88, 0x24_90],
-  [0x24_ea, 0x24_ea],
-  [0x24_f5, 0x24_fd],
-  [0x24_ff, 0x24_ff],
-  [0x27_76, 0x27_7e],
-  [0x27_80, 0x27_88],
-  [0x27_8a, 0x27_92],
-  [0x1_0a_40, 0x1_0a_43],
-  [0x1_0e_60, 0x1_0e_68],
-  [0x1_10_52, 0x1_10_5a],
-  [0x1_f1_00, 0x1_f1_0a],
-];
-
 const SPACE_RANGES: readonly CodePointRange[] = [
   [0x9, 0xd],
   [0x1c, 0x20],
@@ -80,18 +57,6 @@ export const pyDecimalValue = (codePoint: number): number | null => {
   );
 
   return zero === undefined ? null : codePoint - zero;
-};
-
-export const pyIsDigitString = (text: string): boolean => {
-  const points = codePoints(text);
-
-  return (
-    points.length > 0 &&
-    points.every(
-      (point) =>
-        pyDecimalValue(point) !== null || inRanges(DIGIT_ONLY_RANGES, point)
-    )
-  );
 };
 
 export const pyDecimalInt = (text: string): number | null => {

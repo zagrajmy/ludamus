@@ -9,6 +9,7 @@ export const WaitingParticipant = Schema.Struct({
   email: Schema.String,
   fullName: Schema.String,
   hasConflict: Schema.Boolean,
+  holdsEventSeat: Schema.Boolean,
   ownerSlotsRemaining: Schema.Int,
   participationId: Schema.Int,
   partyId: Schema.NullOr(Schema.Int),

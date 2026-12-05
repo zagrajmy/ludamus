@@ -164,16 +164,14 @@ export const makeEnrollmentStore = Effect.gen(function* makeEnrollmentStore() {
     }).pipe(
       decodeFirst(options.operation, SeatsRow),
       Effect.map(
-        Option.map(
-          (row): SessionSeatCounts => ({
-            effectiveParticipantsLimit: row.effectiveParticipantsLimit,
-            eligibleWindowIds: row.eligibleWindowIds,
-            enrolledCount: row.enrolledCount,
-            isFull: row.isFull,
-            seatsLeft: row.seatsLeft,
-            waitingCount: row.waitingCount,
-          })
-        )
+        Option.map((row): SessionSeatCounts => ({
+          effectiveParticipantsLimit: row.effectiveParticipantsLimit,
+          eligibleWindowIds: row.eligibleWindowIds,
+          enrolledCount: row.enrolledCount,
+          isFull: row.isFull,
+          seatsLeft: row.seatsLeft,
+          waitingCount: row.waitingCount,
+        }))
       )
     );
 

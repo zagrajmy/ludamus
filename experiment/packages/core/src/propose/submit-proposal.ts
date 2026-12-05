@@ -1,5 +1,5 @@
 import { implement } from "@zagrajmy/capability/implement";
-import { Effect, Option, Predicate, Random } from "effect";
+import { Effect, Option, Predicate } from "effect";
 
 import { submitProposalContract } from "../contracts.js";
 import { PersonalDataFieldId } from "../ids.js";
@@ -8,7 +8,6 @@ import { FacilitatorStore } from "../ports/facilitator-store.js";
 import { FieldStore } from "../ports/field-store.js";
 import { ProposerStore } from "../ports/proposer-store.js";
 import { SessionStore } from "../ports/session-store.js";
-import { StoreError } from "../ports/store-error.js";
 import { SubmissionThrottle } from "../ports/submission-throttle.js";
 import { StoreTransaction } from "../ports/transaction.js";
 import { normalizeDuration } from "../proposal/durations.js";
@@ -19,61 +18,13 @@ import {
   discordAnswer,
   proposalRateLimitKey,
 } from "../proposal/rules.js";
-import { PROPOSAL_SLUG_ATTEMPTS, slugCandidates } from "../proposal/slugify.js";
+import { uniqueSlug } from "../unique-slug.js";
 import { publicDisplayName } from "../user.js";
 import { loadWizard, requireChosen, resolveCategory } from "./context.js";
 import type { Wizard } from "./context.js";
 import type { DetailsAnswers, PersonalAnswers } from "./schemas.js";
 import { checkDetails, checkPersonal, checkTimeSlots } from "./steps.js";
 import { SubmissionThrottled } from "./submission-throttled.js";
-
-const URL_SAFE =
-  "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-
-const TOKEN_BYTES = 3;
-
-const tokenUrlsafe = Effect.gen(function* tokenUrlsafe() {
-  const bytes: number[] = [];
-
-  for (let index = 0; index < TOKEN_BYTES; index += 1) {
-    bytes.push(yield* Random.nextIntBetween(0, 256));
-  }
-
-  const [a = 0, b = 0, c = 0] = bytes;
-  const bits = a * 65_536 + b * 256 + c;
-
-  return [262_144, 4096, 64, 1]
-    .map((place) => URL_SAFE[Math.floor(bits / place) % 64] ?? "")
-    .join("");
-});
-
-const uniqueSlug = Effect.fn("Propose.uniqueSlug")(function* uniqueSlug(
-  options: Readonly<{
-    title: string;
-    exists: (slug: string) => Effect.Effect<boolean, StoreError>;
-  }>
-) {
-  const suffixes: string[] = [];
-
-  for (let index = 1; index < PROPOSAL_SLUG_ATTEMPTS; index += 1) {
-    suffixes.push(yield* tokenUrlsafe);
-  }
-
-  for (const candidate of slugCandidates({
-    fallback: "",
-    suffixes,
-    title: options.title,
-  })) {
-    if (!(yield* options.exists(candidate))) {
-      return candidate;
-    }
-  }
-
-  return yield* new StoreError({
-    operation: "Propose.uniqueSlug",
-    reason: "SlugCollisionError",
-  });
-});
 
 const answeredByPrefix = (
   answers: Readonly<Record<string, FieldAnswer>>,
@@ -141,6 +92,7 @@ const findOrCreateFacilitator = Effect.fn("Propose.findOrCreateFacilitator")(
           .pipe(
             Effect.catchTag("InvalidStoreInput", () => Effect.succeed(true))
           ),
+      fallback: "facilitator",
       title: options.displayName,
     });
 
@@ -264,6 +216,7 @@ const writeProposal = Effect.fn("Propose.writeProposal")(
           .pipe(
             Effect.catchTag("InvalidStoreInput", () => Effect.succeed(true))
           ),
+      fallback: "session",
       title: details.title,
     });
 

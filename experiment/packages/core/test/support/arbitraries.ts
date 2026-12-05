@@ -63,6 +63,7 @@ const toState = (draft: StateDraft): PromotionState => {
       email: `u${member.userId}@example.com`,
       fullName: `user-${member.userId}`,
       hasConflict: member.hasConflict,
+      holdsEventSeat: false,
       ownerSlotsRemaining: draft.slots[recipientUserId - 1] ?? UNLIMITED_SLOTS,
       participationId: waiting.length + 1,
       partyId: member.partyId,

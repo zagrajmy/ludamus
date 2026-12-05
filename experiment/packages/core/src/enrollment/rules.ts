@@ -59,30 +59,30 @@ const initialSlotsByOwner = (
   return slots;
 };
 
-const countByRecipient = (
+const slotsNeeded = (
   members: readonly WaitingParticipant[]
 ): Map<number, number> => {
-  const counts = new Map<number, number>();
+  const needed = new Map<number, number>();
 
   for (const member of members) {
-    counts.set(
+    needed.set(
       member.recipientUserId,
-      (counts.get(member.recipientUserId) ?? 0) + 1
+      (needed.get(member.recipientUserId) ?? 0) +
+        (member.holdsEventSeat ? 0 : 1)
     );
   }
 
-  return counts;
+  return needed;
 };
 
 type MembershipSlotAction = "fits" | "skip" | "stop";
 
 const membershipSlotAction = (
-  eligible: readonly WaitingParticipant[],
+  needed: ReadonlyMap<number, number>,
   slotsByOwner: ReadonlyMap<number, number>
 ): MembershipSlotAction => {
-  const shortfall = [...countByRecipient(eligible)].flatMap(
-    ([owner, needed]) =>
-      needed > (slotsByOwner.get(owner) ?? 0) ? [owner] : []
+  const shortfall = [...needed].flatMap(([owner, count]) =>
+    count > (slotsByOwner.get(owner) ?? 0) ? [owner] : []
   );
 
   if (shortfall.length === 0) {
@@ -116,7 +116,8 @@ export const selectPromotableParties = (
       continue;
     }
 
-    const action = membershipSlotAction(eligible, slotsByOwner);
+    const needed = slotsNeeded(eligible);
+    const action = membershipSlotAction(needed, slotsByOwner);
 
     if (action === "skip") {
       continue;
@@ -129,7 +130,7 @@ export const selectPromotableParties = (
     selected.push(eligible);
     seatsRemaining -= eligible.length;
 
-    for (const [owner, count] of countByRecipient(eligible)) {
+    for (const [owner, count] of needed) {
       slotsByOwner.set(owner, (slotsByOwner.get(owner) ?? 0) - count);
     }
   }
@@ -199,5 +200,5 @@ export const ownerSlotsRemaining = (options: {
     (userAllowed.get(ownerEmail) ?? 0) +
     (domain === "" ? 0 : (domainAllowed.get(domain) ?? 0));
 
-  return Math.max(0, allowed - usedSlots(options.occupyingHouseholdUserIds));
+  return allowed - usedSlots(options.occupyingHouseholdUserIds);
 };

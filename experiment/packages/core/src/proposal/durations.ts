@@ -1,12 +1,10 @@
 import { Result } from "effect";
 
-import { DurationDigitError } from "./duration-digit-error.js";
 import { InvalidDurationError } from "./invalid-duration-error.js";
 import {
   PY_DECIMAL_CLASS,
   PY_SPACE_CLASS,
   pyDecimalInt,
-  pyIsDigitString,
   pyLength,
   pyStrip,
 } from "./python-text.js";
@@ -20,6 +18,8 @@ export const MAX_DURATION_MINUTES = 59;
 const DIGIT = PY_DECIMAL_CLASS;
 
 const SPACE = PY_SPACE_CLASS;
+
+const ASCII_DIGITS = /^[0-9]+$/u;
 
 const CANONICAL_DURATION = new RegExp(
   `^PT(?:(?<hours>${DIGIT}+)H)?(?:(?<minutes>${DIGIT}+)M)?$`,
@@ -56,22 +56,21 @@ export const parseDuration = (
 export const parseDurationPart = (part: {
   readonly raw: string | null;
   readonly maximum: number;
-}): Result.Result<number, InvalidDurationError | DurationDigitError> => {
+}): Result.Result<number, InvalidDurationError> => {
   const text = pyStrip(part.raw ?? "");
 
   if (text === "") {
     return Result.succeed(0);
   }
 
-  if (!pyIsDigitString(text) || pyLength(text) > String(part.maximum).length) {
+  if (
+    !ASCII_DIGITS.test(text) ||
+    pyLength(text) > String(part.maximum).length
+  ) {
     return Result.fail(new InvalidDurationError({ raw: text }));
   }
 
-  const value = pyDecimalInt(text);
-
-  if (value === null) {
-    return Result.fail(new DurationDigitError({ raw: text }));
-  }
+  const value = Number(text);
 
   if (value > part.maximum) {
     return Result.fail(new InvalidDurationError({ raw: text }));
@@ -104,7 +103,7 @@ export const buildDuration = (parts: {
 export const durationFromParts = (parts: {
   readonly hours: string | null;
   readonly minutes: string | null;
-}): Result.Result<string, InvalidDurationError | DurationDigitError> =>
+}): Result.Result<string, InvalidDurationError> =>
   Result.flatMap(
     parseDurationPart({ maximum: MAX_DURATION_HOURS, raw: parts.hours }),
     (hours) =>

@@ -2,16 +2,13 @@ import { describe, expect, it } from "@effect/vitest";
 import { DateTime, Schema } from "effect";
 
 import {
-  SlotSpan,
   dateOf,
   localize,
   opening,
-  slotWindowsByLocalDate,
   turnoverWindows,
 } from "../src/timeslots/index.js";
 import type { LocalDateTime, LocalWindow } from "../src/timeslots/index.js";
 import turnoverCases from "./fixtures/differential/day_turnover.json" with { type: "json" };
-import slotCases from "./fixtures/differential/slot_windows_by_local_date.json" with { type: "json" };
 import { iso, replay } from "./support/differential.js";
 import type { Json } from "./support/differential.js";
 
@@ -28,7 +25,7 @@ const windowJson = (window: LocalWindow): Json => ({
   start: localJson(window.start),
 });
 
-describe("differential: mills.timeslots", () => {
+describe("differential: pacts.sessions DayTurnover", () => {
   it("DayTurnover dates, openings and windows match Python's zoneinfo", () => {
     const mismatches = replay({
       cases: turnoverCases.cases,
@@ -58,26 +55,6 @@ describe("differential: mills.timeslots", () => {
     });
 
     expect(turnoverCases.cases.length).toBeGreaterThan(250);
-    expect(mismatches.slice(0, 3)).toEqual([]);
-  });
-
-  it("slot_windows_by_local_date groups slots under the same days", () => {
-    const mismatches = replay({
-      cases: slotCases.cases,
-      input: Schema.Struct({
-        slots: Schema.Array(SlotSpan),
-        timeZone: Schema.String,
-      }),
-      run: ({ slots, timeZone }) =>
-        slotWindowsByLocalDate({ slots, timeZone: zone(timeZone) }).map(
-          (day) => ({
-            date: day.date,
-            windows: day.windows.map(windowJson),
-          })
-        ),
-    });
-
-    expect(slotCases.cases.length).toBeGreaterThan(250);
     expect(mismatches.slice(0, 3)).toEqual([]);
   });
 });

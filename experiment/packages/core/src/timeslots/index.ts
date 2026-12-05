@@ -6,12 +6,9 @@ export {
   MIDNIGHT,
   PROGRAMME_DAY_STARTS_AT_HOUR,
   PROGRAMME_DAYS,
-  SlotSpan,
   dateOf,
   localize,
   opening,
-  slotWindows,
-  slotWindowsByLocalDate,
   turnoverWindows,
 } from "./day-turnover.js";
 

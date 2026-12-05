@@ -188,7 +188,7 @@ export const isWindowActive = (options: {
   readonly window: DatedEnrollmentWindow;
   readonly now: DateTime.DateTime;
 }): boolean =>
-  DateTime.isLessThan(options.window.startTime, options.now) &&
+  DateTime.isLessThanOrEqualTo(options.window.startTime, options.now) &&
   DateTime.isLessThan(options.now, options.window.endTime);
 
 export const canSeat = (options: {
@@ -265,22 +265,29 @@ export const allowanceWindows = <W extends DatedEnrollmentWindow>(options: {
   return latest === null ? [] : [latest];
 };
 
+const FULL_SHARE = 100;
+
 export const sessionEffectiveParticipantsLimit = (options: {
   readonly participantsLimit: number;
-  readonly eligibleWindows: readonly EnrollmentWindowLike[];
+  readonly startTime: DateTime.DateTime | null;
+  readonly windows: readonly SchedulableWindow[];
+  readonly now: DateTime.DateTime;
 }): number => {
-  if (options.participantsLimit === 0) {
-    return 0;
-  }
+  const seating = allowanceWindows({
+    now: options.now,
+    windows: options.windows.filter((window) =>
+      canSeat({
+        participantsLimit: options.participantsLimit,
+        startTime: options.startTime,
+        window,
+      })
+    ),
+  });
 
   const percentage = Math.max(
-    0,
-    ...options.eligibleWindows.map((window) => window.percentageSlots)
+    ...seating.map((window) => window.percentageSlots),
+    seating.length === 0 ? FULL_SHARE : 0
   );
-
-  if (percentage === 0) {
-    return options.participantsLimit;
-  }
 
   return Math.ceil((options.participantsLimit * percentage) / 100);
 };

@@ -18,7 +18,6 @@ import {
 } from "../src/enrollment/rules.js";
 import { UNLIMITED_SLOTS } from "../src/enrollment/schemas.js";
 import type { PromotionState } from "../src/enrollment/schemas.js";
-import { durationFromParts } from "../src/proposal/durations.js";
 import { at, between } from "./support/arbitraries.js";
 
 const OPEN_WINDOW = {
@@ -44,6 +43,7 @@ const waitingOwner = (slots: number): PromotionState => ({
       email: "owner@example.com",
       fullName: "owner",
       hasConflict: false,
+      holdsEventSeat: false,
       ownerSlotsRemaining: slots,
       participationId: 1,
       partyId: null,
@@ -234,13 +234,6 @@ describe("new findings from the port (not yet in VERIFICATION.md)", () => {
     });
 
     expect(conflicts).toEqual([7]);
-  });
-
-  it.fails("finding: a superscript digit in an import duration is a bare ValueError the import view does not catch", () => {
-    const outcome = durationFromParts({ hours: "²", minutes: "" });
-    expect(Result.isFailure(outcome) && outcome.failure._tag).toBe(
-      "InvalidDurationError"
-    );
   });
 
   it("guarded only by the form: a needs-accept member posting waitlist is held a seat with no capacity check", () => {

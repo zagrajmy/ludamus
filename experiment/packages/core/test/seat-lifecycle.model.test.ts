@@ -193,6 +193,7 @@ class Store {
             email: "",
             fullName: `u${row.userId}`,
             hasConflict: false,
+            holdsEventSeat: false,
             ownerSlotsRemaining: UNLIMITED_SLOTS,
             participationId: row.participationId,
             partyId: null,

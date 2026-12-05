@@ -13,14 +13,12 @@ import { PanelStore } from "../ports/panel-store.js";
 import { SpaceStore } from "../ports/space-store.js";
 import { TrackStore } from "../ports/track-store.js";
 import { StoreTransaction } from "../ports/transaction.js";
+import { uniqueSlug } from "../unique-slug.js";
 import { requirePanelEvent } from "./access.js";
 import { FormInvalid, formError } from "./schemas.js";
 import type { TrackEditForm, TrackForm } from "./schemas.js";
-import { djangoSlugify, uniqueSlug } from "./slugs.js";
 
 const TRACK_NAME_MAX_LENGTH = 255;
-
-const TRACK_SLUG_ATTEMPTS = 4;
 
 export const DUPLICATE_TRACK_NAME =
   "A track with this name already exists in this event. Pick another name.";
@@ -102,15 +100,14 @@ const trackSlug = Effect.fn("Panel.trackSlug")(function* trackSlug(options: {
   const tracks = yield* TrackStore;
 
   return yield* uniqueSlug({
-    attempts: TRACK_SLUG_ATTEMPTS,
-    base: djangoSlugify(options.name),
     exists: (slug) =>
       tracks.slugExists({
         eventId: options.eventId,
         excludeId: options.excludeId,
         slug,
       }),
-    trim: (base) => base,
+    fallback: "track",
+    title: options.name,
   });
 });
 

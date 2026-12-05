@@ -31,14 +31,12 @@ import { TimeSlotStore } from "../ports/time-slot-store.js";
 import { TrackStore } from "../ports/track-store.js";
 import { StoreTransaction } from "../ports/transaction.js";
 import type { SessionStatus } from "../session.js";
+import { uniqueSlug } from "../unique-slug.js";
 import { requirePanelEvent } from "./access.js";
 import { FormInvalid, ProposalScheduled, formError } from "./schemas.js";
 import type { FormError, ProposalAcceptance, ProposalForm } from "./schemas.js";
-import { transliteratedSlugify, uniqueSlug } from "./slugs.js";
 import { IMAGE_SUFFIXES, ImageCheck, checkImageDataUrl } from "./uploads.js";
 import type { ImageKind } from "./uploads.js";
-
-const SESSION_SLUG_MAX_LENGTH = 50;
 
 const TEXT_MAX_LENGTH = 255;
 
@@ -563,15 +561,10 @@ export const saveProposalHandler = Effect.fn("Panel.saveProposal")(
         }
 
         const slug = yield* uniqueSlug({
-          attempts: 8,
-          base: transliteratedSlugify(cleaned.title, SESSION_SLUG_MAX_LENGTH),
           exists: (candidate) =>
             sessions.slugExists({ eventId: event.id, slug: candidate }),
-          trim: (base, suffix) =>
-            transliteratedSlugify(
-              base,
-              SESSION_SLUG_MAX_LENGTH - suffix.length - 1
-            ),
+          fallback: "session",
+          title: cleaned.title,
         });
 
         const id = yield* sessions.create({

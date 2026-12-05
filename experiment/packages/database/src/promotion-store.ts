@@ -309,18 +309,25 @@ export const makePromotionStore = Effect.gen(function* makePromotionStore() {
         ])
       );
 
-      const householdIds = [...households.values()].flat();
+      const seatCandidateIds = [
+        ...new Set([
+          ...[...households.values()].flat(),
+          ...waitingRows.map((row) => row.userId),
+        ]),
+      ];
 
       const occupying =
-        householdIds.length === 0
+        seatCandidateIds.length === 0
           ? []
           : (yield* sql`SELECT DISTINCT p.user_id AS id FROM session_participant p
               JOIN session s ON s.id = p.session_id
               WHERE s.event_id = ${session.eventId} AND p.status IN ('confirmed', 'offered')
-                AND ${sql.in("p.user_id", householdIds)}
-              LIMIT ${householdIds.length}`.pipe(
+                AND ${sql.in("p.user_id", seatCandidateIds)}
+              LIMIT ${seatCandidateIds.length}`.pipe(
               decodeRows(operation, UserIdRow)
             )).map((row) => row.id);
+
+      const seated = new Set(occupying);
 
       const slotsByOwner = new Map(
         owners.map((owner) => [
@@ -357,6 +364,7 @@ export const makePromotionStore = Effect.gen(function* makePromotionStore() {
           email: row.email,
           fullName: row.name,
           hasConflict: conflictedIds.has(row.userId),
+          holdsEventSeat: seated.has(row.userId),
           ownerSlotsRemaining: slotsByOwner.get(recipient.id) ?? 0,
           participationId: row.participationId,
           partyId: row.partyId,

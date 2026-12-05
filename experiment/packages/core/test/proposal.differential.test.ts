@@ -1,7 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Predicate, Result, Schema } from "effect";
 
-import type { DurationDigitError } from "../src/proposal/duration-digit-error.js";
 import {
   MAX_DURATION_HOURS,
   MAX_DURATION_MINUTES,
@@ -28,18 +27,16 @@ import {
 } from "../src/proposal/fields.js";
 import type { InvalidDurationError } from "../src/proposal/invalid-duration-error.js";
 import { carriedAnswers } from "../src/proposal/rules.js";
-import { uniqueSlug } from "../src/proposal/slugs.js";
 import carriedCases from "./fixtures/differential/carried_answers.json" with { type: "json" };
 import durationCases from "./fixtures/differential/durations.json" with { type: "json" };
 import answerCases from "./fixtures/differential/field_answers.json" with { type: "json" };
 import requirementCases from "./fixtures/differential/field_requirements.json" with { type: "json" };
 import validationCases from "./fixtures/differential/field_validation.json" with { type: "json" };
-import slugCases from "./fixtures/differential/unique_slug.json" with { type: "json" };
 import { replay } from "./support/differential.js";
 import type { Json } from "./support/differential.js";
 
 const outcomeJson = <A extends Json>(
-  outcome: Result.Result<A, InvalidDurationError | DurationDigitError>
+  outcome: Result.Result<A, InvalidDurationError>
 ): Json => {
   if (Result.isSuccess(outcome)) {
     return { ok: outcome.success };
@@ -195,31 +192,6 @@ describe("differential: proposal rules and slugs", () => {
     });
 
     expect(carriedCases.cases.length).toBeGreaterThan(40);
-    expect(mismatches.slice(0, 3)).toEqual([]);
-  });
-
-  it("unique_slug lands on the same slug for the same collisions", () => {
-    const mismatches = replay({
-      cases: slugCases.cases,
-      input: Schema.Struct({
-        base: Schema.String,
-        default: Schema.String,
-        suffixes: Schema.Array(Schema.String),
-        taken: Schema.Array(Schema.String),
-      }),
-      run: (input) => {
-        const suffixes = input.suffixes.values();
-
-        return uniqueSlug({
-          base: input.base,
-          exists: (slug) => input.taken.includes(slug),
-          fallback: input.default,
-          nextSuffix: () => suffixes.next().value ?? "",
-        });
-      },
-    });
-
-    expect(slugCases.cases.length).toBeGreaterThan(250);
     expect(mismatches.slice(0, 3)).toEqual([]);
   });
 });

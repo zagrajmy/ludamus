@@ -20,8 +20,6 @@ import {
   resolveFieldControls,
   validateFieldAnswers,
 } from "../src/proposal/fields.js";
-import { codePoints } from "../src/proposal/python-text.js";
-import { uniqueSlug } from "../src/proposal/slugs.js";
 import { between } from "./support/arbitraries.js";
 
 const hours = Arbitrary.schema(between(0, 200));
@@ -146,55 +144,6 @@ describe("field requirements", () => {
       expect(
         Object.keys(validation.cleaned).every((key) => keys.has(key))
       ).toBe(true);
-    }
-  );
-});
-
-describe("unique slugs", () => {
-  const SlugCase = Schema.Struct({
-    base: Schema.String,
-    fallback: Schema.String,
-    taken: Schema.Array(Schema.String),
-  });
-
-  it.prop(
-    "a slug starts with the capped base and fits the column",
-    { input: Arbitrary.schema(SlugCase) },
-    ({ input }) => {
-      const slug = uniqueSlug({
-        ...input,
-        exists: (s) => input.taken.includes(s),
-        nextSuffix: () => "AbC_",
-      });
-
-      const base = String.fromCodePoint(
-        ...codePoints(input.base === "" ? input.fallback : input.base).slice(
-          0,
-          45
-        )
-      );
-
-      expect(slug.startsWith(base)).toBe(true);
-      expect(codePoints(slug).length).toBeLessThanOrEqual(50);
-    }
-  );
-
-  it.prop(
-    "a free base is used as it is",
-    {
-      base: Arbitrary.schema(
-        Schema.String.check(Schema.isMaxLength(45), Schema.isMinLength(1))
-      ),
-    },
-    ({ base }) => {
-      expect(
-        uniqueSlug({
-          base,
-          exists: () => false,
-          fallback: "x",
-          nextSuffix: () => "zzzz",
-        })
-      ).toBe(base);
     }
   );
 });

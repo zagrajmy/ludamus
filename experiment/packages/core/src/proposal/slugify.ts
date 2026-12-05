@@ -39,7 +39,8 @@ export const slugCandidates = (options: {
   readonly fallback: string;
   readonly suffixes: readonly string[];
 }): readonly string[] => {
-  const base = proposalSlugify(options.title) || options.fallback;
+  const base =
+    proposalSlugify(options.title) || proposalSlugify(options.fallback);
 
   return [
     base,

@@ -408,8 +408,10 @@ describe("differential: enrollment windows", () => {
         });
 
         const effective = sessionEffectiveParticipantsLimit({
-          eligibleWindows: eligible,
+          now,
           participantsLimit,
+          startTime: sessionStartTime,
+          windows,
         });
 
         return {

@@ -181,15 +181,13 @@ export const makePartyStore = Effect.gen(function* makePartyStore() {
         byParty.set(partyId, list);
       }
 
-      return parties.map(
-        (party): Party => ({
-          createdAt: party.createdAt,
-          id: party.id,
-          leader: leaderOf(party),
-          members: byParty.get(party.id) ?? [],
-          name: party.name,
-        })
-      );
+      return parties.map((party): Party => ({
+        createdAt: party.createdAt,
+        id: party.id,
+        leader: leaderOf(party),
+        members: byParty.get(party.id) ?? [],
+        name: party.name,
+      }));
     }
   );
 
