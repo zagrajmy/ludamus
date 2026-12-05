@@ -10,6 +10,7 @@ import {
   outsideFilterClicks,
   scrollerWidthSync,
 } from "./event-page/subscriptions.js";
+import { actTicks } from "./landing/subscriptions.js";
 import { Message } from "./message.js";
 import type { Model } from "./model.js";
 import { colorSchemeChanges } from "./shell/subscriptions.js";
@@ -84,6 +85,23 @@ export const subscriptions = Subscription.make<Model, Message>()((entry) => ({
     {
       dependenciesToStream: whileOnEventPage(narrowViewportChanges),
       modelToDependencies: eventPageDependencies,
+    }
+  ),
+  landingActs: entry(
+    { isAutoplaying: Schema.Boolean },
+    {
+      dependenciesToStream: ({ isAutoplaying }) =>
+        Stream.when(
+          actTicks.pipe(
+            Stream.map((message) => Message.GotLandingMessage({ message }))
+          ),
+          Effect.sync(() => isAutoplaying)
+        ),
+      modelToDependencies: (model: Model) => ({
+        isAutoplaying:
+          Predicate.isTagged(model.page, "Landing") &&
+          model.page.model.isActAutoplaying,
+      }),
     }
   ),
 }));

@@ -1,5 +1,7 @@
 import { Schema } from "effect";
 
+import { FeedEncounterCard } from "../../ui/feed-card.js";
+
 export const LandingConvention = Schema.Struct({
   coverUrl: Schema.String,
   domain: Schema.String,
@@ -9,11 +11,18 @@ export const LandingConvention = Schema.Struct({
 
 export type LandingConvention = typeof LandingConvention.Type;
 
+export const LandingStats = Schema.Struct({
+  events: Schema.Int,
+  sessions: Schema.Int,
+});
+
 export const LandingFlags = Schema.Struct({
   contactEmail: Schema.String,
   conventions: Schema.Array(LandingConvention),
+  encounters: Schema.Array(FeedEncounterCard),
   encountersEnabled: Schema.Boolean,
   showcaseUrl: Schema.String,
+  stats: LandingStats,
 });
 
 export type LandingFlags = typeof LandingFlags.Type;
