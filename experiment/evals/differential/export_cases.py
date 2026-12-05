@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """Export Hypothesis-generated cases of the Django app's pure rules for the TS port.
 
 Each fixture under packages/core/test/fixtures/differential holds the inputs
@@ -22,22 +23,81 @@ submit path.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import sys
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, tzinfo
+from importlib import import_module
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import TYPE_CHECKING
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
+
+# NOTE: the Django-bound modules (models, repositories, forms) cannot be
+# imported before _boot() configures settings, so only the pure layers load here.
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "src"))
+
+import django
+from django import forms
+from django.http import QueryDict
+from django.utils import translation
+from hypothesis import HealthCheck, Phase, given, seed, settings
+from hypothesis import strategies as st
+
+from ludamus.gates.web.django.dynamic_fields import (
+    answered_value,
+    build_dynamic_fields,
+    dynamic_fields_form,
+    fold_custom_answers,
+    merge_custom,
+    split_stored,
+    unfold_custom_answers,
+)
+from ludamus.mills import enrollment as enrollment_mills
+from ludamus.mills.enrollment_windows import (
+    EnrollmentPolicy,
+    restricts_everyone,
+    viewer_access,
+)
+from ludamus.pacts import durations, slugs
+from ludamus.pacts.enrollment import (
+    UNLIMITED_SLOTS,
+    MembershipAPIError,
+    OfferDTO,
+    OfferNotification,
+    PromotionMode,
+    PromotionNotification,
+    PromotionStateDTO,
+    SessionSeatsDTO,
+    UserEnrollmentConfigData,
+    WaitingParticipantDTO,
+    allowance_windows,
+    distinct_recipients,
+    open_windows,
+)
+from ludamus.pacts.fields import OrganizerFieldDTO, OrganizerFieldOptionDTO
+from ludamus.pacts.sessions import MIDNIGHT, PROGRAMME_DAYS, DayTurnover
+from ludamus.specs.enrollment import is_valid_window_period, select_promotable_parties
+from ludamus.specs.proposal import carried_answers
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Generator
+    from types import ModuleType
+
+    from ludamus.links.db.django import models
+
+type Json = bool | int | float | str | list[Json] | dict[str, Json] | None
+type Case = dict[str, Json]
 
 ROOT = Path(__file__).resolve().parents[3]
 OUT = ROOT / "experiment" / "packages" / "core" / "test" / "fixtures" / "differential"
 SEED = 20261030
 EXAMPLES = 300
+OFFER_CODE = "t"
 
 
 def _load_env() -> None:
@@ -49,60 +109,33 @@ def _load_env() -> None:
         os.environ.setdefault(key.strip(), value.strip().strip("'\""))
 
 
-_load_env()
-sys.path.insert(0, str(ROOT / "src"))
+def _boot() -> None:
+    _load_env()
+    django.setup()
+    logging.disable(logging.CRITICAL)
+    translation.activate("en")
+    _card_stats()
 
-import logging
 
-import django
+def _models() -> ModuleType:
+    return import_module("ludamus.links.db.django.models")
 
-django.setup()
-logging.disable(logging.CRITICAL)
 
-from django.http import QueryDict
-from django.utils import translation
-from hypothesis import HealthCheck, Phase, given, seed, settings
-from hypothesis import strategies as st
+def _card_stats() -> Callable[..., object]:
+    return import_module("ludamus.links.db.django.repositories.event").card_stats
 
-from ludamus.gates.web.django.dynamic_fields import (
-    answered_value,
-    build_dynamic_fields,
-    dynamic_fields_form,
-    fold_custom_answers,
-    unfold_custom_answers,
-)
-from ludamus.links.db.django import models
-from ludamus.mills import enrollment as enrollment_mills
-from ludamus.pacts import slugs
-from ludamus.mills.enrollment_windows import (
-    EnrollmentPolicy,
-    restricts_everyone,
-    viewer_access,
-)
-from ludamus.gates.web.django.dynamic_fields import merge_custom, split_stored
-from ludamus.pacts.sessions import MIDNIGHT, PROGRAMME_DAYS, DayTurnover
-from ludamus.pacts import durations
-from ludamus.links.db.django.repositories.event import card_stats
-from ludamus.pacts.enrollment import (
-    UNLIMITED_SLOTS,
-    allowance_windows,
-    open_windows,
-    MembershipAPIError,
-    OfferDTO,
-    PromotionMode,
-    SessionSeatsDTO,
-    PromotionStateDTO,
-    WaitingParticipantDTO,
-    distinct_recipients,
-)
-from ludamus.pacts.fields import OrganizerFieldDTO, OrganizerFieldOptionDTO
-from ludamus.specs.enrollment import (
-    is_valid_window_period,
-    select_promotable_parties,
-)
-from ludamus.specs.proposal import carried_answers
 
-translation.activate("en")
+def _client_ip_helper() -> Callable[[SimpleNamespace], str]:
+    return import_module("ludamus.gates.web.django.helpers").get_client_ip
+
+
+def _requirement_dto() -> Callable[..., object]:
+    return import_module("ludamus.pacts.proposal_categories").SessionFieldRequirementDTO
+
+
+def _propose_forms() -> ModuleType:
+    return import_module("ludamus.gates.web.django.event.propose_forms")
+
 
 BASE = datetime(2026, 6, 4, 12, 0, tzinfo=UTC)
 USERS = range(1, 7)
@@ -119,25 +152,23 @@ def millis(value: timedelta) -> int:
     return int(value.total_seconds() * 1000)
 
 
-def write(name: str, *, python: str, cases: list[dict[str, Any]]) -> None:
+def write(name: str, *, python: str, cases: list[Case]) -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     body = ",\n".join(json.dumps(case, sort_keys=True) for case in cases)
     header = json.dumps({"function": name, "python": python, "seed": SEED})
-    (OUT / f"{name}.json").write_text(
-        header[:-1] + ', "cases": [\n' + body + "\n]}\n"
-    )
-    print(f"{name}: {len(cases)} cases")
+    (OUT / f"{name}.json").write_text(header[:-1] + ', "cases": [\n' + body + "\n]}\n")
+    sys.stdout.write(f"{name}: {len(cases)} cases\n")
 
 
-def collect(
+def collect[T](
     name: str,
     *,
     python: str,
-    strategy: st.SearchStrategy[Any],
-    run: Any,
+    strategy: st.SearchStrategy[T],
+    run: Callable[[T], Case],
     examples: int = EXAMPLES,
 ) -> None:
-    cases: dict[str, dict[str, Any]] = {}
+    cases: dict[str, Case] = {}
 
     @seed(SEED)
     @settings(
@@ -148,7 +179,7 @@ def collect(
         suppress_health_check=list(HealthCheck),
     )
     @given(strategy)
-    def gather(value: Any) -> None:
+    def gather(value: T) -> None:
         case = run(value)
         cases.setdefault(json.dumps(case["input"], sort_keys=True), case)
 
@@ -159,15 +190,16 @@ def collect(
 def frozen_datetime(now: datetime) -> type[datetime]:
     class Frozen(datetime):
         @classmethod
-        def now(cls, tz: Any = None) -> datetime:
+        def now(cls, tz: tzinfo | None = None) -> datetime:
             return now if tz is None else now.astimezone(tz)
 
     return Frozen
 
 
 class FakeTransaction:
+    @staticmethod
     @contextmanager
-    def atomic(self):
+    def atomic() -> Generator[None]:
         yield
 
 
@@ -223,7 +255,7 @@ def promotion_states(draw: st.DrawFn) -> PromotionStateDTO:
     )
 
 
-def participant_json(p: WaitingParticipantDTO) -> dict[str, Any]:
+def participant_json(p: WaitingParticipantDTO) -> Case:
     return {
         "participationId": p.participation_id,
         "userId": p.user_id,
@@ -239,7 +271,7 @@ def participant_json(p: WaitingParticipantDTO) -> dict[str, Any]:
     }
 
 
-def state_json(state: PromotionStateDTO) -> dict[str, Any]:
+def state_json(state: PromotionStateDTO) -> Case:
     return {
         "sessionId": state.session_id,
         "sessionTitle": state.session_title,
@@ -255,7 +287,7 @@ def state_json(state: PromotionStateDTO) -> dict[str, Any]:
 
 
 def export_select_promotable_parties() -> None:
-    def run(state: PromotionStateDTO) -> dict[str, Any]:
+    def run(state: PromotionStateDTO) -> Case:
         parties = select_promotable_parties(state)
         return {
             "input": state_json(state),
@@ -272,16 +304,20 @@ def export_select_promotable_parties() -> None:
 
 
 class RecordingPromotions:
-    def __init__(self, state: PromotionStateDTO | None, offer: OfferDTO | None):
+    def __init__(self, state: PromotionStateDTO | None, offer: OfferDTO | None) -> None:
         self.state = state
         self.offer_dto = offer
-        self.writes: list[dict[str, Any]] = []
+        self.writes: list[Case] = []
+        self.reads: list[int | str] = []
 
     def lock_and_read_state(self, session_id: int) -> PromotionStateDTO | None:
+        self.reads.append(session_id)
         return self.state
 
     def confirm(self, participation_ids: list[int]) -> None:
-        self.writes.append({"op": "confirm", "participationIds": list(participation_ids)})
+        self.writes.append(
+            {"op": "confirm", "participationIds": list(participation_ids)}
+        )
 
     def offer(
         self,
@@ -302,12 +338,16 @@ class RecordingPromotions:
         )
 
     def read_offer_by_token(self, token: str) -> OfferDTO | None:
+        self.reads.append(token)
         return self.offer_dto
 
     def read_offer_by_participation(self, participation_id: int) -> OfferDTO | None:
+        self.reads.append(participation_id)
         return self.offer_dto
 
-    def mark_claimed(self, participation_ids: list[int], *, claimed_at: datetime) -> None:
+    def mark_claimed(
+        self, participation_ids: list[int], *, claimed_at: datetime
+    ) -> None:
         self.writes.append(
             {
                 "op": "markClaimed",
@@ -316,9 +356,8 @@ class RecordingPromotions:
             }
         )
 
-    def conflicted_user_ids(
-        self, *, session_id: int, user_ids: list[int]
-    ) -> set[int]:
+    def conflicted_user_ids(self, *, session_id: int, user_ids: list[int]) -> set[int]:
+        self.reads.extend([session_id, *user_ids])
         return set()
 
     def drop(self, participation_ids: list[int]) -> None:
@@ -327,12 +366,12 @@ class RecordingPromotions:
 
 class RecordingNotifier:
     def __init__(self) -> None:
-        self.sent: list[dict[str, Any]] = []
+        self.sent: list[Case] = []
 
-    def notify_promoted(self, n: Any) -> None:
+    def notify_promoted(self, n: PromotionNotification) -> None:
         self.sent.append({"kind": "promoted", **_notification(n)})
 
-    def notify_offered(self, n: Any) -> None:
+    def notify_offered(self, n: OfferNotification) -> None:
         self.sent.append(
             {
                 "kind": "offered",
@@ -342,11 +381,11 @@ class RecordingNotifier:
             }
         )
 
-    def notify_offer_expired(self, n: Any) -> None:
+    def notify_offer_expired(self, n: PromotionNotification) -> None:
         self.sent.append({"kind": "offerExpired", **_notification(n)})
 
 
-def _notification(n: Any) -> dict[str, Any]:
+def _notification(n: PromotionNotification | OfferNotification) -> Case:
     return {
         "recipientUserId": n.recipient_user_id,
         "sessionId": n.session_id,
@@ -357,13 +396,19 @@ def _notification(n: Any) -> dict[str, Any]:
 
 class RecordingScheduler:
     def __init__(self) -> None:
-        self.expiries: list[dict[str, Any]] = []
+        self.expiries: list[Case] = []
 
     def schedule_expiry(self, *, participation_id: int, run_at: datetime) -> None:
-        self.expiries.append({"participationId": participation_id, "runAt": iso(run_at)})
+        self.expiries.append(
+            {"participationId": participation_id, "runAt": iso(run_at)}
+        )
 
 
-def _service(repo: RecordingPromotions) -> tuple[Any, RecordingNotifier, RecordingScheduler]:
+def _service(
+    repo: RecordingPromotions,
+) -> tuple[
+    enrollment_mills.WaitlistPromotionService, RecordingNotifier, RecordingScheduler
+]:
     notifier = RecordingNotifier()
     scheduler = RecordingScheduler()
     service = enrollment_mills.WaitlistPromotionService(
@@ -373,7 +418,7 @@ def _service(repo: RecordingPromotions) -> tuple[Any, RecordingNotifier, Recordi
 
 
 @contextmanager
-def _clock_and_tokens(now: datetime):
+def _clock_and_tokens(now: datetime) -> Generator[None]:
     counter = iter(range(1, 1000))
     with (
         patch.object(enrollment_mills, "_now", lambda: now),
@@ -387,20 +432,25 @@ def _clock_and_tokens(now: datetime):
 def export_fill_freed_seats() -> None:
     @st.composite
     def cases(draw: st.DrawFn) -> tuple[PromotionStateDTO | None, datetime]:
-        state = draw(st.sampled_from([True, False, False, False]).flatmap(
-            lambda gone: st.none() if gone else promotion_states()
-        ))
+        state = draw(
+            st.sampled_from([True, False, False, False]).flatmap(
+                lambda gone: st.none() if gone else promotion_states()
+            )
+        )
         now = BASE + timedelta(hours=draw(st.integers(-48, 72)))
         return state, now
 
-    def run(value: tuple[PromotionStateDTO | None, datetime]) -> dict[str, Any]:
+    def run(value: tuple[PromotionStateDTO | None, datetime]) -> Case:
         state, now = value
         repo = RecordingPromotions(state, None)
         service, notifier, scheduler = _service(repo)
         with _clock_and_tokens(now):
             result = service.fill_freed_seats(session_id=1)
         return {
-            "input": {"state": None if state is None else state_json(state), "now": iso(now)},
+            "input": {
+                "state": None if state is None else state_json(state),
+                "now": iso(now),
+            },
             "output": {
                 "promoted": result.promoted,
                 "offered": result.offered,
@@ -444,14 +494,14 @@ def export_offer_resolution() -> None:
         now = BASE + timedelta(minutes=draw(st.integers(-3, 3)))
         return op, offer, now
 
-    def run(value: tuple[str, OfferDTO | None, datetime]) -> dict[str, Any]:
+    def run(value: tuple[str, OfferDTO | None, datetime]) -> Case:
         op, offer, now = value
         repo = RecordingPromotions(None, offer)
         service, notifier, _scheduler = _service(repo)
         with _clock_and_tokens(now):
             if op == "claim":
-                claim = service.claim_offer(token="t")
-                result: dict[str, Any] = {
+                claim = service.claim_offer(token=OFFER_CODE)
+                result: Case = {
                     "claim": {
                         "success": claim.success,
                         "sessionId": claim.session_id,
@@ -460,7 +510,7 @@ def export_offer_resolution() -> None:
                     }
                 }
             elif op == "decline":
-                claim = service.decline_offer(token="t")
+                claim = service.decline_offer(token=OFFER_CODE)
                 result = {
                     "claim": {
                         "success": claim.success,
@@ -476,16 +526,18 @@ def export_offer_resolution() -> None:
             "input": {
                 "op": op,
                 "now": iso(now),
-                "offer": None
-                if offer is None
-                else {
-                    "sessionId": offer.session_id,
-                    "sessionTitle": offer.session_title,
-                    "eventSlug": offer.event_slug,
-                    "participantIds": offer.participant_ids,
-                    "recipients": offer.recipients,
-                    "offerExpiresAt": iso(offer.offer_expires_at),
-                },
+                "offer": (
+                    None
+                    if offer is None
+                    else {
+                        "sessionId": offer.session_id,
+                        "sessionTitle": offer.session_title,
+                        "eventSlug": offer.event_slug,
+                        "participantIds": offer.participant_ids,
+                        "recipients": offer.recipients,
+                        "offerExpiresAt": iso(offer.offer_expires_at),
+                    }
+                ),
             },
             "output": {**result, "writes": repo.writes, "notifications": notifier.sent},
         }
@@ -509,7 +561,7 @@ def export_distinct_recipients() -> None:
 
 
 def export_is_valid_window_period() -> None:
-    def run(value: tuple[int, int]) -> dict[str, Any]:
+    def run(value: tuple[int, int]) -> Case:
         start = BASE + timedelta(minutes=value[0])
         end = BASE + timedelta(minutes=value[1])
         return {
@@ -567,7 +619,7 @@ def windows(draw: st.DrawFn, max_size: int = 4) -> list[Window]:
     return result
 
 
-def window_json(w: Window) -> dict[str, Any]:
+def window_json(w: Window) -> Case:
     return {
         "pk": w.pk,
         "startTime": iso(w.start_time),
@@ -583,7 +635,7 @@ def window_json(w: Window) -> dict[str, Any]:
 limits = st.integers(0, 10) | st.integers(0, 500)
 
 
-def policy_json(policy: EnrollmentPolicy, *, limit: int, enrolled: int) -> dict[str, Any]:
+def policy_json(policy: EnrollmentPolicy, *, limit: int, enrolled: int) -> Case:
     seating = policy.seating_window
     return {
         "windowIds": [w.pk for w in policy.windows],
@@ -603,7 +655,7 @@ def policy_json(policy: EnrollmentPolicy, *, limit: int, enrolled: int) -> dict[
 
 
 def export_enrollment_policy() -> None:
-    def run(value: tuple[list[Window], bool, int, int]) -> dict[str, Any]:
+    def run(value: tuple[list[Window], bool, int, int]) -> Case:
         listed, configured, limit, enrolled = value
         return {
             "input": {
@@ -622,7 +674,9 @@ def export_enrollment_policy() -> None:
                     EnrollmentPolicy.for_guest(listed), limit=limit, enrolled=enrolled
                 ),
                 "forAnonymous": policy_json(
-                    EnrollmentPolicy.for_anonymous(listed), limit=limit, enrolled=enrolled
+                    EnrollmentPolicy.for_anonymous(listed),
+                    limit=limit,
+                    enrolled=enrolled,
                 ),
                 "restrictsEveryone": restricts_everyone(listed),
             },
@@ -639,7 +693,7 @@ def export_enrollment_policy() -> None:
 
 
 def export_viewer_access() -> None:
-    def run(value: tuple[list[Window], set[int], int]) -> dict[str, Any]:
+    def run(value: tuple[list[Window], set[int], int]) -> Case:
         listed, passes, hour = value
         now = EPOCH + timedelta(hours=hour)
         access = viewer_access(
@@ -661,15 +715,13 @@ def export_viewer_access() -> None:
     collect(
         "viewer_access",
         python="ludamus.mills.enrollment_windows.viewer_access",
-        strategy=st.tuples(
-            windows(), st.sets(st.integers(1, 4)), st.integers(0, 96)
-        ),
+        strategy=st.tuples(windows(), st.sets(st.integers(1, 4)), st.integers(0, 96)),
         run=run,
     )
 
 
 def _config(w: Window) -> models.EnrollmentConfig:
-    return models.EnrollmentConfig(
+    return _models().EnrollmentConfig(
         pk=w.pk,
         start_time=w.start_time,
         end_time=w.end_time,
@@ -682,7 +734,7 @@ def _config(w: Window) -> models.EnrollmentConfig:
 
 
 def export_window_eligibility() -> None:
-    def run(value: tuple[list[Window], int, int, int | None, int]) -> dict[str, Any]:
+    def run(value: tuple[list[Window], int, int, int | None, int]) -> Case:
         listed, hour, limit, start_hour, enrolled = value
         now = EPOCH + timedelta(hours=hour)
         start = None if start_hour is None else EPOCH + timedelta(hours=start_hour)
@@ -692,7 +744,7 @@ def export_window_eligibility() -> None:
             c for c in active if c.can_seat(participants_limit=limit, start_time=start)
         ]
         allowance = allowance_windows(configs, now=now)
-        seats = card_stats(
+        seats = _card_stats()(
             participants_limit=limit,
             start_time=start,
             enrolled_count=enrolled,
@@ -726,7 +778,10 @@ def export_window_eligibility() -> None:
 
     collect(
         "window_eligibility",
-        python="ludamus.pacts.enrollment.open_windows/allowance_windows + links.db.django.repositories.event.card_stats",
+        python=(
+            "ludamus.pacts.enrollment.open_windows/allowance_windows"
+            " + links.db.django.repositories.event.card_stats"
+        ),
         strategy=st.tuples(
             windows(),
             st.integers(0, 96),
@@ -740,7 +795,7 @@ def export_window_eligibility() -> None:
 
 def export_membership_lookup() -> None:
     @st.composite
-    def cases(draw: st.DrawFn) -> dict[str, Any]:
+    def cases(draw: st.DrawFn) -> Case:
         existing = draw(
             st.none()
             | st.fixed_dictionaries(
@@ -752,22 +807,24 @@ def export_membership_lookup() -> None:
         )
         return {"existing": existing, "apiAnswer": draw(st.none() | st.integers(0, 3))}
 
-    def run(value: dict[str, Any]) -> dict[str, Any]:
+    def run(value: Case) -> Case:
         now = BASE
         existing = value["existing"]
         answer = value["apiAnswer"]
         calls: list[str] = []
-        writes: list[dict[str, Any]] = []
+        writes: list[Case] = []
 
         class TicketApi:
-            def fetch_membership_count(self, email: str) -> int:
+            @staticmethod
+            def fetch_membership_count(email: str) -> int:
                 calls.append(email)
                 if answer is None:
                     raise MembershipAPIError
                 return answer
 
         class Repo:
-            def update_user_config(self, config: Any) -> None:
+            @staticmethod
+            def update_user_config(config: SimpleNamespace) -> None:
                 writes.append(
                     {
                         "op": "update",
@@ -776,7 +833,8 @@ def export_membership_lookup() -> None:
                     }
                 )
 
-            def create_user_config(self, data: Any) -> Any:
+            @staticmethod
+            def create_user_config(data: UserEnrollmentConfigData) -> SimpleNamespace:
                 writes.append(
                     {
                         "op": "create",
@@ -794,19 +852,23 @@ def export_membership_lookup() -> None:
                 enrollment_config_id=1,
                 user_email="u@example.com",
                 allowed_slots=existing["allowedSlots"],
-                last_check=None
-                if existing["lastCheck"] is None
-                else now - timedelta(minutes=existing["lastCheck"]),
+                last_check=(
+                    None
+                    if existing["lastCheck"] is None
+                    else now - timedelta(minutes=existing["lastCheck"])
+                ),
             )
         )
         drawn = {
             "now": iso(now),
-            "existing": None
-            if config is None
-            else {
-                "allowedSlots": existing["allowedSlots"],
-                "lastCheck": iso(config.last_check),
-            },
+            "existing": (
+                None
+                if config is None
+                else {
+                    "allowedSlots": existing["allowedSlots"],
+                    "lastCheck": iso(config.last_check),
+                }
+            ),
             "apiAnswer": answer,
         }
         with patch.object(enrollment_mills, "datetime", frozen_datetime(now)):
@@ -821,7 +883,9 @@ def export_membership_lookup() -> None:
             "input": drawn,
             "output": {
                 "askedApi": bool(calls),
-                "returnedAllowedSlots": None if returned is None else returned.allowed_slots,
+                "returnedAllowedSlots": (
+                    None if returned is None else returned.allowed_slots
+                ),
                 "writes": writes,
             },
         }
@@ -836,30 +900,121 @@ def export_membership_lookup() -> None:
 
 
 DURATION_TOKENS = [
-    "P", "T", "p", "t", "PT", "pt", "H", "M", "h", "m", "hours", "hour", "hrs",
-    "hr", "min", "mins", "minutes", "minute", " ", "  ", "\t", "\n", "\x1c",
-    "\x85", "　", "﻿", "\xa0", "0", "1", "2", "5", "9", "12", "23",
-    "24", "59", "60", "90", "007", "1234", "12345", "١", "٢",
-    "²", "５", "\U0001d7d8", "_", "-", "PT1H30M", "x", "S",
+    "P",
+    "T",
+    "p",
+    "t",
+    "PT",
+    "pt",
+    "H",
+    "M",
+    "h",
+    "m",
+    "hours",
+    "hour",
+    "hrs",
+    "hr",
+    "min",
+    "mins",
+    "minutes",
+    "minute",
+    " ",
+    "  ",
+    "\t",
+    "\n",
+    "\x1c",
+    "\x85",
+    "　",
+    "﻿",
+    "\xa0",
+    "0",
+    "1",
+    "2",
+    "5",
+    "9",
+    "12",
+    "23",
+    "24",
+    "59",
+    "60",
+    "90",
+    "007",
+    "1234",
+    "12345",
+    "\N{ARABIC-INDIC DIGIT ONE}",
+    "\N{ARABIC-INDIC DIGIT TWO}",
+    "²",
+    "\N{FULLWIDTH DIGIT FIVE}",
+    "\U0001d7d8",
+    "_",
+    "-",
+    "PT1H30M",
+    "x",
+    "S",
 ]
 
 
+MAX_DIGIT_RUN = 12
+
+
 def _short_digit_runs(text: str) -> bool:
-    return all(len(run) <= 12 for run in re.findall(r"\d+", text))
+    return all(len(run) <= MAX_DIGIT_RUN for run in re.findall(r"\d+", text))
 
 
-SPACES = st.sampled_from(["", "", " ", "  ", "\t", "\x1c", "\x85", "\u3000", "\ufeff", "\xa0"])
-NUMBERS = st.sampled_from(["0", "1", "2", "5", "12", "23", "59", "60", "90", "007", "1234", "12345", "\u0661", "\u0662\u0663", "\uff15", "\U0001d7d8", "\u00b2"])
+SPACES = st.sampled_from(
+    ["", "", " ", "  ", "\t", "\x1c", "\x85", "\u3000", "\ufeff", "\xa0"]
+)
+NUMBERS = st.sampled_from(
+    [
+        "0",
+        "1",
+        "2",
+        "5",
+        "12",
+        "23",
+        "59",
+        "60",
+        "90",
+        "007",
+        "1234",
+        "12345",
+        "\u0661",
+        "\u0662\u0663",
+        "\uff15",
+        "\U0001d7d8",
+        "\u00b2",
+    ]
+)
 
 
 @st.composite
 def loose_durations(draw: st.DrawFn) -> str:
-    parts = [draw(SPACES), draw(st.sampled_from(["", "", "p", "t", "pt", "PT", "Pt", "P", "T"])), draw(SPACES)]
+    parts = [
+        draw(SPACES),
+        draw(st.sampled_from(["", "", "p", "t", "pt", "PT", "Pt", "P", "T"])),
+        draw(SPACES),
+    ]
     if draw(st.booleans()):
-        parts += [draw(NUMBERS), draw(SPACES), draw(st.sampled_from(["h", "H", "hour", "hours", "hrs", "hr", "Hours", "m", "x", ""]))]
+        parts += [
+            draw(NUMBERS),
+            draw(SPACES),
+            draw(
+                st.sampled_from(
+                    ["h", "H", "hour", "hours", "hrs", "hr", "Hours", "m", "x", ""]
+                )
+            ),
+        ]
     parts.append(draw(SPACES))
     if draw(st.booleans()):
-        parts += [draw(NUMBERS), draw(SPACES), draw(st.sampled_from(["m", "M", "min", "mins", "minute", "minutes", "MIN", "h", "s", ""]))]
+        parts += [
+            draw(NUMBERS),
+            draw(SPACES),
+            draw(
+                st.sampled_from(
+                    ["m", "M", "min", "mins", "minute", "minutes", "MIN", "h", "s", ""]
+                )
+            ),
+        ]
     parts.append(draw(SPACES))
     return "".join(parts)
 
@@ -879,7 +1034,7 @@ duration_texts = (
 ).filter(_short_digit_runs)
 
 
-def _outcome(call: Any) -> Any:
+def _outcome(call: Callable[[], Json]) -> Json:
     try:
         return {"ok": call()}
     except durations.InvalidDurationError:
@@ -889,7 +1044,7 @@ def _outcome(call: Any) -> Any:
 
 
 def export_durations() -> None:
-    def run(value: tuple[str | None, str, str, int, int, list[str]]) -> dict[str, Any]:
+    def run(value: tuple[str | None, str, str, int, int, list[str]]) -> Case:
         text, hours_raw, minutes_raw, hours, minutes, listed = value
         return {
             "input": {
@@ -921,13 +1076,34 @@ def export_durations() -> None:
                     )
                 ),
                 "buildDuration": durations.build_duration(hours=hours, minutes=minutes),
-                "durationChoices": [list(c) for c in durations.duration_choices(listed)],
+                "durationChoices": [
+                    list(c) for c in durations.duration_choices(listed)
+                ],
             },
         }
 
     part = st.sampled_from(
-        ["", " ", "0", "7", " 7 ", "23", "24", "59", "60", "007", "05", "١",
-         "²", "５", "1_0", "-1", "x", "\x1c3", "﻿3"]
+        [
+            "",
+            " ",
+            "0",
+            "7",
+            " 7 ",
+            "23",
+            "24",
+            "59",
+            "60",
+            "007",
+            "05",
+            "\N{ARABIC-INDIC DIGIT ONE}",
+            "²",
+            "\N{FULLWIDTH DIGIT FIVE}",
+            "1_0",
+            "-1",
+            "x",
+            "\x1c3",
+            "﻿3",
+        ]
     ) | st.text(alphabet="0123456789 ", max_size=3)
     collect(
         "durations",
@@ -970,7 +1146,10 @@ def organizer_fields(draw: st.DrawFn) -> list[tuple[OrganizerFieldDTO, bool]]:
             name=f"F {slug}",
             options=[
                 OrganizerFieldOptionDTO(
-                    label=value.upper(), order=draw(st.integers(0, 2)), pk=i + 1, value=value
+                    label=value.upper(),
+                    order=draw(st.integers(0, 2)),
+                    pk=i + 1,
+                    value=value,
                 )
                 for i, value in enumerate(values)
             ],
@@ -983,7 +1162,7 @@ def organizer_fields(draw: st.DrawFn) -> list[tuple[OrganizerFieldDTO, bool]]:
     return pairs
 
 
-def field_json(field: OrganizerFieldDTO) -> dict[str, Any]:
+def field_json(field: OrganizerFieldDTO) -> Case:
     return {
         "allowCustom": field.allow_custom,
         "fieldType": field.field_type,
@@ -1006,11 +1185,11 @@ def field_json(field: OrganizerFieldDTO) -> dict[str, Any]:
     }
 
 
-def pairs_json(pairs: list[tuple[OrganizerFieldDTO, bool]]) -> list[dict[str, Any]]:
+def pairs_json(pairs: list[tuple[OrganizerFieldDTO, bool]]) -> list[Case]:
     return [{"field": field_json(f), "isRequired": r} for f, r in pairs]
 
 
-def _kind(form_field: Any) -> str:
+def _kind(form_field: forms.Field) -> str:
     return {
         "MultipleChoiceField": "multipleChoice",
         "ChoiceField": "choice",
@@ -1020,9 +1199,9 @@ def _kind(form_field: Any) -> str:
 
 
 def export_field_requirements() -> None:
-    def run(value: tuple[str, list[tuple[OrganizerFieldDTO, bool]]]) -> dict[str, Any]:
+    def run(value: tuple[str, list[tuple[OrganizerFieldDTO, bool]]]) -> Case:
         prefix, pairs = value
-        built: dict[str, Any] = {}
+        built: Case = {}
         pair_keys = build_dynamic_fields(fields=built, pairs=pairs, prefix=prefix)
         return {
             "input": {"prefix": prefix, "pairs": pairs_json(pairs)},
@@ -1033,9 +1212,11 @@ def export_field_requirements() -> None:
                         "kind": _kind(f),
                         "required": f.required,
                         "maxLength": getattr(f, "max_length", None),
-                        "choices": [[v, str(label)] for v, label in f.choices]
-                        if hasattr(f, "choices")
-                        else None,
+                        "choices": (
+                            [[v, str(label)] for v, label in f.choices]
+                            if hasattr(f, "choices")
+                            else None
+                        ),
                     }
                     for key, f in built.items()
                 ],
@@ -1046,27 +1227,53 @@ def export_field_requirements() -> None:
     collect(
         "field_requirements",
         python="ludamus.gates.web.django.dynamic_fields.build_dynamic_fields",
-        strategy=st.tuples(st.sampled_from(["session", "personal"]), organizer_fields()),
+        strategy=st.tuples(
+            st.sampled_from(["session", "personal"]), organizer_fields()
+        ),
         run=run,
     )
 
 
-ANSWER_TOKENS = ["", " ", "x", "y", "z", "w", "X", "true", "false", "False", "0", "on", "abcdefghijkl", "x\x00", " x ", "x;w", "　"]
+ANSWER_TOKENS = [
+    "",
+    " ",
+    "x",
+    "y",
+    "z",
+    "w",
+    "X",
+    "true",
+    "false",
+    "False",
+    "0",
+    "on",
+    "abcdefghijkl",
+    "x\x00",
+    " x ",
+    "x;w",
+    "　",
+]
 
 
 def export_field_validation() -> None:
     @st.composite
-    def cases(draw: st.DrawFn) -> tuple[str, list[tuple[OrganizerFieldDTO, bool]], dict[str, list[str]]]:
+    def cases(
+        draw: st.DrawFn,
+    ) -> tuple[str, list[tuple[OrganizerFieldDTO, bool]], dict[str, list[str]]]:
         prefix = draw(st.sampled_from(["session", "personal"]))
         pairs = draw(organizer_fields())
         data: dict[str, list[str]] = {}
         for field, _required in pairs:
             for key in (f"{prefix}_{field.slug}", f"{prefix}_{field.slug}_custom"):
                 if draw(st.booleans()):
-                    data[key] = draw(st.lists(st.sampled_from(ANSWER_TOKENS), min_size=1, max_size=2))
+                    data[key] = draw(
+                        st.lists(st.sampled_from(ANSWER_TOKENS), min_size=1, max_size=2)
+                    )
         return prefix, pairs, data
 
-    def run(value: tuple[str, list[tuple[OrganizerFieldDTO, bool]], dict[str, list[str]]]) -> dict[str, Any]:
+    def run(
+        value: tuple[str, list[tuple[OrganizerFieldDTO, bool]], dict[str, list[str]]],
+    ) -> Case:
         prefix, pairs, data = value
         query = QueryDict(mutable=True)
         for key, values in data.items():
@@ -1082,18 +1289,23 @@ def export_field_validation() -> None:
                     for key, errors in form.errors.as_data().items()
                 },
                 "cleaned": form.cleaned_data,
-                "answered": {
-                    f.slug: answered_value(prefix=prefix, field_def=f, form=form)
-                    for f, _r in pairs
-                }
-                if valid
-                else None,
+                "answered": (
+                    {
+                        f.slug: answered_value(prefix=prefix, field_def=f, form=form)
+                        for f, _r in pairs
+                    }
+                    if valid
+                    else None
+                ),
             },
         }
 
     collect(
         "field_validation",
-        python="ludamus.gates.web.django.dynamic_fields.dynamic_fields_form + answered_value",
+        python=(
+            "ludamus.gates.web.django.dynamic_fields"
+            ".dynamic_fields_form + answered_value"
+        ),
         strategy=cases(),
         run=run,
         examples=400,
@@ -1109,7 +1321,11 @@ answers = (
 
 
 def export_field_answers() -> None:
-    def run(value: tuple[Any, str, bool, list[str], str, list[tuple[OrganizerFieldDTO, bool]], dict[str, Any]]) -> dict[str, Any]:
+    def run(
+        value: tuple[
+            Json, str, bool, list[str], str, list[tuple[OrganizerFieldDTO, bool]], Case
+        ],
+    ) -> Case:
         chosen, custom, multiple, known, prefix, pairs, stored = value
         fields = [f for f, _r in pairs]
         return {
@@ -1123,21 +1339,39 @@ def export_field_answers() -> None:
                 "answers": stored,
             },
             "output": {
-                "mergeCustom": merge_custom(chosen=chosen, custom=custom, is_multiple=multiple),
-                "splitStored": list(split_stored(stored=chosen, known=known, is_multiple=multiple)),
-                "fold": fold_custom_answers(cleaned=dict(stored), fields=fields, prefix=prefix),
-                "unfold": unfold_custom_answers(stored=dict(stored), fields=fields, prefix=prefix),
+                "mergeCustom": merge_custom(
+                    chosen=chosen, custom=custom, is_multiple=multiple
+                ),
+                "splitStored": list(
+                    split_stored(stored=chosen, known=known, is_multiple=multiple)
+                ),
+                "fold": fold_custom_answers(
+                    cleaned=dict(stored), fields=fields, prefix=prefix
+                ),
+                "unfold": unfold_custom_answers(
+                    stored=dict(stored), fields=fields, prefix=prefix
+                ),
             },
         }
 
     stored_answers = st.dictionaries(
-        st.sampled_from([f"{p}_{s}{c}" for p in ("session",) for s in FIELD_SLUGS for c in ("", "_custom")]),
+        st.sampled_from(
+            [
+                f"{p}_{s}{c}"
+                for p in ("session",)
+                for s in FIELD_SLUGS
+                for c in ("", "_custom")
+            ]
+        ),
         answers.filter(lambda a: a is not None),
         max_size=4,
     )
     collect(
         "field_answers",
-        python="ludamus.mills.field_values.merge_custom/split_stored + dynamic_fields.fold/unfold_custom_answers",
+        python=(
+            "ludamus.mills.field_values.merge_custom/split_stored"
+            " + dynamic_fields.fold/unfold_custom_answers"
+        ),
         strategy=st.tuples(
             answers,
             st.sampled_from(ANSWER_TOKENS),
@@ -1152,7 +1386,9 @@ def export_field_answers() -> None:
 
 
 def export_carried_answers() -> None:
-    dicts = st.dictionaries(st.sampled_from(["a", "b", "c"]), st.sampled_from(["x", "y"]), max_size=3)
+    dicts = st.dictionaries(
+        st.sampled_from(["a", "b", "c"]), st.sampled_from(["x", "y"]), max_size=3
+    )
     collect(
         "carried_answers",
         python="ludamus.specs.proposal.carried_answers",
@@ -1193,15 +1429,22 @@ def intervals(draw: st.DrawFn) -> tuple[str, datetime, datetime]:
 
 
 def export_day_turnover() -> None:
-    def run(value: tuple[tuple[str, datetime, datetime], int]) -> dict[str, Any]:
+    def run(value: tuple[tuple[str, datetime, datetime], int]) -> Case:
         (zone, start, end), hour = value
         tz = ZoneInfo(zone)
         turnover = DayTurnover(hour)
         return {
-            "input": {"timeZone": zone, "hour": hour, "start": iso(start), "end": iso(end)},
+            "input": {
+                "timeZone": zone,
+                "hour": hour,
+                "start": iso(start),
+                "end": iso(end),
+            },
             "output": {
                 "dateOfStart": turnover.date_of(start, tz).isoformat(),
-                "opening": local_json(turnover.opening(turnover.date_of(start, tz), tz)),
+                "opening": local_json(
+                    turnover.opening(turnover.date_of(start, tz), tz)
+                ),
                 "windows": [
                     {"start": local_json(a), "end": local_json(b)}
                     for a, b in turnover.windows(start=start, end=end, tz=tz)
@@ -1223,34 +1466,49 @@ def export_day_turnover() -> None:
 
 SLUG_ALPHABET = (
     "abcXYZ019 -_.,!?'\"\t\n\x1c/łŁóÓźżćęąśńŚßæÆøœþðđĸŉŋſıħŧŀ×©®™½µ¿ª€¥£§°«»‰·•"
-    "αβΓΩάΐЖжЁёЇїҐґЩщ—–…„”“’‘ẞỳḀ  ​😀"
+    "αβΓΩάΐЖжЁёЇїҐґЩщ—–…„”“\N{RIGHT SINGLE QUOTATION MARK}"
+    "\N{LEFT SINGLE QUOTATION MARK}ẞỳḀ\N{NO-BREAK SPACE}\N{THIN SPACE}\u200b😀"
 )
 
 
 def export_proposal_slug() -> None:
     @st.composite
-    def cases(draw: st.DrawFn) -> dict[str, Any]:
+    def cases(draw: st.DrawFn) -> Case:
         title = draw(
             st.text(alphabet=SLUG_ALPHABET, max_size=70)
-            | st.sampled_from(["", "Ł" * 60, "a" * 50, "a" * 49 + " b", "--x--", "Ünïcödé Tïtlé"])
+            | st.sampled_from(
+                ["", "Ł" * 60, "a" * 50, "a" * 49 + " b", "--x--", "Ünïcödé Tïtlé"]
+            )
         )
         fallback = draw(st.sampled_from(["", "session", "Ł Fallback"]))
         suffixes = draw(
-            st.lists(st.sampled_from(["aaaaa", "b9z0q", "zzzzz", "q1w2e"]), min_size=8, max_size=8)
+            st.lists(
+                st.sampled_from(["aaaaa", "b9z0q", "zzzzz", "q1w2e"]),
+                min_size=8,
+                max_size=8,
+            )
         )
         base = slugs.slugify(title) or slugs.slugify(fallback)
         candidates = [base] + [
-            f"{slugs.slugify(base, max_length=50 - len(sfx) - 1)}-{sfx}" for sfx in suffixes[:7]
+            f"{slugs.slugify(base, max_length=50 - len(sfx) - 1)}-{sfx}"
+            for sfx in suffixes[:7]
         ]
         taken = sorted(draw(st.sets(st.sampled_from(candidates))))
-        return {"title": title, "fallback": fallback, "suffixes": suffixes, "taken": taken}
+        return {
+            "title": title,
+            "fallback": fallback,
+            "suffixes": suffixes,
+            "taken": taken,
+        }
 
-    def run(case: dict[str, Any]) -> dict[str, Any]:
+    def run(case: Case) -> Case:
         letters = iter("".join(case["suffixes"]))
         with patch.object(slugs, "choice", lambda _alphabet: next(letters)):
             try:
-                output: Any = slugs.unique_slug(
-                    case["title"], exists=lambda s: s in case["taken"], fallback=case["fallback"]
+                output: Json = slugs.unique_slug(
+                    case["title"],
+                    exists=lambda s: s in case["taken"],
+                    fallback=case["fallback"],
                 )
             except slugs.SlugCollisionError:
                 output = {"error": "SlugCollisionError"}
@@ -1269,20 +1527,51 @@ def export_proposal_slug() -> None:
 
 
 IP_SAMPLES = [
-    "", " ", "1.2.3.4", " 10.0.0.1 ", "01.2.3.4", "256.1.1.1", "1.2.3", "1.2.3.4.5",
-    "١.2.3.4", "::", "::1", "1::", "::ffff:1.2.3.4", "::ffff:0102:0304", "::1.2.3.4",
-    "1:0:0:2:0:0:0:3", "0:0:1:0:0:1:0:0", "fe80::1%eth0", "fe80::1%", "fe80::1%a%b",
-    "1:2:3:4:5:6:7:8", "1:2:3:4:5:6:7:8:9", "1:2:3:4:5:6:7::", "::2:3:4:5:6:7:8",
-    "1::2::3", ":1:2:3:4:5:6:7", "1:2:3:4:5:6:7:", "ABCD:EF01::", "12345::", "g::1",
-    "1.2.3.4/32", "::/0", "2001:db8::1.2.3.4", "::ffff:1.2.3.04", "　::1　",
+    "",
+    " ",
+    "1.2.3.4",
+    " 10.0.0.1 ",
+    "01.2.3.4",
+    "256.1.1.1",
+    "1.2.3",
+    "1.2.3.4.5",
+    "\N{ARABIC-INDIC DIGIT ONE}.2.3.4",
+    "::",
+    "::1",
+    "1::",
+    "::ffff:1.2.3.4",
+    "::ffff:0102:0304",
+    "::1.2.3.4",
+    "1:0:0:2:0:0:0:3",
+    "0:0:1:0:0:1:0:0",
+    "fe80::1%eth0",
+    "fe80::1%",
+    "fe80::1%a%b",
+    "1:2:3:4:5:6:7:8",
+    "1:2:3:4:5:6:7:8:9",
+    "1:2:3:4:5:6:7::",
+    "::2:3:4:5:6:7:8",
+    "1::2::3",
+    ":1:2:3:4:5:6:7",
+    "1:2:3:4:5:6:7:",
+    "ABCD:EF01::",
+    "12345::",
+    "g::1",
+    "1.2.3.4/32",
+    "::/0",
+    "2001:db8::1.2.3.4",
+    "::ffff:1.2.3.04",
+    "　::1　",
     "0000:0000:0000:0000:0000:ffff:7f00:0001",
     "1111:2222:3333:4444:5555:6666:7777:8888:9999:aaaa",
 ]
 
 
-def export_client_ip() -> None:
-    from ludamus.gates.web.django.helpers import _parse_ip
+def _request_from(address: str) -> SimpleNamespace:
+    return SimpleNamespace(META={"HTTP_CF_CONNECTING_IP": address})
 
+
+def export_client_ip() -> None:
     collect(
         "client_ip",
         python="ludamus.gates.web.django.helpers._parse_ip",
@@ -1291,82 +1580,138 @@ def export_client_ip() -> None:
         | st.ip_addresses().map(lambda a: str(a).upper())
         | st.ip_addresses(v=6).map(lambda a: f"{a}%{a.version}")
         | st.text(alphabet="0123456789abcdefABCDEF:.%/ ", max_size=24),
-        run=lambda value: {"input": {"raw": value}, "output": _parse_ip(value)},
+        run=lambda value: {
+            "input": {"raw": value},
+            "output": _client_ip_helper()(_request_from(value)) or None,
+        },
         examples=400,
     )
 
 
-def _messages(form: Any) -> dict[str, list[str]]:
+def _messages(form: forms.BaseForm) -> dict[str, list[str]]:
     return {key: [str(e) for e in errors] for key, errors in form.errors.items()}
 
 
-BUILTIN_TOKENS = ["", " ", "0", "1", "5", "6", "7", "-1", "80", "81", " 3 ", "3.0", "3.5",
-                  "1_0", "x", "٣", "99999999999", "\x00", "a" * 256, "Title", "PT1H", "PT2H", "PT9H"]
+BUILTIN_TOKENS = [
+    "",
+    " ",
+    "0",
+    "1",
+    "5",
+    "6",
+    "7",
+    "-1",
+    "80",
+    "81",
+    " 3 ",
+    "3.0",
+    "3.5",
+    "1_0",
+    "x",
+    "٣",
+    "99999999999",
+    "\x00",
+    "a" * 256,
+    "Title",
+    "PT1H",
+    "PT2H",
+    "PT9H",
+]
+
+
+PLAUSIBLE_BUILTIN_ANSWERS = {
+    "title": ["Title", " Tytuł "],
+    "description": ["About it"],
+    "participants_limit": ["", "1", "4", "6"],
+    "min_age": ["", "0", "16"],
+    "facilitator_name": ["Ola"],
+    "duration": ["PT1H", "PT2H", "PT30M"],
+}
+PLAUSIBLE_ROLL = 3
+
+
+def _draw_builtin_answers(draw: st.DrawFn) -> dict[str, list[str]]:
+    data: dict[str, list[str]] = {}
+    for key, good in PLAUSIBLE_BUILTIN_ANSWERS.items():
+        roll = draw(st.integers(0, 9))
+        if roll >= PLAUSIBLE_ROLL:
+            data[key] = [draw(st.sampled_from(good))]
+        elif roll >= 1:
+            data[key] = [draw(st.sampled_from(BUILTIN_TOKENS))]
+    return data
 
 
 def export_details_form() -> None:
-    from types import SimpleNamespace
-
-    from ludamus.gates.web.django.event.propose_forms import build_session_details_form
-    from ludamus.pacts.proposal_categories import SessionFieldRequirementDTO
-
     @st.composite
-    def cases(draw: st.DrawFn) -> dict[str, Any]:
+    def cases(draw: st.DrawFn) -> Case:
         category = draw(
             st.none()
             | st.fixed_dictionaries(
                 {
                     "minParticipantsLimit": st.sampled_from([0, 1, 3]),
                     "maxParticipantsLimit": st.sampled_from([0, 6]),
-                    "durations": st.lists(st.sampled_from(["PT1H", "PT2H", "PT30M", "bogus"]), unique=True, max_size=2),
+                    "durations": st.lists(
+                        st.sampled_from(["PT1H", "PT2H", "PT30M", "bogus"]),
+                        unique=True,
+                        max_size=2,
+                    ),
                 }
             )
         )
         pairs = draw(organizer_fields())
-        data: dict[str, list[str]] = {}
-        plausible = {
-            "title": ["Title", " Tytuł "], "description": ["About it"], "participants_limit": ["", "1", "4", "6"],
-            "min_age": ["", "0", "16"], "facilitator_name": ["Ola"], "duration": ["PT1H", "PT2H", "PT30M"],
-        }
-        for key, good in plausible.items():
-            roll = draw(st.integers(0, 9))
-            if roll >= 3:
-                data[key] = [draw(st.sampled_from(good))]
-            elif roll >= 1:
-                data[key] = [draw(st.sampled_from(BUILTIN_TOKENS))]
+        data = _draw_builtin_answers(draw)
         for field, _required in pairs:
             for key in (f"session_{field.slug}", f"session_{field.slug}_custom"):
                 if draw(st.booleans()):
-                    data[key] = draw(st.lists(st.sampled_from(ANSWER_TOKENS), min_size=1, max_size=2))
+                    data[key] = draw(
+                        st.lists(st.sampled_from(ANSWER_TOKENS), min_size=1, max_size=2)
+                    )
         return {"category": category, "pairs": pairs, "data": data}
 
-    def run(case: dict[str, Any]) -> dict[str, Any]:
+    def run(case: Case) -> Case:
         category = case["category"]
-        dto = None if category is None else SimpleNamespace(
-            min_participants_limit=category["minParticipantsLimit"],
-            max_participants_limit=category["maxParticipantsLimit"],
-            durations=category["durations"],
+        dto = (
+            None
+            if category is None
+            else SimpleNamespace(
+                min_participants_limit=category["minParticipantsLimit"],
+                max_participants_limit=category["maxParticipantsLimit"],
+                durations=category["durations"],
+            )
         )
-        requirements = [SessionFieldRequirementDTO(field=f, is_required=r) for f, r in case["pairs"]]
+        requirements = [
+            _requirement_dto()(field=f, is_required=r) for f, r in case["pairs"]
+        ]
         query = QueryDict(mutable=True)
         for key, values in case["data"].items():
             query.setlist(key, values)
-        form = build_session_details_form(requirements, category=dto)(data=query)
+        form = _propose_forms().build_session_details_form(requirements, category=dto)(
+            data=query
+        )
         valid = form.is_valid()
         cleaned = None
         if valid:
             folded = fold_custom_answers(
-                cleaned=form.cleaned_data, fields=[f for f, _r in case["pairs"]], prefix="session"
+                cleaned=form.cleaned_data,
+                fields=[f for f, _r in case["pairs"]],
+                prefix="session",
             )
             cleaned = {k: v for k, v in folded.items() if v}
         return {
-            "input": {"category": category, "pairs": pairs_json(case["pairs"]), "data": case["data"]},
+            "input": {
+                "category": category,
+                "pairs": pairs_json(case["pairs"]),
+                "data": case["data"],
+            },
             "output": {"errors": _messages(form), "cleaned": cleaned},
         }
 
     collect(
         "details_form",
-        python="ludamus.gates.web.django.event.propose_forms.build_session_details_form + fold",
+        python=(
+            "ludamus.gates.web.django.event.propose_forms"
+            ".build_session_details_form + fold"
+        ),
         strategy=cases(),
         run=run,
         examples=400,
@@ -1374,19 +1719,39 @@ def export_details_form() -> None:
 
 
 EMAIL_SAMPLES = [
-    "", " ", "a@b.co", " anon@example.com ", "a@localhost", "a@b", "a@b.c", "a@-b.co",
-    "a@b-.co", "a.b@c.de", "a..b@c.de", ".a@b.co", '"a b"@c.de', "a@[127.0.0.1]",
-    "a@[::1]", "a@[1.2.3.04]", "a@b.xn--p1ai", "ą@b.co", "a@ą.pl", "a@b.co\x00",
-    "İ@b.co", "ı@b.co", "K@b.co", "a@@b.co", "a@b.co.", "x" * 310 + "@example.com",
+    "",
+    " ",
+    "a@b.co",
+    " anon@example.com ",
+    "a@localhost",
+    "a@b",
+    "a@b.c",
+    "a@-b.co",
+    "a@b-.co",
+    "a.b@c.de",
+    "a..b@c.de",
+    ".a@b.co",
+    '"a b"@c.de',
+    "a@[127.0.0.1]",
+    "a@[::1]",
+    "a@[1.2.3.04]",
+    "a@b.xn--p1ai",
+    "ą@b.co",
+    "a@ą.pl",
+    "a@b.co\x00",
+    "İ@b.co",
+    "\N{LATIN SMALL LETTER DOTLESS I}@b.co",
+    "K@b.co",
+    "a@@b.co",
+    "a@b.co.",
+    "x" * 310 + "@example.com",
     "e2e-discord@test.local",
 ]
 
 
 def export_personal_form() -> None:
-    from ludamus.gates.web.django.event.propose_forms import build_personal_data_form
-
     @st.composite
-    def cases(draw: st.DrawFn) -> dict[str, Any]:
+    def cases(draw: st.DrawFn) -> Case:
         pairs = draw(organizer_fields())
         data: dict[str, list[str]] = {}
         if draw(st.integers(0, 4)):
@@ -1394,22 +1759,28 @@ def export_personal_form() -> None:
         for field, _required in pairs:
             for key in (f"personal_{field.slug}", f"personal_{field.slug}_custom"):
                 if draw(st.booleans()):
-                    data[key] = draw(st.lists(st.sampled_from(ANSWER_TOKENS), min_size=1, max_size=2))
+                    data[key] = draw(
+                        st.lists(st.sampled_from(ANSWER_TOKENS), min_size=1, max_size=2)
+                    )
         return {"pairs": pairs, "data": data}
 
-    def run(case: dict[str, Any]) -> dict[str, Any]:
+    def run(case: Case) -> Case:
         query = QueryDict(mutable=True)
         for key, values in case["data"].items():
             query.setlist(key, values)
-        form = build_personal_data_form(case["pairs"])(data=query)
+        form = _propose_forms().build_personal_data_form(case["pairs"])(data=query)
         valid = form.is_valid()
         cleaned = None
         if valid:
             folded = fold_custom_answers(
-                cleaned=form.cleaned_data, fields=[f for f, _r in case["pairs"]], prefix="personal"
+                cleaned=form.cleaned_data,
+                fields=[f for f, _r in case["pairs"]],
+                prefix="personal",
             )
             cleaned = {
-                "answers": {k: v for k, v in folded.items() if k != "contact_email" and v},
+                "answers": {
+                    k: v for k, v in folded.items() if k != "contact_email" and v
+                },
                 "contactEmail": form.cleaned_data["contact_email"],
             }
         return {
@@ -1419,7 +1790,10 @@ def export_personal_form() -> None:
 
     collect(
         "personal_form",
-        python="ludamus.gates.web.django.event.propose_forms.build_personal_data_form + fold",
+        python=(
+            "ludamus.gates.web.django.event.propose_forms"
+            ".build_personal_data_form + fold"
+        ),
         strategy=cases(),
         run=run,
         examples=400,
@@ -1450,5 +1824,6 @@ EXPORTS = {
 
 
 if __name__ == "__main__":
+    _boot()
     for name in sys.argv[1:] or list(EXPORTS):
         EXPORTS[name]()

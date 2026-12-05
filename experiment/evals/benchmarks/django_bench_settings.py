@@ -7,7 +7,11 @@ static files through the finders, the same files runserver --insecure serves.
 from ludamus.edges import settings as base_settings
 
 globals().update(
-    {name: getattr(base_settings, name) for name in dir(base_settings) if name.isupper()}
+    {
+        name: getattr(base_settings, name)
+        for name in dir(base_settings)
+        if name.isupper()
+    }
 )
 
 WHITENOISE_USE_FINDERS = True
