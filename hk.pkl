@@ -117,6 +117,9 @@ local linters = new Mapping<String, Step> {
       ".agents/**",
       ".claude/**",
       "**/node_modules/**",
+      // NOTE: experiment/ formats its Markdown with oxfmt, which does not wrap
+      // prose; MD013 and oxfmt cannot both pass on the same file.
+      "experiment/**",
       "src/ludamus/content/privacy-policy.md",
       "src/ludamus/content/terms-of-service.md",
     )
