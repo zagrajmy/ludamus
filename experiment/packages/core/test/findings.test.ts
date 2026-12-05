@@ -66,7 +66,7 @@ const emptySessionSnapshot = (sessionId: number): EnrollSessionState => ({
   guestParticipationIds: [],
   participantsLimit: 4,
   participations: [],
-  presenterId: null,
+  hostIds: [],
   shadowbannedUserIds: [],
   viewerIsConfigured: true,
 });
@@ -256,7 +256,7 @@ describe("new findings from the port (not yet in VERIFICATION.md)", () => {
         guestParticipationIds: [],
         participantsLimit: 1,
         participations: [],
-        presenterId: null,
+        hostIds: [],
         shadowbannedUserIds: [],
         viewerIsConfigured: true,
       },

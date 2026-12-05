@@ -118,7 +118,7 @@ class Store {
           status: row.status,
           userId: row.userId,
         })),
-        presenterId: null,
+        hostIds: [],
         shadowbannedUserIds: [],
         viewerIsConfigured: true,
       },

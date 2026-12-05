@@ -14,10 +14,6 @@ Rules that live inside IO-bearing classes (the promotion service) are driven
 through their real methods with in-memory fakes standing in for the ORM, the
 clock and the token source; nothing touches a database.
 
-NOTE: process_enrollments.json and desired_state_requests.json are frozen
-recordings of the enroll view that MemberEnrollmentService replaced. Nothing
-here regenerates them until the TypeScript batch rules are ported to the new
-submit path.
 """
 
 from __future__ import annotations
@@ -58,6 +54,11 @@ from ludamus.gates.web.django.dynamic_fields import (
     unfold_custom_answers,
 )
 from ludamus.mills import enrollment as enrollment_mills
+from ludamus.mills.enrollment_member import (
+    MemberEnrollmentPeers,
+    MemberEnrollmentService,
+)
+from ludamus.mills.enrollment_member_options import can_join_waitlist, person_field
 from ludamus.mills.enrollment_windows import (
     EnrollmentPolicy,
     restricts_everyone,
@@ -66,18 +67,30 @@ from ludamus.mills.enrollment_windows import (
 from ludamus.pacts import durations, slugs
 from ludamus.pacts.enrollment import (
     UNLIMITED_SLOTS,
+    EnrollmentWindowSnapshot,
     MembershipAPIError,
     OfferDTO,
     OfferNotification,
     PromotionMode,
     PromotionNotification,
     PromotionStateDTO,
+    SeatHoldRequest,
+    SessionSeatingDTO,
     SessionSeatsDTO,
     UserEnrollmentConfigData,
     WaitingParticipantDTO,
     allowance_windows,
     distinct_recipients,
     open_windows,
+)
+from ludamus.pacts.enrollment_member import (
+    INCLUDE_VALUE,
+    EnrollHelp,
+    MemberEnrollError,
+    MemberEnrollSubmission,
+    NothingToChangeError,
+    RosterMember,
+    SeatsShortError,
 )
 from ludamus.pacts.fields import OrganizerFieldDTO, OrganizerFieldOptionDTO
 from ludamus.pacts.sessions import MIDNIGHT, PROGRAMME_DAYS, DayTurnover
@@ -89,6 +102,7 @@ if TYPE_CHECKING:
     from types import ModuleType
 
     from ludamus.links.db.django import models
+    from ludamus.pacts.party import PartyEnrolledNotification
 
 type Json = bool | int | float | str | list[Json] | dict[str, Json] | None
 type Case = dict[str, Json]
@@ -1818,6 +1832,415 @@ def export_personal_form() -> None:
     )
 
 
+# --------------------------------------------------------- member enrollment
+
+
+STATUS_DRAWS = [None, None, "confirmed", "waiting", "offered"]
+
+
+def snapshot_json(window: EnrollmentWindowSnapshot) -> Case:
+    return {
+        "percentageSlots": window.percentage_slots,
+        "maxWaitlistSessions": window.max_waitlist_sessions,
+        "restrictToConfiguredUsers": window.restrict_to_configured_users,
+        "allowAnonymousEnrollment": window.allow_anonymous_enrollment,
+    }
+
+
+snapshots = st.builds(
+    EnrollmentWindowSnapshot,
+    percentage_slots=st.sampled_from([1, 50, 100, 100]) | st.integers(1, 100),
+    max_waitlist_sessions=st.integers(0, 3),
+    restrict_to_configured_users=st.sampled_from([False, False, True]),
+    allow_anonymous_enrollment=st.booleans(),
+)
+
+
+@dataclass(frozen=True)
+class PersonFacts:
+    is_host: bool
+    is_member: bool
+    needs_accept: bool
+    member_can_enroll: bool
+    status: str | None
+    has_conflict: bool
+    can_enroll: bool
+    can_join_wl: bool
+    restricted_out: bool
+    has_email: bool
+
+
+def export_person_field() -> None:
+    @st.composite
+    def cases(draw: st.DrawFn) -> PersonFacts:
+        is_member = draw(st.booleans())
+        return PersonFacts(
+            is_host=draw(st.booleans()),
+            is_member=is_member,
+            needs_accept=is_member and draw(st.booleans()),
+            member_can_enroll=draw(st.booleans()),
+            status=draw(st.sampled_from(STATUS_DRAWS)),
+            has_conflict=draw(st.booleans()),
+            can_enroll=draw(st.booleans()),
+            can_join_wl=draw(st.booleans()),
+            restricted_out=draw(st.booleans()),
+            has_email=draw(st.booleans()),
+        )
+
+    def run(facts: PersonFacts) -> Case:
+        user = SimpleNamespace(pk=1, email="u@example.com" if facts.has_email else "")
+        field = person_field(
+            RosterMember(
+                user=user,
+                needs_accept=facts.needs_accept,
+                can_enroll=facts.member_can_enroll,
+            ),
+            is_host=facts.is_host,
+            is_member=facts.is_member,
+            status=facts.status,
+            has_conflict=facts.has_conflict,
+            can_enroll=facts.can_enroll,
+            can_join_wl=facts.can_join_wl,
+            restricted_out=facts.restricted_out,
+        )
+        return {
+            "input": {
+                "isHost": facts.is_host,
+                "isMember": facts.is_member,
+                "needsAccept": facts.needs_accept,
+                "memberCanEnroll": facts.member_can_enroll,
+                "status": facts.status,
+                "hasConflict": facts.has_conflict,
+                "canEnroll": facts.can_enroll,
+                "canJoinWl": facts.can_join_wl,
+                "restrictedOut": facts.restricted_out,
+                "hasEmail": facts.has_email,
+            },
+            "output": {
+                "choices": sorted(field.choices),
+                "sessionHost": field.help == EnrollHelp.SESSION_HOST,
+            },
+        }
+
+    collect(
+        "person_field",
+        python="ludamus.mills.enrollment_member_options.person_field",
+        strategy=cases(),
+        run=run,
+    )
+
+
+@dataclass(frozen=True)
+class LockedSeats:
+    seating: SessionSeatingDTO
+    statuses: dict[int, str]
+    conflicted: frozenset[int]
+    guests: int
+    shadowbanned: frozenset[int]
+
+
+@dataclass(frozen=True)
+class SubmitDraw:
+    page: SimpleNamespace
+    submission: MemberEnrollSubmission
+    locked: LockedSeats
+
+
+class RecordingMemberSeats:
+    """The repository and every peer a submit reaches, recording what it writes."""
+
+    def __init__(self, locked: LockedSeats) -> None:
+        self.locked = locked
+        self.statuses = dict(locked.statuses)
+        self.guests = locked.guests
+        self.writes: list[Json] = []
+        self.refill = False
+        self.signed_up: list[Json] = []
+        self.enrolled_members: list[Json] = []
+
+    def lock_seating(self, session_id: int) -> SessionSeatingDTO:
+        del session_id
+        return self.locked.seating
+
+    @staticmethod
+    def lock_seat_holders(*, user_ids: list[int], waiters_of: int | None) -> None:
+        del user_ids, waiters_of
+
+    def guest_count(self, *, session_id: int, host_id: int) -> int:
+        del session_id, host_id
+        return self.guests
+
+    def read_statuses(self, *, session_id: int, user_ids: list[int]) -> dict[int, str]:
+        del session_id
+        return {pk: self.statuses[pk] for pk in user_ids if pk in self.statuses}
+
+    def conflicted_user_ids(self, *, session_id: int, user_ids: list[int]) -> set[int]:
+        del session_id
+        return set(self.locked.conflicted.intersection(user_ids))
+
+    def release(self, *, session_id: int, user_id: int) -> str | None:
+        del session_id
+        status = self.statuses.pop(user_id, None)
+        if status is not None:
+            self.writes.append({"op": "release", "userId": user_id})
+        return status
+
+    def seat(
+        self, *, session_id: int, user_id: int, status: str, party_id: int | None
+    ) -> None:
+        del session_id
+        self.statuses[user_id] = status
+        self.writes.append(
+            {"op": "seat", "userId": user_id, "status": status, "partyId": party_id}
+        )
+
+    def release_guests(self, *, session_id: int, host_id: int, count: int) -> None:
+        del session_id, host_id
+        self.guests -= count
+        self.writes.append({"op": "releaseGuests", "count": count})
+
+    def create_guests(
+        self, *, session_id: int, count: int, party_id: int | None, **actor: str | int
+    ) -> None:
+        del session_id, actor
+        self.guests += count
+        self.writes.append({"op": "addGuests", "count": count, "partyId": party_id})
+
+    def hold_seat(self, *, hold: SeatHoldRequest) -> None:
+        self.writes.append(
+            {"op": "holdSeat", "userId": hold.user_id, "partyId": hold.party_id}
+        )
+
+    def fill_freed_seats(self, *, session_id: int) -> None:
+        del session_id
+        self.refill = True
+
+    def banned_user_ids(self, presenter_id: int) -> set[int]:
+        del presenter_id
+        return set(self.locked.shadowbanned)
+
+    def notify_signups(
+        self, *, session_id: int, signed_up: list[tuple[int, str]]
+    ) -> None:
+        del session_id
+        self.signed_up = [{"userId": pk, "name": name} for pk, name in signed_up]
+
+    def announce_member_enrolled(self, notice: PartyEnrolledNotification) -> None:
+        self.enrolled_members.append(notice.recipient_user_id)
+
+
+@st.composite
+def member_submits(draw: st.DrawFn) -> SubmitDraw:
+    size = draw(st.integers(1, 4))
+    companions = draw(st.integers(0, size - 1))
+    count = draw(st.sampled_from([0, 1, 1, 1, 2]))
+    windows_ = draw(st.lists(snapshots, min_size=count, max_size=count))
+    configured = draw(st.booleans())
+    policy = EnrollmentPolicy.for_actor(windows_, is_configured_user=configured)
+    hosts = frozenset(draw(st.sets(st.integers(1, size + 1), max_size=2)))
+    desired = draw(st.booleans())
+    household, fields, statuses, choices = [], [], {}, {}
+    for pk in range(1, size + 1):
+        is_member = pk > 1 + companions
+        member = RosterMember(
+            user=SimpleNamespace(
+                pk=pk,
+                full_name=f"user-{pk}",
+                email=draw(st.sampled_from(["", f"u{pk}@example.com"])),
+                is_active=draw(st.sampled_from([True, True, True, False])),
+            ),
+            needs_accept=is_member and draw(st.booleans()),
+            can_enroll=not is_member or draw(st.sampled_from([True, True, False])),
+        )
+        status = draw(st.sampled_from(STATUS_DRAWS))
+        if status is not None:
+            statuses[pk] = status
+        field = person_field(
+            member,
+            is_host=pk in hosts,
+            is_member=is_member,
+            status=status,
+            has_conflict=draw(st.sampled_from([False, False, True])),
+            can_enroll=policy.can_enroll,
+            can_join_wl=can_join_waitlist(policy, waiting=draw(st.integers(0, 2))),
+            restricted_out=bool(windows_) and not policy.can_enroll,
+        )
+        moves = sorted(field.choices) * 2
+        offered = ["", INCLUDE_VALUE, INCLUDE_VALUE] if desired else ["", *moves]
+        # NOTE: the form refuses a move the field does not offer; one that
+        # slips through still meets the service's own skip rules.
+        choices[pk] = draw(
+            st.sampled_from(offered)
+            | st.sampled_from(["", "", "", "", "cancel", "enroll", "waitlist"])
+        )
+        household.append(member)
+        fields.append(field)
+    conflicted = frozenset(draw(st.sets(st.integers(1, size), max_size=2)))
+    limit = draw(st.integers(0, 6))
+    enrolled = draw(st.integers(0, limit) | st.integers(0, limit + 1))
+    takes_guests = any(window.allow_anonymous_enrollment for window in windows_)
+    guest_count = draw(st.integers(0, 3)) if takes_guests else None
+    viewer = household[0].user
+    page = SimpleNamespace(
+        session=SimpleNamespace(
+            pk=1,
+            title="S",
+            participants_limit=limit,
+            host_ids=hosts,
+            seats=SimpleNamespace(enrolled_count=enrolled),
+            eligible_windows=windows_,
+            event=SimpleNamespace(slug="ev"),
+        ),
+        viewer=viewer,
+        parties=SimpleNamespace(
+            companions=[member.user for member in household[1 : 1 + companions]]
+        ),
+        household=tuple(household),
+        fields=tuple(fields),
+        guest_count=guest_count,
+        statuses=statuses,
+        conflicted_ids=conflicted,
+        slot_allowance=None,
+        actor_configured=configured,
+        party_id=draw(st.sampled_from([None, 7])),
+    )
+    drift = draw(st.sampled_from([False, False, True]))
+    locked_statuses = dict(statuses)
+    if drift:
+        moved = draw(st.integers(1, size))
+        locked_statuses.pop(moved, None)
+        if (now := draw(st.sampled_from(STATUS_DRAWS))) is not None:
+            locked_statuses[moved] = now
+    presenter = draw(st.sampled_from([None, *sorted(hosts)]))
+    return SubmitDraw(
+        page=page,
+        submission=MemberEnrollSubmission(
+            choices=choices, guests=draw(st.none() | st.integers(0, 4)), desired=desired
+        ),
+        locked=LockedSeats(
+            seating=SessionSeatingDTO(
+                title="S",
+                participants_limit=limit,
+                presenter_id=presenter,
+                host_ids=hosts,
+                enrolled_count=max(
+                    0, enrolled + (draw(st.integers(-1, 2)) if drift else 0)
+                ),
+                eligible_windows=windows_,
+            ),
+            statuses=locked_statuses,
+            conflicted=(
+                frozenset(draw(st.sets(st.integers(1, size), max_size=2)))
+                if drift
+                else conflicted
+            ),
+            guests=max(
+                0, (guest_count or 0) + (draw(st.integers(-1, 1)) if drift else 0)
+            ),
+            shadowbanned=(
+                frozenset()
+                if presenter is None
+                else frozenset(draw(st.sets(st.integers(1, size), max_size=2)))
+            ),
+        ),
+    )
+
+
+def _submit_input(value: SubmitDraw) -> Case:
+    page, locked = value.page, value.locked
+    fields = {field.user.pk: field for field in page.fields}
+    return {
+        "people": [
+            {
+                "userId": member.user.pk,
+                "name": member.user.full_name,
+                "isActive": member.user.is_active,
+                "isMember": member.user.pk > 1 + len(page.parties.companions),
+                "needsAccept": member.needs_accept,
+                "status": page.statuses.get(member.user.pk),
+                "choices": sorted(fields[member.user.pk].choices),
+                "submitted": value.submission.choices[member.user.pk],
+            }
+            for member in page.household
+        ],
+        "desired": value.submission.desired,
+        "guests": value.submission.guests,
+        "guestCount": page.guest_count,
+        "partyId": page.party_id,
+        "windows": [snapshot_json(window) for window in page.session.eligible_windows],
+        "participantsLimit": page.session.participants_limit,
+        "enrolledCount": page.session.seats.enrolled_count,
+        "viewerIsConfigured": page.actor_configured,
+        "conflictedUserIds": sorted(page.conflicted_ids),
+        "locked": {
+            "enrolledCount": locked.seating.enrolled_count,
+            "participations": [
+                {"userId": pk, "status": status}
+                for pk, status in sorted(locked.statuses.items())
+            ],
+            "conflictedUserIds": sorted(locked.conflicted),
+            "guestCount": locked.guests,
+            "hostIds": sorted(locked.seating.host_ids),
+            "shadowbannedUserIds": sorted(locked.shadowbanned),
+        },
+    }
+
+
+def _submit_output(value: SubmitDraw) -> Json:
+    seats = RecordingMemberSeats(value.locked)
+    service = MemberEnrollmentService(
+        transaction=FakeTransaction(),
+        repository=seats,
+        peers=MemberEnrollmentPeers(
+            enrollment=seats,
+            waitlist_promotion=seats,
+            shadowban=seats,
+            parties=seats,
+            event_bans=seats,
+        ),
+    )
+    try:
+        outcome = service.submit(page=value.page, submission=value.submission)
+    except NothingToChangeError as exc:
+        return {"error": "nothing_to_change", "quiet": exc.quiet}
+    except SeatsShortError as exc:
+        return {
+            "error": "seats_short",
+            "requested": exc.requested,
+            "available": exc.available,
+            "blameGuests": exc.blame_guests,
+        }
+    except MemberEnrollError as exc:
+        return {"error": exc.code.value}
+    return {
+        "enrolled": outcome.enrolled,
+        "waitlisted": outcome.waitlisted,
+        "held": outcome.held,
+        "cancelled": outcome.cancelled,
+        "skipped": [
+            {"name": s.name, "reason": s.reason.value} for s in outcome.skipped
+        ],
+        "guestTotal": outcome.guest_total,
+        "writes": seats.writes,
+        "refill": seats.refill,
+        "signedUp": seats.signed_up,
+        "enrolledMembers": seats.enrolled_members,
+    }
+
+
+def export_member_submit() -> None:
+    collect(
+        "member_submit",
+        python="ludamus.mills.enrollment_member.MemberEnrollmentService.submit",
+        strategy=member_submits(),
+        run=lambda value: {
+            "input": _submit_input(value),
+            "output": _submit_output(value),
+        },
+        examples=1200,
+    )
+
+
 EXPORTS = {
     "select_promotable_parties": export_select_promotable_parties,
     "fill_freed_seats": export_fill_freed_seats,
@@ -1838,6 +2261,8 @@ EXPORTS = {
     "details_form": export_details_form,
     "personal_form": export_personal_form,
     "day_turnover": export_day_turnover,
+    "person_field": export_person_field,
+    "member_submit": export_member_submit,
 }
 
 

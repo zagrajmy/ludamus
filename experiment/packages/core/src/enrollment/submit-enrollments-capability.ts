@@ -18,12 +18,8 @@ import {
   refuse,
 } from "./context.js";
 import type { EnrollmentContext } from "./context.js";
-import {
-  desiredStateRequests,
-  explicitRequests,
-  processEnrollments,
-} from "./enroll.js";
-import type { EnrollmentRequest, ExplicitChoice } from "./enroll.js";
+import { memberRequests, processEnrollments } from "./enroll.js";
+import type { EnrollmentRequest } from "./enroll.js";
 import { batchNotices, overflowNotice } from "./notices.js";
 import { EnrollmentNotifier } from "./ports/enrollment-notifier.js";
 import { EnrollmentStore } from "./ports/enrollment-store.js";
@@ -36,6 +32,7 @@ import {
   normalizedChoice,
   rejectChoice,
   rosterChoices,
+  runsSession,
 } from "./roster.js";
 import {
   canEnrollUsers,
@@ -44,16 +41,6 @@ import {
   availableAllowance,
 } from "./rules.js";
 import { shadowbannedSeats, viewerFooter } from "./viewer-footer.js";
-
-const EXPLICIT_CHOICES: ReadonlySet<string> = new Set([
-  "cancel",
-  "enroll",
-  "waitlist",
-  INCLUDE_VALUE,
-]);
-
-const isExplicitChoice = (value: string): value is ExplicitChoice =>
-  EXPLICIT_CHOICES.has(value);
 
 const valueFor = (input: SubmitEnrollmentsInput, userId: number): string =>
   normalizedChoice(
@@ -124,6 +111,7 @@ const formErrors = Effect.fn("SubmitEnrollments.formErrors")(
     const errors: EnrollmentNotice[] = context.people.flatMap((facts) => {
       const rejection = rejectChoice({
         choices: rosterChoices(facts, context.policy),
+        runsSession: runsSession(facts),
         personName: facts.person.name,
         policy: context.policy,
         value: valueFor(input, facts.person.id),
@@ -204,44 +192,33 @@ const invalidFormNotices = (
 const requestsFor = (
   context: EnrollmentContext,
   input: SubmitEnrollmentsInput
-): readonly EnrollmentRequest[] => {
-  if (input.mode === "desired") {
-    return desiredStateRequests({
-      conflictedUserIds: context.conflictedUserIds,
-      household: context.people.map((facts) => ({
-        choices: rosterChoices(facts, context.policy),
-        desiredIn: valueFor(input, facts.person.id) === INCLUDE_VALUE,
-        isActive: facts.person.isActive,
-        isMember: facts.isMember,
-        name: facts.person.name,
-        needsAccept: facts.needsAccept,
-        status: facts.status,
-        userId: facts.person.id,
-      })),
-      seating: {
-        eligibleWindows: context.eligible,
-        enrolledCount: context.session.seats.enrolledCount,
-        participantsLimit: context.session.participantsLimit,
-        viewerIsConfigured: context.viewerIsConfigured,
-      },
-    });
-  }
-
-  return explicitRequests(
-    context.people.map((facts) => {
-      const value = valueFor(input, facts.person.id);
-
-      return {
-        choice: isExplicitChoice(value) ? value : null,
-        isActive: facts.person.isActive,
-        isMember: facts.isMember,
-        name: facts.person.name,
-        needsAccept: facts.needsAccept,
-        userId: facts.person.id,
-      };
-    })
-  );
-};
+) =>
+  memberRequests({
+    conflictedUserIds: context.conflictedUserIds,
+    desired: input.mode === "desired",
+    guestCount: context.eligible.some(
+      (window) => window.allowAnonymousEnrollment
+    )
+      ? context.session.viewerGuestCount
+      : null,
+    guests: input.guests,
+    people: context.people.map((facts) => ({
+      choices: rosterChoices(facts, context.policy),
+      isActive: facts.person.isActive,
+      isMember: facts.isMember,
+      name: facts.person.name,
+      needsAccept: facts.needsAccept,
+      status: facts.status,
+      submitted: valueFor(input, facts.person.id),
+      userId: facts.person.id,
+    })),
+    seating: {
+      eligibleWindows: context.eligible,
+      enrolledCount: context.session.seats.enrolledCount,
+      participantsLimit: context.session.participantsLimit,
+      viewerIsConfigured: context.viewerIsConfigured,
+    },
+  });
 
 const commit = Effect.fn("SubmitEnrollments.commit")(function* commit(options: {
   readonly context: EnrollmentContext;
@@ -309,7 +286,11 @@ const commit = Effect.fn("SubmitEnrollments.commit")(function* commit(options: {
         return yield* refuse({
           destination: "enrollPage",
           eventSlug: session.eventSlug,
-          notices: [overflowNotice(decided.failure)],
+          notices: [
+            Predicate.isTagged(decided.failure, "NothingToChangeError")
+              ? notice("warning", decided.failure.message)
+              : overflowNotice(decided.failure),
+          ],
         });
       }
 
@@ -356,50 +337,25 @@ const submit = Effect.fn("SubmitEnrollments.submit")(function* submit(
     });
   }
 
-  const requests = requestsFor(context, input);
+  const planned = requestsFor(context, input);
 
-  if (
-    !(
-      requests.length > 0 &&
-      requests.every((request) => request.choice === "cancel")
-    ) &&
-    context.eligible.length === 0
-  ) {
-    return yield* refuse({
-      destination: "event",
-      eventSlug: session.eventSlug,
-      notices: [
-        notice(
-          "error",
-          "No enrollment configuration is available for this session."
-        ),
-      ],
-    });
+  if (Result.isFailure(planned)) {
+    return yield* refuse(
+      Predicate.isTagged(planned.failure, "NoEligibleWindowError")
+        ? {
+            destination: "event",
+            eventSlug: session.eventSlug,
+            notices: [notice("error", planned.failure.message)],
+          }
+        : {
+            destination: "enrollPage",
+            eventSlug: session.eventSlug,
+            notices: [notice("warning", planned.failure.message)],
+          }
+    );
   }
 
-  const guestsAllowed = context.eligible.some(
-    (window) => window.allowAnonymousEnrollment
-  );
-
-  const guestsTarget = guestsAllowed ? input.guests : null;
-
-  const guestsChanged =
-    guestsTarget !== null && guestsTarget !== session.viewerGuestCount;
-
-  if (requests.length === 0 && !guestsChanged) {
-    return yield* refuse({
-      destination: "enrollPage",
-      eventSlug: session.eventSlug,
-      notices: [
-        notice(
-          "warning",
-          guestsTarget !== null || input.mode === "desired"
-            ? "No changes."
-            : "Please select at least one user to enroll."
-        ),
-      ],
-    });
-  }
+  const { requests, guestsTarget } = planned.success;
 
   const { batch, expiries } = yield* commit({
     context,

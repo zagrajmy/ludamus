@@ -42,6 +42,7 @@ export const SessionContext = Schema.Struct({
   eventName: Schema.String,
   eventSlug: Schema.String,
   facilitatorName: Schema.String,
+  hostIds: Schema.Array(Schema.Int),
   isPubliclyScheduled: Schema.Boolean,
   minAge: Schema.Int,
   participantsLimit: Schema.Int,
@@ -94,9 +95,9 @@ export const LockedSession = Schema.Struct({
   eventId: Schema.Int,
   eventSlug: Schema.String,
   guestParticipationIds: Schema.Array(Schema.Int),
+  hostIds: Schema.Array(Schema.Int),
   participantsLimit: Schema.Int,
   participations: Schema.Array(ExistingParticipation),
-  presenterId: Schema.NullOr(Schema.Int),
   shadowbannedUserIds: Schema.Array(Schema.Int),
   title: Schema.String,
 });

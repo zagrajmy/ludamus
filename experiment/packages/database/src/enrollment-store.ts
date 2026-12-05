@@ -29,6 +29,7 @@ import {
   lockSessionRowStatement,
 } from "./seat-locks.js";
 import { seatsQuery } from "./seats.js";
+import { sessionHostIdsStatement } from "./session-hosts.js";
 import { SeatsRow } from "./shared-rows.js";
 import { PUBLIC_SCHEDULED_SESSION, ROW_BUDGET } from "./sql-fragments.js";
 
@@ -275,6 +276,9 @@ export const makeEnrollmentStore = Effect.gen(function* makeEnrollmentStore() {
         eventName: row.eventName,
         eventSlug: row.eventSlug,
         facilitatorName: row.facilitatorName,
+        hostIds: (yield* sessionHostIdsStatement(sql, row.sessionId).pipe(
+          decodeRows(operation, UserIdRow)
+        )).map((host) => host.id),
         isPubliclyScheduled: row.isPubliclyScheduled,
         minAge: row.minAge,
         participantsLimit: row.participantsLimit,
@@ -424,10 +428,12 @@ export const makeEnrollmentStore = Effect.gen(function* makeEnrollmentStore() {
         eventSlug: head.value.eventSlug,
         guestParticipationIds: guests.map((guest) => guest.id),
         participantsLimit: head.value.participantsLimit,
+        hostIds: (yield* sessionHostIdsStatement(sql, input.sessionId).pipe(
+          decodeRows(operation, UserIdRow)
+        )).map((row) => row.id),
         participations: participations.filter((row) =>
           input.householdUserIds.includes(row.userId)
         ),
-        presenterId: head.value.presenterId,
         shadowbannedUserIds: shadowbanned.map((row) => row.id),
         title: head.value.title,
       };

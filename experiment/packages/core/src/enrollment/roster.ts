@@ -8,6 +8,7 @@ export const INCLUDE_VALUE = "include";
 export interface RosterFacts {
   readonly person: RosterPerson;
   readonly isViewer: boolean;
+  readonly isHost: boolean;
   readonly isMember: boolean;
   readonly needsAccept: boolean;
   readonly memberCanEnroll: boolean;
@@ -82,7 +83,7 @@ const ownChoices = (
   });
 };
 
-export const rosterChoices = (
+const personChoices = (
   facts: RosterFacts,
   policy: FormPolicy
 ): readonly RosterChoice[] => {
@@ -105,6 +106,20 @@ export const rosterChoices = (
   return ownChoices(facts, policy);
 };
 
+export const rosterChoices = (
+  facts: RosterFacts,
+  policy: FormPolicy
+): readonly RosterChoice[] => {
+  const choices = personChoices(facts, policy);
+
+  return facts.isHost
+    ? choices.filter((choice) => choice === "cancel")
+    : choices;
+};
+
+export const runsSession = (facts: RosterFacts): boolean =>
+  facts.isHost && facts.status === null;
+
 const badge = (facts: RosterFacts): EnrollmentRow["badge"] => {
   const offered = facts.status === "offered";
 
@@ -124,6 +139,10 @@ const badge = (facts: RosterFacts): EnrollmentRow["badge"] => {
     return { label: "On the waiting list", variant: "warning" };
   }
 
+  if (runsSession(facts)) {
+    return { label: "Runs this session", variant: "muted" };
+  }
+
   if (facts.hasTimeConflict) {
     return { label: "Time conflict", variant: "danger" };
   }
@@ -139,6 +158,10 @@ const notAvailableReason = (
   facts: RosterFacts,
   includable: boolean
 ): string => {
+  if (runsSession(facts)) {
+    return "Runs this session";
+  }
+
   if (facts.hasTimeConflict) {
     return "Time conflict";
   }
@@ -210,6 +233,7 @@ export const rejectChoice = (options: {
   readonly policy: FormPolicy;
   readonly personName: string;
   readonly viewerEmail: string;
+  readonly runsSession: boolean;
 }): ChoiceRejection | null => {
   const { value, policy } = options;
   const user = options.personName === "" ? "User" : options.personName;
@@ -221,6 +245,13 @@ export const rejectChoice = (options: {
     options.choices.some((choice) => choice === value)
   ) {
     return null;
+  }
+
+  if (options.runsSession && (value === "enroll" || value === "waitlist")) {
+    return {
+      msgid: "%(user)s runs this session and cannot take a seat in it",
+      vars: { user },
+    };
   }
 
   if (value === "enroll") {

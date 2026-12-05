@@ -56,7 +56,7 @@ const BatchDraft = Schema.Struct({
   others: between(0, 2),
   participantsLimit: between(1, 8),
   partyId: Schema.NullOr(Schema.Literal(7)),
-  presenterId: Schema.NullOr(between(1, 5)),
+  hostIds: Schema.Array(UserId).check(Schema.isMaxLength(2)),
   shadowbanned: Schema.Array(UserId).check(Schema.isMaxLength(2)),
   statuses: Schema.Array(Schema.NullOr(ParticipationStatus)).check(
     Schema.isMinLength(4),
@@ -120,7 +120,7 @@ const toBatch = (draft: BatchDraft): Batch => {
       ),
       participantsLimit: draft.participantsLimit,
       participations,
-      presenterId: draft.presenterId,
+      hostIds: [...new Set(draft.hostIds)],
       shadowbannedUserIds: [...new Set(draft.shadowbanned)],
       viewerIsConfigured: draft.viewerIsConfigured,
     },
@@ -167,6 +167,21 @@ const occupiedAfter = (
   return occupied;
 };
 
+const holdsAlready = (
+  session: EnrollSessionState,
+  req: EnrollmentRequest
+): boolean => {
+  const held = session.participations.find(
+    (row) => row.userId === req.userId
+  )?.status;
+
+  return (
+    !req.needsAccept &&
+    ((req.choice === "enroll" && held === "confirmed") ||
+      (req.choice === "waitlist" && held === "waiting"))
+  );
+};
+
 const seatedUserIds = (batch: EnrollmentBatch): readonly number[] =>
   batch.writes.flatMap((write) =>
     (Predicate.isTagged(write, "Save") && write.status === "confirmed") ||
@@ -205,17 +220,17 @@ describe("processEnrollments", () => {
   );
 
   it.prop(
-    "never seats the presenter or a player they shadowbanned",
+    "never seats a session host or a player the presenter shadowbanned",
     batches,
     ({ batch }) => {
       const outcome = processEnrollments(batch);
 
-      if (Result.isFailure(outcome) || batch.session.presenterId === null) {
+      if (Result.isFailure(outcome)) {
         return;
       }
 
       const barred = new Set([
-        batch.session.presenterId,
+        ...batch.session.hostIds,
         ...batch.session.shadowbannedUserIds,
       ]);
 
@@ -270,22 +285,31 @@ describe("processEnrollments", () => {
     }
   );
 
-  it.prop("answers every request exactly once", batches, ({ batch }) => {
-    const outcome = processEnrollments(batch);
+  it.prop(
+    "answers every request that would change a seat exactly once",
+    batches,
+    ({ batch }) => {
+      const outcome = processEnrollments(batch);
 
-    if (Result.isFailure(outcome)) {
-      return;
+      if (Result.isFailure(outcome)) {
+        return;
+      }
+
+      const answered = [
+        ...outcome.success.cancelledUsers,
+        ...outcome.success.confirmedUsers,
+        ...outcome.success.waitingUsers,
+        ...outcome.success.skippedUsers.map((person) => person.name),
+        ...outcome.success.heldSeats.map((person) => person.name),
+      ];
+
+      const changing = batch.requests
+        .filter((req) => !holdsAlready(batch.session, req))
+        .map((req) => req.name);
+
+      expect(answered.toSorted()).toEqual(changing.toSorted());
     }
-
-    const answered =
-      outcome.success.cancelledUsers.length +
-      outcome.success.skippedUsers.length +
-      outcome.success.confirmedUsers.length +
-      outcome.success.waitingUsers.length +
-      outcome.success.heldSeats.length;
-
-    expect(answered).toBe(batch.requests.length);
-  });
+  );
 
   it.prop(
     "a refusal always names more seats asked for than are free",
@@ -293,7 +317,10 @@ describe("processEnrollments", () => {
     ({ batch }) => {
       const outcome = processEnrollments(batch);
 
-      if (Result.isFailure(outcome)) {
+      if (
+        Result.isFailure(outcome) &&
+        Predicate.isTagged(outcome.failure, "NotEnoughSpotsError")
+      ) {
         expect(outcome.failure.requested).toBeGreaterThan(
           outcome.failure.available
         );

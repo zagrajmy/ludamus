@@ -5,7 +5,12 @@ import {
   ParticipationStatus,
 } from "../participation.js";
 import { NotEnoughSpotsError } from "./not-enough-spots-error.js";
+import { INCLUDE_VALUE } from "./roster.js";
 import type { EnrollmentWindowLike } from "./schemas.js";
+import {
+  NoEligibleWindowError,
+  NothingToChangeError,
+} from "./submit-errors.js";
 import { canEnroll, policyAvailableSlots, policyForActor } from "./windows.js";
 
 export const EnrollRequestChoice = Schema.Literals([
@@ -55,8 +60,8 @@ export const EnrollSessionState = Schema.Struct({
   ...SeatAvailability.fields,
   conflictedUserIds: Schema.Array(Schema.Int),
   guestParticipationIds: Schema.Array(Schema.Int),
+  hostIds: Schema.Array(Schema.Int),
   participations: Schema.Array(ExistingParticipation),
-  presenterId: Schema.NullOr(Schema.Int),
   shadowbannedUserIds: Schema.Array(Schema.Int),
 });
 
@@ -66,14 +71,14 @@ export const SkipReason = Schema.Literals([
   "session_host",
   "not_available",
   "time_conflict",
-  "manages_own_enrollment",
+  "manages_own",
   "no_enrollment_to_cancel",
 ]);
 
 export type SkipReason = typeof SkipReason.Type;
 
 export const SKIP_REASON_MSGIDS: Readonly<Record<SkipReason, string>> = {
-  manages_own_enrollment: "%(name)s (manages their own enrollment)",
+  manages_own: "%(name)s (manages their own enrollment)",
   no_enrollment_to_cancel: "%(name)s (no enrollment to cancel)",
   not_available: "%(name)s (not available)",
   session_host: "%(name)s (session host)",
@@ -257,18 +262,17 @@ const join = (options: {
   readonly ledger: Ledger;
   readonly req: EnrollmentRequest & { readonly choice: "enroll" | "waitlist" };
   readonly session: EnrollSessionState;
-  readonly shadowbanned: readonly number[];
   readonly partyId: number | null;
 }): void => {
   const { ledger, req, session } = options;
 
-  if (session.presenterId !== null && req.userId === session.presenterId) {
+  if (session.hostIds.includes(req.userId)) {
     ledger.skippedUsers.push({ name: req.name, reason: "session_host" });
 
     return;
   }
 
-  if (options.shadowbanned.includes(req.userId)) {
+  if (session.shadowbannedUserIds.includes(req.userId)) {
     ledger.skippedUsers.push({ name: req.name, reason: "not_available" });
 
     return;
@@ -289,7 +293,7 @@ const join = (options: {
     if (!isFreshSignup) {
       ledger.skippedUsers.push({
         name: req.name,
-        reason: "manages_own_enrollment",
+        reason: "manages_own",
       });
 
       return;
@@ -330,13 +334,29 @@ const isJoin = (
 ): req is EnrollmentRequest & { readonly choice: "enroll" | "waitlist" } =>
   req.choice !== "cancel";
 
+const alreadySo = (
+  req: EnrollmentRequest,
+  participations: readonly ExistingParticipation[]
+): boolean => {
+  if (req.needsAccept || req.choice === "cancel") {
+    return false;
+  }
+
+  const held = participations.find((row) => row.userId === req.userId);
+
+  return held?.status === STATUS_BY_CHOICE[req.choice];
+};
+
 export const processEnrollments = (options: {
   readonly session: EnrollSessionState;
   readonly requests: readonly EnrollmentRequest[];
   readonly partyId: number | null;
   readonly guestsTarget: number | null;
-}): Result.Result<EnrollmentBatch, NotEnoughSpotsError> => {
-  const { session, requests, partyId } = options;
+}): Result.Result<
+  EnrollmentBatch,
+  NotEnoughSpotsError | NothingToChangeError
+> => {
+  const { session, partyId } = options;
 
   const guestsDelta =
     options.guestsTarget === null
@@ -345,6 +365,19 @@ export const processEnrollments = (options: {
 
   const guestSeatsNeeded = Math.max(guestsDelta, 0);
   const guestSeatsFreed = Math.max(-guestsDelta, 0);
+
+  const requests = options.requests.filter(
+    (req) => !alreadySo(req, session.participations)
+  );
+
+  if (
+    options.requests.length > 0 &&
+    requests.length === 0 &&
+    guestSeatsNeeded === 0 &&
+    guestSeatsFreed === 0
+  ) {
+    return Result.fail(new NothingToChangeError({ quiet: true }));
+  }
 
   const capacity = checkCapacity({
     guestSeatsFreed,
@@ -372,9 +405,6 @@ export const processEnrollments = (options: {
     writes: [],
   };
 
-  const shadowbanned =
-    session.presenterId === null ? [] : session.shadowbannedUserIds;
-
   const ordered = [
     ...requests.filter((req) => req.choice === "cancel"),
     ...requests.filter((req) => req.choice !== "cancel"),
@@ -382,7 +412,7 @@ export const processEnrollments = (options: {
 
   for (const req of ordered) {
     if (isJoin(req)) {
-      join({ ledger, partyId, req, session, shadowbanned });
+      join({ ledger, partyId, req, session });
     } else {
       cancel({ ledger, req, snapshot: session.participations });
     }
@@ -572,6 +602,81 @@ export const explicitRequests = (
         ]
       : []
   );
+
+export const SubmittedPerson = Schema.Struct({
+  choices: Schema.Array(EnrollRequestChoice),
+  isActive: Schema.Boolean,
+  isMember: Schema.Boolean,
+  name: Schema.String,
+  needsAccept: Schema.Boolean,
+  status: Schema.NullOr(ParticipationStatus),
+  submitted: Schema.String,
+  userId: Schema.Int,
+});
+
+export type SubmittedPerson = typeof SubmittedPerson.Type;
+
+export interface MemberRequests {
+  readonly requests: readonly EnrollmentRequest[];
+  readonly guestsTarget: number | null;
+}
+
+const explicitChoiceOf = (submitted: string): ExplicitChoice | null =>
+  submitted === "cancel" || submitted === "enroll" || submitted === "waitlist"
+    ? submitted
+    : null;
+
+export const memberRequests = (options: {
+  readonly people: readonly SubmittedPerson[];
+  readonly desired: boolean;
+  readonly conflictedUserIds: readonly number[];
+  readonly seating: SeatAvailability;
+  readonly guestCount: number | null;
+  readonly guests: number | null;
+}): Result.Result<
+  MemberRequests,
+  NoEligibleWindowError | NothingToChangeError
+> => {
+  const { people, seating } = options;
+
+  const requests = options.desired
+    ? desiredStateRequests({
+        conflictedUserIds: options.conflictedUserIds,
+        household: people.map((person) => ({
+          ...person,
+          desiredIn: person.submitted === INCLUDE_VALUE,
+        })),
+        seating,
+      })
+    : explicitRequests(
+        people.map((person) => ({
+          ...person,
+          choice: explicitChoiceOf(person.submitted),
+        }))
+      );
+
+  const onlyCancels =
+    requests.length > 0 && requests.every((req) => req.choice === "cancel");
+
+  if (!onlyCancels && seating.eligibleWindows.length === 0) {
+    return Result.fail(new NoEligibleWindowError({}));
+  }
+
+  const guestsTarget = options.guestCount === null ? null : options.guests;
+
+  if (
+    requests.length === 0 &&
+    (guestsTarget === null || guestsTarget === options.guestCount)
+  ) {
+    return Result.fail(
+      new NothingToChangeError({
+        quiet: guestsTarget !== null || options.desired,
+      })
+    );
+  }
+
+  return Result.succeed({ guestsTarget, requests });
+};
 
 export interface EnrollmentMessage {
   readonly level: "success" | "warning";
