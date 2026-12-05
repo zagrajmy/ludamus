@@ -34,7 +34,11 @@ export type CivilDate = typeof CivilDate.Type;
 
 const DAY_MILLIS = 86_400_000;
 
-export const localize = (options: {
+const LOCALIZED_MEMO_LIMIT = 8192;
+
+const localized = new Map<string, LocalDateTime>();
+
+const localizeNow = (options: {
   readonly instant: DateTime.DateTime;
   readonly timeZone: DateTime.TimeZone;
 }): LocalDateTime => {
@@ -56,6 +60,27 @@ export const localize = (options: {
       year: parts.year,
     }),
   };
+};
+
+export const localize = (options: {
+  readonly instant: DateTime.DateTime;
+  readonly timeZone: DateTime.TimeZone;
+}): LocalDateTime => {
+  const key = `${DateTime.zoneToString(options.timeZone)}@${DateTime.toEpochMillis(options.instant)}`;
+  const known = localized.get(key);
+
+  if (known !== undefined) {
+    return known;
+  }
+
+  if (localized.size >= LOCALIZED_MEMO_LIMIT) {
+    localized.clear();
+  }
+
+  const local = localizeNow(options);
+  localized.set(key, local);
+
+  return local;
 };
 
 export const dateOf = (options: {

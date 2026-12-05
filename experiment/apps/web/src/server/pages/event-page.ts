@@ -23,7 +23,7 @@ import {
 } from "@zagrajmy/core/enrollment/windows";
 import { formatDuration } from "@zagrajmy/core/proposal/durations";
 import type { Locale } from "@zagrajmy/i18n";
-import { formatDate, shortDate } from "@zagrajmy/i18n";
+import { formatDate, formatInstant, shortDate } from "@zagrajmy/i18n";
 import { DateTime, Effect, Option, Predicate } from "effect";
 
 import type {
@@ -69,10 +69,10 @@ const format = (options: {
   readonly locale: Locale;
   readonly pattern: string;
 }) =>
-  formatDate({
+  formatInstant({
+    at: options.at,
     format: options.pattern,
     locale: options.locale,
-    value: DateTime.formatIso(options.at),
   });
 
 const whenLabel = (options: {

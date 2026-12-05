@@ -6,7 +6,7 @@ import {
   opening,
   turnoverWindows,
 } from "@zagrajmy/core/timeslots/day-turnover";
-import { formatDate } from "@zagrajmy/i18n";
+import { formatInstant } from "@zagrajmy/i18n";
 import type { Locale } from "@zagrajmy/i18n";
 import { DateTime } from "effect";
 
@@ -42,23 +42,20 @@ const millis = (instant: DateTime.DateTime) => DateTime.toEpochMillis(instant);
 
 const utcOf = (epochMillis: number) => DateTime.makeUnsafe(epochMillis);
 
-export const isoOf = (epochMillis: number) =>
-  DateTime.formatIso(utcOf(epochMillis));
-
 export const localFormat = (options: {
   readonly at: number;
   readonly format: string;
   readonly locale: Locale;
 }) =>
-  formatDate({
+  formatInstant({
+    at: utcOf(options.at),
     format: options.format,
     locale: options.locale,
-    value: isoOf(options.at),
   });
 
 const wallParts = (epochMillis: number) =>
-  DateTime.toParts(
-    DateTime.makeZonedUnsafe(utcOf(epochMillis), { timeZone: eventZone })
+  DateTime.toPartsUtc(
+    localize({ instant: utcOf(epochMillis), timeZone: eventZone }).wall
   );
 
 const hourFloor = (epochMillis: number) => {
@@ -167,11 +164,7 @@ const tileClocks = (options: {
   readonly locale: Locale;
   readonly start: number;
 }) => {
-  const zoned =
-    DateTime.toParts(
-      DateTime.makeZonedUnsafe(utcOf(options.start), { timeZone: eventZone })
-    ).hour !== wallParts(options.start).hour ||
-    zoneName(options.start) !== zoneName(options.end);
+  const zoned = zoneName(options.start) !== zoneName(options.end);
 
   return {
     endClock: clock({ at: options.end, locale: options.locale, zoned }),

@@ -218,18 +218,20 @@ const offsetMinutesOf = (designator: string | undefined) => {
   return designator.startsWith("-") ? -minutes : minutes;
 };
 
-const toLocal = (
-  instant: DateTime.DateTime,
-  microsecond: number
-): LocalDateTime => {
-  const zoned = DateTime.setZone(instant, WARSAW);
+type WarsawWall = Omit<LocalDateTime, "microsecond">;
+
+const WARSAW_WALL_MEMO_LIMIT = 8192;
+
+const warsawWalls = new Map<number, WarsawWall>();
+
+const warsawWallOf = (epochMillis: number): WarsawWall => {
+  const zoned = DateTime.setZone(DateTime.makeUnsafe(epochMillis), WARSAW);
   const parts = DateTime.toParts(zoned);
 
   return {
     day: parts.day,
-    epochMillis: DateTime.toEpochMillis(zoned),
+    epochMillis,
     hour: parts.hour,
-    microsecond,
     minute: parts.minute,
     month: parts.month,
     offsetMinutes: Math.round(DateTime.zonedOffset(zoned) / 60_000),
@@ -238,6 +240,31 @@ const toLocal = (
     year: parts.year,
   };
 };
+
+const warsawWallAt = (epochMillis: number): WarsawWall => {
+  const known = warsawWalls.get(epochMillis);
+
+  if (known !== undefined) {
+    return known;
+  }
+
+  if (warsawWalls.size >= WARSAW_WALL_MEMO_LIMIT) {
+    warsawWalls.clear();
+  }
+
+  const wall = warsawWallOf(epochMillis);
+  warsawWalls.set(epochMillis, wall);
+
+  return wall;
+};
+
+const toLocal = (
+  instant: DateTime.DateTime,
+  microsecond: number
+): LocalDateTime => ({
+  ...warsawWallAt(DateTime.toEpochMillis(instant)),
+  microsecond,
+});
 
 const parseDateTime = (value: string): Option.Option<LocalDateTime> => {
   const match = DATE_TIME.exec(value.trim());
@@ -521,6 +548,38 @@ export const formatDate = ({
     onNone: () => value,
     onSome: (local) => render(locale, local, format),
   });
+
+const FIRST_FOUR_DIGIT_YEAR_MILLIS = -62_167_219_200_000;
+
+const FIRST_FIVE_DIGIT_YEAR_MILLIS = 253_402_300_800_000;
+
+const MILLIS_PER_SECOND = 1000;
+
+const MICROS_PER_MILLI = 1000;
+
+export const formatInstant = ({
+  at,
+  format,
+  locale,
+}: {
+  readonly at: DateTime.DateTime;
+  readonly locale: Locale;
+  readonly format: string;
+}): string => {
+  const epochMillis = DateTime.toEpochMillis(at);
+
+  if (
+    epochMillis < FIRST_FOUR_DIGIT_YEAR_MILLIS ||
+    epochMillis >= FIRST_FIVE_DIGIT_YEAR_MILLIS
+  ) {
+    return formatDate({ format, locale, value: DateTime.formatIso(at) });
+  }
+
+  const millisecond =
+    ((epochMillis % MILLIS_PER_SECOND) + MILLIS_PER_SECOND) % MILLIS_PER_SECOND;
+
+  return render(locale, toLocal(at, millisecond * MICROS_PER_MILLI), format);
+};
 
 export const shortDate = (locale: Locale, value: string): string =>
   formatDate({

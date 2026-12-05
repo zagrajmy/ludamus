@@ -11,6 +11,7 @@ export {
   dateLeaf,
   formatDate,
   formatDateRange,
+  formatInstant,
   shortDate,
 } from "./dates.js";
 
