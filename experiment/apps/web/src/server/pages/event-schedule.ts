@@ -496,7 +496,7 @@ const placeConflicts = (positioned: readonly Placed[]): readonly Placed[] => {
 };
 
 const roomColumns = (keys: readonly RoomKey[]): readonly RoomColumn[] => {
-  let previous: string | undefined = undefined;
+  let previous: string | undefined;
 
   return keys.map(({ location }) => {
     const groupKey = location.parentId === 0 ? "" : String(location.parentId);

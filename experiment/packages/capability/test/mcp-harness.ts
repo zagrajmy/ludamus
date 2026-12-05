@@ -1,5 +1,5 @@
 // @effect-diagnostics asyncFunction:off -- The fetch shim below must be a Promise-returning function because that is what `FetchHttpClient.Fetch` calls; everything around it is Effect.
-import { Effect, Layer, Logger, References } from "effect";
+import { Effect, Layer, Logger, References, Schema } from "effect";
 import { McpProtocol, McpSchema, McpServer } from "effect/ai";
 import { constVoid } from "effect/Function";
 import {
@@ -85,7 +85,7 @@ export const makeMcpClient = Effect.fnUntraced(function* makeMcpClient<A, E>(
   );
 
   yield* client.initialize({
-    capabilities: {},
+    capabilities: Schema.decodeSync(McpSchema.ClientCapabilities)({}),
     clientInfo: { name: "TestClient", version: "0.0.0" },
     protocolVersion: "2025-06-18",
   });
