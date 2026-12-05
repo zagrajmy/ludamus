@@ -18,7 +18,11 @@ import type { PageContext } from "../page-context.js";
 
 type H = HtmlBuilder<EventPageMessage>;
 
-export type TileTiming = Readonly<{ endIso: string; startIso: string }>;
+export type TileTiming = Readonly<{
+  dayLabel?: string;
+  endIso: string;
+  startIso: string;
+}>;
 
 const flag = (on: boolean) => (on ? "true" : "false");
 
@@ -60,9 +64,9 @@ export const sessionAttributes = (
       ...(isEnded(session, now) ? [data("ended", "")] : []),
       data("start", options.tile?.startIso ?? timing.startIso),
       data("end", options.tile?.endIso ?? timing.endIso),
-      data("day", timing.day),
-      data("day-label", timing.dayLabel),
-      data("hour", timing.hour),
+      data("day", options.tile?.startIso.slice(0, 10) ?? timing.day),
+      data("day-label", options.tile?.dayLabel ?? timing.dayLabel),
+      data("hour", options.tile?.startIso.slice(11, 16) ?? timing.hour),
     ],
   });
 };

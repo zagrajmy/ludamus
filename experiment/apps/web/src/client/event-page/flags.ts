@@ -201,6 +201,7 @@ export const CardDay = Schema.Struct({
 export type CardDay = typeof CardDay.Type;
 
 export const LedgerTile = Schema.Struct({
+  dayLabel: Schema.String,
   endClock: Schema.String,
   endIso: Schema.String,
   endsAt: Schema.Number,

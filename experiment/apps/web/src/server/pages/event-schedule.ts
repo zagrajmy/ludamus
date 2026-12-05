@@ -220,6 +220,11 @@ export const buildLedger = (options: {
               locale: options.locale,
               start: tile.start,
             }),
+            dayLabel: localFormat({
+              at: tile.start,
+              format: "l, j F",
+              locale: options.locale,
+            }),
             endIso: localFormat({
               at: tile.end,
               format: "c",
