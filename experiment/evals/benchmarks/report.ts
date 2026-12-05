@@ -32,6 +32,17 @@ const BenchPageResult = Schema.Struct({
   }),
   host: Schema.optional(Schema.String),
   path: Schema.String,
+  vitals: Schema.optional(
+    Schema.Struct({
+      cumulativeLayoutShift: Schema.NullOr(Schema.Number),
+      interactionToNextPaintMs: Schema.NullOr(Schema.Number),
+      interactions: Schema.Number,
+      largestContentfulPaintMs: Schema.NullOr(Schema.Number),
+      reloads: Schema.Number,
+      skippedSteps: Schema.Number,
+      steps: Schema.Number,
+    })
+  ),
   weight: Schema.Struct({
     consoleErrors: Schema.Number,
     cssBytes: Schema.Number,
@@ -189,6 +200,40 @@ if (old !== null && fresh !== null) {
     push(
       `| ${page.label} | ${before.weight.status}/${page.weight.status} | ${before.weight.requests} | ${page.weight.requests} | ${kb(before.weight.transferBytes)} | ${kb(page.weight.transferBytes)} | ${ratio(before.weight.transferBytes, page.weight.transferBytes)} | ${kb(before.weight.htmlBytes)} | ${kb(page.weight.htmlBytes)} | ${kb(before.weight.jsBytes)} | ${kb(page.weight.jsBytes)} | ${kb(before.weight.cssBytes)} | ${kb(page.weight.cssBytes)} | ${ms(before.weight.largestContentfulPaintMs)} | ${ms(page.weight.largestContentfulPaintMs)} | ${before.weight.consoleErrors}/${page.weight.consoleErrors} |`
     );
+  }
+
+  const hasVitals =
+    fresh.pages.some((page) => page.vitals !== undefined) &&
+    old.pages.some((page) => page.vitals !== undefined);
+
+  if (hasVitals) {
+    push();
+    push("## Web vitals under throttling");
+    push();
+    push(
+      "Headless Chromium, 1280×720, CPU slowed 4×, network 150 ms latency and 1.6 Mbit/s down, cache empty, median of 3 runs. LCP and CLS are read after load; INP is the slowest of the scripted interactions on that page (theme switch everywhere; filters, search, rooms tab and session dialog on event pages). `steps` is performed/scripted; a step whose control a server does not render is skipped."
+    );
+    push();
+    push(
+      "| Page | old LCP | new LCP | ratio | old CLS | new CLS | old INP | new INP | ratio | steps old/new |"
+    );
+    push(
+      "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |"
+    );
+
+    for (const page of fresh.pages) {
+      const before = old.pages.find(samePage(page));
+      const after = page.vitals;
+      const prior = before?.vitals;
+
+      if (after === undefined || prior === undefined) {
+        continue;
+      }
+
+      push(
+        `| ${page.label} | ${ms(prior.largestContentfulPaintMs)} | ${ms(after.largestContentfulPaintMs)} | ${ratio(prior.largestContentfulPaintMs ?? Number.NaN, after.largestContentfulPaintMs ?? Number.NaN)} | ${show(prior.cumulativeLayoutShift)} | ${show(after.cumulativeLayoutShift)} | ${ms(prior.interactionToNextPaintMs)} | ${ms(after.interactionToNextPaintMs)} | ${ratio(prior.interactionToNextPaintMs ?? Number.NaN, after.interactionToNextPaintMs ?? Number.NaN)} | ${prior.steps - prior.skippedSteps}/${prior.steps} · ${after.steps - after.skippedSteps}/${after.steps} |`
+      );
+    }
   }
 
   const hasLighthouse = fresh.pages.some((page) => page.lighthouse !== null);
