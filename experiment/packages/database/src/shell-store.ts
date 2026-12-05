@@ -3,6 +3,7 @@ import { ShellStore } from "@zagrajmy/core/ports/shell-store";
 import { Effect, Layer, Option } from "effect";
 import { SqlClient } from "effect/sql/SqlClient";
 
+import { avatarColumns } from "./avatar-sql.js";
 import { decodeRows } from "./rows.js";
 
 export const ShellStoreLive = Layer.effect(
@@ -40,8 +41,9 @@ export const ShellStoreLive = Layer.effect(
       viewer: ({ sphereId, userId }) =>
         sql`
           SELECT user.id AS id, user.name AS name, user.username AS username,
-                 user.email AS email, user.avatar_url AS avatarUrl,
-                 user.use_gravatar AS useGravatar, user.is_superuser AS isSuperuser,
+                 user.email AS email,
+                 ${sql.literal(avatarColumns("user", { gravatar: "useGravatar", url: "avatarUrl" }))},
+                 user.is_superuser AS isSuperuser,
                  (
                    SELECT role FROM sphere_managers
                    WHERE sphere_managers.sphere_id = ${sphereId} AND sphere_managers.user_id = user.id

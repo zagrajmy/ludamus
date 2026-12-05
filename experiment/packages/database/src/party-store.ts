@@ -13,6 +13,7 @@ import { DateTime, Effect, Layer, Option, Schema } from "effect";
 import { SqlClient } from "effect/sql/SqlClient";
 import type { Fragment } from "effect/sql/Statement";
 
+import { avatarColumns } from "./avatar-sql.js";
 import {
   decodeFirst,
   decodeInput,
@@ -26,7 +27,8 @@ import { ROW_BUDGET } from "./sql-fragments.js";
 
 const LEADER_COLUMNS = `
   u.id AS leaderId, u.name AS leaderName, u.slug AS leaderSlug, u.username AS leaderUsername,
-  u.email AS leaderEmail, u.avatar_url AS leaderAvatarUrl, u.use_gravatar AS leaderUseGravatar,
+  u.email AS leaderEmail,
+  ${avatarColumns("u", { gravatar: "leaderUseGravatar", url: "leaderAvatarUrl" })},
   u.user_type AS leaderUserType, u.manager_id AS leaderManagerId`;
 
 const PartyRow = Schema.Struct({
@@ -179,13 +181,15 @@ export const makePartyStore = Effect.gen(function* makePartyStore() {
         byParty.set(partyId, list);
       }
 
-      return parties.map((party): Party => ({
-        createdAt: party.createdAt,
-        id: party.id,
-        leader: leaderOf(party),
-        members: byParty.get(party.id) ?? [],
-        name: party.name,
-      }));
+      return parties.map(
+        (party): Party => ({
+          createdAt: party.createdAt,
+          id: party.id,
+          leader: leaderOf(party),
+          members: byParty.get(party.id) ?? [],
+          name: party.name,
+        })
+      );
     }
   );
 

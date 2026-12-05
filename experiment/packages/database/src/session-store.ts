@@ -771,6 +771,7 @@ export const makeSessionStore = Effect.gen(function* makeSessionStore() {
         INSERT INTO session ${sql.insert({
           category_id: input.categoryId,
           contact_email: input.contactEmail,
+          contact_language: "",
           cover_image: "",
           cover_image_original_name: "",
           creation_time: now,

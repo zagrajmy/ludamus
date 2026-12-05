@@ -29,7 +29,7 @@ Writes that touch several tables run in `sql.withTransaction`. A capability that
 | --- | --- | --- | --- |
 | `event`, `event_proposal_settings` | `EventStore` | `event-store.ts` | `chronology.EventRepository.list_for_events_page/list_by_sphere/read/read_in_sphere/read_by_slug`, `submissions.EventProposalSettingsRepository.read_by_event` |
 | `session`, `session_facilitators`, `session_time_slots`, `session_tracks`, `session_field_value` | `SessionStore` | `session-store.ts` | `session_cards.scheduled_session_cards`, `SessionRepository.read_modal/read/read_by_event/create/update/soft_delete/restore/list_sessions_by_event/list_deleted_by_event/list_by_facilitator/slug_exists/set_*/read_*/save_field_values/count_by_track`, `sessions.review_inbox_proposals/own_pending_proposals` |
-| `agenda_item` | `AgendaItemStore` | `agenda-item-store.ts` | `AgendaItemRepository.read_by_session/list_overlapping_in_space/create/delete` |
+| `agenda_item` | `AgendaItemStore` | `agenda-item-store.ts` | `AgendaItemRepository.read_by_session/create/delete` |
 | `space` | `SpaceStore` | `space-store.ts` | `SpaceRepository.list_by_event/read`, `session_cards._location_index` |
 | `time_slot` | `TimeSlotStore` | `time-slot-store.ts` | `TimeSlotRepository.list_by_event/read_by_event/pks_with_proposals` |
 | `track`, `track_spaces`, `track_managers` | `TrackStore` | `track-store.ts` | `TrackRepository.*` (create/update/delete, lists, `_track_by_name`) |
@@ -101,7 +101,7 @@ Every list has an explicit `LIMIT` from `ROW_BUDGET` in `sql-fragments.ts` (gues
 
 ## Not ported
 
-- Avatar URLs: Django resolves Gravatar (`display_avatar_url`); stores return `avatarUrl` and `useGravatar` raw.
+- Avatar URLs: stores resolve `User.avatar_source` in SQL (`avatar-sql.ts`) the way `display_avatar_url` does: the chosen picture, else the provider picture, else Gravatar. `avatarUrl` is the uploaded (`/media/…`) or provider URL, `useGravatar` means Gravatar is the shown picture; hashing the address stays with the page.
 - File URLs: `coverImage`, `logo`, `headerImage` are storage paths; prefix them with the media URL.
 - A room filed under another event (`session_cards._location` fallback): such a card gets `NO_LOCATION`.
 - Time-slot, space, category and field CRUD, schedule-change acknowledgement, errata, imports and the confirmation dashboards are outside the slice.

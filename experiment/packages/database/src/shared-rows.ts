@@ -11,12 +11,13 @@ import {
 } from "@zagrajmy/core";
 import { Schema } from "effect";
 
+import { avatarColumns } from "./avatar-sql.js";
 import { SqlBool, SqlDateTime, SqlJson } from "./rows.js";
 
 export const USER_SUMMARY_COLUMNS = (alias: string) => `
   ${alias}.id AS id, ${alias}.name AS name, ${alias}.slug AS slug,
   ${alias}.username AS username, ${alias}.email AS email,
-  ${alias}.avatar_url AS avatarUrl, ${alias}.use_gravatar AS useGravatar,
+  ${avatarColumns(alias, { gravatar: "useGravatar", url: "avatarUrl" })},
   ${alias}.user_type AS userType, ${alias}.manager_id AS managerId`;
 
 export const UserSummaryRow = Schema.Struct({

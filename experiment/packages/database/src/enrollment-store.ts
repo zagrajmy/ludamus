@@ -13,6 +13,7 @@ import { EnrollmentWindowRules } from "@zagrajmy/core/enrollment/schemas";
 import { DateTime, Effect, Layer, Match, Option, Schema } from "effect";
 import { SqlClient } from "effect/sql/SqlClient";
 
+import { avatarColumns } from "./avatar-sql.js";
 import { asEnrollmentFailure } from "./enrollment-errors.js";
 import {
   decodeFirst,
@@ -139,7 +140,7 @@ const WINDOW_BUDGET = 200;
 
 const PERSON_COLUMNS = `
   u.id AS id, u.name AS name, u.email AS email, u.slug AS slug,
-  u.avatar_url AS avatarUrl, u.use_gravatar AS useGravatar, u.is_active AS isActive`;
+  ${avatarColumns("u", { gravatar: "useGravatar", url: "avatarUrl" })}, u.is_active AS isActive`;
 
 const randomSuffix = (): string =>
   [...crypto.getRandomValues(new Uint8Array(8))]
@@ -163,14 +164,16 @@ export const makeEnrollmentStore = Effect.gen(function* makeEnrollmentStore() {
     }).pipe(
       decodeFirst(options.operation, SeatsRow),
       Effect.map(
-        Option.map((row): SessionSeatCounts => ({
-          effectiveParticipantsLimit: row.effectiveParticipantsLimit,
-          eligibleWindowIds: row.eligibleWindowIds,
-          enrolledCount: row.enrolledCount,
-          isFull: row.isFull,
-          seatsLeft: row.seatsLeft,
-          waitingCount: row.waitingCount,
-        }))
+        Option.map(
+          (row): SessionSeatCounts => ({
+            effectiveParticipantsLimit: row.effectiveParticipantsLimit,
+            eligibleWindowIds: row.eligibleWindowIds,
+            enrolledCount: row.enrolledCount,
+            isFull: row.isFull,
+            seatsLeft: row.seatsLeft,
+            waitingCount: row.waitingCount,
+          })
+        )
       )
     );
 
@@ -223,8 +226,8 @@ export const makeEnrollmentStore = Effect.gen(function* makeEnrollmentStore() {
           SELECT 1 FROM shadowban sb WHERE sb.owner_id = s.presenter_id AND sb.target_id = ${input.viewerId})) AS viewerShadowbanned,
         (SELECT COUNT(*) FROM session_participant gp JOIN user gu ON gu.id = gp.user_id
           WHERE gp.session_id = s.id AND gp.enrolled_by_id = ${input.viewerId} AND gu.user_type = 'anonymous') AS viewerGuestCount,
-        pu.name AS presenterName, pu.email AS presenterEmail, pu.avatar_url AS presenterAvatarUrl,
-        pu.use_gravatar AS presenterUseGravatar
+        pu.name AS presenterName, pu.email AS presenterEmail,
+        ${sql.literal(avatarColumns("pu", { gravatar: "presenterUseGravatar", url: "presenterAvatarUrl" }))}
       FROM session s
       JOIN event e ON e.id = s.event_id
       LEFT JOIN agenda_item a ON a.session_id = s.id
@@ -494,6 +497,7 @@ export const makeEnrollmentStore = Effect.gen(function* makeEnrollmentStore() {
 
         const [guest] = yield* sql`INSERT INTO user ${sql.insert({
           age_band: "unknown",
+          avatar_source: "provider",
           avatar_url: "",
           claim_token: "",
           date_joined: now,
@@ -504,6 +508,7 @@ export const makeEnrollmentStore = Effect.gen(function* makeEnrollmentStore() {
           is_active: 0,
           is_staff: 0,
           is_superuser: 0,
+          language: "",
           last_login: null,
           manager_id: null,
           name: input.guestName,
@@ -511,7 +516,7 @@ export const makeEnrollmentStore = Effect.gen(function* makeEnrollmentStore() {
           pending_email: "",
           privacy_revision: "",
           slug: `guest-${suffix}`,
-          use_gravatar: 0,
+          uploaded_avatar: "",
           user_type: "anonymous",
           username: `anon_${suffix}`,
         })} RETURNING id`.pipe(decodeRows(operation, IdRow));
