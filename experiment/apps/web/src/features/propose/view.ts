@@ -10,6 +10,7 @@ import { categoryOf, stepsOf } from "../../client/propose/model.js";
 import type { ProposeModel } from "../../client/propose/model.js";
 import { avatar } from "../../ui/avatar.js";
 import { cx } from "../../ui/cx.js";
+import { checkboxToggle } from "../../ui/form.js";
 import type { Translator } from "../../ui/i18n.js";
 import { icon } from "../../ui/icon.js";
 import type { IconData } from "../../ui/icon.js";
@@ -490,28 +491,15 @@ const daysStep = (ctx: Ctx, h: H) => {
                   h.div(
                     [h.Class("flex flex-wrap gap-2")],
                     day.slots.map((slot) =>
-                      h.label(
-                        [h.Key(slot.value), h.Class("cursor-pointer")],
-                        [
-                          h.input([
-                            h.Type("checkbox"),
-                            h.Name("availability"),
-                            h.Attribute("value", slot.value),
-                            h.Class("peer sr-only"),
-                            ...optional(
-                              model.availability.includes(slot.value),
-                              h.Attribute("checked", "")
-                            ),
-                          ]),
-                          h.span(
-                            [
-                              h.Class(
-                                "inline-block border-2 border-border rounded-full px-4 py-2 text-sm text-foreground transition-colors peer-checked:border-primary peer-checked:bg-primary/5 hover:border-primary/50 peer-focus-visible:ring-2 peer-focus-visible:ring-primary/50 min-w-[44px] text-center"
-                              ),
-                            ],
-                            [slot.label]
-                          ),
-                        ]
+                      checkboxToggle(
+                        {
+                          checked: model.availability.includes(slot.value),
+                          id: `availability-${slot.value}`,
+                          label: slot.label,
+                          name: "availability",
+                          value: slot.value,
+                        },
+                        h
                       )
                     )
                   ),
@@ -584,6 +572,7 @@ const numberInput = (
     max: number | null;
     required: boolean;
     placeholder?: string;
+    typed?: boolean;
     unit?: string;
   }>,
   h: H
@@ -592,7 +581,7 @@ const numberInput = (
   const value = lastValue(ctx.model.detailsDraft, options.name);
 
   const control = h.input([
-    h.Type("number"),
+    h.Type(options.typed === true ? "text" : "number"),
     h.Class(inplaceLook("number", options.unit !== undefined)),
     h.Name(options.name),
     h.Id(`id_${options.name}`),
@@ -601,8 +590,14 @@ const numberInput = (
       h.Placeholder(options.placeholder ?? "")
     ),
     ...optional(value !== "", h.Attribute("value", value)),
-    h.Attribute("min", String(options.min)),
-    ...optional(options.max !== null, h.Attribute("max", String(options.max))),
+    ...optional(
+      options.typed !== true,
+      h.Attribute("min", String(options.min))
+    ),
+    ...optional(
+      options.typed !== true && options.max !== null,
+      h.Attribute("max", String(options.max))
+    ),
     h.InputMode("numeric"),
     ...optional(options.required, h.Required(true)),
     ...optional(hasErrors, h.AriaInvalid(true)),
@@ -619,7 +614,7 @@ const numberInput = (
               [
                 h.AriaHidden(true),
                 h.Class(
-                  "pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2"
+                  "pointer-events-none absolute right-0 top-1/2 -translate-y-1/2"
                 ),
               ],
               [options.unit]
@@ -732,6 +727,7 @@ const facts = (ctx: Ctx, h: H) => {
               name: "participants_limit",
               placeholder: seatsPlaceholder(ctx),
               required: Boolean(min),
+              typed: true,
             },
             h
           ),

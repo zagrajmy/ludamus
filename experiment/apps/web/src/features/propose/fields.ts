@@ -81,7 +81,7 @@ export const fieldLabel = (
               field.icon,
               {
                 class:
-                  "inline size-[1.4cap] mr-1 align-[-0.2cap] text-foreground-muted",
+                  "inline size-[1.4cap] mr-1 align-[calc(-0.2cap_-_0.36px)] text-foreground-muted",
               },
               h
             ),
