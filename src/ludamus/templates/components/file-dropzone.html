@@ -10,6 +10,7 @@
            data-dropzone-input
            aria-label="{{ label }}"
            aria-invalid="{{ has_errors|yesno:'true,false' }}"
+           {% if has_errors %}aria-describedby="{{ id }}_error"{% endif %}
            {% if accept %}accept="{{ accept }}"{% endif %}
            {% if multiple %}multiple{% endif %}
            {% if required and not initial_url %}required{% endif %}
@@ -31,9 +32,6 @@
             <span class="font-semibold text-primary">{% translate "Click to upload" %}</span>
             <span class="text-foreground-secondary">{% translate "or drag and drop" %}</span>
         </p>
-        {% if has_errors %}
-            <p data-dropzone-error class="mt-2 text-sm font-medium text-danger">{{ errors.0 }}</p>
-        {% endif %}
     </div>
     <div data-dropzone-selected
          class="pointer-events-none hidden group-data-[state=image]:absolute group-data-[state=image]:-inset-px group-data-[state=image]:z-10 group-data-[state=image]:block group-data-[state=image]:rounded-[inherit] group-data-[state=image]:overflow-hidden group-data-[state=file]:relative group-data-[state=file]:z-10 group-data-[state=file]:flex group-data-[state=file]:items-center group-data-[state=file]:gap-3 group-data-[state=file]:w-full group-data-[state=file]:max-w-md">
@@ -50,21 +48,20 @@
                 <p data-dropzone-size class="shrink-0 text-xs text-white"></p>
             </div>
             {% if crop %}
-                {# NOTE: the part of a 16:9 upload every centered crop keeps, rounded #}
+                {# NOTE: the part of a 16:9 upload a centered crop keeps, rounded #}
                 {# down for slack. `crop` says which way the image is cut; the box below #}
                 {# is the safe zone that leaves, hence data-dropzone-safe-zone. #}
-                {# Both guides lose the same height to the widest card strip, which is #}
-                {# h-40 at a fluid width (event/_session_card.html and #}
-                {# event/enroll_select.html); the session modal's cover is held #}
-                {# to 6:1 at its widest to stay inside the same band #}
-                {# (event/parts/session-modal.html). "top-and-bottom" keeps almost all #}
-                {# of the width. "edges" also reserves the sides for narrow banners. #}
-                {# The event hero uses the top-and-bottom guide: its phone cover keeps #}
-                {# its natural ratio, while its desktop banner and card fallbacks crop #}
-                {# vertically. #}
+                {# "top-and-bottom" and "edges" lose the height of the widest strip an #}
+                {# event cover meets, h-40 at a fluid width (components/cover-strip.html), #}
+                {# about 6:1. "top-and-bottom" keeps almost all of the width; "edges" #}
+                {# also reserves the sides for narrow banners. The event hero uses the #}
+                {# top-and-bottom guide: its phone cover keeps its natural ratio, while #}
+                {# its desktop banner and card fallbacks crop vertically. "card" is a #}
+                {# session cover: cards, the session modal and shared links keep about #}
+                {# its middle 3:1 at the widths people use, so its band is taller. #}
                 <div data-dropzone-safe-zone
                      aria-hidden="true"
-                     class="pointer-events-none absolute inset-y-[36%] rounded-sm border border-dashed border-white/70 drop-shadow-[0_0_1px_rgba(0,0,0,0.7)] {% if crop == 'edges' %}inset-x-[15%]{% else %}inset-x-[2%]{% endif %}">
+                     class="pointer-events-none absolute {% if crop == 'card' %}inset-y-[21%]{% else %}inset-y-[36%]{% endif %} rounded-sm border border-dashed border-white/70 drop-shadow-[0_0_1px_rgba(0,0,0,0.7)] {% if crop == 'edges' %}inset-x-[15%]{% else %}inset-x-[2%]{% endif %}">
                 </div>
             {% endif %}
             <button type="button"
@@ -88,3 +85,9 @@
         </div>
     </div>
 </label>
+{# Outside the label: a dropzone showing its file hides its empty state, and the error must show in both. #}
+{% if has_errors %}
+    <p id="{{ id }}_error"
+       data-dropzone-error
+       class="text-xs mt-1 text-danger">{{ errors.0 }}</p>
+{% endif %}

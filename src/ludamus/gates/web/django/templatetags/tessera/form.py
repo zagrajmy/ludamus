@@ -29,7 +29,7 @@ from .checkbox import (
     render_multi_choice_field,
 )
 from .errors import render_errors, render_form_errors, render_help_text
-from .file_input import render_file_input
+from .file_input import render_file_help, render_file_input
 from .form_select import render_select
 from .inplace import InplaceShape, inplace_look
 from .input import render_input
@@ -103,7 +103,7 @@ def _render_controls(field: BoundField, control: str) -> str:
     return format_html(
         "{}\n{}\n{}",
         control,
-        render_help_text(field),
+        render_file_help(field) if is_file else render_help_text(field),
         "" if is_file else render_errors(field),
     )
 

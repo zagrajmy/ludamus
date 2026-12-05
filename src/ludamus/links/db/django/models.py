@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime, timedelta
 from secrets import token_urlsafe
 from typing import TYPE_CHECKING, ClassVar, Never, TypeVar, get_args
+from urllib.parse import urlsplit
 from uuid import uuid4
 
 from django.conf import settings
@@ -81,7 +83,9 @@ from ludamus.pacts.user import (
     MAX_AVATAR_URL_LENGTH,
     PROFILE_DISCORD_USERNAME_MAX_LENGTH,
     AgeBand,
+    AvatarSource,
     UserType,
+    public_display_name,
 )
 
 if TYPE_CHECKING:
@@ -204,11 +208,14 @@ class User(AbstractBaseUser, PermissionsMixin):
         default="",
         help_text=_("Profile avatar URL (e.g. from Auth0)"),
     )
-    use_gravatar = models.BooleanField(
-        _("Use Gravatar"),
-        default=False,
-        help_text=_("Use Gravatar instead of provider avatar"),
+    avatar_source = models.CharField(
+        _("Avatar source"),
+        max_length=16,
+        choices=[(source.value, source.name) for source in AvatarSource],
+        default=AvatarSource.PROVIDER.value,
+        help_text=_("Which picture the member picked as their avatar"),
     )
+    uploaded_avatar = models.ImageField(upload_to=unique_upload_to, blank=True)
     # Single-use handle that lets the intended person sign in and take over a
     # managed companion row as their own account. Mirrors the waitlist-offer
     # claim_token pattern. Empty for active accounts.
@@ -235,11 +242,17 @@ class User(AbstractBaseUser, PermissionsMixin):
         return f"{self.name} <{self.email}>"
 
     def get_full_name(self) -> str:
-        return self.name or DEFAULT_NAME
+        # Never surface a raw email as the public label — Auth0 password
+        # signup often copies the address into `name`.
+        return public_display_name(name=self.name, email=self.email) or DEFAULT_NAME
 
     @property
     def full_name(self) -> str:
         return self.get_full_name()
+
+    @property
+    def uploaded_avatar_url(self) -> str:
+        return self.uploaded_avatar.url if self.uploaded_avatar else ""
 
     class Meta:
         db_table = "user"
@@ -638,8 +651,7 @@ class ParleyReport(models.Model):
 
 
 class Party(models.Model):
-    # A group that plays together, and that also enrolls together while
-    # `enrolls_together` is on. See RFC 0001.
+    # A group that plays and enrolls together. See RFC 0001.
     name = models.CharField(max_length=255, blank=True, default="")
     leader = models.ForeignKey(
         User, on_delete=models.CASCADE, related_name="led_parties"
@@ -648,7 +660,6 @@ class Party(models.Model):
     invite_token = models.CharField(
         max_length=64, default=token_urlsafe, db_index=True, unique=True
     )
-    enrolls_together = models.BooleanField(default=True)
 
     class Meta:
         db_table = "party"
@@ -1714,8 +1725,7 @@ class Session(SoftDeleteModel):
         choices=[(item.value, item.name) for item in SessionStatus],
         default=SessionStatus.PENDING,
     )
-    # The facilitator agreed to the placed time and room. Mirrors
-    # AgendaItem.session_confirmed until that column is dropped.
+    # The facilitator agreed to the placed time and room.
     schedule_confirmed = models.BooleanField(default=False)
     creation_time = models.DateTimeField(auto_now_add=True)
     modification_time = models.DateTimeField(auto_now=True)
@@ -1802,7 +1812,6 @@ class AgendaItem(models.Model):
     session = models.OneToOneField(
         Session, on_delete=models.CASCADE, related_name="agenda_item"
     )
-    session_confirmed = models.BooleanField(default=False)
     start_time = models.DateTimeField()
     end_time = models.DateTimeField()
 
@@ -1828,7 +1837,7 @@ class AgendaItem(models.Model):
     def __str__(self) -> str:
         return (
             f"{self.session.title} by {self.session.facilitator_name} "
-            f"({self.session_confirmed})"
+            f"({self.session.schedule_confirmed})"
         )
 
     @property
@@ -2931,3 +2940,105 @@ class CaseEmail(models.Model):
 
     def __str__(self) -> str:
         return f"{case_reference(self.case_id)} {self.direction} {self.message_id}"
+
+
+# SAFETY: these values are written into the Content-Security-Policy header of
+# the tool page. A `;` would start a new directive, and browsers drop an IPv6
+# literal from a source list.
+FRAME_HOST_PATTERN = re.compile(r"[a-zA-Z0-9.-]+(?::\d+)?")
+
+
+def validate_tool_address(value: str) -> None:
+    message = _("Enter an https address with a plain domain name.")
+    try:
+        address = urlsplit(value)
+    except ValueError as error:
+        raise ValidationError(message) from error
+    if address.scheme != "https" or not FRAME_HOST_PATTERN.fullmatch(address.netloc):
+        raise ValidationError(message)
+
+
+def validate_frame_domains(value: str) -> None:
+    if any(not FRAME_HOST_PATTERN.fullmatch(domain) for domain in value.split()):
+        raise ValidationError(
+            _("Enter domain names only, one per line, like cdn.example.org.")
+        )
+
+
+class ExternalTool(models.Model):
+    name = models.CharField(max_length=255)
+    slug = models.SlugField(unique=True)
+    url = models.URLField(
+        verbose_name=_("address"),
+        validators=[validate_tool_address],
+        help_text=_("The https page that the frame opens."),
+    )
+    allowed_domains = models.TextField(
+        blank=True,
+        validators=[validate_frame_domains],
+        help_text=_(
+            "Other domains the tool moves the frame to, such as its login "
+            "page. One per line. The domain of the address is always allowed."
+        ),
+    )
+    is_active = models.BooleanField(
+        default=True, help_text=_("An inactive tool is not found on any sphere.")
+    )
+    creation_time = models.DateTimeField(auto_now_add=True)
+    modification_time = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "external_tool"
+        ordering: ClassVar = ["name"]
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class CoverDesign(models.Model):
+    """How an event's cover was made in the cover designer.
+
+    Kept so a later edition can start from it: `data` is the designer's own
+    description (pattern, colors, texts, where its images go), `preview` the
+    cover it made, and the images it names are `assets`, by position.
+    """
+
+    event = models.ForeignKey(
+        Event, on_delete=models.CASCADE, related_name="cover_designs"
+    )
+    data = models.JSONField()
+    preview = models.ImageField(upload_to=unique_upload_to)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "cover_design"
+        indexes = (
+            models.Index(
+                fields=("event", "-created_at"), name="cover_design_event_newest"
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"cover design {self.pk} of event {self.event_id}"
+
+
+class CoverDesignAsset(models.Model):
+    """An image a cover design uses: its photo background or a logo, scaled down."""
+
+    design = models.ForeignKey(
+        CoverDesign, on_delete=models.CASCADE, related_name="assets"
+    )
+    position = models.PositiveSmallIntegerField()
+    image = models.ImageField(upload_to=unique_upload_to)
+
+    class Meta:
+        db_table = "cover_design_asset"
+        ordering = ("position",)
+        constraints = (
+            models.UniqueConstraint(
+                fields=("design", "position"), name="cover_design_asset_unique_position"
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"image {self.position} of cover design {self.design_id}"

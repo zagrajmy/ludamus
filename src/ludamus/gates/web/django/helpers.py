@@ -5,12 +5,13 @@ from typing import TYPE_CHECKING
 
 from django.contrib.staticfiles.storage import staticfiles_storage
 from django.http import Http404
+from django.views.decorators.csp import csp_override
 
 from ludamus.gates.web.django.access import panel_access
 from ludamus.pacts.errors import NotFoundError
 
 if TYPE_CHECKING:
-    from django.http import HttpRequest
+    from django.http import HttpRequest, HttpResponse
 
     from ludamus.gates.web.django.entities import RootRequest
     from ludamus.pacts.event import EventDTO
@@ -28,6 +29,14 @@ def read_public_event(request: RootRequest, slug: str) -> EventDTO:
     if not event.is_open and not panel_access(request).granted:
         raise Http404
     return event
+
+
+def respond_with_policy(
+    request: HttpRequest, response: HttpResponse, policy: dict[str, list[str]]
+) -> HttpResponse:
+    # NOTE: the site middleware overwrites a header set on the response, so a
+    # per-response policy has to go through csp_override.
+    return csp_override(policy)(lambda _request: response)(request)
 
 
 def account_email(request: HttpRequest) -> str:
@@ -61,17 +70,18 @@ def get_client_ip(request: HttpRequest) -> str:
     return ""
 
 
+# Rendered by the cover designer's shader (src/ludamus/client/src/cover-designer/).
 PLACEHOLDER_COVER_IMAGES = (
-    "placeholder-images/01.webp",  # meeples
-    "placeholder-images/02.webp",  # chess
-    "placeholder-images/03.webp",  # cards
-    "placeholder-images/04.webp",  # dice
-    "placeholder-images/05.webp",  # tabletop
-    "placeholder-images/06.webp",  # chess pieces
-    "placeholder-images/07.webp",  # board game
-    "placeholder-images/08.webp",  # retro arcade
-    "placeholder-images/09.webp",  # controller
-    "placeholder-images/10.webp",  # arcade
+    "placeholder-images/01.webp",  # trail map, hall
+    "placeholder-images/02.webp",  # dice, coral
+    "placeholder-images/03.webp",  # hex map, sea
+    "placeholder-images/04.webp",  # trail map, peach
+    "placeholder-images/05.webp",  # paths, mint
+    "placeholder-images/06.webp",  # cards, night
+    "placeholder-images/07.webp",  # paths, sea
+    "placeholder-images/08.webp",  # dice, paper
+    "placeholder-images/09.webp",  # paths, coral
+    "placeholder-images/10.webp",  # hex map, night
 )
 
 

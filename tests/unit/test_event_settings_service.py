@@ -3,6 +3,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from ludamus.mills.event_settings import EventSettingsService
+from ludamus.pacts.cover_designs import CoverDesignDraft
 from ludamus.pacts.errors import NotFoundError
 from ludamus.pacts.event import (
     EventDatesInvalidError,
@@ -19,6 +20,7 @@ from ludamus.pacts.event_settings import EventSettingsRepos, ProposalSettingsUpd
 from ludamus.pacts.fields import OrganizerFieldDTO
 from ludamus.pacts.proposal_categories import ProposalCategoryDTO
 from ludamus.pacts.services import DatabaseConstraintError
+from tests.unit.cover_design_fakes import DesignBuilder, FakeCoverDesigns, uploads
 from tests.unit.factories import FakeTransaction, event_dto
 
 SPHERE_ID = 10
@@ -178,6 +180,7 @@ class _Fakes:
         self.proposal = FakeProposalSettings()
         self.categories = FakeProposalCategories(categories or [])
         self.chat = FakeChat()
+        self.cover_designs = FakeCoverDesigns()
         self.service = EventSettingsService(
             transaction=FakeTransaction(),
             repos=EventSettingsRepos(
@@ -185,6 +188,7 @@ class _Fakes:
                 event_proposal_settings=self.proposal,
                 proposal_categories=self.categories,
                 session_fields=self.session_fields,
+                cover_designs=self.cover_designs,
             ),
             chat=self.chat,
         )
@@ -198,6 +202,54 @@ def _proposal_data(*, apply_to_categories: bool) -> ProposalSettingsUpdateData:
         allow_anonymous_proposals=True,
         apply_dates_to_categories=apply_to_categories,
     )
+
+
+def _draft() -> CoverDesignDraft:
+    return CoverDesignDraft(
+        data=DesignBuilder().with_photo(0).with_image(1).build(),
+        preview=uploads("cover.webp")[0],
+        assets=uploads("hall.webp", "logo.webp"),
+    )
+
+
+class TestUpdateGeneralKeepsTheCoverDesign:
+    def test_keeps_the_design_beside_the_update(self):
+        fakes = _Fakes()
+        draft = _draft()
+
+        fakes.service.update_general(
+            sphere_id=SPHERE_ID,
+            slug="conf",
+            data={"name": "Renamed"},
+            cover_design=draft,
+        )
+
+        assert fakes.events.rows[_EVENT_PK].name == "Renamed"
+        assert fakes.cover_designs.created == [
+            (_EVENT_PK, draft.data, "cover.webp", ["hall.webp", "logo.webp"])
+        ]
+
+    def test_keeps_none_without_a_design(self):
+        fakes = _Fakes()
+
+        fakes.service.update_general(
+            sphere_id=SPHERE_ID, slug="conf", data={"name": "Renamed"}
+        )
+
+        assert not fakes.cover_designs.created
+
+    def test_keeps_none_when_the_update_is_refused(self):
+        fakes = _Fakes(events=[_event(), _event(pk=_OTHER_EVENT_PK, slug="taken")])
+
+        with pytest.raises(EventSlugConflictError):
+            fakes.service.update_general(
+                sphere_id=SPHERE_ID,
+                slug="conf",
+                data={"slug": "taken"},
+                cover_design=_draft(),
+            )
+
+        assert not fakes.cover_designs.created
 
 
 class TestUpdateGeneral:

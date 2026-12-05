@@ -103,6 +103,17 @@ class TestTesseraButton:
         assert "<script>" not in html
         assert "&lt;script&gt;" in html
 
+    def test_link_variant_reads_as_text_not_a_filled_button(self) -> None:
+        html = tessera_button("Design a cover", button_type="button", variant="link")
+        assert "btn " not in html
+        assert "underline" in html
+        assert "max-md:w-full" not in html
+
+    def test_link_variant_can_be_an_anchor(self) -> None:
+        html = tessera_button("Clear search", href="/inbox/", variant="link")
+        assert html.startswith('<a href="/inbox/"')
+        assert "underline" in html
+
 
 class TestRenderLabel:
     def test_escapes_xss_in_label(self) -> None:

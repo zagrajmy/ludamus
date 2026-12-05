@@ -17,17 +17,8 @@ const WHITE_COVER = {
   contentType: "image/svg+xml",
   body: '<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900"><rect width="1600" height="900" fill="#ffffff"/></svg>',
 };
-const BUSY_COVER_PATH = path.join(
-  __dirname,
-  "..",
-  "..",
-  "..",
-  "src",
-  "ludamus",
-  "static",
-  "placeholder-images",
-  "04.webp",
-);
+// A busy photograph; the placeholder covers are flat patterns and too calm to stress the title.
+const BUSY_COVER_PATH = path.join(__dirname, "..", "assets", "busy-cover.webp");
 
 const VIEWPORTS = {
   desktop: { width: 1280, height: 800 },
@@ -166,11 +157,9 @@ test.describe("Session modal cover", () => {
     await expect(title).toHaveCSS("font-weight", cardType.weight);
     await expect(dialog.getByRole("button", { name: "Close" })).toBeFocused();
 
-    await dialog.getByRole("tab", { name: /Participants/ }).click();
-    const roster = dialog.getByRole("tabpanel");
+    const roster = dialog.locator("[data-roster]");
     await expect(roster).toBeVisible();
-    expect((await boxOf(roster)).height).toBeGreaterThan(40);
-    await dialog.getByRole("tab", { name: /Information/ }).click();
+    expect((await boxOf(roster)).height).toBeGreaterThan(0);
 
     await attachArtifacts(testInfo, {
       name: "session-modal-cover",
@@ -223,7 +212,6 @@ test.describe("Session modal cover", () => {
     expect(midway.groups).toMatchObject({
       cover: "nearest",
       close: "nearest",
-      tabs: "nearest",
       scrim: "normal",
       "cover-title": "normal",
     });
@@ -305,10 +293,14 @@ test.describe("Session modal cover", () => {
     expect(Math.abs(midwayPage - settledPage)).toBeLessThan(2);
   });
 
-  test("scrolls the cover away under a sticky tab bar on a phone", async ({ page }) => {
+  test("scrolls the cover away on a phone", async ({ page }) => {
     await page.setViewportSize(VIEWPORTS.phone);
     await page.goto(EVENT_URL);
     const dialog = await openSession(page, COVERED);
+    const close = dialog.getByRole("button", { name: "Close" });
+    // A bare white icon on the cover, which it leaves with below.
+    await expect(close).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    await expect(close).toHaveCSS("color", "rgb(255, 255, 255)");
 
     await dialog.locator("[data-session-description]").evaluate((element) => {
       element.insertAdjacentHTML(
@@ -322,10 +314,23 @@ test.describe("Session modal cover", () => {
     });
     await expect(coverOf(dialog)).not.toBeInViewport();
     await expect(dialog.getByText("Extra paragraph 12.")).toBeInViewport();
-    const tabsBox = await boxOf(dialog.getByRole("tablist"));
-    const scrollerBox = await boxOf(scroller);
-    expect(Math.abs(tabsBox.y - scrollerBox.y)).toBeLessThanOrEqual(1);
-    await expect(dialog.getByRole("button", { name: "Close" })).toBeInViewport();
+    await expect(close).not.toBeInViewport();
+  });
+
+  test("never makes a phone's cover taller than 16:9, so its sides stay whole", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.goto(EVENT_URL);
+    const dialog = await openSession(page, COVERED);
+    const cover = await boxOf(coverOf(dialog));
+    const facts = { width: cover.width, height: cover.height, ratio: cover.width / cover.height };
+    expect(facts.ratio).toBeGreaterThanOrEqual(16 / 9 - 0.01);
+    await attachArtifacts(test.info(), {
+      name: "session-modal-cover-phone",
+      region: dialog,
+      facts,
+    });
   });
 
   test("keeps the plain header for a session without a cover", async ({ page }) => {

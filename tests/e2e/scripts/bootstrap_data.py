@@ -34,12 +34,14 @@ from PIL import Image
 
 from ludamus.pacts.availability import DayPart, programme_date
 from ludamus.links.db.django.models import (
+    CoverDesign,
     AgendaItem,
     Announcement,
     Connection,
     Encounter,
     EnrollmentConfig,
     Event,
+    ExternalTool,
     EventIntegration,
     EventProposalSettings,
     Facilitator,
@@ -222,7 +224,6 @@ def _create_session(
     AgendaItem.objects.create(
         space=space,
         session=session,
-        session_confirmed=True,
         start_time=event.start_time + start_offset,
         end_time=event.start_time + start_offset + timedelta(hours=duration_hours),
     )
@@ -294,6 +295,28 @@ def _create_test_user() -> User:
     )
 
     return user
+
+
+def _create_avatar_upload_scenario() -> None:
+    """Seed a user of its own for avatar-upload.auth.spec.
+
+    The spec changes this user's photo, which every avatar of theirs shows, so
+    the shared e2e user (whose navbar avatar-fallback.auth.spec checks) stays
+    untouched.
+    """
+    uploader = User.objects.create_user(
+        username="e2e-avatar",
+        email="e2e-avatar@test.local",
+        password="e2e-avatar-123",
+        name="Iris Lens",
+        slug="e2e-avatar",
+        age_band=AgeBand.SIXTEEN_PLUS,
+    )
+    _write_storage_state(
+        uploader,
+        domain=_cookie_domain(),
+        path=REPO_ROOT / "tests" / "e2e" / ".auth-state-avatar.json",
+    )
 
 
 def _create_party_companion_scenario() -> None:
@@ -657,7 +680,6 @@ def _create_promotion_scenario(sphere: Sphere, *, superuser: User) -> None:
     AgendaItem.objects.create(
         space=space,
         session=session,
-        session_confirmed=True,
         start_time=event.start_time,
         end_time=event.start_time + timedelta(hours=2),
     )
@@ -910,6 +932,33 @@ def _create_past_enrollment_scenario(sphere: Sphere, *, tester: User) -> None:
         hour=3,
     )
     _seat(never_promoted, tester, SessionParticipationStatus.WAITING)
+
+
+# A session whose stored host label is a raw email — public UI must show the
+# local-part only. Driven by public-host-name.spec.ts.
+def _create_privacy_host_scenario(sphere: Sphere) -> None:
+    event = _create_event(
+        sphere,
+        name="Privacy Host Convention",
+        slug="privacy-host",
+        description="Host email must never appear on the public card.",
+        start_offset=timedelta(days=40),
+        duration_hours=8,
+        publication_offset=timedelta(days=1),
+    )
+    venue = _create_venue(event, name="Privacy Venue", slug="privacy-venue")
+    area = _create_area(venue, name="Privacy Area", slug="privacy-area")
+    space = _create_space(area, name="Privacy Room", slug="privacy-room", capacity=5)
+    _scheduled_session(
+        event,
+        space,
+        title="Berdysz k10",
+        slug="berdysz-k10",
+        presenter="redziniak.w@gmail.com",
+        description="A session whose facilitator_name was seeded as an email.",
+        seats=5,
+        hour=0,
+    )
 
 
 # The two ways *in*, both on an open window: a session with room offers a seat,
@@ -1464,6 +1513,75 @@ def _create_cover_lab_event(sphere: Sphere) -> Event:
         duration_hours=4,
         publication_offset=timedelta(days=2),
     )
+
+
+# Dedicated event for cover-designer.spec's saved-design round trip: it saves
+# the event's settings with a designed cover, so it must not touch the cover
+# lab above.
+def _create_design_lab_event(sphere: Sphere) -> Event:
+    # Starts with a cover, so a refused design is checked against the dropzone
+    # showing an image, not its empty state.
+    event = _create_event(
+        sphere,
+        name="Cover Studio Night",
+        slug="cover-studio-night",
+        description="An evening for trying out cover designs.",
+        start_offset=timedelta(days=24),
+        duration_hours=4,
+        publication_offset=timedelta(days=2),
+    )
+    cover = settings.BASE_DIR / "static" / "placeholder-images" / "02.webp"
+    with cover.open("rb") as image:
+        event.cover_image.save("cover-studio-night.webp", File(image))
+    _create_earlier_edition(sphere)
+    return event
+
+
+def _create_earlier_edition(sphere: Sphere) -> None:
+    # Its kept design is always on the earlier-designs list, so a test knows the
+    # list has loaded before it checks what else is, or is not, on it.
+    spring = _create_event(
+        sphere,
+        name="Cover Studio Spring",
+        slug="cover-studio-spring",
+        description="Another edition of the cover evening.",
+        start_offset=timedelta(days=26),
+        duration_hours=4,
+        publication_offset=timedelta(days=2),
+    )
+    design = CoverDesign(
+        event=spring,
+        data={
+            "version": 1,
+            "backdrop": "pattern",
+            "pattern": {
+                "amount": 0.4,
+                "angle": 0,
+                "custom": {"accent": "#f85a3c", "ground": "#f2ede8"},
+                "density": 4.6,
+                "palette": "hall",
+                "pattern": "dice",
+                "seed": 1,
+            },
+            "photo": None,
+            "layers": [
+                {
+                    "kind": "text",
+                    "align": "left",
+                    "color": "auto",
+                    "plate": True,
+                    "size": 1.2,
+                    "value": "Edycja wiosenna",
+                    "x": 0,
+                    "y": 0.5,
+                }
+            ],
+        },
+    )
+    preview = settings.BASE_DIR / "static" / "placeholder-images" / "03.webp"
+    with preview.open("rb") as image:
+        design.preview.save("cover-studio-spring.webp", File(image), save=False)
+    design.save()
 
 
 def _create_accept_lab_event(sphere: Sphere) -> Event:
@@ -2481,6 +2599,7 @@ def main() -> None:
     _create_event_deletion_scenario()
 
     _create_party_companion_scenario()
+    _create_avatar_upload_scenario()
 
     # Seats held after the enrollment window shut, for the late-resignation e2e.
     _create_closed_enrollment_scenario(sphere, tester=tester)
@@ -2490,12 +2609,19 @@ def main() -> None:
 
     # Both ways in on an open window, for the enroll-states e2e.
     _create_enroll_states_scenario(sphere)
+    _create_privacy_host_scenario(sphere)
 
     # A half-seating window the reader is not in, for the seat-count e2e.
     _create_early_access_scenario(sphere)
 
     # A session description full of hostile markup, for the sanitiser e2e.
     _create_markdown_sanitising_scenario(sphere)
+
+    # A catalogue tool for the tool-page e2e, which answers for its address
+    # itself, so nothing leaves the machine.
+    ExternalTool.objects.create(
+        name="Table Manager", slug="table-manager", url="https://tables.example.test/"
+    )
 
     # Staff manager user for panel e2e tests (helpers/auth.ts signInAsManager)
     manager = User.objects.create_user(
@@ -2632,7 +2758,7 @@ def main() -> None:
         start_offset=timedelta(hours=2),
         duration_hours=1,
         # Drop-in: no sign-up, so the specs have a session the enrollment
-        # filter must exclude and whose modal shows no Participants tab.
+        # filter must exclude and whose modal shows no seat fraction.
         participants_limit=0,
         # Open to everyone, so the age filter has an unrestricted session
         # to keep visible below its siblings' 10+ requirement.
@@ -2749,6 +2875,7 @@ def main() -> None:
         start_offset=timedelta(days=30),
     )
     _create_cover_lab_event(sphere)
+    _create_design_lab_event(sphere)
     _create_anon_proposals_event(sphere)
     _create_slot_availability_event(sphere, tester=tester)
     _create_discord_proposal_scenario(sphere)
@@ -2871,17 +2998,21 @@ def main() -> None:
         (3, "Waitlisted Heist", "waitlisted-heist", SessionParticipationStatus.WAITING),
         (5, "Offered Duel", "offered-duel", SessionParticipationStatus.OFFERED),
     ):
+        held = _scheduled_session(
+            foreign_event,
+            foreign_table,
+            title=title,
+            slug=slug,
+            presenter="Foreign GM",
+            description="A seat the tester waits for or was offered.",
+            seats=1,
+            hour=hour,
+        )
+        # A covered row, so the dashboard's cover strip has a shape to check.
+        if status is SessionParticipationStatus.WAITING:
+            held.cover_image.save(f"{slug}.png", _cover_png(), save=True)
         SessionParticipation.objects.create(
-            session=_scheduled_session(
-                foreign_event,
-                foreign_table,
-                title=title,
-                slug=slug,
-                presenter="Foreign GM",
-                description="A seat the tester waits for or was offered.",
-                seats=1,
-                hour=hour,
-            ),
+            session=held,
             user=tester,
             status=status.value,
             **(
