@@ -345,7 +345,12 @@ const submit = Effect.fn("SubmitEnrollments.submit")(function* submit(
         ? {
             destination: "event",
             eventSlug: session.eventSlug,
-            notices: [notice("error", planned.failure.message)],
+            notices: [
+              notice(
+                "error",
+                "No enrollment configuration is available for this session."
+              ),
+            ],
           }
         : {
             destination: "enrollPage",

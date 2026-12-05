@@ -4,13 +4,11 @@ import {
   OCCUPYING_PARTICIPATION_STATUSES,
   ParticipationStatus,
 } from "../participation.js";
+import { NoEligibleWindowError } from "./no-eligible-window-error.js";
 import { NotEnoughSpotsError } from "./not-enough-spots-error.js";
+import { NothingToChangeError } from "./nothing-to-change-error.js";
 import { INCLUDE_VALUE } from "./roster.js";
 import type { EnrollmentWindowLike } from "./schemas.js";
-import {
-  NoEligibleWindowError,
-  NothingToChangeError,
-} from "./submit-errors.js";
 import { canEnroll, policyAvailableSlots, policyForActor } from "./windows.js";
 
 export const EnrollRequestChoice = Schema.Literals([
