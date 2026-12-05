@@ -11,6 +11,7 @@ import {
   text,
 } from "foldkit/scene";
 
+import { EncounterAttendance } from "../src/client/events-feed/cards.js";
 import {
   CopyShareLink,
   WaitBeforeCopyReset,
@@ -18,7 +19,6 @@ import {
 import { EventsFeedMessage } from "../src/client/events-feed/message.js";
 import { update } from "../src/client/update.js";
 import { view } from "../src/features/app.js";
-import { EncounterAttendance } from "../src/ui/feed-card.js";
 import {
   encounterCard,
   eventCard,

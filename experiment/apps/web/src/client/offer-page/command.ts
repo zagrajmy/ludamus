@@ -2,7 +2,7 @@ import type { OfferResolution } from "@zagrajmy/core/contracts";
 import { Effect, Schema } from "effect";
 import { Command } from "foldkit";
 
-import type { FlashLevel } from "../../ui/flash.js";
+import type { FlashLevel } from "../../ui/flash-message.js";
 import { Locale, translator } from "../../ui/i18n.js";
 import { navigateWithFlash } from "../panel/navigate.js";
 import { Backend } from "../rpc.js";

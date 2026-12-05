@@ -1,6 +1,6 @@
 import { Dom } from "foldkit";
 
-import { darkSchemeQuery } from "./command.js";
+import { darkSchemeQuery } from "./browser.js";
 import { ShellMessage } from "./message.js";
 
 export const colorSchemeChanges = Dom.streamFromMediaQuery({

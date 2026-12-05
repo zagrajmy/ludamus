@@ -1,7 +1,7 @@
 import { Effect, Schema } from "effect";
 import { Command } from "foldkit";
 
-import { encounterSharePath } from "../../ui/feed-card.js";
+import { encounterSharePath } from "./cards.js";
 import { EventsFeedMessage } from "./message.js";
 
 export const CopyShareLink = Command.define("CopyShareLink", {

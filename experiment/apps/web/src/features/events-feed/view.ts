@@ -2,15 +2,11 @@ import { Option } from "effect";
 import type { Html, HtmlBuilder } from "foldkit/html";
 import { defineView } from "foldkit/submodel";
 
+import { FeedItem } from "../../client/events-feed/cards.js";
 import { EventsFeedMessage } from "../../client/events-feed/message.js";
 import type { EventsFeedModel } from "../../client/events-feed/model.js";
 import { linkButton } from "../../ui/button.js";
-import {
-  encounterCard,
-  eventCard,
-  FeedItem,
-  feedGrid,
-} from "../../ui/feed-card.js";
+import { encounterCard, eventCard, feedGrid } from "../../ui/feed-card.js";
 import { calendarDaysOutline, plusOutline } from "../../ui/icons.js";
 import { emptyState } from "../../ui/status.js";
 import { pageContextOf } from "../page-context.js";

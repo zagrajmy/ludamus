@@ -1,7 +1,7 @@
 import { Effect } from "effect";
 import { load } from "foldkit/navigation";
 
-import type { FlashLevel } from "../../ui/flash.js";
+import type { FlashLevel } from "../../ui/flash-message.js";
 
 export const FLASH_COOKIE = "flash";
 

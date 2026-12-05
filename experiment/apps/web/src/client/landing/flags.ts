@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 
-import { FeedEncounterCard } from "../../ui/feed-card.js";
+import { FeedEncounterCard } from "../events-feed/cards.js";
 
 export const LandingConvention = Schema.Struct({
   coverUrl: Schema.String,
