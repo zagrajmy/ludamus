@@ -656,6 +656,10 @@ export const updateEventPage = (
         ? closePanel(model)
         : { model };
     },
+    ScrolledRoomsDay: ({ date }) =>
+      date === model.roomsDay
+        ? { model }
+        : { model: { ...model, roomsDay: date } },
     SucceededReadBootClock: ({ now }) => ({
       model: {
         ...model,

@@ -60,25 +60,28 @@ describe("event page", () => {
     );
   });
 
-  it("a session that takes no sign-up opens without the Participants tab", () => {
+  it("a session that takes no sign-up opens without tabs or a seat count", () => {
     scene(
       config,
       given(eventPage({ query: "?session=2" })),
       inside(
         selector("#session-dialog"),
         expect(role("heading", { name: "Story Circle" })).toExist(),
-        expect(role("tablist")).toBeAbsent()
+        expect(role("tablist")).toBeAbsent(),
+        expect(selector("[data-roster-limit]")).toBeAbsent()
       )
     );
   });
 
-  it("a session that takes sign-up offers the roster tab", () => {
+  it("a session that takes sign-up puts its roster beside the host, not in a tab", () => {
     scene(
       config,
       given(eventPage({ query: "?session=1" })),
       inside(
         selector("#session-dialog"),
-        expect(role("tab", { name: /Participants/u })).toExist()
+        expect(role("tab")).toBeAbsent(),
+        expect(role("button", { name: /Participants/u })).toExist(),
+        expect(selector("[data-roster-limit]")).toExist()
       )
     );
   });

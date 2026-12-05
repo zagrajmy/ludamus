@@ -8,6 +8,7 @@ import {
   filterPanelSizing,
   narrowViewportChanges,
   outsideFilterClicks,
+  scheduleEnhancements,
   scrollerWidthSync,
 } from "./event-page/subscriptions.js";
 import { actTicks } from "./landing/subscriptions.js";
@@ -71,6 +72,20 @@ export const subscriptions = Subscription.make<Model, Message>()((entry) => ({
           model.page.model.isPanelOpen &&
           !model.page.model.isNarrow,
       }),
+    }
+  ),
+  eventPageSchedule: entry(
+    { isEventPage: Schema.Boolean, view: Schema.String },
+    {
+      dependenciesToStream: ({ isEventPage }) =>
+        Stream.when(
+          scheduleEnhancements.pipe(Stream.map(toEventPage)),
+          Effect.sync(() => isEventPage)
+        ),
+      modelToDependencies: (model: Model) =>
+        Predicate.isTagged(model.page, "EventPage")
+          ? { isEventPage: true, view: model.page.model.view }
+          : { isEventPage: false, view: "" },
     }
   ),
   eventPageScroller: entry(

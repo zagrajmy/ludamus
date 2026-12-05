@@ -1,7 +1,10 @@
-import { Duration, Effect, Option, Schedule, Stream } from "effect";
+import { Duration, Effect, Option, Queue, Schedule, Stream } from "effect";
 import { Dom } from "foldkit";
 
 import { EventPageMessage } from "./message.js";
+import { startRoomLanes } from "./room-lanes.js";
+import { startScheduleNow } from "./schedule-now.js";
+import { startScheduleRail } from "./schedule-rail.js";
 
 export const narrowViewportChanges = Dom.streamFromMediaQuery({
   mapMatches: (isNarrow) => EventPageMessage.ChangedViewport({ isNarrow }),
@@ -131,6 +134,64 @@ export const filterPanelSizing = Stream.callback<EventPageMessage>(() =>
       Effect.sync(() => {
         window.removeEventListener("resize", schedule, { capture: true });
         window.removeEventListener("scroll", schedule, { capture: true });
+      })
+  )
+);
+
+const MOUNT_ATTEMPTS = 60;
+
+const enhanceSchedule = (
+  onDay: (date: string) => void,
+  signal: AbortSignal
+) => {
+  let attempts = 0;
+
+  const mount = () => {
+    if (signal.aborted) {
+      return;
+    }
+
+    if (document.querySelector("[data-compact-schedule]") === null) {
+      attempts += 1;
+
+      if (attempts < MOUNT_ATTEMPTS) {
+        requestAnimationFrame(mount);
+      }
+
+      return;
+    }
+
+    const lanes = document.querySelector<HTMLElement>(".room-lanes");
+
+    if (lanes !== null) {
+      startRoomLanes({ lanes, onDay, signal });
+    }
+
+    const rail = document.querySelector<HTMLElement>(".schedule-rail");
+
+    if (rail !== null) {
+      startScheduleRail(rail, signal);
+    }
+
+    startScheduleNow(signal);
+  };
+
+  requestAnimationFrame(mount);
+};
+
+export const scheduleEnhancements = Stream.callback<EventPageMessage>((queue) =>
+  Effect.acquireRelease(
+    Effect.sync(() => {
+      const controller = new AbortController();
+      enhanceSchedule((date) => {
+        Queue.offerUnsafe(queue, EventPageMessage.ScrolledRoomsDay({ date }));
+      }, controller.signal);
+
+      return controller;
+    }),
+    (controller) =>
+      Effect.sync(() => {
+        controller.abort();
       })
   )
 );

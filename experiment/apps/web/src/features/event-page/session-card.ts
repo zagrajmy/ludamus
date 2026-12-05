@@ -10,7 +10,7 @@ import type { FieldPill, SessionView } from "../../client/event-page/flags.js";
 import { EventPageMessage } from "../../client/event-page/message.js";
 import type { EventPageModel } from "../../client/event-page/model.js";
 import { avatar } from "../../ui/avatar.js";
-import { coverStrip } from "../../ui/cover.js";
+import { coverHeading } from "../../ui/cover.js";
 import { cx } from "../../ui/cx.js";
 import { icon } from "../../ui/icon.js";
 import { clockMini, mapPinMini } from "../../ui/icons.js";
@@ -18,7 +18,11 @@ import type { PageContext } from "../page-context.js";
 
 type H = HtmlBuilder<EventPageMessage>;
 
-export type TileTiming = Readonly<{ endIso: string; startIso: string }>;
+export type TileTiming = Readonly<{
+  dayLabel?: string;
+  endIso: string;
+  startIso: string;
+}>;
 
 const flag = (on: boolean) => (on ? "true" : "false");
 
@@ -60,9 +64,9 @@ export const sessionAttributes = (
       ...(isEnded(session, now) ? [data("ended", "")] : []),
       data("start", options.tile?.startIso ?? timing.startIso),
       data("end", options.tile?.endIso ?? timing.endIso),
-      data("day", timing.day),
-      data("day-label", timing.dayLabel),
-      data("hour", timing.hour),
+      data("day", options.tile?.startIso.slice(0, 10) ?? timing.day),
+      data("day-label", options.tile?.dayLabel ?? timing.dayLabel),
+      data("hour", options.tile?.startIso.slice(11, 16) ?? timing.hour),
     ],
   });
 };
@@ -282,7 +286,11 @@ const presenterRow = (session: SessionView, context: PageContext, h: H) =>
   session.host === "" && session.enrolledCount === 0
     ? h.empty
     : h.div(
-        [h.Class("flex items-center gap-2.5 my-3.5 min-w-0 flex-nowrap")],
+        [
+          h.Class(
+            "flex items-center gap-2.5 my-3.5 first:mt-0 min-w-0 flex-nowrap"
+          ),
+        ],
         [
           session.host === ""
             ? h.empty
@@ -328,9 +336,13 @@ const presenterRow = (session: SessionView, context: PageContext, h: H) =>
                     )
                   ),
                 ],
-                session.participants.map((person) =>
+                session.participants.slice(0, 3).map((person) =>
                   avatar(
-                    { person, size: "w-7 h-7", translator: context.translator },
+                    {
+                      person,
+                      size: "w-7 h-7",
+                      translator: context.translator,
+                    },
                     h
                   )
                 )
@@ -421,26 +433,36 @@ export const sessionCard = (
           ),
           session.coverUrl === ""
             ? h.empty
-            : coverStrip({ extraClass: "shrink-0", url: session.coverUrl }, h),
+            : coverHeading(
+                {
+                  extraClass: "min-h-40",
+                  title: session.title,
+                  titleInset: "ps-3",
+                  url: session.coverUrl,
+                },
+                h
+              ),
           h.div(
             [
               h.Class(
-                "relative z-10 flex min-h-0 flex-1 flex-col px-5 pb-5 pointer-events-none pt-4 print:px-3 print:pb-3 print:pt-2"
+                "relative z-10 flex min-h-0 flex-1 flex-col px-4 pb-4 pointer-events-none pt-4 print:px-3 print:pb-3 print:pt-2"
               ),
             ],
             [
               h.header(
                 [],
                 [
-                  h.h3(
-                    [
-                      h.Class(
-                        "w-fit overflow-hidden wrap-anywhere text-pretty text-3xl font-bold leading-tight tracking-tight text-foreground-primary print:text-lg"
-                      ),
-                      h.DataAttribute("morph", "title"),
-                    ],
-                    [session.title]
-                  ),
+                  session.coverUrl === ""
+                    ? h.h3(
+                        [
+                          h.Class(
+                            "w-fit overflow-hidden wrap-anywhere text-pretty text-3xl font-bold leading-tight tracking-tight text-foreground-primary print:text-lg"
+                          ),
+                          h.DataAttribute("morph", "title"),
+                        ],
+                        [session.title]
+                      )
+                    : h.empty,
                   presenterRow(session, context, h),
                 ]
               ),

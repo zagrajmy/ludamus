@@ -11,6 +11,7 @@ export const harnessPaths = {
   e2e,
   e2eEnv: path.join(repo, ".env.e2e"),
   experiment,
+  media: path.join(repo, "src", "ludamus", "media"),
   playwright: path.join(e2e, "node_modules", ".bin", "playwright"),
   playwrightConfig: path.join(e2e, "playwright.config.ts"),
   repo,

@@ -39,6 +39,7 @@ export const EventPageModel = Schema.Struct({
   isNarrow: Schema.Boolean,
   isPanelOpen: Schema.Boolean,
   openSession: Schema.Option(Schema.Int),
+  roomsDay: Schema.String,
   rosters: Schema.Array(LoadedRoster),
   shownSession: Schema.Option(Schema.Int),
 });
@@ -145,6 +146,7 @@ export const initEventPage = (flags: EventPageFlags): EventPageModel => {
     isNarrow: false,
     isPanelOpen: false,
     openSession,
+    roomsDay: "",
     rosters: [],
     shownSession: openSession,
   };

@@ -38,7 +38,7 @@ import type { Translator } from "../../ui/i18n.js";
 import type { IconData } from "../../ui/icon.js";
 import * as icons from "../../ui/icons.js";
 import { markdownSummary, renderSafeMarkdown } from "../markdown.js";
-import { mediaUrl } from "../request-context.js";
+import { mediaUrl, placeholderCoverUrl } from "../request-context.js";
 import type { RequestContext } from "../request-context.js";
 import { buildCardDays, buildLedger, buildRoomGrid } from "./event-schedule.js";
 import type { Booked } from "./event-schedule.js";
@@ -47,7 +47,7 @@ const MAX_VISIBLE_PILLS = 4;
 
 const SCARCE_THRESHOLD = 0.2;
 
-const ROSTER_PREVIEW = 3;
+const ROSTER_PREVIEW = 4;
 
 const iconIndex: Readonly<Record<string, IconData>> = icons;
 
@@ -191,6 +191,18 @@ const availabilityOf = (state: {
   return state.isFull ? "full" : "available";
 };
 
+const sessionCoverUrl = (options: {
+  readonly coverImage: string;
+  readonly sessionId: number;
+  readonly usePlaceholders: boolean;
+}) => {
+  if (options.coverImage !== "") {
+    return mediaUrl(options.coverImage);
+  }
+
+  return options.usePlaceholders ? placeholderCoverUrl(options.sessionId) : "";
+};
+
 const sessionView = (options: {
   readonly bookmarks: ReadonlyMap<number, number>;
   readonly card: SessionCard;
@@ -199,6 +211,7 @@ const sessionView = (options: {
   readonly locale: Locale;
   readonly now: DateTime.Utc;
   readonly translator: Translator;
+  readonly usePlaceholders: boolean;
   readonly viewer: Viewer;
 }): SessionView => {
   const { card, locale, now, translator, viewer } = options;
@@ -295,7 +308,11 @@ const sessionView = (options: {
     availability,
     bookmarkCount: options.bookmarks.get(session.id) ?? 0,
     categoryName: card.categoryName,
-    coverUrl: session.coverImage === "" ? "" : mediaUrl(session.coverImage),
+    coverUrl: sessionCoverUrl({
+      coverImage: session.coverImage,
+      sessionId: session.id,
+      usePlaceholders: options.usePlaceholders,
+    }),
     crumbs: crumbsOf(card),
     description: session.description,
     descriptionHtml: renderSafeMarkdown(session.description),
@@ -759,6 +776,7 @@ const buildFlags = Effect.fn("EventPage.buildFlags")(
         locale,
         now,
         translator,
+        usePlaceholders: event.useSessionCoverPlaceholders,
         viewer,
       })
     );
@@ -829,6 +847,7 @@ const buildFlags = Effect.fn("EventPage.buildFlags")(
           locale,
           now,
           translator,
+          usePlaceholders: event.useSessionCoverPlaceholders,
           viewer,
         })
       );
@@ -967,6 +986,7 @@ const buildFlags = Effect.fn("EventPage.buildFlags")(
           opensAt: access.opensAt,
           translator,
         }),
+        useParticipantsLabel: event.useParticipantsLabel,
       },
       layout,
       linkPreview: linkPreviewOf({

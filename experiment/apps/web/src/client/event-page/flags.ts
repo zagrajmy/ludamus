@@ -52,6 +52,7 @@ export const EventHero = Schema.Struct({
   scheduledCount: Schema.Int,
   slug: Schema.String,
   statusPills: Schema.Array(StatusPill),
+  useParticipantsLabel: Schema.Boolean,
 });
 
 export type EventHero = typeof EventHero.Type;
@@ -200,6 +201,7 @@ export const CardDay = Schema.Struct({
 export type CardDay = typeof CardDay.Type;
 
 export const LedgerTile = Schema.Struct({
+  dayLabel: Schema.String,
   endClock: Schema.String,
   endIso: Schema.String,
   endsAt: Schema.Number,

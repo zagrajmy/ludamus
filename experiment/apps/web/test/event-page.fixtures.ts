@@ -126,6 +126,7 @@ export const eventPageFlags = (
     scheduledCount: 2,
     slug: "spring-meet",
     statusPills: [],
+    useParticipantsLabel: false,
   },
   layout: ScheduleLayout.cases.Cards.make({
     days: [

@@ -113,6 +113,7 @@ export const newServerEnvironment = () => {
   return {
     ...process.env,
     DATABASE_PATH: harnessPaths.database,
+    MEDIA_ROOT: file.get("MEDIA_ROOT") ?? harnessPaths.media,
     PORT: String(PORT),
     PUBLIC_ORIGIN: BASE_URL,
     ROOT_DOMAIN: file.get("ROOT_DOMAIN") ?? `localhost:${PORT}`,
