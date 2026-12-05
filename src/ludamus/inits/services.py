@@ -15,6 +15,7 @@ from ludamus.inits.builders import (
     build_konwencik_export,
     build_listings,
     build_parley_encounter_chats,
+    build_parley_mention_mail,
     build_printables_reminder,
     build_sites,
     build_sphere_subscriptions,
@@ -27,7 +28,7 @@ from ludamus.inits.dbos_scheduler import (
     parley_revocation_outbox,
     staff_thread,
 )
-from ludamus.inits.parley import parley_mention_mail, parley_message_reader
+from ludamus.inits.parley import parley_message_reader
 from ludamus.inits.repositories import Repositories
 from ludamus.links.cache import (
     CacheAuthorizationCodeStore,
@@ -226,7 +227,7 @@ class Services:
 
     @cached_property
     def parley_mentions(self) -> ParleyMentionMailService:
-        return parley_mention_mail(
+        return build_parley_mention_mail(
             transaction=self._transaction,
             repository=self._repos.parley_mentions,
             conversations=self._repos.parley_conversations,

@@ -15,15 +15,11 @@ from django.conf import settings
 from django.db import transaction
 
 from ludamus.links.db.django.parley_conversations import ParleyConversationRepository
-from ludamus.links.db.django.parley_mention_mail import DjangoParleyMentionMailer
 from ludamus.links.db.django.staff_thread import thread_post_claims
 from ludamus.links.encryption import JwtSigner
-from ludamus.links.parley_mention_tokens import HmacMentionVerifier
 from ludamus.links.parley_worker import ParleyWorkerClient
-from ludamus.links.signed_tokens import DjangoParleyMentionUnsubscribeCodec
 from ludamus.mills.parley import sign_revocations
 from ludamus.mills.parley_conversations import sign_membership
-from ludamus.mills.parley_mentions import ParleyMentionMailService
 from ludamus.pacts.parley import (
     ParleyMessageReaderProtocol,
     ParleyReportedMessage,
@@ -31,9 +27,6 @@ from ludamus.pacts.parley import (
 )
 
 if TYPE_CHECKING:
-    from ludamus.pacts.parley import ParleyConversationRepositoryProtocol
-    from ludamus.pacts.parley_mentions import ParleyMentionRepositoryProtocol
-    from ludamus.pacts.services import TransactionProtocol
     from ludamus.pacts.staff_cases import StaffThreadEntry
 
 logger = logging.getLogger(__name__)
@@ -174,20 +167,3 @@ class DisabledStaffThread:
             "parley not configured, staff thread post dropped: thread=%s",
             entry.thread_id,
         )
-
-
-def parley_mention_mail(
-    *,
-    transaction: TransactionProtocol,
-    repository: ParleyMentionRepositoryProtocol,
-    conversations: ParleyConversationRepositoryProtocol,
-) -> ParleyMentionMailService:
-    secret: str = settings.PARLEY_MENTIONS_SECRET
-    return ParleyMentionMailService(
-        transaction=transaction,
-        verifier=HmacMentionVerifier(secret),
-        repository=repository,
-        conversations=conversations,
-        mailer=DjangoParleyMentionMailer(),
-        tokens=DjangoParleyMentionUnsubscribeCodec(),
-    )
