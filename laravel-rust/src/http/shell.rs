@@ -1,0 +1,150 @@
+//! The navbar, footer and command menu data every page renders.
+
+use laravel::db;
+use serde::Serialize;
+use sha2::{Digest, Sha256};
+
+use crate::django_session::hex;
+use crate::http::context::{Context, Locale, Viewer};
+
+const NAVBAR_NOTIFICATION_LIMIT: i64 = 10;
+const SUPPORT_EMAIL: &str = "support@zagrajmy.net";
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Links {
+    home: String,
+    about: String,
+    dashboard: String,
+    login: String,
+    logout: &'static str,
+    profile: &'static str,
+    panel: Option<&'static str>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ShellViewer {
+    name: String,
+    email: String,
+    avatar_url: Option<String>,
+}
+
+#[derive(Serialize, db::FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct Notification {
+    id: i64,
+    title: String,
+    body: String,
+    is_read: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Notifications {
+    items: Vec<Notification>,
+    unread: i64,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Shell {
+    locale: Locale,
+    path: String,
+    request_url: String,
+    sphere_name: String,
+    is_root_sphere: bool,
+    links: Links,
+    viewer: Option<ShellViewer>,
+    notifications: Option<Notifications>,
+    support_email: &'static str,
+    year: i16,
+}
+
+/// Django's `display_name`: the name unless it is empty or an email, else the email's local part.
+pub fn display_name(name: &str, email: &str) -> String {
+    let name = name.trim();
+    if !name.is_empty() && !name.contains('@') {
+        return name.to_owned();
+    }
+    email.split('@').next().unwrap_or_default().to_owned()
+}
+
+fn gravatar(email: &str) -> Option<String> {
+    let normalized = email.trim().to_lowercase();
+    (!normalized.is_empty()).then(|| {
+        let digest = Sha256::digest(normalized.as_bytes());
+        format!("https://www.gravatar.com/avatar/{}?s=64&d=blank", hex(&digest))
+    })
+}
+
+fn shell_viewer(viewer: &Viewer) -> ShellViewer {
+    let shown = display_name(&viewer.name, &viewer.email);
+    ShellViewer {
+        name: if shown.is_empty() { viewer.username.clone() } else { shown },
+        email: viewer.email.clone(),
+        avatar_url: if viewer.use_gravatar || viewer.avatar_url.is_empty() {
+            gravatar(&viewer.email)
+        } else {
+            Some(viewer.avatar_url.clone())
+        },
+    }
+}
+
+async fn notifications(user_id: i64) -> laravel::Result<Notifications> {
+    let items = db::query!(
+        "SELECT id, title, body, (read_at IS NOT NULL) AS is_read FROM notification
+         WHERE recipient_id = {user_id} ORDER BY creation_time DESC, id DESC
+         LIMIT {NAVBAR_NOTIFICATION_LIMIT}"
+    )
+    .select_as()
+    .await?;
+    let unread = db::query!(
+        "SELECT COUNT(*) FROM notification WHERE recipient_id = {user_id} AND read_at IS NULL"
+    )
+    .scalar::<i64>()
+    .await?
+    .unwrap_or(0);
+
+    Ok(Notifications { items, unread })
+}
+
+fn encode_next(url: &str) -> String {
+    url.bytes()
+        .map(|byte| match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' | b'/' => {
+                (byte as char).to_string()
+            }
+            _ => format!("%{byte:02X}"),
+        })
+        .collect()
+}
+
+pub async fn shell(context: &Context) -> laravel::Result<Shell> {
+    let root = context.root_origin();
+    let notifications = match &context.viewer {
+        Some(viewer) => Some(notifications(viewer.id).await?),
+        None => None,
+    };
+
+    Ok(Shell {
+        locale: context.locale,
+        path: context.path.clone(),
+        request_url: context.absolute_url(),
+        sphere_name: context.sphere.name.clone(),
+        is_root_sphere: context.is_root_sphere(),
+        links: Links {
+            home: format!("{root}/"),
+            about: format!("{root}/about/"),
+            dashboard: format!("{root}/dashboard/"),
+            login: format!("/crowd/auth0/do/login?next={}", encode_next(&context.absolute_url())),
+            logout: "/crowd/auth0/do/logout",
+            profile: "/crowd/profile/",
+            panel: context.has_panel_access().then_some("/panel/"),
+        },
+        viewer: context.viewer.as_ref().map(shell_viewer),
+        notifications,
+        support_email: SUPPORT_EMAIL,
+        year: context.now.to_zoned_datetime(context.zone.clone()).year(),
+    })
+}

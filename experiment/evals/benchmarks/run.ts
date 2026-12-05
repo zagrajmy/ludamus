@@ -18,6 +18,7 @@ const { values } = parseArgs({
     label: { type: "string" },
     lighthouse: { default: false, type: "boolean" },
     out: { type: "string" },
+    page: { multiple: true, type: "string" },
     url: { default: "http://localhost:8000", type: "string" },
   },
 });
@@ -67,7 +68,11 @@ const measurePage = async (page: BenchPage) => {
 
 const pages = await Effect.runPromise(
   Effect.forEach(
-    benchPages,
+    benchPages.filter(
+      (page) =>
+        values.page === undefined ||
+        values.page.some((wanted) => page.label.includes(wanted))
+    ),
     (page) => Effect.promise(async () => await measurePage(page)),
     { concurrency: 1 }
   )

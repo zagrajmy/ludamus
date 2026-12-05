@@ -1,13 +1,23 @@
 import { spawn, spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { once } from "node:events";
-import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
+import { get } from "node:http";
+import type { IncomingMessage } from "node:http";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { parseArgs } from "node:util";
 
-import { Duration, Effect, Schedule } from "effect";
+import { Duration, Effect, Schedule, Schema } from "effect";
 
 import { requireDjangoBuild } from "../harness/servers.ts";
+import { sampleProcesses } from "./resources.ts";
 
 const { values } = parseArgs({
   options: {
@@ -15,8 +25,14 @@ const { values } = parseArgs({
     duration: { default: "8000", type: "string" },
     lighthouse: { default: false, type: "boolean" },
     only: { type: "string" },
+    page: { multiple: true, type: "string" },
+    repeat: { default: "1", type: "string" },
+    "rust-variant": { multiple: true, type: "string" },
+    "skip-report": { default: false, type: "boolean" },
   },
 });
+
+const targets = new Set(values.only?.split(",") ?? ["old", "new", "rust"]);
 
 const repoRoot = path.resolve(import.meta.dirname, "../../..");
 
@@ -99,27 +115,55 @@ const waitForServer = async (url: string, timeoutMs: number) => {
   );
 };
 
+const runArguments = (label: string, port: number) => [
+  path.resolve(experiment, "evals/benchmarks/run.ts"),
+  "--label",
+  label,
+  "--url",
+  `http://localhost:${port}`,
+  "--duration",
+  values.duration,
+  "--connections",
+  values.connections,
+  ...(values.lighthouse ? ["--lighthouse"] : []),
+  ...(values.page ?? []).flatMap((page) => ["--page", page]),
+];
+
 const measure = (label: string, port: number) => {
-  const run = spawnSync(
-    "node",
-    [
-      path.resolve(experiment, "evals/benchmarks/run.ts"),
-      "--label",
-      label,
-      "--url",
-      `http://localhost:${port}`,
-      "--duration",
-      values.duration,
-      "--connections",
-      values.connections,
-      ...(values.lighthouse ? ["--lighthouse"] : []),
-    ],
-    { cwd: experiment, stdio: "inherit" }
-  );
+  const run = spawnSync("node", runArguments(label, port), {
+    cwd: experiment,
+    stdio: "inherit",
+  });
 
   if (run.status !== 0) {
     throw new Error(`benchmark run for ${label} failed`);
   }
+};
+
+// Unlike `measure`, keeps this process's event loop free so it can sample the
+// server's processes while run.ts drives the load.
+const measureSampled = async (
+  label: string,
+  port: number,
+  pids: Readonly<Record<string, number>>
+) => {
+  const finish = sampleProcesses(pids);
+  const run = spawn("node", runArguments(label, port), {
+    cwd: experiment,
+    stdio: "inherit",
+  });
+  const [code] = await once(run, "exit");
+  const processes = finish();
+
+  if (code !== 0) {
+    throw new Error(`benchmark run for ${label} failed`);
+  }
+
+  const file = path.resolve(resultsDirectory, `bench-${label}.json`);
+  const result = Schema.decodeUnknownSync(
+    Schema.Record(Schema.String, Schema.Unknown)
+  )(JSON.parse(readFileSync(file, "utf-8")));
+  writeFileSync(file, `${JSON.stringify({ ...result, processes }, null, 2)}\n`);
 };
 
 const stop = async (child: ReturnType<typeof spawn>) => {
@@ -207,12 +251,132 @@ const benchNew = async () => {
   }
 };
 
-if (values.only !== "new") {
+type RustVariant = Readonly<{ ssr: boolean; tokioWorkerThreads?: string }>;
+
+// "capped" matches gunicorn's one worker with two threads in benchOld.
+const rustVariants: Readonly<Record<string, RustVariant>> = {
+  "rust-csr-capped": { ssr: false, tokioWorkerThreads: "2" },
+  "rust-ssr": { ssr: true },
+  "rust-ssr-capped": { ssr: true, tokioWorkerThreads: "2" },
+};
+
+const rustRoot = path.resolve(repoRoot, "laravel-rust");
+
+const inertiaSsrPort = 13_714;
+
+// The SSR gateway falls back to client rendering without a word when the
+// sidecar fails, so a run proves the HTML it measures was rendered.
+const requireServerRendered = async (port: number, ssr: boolean) => {
+  const message = await new Promise<IncomingMessage>((resolve, reject) => {
+    get(
+      {
+        headers: { host: `localhost:${port}` },
+        host: "127.0.0.1",
+        path: "/about/",
+        port,
+      },
+      resolve
+    ).on("error", reject);
+  });
+  let html = "";
+
+  for await (const chunk of message) {
+    html += String(chunk);
+  }
+
+  if (html.includes('data-server-rendered="true"') !== ssr) {
+    throw new Error(
+      `laravel-rust on ${port}: expected ${ssr ? "server" : "client"}-rendered HTML`
+    );
+  }
+};
+
+const benchRustVariant = async (label: string, variant: RustVariant) => {
+  const port = 8012;
+  const database = retargetDatabase(port);
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    APP_DEBUG: "false",
+    APP_ENV: "production",
+    APP_KEY: `base64:${randomBytes(32).toString("base64")}`,
+    APP_URL: `http://localhost:${port}`,
+    DATABASE_URL: `sqlite://${database}?mode=ro`,
+    DJANGO_SECRET_KEY: e2eEnv().SECRET_KEY ?? "e2e-secret-key",
+    INERTIA_SSR: String(variant.ssr),
+    LOG_LEVEL: "warn",
+    SERVER_PORT: String(port),
+  };
+
+  if (variant.tokioWorkerThreads === undefined) {
+    delete env.TOKIO_WORKER_THREADS;
+  } else {
+    env.TOKIO_WORKER_THREADS = variant.tokioWorkerThreads;
+  }
+
+  const sidecar = variant.ssr
+    ? spawn("node", ["bootstrap/ssr/app.js"], {
+        cwd: rustRoot,
+        env: { ...process.env, NODE_ENV: "production" },
+        stdio: ["ignore", "ignore", "inherit"],
+      })
+    : undefined;
+  const server = spawn(path.resolve(rustRoot, "target/release/zagrajmy-rust"), [], {
+    cwd: rustRoot,
+    env,
+    stdio: ["ignore", "ignore", "inherit"],
+  });
+
+  try {
+    if (sidecar !== undefined) {
+      await waitForServer(`http://127.0.0.1:${inertiaSsrPort}/health`, 30_000);
+    }
+
+    await waitForServer(`http://localhost:${port}/up`, 60_000);
+    await requireServerRendered(port, variant.ssr);
+    await measureSampled(label, port, {
+      server: server.pid ?? 0,
+      ...(sidecar?.pid === undefined ? {} : { sidecar: sidecar.pid }),
+    });
+  } finally {
+    await stop(server);
+
+    if (sidecar !== undefined) {
+      await stop(sidecar);
+    }
+  }
+};
+
+const benchRust = async () => {
+  const chosen = values["rust-variant"] ?? Object.keys(rustVariants);
+  const repeats = Number(values.repeat);
+
+  for (let run = 1; run <= repeats; run += 1) {
+    for (const name of chosen) {
+      const variant = rustVariants[name];
+
+      if (variant === undefined) {
+        throw new Error(`unknown rust variant ${name}`);
+      }
+
+      await benchRustVariant(repeats === 1 ? name : `${name}.${run}`, variant);
+    }
+  }
+};
+
+if (targets.has("old")) {
   await benchOld();
 }
 
-if (values.only !== "old") {
+if (targets.has("new")) {
   await benchNew();
+}
+
+if (targets.has("rust")) {
+  await benchRust();
+}
+
+if (values["skip-report"]) {
+  process.exit(0);
 }
 
 const report = spawnSync(
