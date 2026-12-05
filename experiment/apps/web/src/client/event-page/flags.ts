@@ -52,6 +52,7 @@ export const EventHero = Schema.Struct({
   scheduledCount: Schema.Int,
   slug: Schema.String,
   statusPills: Schema.Array(StatusPill),
+  useParticipantsLabel: Schema.Boolean,
 });
 
 export type EventHero = typeof EventHero.Type;

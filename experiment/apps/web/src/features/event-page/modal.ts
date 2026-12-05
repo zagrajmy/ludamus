@@ -9,13 +9,13 @@ import type {
 import { EventPageMessage } from "../../client/event-page/message.js";
 import type { EventPageModel } from "../../client/event-page/model.js";
 import { avatar } from "../../ui/avatar.js";
+import { coverHeading } from "../../ui/cover.js";
 import { cx } from "../../ui/cx.js";
 import { icon } from "../../ui/icon.js";
 import {
   arrowRightOnRectangleMini,
   calendarDaysMini,
   clockMini,
-  informationCircleMini,
   mapPinMini,
   usersMini,
   xMarkMini,
@@ -101,53 +101,6 @@ const facts = (
                 ],
                 h
               ),
-          session.takesEnrollment
-            ? fact(
-                usersMini,
-                [
-                  h.span(
-                    [h.Class("sr-only")],
-                    [`${translator.t("Capacity")}:`]
-                  ),
-                  h.span(
-                    [
-                      h.Class(
-                        cx(
-                          "font-medium tabular-nums",
-                          session.isFull
-                            ? "text-coral-700 dark:text-coral-400"
-                            : "text-teal-700 dark:text-teal-400"
-                        )
-                      ),
-                    ],
-                    [`${session.enrolledCount}/${session.effectiveLimit}`]
-                  ),
-                  ...(session.waitingCount > 0
-                    ? [
-                        h.span(
-                          [
-                            h.Class("text-foreground-muted/70"),
-                            h.AriaHidden(true),
-                          ],
-                          ["·"]
-                        ),
-                        h.span(
-                          [h.Class("text-warning-text")],
-                          [
-                            translator.n(
-                              "%(counter)s waiting",
-                              "%(counter)s waiting",
-                              session.waitingCount,
-                              { counter: session.waitingCount }
-                            ),
-                          ]
-                        ),
-                      ]
-                    : []),
-                ],
-                h
-              )
-            : h.empty,
           session.minAge > 0
             ? h.span(
                 [
@@ -177,19 +130,362 @@ const facts = (
   );
 };
 
-const info = (
-  model: EventPageModel,
-  session: SessionView,
+const participantsWord = (model: EventPageModel, context: PageContext) =>
+  context.translator.tc(
+    model.hero.useParticipantsLabel
+      ? "session roster taking part"
+      : "session roster playing",
+    "Participants"
+  );
+
+const rosterConfirmedRow = (entry: RosterEntry, context: PageContext, h: H) =>
+  h.div(
+    [
+      h.Class(
+        "flex items-center justify-between p-3 rounded-xl bg-warm-100 dark:bg-neutral-800"
+      ),
+    ],
+    [
+      h.div(
+        [h.Class("flex items-center gap-3")],
+        [
+          avatar(
+            {
+              person: entry.person,
+              size: "size-8",
+              translator: context.translator,
+            },
+            h
+          ),
+          h.span(
+            [
+              h.Class("font-medium text-foreground"),
+              h.DataAttribute("ph-mask", ""),
+            ],
+            [entry.person.name]
+          ),
+        ]
+      ),
+    ]
+  );
+
+const rosterWaitingRow = (
+  options: Readonly<{ entry: RosterEntry; position: number }>,
   context: PageContext,
   h: H
 ) =>
   h.div(
-    [h.DataAttribute("session-info", "")],
+    [
+      h.DataAttribute("waiting-list-row", ""),
+      h.Class(
+        "flex items-center justify-between p-3 rounded-xl bg-warm-100 dark:bg-neutral-800"
+      ),
+    ],
+    [
+      h.div(
+        [h.Class("flex items-center gap-3")],
+        [
+          h.span(
+            [
+              h.Class(
+                "w-8 h-8 rounded-full flex items-center justify-center text-xs font-semibold bg-warning-light text-warning-text"
+              ),
+              h.DataAttribute("waiting-position", ""),
+              h.AriaLabel(
+                `${context.translator.t("Waiting list position")} ${options.position}`
+              ),
+            ],
+            [String(options.position)]
+          ),
+          h.span(
+            [
+              h.Class("font-medium text-foreground"),
+              h.DataAttribute("ph-mask", ""),
+            ],
+            [options.entry.person.name]
+          ),
+        ]
+      ),
+      h.div(
+        [h.Class("flex items-center gap-2")],
+        [
+          h.span(
+            [h.Class("text-xs text-foreground-muted")],
+            [options.entry.createdLabel]
+          ),
+        ]
+      ),
+    ]
+  );
+
+const rosterCounts = (session: SessionView, h: H) => [
+  h.span(
+    [
+      h.Class(
+        cx(
+          "font-medium tabular-nums",
+          session.isFull
+            ? "text-coral-700 dark:text-coral-400"
+            : "text-teal-700 dark:text-teal-400"
+        )
+      ),
+    ],
+    [
+      h.span(
+        [h.DataAttribute("roster-count", "")],
+        [String(session.enrolledCount)]
+      ),
+      "/",
+      h.span(
+        [h.DataAttribute("roster-limit", "")],
+        [String(session.effectiveLimit)]
+      ),
+    ]
+  ),
+];
+
+const rosterPopover = (
+  model: EventPageModel,
+  session: SessionView,
+  context: PageContext,
+  h: H
+) => {
+  const { translator } = context;
+  const roster = Option.getOrElse(session.roster, () => []);
+  const confirmed = roster.filter((entry) => entry.status === "confirmed");
+  const waiting = roster.filter((entry) => entry.status === "waiting");
+
+  const enrolledHeading = translator.tc(
+    model.hero.useParticipantsLabel
+      ? "session roster taking part"
+      : "session roster playing",
+    "Enrolled"
+  );
+
+  return h.div(
+    [
+      h.Id(`roster-popover-${session.id}`),
+      h.Popover("auto"),
+      h.Role("dialog"),
+      h.AriaLabel(participantsWord(model, context)),
+      h.DataAttribute("roster-popover", ""),
+      h.Class("m-0 border-0 bg-transparent p-0 text-inherit overflow-visible"),
+    ],
+    [
+      h.div(
+        [
+          h.Class(
+            "w-80 max-w-[calc(100vw-2rem)] max-h-96 overflow-y-auto rounded-xl border border-border bg-bg-secondary p-4 shadow-(--shadow-elevated)"
+          ),
+        ],
+        [
+          h.section(
+            [
+              h.DataAttribute("roster-group", "confirmed"),
+              h.Hidden(session.enrolledCount === 0),
+            ],
+            [
+              h.h3(
+                [h.Class("font-semibold mb-3 text-foreground-secondary")],
+                [
+                  `${enrolledHeading} (`,
+                  h.span(
+                    [h.DataAttribute("roster-count", "")],
+                    [String(session.enrolledCount)]
+                  ),
+                  ...(session.takesEnrollment
+                    ? [
+                        "/",
+                        h.span(
+                          [h.DataAttribute("roster-limit", "")],
+                          [String(session.effectiveLimit)]
+                        ),
+                      ]
+                    : []),
+                  ")",
+                ]
+              ),
+              h.div(
+                [h.Class("space-y-2 mb-4"), h.DataAttribute("roster-list", "")],
+                confirmed.map((entry) => rosterConfirmedRow(entry, context, h))
+              ),
+            ]
+          ),
+          h.section(
+            [
+              h.DataAttribute("roster-group", "waiting"),
+              h.Hidden(session.waitingCount === 0),
+            ],
+            [
+              h.h3(
+                [h.Class("font-semibold mb-3 text-foreground-secondary")],
+                [translator.t("Waiting List")]
+              ),
+              h.div(
+                [h.Class("space-y-2"), h.DataAttribute("roster-list", "")],
+                waiting.map((entry, index) =>
+                  rosterWaitingRow({ entry, position: index + 1 }, context, h)
+                )
+              ),
+            ]
+          ),
+          h.div(
+            [
+              h.Class("text-center py-2 text-foreground-muted"),
+              h.DataAttribute("roster-empty", "waiting"),
+              h.Hidden(session.waitingCount > 0 || session.enrolledCount === 0),
+            ],
+            [
+              h.p(
+                [h.Class("text-sm")],
+                [translator.t("No one on the waiting list.")]
+              ),
+            ]
+          ),
+          h.div(
+            [
+              h.Class(
+                "flex items-center justify-center p-4 border-2 border-dashed border-border rounded-xl"
+              ),
+              h.DataAttribute("roster-empty", "all"),
+              h.Hidden(session.waitingCount > 0 || session.enrolledCount > 0),
+            ],
+            [
+              h.span(
+                [h.Class("text-sm text-foreground-muted")],
+                [translator.t("No participants enrolled yet.")]
+              ),
+            ]
+          ),
+        ]
+      ),
+    ]
+  );
+};
+
+const rosterStatus = (session: SessionView) => {
+  if (session.userEnrolled) {
+    return "confirmed";
+  }
+
+  return session.userWaiting ? "waiting" : "";
+};
+
+const sessionRoster = (
+  model: EventPageModel,
+  session: SessionView,
+  context: PageContext,
+  h: H
+) => {
+  const { translator } = context;
+  const status = rosterStatus(session);
+
+  return h.span(
+    [
+      h.Class("relative shrink-0"),
+      h.DataAttribute("roster", String(session.id)),
+      h.DataAttribute("roster-enrolled", String(session.enrolledCount)),
+      h.DataAttribute("roster-waiting", String(session.waitingCount)),
+      h.DataAttribute("roster-status", status),
+    ],
+    [
+      h.button(
+        [
+          h.Type("button"),
+          h.Class(
+            "inline-flex items-center gap-2 min-w-0 rounded-lg cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          ),
+          h.Popovertarget(`roster-popover-${session.id}`),
+          h.AriaHasPopup("dialog"),
+        ],
+        [
+          h.span([h.Class("sr-only")], [participantsWord(model, context)]),
+          h.span(
+            [
+              h.Class("flex -space-x-2"),
+              h.DataAttribute("roster-stack", ""),
+              h.AriaHidden(true),
+              h.Hidden(session.enrolledCount === 0),
+            ],
+            session.participants.map((person) =>
+              h.span(
+                [h.Class("relative shrink-0")],
+                [avatar({ person, size: "size-7", translator }, h)]
+              )
+            )
+          ),
+          ...(session.takesEnrollment
+            ? [
+                h.span(
+                  [
+                    h.DataAttribute("roster-empty-icon", ""),
+                    h.AriaHidden(true),
+                    h.Hidden(session.enrolledCount > 0),
+                  ],
+                  [
+                    icon(
+                      usersMini,
+                      { class: "size-4 shrink-0 text-foreground-muted/80" },
+                      h
+                    ),
+                  ]
+                ),
+                h.span([h.Class("sr-only")], [`${translator.t("Capacity")}:`]),
+                ...rosterCounts(session, h),
+                h.span(
+                  [
+                    h.Class("inline-flex items-center gap-1.5"),
+                    h.DataAttribute("roster-waiting-block", ""),
+                    h.Hidden(session.waitingCount === 0),
+                  ],
+                  [
+                    h.span(
+                      [h.Class("text-foreground-muted/70"), h.AriaHidden(true)],
+                      ["·"]
+                    ),
+                    h.span(
+                      [h.Class("text-warning-text")],
+                      [
+                        h.span(
+                          [h.DataAttribute("roster-waiting-count", "")],
+                          [String(session.waitingCount)]
+                        ),
+                        ` ${translator.t("waiting")}`,
+                      ]
+                    ),
+                  ]
+                ),
+              ]
+            : []),
+        ]
+      ),
+      rosterPopover(model, session, context, h),
+    ]
+  );
+};
+
+const hostSection = (
+  model: EventPageModel,
+  session: SessionView,
+  context: PageContext,
+  h: H
+) => {
+  const hasRoster =
+    session.takesEnrollment ||
+    session.enrolledCount > 0 ||
+    session.waitingCount > 0;
+
+  if (session.host === "" && !hasRoster) {
+    return h.empty;
+  }
+
+  return h.div(
+    [h.Class("flex items-center justify-between gap-3 mb-4 flex-wrap text-sm")],
     [
       session.host === ""
         ? h.empty
         : h.div(
-            [h.Class("flex items-center gap-3 mb-4 flex-wrap text-sm")],
+            [h.Class("flex items-center gap-3 min-w-0")],
             [
               h.span(
                 [
@@ -210,7 +506,7 @@ const info = (
               h.div(
                 [
                   h.Class(
-                    "flex flex-1 items-center gap-x-3 gap-y-0.5 flex-wrap min-w-0"
+                    "flex items-center gap-x-3 gap-y-0.5 flex-wrap min-w-0"
                   ),
                 ],
                 [
@@ -226,6 +522,21 @@ const info = (
               ),
             ]
           ),
+      hasRoster ? sessionRoster(model, session, context, h) : h.empty,
+    ]
+  );
+};
+
+const info = (
+  model: EventPageModel,
+  session: SessionView,
+  context: PageContext,
+  h: H
+) =>
+  h.div(
+    [h.DataAttribute("session-info", "")],
+    [
+      hostSection(model, session, context, h),
       facts(model, session, context, h),
       session.descriptionHtml === ""
         ? h.empty
@@ -308,116 +619,6 @@ const info = (
     ]
   );
 
-const rosterRow = (entry: RosterEntry, context: PageContext, h: H) =>
-  h.div(
-    [
-      h.Class(
-        "flex items-center justify-between p-3 rounded-xl bg-warm-100 dark:bg-neutral-800"
-      ),
-      ...(entry.status === "waiting"
-        ? [h.DataAttribute("waiting-list-row", "")]
-        : []),
-    ],
-    [
-      h.div(
-        [h.Class("flex items-center gap-3")],
-        [
-          entry.status === "waiting"
-            ? h.span(
-                [
-                  h.Class(
-                    "w-8 h-8 rounded-full flex items-center justify-center text-xs font-semibold bg-warning-light text-warning-text"
-                  ),
-                  h.DataAttribute("waiting-position", ""),
-                ],
-                []
-              )
-            : avatar(
-                {
-                  person: entry.person,
-                  size: "size-8",
-                  translator: context.translator,
-                },
-                h
-              ),
-          h.span(
-            [
-              h.Class("font-medium text-foreground"),
-              h.DataAttribute("ph-mask", ""),
-            ],
-            [entry.person.name]
-          ),
-        ]
-      ),
-      entry.status === "waiting"
-        ? h.span(
-            [h.Class("text-xs text-foreground-muted")],
-            [entry.createdLabel]
-          )
-        : h.empty,
-    ]
-  );
-
-const participantsPanel = (
-  session: SessionView,
-  isActive: boolean,
-  context: PageContext,
-  h: H
-) => {
-  const { translator } = context;
-  const roster = Option.getOrElse(session.roster, () => []);
-  const confirmed = roster.filter((entry) => entry.status === "confirmed");
-  const waiting = roster.filter((entry) => entry.status === "waiting");
-
-  return h.div(
-    [
-      h.Id(`participants-${session.id}`),
-      h.Role("tabpanel"),
-      h.Class("tab-panel scrollview-fade scrollview-fade-y-16 px-6 py-4"),
-      ...(isActive ? [h.DataAttribute("active", "")] : [h.Inert(true)]),
-    ],
-    [
-      session.enrolledCount > 0
-        ? h.h3(
-            [h.Class("font-semibold mb-3 text-foreground-secondary")],
-            [
-              `${translator.t("Enrolled")} (${session.enrolledCount}/${session.effectiveLimit})`,
-            ]
-          )
-        : h.empty,
-      h.div(
-        [h.Class("space-y-2 mb-6")],
-        confirmed.map((entry) => rosterRow(entry, context, h))
-      ),
-      waiting.length > 0
-        ? h.h3(
-            [h.Class("font-semibold mb-3 text-foreground-secondary")],
-            [translator.t("Waiting List")]
-          )
-        : h.empty,
-      h.div(
-        [h.Class("space-y-2")],
-        waiting.map((entry) => rosterRow(entry, context, h))
-      ),
-      roster.length === 0 && session.enrolledCount === 0
-        ? h.div(
-            [
-              h.Class(
-                "flex items-center justify-center p-4 border-2 border-dashed border-border rounded-xl"
-              ),
-            ],
-            [
-              h.span(
-                [h.Class("text-sm text-foreground-muted")],
-                [translator.t("No participants enrolled yet.")]
-              ),
-            ]
-          )
-        : h.empty,
-    ]
-  );
-};
-
 const footer = (
   model: EventPageModel,
   session: SessionView,
@@ -473,6 +674,116 @@ const footer = (
       ),
   });
 
+const closeButton = (
+  options: Readonly<{ onCover: boolean; sessionId: number }>,
+  context: PageContext,
+  h: H
+) =>
+  h.button(
+    [
+      h.Type("button"),
+      h.Class(
+        cx(
+          "icon-btn icon-btn-clear size-11 shrink-0 justify-center",
+          options.onCover &&
+            "text-white hover:text-white hover:bg-white/15 drop-shadow-[0_1px_2px_rgba(0,0,0,0.7)]"
+        )
+      ),
+      h.DataAttribute("modal-close", `session-${options.sessionId}`),
+      h.AriaLabel(context.translator.t("Close")),
+      h.OnClick(EventPageMessage.ClosedSessionDialog()),
+    ],
+    [icon(xMarkMini, { class: "w-5 h-5" }, h)]
+  );
+
+const sessionBody = (
+  model: EventPageModel,
+  session: SessionView,
+  context: PageContext,
+  h: H
+) =>
+  h.div(
+    [h.Class("scrollview-fade scrollview-fade-y-12 px-6 py-4 text-foreground")],
+    [info(model, session, context, h), seatNote(model, session, context, h)]
+  );
+
+const sessionContent = (
+  model: EventPageModel,
+  session: SessionView,
+  context: PageContext,
+  h: H
+) => {
+  const titleId = `session-${session.id}-title`;
+
+  if (session.coverUrl !== "") {
+    return h.div(
+      [
+        h.Key(`scroll-${session.id}`),
+        h.Class(
+          "@container flex-auto min-h-0 overflow-y-auto overscroll-contain [-webkit-overflow-scrolling:touch] has-[>[data-session-body][hidden]]:flex-none"
+        ),
+        h.DataAttribute("session-scroll", ""),
+      ],
+      [
+        coverHeading(
+          {
+            close: closeButton(
+              { onCover: true, sessionId: session.id },
+              context,
+              h
+            ),
+            extraClass:
+              "min-h-[max(min(13rem,30dvh,(100cqw_-_0.5rem)*9/16),100cqw/6)]",
+            headingId: titleId,
+            title: session.title,
+            url: session.coverUrl,
+          },
+          h
+        ),
+        h.div(
+          [h.DataAttribute("session-body", String(session.id))],
+          [sessionBody(model, session, context, h)]
+        ),
+      ]
+    );
+  }
+
+  return h.div(
+    [h.Key(`plain-${session.id}`), h.Class("contents")],
+    [
+      h.div(
+        [
+          h.Class(
+            "px-6 py-4 border-b border-border flex items-center justify-between shrink-0"
+          ),
+        ],
+        [
+          h.h3(
+            [
+              h.Id(titleId),
+              h.Class(
+                "min-w-0 wrap-break-word text-lg font-semibold text-foreground"
+              ),
+              h.DataAttribute("morph", "title"),
+            ],
+            [session.title]
+          ),
+          closeButton({ onCover: false, sessionId: session.id }, context, h),
+        ]
+      ),
+      h.div(
+        [
+          h.Class(
+            "flex-auto min-h-0 overflow-y-auto [-webkit-overflow-scrolling:touch]"
+          ),
+          h.DataAttribute("session-body", String(session.id)),
+        ],
+        [sessionBody(model, session, context, h)]
+      ),
+    ]
+  );
+};
+
 export const sessionModal = (
   options: Readonly<{
     context: PageContext;
@@ -482,130 +793,6 @@ export const sessionModal = (
   h: H
 ): Html => {
   const { context, model } = options;
-
-  const content = Option.match(options.session, {
-    onNone: () => [],
-    onSome: (session: SessionView) => {
-      const showRoster = session.takesEnrollment;
-
-      return [
-        h.div(
-          [
-            h.Class(
-              "px-6 py-4 border-b border-border flex items-center justify-between shrink-0"
-            ),
-          ],
-          [
-            h.h3(
-              [
-                h.Id(`session-${session.id}-title`),
-                h.Class("text-lg font-semibold text-foreground"),
-                h.DataAttribute("morph", "title"),
-              ],
-              [session.title]
-            ),
-            h.button(
-              [
-                h.Type("button"),
-                h.DataAttribute("modal-close", `session-${session.id}`),
-                h.AriaLabel(context.translator.t("Close")),
-                h.Class(
-                  "size-11 flex items-center justify-center rounded-lg hover:bg-warm-200 dark:hover:bg-neutral-700 text-foreground-muted"
-                ),
-                h.OnClick(EventPageMessage.ClosedSessionDialog()),
-              ],
-              [icon(xMarkMini, { class: "w-5 h-5" }, h)]
-            ),
-          ]
-        ),
-        h.div(
-          [
-            h.Class("flex-auto min-h-0 flex flex-col overflow-hidden"),
-            h.DataAttribute("session-tabs", String(session.id)),
-          ],
-          [
-            showRoster
-              ? h.div(
-                  [
-                    h.Class("tab-list shrink-0 bg-bg-secondary"),
-                    h.Role("tablist"),
-                    h.DataAttribute("morph", "tabs"),
-                  ],
-                  [
-                    h.button(
-                      [
-                        h.Type("button"),
-                        h.Role("tab"),
-                        h.AriaSelected(true),
-                        h.AriaControls(`info-${session.id}`),
-                        h.Class(
-                          "tab-trigger px-4 py-3 text-sm font-medium flex items-center gap-1.5 active:scale-100!"
-                        ),
-                      ],
-                      [
-                        icon(informationCircleMini, { class: "w-4 h-4" }, h),
-                        ` ${context.translator.t("Information")}`,
-                      ]
-                    ),
-                    h.button(
-                      [
-                        h.Type("button"),
-                        h.Tabindex(-1),
-                        h.Role("tab"),
-                        h.AriaSelected(false),
-                        h.AriaControls(`participants-${session.id}`),
-                        h.Class(
-                          "tab-trigger px-4 py-3 text-sm font-medium flex items-center gap-1.5 active:scale-100!"
-                        ),
-                      ],
-                      [
-                        icon(usersMini, { class: "w-4 h-4" }, h),
-                        ` ${context.translator.t("Participants")}`,
-                        h.span(
-                          [
-                            h.Class(
-                              "px-1.5 py-0.5 rounded-full text-xs font-semibold bg-coral-100 dark:bg-coral-900/30 text-coral-700 dark:text-coral-400"
-                            ),
-                          ],
-                          [String(session.enrolledCount)]
-                        ),
-                      ]
-                    ),
-                  ]
-                )
-              : h.empty,
-            h.div(
-              [
-                h.Class(
-                  "tab-content flex-auto min-h-0 overflow-y-auto [-webkit-overflow-scrolling:touch] text-foreground"
-                ),
-              ],
-              [
-                h.div(
-                  [
-                    h.Id(`info-${session.id}`),
-                    ...(showRoster ? [h.Role("tabpanel")] : []),
-                    h.Class(
-                      "tab-panel scrollview-fade scrollview-fade-y-12 px-6 py-4"
-                    ),
-                    h.DataAttribute("active", ""),
-                  ],
-                  [
-                    info(model, session, context, h),
-                    seatNote(model, session, context, h),
-                  ]
-                ),
-                showRoster
-                  ? participantsPanel(session, false, context, h)
-                  : h.empty,
-              ]
-            ),
-          ]
-        ),
-        footer(model, session, context, h),
-      ];
-    },
-  });
 
   return h.dialog(
     [
@@ -619,6 +806,12 @@ export const sessionModal = (
       }),
       h.OnCancelPreventDefault(EventPageMessage.ClosedSessionDialog()),
     ],
-    content
+    Option.match(options.session, {
+      onNone: () => [],
+      onSome: (session: SessionView) => [
+        sessionContent(model, session, context, h),
+        footer(model, session, context, h),
+      ],
+    })
   );
 };

@@ -73,6 +73,8 @@ const MORPH_CONTAINER = "session-morph";
 
 const PAGE_LIVE = "vt-page-live";
 
+const SESSION_MORPH = "vt-session-morph";
+
 const SUPPRESSED = "session-suppressed";
 
 const sessionSurface = (sessionId: number) => {
@@ -122,12 +124,14 @@ const runTransition = (options: {
   readonly swap: () => void;
 }) =>
   Effect.promise(async () => {
-    document.documentElement.classList.add(PAGE_LIVE);
+    const root = document.documentElement;
+    root.classList.add(PAGE_LIVE, SESSION_MORPH);
     const transition = document.startViewTransition(options.swap);
 
     await Promise.allSettled([transition.ready, transition.finished]);
+    root.classList.remove(SESSION_MORPH);
     options.settle();
-    document.documentElement.classList.remove(PAGE_LIVE);
+    root.classList.remove(PAGE_LIVE);
   });
 
 const presentDialog = Dom.showDialog(SESSION_DIALOG_SELECTOR, {
@@ -218,20 +222,20 @@ export const CloseSessionDialog = Command.define("CloseSessionDialog", {
         return yield* dismissDialog;
       }
 
-      setContainerMorph(dialog, true);
+      setMorph(dialog, true);
 
       yield* runTransition({
         settle: () => {
-          setContainerMorph(surface, false);
+          setMorph(surface, false);
         },
         swap: () => {
           if (dialog instanceof HTMLDialogElement) {
             dialog.close();
           }
 
-          setContainerMorph(dialog, false);
+          setMorph(dialog, false);
           surface.classList.remove(SUPPRESSED);
-          setContainerMorph(surface, true);
+          setMorph(surface, true);
         },
       });
 

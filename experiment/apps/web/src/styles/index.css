@@ -13,6 +13,7 @@
 @import "./schedule-fold.css";
 @import "./schedule-now.css";
 @import "./session-tags.css";
+@import "./session-roster.css";
 @import "./panel-sidebar.css";
 @import "./shell.css";
 @import "./landing.css";
@@ -237,6 +238,26 @@
     rgb(0 0 0 / 0.094) 80%,
     rgb(0 0 0 / 0.025) 90%,
     rgb(0 0 0 / 0) 100%
+  );
+}
+
+/* A session cover's title (cover-heading): dark under every line of it, so
+   white text keeps about 7:1 even on a white cover. */
+@utility scrim-title {
+  background-image: linear-gradient(
+    to bottom,
+    rgb(0 0 0 / 0) 0,
+    rgb(0 0 0 / 0.018) 0.4rem,
+    rgb(0 0 0 / 0.068) 0.8rem,
+    rgb(0 0 0 / 0.14) 1.2rem,
+    rgb(0 0 0 / 0.229) 1.6rem,
+    rgb(0 0 0 / 0.325) 2rem,
+    rgb(0 0 0 / 0.421) 2.4rem,
+    rgb(0 0 0 / 0.51) 2.8rem,
+    rgb(0 0 0 / 0.582) 3.2rem,
+    rgb(0 0 0 / 0.632) 3.6rem,
+    rgb(0 0 0 / 0.65) 4rem,
+    rgb(0 0 0 / 0.75) 100%
   );
 }
 
