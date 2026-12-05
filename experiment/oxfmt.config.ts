@@ -3,8 +3,6 @@ import ultracite from "ultracite/oxfmt";
 
 export default defineConfig({
   ...ultracite,
-  // NOTE: the eval harness writes these; formatting them would make every
-  // benchmark run leave a dirty tree.
   ignorePatterns: [...(ultracite.ignorePatterns ?? []), "evals/results/**"],
   overrides: [
     {
