@@ -154,7 +154,7 @@ layer(DatabaseTest, { buildPerTest: true })("propose capabilities", (it) => {
           .handler(openMicProposal())
           .pipe(anonymous("203.0.113.8"));
 
-        expect(second.slug).toMatch(/^lodz-night-smiech-[A-Za-z0-9_-]{4}$/u);
+        expect(second.slug).toMatch(/^lodz-night-smiech-[a-z0-9]{5}$/u);
         expect(second.slug).not.toBe(first.slug);
       }).pipe(anonymous("203.0.113.7"))
   );
