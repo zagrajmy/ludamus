@@ -19,7 +19,7 @@ import {
   SqlDuration,
   SqlJson,
 } from "./rows.js";
-import { FieldOptionsJson, TimeSlotRow } from "./shared-rows.js";
+import { FieldOptionsJson } from "./shared-rows.js";
 import { ROW_BUDGET } from "./sql-fragments.js";
 
 const CategoryRow = Schema.Struct({
@@ -41,11 +41,6 @@ export const SessionFieldRow = Schema.Struct({
 
 const FieldRequirementRow = Schema.Struct({
   ...SessionFieldRow.fields,
-  isRequired: SqlBool,
-});
-
-const SlotRequirementRow = Schema.Struct({
-  ...TimeSlotRow.fields,
   isRequired: SqlBool,
 });
 
@@ -150,27 +145,12 @@ export const makeProposalCategoryStore = Effect.gen(
         )
       );
 
-      const slots = yield* sql`
-      SELECT ts.id AS id, ts.event_id AS eventId, ts.start_time AS startTime,
-        ts.end_time AS endTime, r.is_required AS isRequired
-      FROM time_slot_requirement r JOIN time_slot ts ON ts.id = r.time_slot_id
-      WHERE r.category_id = ${valid}
-      ORDER BY r."order", ts.start_time, r.id
-      LIMIT ${ROW_BUDGET.eventTimeSlots}
-    `.pipe(
-        decodeRows("ProposalCategoryStore.readRequirements", SlotRequirementRow)
-      );
-
       return {
         sessionFields: fields.map(({ isRequired, ...field }) => ({
           field,
           isRequired,
         })),
-        timeSlots: slots.map(({ isRequired, ...timeSlot }) => ({
-          isRequired,
-          timeSlot,
-          timeSlotId: timeSlot.id,
-        })),
+        timeSlots: [],
       };
     });
 
