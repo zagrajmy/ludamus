@@ -1,7 +1,7 @@
-import { Schema } from "effect";
 import type { HtmlBuilder } from "foldkit/html";
 
 import { cx } from "./cx.js";
+import type { Flash, FlashLevel } from "./flash-message.js";
 import type { Translator } from "./i18n.js";
 import { icon } from "./icon.js";
 import {
@@ -10,23 +10,6 @@ import {
   informationCircleOutline,
   xMarkOutline,
 } from "./icons.js";
-
-export const FlashLevel = Schema.Literals([
-  "error",
-  "info",
-  "success",
-  "warning",
-]);
-
-export type FlashLevel = typeof FlashLevel.Type;
-
-export const Flash = Schema.Struct({
-  id: Schema.String,
-  level: FlashLevel,
-  text: Schema.String,
-});
-
-export type Flash = typeof Flash.Type;
 
 const isSticky = (level: FlashLevel) =>
   level === "error" || level === "warning";

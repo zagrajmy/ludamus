@@ -3,9 +3,9 @@ import type { HtmlBuilder } from "foldkit/html";
 import { LandingMessage } from "../../client/landing/message.js";
 import type { LandingModel } from "../../client/landing/model.js";
 import { cx } from "../../ui/cx.js";
-import { copyPopoverClass } from "../../ui/feed-card.js";
 import { icon } from "../../ui/icon.js";
 import { clipboardOutline } from "../../ui/icons.js";
+import { copyPopoverClass } from "../../ui/surfaces.js";
 import type { PageContext } from "../page-context.js";
 
 type H = HtmlBuilder<LandingMessage>;

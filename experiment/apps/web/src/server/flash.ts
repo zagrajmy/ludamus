@@ -1,7 +1,7 @@
 import { Option, Schema } from "effect";
 
-import { FlashLevel } from "../ui/flash.js";
-import type { Flash } from "../ui/flash.js";
+import { FlashLevel } from "../ui/flash-message.js";
+import type { Flash } from "../ui/flash-message.js";
 
 export const FLASH_COOKIE = "flash";
 

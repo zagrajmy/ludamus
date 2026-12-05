@@ -10,6 +10,7 @@ import { measureLoad } from "./load.ts";
 import { benchPages, pageUrl } from "./pages.ts";
 import type { BenchPage } from "./pages.ts";
 import { measurePageWeight } from "./pageweight.ts";
+import { measureVitals, throttling } from "./vitals.ts";
 
 const { values } = parseArgs({
   options: {
@@ -57,13 +58,23 @@ const measurePage = async (page: BenchPage) => {
     origin
   );
 
+  const vitals = await measureVitals({
+    cookies: storedCookies(page.authState),
+    origin,
+    steps: page.steps,
+    url,
+  });
+
   const lighthouse = values.lighthouse ? runLighthouse(url, cookie) : null;
 
   process.stdout.write(
     `  ttfb p50 ${load.ttfbMs.p50.toFixed(1)}ms p95 ${load.ttfbMs.p95.toFixed(1)}ms, ${load.requestsPerSecond.toFixed(0)} req/s, ${weight.transferBytes} bytes over ${weight.requests} requests, status ${weight.status}\n`
   );
+  process.stdout.write(
+    `  throttled: LCP ${vitals.largestContentfulPaintMs}ms, CLS ${vitals.cumulativeLayoutShift}, INP ${vitals.interactionToNextPaintMs}ms over ${vitals.interactions} interactions (${vitals.skippedSteps} of ${vitals.steps} steps skipped)\n`
+  );
 
-  return { ...page, lighthouse, load, weight };
+  return { ...page, lighthouse, load, vitals, weight };
 };
 
 const pages = await Effect.runPromise(
@@ -78,7 +89,7 @@ const pages = await Effect.runPromise(
   )
 );
 
-const output = { label, origin, pages, started };
+const output = { label, origin, pages, started, throttling };
 
 const file = path.resolve(resultsDirectory, `bench-${label}.json`);
 

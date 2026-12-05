@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 
-import { ThemeChoice } from "../../ui/theme-switcher.js";
+import { ThemeChoice } from "../../ui/theme.js";
 import { ShellFlags } from "./flags.js";
 
 export const ShellModel = Schema.Struct({

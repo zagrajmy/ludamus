@@ -1,13 +1,19 @@
 import { Option } from "effect";
 
+import {
+  EncounterAttendance,
+  FeedItem,
+} from "../src/client/events-feed/cards.js";
+import type {
+  FeedEncounterCard,
+  FeedEventCard,
+} from "../src/client/events-feed/cards.js";
 import type { EventsFeedFlags } from "../src/client/events-feed/flags.js";
 import { init } from "../src/client/init.js";
 import { PageFlags } from "../src/client/model.js";
 import type { Flags, Model } from "../src/client/model.js";
 import type { ShellFlags, ShellViewer } from "../src/client/shell/flags.js";
 import type { DateLeaf } from "../src/ui/date-leaf.js";
-import { EncounterAttendance, FeedItem } from "../src/ui/feed-card.js";
-import type { FeedEncounterCard, FeedEventCard } from "../src/ui/feed-card.js";
 
 export const leaf: DateLeaf = {
   band: "nov 2031",

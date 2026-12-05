@@ -2,7 +2,7 @@ import { FormError, PanelRefusalReason } from "@zagrajmy/core/contracts";
 import { Effect, Option, Predicate, Result, Schema } from "effect";
 import { defineTaggedUnion } from "foldkit/schema";
 
-import { FlashLevel } from "../../ui/flash.js";
+import { FlashLevel } from "../../ui/flash-message.js";
 import type { Translator } from "../../ui/i18n.js";
 
 export const PanelFailure = defineTaggedUnion({

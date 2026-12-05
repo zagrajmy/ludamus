@@ -1,15 +1,15 @@
 import type { HtmlBuilder } from "foldkit/html";
 
 import type { Translator } from "./i18n.js";
-import { PRIVACY_POLICY_PATH, TERMS_OF_SERVICE_PATH } from "./paths.js";
+import {
+  licenseUrl,
+  PRIVACY_POLICY_PATH,
+  sourceUrl,
+  TERMS_OF_SERVICE_PATH,
+} from "./paths.js";
 import { linkedText } from "./rich-text.js";
 import { themeSwitcher } from "./theme-switcher.js";
-import type { ThemeChoice } from "./theme-switcher.js";
-
-export const sourceUrl = "https://github.com/zagrajmy/ludamus";
-
-export const licenseUrl =
-  "https://github.com/zagrajmy/ludamus/blob/main/LICENSE";
+import type { ThemeChoice } from "./theme.js";
 
 export type FooterOptions<Message> = Readonly<{
   aboutHref: string;

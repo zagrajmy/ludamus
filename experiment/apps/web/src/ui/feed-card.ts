@@ -1,10 +1,16 @@
-import { Option, Schema } from "effect";
+import { Option } from "effect";
 import type { Html, HtmlBuilder } from "foldkit/html";
-import { defineTaggedUnion } from "foldkit/schema";
 
+import {
+  EncounterAttendance,
+  encounterSharePath,
+} from "../client/events-feed/cards.js";
+import type {
+  FeedEncounterCard,
+  FeedEventCard,
+} from "../client/events-feed/cards.js";
 import { feedCover } from "./cover.js";
 import { cx } from "./cx.js";
-import { DateLeaf } from "./date-leaf.js";
 import type { Translator } from "./i18n.js";
 import { icon } from "./icon.js";
 import type { IconData } from "./icon.js";
@@ -20,51 +26,7 @@ import {
   usersOutline,
 } from "./icons.js";
 import { eventPath } from "./paths.js";
-
-export const FeedEventCard = Schema.Struct({
-  coverUrl: Schema.String,
-  descriptionText: Schema.String,
-  isLinkOnly: Schema.Boolean,
-  isProposalActive: Schema.Boolean,
-  isUnpublished: Schema.Boolean,
-  leaf: DateLeaf,
-  name: Schema.String,
-  sessionCount: Schema.Int,
-  slug: Schema.String,
-});
-
-export type FeedEventCard = typeof FeedEventCard.Type;
-
-export const EncounterAttendance = defineTaggedUnion({
-  Attending: { count: Schema.Int },
-  Full: {},
-  SignedUp: { count: Schema.Int, max: Schema.Int },
-  SpotsLeft: { left: Schema.Int },
-});
-
-export type EncounterAttendance = typeof EncounterAttendance.Type;
-
-export const FeedEncounterCard = Schema.Struct({
-  attendance: EncounterAttendance,
-  coverUrl: Schema.String,
-  game: Schema.OptionFromOptional(Schema.String),
-  isMine: Schema.Boolean,
-  isPublic: Schema.Boolean,
-  leaf: DateLeaf,
-  organizerName: Schema.OptionFromOptional(Schema.String),
-  place: Schema.OptionFromOptional(Schema.String),
-  shareCode: Schema.String,
-  title: Schema.String,
-});
-
-export type FeedEncounterCard = typeof FeedEncounterCard.Type;
-
-export const FeedItem = defineTaggedUnion({
-  Encounter: { card: FeedEncounterCard },
-  Event: { card: FeedEventCard },
-});
-
-export type FeedItem = typeof FeedItem.Type;
+import { copyPopoverClass } from "./surfaces.js";
 
 export type FeedTagTone = "quiet" | "secondary" | "state";
 
@@ -258,9 +220,6 @@ const attendanceLabel = (
       }),
   });
 
-export const copyPopoverClass =
-  "pointer-events-none absolute bottom-full left-1/2 z-10 mb-2 -translate-x-1/2 whitespace-nowrap rounded-md bg-bg-secondary px-2 py-1 text-xs font-medium tracking-[0.01em] text-foreground shadow-(--shadow-card) ring-1 ring-border origin-bottom opacity-0 scale-90 translate-y-0.5 transition duration-150 ease-out data-[show]:opacity-100 data-[show]:scale-100 data-[show]:translate-y-0 data-[show]:duration-300 data-[show]:ease-spring-a-bit";
-
 export const copyButton = <Message>(
   options: Readonly<{
     children: readonly (Html | string)[];
@@ -295,8 +254,6 @@ export const copyButton = <Message>(
       ),
     ]
   );
-
-export const encounterSharePath = (shareCode: string) => `/e/${shareCode}/`;
 
 export const encounterCard = <Message>(
   options: Readonly<{

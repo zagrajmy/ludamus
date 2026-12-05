@@ -2,7 +2,7 @@ import { Effect, Schema } from "effect";
 import { Command } from "foldkit";
 import { replaceUrl } from "foldkit/navigation";
 
-import { encounterSharePath } from "../../ui/feed-card.js";
+import { encounterSharePath } from "../events-feed/cards.js";
 import { LandingMessage } from "./message.js";
 import { Audience, playersHash } from "./model.js";
 

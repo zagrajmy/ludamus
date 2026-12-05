@@ -14,7 +14,7 @@ import type { Child } from "../../../ui/html.js";
 import type { Translator } from "../../../ui/i18n.js";
 import { icon } from "../../../ui/icon.js";
 import { ellipsisVerticalOutline } from "../../../ui/icons.js";
-import { menuSurfaceClass } from "../../../ui/menu.js";
+import { menuSurfaceClass } from "../../../ui/surfaces.js";
 import { crumbs } from "../chrome.js";
 import { header } from "../page.js";
 import type { PanelH, PanelPageView } from "../page.js";

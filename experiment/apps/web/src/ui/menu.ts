@@ -5,15 +5,7 @@ import { cx } from "./cx.js";
 import type { Child } from "./html.js";
 import { icon } from "./icon.js";
 import type { IconData } from "./icon.js";
-
-export const menuSurfaceClass = (
-  options: Readonly<{ extraClass: string; isOpen: boolean; origin?: string }>
-) =>
-  cx(
-    options.extraClass,
-    options.origin ?? "origin-top-right",
-    "opacity-0 scale-[0.98] translate-y-1 blur-[1px] transition-[opacity,scale,translate,filter] duration-160 ease-out data-[menu-visible]:opacity-100 data-[menu-visible]:scale-100 data-[menu-visible]:translate-y-0 data-[menu-visible]:blur-none data-[menu-visible]:duration-210 data-[menu-visible]:ease-spring-a-bit motion-reduce:scale-100 motion-reduce:translate-y-0"
-  );
+import { menuSurfaceClass } from "./surfaces.js";
 
 export const menuSurface = <Message>(
   options: Readonly<{

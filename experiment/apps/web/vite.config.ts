@@ -5,9 +5,38 @@ import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "vite";
 
 import { clientCatalog } from "./vite/client-catalog.ts";
+import { effectUiEntries } from "./vite/effect-ui-entries.ts";
+import { withoutViewIdentityFor } from "./vite/view-identity-scope.ts";
 
 const sourceDirectory = (path: string) =>
   fileURLToPath(new URL(path, import.meta.url));
+
+const runtimeNeutralDirectories = [
+  sourceDirectory("./src/client/effect-ui/"),
+  sourceDirectory("../../packages/"),
+];
+
+const runtimeNeutralModules = new Set(
+  [
+    "./src/client/about/flags.ts",
+    "./src/client/events-feed/cards.ts",
+    "./src/client/events-feed/flags.ts",
+    "./src/client/shell/browser.ts",
+    "./src/client/shell/flags.ts",
+    "./src/ui/brand-marks.ts",
+    "./src/ui/cx.ts",
+    "./src/ui/flash-message.ts",
+    "./src/ui/i18n.ts",
+    "./src/ui/icons.ts",
+    "./src/ui/paths.ts",
+    "./src/ui/surfaces.ts",
+    "./src/ui/theme.ts",
+  ].map(sourceDirectory)
+);
+
+const isRuntimeNeutral = (id: string) =>
+  runtimeNeutralModules.has(id) ||
+  runtimeNeutralDirectories.some((directory) => id.startsWith(directory));
 
 export default defineConfig({
   plugins: [
@@ -22,13 +51,22 @@ export default defineConfig({
         sourceDirectory("../../packages/i18n/src"),
       ],
     }),
-    foldkit({
-      devToolsMcpPort: false,
-      ssr: {
-        build: true,
-        clientEntry: "/src/client/entry.ts",
-        serverEntry: "/src/entry.server.ts",
+    effectUiEntries({
+      entries: {
+        about: "/src/client/effect-ui/entries/about.ts",
+        "events-feed": "/src/client/effect-ui/entries/events-feed.ts",
       },
     }),
+    withoutViewIdentityFor(
+      foldkit({
+        devToolsMcpPort: false,
+        ssr: {
+          build: true,
+          clientEntry: "/src/client/entry.ts",
+          serverEntry: "/src/entry.server.ts",
+        },
+      }),
+      isRuntimeNeutral
+    ),
   ],
 });

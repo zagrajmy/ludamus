@@ -1,10 +1,17 @@
-import { Cause, Effect, Predicate } from "effect";
+import { Cause, Effect, Option, Predicate } from "effect";
 import * as Server from "foldkit/experimental/server";
+import effectUiAssets from "virtual:zagrajmy/effect-ui-assets";
 
 import { init } from "./client/init.js";
 import { Flags } from "./client/model.js";
+import type { PageFlags } from "./client/model.js";
 import { view } from "./features/app.js";
 import { withShellHead } from "./server/document.js";
+import {
+  EffectUiPage,
+  renderEffectUiDocument,
+} from "./server/effect-ui/render.js";
+import type { RenderedPage } from "./server/effect-ui/render.js";
 import {
   clearedFlashCookie,
   flashCookieHeader,
@@ -32,6 +39,18 @@ const plain = (status: number, body: string) =>
       status,
     })
   );
+
+const effectUiPageOf = (flags: PageFlags) => {
+  if (Predicate.isTagged(flags, "About")) {
+    return Option.some(EffectUiPage.About({ flags: flags.flags }));
+  }
+
+  if (Predicate.isTagged(flags, "EventsFeed")) {
+    return Option.some(EffectUiPage.EventsFeed({ flags: flags.flags }));
+  }
+
+  return Option.none<RenderedPage>();
+};
 
 const renderPageEffect = Effect.fn("renderPage")(
   function* renderPageEffect(request: Request) {
@@ -65,10 +84,30 @@ const renderPageEffect = Effect.fn("renderPage")(
       );
     }
 
-    const flags: Flags = {
-      page: routed.flags,
-      shell: yield* loadShellFlags(context),
-    };
+    const shell = yield* loadShellFlags(context);
+
+    const headers = hasFlashCookie(request)
+      ? { ...pageHeaders, "set-cookie": clearedFlashCookie }
+      : pageHeaders;
+
+    const effectUiPage = effectUiPageOf(routed.flags);
+
+    if (Option.isSome(effectUiPage)) {
+      const document = yield* renderEffectUiDocument({
+        assets: effectUiAssets,
+        page: effectUiPage.value,
+        shell,
+      });
+
+      return Server.Responded(
+        new Response(document, {
+          headers: { ...headers, "content-type": "text/html; charset=utf-8" },
+          status: routed.status,
+        })
+      );
+    }
+
+    const flags: Flags = { page: routed.flags, shell };
 
     const application = yield* Server.renderToString(
       { Flags, init, routing: {}, view },
@@ -76,9 +115,7 @@ const renderPageEffect = Effect.fn("renderPage")(
     );
 
     return Server.Rendered(withShellHead(application, flags), {
-      headers: hasFlashCookie(request)
-        ? { ...pageHeaders, "set-cookie": clearedFlashCookie }
-        : pageHeaders,
+      headers,
       status: routed.status,
     });
   },

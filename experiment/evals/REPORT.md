@@ -78,8 +78,8 @@ Non-blank lines. The whole-application row compares a complete product with a sl
 
 | Area | old files | old lines | new files | new lines | ratio |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| whole application (all source, templates, client; tests excluded) | 1246 | 131267 | 439 | 67101 | 0.51× |
-| events feed page | 7 | 301 | 10 | 706 | 2.35× |
+| whole application (all source, templates, client; tests excluded) | 1246 | 131267 | 465 | 69438 | 0.53× |
+| events feed page | 7 | 301 | 11 | 746 | 2.48× |
 | event page (programme, schedule, rooms, session cards) | 38 | 4888 | 33 | 11193 | 2.29× |
 | enrollment (enroll page, offers, waitlist promotion, anonymous enrollment) | 17 | 4584 | 64 | 7771 | 1.70× |
 | proposal wizard (propose a session) | 17 | 2425 | 33 | 7602 | 3.13× |
