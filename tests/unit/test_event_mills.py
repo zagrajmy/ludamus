@@ -31,6 +31,7 @@ from ludamus.pacts.services import DatabaseConstraintError
 from tests.unit.factories import FakeTransaction, event_dto, track_dto
 
 if TYPE_CHECKING:
+    from ludamus.pacts.session_buckets import SessionBucketData
     from ludamus.pacts.tracks import TrackDTO
 
 SPHERE = 10
@@ -195,6 +196,19 @@ class FakeSetup:
     def copy(self, *, source_id: int, target_id: int, start_time: datetime) -> None:
         self.copies.append((source_id, target_id, start_time))
         self._spaces.filled.add(target_id)
+
+
+class FakeBuckets:
+    def __init__(self, setup: FakeSetup | None = None) -> None:
+        self._setup = setup
+        self.seeded: dict[int, list[SessionBucketData]] = {}
+
+    def list_for_event(self, event_pk: int) -> list[object]:
+        copies = self._setup.copies if self._setup else []
+        return [object() for _source, target, _start in copies if target == event_pk]
+
+    def create_many(self, event_pk: int, buckets: list[SessionBucketData]) -> None:
+        self.seeded[event_pk] = buckets
 
 
 class FakeCache:
@@ -451,6 +465,7 @@ def _events_service(
     *,
     spaces: FakeSpaces | None = None,
     setup: FakeSetup | None = None,
+    buckets: FakeBuckets | None = None,
 ) -> EventsService:
     spaces = spaces or FakeSpaces()
     return EventsService(
@@ -459,6 +474,7 @@ def _events_service(
         spheres=FakeSpheres({SPHERE}),
         spaces=spaces,
         setup=setup or FakeSetup(spaces),
+        buckets=buckets or FakeBuckets(),
     )
 
 
@@ -497,6 +513,33 @@ class TestEventsService:
 
         assert events.rows[created.pk].slug == "new-conf"
         assert spaces.default_for == [created.pk]
+
+    def test_create_gives_the_event_the_default_buckets_in_workflow_order(self):
+        buckets = FakeBuckets()
+
+        created = _events_service(FakeEvents([_event()]), buckets=buckets).create(
+            sphere_id=SPHERE, data=_create_data()
+        )
+
+        assert [bucket.name for bucket in buckets.seeded[created.pk]] == [
+            "Oczekujące",
+            "Rezerwa",
+            "Odrzucone",
+            "Zaakceptowane",
+        ]
+
+    def test_create_based_on_an_event_keeps_the_copied_buckets(self):
+        year = timedelta(days=365)
+        events = FakeEvents([_event(start=_START - year, end=_END - year)])
+        spaces = FakeSpaces()
+        setup = FakeSetup(spaces)
+        buckets = FakeBuckets(setup)
+
+        _events_service(events, spaces=spaces, setup=setup, buckets=buckets).create(
+            sphere_id=SPHERE, data=_create_data(), based_on_id=EVENT
+        )
+
+        assert not buckets.seeded
 
     def test_create_based_on_an_event_copies_its_setup_to_the_new_start(self):
         year = timedelta(days=365)

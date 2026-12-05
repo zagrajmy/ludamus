@@ -30,6 +30,7 @@ from ludamus.links.db.django.models import (
     PayoutAccount,
     ProposalCategory,
     Session,
+    SessionBucket,
     SessionFieldValue,
     Space,
     Sphere,
@@ -838,6 +839,11 @@ class TagAdmin(admin.ModelAdmin):  # type: ignore [type-arg]
     prepopulated_fields: ClassVar[dict[str, Sequence[str]]] = {"slug": ("name",)}
 
 
+admin.site.register(
+    SessionBucket,
+    list_display=("name", "event", "order", "color"),
+    search_fields=("name", "event__name"),
+)
 admin.site.register(
     ExternalTool,
     list_display=("name", "slug", "url", "is_active"),

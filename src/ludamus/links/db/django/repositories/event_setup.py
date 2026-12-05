@@ -14,6 +14,7 @@ from ludamus.links.db.django.models import (
     PersonalDataField,
     PersonalDataFieldOption,
     ProposalCategory,
+    SessionBucket,
     SessionField,
     SessionFieldOption,
     SessionFieldRequirement,
@@ -39,6 +40,7 @@ COPIED_RELATIONS: Final = frozenset(
         EventProposalSettings,
         PersonalDataField,
         ProposalCategory,
+        SessionBucket,
         SessionField,
         Space,
         TimeSlot,
@@ -162,6 +164,10 @@ class EventSetupRepository(EventSetupRepositoryProtocol):
         _clone_each(
             DiscountRule.objects.filter(event_id=source_id),
             lambda _rule: {"event_id": target_id},
+        )
+        _clone_each(
+            SessionBucket.objects.filter(event_id=source_id),
+            lambda _bucket: {"event_id": target_id},
         )
 
 

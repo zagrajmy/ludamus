@@ -91,6 +91,7 @@ if TYPE_CHECKING:
         ProposeSessionServiceProtocol,
     )
     from ludamus.pacts.safety import EventBanServiceProtocol, ShadowbanServiceProtocol
+    from ludamus.pacts.session_buckets import SessionBucketsServiceProtocol
     from ludamus.pacts.session_cards import (
         PartySessionHistoryServiceProtocol,
         SessionModalServiceProtocol,
@@ -303,6 +304,8 @@ class ServicesProtocol(Protocol):
     def import_field_layout(self) -> ImportFieldLayoutServiceProtocol: ...
     @property
     def discounts(self) -> DiscountsServiceProtocol: ...
+    @property
+    def session_buckets(self) -> SessionBucketsServiceProtocol: ...
     @property
     def konwencik_export(self) -> KonwencikExportServiceProtocol: ...
     @property

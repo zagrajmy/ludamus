@@ -307,6 +307,10 @@ class Repositories:
         return repositories.DiscountRuleRepository()
 
     @cached_property
+    def session_buckets(self) -> repositories.SessionBucketRepository:
+        return repositories.SessionBucketRepository()
+
+    @cached_property
     def encounters(self) -> repositories.EncounterRepository:
         return repositories.EncounterRepository()
 

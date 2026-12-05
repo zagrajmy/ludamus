@@ -1,0 +1,71 @@
+{% extends "panel/base.html" %}
+{% load i18n tessera %}
+{% block title %}
+    {% if bucket %}
+        {% translate "Edit bucket" %}
+    {% else %}
+        {% translate "New bucket" %}
+    {% endif %}
+{% endblock title %}
+{% block page_title %}
+    {% if bucket %}
+        {% translate "Edit bucket" %}
+    {% else %}
+        {% translate "New bucket" %}
+    {% endif %}
+{% endblock page_title %}
+{% block page_subtitle %}
+    {{ current_event.name }} · {% translate "Buckets" %}
+    {% if bucket %}· {{ bucket.name }}{% endif %}
+{% endblock page_subtitle %}
+{% block header_actions %}
+    {% translate "Cancel" as cancel_label %}
+    {% url 'panel:session-buckets' slug=current_event.slug as cancel_url %}
+    {% tessera_button cancel_label href=cancel_url variant="secondary" %}
+    {% translate "Save bucket" as save_label %}
+    {% tessera_button save_label form="session-bucket-form" icon="check" %}
+{% endblock header_actions %}
+{% block content %}
+    <div class="panel-bleed">
+        <form id="session-bucket-form" method="post" class="max-w-2xl">
+            {% csrf_token %}
+            {% tessera_errors form %}
+            <div class="card">
+                <div class="card-body space-y-6">
+                    {% tessera_field form.name %}
+                    <div>
+                        <label class="block text-sm font-medium text-foreground-secondary mb-1"
+                               for="{{ form.icon.id_for_label }}">{{ form.icon.label }}</label>
+                        <div class="flex items-center gap-3">
+                            {# NOTE: hand-written because tessera_field cannot carry the hx-* attributes of the icon preview. #}
+                            <input type="text"
+                                   name="{{ form.icon.html_name }}"
+                                   id="{{ form.icon.id_for_label }}"
+                                   value="{{ form.icon.value|default:'' }}"
+                                   maxlength="50"
+                                   spellcheck="false"
+                                   {% if form.icon.errors %}aria-invalid="true"{% endif %}
+                                   aria-describedby="session-bucket-icon-help"
+                                   class="w-full px-3 py-2 text-base sm:text-sm rounded-lg border border-border aria-invalid:border-danger bg-bg-secondary text-foreground placeholder:text-foreground-muted"
+                                   placeholder="{% translate "e.g., inbox, check-circle" %}"
+                                   hx-get="{% url 'panel:icon-preview' %}"
+                                   hx-trigger="input changed delay:300ms, load"
+                                   hx-target="#icon-preview"
+                                   hx-swap="innerHTML">
+                            <span id="icon-preview"
+                                  class="flex-shrink-0 text-foreground-secondary"
+                                  aria-hidden="true"></span>
+                        </div>
+                        {% if form.icon.errors %}<p class="mt-1 text-sm text-danger">{{ form.icon.errors.0 }}</p>{% endif %}
+                        <p id="session-bucket-icon-help"
+                           class="mt-1 text-sm text-foreground-muted">
+                            {% translate "Heroicon name shown beside the bucket name. The name always stays visible, so the icon is decoration." %}
+                        </p>
+                    </div>
+                    {% tessera_field form.color %}
+                    {% tessera_field form.order %}
+                </div>
+            </div>
+        </form>
+    </div>
+{% endblock content %}

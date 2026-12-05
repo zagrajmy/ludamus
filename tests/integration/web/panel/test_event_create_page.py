@@ -17,6 +17,7 @@ from ludamus.links.db.django.models import (
     EventProposalSettings,
     PersonalDataField,
     ProposalCategory,
+    SessionBucket,
     SessionField,
     SessionFieldOption,
     SessionFieldRequirement,
@@ -114,6 +115,9 @@ def source_fixture(sphere, active_user):
         quantity=2,
         percent=Decimal("10.00"),
     )
+    SessionBucket.objects.create(
+        event=source, name="Copy-edited", order=0, icon="pencil", color="info"
+    )
     return source
 
 
@@ -140,6 +144,19 @@ class TestEventCreatePageView:
         assert event.slug == "mim-2027"
         assert event.publication_time is None
         assert list(event.spaces.values_list("parent", flat=True)) == [None]
+
+    def test_gives_an_empty_event_the_default_buckets(self, panel_client, sphere):
+        panel_client.post(URL, data=_post_data(slug=""))
+
+        event = Event.objects.get(sphere=sphere)
+        assert list(
+            event.session_buckets.values_list("name", "order", "icon", "color")
+        ) == [
+            ("Oczekujące", 0, "inbox", "warning"),
+            ("Rezerwa", 1, "pause-circle", "info"),
+            ("Odrzucone", 2, "x-circle", "danger"),
+            ("Zaakceptowane", 3, "check-circle", "success"),
+        ]
 
     def test_copies_the_setup_of_the_event_it_is_based_on(
         self, panel_client, source, active_user
@@ -184,6 +201,9 @@ class TestEventCreatePageView:
             "example.com"
         ]
         assert DiscountRule.objects.filter(event=event).count() == 1
+        assert list(event.session_buckets.values_list("name", flat=True)) == [
+            "Copy-edited"
+        ]
         assert sorted(
             Space.objects.filter(event=source).values_list("slug", flat=True)
         ) == ["hall", "pub"]

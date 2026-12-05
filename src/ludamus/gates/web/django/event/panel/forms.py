@@ -9,10 +9,13 @@ from django import forms
 from django.utils.crypto import constant_time_compare, salted_hmac
 from django.utils.translation import gettext_lazy as _
 from django.utils.translation import pgettext_lazy
+from heroicons import IconDoesNotExist
+from heroicons.templatetags.heroicons import heroicon_outline
 from pydantic import ValidationError
 
 from ludamus.pacts.discounts import DiscountMethod
 from ludamus.pacts.integrations import IntegrationImplementationId, IntegrationKind
+from ludamus.pacts.session_buckets import BucketColor
 from ludamus.pacts.tickets import (
     MAX_TICKET_PRICE,
     MAX_TICKET_QUANTITY,
@@ -191,6 +194,55 @@ class DiscountRuleForm(forms.Form):
         initial=0,
         help_text=_("Rules are checked from the lowest number; the first match wins."),
     )
+
+
+BUCKET_COLOR_LABELS = {
+    BucketColor.WARNING: _("Yellow"),
+    BucketColor.INFO: _("Beige"),
+    BucketColor.DANGER: _("Red"),
+    BucketColor.SUCCESS: _("Green"),
+    BucketColor.NEUTRAL: _("Grey"),
+    BucketColor.PRIMARY: _("Coral"),
+}
+BUCKET_COLOR_CLASSES = {
+    BucketColor.WARNING: "bg-warning-bg text-warning-text",
+    BucketColor.INFO: "bg-info-bg text-info-text",
+    BucketColor.DANGER: "bg-danger-bg text-danger-text",
+    BucketColor.SUCCESS: "bg-success-bg text-success-text",
+    BucketColor.NEUTRAL: "bg-bg-tertiary text-foreground-muted",
+    BucketColor.PRIMARY: "bg-primary-light text-primary",
+}
+
+
+class SessionBucketForm(forms.Form):
+    name = forms.CharField(label=pgettext_lazy("bucket", "Name"), max_length=255)
+    icon = forms.CharField(label=_("Icon"), max_length=50, required=False)
+    color = forms.ChoiceField(
+        choices=[(c.value, BUCKET_COLOR_LABELS[c]) for c in BucketColor],
+        initial=BucketColor.NEUTRAL,
+        widget=forms.RadioSelect,
+        label=_("Colour"),
+    )
+    order = forms.IntegerField(
+        label=_("Order"),
+        min_value=0,
+        initial=0,
+        help_text=_(
+            "The bucket with the lowest number receives new proposals. Only"
+            " sessions in the bucket with the highest number can go on the"
+            " schedule."
+        ),
+    )
+
+    def clean_icon(self) -> str:
+        if name := str(self.cleaned_data["icon"]).strip():
+            try:
+                heroicon_outline(name)
+            except IconDoesNotExist as exc:
+                raise forms.ValidationError(
+                    _("No icon has this name. Pick a name from heroicons.com.")
+                ) from exc
+        return name
 
 
 class MoneyField(forms.DecimalField):

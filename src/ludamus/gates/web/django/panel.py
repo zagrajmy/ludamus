@@ -40,6 +40,7 @@ PanelNav = Literal[
     "index",
     "session-config",
     "proposals",
+    "session-buckets",
     "facilitators",
     "discounts",
     "import",

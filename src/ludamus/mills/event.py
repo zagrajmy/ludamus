@@ -52,6 +52,7 @@ from ludamus.pacts.timetable import (
     ConfirmationSessionRow,
 )
 from ludamus.specs.confirmations import COUNTED_UNPLACED, SCHEDULED_GROUP, STATUS_ORDER
+from ludamus.specs.session_buckets import DEFAULT_SESSION_BUCKETS
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -65,6 +66,7 @@ if TYPE_CHECKING:
     )
     from ludamus.pacts.facilitators import FacilitatorRepositoryProtocol
     from ludamus.pacts.services import TransactionProtocol
+    from ludamus.pacts.session_buckets import SessionBucketRepositoryProtocol
     from ludamus.pacts.sphere import SphereRepositoryProtocol
     from ludamus.pacts.time_ranges import DateTimeRangeProtocol
     from ludamus.pacts.tracks import TrackRepositoryProtocol
@@ -565,12 +567,14 @@ class EventsService(EventsServiceProtocol):
         spheres: SphereRepositoryProtocol,
         spaces: SpaceTreeRepositoryProtocol,
         setup: EventSetupRepositoryProtocol,
+        buckets: SessionBucketRepositoryProtocol,
     ) -> None:
         self._transaction = transaction
         self._events = events
         self._spheres = spheres
         self._spaces = spaces
         self._setup = setup
+        self._buckets = buckets
 
     def list_for_sphere(
         self, sphere_id: int, *, include_hidden: bool
@@ -629,6 +633,10 @@ class EventsService(EventsServiceProtocol):
             # those flows. Direct ORM writes (admin, fixtures) bypass this.
             if not self._spaces.list_tree(event.pk):
                 self._spaces.create_default(event.pk)
+            # A copied event keeps the buckets of its source; any other
+            # event starts with the default set.
+            if not self._buckets.list_for_event(event.pk):
+                self._buckets.create_many(event.pk, list(DEFAULT_SESSION_BUCKETS))
             logger.info(
                 "Created event %s in sphere %s based on %s",
                 event.pk,

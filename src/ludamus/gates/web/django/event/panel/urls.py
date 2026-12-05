@@ -30,6 +30,7 @@ from ludamus.gates.web.django.event.panel.views import (
     proposal_category_settings,
     proposal_edit,
     proposals,
+    session_buckets,
     session_fields,
     tickets,
     time_slots,
@@ -480,6 +481,26 @@ urlpatterns = [
         "parts/icon-preview/",
         session_fields.IconPreviewPartView.as_view(),
         name="icon-preview",
+    ),
+    path(
+        "event/<slug:slug>/session-buckets/",
+        session_buckets.SessionBucketsPageView.as_view(),
+        name="session-buckets",
+    ),
+    path(
+        "event/<slug:slug>/session-buckets/create/",
+        session_buckets.SessionBucketCreatePageView.as_view(),
+        name="session-bucket-create",
+    ),
+    path(
+        "event/<slug:slug>/session-buckets/<int:pk>/edit/",
+        session_buckets.SessionBucketEditPageView.as_view(),
+        name="session-bucket-edit",
+    ),
+    path(
+        "event/<slug:slug>/session-buckets/<int:pk>/do/delete",
+        session_buckets.SessionBucketDeleteActionView.as_view(),
+        name="session-bucket-delete",
     ),
     path("event/<slug:slug>/tracks/", tracks.TracksPageView.as_view(), name="tracks"),
     path(

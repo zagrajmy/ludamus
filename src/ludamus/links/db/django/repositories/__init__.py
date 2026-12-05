@@ -29,6 +29,7 @@ from ludamus.links.db.django.repositories.propose import (
 from ludamus.links.db.django.repositories.reusable_sessions import (
     ReusableSessionRepository,
 )
+from ludamus.links.db.django.repositories.session_buckets import SessionBucketRepository
 from ludamus.links.db.django.repositories.sessions import SessionRepository
 from ludamus.links.db.django.repositories.sphere import (
     AnnouncementsRepository,
@@ -67,6 +68,7 @@ __all__ = [
     "PersonalDataFieldValueRepository",
     "ProposalCategoryRepository",
     "ReusableSessionRepository",
+    "SessionBucketRepository",
     "SessionFieldRepository",
     "SessionRepository",
     "SpaceRepository",
