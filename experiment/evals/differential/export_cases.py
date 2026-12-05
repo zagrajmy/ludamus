@@ -9,9 +9,14 @@ Run from the repository root:
 
     .venv/bin/python experiment/evals/differential/export_cases.py
 
-Rules that live inside IO-bearing classes (the promotion service, the enroll
-view) are driven through their real methods with in-memory fakes standing in
-for the ORM, the clock and the token source; nothing touches a database.
+Rules that live inside IO-bearing classes (the promotion service) are driven
+through their real methods with in-memory fakes standing in for the ORM, the
+clock and the token source; nothing touches a database.
+
+NOTE: process_enrollments.json and desired_state_requests.json are frozen
+recordings of the enroll view that MemberEnrollmentService replaced. Nothing
+here regenerates them until the TypeScript batch rules are ported to the new
+submit path.
 """
 
 from __future__ import annotations
@@ -20,8 +25,7 @@ import json
 import os
 import re
 import sys
-from collections import defaultdict
-from contextlib import ExitStack, contextmanager
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -60,8 +64,6 @@ from django.utils import translation
 from hypothesis import HealthCheck, Phase, given, seed, settings
 from hypothesis import strategies as st
 
-from ludamus.adapters.web.django import views
-from ludamus.adapters.web.django.forms import INCLUDE_VALUE, RosterMember
 from ludamus.gates.web.django.dynamic_fields import (
     answered_value,
     build_dynamic_fields,
@@ -71,33 +73,29 @@ from ludamus.gates.web.django.dynamic_fields import (
 )
 from ludamus.links.db.django import models
 from ludamus.mills import enrollment as enrollment_mills
-from ludamus.mills import slugs
+from ludamus.pacts import slugs
 from ludamus.mills.enrollment_windows import (
     EnrollmentPolicy,
     restricts_everyone,
     viewer_access,
 )
-from ludamus.mills.field_values import merge_custom, split_stored
-from ludamus.mills.timeslots import (
-    MIDNIGHT,
-    PROGRAMME_DAYS,
-    DayTurnover,
-    slot_windows_by_local_date,
-)
+from ludamus.gates.web.django.dynamic_fields import merge_custom, split_stored
+from ludamus.pacts.sessions import MIDNIGHT, PROGRAMME_DAYS, DayTurnover
 from ludamus.pacts import durations
+from ludamus.links.db.django.repositories.event import card_stats
 from ludamus.pacts.enrollment import (
     UNLIMITED_SLOTS,
+    allowance_windows,
+    open_windows,
+    MembershipAPIError,
     OfferDTO,
+    PromotionMode,
+    SessionSeatsDTO,
     PromotionStateDTO,
     WaitingParticipantDTO,
     distinct_recipients,
 )
 from ludamus.pacts.fields import OrganizerFieldDTO, OrganizerFieldOptionDTO
-from ludamus.pacts.legacy import (
-    MembershipAPIError,
-    PromotionMode,
-    SessionParticipationStatus,
-)
 from ludamus.specs.enrollment import (
     is_valid_window_period,
     select_promotable_parties,
@@ -179,7 +177,7 @@ class FakeTransaction:
 @st.composite
 def promotion_states(draw: st.DrawFn) -> PromotionStateDTO:
     user_ids = draw(st.lists(st.sampled_from(USERS), unique=True, max_size=6))
-    values = [0, 1, 2, 3, UNLIMITED_SLOTS]
+    values = [-1, 0, 1, 2, 3, UNLIMITED_SLOTS]
     slots = {user: draw(st.sampled_from(values)) for user in USERS}
     waiting = []
     for order, user_id in enumerate(user_ids):
@@ -198,6 +196,7 @@ def promotion_states(draw: st.DrawFn) -> PromotionStateDTO:
                 email=f"u{user_id}@example.com",
                 creation_time=BASE + timedelta(minutes=order),
                 has_conflict=draw(st.sampled_from([False, False, False, True])),
+                holds_event_seat=draw(st.sampled_from([False, False, True])),
                 owner_slots_remaining=(
                     slots[recipient] if consistent else draw(st.sampled_from(values))
                 ),
@@ -211,8 +210,12 @@ def promotion_states(draw: st.DrawFn) -> PromotionStateDTO:
         start_time=BASE + timedelta(hours=draw(st.integers(0, 72))),
         promotion_mode=draw(st.sampled_from(list(PromotionMode))),
         offer_claim_window=timedelta(hours=draw(st.sampled_from([0, 1, 24, 48]))),
-        presenter_id=draw(st.none() | st.sampled_from(USERS)),
-        available_seats=draw(st.integers(0, 6) | st.integers(1, 6)),
+        host_ids=frozenset(draw(st.sets(st.sampled_from(USERS), max_size=1))),
+        seats=SessionSeatsDTO(
+            participants_limit=draw(st.integers(0, 6) | st.integers(1, 6)),
+            seating_percentage=None,
+            enrolled_count=0,
+        ),
         waiting=waiting,
         shadowbanned_user_ids=frozenset(
             draw(st.sets(st.sampled_from(USERS), max_size=2))
@@ -230,6 +233,7 @@ def participant_json(p: WaitingParticipantDTO) -> dict[str, Any]:
         "email": p.email,
         "creationTime": iso(p.creation_time),
         "hasConflict": p.has_conflict,
+        "holdsEventSeat": p.holds_event_seat,
         "ownerSlotsRemaining": p.owner_slots_remaining,
         "recipientUserId": p.recipient_user_id,
     }
@@ -243,8 +247,8 @@ def state_json(state: PromotionStateDTO) -> dict[str, Any]:
         "startTime": iso(state.start_time),
         "promotionMode": state.promotion_mode.value,
         "offerClaimWindow": millis(state.offer_claim_window),
-        "presenterId": state.presenter_id,
-        "availableSeats": state.available_seats,
+        "presenterId": min(state.host_ids, default=None),
+        "availableSeats": state.seats.seats_left,
         "waiting": [participant_json(p) for p in state.waiting],
         "shadowbannedUserIds": sorted(state.shadowbanned_user_ids),
     }
@@ -312,6 +316,11 @@ class RecordingPromotions:
             }
         )
 
+    def conflicted_user_ids(
+        self, *, session_id: int, user_ids: list[int]
+    ) -> set[int]:
+        return set()
+
     def drop(self, participation_ids: list[int]) -> None:
         self.writes.append({"op": "drop", "participationIds": list(participation_ids)})
 
@@ -368,7 +377,9 @@ def _clock_and_tokens(now: datetime):
     counter = iter(range(1, 1000))
     with (
         patch.object(enrollment_mills, "_now", lambda: now),
-        patch.object(enrollment_mills, "_token", lambda: f"token-{next(counter)}"),
+        patch.object(
+            enrollment_mills, "mint_claim_token", lambda: f"token-{next(counter)}"
+        ),
     ):
         yield
 
@@ -419,6 +430,8 @@ def export_offer_resolution() -> None:
                     session_title="S",
                     event_slug="ev",
                     participant_ids=ids,
+                    user_ids=ids,
+                    host_ids=frozenset(),
                     recipients=recipients,
                     offer_expires_at=BASE + timedelta(minutes=minutes),
                 ),
@@ -655,15 +668,6 @@ def export_viewer_access() -> None:
     )
 
 
-class FakeEvent:
-    get_active_enrollment_configs = models.Event.get_active_enrollment_configs
-    get_allowance_enrollment_configs = models.Event.get_allowance_enrollment_configs
-    get_eligible_enrollment_configs = models.Event.get_eligible_enrollment_configs
-
-    def __init__(self, configs: list[models.EnrollmentConfig]) -> None:
-        self.enrollment_configs = SimpleNamespace(all=lambda: list(configs))
-
-
 def _config(w: Window) -> models.EnrollmentConfig:
     return models.EnrollmentConfig(
         pk=w.pk,
@@ -683,22 +687,20 @@ def export_window_eligibility() -> None:
         now = EPOCH + timedelta(hours=hour)
         start = None if start_hour is None else EPOCH + timedelta(hours=start_hour)
         configs = [_config(w) for w in listed]
-        event = FakeEvent(configs)
-        session = SimpleNamespace(participants_limit=limit)
-        if start is not None:
-            session.agenda_item = SimpleNamespace(start_time=start)
-        with patch.object(models, "datetime", frozen_datetime(now)):
-            active = event.get_active_enrollment_configs()
-            eligible = event.get_eligible_enrollment_configs(session)
-            allowance = event.get_allowance_enrollment_configs()
-        effective = models.effective_participants_limit(
-            participants_limit=limit, eligible_configs=eligible
-        )
-        seats = SimpleNamespace(
+        active = open_windows(configs, now=now)
+        eligible = [
+            c for c in active if c.can_seat(participants_limit=limit, start_time=start)
+        ]
+        allowance = allowance_windows(configs, now=now)
+        seats = card_stats(
             participants_limit=limit,
+            start_time=start,
             enrolled_count=enrolled,
-            effective_participants_limit=effective,
+            waiting_count=0,
+            configs=configs,
+            now=now,
         )
+        effective = seats.effective_participants_limit
         return {
             "input": {
                 "windows": [window_json(w) for w in listed],
@@ -717,14 +719,14 @@ def export_window_eligibility() -> None:
                 "eligibleIds": [c.pk for c in eligible],
                 "allowanceIds": [c.pk for c in allowance],
                 "effectiveParticipantsLimit": effective,
-                "seatsLeft": models.Session.seats_left.fget(seats),
-                "isFull": models.Session.is_full.fget(seats),
+                "seatsLeft": seats.seats_left,
+                "isFull": seats.is_full,
             },
         }
 
     collect(
         "window_eligibility",
-        python="ludamus.links.db.django.models.Event/EnrollmentConfig/Session seat rules",
+        python="ludamus.pacts.enrollment.open_windows/allowance_windows + links.db.django.repositories.event.card_stats",
         strategy=st.tuples(
             windows(),
             st.integers(0, 96),
@@ -789,6 +791,7 @@ def export_membership_lookup() -> None:
             None
             if existing is None
             else SimpleNamespace(
+                enrollment_config_id=1,
                 user_email="u@example.com",
                 allowed_slots=existing["allowedSlots"],
                 last_check=None
@@ -831,380 +834,6 @@ def export_membership_lookup() -> None:
         examples=200,
     )
 
-
-# ------------------------------------------------------------ enroll batch
-
-HOUSEHOLD = (1, 2, 3, 4)
-OCCUPYING = (SessionParticipationStatus.CONFIRMED, SessionParticipationStatus.OFFERED)
-STATUS_VALUES = [None, *[s.value for s in SessionParticipationStatus]]
-
-
-class Store:
-    def __init__(self, rows: list[tuple[int, str]], guests: list[int]) -> None:
-        self.log: list[dict[str, Any]] = []
-        self.rows = [FakeRow(self, user_id, SessionParticipationStatus(status), saved=True) for user_id, status in rows]
-        self.guests = [FakeGuest(self, pk) for pk in guests]
-        self.next_guest = max(guests, default=100) + 1
-
-
-class FakeRow:
-    def __init__(
-        self,
-        store: Store,
-        user_id: int,
-        status: SessionParticipationStatus | None = None,
-        *,
-        saved: bool = False,
-    ) -> None:
-        self.store = store
-        self.user_id = user_id
-        self.status = status
-        self.party_id: int | None = None
-        self.saved = saved
-        self.user = SimpleNamespace(id=user_id)
-
-    def save(self) -> None:
-        self.store.log.append(
-            {
-                "op": "save",
-                "userId": self.user_id,
-                "status": str(self.status),
-                "partyId": self.party_id,
-                "created": not self.saved,
-            }
-        )
-        if not self.saved:
-            self.saved = True
-            self.store.rows.append(self)
-
-    def delete(self) -> None:
-        self.store.log.append({"op": "delete", "userId": self.user_id})
-        self.store.rows.remove(self)
-
-
-class FakeGuest:
-    def __init__(self, store: Store, pk: int) -> None:
-        self.pk = pk
-        self.user = SimpleNamespace(delete=lambda: self._delete(store))
-
-    def _delete(self, store: Store) -> None:
-        store.log.append({"op": "removeGuest", "participationId": self.pk})
-        store.guests.remove(self)
-
-
-class FakeQuerySet:
-    def __init__(self, rows: list[Any]) -> None:
-        self.rows = rows
-
-    def first(self) -> Any:
-        return self.rows[0] if self.rows else None
-
-    def count(self) -> int:
-        return len(self.rows)
-
-    def order_by(self, *_fields: str) -> FakeQuerySet:
-        return self
-
-    def __iter__(self):
-        return iter(self.rows)
-
-
-def participation_model(store: Store) -> Any:
-    class Manager:
-        def filter(self, **kw: Any) -> FakeQuerySet:
-            rows = list(store.rows)
-            if "user_id" in kw:
-                rows = [r for r in rows if r.user_id == kw["user_id"]]
-            if "user_id__in" in kw:
-                rows = [r for r in rows if r.user_id in set(kw["user_id__in"])]
-            if "status__in" in kw:
-                rows = [r for r in rows if r.status in kw["status__in"]]
-            return FakeQuerySet(rows)
-
-    class Participation:
-        objects = Manager()
-
-        def __new__(cls, *, session: Any, user_id: int) -> FakeRow:
-            return FakeRow(store, user_id)
-
-    return Participation
-
-
-def session_model(session: Any, conflicted: set[int]) -> Any:
-    return SimpleNamespace(
-        objects=SimpleNamespace(
-            select_for_update=lambda: SimpleNamespace(get=lambda **_kw: session),
-            has_conflicts=lambda _session, user: user.pk in conflicted,
-        )
-    )
-
-
-def window_like(draw: st.DrawFn) -> list[Window]:
-    return draw(windows(max_size=2))
-
-
-@st.composite
-def batches(draw: st.DrawFn) -> dict[str, Any]:
-    statuses = {u: draw(st.sampled_from(STATUS_VALUES)) for u in HOUSEHOLD}
-    guests_now = draw(st.integers(0, 2))
-    others = draw(st.integers(0, 2))
-    requests = []
-    for user_id in HOUSEHOLD:
-        choice = draw(st.sampled_from([None, None, "enroll", "waitlist", "cancel"]))
-        if choice is None:
-            continue
-        member = user_id != 1 and draw(st.booleans())
-        requests.append(
-            {
-                "userId": user_id,
-                "choice": choice,
-                "name": f"user-{user_id}",
-                "isPartyMember": member,
-                "needsAccept": member and draw(st.booleans()),
-            }
-        )
-    occupying = sum(1 for s in statuses.values() if s in ("confirmed", "offered"))
-    return {
-        "windows": draw(windows(max_size=2)),
-        "viewerIsConfigured": draw(st.booleans()),
-        "participantsLimit": draw(st.integers(1, 8)),
-        "enrolledCount": others + occupying + guests_now,
-        "presenterId": draw(st.none() | st.sampled_from([1, 2, 3, 4, 9])),
-        "shadowbannedUserIds": sorted(draw(st.sets(st.sampled_from(HOUSEHOLD), max_size=2))),
-        "conflictedUserIds": sorted(draw(st.sets(st.sampled_from(HOUSEHOLD), max_size=2))),
-        "participations": [
-            {"userId": u, "status": s} for u, s in statuses.items() if s is not None
-        ],
-        "partyId": draw(st.none() | st.just(7)),
-        "guestParticipationIds": list(range(101, 101 + guests_now)),
-        "guestsTarget": draw(st.none() | st.integers(0, 3)),
-        "requests": requests,
-    }
-
-
-SKIP_REASONS = {
-    "session host": "session_host",
-    "not available": "not_available",
-    "time conflict": "time_conflict",
-    "manages their own enrollment": "manages_own_enrollment",
-    "no enrollment to cancel": "no_enrollment_to_cancel",
-}
-
-
-def _skip(text: str) -> dict[str, str]:
-    match = re.fullmatch(r"(.*) \((.*)\)", text)
-    assert match, text
-    return {"name": match[1], "reason": SKIP_REASONS[match[2]]}
-
-
-def _view(case: dict[str, Any], log: list[dict[str, Any]], overflow: list[Any]) -> Any:
-    view = views.SessionEnrollPageView()
-    view.request = SimpleNamespace(
-        context=SimpleNamespace(current_user_id=1),
-        services=SimpleNamespace(
-            shadowban=SimpleNamespace(
-                banned_user_ids=lambda _presenter: set(case["shadowbannedUserIds"])
-            ),
-            waitlist_promotion=SimpleNamespace(
-                hold_seat=lambda *, hold: log.append(
-                    {"op": "holdSeat", "userId": hold.user_id, "partyId": hold.party_id}
-                )
-            ),
-        ),
-    )
-    view._policies = {
-        1: EnrollmentPolicy.for_actor(
-            case["windows"], is_configured_user=case["viewerIsConfigured"]
-        )
-    }
-    view._report_overflow = lambda requested, available, *, blame_guests: overflow.append(
-        {"requested": requested, "available": available, "blameGuests": blame_guests}
-    )
-    view._actor_name = lambda: "Viewer"
-    return view
-
-
-def _fake_session(case: dict[str, Any]) -> Any:
-    return SimpleNamespace(
-        id=1,
-        pk=1,
-        title="S",
-        presenter_id=case["presenterId"],
-        participants_limit=case["participantsLimit"],
-        enrolled_count=case["enrolledCount"],
-        event=SimpleNamespace(
-            slug="ev", get_eligible_enrollment_configs=lambda _s: case["windows"]
-        ),
-    )
-
-
-def batch_input_json(case: dict[str, Any]) -> dict[str, Any]:
-    return {**case, "windows": [window_json(w) for w in case["windows"]]}
-
-
-def export_process_enrollments() -> None:
-    def run(case: dict[str, Any]) -> dict[str, Any]:
-        store = Store(
-            [(p["userId"], p["status"]) for p in case["participations"]],
-            case["guestParticipationIds"],
-        )
-        overflow: list[Any] = []
-        view = _view(case, store.log, overflow)
-        session = _fake_session(case)
-
-        def create_guests(*, session: Any, count: int, party_pk: int | None) -> None:
-            store.log.append({"op": "addGuests", "count": count, "partyId": party_pk})
-            for _ in range(count):
-                store.guests.append(FakeGuest(store, store.next_guest))
-                store.next_guest += 1
-
-        view._create_guests = create_guests
-        requests = [
-            views.EnrollmentRequest(
-                user=SimpleNamespace(pk=r["userId"]),
-                choice=views.EnrollmentChoice(r["choice"]),
-                name=r["name"],
-                is_party_member=r["isPartyMember"],
-                needs_accept=r["needsAccept"],
-            )
-            for r in case["requests"]
-        ]
-        with ExitStack() as stack:
-            stack.enter_context(patch.object(views, "SessionParticipation", participation_model(store)))
-            stack.enter_context(
-                patch.object(views, "Session", session_model(session, set(case["conflictedUserIds"])))
-            )
-            stack.enter_context(
-                patch.object(views, "_guest_participations", lambda _s, _v: FakeQuerySet(list(store.guests)))
-            )
-            stack.enter_context(patch.object(views, "reverse", lambda *_a, **_k: "/enroll"))
-            try:
-                enrollments = view._process_enrollments(
-                    enrollment_requests=requests,
-                    session=session,
-                    party_pk=case["partyId"],
-                    guests_target=case["guestsTarget"],
-                )
-            except views.RedirectError:
-                return {
-                    "input": batch_input_json(case),
-                    "output": {"kind": "capacityExceeded", "overflow": overflow[0], "writes": store.log},
-                }
-        return {
-            "input": batch_input_json(case),
-            "output": {
-                "kind": "processed",
-                "writes": store.log,
-                "cancelledUsers": enrollments.cancelled_users,
-                "skippedUsers": [_skip(s) for s in enrollments.skipped_users],
-                "confirmedUsers": enrollments.users_by_status[SessionParticipationStatus.CONFIRMED],
-                "waitingUsers": enrollments.users_by_status[SessionParticipationStatus.WAITING],
-                "freedSeat": enrollments.freed_seat,
-                "signedUpUsers": [{"userId": u, "name": n} for u, n in enrollments.signed_up_users],
-                "heldSeatUserIds": [u.pk for u in enrollments.party_notices.held_seats],
-                "enrolledMemberUserIds": [u.pk for u in enrollments.party_notices.enrolled_members],
-                "guestTotal": enrollments.guest_total,
-            },
-        }
-
-    collect(
-        "process_enrollments",
-        python="ludamus.adapters.web.django.views.SessionEnrollPageView._process_enrollments",
-        strategy=batches(),
-        run=run,
-        examples=400,
-    )
-
-
-@st.composite
-def desired_states(draw: st.DrawFn) -> dict[str, Any]:
-    companions = draw(st.integers(0, 2))
-    members = draw(st.integers(0, 2))
-    household = []
-    for index in range(1 + companions + members):
-        user_id = index + 1
-        is_member = index > companions
-        household.append(
-            {
-                "userId": user_id,
-                "name": f"user-{user_id}",
-                "isActive": draw(st.sampled_from([True, True, True, False])),
-                "isMember": is_member,
-                "needsAccept": is_member and draw(st.booleans()),
-                "status": draw(st.sampled_from(STATUS_VALUES)),
-                "desiredIn": draw(st.booleans()),
-                "choices": sorted(
-                    draw(st.sets(st.sampled_from(["enroll", "waitlist", "cancel"])))
-                ),
-            }
-        )
-    occupying = sum(1 for m in household if m["status"] in ("confirmed", "offered"))
-    return {
-        "windows": draw(windows(max_size=2)),
-        "viewerIsConfigured": draw(st.booleans()),
-        "participantsLimit": draw(st.integers(1, 6)),
-        "enrolledCount": draw(st.integers(0, 3)) + occupying,
-        "conflictedUserIds": sorted(
-            draw(st.sets(st.sampled_from([m["userId"] for m in household]), max_size=2))
-        ),
-        "household": household,
-    }
-
-
-def export_desired_state_requests() -> None:
-    def run(case: dict[str, Any]) -> dict[str, Any]:
-        rows = [(m["userId"], m["status"]) for m in case["household"] if m["status"]]
-        store = Store(rows, [])
-        view = _view({**case, "shadowbannedUserIds": []}, store.log, [])
-        session = _fake_session({**case, "presenterId": None})
-        members = [
-            RosterMember(
-                user=SimpleNamespace(pk=m["userId"], full_name=m["name"], is_active=m["isActive"]),
-                needs_accept=m["needsAccept"],
-            )
-            for m in case["household"]
-        ]
-        choices = {m["userId"]: set(m["choices"]) for m in case["household"]}
-        view._household = lambda _roster: members
-        view._choice_values = lambda _form, pk: choices[pk]
-        roster = SimpleNamespace(
-            members=[r for r, m in zip(members, case["household"], strict=True) if m["isMember"]]
-        )
-        form = SimpleNamespace(
-            cleaned_data={
-                f"user_{m['userId']}": INCLUDE_VALUE if m["desiredIn"] else ""
-                for m in case["household"]
-            }
-        )
-        with ExitStack() as stack:
-            stack.enter_context(patch.object(views, "SessionParticipation", participation_model(store)))
-            stack.enter_context(
-                patch.object(views, "Session", session_model(session, set(case["conflictedUserIds"])))
-            )
-            requests = view._desired_state_requests(form, roster, session)
-        return {
-            "input": batch_input_json(case),
-            "output": [
-                {
-                    "userId": r.user.pk,
-                    "choice": r.choice.value,
-                    "name": r.name,
-                    "isPartyMember": r.is_party_member,
-                    "needsAccept": r.needs_accept,
-                }
-                for r in requests
-            ],
-        }
-
-    collect(
-        "desired_state_requests",
-        python="ludamus.adapters.web.django.views.SessionEnrollPageView._desired_state_requests",
-        strategy=desired_states(),
-        run=run,
-    )
-
-
-# ---------------------------------------------------------------- durations
 
 DURATION_TOKENS = [
     "P", "T", "p", "t", "PT", "pt", "H", "M", "h", "m", "hours", "hour", "hrs",
@@ -1536,33 +1165,6 @@ def export_carried_answers() -> None:
     )
 
 
-def export_unique_slug() -> None:
-    @st.composite
-    def cases(draw: st.DrawFn) -> dict[str, Any]:
-        base = draw(st.text(alphabet="ab-", max_size=50) | st.sampled_from(["", "a" * 45, "b" * 60]))
-        default = draw(st.sampled_from(["", "session", "d" * 50]))
-        suffixes = draw(st.lists(st.sampled_from(["AAAA", "BBBB", "a-_9", "CCCC"]), min_size=4, max_size=4))
-        capped = (default if base == "" else base)[:45]
-        candidates = [capped, *(f"{capped}-{s}" for s in suffixes)]
-        taken = sorted(draw(st.sets(st.sampled_from(candidates))))
-        return {"base": base, "default": default, "taken": taken, "suffixes": suffixes}
-
-    def run(case: dict[str, Any]) -> dict[str, Any]:
-        suffixes = iter(case["suffixes"])
-        with patch.object(slugs, "token_urlsafe", lambda _n: next(suffixes)):
-            slug = slugs.unique_slug(
-                base=case["base"], default=case["default"], exists=lambda s: s in case["taken"]
-            )
-        return {"input": case, "output": slug}
-
-    collect(
-        "unique_slug",
-        python="ludamus.mills.slugs.unique_slug",
-        strategy=cases(),
-        run=run,
-    )
-
-
 # ---------------------------------------------------------------- timeslots
 
 ZONES = {
@@ -1609,52 +1211,12 @@ def export_day_turnover() -> None:
 
     collect(
         "day_turnover",
-        python="ludamus.mills.timeslots.DayTurnover",
+        python="ludamus.pacts.sessions.DayTurnover",
         strategy=st.tuples(
             intervals(), st.sampled_from([MIDNIGHT.hour, PROGRAMME_DAYS.hour, 0, 6, 2])
         ),
         run=run,
     )
-
-
-def export_slot_windows_by_local_date() -> None:
-    @st.composite
-    def cases(draw: st.DrawFn) -> tuple[str, list[tuple[datetime, datetime]]]:
-        zone_key = draw(st.sampled_from(sorted(ZONES)))
-        anchor = ZONES[zone_key]
-        slots = []
-        for _ in range(draw(st.integers(0, 3))):
-            start = anchor + timedelta(minutes=30 * draw(st.integers(-96, 96)))
-            slots.append((start, start + timedelta(minutes=30 * draw(st.integers(-2, 100)))))
-        return zone_key.split("#")[0], slots
-
-    def run(value: tuple[str, list[tuple[datetime, datetime]]]) -> dict[str, Any]:
-        zone, slots = value
-        tz = ZoneInfo(zone)
-        grouped = slot_windows_by_local_date(
-            [SimpleNamespace(start_time=a, end_time=b) for a, b in slots], tz
-        )
-        return {
-            "input": {
-                "timeZone": zone,
-                "slots": [{"startTime": iso(a), "endTime": iso(b)} for a, b in slots],
-            },
-            "output": [
-                {
-                    "date": day.isoformat(),
-                    "windows": [{"start": local_json(a), "end": local_json(b)} for a, b in found],
-                }
-                for day, found in grouped.items()
-            ],
-        }
-
-    collect(
-        "slot_windows_by_local_date",
-        python="ludamus.mills.timeslots.slot_windows_by_local_date",
-        strategy=cases(),
-        run=run,
-    )
-
 
 
 # ------------------------------------------------------------------- propose
@@ -1666,42 +1228,40 @@ SLUG_ALPHABET = (
 
 
 def export_proposal_slug() -> None:
-    from ludamus.mills.submissions import mapping
-
     @st.composite
     def cases(draw: st.DrawFn) -> dict[str, Any]:
         title = draw(
             st.text(alphabet=SLUG_ALPHABET, max_size=70)
             | st.sampled_from(["", "Ł" * 60, "a" * 50, "a" * 49 + " b", "--x--", "Ünïcödé Tïtlé"])
         )
-        fallback = draw(st.sampled_from(["", "session"]))
+        fallback = draw(st.sampled_from(["", "session", "Ł Fallback"]))
         suffixes = draw(
-            st.lists(st.sampled_from(["AAAA", "b-_9", "zzzz", "Q1w2"]), min_size=8, max_size=8)
+            st.lists(st.sampled_from(["aaaaa", "b9z0q", "zzzzz", "q1w2e"]), min_size=8, max_size=8)
         )
-        base = mapping.slugify(title) or fallback
+        base = slugs.slugify(title) or slugs.slugify(fallback)
         candidates = [base] + [
-            f"{mapping.slugify(base, max_length=50 - len(sfx) - 1)}-{sfx}" for sfx in suffixes[:7]
+            f"{slugs.slugify(base, max_length=50 - len(sfx) - 1)}-{sfx}" for sfx in suffixes[:7]
         ]
         taken = sorted(draw(st.sets(st.sampled_from(candidates))))
         return {"title": title, "fallback": fallback, "suffixes": suffixes, "taken": taken}
 
     def run(case: dict[str, Any]) -> dict[str, Any]:
-        suffixes = iter(case["suffixes"])
-        with patch.object(mapping, "token_urlsafe", lambda _n: next(suffixes)):
+        letters = iter("".join(case["suffixes"]))
+        with patch.object(slugs, "choice", lambda _alphabet: next(letters)):
             try:
-                output: Any = mapping.generate_unique_slug(
-                    case["title"], lambda s: s in case["taken"], fallback=case["fallback"]
+                output: Any = slugs.unique_slug(
+                    case["title"], exists=lambda s: s in case["taken"], fallback=case["fallback"]
                 )
-            except mapping.SlugCollisionError:
+            except slugs.SlugCollisionError:
                 output = {"error": "SlugCollisionError"}
         return {
             "input": case,
-            "output": {"slug": output, "slugify": mapping.slugify(case["title"])},
+            "output": {"slug": output, "slugify": slugs.slugify(case["title"])},
         }
 
     collect(
         "proposal_slug",
-        python="ludamus.mills.submissions.mapping.generate_unique_slug + slugify",
+        python="ludamus.pacts.slugs.unique_slug + slugify",
         strategy=cases(),
         run=run,
         examples=400,
@@ -1748,7 +1308,7 @@ def export_details_form() -> None:
     from types import SimpleNamespace
 
     from ludamus.gates.web.django.event.propose_forms import build_session_details_form
-    from ludamus.pacts.legacy import SessionFieldRequirementDTO
+    from ludamus.pacts.proposal_categories import SessionFieldRequirementDTO
 
     @st.composite
     def cases(draw: st.DrawFn) -> dict[str, Any]:
@@ -1876,20 +1436,16 @@ EXPORTS = {
     "viewer_access": export_viewer_access,
     "window_eligibility": export_window_eligibility,
     "membership_lookup": export_membership_lookup,
-    "process_enrollments": export_process_enrollments,
-    "desired_state_requests": export_desired_state_requests,
     "durations": export_durations,
     "field_requirements": export_field_requirements,
     "field_validation": export_field_validation,
     "field_answers": export_field_answers,
     "carried_answers": export_carried_answers,
-    "unique_slug": export_unique_slug,
     "proposal_slug": export_proposal_slug,
     "client_ip": export_client_ip,
     "details_form": export_details_form,
     "personal_form": export_personal_form,
     "day_turnover": export_day_turnover,
-    "slot_windows_by_local_date": export_slot_windows_by_local_date,
 }
 
 

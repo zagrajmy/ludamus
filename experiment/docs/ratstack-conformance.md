@@ -1,11 +1,6 @@
 # rat-stack conformance log
 
-rat-stack's [AGENTS.md](https://ratstack.sh/AGENTS.md) is the law this
-experiment builds against. This file records where code breaks it: the
-experiment's own code, and the Django app it rewrites where the rule is one
-rat-stack would apply to any product. Each entry names the rule, the place, and
-whether it is a deliberate deviation (kept, with the reason) or debt (to fix).
-Entries leave this file only when the code changes.
+rat-stack's [AGENTS.md](https://ratstack.sh/AGENTS.md) is the law this experiment builds against. This file records where code breaks it: the experiment's own code, and the Django app it rewrites where the rule is one rat-stack would apply to any product. Each entry names the rule, the place, and whether it is a deliberate deviation (kept, with the reason) or debt (to fix). Entries leave this file only when the code changes.
 
 ## Deliberate deviations in the experiment
 
@@ -52,13 +47,11 @@ Observed while porting; not changed here.
 | One capability, every surface: the MCP server projects the same handlers as the UI | `gates/mcp` hand-writes MCP tools beside the views they mirror | In the experiment `/mcp`, `/api` and `/rpc` project one `capabilities` tuple. |
 | Lifecycles are machines | `SessionParticipation.status` transitions are spread over `views.py`, `mills/enrollment.py` and sweeps | Same remark as the experiment's deviation above; the Bend models in `formal/enrollment` are the current substitute. |
 | Errors are part of the interface; keep boundary words honest | `links/db/django/models.py` `conflicted_user_ids` (line 1245) | The query matches another session whose start or end falls inside this one, so a confirmed seat in a session that wholly contains this one (starts before, ends after) is not a conflict, while `AgendaItem.overlaps_with` says it is. The comment above the query claims it never misses a genuine conflict. Found by the TypeScript port's property tests; confirmed by reading the query, not yet reproduced against Django. |
-| Failures keep their meaning: a decode failure is a typed refusal, not a 500 | `pacts/durations.py` duration parsing on import review | `str.isdigit()` accepts superscript digits such as `²`, then `int()` raises a plain `ValueError` the review view does not catch. Found while porting; not reproduced in the browser. |
 | Bound every read | Several list views page in Python after an unbounded query (checked: proposals and facilitators panel lists) | Worth confirming per view before acting; noted from reading the repositories, not measured. |
 
 ## Django bugs found here → offshoot PRs
 
-Every defect in the Django app that this work uncovers gets its own small PR
-against `main`, test first, reviewed with torment-nexus and merged on green.
+Every defect in the Django app that this work uncovers gets its own small PR against `main`, test first, reviewed with torment-nexus and merged on green.
 
 | Bug | Found by | Offshoot PR |
 | --- | --- | --- |

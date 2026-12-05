@@ -116,7 +116,7 @@
       "input": {
         "enrolledCount": 9,
         "isConfiguredUser": false,
-        "participantsLimit": 120,
+        "participantsLimit": 150,
         "windows": [
           {
             "allowAnonymousEnrollment": true,
@@ -142,9 +142,9 @@
       },
       "output": {
         "forActor": {
-          "availableSlots": 51,
+          "availableSlots": 66,
           "canEnroll": true,
-          "effectiveParticipantsLimit": 60,
+          "effectiveParticipantsLimit": 75,
           "isFull": false,
           "maxWaitlistSessions": 3,
           "percentageSlots": 50,
@@ -153,9 +153,9 @@
           "windowIds": [1]
         },
         "forAnonymous": {
-          "availableSlots": 51,
+          "availableSlots": 66,
           "canEnroll": true,
-          "effectiveParticipantsLimit": 60,
+          "effectiveParticipantsLimit": 75,
           "isFull": false,
           "maxWaitlistSessions": 3,
           "percentageSlots": 50,
@@ -164,9 +164,9 @@
           "windowIds": [1]
         },
         "forGuest": {
-          "availableSlots": 51,
+          "availableSlots": 66,
           "canEnroll": true,
-          "effectiveParticipantsLimit": 60,
+          "effectiveParticipantsLimit": 75,
           "isFull": false,
           "maxWaitlistSessions": 3,
           "percentageSlots": 50,

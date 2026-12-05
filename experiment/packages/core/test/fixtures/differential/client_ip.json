@@ -265,7 +265,6 @@
     { "input": { "raw": "50.27.228.92" }, "output": "50.27.228.92" },
     { "input": { "raw": "CfE19" }, "output": null },
     { "input": { "raw": "0/0" }, "output": null },
-    { "input": { "raw": "a" }, "output": null },
     { "input": { "raw": "F9:DF0" }, "output": null },
     { "input": { "raw": "1:2:3:4:5:6:7::" }, "output": "1:2:3:4:5:6:7:0" },
     { "input": { "raw": "DF6" }, "output": null },

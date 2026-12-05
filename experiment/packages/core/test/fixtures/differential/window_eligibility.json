@@ -1,6 +1,6 @@
 {
   "function": "window_eligibility",
-  "python": "ludamus.links.db.django.models.Event/EnrollmentConfig/Session seat rules",
+  "python": "ludamus.pacts.enrollment.open_windows/allowance_windows + links.db.django.repositories.event.card_stats",
   "seed": 20261030,
   "cases": [
     {
@@ -51,8 +51,8 @@
         ]
       },
       "output": {
-        "activeIds": [],
-        "allowanceIds": [],
+        "activeIds": [1, 2],
+        "allowanceIds": [1, 2],
         "canSeatIds": [],
         "effectiveParticipantsLimit": 0,
         "eligibleIds": [],
@@ -155,8 +155,8 @@
         ]
       },
       "output": {
-        "activeIds": [],
-        "allowanceIds": [],
+        "activeIds": [1],
+        "allowanceIds": [1],
         "canSeatIds": [],
         "effectiveParticipantsLimit": 0,
         "eligibleIds": [],
@@ -335,8 +335,8 @@
         ]
       },
       "output": {
-        "activeIds": [],
-        "allowanceIds": [],
+        "activeIds": [2],
+        "allowanceIds": [2],
         "canSeatIds": [],
         "effectiveParticipantsLimit": 0,
         "eligibleIds": [],
@@ -374,11 +374,11 @@
         ]
       },
       "output": {
-        "activeIds": [1],
-        "allowanceIds": [1],
+        "activeIds": [1, 2],
+        "allowanceIds": [1, 2],
         "canSeatIds": [2],
         "effectiveParticipantsLimit": 1,
-        "eligibleIds": [],
+        "eligibleIds": [2],
         "isFull": true,
         "seatsLeft": 0
       }
@@ -413,11 +413,11 @@
         ]
       },
       "output": {
-        "activeIds": [1],
-        "allowanceIds": [1],
+        "activeIds": [1, 2],
+        "allowanceIds": [1, 2],
         "canSeatIds": [2],
         "effectiveParticipantsLimit": 1,
-        "eligibleIds": [],
+        "eligibleIds": [2],
         "isFull": true,
         "seatsLeft": 0
       }
@@ -531,10 +531,10 @@
         "activeIds": [],
         "allowanceIds": [1],
         "canSeatIds": [1],
-        "effectiveParticipantsLimit": 102,
+        "effectiveParticipantsLimit": 11,
         "eligibleIds": [],
         "isFull": false,
-        "seatsLeft": 92
+        "seatsLeft": 1
       }
     },
     {
@@ -560,10 +560,10 @@
         "activeIds": [],
         "allowanceIds": [1],
         "canSeatIds": [1],
-        "effectiveParticipantsLimit": 102,
+        "effectiveParticipantsLimit": 11,
         "eligibleIds": [],
         "isFull": false,
-        "seatsLeft": 101
+        "seatsLeft": 10
       }
     },
     {
@@ -589,10 +589,10 @@
         "activeIds": [],
         "allowanceIds": [1],
         "canSeatIds": [1],
-        "effectiveParticipantsLimit": 102,
+        "effectiveParticipantsLimit": 11,
         "eligibleIds": [],
         "isFull": false,
-        "seatsLeft": 101
+        "seatsLeft": 10
       }
     },
     {
@@ -618,10 +618,10 @@
         "activeIds": [],
         "allowanceIds": [1],
         "canSeatIds": [1],
-        "effectiveParticipantsLimit": 102,
+        "effectiveParticipantsLimit": 11,
         "eligibleIds": [],
         "isFull": false,
-        "seatsLeft": 101
+        "seatsLeft": 10
       }
     },
     {
@@ -647,10 +647,10 @@
         "activeIds": [],
         "allowanceIds": [1],
         "canSeatIds": [1],
-        "effectiveParticipantsLimit": 102,
+        "effectiveParticipantsLimit": 2,
         "eligibleIds": [],
         "isFull": false,
-        "seatsLeft": 101
+        "seatsLeft": 1
       }
     },
     {
@@ -850,10 +850,10 @@
         "activeIds": [],
         "allowanceIds": [1],
         "canSeatIds": [1],
-        "effectiveParticipantsLimit": 5,
+        "effectiveParticipantsLimit": 4,
         "eligibleIds": [],
         "isFull": false,
-        "seatsLeft": 3
+        "seatsLeft": 2
       }
     },
     {
@@ -879,10 +879,10 @@
         "activeIds": [],
         "allowanceIds": [1],
         "canSeatIds": [1],
-        "effectiveParticipantsLimit": 5,
+        "effectiveParticipantsLimit": 4,
         "eligibleIds": [],
         "isFull": false,
-        "seatsLeft": 3
+        "seatsLeft": 2
       }
     },
     {
@@ -1826,10 +1826,10 @@
         "activeIds": [2],
         "allowanceIds": [2],
         "canSeatIds": [1],
-        "effectiveParticipantsLimit": 128,
+        "effectiveParticipantsLimit": 64,
         "eligibleIds": [],
         "isFull": false,
-        "seatsLeft": 127
+        "seatsLeft": 63
       }
     },
     {
@@ -1875,10 +1875,10 @@
         "activeIds": [2],
         "allowanceIds": [2],
         "canSeatIds": [1],
-        "effectiveParticipantsLimit": 128,
+        "effectiveParticipantsLimit": 64,
         "eligibleIds": [],
         "isFull": false,
-        "seatsLeft": 128
+        "seatsLeft": 64
       }
     },
     {
@@ -1924,10 +1924,10 @@
         "activeIds": [2],
         "allowanceIds": [2],
         "canSeatIds": [1],
-        "effectiveParticipantsLimit": 128,
+        "effectiveParticipantsLimit": 64,
         "eligibleIds": [],
         "isFull": false,
-        "seatsLeft": 128
+        "seatsLeft": 64
       }
     },
     {
@@ -1973,10 +1973,10 @@
         "activeIds": [2],
         "allowanceIds": [2],
         "canSeatIds": [1],
-        "effectiveParticipantsLimit": 128,
+        "effectiveParticipantsLimit": 64,
         "eligibleIds": [],
         "isFull": false,
-        "seatsLeft": 128
+        "seatsLeft": 64
       }
     },
     {
@@ -2022,10 +2022,10 @@
         "activeIds": [2],
         "allowanceIds": [2],
         "canSeatIds": [1],
-        "effectiveParticipantsLimit": 128,
+        "effectiveParticipantsLimit": 127,
         "eligibleIds": [],
         "isFull": false,
-        "seatsLeft": 128
+        "seatsLeft": 127
       }
     },
     {
@@ -2071,10 +2071,10 @@
         "activeIds": [2],
         "allowanceIds": [2],
         "canSeatIds": [1],
-        "effectiveParticipantsLimit": 128,
+        "effectiveParticipantsLimit": 127,
         "eligibleIds": [],
         "isFull": false,
-        "seatsLeft": 128
+        "seatsLeft": 127
       }
     },
     {
@@ -2922,10 +2922,10 @@
         "activeIds": [],
         "allowanceIds": [2],
         "canSeatIds": [1, 2],
-        "effectiveParticipantsLimit": 10,
+        "effectiveParticipantsLimit": 5,
         "eligibleIds": [],
         "isFull": false,
-        "seatsLeft": 7
+        "seatsLeft": 2
       }
     },
     {
@@ -2961,10 +2961,10 @@
         "activeIds": [],
         "allowanceIds": [2],
         "canSeatIds": [1, 2],
-        "effectiveParticipantsLimit": 10,
+        "effectiveParticipantsLimit": 5,
         "eligibleIds": [],
         "isFull": false,
-        "seatsLeft": 7
+        "seatsLeft": 2
       }
     },
     {
@@ -3000,10 +3000,10 @@
         "activeIds": [],
         "allowanceIds": [2],
         "canSeatIds": [1, 2],
-        "effectiveParticipantsLimit": 10,
+        "effectiveParticipantsLimit": 1,
         "eligibleIds": [],
-        "isFull": false,
-        "seatsLeft": 7
+        "isFull": true,
+        "seatsLeft": 0
       }
     },
     {
@@ -3538,10 +3538,10 @@
         "activeIds": [],
         "allowanceIds": [2],
         "canSeatIds": [1, 2],
-        "effectiveParticipantsLimit": 171,
+        "effectiveParticipantsLimit": 170,
         "eligibleIds": [],
         "isFull": false,
-        "seatsLeft": 165
+        "seatsLeft": 164
       }
     },
     {
@@ -3577,10 +3577,10 @@
         "activeIds": [],
         "allowanceIds": [2],
         "canSeatIds": [1, 2],
-        "effectiveParticipantsLimit": 171,
+        "effectiveParticipantsLimit": 139,
         "eligibleIds": [],
         "isFull": false,
-        "seatsLeft": 165
+        "seatsLeft": 133
       }
     },
     {
@@ -3901,10 +3901,10 @@
         "activeIds": [],
         "allowanceIds": [1],
         "canSeatIds": [1, 2],
-        "effectiveParticipantsLimit": 132,
+        "effectiveParticipantsLimit": 88,
         "eligibleIds": [],
         "isFull": false,
-        "seatsLeft": 127
+        "seatsLeft": 83
       }
     },
     {
@@ -3940,10 +3940,10 @@
         "activeIds": [],
         "allowanceIds": [1],
         "canSeatIds": [1, 2],
-        "effectiveParticipantsLimit": 132,
+        "effectiveParticipantsLimit": 88,
         "eligibleIds": [],
         "isFull": false,
-        "seatsLeft": 127
+        "seatsLeft": 83
       }
     },
     {
@@ -3979,10 +3979,10 @@
         "activeIds": [],
         "allowanceIds": [1],
         "canSeatIds": [1, 2],
-        "effectiveParticipantsLimit": 132,
+        "effectiveParticipantsLimit": 88,
         "eligibleIds": [],
         "isFull": false,
-        "seatsLeft": 127
+        "seatsLeft": 83
       }
     },
     {
@@ -4018,10 +4018,10 @@
         "activeIds": [],
         "allowanceIds": [1],
         "canSeatIds": [1],
-        "effectiveParticipantsLimit": 132,
+        "effectiveParticipantsLimit": 88,
         "eligibleIds": [],
         "isFull": false,
-        "seatsLeft": 127
+        "seatsLeft": 83
       }
     },
     {
@@ -4057,10 +4057,10 @@
         "activeIds": [],
         "allowanceIds": [1],
         "canSeatIds": [1],
-        "effectiveParticipantsLimit": 132,
+        "effectiveParticipantsLimit": 88,
         "eligibleIds": [],
         "isFull": false,
-        "seatsLeft": 127
+        "seatsLeft": 83
       }
     },
     {
@@ -4096,10 +4096,10 @@
         "activeIds": [],
         "allowanceIds": [1],
         "canSeatIds": [1],
-        "effectiveParticipantsLimit": 132,
+        "effectiveParticipantsLimit": 88,
         "eligibleIds": [],
         "isFull": false,
-        "seatsLeft": 127
+        "seatsLeft": 83
       }
     },
     {
@@ -4135,10 +4135,10 @@
         "activeIds": [],
         "allowanceIds": [1],
         "canSeatIds": [1, 2],
-        "effectiveParticipantsLimit": 132,
+        "effectiveParticipantsLimit": 88,
         "eligibleIds": [],
         "isFull": false,
-        "seatsLeft": 127
+        "seatsLeft": 83
       }
     },
     {
@@ -4577,10 +4577,10 @@
         "activeIds": [],
         "allowanceIds": [1],
         "canSeatIds": [1],
-        "effectiveParticipantsLimit": 156,
+        "effectiveParticipantsLimit": 110,
         "eligibleIds": [],
         "isFull": false,
-        "seatsLeft": 153
+        "seatsLeft": 107
       }
     },
     {
@@ -4606,10 +4606,10 @@
         "activeIds": [],
         "allowanceIds": [1],
         "canSeatIds": [1],
-        "effectiveParticipantsLimit": 156,
+        "effectiveParticipantsLimit": 2,
         "eligibleIds": [],
-        "isFull": false,
-        "seatsLeft": 153
+        "isFull": true,
+        "seatsLeft": 0
       }
     },
     {
@@ -4800,10 +4800,10 @@
         "activeIds": [],
         "allowanceIds": [3],
         "canSeatIds": [1, 2, 3],
-        "effectiveParticipantsLimit": 120,
+        "effectiveParticipantsLimit": 21,
         "eligibleIds": [],
         "isFull": false,
-        "seatsLeft": 111
+        "seatsLeft": 12
       }
     },
     {
@@ -4849,10 +4849,10 @@
         "activeIds": [],
         "allowanceIds": [3],
         "canSeatIds": [1, 2, 3],
-        "effectiveParticipantsLimit": 120,
+        "effectiveParticipantsLimit": 21,
         "eligibleIds": [],
         "isFull": false,
-        "seatsLeft": 111
+        "seatsLeft": 12
       }
     },
     {
@@ -4898,10 +4898,10 @@
         "activeIds": [],
         "allowanceIds": [3],
         "canSeatIds": [1, 2, 3],
-        "effectiveParticipantsLimit": 120,
+        "effectiveParticipantsLimit": 21,
         "eligibleIds": [],
         "isFull": false,
-        "seatsLeft": 111
+        "seatsLeft": 12
       }
     },
     {
@@ -4947,10 +4947,10 @@
         "activeIds": [],
         "allowanceIds": [3],
         "canSeatIds": [1, 2, 3],
-        "effectiveParticipantsLimit": 120,
+        "effectiveParticipantsLimit": 21,
         "eligibleIds": [],
         "isFull": false,
-        "seatsLeft": 111
+        "seatsLeft": 12
       }
     },
     {
@@ -4996,10 +4996,10 @@
         "activeIds": [],
         "allowanceIds": [3],
         "canSeatIds": [1, 2, 3],
-        "effectiveParticipantsLimit": 120,
+        "effectiveParticipantsLimit": 21,
         "eligibleIds": [],
         "isFull": false,
-        "seatsLeft": 111
+        "seatsLeft": 12
       }
     },
     {
@@ -5045,10 +5045,10 @@
         "activeIds": [],
         "allowanceIds": [3],
         "canSeatIds": [1, 2, 3],
-        "effectiveParticipantsLimit": 120,
+        "effectiveParticipantsLimit": 21,
         "eligibleIds": [],
         "isFull": false,
-        "seatsLeft": 111
+        "seatsLeft": 12
       }
     },
     {
@@ -5192,10 +5192,10 @@
         "activeIds": [],
         "allowanceIds": [2],
         "canSeatIds": [1],
-        "effectiveParticipantsLimit": 50,
+        "effectiveParticipantsLimit": 5,
         "eligibleIds": [],
         "isFull": false,
-        "seatsLeft": 48
+        "seatsLeft": 3
       }
     },
     {
@@ -5241,10 +5241,10 @@
         "activeIds": [],
         "allowanceIds": [2],
         "canSeatIds": [1],
-        "effectiveParticipantsLimit": 50,
+        "effectiveParticipantsLimit": 1,
         "eligibleIds": [],
-        "isFull": false,
-        "seatsLeft": 48
+        "isFull": true,
+        "seatsLeft": 0
       }
     },
     {
@@ -5290,7 +5290,7 @@
         "activeIds": [],
         "allowanceIds": [2],
         "canSeatIds": [1],
-        "effectiveParticipantsLimit": 2,
+        "effectiveParticipantsLimit": 1,
         "eligibleIds": [],
         "isFull": true,
         "seatsLeft": 0
@@ -5339,7 +5339,7 @@
         "activeIds": [],
         "allowanceIds": [2],
         "canSeatIds": [1],
-        "effectiveParticipantsLimit": 2,
+        "effectiveParticipantsLimit": 1,
         "eligibleIds": [],
         "isFull": true,
         "seatsLeft": 0
@@ -5530,10 +5530,10 @@
         "activeIds": [],
         "allowanceIds": [1],
         "canSeatIds": [1],
-        "effectiveParticipantsLimit": 197,
+        "effectiveParticipantsLimit": 66,
         "eligibleIds": [],
         "isFull": false,
-        "seatsLeft": 190
+        "seatsLeft": 59
       }
     },
     {
@@ -5559,10 +5559,10 @@
         "activeIds": [],
         "allowanceIds": [1],
         "canSeatIds": [1],
-        "effectiveParticipantsLimit": 197,
+        "effectiveParticipantsLimit": 66,
         "eligibleIds": [],
         "isFull": false,
-        "seatsLeft": 190
+        "seatsLeft": 59
       }
     },
     {
@@ -5728,8 +5728,8 @@
         ]
       },
       "output": {
-        "activeIds": [4],
-        "allowanceIds": [4],
+        "activeIds": [1, 4],
+        "allowanceIds": [1, 4],
         "canSeatIds": [2, 3, 4],
         "effectiveParticipantsLimit": 58,
         "eligibleIds": [4],
@@ -5787,8 +5787,8 @@
         ]
       },
       "output": {
-        "activeIds": [4],
-        "allowanceIds": [4],
+        "activeIds": [1, 4],
+        "allowanceIds": [1, 4],
         "canSeatIds": [2, 3],
         "effectiveParticipantsLimit": 71,
         "eligibleIds": [],
@@ -5846,8 +5846,8 @@
         ]
       },
       "output": {
-        "activeIds": [4],
-        "allowanceIds": [4],
+        "activeIds": [1, 4],
+        "allowanceIds": [1, 4],
         "canSeatIds": [2, 3],
         "effectiveParticipantsLimit": 71,
         "eligibleIds": [],
@@ -5905,8 +5905,8 @@
         ]
       },
       "output": {
-        "activeIds": [3, 4],
-        "allowanceIds": [3, 4],
+        "activeIds": [1, 3, 4],
+        "allowanceIds": [1, 3, 4],
         "canSeatIds": [2, 3],
         "effectiveParticipantsLimit": 71,
         "eligibleIds": [3],
@@ -6085,7 +6085,7 @@
         "activeIds": [2],
         "allowanceIds": [2],
         "canSeatIds": [1, 4],
-        "effectiveParticipantsLimit": 8,
+        "effectiveParticipantsLimit": 1,
         "eligibleIds": [],
         "isFull": true,
         "seatsLeft": 0
@@ -6144,7 +6144,7 @@
         "activeIds": [2],
         "allowanceIds": [2],
         "canSeatIds": [1, 4],
-        "effectiveParticipantsLimit": 8,
+        "effectiveParticipantsLimit": 1,
         "eligibleIds": [],
         "isFull": true,
         "seatsLeft": 0
@@ -6345,11 +6345,11 @@
         ]
       },
       "output": {
-        "activeIds": [],
-        "allowanceIds": [1],
+        "activeIds": [2],
+        "allowanceIds": [2],
         "canSeatIds": [2],
-        "effectiveParticipantsLimit": 5,
-        "eligibleIds": [],
+        "effectiveParticipantsLimit": 2,
+        "eligibleIds": [2],
         "isFull": true,
         "seatsLeft": 0
       }
@@ -6384,11 +6384,11 @@
         ]
       },
       "output": {
-        "activeIds": [],
-        "allowanceIds": [1],
+        "activeIds": [2],
+        "allowanceIds": [2],
         "canSeatIds": [2],
-        "effectiveParticipantsLimit": 5,
-        "eligibleIds": [],
+        "effectiveParticipantsLimit": 2,
+        "eligibleIds": [2],
         "isFull": true,
         "seatsLeft": 0
       }
@@ -6423,8 +6423,8 @@
         ]
       },
       "output": {
-        "activeIds": [],
-        "allowanceIds": [1],
+        "activeIds": [2],
+        "allowanceIds": [2],
         "canSeatIds": [],
         "effectiveParticipantsLimit": 5,
         "eligibleIds": [],
@@ -6462,8 +6462,8 @@
         ]
       },
       "output": {
-        "activeIds": [],
-        "allowanceIds": [1],
+        "activeIds": [2],
+        "allowanceIds": [2],
         "canSeatIds": [],
         "effectiveParticipantsLimit": 5,
         "eligibleIds": [],
@@ -6501,8 +6501,8 @@
         ]
       },
       "output": {
-        "activeIds": [],
-        "allowanceIds": [1],
+        "activeIds": [2],
+        "allowanceIds": [2],
         "canSeatIds": [],
         "effectiveParticipantsLimit": 5,
         "eligibleIds": [],
@@ -6914,10 +6914,10 @@
         "activeIds": [],
         "allowanceIds": [2],
         "canSeatIds": [1, 2, 3],
-        "effectiveParticipantsLimit": 5,
+        "effectiveParticipantsLimit": 4,
         "eligibleIds": [],
         "isFull": false,
-        "seatsLeft": 2
+        "seatsLeft": 1
       }
     },
     {
@@ -6963,10 +6963,10 @@
         "activeIds": [],
         "allowanceIds": [2],
         "canSeatIds": [1, 2, 3],
-        "effectiveParticipantsLimit": 5,
+        "effectiveParticipantsLimit": 4,
         "eligibleIds": [],
         "isFull": false,
-        "seatsLeft": 2
+        "seatsLeft": 1
       }
     },
     {
@@ -7012,10 +7012,10 @@
         "activeIds": [],
         "allowanceIds": [2],
         "canSeatIds": [2, 3],
-        "effectiveParticipantsLimit": 5,
+        "effectiveParticipantsLimit": 4,
         "eligibleIds": [],
         "isFull": false,
-        "seatsLeft": 2
+        "seatsLeft": 1
       }
     },
     {
@@ -7061,10 +7061,10 @@
         "activeIds": [],
         "allowanceIds": [2],
         "canSeatIds": [2, 3],
-        "effectiveParticipantsLimit": 5,
+        "effectiveParticipantsLimit": 4,
         "eligibleIds": [],
         "isFull": false,
-        "seatsLeft": 2
+        "seatsLeft": 1
       }
     },
     {
@@ -7110,10 +7110,10 @@
         "activeIds": [],
         "allowanceIds": [2],
         "canSeatIds": [2, 3],
-        "effectiveParticipantsLimit": 5,
+        "effectiveParticipantsLimit": 4,
         "eligibleIds": [],
         "isFull": false,
-        "seatsLeft": 2
+        "seatsLeft": 1
       }
     },
     {
@@ -7159,10 +7159,10 @@
         "activeIds": [],
         "allowanceIds": [2],
         "canSeatIds": [2, 3],
-        "effectiveParticipantsLimit": 5,
+        "effectiveParticipantsLimit": 4,
         "eligibleIds": [],
         "isFull": false,
-        "seatsLeft": 2
+        "seatsLeft": 1
       }
     },
     {
@@ -7214,8 +7214,8 @@
         ]
       },
       "output": {
-        "activeIds": [],
-        "allowanceIds": [],
+        "activeIds": [1],
+        "allowanceIds": [1],
         "canSeatIds": [],
         "effectiveParticipantsLimit": 9,
         "eligibleIds": [],
@@ -7243,8 +7243,8 @@
         ]
       },
       "output": {
-        "activeIds": [],
-        "allowanceIds": [],
+        "activeIds": [1],
+        "allowanceIds": [1],
         "canSeatIds": [],
         "effectiveParticipantsLimit": 9,
         "eligibleIds": [],
@@ -7272,8 +7272,8 @@
         ]
       },
       "output": {
-        "activeIds": [],
-        "allowanceIds": [],
+        "activeIds": [1],
+        "allowanceIds": [1],
         "canSeatIds": [],
         "effectiveParticipantsLimit": 9,
         "eligibleIds": [],
@@ -7301,13 +7301,13 @@
         ]
       },
       "output": {
-        "activeIds": [],
-        "allowanceIds": [],
+        "activeIds": [1],
+        "allowanceIds": [1],
         "canSeatIds": [1],
-        "effectiveParticipantsLimit": 9,
-        "eligibleIds": [],
-        "isFull": false,
-        "seatsLeft": 2
+        "effectiveParticipantsLimit": 1,
+        "eligibleIds": [1],
+        "isFull": true,
+        "seatsLeft": 0
       }
     },
     {
@@ -7330,13 +7330,13 @@
         ]
       },
       "output": {
-        "activeIds": [],
-        "allowanceIds": [],
+        "activeIds": [1],
+        "allowanceIds": [1],
         "canSeatIds": [1],
-        "effectiveParticipantsLimit": 9,
-        "eligibleIds": [],
-        "isFull": false,
-        "seatsLeft": 2
+        "effectiveParticipantsLimit": 1,
+        "eligibleIds": [1],
+        "isFull": true,
+        "seatsLeft": 0
       }
     },
     {
@@ -7359,13 +7359,13 @@
         ]
       },
       "output": {
-        "activeIds": [],
-        "allowanceIds": [],
+        "activeIds": [1],
+        "allowanceIds": [1],
         "canSeatIds": [1],
-        "effectiveParticipantsLimit": 9,
-        "eligibleIds": [],
-        "isFull": false,
-        "seatsLeft": 2
+        "effectiveParticipantsLimit": 1,
+        "eligibleIds": [1],
+        "isFull": true,
+        "seatsLeft": 0
       }
     },
     {
@@ -7862,10 +7862,10 @@
         "activeIds": [],
         "allowanceIds": [1],
         "canSeatIds": [1],
-        "effectiveParticipantsLimit": 108,
+        "effectiveParticipantsLimit": 59,
         "eligibleIds": [],
         "isFull": false,
-        "seatsLeft": 103
+        "seatsLeft": 54
       }
     },
     {
@@ -7891,10 +7891,10 @@
         "activeIds": [],
         "allowanceIds": [1],
         "canSeatIds": [1],
-        "effectiveParticipantsLimit": 108,
+        "effectiveParticipantsLimit": 6,
         "eligibleIds": [],
         "isFull": false,
-        "seatsLeft": 103
+        "seatsLeft": 1
       }
     },
     {
@@ -8254,10 +8254,10 @@
         "activeIds": [],
         "allowanceIds": [3],
         "canSeatIds": [1, 2, 3, 4],
-        "effectiveParticipantsLimit": 99,
+        "effectiveParticipantsLimit": 13,
         "eligibleIds": [],
         "isFull": false,
-        "seatsLeft": 97
+        "seatsLeft": 11
       }
     },
     {
@@ -8313,10 +8313,10 @@
         "activeIds": [],
         "allowanceIds": [3],
         "canSeatIds": [1, 2, 3, 4],
-        "effectiveParticipantsLimit": 99,
+        "effectiveParticipantsLimit": 13,
         "eligibleIds": [],
         "isFull": false,
-        "seatsLeft": 97
+        "seatsLeft": 11
       }
     },
     {
@@ -8372,10 +8372,10 @@
         "activeIds": [],
         "allowanceIds": [3],
         "canSeatIds": [1, 2, 3, 4],
-        "effectiveParticipantsLimit": 99,
+        "effectiveParticipantsLimit": 13,
         "eligibleIds": [],
         "isFull": false,
-        "seatsLeft": 97
+        "seatsLeft": 11
       }
     },
     {
@@ -8431,10 +8431,10 @@
         "activeIds": [],
         "allowanceIds": [3],
         "canSeatIds": [1, 2, 3, 4],
-        "effectiveParticipantsLimit": 99,
+        "effectiveParticipantsLimit": 13,
         "eligibleIds": [],
         "isFull": false,
-        "seatsLeft": 97
+        "seatsLeft": 11
       }
     },
     {
@@ -8490,10 +8490,10 @@
         "activeIds": [],
         "allowanceIds": [3],
         "canSeatIds": [1, 2, 3, 4],
-        "effectiveParticipantsLimit": 99,
+        "effectiveParticipantsLimit": 13,
         "eligibleIds": [],
         "isFull": false,
-        "seatsLeft": 97
+        "seatsLeft": 11
       }
     },
     {
@@ -8549,10 +8549,10 @@
         "activeIds": [],
         "allowanceIds": [3],
         "canSeatIds": [1, 2, 3, 4],
-        "effectiveParticipantsLimit": 12,
+        "effectiveParticipantsLimit": 2,
         "eligibleIds": [],
-        "isFull": false,
-        "seatsLeft": 10
+        "isFull": true,
+        "seatsLeft": 0
       }
     },
     {
@@ -8608,10 +8608,10 @@
         "activeIds": [],
         "allowanceIds": [3],
         "canSeatIds": [1, 2, 3, 4],
-        "effectiveParticipantsLimit": 12,
+        "effectiveParticipantsLimit": 2,
         "eligibleIds": [],
-        "isFull": false,
-        "seatsLeft": 10
+        "isFull": true,
+        "seatsLeft": 0
       }
     },
     {
@@ -8647,10 +8647,10 @@
         "activeIds": [],
         "allowanceIds": [2],
         "canSeatIds": [1, 2],
-        "effectiveParticipantsLimit": 158,
+        "effectiveParticipantsLimit": 49,
         "eligibleIds": [],
         "isFull": false,
-        "seatsLeft": 155
+        "seatsLeft": 46
       }
     },
     {
@@ -8686,10 +8686,10 @@
         "activeIds": [],
         "allowanceIds": [2],
         "canSeatIds": [1, 2],
-        "effectiveParticipantsLimit": 158,
+        "effectiveParticipantsLimit": 110,
         "eligibleIds": [],
         "isFull": false,
-        "seatsLeft": 155
+        "seatsLeft": 107
       }
     },
     {
@@ -8725,10 +8725,10 @@
         "activeIds": [],
         "allowanceIds": [2],
         "canSeatIds": [1, 2],
-        "effectiveParticipantsLimit": 158,
+        "effectiveParticipantsLimit": 110,
         "eligibleIds": [],
         "isFull": false,
-        "seatsLeft": 158
+        "seatsLeft": 110
       }
     },
     {
@@ -8764,10 +8764,10 @@
         "activeIds": [],
         "allowanceIds": [2],
         "canSeatIds": [1, 2],
-        "effectiveParticipantsLimit": 158,
+        "effectiveParticipantsLimit": 110,
         "eligibleIds": [],
         "isFull": false,
-        "seatsLeft": 158
+        "seatsLeft": 110
       }
     },
     {
@@ -8803,10 +8803,10 @@
         "activeIds": [],
         "allowanceIds": [2],
         "canSeatIds": [1],
-        "effectiveParticipantsLimit": 158,
+        "effectiveParticipantsLimit": 110,
         "eligibleIds": [],
         "isFull": false,
-        "seatsLeft": 158
+        "seatsLeft": 110
       }
     },
     {
@@ -8842,10 +8842,10 @@
         "activeIds": [],
         "allowanceIds": [1],
         "canSeatIds": [1],
-        "effectiveParticipantsLimit": 158,
+        "effectiveParticipantsLimit": 110,
         "eligibleIds": [],
         "isFull": false,
-        "seatsLeft": 158
+        "seatsLeft": 110
       }
     },
     {
@@ -8881,10 +8881,10 @@
         "activeIds": [],
         "allowanceIds": [1],
         "canSeatIds": [1],
-        "effectiveParticipantsLimit": 158,
+        "effectiveParticipantsLimit": 110,
         "eligibleIds": [],
         "isFull": false,
-        "seatsLeft": 158
+        "seatsLeft": 110
       }
     },
     {
@@ -9832,7 +9832,7 @@
         "activeIds": [],
         "allowanceIds": [3],
         "canSeatIds": [1, 2, 3],
-        "effectiveParticipantsLimit": 2,
+        "effectiveParticipantsLimit": 1,
         "eligibleIds": [],
         "isFull": true,
         "seatsLeft": 0
@@ -9881,7 +9881,7 @@
         "activeIds": [],
         "allowanceIds": [3],
         "canSeatIds": [1, 2, 3],
-        "effectiveParticipantsLimit": 2,
+        "effectiveParticipantsLimit": 1,
         "eligibleIds": [],
         "isFull": true,
         "seatsLeft": 0
@@ -9930,7 +9930,7 @@
         "activeIds": [],
         "allowanceIds": [3],
         "canSeatIds": [1, 2, 3],
-        "effectiveParticipantsLimit": 2,
+        "effectiveParticipantsLimit": 1,
         "eligibleIds": [],
         "isFull": true,
         "seatsLeft": 0
@@ -9979,7 +9979,7 @@
         "activeIds": [],
         "allowanceIds": [3],
         "canSeatIds": [1, 2, 3],
-        "effectiveParticipantsLimit": 2,
+        "effectiveParticipantsLimit": 1,
         "eligibleIds": [],
         "isFull": true,
         "seatsLeft": 0
@@ -10028,7 +10028,7 @@
         "activeIds": [],
         "allowanceIds": [3],
         "canSeatIds": [1, 2, 3],
-        "effectiveParticipantsLimit": 2,
+        "effectiveParticipantsLimit": 1,
         "eligibleIds": [],
         "isFull": true,
         "seatsLeft": 0
@@ -10077,7 +10077,7 @@
         "activeIds": [],
         "allowanceIds": [3],
         "canSeatIds": [1, 2, 3],
-        "effectiveParticipantsLimit": 2,
+        "effectiveParticipantsLimit": 1,
         "eligibleIds": [],
         "isFull": true,
         "seatsLeft": 0
@@ -10126,7 +10126,7 @@
         "activeIds": [],
         "allowanceIds": [3],
         "canSeatIds": [1, 2, 3],
-        "effectiveParticipantsLimit": 2,
+        "effectiveParticipantsLimit": 1,
         "eligibleIds": [],
         "isFull": true,
         "seatsLeft": 0
@@ -10729,7 +10729,7 @@
         "activeIds": [],
         "allowanceIds": [1],
         "canSeatIds": [1, 2, 3, 4],
-        "effectiveParticipantsLimit": 2,
+        "effectiveParticipantsLimit": 1,
         "eligibleIds": [],
         "isFull": true,
         "seatsLeft": 0

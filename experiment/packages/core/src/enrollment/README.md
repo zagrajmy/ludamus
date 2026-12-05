@@ -10,14 +10,14 @@ Each rule is held to the Python by replaying Hypothesis-generated cases (`test/*
 
 | Export | Python |
 | --- | --- |
-| `PromotionMode`, `SessionParticipationStatus`, `OCCUPYING_PARTICIPATION_STATUSES` | `pacts/legacy.py` (same string values: `auto`, `offer_claim`, `confirmed`, `waiting`, `offered`) |
-| `WaitingParticipant`, `PromotionState`, `Offer`, `PromotionResult`, `ClaimResult`, `SeatHoldRequest`, `HeldSeatData`, `PromotionNotification`, `OfferNotification`, `HeldSeatNotification`, `EnrollmentWindowData`, `EnrollmentWindow`, `EnrollmentAccess`, `VirtualEnrollmentConfig`, `UserEnrollmentConfig`, `UNLIMITED_SLOTS` | `pacts/enrollment.py`, `pacts/party.py`, `pacts/legacy.py` DTOs (camelCase) |
+| `PromotionMode`, `SessionParticipationStatus`, `OCCUPYING_PARTICIPATION_STATUSES` | `pacts/enrollment.py` (same string values: `auto`, `offer_claim`, `confirmed`, `waiting`, `offered`) |
+| `WaitingParticipant`, `PromotionState`, `Offer`, `PromotionResult`, `ClaimResult`, `SeatHoldRequest`, `HeldSeatData`, `PromotionNotification`, `OfferNotification`, `HeldSeatNotification`, `EnrollmentWindowData`, `EnrollmentWindow`, `EnrollmentAccess`, `VirtualEnrollmentConfig`, `UserEnrollmentConfig`, `UNLIMITED_SLOTS` | `pacts/enrollment.py`, `pacts/party.py` DTOs (camelCase) |
 | `selectPromotableParties`, `isValidWindowPeriod`, `MEMBERSHIP_CHECK_INTERVAL_MINUTES`, `promotionGroupKey`, `effectiveSlotOwner`, `groupIntoParties`, `isEligibleForPromotion` | `specs/enrollment.py`, `WaitingParticipantDTO` properties |
 | `distinctRecipients` | `pacts/enrollment.distinct_recipients` |
 | `canEnrollUsers`, `usedSlots`, `availableAllowance`, `allowedSlots` | `mills/enrollment.can_enroll_users`, `get_used_slots`, `get_vc_available_slots`, `VirtualEnrollmentConfig.allowed_slots` |
 | `ownerSlotsRemaining` | `links/db/django/enrollment.ParticipationPromotionRepository._slots_remaining` (pure half) |
 | `admits`, `policyForActor`, `policyForGuest`, `policyForAnonymous`, `canEnroll`, `seatingWindow`, `policyPercentageSlots`, `policyMaxWaitlistSessions`, `requiresSlotAllowance`, `policyEffectiveParticipantsLimit`, `policyIsFull`, `policyAvailableSlots`, `restrictsEveryone`, `viewerAccess`, `canEnrollNow`, `accessSeats`, `NO_ENROLLMENT_ACCESS` | `mills/enrollment_windows.py` (`EnrollmentPolicy`, `viewer_access`), `EnrollmentAccessDTO` |
-| `isWindowActive`, `canSeat`, `activeWindows`, `eligibleWindows`, `allowanceWindows`, `sessionEffectiveParticipantsLimit`, `sessionSeatsLeft`, `sessionIsFull` | `EnrollmentConfig.is_active` / `can_seat`, `Event.get_active/eligible/allowance_enrollment_configs`, `models.effective_participants_limit`, `Session.seats_left` / `is_full` |
+| `isWindowActive`, `canSeat`, `activeWindows`, `eligibleWindows`, `allowanceWindows`, `sessionEffectiveParticipantsLimit`, `sessionSeatsLeft`, `sessionIsFull` | `EnrollmentConfig.is_active` / `can_seat`, `Event.get_active/eligible/allowance_enrollment_configs`, `card_stats` + `SessionSeatsDTO.effective_participants_limit`, `Session.seats_left` / `is_full` |
 | `planFillFreedSeats`, `promotionEffects` | `WaitlistPromotionService.fill_freed_seats` (+ `_confirm`, `_offer`) |
 | `decideClaim`, `decideDecline`, `decideExpiry` | `WaitlistPromotionService._claim`, `decline_offer`, `expire_offer` |
 | `planSeatHold` | `WaitlistPromotionService.hold_seat` |
@@ -34,26 +34,24 @@ Each rule is held to the Python by replaying Hypothesis-generated cases (`test/*
 
 | Export | Python |
 | --- | --- |
-| `parseDuration`, `parseDurationPart`, `stepperParts`, `durationFromParts`, `buildDuration`, `normalizeDuration`, `formatDuration`, `durationChoices`, `InvalidDurationError`, `DurationDigitError` | `pacts/durations.py` (`DurationDigitError` is Python's bare `ValueError` from `int()`) |
+| `parseDuration`, `parseDurationPart`, `stepperParts`, `durationFromParts`, `buildDuration`, `normalizeDuration`, `formatDuration`, `durationChoices`, `InvalidDurationError` | `pacts/durations.py` |
 | `OrganizerField`, `OrganizerFieldOption`, `FieldRequirement`, `FieldAnswer`, `offersCustomInput`, `sortedOptions`, `fieldChoices`, `lengthLimit`, `controlRequired`, `personalFieldRequirements` | `pacts/fields.py`, `SessionFieldRequirementDTO`, `_Wizard.personal_pairs` |
 | `resolveFieldControls` | `gates/web/django/dynamic_fields.build_dynamic_fields` / `build_field` |
 | `validateFieldAnswers` | `dynamic_fields_form(...).is_valid()` (Django `CharField`/`ChoiceField`/`MultipleChoiceField`/`BooleanField` cleaning + `CustomAnswerFormMixin.clean`) |
 | `answeredValue`, `foldCustomAnswers`, `unfoldCustomAnswers` | `dynamic_fields.answered_value`, `fold_custom_answers`, `unfold_custom_answers` |
 | `mergeCustom`, `splitStored`, `WRITE_IN_SEPARATOR`, `isEmptyAnswer` | `mills/field_values.py`, `pacts/submissions.is_empty_answer` |
-| `uniqueSlug` | `mills/slugs.unique_slug` (`nextSuffix` stands in for `token_urlsafe(3)`) |
 | `carriedAnswers`, `discordAnswer`, `proposalRateLimitKey`, `PROPOSAL_RATE_LIMIT_SECONDS`, `REUSABLE_SESSIONS_LIMIT`, `PROFILE_DISCORD_USERNAME_MAX_LENGTH` | `specs/proposal.py`, `mills/propose._discord_answer`, `check_rate_limit` key |
-| `proposalSlugify`, `slugCandidates`, `PROPOSAL_SLUG_ATTEMPTS`, `asciiFold` | `mills/submissions/mapping.slugify` + `generate_unique_slug` (the proposal path: `unidecode`, 8 tries, then `SlugCollisionError`); `asciiFold` is `unidecode`'s table for Latin-1/Extended-A/B, IPA, Greek, Cyrillic, Latin Extended Additional and the punctuation/letterlike blocks, generated from Python, and drops anything else |
+| `proposalSlugify`, `slugCandidates`, `PROPOSAL_SLUG_ATTEMPTS`, `asciiFold` | `pacts/slugs.slugify` + `unique_slug` (the one rule every slugged row shares: `unidecode`, 8 tries with a 5-character `[a-z0-9]` suffix, then `SlugCollisionError`; `uniqueSlug` in `src/unique-slug.ts` runs it against a store); `asciiFold` is `unidecode`'s table for Latin-1/Extended-A/B, IPA, Greek, Cyrillic, Latin Extended Additional and the punctuation/letterlike blocks, generated from Python, and drops anything else |
 | `parseClientIp`, `parseIpv4Address`, `parseIpv6Address` | `gates/web/django/helpers._parse_ip` (`str(ipaddress.ip_address(value.strip()))`, Python 3.14 formatting incl. `::ffff:a.b.c.d`) |
 | `cleanChar`, `cleanInteger`, `cleanChoice`, `cleanEmail`, `isValidEmail`, `FieldError`, `FormErrors` | Django `CharField`/`IntegerField`/`ChoiceField`/`EmailField` cleaning and `EmailValidator`, errors as msgid + vars so the view translates them |
 | `wizardSteps`, `stepAfter`, `stepAtOrBefore`, `pickCategory`, `validatePersonalStep`, `validateDetailsStep`, `validateDynamicFields`, `accountAnswersEverything`, `accountPersonalAnswers` | `event/propose.py` `_Wizard.steps/after/at_or_before/category/account_answers_everything`, `event/propose_forms.build_personal_data_form` / `build_session_details_form` + `fold_custom_answers` |
-| `pyStrip`, `pyLength`, `pyIsDigitString`, `pyDecimalInt`, `PY_SPACE_CLASS`, `PY_DECIMAL_CLASS` | Python `str.strip`, `len`, `str.isdigit`, `int`, `re` `\s` / `\d` (tables generated from Python 3.14, Unicode 16) |
+| `pyStrip`, `pyLength`, `pyDecimalInt`, `PY_SPACE_CLASS`, `PY_DECIMAL_CLASS` | Python `str.strip`, `len`, `int`, `re` `\s` / `\d` (tables generated from Python 3.14, Unicode 16) |
 
 ### `timeslots/` (import from `@zagrajmy/core/timeslots/index`)
 
 | Export | Python |
 | --- | --- |
-| `PROGRAMME_DAY_STARTS_AT_HOUR`, `MIDNIGHT`, `PROGRAMME_DAYS`, `dateOf`, `opening`, `turnoverWindows`, `localize` | `mills/timeslots.DayTurnover`, `pacts/chronology.PROGRAMME_DAY_STARTS_AT_HOUR` |
-| `slotWindows`, `slotWindowsByLocalDate` | `slot_windows`, `slot_windows_by_local_date` |
+| `PROGRAMME_DAY_STARTS_AT_HOUR`, `MIDNIGHT`, `PROGRAMME_DAYS`, `dateOf`, `opening`, `turnoverWindows`, `localize` | `pacts/sessions.DayTurnover`, `PROGRAMME_DAYS` |
 
 A `LocalDateTime` keeps both the wall clock and the instant, because a Python `datetime.combine(day, time(h), tzinfo=tz)` can name a wall time that does not exist (DST gap) while its timestamp resolves with `fold=0`; Effect's `disambiguation: "compatible"` is the same resolution.
 
@@ -65,7 +63,7 @@ Properties (`it.prop` over Effect `Arbitrary`), stated as rules:
 - A started session promotes nobody; an offer never outlives the session start; each recipient of a moved party is told once.
 - Windows: a pass never lowers the seats on offer, never hides a window or delays the next one; never more seats than the room; an open window offers at least one seat; full exactly when no seat is left.
 - An enroll batch never seats past `max(seats taken before, the room the session's windows offer)` (the Bend `capacity` law at batch grain); never seats the presenter or a player they shadowbanned; never confirms someone with a time conflict; writes only rows of people the request names; answers every request exactly once. Desired-state routing never asks for more seats than the viewer may fill, moves each active person at most once, cancels only people who are in.
-- Durations round-trip; field write-ins are checked as pairs; slugs fit the column; slot windows tile the interval, one per programme day.
+- Durations round-trip; field write-ins are checked as pairs; slugs fit the column.
 - Model test: enroll / waitlist / cancel / claim / decline / lapse sequences (AUTO and OFFER_CLAIM) through `processEnrollments`, `planFillFreedSeats`, `promotionEffects` and the offer decisions move seats exactly as a FIFO waiting-list model does, and occupancy never exceeds the limit.
 
 The first FIFO property was stated as "parties ordered by their first eligible member" and failed: Python orders parties by the party's earliest member even when that member is ineligible. The property now states the Python rule.
@@ -81,7 +79,6 @@ The first FIFO property was stated as "parties ordered by their first eligible m
 | Two enrolls decided on one snapshot double-book a person | `finding_two_requests.bend` (shown as two pure decisions on the same pre-commit state) |
 | Two allowance checks on one snapshot seat more people than the passes | `finding_allowance_race.bend` |
 | **New:** `conflicted_user_ids` misses a confirmed seat in a session that wholly contains this one (its range test checks only whether the other session's start or end falls inside this one) | read off the ORM query; worth an integration test on the Django side |
-| **New:** `parse_duration_part("²")` passes `isdigit()` and then raises a bare `ValueError` from `int()`, which the import review view (`except InvalidDurationError`) does not catch | differential fixture `durations.json` |
 
 Also pinned (passing): a needs-accept member posting `waitlist` is held a seat with no capacity check. Only the form (`_build_held_seat_choices`, which never offers waitlist) prevents it, so the TS enroll form must keep that rule.
 
@@ -123,33 +120,31 @@ A session id from another sphere is `NotFound` before any write (`EnrollmentStor
 
 ## Differential fixtures
 
-`experiment/evals/differential/export_cases.py` (repo venv, `.env.e2e`, `PYTHONPATH=src`, Hypothesis seed `20261030`) drives the real Python: pure functions directly, the promotion service and the enroll view through their real methods with in-memory fakes for the ORM, the clock and tokens. Rerunning it reproduces the JSON byte for byte.
+`experiment/evals/differential/export_cases.py` (repo venv, `.env.e2e`, `PYTHONPATH=src`, Hypothesis seed `20261030`) drives the real Python: pure functions directly, the promotion service through its real methods with in-memory fakes for the ORM, the clock and tokens. Rerunning it reproduces the JSON byte for byte, except `process_enrollments` and `desired_state_requests`: those two are frozen recordings of the enroll view that `MemberEnrollmentService` replaced, and they stay until the batch rules are ported to the new submit path.
 
-| Fixture                      | Cases |
-| ---------------------------- | ----- |
-| `select_promotable_parties`  | 354   |
-| `fill_freed_seats`           | 364   |
-| `offer_resolution`           | 150   |
-| `distinct_recipients`        | 300   |
-| `is_valid_window_period`     | 300   |
-| `enrollment_policy`          | 286   |
-| `viewer_access`              | 277   |
-| `window_eligibility`         | 293   |
-| `membership_lookup`          | 157   |
-| `process_enrollments`        | 389   |
-| `desired_state_requests`     | 272   |
-| `durations`                  | 489   |
-| `field_requirements`         | 300   |
-| `field_validation`           | 398   |
-| `field_answers`              | 289   |
-| `carried_answers`            | 55    |
-| `unique_slug`                | 286   |
-| `proposal_slug`              | 397   |
-| `client_ip`                  | 383   |
-| `details_form`               | 325   |
-| `personal_form`              | 398   |
-| `day_turnover`               | 289   |
-| `slot_windows_by_local_date` | 299   |
+| Fixture                     | Cases |
+| --------------------------- | ----- |
+| `select_promotable_parties` | 374   |
+| `fill_freed_seats`          | 377   |
+| `offer_resolution`          | 150   |
+| `distinct_recipients`       | 300   |
+| `is_valid_window_period`    | 300   |
+| `enrollment_policy`         | 286   |
+| `viewer_access`             | 290   |
+| `window_eligibility`        | 293   |
+| `membership_lookup`         | 157   |
+| `process_enrollments`       | 389   |
+| `desired_state_requests`    | 272   |
+| `durations`                 | 488   |
+| `field_requirements`        | 300   |
+| `field_validation`          | 397   |
+| `field_answers`             | 296   |
+| `carried_answers`           | 56    |
+| `proposal_slug`             | 397   |
+| `client_ip`                 | 382   |
+| `details_form`              | 319   |
+| `personal_form`             | 397   |
+| `day_turnover`              | 289   |
 
 ## Planted bugs
 
@@ -174,7 +169,6 @@ Each bug was planted in the port and the suite run once; every one turned at lea
 | Multi-select checks only the first value | field validation replay |
 | Write-in control does not overwrite a colliding field | field requirements and validation replays |
 | DST gap resolved to the earlier instant | both timeslot replays |
-| Three slug attempts instead of four | `unique_slug` replay |
 | Proposal slug tries 4 times instead of 8 | `proposal_slug` replay |
 | IPv4 octets with leading zeros accepted | `client_ip` replay, `personal_form` replay (email `[1.2.3.04]` literal) |
 
