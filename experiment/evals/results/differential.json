@@ -2,6 +2,11 @@
   "failedTests": 0,
   "functions": [
     {
+      "cases": 300,
+      "mismatches": 0,
+      "name": "availability"
+    },
+    {
       "cases": 56,
       "mismatches": 0,
       "name": "carried_answers"
@@ -15,11 +20,6 @@
       "cases": 289,
       "mismatches": 0,
       "name": "day_turnover"
-    },
-    {
-      "cases": 272,
-      "mismatches": 0,
-      "name": "desired_state_requests"
     },
     {
       "cases": 319,
@@ -57,7 +57,7 @@
       "name": "field_validation"
     },
     {
-      "cases": 377,
+      "cases": 395,
       "mismatches": 0,
       "name": "fill_freed_seats"
     },
@@ -67,14 +67,24 @@
       "name": "is_valid_window_period"
     },
     {
+      "cases": 957,
+      "mismatches": 0,
+      "name": "member_submit"
+    },
+    {
       "cases": 157,
       "mismatches": 0,
       "name": "membership_lookup"
     },
     {
-      "cases": 150,
+      "cases": 229,
       "mismatches": 0,
       "name": "offer_resolution"
+    },
+    {
+      "cases": 286,
+      "mismatches": 0,
+      "name": "person_field"
     },
     {
       "cases": 397,
@@ -82,17 +92,12 @@
       "name": "personal_form"
     },
     {
-      "cases": 389,
-      "mismatches": 0,
-      "name": "process_enrollments"
-    },
-    {
       "cases": 397,
       "mismatches": 0,
       "name": "proposal_slug"
     },
     {
-      "cases": 374,
+      "cases": 396,
       "mismatches": 0,
       "name": "select_promotable_parties"
     },
@@ -107,7 +112,7 @@
       "name": "window_eligibility"
     }
   ],
-  "generated": "2026-12-05T14:39:37.888Z",
-  "passedTests": 21,
-  "totalCases": 6509
+  "generated": "2026-12-05T20:30:59.007Z",
+  "passedTests": 22,
+  "totalCases": 7510
 }

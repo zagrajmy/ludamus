@@ -30,6 +30,7 @@ const BenchPageResult = Schema.Struct({
     totalMs: Timings,
     ttfbMs: Timings,
   }),
+  host: Schema.optional(Schema.String),
   path: Schema.String,
   weight: Schema.Struct({
     consoleErrors: Schema.Number,
@@ -86,6 +87,11 @@ const readResult = <A>(name: string, decode: (text: string) => A) => {
 
   return existsSync(file) ? decode(readFileSync(file, "utf-8")) : null;
 };
+
+const samePage =
+  (page: typeof BenchPageResult.Type) =>
+  (candidate: typeof BenchPageResult.Type) =>
+    candidate.path === page.path && candidate.host === page.host;
 
 const decodeBench = Schema.decodeUnknownSync(
   Schema.fromJsonString(BenchSchema)
@@ -148,7 +154,7 @@ if (old !== null && fresh !== null) {
   push("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |");
 
   for (const page of fresh.pages) {
-    const before = old.pages.find((candidate) => candidate.path === page.path);
+    const before = old.pages.find(samePage(page));
 
     if (before === undefined) {
       continue;
@@ -174,7 +180,7 @@ if (old !== null && fresh !== null) {
   );
 
   for (const page of fresh.pages) {
-    const before = old.pages.find((candidate) => candidate.path === page.path);
+    const before = old.pages.find(samePage(page));
 
     if (before === undefined) {
       continue;
@@ -197,9 +203,7 @@ if (old !== null && fresh !== null) {
     push("| --- | --- | --- | --- | --- |");
 
     for (const page of fresh.pages) {
-      const before = old.pages.find(
-        (candidate) => candidate.path === page.path
-      );
+      const before = old.pages.find(samePage(page));
 
       push(
         `| ${page.label} | ${show(before?.lighthouse?.performance)}/${show(page.lighthouse?.performance)} | ${show(before?.lighthouse?.accessibility)}/${show(page.lighthouse?.accessibility)} | ${show(before?.lighthouse?.bestPractices)}/${show(page.lighthouse?.bestPractices)} | ${show(before?.lighthouse?.seo)}/${show(page.lighthouse?.seo)} |`
