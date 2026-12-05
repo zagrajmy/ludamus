@@ -7,7 +7,11 @@ import { harnessPaths } from "./paths.ts";
 import { DEFAULT_PROJECTS, timestamp } from "./playwright-run.ts";
 import { FileCounts, emptyCounts, totalOf } from "./report.ts";
 import { reportFailure, runAgainst, summaryLine } from "./session.ts";
-import { sliceAreaOf } from "./slice.ts";
+import {
+  classificationProblems,
+  outOfSliceAreaOf,
+  sliceAreaOf,
+} from "./slice.ts";
 
 const MatrixRun = Schema.Struct({
   baseUrl: Schema.String,
@@ -83,13 +87,24 @@ const runLine = (label: string, run: Run | undefined) => {
   return `- ${label}: ${run.baseUrl}, ${filter}, finished ${run.finishedAt}, projects ${run.projects.join(" + ")}, ${Math.round(run.durationMs / 1000)}s, Playwright exit ${run.exitCode}`;
 };
 
+const assertClassified = (files: readonly string[]) => {
+  const { ambiguous, deleted, unclassified } = classificationProblems(files);
+
+  if (ambiguous.length + deleted.length + unclassified.length > 0) {
+    throw new Error(
+      `evals/harness/slice.ts disagrees with tests/e2e/tests. Unclassified: ${unclassified.join(", ") || "none"}. Deleted: ${deleted.join(", ") || "none"}. In both lists: ${ambiguous.join(", ") || "none"}.`
+    );
+  }
+};
+
 const markdown = (matrix: MatrixFile) => {
   const files = specFiles();
+  assertClassified(files);
   const inSlice = files.filter((file) => sliceAreaOf(file) !== undefined);
 
   const rows = files.map(
     (file) =>
-      `| ${file} | ${sliceAreaOf(file) ?? "no"} | ${cell(matrix.runs.new, file)} | ${cell(matrix.runs.baseline, file)} |`
+      `| ${file} | ${sliceAreaOf(file) ?? `no (${outOfSliceAreaOf(file)})`} | ${cell(matrix.runs.new, file)} | ${cell(matrix.runs.baseline, file)} |`
   );
 
   return [
