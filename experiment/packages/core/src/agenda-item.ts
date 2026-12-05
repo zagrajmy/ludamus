@@ -15,7 +15,6 @@ export type AgendaItem = typeof AgendaItem.Type;
 
 export const NewAgendaItem = Schema.Struct({
   endTime: Schema.DateTimeUtc,
-  sessionConfirmed: Schema.Boolean,
   sessionId: SessionId,
   spaceId: SpaceId,
   startTime: Schema.DateTimeUtc,

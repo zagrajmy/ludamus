@@ -334,7 +334,7 @@ layer(DatabaseTest, { buildPerTest: true })(
     );
 
     it.effect(
-      "acceptance books the slot once, tells the proposer, and refuses the same room and time twice",
+      "acceptance books the slot once, tells the proposer, and books a second proposal into the same room and time",
       () =>
         Effect.gen(function* acceptTwice() {
           yield* acceptProposalHandler({
@@ -344,12 +344,12 @@ layer(DatabaseTest, { buildPerTest: true })(
             timeSlotId: 5,
           }).pipe(asRootManager);
 
-          const clash = yield* acceptProposalHandler({
+          yield* acceptProposalHandler({
             eventSlug: "accept-lab",
             proposalId: 28,
             spaceId: 46,
             timeSlotId: 5,
-          }).pipe(asRootManager, Effect.flip);
+          }).pipe(asRootManager);
 
           expect(
             yield* scalar("SELECT status AS value FROM session WHERE id = 27")
@@ -364,21 +364,11 @@ layer(DatabaseTest, { buildPerTest: true })(
               "SELECT title AS value FROM notification WHERE kind = 'proposal_accepted' AND recipient_id = 1 AND json_extract(payload, '$.session_id') = 27"
             )
           ).toBe("Accepted: Solo Showcase");
-          expect(clash).toEqual(
-            new FormInvalid({
-              errors: [
-                formError(
-                  "",
-                  "There is already a session scheduled at this space and time."
-                ),
-              ],
-            })
-          );
           expect(
             yield* scalar(
               "SELECT COUNT(*) AS value FROM agenda_item WHERE session_id = 28"
             )
-          ).toBe(0);
+          ).toBe(1);
         })
     );
   }

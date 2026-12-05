@@ -4,7 +4,6 @@ import {
   EventId,
   NewAgendaItem,
   SessionId,
-  SpaceId,
   StoreError,
 } from "@zagrajmy/core";
 import { Effect, Layer, Option, Schema } from "effect";
@@ -19,19 +18,11 @@ import {
   toSqlDateTime,
 } from "./rows.js";
 import { AgendaItemRow } from "./shared-rows.js";
-import { ROW_BUDGET } from "./sql-fragments.js";
 
 const AGENDA_COLUMNS = `
   a.id AS id, a.session_id AS sessionId, a.space_id AS spaceId,
   a.start_time AS startTime, a.end_time AS endTime,
   s.schedule_confirmed AS scheduleConfirmed`;
-
-const OverlapInput = Schema.Struct({
-  endTime: Schema.DateTimeUtc,
-  excludeSessionId: Schema.NullOr(SessionId),
-  spaceId: SpaceId,
-  startTime: Schema.DateTimeUtc,
-});
 
 const ScopeInput = Schema.Struct({ eventId: EventId, id: AgendaItemId });
 
@@ -54,30 +45,6 @@ export const makeAgendaItemStore = Effect.gen(function* makeAgendaItemStore() {
     }
   );
 
-  const listOverlappingInSpace = Effect.fn(
-    "AgendaItemStore.listOverlappingInSpace"
-  )(function* listOverlappingInSpace(options: typeof OverlapInput.Type) {
-    const input = yield* decodeInput(
-      "AgendaItemStore.listOverlappingInSpace",
-      OverlapInput
-    )(options);
-
-    const start = toSqlDateTime(input.startTime);
-    const end = toSqlDateTime(input.endTime);
-
-    const excluded =
-      input.excludeSessionId === null
-        ? sql`1 = 1`
-        : sql`a.session_id <> ${input.excludeSessionId}`;
-
-    return yield* sql`
-      SELECT ${columns} FROM agenda_item a JOIN session s ON s.id = a.session_id
-      WHERE a.space_id = ${input.spaceId} AND a.start_time < ${end} AND a.end_time > ${start} AND ${excluded}
-      ORDER BY a.start_time, a.id
-      LIMIT ${ROW_BUDGET.scheduledSessions}
-    `.pipe(decodeRows("AgendaItemStore.listOverlappingInSpace", AgendaItemRow));
-  });
-
   const create = Effect.fn("AgendaItemStore.create")(function* create(
     item: typeof NewAgendaItem.Type
   ) {
@@ -89,7 +56,6 @@ export const makeAgendaItemStore = Effect.gen(function* makeAgendaItemStore() {
     const rows = yield* sql`
       INSERT INTO agenda_item ${sql.insert({
         end_time: toSqlDateTime(input.endTime),
-        session_confirmed: input.sessionConfirmed ? 1 : 0,
         session_id: input.sessionId,
         space_id: input.spaceId,
         start_time: toSqlDateTime(input.startTime),
@@ -128,7 +94,6 @@ export const makeAgendaItemStore = Effect.gen(function* makeAgendaItemStore() {
   return AgendaItemStore.of({
     create,
     delete: remove,
-    listOverlappingInSpace,
     readBySession,
   });
 });

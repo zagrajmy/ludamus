@@ -595,9 +595,6 @@ export const saveProposalHandler = Effect.fn("Panel.saveProposal")(
   }
 );
 
-export const SPACE_TIME_TAKEN =
-  "There is already a session scheduled at this space and time.";
-
 export const acceptProposalHandler = Effect.fn("Panel.acceptProposal")(
   function* acceptProposalHandler(acceptance: ProposalAcceptance) {
     const { event } = yield* requirePanelEvent({
@@ -641,19 +638,6 @@ export const acceptProposalHandler = Effect.fn("Panel.acceptProposal")(
 
         const spaceId = SpaceId.make(acceptance.spaceId);
 
-        const clashes = yield* agenda.listOverlappingInSpace({
-          endTime: slot.endTime,
-          excludeSessionId: session.id,
-          spaceId,
-          startTime: slot.startTime,
-        });
-
-        yield* clashes.length === 0
-          ? Effect.void
-          : Effect.fail(
-              new FormInvalid({ errors: [formError("", SPACE_TIME_TAKEN)] })
-            );
-
         yield* sessions.update({
           changes: {
             facilitatorName: session.facilitatorName,
@@ -665,7 +649,6 @@ export const acceptProposalHandler = Effect.fn("Panel.acceptProposal")(
         });
         yield* agenda.create({
           endTime: slot.endTime,
-          sessionConfirmed: event.autoConfirmSessions,
           sessionId: session.id,
           spaceId,
           startTime: slot.startTime,
