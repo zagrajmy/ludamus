@@ -1,5 +1,10 @@
 import { expect, layer } from "@effect/vitest";
-import { CurrentSphere, CurrentViewer, configLayer } from "@zagrajmy/core";
+import {
+  CurrentSphere,
+  CurrentViewer,
+  StoreError,
+  configLayer,
+} from "@zagrajmy/core";
 import type { Viewer } from "@zagrajmy/core";
 import {
   deleteFacilitatorHandler,
@@ -8,6 +13,7 @@ import {
 import {
   acceptProposalHandler,
   changeProposalStatusHandler,
+  saveProposalHandler,
 } from "@zagrajmy/core/panel/proposals";
 import {
   FormInvalid,
@@ -19,6 +25,7 @@ import {
   deleteTrackHandler,
   updateTrackHandler,
 } from "@zagrajmy/core/panel/tracks";
+import { MediaStore } from "@zagrajmy/core/ports/media-store";
 import { Effect, Option, Predicate, Schema } from "effect";
 import { SqlClient } from "effect/sql/SqlClient";
 
@@ -96,6 +103,79 @@ const soloShowcase = sessionIdOf({
 const aliceMorgan = facilitatorIdOf({
   event: "sunhaven-festival",
   slug: "alice-morgan",
+});
+
+const harborSiege = sessionIdOf({
+  event: "tidewater-moot",
+  title: "Harbor Siege 1",
+});
+
+const HarborRow = Schema.Struct({
+  categoryId: Schema.Int,
+  description: Schema.String,
+  facilitatorName: Schema.String,
+  title: Schema.String,
+});
+
+const harborForm = (participantsLimit: string) =>
+  Effect.gen(function* readHarborForm() {
+    const sql = yield* SqlClient;
+    const id = yield* harborSiege;
+
+    const [row] = yield* sql`SELECT category_id AS categoryId, description,
+      facilitator_name AS facilitatorName, title FROM session WHERE id = ${id}`.pipe(
+      Effect.flatMap(Schema.decodeUnknownEffect(Schema.Tuple([HarborRow])))
+    );
+
+    return {
+      categoryId: String(row.categoryId),
+      contactEmail: "",
+      coverImage: null,
+      coverImageClear: false,
+      description: row.description,
+      duration: "",
+      durationHours: "",
+      durationMinutes: "",
+      eventSlug: "tidewater-moot",
+      facilitatorIds: [],
+      facilitatorName: row.facilitatorName,
+      minAge: "",
+      participantsLimit,
+      proposalId: id,
+      timeSlotIds: [],
+      title: row.title,
+      trackIds: [],
+    };
+  });
+
+const withoutUploads = Effect.provideService(
+  MediaStore,
+  MediaStore.of({
+    save: () =>
+      Effect.fail(
+        new StoreError({
+          operation: "MediaStore.save",
+          reason: "these forms carry no cover image",
+        })
+      ),
+  })
+);
+
+const harborSeats = Effect.gen(function* readHarborSeats() {
+  const sql = yield* SqlClient;
+  const id = yield* harborSiege;
+
+  return yield* sql`SELECT user.username AS username, sp.status AS status
+    FROM session_participant sp JOIN user ON user.id = sp.user_id
+    WHERE sp.session_id = ${id} ORDER BY user.username`.pipe(
+    Effect.flatMap(
+      Schema.decodeUnknownEffect(
+        Schema.Array(
+          Schema.Struct({ status: Schema.String, username: Schema.String })
+        )
+      )
+    )
+  );
 });
 
 const scalar = (query: string) =>
@@ -433,6 +513,36 @@ layer(DatabaseTest, { buildPerTest: true })(
             )
           ).toBe(1);
         })
+    );
+
+    it.effect(
+      "raising a full session's limit by one seats the first waiter and only her",
+      () =>
+        Effect.gen(function* raiseLimit() {
+          yield* saveProposalHandler(yield* harborForm("2")).pipe(
+            withoutUploads,
+            asRootManager
+          );
+
+          expect(yield* harborSeats).toEqual([
+            { status: "confirmed", username: "e2e-tide-first" },
+            { status: "confirmed", username: "e2e-tide-holder" },
+            { status: "waiting", username: "e2e-tide-second" },
+          ]);
+        })
+    );
+
+    it.effect("saving a session without raising its limit seats nobody", () =>
+      Effect.gen(function* keepLimit() {
+        const before = yield* harborSeats;
+
+        yield* saveProposalHandler(yield* harborForm("1")).pipe(
+          withoutUploads,
+          asRootManager
+        );
+
+        expect(yield* harborSeats).toEqual(before);
+      })
     );
   }
 );

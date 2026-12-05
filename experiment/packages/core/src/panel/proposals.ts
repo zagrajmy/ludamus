@@ -9,6 +9,7 @@ import {
   restoreProposalContract,
   saveProposalContract,
 } from "../contracts.js";
+import { fillFreedSeats } from "../enrollment/promotion-service.js";
 import {
   FacilitatorId,
   ProposalCategoryId,
@@ -45,6 +46,9 @@ const MAX_DURATION_HOURS = 24;
 const MAX_DURATION_MINUTES = 59;
 
 const STORAGE_LIMIT = 2_147_483_647;
+
+const limitChangeMayFreeSeats = (before: number, after: number): boolean =>
+  after === 0 || after > before;
 
 export const readProposalInEvent = Effect.fn("Panel.readProposalInEvent")(
   function* readProposalInEvent(options: {
@@ -522,7 +526,7 @@ export const saveProposalHandler = Effect.fn("Panel.saveProposal")(
         }
       });
 
-    return yield* transaction.atomic(
+    const saved = yield* transaction.atomic(
       Effect.gen(function* saveScopedProposal() {
         const existing =
           form.proposalId === null
@@ -557,7 +561,13 @@ export const saveProposalHandler = Effect.fn("Panel.saveProposal")(
           });
           yield* storeCover(session.id);
 
-          return { id: session.id };
+          return {
+            freesSeats: limitChangeMayFreeSeats(
+              session.participantsLimit,
+              cleaned.participantsLimit
+            ),
+            id: session.id,
+          };
         }
 
         const slug = yield* uniqueSlug({
@@ -582,9 +592,21 @@ export const saveProposalHandler = Effect.fn("Panel.saveProposal")(
 
         yield* storeCover(id);
 
-        return { id };
+        return { freesSeats: false, id };
       })
     );
+
+    if (saved.freesSeats) {
+      yield* fillFreedSeats(saved.id).pipe(
+        Effect.catchTag("EnrollmentStoreError", (error) =>
+          Effect.logError("raised limit left the waiting list unmoved").pipe(
+            Effect.annotateLogs({ error: error.message, sessionId: saved.id })
+          )
+        )
+      );
+    }
+
+    return { id: saved.id };
   }
 );
 
