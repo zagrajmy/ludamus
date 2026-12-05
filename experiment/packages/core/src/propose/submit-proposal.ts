@@ -20,6 +20,7 @@ import {
   proposalRateLimitKey,
 } from "../proposal/rules.js";
 import { PROPOSAL_SLUG_ATTEMPTS, slugCandidates } from "../proposal/slugify.js";
+import { publicDisplayName } from "../user.js";
 import { loadWizard, requireChosen, resolveCategory } from "./context.js";
 import type { Wizard } from "./context.js";
 import type { DetailsAnswers, PersonalAnswers } from "./schemas.js";
@@ -247,8 +248,12 @@ const writeProposal = Effect.fn("Propose.writeProposal")(
     const { details, wizard } = options;
     const { event, viewer } = wizard;
 
+    const facilitatorName =
+      publicDisplayName({ name: details.facilitatorName }) ||
+      details.facilitatorName;
+
     const facilitator = yield* findOrCreateFacilitator({
-      displayName: details.facilitatorName,
+      displayName: facilitatorName,
       wizard,
     });
 
@@ -269,7 +274,7 @@ const writeProposal = Effect.fn("Propose.writeProposal")(
       duration: normalizeDuration(details.duration),
       eventId: event.id,
       facilitatorIds: [facilitator.id],
-      facilitatorName: details.facilitatorName,
+      facilitatorName,
       ident: "",
       minAge: details.minAge,
       participantsLimit: details.participantsLimit,

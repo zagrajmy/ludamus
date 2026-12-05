@@ -7,6 +7,7 @@ import {
   SphereId,
   UserDirectory,
   UserId,
+  publicDisplayName,
   readEventPage,
 } from "@zagrajmy/core";
 import type {
@@ -113,9 +114,19 @@ const spaceFilterOf = (stepId: number, location: SessionCard["location"]) => {
 };
 
 const displayName = (person: {
+  readonly email: string;
   readonly name: string;
   readonly username: string;
-}) => (person.name === "" ? person.username : person.name);
+}) => {
+  const shown = publicDisplayName(person);
+
+  return shown === "" ? person.username : shown;
+};
+
+const hostOf = (card: SessionCard) =>
+  card.presenter === null
+    ? publicDisplayName({ name: card.session.facilitatorName })
+    : displayName(card.presenter);
 
 const crumbsOf = (card: SessionCard) =>
   card.location.sortPath.map((step) => ({
@@ -139,12 +150,13 @@ const NO_VIEWER: Viewer = {
 
 const personOf = (user: {
   readonly avatarUrl: string;
+  readonly email: string;
   readonly name: string;
   readonly username: string;
 }) => ({
   avatarUrl:
     user.avatarUrl === "" ? Option.none<string>() : Option.some(user.avatarUrl),
-  name: user.name === "" ? user.username : user.name,
+  name: displayName(user),
 });
 
 const availabilityOf = (state: {
@@ -269,10 +281,7 @@ const sessionView = (options: {
     ...(card.categoryName === "" ? [] : [`__category:${card.categoryName}`]),
   ].join(";");
 
-  const presenterName =
-    card.presenter === null
-      ? session.facilitatorName
-      : displayName(card.presenter);
+  const presenterName = hostOf(card);
 
   const confirmed = card.participations.filter(
     (seat) => seat.status === "confirmed"
@@ -306,7 +315,7 @@ const sessionView = (options: {
             },
           ];
     }),
-    host: session.facilitatorName,
+    host: presenterName,
     id: session.id,
     isFull: seats.isFull,
     locationLabel: card.location.path,
@@ -876,9 +885,9 @@ const buildFlags = Effect.fn("EventPage.buildFlags")(
               ) ?? day,
           value: day,
         })),
-        hosts: distinctSorted(
-          page.sessions.map((card) => card.session.facilitatorName)
-        ).toSorted((left, right) => left.localeCompare(right)),
+        hosts: distinctSorted(page.sessions.map(hostOf)).toSorted(
+          (left, right) => left.localeCompare(right)
+        ),
         hours: distinctSorted(
           scheduledSessions.flatMap((session) =>
             Option.toArray(

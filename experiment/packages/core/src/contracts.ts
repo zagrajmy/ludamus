@@ -204,7 +204,13 @@ export { TimeSlot } from "./time-slot.js";
 
 export { Track, TrackListItem, TrackSessionCounts } from "./track.js";
 
-export { AgeBand, User, UserSummary, UserType } from "./user.js";
+export {
+  AgeBand,
+  User,
+  UserSummary,
+  UserType,
+  publicDisplayName,
+} from "./user.js";
 
 const PanelRefusals = [
   NotFound,

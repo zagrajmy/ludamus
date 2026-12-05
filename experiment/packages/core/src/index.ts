@@ -196,6 +196,7 @@ export {
   UserSummary,
   UserType,
   fullName,
+  publicDisplayName,
 } from "./user.js";
 
 export { AgendaItemStore } from "./ports/agenda-item-store.js";

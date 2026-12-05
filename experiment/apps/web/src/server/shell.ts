@@ -1,3 +1,4 @@
+import { publicDisplayName } from "@zagrajmy/core/contracts";
 import type { ViewerChromeRow } from "@zagrajmy/core/feed";
 import { NotificationStore } from "@zagrajmy/core/ports/notification-store";
 import { Config, Effect, Option } from "effect";
@@ -52,7 +53,7 @@ const shellViewer = Effect.fn("Shell.viewer")(function* shellViewer(
     avatarUrl,
     email: viewer.email,
     hasPanelAccess,
-    name: viewer.name === "" ? viewer.username : viewer.name,
+    name: publicDisplayName(viewer) || viewer.username,
   };
 
   return found;

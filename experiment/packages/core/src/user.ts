@@ -47,5 +47,44 @@ export const Sponsorship = Schema.Struct({
 
 export type Sponsorship = typeof Sponsorship.Type;
 
-export const fullName = (user: { readonly name: string }) =>
-  user.name === "" ? DEFAULT_USER_NAME : user.name;
+const looksLikeEmail = (value: string) => {
+  const text = value.trim();
+  const [local = "", domain = ""] = text.split("@");
+
+  return (
+    text.split("@").length === 2 &&
+    !text.includes(" ") &&
+    local !== "" &&
+    domain.includes(".")
+  );
+};
+
+const emailLocalPart = (email: string) => {
+  const [local, ...rest] = email.trim().split("@");
+
+  return rest.length === 0 ? "" : (local ?? "").trim();
+};
+
+export const publicDisplayName = (person: {
+  readonly email?: string;
+  readonly name: string;
+}) => {
+  const candidate = person.name.trim();
+
+  if (candidate !== "" && !looksLikeEmail(candidate)) {
+    return candidate;
+  }
+
+  const fromEmail = emailLocalPart(person.email ?? "");
+
+  return fromEmail === "" ? emailLocalPart(candidate) : fromEmail;
+};
+
+export const fullName = (user: {
+  readonly email?: string;
+  readonly name: string;
+}) => {
+  const shown = publicDisplayName(user);
+
+  return shown === "" ? DEFAULT_USER_NAME : shown;
+};

@@ -1,3 +1,4 @@
+import { publicDisplayName } from "@zagrajmy/core/contracts";
 import { formatDate } from "@zagrajmy/i18n";
 import type { Locale } from "@zagrajmy/i18n";
 import { DateTime, Effect, Option, Schema } from "effect";
@@ -342,7 +343,7 @@ export const ReadRoster = Command.define("ReadRoster", {
               seat.user.avatarUrl === ""
                 ? Option.none()
                 : Option.some(seat.user.avatarUrl),
-            name: seat.user.name === "" ? seat.user.username : seat.user.name,
+            name: publicDisplayName(seat.user) || seat.user.username,
           },
           status: seat.status,
         })

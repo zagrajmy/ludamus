@@ -18,6 +18,7 @@ import {
   wizardSteps,
 } from "../proposal/wizard.js";
 import type { ProposeStep } from "../proposal/wizard.js";
+import { publicDisplayName } from "../user.js";
 import { AnonymousProposalsDisabled } from "./anonymous-proposals-disabled.js";
 import { CategoryRequired } from "./category-required.js";
 import { ProposalsClosed } from "./proposals-closed.js";
@@ -138,7 +139,7 @@ export const loadWizard = Effect.fn("Propose.loadWizard")(function* loadWizard(
           fields: personalFields,
         }),
         email: found.email,
-        name: found.name,
+        name: publicDisplayName(found),
         personalAnswers,
         signedIn: true,
       };
