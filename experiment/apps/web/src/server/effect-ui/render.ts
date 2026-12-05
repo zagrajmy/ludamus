@@ -5,6 +5,12 @@ import { Html, HtmlServer } from "effect/ui/html";
 import { AboutFlags } from "../../client/about/flags.js";
 import { AboutContent } from "../../client/effect-ui/pages/about.js";
 import { EventsFeed } from "../../client/effect-ui/pages/events-feed.js";
+import {
+  FacilitatorFiltersForm,
+  FacilitatorTools,
+  PanelFacilitatorsPage,
+  facilitatorsTitle,
+} from "../../client/effect-ui/pages/panel-facilitators.js";
 import { ConsentBanner } from "../../client/effect-ui/shell/consent-banner.js";
 import { Flashes } from "../../client/effect-ui/shell/flashes.js";
 import { Frame } from "../../client/effect-ui/shell/frame.js";
@@ -15,11 +21,16 @@ import {
   shellIslandsOf,
 } from "../../client/effect-ui/shell/islands.js";
 import type { IslandName } from "../../client/effect-ui/shell/islands.js";
+import { PanelOpener } from "../../client/effect-ui/shell/panel-opener.js";
+import { PanelSidebar } from "../../client/effect-ui/shell/panel-sidebar.js";
 import { ThemeSwitcher } from "../../client/effect-ui/shell/theme-switcher.js";
 import { ViewerMenus } from "../../client/effect-ui/shell/viewer-menus.js";
 import { EventsFeedFlags } from "../../client/events-feed/flags.js";
 import { PageFlags } from "../../client/model.js";
 import type { Flags } from "../../client/model.js";
+import { PanelChromeFlags } from "../../client/panel/chrome.js";
+import { FacilitatorsFlags } from "../../client/panel/facilitators/flags.js";
+import { PanelPageFlags } from "../../client/panel/flags.js";
 import { ShellFlags } from "../../client/shell/flags.js";
 import { initShell } from "../../client/shell/model.js";
 import { aboutTitle } from "../../features/about/view.js";
@@ -32,11 +43,12 @@ import { IslandSlotMissing } from "./island-slot-missing.js";
 export const EffectUiPage = UiSchema.TaggedEnum({
   About: { flags: AboutFlags },
   EventsFeed: { flags: EventsFeedFlags },
+  PanelFacilitators: { chrome: PanelChromeFlags, flags: FacilitatorsFlags },
 });
 
 export type RenderedPage = typeof EffectUiPage.Type;
 
-export type EffectUiEntry = "about" | "events-feed";
+export type EffectUiEntry = "about" | "events-feed" | "panel-facilitators";
 
 export type EntryAssets = Readonly<{
   entryScript: string;
@@ -63,11 +75,21 @@ export const PageDocument = Html.component({
     const { page, shell } = h.props;
     const t = translator(shell.locale);
 
+    if (Predicate.isTagged(page, "PanelFacilitators")) {
+      return PanelFacilitatorsPage(h, {
+        chrome: page.chrome,
+        flags: page.flags,
+        shell,
+        t,
+      });
+    }
+
     return Frame(h, {
       content: [
         EffectUiPage.match(page, {
           About: ({ flags }) => AboutContent(h, flags, t),
           EventsFeed: () => IslandSlot(h, "page"),
+          PanelFacilitators: () => h.text(""),
         }),
       ],
       shell,
@@ -104,6 +126,55 @@ const island = <Model>(
   );
 
 const islandOptions = { budget: 0, includeProps: true } as const;
+
+const panelFacilitatorsIslands = (
+  page: Extract<RenderedPage, { _tag: "PanelFacilitators" }>,
+  shell: ShellFlags
+) => {
+  const { chrome, flags } = page;
+  const { locale } = shell;
+
+  const hasFilters =
+    flags.rows.length > 0 ||
+    flags.filters.search !== "" ||
+    flags.filters.accreditation !== "" ||
+    flags.filters.organizer !== "";
+
+  return [
+    island(
+      "panel-sidebar",
+      HtmlServer.renderToHtml(PanelSidebar, { chrome }, islandOptions)
+    ),
+    island(
+      "panel-opener",
+      HtmlServer.renderToHtml(PanelOpener, { locale }, islandOptions)
+    ),
+    island(
+      "panel-tools",
+      HtmlServer.renderToHtml(
+        FacilitatorTools,
+        { eventSlug: flags.eventSlug, listPath: flags.listPath, locale },
+        islandOptions
+      )
+    ),
+    ...(hasFilters
+      ? [
+          island(
+            "panel-filters",
+            HtmlServer.renderToHtml(
+              FacilitatorFiltersForm,
+              {
+                filters: flags.filters,
+                listPath: flags.listPath,
+                locale,
+              },
+              islandOptions
+            )
+          ),
+        ]
+      : []),
+  ];
+};
 
 const renderIslands = (page: RenderedPage, shell: ShellFlags) => {
   const shown = shellIslandsOf(shell);
@@ -155,6 +226,9 @@ const renderIslands = (page: RenderedPage, shell: ShellFlags) => {
             ),
           ]
         : [],
+      Predicate.isTagged(page, "PanelFacilitators")
+        ? panelFacilitatorsIslands(page, shell)
+        : [],
       Predicate.isTagged(page, "EventsFeed")
         ? [
             island(
@@ -195,6 +269,8 @@ const titleOf = (page: RenderedPage, shell: ShellFlags) => {
     page: EffectUiPage.match(page, {
       About: () => aboutTitle(context),
       EventsFeed: () => eventsFeedTitle(context),
+      PanelFacilitators: ({ chrome }) =>
+        facilitatorsTitle(chrome, translator(shell.locale)),
     }),
     sphereName: shell.sphere.name,
   });
@@ -204,6 +280,10 @@ const foldkitFlags = (page: RenderedPage, shell: ShellFlags): Flags => ({
   page: EffectUiPage.match(page, {
     About: ({ flags }) => PageFlags.About({ flags }),
     EventsFeed: ({ flags }) => PageFlags.EventsFeed({ flags }),
+    PanelFacilitators: ({ chrome, flags }) =>
+      PageFlags.Panel({
+        flags: { chrome, page: PanelPageFlags.Facilitators({ flags }) },
+      }),
   }),
   shell,
 });
@@ -239,6 +319,7 @@ export const entryOf = (page: RenderedPage): EffectUiEntry =>
   EffectUiPage.match(page, {
     About: (): EffectUiEntry => "about",
     EventsFeed: (): EffectUiEntry => "events-feed",
+    PanelFacilitators: (): EffectUiEntry => "panel-facilitators",
   });
 
 export const renderEffectUiDocument = Effect.fn("EffectUi.renderDocument")(

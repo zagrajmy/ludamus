@@ -16,7 +16,7 @@ import { IslandSlot, shellIslandsOf } from "./islands.js";
 
 export const mainContentId = "main-content";
 
-const Navbar = <M>(h: Html.H<M>, shell: ShellFlags, t: Translator) => {
+export const Navbar = <M>(h: Html.H<M>, shell: ShellFlags, t: Translator) => {
   const { links } = shell;
 
   return h.nav
@@ -93,7 +93,7 @@ const Navbar = <M>(h: Html.H<M>, shell: ShellFlags, t: Translator) => {
     );
 };
 
-const Footer = <M>(h: Html.H<M>, shell: ShellFlags, t: Translator) =>
+export const Footer = <M>(h: Html.H<M>, shell: ShellFlags, t: Translator) =>
   h.footer
     .class("border-t py-6 bg-bg-secondary border-border print:hidden")
     .children(

@@ -9,6 +9,10 @@ export const islandNames = [
   "theme",
   "consent",
   "page",
+  "panel-sidebar",
+  "panel-opener",
+  "panel-tools",
+  "panel-filters",
 ] as const;
 
 export type IslandName = (typeof islandNames)[number];
