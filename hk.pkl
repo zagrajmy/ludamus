@@ -51,6 +51,7 @@ local linters = new Mapping<String, Step> {
       "**/*.po",
       "experiment/packages/i18n/src/catalog.generated.json",
       "experiment/packages/i18n/src/dates.ts",
+      "laravel-rust/src/dates.rs",
       "experiment/packages/core/test/fixtures/differential/*.json",
       "**/*.lock",
       "**/package-lock.json",

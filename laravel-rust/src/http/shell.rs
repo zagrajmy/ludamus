@@ -1,6 +1,7 @@
 //! The navbar, footer and command menu data every page renders.
 
 use laravel::db;
+use laravel::head::{self, Head};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
@@ -14,6 +15,7 @@ const SUPPORT_EMAIL: &str = "support@zagrajmy.net";
 #[serde(rename_all = "camelCase")]
 pub struct Links {
     home: String,
+    sphere_home: String,
     about: String,
     dashboard: String,
     login: String,
@@ -53,6 +55,7 @@ pub struct Shell {
     path: String,
     request_url: String,
     sphere_name: String,
+    sphere_logo: Option<String>,
     is_root_sphere: bool,
     links: Links,
     viewer: Option<ShellViewer>,
@@ -132,9 +135,11 @@ pub async fn shell(context: &Context) -> laravel::Result<Shell> {
         path: context.path.clone(),
         request_url: context.absolute_url(),
         sphere_name: context.sphere.name.clone(),
+        sphere_logo: (!context.sphere.logo.is_empty()).then(|| format!("/media/{}", context.sphere.logo)),
         is_root_sphere: context.is_root_sphere(),
         links: Links {
             home: format!("{root}/"),
+            sphere_home: format!("{}/", context.sphere_origin()),
             about: format!("{root}/about/"),
             dashboard: format!("{root}/dashboard/"),
             login: format!("/crowd/auth0/do/login?next={}", encode_next(&context.absolute_url())),
@@ -147,4 +152,17 @@ pub async fn shell(context: &Context) -> laravel::Result<Shell> {
         support_email: SUPPORT_EMAIL,
         year: context.now.to_zoned_datetime(context.zone.clone()).year(),
     })
+}
+
+/// Django's `<title>`: the page, the sphere when the page asks for it, and "Zagrajmy" off the root sphere.
+pub fn set_title(context: &Context, name: &str, sphere_suffix: bool) {
+    let mut parts = vec![name.to_owned()];
+    if sphere_suffix {
+        parts.push(context.sphere.name.clone());
+    }
+    if !context.is_root_sphere() {
+        parts.push("Zagrajmy".to_owned());
+    }
+    parts.retain(|part| !part.is_empty());
+    head::merge(Head::new().exact_title(parts.join(" • ")));
 }

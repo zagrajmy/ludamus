@@ -1,6 +1,8 @@
 mod app;
 pub mod django_session;
+pub mod dates;
 pub mod http;
+pub mod markdown;
 pub mod i18n;
 pub mod routes {
     pub mod web;

@@ -24,16 +24,18 @@ import {
   sunOutline,
   userCircleOutline,
 } from "../components/icons";
-import { LocaleContext, type Locale, translator, useT } from "../i18n";
+import { LocaleContext, type Locale, type Translate, translator, useT } from "../i18n";
 
 export type ShellProps = {
   locale: Locale;
   path: string;
   requestUrl: string;
   sphereName: string;
+  sphereLogo: string | null;
   isRootSphere: boolean;
   links: {
     home: string;
+    sphereHome: string;
     about: string;
     dashboard: string;
     login: string;
@@ -190,7 +192,8 @@ const commandItem =
   "flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm text-foreground-secondary hover:bg-bg-tertiary hover:text-foreground focus-visible:bg-bg-tertiary outline-none";
 
 function CommandMenu({ shell, setTheme }: { shell: ShellProps; setTheme: (theme: Theme) => void }) {
-  const { t } = useT();
+  const translate = useT();
+  const { t } = translate;
   const switchLanguage = (language: Locale) => () => {
     router.post("/language/", { language, next: shell.path });
   };
@@ -257,7 +260,7 @@ function CommandMenu({ shell, setTheme }: { shell: ShellProps; setTheme: (theme:
               onClick={() => setTheme(theme)}
               className={commandItem}
             >
-              {t(themeTitles[theme])}
+              {themeTitles(translate)[theme]}
             </button>
           ))}
         </div>
@@ -283,6 +286,28 @@ function Navbar({ shell, setTheme }: { shell: ShellProps; setTheme: (theme: Them
                 <span className="sr-only sm:hidden">zagrajmy</span>
                 <LogoLockup className="hidden sm:block h-8 w-auto" />
               </a>
+              {!shell.isRootSphere && (
+                <a
+                  href={shell.links.sphereHome}
+                  className="flex items-center gap-2 text-xl font-semibold tracking-tight"
+                >
+                  <span className="text-foreground-muted" aria-hidden="true">
+                    /
+                  </span>
+                  {shell.sphereLogo !== null && (
+                    <img
+                      src={shell.sphereLogo}
+                      alt=""
+                      width="24"
+                      height="24"
+                      className="h-6 w-[35px] rounded object-contain"
+                    />
+                  )}
+                  <span className={shell.sphereLogo === null ? "" : "max-sm:hidden"}>
+                    {shell.sphereName}
+                  </span>
+                </a>
+              )}
             </div>
           </div>
           <div className="flex items-center gap-2 -translate-y-px">
@@ -310,11 +335,18 @@ type Theme = "system" | "light" | "dark";
 
 const themes: Theme[] = ["system", "light", "dark"];
 
-const themeTitles: Record<Theme, string> = {
-  system: "System theme",
-  light: "Light theme",
-  dark: "Dark theme",
-};
+// Literal calls, so scripts/catalog.mjs finds the msgids.
+const themeTitles = ({ t }: Translate): Record<Theme, string> => ({
+  system: t("System theme"),
+  light: t("Light theme"),
+  dark: t("Dark theme"),
+});
+
+const themeLabels = ({ t }: Translate): Record<Theme, string> => ({
+  system: t("system"),
+  light: t("light"),
+  dark: t("dark"),
+});
 
 const themeGlyphs: Record<Theme, { d: string; transform: string }> = {
   system: {
@@ -353,7 +385,8 @@ function applyTheme(theme: Theme) {
 }
 
 function ThemeSwitcher({ theme, setTheme }: { theme: Theme; setTheme: (theme: Theme) => void }) {
-  const { t } = useT();
+  const translate = useT();
+  const { t } = translate;
   return (
     <fieldset className="relative flex items-center gap-0.5 rounded-lg p-0.5 bg-bg-tertiary">
       <legend className="sr-only">{t("Select a display theme:")}</legend>
@@ -375,9 +408,9 @@ function ThemeSwitcher({ theme, setTheme }: { theme: Theme; setTheme: (theme: Th
           <label
             htmlFor={`theme-${choice}`}
             className="flex items-center justify-center w-8 h-8 rounded-md cursor-pointer transition-colors text-foreground-muted"
-            title={t(themeTitles[choice])}
+            title={themeTitles(translate)[choice]}
           >
-            <span className="sr-only">{t(choice)}</span>
+            <span className="sr-only">{themeLabels(translate)[choice]}</span>
             <svg
               height="16"
               width="16"

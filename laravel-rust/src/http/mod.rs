@@ -4,4 +4,5 @@ pub mod shell;
 
 pub mod handlers {
     pub mod about;
+    pub mod feed;
 }
