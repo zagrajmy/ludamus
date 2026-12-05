@@ -27,7 +27,7 @@ from ludamus.inits.dbos_scheduler import (
     parley_revocation_outbox,
     staff_thread,
 )
-from ludamus.inits.parley import parley_message_reader
+from ludamus.inits.parley import parley_mention_mail, parley_message_reader
 from ludamus.inits.repositories import Repositories
 from ludamus.links.cache import (
     CacheAuthorizationCodeStore,
@@ -38,16 +38,13 @@ from ludamus.links.client_metadata import HttpClientMetadataFetcher
 from ludamus.links.db.django.encounter_invites import SignedReplyAddress
 from ludamus.links.db.django.moderation_mail import DjangoModerationMailer
 from ludamus.links.db.django.notifications import DjangoUserNotifier
-from ludamus.links.db.django.parley_mention_mail import DjangoParleyMentionMailer
 from ludamus.links.db.django.tickets import DjangoTicketMailer
 from ludamus.links.db.django.transaction import DjangoTransaction
 from ludamus.links.encryption import JwtSigner
 from ludamus.links.google_forms import GoogleDocsProposalImporter
 from ludamus.links.google_sheets import KonwencikSheetExporter
 from ludamus.links.order_claim_tokens import DjangoOrderClaimCodec
-from ludamus.links.parley_mention_tokens import HmacMentionVerifier
 from ludamus.links.payment_api.stripe import StripeBilling, StripeConnect, build_client
-from ludamus.links.signed_tokens import DjangoParleyMentionUnsubscribeCodec
 from ludamus.links.sklep_kapitularz import SklepKapitularzIntegration
 from ludamus.mills.billing import PlanService
 from ludamus.mills.bookmarks import BookmarkService
@@ -102,7 +99,6 @@ from ludamus.mills.parley_conversations import (
     ParleyConversationService,
     ParleyOwnedChatService,
 )
-from ludamus.mills.parley_mentions import ParleyMentionMailService
 from ludamus.mills.party import PartyService
 from ludamus.mills.party_history import PartySessionHistoryService
 from ludamus.mills.printing import PrintablesReminderService, PrintMaterialsService
@@ -178,6 +174,7 @@ if TYPE_CHECKING:
     from ludamus.mills.encounter_calendar import EncounterGuests
     from ludamus.mills.konwencik import KonwencikExportService
     from ludamus.mills.listing import ListingService
+    from ludamus.mills.parley_mentions import ParleyMentionMailService
     from ludamus.pacts.integrations import (
         ImportIntegrationImplementation,
         IntegrationImplementation,
@@ -229,14 +226,10 @@ class Services:
 
     @cached_property
     def parley_mentions(self) -> ParleyMentionMailService:
-        secret: str = settings.PARLEY_MENTIONS_SECRET
-        return ParleyMentionMailService(
+        return parley_mention_mail(
             transaction=self._transaction,
-            verifier=HmacMentionVerifier(secret),
             repository=self._repos.parley_mentions,
             conversations=self._repos.parley_conversations,
-            mailer=DjangoParleyMentionMailer(),
-            tokens=DjangoParleyMentionUnsubscribeCodec(),
         )
 
     @cached_property
