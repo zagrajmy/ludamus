@@ -6,6 +6,7 @@ import { Effect, Option } from "effect";
 
 import type { EventsFeedFlags } from "../../client/events-feed/flags.js";
 import { EncounterAttendance, FeedItem } from "../../ui/feed-card.js";
+import type { FeedEncounterCard } from "../../ui/feed-card.js";
 import {
   parseStoredInstant,
   isBefore,
@@ -142,45 +143,50 @@ const attendanceOf = (
 const present = (value: string) =>
   value === "" ? Option.none<string>() : Option.some(value);
 
+export const encounterCardOf = (options: {
+  readonly context: RequestContext;
+  readonly encounter: FeedEncounterRow;
+  readonly viewerId: number | null;
+}): FeedEncounterCard => {
+  const { context, encounter } = options;
+  const isMine = encounter.creatorId === options.viewerId;
+
+  return {
+    attendance: attendanceOf(encounter, { isMine, now: context.now }),
+    coverUrl:
+      encounter.headerImage === ""
+        ? placeholderCoverUrl(encounter.id)
+        : mediaUrl(encounter.headerImage),
+    game: present(encounter.game),
+    isMine,
+    isPublic: encounter.isPublic === 1,
+    leaf: leafFor({
+      context,
+      end: encounter.endTime,
+      start: encounter.startTime,
+    }),
+    organizerName: isMine ? Option.none() : present(encounter.creatorName),
+    place: present(encounter.place),
+    shareCode: encounter.shareCode,
+    title: encounter.title,
+  };
+};
+
 const encounterItems = (options: {
   readonly context: RequestContext;
   readonly encounters: readonly FeedEncounterRow[];
   readonly viewerId: number | null;
 }): readonly Dated[] =>
-  options.encounters.map((encounter) => {
-    const start = instantOf(encounter.startTime);
-    const isMine = encounter.creatorId === options.viewerId;
-
-    return {
-      item: FeedItem.Encounter({
-        card: {
-          attendance: attendanceOf(encounter, {
-            isMine,
-            now: options.context.now,
-          }),
-          coverUrl:
-            encounter.headerImage === ""
-              ? placeholderCoverUrl(encounter.id)
-              : mediaUrl(encounter.headerImage),
-          game: present(encounter.game),
-          isMine,
-          isPublic: encounter.isPublic === 1,
-          leaf: leafFor({
-            context: options.context,
-            end: encounter.endTime,
-            start: encounter.startTime,
-          }),
-          organizerName: isMine
-            ? Option.none()
-            : present(encounter.creatorName),
-          place: present(encounter.place),
-          shareCode: encounter.shareCode,
-          title: encounter.title,
-        },
+  options.encounters.map((encounter) => ({
+    item: FeedItem.Encounter({
+      card: encounterCardOf({
+        context: options.context,
+        encounter,
+        viewerId: options.viewerId,
       }),
-      start,
-    };
-  });
+    }),
+    start: instantOf(encounter.startTime),
+  }));
 
 export const mergeFeed = (options: {
   readonly items: readonly Dated[];

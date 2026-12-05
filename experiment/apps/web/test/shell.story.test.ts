@@ -52,8 +52,10 @@ describe("landing audience", () => {
   const landing = initLanding({
     contactEmail: "kontakt@zagrajmy.net",
     conventions: [],
+    encounters: [],
     encountersEnabled: true,
     showcaseUrl: "https://kapitularz.zagrajmy.net/",
+    stats: { events: 0, sessions: 0 },
   });
 
   it("a deep link into the player view opens it, an unrelated hash keeps the current view", () => {

@@ -15,3 +15,15 @@ export const linkedText = <Message>(
       ? piece.replaceAll("&nbsp;", "\u00A0")
       : h.a([h.Href(link.groups?.href ?? "")], [link.groups?.label ?? ""]);
   });
+
+export const strongText = <Message>(
+  translated: string,
+  h: HtmlBuilder<Message>
+): readonly Child[] =>
+  translated
+    .split(/(?<strong><strong>[^<]*<\/strong>)/u)
+    .map((piece) =>
+      piece.startsWith("<strong>")
+        ? h.strong([], [piece.slice("<strong>".length, -"</strong>".length)])
+        : piece
+    );

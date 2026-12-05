@@ -286,7 +286,7 @@ export const aboutView = <Message>(
           [],
           [
             t(
-              "After that, the event is yours to run from the organizer panel, at its own address on zagrajmy.net."
+              "After that, the event is yours to run from the organizer panel, at its own address on zagrajmy.net. Your next events you create yourself."
             ),
           ]
         ),
@@ -421,7 +421,7 @@ export const aboutView = <Message>(
           [
             t("Can I set up an event on my own?"),
             t(
-              "Not a convention or conference, not yet: we set those up with you, so the first version fits how your event works. A game night, yes: post it as an Encounter, right away and for free."
+              "Yes. We set up your first convention or conference with you; after that, you create new events yourself with the Create event button. A game night needs no setup: post it as an Encounter, right away and for free."
             ),
           ],
           [

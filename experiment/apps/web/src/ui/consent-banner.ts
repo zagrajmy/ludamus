@@ -24,7 +24,7 @@ export const consentBanner = <Message>(
   const { translator } = options;
 
   return h.div(
-    [h.Class("sticky bottom-0 z-40 h-0 shrink-0")],
+    [h.Class("sticky bottom-(--toolbar-cover) z-70 h-0 shrink-0")],
     [
       h.section(
         [

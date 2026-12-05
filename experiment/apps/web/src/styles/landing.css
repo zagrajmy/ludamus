@@ -1,9 +1,9 @@
 .landing {
   /* Print artifacts stay paper in both themes, but pure white against
-       the dark page is a glare step rather than a sheet of paper. */
+           the dark page is a glare step rather than a sheet of paper. */
   --paper: #fff;
   /* The active act tab: a white chip in light mode, where the primary
-       tint reads pink; the tint stays in dark mode, where it is neutral. */
+           tint reads pink; the tint stays in dark mode, where it is neutral. */
   --ktab-on: var(--color-bg-secondary);
   --ktab-on-edge: var(--color-border);
 }
@@ -68,6 +68,10 @@
       animation: landingRevIn linear both;
       animation-timeline: view();
       animation-range: entry 0% entry 45%;
+      /* NOTE: Firefox anchors scrolling to the box's translated
+                   position, so a reveal that settles after a jump to the end
+                   pulls the scroller 26px back — under the reader's click. */
+      overflow-anchor: none;
     }
   }
 }
@@ -145,9 +149,831 @@
   }
 }
 
+/* ---------- spreadsheet caricature (theme-aware) ---------- */
+.landing .sheet {
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+  transform: rotate(-0.6deg);
+  filter: saturate(0.92);
+}
+
+.landing .sheet table {
+  border-collapse: collapse;
+  width: 100%;
+  min-width: 31rem;
+  table-layout: fixed;
+}
+
+.landing .sheet th,
+.landing .sheet td {
+  border: 1px solid var(--color-border);
+  padding: 0.3rem 0.45rem;
+  text-align: left;
+  font-weight: 400;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: clip;
+  height: 2rem;
+  color: var(--color-foreground-secondary);
+}
+
+.landing .sheet thead th {
+  background: var(--color-bg-tertiary);
+  color: var(--color-foreground-muted);
+  font-weight: 600;
+  text-align: center;
+  font-size: 0.75rem;
+  height: 1.6rem;
+}
+
+.landing .sheet td.rowno,
+.landing .sheet th.rowno {
+  background: var(--color-bg-tertiary);
+  color: var(--color-foreground-muted);
+  text-align: center;
+  font-size: 0.75rem;
+  width: 2rem;
+  font-weight: 600;
+}
+
+.landing .sheet .err {
+  background: var(--color-danger-bg);
+  color: var(--color-danger-text);
+  font-weight: 600;
+}
+
+.landing .sheet .yell {
+  background: var(--color-warning-light);
+}
+
+.landing .sheet .shout {
+  color: var(--color-danger-text);
+  font-weight: 700;
+}
+
+.landing .sheet .comm {
+  color: var(--color-foreground-muted);
+  font-style: italic;
+}
+
+.landing .sheet .dup td:not(.rowno) {
+  background: var(--color-bg-tertiary);
+}
+
+.landing .sheet .selcell {
+  outline: 2px solid var(--color-info);
+  outline-offset: -2px;
+  position: relative;
+}
+
+/* ============================================================
+     SCENA step machine — one set of session cards travels through
+     six radio-driven states. Positional coordinates per state make
+     this a CSS island; everything around it is Tailwind.
+     ============================================================ */
+.landing .ktabs {
+  display: flex;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+  margin-top: 1.8rem;
+}
+
+.landing .ktabs label {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.45rem;
+  cursor: pointer;
+  user-select: none;
+  font-weight: 600;
+  font-size: 0.92rem;
+  color: var(--color-foreground-secondary);
+  padding: 0.5rem 0.95rem;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  transition:
+    background-color 0.2s,
+    border-color 0.2s,
+    color 0.2s;
+}
+
+/* A tap leaves :hover stuck on the last tab on touch screens. */
+@media (hover: hover) and (pointer: fine) {
+  .landing .ktabs label:hover {
+    background: var(--color-bg-tertiary);
+    color: var(--color-foreground);
+  }
+}
+
+.landing .ktabs label b {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-foreground-muted);
+  transition: color 0.2s;
+}
+
+#k1:checked ~ .sc .ktabs label[for="k1"],
+#k2:checked ~ .sc .ktabs label[for="k2"],
+#k3:checked ~ .sc .ktabs label[for="k3"],
+#k4:checked ~ .sc .ktabs label[for="k4"],
+#k5:checked ~ .sc .ktabs label[for="k5"],
+#k6:checked ~ .sc .ktabs label[for="k6"] {
+  background: var(--ktab-on);
+  border-color: var(--ktab-on-edge);
+  color: var(--color-foreground);
+}
+
+#k1:checked ~ .sc .ktabs label[for="k1"] b,
+#k2:checked ~ .sc .ktabs label[for="k2"] b,
+#k3:checked ~ .sc .ktabs label[for="k3"] b,
+#k4:checked ~ .sc .ktabs label[for="k4"] b,
+#k5:checked ~ .sc .ktabs label[for="k5"] b,
+#k6:checked ~ .sc .ktabs label[for="k6"] b {
+  color: var(--color-foreground);
+}
+
+#k1:focus-visible ~ .sc .ktabs label[for="k1"],
+#k2:focus-visible ~ .sc .ktabs label[for="k2"],
+#k3:focus-visible ~ .sc .ktabs label[for="k3"],
+#k4:focus-visible ~ .sc .ktabs label[for="k4"],
+#k5:focus-visible ~ .sc .ktabs label[for="k5"],
+#k6:focus-visible ~ .sc .ktabs label[for="k6"] {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.landing .stage {
+  position: relative;
+  min-width: 40rem;
+  height: 34rem;
+  border: 1px solid var(--color-border);
+  border-radius: 1.25em;
+  background: var(--color-bg-tertiary);
+  transition:
+    background-color 0.25s,
+    border-color 0.25s;
+  overflow: hidden;
+}
+
+/* context strip — one bar, six variants */
+.landing .ctx {
+  position: absolute;
+  left: 2.5%;
+  right: 2.5%;
+  top: 2.6%;
+  height: 8%;
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  opacity: 0;
+  visibility: hidden;
+  filter: blur(1px);
+  /* The strips cross-fade in place, so without the blur you read two
+           overlapping sets of pills rather than one changing. Named
+           properties, not `all`: `visibility` needs its own zero-length
+           delayed step. */
+  transition:
+    opacity 0.2s var(--ease-out),
+    filter 0.2s var(--ease-out),
+    visibility 0s linear 0.2s;
+  pointer-events: none;
+}
+
+#k1:checked ~ .sc .ctx1,
+#k2:checked ~ .sc .ctx2,
+#k3:checked ~ .sc .ctx3,
+#k4:checked ~ .sc .ctx4,
+#k5:checked ~ .sc .ctx5,
+#k6:checked ~ .sc .ctx6 {
+  opacity: 1;
+  visibility: visible;
+  filter: blur(0);
+  transition-delay: 0s;
+}
+
+/* grid scaffold */
+.landing .scaffold {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 0.25s 0.1s;
+  pointer-events: none;
+}
+
+#k3:checked ~ .sc .scaffold,
+#k4:checked ~ .sc .scaffold,
+#k5:checked ~ .sc .scaffold,
+#k6:checked ~ .sc .scaffold {
+  opacity: 1;
+}
+
+.landing .rh {
+  position: absolute;
+  top: 14.5%;
+  width: 28.5%;
+  font-size: 0.78em;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-foreground-secondary);
+}
+
+.landing .rh1 {
+  left: 10%;
+}
+
+.landing .rh2 {
+  left: 39.66%;
+}
+
+.landing .rh3 {
+  left: 69.33%;
+}
+
+.landing .tl {
+  position: absolute;
+  left: 1.5%;
+  width: 7.5%;
+  font-size: 0.8em;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-foreground-muted);
+  text-align: right;
+  padding-right: 0.6em;
+}
+
+.landing .tl1 {
+  top: 22%;
+}
+
+.landing .tl2 {
+  top: 47%;
+}
+
+.landing .tl3 {
+  top: 72%;
+}
+
+.landing .gl {
+  position: absolute;
+  left: 2.5%;
+  right: 2.5%;
+  height: 1px;
+  background: var(--color-border);
+}
+
+.landing .gl0 {
+  top: 20.5%;
+}
+
+.landing .gl1 {
+  top: 45.5%;
+}
+
+.landing .gl2 {
+  top: 70.5%;
+}
+
+/* conflict marker (step 3 only) */
+.landing .cellwarn {
+  position: absolute;
+  /* Hugs the two chips it frames (39.66% wide 28.5%) with an even
+           half-percent on each side. z-index lifts it — and its label —
+           over the chips, which come later in the DOM. */
+  left: 39.16%;
+  top: 70.6%;
+  width: 29.5%;
+  height: 22.4%;
+  z-index: 2;
+  border: 2px dashed var(--color-danger);
+  border-radius: 1em;
+  opacity: 0;
+  transition: opacity 0.2s 0.3s;
+  pointer-events: none;
+}
+
+#k3:checked ~ .sc .cellwarn {
+  opacity: 1;
+}
+
+/* session chips — the travelling cast.
+     Base coordinates = timetable grid (steps 3–6). */
+.landing .chip {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  gap: 0.22em;
+  align-items: flex-start;
+  /* NOTE: badges shift into the corner with a fixed translate in
+           scena.html; padding below ~0.36em on a side clips them. */
+  padding: 0.55em 0.65em;
+  border-radius: 0.8em;
+  background: var(--color-bg-secondary);
+  border: 1px solid var(--color-border);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+  overflow: hidden;
+  transition:
+    left 0.35s var(--ease-out),
+    top 0.35s var(--ease-out),
+    width 0.35s var(--ease-out),
+    height 0.35s var(--ease-out),
+    transform 0.35s var(--ease-out),
+    background-color 0.2s,
+    border-color 0.2s,
+    filter 0.2s,
+    box-shadow 0.2s;
+}
+
+.landing .cA {
+  transition-delay: 0s;
+}
+
+.landing .cB {
+  transition-delay: 0.04s;
+}
+
+.landing .cC {
+  transition-delay: 0.08s;
+}
+
+.landing .cD {
+  transition-delay: 0.12s;
+}
+
+.landing .cE {
+  transition-delay: 0.16s;
+}
+
+.landing .cF {
+  transition-delay: 0.2s;
+}
+
+.landing .cG {
+  transition-delay: 0.24s;
+}
+
+.landing .ct {
+  font-weight: 600;
+  font-size: 0.74em;
+  line-height: 1.18;
+  letter-spacing: -0.01em;
+  transition: font-size 0.2s;
+}
+
+/* grid coordinates (base = steps 3–6) */
+.landing .cA {
+  left: 10%;
+  top: 22%;
+  width: 28.5%;
+  height: 20%;
+}
+
+.landing .cB {
+  left: 39.66%;
+  top: 22%;
+  width: 28.5%;
+  height: 20%;
+}
+
+.landing .cC {
+  left: 39.66%;
+  top: 47%;
+  width: 28.5%;
+  height: 20%;
+}
+
+.landing .cD {
+  left: 69.33%;
+  top: 47%;
+  width: 28.5%;
+  height: 20%;
+}
+
+.landing .cE {
+  left: 10%;
+  top: 72%;
+  width: 28.5%;
+  height: 20%;
+}
+
+.landing .cF {
+  left: 39.66%;
+  top: 72%;
+  width: 28.5%;
+  height: 20%;
+}
+
+.landing .cG {
+  left: 69.33%;
+  top: 72%;
+  width: 28.5%;
+  height: 20%;
+}
+
+/* step 1 — scattered submissions */
+#k1:checked ~ .sc .chip {
+  width: 31%;
+  height: 15%;
+}
+
+#k1:checked ~ .sc .chip .ct {
+  font-size: 0.85em;
+}
+
+#k1:checked ~ .sc .cA {
+  left: 6%;
+  top: 17%;
+  transform: rotate(-2.5deg);
+}
+
+#k1:checked ~ .sc .cB {
+  left: 39%;
+  top: 14%;
+  transform: rotate(1.8deg);
+}
+
+#k1:checked ~ .sc .cC {
+  left: 64%;
+  top: 22%;
+  transform: rotate(-1.6deg);
+}
+
+#k1:checked ~ .sc .cD {
+  left: 12%;
+  top: 42%;
+  transform: rotate(2.2deg);
+}
+
+#k1:checked ~ .sc .cE {
+  left: 45%;
+  top: 40%;
+  transform: rotate(-1.2deg);
+}
+
+#k1:checked ~ .sc .cF {
+  left: 66%;
+  top: 52%;
+  transform: rotate(2.6deg);
+}
+
+#k1:checked ~ .sc .cG {
+  left: 29%;
+  top: 66%;
+  transform: rotate(-2.2deg);
+}
+
+/* step 2 — review list with statuses, on a 2-column, 4-row grid */
+.landing .stage {
+  --k2-x1: 3.5%;
+  --k2-x2: 52.5%;
+  --k2-w: 44%;
+  --k2-h: 17%;
+  --k2-y: 13%;
+  --k2-step: 21%;
+}
+
+#k2:checked ~ .sc .chip {
+  width: var(--k2-w);
+  height: var(--k2-h);
+}
+
+#k2:checked ~ .sc .chip .ct {
+  font-size: 0.84em;
+}
+
+#k2:checked ~ .sc .cA,
+#k2:checked ~ .sc .cB,
+#k2:checked ~ .sc .cC,
+#k2:checked ~ .sc .cD {
+  left: var(--k2-x1);
+}
+
+#k2:checked ~ .sc .cE,
+#k2:checked ~ .sc .cF,
+#k2:checked ~ .sc .cG {
+  left: var(--k2-x2);
+}
+
+#k2:checked ~ .sc .cA,
+#k2:checked ~ .sc .cE {
+  top: var(--k2-y);
+}
+
+#k2:checked ~ .sc .cB,
+#k2:checked ~ .sc .cF {
+  top: calc(var(--k2-y) + var(--k2-step));
+}
+
+#k2:checked ~ .sc .cC,
+#k2:checked ~ .sc .cG {
+  top: calc(var(--k2-y) + 2 * var(--k2-step));
+}
+
+#k2:checked ~ .sc .cD {
+  top: calc(var(--k2-y) + 3 * var(--k2-step));
+}
+
+/* step 3 — the grid, with a live conflict in Room B / 15:00 */
+#k3:checked ~ .sc .cF {
+  height: 9.5%;
+}
+
+#k3:checked ~ .sc .cG {
+  left: 39.66%;
+  top: 82.5%;
+  width: 28.5%;
+  height: 9.5%;
+}
+
+#k3:checked ~ .sc .cF,
+#k3:checked ~ .sc .cG {
+  background: var(--color-danger-bg);
+  border-color: var(--color-danger);
+}
+
+/* Reserves the width of the "!" dot pinned top-right, plus a gap. */
+#k3:checked ~ .sc .cF .ct,
+#k3:checked ~ .sc .cG .ct {
+  padding-right: 1.8em;
+  font-size: 0.68em;
+  color: var(--color-danger-text);
+}
+
+/* steps 4–5 — published page frame */
+#k4:checked ~ .sc .stage,
+#k5:checked ~ .sc .stage {
+  background: var(--color-bg-secondary);
+}
+
+#k4:checked ~ .sc .chip,
+#k5:checked ~ .sc .chip {
+  background: var(--color-bg-tertiary);
+}
+
+/* step 5 — enrollment */
+#k5:checked ~ .sc .cD {
+  background: var(--color-warning-bg);
+  border-color: var(--color-warning-light);
+}
+
+/* NOTE: the print act follows the page theme; the door card stays paper. */
+#k6:checked ~ .sc .stage {
+  background: var(--stage-paper, var(--paper));
+  border-color: var(--color-warm-400);
+}
+
+#k6:checked ~ .sc .ctx6 {
+  color: var(--stage-ink, #252220);
+}
+
+#k6:checked ~ .sc .ctx6 span {
+  color: var(--stage-ink, #3d3732);
+  background: var(--stage-paper, var(--paper));
+  border-color: var(--color-warm-500);
+}
+
+/* NOTE: border width is not transitioned, so it disappears with the
+       padding, not on each card's stagger. The 1px inset preserves title
+       positions; transparent colour lets the border fade back in on exit. */
+#k6:checked ~ .sc .chip {
+  filter: grayscale(1);
+  box-shadow: none;
+  background: transparent;
+  padding: 1px;
+  border-width: 0;
+  border-color: transparent;
+  border-radius: 0;
+}
+
+#k6:checked ~ .sc .chip .ct {
+  color: var(--stage-ink, var(--color-warm-900));
+}
+
+#k6:checked ~ .sc .chip .ca {
+  color: var(--color-foreground-secondary);
+}
+
+#k6:checked ~ .sc .scaffold .rh,
+#k6:checked ~ .sc .scaffold .tl {
+  color: var(--stage-ink, #3d3732);
+}
+
+#k6:checked ~ .sc .scaffold .gl {
+  background: var(--color-warm-400);
+}
+
+.landing .doorcard {
+  position: absolute;
+  right: 3%;
+  bottom: 5%;
+  width: 31%;
+  padding: 0.9em 1em;
+  background: var(--paper);
+  border: 1.5px solid var(--color-warm-800);
+  border-radius: 0.55em;
+  opacity: 0;
+  transform: rotate(3deg) translateY(16px);
+  transition:
+    opacity 0.2s 0.25s,
+    transform 0.3s 0.25s var(--ease-out);
+  pointer-events: none;
+  box-shadow: 0 10px 24px rgba(37, 34, 32, 0.14);
+}
+
+.landing .doorcard::before {
+  content: "";
+  position: absolute;
+  inset: 0.35em;
+  border: 1px dashed var(--color-warm-500);
+  border-radius: 0.35em;
+  pointer-events: none;
+}
+
+#k6:checked ~ .sc .doorcard {
+  opacity: 1;
+  transform: rotate(-1.5deg) translateY(0);
+}
+
+/* NOTE: scena.html repeats 42rem and 22.5rem as `max-[…]:` variants on
+       the act tabs, context-strip titles, conflict label and door card;
+       move them together. */
+
+/* Phones: six named tabs wrap to ragged rows, so they drop to numbers,
+       and acts 1-2 drop their strip title (the caption under the grid names
+       the act). The stage goes portrait, since full titles wrap and need
+       height; percentage coordinates now land on a taller box, which is why
+       the strip and room names wrap. Its em interior follows the stage's
+       font-size down. */
+@media (max-width: 42rem) {
+  .landing .ktabs {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 0.3rem;
+  }
+
+  .landing .ktabs label {
+    justify-content: center;
+    padding: 0.6rem 0;
+    border-radius: 0.7rem;
+    border-color: var(--color-border);
+  }
+
+  /* Below 17rem the em interior stops fitting, so the wrapper scrolls
+           rather than clipping; enlarged text raises the floor with it. */
+  .landing .stage {
+    min-width: 17rem;
+    height: auto;
+    aspect-ratio: 10 / 13;
+    font-size: 0.94rem;
+    /* Review cards: one equal gutter across and down. */
+    --k2-x1: 2.5%;
+    --k2-x2: 51%;
+    --k2-w: 46.5%;
+    --k2-h: 20.4%;
+    --k2-y: 11%;
+    --k2-step: 21.9%;
+  }
+
+  /* Pills outgrow the strip's 8% band at phone size; let it hug them,
+           wrapping to a second row rather than cutting a title. */
+  .landing .ctx {
+    height: auto;
+    flex-wrap: wrap;
+    row-gap: 0.2em;
+    line-height: 1.3;
+  }
+
+  /* NOTE: see the badge-translate note on the base .chip padding. */
+  .landing .chip {
+    gap: 0.2em;
+    padding: 0.5em 0.55em;
+    border-radius: 0.7em;
+  }
+
+  /* Narrow timetable cards: the longest title word must clear the
+           padding. Acts 1 and 2 have wide cards and keep their own size. */
+  .landing .ct {
+    font-size: 0.68em;
+  }
+
+  /* The act-1 pile goes two cards wide so titles keep their size; the
+           cards stay rotated as on desktop. Tall cards let each one overlap
+           the blank lower part of the cards before it, never their titles. */
+  #k1:checked ~ .sc .chip {
+    width: 44%;
+    height: 21%;
+  }
+
+  #k1:checked ~ .sc .cA {
+    left: 3%;
+    top: 9.5%;
+  }
+
+  #k1:checked ~ .sc .cB {
+    left: 50%;
+    top: 10%;
+  }
+
+  #k1:checked ~ .sc .cC {
+    left: 25%;
+    top: 25%;
+  }
+
+  #k1:checked ~ .sc .cD {
+    left: 4%;
+    top: 39.5%;
+  }
+
+  #k1:checked ~ .sc .cE {
+    left: 52%;
+    top: 42%;
+  }
+
+  #k1:checked ~ .sc .cF {
+    left: 18%;
+    top: 55%;
+  }
+
+  #k1:checked ~ .sc .cG {
+    left: 47%;
+    top: 69%;
+  }
+
+  /* Narrow conflict cards: long words stay clear of the "!" dot. */
+  #k3:checked ~ .sc .cF .ct,
+  #k3:checked ~ .sc .cG .ct {
+    font-size: 0.62em;
+  }
+
+  /* A half-height conflict card has room for its title only. */
+  #k3:checked ~ .sc .cF .ca {
+    display: none;
+  }
+
+  /* The full workshop keeps its host and badge: it takes most of the
+           gap above the 15:00 row. */
+  #k5:checked ~ .sc .cD {
+    height: 23.5%;
+  }
+
+  /* Fixed-width columns: room names wrap above the first row; the time
+           column takes the left gutter up to the chips at 10%. */
+  .landing .rh {
+    font-size: 0.66em;
+    line-height: 1.1;
+    letter-spacing: 0.03em;
+  }
+
+  .landing .tl {
+    left: 0;
+    width: 9.5%;
+    font-size: 0.72em;
+    padding-right: 0.4em;
+  }
+
+  /* Authors give their row to the full title and its status badge. */
+  #k1:checked ~ .sc .chip .ca,
+  #k2:checked ~ .sc .chip .ca {
+    display: none;
+  }
+
+  /* The "full" badge stands in for the waiting-list link on a phone. */
+  #k5:checked ~ .sc .cD .cw {
+    display: none;
+  }
+
+  /* Frames Room B's 15:00 cell (39.66%/72%, 28.5% x 20%) with an
+           even gap on every side; the percentage fit leaves the sides
+           visibly tighter than the top and bottom on a phone. */
+  .landing .cellwarn {
+    left: calc(39.66% - 3px);
+    top: calc(72% - 3px);
+    width: calc(28.5% + 6px);
+    height: calc(20% + 6px);
+  }
+
+  .landing .doorcard {
+    width: 46%;
+  }
+}
+
+@media (max-width: 22.5rem) {
+  .landing .stage {
+    aspect-ratio: 5 / 7;
+    font-size: 0.8rem;
+  }
+
+  .landing .rh {
+    font-size: 0.6em;
+    letter-spacing: 0;
+  }
+
+  .landing .tl {
+    padding-right: 0;
+  }
+}
+
 /* Once the load choreography has played, switching the audience view must
-   not replay it: display:none -> block restarts CSS animations, so
-   landing.ts latches .ld-done after the last delay+duration. */
+       not replay it: display:none -> block restarts CSS animations, so
+       the choreography command latches .ld-done after the last delay+duration. */
 .landing.ld-done .ld {
   animation: none;
   opacity: 1;
@@ -181,5 +1007,480 @@
     animation: none !important;
     transition-duration: 0.01ms !important;
     transition-delay: 0s !important;
+  }
+}
+
+/* zapisy_grupowe */
+/* ---------- animation machine: 14s loop ----------
+       beat 1 @2s: Marek cancels -> 3/4, nothing promotes, amber caption
+       beat 2 @6s: Wojtek cancels -> 2/4; @7.2s Ala+Ola promote together,
+       Basia renumbers 3 -> 1, counter 4/4; long rest; soft reset @13s. */
+.p1-anim {
+  --p1-row: 2.5rem;
+  --p1-group: calc(2 * var(--p1-row) + 3.125rem);
+}
+
+.p1-fold {
+  overflow: hidden;
+  max-height: var(--p1-row);
+  margin-bottom: 0.375rem;
+}
+
+.p1-groupfold {
+  overflow: hidden;
+  max-height: var(--p1-group);
+  margin-bottom: 0.375rem;
+}
+
+.p1-group .p1-fold:last-child {
+  margin-bottom: 0;
+}
+
+/* stacked crossfading values */
+.p1-swap {
+  display: inline-grid;
+  vertical-align: baseline;
+}
+
+.p1-swap > span {
+  grid-area: 1 / 1;
+  justify-self: center;
+}
+
+/* caption under the card */
+.p1-cap {
+  position: relative;
+  display: grid;
+  min-height: 3.5rem;
+  margin-top: 0.875rem;
+}
+
+.p1-cap > p {
+  grid-area: 1 / 1;
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  border-radius: 0.75rem;
+  padding: 0.5625rem 0.8125rem;
+  font-weight: 500;
+}
+
+.p1-cap1 {
+  background: var(--color-warning-bg);
+  border: 1px solid var(--color-warning-light);
+  color: var(--color-warning-text);
+}
+
+.p1-cap2 {
+  background: var(--color-success-bg);
+  border: 1px solid var(--color-success-light);
+  color: var(--color-success-text);
+}
+
+/* base = post-promotion end state (also the reduced-motion resting state) */
+.p1-out {
+  max-height: 0;
+  opacity: 0;
+  margin-bottom: 0;
+}
+
+.p1-n7,
+.p1-n6,
+.p1-old,
+.p1-cap1 {
+  opacity: 0;
+}
+
+.p1-n8,
+.p1-new,
+.p1-cap2 {
+  opacity: 1;
+}
+
+.p1-anim .p1-out1 {
+  animation: p1-out1 14s ease infinite;
+}
+
+.p1-anim .p1-out2 {
+  animation: p1-out2 14s ease infinite;
+}
+
+.p1-anim .p1-grpout {
+  animation: p1-grpout 14s ease infinite;
+}
+
+.p1-anim .p1-in {
+  animation: p1-in 14s ease infinite;
+}
+
+.p1-anim .p1-n8 {
+  animation: p1-n8 14s ease infinite;
+}
+
+.p1-anim .p1-n7 {
+  animation: p1-n7 14s ease infinite;
+}
+
+.p1-anim .p1-n6 {
+  animation: p1-n6 14s ease infinite;
+}
+
+.p1-anim .p1-old {
+  animation: p1-old 14s ease infinite;
+}
+
+.p1-anim .p1-new {
+  animation: p1-new 14s ease infinite;
+}
+
+.p1-anim .p1-cap1 {
+  animation: p1-cap1 14s ease infinite;
+}
+
+.p1-anim .p1-cap2 {
+  animation: p1-cap2 14s ease infinite;
+}
+
+@keyframes p1-out1 {
+  0%,
+  14.2% {
+    opacity: 1;
+    max-height: var(--p1-row);
+    margin-bottom: 0.375rem;
+  }
+
+  18.6%,
+  93% {
+    opacity: 0;
+    max-height: 0;
+    margin-bottom: 0;
+  }
+
+  100% {
+    opacity: 1;
+    max-height: var(--p1-row);
+    margin-bottom: 0.375rem;
+  }
+}
+
+@keyframes p1-out2 {
+  0%,
+  42.8% {
+    opacity: 1;
+    max-height: var(--p1-row);
+    margin-bottom: 0.375rem;
+  }
+
+  47%,
+  93% {
+    opacity: 0;
+    max-height: 0;
+    margin-bottom: 0;
+  }
+
+  100% {
+    opacity: 1;
+    max-height: var(--p1-row);
+    margin-bottom: 0.375rem;
+  }
+}
+
+@keyframes p1-grpout {
+  0%,
+  51.3% {
+    opacity: 1;
+    max-height: var(--p1-group);
+    margin-bottom: 0.375rem;
+  }
+
+  58.6%,
+  93% {
+    opacity: 0;
+    max-height: 0;
+    margin-bottom: 0;
+  }
+
+  100% {
+    opacity: 1;
+    max-height: var(--p1-group);
+    margin-bottom: 0.375rem;
+  }
+}
+
+@keyframes p1-in {
+  0%,
+  51.3% {
+    opacity: 0;
+    max-height: 0;
+    margin-bottom: 0;
+    transform: translateY(-4px);
+  }
+
+  58.6%,
+  93% {
+    opacity: 1;
+    max-height: var(--p1-row);
+    margin-bottom: 0.375rem;
+    transform: translateY(0);
+  }
+
+  100% {
+    opacity: 0;
+    max-height: 0;
+    margin-bottom: 0;
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes p1-n8 {
+  0%,
+  18.5% {
+    opacity: 1;
+  }
+
+  18.6%,
+  58.5% {
+    opacity: 0;
+  }
+
+  58.7%,
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes p1-n7 {
+  0%,
+  18.5% {
+    opacity: 0;
+  }
+
+  18.7%,
+  46.9% {
+    opacity: 1;
+  }
+
+  47.1%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes p1-n6 {
+  0%,
+  46.9% {
+    opacity: 0;
+  }
+
+  47.1%,
+  58.5% {
+    opacity: 1;
+  }
+
+  58.7%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes p1-old {
+  0%,
+  58.5% {
+    opacity: 1;
+  }
+
+  58.7%,
+  93% {
+    opacity: 0;
+  }
+
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes p1-new {
+  0%,
+  58.5% {
+    opacity: 0;
+  }
+
+  58.7%,
+  93% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes p1-cap1 {
+  0%,
+  21% {
+    opacity: 0;
+  }
+
+  23.5%,
+  50% {
+    opacity: 1;
+  }
+
+  52.5%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes p1-cap2 {
+  0%,
+  59% {
+    opacity: 0;
+  }
+
+  61.5%,
+  91% {
+    opacity: 1;
+  }
+
+  95.5%,
+  100% {
+    opacity: 0;
+  }
+}
+
+/* gracz */
+/* animated 4th card sliding into the feed */
+.g-slot {
+  display: grid;
+  grid-template-rows: 1fr;
+  animation: gSlot 12s var(--ease-out) infinite;
+}
+
+.g-slot > div {
+  min-height: 0;
+  overflow: hidden;
+}
+
+@keyframes gSlot {
+  0%,
+  13% {
+    grid-template-rows: 0fr;
+  }
+
+  20%,
+  94% {
+    grid-template-rows: 1fr;
+  }
+
+  99%,
+  100% {
+    grid-template-rows: 0fr;
+  }
+}
+
+.g-new {
+  animation: gNewcard 12s var(--ease-out) infinite;
+}
+
+@keyframes gNewcard {
+  0%,
+  13% {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+
+  20%,
+  94% {
+    opacity: 1;
+    transform: none;
+  }
+
+  98%,
+  100% {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+}
+
+.g-tickstrip {
+  display: flex;
+  flex-direction: column;
+  transform: translateY(-2.5em);
+  animation: gCount 12s var(--ease-out) infinite;
+}
+
+.g-tickstrip span {
+  height: 1.25em;
+}
+
+@keyframes gCount {
+  0%,
+  40% {
+    transform: translateY(0);
+  }
+
+  44%,
+  64% {
+    transform: translateY(-1.25em);
+  }
+
+  68%,
+  100% {
+    transform: translateY(-2.5em);
+  }
+}
+
+.g-a2 {
+  animation: gPop2 12s var(--ease-out) infinite;
+}
+
+@keyframes gPop2 {
+  0%,
+  41% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+
+  46%,
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.g-a3 {
+  animation: gPop3 12s var(--ease-out) infinite;
+}
+
+@keyframes gPop3 {
+  0%,
+  65% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+
+  70%,
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* spotkanie */
+.e1-tickstrip {
+  display: flex;
+  flex-direction: column;
+  animation: e1-tick 10s steps(10, end) infinite;
+}
+
+.e1-tickstrip span {
+  height: 1em;
+  line-height: 1;
+}
+
+@keyframes e1-tick {
+  to {
+    transform: translateY(-10em);
   }
 }
