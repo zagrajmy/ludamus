@@ -1,11 +1,5 @@
 import { expect, layer } from "@effect/vitest";
-import {
-  ClientIp,
-  CurrentSphere,
-  CurrentViewer,
-  SphereId,
-  UserId,
-} from "@zagrajmy/core";
+import { ClientIp, CurrentSphere, CurrentViewer } from "@zagrajmy/core";
 import type { SubmitProposalInput } from "@zagrajmy/core/contracts";
 import { checkProposalStep } from "@zagrajmy/core/propose/check-proposal-step";
 import { readProposalForm } from "@zagrajmy/core/propose/read-proposal-form";
@@ -15,39 +9,48 @@ import { SqlClient } from "effect/sql/SqlClient";
 import { TestClock } from "effect/testing";
 
 import { DatabaseTest } from "../src/database-test.js";
+import { categoryIdOf, sphereIdOf, userIdOf } from "./seed-keys.js";
 import { countRows, seedNow } from "./seed.js";
 
-const OPEN_MIC_CATEGORY = 8;
+const openMicCategory = categoryIdOf({ event: "open-mic", slug: "open-mic" });
 
-const FROSTFIRE_CATEGORY = 4;
-
-const TESTER = 1;
-
-const REUSER = 32;
+const frostfireCategory = categoryIdOf({
+  event: "frostfire-con",
+  slug: "rpg-proposals",
+});
 
 const atSeedTime = Effect.gen(function* atSeedTime() {
   yield* TestClock.setTime(DateTime.toEpochMillis(yield* seedNow));
 });
 
 const as =
-  (options: Readonly<{ userId: number | null; ip: string | null }>) =>
+  (options: Readonly<{ username: Option.Option<string>; ip: string | null }>) =>
   <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-    effect.pipe(
-      Effect.provideService(
-        CurrentViewer,
-        options.userId === null
-          ? Option.none()
-          : Option.some({ id: UserId.make(options.userId), isSuperuser: false })
-      ),
-      Effect.provideService(ClientIp, Option.fromNullishOr(options.ip)),
-      Effect.provideService(CurrentSphere, {
-        domain: "localhost:8000",
-        id: SphereId.make(1),
-        name: "Root",
-      })
-    );
+    Effect.gen(function* provideCaller() {
+      const sphereId = yield* sphereIdOf("localhost:8000");
 
-const anonymous = (ip: string | null) => as({ ip, userId: null });
+      const viewerIds = yield* Effect.forEach(
+        Option.toArray(options.username),
+        userIdOf
+      );
+
+      return yield* effect.pipe(
+        Effect.provideService(
+          CurrentViewer,
+          Option.fromIterable(viewerIds).pipe(
+            Option.map((id) => ({ id, isSuperuser: false }))
+          )
+        ),
+        Effect.provideService(ClientIp, Option.fromNullishOr(options.ip)),
+        Effect.provideService(CurrentSphere, {
+          domain: "localhost:8000",
+          id: sphereId,
+          name: "Root",
+        })
+      );
+    });
+
+const anonymous = (ip: string | null) => as({ ip, username: Option.none() });
 
 const openMicProposal = (
   overrides: Partial<SubmitProposalInput> = {}
@@ -126,7 +129,7 @@ layer(DatabaseTest, { buildPerTest: true })("propose capabilities", (it) => {
         expect(submitted.slug).toBe("lodz-night-smiech");
         expect(yield* sessionRow(submitted.sessionId)).toEqual([
           {
-            categoryId: OPEN_MIC_CATEGORY,
+            categoryId: yield* openMicCategory,
             contactEmail: "anon@example.com",
             duration: "PT1H",
             facilitators: 1,
@@ -167,7 +170,7 @@ layer(DatabaseTest, { buildPerTest: true })("propose capabilities", (it) => {
         const before = yield* countRows("session");
 
         const refused = yield* submitProposal
-          .handler(openMicProposal({ categoryId: FROSTFIRE_CATEGORY }))
+          .handler(openMicProposal({ categoryId: yield* frostfireCategory }))
           .pipe(Effect.flip);
 
         expect(refused._tag).toBe("NotFound");
@@ -240,9 +243,12 @@ layer(DatabaseTest, { buildPerTest: true })("propose capabilities", (it) => {
       const again = yield* submitProposal.handler(input);
 
       expect(yield* sessionRow(again.sessionId)).toMatchObject([
-        { contactEmail: "e2e@test.local", presenterId: TESTER },
+        {
+          contactEmail: "e2e@test.local",
+          presenterId: yield* userIdOf("e2e-tester"),
+        },
       ]);
-    }).pipe(as({ ip: "203.0.113.7", userId: TESTER }))
+    }).pipe(as({ ip: "203.0.113.7", username: Option.some("e2e-tester") }))
   );
 
   it.effect(
@@ -313,7 +319,7 @@ layer(DatabaseTest, { buildPerTest: true })("propose capabilities", (it) => {
           session_notes: "A table near a socket, please.",
           session_system: "Mothership 1e",
         });
-      }).pipe(as({ ip: null, userId: REUSER }))
+      }).pipe(as({ ip: null, username: Option.some("e2e-reuser") }))
   );
 
   it.effect(

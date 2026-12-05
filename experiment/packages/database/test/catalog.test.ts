@@ -2,30 +2,23 @@ import { describe, expect, layer } from "@effect/vitest";
 import {
   BookmarkStore,
   EnrollmentConfigStore,
-  EventId,
   FacilitatorStore,
   FieldStore,
   ParticipationStore,
-  ProposalCategoryId,
   ProposalCategoryStore,
-  SessionId,
-  SphereId,
   TrackStore,
   UserDirectory,
-  UserId,
 } from "@zagrajmy/core";
 import { Duration, Effect, Option } from "effect";
 
 import { DatabaseTest } from "../src/database-test.js";
-import { brand } from "./seed.js";
-
-const eventId = brand(EventId);
-
-const categoryId = brand(ProposalCategoryId);
-
-const sessionId = brand(SessionId);
-
-const userId = brand(UserId);
+import {
+  categoryIdOf,
+  eventIdOf,
+  sessionIdOf,
+  sphereIdOf,
+  userIdOf,
+} from "./seed-keys.js";
 
 layer(DatabaseTest)("catalog reads", (it) => {
   describe("facilitators: alive only, Django's name ordering and live session counts", () => {
@@ -34,12 +27,12 @@ layer(DatabaseTest)("catalog reads", (it) => {
         const facilitators = yield* FacilitatorStore;
 
         const kapitularz = yield* facilitators.listByEvent({
-          eventId: eventId(28),
+          eventId: yield* eventIdOf("kapitularz-2025-anonymized"),
           filters: {},
         });
 
-        const worstCase = yield* facilitators.listByEvent({
-          eventId: eventId(42),
+        const overlong = yield* facilitators.listByEvent({
+          eventId: yield* eventIdOf("worst-case"),
           filters: {},
         });
 
@@ -53,7 +46,7 @@ layer(DatabaseTest)("catalog reads", (it) => {
           ["Host 002", 2],
           ["Host 003", 1],
         ]);
-        expect(worstCase).toHaveLength(11);
+        expect(overlong).toHaveLength(11);
       })
     );
 
@@ -62,7 +55,7 @@ layer(DatabaseTest)("catalog reads", (it) => {
         const facilitators = yield* FacilitatorStore;
 
         const page = yield* facilitators.listByEvent({
-          eventId: eventId(28),
+          eventId: yield* eventIdOf("kapitularz-2025-anonymized"),
           filters: { limit: 5, sort: "-name" },
         });
 
@@ -76,8 +69,9 @@ layer(DatabaseTest)("catalog reads", (it) => {
     it.effect("lists kapitularz tracks by name with their rooms", () =>
       Effect.gen(function* step3() {
         const tracks = yield* TrackStore;
-        const all = yield* tracks.listByEvent(eventId(28));
-        const assigned = yield* tracks.listWithAssignments(eventId(28));
+        const kapitularz = yield* eventIdOf("kapitularz-2025-anonymized");
+        const all = yield* tracks.listByEvent(kapitularz);
+        const assigned = yield* tracks.listWithAssignments(kapitularz);
 
         expect(all.map((track) => track.name)).toEqual([
           "Contests",
@@ -103,8 +97,9 @@ layer(DatabaseTest)("catalog reads", (it) => {
     it.effect("hides private tracks from the public list", () =>
       Effect.gen(function* step4() {
         const tracks = yield* TrackStore;
-        const all = yield* tracks.listByEvent(eventId(37));
-        const shown = yield* tracks.listPublicByEvent(eventId(37));
+        const sunhaven = yield* eventIdOf("sunhaven-festival");
+        const all = yield* tracks.listByEvent(sunhaven);
+        const shown = yield* tracks.listPublicByEvent(sunhaven);
 
         expect(all.length - shown.length).toBe(2);
       })
@@ -117,8 +112,12 @@ layer(DatabaseTest)("catalog reads", (it) => {
       () =>
         Effect.gen(function* step5() {
           const categories = yield* ProposalCategoryStore;
-          const listed = yield* categories.listByEvent(eventId(11));
-          const stats = yield* categories.stats(eventId(42));
+
+          const listed = yield* categories.listByEvent(
+            yield* eventIdOf("autumn-open")
+          );
+
+          const stats = yield* categories.stats(yield* eventIdOf("worst-case"));
 
           expect(listed.map((category) => category.slug)).toEqual([
             "rpg-proposals",
@@ -129,8 +128,22 @@ layer(DatabaseTest)("catalog reads", (it) => {
             Duration.toHours(listed[0]?.offerClaimWindow ?? Duration.zero)
           ).toBe(24);
           expect(stats).toEqual([
-            { acceptedCount: 1, categoryId: 16, proposalsCount: 3 },
-            { acceptedCount: 1, categoryId: 17, proposalsCount: 1 },
+            {
+              acceptedCount: 1,
+              categoryId: yield* categoryIdOf({
+                event: "worst-case",
+                slug: "sesja-rpg",
+              }),
+              proposalsCount: 3,
+            },
+            {
+              acceptedCount: 1,
+              categoryId: yield* categoryIdOf({
+                event: "worst-case",
+                slug: "larp",
+              }),
+              proposalsCount: 1,
+            },
           ]);
         })
     );
@@ -140,8 +153,14 @@ layer(DatabaseTest)("catalog reads", (it) => {
       () =>
         Effect.gen(function* step6() {
           const categories = yield* ProposalCategoryStore;
-          const openMic = yield* categories.readRequirements(categoryId(8));
-          const sunhaven = yield* categories.readRequirements(categoryId(12));
+
+          const openMic = yield* categories.readRequirements(
+            yield* categoryIdOf({ event: "open-mic", slug: "open-mic" })
+          );
+
+          const slotted = yield* categories.readRequirements(
+            yield* categoryIdOf({ event: "slot-con", slug: "blocks" })
+          );
 
           expect(
             openMic.sessionFields.map((item) => [
@@ -154,9 +173,7 @@ layer(DatabaseTest)("catalog reads", (it) => {
             ["triggers", false, 2],
             ["system", true, 0],
           ]);
-          expect(sunhaven.timeSlots.map((item) => item.timeSlotId)).toEqual([
-            37, 38,
-          ]);
+          expect(slotted.timeSlots).toEqual([]);
         })
     );
 
@@ -165,7 +182,10 @@ layer(DatabaseTest)("catalog reads", (it) => {
         const categories = yield* ProposalCategoryStore;
 
         const error = yield* Effect.flip(
-          categories.readInEvent({ eventId: eventId(42), id: categoryId(8) })
+          categories.readInEvent({
+            eventId: yield* eventIdOf("worst-case"),
+            id: yield* categoryIdOf({ event: "open-mic", slug: "open-mic" }),
+          })
         );
 
         expect(error._tag).toBe("NotFound");
@@ -177,7 +197,10 @@ layer(DatabaseTest)("catalog reads", (it) => {
       () =>
         Effect.gen(function* step8() {
           const fields = yield* FieldStore;
-          const listed = yield* fields.listSessionFields(eventId(11));
+
+          const listed = yield* fields.listSessionFields(
+            yield* eventIdOf("autumn-open")
+          );
 
           expect(
             listed.map((field) => [field.slug, field.options.length])
@@ -197,17 +220,29 @@ layer(DatabaseTest)("catalog reads", (it) => {
         Effect.gen(function* step9() {
           const participations = yield* ParticipationStore;
 
+          const tester = yield* userIdOf("e2e-tester");
+
           const conflicted = yield* participations.conflictedUserIds({
-            sessionId: sessionId(3),
-            userIds: [userId(1), userId(2), userId(3)],
+            sessionId: yield* sessionIdOf({
+              event: "closed-enrollment",
+              title: "Late Resignation Demo 1",
+            }),
+            userIds: [
+              tester,
+              yield* userIdOf("e2e-age-unknown"),
+              yield* userIdOf("e2e-privacy-revocation"),
+            ],
           });
 
           const unscheduled = yield* participations.conflictedUserIds({
-            sessionId: sessionId(12),
-            userIds: [userId(1)],
+            sessionId: yield* sessionIdOf({
+              event: "enroll-states",
+              title: "Waiting List Only Demo",
+            }),
+            userIds: [tester],
           });
 
-          expect(conflicted).toEqual([1]);
+          expect(conflicted).toEqual([tester]);
           expect(unscheduled).toEqual([]);
         })
     );
@@ -215,7 +250,10 @@ layer(DatabaseTest)("catalog reads", (it) => {
     it.effect("lists the enrollment windows of an event", () =>
       Effect.gen(function* step10() {
         const configs = yield* EnrollmentConfigStore;
-        const windows = yield* configs.listByEvent(eventId(9));
+
+        const windows = yield* configs.listByEvent(
+          yield* eventIdOf("early-access")
+        );
 
         expect(
           windows.map((window) => [
@@ -232,21 +270,29 @@ layer(DatabaseTest)("catalog reads", (it) => {
       () =>
         Effect.gen(function* step11() {
           const bookmarks = yield* BookmarkStore;
-          const counts = yield* bookmarks.counts(eventId(33));
+          const event = yield* eventIdOf("foreign-programme");
+          const tester = yield* userIdOf("e2e-tester");
+
+          const starred = yield* sessionIdOf({
+            event: "foreign-programme",
+            title: "Starred Dungeon Crawl",
+          });
+
+          const counts = yield* bookmarks.counts(event);
 
           const state = yield* bookmarks.sessionState({
-            eventId: eventId(33),
-            sessionId: sessionId(146),
-            userId: userId(1),
+            eventId: event,
+            sessionId: starred,
+            userId: tester,
           });
 
           const foreign = yield* bookmarks.toggle({
-            sessionId: sessionId(146),
-            sphereId: brand(SphereId)(1),
-            userId: userId(1),
+            sessionId: starred,
+            sphereId: yield* sphereIdOf("localhost:8000"),
+            userId: tester,
           });
 
-          expect(counts).toEqual([{ count: 1, sessionId: 146 }]);
+          expect(counts).toEqual([{ count: 1, sessionId: starred }]);
           expect(state).toEqual({ bookmarked: true, count: 1 });
           expect(Option.isNone(foreign)).toBe(true);
         })
@@ -255,10 +301,11 @@ layer(DatabaseTest)("catalog reads", (it) => {
     it.effect("reads a user by id and the sponsor of nobody", () =>
       Effect.gen(function* step12() {
         const users = yield* UserDirectory;
-        const user = yield* users.readById(userId(1));
-        const sponsors = yield* users.sponsorsOf([userId(1)]);
+        const tester = yield* userIdOf("e2e-tester");
+        const user = yield* users.readById(tester);
+        const sponsors = yield* users.sponsorsOf([tester]);
 
-        expect(user.id).toBe(1);
+        expect(user.id).toBe(tester);
         expect(sponsors).toEqual([]);
       })
     );

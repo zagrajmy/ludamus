@@ -1,27 +1,24 @@
 import { describe, expect, layer } from "@effect/vitest";
-import {
-  CurrentSphere,
-  SphereId,
-  readEventPage,
-  readEventSession,
-} from "@zagrajmy/core";
+import { CurrentSphere, readEventPage, readEventSession } from "@zagrajmy/core";
 import { DateTime, Effect } from "effect";
 import { TestClock } from "effect/testing";
 
 import { DatabaseTest } from "../src/database-test.js";
-import { brand, seedNow } from "./seed.js";
+import { sphereIdOf } from "./seed-keys.js";
+import { seedNow } from "./seed.js";
 
-const rootSphere = {
+const sphereNamed = (options: Readonly<{ domain: string; name: string }>) =>
+  Effect.map(sphereIdOf(options.domain), (id) => ({ ...options, id }));
+
+const rootSphere = sphereNamed({
   domain: "localhost:8000",
-  id: brand(SphereId)(1),
   name: "Root Domain Sphere",
-};
+});
 
-const crewSphere = {
+const crewSphere = sphereNamed({
   domain: "crew.localhost:8000",
-  id: brand(SphereId)(4),
   name: "Crew Sphere",
-};
+});
 
 const atSeedTime = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   Effect.gen(function* pinClock() {
@@ -32,10 +29,14 @@ const atSeedTime = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   });
 
 const pageOf = (slug: string, sphere = rootSphere) =>
-  atSeedTime(
-    readEventPage
-      .handler({ slug })
-      .pipe(Effect.provideService(CurrentSphere, sphere))
+  sphere.pipe(
+    Effect.flatMap((current) =>
+      atSeedTime(
+        readEventPage
+          .handler({ slug })
+          .pipe(Effect.provideService(CurrentSphere, current))
+      )
+    )
   );
 
 layer(DatabaseTest)("readEventPage", (it) => {
@@ -141,7 +142,7 @@ layer(DatabaseTest)("readEventPage", (it) => {
         const card = yield* atSeedTime(
           readEventSession
             .handler({ sessionId: mega?.session.id ?? 0, slug: "autumn-open" })
-            .pipe(Effect.provideService(CurrentSphere, rootSphere))
+            .pipe(Effect.provideService(CurrentSphere, yield* rootSphere))
         );
 
         expect(card.session.title).toBe("Mega Strategy Lab");
@@ -158,7 +159,7 @@ layer(DatabaseTest)("readEventPage", (it) => {
           const failure = yield* atSeedTime(
             readEventSession
               .handler({ sessionId: other, slug: "autumn-open" })
-              .pipe(Effect.provideService(CurrentSphere, rootSphere))
+              .pipe(Effect.provideService(CurrentSphere, yield* rootSphere))
           ).pipe(Effect.flip);
 
           expect(failure._tag).toBe("NotFound");

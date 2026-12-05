@@ -1,27 +1,16 @@
 import { describe, expect, layer } from "@effect/vitest";
 import {
-  EventId,
   FacilitatorId,
   ParticipationStore,
-  SessionId,
   SessionStore,
-  TrackId,
-  UserId,
 } from "@zagrajmy/core";
 import type { NewSession } from "@zagrajmy/core";
 import { DateTime, Effect, Exit, Option } from "effect";
 import { TestClock } from "effect/testing";
 
 import { DatabaseTest } from "../src/database-test.js";
+import { eventIdOf, sessionIdOf, trackIdOf, userIdOf } from "./seed-keys.js";
 import { brand, countRows, seedNow } from "./seed.js";
-
-const eventId = brand(EventId);
-
-const sessionId = brand(SessionId);
-
-const autumnOpen = eventId(11);
-
-const worstCase = eventId(42);
 
 layer(DatabaseTest)("SessionStore panel reads", (it) => {
   describe("list_sessions_by_event", () => {
@@ -29,6 +18,7 @@ layer(DatabaseTest)("SessionStore panel reads", (it) => {
       "scopes through the category, so a category-less session drops out",
       () =>
         Effect.gen(function* step1() {
+          const autumnOpen = yield* eventIdOf("autumn-open");
           const sessions = yield* SessionStore;
 
           const all = yield* sessions.listByEvent({
@@ -55,6 +45,7 @@ layer(DatabaseTest)("SessionStore panel reads", (it) => {
 
     it.effect("sorts by title with the newest pk breaking ties", () =>
       Effect.gen(function* step2() {
+        const autumnOpen = yield* eventIdOf("autumn-open");
         const sessions = yield* SessionStore;
 
         const sorted = yield* sessions.listByEvent({
@@ -70,13 +61,14 @@ layer(DatabaseTest)("SessionStore panel reads", (it) => {
 
     it.effect("search matches field answers stored as escaped JSON", () =>
       Effect.gen(function* step3() {
+        const overlong = yield* eventIdOf("worst-case");
         const sessions = yield* SessionStore;
 
         const hits = yield* Effect.forEach(
           ["Cthulhu", "śledztwo", "Go"],
           (search) =>
             sessions
-              .listByEvent({ eventId: worstCase, filters: { search } })
+              .listByEvent({ eventId: overlong, filters: { search } })
               .pipe(Effect.map((items) => items.length))
         );
 
@@ -86,16 +78,17 @@ layer(DatabaseTest)("SessionStore panel reads", (it) => {
 
     it.effect("counts sessions per track and status", () =>
       Effect.gen(function* step4() {
+        const overlong = yield* eventIdOf("worst-case");
         const sessions = yield* SessionStore;
 
-        expect(yield* sessions.countByTrack(worstCase)).toEqual([
+        expect(yield* sessions.countByTrack(overlong)).toEqual([
           {
             accepted: 1,
             onHold: 0,
             pending: 0,
             rejected: 0,
             scheduled: 1,
-            trackId: 15,
+            trackId: yield* trackIdOf({ event: "worst-case", slug: "dzieci" }),
           },
         ]);
       })
@@ -103,15 +96,23 @@ layer(DatabaseTest)("SessionStore panel reads", (it) => {
 
     it.effect("does not read a session through another event", () =>
       Effect.gen(function* step5() {
+        const autumnOpen = yield* eventIdOf("autumn-open");
+        const overlong = yield* eventIdOf("worst-case");
+
+        const megaStrategyLab = yield* sessionIdOf({
+          event: "autumn-open",
+          title: "Mega Strategy Lab",
+        });
+
         const sessions = yield* SessionStore;
 
         const own = yield* sessions.readInEvent({
           eventId: autumnOpen,
-          id: sessionId(17),
+          id: megaStrategyLab,
         });
 
         const foreign = yield* Effect.exit(
-          sessions.readInEvent({ eventId: worstCase, id: sessionId(17) })
+          sessions.readInEvent({ eventId: overlong, id: megaStrategyLab })
         );
 
         expect(own.title).toBe("Mega Strategy Lab");
@@ -125,12 +126,13 @@ layer(DatabaseTest)("SessionStore panel reads", (it) => {
 
 const fixedNow = DateTime.makeUnsafe("2026-11-01T10:30:15.250Z");
 
-const proposal = (overrides: Partial<NewSession>): NewSession => ({
+const proposal = (
+  overrides: Partial<NewSession> & Pick<NewSession, "eventId">
+): NewSession => ({
   categoryId: null,
   contactEmail: "proposer@example.com",
   description: "",
   duration: "PT2H",
-  eventId: autumnOpen,
   facilitatorIds: [],
   facilitatorName: "Proposer",
   ident: "",
@@ -151,11 +153,15 @@ layer(DatabaseTest, { buildPerTest: true })("SessionStore writes", (it) => {
     "a created session round-trips with Django's defaults and timestamps",
     () =>
       Effect.gen(function* step6() {
+        const autumnOpen = yield* eventIdOf("autumn-open");
+        const overlong = yield* eventIdOf("worst-case");
         yield* TestClock.setTime(DateTime.toEpochMillis(fixedNow));
         const sessions = yield* SessionStore;
 
+        const tester = yield* userIdOf("e2e-tester");
+
         const id = yield* sessions.create(
-          proposal({ presenterId: brand(UserId)(1) })
+          proposal({ eventId: autumnOpen, presenterId: tester })
         );
 
         const stored = yield* sessions.read(id);
@@ -164,7 +170,7 @@ layer(DatabaseTest, { buildPerTest: true })("SessionStore writes", (it) => {
           coverImage: "",
           deletedAt: null,
           ident: "",
-          presenterId: 1,
+          presenterId: tester,
           scheduleConfirmed: false,
           slug: "new-proposal",
           status: "pending",
@@ -183,7 +189,7 @@ layer(DatabaseTest, { buildPerTest: true })("SessionStore writes", (it) => {
         ).toBe(true);
         expect(
           yield* sessions.slugExists({
-            eventId: worstCase,
+            eventId: overlong,
             slug: "new-proposal",
           })
         ).toBe(false);
@@ -196,15 +202,26 @@ layer(DatabaseTest, { buildPerTest: true })("SessionStore writes", (it) => {
       Effect.gen(function* step7() {
         const sessions = yield* SessionStore;
         const before = yield* countRows("session");
+        const eventId = yield* eventIdOf("autumn-open");
 
         const foreignFacilitator = yield* Effect.flip(
           sessions.create(
-            proposal({ facilitatorIds: [brand(FacilitatorId)(999_999)] })
+            proposal({
+              eventId,
+              facilitatorIds: [brand(FacilitatorId)(999_999)],
+            })
           )
         );
 
         const foreignTrack = yield* Effect.flip(
-          sessions.create(proposal({ trackIds: [brand(TrackId)(15)] }))
+          sessions.create(
+            proposal({
+              eventId,
+              trackIds: [
+                yield* trackIdOf({ event: "worst-case", slug: "dzieci" }),
+              ],
+            })
+          )
         );
 
         expect(foreignFacilitator._tag).toBe("NotFound");
@@ -217,9 +234,17 @@ layer(DatabaseTest, { buildPerTest: true })("SessionStore writes", (it) => {
     "soft delete hides the session from every alive read; restore brings it back",
     () =>
       Effect.gen(function* step8() {
+        const autumnOpen = yield* eventIdOf("autumn-open");
+        const overlong = yield* eventIdOf("worst-case");
+
+        const megaStrategyLab = yield* sessionIdOf({
+          event: "autumn-open",
+          title: "Mega Strategy Lab",
+        });
+
         const sessions = yield* SessionStore;
         const now = yield* seedNow;
-        const scope = { eventId: autumnOpen, id: sessionId(17) };
+        const scope = { eventId: autumnOpen, id: megaStrategyLab };
         yield* sessions.softDelete(scope);
 
         const listed = yield* sessions.listByEvent({
@@ -230,23 +255,23 @@ layer(DatabaseTest, { buildPerTest: true })("SessionStore writes", (it) => {
         const card = yield* sessions.readScheduledCard({
           eventId: autumnOpen,
           now,
-          sessionId: sessionId(17),
+          sessionId: megaStrategyLab,
         });
 
         const deleted = yield* sessions.listDeletedByEvent(autumnOpen);
         const again = yield* Effect.flip(sessions.softDelete(scope));
 
         const wrongEvent = yield* Effect.flip(
-          sessions.restore({ eventId: worstCase, id: sessionId(17) })
+          sessions.restore({ eventId: overlong, id: megaStrategyLab })
         );
 
         yield* sessions.restore(scope);
-        const restored = yield* sessions.read(sessionId(17));
+        const restored = yield* sessions.read(megaStrategyLab);
 
-        expect(listed.map((item) => item.id)).not.toContain(17);
+        expect(listed.map((item) => item.id)).not.toContain(megaStrategyLab);
         expect(Option.isNone(card)).toBe(true);
         expect(deleted.map((item) => [item.id, item.isDeleted])).toEqual([
-          [17, true],
+          [megaStrategyLab, true],
         ]);
         expect(again._tag).toBe("NotFound");
         expect(wrongEvent._tag).toBe("NotFound");
@@ -256,24 +281,32 @@ layer(DatabaseTest, { buildPerTest: true })("SessionStore writes", (it) => {
 
   it.effect("a status change through the wrong event changes nothing", () =>
     Effect.gen(function* step9() {
+      const autumnOpen = yield* eventIdOf("autumn-open");
+      const overlong = yield* eventIdOf("worst-case");
+
+      const megaStrategyLab = yield* sessionIdOf({
+        event: "autumn-open",
+        title: "Mega Strategy Lab",
+      });
+
       const sessions = yield* SessionStore;
 
       const failure = yield* Effect.flip(
         sessions.update({
           changes: { status: "rejected" },
-          eventId: worstCase,
-          id: sessionId(17),
+          eventId: overlong,
+          id: megaStrategyLab,
         })
       );
 
       yield* sessions.update({
         changes: { status: "rejected" },
         eventId: autumnOpen,
-        id: sessionId(17),
+        id: megaStrategyLab,
       });
 
       expect(failure._tag).toBe("NotFound");
-      expect((yield* sessions.read(sessionId(17))).status).toBe("rejected");
+      expect((yield* sessions.read(megaStrategyLab)).status).toBe("rejected");
     })
   );
 
@@ -287,8 +320,11 @@ layer(DatabaseTest, { buildPerTest: true })("SessionStore writes", (it) => {
 
         const seat = {
           partyId: null,
-          sessionId: sessionId(11),
-          userId: brand(UserId)(1),
+          sessionId: yield* sessionIdOf({
+            event: "enroll-states",
+            title: "Seat Available Demo",
+          }),
+          userId: yield* userIdOf("e2e-tester"),
         };
 
         const created = yield* participations.upsertSeat({
@@ -298,7 +334,7 @@ layer(DatabaseTest, { buildPerTest: true })("SessionStore writes", (it) => {
 
         const [seats] = yield* participations.seats({
           now,
-          sessionIds: [sessionId(11)],
+          sessionIds: [seat.sessionId],
         });
 
         yield* TestClock.adjust("1 hour");

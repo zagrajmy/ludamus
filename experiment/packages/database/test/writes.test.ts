@@ -1,30 +1,28 @@
 import { expect, layer } from "@effect/vitest";
 import {
   ChangeLogStore,
-  EventId,
   FacilitatorStore,
   ParticipationStore,
   PartyStore,
-  SessionId,
-  SpaceId,
   StoreTransaction,
   TrackStore,
-  UserId,
 } from "@zagrajmy/core";
 import { DateTime, Effect, Option, Schema } from "effect";
 import { SqlClient } from "effect/sql/SqlClient";
 import { TestClock } from "effect/testing";
 
 import { DatabaseTest } from "../src/database-test.js";
-import { brand, countRows } from "./seed.js";
+import { eventIdOf, sessionIdOf, spaceIdOf, userIdOf } from "./seed-keys.js";
+import { countRows } from "./seed.js";
 
-const eventId = brand(EventId);
+const kapitularzEvent = eventIdOf("kapitularz-2025-anonymized");
 
-const userId = brand(UserId);
+const overlongEvent = eventIdOf("worst-case");
 
-const kapitularz = eventId(28);
-
-const worstCase = eventId(42);
+const seatAvailable = sessionIdOf({
+  event: "enroll-states",
+  title: "Seat Available Demo",
+});
 
 const fixedNow = DateTime.makeUnsafe("2026-11-02T08:00:00Z");
 
@@ -48,14 +46,17 @@ layer(DatabaseTest, { buildPerTest: true })("store writes", (it) => {
     "tracks: create, rename and reassign within the event; names are unique case-insensitively",
     () =>
       Effect.gen(function* step1() {
+        const kapitularz = yield* kapitularzEvent;
+        const overlong = yield* overlongEvent;
+        const tester = yield* userIdOf("e2e-tester");
         yield* TestClock.setTime(DateTime.toEpochMillis(fixedNow));
         const tracks = yield* TrackStore;
 
         const created = yield* tracks.create({
-          eventId: worstCase,
+          eventId: overlong,
           track: {
             isPublic: false,
-            managerIds: [userId(1)],
+            managerIds: [tester],
             name: "Night Games",
             slug: "night-games",
             spaceIds: [],
@@ -64,7 +65,7 @@ layer(DatabaseTest, { buildPerTest: true })("store writes", (it) => {
 
         const duplicate = yield* Effect.flip(
           tracks.create({
-            eventId: worstCase,
+            eventId: overlong,
             track: {
               isPublic: true,
               managerIds: [],
@@ -75,10 +76,13 @@ layer(DatabaseTest, { buildPerTest: true })("store writes", (it) => {
           })
         );
 
-        const foreignSpace = brand(SpaceId)(1);
+        const foreignSpace = yield* spaceIdOf({
+          event: "accept-lab",
+          name: "The Only Room",
+        });
 
         const updated = yield* tracks.update({
-          eventId: worstCase,
+          eventId: overlong,
           id: created.id,
           track: {
             isPublic: true,
@@ -110,10 +114,10 @@ layer(DatabaseTest, { buildPerTest: true })("store writes", (it) => {
         expect(yield* tracks.spaceIds(created.id)).toEqual([]);
         expect(yield* tracks.managerIds(created.id)).toEqual([]);
         expect(wrongEvent._tag).toBe("NotFound");
-        yield* tracks.delete({ eventId: worstCase, id: created.id });
+        yield* tracks.delete({ eventId: overlong, id: created.id });
         expect(
           Option.isNone(
-            yield* tracks.findByName({ eventId: worstCase, name: "late games" })
+            yield* tracks.findByName({ eventId: overlong, name: "late games" })
           )
         ).toBe(true);
       })
@@ -123,6 +127,8 @@ layer(DatabaseTest, { buildPerTest: true })("store writes", (it) => {
     "facilitators: a soft-deleted row leaves the list but keeps its slug reserved",
     () =>
       Effect.gen(function* step2() {
+        const kapitularz = yield* kapitularzEvent;
+        const overlong = yield* overlongEvent;
         yield* TestClock.setTime(DateTime.toEpochMillis(fixedNow));
         const facilitators = yield* FacilitatorStore;
 
@@ -155,7 +161,7 @@ layer(DatabaseTest, { buildPerTest: true })("store writes", (it) => {
         });
 
         const foreignRestore = yield* Effect.flip(
-          facilitators.restore({ eventId: worstCase, id: host.id })
+          facilitators.restore({ eventId: overlong, id: host.id })
         );
 
         yield* facilitators.restore({ eventId: kapitularz, id: host.id });
@@ -179,6 +185,8 @@ layer(DatabaseTest, { buildPerTest: true })("store writes", (it) => {
     "facilitators: an accreditation change writes the change log Django writes",
     () =>
       Effect.gen(function* step3() {
+        const kapitularz = yield* kapitularzEvent;
+        const tester = yield* userIdOf("e2e-tester");
         yield* TestClock.setTime(DateTime.toEpochMillis(fixedNow));
         const facilitators = yield* FacilitatorStore;
         const logs = yield* ChangeLogStore;
@@ -204,7 +212,7 @@ layer(DatabaseTest, { buildPerTest: true })("store writes", (it) => {
           ],
           eventId: kapitularz,
           facilitatorId: host.id,
-          userId: userId(1),
+          userId: tester,
         });
 
         const listed = yield* logs.listFacilitatorChanges({
@@ -241,6 +249,8 @@ layer(DatabaseTest, { buildPerTest: true })("store writes", (it) => {
     "a failed capability rolls back every write inside StoreTransaction.atomic",
     () =>
       Effect.gen(function* step4() {
+        const tester = yield* userIdOf("e2e-tester");
+        const seatSession = yield* seatAvailable;
         const transaction = yield* StoreTransaction;
         const participations = yield* ParticipationStore;
         const before = yield* countRows("session_participant");
@@ -250,9 +260,9 @@ layer(DatabaseTest, { buildPerTest: true })("store writes", (it) => {
             Effect.gen(function* outcome() {
               yield* participations.upsertSeat({
                 partyId: null,
-                sessionId: brand(SessionId)(11),
+                sessionId: seatSession,
                 status: "confirmed",
-                userId: userId(1),
+                userId: tester,
               });
 
               return yield* Effect.fail("abandoned");
@@ -269,9 +279,11 @@ layer(DatabaseTest, { buildPerTest: true })("store writes", (it) => {
     "offers: an offered seat holds capacity, a claim confirms it, a lapse drops it",
     () =>
       Effect.gen(function* step5() {
+        const tester = yield* userIdOf("e2e-tester");
+        const seatSession = yield* seatAvailable;
         yield* TestClock.setTime(DateTime.toEpochMillis(fixedNow));
         const participations = yield* ParticipationStore;
-        const session = brand(SessionId)(11);
+        const session = seatSession;
         const offeredAt = fixedNow;
         const offerExpiresAt = DateTime.add(fixedNow, { hours: 24 });
 
@@ -281,7 +293,7 @@ layer(DatabaseTest, { buildPerTest: true })("store writes", (it) => {
           offeredAt,
           partyId: null,
           sessionId: session,
-          userId: userId(1),
+          userId: tester,
         });
 
         const [seats] = yield* participations.seats({
@@ -320,46 +332,48 @@ layer(DatabaseTest, { buildPerTest: true })("store writes", (it) => {
     "parties: the leader joins as an active member; deleting releases seats",
     () =>
       Effect.gen(function* step6() {
+        const tester = yield* userIdOf("e2e-tester");
+        const guest = yield* userIdOf("e2e-age-unknown");
+        const seatSession = yield* seatAvailable;
         yield* TestClock.setTime(DateTime.toEpochMillis(fixedNow));
         const parties = yield* PartyStore;
         const participations = yield* ParticipationStore;
-        const leader = userId(1);
 
         const partyId = yield* parties.create({
           inviteToken: "invite-a",
-          leaderId: leader,
+          leaderId: tester,
           name: "Crew",
         });
 
         const joined = yield* parties.joinViaToken({
           token: "invite-a",
-          userId: userId(2),
+          userId: guest,
         });
 
         const rejoined = yield* parties.joinViaToken({
           token: "invite-a",
-          userId: userId(2),
+          userId: guest,
         });
 
         const seat = yield* participations.upsertSeat({
           partyId,
-          sessionId: brand(SessionId)(11),
+          sessionId: seatSession,
           status: "confirmed",
-          userId: leader,
+          userId: tester,
         });
 
         const listed = yield* parties.readForViewer({
           partyId,
-          viewerId: userId(2),
+          viewerId: guest,
         });
 
         const strangerDelete = yield* parties.delete({
-          leaderId: userId(2),
+          leaderId: guest,
           partyId,
         });
 
-        const deleted = yield* parties.delete({ leaderId: leader, partyId });
-        const kept = yield* participations.listForSession(brand(SessionId)(11));
+        const deleted = yield* parties.delete({ leaderId: tester, partyId });
+        const kept = yield* participations.listForSession(seatSession);
 
         expect(joined.pipe(Option.map((join) => join.joined))).toEqual(
           Option.some(true)

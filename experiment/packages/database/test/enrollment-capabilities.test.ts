@@ -1,5 +1,5 @@
 import { expect, layer } from "@effect/vitest";
-import { CurrentSphere, CurrentViewer, SphereId, UserId } from "@zagrajmy/core";
+import { CurrentSphere, CurrentViewer } from "@zagrajmy/core";
 import { claimOffer } from "@zagrajmy/core/enrollment/claim-offer-capability";
 import { expireOffers } from "@zagrajmy/core/enrollment/expire-offers-capability";
 import { readEnrollFooter } from "@zagrajmy/core/enrollment/read-enroll-footer-capability";
@@ -13,38 +13,53 @@ import { DatabaseTest } from "../src/database-test.js";
 import { MailOutbox } from "../src/enrollment-notifier.js";
 import type { OutgoingMail } from "../src/enrollment-notifier.js";
 import { toSqlDateTime } from "../src/rows.js";
+import { sessionIdOf, sphereIdOf, userIdOf } from "./seed-keys.js";
 import { countRows, seedNow } from "./seed.js";
 
-const TESTER = 1;
+const seatAvailable = sessionIdOf({
+  event: "enroll-states",
+  title: "Seat Available Demo",
+});
 
-const SUPERUSER = 6;
+const waitingListOnly = sessionIdOf({
+  event: "enroll-states",
+  title: "Waiting List Only Demo",
+});
 
-const WAITER = 7;
+const waitlistPromotion = sessionIdOf({
+  event: "waitlist-demo",
+  title: "Waitlist Promotion Demo",
+});
 
-const SEAT_AVAILABLE = 11;
+const lateResignation1 = sessionIdOf({
+  event: "closed-enrollment",
+  title: "Late Resignation Demo 1",
+});
 
-const WAITING_LIST_ONLY = 12;
-
-const WAITLIST_PROMOTION = 1;
-
-const LATE_RESIGNATION_1 = 3;
-
-const LATE_RESIGNATION_2 = 5;
+const lateResignation2 = sessionIdOf({
+  event: "closed-enrollment",
+  title: "Late Resignation Demo 2",
+});
 
 const asViewer =
-  (userId: number, sphereId = 1) =>
+  (username: string, sphereDomain = "localhost:8000") =>
   <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-    effect.pipe(
-      Effect.provideService(
-        CurrentViewer,
-        Option.some({ id: UserId.make(userId), isSuperuser: false })
-      ),
-      Effect.provideService(CurrentSphere, {
-        domain: "localhost:8000",
-        id: SphereId.make(sphereId),
-        name: "Root",
-      })
-    );
+    Effect.gen(function* provideViewer() {
+      const id = yield* userIdOf(username);
+      const sphere = yield* sphereIdOf(sphereDomain);
+
+      return yield* effect.pipe(
+        Effect.provideService(
+          CurrentViewer,
+          Option.some({ id, isSuperuser: false })
+        ),
+        Effect.provideService(CurrentSphere, {
+          domain: sphereDomain,
+          id: sphere,
+          name: "Root",
+        })
+      );
+    });
 
 const atSeedTime = Effect.gen(function* atSeedTime() {
   yield* TestClock.setTime(DateTime.toEpochMillis(yield* seedNow));
@@ -78,13 +93,17 @@ const notificationsOf = (userId: number) =>
     );
   });
 
-const explicit = (sessionId: number, userId: number, value: string) =>
+const explicit = (options: {
+  sessionId: number;
+  userId: number;
+  value: string;
+}) =>
   submitEnrollments.handler({
-    choices: [{ userId, value }],
+    choices: [{ userId: options.userId, value: options.value }],
     guests: null,
     mode: "explicit",
     party: null,
-    sessionId,
+    sessionId: options.sessionId,
   });
 
 layer(DatabaseTest, { buildPerTest: true })("enrollment capabilities", (it) => {
@@ -93,14 +112,15 @@ layer(DatabaseTest, { buildPerTest: true })("enrollment capabilities", (it) => {
     () =>
       Effect.gen(function* roomLeft() {
         yield* atSeedTime;
+        const session = yield* seatAvailable;
 
         const form = yield* readEnrollmentForm.handler({
           party: null,
-          sessionId: SEAT_AVAILABLE,
+          sessionId: session,
         });
 
         const [footer] = yield* readEnrollFooter.handler({
-          sessionIds: [SEAT_AVAILABLE],
+          sessionIds: [session],
         });
 
         expect(form.seats.seatsLeft).toBe(5);
@@ -116,7 +136,7 @@ layer(DatabaseTest, { buildPerTest: true })("enrollment capabilities", (it) => {
           submitLabel: "Enroll",
           submitValue: "enroll",
         });
-      }).pipe(asViewer(TESTER))
+      }).pipe(asViewer("e2e-tester"))
   );
 
   it.effect(
@@ -125,10 +145,17 @@ layer(DatabaseTest, { buildPerTest: true })("enrollment capabilities", (it) => {
       Effect.gen(function* takeSeat() {
         yield* atSeedTime;
 
-        const done = yield* explicit(SEAT_AVAILABLE, TESTER, "enroll");
+        const session = yield* seatAvailable;
+        const tester = yield* userIdOf("e2e-tester");
 
-        expect(yield* statuses(SEAT_AVAILABLE)).toEqual([
-          { status: "confirmed", userId: TESTER },
+        const done = yield* explicit({
+          sessionId: session,
+          userId: tester,
+          value: "enroll",
+        });
+
+        expect(yield* statuses(session)).toEqual([
+          { status: "confirmed", userId: tester },
         ]);
         expect(done.footer.actions).toMatchObject({
           badge: { label: "You're enrolled" },
@@ -144,7 +171,7 @@ layer(DatabaseTest, { buildPerTest: true })("enrollment capabilities", (it) => {
             vars: {},
           },
         ]);
-      }).pipe(asViewer(TESTER))
+      }).pipe(asViewer("e2e-tester"))
   );
 
   it.effect(
@@ -153,31 +180,38 @@ layer(DatabaseTest, { buildPerTest: true })("enrollment capabilities", (it) => {
       Effect.gen(function* fullSession() {
         yield* atSeedTime;
 
+        const session = yield* waitingListOnly;
+        const tester = yield* userIdOf("e2e-tester");
+
         const [footer] = yield* readEnrollFooter.handler({
-          sessionIds: [WAITING_LIST_ONLY],
+          sessionIds: [session],
         });
 
         expect(footer?.footer.actions?.submitValue).toBe("waitlist");
 
-        const before = yield* statuses(WAITING_LIST_ONLY);
+        const before = yield* statuses(session);
 
-        const refused = yield* explicit(
-          WAITING_LIST_ONLY,
-          TESTER,
-          "enroll"
-        ).pipe(Effect.flip);
+        const refused = yield* explicit({
+          sessionId: session,
+          userId: tester,
+          value: "enroll",
+        }).pipe(Effect.flip);
 
         expect(refused._tag).toBe("EnrollmentRefused");
-        expect(yield* statuses(WAITING_LIST_ONLY)).toEqual(before);
+        expect(yield* statuses(session)).toEqual(before);
 
-        const joined = yield* explicit(WAITING_LIST_ONLY, TESTER, "waitlist");
+        const joined = yield* explicit({
+          sessionId: session,
+          userId: tester,
+          value: "waitlist",
+        });
 
         expect(joined.footer.actions?.badge?.label).toBe("On the waiting list");
-        expect(yield* statuses(WAITING_LIST_ONLY)).toContainEqual({
+        expect(yield* statuses(session)).toContainEqual({
           status: "waiting",
-          userId: TESTER,
+          userId: tester,
         });
-      }).pipe(asViewer(TESTER))
+      }).pipe(asViewer("e2e-tester"))
   );
 
   it.effect(
@@ -186,19 +220,22 @@ layer(DatabaseTest, { buildPerTest: true })("enrollment capabilities", (it) => {
       Effect.gen(function* foreignSession() {
         yield* atSeedTime;
         const before = yield* countRows("session_participant");
+        const session = yield* seatAvailable;
 
         const read = yield* readEnrollmentForm
-          .handler({ party: null, sessionId: SEAT_AVAILABLE })
+          .handler({ party: null, sessionId: session })
           .pipe(Effect.flip);
 
-        const written = yield* explicit(SEAT_AVAILABLE, TESTER, "enroll").pipe(
-          Effect.flip
-        );
+        const written = yield* explicit({
+          sessionId: session,
+          userId: yield* userIdOf("e2e-tester"),
+          value: "enroll",
+        }).pipe(Effect.flip);
 
         expect(read._tag).toBe("NotFound");
         expect(written._tag).toBe("NotFound");
         expect(yield* countRows("session_participant")).toBe(before);
-      }).pipe(asViewer(TESTER, 4))
+      }).pipe(asViewer("e2e-tester", "crew.localhost:8000"))
   );
 
   it.effect(
@@ -208,31 +245,33 @@ layer(DatabaseTest, { buildPerTest: true })("enrollment capabilities", (it) => {
 
       return Effect.gen(function* cancelPromotes() {
         yield* atSeedTime;
+        const session = yield* waitlistPromotion;
+        const waiter = yield* userIdOf("e2e-waiter");
 
         const done = yield* submitEnrollments.handler({
           choices: [],
           guests: null,
           mode: "desired",
           party: null,
-          sessionId: WAITLIST_PROMOTION,
+          sessionId: session,
         });
 
         expect(done.notices.map((notice) => notice.msgid)).toEqual([
           "Cancelled: {}",
         ]);
-        expect(yield* statuses(WAITLIST_PROMOTION)).toEqual([
-          { status: "confirmed", userId: WAITER },
+        expect(yield* statuses(session)).toEqual([
+          { status: "confirmed", userId: waiter },
         ]);
 
-        const [promoted] = yield* notificationsOf(WAITER);
+        const [promoted] = yield* notificationsOf(waiter);
         expect(promoted?.kind).toBe("waitlist_promoted");
         expect(promoted?.title).toContain("Waitlist Promotion Demo");
         expect(promoted?.url).toBe(
-          `http://localhost:8000/event/waitlist-demo/session/${WAITLIST_PROMOTION}/enrollment/`
+          `http://localhost:8000/event/waitlist-demo/session/${session}/enrollment/`
         );
         expect(mails.map((mail) => mail.to)).toEqual(["e2e-waiter@test.local"]);
       }).pipe(
-        asViewer(SUPERUSER),
+        asViewer("admin"),
         Effect.provideService(MailOutbox, {
           send: (mail) =>
             Effect.sync(() => {
@@ -251,6 +290,8 @@ layer(DatabaseTest, { buildPerTest: true })("enrollment capabilities", (it) => {
         const sql = yield* SqlClient;
         const now = yield* DateTime.now;
         const lapsed = toSqlDateTime(DateTime.subtract(now, { minutes: 5 }));
+        const session = yield* seatAvailable;
+        const tester = yield* userIdOf("e2e-tester");
 
         yield* sql`INSERT INTO session_participant ${sql.insert({
           claim_token: "lapsed-token",
@@ -261,9 +302,9 @@ layer(DatabaseTest, { buildPerTest: true })("enrollment capabilities", (it) => {
           offer_expires_at: lapsed,
           offered_at: lapsed,
           party_id: null,
-          session_id: SEAT_AVAILABLE,
+          session_id: session,
           status: "offered",
-          user_id: TESTER,
+          user_id: tester,
         })}`;
 
         const first = yield* expireOffers.handler({});
@@ -271,9 +312,9 @@ layer(DatabaseTest, { buildPerTest: true })("enrollment capabilities", (it) => {
 
         expect(first.expired).toBe(1);
         expect(second).toEqual({ expired: 0, promoted: 0 });
-        expect(yield* statuses(SEAT_AVAILABLE)).toEqual([]);
-        expect((yield* notificationsOf(TESTER))[0]?.kind).toBe("offer_expired");
-      }).pipe(asViewer(TESTER))
+        expect(yield* statuses(session)).toEqual([]);
+        expect((yield* notificationsOf(tester))[0]?.kind).toBe("offer_expired");
+      }).pipe(asViewer("e2e-tester"))
   );
 
   it.effect(
@@ -284,6 +325,9 @@ layer(DatabaseTest, { buildPerTest: true })("enrollment capabilities", (it) => {
         const sql = yield* SqlClient;
         const now = yield* DateTime.now;
         const stamp = toSqlDateTime(now);
+        const waiter = yield* userIdOf("e2e-waiter");
+        const confirmedIn = yield* lateResignation1;
+        const offeredIn = yield* lateResignation2;
 
         yield* sql`INSERT INTO session_participant ${sql.insert({
           claim_token: "",
@@ -294,9 +338,9 @@ layer(DatabaseTest, { buildPerTest: true })("enrollment capabilities", (it) => {
           offer_expires_at: null,
           offered_at: null,
           party_id: null,
-          session_id: LATE_RESIGNATION_1,
+          session_id: confirmedIn,
           status: "confirmed",
-          user_id: WAITER,
+          user_id: waiter,
         })}`;
 
         yield* sql`INSERT INTO session_participant ${sql.insert({
@@ -310,17 +354,17 @@ layer(DatabaseTest, { buildPerTest: true })("enrollment capabilities", (it) => {
           ),
           offered_at: stamp,
           party_id: null,
-          session_id: LATE_RESIGNATION_2,
+          session_id: offeredIn,
           status: "offered",
-          user_id: WAITER,
+          user_id: waiter,
         })}`;
 
         const claimed = yield* claimOffer.handler({ token: "held-token" });
 
         expect(claimed.outcome).toBe("conflict");
-        expect(yield* statuses(LATE_RESIGNATION_2)).not.toContainEqual(
-          expect.objectContaining({ userId: WAITER })
+        expect(yield* statuses(offeredIn)).not.toContainEqual(
+          expect.objectContaining({ userId: waiter })
         );
-      }).pipe(asViewer(TESTER))
+      }).pipe(asViewer("e2e-tester"))
   );
 });

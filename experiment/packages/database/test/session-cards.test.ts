@@ -1,27 +1,19 @@
 import { describe, expect, layer } from "@effect/vitest";
-import {
-  EventId,
-  EventStore,
-  SessionId,
-  SessionStore,
-  SphereId,
-} from "@zagrajmy/core";
+import { EventStore, SessionStore } from "@zagrajmy/core";
 import { Effect, Option } from "effect";
 
 import { DatabaseTest } from "../src/database-test.js";
-import { brand, seedNow } from "./seed.js";
-
-const rootSphere = brand(SphereId)(1);
-
-const eventId = brand(EventId);
-
-const sessionId = brand(SessionId);
+import { eventIdOf, sessionIdOf, sphereIdOf } from "./seed-keys.js";
+import { seedNow } from "./seed.js";
 
 const eventBySlug = (slug: string) =>
   Effect.gen(function* readEvent() {
     const events = yield* EventStore;
 
-    return yield* events.readBySlug({ slug, sphereId: rootSphere });
+    return yield* events.readBySlug({
+      slug,
+      sphereId: yield* sphereIdOf("localhost:8000"),
+    });
   });
 
 const cardsOf = (slug: string, rosterUpTo = 100) =>
@@ -69,16 +61,21 @@ layer(DatabaseTest)("SessionStore event page", (it) => {
         const sessions = yield* SessionStore;
         const now = yield* seedNow;
 
+        const mega = yield* sessionIdOf({
+          event: "autumn-open",
+          title: "Mega Strategy Lab",
+        });
+
         const own = yield* sessions.readScheduledCard({
-          eventId: eventId(11),
+          eventId: yield* eventIdOf("autumn-open"),
           now,
-          sessionId: sessionId(17),
+          sessionId: mega,
         });
 
         const foreign = yield* sessions.readScheduledCard({
-          eventId: eventId(8),
+          eventId: yield* eventIdOf("council-retreat-3"),
           now,
-          sessionId: sessionId(17),
+          sessionId: mega,
         });
 
         expect(own.pipe(Option.map((card) => card.session.title))).toEqual(
@@ -206,13 +203,33 @@ layer(DatabaseTest)("SessionStore event page", (it) => {
         const sessions = yield* SessionStore;
         const now = yield* seedNow;
 
-        const counts = yield* Effect.forEach([11, 25, 41, 42, 8], (id) =>
-          sessions
-            .listProposalCards({ eventId: eventId(id), now, presenterId: null })
-            .pipe(Effect.map((cards) => cards.length))
+        const counts = yield* Effect.forEach(
+          [
+            "autumn-open",
+            "accept-lab",
+            "slot-con",
+            "worst-case",
+            "council-retreat-3",
+          ],
+          (slug) =>
+            Effect.gen(function* countProposals() {
+              const cards = yield* sessions.listProposalCards({
+                eventId: yield* eventIdOf(slug),
+                now,
+                presenterId: null,
+              });
+
+              return [slug, cards.length] as const;
+            })
         );
 
-        expect(counts).toEqual([2, 2, 1, 2, 0]);
+        expect(counts).toEqual([
+          ["autumn-open", 2],
+          ["accept-lab", 2],
+          ["slot-con", 1],
+          ["worst-case", 2],
+          ["council-retreat-3", 0],
+        ]);
       })
     );
   });

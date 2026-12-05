@@ -1,11 +1,5 @@
 import { expect, layer } from "@effect/vitest";
-import {
-  CurrentSphere,
-  CurrentViewer,
-  SphereId,
-  UserId,
-  configLayer,
-} from "@zagrajmy/core";
+import { CurrentSphere, CurrentViewer, configLayer } from "@zagrajmy/core";
 import type { Viewer } from "@zagrajmy/core";
 import {
   deleteFacilitatorHandler,
@@ -29,46 +23,80 @@ import { Effect, Option, Predicate, Schema } from "effect";
 import { SqlClient } from "effect/sql/SqlClient";
 
 import { DatabaseTest } from "../src/database-test.js";
-import { brand, countRows } from "./seed.js";
+import {
+  facilitatorIdOf,
+  sessionIdOf,
+  spaceIdOf,
+  sphereIdOf,
+  userIdOf,
+} from "./seed-keys.js";
+import { countRows, insertTimeSlot } from "./seed.js";
 
-const sphereId = brand(SphereId);
+const root = { domain: "localhost:8000", name: "Root Domain Sphere" };
 
-const userId = brand(UserId);
-
-const root = {
-  domain: "localhost:8000",
-  id: sphereId(1),
-  name: "Root Domain Sphere",
-};
-
-const crew = {
-  domain: "crew.localhost:8000",
-  id: sphereId(4),
-  name: "Crew Sphere",
-};
-
-const manager: Viewer = { id: userId(15), isSuperuser: false };
+const crew = { domain: "crew.localhost:8000", name: "Crew Sphere" };
 
 const asViewer =
-  (options: Readonly<{ sphere: typeof root; viewer: Option.Option<Viewer> }>) =>
+  (
+    options: Readonly<{
+      sphere: typeof root;
+      username: Option.Option<string>;
+    }>
+  ) =>
   <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-    effect.pipe(
-      Effect.provideService(CurrentSphere, options.sphere),
-      Effect.provideService(CurrentViewer, options.viewer),
-      Effect.provide(
-        configLayer({ DATABASE_PATH: "unused.sqlite3", SECRET_KEY: "unused" })
-      )
-    );
+    Effect.gen(function* provideViewer() {
+      const sphereId = yield* sphereIdOf(options.sphere.domain);
 
-const asRootManager = asViewer({ sphere: root, viewer: Option.some(manager) });
+      const viewerIds = yield* Effect.forEach(
+        Option.toArray(options.username),
+        userIdOf
+      );
 
-const trackForm = {
-  eventSlug: "thornwood-days",
-  isPublic: true,
-  managerIds: [],
-  name: "Lantern Stories",
-  spaceIds: [36],
-};
+      const viewer = Option.fromIterable(viewerIds).pipe(
+        Option.map((id): Viewer => ({ id, isSuperuser: false }))
+      );
+
+      return yield* effect.pipe(
+        Effect.provideService(CurrentSphere, {
+          ...options.sphere,
+          id: sphereId,
+        }),
+        Effect.provideService(CurrentViewer, viewer),
+        Effect.provide(
+          configLayer({ DATABASE_PATH: "unused.sqlite3", SECRET_KEY: "unused" })
+        )
+      );
+    });
+
+const asRootManager = asViewer({
+  sphere: root,
+  username: Option.some("e2e-manager"),
+});
+
+const trackForm = Effect.gen(function* trackForm() {
+  return {
+    eventSlug: "thornwood-days",
+    isPublic: true,
+    managerIds: [],
+    name: "Lantern Stories",
+    spaceIds: [yield* spaceIdOf({ event: "thornwood-days", name: "Oak Room" })],
+  };
+});
+
+const boardGameNight = sessionIdOf({
+  event: "sunhaven-festival",
+  title: "Board Game Night",
+});
+
+const soloShowcase = sessionIdOf({
+  event: "accept-lab",
+  title: "Solo Showcase",
+});
+
+const aliceMorgan = facilitatorIdOf({
+  event: "sunhaven-festival",
+  slug: "alice-morgan",
+});
 
 const scalar = (query: string) =>
   Effect.gen(function* readScalar() {
@@ -97,7 +125,7 @@ layer(DatabaseTest, { buildPerTest: true })(
           const before = yield* countRows("track");
 
           const failure = yield* createTrackHandler({
-            ...trackForm,
+            ...(yield* trackForm),
             eventSlug: "crew-open-night",
           }).pipe(asRootManager, Effect.flip);
 
@@ -109,10 +137,10 @@ layer(DatabaseTest, { buildPerTest: true })(
     it.effect("a manager of one sphere is refused the panel of another", () =>
       Effect.gen(function* otherSphere() {
         const failure = yield* createTrackHandler({
-          ...trackForm,
+          ...(yield* trackForm),
           eventSlug: "crew-open-night",
         }).pipe(
-          asViewer({ sphere: crew, viewer: Option.some(manager) }),
+          asViewer({ sphere: crew, username: Option.some("e2e-manager") }),
           Effect.flip
         );
 
@@ -126,8 +154,8 @@ layer(DatabaseTest, { buildPerTest: true })(
       "a signed-out caller is asked to sign in before anything is read",
       () =>
         Effect.gen(function* signedOut() {
-          const failure = yield* createTrackHandler(trackForm).pipe(
-            asViewer({ sphere: root, viewer: Option.none() }),
+          const failure = yield* createTrackHandler(yield* trackForm).pipe(
+            asViewer({ sphere: root, username: Option.none() }),
             Effect.flip
           );
 
@@ -138,15 +166,14 @@ layer(DatabaseTest, { buildPerTest: true })(
     it.effect("a comms member reads the panel but cannot write it", () =>
       Effect.gen(function* readOnlyRole() {
         const sql = yield* SqlClient;
+        const sphereId = yield* sphereIdOf(root.domain);
+        const tester = yield* userIdOf("e2e-tester");
 
-        yield* sql`INSERT INTO sphere_managers (sphere_id, user_id, role) VALUES (1, 1, 'comms')`;
+        yield* sql`INSERT INTO sphere_managers (sphere_id, user_id, role) VALUES (${sphereId}, ${tester}, 'comms')`;
         const before = yield* countRows("track");
 
-        const failure = yield* createTrackHandler(trackForm).pipe(
-          asViewer({
-            sphere: root,
-            viewer: Option.some({ id: userId(1), isSuperuser: false }),
-          }),
+        const failure = yield* createTrackHandler(yield* trackForm).pipe(
+          asViewer({ sphere: root, username: Option.some("e2e-tester") }),
           Effect.flip
         );
 
@@ -160,13 +187,15 @@ layer(DatabaseTest, { buildPerTest: true })(
       () =>
         Effect.gen(function* foreignSpace() {
           const foreignSpaceId = yield* scalar(
-            "SELECT id AS value FROM space WHERE event_id <> 15 LIMIT 1"
+            `SELECT space.id AS value FROM space
+              JOIN event ON event.id = space.event_id
+              WHERE event.slug <> 'thornwood-days' LIMIT 1`
           );
 
           const before = yield* countRows("track");
 
           const failure = yield* createTrackHandler({
-            ...trackForm,
+            ...(yield* trackForm),
             spaceIds: [Number(foreignSpaceId)],
           }).pipe(asRootManager, Effect.flip);
 
@@ -189,7 +218,7 @@ layer(DatabaseTest, { buildPerTest: true })(
       () =>
         Effect.gen(function* foreignTrack() {
           const update = yield* updateTrackHandler({
-            ...trackForm,
+            ...(yield* trackForm),
             name: "Hijacked",
             trackSlug: "adventure",
           }).pipe(asRootManager, Effect.flip);
@@ -213,10 +242,10 @@ layer(DatabaseTest, { buildPerTest: true })(
       "the same track name in another case is a duplicate, reported on the name field",
       () =>
         Effect.gen(function* duplicateName() {
-          yield* createTrackHandler(trackForm).pipe(asRootManager);
+          yield* createTrackHandler(yield* trackForm).pipe(asRootManager);
 
           const failure = yield* createTrackHandler({
-            ...trackForm,
+            ...(yield* trackForm),
             name: "LANTERN STORIES",
           }).pipe(asRootManager, Effect.flip);
 
@@ -237,30 +266,38 @@ layer(DatabaseTest, { buildPerTest: true })(
       "a proposal of another event is NotFound and keeps its status",
       () =>
         Effect.gen(function* foreignProposal() {
+          const proposalId = yield* boardGameNight;
+
           const failure = yield* changeProposalStatusHandler({
             eventSlug: "autumn-open",
-            proposalId: 150,
+            proposalId,
             status: "rejected",
           }).pipe(asRootManager, Effect.flip);
 
           expect(failure._tag).toBe("NotFound");
           expect(
-            yield* scalar("SELECT status AS value FROM session WHERE id = 150")
+            yield* scalar(
+              `SELECT status AS value FROM session WHERE id = ${proposalId}`
+            )
           ).toBe("accepted");
         })
     );
 
     it.effect("a scheduled proposal can only stay accepted", () =>
       Effect.gen(function* scheduled() {
+        const proposalId = yield* boardGameNight;
+
         const failure = yield* changeProposalStatusHandler({
           eventSlug: "sunhaven-festival",
-          proposalId: 150,
+          proposalId,
           status: "rejected",
         }).pipe(asRootManager, Effect.flip);
 
         expect(failure._tag).toBe("ProposalScheduled");
         expect(
-          yield* scalar("SELECT status AS value FROM session WHERE id = 150")
+          yield* scalar(
+            `SELECT status AS value FROM session WHERE id = ${proposalId}`
+          )
         ).toBe("accepted");
       })
     );
@@ -269,6 +306,8 @@ layer(DatabaseTest, { buildPerTest: true })(
       "a facilitator named on sessions is not deleted, and the refusal carries the counts",
       () =>
         Effect.gen(function* namedOnSessions() {
+          const alice = yield* aliceMorgan;
+
           const failure = yield* deleteFacilitatorHandler({
             eventSlug: "sunhaven-festival",
             facilitatorSlug: "alice-morgan",
@@ -277,7 +316,7 @@ layer(DatabaseTest, { buildPerTest: true })(
           expect(failure._tag).toBe("FacilitatorHasSessions");
           expect(
             yield* scalar(
-              "SELECT deleted_at AS value FROM facilitator WHERE id = 82"
+              `SELECT deleted_at AS value FROM facilitator WHERE id = ${alice}`
             )
           ).toBeNull();
         })
@@ -287,8 +326,10 @@ layer(DatabaseTest, { buildPerTest: true })(
       "an accreditation outside the choices is a field error and the facilitator keeps its own",
       () =>
         Effect.gen(function* badAccreditation() {
+          const alice = yield* aliceMorgan;
+
           const before = yield* scalar(
-            "SELECT accreditation_type AS value FROM facilitator WHERE id = 82"
+            `SELECT accreditation_type AS value FROM facilitator WHERE id = ${alice}`
           );
 
           const failure = yield* updateFacilitatorHandler({
@@ -306,7 +347,7 @@ layer(DatabaseTest, { buildPerTest: true })(
           ).toEqual(["accreditation_type"]);
           expect(
             yield* scalar(
-              "SELECT accreditation_type AS value FROM facilitator WHERE id = 82"
+              `SELECT accreditation_type AS value FROM facilitator WHERE id = ${alice}`
             )
           ).toBe(before);
         })
@@ -314,21 +355,26 @@ layer(DatabaseTest, { buildPerTest: true })(
 
     it.effect("accepting into a space of another event places nothing", () =>
       Effect.gen(function* foreignSpace() {
+        const proposalId = yield* soloShowcase;
+        const timeSlotId = yield* insertTimeSlot("accept-lab");
+
         const failure = yield* acceptProposalHandler({
           eventSlug: "accept-lab",
-          proposalId: 27,
-          spaceId: 1,
-          timeSlotId: 5,
+          proposalId,
+          spaceId: yield* spaceIdOf({ event: "slot-con", name: "Block Room" }),
+          timeSlotId,
         }).pipe(asRootManager, Effect.flip);
 
         expect(failure._tag).toBe("NotFound");
         expect(
           yield* scalar(
-            "SELECT COUNT(*) AS value FROM agenda_item WHERE session_id = 27"
+            `SELECT COUNT(*) AS value FROM agenda_item WHERE session_id = ${proposalId}`
           )
         ).toBe(0);
         expect(
-          yield* scalar("SELECT status AS value FROM session WHERE id = 27")
+          yield* scalar(
+            `SELECT status AS value FROM session WHERE id = ${proposalId}`
+          )
         ).toBe("pending");
       })
     );
@@ -337,36 +383,53 @@ layer(DatabaseTest, { buildPerTest: true })(
       "acceptance books the slot once, tells the proposer, and books a second proposal into the same room and time",
       () =>
         Effect.gen(function* acceptTwice() {
+          const first = yield* soloShowcase;
+
+          const second = yield* sessionIdOf({
+            event: "accept-lab",
+            title: "Solo Encore",
+          });
+
+          const tester = yield* userIdOf("e2e-tester");
+          const timeSlotId = yield* insertTimeSlot("accept-lab");
+
+          const spaceId = yield* spaceIdOf({
+            event: "accept-lab",
+            name: "The Only Room",
+          });
+
           yield* acceptProposalHandler({
             eventSlug: "accept-lab",
-            proposalId: 27,
-            spaceId: 46,
-            timeSlotId: 5,
+            proposalId: first,
+            spaceId,
+            timeSlotId,
           }).pipe(asRootManager);
 
           yield* acceptProposalHandler({
             eventSlug: "accept-lab",
-            proposalId: 28,
-            spaceId: 46,
-            timeSlotId: 5,
+            proposalId: second,
+            spaceId,
+            timeSlotId,
           }).pipe(asRootManager);
 
           expect(
-            yield* scalar("SELECT status AS value FROM session WHERE id = 27")
+            yield* scalar(
+              `SELECT status AS value FROM session WHERE id = ${first}`
+            )
           ).toBe("accepted");
           expect(
             yield* scalar(
-              "SELECT COUNT(*) AS value FROM agenda_item WHERE session_id = 27"
+              `SELECT COUNT(*) AS value FROM agenda_item WHERE session_id = ${first}`
             )
           ).toBe(1);
           expect(
             yield* scalar(
-              "SELECT title AS value FROM notification WHERE kind = 'proposal_accepted' AND recipient_id = 1 AND json_extract(payload, '$.session_id') = 27"
+              `SELECT title AS value FROM notification WHERE kind = 'proposal_accepted' AND recipient_id = ${tester} AND json_extract(payload, '$.session_id') = ${first}`
             )
           ).toBe("Accepted: Solo Showcase");
           expect(
             yield* scalar(
-              "SELECT COUNT(*) AS value FROM agenda_item WHERE session_id = 28"
+              `SELECT COUNT(*) AS value FROM agenda_item WHERE session_id = ${second}`
             )
           ).toBe(1);
         })

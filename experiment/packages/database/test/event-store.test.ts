@@ -1,20 +1,18 @@
 import { describe, expect, layer } from "@effect/vitest";
-import { EventStore, SphereId } from "@zagrajmy/core";
-import { Effect, Exit, Schema } from "effect";
+import { EventStore } from "@zagrajmy/core";
+import { DateTime, Effect, Exit, Schema } from "effect";
 
 import { DatabaseTest } from "../src/database-test.js";
-import { brand, seedNow } from "./seed.js";
-
-const rootSphere = brand(SphereId)(1);
-
-const crewSphere = brand(SphereId)(4);
+import { sphereIdOf } from "./seed-keys.js";
+import { countSphereEvents, seedNow, slugsStartingLast } from "./seed.js";
 
 const LooseSphereId = Schema.Number.pipe(Schema.brand("SphereId"));
 
 layer(DatabaseTest)("EventStore", (it) => {
   describe("feed visibility hides what Django's listed_events hides", () => {
-    it.effect("lists the 34 public, published events of the root sphere", () =>
+    it.effect("lists every root event but the one unlisted sneak peek", () =>
       Effect.gen(function* step1() {
+        const rootSphere = yield* sphereIdOf("localhost:8000");
         const events = yield* EventStore;
 
         const feed = yield* events.listForFeed({
@@ -23,7 +21,7 @@ layer(DatabaseTest)("EventStore", (it) => {
           sphereId: rootSphere,
         });
 
-        expect(feed).toHaveLength(34);
+        expect(feed).toHaveLength((yield* countSphereEvents(rootSphere)) - 1);
         expect(feed.map((event) => event.slug)).not.toContain(
           "root-sneak-peek"
         );
@@ -34,6 +32,7 @@ layer(DatabaseTest)("EventStore", (it) => {
       "adds only the unlisted root-sneak-peek when hidden events are included",
       () =>
         Effect.gen(function* step2() {
+          const rootSphere = yield* sphereIdOf("localhost:8000");
           const events = yield* EventStore;
           const now = yield* seedNow;
 
@@ -51,7 +50,7 @@ layer(DatabaseTest)("EventStore", (it) => {
 
           const listedSlugs = new Set(listed.map((event) => event.slug));
 
-          expect(all).toHaveLength(35);
+          expect(all).toHaveLength(yield* countSphereEvents(rootSphere));
           expect(
             all
               .filter((event) => !listedSlugs.has(event.slug))
@@ -61,9 +60,10 @@ layer(DatabaseTest)("EventStore", (it) => {
     );
 
     it.effect(
-      "orders by start time, past-convention first and facilitator-edit-demo last",
+      "orders by start time, past-convention first and an event of the latest start last",
       () =>
         Effect.gen(function* step3() {
+          const rootSphere = yield* sphereIdOf("localhost:8000");
           const events = yield* EventStore;
 
           const feed = yield* events.listForFeed({
@@ -72,13 +72,23 @@ layer(DatabaseTest)("EventStore", (it) => {
             sphereId: rootSphere,
           });
 
+          const starts = feed.map((event) =>
+            DateTime.toEpochMillis(event.startTime)
+          );
+
           expect(feed[0]?.slug).toBe("past-convention");
-          expect(feed.at(-1)?.slug).toBe("facilitator-edit-demo");
+          expect(yield* slugsStartingLast(rootSphere)).toContain(
+            feed.at(-1)?.slug
+          );
+          expect(starts).toEqual(
+            starts.toSorted((left, right) => left - right)
+          );
         })
     );
 
     it.effect("counts only public scheduled sessions per event", () =>
       Effect.gen(function* step4() {
+        const rootSphere = yield* sphereIdOf("localhost:8000");
         const events = yield* EventStore;
 
         const feed = yield* events.listForFeed({
@@ -102,6 +112,8 @@ layer(DatabaseTest)("EventStore", (it) => {
   describe("scoping", () => {
     it.effect("does not find another sphere's event by slug", () =>
       Effect.gen(function* step5() {
+        const rootSphere = yield* sphereIdOf("localhost:8000");
+        const crewSphere = yield* sphereIdOf("crew.localhost:8000");
         const events = yield* EventStore;
 
         const foreign = yield* Effect.exit(
