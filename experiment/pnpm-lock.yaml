@@ -5,8 +5,8 @@ settings:
   excludeLinksFromLockfile: false
 
 overrides:
-  '@effect/platform-node': 4.1.7
-  '@effect/platform-node-shared': 4.1.7
+  '@effect/platform-node': 4.2.0
+  '@effect/platform-node-shared': 4.2.0
 
 importers:
 
@@ -14,7 +14,7 @@ importers:
     devDependencies:
       '@foldkit/oxlint-plugin':
         specifier: 0.15.4
-        version: 0.15.4(effect@4.1.7)
+        version: 0.15.4(effect@4.2.0)
       '@oxlint/plugins':
         specifier: 1.96.0
         version: 1.96.0
@@ -22,8 +22,8 @@ importers:
         specifier: 24.19.2
         version: 24.19.2
       effect:
-        specifier: 4.1.7
-        version: 4.1.7
+        specifier: 4.2.0
+        version: 4.2.0
       oxfmt:
         specifier: 0.81.0
         version: 0.81.0
@@ -49,11 +49,11 @@ importers:
   apps/server:
     dependencies:
       '@effect/platform-node':
-        specifier: 4.1.7
-        version: 4.1.7(effect@4.1.7)(redis@6.3.1)
+        specifier: 4.2.0
+        version: 4.2.0(effect@4.2.0)(redis@6.3.1)
       '@effect/sql-sqlite-node':
-        specifier: 4.1.7
-        version: 4.1.7(effect@4.1.7)
+        specifier: 4.2.0
+        version: 4.2.0(effect@4.2.0)
       '@zagrajmy/auth':
         specifier: workspace:*
         version: link:../../packages/auth
@@ -73,12 +73,12 @@ importers:
         specifier: workspace:*
         version: link:../web
       effect:
-        specifier: 4.1.7
-        version: 4.1.7
+        specifier: 4.2.0
+        version: 4.2.0
     devDependencies:
       '@effect/vitest':
-        specifier: 4.1.7
-        version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@types/node@24.19.2)(jsdom@30.1.3)(vite@8.4.1(@types/node@24.19.2)(jiti@2.7.0)(yaml@2.9.1)))
+        specifier: 4.2.0
+        version: 4.2.0(effect@4.2.0)(vitest@5.1.2(@types/node@24.19.2)(jsdom@30.1.3)(vite@8.4.1(@types/node@24.19.2)(jiti@2.7.0)(yaml@2.9.1)))
       '@types/node':
         specifier: 24.19.2
         version: 24.19.2
@@ -92,11 +92,11 @@ importers:
   apps/web:
     dependencies:
       '@effect/platform-browser':
-        specifier: 4.1.7
-        version: 4.1.7(effect@4.1.7)
+        specifier: 4.2.0
+        version: 4.2.0(effect@4.2.0)
       '@foldkit/ui':
         specifier: 0.171.1
-        version: 0.171.1(effect@4.1.7)(foldkit@0.171.1(@effect/platform-browser@4.1.7(effect@4.1.7))(effect@4.1.7))
+        version: 0.171.1(effect@4.2.0)(foldkit@0.171.1(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))
       '@zagrajmy/auth':
         specifier: workspace:*
         version: link:../../packages/auth
@@ -113,24 +113,24 @@ importers:
         specifier: workspace:*
         version: link:../../packages/i18n
       effect:
-        specifier: 4.1.7
-        version: 4.1.7
+        specifier: 4.2.0
+        version: 4.2.0
       foldkit:
         specifier: 0.171.1
-        version: 0.171.1(@effect/platform-browser@4.1.7(effect@4.1.7))(effect@4.1.7)
+        version: 0.171.1(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       marked:
         specifier: 18.4.0
         version: 18.4.0
     devDependencies:
       '@effect/platform-node':
-        specifier: 4.1.7
-        version: 4.1.7(effect@4.1.7)(redis@6.3.1)
+        specifier: 4.2.0
+        version: 4.2.0(effect@4.2.0)(redis@6.3.1)
       '@effect/vitest':
-        specifier: 4.1.7
-        version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@types/node@24.19.2)(jsdom@30.1.3)(vite@8.4.1(@types/node@24.19.2)(jiti@2.7.0)(yaml@2.9.1)))
+        specifier: 4.2.0
+        version: 4.2.0(effect@4.2.0)(vitest@5.1.2(@types/node@24.19.2)(jsdom@30.1.3)(vite@8.4.1(@types/node@24.19.2)(jiti@2.7.0)(yaml@2.9.1)))
       '@foldkit/vite-plugin':
         specifier: 0.29.1
-        version: 0.29.1(effect@4.1.7)(foldkit@0.171.1(@effect/platform-browser@4.1.7(effect@4.1.7))(effect@4.1.7))(redis@6.3.1)(vite@8.4.1(@types/node@24.19.2)(jiti@2.7.0)(yaml@2.9.1))
+        version: 0.29.1(effect@4.2.0)(foldkit@0.171.1(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))(redis@6.3.1)(vite@8.4.1(@types/node@24.19.2)(jiti@2.7.0)(yaml@2.9.1))
       '@hasparus/tailwind':
         specifier: 1.1.8
         version: 1.1.8(tailwindcss@4.3.5)
@@ -168,12 +168,12 @@ importers:
         specifier: workspace:*
         version: link:../database
       effect:
-        specifier: 4.1.7
-        version: 4.1.7
+        specifier: 4.2.0
+        version: 4.2.0
     devDependencies:
       '@effect/vitest':
-        specifier: 4.1.7
-        version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@types/node@24.19.2)(jsdom@30.1.3)(vite@8.4.1(@types/node@24.19.2)(jiti@2.7.0)(yaml@2.9.1)))
+        specifier: 4.2.0
+        version: 4.2.0(effect@4.2.0)(vitest@5.1.2(@types/node@24.19.2)(jsdom@30.1.3)(vite@8.4.1(@types/node@24.19.2)(jiti@2.7.0)(yaml@2.9.1)))
       '@types/node':
         specifier: 24.19.2
         version: 24.19.2
@@ -187,15 +187,15 @@ importers:
   packages/capability:
     dependencies:
       effect:
-        specifier: 4.1.7
-        version: 4.1.7
+        specifier: 4.2.0
+        version: 4.2.0
     devDependencies:
       '@effect/platform-node':
-        specifier: 4.1.7
-        version: 4.1.7(effect@4.1.7)(redis@6.3.1)
+        specifier: 4.2.0
+        version: 4.2.0(effect@4.2.0)(redis@6.3.1)
       '@effect/vitest':
-        specifier: 4.1.7
-        version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@types/node@24.19.2)(jsdom@30.1.3)(vite@8.4.1(@types/node@24.19.2)(jiti@2.7.0)(yaml@2.9.1)))
+        specifier: 4.2.0
+        version: 4.2.0(effect@4.2.0)(vitest@5.1.2(@types/node@24.19.2)(jsdom@30.1.3)(vite@8.4.1(@types/node@24.19.2)(jiti@2.7.0)(yaml@2.9.1)))
       '@types/node':
         specifier: 24.19.2
         version: 24.19.2
@@ -212,12 +212,12 @@ importers:
         specifier: workspace:*
         version: link:../capability
       effect:
-        specifier: 4.1.7
-        version: 4.1.7
+        specifier: 4.2.0
+        version: 4.2.0
     devDependencies:
       '@effect/vitest':
-        specifier: 4.1.7
-        version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@types/node@24.19.2)(jsdom@30.1.3)(vite@8.4.1(@types/node@24.19.2)(jiti@2.7.0)(yaml@2.9.1)))
+        specifier: 4.2.0
+        version: 4.2.0(effect@4.2.0)(vitest@5.1.2(@types/node@24.19.2)(jsdom@30.1.3)(vite@8.4.1(@types/node@24.19.2)(jiti@2.7.0)(yaml@2.9.1)))
       '@types/node':
         specifier: 24.19.2
         version: 24.19.2
@@ -231,8 +231,8 @@ importers:
   packages/database:
     dependencies:
       '@effect/sql-sqlite-node':
-        specifier: 4.1.7
-        version: 4.1.7(effect@4.1.7)
+        specifier: 4.2.0
+        version: 4.2.0(effect@4.2.0)
       '@zagrajmy/core':
         specifier: workspace:*
         version: link:../core
@@ -240,12 +240,12 @@ importers:
         specifier: workspace:*
         version: link:../i18n
       effect:
-        specifier: 4.1.7
-        version: 4.1.7
+        specifier: 4.2.0
+        version: 4.2.0
     devDependencies:
       '@effect/vitest':
-        specifier: 4.1.7
-        version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@types/node@24.19.2)(jsdom@30.1.3)(vite@8.4.1(@types/node@24.19.2)(jiti@2.7.0)(yaml@2.9.1)))
+        specifier: 4.2.0
+        version: 4.2.0(effect@4.2.0)(vitest@5.1.2(@types/node@24.19.2)(jsdom@30.1.3)(vite@8.4.1(@types/node@24.19.2)(jiti@2.7.0)(yaml@2.9.1)))
       '@types/node':
         specifier: 24.19.2
         version: 24.19.2
@@ -259,12 +259,12 @@ importers:
   packages/i18n:
     dependencies:
       effect:
-        specifier: 4.1.7
-        version: 4.1.7
+        specifier: 4.2.0
+        version: 4.2.0
     devDependencies:
       '@effect/vitest':
-        specifier: 4.1.7
-        version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@types/node@24.19.2)(jsdom@30.1.3)(vite@8.4.1(@types/node@24.19.2)(jiti@2.7.0)(yaml@2.9.1)))
+        specifier: 4.2.0
+        version: 4.2.0(effect@4.2.0)(vitest@5.1.2(@types/node@24.19.2)(jsdom@30.1.3)(vite@8.4.1(@types/node@24.19.2)(jiti@2.7.0)(yaml@2.9.1)))
       '@types/node':
         specifier: 24.19.2
         version: 24.19.2
@@ -350,33 +350,33 @@ packages:
     resolution: {integrity: sha512-OoKoR0f76dCY666JlcbhmVTs2drYj1GUXZTYTcbUgJjh9Nv41aFfZ21bPQTERm5+L5cBDo466NltB2lplS5GBw==}
     engines: {node: '>=20.19.0'}
 
-  '@effect/platform-browser@4.1.7':
-    resolution: {integrity: sha512-fvEGHHgsr4mJsLYkF+vCv+Uv5s1YtBzlUqcg5TNzxVA8WXEAkbOh4v/h1551VhtVai/3h0Pq9fkpJ1duBTxTnw==}
+  '@effect/platform-browser@4.2.0':
+    resolution: {integrity: sha512-9rU28t5eEv7tJR+NMIZc6NlrCTtflaKtK2Jnfffkz7LU10Z0ZSI204q3O4R8lyLjRl3OmIyz7g+xXSoM1TcglQ==}
     peerDependencies:
-      effect: ^4.1.7
+      effect: ^4.2.0
 
-  '@effect/platform-node-shared@4.1.7':
-    resolution: {integrity: sha512-EDnlB5zL6EW0ahVAeQAUtpuMHc/0yruMLKBsX3nC4Zn3PuG4McWv2A6Rvdk2OUSFM/OFTCclt3sKWNCvk3pEUw==}
+  '@effect/platform-node-shared@4.2.0':
+    resolution: {integrity: sha512-jDUwIMXXv+K0cGVg/3P/rFeDNbmPZw1gMwLBXIl8YWo4tExNtE2BI6fSpiFG2ivF8vQ80ee9IZZ0D2YMoTXIEg==}
     engines: {node: '>=22.19.0'}
     peerDependencies:
-      effect: ^4.1.7
+      effect: ^4.2.0
 
-  '@effect/platform-node@4.1.7':
-    resolution: {integrity: sha512-+hWmfkd5QtfeDKdCnyf+Vs/XK6lnNCfwXWMXWb6YOAyhAQC6qBvHNR5Tx6Lkk8l33eL8xAalHexXF64jL8ABiQ==}
+  '@effect/platform-node@4.2.0':
+    resolution: {integrity: sha512-WkG7WrPHMqwt4qEZJ7areQD3jrCqErPsfcwpi/qqgC2aw5ylkIf5iabNxKxzVyyqkkrM6Dmp5BKwZZ+9SXQKHw==}
     engines: {node: '>=22.19.0'}
     peerDependencies:
-      effect: ^4.1.7
+      effect: ^4.2.0
       redis: '>=5.1.0 <7.0.0'
 
-  '@effect/sql-sqlite-node@4.1.7':
-    resolution: {integrity: sha512-xefsa1OXteTe4zJBFt0ze0B0lE7kHq6OYtyqqgACv8CzwEhuGw/0HDLrms3FbEr2ZDJn8t+HGtUQAjO5dvfcpA==}
+  '@effect/sql-sqlite-node@4.2.0':
+    resolution: {integrity: sha512-nfhXkslZZESO7jrLhMCxkZLcY1ebfzOsfUL/Jv0Us9Vctw/qmSGhHEuV2ZfZqJzogHpdDnACa2berUdblZdOMw==}
     peerDependencies:
-      effect: ^4.1.7
+      effect: ^4.2.0
 
-  '@effect/vitest@4.1.7':
-    resolution: {integrity: sha512-4Rj7db3Zol7HtCkuQ2KZ26KrbIWIKAS2rpvH5s3drB1sMZh93nSaK6zXZ6EOtMtWl2CM/flz7tJ8ADaMCRHUWw==}
+  '@effect/vitest@4.2.0':
+    resolution: {integrity: sha512-Aifs7PrGY+6tSYrUjHsnWsdA/DY3RmPiwom0kIbF4U7pf3KwVPe5OllrBhUTQabdFiS4+trc76rPbPEwQBWIfA==}
     peerDependencies:
-      effect: ^4.1.7
+      effect: ^4.2.0
       vitest: '>=5.0.0 <6.0.0'
 
   '@exodus/bytes@1.16.0':
@@ -1237,8 +1237,8 @@ packages:
     peerDependencies:
       effect: ^4.0.0
 
-  effect@4.1.7:
-    resolution: {integrity: sha512-8QUe2XO3auHF5r7+bfIDWxyXlLA0sso4Sia1QYP+vrYA7qb3sq1u2eJmhyXGmKc8yZ+TY2SNxPozeMdyKmWing==}
+  effect@4.2.0:
+    resolution: {integrity: sha512-F5lnrhVrAME4UWzeguo4Wi7PEKzWB9hLWa23FU1ZN5j3mY0EgJkLw0Oi+7Xu06IS+ek6Lyhop1lT3mN0+f6yvQ==}
 
   empathic@2.1.0:
     resolution: {integrity: sha512-AnfC1ATldl49/cvZdLPDjBfrRNwbDO05aibiOtzQu3qtlbJtomNLhF30HEtn/7iBz50dlMECqATo3fG0LrdEgw==}
@@ -2011,36 +2011,36 @@ snapshots:
 
   '@csstools/css-tokenizer@4.0.2': {}
 
-  '@effect/platform-browser@4.1.7(effect@4.1.7)':
+  '@effect/platform-browser@4.2.0(effect@4.2.0)':
     dependencies:
-      effect: 4.1.7
+      effect: 4.2.0
 
-  '@effect/platform-node-shared@4.1.7(effect@4.1.7)':
+  '@effect/platform-node-shared@4.2.0(effect@4.2.0)':
     dependencies:
       '@types/ws': 8.18.2
-      effect: 4.1.7
+      effect: 4.2.0
       ws: 8.23.1
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
 
-  '@effect/platform-node@4.1.7(effect@4.1.7)(redis@6.3.1)':
+  '@effect/platform-node@4.2.0(effect@4.2.0)(redis@6.3.1)':
     dependencies:
-      '@effect/platform-node-shared': 4.1.7(effect@4.1.7)
-      effect: 4.1.7
+      '@effect/platform-node-shared': 4.2.0(effect@4.2.0)
+      effect: 4.2.0
       redis: 6.3.1
       undici: 8.14.1
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
 
-  '@effect/sql-sqlite-node@4.1.7(effect@4.1.7)':
+  '@effect/sql-sqlite-node@4.2.0(effect@4.2.0)':
     dependencies:
-      effect: 4.1.7
+      effect: 4.2.0
 
-  '@effect/vitest@4.1.7(effect@4.1.7)(vitest@5.1.2(@types/node@24.19.2)(jsdom@30.1.3)(vite@8.4.1(@types/node@24.19.2)(jiti@2.7.0)(yaml@2.9.1)))':
+  '@effect/vitest@4.2.0(effect@4.2.0)(vitest@5.1.2(@types/node@24.19.2)(jsdom@30.1.3)(vite@8.4.1(@types/node@24.19.2)(jiti@2.7.0)(yaml@2.9.1)))':
     dependencies:
-      effect: 4.1.7
+      effect: 4.2.0
       vitest: 5.1.2(@types/node@24.19.2)(jsdom@30.1.3)(vite@8.4.1(@types/node@24.19.2)(jiti@2.7.0)(yaml@2.9.1))
 
   '@exodus/bytes@1.16.0': {}
@@ -2056,24 +2056,24 @@ snapshots:
 
   '@floating-ui/utils@0.2.12': {}
 
-  '@foldkit/oxlint-plugin@0.15.4(effect@4.1.7)':
+  '@foldkit/oxlint-plugin@0.15.4(effect@4.2.0)':
     dependencies:
-      effect-oxlint: 0.4.0(effect@4.1.7)
+      effect-oxlint: 0.4.0(effect@4.2.0)
     transitivePeerDependencies:
       - effect
 
-  '@foldkit/ui@0.171.1(effect@4.1.7)(foldkit@0.171.1(@effect/platform-browser@4.1.7(effect@4.1.7))(effect@4.1.7))':
+  '@foldkit/ui@0.171.1(effect@4.2.0)(foldkit@0.171.1(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))':
     dependencies:
       '@floating-ui/dom': 1.8.0
-      effect: 4.1.7
-      foldkit: 0.171.1(@effect/platform-browser@4.1.7(effect@4.1.7))(effect@4.1.7)
+      effect: 4.2.0
+      foldkit: 0.171.1(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
 
-  '@foldkit/vite-plugin@0.29.1(effect@4.1.7)(foldkit@0.171.1(@effect/platform-browser@4.1.7(effect@4.1.7))(effect@4.1.7))(redis@6.3.1)(vite@8.4.1(@types/node@24.19.2)(jiti@2.7.0)(yaml@2.9.1))':
+  '@foldkit/vite-plugin@0.29.1(effect@4.2.0)(foldkit@0.171.1(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))(redis@6.3.1)(vite@8.4.1(@types/node@24.19.2)(jiti@2.7.0)(yaml@2.9.1))':
     dependencies:
-      '@effect/platform-node': 4.1.7(effect@4.1.7)(redis@6.3.1)
-      '@effect/platform-node-shared': 4.1.7(effect@4.1.7)
-      effect: 4.1.7
-      foldkit: 0.171.1(@effect/platform-browser@4.1.7(effect@4.1.7))(effect@4.1.7)
+      '@effect/platform-node': 4.2.0(effect@4.2.0)(redis@6.3.1)
+      '@effect/platform-node-shared': 4.2.0(effect@4.2.0)
+      effect: 4.2.0
+      foldkit: 0.171.1(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       magic-string: 1.4.5
       vite: 8.4.1(@types/node@24.19.2)(jiti@2.7.0)(yaml@2.9.1)
       vitefu: 1.1.3(vite@8.4.1(@types/node@24.19.2)(jiti@2.7.0)(yaml@2.9.1))
@@ -2566,12 +2566,12 @@ snapshots:
 
   detect-libc@2.1.2: {}
 
-  effect-oxlint@0.4.0(effect@4.1.7):
+  effect-oxlint@0.4.0(effect@4.2.0):
     dependencies:
       '@oxlint/plugins': 1.88.0
-      effect: 4.1.7
+      effect: 4.2.0
 
-  effect@4.1.7: {}
+  effect@4.2.0: {}
 
   empathic@2.1.0: {}
 
@@ -2647,10 +2647,10 @@ snapshots:
       pkg-types: 1.3.1
       yaml: 2.9.1
 
-  foldkit@0.171.1(@effect/platform-browser@4.1.7(effect@4.1.7))(effect@4.1.7):
+  foldkit@0.171.1(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0):
     dependencies:
-      '@effect/platform-browser': 4.1.7(effect@4.1.7)
-      effect: 4.1.7
+      '@effect/platform-browser': 4.2.0(effect@4.2.0)
+      effect: 4.2.0
       parse5: 8.0.1
 
   fsevents@2.3.3:

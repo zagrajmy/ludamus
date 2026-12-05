@@ -20,12 +20,39 @@ Entries leave this file only when the code changes.
 | `add-a-store`: schemas, Drizzle migrations and vendor resources travel together | `packages/database` has no migrations; Django owns the schema | PLAN.md D2: one database shared with Django during the strangler-fig period. Stores still decode rows, bound reads and separate invalid input from storage failure. |
 | Auth is the Better Auth cartridge providing `CurrentPerson` to RPC | `packages/auth` verifies Django's `sessionid` instead | The Playwright suite signs in with Django session cookies; a second identity store would break the one-database decision. |
 | Every finite public page is prerendered (`prerenderPaths`) | Nothing is prerendered | Every page in the slice depends on the request (sphere from Host, viewer from cookie, live seat counts). Content pages (`/about/`, terms, privacy) could be prerendered per sphere; not done. |
-| `@foldkit/node` hosts a built Foldkit app | A 60-line host in `apps/server` | `@foldkit/node` 0.2.0 peers on Effect 4.1; rat-stack pins 4.0.7. |
+| `@foldkit/node` hosts a built Foldkit app | A 60-line host in `apps/server` | `@foldkit/node` 0.2.0 peers on and depends on `@effect/platform-node` ~4.1.0; the workspace runs Effect 4.2.0. Adopting it now would add a second peer allowance and a forced `@effect/platform-node` override for a 60-line saving. |
 | Pins and dependency changes need owner sign-off | The experiment adds packages the template does not have (Tailwind, sqlite) | The owner asked for the rewrite; every added pin is listed in the PR summary for sign-off in review. |
 | Per-request identity reaches every surface (rat-stack: `CurrentPersonMiddleware` on RPC) | `/mcp` in `apps/server/src/surfaces.ts` | `McpServer.layerHttp` runs tool handlers on its own fiber, without the HTTP request, so `/mcp` serves the sphere of `PUBLIC_ORIGIN` as an anonymous caller behind a static `MCP_TOKEN` bearer. Tools whose contract needs a signed-in user die with `SignInRequired`. Per-token identity (Django's OAuth MCP) is the follow-up. |
 | One contract, every surface; no hand-rolled route | `POST /event/<slug>/session/propose/parts/<step>` in `apps/web/src/server/pages/propose.ts`, dispatched from `entry.server.ts` | `write-in-fields.spec` intercepts that exact URL and rewrites its multipart body (`name="session_triggers_custom"`) to prove the server, not the browser, holds the write-in to its cap. The route is a transport adapter only: it decodes `FormData` and calls the `checkProposalStep` capability handler in-process, as page loaders do; the same contract is on `/rpc`, `/api` and `/mcp`. The submit itself goes through `/rpc` (`submitProposal`). |
 | Views own no DOM state: forms are Model-controlled | The proposal wizard's step forms are uncontrolled and read with `FormData` when Continue fires; the description `textarea` alone is controlled | Foldkit's `Value`/`Checked` re-assert the Model on every patch, and the write-in chips enhancement (lazy `write-in-chips` chunk, as Django's `write-in-chips.ts`) owns its input: `write-in-fields.spec` aborts that chunk and expects the plain input to keep working, so the enhancement cannot live in `update`. Drafts are still Model state (`detailsDraft`, `personalDraft`); a copy or Undo remounts the form under a new key. |
 | No lint directives without a reason; no `document.cookie` (`unicorn/no-document-cookie`) | `apps/web/src/client/propose/command.ts` sets the `flash` cookie before navigating after a submit | `server/flash.ts` renders flashes from that cookie on the next page, as Django's message storage does; the Cookie Store API is not in every browser the suite runs. The directive names the rule and the reason. |
+
+## Dependency pins
+
+Exact pins in every `package.json`; `pnpm-lock.yaml` is authoritative. Changing
+one needs the owner (AGENTS.md).
+
+| Package | Pin | Note |
+| --- | --- | --- |
+| `effect`, `@effect/platform-node`, `@effect/platform-node-shared`, `@effect/platform-browser`, `@effect/sql-sqlite-node`, `@effect/vitest` | 4.2.0 | Above Foldkit's declared peer range, see the peer allowance below. `@effect/platform-node{,-shared}` are also `overrides`, because `@foldkit/vite-plugin` depends on them at `~4.1.0` and would otherwise install a second Effect. |
+| `foldkit`, `@foldkit/ui` | 0.171.1 | Peer `effect ~4.1.0`, `@effect/platform-browser ~4.1.0`. |
+| `@foldkit/vite-plugin` | 0.29.1 | Unpatched. The 0.28.0 patch (`crypto.randomUUIDv4` → `randomUUIDv4()`) is gone: 0.29 calls `SecureRandom.uuidV4()` from `effect/crypto` itself. |
+| `@foldkit/oxlint-plugin` | 0.15.4 | Peer `effect ^4.1.7`. |
+| `vite` 8.4.1, `vitest` 5.1.2, `oxlint` and `@oxlint/plugins` 1.96.0, `oxfmt` 0.81.0, `oxlint-tsgolint` 7.0.2009, `turbo` 2.11.13, `tailwindcss` and `@tailwindcss/vite` 4.3.5, `@tailwindcss/typography` 0.5.20, `marked` 18.4.0, `ultracite` 8.3.2, `typescript` 7.0.2 | as listed | Latest on 2026-12-05. |
+
+Peer allowance (deviation): `pnpm-workspace.yaml`
+`peerDependencyRules.allowedVersions` lets `foldkit`, `@foldkit/ui` and
+`@foldkit/vite-plugin` take `effect` 4.2.0 and `foldkit` take
+`@effect/platform-browser` 4.2.0, outside their `~4.1.0` peer range. Evidence it
+holds: `tsc` across the workspace, oxlint, every package's tests (the web Scene
+and Story tests run Foldkit's update/view/command code on 4.2.0), `pnpm build
+--force` (Foldkit SSR build through the vite plugin), and every named import
+Foldkit 0.171.1, `@foldkit/ui` and `@foldkit/vite-plugin` take from
+`effect`/`@effect/*` (775) resolves in 4.2.0. Not yet evidence: the Playwright
+acceptance suite and a browser run, which need the Django-seeded
+`dev.e2e.sqlite3`. Drop the allowance when Foldkit declares `~4.2` or the client
+moves to `effect/ui`; fall back to 4.1.7 (the allowance and overrides go,
+nothing else changes) if the acceptance suite disagrees.
 
 ## Debt in the experiment (to fix before the PR leaves draft)
 

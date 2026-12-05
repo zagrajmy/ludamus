@@ -3,8 +3,17 @@ packages:
   - "packages/*"
 
 overrides:
-  "@effect/platform-node": 4.1.7
-  "@effect/platform-node-shared": 4.1.7
+  "@effect/platform-node": 4.2.0
+  "@effect/platform-node-shared": 4.2.0
+
+# Foldkit 0.171 and @foldkit/vite-plugin 0.29 peer on effect ~4.1.0; the
+# workspace runs effect 4.2.0 (docs/ratstack-conformance.md, "Dependency pins").
+peerDependencyRules:
+  allowedVersions:
+    "foldkit>effect": 4.2.0
+    "foldkit>@effect/platform-browser": 4.2.0
+    "@foldkit/ui>effect": 4.2.0
+    "@foldkit/vite-plugin>effect": 4.2.0
 
 allowBuilds:
   esbuild: true

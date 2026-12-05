@@ -24,7 +24,7 @@
     "@foldkit/oxlint-plugin": "0.15.4",
     "@oxlint/plugins": "1.96.0",
     "@types/node": "24.19.2",
-    "effect": "4.1.7",
+    "effect": "4.2.0",
     "oxfmt": "0.81.0",
     "oxlint": "1.96.0",
     "oxlint-tsgolint": "7.0.2009",

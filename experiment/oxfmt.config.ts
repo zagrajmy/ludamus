@@ -8,5 +8,9 @@ export default defineConfig({
       files: ["apps/web/test/fixtures/content-migration/*.md"],
       options: { proseWrap: "preserve" },
     },
+    {
+      files: ["docs/*.md"],
+      options: { proseWrap: "preserve" },
+    },
   ],
 });
