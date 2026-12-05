@@ -19,6 +19,7 @@ const entry = (name: string) => ({
 const assets: EffectUiAssets = {
   about: entry("about"),
   "events-feed": entry("events-feed"),
+  "panel-facilitators": entry("panel-facilitators"),
 };
 
 const about = EffectUiPage.About({

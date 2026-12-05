@@ -21,6 +21,11 @@ const runtimeNeutralModules = new Set(
     "./src/client/about/flags.ts",
     "./src/client/events-feed/cards.ts",
     "./src/client/events-feed/flags.ts",
+    "./src/client/panel/chrome.ts",
+    "./src/client/panel/facilitators/flags.ts",
+    "./src/client/panel/facilitators/labels.ts",
+    "./src/client/panel/facilitators/query.ts",
+    "./src/client/panel/leaving.ts",
     "./src/client/shell/browser.ts",
     "./src/client/shell/flags.ts",
     "./src/ui/brand-marks.ts",
@@ -55,6 +60,8 @@ export default defineConfig({
       entries: {
         about: "/src/client/effect-ui/entries/about.ts",
         "events-feed": "/src/client/effect-ui/entries/events-feed.ts",
+        "panel-facilitators":
+          "/src/client/effect-ui/entries/panel-facilitators.ts",
       },
     }),
     withoutViewIdentityFor(

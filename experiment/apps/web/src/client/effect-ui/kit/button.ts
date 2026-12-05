@@ -34,9 +34,14 @@ export const Button = <M>(
 
 export const LinkButton = <M>(
   h: Html.H<M>,
-  options: Readonly<{ href: string; icon: IconData; text: string }>
+  options: Readonly<{
+    href: string;
+    icon?: IconData;
+    text: string;
+    variant?: ButtonVariant;
+  }>
 ) =>
   h.a
     .attr("href", options.href)
-    .class(buttonClass("primary", false))
+    .class(buttonClass(options.variant ?? "primary", false))
     .children(body(h, options.text, options.icon));

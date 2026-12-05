@@ -49,6 +49,19 @@ const effectUiPageOf = (flags: PageFlags) => {
     return Option.some(EffectUiPage.EventsFeed({ flags: flags.flags }));
   }
 
+  if (
+    Predicate.isTagged(flags, "Panel") &&
+    Predicate.isTagged(flags.flags.page, "Facilitators") &&
+    Option.isSome(flags.flags.chrome.currentEvent)
+  ) {
+    return Option.some(
+      EffectUiPage.PanelFacilitators({
+        chrome: flags.flags.chrome,
+        flags: flags.flags.page.flags,
+      })
+    );
+  }
+
   return Option.none<RenderedPage>();
 };
 

@@ -37,16 +37,4 @@ export const initFacilitatorForm = (
   isSaving: false,
 });
 
-export const facilitatorsQuery = (filters: FacilitatorsFlags["filters"]) => {
-  const params = new URLSearchParams();
-
-  if (filters.sort !== "" && filters.sort !== "name") {
-    params.set("sort", filters.sort);
-  }
-
-  params.set("search", filters.search);
-  params.set("accreditation", filters.accreditation);
-  params.set("organizer", filters.organizer);
-
-  return params.toString();
-};
+export { facilitatorsQuery } from "./query.js";
