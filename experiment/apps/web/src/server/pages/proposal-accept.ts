@@ -14,8 +14,9 @@ import {
   resolveEventToggle,
   wallClockOf,
 } from "@zagrajmy/core/placement";
-import { formatDate } from "@zagrajmy/i18n";
-import { DateTime, Effect, Option } from "effect";
+import { formatInstant } from "@zagrajmy/i18n";
+import { Effect, Option } from "effect";
+import type { DateTime } from "effect";
 
 import type { ProposalAcceptFlags } from "../../client/accept/flags.js";
 import { PageFlags } from "../../client/model.js";
@@ -106,7 +107,7 @@ const loadAccept = Effect.fn("ProposalAccept.load")(function* loadAccept(
   const fieldValues = yield* sessions.readFieldValues(proposal.id);
 
   const format = (at: DateTime.Utc, pattern: string) =>
-    formatDate({ format: pattern, locale, value: DateTime.formatIso(at) });
+    formatInstant({ at, format: pattern, locale });
 
   const length = durationLabel(proposal.duration);
   const minutes = placementMinutes(proposal.duration);

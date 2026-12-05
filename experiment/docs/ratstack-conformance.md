@@ -50,6 +50,28 @@ acceptance suite and a browser run, which need the Django-seeded
 moves to `effect/ui`; fall back to 4.1.7 (the allowance and overrides go,
 nothing else changes) if the acceptance suite disagrees.
 
+Foldkit patch (deviation): `patches/foldkit@0.171.1.patch`
+(`pnpm-workspace.yaml` `patchedDependencies`) wraps the whole-markup re-parse in
+`renderToString` (root framing, noscript agreement, declarative shadow roots,
+document-structure escape, `<base>`, stamped-root match) in
+`NODE_ENV !== "production"`. Those checks run parse5 over the full page six
+times per render and were most of the server's time per page (the dense event
+page spent ~90 ms of ~550 ms in them, the landing page ~20 ms of ~30 ms). They
+prove view authoring, which is the same on every request, so they keep running
+in development and in the e2e harness (which leaves `NODE_ENV` unset); the
+per-fragment `h.InnerHTML` check for scripts and reserved hydration attributes
+still runs everywhere, and user markdown reaches `InnerHTML` only through
+`sanitizeHtml`'s allowlist of ordinary elements, which cannot swallow the
+document. `apps/server`'s `start` and the benchmark set `NODE_ENV=production`.
+Drop the patch when Foldkit gains a production switch for these assertions.
+
+`apps/web/src/server/document.ts` assembles the document itself instead of
+calling `Server.renderDocument`, whose `injectIntoTemplate` parses the template
+and the page several more times to prove the splice faithful. The template is
+fixed and the root sits directly in `<body>`, the neutral context
+`renderToString` checks against; `apps/web/test/document.test.ts` holds the
+output byte-equal to `Server.renderDocument`'s.
+
 ## Effect UI transition
 
 rat-stack's web system now names Effect UI (`effect/ui`, shipped unstable in

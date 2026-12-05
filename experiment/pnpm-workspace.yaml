@@ -17,3 +17,6 @@ peerDependencyRules:
 
 allowBuilds:
   esbuild: true
+
+patchedDependencies:
+  foldkit@0.171.1: patches/foldkit@0.171.1.patch

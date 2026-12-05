@@ -4,9 +4,10 @@ import type {
   RefusalDestination,
 } from "@zagrajmy/core/contracts";
 import { readEnrollmentForm } from "@zagrajmy/core/enrollment/read-enrollment-form-capability";
-import { formatDate } from "@zagrajmy/i18n";
+import { formatInstant } from "@zagrajmy/i18n";
 import type { Locale } from "@zagrajmy/i18n";
-import { DateTime, Effect, Match, Option } from "effect";
+import { Effect, Match, Option } from "effect";
+import type { DateTime } from "effect";
 
 import type { EnrollPageFlags } from "../../client/enroll-page/flags.js";
 import { noticeText } from "../../client/enroll-page/notices.js";
@@ -21,7 +22,7 @@ export const ENROLL_PAGE_PATH =
   /^\/event\/(?<eventSlug>[^/]+)\/session\/(?<sessionId>\d+)\/enrollment\/$/u;
 
 const format = (at: DateTime.Utc, locale: Locale, pattern: string) =>
-  formatDate({ format: pattern, locale, value: DateTime.formatIso(at) });
+  formatInstant({ at, format: pattern, locale });
 
 const faceOf = (person: {
   readonly avatarUrl: string;

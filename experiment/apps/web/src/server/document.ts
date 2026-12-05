@@ -1,5 +1,5 @@
 import { Option, Predicate, Schema } from "effect";
-import * as Server from "foldkit/experimental/server";
+import type * as Server from "foldkit/experimental/server";
 
 import type { Flags } from "../client/model.js";
 import { aboutDescription } from "../features/about/view.js";
@@ -93,11 +93,59 @@ export const withShellHead = (
   shellHead: shellHead({ flags, title: application.title }),
 });
 
-export const renderDocument: Server.DocumentRenderer = (application, assets) =>
-  Server.renderDocument(application, assets, {
-    head: Option.match(Schema.decodeUnknownOption(ShellHead)(application), {
-      onNone: () => "",
-      onSome: (decoded) => decoded.shellHead,
-    }),
-    lang: application.lang ?? "pl",
-  });
+const escapeText = (value: string) =>
+  value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll("\r", "&#13;");
+
+const voidElement = (tag: string, attributes: string) =>
+  `<${tag} ${attributes} />`;
+
+export const renderDocument: Server.DocumentRenderer = (
+  application,
+  assets
+) => {
+  const lang = escapeAttribute(application.lang ?? "pl");
+
+  const dir =
+    application.dir === undefined
+      ? ""
+      : ` dir="${escapeAttribute(application.dir)}"`;
+
+  const head = Option.match(
+    Schema.decodeUnknownOption(ShellHead)(application),
+    { onNone: () => "", onSome: (decoded) => decoded.shellHead }
+  );
+
+  return [
+    "<!doctype html>",
+    `<html lang="${lang}"${dir}>`,
+    `<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>${escapeText(application.title)}</title>`,
+    application.canonical === undefined
+      ? ""
+      : voidElement(
+          "link",
+          `rel="canonical" href="${escapeAttribute(application.canonical)}"`
+        ),
+    application.ogUrl === undefined
+      ? ""
+      : voidElement(
+          "meta",
+          `property="og:url" content="${escapeAttribute(application.ogUrl)}"`
+        ),
+    head,
+    ...assets.modulePreloads.map(
+      (href) =>
+        `<link rel="modulepreload" crossorigin href="${escapeAttribute(href)}">`
+    ),
+    ...assets.stylesheets.map(
+      (href) =>
+        `<link rel="stylesheet" crossorigin href="${escapeAttribute(href)}">`
+    ),
+    `</head><body>${application.html}`,
+    `<script type="module" crossorigin src="${escapeAttribute(assets.entryScript)}"></script>`,
+    "</body></html>",
+  ].join("\n");
+};

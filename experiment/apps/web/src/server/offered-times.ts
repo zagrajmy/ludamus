@@ -6,21 +6,16 @@ import {
   slotOffer,
 } from "@zagrajmy/core/availability";
 import type { DayPart, OfferedTime } from "@zagrajmy/core/availability";
-import { formatDate } from "@zagrajmy/i18n";
+import { formatDate, formatInstant } from "@zagrajmy/i18n";
 import type { Locale } from "@zagrajmy/i18n";
-import { DateTime, Predicate } from "effect";
+import { Predicate } from "effect";
 
 import type { Translator } from "../ui/i18n.js";
 
 const clockOf = (options: {
   readonly at: TimeSlot["startTime"];
   readonly locale: Locale;
-}) =>
-  formatDate({
-    format: "H:i",
-    locale: options.locale,
-    value: DateTime.formatIso(options.at),
-  });
+}) => formatInstant({ at: options.at, format: "H:i", locale: options.locale });
 
 export const dayLabel = (options: {
   readonly day: string;
