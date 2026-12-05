@@ -42,6 +42,7 @@ export const EventPageMessage = defineMessageUnion({
     shiftKey: Schema.Boolean,
   },
   PressedEscape: {},
+  ScrolledRoomsDay: { date: Schema.String },
   SucceededReadBootClock: { now: Schema.Number },
   SucceededReadRoster: {
     entries: Schema.Array(RosterEntry),

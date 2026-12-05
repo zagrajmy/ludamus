@@ -3,7 +3,6 @@ import type { Html, HtmlBuilder } from "foldkit/html";
 
 import {
   availabilityAt,
-  isFiltering,
   isEnded,
   sessionMatches,
 } from "../../client/event-page/filters.js";
@@ -40,6 +39,8 @@ type H = HtmlBuilder<EventPageMessage>;
 
 export type Visibility = ReadonlySet<number>;
 
+const MINUTE_MS = 60_000;
+
 export const visibleSessions = (model: EventPageModel): Visibility =>
   new Set(
     model.sessions
@@ -54,6 +55,7 @@ const sessionById = (model: EventPageModel) =>
 
 export const dayFoldToggle = (
   options: Readonly<{
+    bar?: number;
     controls?: string;
     day: ScheduleDay;
     extraClass: string;
@@ -64,6 +66,12 @@ export const dayFoldToggle = (
   h.button(
     [
       h.Type("button"),
+      ...(options.bar === undefined
+        ? []
+        : [
+            h.DataAttribute("room-lanes-day-current", ""),
+            h.DataAttribute("fold-day", String(options.bar)),
+          ]),
       h.Class(
         cx(
           "items-center gap-2 rounded-md px-2 py-1 text-left text-sm font-bold uppercase tracking-wide text-foreground-secondary transition-colors hover:bg-foreground/5 hover:text-foreground active:scale-100!",
@@ -205,6 +213,7 @@ const nowMarker = (extraClass: string, context: PageContext, h: H) =>
     ],
     [
       h.span([h.Class("sr-only")], [context.translator.t("Now")]),
+      " ",
       h.span([h.DataAttribute("now-time", "")], []),
     ]
   );
@@ -695,100 +704,86 @@ const ledger = (
   const { context, model, visible } = options;
   const byId = sessionById(model);
 
-  return [
-    ...options.days.map((day) => {
-      const isFolded = model.foldedDays.includes(day.day.date);
+  return options.days.map((day) => {
+    const isFolded = model.foldedDays.includes(day.day.date);
 
-      const anyVisible = day.hours.some((hour) =>
-        hour.tiles.some((tile) => visible.has(tile.sessionId))
-      );
+    const anyVisible = day.hours.some((hour) =>
+      hour.tiles.some((tile) => visible.has(tile.sessionId))
+    );
 
-      return h.section(
-        [
-          h.Key(day.day.date),
-          h.DataAttribute("schedule-day", ""),
-          h.DataAttribute("day", day.day.date),
-          ...(isFolded ? [h.DataAttribute("folded", "")] : []),
-          h.Class(
-            "mb-6 border-y border-border bg-bg-secondary px-2 pt-3 pb-2 last:mb-0 sm:rounded-2xl sm:border sm:px-3"
-          ),
-          h.Hidden(!anyVisible),
-        ],
-        [
-          dayHeader(
-            { day: day.day, dayCount: options.days.length, isFolded },
-            h
-          ),
-          h.div(
-            [h.Id(day.day.panelId), h.DataAttribute("day-panel", "")],
-            day.hours.map((hour) => {
-              const hasVisible = hour.tiles.some((tile) =>
-                visible.has(tile.sessionId)
-              );
-
-              return h.div(
-                [
-                  h.Key(hour.slotKey),
-                  h.Class("time-slot-section scroll-mt-24"),
-                  h.Id(`slot-${hour.slotKey}`),
-                  h.DataAttribute("slot-hour", hour.slotKey),
-                  h.Hidden(!hasVisible),
-                ],
-                [
-                  h.div(
-                    [
-                      h.Class(
-                        "px-2 pt-3 pb-1 text-[0.7rem] font-bold tabular-nums tracking-wide text-foreground-muted"
-                      ),
-                    ],
-                    [
-                      hour.clock,
-                      hour.repeatedZone === ""
-                        ? h.empty
-                        : h.span(
-                            [h.Class("ml-1 text-[0.6rem]")],
-                            [hour.repeatedZone]
-                          ),
-                    ]
-                  ),
-                  h.div(
-                    [h.Class("session-grid divide-y-visible relative")],
-                    hour.tiles.flatMap((tile) => {
-                      const session = byId.get(tile.sessionId);
-
-                      return session === undefined
-                        ? []
-                        : [
-                            ledgerRow(
-                              {
-                                context,
-                                isHidden: !visible.has(session.id),
-                                model,
-                                session,
-                                tile,
-                              },
-                              h
-                            ),
-                          ];
-                    })
-                  ),
-                ]
-              );
-            })
-          ),
-        ]
-      );
-    }),
-    h.div(
+    return h.section(
       [
-        h.Key("now-line"),
-        h.Class("schedule-now-line"),
-        h.DataAttribute("schedule-now", ""),
-        h.Hidden(true),
+        h.Key(day.day.date),
+        h.DataAttribute("schedule-day", ""),
+        h.DataAttribute("day", day.day.date),
+        ...(isFolded ? [h.DataAttribute("folded", "")] : []),
+        h.Class(
+          "mb-6 border-y border-border bg-bg-secondary px-2 pt-3 pb-2 last:mb-0 sm:rounded-2xl sm:border sm:px-3"
+        ),
+        h.Hidden(!anyVisible),
       ],
-      [nowMarker("absolute top-0 start-0.5 -translate-y-1/2", context, h)]
-    ),
-  ];
+      [
+        dayHeader({ day: day.day, dayCount: options.days.length, isFolded }, h),
+        h.div(
+          [h.Id(day.day.panelId), h.DataAttribute("day-panel", "")],
+          day.hours.map((hour) => {
+            const hasVisible = hour.tiles.some((tile) =>
+              visible.has(tile.sessionId)
+            );
+
+            return h.div(
+              [
+                h.Key(hour.slotKey),
+                h.Class("time-slot-section scroll-mt-24"),
+                h.Id(`slot-${hour.slotKey}`),
+                h.DataAttribute("slot-hour", hour.slotKey),
+                h.Hidden(!hasVisible),
+              ],
+              [
+                h.div(
+                  [
+                    h.Class(
+                      "px-2 pt-3 pb-1 text-[0.7rem] font-bold tabular-nums tracking-wide text-foreground-muted"
+                    ),
+                  ],
+                  [
+                    hour.clock,
+                    hour.repeatedZone === ""
+                      ? h.empty
+                      : h.span(
+                          [h.Class("ml-1 text-[0.6rem]")],
+                          [hour.repeatedZone]
+                        ),
+                  ]
+                ),
+                h.div(
+                  [h.Class("session-grid divide-y-visible relative")],
+                  hour.tiles.flatMap((tile) => {
+                    const session = byId.get(tile.sessionId);
+
+                    return session === undefined
+                      ? []
+                      : [
+                          ledgerRow(
+                            {
+                              context,
+                              isHidden: !visible.has(session.id),
+                              model,
+                              session,
+                              tile,
+                            },
+                            h
+                          ),
+                        ];
+                  })
+                ),
+              ]
+            );
+          })
+        ),
+      ]
+    );
+  });
 };
 
 const roomTile = (
@@ -815,13 +810,6 @@ const roomTile = (
       h.DataAttribute("tile-span", String(tile.span)),
       h.DataAttribute("tile-lane", String(tile.laneIndex)),
       h.DataAttribute("tile-lanes", String(tile.laneCount)),
-      h.Style({
-        "grid-column": String(tile.column + 1),
-        "grid-row": `${options.rowIndex} / span ${tile.span}`,
-        transform: `translateX(calc(${tile.laneIndex} * 100%))`,
-        width: `calc(100% / ${tile.laneCount})`,
-      }),
-      h.Hidden(!options.visible.has(session.id)),
     ],
     [
       h.article(
@@ -955,6 +943,65 @@ const roomTile = (
   );
 };
 
+const distinct = (values: readonly number[]) =>
+  [...new Set(values)].toSorted((left, right) => left - right);
+
+const rowTrack = (row: RoomRow) => {
+  if (Predicate.isTagged(row, "DayHeading")) {
+    return "var(--row-track-0, var(--row-track))";
+  }
+
+  return row.isFold
+    ? "var(--row-track-fold, var(--row-track))"
+    : `var(--row-track-${row.minutes}, var(--row-track))`;
+};
+
+const roomGridStyle = (grid: RoomGrid) => {
+  const timeRows = grid.rows.flatMap((row) =>
+    Predicate.isTagged(row, "Time") ? [row] : []
+  );
+
+  const tiles = timeRows.flatMap((row) => row.tiles);
+
+  const minutes = distinct(
+    timeRows.filter((row) => !row.isFold).map((row) => row.minutes)
+  );
+
+  const rules = [
+    `.room-lanes { --rooms: ${grid.columns.length}; --rows: ${grid.rows.length}; ${minutes
+      .map(
+        (length) =>
+          `--row-track-${length}: minmax(calc(var(--row-track-unit) * ${length} / 60), auto);`
+      )
+      .join(" ")} }`,
+    `.room-lanes-body { grid-template-rows: ${grid.rows.map(rowTrack).join(" ")}; }`,
+    ...grid.columns.map(
+      (_column, index) =>
+        `[data-lane-col="${index + 1}"], [data-tile-col="${index + 1}"] { grid-column: ${index + 2}; }`
+    ),
+    ...grid.rows.flatMap((_row, index) => [
+      `[data-lane-row="${index + 1}"] { grid-row: ${index + 1}; }`,
+      `[data-tile-row="${index + 1}"] { grid-row-start: ${index + 1}; }`,
+    ]),
+    ...distinct(tiles.map((tile) => tile.span)).map(
+      (span) => `[data-tile-span="${span}"] { grid-row-end: span ${span}; }`
+    ),
+    ...distinct(tiles.map((tile) => tile.laneCount)).map(
+      (count) =>
+        `[data-tile-lanes="${count}"] { width: calc(100% / ${count}); }`
+    ),
+    ...distinct(tiles.map((tile) => tile.laneIndex)).map(
+      (lane) =>
+        `[data-tile-lane="${lane}"] { transform: translateX(calc(${lane} * 100%)); }`
+    ),
+  ];
+
+  return rules.join("\n");
+};
+
+const shownRoomsDay = (model: EventPageModel, grid: RoomGrid) =>
+  grid.days.find((day) => day.date === model.roomsDay) ?? grid.days[0];
+
 const roomsGrid = (
   options: Readonly<{
     context: PageContext;
@@ -967,96 +1014,16 @@ const roomsGrid = (
   const { context, grid, model, visible } = options;
   const byId = sessionById(model);
   const columnCount = grid.columns.length;
-
-  const liveColumns = new Set(
-    grid.rows.flatMap((row) =>
-      Predicate.isTagged(row, "Time")
-        ? row.tiles
-            .filter((tile) => visible.has(tile.sessionId))
-            .map((tile) => tile.column)
-        : []
-    )
-  );
-
-  const coveredRows = new Set(
-    grid.rows.flatMap((row, index) =>
-      Predicate.isTagged(row, "Time")
-        ? row.tiles
-            .filter((tile) => visible.has(tile.sessionId))
-            .flatMap((tile) =>
-              Array.from(
-                { length: tile.span },
-                (_unused, offset) => index + 1 + offset
-              )
-            )
-        : []
-    )
-  );
-
-  const foldedDayIndexes = new Set(
-    grid.days.flatMap((day, index) =>
-      model.foldedDays.includes(day.date) ? [index] : []
-    )
-  );
-
-  const filtering = isFiltering(model.filters);
-
-  const isRowCollapsed = (index: number) => {
-    const row = grid.rows[index - 1];
-
-    if (row === undefined || Predicate.isTagged(row, "DayHeading")) {
-      return false;
-    }
-
-    return (
-      foldedDayIndexes.has(row.dayIndex) ||
-      (filtering && !coveredRows.has(index))
-    );
-  };
-
-  const rowTracks = grid.rows
-    .map((row, index) => {
-      if (isRowCollapsed(index + 1)) {
-        return "0px";
-      }
-
-      if (Predicate.isTagged(row, "DayHeading")) {
-        return "var(--row-track)";
-      }
-
-      return row.isFold
-        ? "var(--row-track-fold)"
-        : `minmax(calc(var(--row-track-unit) * ${row.minutes} / 60), auto)`;
-    })
-    .join(" ");
-
-  const columnTracks = `var(--axis-w) ${grid.columns
-    .map((_column, index) =>
-      !filtering || liveColumns.has(index + 1) ? "var(--col-track)" : "0px"
-    )
-    .join(" ")}`;
-
   const [firstDay] = grid.days;
-
-  const gridStyle = {
-    "--live-rooms": String(filtering ? liveColumns.size : columnCount),
-    "--rooms": String(columnCount),
-    "--rows": String(grid.rows.length),
-  };
+  const barDay = shownRoomsDay(model, grid);
 
   const headCells = grid.columns.map((column, index) =>
     h.div(
       [
         h.Key(`head-${index}`),
-        h.Class(
-          cx(
-            "room-lanes-head-cell px-2 py-1.5",
-            filtering && !liveColumns.has(index + 1) && "room-lanes-collapsed"
-          )
-        ),
+        h.Class("room-lanes-head-cell px-2 py-1.5"),
         h.DataAttribute("lane-col", String(index + 1)),
         h.DataAttribute("lane-group", column.groupKey),
-        h.Style({ "grid-column": String(index + 2) }),
       ],
       [
         h.div(
@@ -1092,26 +1059,34 @@ const roomsGrid = (
     )
   );
 
+  const headRules = grid.columns.map((_column, index) =>
+    h.div(
+      [
+        h.Key(`head-rule-${index}`),
+        h.Class("room-lanes-rule room-lanes-head-rule"),
+        h.DataAttribute("lane-col", String(index + 1)),
+      ],
+      []
+    )
+  );
+
   const bodyCells = grid.rows.flatMap((row, index) => {
     const rowNumber = index + 1;
-    const collapsed = isRowCollapsed(rowNumber);
-    const rowStyle = h.Style({ "grid-row": String(rowNumber) });
 
     if (Predicate.isTagged(row, "DayHeading")) {
+      const isFolded = model.foldedDays.includes(row.day.date);
+
       return [
         h.div(
           [
             h.Key(`day-${row.dayIndex}`),
-            h.Class(cx("room-lanes-day", collapsed && "room-lanes-collapsed")),
+            h.Class("room-lanes-day"),
             h.DataAttribute("day-heading", ""),
             h.DataAttribute("lane-day-heading", String(row.dayIndex)),
             h.DataAttribute("lane-row", String(rowNumber)),
             h.DataAttribute("lane-day", String(row.dayIndex)),
             h.DataAttribute("day", row.day.date),
-            ...(model.foldedDays.includes(row.day.date)
-              ? [h.DataAttribute("folded", "")]
-              : []),
-            rowStyle,
+            ...(isFolded ? [h.DataAttribute("folded", "")] : []),
           ],
           [
             h.h3(
@@ -1122,11 +1097,7 @@ const roomsGrid = (
               ],
               [
                 dayFoldToggle(
-                  {
-                    day: row.day,
-                    extraClass: "inline-flex",
-                    isFolded: model.foldedDays.includes(row.day.date),
-                  },
+                  { day: row.day, extraClass: "inline-flex", isFolded },
                   h
                 ),
               ]
@@ -1152,14 +1123,10 @@ const roomsGrid = (
         [
           h.Key(`time-${rowNumber}`),
           h.Class(
-            cx(
-              "room-lanes-time sticky left-0 z-40 bg-background pr-1 text-right text-[0.7rem] font-bold tabular-nums text-foreground-muted",
-              collapsed && "room-lanes-collapsed"
-            )
+            "room-lanes-time sticky left-0 z-40 bg-background pr-1 text-right text-[0.7rem] font-bold tabular-nums text-foreground-muted"
           ),
           h.DataAttribute("lane-row", String(rowNumber)),
           h.DataAttribute("lane-day", String(row.dayIndex)),
-          rowStyle,
         ],
         row.isCut
           ? []
@@ -1177,8 +1144,7 @@ const roomsGrid = (
             cx(
               "room-lanes-line",
               index > 0 && "border-t border-border/60",
-              row.isCut && "room-lanes-line-cut",
-              collapsed && "room-lanes-collapsed"
+              row.isCut && "room-lanes-line-cut"
             )
           ),
           h.DataAttribute("lane-row", String(rowNumber)),
@@ -1189,10 +1155,6 @@ const roomsGrid = (
           ),
           h.DataAttribute("row-start", row.startIso),
           h.DataAttribute("row-end", row.endIso),
-          h.Style({
-            "grid-column": `2 / span ${columnCount}`,
-            "grid-row": String(rowNumber),
-          }),
         ],
         row.isFold
           ? [
@@ -1227,123 +1189,162 @@ const roomsGrid = (
   });
 
   return h.div(
+    [h.Class("contents")],
     [
-      h.Class("room-lanes bg-background"),
-      h.Hidden(visible.size === 0),
-      h.DataAttribute("rooms", String(columnCount)),
-      h.DataAttribute("rows", String(grid.rows.length)),
-      h.Style(gridStyle),
-    ],
-    [
+      h.style([h.Key("room-lanes-style")], [roomGridStyle(grid)]),
       h.div(
-        [h.Class("sticky top-14 z-30 border-b border-border/60 bg-background")],
         [
-          firstDay === undefined
-            ? h.empty
-            : h.div(
-                [
-                  h.Class(
-                    "room-lanes-day-current border-b border-border/60 bg-background"
-                  ),
-                ],
-                [
-                  dayFoldToggle(
-                    {
-                      day: firstDay,
-                      extraClass: "inline-flex",
-                      isFolded: model.foldedDays.includes(firstDay.date),
-                    },
-                    h
-                  ),
-                ]
-              ),
-          h.div(
-            [
-              h.Class("room-lanes-head scrollview-fade-x-8"),
-              h.DataAttribute("room-lanes-head", ""),
-            ],
-            [
-              h.div(
-                [
-                  h.Class(
-                    "room-lanes-corner z-10 bg-background text-[0.625rem] font-semibold uppercase tracking-widest text-foreground-muted px-1 py-1.5 text-right flex items-end justify-end text-box-trim-both"
-                  ),
-                ],
-                [context.translator.t("Time")]
-              ),
-              h.div(
-                [
-                  h.Class("room-lanes-grid"),
-                  h.Style({ "grid-template-columns": columnTracks }),
-                ],
-                headCells
-              ),
-            ]
-          ),
-        ]
-      ),
-      h.div(
-        [h.Class("room-lanes-scroll-shell")],
+          h.Key("room-lanes"),
+          h.Class("room-lanes bg-background"),
+          h.DataAttribute("rooms", String(columnCount)),
+          h.DataAttribute("rows", String(grid.rows.length)),
+        ],
         [
           h.div(
             [
               h.Class(
-                "room-lanes-scroll scrollview-fade-x-16 overflow-x-auto overflow-y-clip overscroll-x-contain"
+                "sticky top-14 z-30 border-b border-border/60 bg-background"
               ),
-              h.DataAttribute("room-lanes-scroll", ""),
-              h.Tabindex(0),
-              h.Role("region"),
-              h.AriaLabel(context.translator.t("Rooms schedule")),
             ],
             [
+              barDay === undefined
+                ? h.empty
+                : h.div(
+                    [
+                      h.Class(
+                        "room-lanes-day-current border-b border-border/60 bg-background"
+                      ),
+                    ],
+                    [
+                      dayFoldToggle(
+                        {
+                          bar: grid.days.indexOf(barDay),
+                          day: barDay,
+                          extraClass: "inline-flex",
+                          isFolded: model.foldedDays.includes(barDay.date),
+                        },
+                        h
+                      ),
+                    ]
+                  ),
               h.div(
                 [
-                  h.Class("room-lanes-grid room-lanes-body"),
-                  h.Style({
-                    "grid-template-columns": columnTracks,
-                    "grid-template-rows": rowTracks,
-                  }),
+                  h.Class("room-lanes-head scrollview-fade-x-8"),
+                  h.DataAttribute("room-lanes-head", ""),
                 ],
                 [
-                  firstDay === undefined
-                    ? h.empty
-                    : h.h3(
-                        [
-                          h.Class("sr-only"),
-                          h.DataAttribute("day-heading", ""),
-                          h.DataAttribute("lane-day-heading", "0"),
-                          h.DataAttribute("day", firstDay.date),
-                        ],
-                        [
-                          h.span(
-                            [h.DataAttribute("day-name", "")],
-                            [firstDay.name]
-                          ),
-                          " ",
-                          h.span(
-                            [h.DataAttribute("day-date", "")],
-                            [firstDay.dateLabel]
-                          ),
-                        ]
+                  h.div(
+                    [
+                      h.Class(
+                        "room-lanes-corner z-10 bg-background text-[0.625rem] font-semibold uppercase tracking-widest text-foreground-muted px-1 py-1.5 text-right flex items-end justify-end text-box-trim-both"
                       ),
-                  ...bodyCells,
-                  ...grid.columns.map((_column, index) =>
-                    h.div(
-                      [
-                        h.Key(`rule-${index}`),
-                        h.Class("room-lanes-rule"),
-                        h.DataAttribute("lane-col", String(index + 1)),
-                        h.Style({
-                          "grid-column": String(index + 2),
-                          "grid-row": `1 / span ${grid.rows.length}`,
-                        }),
-                      ],
-                      []
-                    )
+                    ],
+                    [context.translator.t("Time")]
+                  ),
+                  h.div(
+                    [h.Class("room-lanes-grid")],
+                    [...headCells, ...headRules]
                   ),
                 ]
               ),
             ]
+          ),
+          h.div(
+            [h.Class("room-lanes-scroll-shell")],
+            [
+              h.div(
+                [
+                  h.Class(
+                    "room-lanes-scroll scrollview-fade-x-16 overflow-x-auto overflow-y-clip overscroll-x-contain"
+                  ),
+                  h.DataAttribute("room-lanes-scroll", ""),
+                  h.Tabindex(0),
+                  h.Role("region"),
+                  h.AriaLabel(context.translator.t("Rooms schedule")),
+                ],
+                [
+                  h.div(
+                    [h.Class("room-lanes-grid room-lanes-body")],
+                    [
+                      firstDay === undefined
+                        ? h.empty
+                        : h.h3(
+                            [
+                              h.Class("sr-only"),
+                              h.DataAttribute("day-heading", ""),
+                              h.DataAttribute("lane-day-heading", "0"),
+                              h.DataAttribute("day", firstDay.date),
+                              ...(model.foldedDays.includes(firstDay.date)
+                                ? [h.DataAttribute("folded", "")]
+                                : []),
+                            ],
+                            [
+                              h.span(
+                                [h.DataAttribute("day-name", "")],
+                                [firstDay.name]
+                              ),
+                              " ",
+                              h.span(
+                                [h.DataAttribute("day-date", "")],
+                                [firstDay.dateLabel]
+                              ),
+                            ]
+                          ),
+                      ...bodyCells,
+                      ...grid.columns.map((_column, index) =>
+                        h.div(
+                          [
+                            h.Key(`rule-${index}`),
+                            h.Class("room-lanes-rule"),
+                            h.DataAttribute("lane-col", String(index + 1)),
+                          ],
+                          []
+                        )
+                      ),
+                    ]
+                  ),
+                ]
+              ),
+              h.div(
+                [
+                  h.Class("room-lanes-overlays"),
+                  h.DataAttribute("room-lanes-overlays", ""),
+                ],
+                [
+                  h.div(
+                    [
+                      h.Class("room-lanes-now"),
+                      h.DataAttribute("room-lanes-now", ""),
+                      h.AriaHidden(true),
+                      h.Hidden(true),
+                    ],
+                    [
+                      h.div(
+                        [h.Class("schedule-now-line")],
+                        [
+                          nowMarker(
+                            "absolute top-0 start-[3px] -translate-y-1/2",
+                            context,
+                            h
+                          ),
+                        ]
+                      ),
+                    ]
+                  ),
+                ]
+              ),
+            ]
+          ),
+          h.div(
+            [
+              h.Class(
+                "sticky bottom-0 z-30 overflow-x-auto overscroll-x-contain bg-background"
+              ),
+              h.DataAttribute("room-lanes-foot", ""),
+              h.AriaHidden(true),
+              h.Tabindex(-1),
+            ],
+            [h.div([h.Class("room-lanes-grid h-px")], [])]
           ),
         ]
       ),
@@ -1367,6 +1368,11 @@ export const compactSchedule = (
     [
       h.Class(isRooms ? "breakout" : "-mx-4 sm:mx-0"),
       h.DataAttribute("compact-schedule", ""),
+      h.DataAttribute("now-label", options.context.translator.t("Now")),
+      h.DataAttribute(
+        "now",
+        String(Math.floor(options.model.now / MINUTE_MS) * MINUTE_MS)
+      ),
       h.DataAttribute("event-time-zone", "Europe/Warsaw"),
       h.DataAttribute("day-starts-at", "6"),
     ],
