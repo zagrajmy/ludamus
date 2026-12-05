@@ -5,6 +5,7 @@ import {
   EventStore,
   EventSummary,
 } from "@zagrajmy/core";
+import type { SessionSpaceToggle } from "@zagrajmy/core";
 import { DateTime, Effect, Layer, Schema } from "effect";
 import { SqlClient } from "effect/sql/SqlClient";
 
@@ -14,6 +15,7 @@ import {
   decodeRows,
   SqlBool,
   SqlDateTime,
+  storeFailure,
   toSqlDateTime,
 } from "./rows.js";
 import { PUBLIC_SCHEDULED_SESSION, ROW_BUDGET } from "./sql-fragments.js";
@@ -43,6 +45,17 @@ const EventListItemRow = Schema.Struct({
 const ProposalSettingsRow = Schema.Struct({
   ...EventProposalSettings.fields,
   allowAnonymousProposals: SqlBool,
+});
+
+const SpaceToggleRow = Schema.Struct({
+  eventOverride: Schema.NullOr(SqlBool),
+  sphereDefault: SqlBool,
+});
+
+const DatesInput = Schema.Struct({
+  endTime: Schema.NullOr(Schema.DateTimeUtc),
+  id: Event.fields.id,
+  startTime: Schema.NullOr(Schema.DateTimeUtc),
 });
 
 const FeedInput = Schema.Struct({
@@ -233,6 +246,48 @@ export const makeEventStore = Effect.gen(function* makeEventStore() {
     }
   );
 
+  const readSessionSpaceToggle = Effect.fn("EventStore.readSessionSpaceToggle")(
+    function* readSessionSpaceToggle(id: Event["id"]) {
+      const valid = yield* decodeInput(
+        "EventStore.readSessionSpaceToggle",
+        Event.fields.id
+      )(id);
+
+      const toggle = yield* sql`
+        SELECT e.require_session_space AS eventOverride,
+               sp.require_session_space AS sphereDefault
+        FROM event e JOIN sphere sp ON sp.id = e.sphere_id WHERE e.id = ${valid}
+      `.pipe(
+        decodeOne({
+          entity: "Event",
+          key: String(valid),
+          operation: "EventStore.readSessionSpaceToggle",
+          row: SpaceToggleRow,
+        })
+      );
+
+      const resolved: typeof SessionSpaceToggle.Type = toggle;
+
+      return resolved;
+    }
+  );
+
+  const updateDates = Effect.fn("EventStore.updateDates")(function* updateDates(
+    options: typeof DatesInput.Type
+  ) {
+    const input = yield* decodeInput(
+      "EventStore.updateDates",
+      DatesInput
+    )(options);
+
+    yield* sql`
+        UPDATE event SET
+          start_time = COALESCE(${input.startTime === null ? null : toSqlDateTime(input.startTime)}, start_time),
+          end_time = COALESCE(${input.endTime === null ? null : toSqlDateTime(input.endTime)}, end_time)
+        WHERE id = ${input.id}
+      `.pipe(storeFailure("EventStore.updateDates"));
+  });
+
   return EventStore.of({
     listBySphere,
     listForFeed,
@@ -241,6 +296,8 @@ export const makeEventStore = Effect.gen(function* makeEventStore() {
     readBySlug,
     readInSphere,
     readProposalSettings,
+    readSessionSpaceToggle,
+    updateDates,
   });
 });
 

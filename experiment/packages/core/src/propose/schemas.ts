@@ -1,13 +1,8 @@
 import { Schema } from "effect";
 
+import { OfferedTime } from "../availability.js";
 import { FieldValue } from "../fields.js";
-import {
-  EventId,
-  ProposalCategoryId,
-  SessionId,
-  TimeSlotId,
-  TrackId,
-} from "../ids.js";
+import { EventId, ProposalCategoryId, SessionId, TrackId } from "../ids.js";
 import { FieldAnswer, FieldRequirement } from "../proposal/fields.js";
 import { ProposeStep } from "../proposal/wizard.js";
 
@@ -37,16 +32,8 @@ export const ReusableSessionRecord = Schema.Struct({
 
 export type ReusableSessionRecord = typeof ReusableSessionRecord.Type;
 
-export const ProposalTimeSlot = Schema.Struct({
-  endTime: Schema.DateTimeUtc,
-  id: TimeSlotId,
-  isRequired: Schema.Boolean,
-  startTime: Schema.DateTimeUtc,
-});
-
-export type ProposalTimeSlot = typeof ProposalTimeSlot.Type;
-
 export const ProposeWizardCategory = Schema.Struct({
+  asksAvailability: Schema.Boolean,
   description: Schema.String,
   durations: Schema.Array(Schema.String),
   id: ProposalCategoryId,
@@ -55,7 +42,6 @@ export const ProposeWizardCategory = Schema.Struct({
   name: Schema.String,
   sessionFields: Schema.Array(FieldRequirement),
   steps: Schema.Array(ProposeStep),
-  timeSlots: Schema.Array(ProposalTimeSlot),
 });
 
 export type ProposeWizardCategory = typeof ProposeWizardCategory.Type;
@@ -100,6 +86,7 @@ export const ProposeWizard = Schema.Struct({
     slug: Schema.String,
   }),
   personalFields: Schema.Array(FieldRequirement),
+  offered: Schema.Array(OfferedTime),
   personalFormValues: Answers,
   proposalDescription: Schema.String,
   reusableSessions: Schema.Array(ReusableSession),
@@ -116,7 +103,7 @@ export const ReadProposalFormInput = Schema.Struct({
 export const CheckableStep = Schema.Literals([
   "personal",
   "category",
-  "timeslots",
+  "days",
   "details",
 ]);
 
@@ -159,8 +146,8 @@ export const PersonalAccepted = Schema.TaggedStruct("PersonalAccepted", {
   personal: PersonalAnswers,
 });
 
-export const TimeSlotsAccepted = Schema.TaggedStruct("TimeSlotsAccepted", {
-  timeSlotIds: Schema.Array(TimeSlotId),
+export const DaysAccepted = Schema.TaggedStruct("DaysAccepted", {
+  availability: Schema.Array(Schema.String),
 });
 
 export const DetailsAccepted = Schema.TaggedStruct("DetailsAccepted", {
@@ -172,18 +159,18 @@ export const DetailsAccepted = Schema.TaggedStruct("DetailsAccepted", {
 export const AcceptedStep = Schema.Union([
   CategoryAccepted,
   PersonalAccepted,
-  TimeSlotsAccepted,
+  DaysAccepted,
   DetailsAccepted,
 ]).pipe(Schema.toTaggedUnion("_tag"));
 
 export type AcceptedStep = typeof AcceptedStep.Type;
 
 export const SubmitProposalInput = Schema.Struct({
+  availability: Schema.Array(Schema.String),
   categoryId: Schema.NullOr(Schema.Int),
   details: ProposalFormData,
   eventSlug: Schema.String,
   personal: Schema.NullOr(ProposalFormData),
-  timeSlotIds: Schema.Array(Schema.Int),
 });
 
 export type SubmitProposalInput = typeof SubmitProposalInput.Type;

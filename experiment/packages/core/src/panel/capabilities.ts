@@ -6,6 +6,7 @@ import {
 } from "./facilitators.js";
 import {
   acceptProposal,
+  bulkChangeProposalStatus,
   changeProposalStatus,
   deleteProposal,
   restoreProposal,
@@ -22,6 +23,7 @@ export const panelCapabilities = [
   deleteFacilitator,
   restoreFacilitator,
   changeProposalStatus,
+  bulkChangeProposalStatus,
   deleteProposal,
   restoreProposal,
   saveProposal,

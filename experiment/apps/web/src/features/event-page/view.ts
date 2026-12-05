@@ -253,10 +253,11 @@ const pendingProposals = (
 
   return model.pendingProposals.length === 0
     ? h.empty
-    : h.div(
+    : h.section(
         [
           h.Class("mt-12 time-slot-section print:hidden"),
           h.DataAttribute("time-slot", "pending-proposals"),
+          h.AriaLabelledBy("pending-proposals-heading"),
         ],
         [
           h.div(
@@ -264,6 +265,7 @@ const pendingProposals = (
             [
               h.h2(
                 [
+                  h.Id("pending-proposals-heading"),
                   h.Class(
                     "inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold bg-warm-200 dark:bg-warm-800/30 text-warm-700 dark:text-warm-400"
                   ),

@@ -5,7 +5,32 @@ import { File, readAsDataUrl } from "foldkit/file";
 
 import { Backend } from "../../rpc.js";
 import { catchPanelFailure } from "../failure.js";
-import { ProposalDetailMessage, ProposalFormMessage } from "./message.js";
+import { SessionStatusSchema } from "../schemas.js";
+import {
+  ProposalDetailMessage,
+  ProposalFormMessage,
+  ProposalListMessage,
+} from "./message.js";
+
+export const BulkChangeStatus = Command.define("BulkChangeStatus", {
+  args: {
+    eventSlug: Schema.String,
+    proposalIds: Schema.Array(Schema.Int),
+    status: SessionStatusSchema,
+  },
+  execute: (change) =>
+    catchPanelFailure(
+      Effect.gen(function* bulkChangeStatus() {
+        const outcome = yield* (yield* Backend).bulkChangeProposalStatus(
+          change
+        );
+
+        return ProposalListMessage.SucceededBulk({ outcome });
+      }).pipe(Effect.provide(Backend.layer)),
+      (failure) => ProposalListMessage.FailedBulk({ failure })
+    ),
+  messages: [ProposalListMessage.SucceededBulk, ProposalListMessage.FailedBulk],
+});
 
 export const MENU_ID = "proposal-actions-menu";
 

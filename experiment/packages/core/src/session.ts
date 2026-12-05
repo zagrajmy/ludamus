@@ -1,6 +1,7 @@
 import { Schema } from "effect";
 
 import { AgendaItem } from "./agenda-item.js";
+import { DayPart } from "./availability.js";
 import { SessionFieldAnswer } from "./fields.js";
 import {
   EventId,
@@ -15,6 +16,7 @@ import {
 import { SessionSeat, SessionSeats } from "./participation.js";
 import { Location } from "./space.js";
 import { TimeSlot } from "./time-slot.js";
+import { CivilDate } from "./timeslots/day-turnover.js";
 import { UserSummary } from "./user.js";
 
 export const SessionStatus = Schema.Literals([
@@ -107,7 +109,13 @@ export const SessionListFilters = Schema.Struct({
 
 export type SessionListFilters = typeof SessionListFilters.Type;
 
+export const SessionAvailabilityPart = Schema.Struct({
+  day: CivilDate,
+  part: DayPart,
+});
+
 export const NewSession = Schema.Struct({
+  availability: Schema.Array(SessionAvailabilityPart),
   categoryId: Schema.NullOr(ProposalCategoryId),
   contactEmail: Schema.String,
   description: Schema.String,
@@ -149,6 +157,7 @@ export type SessionChanges = typeof SessionChanges.Type;
 
 export const SessionCard = Schema.Struct({
   agendaItem: Schema.NullOr(AgendaItem),
+  availabilityParts: Schema.Array(SessionAvailabilityPart),
   categoryName: Schema.String,
   fieldValues: Schema.Array(SessionFieldAnswer),
   location: Location,

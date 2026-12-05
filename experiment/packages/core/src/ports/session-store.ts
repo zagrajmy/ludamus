@@ -13,6 +13,7 @@ import type {
 } from "../ids.js";
 import type {
   NewSession,
+  SessionAvailabilityPart,
   Session,
   SessionCard,
   SessionChanges,
@@ -103,6 +104,12 @@ export class SessionStore extends Context.Service<
     readonly readPreferredTimeSlots: (
       sessionId: SessionId
     ) => Effect.Effect<readonly TimeSlot[], StoreFailure>;
+    readonly readAvailabilityParts: (
+      sessionId: SessionId
+    ) => Effect.Effect<
+      readonly (typeof SessionAvailabilityPart.Type)[],
+      StoreFailure
+    >;
     readonly readSpaceOptions: (
       sessionId: SessionId
     ) => Effect.Effect<readonly SpaceOption[], StoreFailure>;

@@ -2519,6 +2519,17 @@ export const moonMicro: IconData = {
   variant: "micro",
 };
 
+export const musicalNoteMini: IconData = {
+  paths: [
+    {
+      clipRule: "evenodd",
+      d: "M17.721 1.599a.75.75 0 0 1 .279.583v11.29a2.25 2.25 0 0 1-1.774 2.2l-2.041.44a2.216 2.216 0 0 1-.938-4.332l2.662-.577a.75.75 0 0 0 .591-.733V6.112l-8 1.73v7.684a2.25 2.25 0 0 1-1.774 2.2l-2.042.44a2.216 2.216 0 1 1-.935-4.331l2.659-.573A.75.75 0 0 0 7 12.529V4.236a.75.75 0 0 1 .591-.733l9.5-2.054a.75.75 0 0 1 .63.15Z",
+      fillRule: "evenodd",
+    },
+  ],
+  variant: "mini",
+};
+
 export const noSymbolOutline: IconData = {
   paths: [
     {
@@ -3860,6 +3871,17 @@ export const usersMicro: IconData = {
     },
   ],
   variant: "micro",
+};
+
+export const wrenchMini: IconData = {
+  paths: [
+    {
+      clipRule: "evenodd",
+      d: "M19 5.5a4.5 4.5 0 0 1-4.791 4.49c-.873-.055-1.808.128-2.368.8l-6.024 7.23a2.724 2.724 0 1 1-3.837-3.837L9.21 8.16c.672-.56.855-1.495.8-2.368a4.5 4.5 0 0 1 5.873-4.575c.324.105.39.51.15.752L13.34 4.66a.455.455 0 0 0-.11.494 3.01 3.01 0 0 0 1.617 1.617c.17.07.363.02.493-.111l2.692-2.692c.241-.241.647-.174.752.15.14.435.216.9.216 1.382ZM4 17a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z",
+      fillRule: "evenodd",
+    },
+  ],
+  variant: "mini",
 };
 
 export const wrenchScrewdriverOutline: IconData = {

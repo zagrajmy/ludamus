@@ -53,6 +53,14 @@ export const parseDuration = (
   return [groupValue(match, "hours"), groupValue(match, "minutes")];
 };
 
+export const DEFAULT_DURATION_MINUTES = 60;
+
+export const durationMinutes = (isoDuration: string | null): number => {
+  const [hours, minutes] = parseDuration(isoDuration);
+
+  return hours * MINUTES_PER_HOUR + minutes;
+};
+
 export const parseDurationPart = (part: {
   readonly raw: string | null;
   readonly maximum: number;

@@ -36,6 +36,7 @@ export const sessionView = (
   participants: [],
   pills: [],
   presenter: { avatarUrl: Option.none(), name: "Alex Morgan" },
+  requestedSeats: 0,
   roster: Option.some([]),
   seatsLabel: "6 seats",
   slotLabel: "",

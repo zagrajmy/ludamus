@@ -4,31 +4,37 @@ import { modifyFields } from "foldkit/struct";
 
 import type { Translator } from "../../../ui/i18n.js";
 import { BROKEN_SAVE, PanelFailure, refusalText } from "../failure.js";
+import type { FlashNote } from "../failure.js";
 import { PanelOut } from "../out.js";
 import {
+  BulkChangeStatus,
   FocusFirstMenuItem,
   FocusMenuButton,
   ReadCover,
   SaveProposal,
 } from "./command.js";
-import type { ProposalsFlags } from "./flags.js";
+import type { BulkOutcome } from "./message.js";
 import {
   ProposalDetailMessage,
   ProposalFormMessage,
   ProposalListMessage,
 } from "./message.js";
-import type { ProposalDetailModel, ProposalFormModel } from "./model.js";
+import type {
+  ProposalDetailModel,
+  ProposalFormModel,
+  ProposalListState,
+} from "./model.js";
 import { proposalsQuery, trackFormQuery } from "./model.js";
 
 type ListReturn = Update.ReturnWithOutMessage<
-  ProposalsFlags,
+  ProposalListState,
   ProposalListMessage,
   PanelOut
 >;
 
 const fieldPrefix = "field_";
 
-const navigate = (model: ProposalsFlags, query: string): ListReturn => ({
+const navigate = (model: ProposalListState, query: string): ListReturn => ({
   model,
   outMessage: PanelOut.RequestedNavigation({
     href: `${model.listPath}?${query}`,
@@ -36,11 +42,69 @@ const navigate = (model: ProposalsFlags, query: string): ListReturn => ({
   }),
 });
 
+const bulkNotes = (options: {
+  readonly outcome: typeof BulkOutcome.Type;
+  readonly translator: Translator;
+}): readonly FlashNote[] => {
+  const { outcome, translator } = options;
+
+  return [
+    ...(outcome.applied > 0
+      ? [
+          {
+            level: "success" as const,
+            text: translator.n(
+              "%(count)d proposal updated.",
+              "%(count)d proposals updated.",
+              outcome.applied,
+              { count: outcome.applied }
+            ),
+          },
+        ]
+      : []),
+    ...(outcome.scheduled > 0
+      ? [
+          {
+            level: "warning" as const,
+            text: translator.n(
+              "%(count)d scheduled proposal was skipped; remove it from the timetable to change its status.",
+              "%(count)d scheduled proposals were skipped; remove them from the timetable to change their status.",
+              outcome.scheduled,
+              { count: outcome.scheduled }
+            ),
+          },
+        ]
+      : []),
+    ...(outcome.missing > 0
+      ? [
+          {
+            level: "error" as const,
+            text: translator.n(
+              "%(count)d proposal could not be found.",
+              "%(count)d proposals could not be found.",
+              outcome.missing,
+              { count: outcome.missing }
+            ),
+          },
+        ]
+      : []),
+  ];
+};
+
 export const updateProposalList = (
-  model: ProposalsFlags,
-  message: ProposalListMessage
-): ListReturn =>
-  ProposalListMessage.match<ListReturn>(message, {
+  model: ProposalListState,
+  message: ProposalListMessage,
+  translator: Translator
+): ListReturn => {
+  const reload = (notes: readonly FlashNote[]): ListReturn => ({
+    model: modifyFields(model, { isSaving: () => false }),
+    outMessage: PanelOut.RequestedNavigation({
+      href: model.fullPath,
+      notes,
+    }),
+  });
+
+  return ProposalListMessage.match<ListReturn>(message, {
     ChangedFilter: ({ name, value }) => {
       if (name.startsWith(fieldPrefix)) {
         const id = Number(name.slice(fieldPrefix.length));
@@ -72,9 +136,52 @@ export const updateProposalList = (
           track: value,
         })
       ),
+    FailedBulk: ({ failure }) =>
+      PanelFailure.match<ListReturn>(failure, {
+        Broken: () =>
+          reload([{ level: "error", text: translator.t(BROKEN_SAVE) }]),
+        Conflict: () => reload([]),
+        Invalid: () => reload([]),
+        Missing: () =>
+          reload([
+            { level: "error", text: translator.t("Proposal not found.") },
+          ]),
+        Refused: ({ reason }) =>
+          reload([{ level: "error", text: refusalText(reason, translator) }]),
+        Scheduled: () => reload([]),
+      }),
+    SubmittedBulk: ({ status }) =>
+      model.isSaving || model.selected.length === 0
+        ? { model }
+        : {
+            commands: [
+              BulkChangeStatus({
+                eventSlug: model.eventSlug,
+                proposalIds: model.selected,
+                status,
+              }),
+            ],
+            model: modifyFields(model, { isSaving: () => true }),
+          },
     SubmittedFilters: () =>
       navigate(model, proposalsQuery(model.filters, model.fields)),
+    SucceededBulk: ({ outcome }) => reload(bulkNotes({ outcome, translator })),
+    ToggledAll: ({ checked }) => ({
+      model: {
+        ...model,
+        selected: checked ? model.rows.map((row) => row.id) : [],
+      },
+    }),
+    ToggledRow: ({ checked, id }) => ({
+      model: {
+        ...model,
+        selected: checked
+          ? [...model.selected.filter((known) => known !== id), id]
+          : model.selected.filter((known) => known !== id),
+      },
+    }),
   });
+};
 
 type DetailReturn = Update.ReturnWithOutMessage<
   ProposalDetailModel,

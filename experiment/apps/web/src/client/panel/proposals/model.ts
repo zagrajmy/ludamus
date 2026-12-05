@@ -1,7 +1,11 @@
 import { FormError } from "@zagrajmy/core/contracts";
 import { Option, Schema } from "effect";
 
-import { ProposalDetailFlags, ProposalFormFlags } from "./flags.js";
+import {
+  ProposalDetailFlags,
+  ProposalFormFlags,
+  ProposalsFlags,
+} from "./flags.js";
 import type { ProposalFilters } from "./flags.js";
 import { ChosenFile } from "./message.js";
 
@@ -11,6 +15,14 @@ export const ProposalDetailModel = Schema.Struct({
 });
 
 export type ProposalDetailModel = typeof ProposalDetailModel.Type;
+
+export const ProposalsModel = Schema.Struct({
+  ...ProposalsFlags.fields,
+  isSaving: Schema.Boolean,
+  selected: Schema.Array(Schema.Int),
+});
+
+export type ProposalListState = typeof ProposalsModel.Type;
 
 export const ProposalFormModel = Schema.Struct({
   ...ProposalFormFlags.fields,

@@ -69,6 +69,11 @@ export const EventProposalSettings = Schema.Struct({
 
 export type EventProposalSettings = typeof EventProposalSettings.Type;
 
+export const SessionSpaceToggle = Schema.Struct({
+  eventOverride: Schema.NullOr(Schema.Boolean),
+  sphereDefault: Schema.Boolean,
+});
+
 interface EventClock {
   readonly endTime: DateTime.Utc;
   readonly proposalEndTime: DateTime.Utc | null;

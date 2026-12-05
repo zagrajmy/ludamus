@@ -97,10 +97,22 @@ export const ProposalStatusChange = Schema.Struct({
   status: SessionStatus,
 });
 
+export const BulkProposalStatusChange = Schema.Struct({
+  ...EventSlugInput,
+  proposalIds: Schema.Array(Schema.Int),
+  status: SessionStatus,
+});
+
+export const BulkStatusOutcome = Schema.Struct({
+  applied: Schema.Int,
+  missing: Schema.Int,
+  scheduled: Schema.Int,
+});
+
 export const ProposalAcceptance = Schema.Struct({
   ...ProposalRef.fields,
-  spaceId: Schema.Int,
-  timeSlotId: Schema.Int,
+  spaceId: Schema.NullOr(Schema.Int),
+  startTime: Schema.String,
 });
 
 export type ProposalAcceptance = typeof ProposalAcceptance.Type;

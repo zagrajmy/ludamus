@@ -1,6 +1,7 @@
 import { Effect, Result } from "effect";
 
-import { TimeSlotId, TrackId } from "../ids.js";
+import { availabilityValue, pickOffered } from "../availability.js";
+import { TrackId } from "../ids.js";
 import { NotFound } from "../ports/store-error.js";
 import { unfoldCustomAnswers } from "../proposal/fields.js";
 import { fieldError, lastPosted } from "../proposal/form-fields.js";
@@ -14,9 +15,9 @@ import type { Wizard } from "./context.js";
 import { ProposalInvalid } from "./proposal-invalid.js";
 import {
   CategoryAccepted,
+  DaysAccepted,
   DetailsAccepted,
   PersonalAccepted,
-  TimeSlotsAccepted,
 } from "./schemas.js";
 import type {
   AcceptedStep,
@@ -78,31 +79,32 @@ export const checkPersonal = Effect.fn("Propose.checkPersonal")(
   }
 );
 
-export const checkTimeSlots = Effect.fn("Propose.checkTimeSlots")(
-  function* checkTimeSlots(options: {
+export const checkDays = Effect.fn("Propose.checkDays")(
+  function* checkDays(options: {
     readonly wizard: Wizard;
     readonly category: ProposeWizardCategory | null;
     readonly posted: readonly string[];
   }) {
     const chosen = yield* requireChosen(options);
-    const slots = chosen?.timeSlots ?? [];
+    const { offered } = options.wizard;
 
-    if (!stepsOf(options).includes("timeslots")) {
-      return slots.length === 1 ? slots.map((slot) => slot.id) : [];
+    if (!stepsOf(options).includes("days")) {
+      return chosen?.asksAvailability === true && offered.length === 1
+        ? offered
+        : [];
     }
 
-    const valid = new Set(slots.map((slot) => String(slot.id)));
-    const selected = options.posted.filter((id) => valid.has(id));
+    const selected = pickOffered({ offered, raws: options.posted });
 
     if (selected.length === 0) {
-      return yield* invalid("timeslots", {
-        time_slot_ids: [
-          fieldError("required", "Please select at least one time slot."),
+      return yield* invalid("days", {
+        availability: [
+          fieldError("required", "Pick at least one time you could host."),
         ],
       });
     }
 
-    return selected.map((id) => TimeSlotId.make(Number(id)));
+    return selected;
   }
 );
 
@@ -221,14 +223,16 @@ export const checkStep = Effect.fn("Propose.checkStep")(function* checkStep(
     return accepted;
   }
 
-  if (options.step === "timeslots") {
-    const timeSlotIds = yield* checkTimeSlots({
+  if (options.step === "days") {
+    const picked = yield* checkDays({
       category,
-      posted: data.time_slot_ids ?? [],
+      posted: data.availability ?? [],
       wizard,
     });
 
-    const accepted: AcceptedStep = TimeSlotsAccepted.make({ timeSlotIds });
+    const accepted: AcceptedStep = DaysAccepted.make({
+      availability: picked.map(availabilityValue),
+    });
 
     return accepted;
   }

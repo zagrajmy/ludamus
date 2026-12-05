@@ -378,27 +378,44 @@ export const loadProposalDetail = Effect.fn("PanelPages.loadProposalDetail")(
             Effect.catchTag("NotFound", () => Effect.succeed(Option.none()))
           );
 
+    const placementSpace = (placed: typeof agenda) =>
+      Effect.gen(function* lookUpSpace() {
+        if (Option.isNone(placed)) {
+          return Option.none<string>();
+        }
+
+        const { spaceId } = placed.value;
+
+        if (spaceId === null) {
+          return Option.some(context.translator.t("No space"));
+        }
+
+        return yield* (yield* SpaceStore)
+          .readInEvent({ eventId: event.id, id: spaceId })
+          .pipe(
+            Effect.map((space) => Option.some(space.name)),
+            Effect.catchTag("NotFound", () => Effect.succeed(Option.none()))
+          );
+      });
+
     const scheduled = Option.isNone(agenda)
       ? ""
-      : yield* (yield* SpaceStore)
-          .readInEvent({ eventId: event.id, id: agenda.value.spaceId })
-          .pipe(
-            Effect.map((space) =>
-              context.translator.t(
-                "Scheduled in %(space)s, %(start)s – %(end)s",
-                {
-                  end: local(context, agenda.value.endTime, "TIME_FORMAT"),
-                  space: space.name,
-                  start: local(
-                    context,
-                    agenda.value.startTime,
-                    "DATETIME_FORMAT"
-                  ),
-                }
-              )
+      : Option.match(yield* placementSpace(agenda), {
+          onNone: () => "",
+          onSome: (space) =>
+            context.translator.t(
+              "Scheduled in %(space)s, %(start)s – %(end)s",
+              {
+                end: local(context, agenda.value.endTime, "TIME_FORMAT"),
+                space,
+                start: local(
+                  context,
+                  agenda.value.startTime,
+                  "DATETIME_FORMAT"
+                ),
+              }
             ),
-            Effect.catchTag("NotFound", () => Effect.succeed(""))
-          );
+        });
 
     const flags: ProposalDetailFlags = {
       backUrl: safeNext(context, listPath(event)),

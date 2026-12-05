@@ -1,3 +1,4 @@
+import { heldBetween } from "@zagrajmy/core/contracts";
 import type { Html, HtmlBuilder } from "foldkit/html";
 import { defineView } from "foldkit/submodel";
 
@@ -6,15 +7,14 @@ import { ProposalAcceptMessage } from "../../client/accept/message.js";
 import type { ProposalAcceptModel } from "../../client/accept/model.js";
 import { errorsFor } from "../../client/panel/failure.js";
 import { button, linkButton } from "../../ui/button.js";
-import { field, formErrors } from "../../ui/form.js";
+import { field, formErrors, textInput } from "../../ui/form.js";
 import type { Translator } from "../../ui/i18n.js";
 import { icon } from "../../ui/icon.js";
 import type { IconData } from "../../ui/icon.js";
 import {
   arrowLeftOutline,
   calendarDaysOutline,
-  clockMini,
-  clockOutline,
+  calendarDaysMini,
   mapPinOutline,
 } from "../../ui/icons.js";
 import { pageContextOf } from "../page-context.js";
@@ -90,6 +90,7 @@ const chooser = (
     model: ProposalAcceptModel;
     name: string;
     onChange: (value: string) => ProposalAcceptMessage;
+    required: boolean;
     selected: string;
     translator: Translator;
   }>,
@@ -109,7 +110,7 @@ const chooser = (
         [
           h.Id(options.id),
           h.Name(options.name),
-          h.Required(true),
+          ...(options.required ? [h.Required(true)] : []),
           h.Class(
             "w-full px-3 py-2 text-base sm:text-sm rounded-lg border border-border aria-invalid:border-danger bg-bg-secondary text-foreground"
           ),
@@ -158,8 +159,47 @@ const chooser = (
       ),
       described: { errors, help: options.help, id: options.id },
       label: options.label,
-      required: true,
+      required: options.required,
       translator: options.translator,
+    },
+    h
+  );
+};
+
+const spaceControl = (
+  options: Readonly<{
+    hasSpaceField: boolean;
+    model: ProposalAcceptModel;
+    placed: readonly AcceptChoice[];
+    soleSpace: AcceptChoice | undefined;
+    translator: Translator;
+  }>,
+  h: H
+) => {
+  const { model, translator } = options;
+  const { t } = translator;
+
+  if (!options.hasSpaceField) {
+    return h.empty;
+  }
+
+  if (options.soleSpace !== undefined) {
+    return h.input([h.Type("hidden"), h.Name("space"), h.Value(model.spaceId)]);
+  }
+
+  return chooser(
+    {
+      blank: model.spaceRequired ? t("Select a space...") : t("No space"),
+      choices: options.placed,
+      help: t("Select the space where this session will take place"),
+      id: "id_space",
+      label: t("Space"),
+      model,
+      name: "space",
+      onChange: (value) => ProposalAcceptMessage.ChangedSpace({ value }),
+      required: model.spaceRequired,
+      selected: model.spaceId,
+      translator,
     },
     h
   );
@@ -177,20 +217,35 @@ const decision = (
       h.p(
         [h.Class("text-sm text-foreground-muted")],
         [
-          model.blocker === "time_slots"
-            ? t(
-                "This event has no time slots yet, so nothing can go on the agenda. Add the time slots, then come back to accept this proposal."
-              )
-            : t(
-                "This event has no spaces yet, so nothing can go on the agenda. Add a space, then come back to accept this proposal."
-              ),
+          t(
+            "This event has no spaces yet, so nothing can go on the agenda. Add a space, then come back to accept this proposal."
+          ),
         ]
       ),
     ];
   }
 
-  const soleSpace = model.spaces.length === 1 ? model.spaces[0] : undefined;
-  const soleSlot = model.slots.length === 1 ? model.slots[0] : undefined;
+  const taken = translator.tc("placement option", "taken");
+
+  const placed = model.spaces.map((space) => ({
+    ...space,
+    label: heldBetween({
+      minutes: model.durationMinutes,
+      start: model.startTime,
+      windows: model.busy[String(space.id)] ?? [],
+    })
+      ? `${space.label} · ${taken}`
+      : space.label,
+  }));
+
+  const hasSpaceField = model.spaces.length > 0 || model.spaceRequired;
+
+  const soleSpace =
+    model.spaceRequired && model.spaces.length === 1
+      ? model.spaces[0]
+      : undefined;
+
+  const startErrors = errorsFor(model.errors, "start_time", translator);
 
   return [
     h.form(
@@ -202,77 +257,61 @@ const decision = (
       ],
       [
         ...formErrors(errorsFor(model.errors, "", translator), h),
-        soleSpace === undefined && soleSlot === undefined
+        soleSpace === undefined
           ? h.empty
           : h.dl(
               [],
               [
-                soleSpace === undefined
-                  ? h.empty
-                  : factRow(
-                      {
-                        glyph: mapPinOutline,
-                        label: t("Space"),
-                        value: soleSpace.label,
-                      },
-                      h
-                    ),
-                soleSlot === undefined
-                  ? h.empty
-                  : factRow(
-                      {
-                        glyph: clockOutline,
-                        label: t("Time slot"),
-                        value: soleSlot.label,
-                      },
-                      h
-                    ),
+                factRow(
+                  {
+                    glyph: mapPinOutline,
+                    label: t("Space"),
+                    value: soleSpace.label,
+                  },
+                  h
+                ),
               ]
             ),
-        soleSpace === undefined
-          ? chooser(
+        spaceControl(
+          { hasSpaceField, model, placed, soleSpace, translator },
+          h
+        ),
+        field(
+          {
+            control: textInput(
               {
-                blank: t("Select a space..."),
-                choices: model.spaces,
-                help: t("Select the space where this session will take place"),
-                id: "id_space",
-                label: t("Space"),
-                model,
-                name: "space",
-                onChange: (value) =>
-                  ProposalAcceptMessage.ChangedSpace({ value }),
-                selected: model.spaceId,
-                translator,
+                attributes: [
+                  h.OnInput((value) =>
+                    ProposalAcceptMessage.ChangedStart({ value })
+                  ),
+                ],
+                errors: startErrors,
+                help: "",
+                id: "id_start_time",
+                name: "start_time",
+                required: true,
+                type: "datetime-local",
+                value: model.startTime,
               },
               h
-            )
-          : h.input([
-              h.Type("hidden"),
-              h.Name("space"),
-              h.Value(model.spaceId),
-            ]),
-        soleSlot === undefined
-          ? chooser(
-              {
-                blank: t("Choose a time…"),
-                choices: model.slots,
-                help: t("Pick the start time for this session."),
-                id: "id_time_slot",
-                label: t("Time slot"),
-                model,
-                name: "time_slot",
-                onChange: (value) =>
-                  ProposalAcceptMessage.ChangedSlot({ value }),
-                selected: model.slotId,
-                translator,
-              },
-              h
-            )
-          : h.input([
-              h.Type("hidden"),
-              h.Name("time_slot"),
-              h.Value(model.slotId),
-            ]),
+            ),
+            described: {
+              errors: startErrors,
+              help:
+                model.offeredHint === ""
+                  ? t(
+                      "When this session starts. It runs for %(minutes)s minutes.",
+                      { minutes: model.durationMinutes }
+                    )
+                  : model.offeredHint,
+              id: "id_start_time",
+            },
+            label: t("Starts at"),
+            required: true,
+            translator,
+          },
+          h
+        ),
       ]
     ),
   ];
@@ -313,6 +352,21 @@ export const proposalAcceptView = defineView<
           h.div(
             [h.Class("card")],
             [
+              model.coverUrl === ""
+                ? h.empty
+                : h.div(
+                    [h.Class("p-1")],
+                    [
+                      h.img([
+                        h.Src(model.coverUrl),
+                        h.Alt(""),
+                        h.Width("960"),
+                        h.Height("540"),
+                        h.DataAttribute("session-cover", ""),
+                        h.Class("aspect-video w-full rounded-xl object-cover"),
+                      ]),
+                    ]
+                  ),
               h.div(
                 [h.Class("card-body")],
                 [
@@ -413,7 +467,7 @@ export const proposalAcceptView = defineView<
                       )
                     )
                   ),
-                  model.preferredSlots.length === 0
+                  model.availability.length === 0
                     ? h.empty
                     : h.div(
                         [h.Class("mt-6")],
@@ -426,16 +480,16 @@ export const proposalAcceptView = defineView<
                             ],
                             [
                               icon(
-                                clockMini,
+                                calendarDaysMini,
                                 { class: "w-4 h-4 inline mr-1" },
                                 h
                               ),
-                              t("Preferred Time Slots"),
+                              t("When the facilitator could host"),
                             ]
                           ),
                           h.div(
                             [h.Class("flex flex-wrap gap-1.5")],
-                            model.preferredSlots.map((slot) =>
+                            model.availability.map((slot) =>
                               h.span(
                                 [
                                   h.Class(
@@ -480,18 +534,9 @@ export const proposalAcceptView = defineView<
                           )
                         : linkButton(
                             {
-                              href:
-                                model.blocker === "time_slots"
-                                  ? `/panel/event/${model.eventSlug}/cfp/time-slots/create/`
-                                  : `/panel/event/${model.eventSlug}/venues/create/`,
-                              icon:
-                                model.blocker === "time_slots"
-                                  ? clockOutline
-                                  : mapPinOutline,
-                              text:
-                                model.blocker === "time_slots"
-                                  ? t("Add time slots")
-                                  : t("Add a space"),
+                              href: `/panel/event/${model.eventSlug}/venues/create/`,
+                              icon: mapPinOutline,
+                              text: t("Add a space"),
                             },
                             h
                           ),

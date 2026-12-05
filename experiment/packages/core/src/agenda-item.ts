@@ -7,7 +7,7 @@ export const AgendaItem = Schema.Struct({
   id: AgendaItemId,
   scheduleConfirmed: Schema.Boolean,
   sessionId: SessionId,
-  spaceId: SpaceId,
+  spaceId: Schema.NullOr(SpaceId),
   startTime: Schema.DateTimeUtc,
 });
 
@@ -16,7 +16,7 @@ export type AgendaItem = typeof AgendaItem.Type;
 export const NewAgendaItem = Schema.Struct({
   endTime: Schema.DateTimeUtc,
   sessionId: SessionId,
-  spaceId: SpaceId,
+  spaceId: Schema.NullOr(SpaceId),
   startTime: Schema.DateTimeUtc,
 });
 

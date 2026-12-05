@@ -38,6 +38,7 @@ import type { Translator } from "../../ui/i18n.js";
 import type { IconData } from "../../ui/icon.js";
 import * as icons from "../../ui/icons.js";
 import { markdownSummary, renderSafeMarkdown } from "../markdown.js";
+import { dayLabel, offeredName, offeredOf } from "../offered-times.js";
 import { mediaUrl, placeholderCoverUrl } from "../request-context.js";
 import type { RequestContext } from "../request-context.js";
 import { buildCardDays, buildLedger, buildRoomGrid } from "./event-schedule.js";
@@ -270,6 +271,13 @@ const sessionView = (options: {
         }
       );
 
+  const offered = isScheduled
+    ? []
+    : offeredOf({
+        parts: card.availabilityParts,
+        slots: card.preferredTimeSlots,
+      });
+
   const shownFields = card.fieldValues.filter((answer) => answer.showOnCards);
 
   const pillRows = shownFields.map((answer) => {
@@ -338,11 +346,11 @@ const sessionView = (options: {
     locationLabel: card.location.path,
     minAge: session.minAge,
     overflowPills: pillRows.flatMap((row) => row.overflow),
-    overflowSlots: card.preferredTimeSlots
+    overflowSlots: offered
       .slice(1)
       .map(
-        (slot) =>
-          `${format({ at: slot.startTime, locale, pattern: "l, j E, G:i" })}–${format({ at: slot.endTime, locale, pattern: "G:i" })}`
+        (entry) =>
+          `${dayLabel({ day: entry.day, format: "l, j E", locale })} ${offeredName({ entry, translator })}`
       ),
     participants: confirmed
       .toSorted((left, right) => left.status.localeCompare(right.status))
@@ -356,6 +364,7 @@ const sessionView = (options: {
           : Option.some(card.presenter.avatarUrl),
       name: presenterName,
     },
+    requestedSeats: session.participantsLimit,
     roster:
       card.participations.length === 0 &&
       seats.enrolledCount + seats.waitingCount > 0
@@ -377,10 +386,10 @@ const sessionView = (options: {
               }))
           ),
     seatsLabel,
-    slotLabel: Option.match(Option.fromNullishOr(card.preferredTimeSlots[0]), {
+    slotLabel: Option.match(Option.fromNullishOr(offered[0]), {
       onNone: () => "",
-      onSome: (slot) =>
-        `${format({ at: slot.startTime, locale, pattern: "D, G:i" })}–${format({ at: slot.endTime, locale, pattern: "G:i" })}`,
+      onSome: (entry) =>
+        `${dayLabel({ day: entry.day, format: "D, j M", locale })} ${offeredName({ entry, translator })}`,
     }),
     spaceId: card.location.spaceId === 0 ? "" : String(card.location.spaceId),
     spaceName: card.location.spaceName,

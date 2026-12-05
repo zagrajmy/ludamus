@@ -10,6 +10,7 @@ import { categoryOf, stepsOf } from "../../client/propose/model.js";
 import type { ProposeModel } from "../../client/propose/model.js";
 import { avatar } from "../../ui/avatar.js";
 import { cx } from "../../ui/cx.js";
+import { checkboxToggle } from "../../ui/form.js";
 import type { Translator } from "../../ui/i18n.js";
 import { icon } from "../../ui/icon.js";
 import type { IconData } from "../../ui/icon.js";
@@ -65,7 +66,7 @@ const stepLabel = (translator: Translator, step: ProposeStep): string =>
     details: translator.tc("wizard step", "Session"),
     personal: translator.t("Your info"),
     review: translator.t("Review"),
-    timeslots: translator.t("Time slots"),
+    days: translator.t("When"),
   })[step];
 
 const stepper = (ctx: Ctx, h: H) => {
@@ -232,7 +233,7 @@ const loginNudge = (ctx: Ctx, h: H) =>
 
 const stepForm = (
   ctx: Ctx,
-  step: "category" | "personal" | "timeslots",
+  step: "category" | "personal" | "days",
   children: readonly Html[],
   h: H
 ) =>
@@ -447,9 +448,9 @@ const categoryStep = (ctx: Ctx, h: H) => {
   );
 };
 
-const timeSlotsStep = (ctx: Ctx, h: H) => {
+const daysStep = (ctx: Ctx, h: H) => {
   const { model, translator } = ctx;
-  const days = ctx.category?.slotDays ?? [];
+  const { days } = model.flags;
 
   return card(
     [
@@ -457,17 +458,25 @@ const timeSlotsStep = (ctx: Ctx, h: H) => {
       stepper(ctx, h),
       h.h2(
         [h.Class("text-lg font-semibold mb-1")],
-        [translator.t("Preferred Time Slots")]
+        [translator.t("When could you host?")]
       ),
       h.p(
         [h.Class("text-sm text-foreground-muted mb-5")],
-        [translator.t("Pick every slot you could host.")]
+        [
+          model.flags.offersSlots
+            ? translator.t(
+                "Tick every time slot that would work. The organizers pick the start time within it."
+              )
+            : translator.t(
+                "Tick every time that would work. We settle the exact hours later."
+              ),
+        ]
       ),
-      stepAlert(ctx, "time_slot_ids", h),
+      stepAlert(ctx, "availability", h),
       requestAlert(ctx, h),
       stepForm(
         ctx,
-        "timeslots",
+        "days",
         [
           h.div(
             [h.Class("space-y-5")],
@@ -482,28 +491,15 @@ const timeSlotsStep = (ctx: Ctx, h: H) => {
                   h.div(
                     [h.Class("flex flex-wrap gap-2")],
                     day.slots.map((slot) =>
-                      h.label(
-                        [h.Key(String(slot.id)), h.Class("cursor-pointer")],
-                        [
-                          h.input([
-                            h.Type("checkbox"),
-                            h.Name("time_slot_ids"),
-                            h.Attribute("value", String(slot.id)),
-                            h.Class("peer sr-only"),
-                            ...optional(
-                              model.timeSlotIds.includes(slot.id),
-                              h.Attribute("checked", "")
-                            ),
-                          ]),
-                          h.span(
-                            [
-                              h.Class(
-                                "inline-block border-2 border-border rounded-full px-4 py-2 text-sm text-foreground transition-colors peer-checked:border-primary peer-checked:bg-primary/5 hover:border-primary/50 peer-focus-visible:ring-2 peer-focus-visible:ring-primary/50 min-w-[44px] text-center"
-                              ),
-                            ],
-                            [slot.label]
-                          ),
-                        ]
+                      checkboxToggle(
+                        {
+                          checked: model.availability.includes(slot.value),
+                          id: `availability-${slot.value}`,
+                          label: slot.label,
+                          name: "availability",
+                          value: slot.value,
+                        },
+                        h
                       )
                     )
                   ),
@@ -576,6 +572,7 @@ const numberInput = (
     max: number | null;
     required: boolean;
     placeholder?: string;
+    typed?: boolean;
     unit?: string;
   }>,
   h: H
@@ -584,7 +581,7 @@ const numberInput = (
   const value = lastValue(ctx.model.detailsDraft, options.name);
 
   const control = h.input([
-    h.Type("number"),
+    h.Type(options.typed === true ? "text" : "number"),
     h.Class(inplaceLook("number", options.unit !== undefined)),
     h.Name(options.name),
     h.Id(`id_${options.name}`),
@@ -593,8 +590,14 @@ const numberInput = (
       h.Placeholder(options.placeholder ?? "")
     ),
     ...optional(value !== "", h.Attribute("value", value)),
-    h.Attribute("min", String(options.min)),
-    ...optional(options.max !== null, h.Attribute("max", String(options.max))),
+    ...optional(
+      options.typed !== true,
+      h.Attribute("min", String(options.min))
+    ),
+    ...optional(
+      options.typed !== true && options.max !== null,
+      h.Attribute("max", String(options.max))
+    ),
     h.InputMode("numeric"),
     ...optional(options.required, h.Required(true)),
     ...optional(hasErrors, h.AriaInvalid(true)),
@@ -611,7 +614,7 @@ const numberInput = (
               [
                 h.AriaHidden(true),
                 h.Class(
-                  "pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2"
+                  "pointer-events-none absolute right-0 top-1/2 -translate-y-1/2"
                 ),
               ],
               [options.unit]
@@ -724,6 +727,7 @@ const facts = (ctx: Ctx, h: H) => {
               name: "participants_limit",
               placeholder: seatsPlaceholder(ctx),
               required: Boolean(min),
+              typed: true,
             },
             h
           ),
@@ -1281,10 +1285,12 @@ const reviewFacts = (ctx: Ctx) => {
     ctx.category?.durations.find((choice) => choice.value === details?.duration)
       ?.label ?? "";
 
-  const selectedDays = (ctx.category?.slotDays ?? [])
+  const selectedDays = model.flags.days
     .map((day) => ({
       ...day,
-      slots: day.slots.filter((slot) => model.timeSlotIds.includes(slot.id)),
+      slots: day.slots.filter((slot) =>
+        model.availability.includes(slot.value)
+      ),
     }))
     .filter((day) => day.slots.length > 0);
 
@@ -1493,7 +1499,7 @@ const reviewStep = (ctx: Ctx, h: H) => {
                               "text-sm font-medium text-foreground-muted mb-3"
                             ),
                           ],
-                          [translator.t("Preferred Time Slots")]
+                          [translator.t("When you could host")]
                         ),
                         h.div(
                           [h.Class("space-y-4")],
@@ -1514,7 +1520,7 @@ const reviewStep = (ctx: Ctx, h: H) => {
                                   day.slots.map((slot) =>
                                     h.span(
                                       [
-                                        h.Key(String(slot.id)),
+                                        h.Key(slot.value),
                                         h.Class(
                                           "inline-block border-2 border-primary bg-primary/5 rounded-full px-4 py-2 text-sm text-foreground min-w-[44px] text-center"
                                         ),
@@ -1577,7 +1583,7 @@ const stepViews: Readonly<Record<ProposeStep, (ctx: Ctx, h: H) => Html>> = {
   details: (ctx, h) => detailsStep(ctx, h),
   personal: (ctx, h) => personalStep(ctx, h),
   review: (ctx, h) => reviewStep(ctx, h),
-  timeslots: (ctx, h) => timeSlotsStep(ctx, h),
+  days: (ctx, h) => daysStep(ctx, h),
 };
 
 const stepView = (ctx: Ctx, h: H) => stepViews[ctx.model.step](ctx, h);

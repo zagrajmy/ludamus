@@ -7,8 +7,8 @@ export const ProposalAcceptModel = Schema.Struct({
   ...ProposalAcceptFlags.fields,
   errors: Schema.Array(FormError),
   isSaving: Schema.Boolean,
-  slotId: Schema.String,
   spaceId: Schema.String,
+  startTime: Schema.String,
 });
 
 export type ProposalAcceptModel = typeof ProposalAcceptModel.Type;
@@ -22,6 +22,6 @@ export const initProposalAccept = (
   ...flags,
   errors: [],
   isSaving: false,
-  slotId: soleId(flags.slots),
-  spaceId: soleId(flags.spaces),
+  spaceId: flags.spaceRequired ? soleId(flags.spaces) : "",
+  startTime: flags.startTime,
 });

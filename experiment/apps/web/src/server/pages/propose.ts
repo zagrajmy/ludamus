@@ -6,6 +6,7 @@ import {
   checkProposalStep,
   readProposalForm,
 } from "@zagrajmy/core";
+import { availabilityValue, groupByDay } from "@zagrajmy/core/availability";
 import type {
   CheckableStep,
   FieldAnswer,
@@ -20,8 +21,7 @@ import {
   offersCustomInput,
   sortedOptions,
 } from "@zagrajmy/core/proposal/fields";
-import { formatDate } from "@zagrajmy/i18n";
-import { Data, DateTime, Effect, Option, Predicate, Schema } from "effect";
+import { Data, Effect, Option, Predicate, Schema } from "effect";
 
 import {
   PROPOSE_CATEGORY_HEADER,
@@ -43,6 +43,7 @@ import * as icons from "../../ui/icons.js";
 import { flashCookieHeader } from "../flash.js";
 import type { FlashNote } from "../flash.js";
 import { renderSafeMarkdown } from "../markdown.js";
+import { dayLabel, offeredChip } from "../offered-times.js";
 import type { RequestContext } from "../request-context.js";
 
 const LOGIN_URL = "/crowd/login-required/";
@@ -50,7 +51,7 @@ const LOGIN_URL = "/crowd/login-required/";
 const PROPOSE_PATH = /^\/event\/(?<slug>[^/]+)\/session\/propose\/$/u;
 
 const STEP_PATH =
-  /^\/event\/(?<slug>[^/]+)\/session\/propose\/parts\/(?<step>personal|category|timeslots|details)$/u;
+  /^\/event\/(?<slug>[^/]+)\/session\/propose\/parts\/(?<step>personal|category|days|details)$/u;
 
 const iconIndex: Readonly<Record<string, IconData>> = icons;
 
@@ -116,49 +117,23 @@ const fieldView = (requirement: FieldRequirement): FieldView => {
   };
 };
 
-const local = (context: RequestContext, value: DateTime.Utc, format: string) =>
-  formatDate({
-    format,
-    locale: context.translator.locale,
-    value: DateTime.formatIso(value),
-  });
-
-const slotDays = (
+const dayViews = (
   context: RequestContext,
-  category: ProposeWizardCategory
-): readonly SlotDay[] => {
-  const days = new Map<string, SlotDay>();
+  wizard: ProposeWizard
+): readonly SlotDay[] =>
+  groupByDay(wizard.offered).map(([day, entries]) => ({
+    label: dayLabel({
+      day,
+      format: "l, d M",
+      locale: context.translator.locale,
+    }),
+    slots: entries.map((entry) => ({
+      label: offeredChip({ entry, translator: context.translator }),
+      value: availabilityValue(entry),
+    })),
+  }));
 
-  for (const slot of category.timeSlots) {
-    const key = local(context, slot.startTime, "Y-m-d");
-
-    const day = days.get(key) ?? {
-      label: local(context, slot.startTime, "l, d M"),
-      slots: [],
-    };
-
-    days.set(key, {
-      ...day,
-      slots: [
-        ...day.slots,
-        {
-          id: slot.id,
-          isRequired: slot.isRequired,
-          label: `${local(context, slot.startTime, "H:i")}–${local(context, slot.endTime, "H:i")}`,
-        },
-      ],
-    });
-  }
-
-  return [...days.entries()]
-    .toSorted(([a], [b]) => (a < b ? -1 : 1))
-    .map(([, day]) => day);
-};
-
-const categoryView = (
-  context: RequestContext,
-  category: ProposeWizardCategory
-): CategoryView => ({
+const categoryView = (category: ProposeWizardCategory): CategoryView => ({
   description: category.description,
   durations: durationChoices(category.durations).map(([value, label]) => ({
     label,
@@ -169,7 +144,6 @@ const categoryView = (
   minParticipantsLimit: category.minParticipantsLimit,
   name: category.name,
   sessionFields: category.sessionFields.map(fieldView),
-  slotDays: slotDays(context, category),
   steps: category.steps,
 });
 
@@ -207,14 +181,16 @@ const flagsOf = (
       person: { avatarUrl, name: wizard.account.name },
       signedIn: wizard.account.signedIn,
     },
-    categories: wizard.categories.map((category) =>
-      categoryView(context, category)
-    ),
+    categories: wizard.categories.map(categoryView),
+    days: dayViews(context, wizard),
     descriptionHtml: renderSafeMarkdown(wizard.proposalDescription),
     eventName: wizard.event.name,
     eventSlug: wizard.event.slug,
     locale: context.translator.locale,
     loginUrl: `${LOGIN_URL}?next=${proposePath(wizard.event.slug)}`,
+    offersSlots: wizard.offered.some((entry) =>
+      Predicate.isTagged(entry.offer, "Slot")
+    ),
     personalFields: wizard.personalFields.map(fieldView),
     personalFormValues: posted(wizard.personalFormValues),
     reusableSessions: wizard.reusableSessions,
@@ -323,7 +299,7 @@ export const respondToProposeStep = Effect.fn("Propose.respondToStep")(
     const eventSlug = decodeURIComponent(match?.groups?.slug ?? "");
 
     const step: CheckableStep = Schema.decodeUnknownSync(
-      Schema.Literals(["personal", "category", "timeslots", "details"])
+      Schema.Literals(["personal", "category", "days", "details"])
     )(match?.groups?.step ?? "details");
 
     const { t } = context.translator;

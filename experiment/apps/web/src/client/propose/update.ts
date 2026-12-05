@@ -65,13 +65,13 @@ const withCategory = (model: ProposeModel, categoryId: number): ProposeModel =>
     : {
         ...model,
         acceptedDetails: null,
+        availability: [],
         categoryId,
         copiedSnapshot: null,
         descriptionHtml: "",
         details: null,
         detailsDraft: initialDetailsDraft(model.flags),
         formRevision: model.formRevision + 1,
-        timeSlotIds: [],
       };
 
 const accept = (options: {
@@ -122,10 +122,10 @@ const accept = (options: {
       personalDraft: answersToPosted(personal.formValues),
       step: nextStep(settled, "personal"),
     }),
-    TimeSlotsAccepted: (slots) => ({
+    DaysAccepted: (days) => ({
       ...settled,
-      step: nextStep(settled, "timeslots"),
-      timeSlotIds: slots.timeSlotIds,
+      availability: days.availability,
+      step: nextStep(settled, "days"),
     }),
   });
 };
@@ -257,6 +257,7 @@ export const updatePropose = (
     ClickedSubmitProposal: () => ({
       commands: [
         SubmitProposal({
+          availability: model.availability,
           categoryId: categoryOf(model)?.id ?? null,
           details: model.details ?? {},
           eventSlug: model.flags.eventSlug,
@@ -264,7 +265,6 @@ export const updatePropose = (
           successText: translator(model.flags.locale).t(
             "Session proposal '{}' submitted successfully!"
           ),
-          timeSlotIds: model.timeSlotIds,
         }),
       ],
       model: { ...model, isBusy: true, requestFailed: false },

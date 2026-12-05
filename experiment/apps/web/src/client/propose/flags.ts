@@ -48,9 +48,8 @@ export const FieldView = Schema.Struct({
 export type FieldView = typeof FieldView.Type;
 
 export const SlotView = Schema.Struct({
-  id: Schema.Int,
-  isRequired: Schema.Boolean,
   label: Schema.String,
+  value: Schema.String,
 });
 
 export type SlotView = typeof SlotView.Type;
@@ -70,7 +69,6 @@ export const CategoryView = Schema.Struct({
   minParticipantsLimit: Schema.Int,
   name: Schema.String,
   sessionFields: Schema.Array(FieldView),
-  slotDays: Schema.Array(SlotDay),
   steps: Schema.Array(ProposeStep),
 });
 
@@ -85,11 +83,13 @@ export const ProposeFlags = Schema.Struct({
     signedIn: Schema.Boolean,
   }),
   categories: Schema.Array(CategoryView),
+  days: Schema.Array(SlotDay),
   descriptionHtml: Schema.String,
   eventName: Schema.String,
   eventSlug: Schema.String,
   locale: Locale,
   loginUrl: Schema.String,
+  offersSlots: Schema.Boolean,
   personalFields: Schema.Array(FieldView),
   personalFormValues: Schema.Record(Schema.String, Schema.Array(Schema.String)),
   reusableSessions: Schema.Array(ReusableSession),

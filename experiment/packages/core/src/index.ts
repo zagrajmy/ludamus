@@ -67,6 +67,7 @@ export {
   isProposalActive,
   isProposalWindowOpen,
   isPublished,
+  SessionSpaceToggle,
 } from "./event.js";
 
 export {
@@ -147,7 +148,6 @@ export {
   CategoryStats,
   PromotionMode,
   ProposalCategory,
-  TimeSlotRequirement,
 } from "./proposal-category.js";
 
 export {
@@ -160,6 +160,7 @@ export {
 export {
   NewSession,
   Session,
+  SessionAvailabilityPart,
   SessionCard,
   SessionChanges,
   SessionFieldFilter,
