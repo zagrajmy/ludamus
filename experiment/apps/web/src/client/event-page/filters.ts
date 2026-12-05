@@ -388,8 +388,8 @@ export const statusLabel = (value: string, translator: Translator) => {
     ["full", translator.t("Full")],
     ["in-progress", translator.t("In progress")],
     ["my-bookmarked", translator.t("Bookmarked")],
-    ["my-enrolled", translator.t("I am enrolled")],
-    ["my-waiting", translator.t("I am waiting")],
+    ["my-enrolled", translator.t("Your enrollments")],
+    ["my-waiting", translator.t("Your waiting list")],
     ["unavailable", translator.t("Enrollment unavailable")],
   ]);
 
