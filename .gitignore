@@ -254,3 +254,6 @@ bombadil-output/
 # impeccable review captures and per-machine config (the skill rewrites them each run)
 .impeccable/review/
 .impeccable/config.local.json
+
+# Turborepo cache of the experiment workspace (turbo writes it at the git root)
+.turbo/

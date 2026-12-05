@@ -1,0 +1,562 @@
+{
+  "label": "new",
+  "origin": "http://localhost:8011",
+  "pages": [
+    {
+      "host": "crew.localhost",
+      "label": "events feed (crew sphere root)",
+      "path": "/",
+      "lighthouse": null,
+      "load": {
+        "bytesPerResponse": 21954,
+        "connections": 8,
+        "durationMs": 8019,
+        "errors": 0,
+        "requests": 3398,
+        "requestsPerSecond": 423.7296246886838,
+        "statuses": {
+          "200": 3398
+        },
+        "totalMs": {
+          "count": 3398,
+          "max": 108.474556,
+          "mean": 18.84883258740433,
+          "min": 7.208371,
+          "p50": 16.69460200000003,
+          "p95": 29.59118799999999,
+          "p99": 34.16623900000002
+        },
+        "ttfbMs": {
+          "count": 3398,
+          "max": 108.37865,
+          "mean": 18.815540706592106,
+          "min": 7.104863999999964,
+          "p50": 16.664557999999943,
+          "p95": 29.539626999999996,
+          "p99": 34.106176000000005
+        },
+        "url": "http://crew.localhost:8011/"
+      },
+      "weight": {
+        "byType": {
+          "document": {
+            "bytes": 22184,
+            "count": 1
+          },
+          "stylesheet": {
+            "bytes": 212128,
+            "count": 1
+          },
+          "image": {
+            "bytes": 21350,
+            "count": 1
+          },
+          "font": {
+            "bytes": 32538,
+            "count": 1
+          },
+          "script": {
+            "bytes": 1040602,
+            "count": 1
+          }
+        },
+        "consoleErrors": 0,
+        "cssBytes": 212128,
+        "cumulativeLayoutShift": 0.0007041653792063395,
+        "domContentLoadedMs": 172,
+        "htmlBytes": 22184,
+        "jsBytes": 1040602,
+        "largestContentfulPaintMs": 80,
+        "loadMs": 176,
+        "requests": 5,
+        "status": 200,
+        "transferBytes": 1328802,
+        "url": "http://crew.localhost:8011/"
+      }
+    },
+    {
+      "label": "landing (root sphere, anonymous)",
+      "path": "/",
+      "lighthouse": null,
+      "load": {
+        "bytesPerResponse": 98218,
+        "connections": 8,
+        "durationMs": 8035,
+        "errors": 0,
+        "requests": 1636,
+        "requestsPerSecond": 203.61469835902267,
+        "statuses": {
+          "200": 1636
+        },
+        "totalMs": {
+          "count": 1636,
+          "max": 111.7955579999998,
+          "mean": 39.19790117481662,
+          "min": 17.50456099999974,
+          "p50": 39.26415799999813,
+          "p95": 57.311453000000256,
+          "p99": 74.77363699999842
+        },
+        "ttfbMs": {
+          "count": 1636,
+          "max": 111.73298299999988,
+          "mean": 39.11632651589236,
+          "min": 12.032959000000119,
+          "p50": 39.215957000000344,
+          "p95": 57.23364700000093,
+          "p99": 74.7106930000009
+        },
+        "url": "http://localhost:8011/"
+      },
+      "weight": {
+        "byType": {
+          "document": {
+            "bytes": 98449,
+            "count": 1
+          },
+          "stylesheet": {
+            "bytes": 212128,
+            "count": 1
+          },
+          "script": {
+            "bytes": 1040602,
+            "count": 1
+          },
+          "image": {
+            "bytes": 27328,
+            "count": 1
+          },
+          "font": {
+            "bytes": 47592,
+            "count": 2
+          }
+        },
+        "consoleErrors": 0,
+        "cssBytes": 212128,
+        "cumulativeLayoutShift": 0.000012018813027275934,
+        "domContentLoadedMs": 284,
+        "htmlBytes": 98449,
+        "jsBytes": 1040602,
+        "largestContentfulPaintMs": 172,
+        "loadMs": 315,
+        "requests": 6,
+        "status": 200,
+        "transferBytes": 1426099,
+        "url": "http://localhost:8011/"
+      }
+    },
+    {
+      "label": "event page (3 sessions)",
+      "path": "/event/autumn-open/",
+      "lighthouse": null,
+      "load": {
+        "bytesPerResponse": 88498,
+        "connections": 8,
+        "durationMs": 8055,
+        "errors": 0,
+        "requests": 1077,
+        "requestsPerSecond": 133.71329691142535,
+        "statuses": {
+          "200": 1077
+        },
+        "totalMs": {
+          "count": 1077,
+          "max": 234.99305200000163,
+          "mean": 59.609194873723425,
+          "min": 14.696590999999898,
+          "p50": 60.30153600000267,
+          "p95": 72.13874099999884,
+          "p99": 104.45597500000076
+        },
+        "ttfbMs": {
+          "count": 1077,
+          "max": 234.8718259999987,
+          "mean": 59.54631227576604,
+          "min": 14.605595999997604,
+          "p50": 60.238680999998905,
+          "p95": 72.05757799999992,
+          "p99": 104.41563099999985
+        },
+        "url": "http://localhost:8011/event/autumn-open/"
+      },
+      "weight": {
+        "byType": {
+          "document": {
+            "bytes": 88753,
+            "count": 1
+          },
+          "stylesheet": {
+            "bytes": 212128,
+            "count": 1
+          },
+          "script": {
+            "bytes": 1040602,
+            "count": 1
+          },
+          "font": {
+            "bytes": 47592,
+            "count": 2
+          }
+        },
+        "consoleErrors": 0,
+        "cssBytes": 212128,
+        "cumulativeLayoutShift": 0.0021778113974465266,
+        "domContentLoadedMs": 193,
+        "htmlBytes": 88753,
+        "jsBytes": 1040602,
+        "largestContentfulPaintMs": 120,
+        "loadMs": 223,
+        "requests": 5,
+        "status": 200,
+        "transferBytes": 1389075,
+        "url": "http://localhost:8011/event/autumn-open/"
+      }
+    },
+    {
+      "label": "event page (dense, 100+ sessions)",
+      "path": "/event/kapitularz-2025-anonymized/",
+      "lighthouse": null,
+      "load": {
+        "bytesPerResponse": 673495,
+        "connections": 8,
+        "durationMs": 8266,
+        "errors": 0,
+        "requests": 220,
+        "requestsPerSecond": 26.61620735105468,
+        "statuses": {
+          "200": 220
+        },
+        "totalMs": {
+          "count": 220,
+          "max": 629.8509200000008,
+          "mean": 295.90308257727247,
+          "min": 50.43145700000241,
+          "p50": 297.7193649999972,
+          "p95": 363.76706900000136,
+          "p99": 406.8458679999967
+        },
+        "ttfbMs": {
+          "count": 220,
+          "max": 629.3836989999982,
+          "mean": 295.4692306545453,
+          "min": 49.673021000002336,
+          "p50": 297.0217630000043,
+          "p95": 363.36273799999617,
+          "p99": 406.455670000003
+        },
+        "url": "http://localhost:8011/event/kapitularz-2025-anonymized/"
+      },
+      "weight": {
+        "byType": {
+          "stylesheet": {
+            "bytes": 212128,
+            "count": 1
+          },
+          "document": {
+            "bytes": 673750,
+            "count": 1
+          },
+          "script": {
+            "bytes": 1040602,
+            "count": 1
+          },
+          "font": {
+            "bytes": 32538,
+            "count": 1
+          }
+        },
+        "consoleErrors": 0,
+        "cssBytes": 212128,
+        "cumulativeLayoutShift": 0.26550721168518066,
+        "domContentLoadedMs": 288,
+        "htmlBytes": 673750,
+        "jsBytes": 1040602,
+        "largestContentfulPaintMs": 168,
+        "loadMs": 293,
+        "requests": 4,
+        "status": 200,
+        "transferBytes": 1959018,
+        "url": "http://localhost:8011/event/kapitularz-2025-anonymized/"
+      }
+    },
+    {
+      "label": "proposal wizard entry",
+      "path": "/event/open-mic/session/propose/",
+      "lighthouse": null,
+      "load": {
+        "bytesPerResponse": 29190,
+        "connections": 8,
+        "durationMs": 8047,
+        "errors": 0,
+        "requests": 2451,
+        "requestsPerSecond": 304.57085868091883,
+        "statuses": {
+          "200": 2451
+        },
+        "totalMs": {
+          "count": 2451,
+          "max": 95.3862020000015,
+          "mean": 26.176411438596453,
+          "min": 5.944579999995767,
+          "p50": 24.781111999996938,
+          "p95": 37.076741999997466,
+          "p99": 51.309573999998975
+        },
+        "ttfbMs": {
+          "count": 2451,
+          "max": 95.33637699999963,
+          "mean": 26.15247358751533,
+          "min": 5.900393999996595,
+          "p50": 24.75477300000057,
+          "p95": 37.052146999994875,
+          "p99": 51.293604999998934
+        },
+        "url": "http://localhost:8011/event/open-mic/session/propose/"
+      },
+      "weight": {
+        "byType": {
+          "document": {
+            "bytes": 29444,
+            "count": 1
+          },
+          "stylesheet": {
+            "bytes": 212128,
+            "count": 1
+          },
+          "script": {
+            "bytes": 1043981,
+            "count": 2
+          },
+          "font": {
+            "bytes": 32538,
+            "count": 1
+          }
+        },
+        "consoleErrors": 0,
+        "cssBytes": 212128,
+        "cumulativeLayoutShift": 0.0012913872400919595,
+        "domContentLoadedMs": 159,
+        "htmlBytes": 29444,
+        "jsBytes": 1043981,
+        "largestContentfulPaintMs": 100,
+        "loadMs": 170,
+        "requests": 5,
+        "status": 200,
+        "transferBytes": 1318091,
+        "url": "http://localhost:8011/event/open-mic/session/propose/"
+      }
+    },
+    {
+      "label": "about",
+      "path": "/about/",
+      "lighthouse": null,
+      "load": {
+        "bytesPerResponse": 34144,
+        "connections": 8,
+        "durationMs": 8022,
+        "errors": 0,
+        "requests": 3441,
+        "requestsPerSecond": 428.91983210044964,
+        "statuses": {
+          "200": 3441
+        },
+        "totalMs": {
+          "count": 3441,
+          "max": 66.77289100000053,
+          "mean": 18.615092106364397,
+          "min": 2.923559999995632,
+          "p50": 17.864896999999473,
+          "p95": 25.541611000000557,
+          "p99": 34.80697599999985
+        },
+        "ttfbMs": {
+          "count": 3441,
+          "max": 66.74514099999942,
+          "mean": 18.588959958442363,
+          "min": 2.8916790000002948,
+          "p50": 17.841604000001098,
+          "p95": 25.511921999997867,
+          "p99": 34.745239000003494
+        },
+        "url": "http://localhost:8011/about/"
+      },
+      "weight": {
+        "byType": {
+          "document": {
+            "bytes": 34398,
+            "count": 1
+          },
+          "stylesheet": {
+            "bytes": 212128,
+            "count": 1
+          },
+          "script": {
+            "bytes": 1040602,
+            "count": 1
+          },
+          "font": {
+            "bytes": 47592,
+            "count": 2
+          }
+        },
+        "consoleErrors": 0,
+        "cssBytes": 212128,
+        "cumulativeLayoutShift": 0.000012018813027275934,
+        "domContentLoadedMs": 175,
+        "htmlBytes": 34398,
+        "jsBytes": 1040602,
+        "largestContentfulPaintMs": 96,
+        "loadMs": 188,
+        "requests": 5,
+        "status": 200,
+        "transferBytes": 1334720,
+        "url": "http://localhost:8011/about/"
+      }
+    },
+    {
+      "authState": ".auth-state-manager.json",
+      "label": "panel facilitators (manager)",
+      "path": "/panel/event/frostfire-con/facilitators/",
+      "lighthouse": null,
+      "load": {
+        "bytesPerResponse": 92603,
+        "connections": 8,
+        "durationMs": 8053,
+        "errors": 0,
+        "requests": 1118,
+        "requestsPerSecond": 138.82280386386836,
+        "statuses": {
+          "200": 1118
+        },
+        "totalMs": {
+          "count": 1118,
+          "max": 160.54144399999495,
+          "mean": 57.441785464221475,
+          "min": 35.53352399999858,
+          "p50": 57.237435999995796,
+          "p95": 75.06773799999792,
+          "p99": 96.08913100000063
+        },
+        "ttfbMs": {
+          "count": 1118,
+          "max": 160.3206549999959,
+          "mean": 57.34779920930212,
+          "min": 35.453189000007114,
+          "p50": 57.1354269999938,
+          "p95": 74.94339699999546,
+          "p99": 95.88214699999662
+        },
+        "url": "http://localhost:8011/panel/event/frostfire-con/facilitators/"
+      },
+      "weight": {
+        "byType": {
+          "document": {
+            "bytes": 92858,
+            "count": 1
+          },
+          "stylesheet": {
+            "bytes": 212128,
+            "count": 1
+          },
+          "script": {
+            "bytes": 1040602,
+            "count": 1
+          },
+          "font": {
+            "bytes": 32538,
+            "count": 1
+          },
+          "image": {
+            "bytes": 794,
+            "count": 1
+          }
+        },
+        "consoleErrors": 0,
+        "cssBytes": 212128,
+        "cumulativeLayoutShift": 0.004415715959337024,
+        "domContentLoadedMs": 174,
+        "htmlBytes": 92858,
+        "jsBytes": 1040602,
+        "largestContentfulPaintMs": 128,
+        "loadMs": 188,
+        "requests": 5,
+        "status": 200,
+        "transferBytes": 1378920,
+        "url": "http://localhost:8011/panel/event/frostfire-con/facilitators/"
+      }
+    },
+    {
+      "authState": ".auth-state.json",
+      "label": "event page (signed in)",
+      "path": "/event/enroll-states/",
+      "lighthouse": null,
+      "load": {
+        "bytesPerResponse": 70526,
+        "connections": 8,
+        "durationMs": 8066,
+        "errors": 0,
+        "requests": 1035,
+        "requestsPerSecond": 128.32201694176678,
+        "statuses": {
+          "200": 1035
+        },
+        "totalMs": {
+          "count": 1035,
+          "max": 208.8537859999924,
+          "mean": 62.10593829758434,
+          "min": 21.50052400000277,
+          "p50": 61.38155700000061,
+          "p95": 82.20942699999432,
+          "p99": 103.00437399999646
+        },
+        "ttfbMs": {
+          "count": 1035,
+          "max": 208.77361000000383,
+          "mean": 62.03347693043463,
+          "min": 21.34579800000938,
+          "p50": 61.30852600000799,
+          "p95": 82.09170600000652,
+          "p99": 102.94503999999142
+        },
+        "url": "http://localhost:8011/event/enroll-states/"
+      },
+      "weight": {
+        "byType": {
+          "document": {
+            "bytes": 70781,
+            "count": 1
+          },
+          "stylesheet": {
+            "bytes": 212128,
+            "count": 1
+          },
+          "font": {
+            "bytes": 32538,
+            "count": 1
+          },
+          "script": {
+            "bytes": 1040602,
+            "count": 1
+          },
+          "image": {
+            "bytes": 3260,
+            "count": 1
+          }
+        },
+        "consoleErrors": 0,
+        "cssBytes": 212128,
+        "cumulativeLayoutShift": 0.0016667494773864747,
+        "domContentLoadedMs": 210,
+        "htmlBytes": 70781,
+        "jsBytes": 1040602,
+        "largestContentfulPaintMs": 108,
+        "loadMs": 227,
+        "requests": 5,
+        "status": 200,
+        "transferBytes": 1359309,
+        "url": "http://localhost:8011/event/enroll-states/"
+      }
+    }
+  ],
+  "started": "2026-12-05T21:29:45.247Z"
+}
