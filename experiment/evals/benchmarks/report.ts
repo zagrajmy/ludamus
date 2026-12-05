@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import { Schema } from "effect";
@@ -259,6 +259,151 @@ if (old !== null && fresh !== null) {
   push(
     "_Benchmarks have not been run yet (`bench-old.json` / `bench-new.json` missing)._"
   );
+}
+
+const ProcessUse = Schema.Struct({
+  cpuSeconds: Schema.Number,
+  peakRssBytes: Schema.Number,
+});
+
+const RustBenchSchema = Schema.Struct({
+  ...BenchSchema.fields,
+  processes: Schema.Record(Schema.String, ProcessUse),
+});
+
+const decodeRustBench = Schema.decodeUnknownSync(
+  Schema.fromJsonString(RustBenchSchema)
+);
+
+type RustBench = typeof RustBenchSchema.Type;
+
+const rustRuns = new Map<string, RustBench[]>();
+
+for (const name of readdirSync(resultsDirectory).toSorted()) {
+  const target = /^bench-(?<target>rust-[a-z-]+)(?:\.\d+)?\.json$/u.exec(name)
+    ?.groups?.target;
+
+  const run = target === undefined ? null : readResult(name, decodeRustBench);
+
+  if (target !== undefined && run !== null) {
+    rustRuns.set(target, [...(rustRuns.get(target) ?? []), run]);
+  }
+}
+
+const span = (
+  values: readonly (number | null)[],
+  format: (value: number) => string
+) => {
+  const known = values.filter((value) => value !== null);
+
+  if (known.length === 0) {
+    return "n/a";
+  }
+
+  const low = format(Math.min(...known));
+  const high = format(Math.max(...known));
+
+  return low === high ? low : `${low}–${high}`;
+};
+
+const whole = (value: number) => value.toFixed(0);
+
+const megabytes = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(0)} MB`;
+
+if (rustRuns.size > 0) {
+  push();
+  push("## Third target: Laravel Rust + Inertia React");
+  push();
+  push(
+    "Release build, production config, no compression, its own port and database copy. `capped` sets TOKIO_WORKER_THREADS=2 to match gunicorn's two threads; `csr` turns the SSR sidecar off, so the HTML is an empty shell until JavaScript runs. Ranges are min–max over repeated runs; Django and Node columns are the single committed runs."
+  );
+  push();
+  push(
+    "| Page | target | runs | TTFB p50 | TTFB p95 | req/s | errors | transfer | LCP | CLS | INP | steps |"
+  );
+  push(
+    "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |"
+  );
+
+  const targets: [string, readonly (typeof BenchSchema.Type)[]][] = [
+    ["Django", old === null ? [] : [old]],
+    ["Node", fresh === null ? [] : [fresh]],
+    ...rustRuns.entries(),
+  ];
+
+  const rustPages = [...rustRuns.values()][0]?.[0]?.pages ?? [];
+
+  for (const page of rustPages) {
+    for (const [target, runs] of targets) {
+      const results = runs.flatMap((run) => run.pages.filter(samePage(page)));
+
+      if (results.length === 0) {
+        continue;
+      }
+
+      const steps = results.map((result) =>
+        result.vitals === undefined
+          ? "n/a"
+          : `${result.vitals.steps - result.vitals.skippedSteps}/${result.vitals.steps}`
+      );
+
+      push(
+        `| ${page.label} | ${target} | ${results.length} | ${span(
+          results.map((result) => result.load.ttfbMs.p50),
+          (value) => value.toFixed(1)
+        )} ms | ${span(
+          results.map((result) => result.load.ttfbMs.p95),
+          (value) => value.toFixed(1)
+        )} ms | ${span(
+          results.map((result) => result.load.requestsPerSecond),
+          whole
+        )} | ${span(
+          results.map((result) => result.load.errors),
+          whole
+        )} | ${span(
+          results.map((result) => result.weight.transferBytes),
+          kb
+        )} | ${span(
+          results.map(
+            (result) => result.vitals?.largestContentfulPaintMs ?? null
+          ),
+          whole
+        )} | ${span(
+          results.map((result) => result.vitals?.cumulativeLayoutShift ?? null),
+          (value) => value.toFixed(4)
+        )} | ${span(
+          results.map(
+            (result) => result.vitals?.interactionToNextPaintMs ?? null
+          ),
+          whole
+        )} | ${[...new Set(steps)].join(", ")} |`
+      );
+    }
+  }
+
+  push();
+  push("| Rust target | runs | process | CPU seconds | peak RSS |");
+  push("| --- | ---: | --- | ---: | ---: |");
+
+  for (const [target, runs] of rustRuns) {
+    const names = [
+      ...new Set(runs.flatMap((run) => Object.keys(run.processes))),
+    ];
+
+    for (const name of names) {
+      const uses = runs.flatMap((run) => run.processes[name] ?? []);
+
+      push(
+        `| ${target} | ${runs.length} | ${name} | ${span(
+          uses.map((use) => use.cpuSeconds),
+          (value) => value.toFixed(1)
+        )} | ${span(
+          uses.map((use) => use.peakRssBytes),
+          megabytes
+        )} |`
+      );
+    }
+  }
 }
 
 push();
