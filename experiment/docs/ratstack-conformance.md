@@ -54,6 +54,18 @@ acceptance suite and a browser run, which need the Django-seeded
 moves to `effect/ui`; fall back to 4.1.7 (the allowance and overrides go,
 nothing else changes) if the acceptance suite disagrees.
 
+## Effect UI transition
+
+rat-stack's web system now names Effect UI (`effect/ui`, shipped unstable in
+Effect 4.2.0) as the successor of Foldkit 0.x. The experiment stays on
+Foldkit 0.171.1: Effect UI ships no upgrade guide from Foldkit yet, so moving
+today means rewriting every view, the `ui/` kit and ~2,100 lines of Scene and
+Story tests, estimated at 23–31 days. A side-by-side proof of the events
+feed (`apps/web/src/client/effect-ui/`, not wired in) type-checks and passes
+an `HtmlScene` test; its program is about 30% shorter than the Foldkit one.
+Recommendation and the full mapping: [effect-ui-assessment.md](effect-ui-assessment.md).
+Revisit when Effect UI leaves preview or publishes the Foldkit upgrade guide.
+
 ## Debt in the experiment (to fix before the PR leaves draft)
 
 | Rule | Where | Fix |
