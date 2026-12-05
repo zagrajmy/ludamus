@@ -141,7 +141,7 @@ export const promotionEffects = (options: {
   readonly plan: PromotionPlan;
   readonly claimToken: (partyIndex: number) => string;
 }): PromotionEffects =>
-  PromotionPlan.match<PromotionEffects>(options.plan, {
+  PromotionPlan.match(options.plan, {
     ConfirmParties: (plan) => ({
       expiries: [],
       offers: [],

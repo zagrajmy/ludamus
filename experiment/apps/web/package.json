@@ -14,21 +14,21 @@
     "build": "vite build"
   },
   "dependencies": {
-    "@effect/platform-browser": "4.0.7",
-    "@foldkit/ui": "0.169.0",
+    "@effect/platform-browser": "4.1.7",
+    "@foldkit/ui": "0.171.1",
     "@zagrajmy/auth": "workspace:*",
     "@zagrajmy/capability": "workspace:*",
     "@zagrajmy/core": "workspace:*",
     "@zagrajmy/database": "workspace:*",
     "@zagrajmy/i18n": "workspace:*",
-    "effect": "4.0.7",
-    "foldkit": "0.169.0",
+    "effect": "4.1.7",
+    "foldkit": "0.171.1",
     "marked": "18.0.14"
   },
   "devDependencies": {
-    "@effect/platform-node": "4.0.7",
-    "@effect/vitest": "4.0.7",
-    "@foldkit/vite-plugin": "0.28.0",
+    "@effect/platform-node": "4.1.7",
+    "@effect/vitest": "4.1.7",
+    "@foldkit/vite-plugin": "0.29.1",
     "@hasparus/tailwind": "1.1.8",
     "@tailwindcss/typography": "0.5.19",
     "@tailwindcss/vite": "4.2.4",
