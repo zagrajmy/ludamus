@@ -3,11 +3,23 @@ import { File } from "foldkit/file";
 import { defineMessageUnion } from "foldkit/message";
 
 import { PanelFailure } from "../failure.js";
+import { SessionStatusSchema } from "../schemas.js";
+
+export const BulkOutcome = Schema.Struct({
+  applied: Schema.Int,
+  missing: Schema.Int,
+  scheduled: Schema.Int,
+});
 
 export const ProposalListMessage = defineMessageUnion({
   ChangedFilter: { name: Schema.String, value: Schema.String },
   ChangedTrack: { value: Schema.String },
+  FailedBulk: { failure: PanelFailure },
+  SubmittedBulk: { status: SessionStatusSchema },
   SubmittedFilters: {},
+  SucceededBulk: { outcome: BulkOutcome },
+  ToggledAll: { checked: Schema.Boolean },
+  ToggledRow: { checked: Schema.Boolean, id: Schema.Int },
 });
 
 export type ProposalListMessage = typeof ProposalListMessage.Type;

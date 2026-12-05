@@ -352,6 +352,21 @@ export const proposalAcceptView = defineView<
           h.div(
             [h.Class("card")],
             [
+              model.coverUrl === ""
+                ? h.empty
+                : h.div(
+                    [h.Class("p-1")],
+                    [
+                      h.img([
+                        h.Src(model.coverUrl),
+                        h.Alt(""),
+                        h.Width("960"),
+                        h.Height("540"),
+                        h.DataAttribute("session-cover", ""),
+                        h.Class("aspect-video w-full rounded-xl object-cover"),
+                      ]),
+                    ]
+                  ),
               h.div(
                 [h.Class("card-body")],
                 [

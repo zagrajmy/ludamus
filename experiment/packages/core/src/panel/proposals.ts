@@ -6,11 +6,13 @@ import { AppConfig } from "../app-config.js";
 import { EVENT_TIME_ZONE } from "../availability.js";
 import {
   acceptProposalContract,
+  bulkChangeProposalStatusContract,
   changeProposalStatusContract,
   deleteProposalContract,
   restoreProposalContract,
   saveProposalContract,
 } from "../contracts.js";
+import type { Event } from "../event.js";
 import {
   FacilitatorId,
   ProposalCategoryId,
@@ -120,6 +122,37 @@ const announceAcceptance = Effect.fn("Panel.announceAcceptance")(
   }
 );
 
+const applyStatus = Effect.fn("Panel.applyProposalStatus")(
+  function* applyStatus(change: {
+    readonly event: Event;
+    readonly proposalId: number;
+    readonly status: SessionStatus;
+  }) {
+    const { event } = change;
+
+    const session = yield* readProposalInEvent({
+      eventId: event.id,
+      proposalId: change.proposalId,
+    });
+
+    const placed = yield* (yield* AgendaItemStore).readBySession(session.id);
+
+    yield* change.status !== "accepted" && Option.isSome(placed)
+      ? Effect.fail(new ProposalScheduled())
+      : Effect.void;
+
+    yield* (yield* SessionStore).update({
+      changes: { status: change.status },
+      eventId: event.id,
+      id: session.id,
+    });
+
+    yield* change.status === "accepted" && session.status !== "accepted"
+      ? announceAcceptance({ event, placed: Option.isSome(placed), session })
+      : Effect.void;
+  }
+);
+
 export const changeProposalStatusHandler = Effect.fn(
   "Panel.changeProposalStatus"
 )(function* changeProposalStatusHandler(change: {
@@ -135,31 +168,52 @@ export const changeProposalStatusHandler = Effect.fn(
   const transaction = yield* StoreTransaction;
 
   yield* transaction.atomic(
-    Effect.gen(function* changeScopedStatus() {
-      const session = yield* readProposalInEvent({
-        eventId: event.id,
-        proposalId: change.proposalId,
-      });
-
-      const placed = yield* (yield* AgendaItemStore).readBySession(session.id);
-
-      yield* change.status !== "accepted" && Option.isSome(placed)
-        ? Effect.fail(new ProposalScheduled())
-        : Effect.void;
-
-      yield* (yield* SessionStore).update({
-        changes: { status: change.status },
-        eventId: event.id,
-        id: session.id,
-      });
-
-      yield* change.status === "accepted" && session.status !== "accepted"
-        ? announceAcceptance({ event, placed: Option.isSome(placed), session })
-        : Effect.void;
+    applyStatus({
+      event,
+      proposalId: change.proposalId,
+      status: change.status,
     })
   );
 
   return {};
+});
+
+export const bulkChangeProposalStatusHandler = Effect.fn(
+  "Panel.bulkChangeProposalStatus"
+)(function* bulkChangeProposalStatusHandler(change: {
+  readonly eventSlug: string;
+  readonly proposalIds: readonly number[];
+  readonly status: SessionStatus;
+}) {
+  const { event } = yield* requirePanelEvent({
+    mode: "write",
+    slug: change.eventSlug,
+  });
+
+  const transaction = yield* StoreTransaction;
+
+  const outcomes = yield* Effect.forEach(
+    [...new Set(change.proposalIds)],
+    (proposalId) =>
+      transaction
+        .atomic(applyStatus({ event, proposalId, status: change.status }))
+        .pipe(
+          Effect.as("applied" as const),
+          Effect.catchTag("ProposalScheduled", () =>
+            Effect.succeed("scheduled" as const)
+          ),
+          Effect.catchTag("NotFound", () => Effect.succeed("missing" as const))
+        )
+  );
+
+  const count = (outcome: (typeof outcomes)[number]) =>
+    outcomes.filter((found) => found === outcome).length;
+
+  return {
+    applied: count("applied"),
+    missing: count("missing"),
+    scheduled: count("scheduled"),
+  };
 });
 
 export const deleteProposalHandler = Effect.fn("Panel.deleteProposal")(
@@ -796,6 +850,11 @@ export const acceptProposal = implement(
 export const changeProposalStatus = implement(
   changeProposalStatusContract,
   changeProposalStatusHandler
+);
+
+export const bulkChangeProposalStatus = implement(
+  bulkChangeProposalStatusContract,
+  bulkChangeProposalStatusHandler
 );
 
 export const deleteProposal = implement(

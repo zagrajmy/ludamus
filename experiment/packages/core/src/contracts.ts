@@ -25,6 +25,8 @@ import {
 } from "./event-page/event-page.js";
 import { EventSummary } from "./event.js";
 import {
+  BulkProposalStatusChange,
+  BulkStatusOutcome,
   Done,
   FacilitatorEditForm,
   FacilitatorForm,
@@ -296,6 +298,18 @@ export const changeProposalStatusContract = defineContract(
   }
 );
 
+export const bulkChangeProposalStatusContract = defineContract(
+  "bulkChangeProposalStatus",
+  {
+    annotations: { idempotent: true, readOnly: false },
+    description:
+      "Move several proposals of a managed event to one status; scheduled ones stay as they are and are counted, as are ids that name no proposal of the event",
+    failure: panelFailure,
+    input: BulkProposalStatusChange,
+    output: BulkStatusOutcome,
+  }
+);
+
 export const deleteProposalContract = defineContract("deleteProposal", {
   annotations: { destructive: true, readOnly: false },
   description:
@@ -340,6 +354,7 @@ export const panelContracts = [
   deleteFacilitatorContract,
   restoreFacilitatorContract,
   changeProposalStatusContract,
+  bulkChangeProposalStatusContract,
   deleteProposalContract,
   restoreProposalContract,
   saveProposalContract,

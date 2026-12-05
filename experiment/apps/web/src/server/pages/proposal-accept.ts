@@ -22,6 +22,7 @@ import { PageFlags } from "../../client/model.js";
 import { durationLabel } from "../../client/panel/proposals/duration.js";
 import { renderSafeMarkdown } from "../markdown.js";
 import { dayLabel, offeredName, offeredOf } from "../offered-times.js";
+import { mediaUrl } from "../request-context.js";
 import type { RequestContext } from "../request-context.js";
 import { Routed } from "../routed.js";
 import { providePanelServices } from "./panel/context.js";
@@ -124,6 +125,7 @@ const loadAccept = Effect.fn("ProposalAccept.load")(function* loadAccept(
       timeZone: EVENT_TIME_ZONE,
     }),
     contactEmail: proposal.contactEmail,
+    coverUrl: proposal.coverImage === "" ? "" : mediaUrl(proposal.coverImage),
     descriptionHtml:
       proposal.description === ""
         ? ""

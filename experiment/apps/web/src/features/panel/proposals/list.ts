@@ -10,7 +10,9 @@ import type {
   ProposalsFlags,
 } from "../../../client/panel/proposals/flags.js";
 import { ProposalListMessage } from "../../../client/panel/proposals/message.js";
+import type { ProposalListState } from "../../../client/panel/proposals/model.js";
 import { linkButton } from "../../../ui/button.js";
+import { checkboxInput } from "../../../ui/form.js";
 import type { Translator } from "../../../ui/i18n.js";
 import { clockOutline, plusOutline } from "../../../ui/icons.js";
 import { header, tableHead } from "../page.js";
@@ -530,10 +532,76 @@ const trackForm = (
       );
 };
 
+const BULK_ACTIONS = [
+  { status: "accepted", variant: "primary" },
+  { status: "on_hold", variant: "secondary" },
+  { status: "pending", variant: "secondary" },
+  { status: "rejected", variant: "danger" },
+] as const;
+
+const bulkLabel = (
+  status: (typeof BULK_ACTIONS)[number]["status"],
+  translator: Translator
+) =>
+  ({
+    accepted: translator.t("Accept"),
+    on_hold: translator.t("Hold"),
+    pending: translator.t("Move to pending"),
+    rejected: translator.t("Reject"),
+  })[status];
+
+const bulkToolbar = (
+  model: ProposalListState,
+  translator: Translator,
+  h: PanelH
+) =>
+  h.div(
+    [h.Id("bulk-status-form")],
+    [
+      h.div(
+        [h.Class("flex flex-wrap items-center gap-2 mb-3")],
+        [
+          h.span(
+            [h.Class("text-sm text-foreground-muted mr-1")],
+            [
+              `${translator.t("Selected:")} `,
+              h.span(
+                [h.Id("bulk-selected-count")],
+                [String(model.selected.length)]
+              ),
+            ]
+          ),
+          h.span(
+            [h.Class("text-sm text-foreground-muted")],
+            [translator.t("Set status:")]
+          ),
+          ...BULK_ACTIONS.map((action) =>
+            h.button(
+              [
+                h.Type("button"),
+                h.DataAttribute("bulk-action", ""),
+                h.Class(`btn btn-${action.variant} text-sm`),
+                ...(model.selected.length === 0 || model.isSaving
+                  ? [h.Disabled(true)]
+                  : []),
+                h.OnClick(
+                  toList(
+                    ProposalListMessage.SubmittedBulk({ status: action.status })
+                  )
+                ),
+              ],
+              [bulkLabel(action.status, translator)]
+            )
+          ),
+        ]
+      ),
+    ]
+  );
+
 export const proposalsView = (
   options: Readonly<{
     event: PanelCurrentEvent;
-    model: ProposalsFlags;
+    model: ProposalListState;
     translator: Translator;
   }>,
   h: PanelH
@@ -559,6 +627,9 @@ export const proposalsView = (
     return `${model.listPath}?${params.toString()}`;
   };
 
+  const allChecked =
+    model.rows.length > 0 && model.selected.length === model.rows.length;
+
   const results =
     model.rows.length > 0
       ? h.div(
@@ -575,9 +646,33 @@ export const proposalsView = (
                       [
                         h.tr(
                           [],
-                          model.columns.map((column) =>
-                            sortHeader(column, model, h)
-                          )
+                          [
+                            h.th(
+                              [h.Scope("col"), h.Class("px-6 py-3 w-12")],
+                              [
+                                checkboxInput(
+                                  {
+                                    ariaLabel: t("Select all proposals"),
+                                    attributes: [
+                                      h.Id("bulk-select-all"),
+                                      h.OnClick(
+                                        toList(
+                                          ProposalListMessage.ToggledAll({
+                                            checked: !allChecked,
+                                          })
+                                        )
+                                      ),
+                                    ],
+                                    checked: allChecked,
+                                  },
+                                  h
+                                ),
+                              ]
+                            ),
+                            ...model.columns.map((column) =>
+                              sortHeader(column, model, h)
+                            ),
+                          ]
                         ),
                       ]
                     ),
@@ -589,38 +684,66 @@ export const proposalsView = (
                             h.Key(String(row.id)),
                             h.Class("hover:bg-bg-tertiary"),
                           ],
-                          model.columns.map((column, index) => {
-                            const cell = cellOf(
-                              { column, model, row, translator },
-                              h
-                            );
-
-                            return h.td(
+                          [
+                            h.td(
+                              [h.Class("px-6 py-4")],
                               [
-                                h.Class(
-                                  `px-6 py-4 max-w-xs truncate text-sm ${index === 0 ? "font-medium text-foreground" : "text-foreground-muted"}`
+                                checkboxInput(
+                                  {
+                                    ariaLabel: t("Select %(title)s", {
+                                      title: row.title,
+                                    }),
+                                    attributes: [
+                                      h.OnClick(
+                                        toList(
+                                          ProposalListMessage.ToggledRow({
+                                            checked: !model.selected.includes(
+                                              row.id
+                                            ),
+                                            id: row.id,
+                                          })
+                                        )
+                                      ),
+                                    ],
+                                    checked: model.selected.includes(row.id),
+                                  },
+                                  h
                                 ),
-                                h.Title(textOf({ column, model, row })),
-                              ],
-                              [
-                                index === 0
-                                  ? h.a(
-                                      [
-                                        h.Href(
-                                          `${eventPath(event.slug, `proposals/${row.id}/`)}?${new URLSearchParams({ next: model.fullPath }).toString()}`
-                                        ),
-                                        h.DataAttribute("row-action", ""),
-                                        h.AriaLabel(row.title),
-                                        h.Class(
-                                          "text-primary hover:text-primary/80"
-                                        ),
-                                      ],
-                                      [cell]
-                                    )
-                                  : cell,
                               ]
-                            );
-                          })
+                            ),
+                            ...model.columns.map((column, index) => {
+                              const cell = cellOf(
+                                { column, model, row, translator },
+                                h
+                              );
+
+                              return h.td(
+                                [
+                                  h.Class(
+                                    `px-6 py-4 max-w-xs truncate text-sm ${index === 0 ? "font-medium text-foreground" : "text-foreground-muted"}`
+                                  ),
+                                  h.Title(textOf({ column, model, row })),
+                                ],
+                                [
+                                  index === 0
+                                    ? h.a(
+                                        [
+                                          h.Href(
+                                            `${eventPath(event.slug, `proposals/${row.id}/`)}?${new URLSearchParams({ next: model.fullPath }).toString()}`
+                                          ),
+                                          h.DataAttribute("row-action", ""),
+                                          h.AriaLabel(row.title),
+                                          h.Class(
+                                            "text-primary hover:text-primary/80"
+                                          ),
+                                        ],
+                                        [cell]
+                                      )
+                                    : cell,
+                                ]
+                              );
+                            }),
+                          ]
                         )
                       )
                     ),
@@ -665,7 +788,15 @@ export const proposalsView = (
           active: "list",
           body: [
             filterCard(model, translator, h),
-            h.div([h.Id("proposals-results")], [results]),
+            h.div(
+              [h.Id("proposals-results")],
+              [
+                ...(model.rows.length > 0
+                  ? [bulkToolbar(model, translator, h)]
+                  : []),
+                results,
+              ]
+            ),
             ...deletedSection(event, model, translator, h),
           ],
           tabs: proposalTabs(event.slug, query, translator),

@@ -28,6 +28,7 @@ import {
 } from "./form-fields.js";
 import type { FieldError, FormData, FormErrors } from "./form-fields.js";
 import { pyLength, pyStrip } from "./python-text.js";
+import { seatsAsTyped } from "./seat-range.js";
 
 export const ProposeStep = Schema.Literals([
   "personal",
@@ -317,7 +318,7 @@ export const validateDetailsStep = (options: {
       extraMaxValue: MAX_STORED_PARTICIPANTS_LIMIT,
       maxValue: maxLimit || null,
       minValue: minLimit,
-      raw: lastPosted(data, "participants_limit"),
+      raw: seatsAsTyped(lastPosted(data, "participants_limit")),
       required: Boolean(minLimit),
     })
   );

@@ -8,6 +8,7 @@ import {
 } from "@zagrajmy/core/panel/facilitators";
 import {
   acceptProposalHandler,
+  bulkChangeProposalStatusHandler,
   changeProposalStatusHandler,
 } from "@zagrajmy/core/panel/proposals";
 import {
@@ -298,6 +299,64 @@ layer(DatabaseTest, { buildPerTest: true })(
             )
           ).toBe("accepted");
         })
+    );
+
+    it.effect(
+      "a bulk change counts what it skipped, and an id of another event changes nothing",
+      () =>
+        Effect.gen(function* bulk() {
+          const scheduled = yield* boardGameNight;
+          const foreign = yield* soloShowcase;
+
+          const outcome = yield* bulkChangeProposalStatusHandler({
+            eventSlug: "sunhaven-festival",
+            proposalIds: [scheduled, foreign, scheduled, 999_999],
+            status: "rejected",
+          }).pipe(asRootManager);
+
+          expect(outcome).toStrictEqual({
+            applied: 0,
+            missing: 2,
+            scheduled: 1,
+          });
+          expect(
+            yield* scalar(
+              `SELECT status AS value FROM session WHERE id = ${scheduled}`
+            )
+          ).toBe("accepted");
+          expect(
+            yield* scalar(
+              `SELECT status AS value FROM session WHERE id = ${foreign}`
+            )
+          ).not.toBe("rejected");
+        })
+    );
+
+    it.effect("a bulk change moves every pending proposal it names", () =>
+      Effect.gen(function* bulkApplied() {
+        const first = yield* sessionIdOf({
+          event: "quillmark-con",
+          title: "Ashen Choir",
+        });
+
+        const second = yield* sessionIdOf({
+          event: "quillmark-con",
+          title: "Clockwork Duel",
+        });
+
+        const outcome = yield* bulkChangeProposalStatusHandler({
+          eventSlug: "quillmark-con",
+          proposalIds: [first, second],
+          status: "rejected",
+        }).pipe(asRootManager);
+
+        expect(outcome).toStrictEqual({ applied: 2, missing: 0, scheduled: 0 });
+        expect(
+          yield* scalar(
+            `SELECT COUNT(*) AS value FROM session WHERE id IN (${first}, ${second}) AND status = 'rejected'`
+          )
+        ).toBe(2);
+      })
     );
 
     it.effect("a scheduled proposal can only stay accepted", () =>

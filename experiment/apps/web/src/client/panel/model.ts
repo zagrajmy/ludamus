@@ -15,10 +15,10 @@ import {
 } from "./facilitators/model.js";
 import { PanelPageFlags } from "./flags.js";
 import type { PanelFlags } from "./flags.js";
-import { ProposalsFlags } from "./proposals/flags.js";
 import {
   ProposalDetailModel,
   ProposalFormModel,
+  ProposalsModel,
   initProposalForm,
 } from "./proposals/model.js";
 import { TimetableModel } from "./timetable/flags.js";
@@ -34,7 +34,7 @@ export const PanelPageModel = defineTaggedUnion({
   Facilitators: { model: FacilitatorsModel },
   ProposalDetail: { model: ProposalDetailModel },
   ProposalForm: { model: ProposalFormModel },
-  Proposals: { model: ProposalsFlags },
+  Proposals: { model: ProposalsModel },
   Timetable: { model: TimetableModel },
   TrackForm: { model: TrackFormModel },
   Tracks: { model: TracksFlags },
@@ -70,7 +70,10 @@ const initPage = (flags: PanelPageFlags): PanelPageModel =>
       PanelPageModel.ProposalDetail({ model: { ...page, isMenuOpen: false } }),
     ProposalForm: ({ flags: page }) =>
       PanelPageModel.ProposalForm({ model: initProposalForm(page) }),
-    Proposals: ({ flags: page }) => PanelPageModel.Proposals({ model: page }),
+    Proposals: ({ flags: page }) =>
+      PanelPageModel.Proposals({
+        model: { ...page, isSaving: false, selected: [] },
+      }),
     Timetable: ({ flags: page }) =>
       PanelPageModel.Timetable({ model: { ...page, selected: Option.none() } }),
     TrackForm: ({ flags: page }) =>

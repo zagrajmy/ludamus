@@ -29,6 +29,7 @@ export const ProposalAcceptFlags = Schema.Struct({
   blocker: ScheduleBlocker,
   busy: Schema.Record(Schema.String, Schema.Array(BusyWindow)),
   contactEmail: Schema.String,
+  coverUrl: Schema.String,
   descriptionHtml: Schema.String,
   durationMinutes: Schema.Int,
   eventName: Schema.String,

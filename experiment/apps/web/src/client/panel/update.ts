@@ -173,7 +173,7 @@ const foldProposals = (model: PanelModel, message: PanelMessage): Return => {
     return foldPage(model, {
       lift: (inner: ProposalListMessage) =>
         PanelMessage.RelayedProposalList({ message: inner }),
-      result: updateProposalList(model.page.model, message.message),
+      result: updateProposalList(model.page.model, message.message, words),
       wrap: (page) => PanelPageModel.Proposals({ model: page }),
     });
   }
