@@ -43,6 +43,7 @@ local linters = new Mapping<String, Step> {
       "**/node_modules/**",
       "tests/e2e/**",
       "**/*.po",
+      "experiment/packages/i18n/src/catalog.generated.json",
       "**/*.lock",
       "**/package-lock.json",
       "**/pnpm-lock.yaml",
