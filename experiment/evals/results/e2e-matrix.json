@@ -624,7 +624,7 @@
     },
     "new": {
       "baseUrl": "http://localhost:8000",
-      "durationMs": 1507318.502,
+      "durationMs": 998061.907,
       "exitCode": 1,
       "files": {
         "about.spec.ts": {
@@ -670,9 +670,9 @@
           "skipped": 0
         },
         "event-details.spec.ts": {
-          "failed": 6,
+          "failed": 4,
           "flaky": 0,
-          "passed": 9,
+          "passed": 11,
           "skipped": 0
         },
         "event-details.webkit.spec.ts": {
@@ -682,9 +682,9 @@
           "skipped": 0
         },
         "event-filters.spec.ts": {
-          "failed": 1,
+          "failed": 2,
           "flaky": 0,
-          "passed": 49,
+          "passed": 48,
           "skipped": 0
         },
         "event-hero.spec.ts": {
@@ -718,21 +718,21 @@
           "skipped": 0
         },
         "event-schedule-folding.spec.ts": {
-          "failed": 3,
+          "failed": 0,
           "flaky": 0,
-          "passed": 8,
+          "passed": 11,
           "skipped": 0
         },
         "event-schedule-rail.spec.ts": {
-          "failed": 1,
+          "failed": 0,
           "flaky": 0,
-          "passed": 3,
+          "passed": 4,
           "skipped": 0
         },
         "event-schedule-views.spec.ts": {
-          "failed": 14,
+          "failed": 1,
           "flaky": 0,
-          "passed": 20,
+          "passed": 33,
           "skipped": 0
         },
         "event-schedule-views.webkit.spec.ts": {
@@ -766,9 +766,9 @@
           "skipped": 0
         },
         "landing.spec.ts": {
-          "failed": 12,
+          "failed": 0,
           "flaky": 0,
-          "passed": 4,
+          "passed": 16,
           "skipped": 0
         },
         "link-preview.spec.ts": {
@@ -816,8 +816,8 @@
         "proposal-accept.spec.ts": {
           "failed": 1,
           "flaky": 0,
-          "passed": 0,
-          "skipped": 5
+          "passed": 2,
+          "skipped": 3
         },
         "proposal-bulk-review.spec.ts": {
           "failed": 1,
@@ -826,9 +826,9 @@
           "skipped": 1
         },
         "proposal-cards.spec.ts": {
-          "failed": 5,
+          "failed": 0,
           "flaky": 0,
-          "passed": 1,
+          "passed": 6,
           "skipped": 0
         },
         "proposal-delete-restore.spec.ts": {
@@ -880,9 +880,9 @@
           "skipped": 0
         },
         "session-modal-cover.spec.ts": {
-          "failed": 11,
+          "failed": 0,
           "flaky": 0,
-          "passed": 1,
+          "passed": 12,
           "skipped": 0
         },
         "session-tags-cloud.spec.ts": {
@@ -892,10 +892,10 @@
           "skipped": 0
         },
         "slot-availability.spec.ts": {
-          "failed": 1,
+          "failed": 0,
           "flaky": 0,
-          "passed": 0,
-          "skipped": 2
+          "passed": 3,
+          "skipped": 0
         },
         "sphere-logo.spec.ts": {
           "failed": 1,
@@ -934,9 +934,9 @@
           "skipped": 0
         },
         "capacity-promotion.auth.spec.ts": {
-          "failed": 1,
+          "failed": 0,
           "flaky": 0,
-          "passed": 0,
+          "passed": 1,
           "skipped": 0
         },
         "discord-proposal.auth.spec.ts": {
@@ -948,8 +948,8 @@
         "enroll-states.auth.spec.ts": {
           "failed": 1,
           "flaky": 0,
-          "passed": 1,
-          "skipped": 4
+          "passed": 2,
+          "skipped": 3
         },
         "enrollment-banner.auth.spec.ts": {
           "failed": 0,
@@ -970,10 +970,10 @@
           "skipped": 0
         },
         "party-enrollment.auth.spec.ts": {
-          "failed": 1,
+          "failed": 0,
           "flaky": 0,
-          "passed": 0,
-          "skipped": 1
+          "passed": 2,
+          "skipped": 0
         },
         "party-refusals.auth.spec.ts": {
           "failed": 1,
@@ -982,15 +982,15 @@
           "skipped": 0
         },
         "promotion.auth.spec.ts": {
-          "failed": 1,
+          "failed": 0,
           "flaky": 0,
-          "passed": 0,
+          "passed": 1,
           "skipped": 0
         },
         "propose-reuse.auth.spec.ts": {
-          "failed": 3,
+          "failed": 1,
           "flaky": 0,
-          "passed": 2,
+          "passed": 4,
           "skipped": 0
         },
         "resign-after-close.auth.spec.ts": {
@@ -1086,12 +1086,12 @@
         "worst-case.spec.ts",
         "write-in-fields.spec.ts"
       ],
-      "finishedAt": "2026-12-05T15:21:10.960Z",
+      "finishedAt": "2026-12-05T16:35:48.065Z",
       "projects": [
         "chromium",
         "chromium-auth"
       ],
-      "reportFile": "evals/results/e2e/2026-12-05T14-56-01Z-matrix-new/report.json"
+      "reportFile": "evals/results/e2e/2026-12-05T16-19-07Z-matrix-new/report.json"
     }
   }
 }
