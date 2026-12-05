@@ -16,7 +16,7 @@ The Django app's pages, rebuilt as one Foldkit program that the server renders p
 | `server/pages/<page>.ts` | `load<Page>(context)`: an `Effect.fn` returning the page's Flags from stores and capabilities. |
 | `server/router.ts` | Pathname → loader, status and redirects (`Routed.Page` / `Routed.Redirect`). |
 | `server/request-context.ts` | Host → sphere, root sphere, viewer, locale, translator, `now`. |
-| `server/shell.ts`, `server/document.ts` | Shell flags; `<head>` metadata through `renderDocument`'s `head` option. |
+| `server/shell.ts`, `server/document.ts` | Shell flags; `renderDocument` assembles the document and its `<head>` metadata (byte-equal to Foldkit's, see `test/document.test.ts`). |
 | `entry.server.ts` | `renderPage`, `renderDocument`, `prerenderPaths`. |
 | `styles/` | The Django Tailwind theme, copied; `@source` scans `src/**/*.ts`. |
 | `../public/static/` | Django's static files, served at `/static/...`. |
