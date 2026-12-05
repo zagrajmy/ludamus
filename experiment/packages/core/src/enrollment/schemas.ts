@@ -23,8 +23,8 @@ export type WaitingParticipant = typeof WaitingParticipant.Type;
 export const PromotionState = Schema.Struct({
   availableSeats: Schema.Int,
   eventSlug: Schema.String,
+  hostIds: Schema.Array(Schema.Int),
   offerClaimWindow: Schema.DurationFromMillis,
-  presenterId: Schema.NullOr(Schema.Int),
   promotionMode: PromotionMode,
   sessionId: Schema.Int,
   sessionTitle: Schema.String,
@@ -37,11 +37,13 @@ export type PromotionState = typeof PromotionState.Type;
 
 export const Offer = Schema.Struct({
   eventSlug: Schema.String,
+  hostIds: Schema.Array(Schema.Int),
   offerExpiresAt: Schema.DateTimeUtcFromString,
   participantIds: Schema.Array(Schema.Int),
   recipients: Schema.Array(Schema.Int),
   sessionId: Schema.Int,
   sessionTitle: Schema.String,
+  userIds: Schema.Array(Schema.Int),
 });
 
 export type Offer = typeof Offer.Type;
@@ -57,6 +59,7 @@ export const ClaimFailureReason = Schema.Literals([
   "not_found",
   "expired",
   "conflict",
+  "host",
 ]);
 
 export type ClaimFailureReason = typeof ClaimFailureReason.Type;

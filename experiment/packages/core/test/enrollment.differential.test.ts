@@ -214,19 +214,23 @@ describe("differential: WaitlistPromotionService", () => {
     const mismatches = replay({
       cases: offerCases.cases,
       input: Schema.Struct({
+        conflictedUserIds: Schema.Array(Schema.Int),
         now: Instant,
         offer: Schema.NullOr(Offer),
         op: Schema.Literals(["claim", "decline", "expire"]),
       }),
-      run: ({ op, offer, now }): Json => {
+      run: ({ op, offer, now, conflictedUserIds }): Json => {
         if (op === "claim") {
-          const decision = decideClaim({ now, offer });
+          const decision = decideClaim({ conflictedUserIds, now, offer });
 
           return {
             claim: decision.result,
             notifications: [],
-            writes:
-              decision.markClaimed === null
+            writes: [
+              ...(decision.drop.length === 0
+                ? []
+                : [{ op: "drop", participationIds: decision.drop }]),
+              ...(decision.markClaimed === null
                 ? []
                 : [
                     {
@@ -234,7 +238,8 @@ describe("differential: WaitlistPromotionService", () => {
                       op: "markClaimed",
                       participationIds: decision.markClaimed.participationIds,
                     },
-                  ],
+                  ]),
+            ],
           };
         }
 

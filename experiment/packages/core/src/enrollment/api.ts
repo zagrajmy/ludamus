@@ -226,6 +226,7 @@ export const OfferResolution = Schema.Struct({
     "not_found",
     "expired",
     "conflict",
+    "host",
   ]),
   sessionId: Schema.NullOr(Schema.Int),
 });

@@ -31,7 +31,7 @@ const StateDraft = Schema.Struct({
   availableSeats: between(0, 6),
   claimWindowHours: Schema.Literals([0, 1, 24, 48]),
   members: Schema.Array(MemberDraft).check(Schema.isMaxLength(6)),
-  presenterId: Schema.NullOr(UserId),
+  hostIds: Schema.Array(UserId).check(Schema.isMaxLength(2)),
   promotionMode: Schema.Literals(["auto", "offer_claim"]),
   shadowbannedUserIds: Schema.Array(UserId).check(Schema.isMaxLength(2)),
   slots: Schema.Array(SlotValue).check(
@@ -77,7 +77,7 @@ const toState = (draft: StateDraft): PromotionState => {
     availableSeats: draft.availableSeats,
     eventSlug: "ev",
     offerClaimWindow: Duration.hours(draft.claimWindowHours),
-    presenterId: draft.presenterId,
+    hostIds: [...new Set(draft.hostIds)],
     promotionMode: draft.promotionMode,
     sessionId: 1,
     sessionTitle: "S",

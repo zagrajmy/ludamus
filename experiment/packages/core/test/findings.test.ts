@@ -30,8 +30,8 @@ const OPEN_WINDOW = {
 const waitingOwner = (slots: number): PromotionState => ({
   availableSeats: 1,
   eventSlug: "ev",
+  hostIds: [],
   offerClaimWindow: Duration.zero,
-  presenterId: null,
   promotionMode: "auto",
   sessionId: 1,
   sessionTitle: "S",

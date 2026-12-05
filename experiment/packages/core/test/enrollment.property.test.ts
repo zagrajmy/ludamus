@@ -35,7 +35,7 @@ const ineligible = (
   state: PromotionState,
   member: WaitingParticipant
 ): boolean =>
-  member.userId === state.presenterId ||
+  state.hostIds.includes(member.userId) ||
   member.hasConflict ||
   state.shadowbannedUserIds.includes(member.userId);
 
@@ -96,7 +96,7 @@ describe("selectPromotableParties", () => {
   );
 
   it.prop(
-    "never seats a presenter, a conflicted or a shadowbanned waiter",
+    "never seats a host, a conflicted or a shadowbanned waiter",
     states,
     ({ state }) => {
       expect(

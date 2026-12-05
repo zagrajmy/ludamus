@@ -181,8 +181,8 @@ class Store {
         state: {
           availableSeats: Math.max(0, this.limit - this.occupied()),
           eventSlug: "ev",
+          hostIds: [],
           offerClaimWindow: CLAIM_WINDOW,
-          presenterId: null,
           promotionMode: this.mode,
           sessionId: 1,
           sessionTitle: "S",
@@ -229,15 +229,17 @@ class Store {
       return null;
     }
 
+    const party = this.rows.filter((r) => r.token === row.token);
+
     return {
       eventSlug: "ev",
+      hostIds: [],
       offerExpiresAt: row.expiresAt,
-      participantIds: this.rows
-        .filter((r) => r.token === row.token)
-        .map((r) => r.participationId),
+      participantIds: party.map((r) => r.participationId),
       recipients: [row.userId],
       sessionId: 1,
       sessionTitle: "S",
+      userIds: party.map((r) => r.userId),
     };
   }
 
@@ -248,7 +250,11 @@ class Store {
   }
 
   claim(row: Row): void {
-    const decision = decideClaim({ now: this.now, offer: this.offerOf(row) });
+    const decision = decideClaim({
+      conflictedUserIds: [],
+      now: this.now,
+      offer: this.offerOf(row),
+    });
 
     for (const claimed of this.rows) {
       if (

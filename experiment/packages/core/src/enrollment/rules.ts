@@ -18,13 +18,13 @@ export const promotionGroupKey = (participant: WaitingParticipant): string => {
 
 export const isEligibleForPromotion = (options: {
   readonly participant: WaitingParticipant;
-  readonly presenterId: number | null;
+  readonly hostIds: readonly number[];
   readonly shadowbannedUserIds: readonly number[];
 }): boolean => {
-  const { participant, presenterId, shadowbannedUserIds } = options;
+  const { participant, hostIds, shadowbannedUserIds } = options;
 
   return (
-    participant.userId !== presenterId &&
+    !hostIds.includes(participant.userId) &&
     !participant.hasConflict &&
     !shadowbannedUserIds.includes(participant.userId)
   );
@@ -107,7 +107,7 @@ export const selectPromotableParties = (
     const eligible = party.filter((participant) =>
       isEligibleForPromotion({
         participant,
-        presenterId: state.presenterId,
+        hostIds: state.hostIds,
         shadowbannedUserIds: state.shadowbannedUserIds,
       })
     );

@@ -242,7 +242,7 @@ def promotion_states(draw: st.DrawFn) -> PromotionStateDTO:
         start_time=BASE + timedelta(hours=draw(st.integers(0, 72))),
         promotion_mode=draw(st.sampled_from(list(PromotionMode))),
         offer_claim_window=timedelta(hours=draw(st.sampled_from([0, 1, 24, 48]))),
-        host_ids=frozenset(draw(st.sets(st.sampled_from(USERS), max_size=1))),
+        host_ids=frozenset(draw(st.sets(st.sampled_from(USERS), max_size=2))),
         seats=SessionSeatsDTO(
             participants_limit=draw(st.integers(0, 6) | st.integers(1, 6)),
             seating_percentage=None,
@@ -279,7 +279,7 @@ def state_json(state: PromotionStateDTO) -> Case:
         "startTime": iso(state.start_time),
         "promotionMode": state.promotion_mode.value,
         "offerClaimWindow": millis(state.offer_claim_window),
-        "presenterId": min(state.host_ids, default=None),
+        "hostIds": sorted(state.host_ids),
         "availableSeats": state.seats.seats_left,
         "waiting": [participant_json(p) for p in state.waiting],
         "shadowbannedUserIds": sorted(state.shadowbanned_user_ids),
@@ -304,9 +304,15 @@ def export_select_promotable_parties() -> None:
 
 
 class RecordingPromotions:
-    def __init__(self, state: PromotionStateDTO | None, offer: OfferDTO | None) -> None:
+    def __init__(
+        self,
+        state: PromotionStateDTO | None,
+        offer: OfferDTO | None,
+        conflicted: frozenset[int] = frozenset(),
+    ) -> None:
         self.state = state
         self.offer_dto = offer
+        self.conflicted = conflicted
         self.writes: list[Case] = []
         self.reads: list[int | str] = []
 
@@ -358,7 +364,7 @@ class RecordingPromotions:
 
     def conflicted_user_ids(self, *, session_id: int, user_ids: list[int]) -> set[int]:
         self.reads.extend([session_id, *user_ids])
-        return set()
+        return self.conflicted.intersection(user_ids)
 
     def drop(self, participation_ids: list[int]) -> None:
         self.writes.append({"op": "drop", "participationIds": list(participation_ids)})
@@ -469,34 +475,43 @@ def export_fill_freed_seats() -> None:
     )
 
 
+type OfferCase = tuple[str, OfferDTO | None, datetime, frozenset[int]]
+
+
 def export_offer_resolution() -> None:
     @st.composite
-    def cases(draw: st.DrawFn) -> tuple[str, OfferDTO | None, datetime]:
+    def cases(draw: st.DrawFn) -> OfferCase:
         offer = draw(
             st.none()
             | st.builds(
-                lambda ids, recipients, minutes: OfferDTO(
+                lambda ids, recipients, minutes, hosts: OfferDTO(
                     session_id=1,
                     session_title="S",
                     event_slug="ev",
                     participant_ids=ids,
                     user_ids=ids,
-                    host_ids=frozenset(),
+                    host_ids=hosts,
                     recipients=recipients,
                     offer_expires_at=BASE + timedelta(minutes=minutes),
                 ),
                 st.lists(st.integers(1, 6), unique=True, min_size=1, max_size=3),
                 st.lists(st.integers(1, 6), unique=True, max_size=3),
                 st.integers(-3, 3),
+                st.sampled_from([frozenset(), frozenset(), frozenset()])
+                | st.frozensets(st.integers(1, 6), max_size=2),
             )
         )
         op = draw(st.sampled_from(["claim", "expire", "decline"]))
         now = BASE + timedelta(minutes=draw(st.integers(-3, 3)))
-        return op, offer, now
+        conflicted = draw(
+            st.sampled_from([frozenset(), frozenset()])
+            | st.frozensets(st.integers(1, 6), max_size=2)
+        )
+        return op, offer, now, conflicted
 
-    def run(value: tuple[str, OfferDTO | None, datetime]) -> Case:
-        op, offer, now = value
-        repo = RecordingPromotions(None, offer)
+    def run(value: OfferCase) -> Case:
+        op, offer, now, conflicted = value
+        repo = RecordingPromotions(None, offer, conflicted)
         service, notifier, _scheduler = _service(repo)
         with _clock_and_tokens(now):
             if op == "claim":
@@ -526,6 +541,7 @@ def export_offer_resolution() -> None:
             "input": {
                 "op": op,
                 "now": iso(now),
+                "conflictedUserIds": sorted(conflicted),
                 "offer": (
                     None
                     if offer is None
@@ -534,6 +550,8 @@ def export_offer_resolution() -> None:
                         "sessionTitle": offer.session_title,
                         "eventSlug": offer.event_slug,
                         "participantIds": offer.participant_ids,
+                        "userIds": offer.user_ids,
+                        "hostIds": sorted(offer.host_ids),
                         "recipients": offer.recipients,
                         "offerExpiresAt": iso(offer.offer_expires_at),
                     }
@@ -547,7 +565,7 @@ def export_offer_resolution() -> None:
         python="ludamus.mills.enrollment.WaitlistPromotionService.claim_offer/decline_offer/expire_offer",
         strategy=cases(),
         run=run,
-        examples=150,
+        examples=250,
     )
 
 

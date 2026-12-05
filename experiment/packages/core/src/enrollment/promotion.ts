@@ -205,26 +205,46 @@ export const promotionEffects = (options: {
   });
 
 export const ClaimDecision = Schema.Struct({
+  drop: Schema.Array(Schema.Int),
   markClaimed: Schema.NullOr(
     Schema.Struct({
       claimedAt: Schema.DateTimeUtcFromString,
       participationIds: Schema.Array(Schema.Int),
     })
   ),
+  refillSessionId: Schema.NullOr(Schema.Int),
   result: ClaimResult,
 });
 
 export type ClaimDecision = typeof ClaimDecision.Type;
 
+const released = (
+  offer: Offer,
+  reason: "conflict" | "host"
+): ClaimDecision => ({
+  drop: offer.participantIds,
+  markClaimed: null,
+  refillSessionId: offer.sessionId,
+  result: {
+    eventSlug: offer.eventSlug,
+    reason,
+    sessionId: offer.sessionId,
+    success: false,
+  },
+});
+
 export const decideClaim = (options: {
   readonly offer: Offer | null;
   readonly now: DateTime.Utc;
+  readonly conflictedUserIds: readonly number[];
 }): ClaimDecision => {
   const { offer, now } = options;
 
   if (offer === null) {
     return {
+      drop: [],
       markClaimed: null,
+      refillSessionId: null,
       result: {
         eventSlug: null,
         reason: "not_found",
@@ -236,7 +256,9 @@ export const decideClaim = (options: {
 
   if (DateTime.isGreaterThan(now, offer.offerExpiresAt)) {
     return {
+      drop: [],
       markClaimed: null,
+      refillSessionId: null,
       result: {
         eventSlug: offer.eventSlug,
         reason: "expired",
@@ -246,8 +268,20 @@ export const decideClaim = (options: {
     };
   }
 
+  if (offer.userIds.some((userId) => offer.hostIds.includes(userId))) {
+    return released(offer, "host");
+  }
+
+  if (
+    offer.userIds.some((userId) => options.conflictedUserIds.includes(userId))
+  ) {
+    return released(offer, "conflict");
+  }
+
   return {
+    drop: [],
     markClaimed: { claimedAt: now, participationIds: offer.participantIds },
+    refillSessionId: null,
     result: {
       eventSlug: offer.eventSlug,
       reason: null,
@@ -469,48 +503,4 @@ export const membershipOutcome = (options: {
     }),
     Match.exhaustive
   );
-};
-
-export const RecheckedClaim = Schema.Struct({
-  ...ClaimDecision.fields,
-  drop: Schema.Array(Schema.Int),
-  refillSessionId: Schema.NullOr(Schema.Int),
-});
-
-export type RecheckedClaim = typeof RecheckedClaim.Type;
-
-export const decideClaimRechecked = (options: {
-  readonly offer: Offer | null;
-  readonly now: DateTime.Utc;
-  readonly conflictedParticipationIds: readonly number[];
-}): RecheckedClaim => {
-  const decision = decideClaim(options);
-  const { offer } = options;
-
-  const conflicted =
-    offer === null
-      ? []
-      : offer.participantIds.filter((id) =>
-          options.conflictedParticipationIds.includes(id)
-        );
-
-  if (
-    decision.markClaimed === null ||
-    offer === null ||
-    conflicted.length === 0
-  ) {
-    return { ...decision, drop: [], refillSessionId: null };
-  }
-
-  return {
-    drop: conflicted,
-    markClaimed: null,
-    refillSessionId: offer.sessionId,
-    result: {
-      eventSlug: offer.eventSlug,
-      reason: "conflict",
-      sessionId: offer.sessionId,
-      success: false,
-    },
-  };
 };
