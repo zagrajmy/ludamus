@@ -45,6 +45,7 @@ local linters = new Mapping<String, Step> {
       "**/*.po",
       "**/*.lock",
       "**/package-lock.json",
+      "**/pnpm-lock.yaml",
       "**/vendor/**",
       "CLAUDE.md",
       ".claude/**",
@@ -86,7 +87,9 @@ local linters = new Mapping<String, Step> {
     prefix = "aube exec --no-install"
     // Bend's compiler output, kept in step with its .bend source by
     // formal/check.sh; it carries the whole runtime, used or not.
-    exclude = List("formal/**/*.gen.mjs")
+    // NOTE: experiment/ is its own workspace with a type-aware oxlint config,
+    // which oxlint only accepts as a root config; `pnpm lint` there runs it.
+    exclude = List("formal/**/*.gen.mjs", "experiment/**")
   }
 
   // Config / infra
