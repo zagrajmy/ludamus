@@ -88,11 +88,11 @@ const sessionSurface = (sessionId: number) => {
 const prefersReducedMotion = () =>
   window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-const canMorph = (surface: HTMLElement | null): surface is HTMLElement =>
-  surface !== null &&
-  surface.dataset.noMorph === undefined &&
-  "startViewTransition" in document &&
-  !prefersReducedMotion();
+const canAnimate = () =>
+  "startViewTransition" in document && !prefersReducedMotion();
+
+const canMorph = (surface: HTMLElement) =>
+  surface.dataset.noMorph === undefined && canAnimate();
 
 const setSubMorph = (root: HTMLElement, active: boolean) => {
   for (const element of root.querySelectorAll<HTMLElement>("[data-morph]")) {
@@ -134,6 +134,21 @@ const runTransition = (options: {
     root.classList.remove(PAGE_LIVE);
   });
 
+const fadeOut = (dialog: HTMLElement) =>
+  Effect.promise(async () => {
+    const root = document.documentElement;
+    root.classList.add(PAGE_LIVE);
+
+    const transition = document.startViewTransition(() => {
+      if (dialog instanceof HTMLDialogElement) {
+        dialog.close();
+      }
+    });
+
+    await Promise.allSettled([transition.ready, transition.finished]);
+    root.classList.remove(PAGE_LIVE);
+  });
+
 const presentDialog = Dom.showDialog(SESSION_DIALOG_SELECTOR, {
   isModal: false,
 }).pipe(
@@ -157,7 +172,12 @@ export const ShowSessionDialog = Command.define("ShowSessionDialog", {
       const surface = sessionSurface(sessionId);
       const dialog = document.querySelector(SESSION_DIALOG_SELECTOR);
 
-      if (!animate || !canMorph(surface) || !(dialog instanceof HTMLElement)) {
+      if (
+        !animate ||
+        surface === null ||
+        !canMorph(surface) ||
+        !(dialog instanceof HTMLElement)
+      ) {
         surface?.classList.add(SUPPRESSED);
 
         return yield* presentDialog;
@@ -212,14 +232,22 @@ export const CloseSessionDialog = Command.define("CloseSessionDialog", {
       const surface = sessionSurface(sessionId);
       const dialog = document.querySelector(SESSION_DIALOG_SELECTOR);
 
-      if (
-        isAppleTouch() ||
-        !canMorph(surface) ||
-        !(dialog instanceof HTMLElement)
-      ) {
+      if (!(dialog instanceof HTMLElement) || isAppleTouch()) {
         surface?.classList.remove(SUPPRESSED);
 
         return yield* dismissDialog;
+      }
+
+      if (surface === null || !canMorph(surface)) {
+        surface?.classList.remove(SUPPRESSED);
+
+        if (!canAnimate()) {
+          return yield* dismissDialog;
+        }
+
+        yield* fadeOut(dialog);
+
+        return yield* releaseDialog;
       }
 
       setMorph(dialog, true);
