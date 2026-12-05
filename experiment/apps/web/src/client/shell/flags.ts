@@ -1,7 +1,7 @@
 import { NavbarNotifications } from "@zagrajmy/core/contracts";
 import { Schema } from "effect";
 
-import { Flash } from "../../ui/flash.js";
+import { Flash } from "../../ui/flash-message.js";
 import { Locale } from "../../ui/i18n.js";
 
 export const ShellSphere = Schema.Struct({

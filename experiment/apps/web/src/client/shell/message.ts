@@ -1,9 +1,8 @@
 import { Schema } from "effect";
 import { defineMessageUnion } from "foldkit/message";
 
-import { ThemeChoice } from "../../ui/theme-switcher.js";
-
-export const ConsentChoice = Schema.Literals(["accepted", "declined"]);
+import { ThemeChoice } from "../../ui/theme.js";
+import { ConsentChoice } from "./browser.js";
 
 export const ShellMessage = defineMessageUnion({
   AppliedTheme: { theme: ThemeChoice },

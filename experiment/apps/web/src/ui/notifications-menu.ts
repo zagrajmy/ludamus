@@ -6,11 +6,7 @@ import type { Translator } from "./i18n.js";
 import { icon } from "./icon.js";
 import { bellOutline } from "./icons.js";
 import { disclosureMenu, menuSurface } from "./menu.js";
-
-export const NOTIFICATIONS_PATH = "/notifications/";
-
-export const notificationOpenPath = (id: number) =>
-  `/notifications/${id}/do/open`;
+import { NOTIFICATIONS_PATH, notificationOpenPath } from "./paths.js";
 
 export const notificationsMenu = <Message>(
   options: Readonly<{

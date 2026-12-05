@@ -4,9 +4,12 @@ import { dateLeaf } from "@zagrajmy/i18n";
 import type { DateLeaf } from "@zagrajmy/i18n";
 import { Effect, Option } from "effect";
 
+import {
+  EncounterAttendance,
+  FeedItem,
+} from "../../client/events-feed/cards.js";
+import type { FeedEncounterCard } from "../../client/events-feed/cards.js";
 import type { EventsFeedFlags } from "../../client/events-feed/flags.js";
-import { EncounterAttendance, FeedItem } from "../../ui/feed-card.js";
-import type { FeedEncounterCard } from "../../ui/feed-card.js";
 import {
   parseStoredInstant,
   isBefore,

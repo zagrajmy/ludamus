@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 
-import { FeedItem } from "../../ui/feed-card.js";
+import { FeedItem } from "./cards.js";
 
 export const Announcement = Schema.Struct({
   content: Schema.String,
