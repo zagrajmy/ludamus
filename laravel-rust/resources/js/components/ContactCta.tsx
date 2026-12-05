@@ -5,7 +5,15 @@ import { Icon } from "./Icon";
 import { clipboardOutline } from "./icons";
 
 /** The "write to us" buttons from Django's `components/contact_cta.html`, with a working copy button. */
-export function ContactCta({ email, className = "" }: { email: string; className?: string }) {
+export function ContactCta({
+  email,
+  className = "",
+  noteClassName = "",
+}: {
+  email: string;
+  className?: string;
+  noteClassName?: string;
+}) {
   const { t } = useT();
   const [copied, setCopied] = useState(false);
   const copy = () => {
@@ -42,7 +50,7 @@ export function ContactCta({ email, className = "" }: { email: string; className
           </span>
         </button>
       </div>
-      <p className="mt-4 text-[0.95rem] text-foreground-muted">
+      <p className={`mt-4 text-[0.95rem] text-foreground-muted ${noteClassName}`}>
         <svg
           className="inline-block align-[-0.2em] mr-1"
           width="16"

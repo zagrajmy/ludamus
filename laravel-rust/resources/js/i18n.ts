@@ -51,7 +51,25 @@ export type Translate = {
   t: (msgid: string, vars?: Vars) => string;
   tc: (context: string, msgid: string, vars?: Vars) => string;
   n: (singular: string, plural: string, count: number, vars?: Vars) => string;
+  nc: (context: string, singular: string, plural: string, count: number) => string;
 };
+
+function choosePlural(
+  locale: Locale,
+  {
+    context,
+    singular,
+    plural,
+    count,
+    vars,
+  }: { context?: string; singular: string; plural: string; count: number; vars?: Vars },
+) {
+  const key = normalize(singular);
+  const catalogKey = context === undefined ? key : `${context}\u0004${key}`;
+  const forms = locale === "pl" ? polish.plurals[catalogKey] : undefined;
+  const chosen = forms?.[polishForm(count)] ?? (count === 1 ? key : normalize(plural));
+  return interpolate(chosen, { counter: count, count, ...vars });
+}
 
 export function translator(locale: Locale): Translate {
   return {
@@ -67,12 +85,9 @@ export function translator(locale: Locale): Translate {
         vars,
       );
     },
-    n: (singular, plural, count, vars) => {
-      const key = normalize(singular);
-      const forms = locale === "pl" ? polish.plurals[key] : undefined;
-      const chosen = forms?.[polishForm(count)] ?? (count === 1 ? key : normalize(plural));
-      return interpolate(chosen, { counter: count, count, ...vars });
-    },
+    n: (singular, plural, count, vars) => choosePlural(locale, { singular, plural, count, vars }),
+    nc: (context, singular, plural, count) =>
+      choosePlural(locale, { context, singular, plural, count }),
   };
 }
 

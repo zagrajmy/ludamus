@@ -271,7 +271,7 @@ function CopyShareLink({ path }: { path: string }) {
   );
 }
 
-function EncounterCard({ card }: { card: Extract<FeedItem, { type: "encounter" }> }) {
+export function EncounterCard({ card }: { card: Extract<FeedItem, { type: "encounter" }> }) {
   const translate = useT();
   const { t } = translate;
   const sharePath = `/e/${card.shareCode}/`;

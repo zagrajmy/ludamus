@@ -544,11 +544,12 @@ function Footer({
 export function Shell({
   shell,
   children,
-  wide = false,
+  main = "grow flex flex-col max-w-7xl mx-auto px-4 md:px-6 lg:px-8 py-6 w-full mb-8",
 }: {
   shell: ShellProps;
   children: ReactNode;
-  wide?: boolean;
+  /** The `<main>` classes; Django's landing drops the column width and padding. */
+  main?: string;
 }) {
   const [theme, setThemeState] = useState<Theme>("system");
   useEffect(() => {
@@ -571,13 +572,7 @@ export function Shell({
     <LocaleContext.Provider value={shell.locale}>
       <div id="app-scroll" className="app-scroll relative">
         <Navbar shell={shell} setTheme={setTheme} />
-        {wide ? (
-          children
-        ) : (
-          <main className="grow flex flex-col max-w-7xl mx-auto px-4 md:px-6 lg:px-8 py-6 w-full mb-8">
-            {children}
-          </main>
-        )}
+        <main className={main}>{children}</main>
         <Footer shell={shell} theme={theme} setTheme={setTheme} />
       </div>
     </LocaleContext.Provider>

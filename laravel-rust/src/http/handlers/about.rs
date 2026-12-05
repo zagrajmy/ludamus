@@ -16,7 +16,7 @@ pub struct Convention {
     pub name: String,
     pub domain: String,
     pub event_slug: String,
-    pub cover_image: String,
+    pub cover_image: Option<String>,
 }
 
 #[derive(Serialize, db::FromRow)]
@@ -34,7 +34,8 @@ pub async fn conventions(context: &Context) -> laravel::Result<Vec<Convention>> 
     let now = context.now_stored();
     let mut rows: Vec<Convention> = db::query!(
         "SELECT sphere.name AS name, django_site.domain AS domain,
-                newest.slug AS event_slug, newest.cover_image AS cover_image
+                newest.slug AS event_slug,
+                CASE WHEN newest.cover_image = '' THEN NULL ELSE '/media/' || newest.cover_image END AS cover_image
          FROM sphere
          JOIN django_site ON django_site.id = sphere.site_id
          JOIN event newest ON newest.id = (

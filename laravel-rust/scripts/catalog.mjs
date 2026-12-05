@@ -21,7 +21,7 @@ const files = (directory) =>
 
 const literal = String.raw`(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)')`;
 const call = new RegExp(String.raw`\b[tn]\(\s*${literal}`, "g");
-const contextual = new RegExp(String.raw`\btc\(\s*["']([^"']*)["'],\s*${literal}`, "g");
+const contextual = new RegExp(String.raw`\b(?:tc|nc)\(\s*["']([^"']*)["'],\s*${literal}`, "g");
 const text = (double, single) =>
   double === undefined ? single.replaceAll("\\'", "'") : JSON.parse(`"${double}"`);
 const used = new Set();

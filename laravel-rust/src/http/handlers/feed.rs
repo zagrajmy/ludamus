@@ -28,7 +28,7 @@ struct EventRow {
 }
 
 #[derive(db::FromRow)]
-struct EncounterRow {
+pub struct EncounterRow {
     id: i64,
     title: String,
     game: String,
@@ -100,9 +100,9 @@ fn present(value: String) -> Option<String> {
     (!value.is_empty()).then_some(value)
 }
 
-struct Dated {
-    start: i64,
-    item: FeedItem,
+pub struct Dated {
+    pub start: i64,
+    pub item: FeedItem,
 }
 
 fn is_before(context: &Context, stored: Option<&str>) -> Option<bool> {
@@ -157,7 +157,7 @@ fn attendance(encounter: &EncounterRow, is_mine: bool, has_started: bool) -> Att
     }
 }
 
-fn encounter_items(context: &Context, now: &ZonedDateTime, encounters: Vec<EncounterRow>) -> Vec<Dated> {
+pub fn encounter_items(context: &Context, now: &ZonedDateTime, encounters: Vec<EncounterRow>) -> Vec<Dated> {
     let viewer_id = context.viewer.as_ref().map(|viewer| viewer.id);
     encounters
         .into_iter()
@@ -211,7 +211,7 @@ async fn events(sphere_id: i64) -> laravel::Result<Vec<EventRow>> {
     .await
 }
 
-async fn encounters(context: &Context, upcoming: bool) -> laravel::Result<Vec<EncounterRow>> {
+pub async fn encounters(context: &Context, upcoming: bool) -> laravel::Result<Vec<EncounterRow>> {
     let sphere_id = context.sphere.id;
     let viewer_id = context.viewer.as_ref().map_or(-1, |viewer| viewer.id);
     let now = context.now_stored();
