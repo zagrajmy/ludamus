@@ -10,7 +10,7 @@ import {
   TrackWrite,
   UserId,
 } from "@zagrajmy/core";
-import { DateTime, Effect, Layer, Option, Schema } from "effect";
+import { Array as Arr, DateTime, Effect, Layer, Option, Schema } from "effect";
 import { SqlClient } from "effect/sql/SqlClient";
 import { UniqueViolation } from "effect/sql/SqlError";
 import type { SqlError } from "effect/sql/SqlError";
@@ -260,7 +260,10 @@ export const makeTrackStore = Effect.gen(function* makeTrackStore() {
       yield* sql`DELETE FROM track_spaces WHERE track_id = ${options.trackId}`;
       yield* sql`DELETE FROM track_managers WHERE track_id = ${options.trackId}`;
       const spaces = [...new Set(options.track.spaceIds)];
-      const managers = [...new Set(options.track.managerIds)];
+
+      const managerRows = [...new Set(options.track.managerIds)].map(
+        (user_id) => ({ track_id: options.trackId, user_id })
+      );
 
       if (spaces.length > 0) {
         yield* sql`
@@ -269,8 +272,8 @@ export const makeTrackStore = Effect.gen(function* makeTrackStore() {
       `;
       }
 
-      if (managers.length > 0) {
-        yield* sql`INSERT INTO track_managers ${sql.insert(managers.map((user_id) => ({ track_id: options.trackId, user_id })))}`;
+      if (Arr.isArrayNonEmpty(managerRows)) {
+        yield* sql`INSERT INTO track_managers ${sql.insert(managerRows)}`;
       }
     }
   );

@@ -28,7 +28,7 @@ import type {
   TimeSlot,
   UserSummary,
 } from "@zagrajmy/core";
-import { DateTime, Effect, Layer, Option, Schema } from "effect";
+import { Array as Arr, DateTime, Effect, Layer, Option, Schema } from "effect";
 import { SqlClient } from "effect/sql/SqlClient";
 import type { Fragment } from "effect/sql/Statement";
 
@@ -721,16 +721,16 @@ export const makeSessionStore = Effect.gen(function* makeSessionStore() {
     readonly sessionId: SessionId;
     readonly ids: readonly number[];
   }) => {
-    const ids = [...new Set(options.ids)];
+    const rows = [...new Set(options.ids)].map((id) => ({
+      [options.column]: id,
+      session_id: options.sessionId,
+    }));
 
-    return ids.length === 0
-      ? Effect.void
-      : sql`INSERT INTO ${sql(options.table)} ${sql.insert(
-          ids.map((id) => ({
-            [options.column]: id,
-            session_id: options.sessionId,
-          }))
-        )}`.pipe(Effect.asVoid);
+    return Arr.isArrayNonEmpty(rows)
+      ? sql`INSERT INTO ${sql(options.table)} ${sql.insert(rows)}`.pipe(
+          Effect.asVoid
+        )
+      : Effect.void;
   };
 
   const create = Effect.fn("SessionStore.create")(function* create(
@@ -1139,21 +1139,22 @@ export const makeSessionStore = Effect.gen(function* makeSessionStore() {
         FieldValuesInput
       )(options);
 
-      if (input.values.length === 0) {
+      const now = toSqlDateTime(yield* DateTime.now);
+
+      const rows = input.values.map((value) => ({
+        creation_time: now,
+        field_id: value.fieldId,
+        modification_time: now,
+        session_id: input.sessionId,
+        value: pythonJson(value.value),
+      }));
+
+      if (!Arr.isArrayNonEmpty(rows)) {
         return;
       }
 
-      const now = toSqlDateTime(yield* DateTime.now);
       yield* sql`
-      INSERT INTO session_field_value ${sql.insert(
-        input.values.map((value) => ({
-          creation_time: now,
-          field_id: value.fieldId,
-          modification_time: now,
-          session_id: input.sessionId,
-          value: pythonJson(value.value),
-        }))
-      )}
+      INSERT INTO session_field_value ${sql.insert(rows)}
       ON CONFLICT (session_id, field_id) DO UPDATE SET value = excluded.value
     `.pipe(storeFailure("SessionStore.saveFieldValues"));
     }

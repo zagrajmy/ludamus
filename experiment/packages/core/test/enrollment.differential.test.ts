@@ -127,7 +127,7 @@ const policyJson = (
 };
 
 const enrollmentWriteJson = (write: EnrollmentWrite): Json =>
-  EnrollmentWrite.match<Json>(write, {
+  EnrollmentWrite.match(write, {
     AddGuests: ({ count, partyId }) => ({ count, op: "addGuests", partyId }),
     Delete: ({ userId }) => ({ op: "delete", userId }),
     HoldSeat: ({ partyId, userId }) => ({ op: "holdSeat", partyId, userId }),

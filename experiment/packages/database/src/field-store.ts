@@ -7,7 +7,7 @@ import {
   PersonalDataFieldId,
   PersonalDataValueWrite,
 } from "@zagrajmy/core";
-import { DateTime, Effect, Layer, Schema } from "effect";
+import { Array as Arr, DateTime, Effect, Layer, Schema } from "effect";
 import { SqlClient } from "effect/sql/SqlClient";
 
 import {
@@ -160,22 +160,23 @@ export const makeFieldStore = Effect.gen(function* makeFieldStore() {
         SaveInput
       )(options);
 
-      if (input.values.length === 0) {
+      const now = toSqlDateTime(yield* DateTime.now);
+
+      const rows = input.values.map((value) => ({
+        creation_time: now,
+        event_id: input.eventId,
+        facilitator_id: input.facilitatorId,
+        field_id: value.fieldId,
+        modification_time: now,
+        value: pythonJson(value.value),
+      }));
+
+      if (!Arr.isArrayNonEmpty(rows)) {
         return;
       }
 
-      const now = toSqlDateTime(yield* DateTime.now);
       yield* sql`
-      INSERT INTO personal_data_field_value ${sql.insert(
-        input.values.map((value) => ({
-          creation_time: now,
-          event_id: input.eventId,
-          facilitator_id: input.facilitatorId,
-          field_id: value.fieldId,
-          modification_time: now,
-          value: pythonJson(value.value),
-        }))
-      )}
+      INSERT INTO personal_data_field_value ${sql.insert(rows)}
       ON CONFLICT (facilitator_id, event_id, field_id) WHERE facilitator_id IS NOT NULL
       DO UPDATE SET value = excluded.value, modification_time = excluded.modification_time
     `.pipe(storeFailure("FieldStore.savePersonalData"));
