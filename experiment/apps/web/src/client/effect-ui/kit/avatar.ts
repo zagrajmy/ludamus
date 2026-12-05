@@ -32,7 +32,7 @@ export const Avatar = <M>(
   h: Html.H<M>,
   options: Readonly<{
     isImageBroken: boolean;
-    onImageError: M;
+    onImageError: M | undefined;
     person: AvatarPerson;
     size: string;
   }>
@@ -44,6 +44,20 @@ export const Avatar = <M>(
   }
 
   const colors = palette(name);
+
+  const image = Option.isSome(avatarUrl)
+    ? h.img
+        .attrs({
+          alt: "",
+          "data-avatar-image": "",
+          height: "32",
+          loading: "lazy",
+          src: avatarUrl.value,
+          width: "32",
+        })
+        .attr("hidden", options.isImageBroken ? "" : undefined)
+        .class("absolute inset-0 h-full w-full object-cover")
+    : undefined;
 
   return h.div
     .class(cx(options.size, "shrink-0 relative"))
@@ -71,19 +85,9 @@ export const Avatar = <M>(
                 .attr("data-ph-mask", "")
                 .children(codePoints(name).slice(0, 2).join("").toUpperCase())
             ),
-          Option.isSome(avatarUrl) &&
-            h.img
-              .attrs({
-                alt: "",
-                "data-avatar-image": "",
-                height: "32",
-                loading: "lazy",
-                src: avatarUrl.value,
-                width: "32",
-              })
-              .attr("hidden", options.isImageBroken ? "" : undefined)
-              .class("absolute inset-0 h-full w-full object-cover")
-              .on("error", options.onImageError)
+          options.onImageError === undefined
+            ? image
+            : image?.on("error", options.onImageError)
         )
     );
 };

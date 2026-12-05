@@ -16,6 +16,14 @@ import { IslandSlot, shellIslandsOf } from "./islands.js";
 
 export const mainContentId = "main-content";
 
+export type FrameLayout = "bleed" | "contained";
+
+const mainClasses: Readonly<Record<FrameLayout, string>> = {
+  bleed: "grow flex flex-col w-full mb-8",
+  contained:
+    "grow flex flex-col max-w-7xl mx-auto px-4 md:px-6 lg:px-8 py-6 w-full mb-8",
+};
+
 const Navbar = <M>(h: Html.H<M>, shell: ShellFlags, t: Translator) => {
   const { links } = shell;
 
@@ -154,7 +162,12 @@ const Footer = <M>(h: Html.H<M>, shell: ShellFlags, t: Translator) =>
 
 export const Frame = <M, C extends View.Children<M>>(
   h: Html.H<M>,
-  options: Readonly<{ content: C; shell: ShellFlags; t: Translator }>
+  options: Readonly<{
+    content: C;
+    layout?: FrameLayout;
+    shell: ShellFlags;
+    t: Translator;
+  }>
 ) => {
   const { shell, t } = options;
   const islands = shellIslandsOf(shell);
@@ -179,10 +192,7 @@ export const Frame = <M, C extends View.Children<M>>(
           h.main
             .id(mainContentId)
             .attr("tabindex", "-1")
-            .class(
-              "grow flex flex-col max-w-7xl mx-auto px-4 md:px-6 lg:px-8 py-6 w-full mb-8",
-              "outline-none"
-            )
+            .class(mainClasses[options.layout ?? "contained"], "outline-none")
             .children(options.content),
           Footer(h, shell, t),
           islands.consent && IslandSlot(h, "consent")
