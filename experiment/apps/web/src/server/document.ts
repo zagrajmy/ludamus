@@ -7,11 +7,12 @@ import { landingDescription } from "../features/landing/view.js";
 import { defaultDescription } from "../features/shell/title.js";
 import { translator } from "../ui/i18n.js";
 import type { Translator } from "../ui/i18n.js";
-import { themeColors, themeInitScript } from "../ui/theme-switcher.js";
+import { themeInitScript } from "../ui/theme-switcher.js";
+import { themeColors } from "../ui/theme.js";
 
 const ShellHead = Schema.Struct({ shellHead: Schema.String });
 
-const escapeAttribute = (value: string) =>
+export const escapeAttribute = (value: string) =>
   value
     .replaceAll("&", "&amp;")
     .replaceAll('"', "&quot;")
@@ -93,7 +94,7 @@ export const withShellHead = (
   shellHead: shellHead({ flags, title: application.title }),
 });
 
-const escapeText = (value: string) =>
+export const escapeText = (value: string) =>
   value
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
