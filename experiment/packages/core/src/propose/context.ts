@@ -1,5 +1,6 @@
 import { DateTime, Effect, Option } from "effect";
 
+import { EVENT_TIME_ZONE, offeredTimes } from "../availability.js";
 import { isOpen, isProposalActive } from "../event.js";
 import type { PersonalDataField, SessionField } from "../fields.js";
 import { CurrentSphere } from "../ports/current-sphere.js";
@@ -8,6 +9,7 @@ import { EventStore } from "../ports/event-store.js";
 import { FieldStore } from "../ports/field-store.js";
 import { ProposalCategoryStore } from "../ports/proposal-category-store.js";
 import { NotFound } from "../ports/store-error.js";
+import { TimeSlotStore } from "../ports/time-slot-store.js";
 import { TrackStore } from "../ports/track-store.js";
 import { UserDirectory } from "../ports/user-store.js";
 import type { FieldRequirement, OrganizerField } from "../proposal/fields.js";
@@ -93,6 +95,7 @@ export const loadWizard = Effect.fn("Propose.loadWizard")(function* loadWizard(
   const categoryStore = yield* ProposalCategoryStore;
   const fieldStore = yield* FieldStore;
   const trackStore = yield* TrackStore;
+  const slotStore = yield* TimeSlotStore;
   const users = yield* UserDirectory;
   const now = yield* DateTime.now;
 
@@ -153,16 +156,8 @@ export const loadWizard = Effect.fn("Propose.loadWizard")(function* loadWizard(
   for (const category of stored) {
     const requirements = yield* categoryStore.readRequirements(category.id);
 
-    const timeSlots = requirements.timeSlots
-      .map((requirement) => ({
-        endTime: requirement.timeSlot.endTime,
-        id: requirement.timeSlotId,
-        isRequired: requirement.isRequired,
-        startTime: requirement.timeSlot.startTime,
-      }))
-      .toSorted((a, b) => DateTime.Order(a.startTime, b.startTime));
-
     categories.push({
+      asksAvailability: category.asksAvailability,
       description: category.description,
       durations: category.durations,
       id: category.id,
@@ -174,16 +169,23 @@ export const loadWizard = Effect.fn("Propose.loadWizard")(function* loadWizard(
         isRequired: requirement.isRequired,
       })),
       steps: [],
-      timeSlots,
     });
   }
+
+  const offered = offeredTimes({
+    end: event.endTime,
+    slots: yield* slotStore.listByEvent(event.id),
+    start: event.startTime,
+    timeZone: EVENT_TIME_ZONE,
+  });
 
   const stepsFor = (category: ProposeWizardCategory | null) =>
     wizardSteps({
       accountAnswersEverything: account.answersEverything,
+      asksAvailability: category?.asksAvailability ?? false,
       categoryCount: categories.length,
       hasCategory: category !== null,
-      timeSlotCount: category?.timeSlots.length ?? 0,
+      offeredCount: offered.length,
     });
 
   const tracks: readonly ProposalTrack[] = (yield* trackStore.listPublicByEvent(
@@ -197,6 +199,7 @@ export const loadWizard = Effect.fn("Propose.loadWizard")(function* loadWizard(
       steps: stepsFor(category),
     })),
     event,
+    offered,
     personalFields,
     settings,
     stepsFor,

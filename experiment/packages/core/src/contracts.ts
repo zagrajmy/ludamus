@@ -184,7 +184,6 @@ export {
   CategoryStats,
   PromotionMode,
   ProposalCategory,
-  TimeSlotRequirement,
 } from "./proposal-category.js";
 
 export { EventBan, ShadowbanWarning } from "./safety.js";
@@ -195,6 +194,8 @@ export {
   SessionListItem,
   SessionStatus,
 } from "./session.js";
+
+export { heldBetween } from "./placement.js";
 
 export { Location, Space, SpaceOption } from "./space.js";
 
@@ -324,7 +325,7 @@ export const saveProposalContract = defineContract("saveProposal", {
 export const acceptProposalContract = defineContract("acceptProposal", {
   annotations: { readOnly: false },
   description:
-    "Accept a pending proposal of a managed event and place it on the agenda in one of the event's bookable spaces at one of its time slots; refuses a space and time already taken",
+    "Accept a pending proposal of a managed event and place it on the agenda at a start time (the event's wall clock) and, where the event asks for one, in one of its bookable spaces; the end follows the session's length and the event's dates widen to fit",
   failure: panelFormFailure,
   input: ProposalAcceptance,
   output: Done,
@@ -567,6 +568,7 @@ export {
   CategoryAccepted,
   CheckableStep,
   CheckProposalStepInput,
+  DaysAccepted,
   DetailsAccepted,
   DetailsAnswers,
   PersonalAccepted,
@@ -574,13 +576,11 @@ export {
   ProposeWizard,
   ProposeWizardCategory,
   ProposalFormData,
-  ProposalTimeSlot,
   ProposalTrack,
   ProposerAccount,
   ReusableSession,
   SubmitProposalInput,
   SubmittedProposal,
-  TimeSlotsAccepted,
 } from "./propose/schemas.js";
 
 export { AnonymousProposalsDisabled } from "./propose/anonymous-proposals-disabled.js";
@@ -596,5 +596,9 @@ export { SubmissionThrottled } from "./propose/submission-throttled.js";
 export { FieldError, FormErrors } from "./proposal/form-fields.js";
 
 export { ProposeStep } from "./proposal/wizard.js";
+
+export { OfferedTime } from "./availability.js";
+
+export { SessionAvailabilityPart } from "./session.js";
 
 export { NavbarNotifications } from "./notification.js";

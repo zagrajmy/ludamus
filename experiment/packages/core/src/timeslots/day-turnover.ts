@@ -72,7 +72,7 @@ const civilParts = (day: CivilDate) => {
   return { day: date, month, year };
 };
 
-const addDays = (day: CivilDate, days: number): CivilDate =>
+export const addDays = (day: CivilDate, days: number): CivilDate =>
   DateTime.formatIsoDateUtc(
     DateTime.add(DateTime.makeUnsafe(civilParts(day)), { days })
   );

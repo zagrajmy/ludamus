@@ -4,8 +4,8 @@ import { defineMessageUnion } from "foldkit/message";
 import { PanelFailure } from "../panel/failure.js";
 
 export const ProposalAcceptMessage = defineMessageUnion({
-  ChangedSlot: { value: Schema.String },
   ChangedSpace: { value: Schema.String },
+  ChangedStart: { value: Schema.String },
   FailedAccept: { failure: PanelFailure },
   LeftAccept: {},
   SubmittedAccept: {},

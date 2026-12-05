@@ -10,11 +10,7 @@ export const AcceptChoice = Schema.Struct({
 
 export type AcceptChoice = typeof AcceptChoice.Type;
 
-export const ScheduleBlocker = Schema.Literals([
-  "none",
-  "spaces",
-  "time_slots",
-]);
+export const ScheduleBlocker = Schema.Literals(["none", "spaces"]);
 
 export type ScheduleBlocker = typeof ScheduleBlocker.Type;
 
@@ -23,20 +19,29 @@ export const AcceptFact = Schema.Struct({
   value: Schema.String,
 });
 
+export const BusyWindow = Schema.Struct({
+  end: Schema.String,
+  start: Schema.String,
+});
+
 export const ProposalAcceptFlags = Schema.Struct({
+  availability: Schema.Array(Schema.String),
   blocker: ScheduleBlocker,
+  busy: Schema.Record(Schema.String, Schema.Array(BusyWindow)),
   contactEmail: Schema.String,
   descriptionHtml: Schema.String,
+  durationMinutes: Schema.Int,
   eventName: Schema.String,
   eventSlug: Schema.String,
   facilitatorName: Schema.String,
   facts: Schema.Array(AcceptFact),
   fieldValues: Schema.Array(AcceptFact),
   locale: Locale,
-  preferredSlots: Schema.Array(Schema.String),
+  offeredHint: Schema.String,
   sessionId: Schema.Int,
-  slots: Schema.Array(AcceptChoice),
+  spaceRequired: Schema.Boolean,
   spaces: Schema.Array(AcceptChoice),
+  startTime: Schema.String,
   title: Schema.String,
 });
 

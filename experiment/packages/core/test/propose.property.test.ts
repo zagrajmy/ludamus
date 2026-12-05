@@ -19,9 +19,10 @@ import { between } from "./support/arbitraries.js";
 
 const wizardInputs = {
   accountAnswersEverything: Arbitrary.schema(Schema.Boolean),
+  asksAvailability: Arbitrary.schema(Schema.Boolean),
   categoryCount: Arbitrary.schema(between(0, 4)),
   hasCategory: Arbitrary.schema(Schema.Boolean),
-  timeSlotCount: Arbitrary.schema(between(0, 4)),
+  offeredCount: Arbitrary.schema(between(0, 4)),
 };
 
 describe("proposal wizard steps", () => {
@@ -52,12 +53,26 @@ describe("proposal wizard steps", () => {
   );
 
   it.prop(
-    "never asks for time slots once a category with at most one slot is chosen",
+    "asks for days only once a category that asks for availability has more than one time on offer",
     wizardInputs,
     (options) => {
       const steps = wizardSteps({ ...options, hasCategory: true });
 
-      expect(steps.includes("timeslots")).toBe(options.timeSlotCount > 1);
+      expect(steps.includes("days")).toBe(
+        options.asksAvailability && options.offeredCount > 1
+      );
+    }
+  );
+
+  it.prop(
+    "asks for days before a category is picked whenever there are categories to pick from",
+    wizardInputs,
+    (options) => {
+      const steps = wizardSteps({ ...options, hasCategory: false });
+
+      expect(steps.includes("days")).toBe(
+        options.categoryCount > 0 && options.offeredCount > 1
+      );
     }
   );
 

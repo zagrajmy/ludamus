@@ -65,7 +65,7 @@ const stepLabel = (translator: Translator, step: ProposeStep): string =>
     details: translator.tc("wizard step", "Session"),
     personal: translator.t("Your info"),
     review: translator.t("Review"),
-    timeslots: translator.t("Time slots"),
+    days: translator.t("When"),
   })[step];
 
 const stepper = (ctx: Ctx, h: H) => {
@@ -232,7 +232,7 @@ const loginNudge = (ctx: Ctx, h: H) =>
 
 const stepForm = (
   ctx: Ctx,
-  step: "category" | "personal" | "timeslots",
+  step: "category" | "personal" | "days",
   children: readonly Html[],
   h: H
 ) =>
@@ -447,9 +447,9 @@ const categoryStep = (ctx: Ctx, h: H) => {
   );
 };
 
-const timeSlotsStep = (ctx: Ctx, h: H) => {
+const daysStep = (ctx: Ctx, h: H) => {
   const { model, translator } = ctx;
-  const days = ctx.category?.slotDays ?? [];
+  const { days } = model.flags;
 
   return card(
     [
@@ -457,17 +457,25 @@ const timeSlotsStep = (ctx: Ctx, h: H) => {
       stepper(ctx, h),
       h.h2(
         [h.Class("text-lg font-semibold mb-1")],
-        [translator.t("Preferred Time Slots")]
+        [translator.t("When could you host?")]
       ),
       h.p(
         [h.Class("text-sm text-foreground-muted mb-5")],
-        [translator.t("Pick every slot you could host.")]
+        [
+          model.flags.offersSlots
+            ? translator.t(
+                "Tick every time slot that would work. The organizers pick the start time within it."
+              )
+            : translator.t(
+                "Tick every time that would work. We settle the exact hours later."
+              ),
+        ]
       ),
-      stepAlert(ctx, "time_slot_ids", h),
+      stepAlert(ctx, "availability", h),
       requestAlert(ctx, h),
       stepForm(
         ctx,
-        "timeslots",
+        "days",
         [
           h.div(
             [h.Class("space-y-5")],
@@ -483,15 +491,15 @@ const timeSlotsStep = (ctx: Ctx, h: H) => {
                     [h.Class("flex flex-wrap gap-2")],
                     day.slots.map((slot) =>
                       h.label(
-                        [h.Key(String(slot.id)), h.Class("cursor-pointer")],
+                        [h.Key(slot.value), h.Class("cursor-pointer")],
                         [
                           h.input([
                             h.Type("checkbox"),
-                            h.Name("time_slot_ids"),
-                            h.Attribute("value", String(slot.id)),
+                            h.Name("availability"),
+                            h.Attribute("value", slot.value),
                             h.Class("peer sr-only"),
                             ...optional(
-                              model.timeSlotIds.includes(slot.id),
+                              model.availability.includes(slot.value),
                               h.Attribute("checked", "")
                             ),
                           ]),
@@ -1281,10 +1289,12 @@ const reviewFacts = (ctx: Ctx) => {
     ctx.category?.durations.find((choice) => choice.value === details?.duration)
       ?.label ?? "";
 
-  const selectedDays = (ctx.category?.slotDays ?? [])
+  const selectedDays = model.flags.days
     .map((day) => ({
       ...day,
-      slots: day.slots.filter((slot) => model.timeSlotIds.includes(slot.id)),
+      slots: day.slots.filter((slot) =>
+        model.availability.includes(slot.value)
+      ),
     }))
     .filter((day) => day.slots.length > 0);
 
@@ -1493,7 +1503,7 @@ const reviewStep = (ctx: Ctx, h: H) => {
                               "text-sm font-medium text-foreground-muted mb-3"
                             ),
                           ],
-                          [translator.t("Preferred Time Slots")]
+                          [translator.t("When you could host")]
                         ),
                         h.div(
                           [h.Class("space-y-4")],
@@ -1514,7 +1524,7 @@ const reviewStep = (ctx: Ctx, h: H) => {
                                   day.slots.map((slot) =>
                                     h.span(
                                       [
-                                        h.Key(String(slot.id)),
+                                        h.Key(slot.value),
                                         h.Class(
                                           "inline-block border-2 border-primary bg-primary/5 rounded-full px-4 py-2 text-sm text-foreground min-w-[44px] text-center"
                                         ),
@@ -1577,7 +1587,7 @@ const stepViews: Readonly<Record<ProposeStep, (ctx: Ctx, h: H) => Html>> = {
   details: (ctx, h) => detailsStep(ctx, h),
   personal: (ctx, h) => personalStep(ctx, h),
   review: (ctx, h) => reviewStep(ctx, h),
-  timeslots: (ctx, h) => timeSlotsStep(ctx, h),
+  days: (ctx, h) => daysStep(ctx, h),
 };
 
 const stepView = (ctx: Ctx, h: H) => stepViews[ctx.model.step](ctx, h);

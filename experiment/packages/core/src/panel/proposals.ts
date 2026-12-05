@@ -1,7 +1,9 @@
 import { implement } from "@zagrajmy/capability/implement";
-import { Effect, Option } from "effect";
+import { DateTime, Effect, Option } from "effect";
 
+import type { AgendaItem } from "../agenda-item.js";
 import { AppConfig } from "../app-config.js";
+import { EVENT_TIME_ZONE } from "../availability.js";
 import {
   acceptProposalContract,
   changeProposalStatusContract,
@@ -18,16 +20,23 @@ import {
   TrackId,
 } from "../ids.js";
 import type { EventId, UserId } from "../ids.js";
+import {
+  instantOfWallClock,
+  placementEnd,
+  placementMinutes,
+  resolveEventToggle,
+  widenedDates,
+} from "../placement.js";
 import { AgendaItemStore } from "../ports/agenda-item-store.js";
 import { ChangeLogStore } from "../ports/change-log-store.js";
 import { CurrentSphere } from "../ports/current-sphere.js";
+import { EventStore } from "../ports/event-store.js";
 import { FacilitatorStore } from "../ports/facilitator-store.js";
 import { MediaStore } from "../ports/media-store.js";
 import { PanelStore } from "../ports/panel-store.js";
 import { ProposalCategoryStore } from "../ports/proposal-category-store.js";
 import { SessionStore } from "../ports/session-store.js";
 import { NotFound } from "../ports/store-error.js";
-import { TimeSlotStore } from "../ports/time-slot-store.js";
 import { TrackStore } from "../ports/track-store.js";
 import { StoreTransaction } from "../ports/transaction.js";
 import type { SessionStatus } from "../session.js";
@@ -569,6 +578,7 @@ export const saveProposalHandler = Effect.fn("Panel.saveProposal")(
 
         const id = yield* sessions.create({
           ...cleaned,
+          availability: [],
           eventId: event.id,
           facilitatorIds: ids.facilitatorIds,
           ident: "",
@@ -588,15 +598,49 @@ export const saveProposalHandler = Effect.fn("Panel.saveProposal")(
   }
 );
 
+const PLACEABLE_STATUSES: ReadonlySet<SessionStatus> = new Set([
+  "accepted",
+  "pending",
+]);
+
+const widenOrRefuse = (options: Parameters<typeof widenedDates>[0]) => {
+  const widened = widenedDates(options);
+
+  return widened.kind === "widened"
+    ? Effect.succeed(widened)
+    : Effect.fail(
+        new FormInvalid({
+          errors: [
+            formError(
+              "start_time",
+              "This is before the event is published. Move the publication time in the event settings first."
+            ),
+          ],
+        })
+      );
+};
+
+const sameWallClock = (options: {
+  readonly placed: AgendaItem;
+  readonly spaceId: SpaceId | null;
+  readonly start: DateTime.Utc;
+  readonly end: DateTime.Utc;
+}) =>
+  options.placed.spaceId === options.spaceId &&
+  DateTime.Equivalence(options.placed.startTime, options.start) &&
+  DateTime.Equivalence(options.placed.endTime, options.end);
+
 export const acceptProposalHandler = Effect.fn("Panel.acceptProposal")(
   function* acceptProposalHandler(acceptance: ProposalAcceptance) {
-    const { event } = yield* requirePanelEvent({
+    const { access, event } = yield* requirePanelEvent({
       mode: "write",
       slug: acceptance.eventSlug,
     });
 
     const sessions = yield* SessionStore;
     const agenda = yield* AgendaItemStore;
+    const events = yield* EventStore;
+    const changeLog = yield* ChangeLogStore;
     const transaction = yield* StoreTransaction;
 
     yield* transaction.atomic(
@@ -606,7 +650,50 @@ export const acceptProposalHandler = Effect.fn("Panel.acceptProposal")(
           proposalId: acceptance.proposalId,
         });
 
-        yield* session.status === "pending"
+        const spaces = yield* sessions.readSpaceOptions(session.id);
+
+        const spaceRequired = resolveEventToggle(
+          yield* events.readSessionSpaceToggle(event.id)
+        );
+
+        const spaceId =
+          acceptance.spaceId === null ? null : SpaceId.make(acceptance.spaceId);
+
+        const known =
+          spaceId === null
+            ? !spaceRequired
+            : spaces.some((space) => space.id === spaceId);
+
+        yield* known
+          ? Effect.void
+          : Effect.fail(
+              new NotFound({ entity: "Space", key: String(acceptance.spaceId) })
+            );
+
+        const start = yield* Option.match(
+          instantOfWallClock({
+            timeZone: EVENT_TIME_ZONE,
+            wall: acceptance.startTime,
+          }),
+          {
+            onNone: () =>
+              Effect.fail(
+                new FormInvalid({
+                  errors: [formError("start_time", "Enter a valid date/time.")],
+                })
+              ),
+            onSome: Effect.succeed,
+          }
+        );
+
+        const end = placementEnd({
+          minutes: placementMinutes(session.duration),
+          start,
+        });
+
+        const placed = yield* agenda.readBySession(session.id);
+
+        yield* PLACEABLE_STATUSES.has(session.status)
           ? Effect.void
           : Effect.fail(
               new FormInvalid({
@@ -616,37 +703,84 @@ export const acceptProposalHandler = Effect.fn("Panel.acceptProposal")(
               })
             );
 
-        const spaces = yield* sessions.readSpaceOptions(session.id);
+        const unchanged =
+          session.status === "accepted" &&
+          Option.exists(placed, (item) =>
+            sameWallClock({ end, placed: item, spaceId, start })
+          );
 
-        yield* spaces.some((space) => space.id === acceptance.spaceId)
-          ? Effect.void
-          : Effect.fail(
-              new NotFound({ entity: "Space", key: String(acceptance.spaceId) })
-            );
+        if (unchanged) {
+          return;
+        }
 
-        const slot = yield* (yield* TimeSlotStore).readInEvent({
-          eventId: event.id,
-          id: TimeSlotId.make(acceptance.timeSlotId),
+        const widened = yield* widenOrRefuse({ end, event, start });
+
+        yield* events.updateDates({
+          endTime: widened.endTime,
+          id: event.id,
+          startTime: widened.startTime,
         });
 
-        const spaceId = SpaceId.make(acceptance.spaceId);
+        const movedFromId = yield* Option.match(placed, {
+          onNone: () => Effect.succeed(null),
+          onSome: (item) =>
+            Effect.gen(function* takeDown() {
+              yield* agenda.delete({ eventId: event.id, id: item.id });
+
+              return yield* changeLog.logScheduleChange({
+                action: "unassign",
+                eventId: event.id,
+                movedFromId: null,
+                newEndTime: null,
+                newSpaceId: null,
+                newStartTime: null,
+                oldEndTime: item.endTime,
+                oldSpaceId: item.spaceId,
+                oldStartTime: item.startTime,
+                sessionId: session.id,
+                userId: access.viewer.id,
+              });
+            }),
+        });
+
+        const confirmed = event.autoConfirmSessions && Option.isNone(placed);
 
         yield* sessions.update({
-          changes: {
-            facilitatorName: session.facilitatorName,
-            scheduleConfirmed: event.autoConfirmSessions,
-            status: "accepted",
-          },
+          changes:
+            session.status === "accepted"
+              ? { scheduleConfirmed: confirmed }
+              : {
+                  facilitatorName: session.facilitatorName,
+                  scheduleConfirmed: confirmed,
+                  status: "accepted",
+                },
           eventId: event.id,
           id: session.id,
         });
+
         yield* agenda.create({
-          endTime: slot.endTime,
+          endTime: end,
           sessionId: session.id,
           spaceId,
-          startTime: slot.startTime,
+          startTime: start,
         });
-        yield* announceAcceptance({ event, placed: true, session });
+        yield* changeLog.logScheduleChange({
+          action: "assign",
+          eventId: event.id,
+          movedFromId,
+          newEndTime: end,
+          newSpaceId: spaceId,
+          newStartTime: start,
+          oldEndTime: null,
+          oldSpaceId: null,
+          oldStartTime: null,
+          sessionId: session.id,
+          userId: access.viewer.id,
+        });
+
+        yield* session.status === "accepted"
+          ? Effect.void
+          : announceAcceptance({ event, placed: true, session });
       })
     );
 

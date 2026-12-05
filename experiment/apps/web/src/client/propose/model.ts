@@ -24,6 +24,7 @@ export const AcceptedDetails = Schema.Struct({
 export const ProposeModel = Schema.Struct({
   acceptedDetails: Schema.NullOr(AcceptedDetails),
   acceptedPersonal: Schema.NullOr(PersonalAnswers),
+  availability: Schema.Array(Schema.String),
   categoryId: Schema.NullOr(Schema.Int),
   copiedSnapshot: Schema.NullOr(PostedForm),
   descriptionHtml: Schema.String,
@@ -39,7 +40,6 @@ export const ProposeModel = Schema.Struct({
   personalDraft: PostedForm,
   requestFailed: Schema.Boolean,
   step: ProposeStep,
-  timeSlotIds: Schema.Array(Schema.Int),
 });
 
 export type ProposeModel = typeof ProposeModel.Type;
@@ -73,6 +73,7 @@ export const initPropose = (flags: ProposeFlags): ProposeModel => {
     acceptedPersonal: steps.includes("personal")
       ? null
       : { answers: flags.account.answers, contactEmail: flags.account.email },
+    availability: [],
     categoryId,
     copiedSnapshot: null,
     descriptionHtml: "",
@@ -91,6 +92,5 @@ export const initPropose = (flags: ProposeFlags): ProposeModel => {
     },
     requestFailed: false,
     step: steps[0] ?? "review",
-    timeSlotIds: [],
   };
 };

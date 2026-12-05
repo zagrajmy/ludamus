@@ -64,6 +64,7 @@ from ludamus.mills.enrollment_windows import (
     viewer_access,
 )
 from ludamus.pacts import durations, slugs
+from ludamus.pacts.availability import offered_parts_by_day, part_window, programme_date
 from ludamus.pacts.enrollment import (
     UNLIMITED_SLOTS,
     MembershipAPIError,
@@ -1462,6 +1463,39 @@ def export_day_turnover() -> None:
     )
 
 
+def export_availability() -> None:
+    def run(value: tuple[str, datetime, datetime]) -> Case:
+        zone, start, end = value
+        tz = ZoneInfo(zone)
+        return {
+            "input": {"timeZone": zone, "start": iso(start), "end": iso(end)},
+            "output": {
+                "programmeDay": programme_date(start, tz).isoformat(),
+                "days": [
+                    {
+                        "day": day.isoformat(),
+                        "parts": [
+                            {
+                                "part": part.value,
+                                "start": iso(part_window(day, part, tz)[0]),
+                                "end": iso(part_window(day, part, tz)[1]),
+                            }
+                            for part in parts
+                        ],
+                    }
+                    for day, parts in offered_parts_by_day(start=start, end=end, tz=tz)
+                ],
+            },
+        }
+
+    collect(
+        "availability",
+        python="ludamus.pacts.availability.offered_parts_by_day",
+        strategy=intervals(),
+        run=run,
+    )
+
+
 # ------------------------------------------------------------------- propose
 
 SLUG_ALPHABET = (
@@ -1820,6 +1854,7 @@ EXPORTS = {
     "details_form": export_details_form,
     "personal_form": export_personal_form,
     "day_turnover": export_day_turnover,
+    "availability": export_availability,
 }
 
 

@@ -6,6 +6,7 @@ import type {
   EventListItem,
   EventProposalSettings,
   EventSummary,
+  SessionSpaceToggle,
 } from "../event.js";
 import type { EventId } from "../ids.js";
 import type { SphereId } from "../sphere.js";
@@ -38,6 +39,14 @@ export class EventStore extends Context.Service<
       readonly sphereId: SphereId;
       readonly slug: string;
     }) => Effect.Effect<Event, NotFound | StoreFailure>;
+    readonly readSessionSpaceToggle: (
+      id: EventId
+    ) => Effect.Effect<typeof SessionSpaceToggle.Type, NotFound | StoreFailure>;
+    readonly updateDates: (options: {
+      readonly id: EventId;
+      readonly startTime: DateTime.Utc | null;
+      readonly endTime: DateTime.Utc | null;
+    }) => Effect.Effect<void, NotFound | StoreFailure>;
     readonly readProposalSettings: (
       eventId: EventId
     ) => Effect.Effect<EventProposalSettings, StoreFailure>;

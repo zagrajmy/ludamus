@@ -1,6 +1,7 @@
 import { implement } from "@zagrajmy/capability/implement";
 import { Effect, Option, Predicate } from "effect";
 
+import type { OfferedTime } from "../availability.js";
 import { submitProposalContract } from "../contracts.js";
 import { PersonalDataFieldId } from "../ids.js";
 import { ClientIp } from "../ports/client-ip.js";
@@ -23,7 +24,7 @@ import { publicDisplayName } from "../user.js";
 import { loadWizard, requireChosen, resolveCategory } from "./context.js";
 import type { Wizard } from "./context.js";
 import type { DetailsAnswers, PersonalAnswers } from "./schemas.js";
-import { checkDetails, checkPersonal, checkTimeSlots } from "./steps.js";
+import { checkDays, checkDetails, checkPersonal } from "./steps.js";
 import { SubmissionThrottled } from "./submission-throttled.js";
 
 const answeredByPrefix = (
@@ -188,9 +189,7 @@ const writeProposal = Effect.fn("Propose.writeProposal")(
     readonly categoryId: Wizard["categories"][number]["id"] | null;
     readonly details: DetailsAnswers;
     readonly personal: PersonalAnswers;
-    readonly timeSlotIds: Parameters<
-      SessionStore["Service"]["create"]
-    >[0]["timeSlotIds"];
+    readonly offered: readonly OfferedTime[];
     readonly trackIds: Parameters<
       SessionStore["Service"]["create"]
     >[0]["trackIds"];
@@ -221,6 +220,11 @@ const writeProposal = Effect.fn("Propose.writeProposal")(
     });
 
     const sessionId = yield* sessions.create({
+      availability: options.offered.flatMap((entry) =>
+        Predicate.isTagged(entry.offer, "Part")
+          ? [{ day: entry.day, part: entry.offer.part }]
+          : []
+      ),
       categoryId: options.categoryId,
       contactEmail: options.personal.contactEmail,
       description: details.description,
@@ -238,7 +242,9 @@ const writeProposal = Effect.fn("Propose.writeProposal")(
       scheduleConfirmed: false,
       slug,
       status: "pending",
-      timeSlotIds: options.timeSlotIds,
+      timeSlotIds: options.offered.flatMap((entry) =>
+        Predicate.isTagged(entry.offer, "Slot") ? [entry.offer.slot.id] : []
+      ),
       title: details.title,
       trackIds: options.trackIds,
     });
@@ -289,9 +295,9 @@ export const submitProposal = implement(submitProposalContract, (input) =>
       wizard,
     });
 
-    const timeSlotIds = yield* checkTimeSlots({
+    const offered = yield* checkDays({
       category,
-      posted: input.timeSlotIds.map(String),
+      posted: input.availability,
       wizard,
     });
 
@@ -309,8 +315,8 @@ export const submitProposal = implement(submitProposalContract, (input) =>
       writeProposal({
         categoryId: chosen?.id ?? null,
         details,
+        offered,
         personal,
-        timeSlotIds,
         trackIds,
         wizard,
       })

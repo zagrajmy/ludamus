@@ -99,8 +99,8 @@ export const ProposalStatusChange = Schema.Struct({
 
 export const ProposalAcceptance = Schema.Struct({
   ...ProposalRef.fields,
-  spaceId: Schema.Int,
-  timeSlotId: Schema.Int,
+  spaceId: Schema.NullOr(Schema.Int),
+  startTime: Schema.String,
 });
 
 export type ProposalAcceptance = typeof ProposalAcceptance.Type;

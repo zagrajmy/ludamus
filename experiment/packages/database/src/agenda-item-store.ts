@@ -18,6 +18,7 @@ import {
   toSqlDateTime,
 } from "./rows.js";
 import { AgendaItemRow } from "./shared-rows.js";
+import { ROW_BUDGET } from "./sql-fragments.js";
 
 const AGENDA_COLUMNS = `
   a.id AS id, a.session_id AS sessionId, a.space_id AS spaceId,
@@ -42,6 +43,21 @@ export const makeAgendaItemStore = Effect.gen(function* makeAgendaItemStore() {
       return yield* sql`
       SELECT ${columns} FROM agenda_item a JOIN session s ON s.id = a.session_id WHERE a.session_id = ${valid}
     `.pipe(decodeFirst("AgendaItemStore.readBySession", AgendaItemRow));
+    }
+  );
+
+  const listByEvent = Effect.fn("AgendaItemStore.listByEvent")(
+    function* listByEvent(eventId: EventId) {
+      const valid = yield* decodeInput(
+        "AgendaItemStore.listByEvent",
+        EventId
+      )(eventId);
+
+      return yield* sql`
+      SELECT ${columns} FROM agenda_item a JOIN session s ON s.id = a.session_id
+      WHERE s.event_id = ${valid} AND s.deleted_at IS NULL
+      ORDER BY a.start_time, a.id LIMIT ${ROW_BUDGET.scheduledSessions}
+    `.pipe(decodeRows("AgendaItemStore.listByEvent", AgendaItemRow));
     }
   );
 
@@ -94,6 +110,7 @@ export const makeAgendaItemStore = Effect.gen(function* makeAgendaItemStore() {
   return AgendaItemStore.of({
     create,
     delete: remove,
+    listByEvent,
     readBySession,
   });
 });

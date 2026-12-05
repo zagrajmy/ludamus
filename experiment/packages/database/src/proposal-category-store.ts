@@ -24,6 +24,7 @@ import { ROW_BUDGET } from "./sql-fragments.js";
 
 const CategoryRow = Schema.Struct({
   ...ProposalCategory.fields,
+  asksAvailability: SqlBool,
   durations: SqlJson(ProposalCategory.fields.durations),
   endTime: Schema.NullOr(SqlDateTime),
   offerClaimWindow: SqlDuration,
@@ -55,7 +56,7 @@ export const SESSION_FIELD_COLUMNS = `
    FROM session_field_option o WHERE o.field_id = f.id) AS options`;
 
 const CATEGORY_COLUMNS = `
-  c.id AS id, c.event_id AS eventId, c.name AS name, c.slug AS slug,
+  c.asks_availability AS asksAvailability, c.id AS id, c.event_id AS eventId, c.name AS name, c.slug AS slug,
   c.description AS description, c.start_time AS startTime, c.end_time AS endTime,
   c.max_participants_limit AS maxParticipantsLimit,
   c.min_participants_limit AS minParticipantsLimit, c.durations AS durations,
@@ -150,7 +151,6 @@ export const makeProposalCategoryStore = Effect.gen(
           field,
           isRequired,
         })),
-        timeSlots: [],
       };
     });
 

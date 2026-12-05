@@ -129,6 +129,7 @@ const fixedNow = DateTime.makeUnsafe("2026-11-01T10:30:15.250Z");
 const proposal = (
   overrides: Partial<NewSession> & Pick<NewSession, "eventId">
 ): NewSession => ({
+  availability: [],
   categoryId: null,
   contactEmail: "proposer@example.com",
   description: "",

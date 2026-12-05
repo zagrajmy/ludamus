@@ -1,21 +1,27 @@
 import {
+  AgendaItemStore,
   CurrentSphere,
   EventStore,
   SessionId,
   SessionStore,
-  TimeSlotStore,
 } from "@zagrajmy/core";
+import { EVENT_TIME_ZONE } from "@zagrajmy/core/availability";
 import { currentPanelAccess, grantsWrite } from "@zagrajmy/core/panel/access";
+import {
+  busyBySpace,
+  initialStart,
+  placementMinutes,
+  resolveEventToggle,
+  wallClockOf,
+} from "@zagrajmy/core/placement";
 import { formatDate } from "@zagrajmy/i18n";
 import { DateTime, Effect, Option } from "effect";
 
-import type {
-  ProposalAcceptFlags,
-  ScheduleBlocker,
-} from "../../client/accept/flags.js";
+import type { ProposalAcceptFlags } from "../../client/accept/flags.js";
 import { PageFlags } from "../../client/model.js";
 import { durationLabel } from "../../client/panel/proposals/duration.js";
 import { renderSafeMarkdown } from "../markdown.js";
+import { dayLabel, offeredName, offeredOf } from "../offered-times.js";
 import type { RequestContext } from "../request-context.js";
 import { Routed } from "../routed.js";
 import { providePanelServices } from "./panel/context.js";
@@ -30,14 +36,6 @@ const redirectWith = (
   level: "error" | "warning",
   text: string
 ) => Routed.Redirect({ flashes: [{ level, text }], location, status: 302 });
-
-const blockerOf = (spaces: number, slots: number): ScheduleBlocker => {
-  if (spaces === 0) {
-    return "spaces";
-  }
-
-  return slots === 0 ? "time_slots" : "none";
-};
 
 const loadAccept = Effect.fn("ProposalAccept.load")(function* loadAccept(
   context: RequestContext,
@@ -91,37 +89,46 @@ const loadAccept = Effect.fn("ProposalAccept.load")(function* loadAccept(
 
   const proposal = session.value;
   const spaces = yield* sessions.readSpaceOptions(proposal.id);
-  const slots = yield* (yield* TimeSlotStore).listByEvent(event.value.id);
-  const preferred = yield* sessions.readPreferredTimeSlots(proposal.id);
-  const preferredIds = new Set<number>(preferred.map((slot) => slot.id));
+
+  const toggle = yield* (yield* EventStore).readSessionSpaceToggle(
+    event.value.id
+  );
+
+  const spaceRequired = resolveEventToggle(toggle);
+
+  const offered = offeredOf({
+    parts: yield* sessions.readAvailabilityParts(proposal.id),
+    slots: yield* sessions.readPreferredTimeSlots(proposal.id),
+  });
+
+  const agenda = yield* (yield* AgendaItemStore).listByEvent(event.value.id);
   const fieldValues = yield* sessions.readFieldValues(proposal.id);
 
   const format = (at: DateTime.Utc, pattern: string) =>
     formatDate({ format: pattern, locale, value: DateTime.formatIso(at) });
 
-  const slotLabel = (slot: (typeof slots)[number]) =>
-    `${format(slot.startTime, "l, M j · G:i")}–${format(slot.endTime, "G:i")}`;
-
-  const hasPreferred = slots.some((slot) => preferredIds.has(slot.id));
   const length = durationLabel(proposal.duration);
+  const minutes = placementMinutes(proposal.duration);
 
-  const slotGroup = (id: number) => {
-    if (!hasPreferred) {
-      return "";
-    }
-
-    return preferredIds.has(id)
-      ? t("Preferred by the facilitator")
-      : t("Other times");
-  };
+  const times = offered.map(
+    (entry) =>
+      `${dayLabel({ day: entry.day, format: "l, M j", locale })} ${offeredName({ entry, translator: context.translator })}`
+  );
 
   const flags: ProposalAcceptFlags = {
-    blocker: blockerOf(spaces.length, slots.length),
+    availability: times,
+    blocker: spaceRequired && spaces.length === 0 ? "spaces" : "none",
+    busy: busyBySpace({
+      items: agenda.filter((item) => item.sessionId !== proposal.id),
+      spaceIds: spaces.map((space) => space.id),
+      timeZone: EVENT_TIME_ZONE,
+    }),
     contactEmail: proposal.contactEmail,
     descriptionHtml:
       proposal.description === ""
         ? ""
         : renderSafeMarkdown(proposal.description),
+    durationMinutes: minutes,
     eventName: event.value.name,
     eventSlug: event.value.slug,
     facilitatorName: proposal.facilitatorName,
@@ -147,21 +154,25 @@ const loadAccept = Effect.fn("ProposalAccept.load")(function* loadAccept(
         : String(answer.value),
     })),
     locale,
-    preferredSlots: preferred.map(
-      (slot) =>
-        `${format(slot.startTime, "M j, G:i")}–${format(slot.endTime, "G:i")}`
-    ),
+    offeredHint:
+      times.length === 0
+        ? ""
+        : t("The facilitator offered: %(times)s", { times: times.join(", ") }),
     sessionId: proposal.id,
-    slots: slots.map((slot) => ({
-      group: slotGroup(slot.id),
-      id: slot.id,
-      label: slotLabel(slot),
-    })),
+    spaceRequired,
     spaces: spaces.map((space) => ({
       group: space.group === "" ? t("Ungrouped") : space.group,
       id: space.id,
       label: space.name,
     })),
+    startTime: wallClockOf({
+      instant: initialStart({
+        eventStart: event.value.startTime,
+        offered,
+        timeZone: EVENT_TIME_ZONE,
+      }),
+      timeZone: EVENT_TIME_ZONE,
+    }),
     title: proposal.title,
   };
 

@@ -149,6 +149,7 @@ export const SessionView = Schema.Struct({
   participants: Schema.Array(AvatarPerson),
   pills: Schema.Array(FieldPill),
   presenter: AvatarPerson,
+  requestedSeats: Schema.Int,
   roster: Schema.Option(Schema.Array(RosterEntry)),
   seatsLabel: Schema.String,
   slotLabel: Schema.String,

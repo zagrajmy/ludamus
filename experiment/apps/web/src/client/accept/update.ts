@@ -10,11 +10,11 @@ import type { ProposalAcceptModel } from "./model.js";
 type Return = Update.Return<ProposalAcceptModel, ProposalAcceptMessage>;
 
 const choiceError = (model: ProposalAcceptModel) => [
-  ...(model.spaceId === ""
+  ...(model.spaceId === "" && model.spaceRequired
     ? [{ field: "space", msgid: "This field is required.", vars: {} }]
     : []),
-  ...(model.slotId === ""
-    ? [{ field: "time_slot", msgid: "This field is required.", vars: {} }]
+  ...(model.startTime.trim() === ""
+    ? [{ field: "start_time", msgid: "This field is required.", vars: {} }]
     : []),
 ];
 
@@ -35,11 +35,11 @@ export const updateProposalAccept = (
   });
 
   return ProposalAcceptMessage.match<Return>(message, {
-    ChangedSlot: ({ value }) => ({
-      model: modifyFields(model, { slotId: () => value }),
-    }),
     ChangedSpace: ({ value }) => ({
       model: modifyFields(model, { spaceId: () => value }),
+    }),
+    ChangedStart: ({ value }) => ({
+      model: modifyFields(model, { startTime: () => value }),
     }),
     FailedAccept: ({ failure }) =>
       PanelFailure.match<Return>(failure, {
@@ -80,8 +80,8 @@ export const updateProposalAccept = (
               AcceptProposal({
                 eventSlug: model.eventSlug,
                 proposalId: model.sessionId,
-                spaceId: Number(model.spaceId),
-                timeSlotId: Number(model.slotId),
+                spaceId: model.spaceId === "" ? null : Number(model.spaceId),
+                startTime: model.startTime.trim(),
               }),
             ],
             model: modifyFields(model, {

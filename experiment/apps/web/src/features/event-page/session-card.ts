@@ -222,7 +222,7 @@ const availabilityLabel = (
   const availability = availabilityAt(session, now);
 
   if (availability === "proposal") {
-    return session.effectiveLimit === 0
+    return session.requestedSeats === 0
       ? h.empty
       : seatCount(session, "text-sm", h);
   }
@@ -396,7 +396,10 @@ export const sessionCard = (
         [
           h.Class(
             cx(
-              "session relative flex h-full w-full flex-col rounded-2xl border duration-100 ring-offset-background ring-offset-[.5px] bg-(--card-surface) [--card-surface:var(--color-neutral-50)] dark:[--card-surface:var(--color-neutral-800)] border-border hover:ring-1 hover:ring-neutral-200 dark:hover:ring-neutral-600 hover:[--pb-scale:1.01]",
+              "session relative flex h-full w-full flex-col rounded-2xl border duration-100 ring-offset-background ring-offset-[.5px] bg-(--card-surface) hover:ring-1 hover:ring-neutral-200 dark:hover:ring-neutral-600 hover:[--pb-scale:1.01]",
+              isProposal
+                ? "[--card-surface:var(--color-proposal-surface)] border-dashed border-warm-400 dark:border-warm-700"
+                : "[--card-surface:var(--color-neutral-50)] dark:[--card-surface:var(--color-neutral-800)] border-border",
               session.userEnrolled && "ring-2 ring-coral-400"
             )
           ),

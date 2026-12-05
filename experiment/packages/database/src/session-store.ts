@@ -5,6 +5,7 @@ import {
   NewSession,
   NotFound,
   NO_LOCATION,
+  SessionAvailabilityPart,
   SessionChanges,
   SessionFieldValueWrite,
   SessionId,
@@ -88,6 +89,11 @@ const TrackNameRow = Schema.Struct({
 });
 
 const SlotRow = Schema.Struct({ ...TimeSlotRow.fields, sessionId: SessionId });
+
+const PartRow = Schema.Struct({
+  ...SessionAvailabilityPart.fields,
+  sessionId: SessionId,
+});
 
 const FacilitatorBySessionRow = Schema.Struct({
   ...FacilitatorRow.fields,
@@ -241,7 +247,6 @@ const sessionOf = (row: CardRow) => ({
 
 const agendaOf = (row: CardRow) =>
   row.agendaId === null ||
-  row.agendaSpaceId === null ||
   row.agendaStartTime === null ||
   row.agendaEndTime === null
     ? null
@@ -308,6 +313,7 @@ export const makeSessionStore = Effect.gen(function* makeSessionStore() {
         stats,
         locations,
         slots,
+        parts,
       ] = yield* Effect.all(
         [
           presenterIds.length === 0
@@ -354,6 +360,14 @@ export const makeSessionStore = Effect.gen(function* makeSessionStore() {
               ORDER BY ts.start_time, ts.id
             `.pipe(decodeRows(operation, SlotRow))
             : Effect.succeed([]),
+          options.withPreferredSlots
+            ? sql`
+              SELECT a.session_id AS sessionId, a.day AS day, a.part AS part
+              FROM session_availability a
+              WHERE a.session_id IN (${sessionIds})
+              ORDER BY a.day, a.part, a.id
+            `.pipe(decodeRows(operation, PartRow))
+            : Effect.succeed([]),
         ],
         { concurrency: 1 }
       );
@@ -372,6 +386,7 @@ export const makeSessionStore = Effect.gen(function* makeSessionStore() {
       );
 
       const slotsBySession = groupBy(slots, (row) => row.sessionId);
+      const partsBySession = groupBy(parts, (row) => row.sessionId);
 
       const cards: SessionCard[] = [];
 
@@ -401,6 +416,9 @@ export const makeSessionStore = Effect.gen(function* makeSessionStore() {
 
         cards.push({
           agendaItem: agendaOf(row),
+          availabilityParts: (partsBySession.get(row.id) ?? []).map(
+            ({ day, part }) => ({ day, part })
+          ),
           categoryName: row.categoryName ?? "",
           fieldValues: (answersBySession.get(row.id) ?? []).map(answerOf),
           location:
@@ -733,6 +751,23 @@ export const makeSessionStore = Effect.gen(function* makeSessionStore() {
       : Effect.void;
   };
 
+  const insertAvailability = (options: {
+    readonly sessionId: SessionId;
+    readonly parts: readonly (typeof SessionAvailabilityPart.Type)[];
+  }) => {
+    const rows = options.parts.map((entry) => ({
+      day: entry.day,
+      part: entry.part,
+      session_id: options.sessionId,
+    }));
+
+    return Arr.isArrayNonEmpty(rows)
+      ? sql`INSERT INTO session_availability ${sql.insert(rows)}`.pipe(
+          Effect.asVoid
+        )
+      : Effect.void;
+  };
+
   const create = Effect.fn("SessionStore.create")(function* create(
     session: typeof NewSession.Type
   ) {
@@ -818,6 +853,7 @@ export const makeSessionStore = Effect.gen(function* makeSessionStore() {
         sessionId,
         table: "session_tracks",
       });
+      yield* insertAvailability({ parts: input.availability, sessionId });
 
       return sessionId;
     }).pipe(
@@ -1076,6 +1112,26 @@ export const makeSessionStore = Effect.gen(function* makeSessionStore() {
     `.pipe(decodeRows("SessionStore.readPreferredTimeSlots", TimeSlotRow));
   });
 
+  const readAvailabilityParts = Effect.fn("SessionStore.readAvailabilityParts")(
+    function* readAvailabilityParts(sessionId: SessionId) {
+      const valid = yield* decodeInput(
+        "SessionStore.readAvailabilityParts",
+        SessionId
+      )(sessionId);
+
+      return yield* sql`
+      SELECT a.day AS day, a.part AS part FROM session_availability a
+      WHERE a.session_id = ${valid} ORDER BY a.day, a.part, a.id
+      LIMIT ${ROW_BUDGET.eventTimeSlots}
+    `.pipe(
+        decodeRows(
+          "SessionStore.readAvailabilityParts",
+          SessionAvailabilityPart
+        )
+      );
+    }
+  );
+
   const readSpaceOptions = Effect.fn("SessionStore.readSpaceOptions")(
     function* readSpaceOptions(sessionId: SessionId) {
       const valid = yield* decodeInput(
@@ -1217,6 +1273,7 @@ export const makeSessionStore = Effect.gen(function* makeSessionStore() {
     read,
     readFieldValues,
     readInEvent,
+    readAvailabilityParts,
     readPreferredTimeSlots,
     readScheduledCard,
     readSpaceOptions,

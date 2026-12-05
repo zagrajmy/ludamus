@@ -32,7 +32,7 @@ import { pyLength, pyStrip } from "./python-text.js";
 export const ProposeStep = Schema.Literals([
   "personal",
   "category",
-  "timeslots",
+  "days",
   "details",
   "review",
 ]);
@@ -42,7 +42,7 @@ export type ProposeStep = typeof ProposeStep.Type;
 export const STEP_ORDER: readonly ProposeStep[] = [
   "personal",
   "category",
-  "timeslots",
+  "days",
   "details",
   "review",
 ];
@@ -58,17 +58,20 @@ export const MIN_AGE_MAX = 80;
 export const wizardSteps = (options: {
   readonly categoryCount: number;
   readonly hasCategory: boolean;
-  readonly timeSlotCount: number;
+  readonly asksAvailability: boolean;
+  readonly offeredCount: number;
   readonly accountAnswersEverything: boolean;
 }): readonly ProposeStep[] => {
-  const showsTimeSlots =
-    (!options.hasCategory && options.categoryCount > 0) ||
-    options.timeSlotCount > 1;
+  const asksDays = options.hasCategory
+    ? options.asksAvailability
+    : options.categoryCount > 0;
+
+  const showsDays = asksDays && options.offeredCount > 1;
 
   return STEP_ORDER.filter(
     (step) =>
       (step !== "category" || options.categoryCount > 1) &&
-      (step !== "timeslots" || showsTimeSlots) &&
+      (step !== "days" || showsDays) &&
       (step !== "personal" || !options.accountAnswersEverything)
   );
 };

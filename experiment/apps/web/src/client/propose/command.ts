@@ -51,7 +51,7 @@ export const PostStep = Command.define("PostStep", {
     categoryId: Schema.NullOr(Schema.Int),
     eventSlug: Schema.String,
     formId: Schema.String,
-    step: Schema.Literals(["personal", "category", "timeslots", "details"]),
+    step: Schema.Literals(["personal", "category", "days", "details"]),
   },
   execute: ({ categoryId, eventSlug, formId, step }) =>
     Effect.gen(function* postStep() {
@@ -153,23 +153,23 @@ const refused = (reason: SubmitRefusal) =>
 
 export const SubmitProposal = Command.define("SubmitProposal", {
   args: {
+    availability: Schema.Array(Schema.String),
     categoryId: Schema.NullOr(Schema.Int),
     details: PostedFormSchema,
     eventSlug: Schema.String,
     personal: Schema.NullOr(PostedFormSchema),
     successText: Schema.String,
-    timeSlotIds: Schema.Array(Schema.Int),
   },
   execute: (input) =>
     Effect.gen(function* submitProposal() {
       const backend = yield* Backend;
 
       const submitted = yield* backend.submitProposal({
+        availability: input.availability,
         categoryId: input.categoryId,
         details: input.details,
         eventSlug: input.eventSlug,
         personal: input.personal,
-        timeSlotIds: input.timeSlotIds,
       });
 
       yield* setFlashCookie({

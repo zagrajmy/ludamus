@@ -166,6 +166,7 @@ export const readProposalForm = implement(
           name: wizard.event.name,
           slug: wizard.event.slug,
         },
+        offered: wizard.offered,
         personalFields: wizard.personalFields,
         personalFormValues: unfoldCustomAnswers({
           fields: wizard.personalFields.map((pair) => pair.field),

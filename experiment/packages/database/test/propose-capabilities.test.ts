@@ -73,7 +73,7 @@ const openMicProposal = (
     contact_email: ["anon@example.com"],
     "personal_first-time": ["true"],
   },
-  timeSlotIds: [],
+  availability: [],
   ...overrides,
 });
 
@@ -334,5 +334,70 @@ layer(DatabaseTest, { buildPerTest: true })("propose capabilities", (it) => {
 
         expect(refused._tag).toBe("AnonymousProposalsDisabled");
       }).pipe(anonymous("203.0.113.7"))
+  );
+
+  it.effect(
+    "the days step takes an offered slot, refuses nothing picked, and refuses a slot of another event",
+    () =>
+      Effect.gen(function* daysStep() {
+        yield* atSeedTime;
+
+        const categoryId = yield* categoryIdOf({
+          event: "slot-con",
+          slug: "blocks",
+        });
+
+        const check = (availability: readonly string[]) =>
+          checkProposalStep.handler({
+            categoryId,
+            data: { availability: [...availability] },
+            eventSlug: "slot-con",
+            step: "days",
+          });
+
+        const accepted = yield* check(["slot:1"]);
+
+        expect(accepted._tag).toBe("DaysAccepted");
+        expect(accepted).toMatchObject({ availability: ["slot:1"] });
+
+        for (const posted of [[], ["slot:999999"], ["2026-01-01:morning"]]) {
+          const refused = yield* check(posted).pipe(Effect.flip);
+
+          expect(refused._tag).toBe("ProposalInvalid");
+          expect(refused).toMatchObject({
+            errors: {
+              availability: [
+                { msgid: "Pick at least one time you could host." },
+              ],
+            },
+          });
+        }
+      }).pipe(anonymous("203.0.113.7"))
+  );
+
+  it.effect("a proposal for an offered slot is stored against that slot", () =>
+    Effect.gen(function* slotProposal() {
+      yield* atSeedTime;
+
+      const categoryId = yield* categoryIdOf({
+        event: "slot-con",
+        slug: "blocks",
+      });
+
+      const submitted = yield* submitProposal.handler(
+        openMicProposal({
+          availability: ["slot:2"],
+          categoryId,
+          eventSlug: "slot-con",
+        })
+      );
+
+      const sql = yield* SqlClient;
+
+      const rows =
+        yield* sql`SELECT timeslot_id AS slot FROM session_time_slots WHERE session_id = ${submitted.sessionId}`;
+
+      expect(rows).toEqual([{ slot: 2 }]);
+    }).pipe(anonymous("203.0.113.7"))
   );
 });

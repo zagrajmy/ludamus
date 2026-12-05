@@ -1,6 +1,7 @@
 import { expect, layer } from "@effect/vitest";
 import { CurrentSphere, CurrentViewer, configLayer } from "@zagrajmy/core";
 import type { Viewer } from "@zagrajmy/core";
+import { EVENT_TIME_ZONE } from "@zagrajmy/core/availability";
 import {
   deleteFacilitatorHandler,
   updateFacilitatorHandler,
@@ -19,7 +20,8 @@ import {
   deleteTrackHandler,
   updateTrackHandler,
 } from "@zagrajmy/core/panel/tracks";
-import { Effect, Option, Predicate, Schema } from "effect";
+import { wallClockOf } from "@zagrajmy/core/placement";
+import { DateTime, Duration, Effect, Option, Predicate, Schema } from "effect";
 import { SqlClient } from "effect/sql/SqlClient";
 
 import { DatabaseTest } from "../src/database-test.js";
@@ -30,7 +32,7 @@ import {
   sphereIdOf,
   userIdOf,
 } from "./seed-keys.js";
-import { countRows, insertTimeSlot } from "./seed.js";
+import { countRows } from "./seed.js";
 
 const root = { domain: "localhost:8000", name: "Root Domain Sphere" };
 
@@ -113,6 +115,21 @@ const scalar = (query: string) =>
       );
 
     return rows[0]?.value;
+  });
+
+const openingPlus = (options: Readonly<{ event: string; minutes: number }>) =>
+  Effect.gen(function* readOpening() {
+    const opening = yield* scalar(
+      `SELECT start_time AS value FROM event WHERE slug = '${options.event}'`
+    );
+
+    return wallClockOf({
+      instant: DateTime.addDuration(
+        DateTime.makeUnsafe(`${String(opening).replace(" ", "T")}Z`),
+        Duration.minutes(options.minutes)
+      ),
+      timeZone: EVENT_TIME_ZONE,
+    });
   });
 
 layer(DatabaseTest, { buildPerTest: true })(
@@ -356,13 +373,12 @@ layer(DatabaseTest, { buildPerTest: true })(
     it.effect("accepting into a space of another event places nothing", () =>
       Effect.gen(function* foreignSpace() {
         const proposalId = yield* soloShowcase;
-        const timeSlotId = yield* insertTimeSlot("accept-lab");
 
         const failure = yield* acceptProposalHandler({
           eventSlug: "accept-lab",
           proposalId,
           spaceId: yield* spaceIdOf({ event: "slot-con", name: "Block Room" }),
-          timeSlotId,
+          startTime: yield* openingPlus({ event: "accept-lab", minutes: 60 }),
         }).pipe(asRootManager, Effect.flip);
 
         expect(failure._tag).toBe("NotFound");
@@ -380,7 +396,78 @@ layer(DatabaseTest, { buildPerTest: true })(
     );
 
     it.effect(
-      "acceptance books the slot once, tells the proposer, and books a second proposal into the same room and time",
+      "accepting a proposal named under another event's slug places nothing",
+      () =>
+        Effect.gen(function* foreignProposal() {
+          const proposalId = yield* sessionIdOf({
+            event: "accept-crowded",
+            title: "Crowded Pitch",
+          });
+
+          const failure = yield* acceptProposalHandler({
+            eventSlug: "accept-lab",
+            proposalId,
+            spaceId: yield* spaceIdOf({
+              event: "accept-lab",
+              name: "The Only Room",
+            }),
+            startTime: yield* openingPlus({ event: "accept-lab", minutes: 60 }),
+          }).pipe(asRootManager, Effect.flip);
+
+          expect(failure._tag).toBe("NotFound");
+          expect(
+            yield* scalar(
+              `SELECT COUNT(*) AS value FROM agenda_item WHERE session_id = ${proposalId}`
+            )
+          ).toBe(0);
+          expect(
+            yield* scalar(
+              `SELECT COUNT(*) AS value FROM schedule_change_log WHERE session_id = ${proposalId}`
+            )
+          ).toBe(0);
+        })
+    );
+
+    it.effect(
+      "an event that asks for a space refuses a placement without one, and one that does not takes it",
+      () =>
+        Effect.gen(function* roomless() {
+          const needsRoom = yield* soloShowcase;
+
+          const refused = yield* acceptProposalHandler({
+            eventSlug: "accept-lab",
+            proposalId: needsRoom,
+            spaceId: null,
+            startTime: yield* openingPlus({ event: "accept-lab", minutes: 60 }),
+          }).pipe(asRootManager, Effect.flip);
+
+          expect(refused._tag).toBe("NotFound");
+
+          const talk = yield* sessionIdOf({
+            event: "roomless-meetup",
+            title: "Roomless Talk",
+          });
+
+          yield* acceptProposalHandler({
+            eventSlug: "roomless-meetup",
+            proposalId: talk,
+            spaceId: null,
+            startTime: yield* openingPlus({
+              event: "roomless-meetup",
+              minutes: 60,
+            }),
+          }).pipe(asRootManager);
+
+          expect(
+            yield* scalar(
+              `SELECT space_id AS value FROM agenda_item WHERE session_id = ${talk}`
+            )
+          ).toBeNull();
+        })
+    );
+
+    it.effect(
+      "acceptance books the time asked for, logs it, tells the proposer, and books a second proposal into the same room and time",
       () =>
         Effect.gen(function* acceptTwice() {
           const first = yield* soloShowcase;
@@ -391,7 +478,6 @@ layer(DatabaseTest, { buildPerTest: true })(
           });
 
           const tester = yield* userIdOf("e2e-tester");
-          const timeSlotId = yield* insertTimeSlot("accept-lab");
 
           const spaceId = yield* spaceIdOf({
             event: "accept-lab",
@@ -402,14 +488,14 @@ layer(DatabaseTest, { buildPerTest: true })(
             eventSlug: "accept-lab",
             proposalId: first,
             spaceId,
-            timeSlotId,
+            startTime: yield* openingPlus({ event: "accept-lab", minutes: 90 }),
           }).pipe(asRootManager);
 
           yield* acceptProposalHandler({
             eventSlug: "accept-lab",
             proposalId: second,
             spaceId,
-            timeSlotId,
+            startTime: yield* openingPlus({ event: "accept-lab", minutes: 90 }),
           }).pipe(asRootManager);
 
           expect(
@@ -419,7 +505,12 @@ layer(DatabaseTest, { buildPerTest: true })(
           ).toBe("accepted");
           expect(
             yield* scalar(
-              `SELECT COUNT(*) AS value FROM agenda_item WHERE session_id = ${first}`
+              `SELECT agenda_item.start_time = datetime(event.start_time, '+90 minutes') AS value FROM agenda_item JOIN event ON event.slug = 'accept-lab' WHERE agenda_item.session_id = ${first}`
+            )
+          ).toBe(1);
+          expect(
+            yield* scalar(
+              `SELECT COUNT(*) AS value FROM schedule_change_log WHERE session_id = ${first} AND action = 'assign'`
             )
           ).toBe(1);
           expect(
@@ -430,6 +521,59 @@ layer(DatabaseTest, { buildPerTest: true })(
           expect(
             yield* scalar(
               `SELECT COUNT(*) AS value FROM agenda_item WHERE session_id = ${second}`
+            )
+          ).toBe(1);
+        })
+    );
+
+    it.effect(
+      "accepting an accepted session again moves it, links the log entries, and widens the event to fit",
+      () =>
+        Effect.gen(function* replace() {
+          const first = yield* soloShowcase;
+
+          const spaceId = yield* spaceIdOf({
+            event: "accept-lab",
+            name: "The Only Room",
+          });
+
+          yield* acceptProposalHandler({
+            eventSlug: "accept-lab",
+            proposalId: first,
+            spaceId,
+            startTime: yield* openingPlus({ event: "accept-lab", minutes: 90 }),
+          }).pipe(asRootManager);
+
+          yield* acceptProposalHandler({
+            eventSlug: "accept-lab",
+            proposalId: first,
+            spaceId,
+            startTime: "2031-01-01T10:00",
+          }).pipe(asRootManager);
+
+          expect(
+            yield* scalar(
+              `SELECT COUNT(*) AS value FROM agenda_item WHERE session_id = ${first}`
+            )
+          ).toBe(1);
+          expect(
+            yield* scalar(
+              `SELECT start_time AS value FROM agenda_item WHERE session_id = ${first}`
+            )
+          ).toBe("2031-01-01 09:00:00");
+          expect(
+            yield* scalar(
+              `SELECT COUNT(*) AS value FROM schedule_change_log WHERE session_id = ${first} AND action = 'unassign'`
+            )
+          ).toBe(1);
+          expect(
+            yield* scalar(
+              `SELECT COUNT(*) AS value FROM schedule_change_log WHERE session_id = ${first} AND action = 'assign' AND moved_from_id IS NOT NULL`
+            )
+          ).toBe(1);
+          expect(
+            yield* scalar(
+              `SELECT end_time >= '2031-01-01 09:00:00' AS value FROM event WHERE slug = 'accept-lab'`
             )
           ).toBe(1);
         })

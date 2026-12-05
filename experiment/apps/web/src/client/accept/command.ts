@@ -10,8 +10,8 @@ export const AcceptProposal = Command.define("AcceptProposal", {
   args: {
     eventSlug: Schema.String,
     proposalId: Schema.Int,
-    spaceId: Schema.Int,
-    timeSlotId: Schema.Int,
+    spaceId: Schema.NullOr(Schema.Int),
+    startTime: Schema.String,
   },
   execute: (acceptance) =>
     catchPanelFailure(

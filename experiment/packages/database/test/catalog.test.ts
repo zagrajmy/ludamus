@@ -148,33 +148,26 @@ layer(DatabaseTest)("catalog reads", (it) => {
         })
     );
 
-    it.effect(
-      "reads a category's field and slot requirements in their order",
-      () =>
-        Effect.gen(function* step6() {
-          const categories = yield* ProposalCategoryStore;
+    it.effect("reads a category's field requirements in their order", () =>
+      Effect.gen(function* step6() {
+        const categories = yield* ProposalCategoryStore;
 
-          const openMic = yield* categories.readRequirements(
-            yield* categoryIdOf({ event: "open-mic", slug: "open-mic" })
-          );
+        const openMic = yield* categories.readRequirements(
+          yield* categoryIdOf({ event: "open-mic", slug: "open-mic" })
+        );
 
-          const slotted = yield* categories.readRequirements(
-            yield* categoryIdOf({ event: "slot-con", slug: "blocks" })
-          );
-
-          expect(
-            openMic.sessionFields.map((item) => [
-              item.field.slug,
-              item.isRequired,
-              item.field.options.length,
-            ])
-          ).toEqual([
-            ["tone", true, 2],
-            ["triggers", false, 2],
-            ["system", true, 0],
-          ]);
-          expect(slotted.timeSlots).toEqual([]);
-        })
+        expect(
+          openMic.sessionFields.map((item) => [
+            item.field.slug,
+            item.isRequired,
+            item.field.options.length,
+          ])
+        ).toEqual([
+          ["tone", true, 2],
+          ["triggers", false, 2],
+          ["system", true, 0],
+        ]);
+      })
     );
 
     it.effect("scopes a category to its event", () =>

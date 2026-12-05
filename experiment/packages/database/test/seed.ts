@@ -72,22 +72,3 @@ export const slugsStartingLast = (sphereId: number) =>
 
     return rows.map((row) => row.slug);
   });
-
-export const insertTimeSlot = (eventSlug: string) =>
-  Effect.gen(function* arrangeTimeSlot() {
-    const sql = yield* SqlClient;
-
-    const rows =
-      yield* sql`INSERT INTO time_slot (event_id, start_time, end_time)
-      SELECT id, datetime(start_time), datetime(start_time, '+2 hours')
-      FROM event WHERE slug = ${eventSlug}
-      RETURNING id`.pipe(
-        Effect.flatMap(
-          Schema.decodeUnknownEffect(
-            Schema.Tuple([Schema.Struct({ id: Schema.Int })])
-          )
-        )
-      );
-
-    return rows[0].id;
-  });
