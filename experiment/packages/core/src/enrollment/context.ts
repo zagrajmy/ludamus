@@ -336,6 +336,7 @@ export const loadEnrollmentContext = Effect.fn("Enrollment.loadContext")(
         session,
         userId: person.id,
       }),
+      isHost: session.hostIds.includes(person.id),
       isMember: memberAccess.has(person.id),
       isViewer: person.id === viewerId,
       memberCanEnroll: memberAccess.get(person.id) ?? true,

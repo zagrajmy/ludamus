@@ -7,7 +7,7 @@ import { EnrollmentTransaction } from "./ports/enrollment-transaction.js";
 import { OfferExpiryScheduler } from "./ports/offer-expiry-scheduler.js";
 import { PromotionStore } from "./ports/promotion-store.js";
 import {
-  decideClaimRechecked,
+  decideClaim,
   decideDecline,
   decideExpiry,
   planFillFreedSeats,
@@ -161,19 +161,15 @@ export const claimOffer = Effect.fn("Promotion.claimOffer")(
         const offer = Option.getOrNull(yield* lockedOffer(offerByToken(query)));
         const now = yield* DateTime.now;
 
-        const conflictedParticipationIds =
+        const conflictedUserIds =
           offer === null
             ? []
-            : yield* store.conflictedOfferIds({
+            : yield* store.conflictedOfferUserIds({
                 participationIds: offer.participantIds,
                 sessionId: offer.sessionId,
               });
 
-        const decided = decideClaimRechecked({
-          conflictedParticipationIds,
-          now,
-          offer,
-        });
+        const decided = decideClaim({ conflictedUserIds, now, offer });
 
         if (decided.markClaimed !== null) {
           yield* store.markClaimed(decided.markClaimed);

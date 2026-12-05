@@ -24,7 +24,9 @@ Each rule is held to the Python by replaying Hypothesis-generated cases (`test/*
 | `decideMembershipLookup`, `membershipOutcome` | `mills/enrollment.get_or_create_user_enrollment_config` (+ `_refresh…`, `_create…`) |
 | `checkCapacity` | `SessionEnrollPageView._is_capacity_invalid` (+ `_spots`) |
 | `actorAvailableSlots` | `SessionEnrollPageView._actor_policy` + `_available_slots` |
-| `processEnrollments` | `SessionEnrollPageView._process_enrollments` with `_handle_cancellation`, `_check_and_create_enrollment`, `_adjust_guests`, `_hold_member_seats` |
+| `processEnrollments` | `MemberEnrollmentService._take` with `SeatDesk` (`mills/enrollment_member.py`, `mills/enrollment_seats.py`): cancel, join, guest adjustment, member seat holds |
+| `memberRequests`, `NothingToChangeError`, `NoEligibleWindowError` | `MemberEnrollmentService.submit` before `_take`: routing the submitted choices, the empty-batch and no-window refusals |
+| `rosterChoices`, `runsSession` | `mills/enrollment_member_options.person_field` (a session host is offered only `cancel`) |
 | `desiredStateRequests`, `routeWantsIn`, `explicitRequests` | `_desired_state_requests`, `_route_wants_in`, `_explicit_requests` |
 | `enrollmentMessages`, `SKIP_REASON_MSGIDS` | `_send_message` (English msgids from `django.po`) |
 | `conflictedUserIds`, `overlapsWith` | `SessionManager.conflicted_user_ids`, `AgendaItem.overlaps_with` |
@@ -59,10 +61,10 @@ A `LocalDateTime` keeps both the wall clock and the instant, because a Python `d
 
 Properties (`it.prop` over Effect `Arbitrary`), stated as rules:
 
-- Promotion never seats more people than `availableSeats`; seats only waiting rows, each once; never seats the presenter, a conflicted or a shadowbanned waiter; never splits a party (all eligible members of a group move together); keeps parties in the order the party first joined the queue; never spends more of an owner's allowance than they hold; passes over a party ahead only when one of its owners has no slots left (no leapfrogging); promotes the head of the line whenever it fits; one more seat only extends the promoted line.
+- Promotion never seats more people than `availableSeats`; seats only waiting rows, each once; never seats a session host (presenter or facilitator with an account), a conflicted or a shadowbanned waiter; never splits a party (all eligible members of a group move together); keeps parties in the order the party first joined the queue; never spends more of an owner's allowance than they hold; passes over a party ahead only when one of its owners has no slots left (no leapfrogging); promotes the head of the line whenever it fits; one more seat only extends the promoted line.
 - A started session promotes nobody; an offer never outlives the session start; each recipient of a moved party is told once.
 - Windows: a pass never lowers the seats on offer, never hides a window or delays the next one; never more seats than the room; an open window offers at least one seat; full exactly when no seat is left.
-- An enroll batch never seats past `max(seats taken before, the room the session's windows offer)` (the Bend `capacity` law at batch grain); never seats the presenter or a player they shadowbanned; never confirms someone with a time conflict; writes only rows of people the request names; answers every request exactly once. Desired-state routing never asks for more seats than the viewer may fill, moves each active person at most once, cancels only people who are in.
+- An enroll batch never seats past `max(seats taken before, the room the session's windows offer)` (the Bend `capacity` law at batch grain); never seats a session host or a player the presenter shadowbanned; never confirms someone with a time conflict; writes only rows of people the request names; answers every request that would change a seat exactly once (one already in the state it asks for is dropped, as in Python). Desired-state routing never asks for more seats than the viewer may fill, moves each active person at most once, cancels only people who are in.
 - Durations round-trip; field write-ins are checked as pairs; slugs fit the column.
 - Model test: enroll / waitlist / cancel / claim / decline / lapse sequences (AUTO and OFFER_CLAIM) through `processEnrollments`, `planFillFreedSeats`, `promotionEffects` and the offer decisions move seats exactly as a FIFO waiting-list model does, and occupancy never exceeds the limit.
 
@@ -89,7 +91,7 @@ Integers parse as JS numbers; digit runs past 2^53 would diverge from Python's b
 | Port | Semantics |
 | --- | --- |
 | `EnrollmentTransaction.atomic(effect)` | One SQL transaction; every write of a decision and its rollback travel together (`transaction.atomic`). Notifications, expiry timers and `fillFreedSeats` after a cancel run **after** commit, as in Python. |
-| `EnrollmentStore.lockSession({sessionId, viewerId, householdUserIds})` | Takes the session row lock (`select_for_update` on `Session`) and, under it, reads `EnrollSessionState`: occupying count (`confirmed` + `offered`, guests included), the household's rows in creation order, the conflicted ids, the presenter's shadowbans, the viewer's guest rows in pk order and the eligible windows. `None` when the session is gone. |
+| `EnrollmentStore.lockSession({sessionId, viewerId, householdUserIds})` | Takes the session row lock (`select_for_update` on `Session`) and, under it, reads `EnrollSessionState`: occupying count (`confirmed` + `offered`, guests included), the household's rows in creation order, the conflicted ids, the session hosts (`sessionHostIdsStatement`), the presenter's shadowbans, the viewer's guest rows in pk order and the eligible windows. `None` when the session is gone. |
 | `EnrollmentStore.apply({writes})` | Applies `EnrollmentWrite`s in order inside the same transaction: `Delete`, `Save` (create or update status + party), `AddGuests` (throwaway anonymous users), `RemoveGuest` (deletes the guest user), `HoldSeat` (OFFERED row with token + expiry, via `PromotionStore.createOffered` and `planSeatHold`). |
 | `EnrollmentStore.occupyingUserIds`, `eventSeats` | Inputs to `canEnrollUsers` / `ownerSlotsRemaining` and `conflictedUserIds`. |
 | `PromotionStore.lockAndReadState(sessionId)` | Locks the session row (`select_for_update(of=("self",))`) and returns `PromotionState` (WAITING rows FIFO by creation time, `availableSeats = seatsLeft`, mode and claim window from the category, AUTO / 24h without one); `None` when gone or unscheduled. |
@@ -102,7 +104,7 @@ Integers parse as JS numbers; digit runs past 2^53 would diverge from Python's b
 
 Locking follows plan 021 (`plans/021-enrollment-row-locking.md`). Every seat-deciding transaction takes, in this order: (1) the session row (`lockSessionRow`), (2) the user rows of everyone whose seat it decides plus each person's slot owner (the sponsoring manager of a companion), in one statement ordered by id (`lockSeatHolders`, or `lockOfferHolders` for a party named by its offered rows), and only then reads the state it checks (conflicts, allowance, capacity) and writes. `submitEnrollments` reruns the allowance check under those locks; `PromotionStore.lockAndReadState` takes the session row, reads the waiters, locks them and their owners, then computes conflicts and slots; claim, decline and expiry lock the session of the offer first and re-read the party under it. On Postgres the two lock calls are `SELECT … FOR UPDATE` (`of=("self",)`); on SQLite they are plain reads, because `@effect/sql-sqlite-node` opens every write transaction with `BEGIN IMMEDIATE` (verified in its `SqliteClient.ts`: `beginTransaction: "BEGIN IMMEDIATE"` for writable clients, one connection behind a `Semaphore(1)`, five-second busy timeout), so writers are already serialised.
 
-Plan 021 also changed two rules, ahead of the same change in the Python: `conflictedUserIds` counts OCCUPYING rows (confirmed and offered), and the overlap predicate is `other.start < end && other.end > start` (`overlapsWith` too). The two findings this fixed (offered seat, wholly containing session) are now plain regression tests in `test/findings.test.ts`; the store SQL in `packages/database` uses the same predicate. A claim rechecks conflicts per member (`decideClaimRechecked`): a conflicting member's row is dropped, the claim answers `reason: "conflict"`, and the freed seat is refilled after commit. The two race findings stay `it.fails` at the pure level; they are fixed by the lock order, which only Postgres exercises.
+Plan 021 also changed two rules, ahead of the same change in the Python: `conflictedUserIds` counts OCCUPYING rows (confirmed and offered), and the overlap predicate is `other.start < end && other.end > start` (`overlapsWith` too). The two findings this fixed (offered seat, wholly containing session) are now plain regression tests in `test/findings.test.ts`; the store SQL in `packages/database` uses the same predicate. A claim rechecks hosts and conflicts under the lock (`decideClaim`): when anyone in the offer now runs the session (`reason: "host"`) or holds an overlapping seat (`reason: "conflict"`), every row of the offer is dropped and the freed seat is refilled after commit, as `WaitlistPromotionService._claim` does. The two race findings stay `it.fails` at the pure level; they are fixed by the lock order, which only Postgres exercises.
 
 ## Capabilities (`*-capability.ts`, registered as `enrollmentCapabilities`)
 
@@ -116,25 +118,25 @@ Plan 021 also changed two rules, ahead of the same change in the Python: `confli
 | `expireOffers` | mutation, idempotent, anonymousSafe | anyone (MCP has no user); only lapsed offers of the current sphere | same |
 | `toggleBookmark` | mutation | signed-in viewer | `BookmarkStore`, `StoreTransaction` |
 
-A session id from another sphere is `NotFound` before any write (`EnrollmentStore.readSessionContext` filters on `event.sphere_id`). Each handler loads the state, calls the pure decision (`processEnrollments`, `desiredStateRequests`, `planFillFreedSeats`, `decideClaimRechecked`, …), applies its writes inside `EnrollmentTransaction.atomic`, then runs the post-commit effects (expiry scheduling, refill after a cancel, party-member notifications). Ports implemented in `packages/database`: `enrollment-store.ts`, `promotion-store.ts`, `enrollment-services.ts` (transaction, claim tokens, the expiry scheduler that logs the deadline the row already stores, and the "no ticketing integration" `TicketApi`, which fails every lookup with `MembershipApiError` exactly like Python's `_NoTicketApi`), `enrollment-notifier.ts` (writes Django's `notification` rows with the same kinds, titles, bodies, absolute URLs and Python-JSON payloads, in Polish, the default locale; mail goes to the `MailOutbox` reference, which logs by default and writes Django file-backend messages when `EMAIL_FILE_PATH` or `EMAIL_URL=filemail:///…` is set). The real HTTP ticketing client is out of scope. `MembershipStore` was dropped from the ports: `EnrollmentConfigStore` already holds those rows. `EnrollmentWindowStore` (panel window CRUD) is not implemented here.
+A session id from another sphere is `NotFound` before any write (`EnrollmentStore.readSessionContext` filters on `event.sphere_id`). Each handler loads the state, calls the pure decision (`processEnrollments`, `desiredStateRequests`, `planFillFreedSeats`, `decideClaim`, …), applies its writes inside `EnrollmentTransaction.atomic`, then runs the post-commit effects (expiry scheduling, refill after a cancel, party-member notifications). Ports implemented in `packages/database`: `enrollment-store.ts`, `promotion-store.ts`, `enrollment-services.ts` (transaction, claim tokens, the expiry scheduler that logs the deadline the row already stores, and the "no ticketing integration" `TicketApi`, which fails every lookup with `MembershipApiError` exactly like Python's `_NoTicketApi`), `enrollment-notifier.ts` (writes Django's `notification` rows with the same kinds, titles, bodies, absolute URLs and Python-JSON payloads, in the recipient's `language` as `speaking_to` does, falling back to Polish, the default locale; mail goes to the `MailOutbox` reference, which logs by default and writes Django file-backend messages when `EMAIL_FILE_PATH` or `EMAIL_URL=filemail:///…` is set). The real HTTP ticketing client is out of scope. `MembershipStore` was dropped from the ports: `EnrollmentConfigStore` already holds those rows. `EnrollmentWindowStore` (panel window CRUD) is not implemented here.
 
 ## Differential fixtures
 
-`experiment/evals/differential/export_cases.py` (repo venv, `.env.e2e`, `PYTHONPATH=src`, Hypothesis seed `20261030`) drives the real Python: pure functions directly, the promotion service through its real methods with in-memory fakes for the ORM, the clock and tokens. Rerunning it reproduces the JSON byte for byte, except `process_enrollments` and `desired_state_requests`: those two are frozen recordings of the enroll view that `MemberEnrollmentService` replaced, and they stay until the batch rules are ported to the new submit path.
+`experiment/evals/differential/export_cases.py` (repo venv, `.env.e2e`, `PYTHONPATH=src`, Hypothesis seed `20261030`) drives the real Python: pure functions directly, the promotion service through its real methods with in-memory fakes for the ORM, the clock and tokens. Rerunning it reproduces the JSON byte for byte. `member_submit` runs `MemberEnrollmentService.submit` with recording repositories: the planning half (`memberRequests`) sees the page's snapshot, the seat half (`processEnrollments`) sees a separately drawn locked state, so drift between the two is covered.
 
 | Fixture                     | Cases |
 | --------------------------- | ----- |
-| `select_promotable_parties` | 374   |
-| `fill_freed_seats`          | 377   |
-| `offer_resolution`          | 150   |
+| `select_promotable_parties` | 396   |
+| `fill_freed_seats`          | 395   |
+| `offer_resolution`          | 229   |
 | `distinct_recipients`       | 300   |
 | `is_valid_window_period`    | 300   |
 | `enrollment_policy`         | 286   |
 | `viewer_access`             | 290   |
 | `window_eligibility`        | 293   |
 | `membership_lookup`         | 157   |
-| `process_enrollments`       | 389   |
-| `desired_state_requests`    | 272   |
+| `person_field`              | 286   |
+| `member_submit`             | 957   |
 | `durations`                 | 488   |
 | `field_requirements`        | 300   |
 | `field_validation`          | 397   |
@@ -148,7 +150,7 @@ A session id from another sphere is `NotFound` before any write (`EnrollmentStor
 
 ## Planted bugs
 
-Each bug was planted in the port and the suite run once; every one turned at least one test red (tests listed are the ones that failed).
+Each bug was planted in the port and the suite run once; every one turned at least one test red (tests listed are the ones that failed). Rows naming the `_process_enrollments` replay ran against the frozen view recordings that `member_submit` has since replaced; only the host row was re-planted against the new replay.
 
 | Planted bug | Caught by |
 | --- | --- |
@@ -159,6 +161,7 @@ Each bug was planted in the port and the suite run once; every one turned at lea
 | Cancelled seats not credited in the capacity check | `_process_enrollments` replay |
 | Guest seats not counted against the room | `_process_enrollments` replay; "a batch never seats past the room…" |
 | Presenter may enroll | `_process_enrollments` replay; "never seats the presenter…" (missed once at the default 100 runs; at 1500 runs it failed in 3 of 3) |
+| A session host may enroll (re-planted after the multi-host port) | `member_submit` replay; "never seats a session host…" |
 | Offer may outlive the session start | `fill_freed_seats` replay; "an offer never outlives the session start" |
 | Decline does not refill | offer replay; both seat-lifecycle model tests (the generated model test caught it only sometimes at 400 runs of up to 30 commands; with 3 users, limit 1 to 2, 8 to 40 commands and 5000 runs it failed in 5 of 5 runs) |
 | A cancelled seat not flagged as freed | `_process_enrollments` replay; both model tests |

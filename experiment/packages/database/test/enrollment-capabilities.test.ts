@@ -265,7 +265,9 @@ layer(DatabaseTest, { buildPerTest: true })("enrollment capabilities", (it) => {
 
         const [promoted] = yield* notificationsOf(waiter);
         expect(promoted?.kind).toBe("waitlist_promoted");
-        expect(promoted?.title).toContain("Waitlist Promotion Demo");
+        expect(promoted?.title).toBe(
+          "You're in: a spot opened in Waitlist Promotion Demo"
+        );
         expect(promoted?.url).toBe(
           `http://localhost:8000/event/waitlist-demo/session/${session}/enrollment/`
         );

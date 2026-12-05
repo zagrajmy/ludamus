@@ -21,15 +21,22 @@ const OUTCOME_TEXT: Readonly<
   },
   conflict: {
     claim:
-      "You hold a seat in a session that overlaps this one; leave it first.",
+      "This spot overlaps a session you already have a seat in, so it was released.",
     decline:
-      "You hold a seat in a session that overlaps this one; leave it first.",
+      "This spot overlaps a session you already have a seat in, so it was released.",
     level: "error",
   },
   declined: {
     claim: "Offer declined — the seat was released.",
     decline: "Offer declined — the seat was released.",
     level: "success",
+  },
+  host: {
+    claim:
+      "Someone in this offer runs this session, so this spot was released.",
+    decline:
+      "Someone in this offer runs this session, so this spot was released.",
+    level: "error",
   },
   expired: {
     claim: "This offer has expired or was already claimed.",

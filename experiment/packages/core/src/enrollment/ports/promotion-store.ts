@@ -17,7 +17,7 @@ export class PromotionStore extends Context.Service<
     readonly lockOfferHolders: (
       participationIds: readonly number[]
     ) => Effect.Effect<void, EnrollmentStoreError>;
-    readonly conflictedOfferIds: (query: {
+    readonly conflictedOfferUserIds: (query: {
       readonly sessionId: number;
       readonly participationIds: readonly number[];
     }) => Effect.Effect<readonly number[], EnrollmentStoreError>;

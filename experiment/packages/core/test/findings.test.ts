@@ -30,8 +30,8 @@ const OPEN_WINDOW = {
 const waitingOwner = (slots: number): PromotionState => ({
   availableSeats: 1,
   eventSlug: "ev",
+  hostIds: [],
   offerClaimWindow: Duration.zero,
-  presenterId: null,
   promotionMode: "auto",
   sessionId: 1,
   sessionTitle: "S",
@@ -66,7 +66,7 @@ const emptySessionSnapshot = (sessionId: number): EnrollSessionState => ({
   guestParticipationIds: [],
   participantsLimit: 4,
   participations: [],
-  presenterId: null,
+  hostIds: [],
   shadowbannedUserIds: [],
   viewerIsConfigured: true,
 });
@@ -256,7 +256,7 @@ describe("new findings from the port (not yet in VERIFICATION.md)", () => {
         guestParticipationIds: [],
         participantsLimit: 1,
         participations: [],
-        presenterId: null,
+        hostIds: [],
         shadowbannedUserIds: [],
         viewerIsConfigured: true,
       },

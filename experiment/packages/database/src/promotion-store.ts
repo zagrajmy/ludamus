@@ -39,6 +39,7 @@ import {
   lockSessionRowStatement,
 } from "./seat-locks.js";
 import { seatsQuery } from "./seats.js";
+import { sessionHostIdsStatement } from "./session-hosts.js";
 import { SeatsRow } from "./shared-rows.js";
 import { ROW_BUDGET } from "./sql-fragments.js";
 
@@ -83,6 +84,7 @@ const WindowLengthRow = Schema.Struct({
 
 const OfferRow = Schema.Struct({
   creationTime: SqlDateTime,
+  userId: Schema.Int,
   eventSlug: Schema.String,
   offerExpiresAt: Schema.NullOr(SqlDateTime),
   participationId: Schema.Int,
@@ -351,6 +353,10 @@ export const makePromotionStore = Effect.gen(function* makePromotionStore() {
               decodeRows(operation, UserIdRow)
             );
 
+      const hosts = yield* sessionHostIdsStatement(sql, id).pipe(
+        decodeRows(operation, UserIdRow)
+      );
+
       const conflictedIds = new Set(conflicted.map((row) => row.id));
 
       const waiting = waitingRows.map((row): WaitingParticipant => {
@@ -380,8 +386,8 @@ export const makePromotionStore = Effect.gen(function* makePromotionStore() {
           onSome: (found) => found.seatsLeft,
         }),
         eventSlug: session.eventSlug,
+        hostIds: hosts.map((row) => row.id),
         offerClaimWindow: session.offerClaimWindow ?? DEFAULT_OFFER_WINDOW,
-        presenterId: session.presenterId,
         promotionMode: session.promotionMode ?? "auto",
         sessionId: session.sessionId,
         sessionTitle: session.sessionTitle,
@@ -470,7 +476,7 @@ export const makePromotionStore = Effect.gen(function* makePromotionStore() {
       const now = yield* DateTime.now;
 
       const rows = yield* sql`
-      SELECT p.id AS participationId, p.session_id AS sessionId, p.creation_time AS creationTime,
+      SELECT p.id AS participationId, p.user_id AS userId, p.session_id AS sessionId, p.creation_time AS creationTime,
         p.offer_expires_at AS offerExpiresAt, s.title AS sessionTitle, e.slug AS eventSlug,
         CASE WHEN u.user_type = 'connected' AND u.manager_id IS NOT NULL THEN u.manager_id ELSE u.id END AS recipientUserId
       FROM session_participant p
@@ -488,13 +494,19 @@ export const makePromotionStore = Effect.gen(function* makePromotionStore() {
         return Option.none<Offer>();
       }
 
+      const hosts = yield* sessionHostIdsStatement(sql, lead.sessionId).pipe(
+        decodeRows(operation, UserIdRow)
+      );
+
       const offer: Offer = {
         eventSlug: lead.eventSlug,
+        hostIds: hosts.map((row) => row.id),
         offerExpiresAt: lead.offerExpiresAt ?? now,
         participantIds: rows.map((row) => row.participationId),
         recipients: distinctRecipients(rows.map((row) => row.recipientUserId)),
         sessionId: lead.sessionId,
         sessionTitle: lead.sessionTitle,
+        userIds: rows.map((row) => row.userId),
       };
 
       return Option.some(offer);
@@ -649,17 +661,18 @@ export const makePromotionStore = Effect.gen(function* makePromotionStore() {
     }
   );
 
-  const conflictedOfferIds = Effect.fn("PromotionStore.conflictedOfferIds")(
-    function* conflictedOfferIds(query: typeof OfferConflictInput.Type) {
-      const operation = "PromotionStore.conflictedOfferIds";
-      const input = yield* decodeInput(operation, OfferConflictInput)(query);
+  const conflictedOfferUserIds = Effect.fn(
+    "PromotionStore.conflictedOfferUserIds"
+  )(function* conflictedOfferUserIds(query: typeof OfferConflictInput.Type) {
+    const operation = "PromotionStore.conflictedOfferUserIds";
+    const input = yield* decodeInput(operation, OfferConflictInput)(query);
 
-      if (input.participationIds.length === 0) {
-        return [];
-      }
+    if (input.participationIds.length === 0) {
+      return [];
+    }
 
-      const rows = yield* sql`
-      SELECT DISTINCT mine.id AS id
+    const rows = yield* sql`
+      SELECT DISTINCT mine.user_id AS id
       FROM session_participant mine
       JOIN agenda_item me ON me.session_id = mine.session_id
       JOIN session_participant p ON p.user_id = mine.user_id AND p.session_id <> mine.session_id
@@ -669,19 +682,20 @@ export const makePromotionStore = Effect.gen(function* makePromotionStore() {
       JOIN agenda_item oa ON oa.session_id = other.id
       WHERE mine.session_id = ${input.sessionId} AND ${sql.in("mine.id", input.participationIds)}
         AND oa.start_time < me.end_time AND oa.end_time > me.start_time
-      ORDER BY mine.id LIMIT ${input.participationIds.length}
+      ORDER BY mine.user_id LIMIT ${input.participationIds.length}
     `.pipe(decodeRows(operation, UserIdRow));
 
-      return rows.map((row) => row.id);
-    }
-  );
+    return rows.map((row) => row.id);
+  });
 
   const fail = asEnrollmentFailure;
 
   return PromotionStore.of({
     apply: (writes) => apply(writes).pipe(fail("PromotionStore.apply")),
-    conflictedOfferIds: (query) =>
-      conflictedOfferIds(query).pipe(fail("PromotionStore.conflictedOfferIds")),
+    conflictedOfferUserIds: (query) =>
+      conflictedOfferUserIds(query).pipe(
+        fail("PromotionStore.conflictedOfferUserIds")
+      ),
     createOffered: (seat) =>
       createOffered(seat).pipe(fail("PromotionStore.createOffered")),
     drop: (ids) => drop(ids).pipe(fail("PromotionStore.drop")),
