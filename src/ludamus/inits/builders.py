@@ -19,11 +19,14 @@ from ludamus.inits.repositories import Repositories
 from ludamus.links.cache import DjangoCache
 from ludamus.links.db.django.encounter_invites import DjangoEncounterInviteMailer
 from ludamus.links.db.django.notifications import DjangoUserNotifier
+from ludamus.links.db.django.parley_mention_mail import DjangoParleyMentionMailer
 from ludamus.links.db.django.transaction import DjangoTransaction
 from ludamus.links.encryption import FernetDecryptor, FernetEncryptor
 from ludamus.links.google_sheets import GoogleSheetsWriter
+from ludamus.links.parley_mention_tokens import HmacMentionVerifier
 from ludamus.links.signed_tokens import (
     DjangoEmailTokenCodec,
+    DjangoParleyMentionUnsubscribeCodec,
     DjangoSphereUnsubscribeTokenCodec,
 )
 from ludamus.mills.dashboard import SphereSubscriptionService
@@ -35,6 +38,7 @@ from ludamus.mills.listing import ListingService
 from ludamus.mills.notifications import AnnouncementFanoutService
 from ludamus.mills.parley import ParleyReportRetentionService
 from ludamus.mills.parley_conversations import ParleyOwnedChatService
+from ludamus.mills.parley_mentions import ParleyMentionMailService
 from ludamus.mills.printing import PrintablesReminderService
 from ludamus.mills.sphere import SitesService
 from ludamus.mills.staff_cases import CaseMailRetentionService
@@ -44,9 +48,12 @@ from ludamus.pacts.konwencik import KonwencikScheduleRepos
 if TYPE_CHECKING:
     from ludamus.pacts.enrollment import OfferExpirySchedulerProtocol
     from ludamus.pacts.parley import (
+        ParleyConversationRepositoryProtocol,
         ParleyMembershipOutboxProtocol,
         ParleyOwnedChatProtocol,
     )
+    from ludamus.pacts.parley_mentions import ParleyMentionRepositoryProtocol
+    from ludamus.pacts.services import TransactionProtocol
     from ludamus.pacts.sphere import SitesServiceProtocol
 
 
@@ -151,6 +158,23 @@ def build_parley_encounter_chats(
         transaction=DjangoTransaction(),
         repository=Repositories().encounter_chats,
         outbox=outbox,
+    )
+
+
+def build_parley_mention_mail(
+    *,
+    transaction: TransactionProtocol,
+    repository: ParleyMentionRepositoryProtocol,
+    conversations: ParleyConversationRepositoryProtocol,
+) -> ParleyMentionMailService:
+    secret: str = settings.PARLEY_MENTIONS_SECRET
+    return ParleyMentionMailService(
+        transaction=transaction,
+        verifier=HmacMentionVerifier(secret),
+        repository=repository,
+        conversations=conversations,
+        mailer=DjangoParleyMentionMailer(),
+        tokens=DjangoParleyMentionUnsubscribeCodec(),
     )
 
 

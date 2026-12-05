@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 
 from django.conf import settings
 
+from ludamus.inits.board import board_service
 from ludamus.inits.builders import (
     build_credentials_decryptor,
     build_credentials_encryptor,
@@ -14,6 +15,7 @@ from ludamus.inits.builders import (
     build_konwencik_export,
     build_listings,
     build_parley_encounter_chats,
+    build_parley_mention_mail,
     build_printables_reminder,
     build_sites,
     build_sphere_subscriptions,
@@ -37,16 +39,13 @@ from ludamus.links.client_metadata import HttpClientMetadataFetcher
 from ludamus.links.db.django.encounter_invites import SignedReplyAddress
 from ludamus.links.db.django.moderation_mail import DjangoModerationMailer
 from ludamus.links.db.django.notifications import DjangoUserNotifier
-from ludamus.links.db.django.parley_mention_mail import DjangoParleyMentionMailer
 from ludamus.links.db.django.tickets import DjangoTicketMailer
 from ludamus.links.db.django.transaction import DjangoTransaction
 from ludamus.links.encryption import JwtSigner
 from ludamus.links.google_forms import GoogleDocsProposalImporter
 from ludamus.links.google_sheets import KonwencikSheetExporter
 from ludamus.links.order_claim_tokens import DjangoOrderClaimCodec
-from ludamus.links.parley_mention_tokens import HmacMentionVerifier
 from ludamus.links.payment_api.stripe import StripeBilling, StripeConnect, build_client
-from ludamus.links.signed_tokens import DjangoParleyMentionUnsubscribeCodec
 from ludamus.links.sklep_kapitularz import SklepKapitularzIntegration
 from ludamus.mills.billing import PlanService
 from ludamus.mills.bookmarks import BookmarkService
@@ -101,7 +100,6 @@ from ludamus.mills.parley_conversations import (
     ParleyConversationService,
     ParleyOwnedChatService,
 )
-from ludamus.mills.parley_mentions import ParleyMentionMailService
 from ludamus.mills.party import PartyService
 from ludamus.mills.party_history import PartySessionHistoryService
 from ludamus.mills.printing import PrintablesReminderService, PrintMaterialsService
@@ -172,10 +170,12 @@ from ludamus.pacts.user import gravatar_url
 if TYPE_CHECKING:
     import stripe
 
+    from ludamus.mills.board import BoardService
     from ludamus.mills.encounter import EncounterService
     from ludamus.mills.encounter_calendar import EncounterGuests
     from ludamus.mills.konwencik import KonwencikExportService
     from ludamus.mills.listing import ListingService
+    from ludamus.mills.parley_mentions import ParleyMentionMailService
     from ludamus.pacts.integrations import (
         ImportIntegrationImplementation,
         IntegrationImplementation,
@@ -202,6 +202,10 @@ class Services:
         self._transaction = DjangoTransaction()
 
     @cached_property
+    def boards(self) -> BoardService:
+        return board_service(transaction=self._transaction, boards=self._repos.boards)
+
+    @cached_property
     def parley(self) -> ParleyService:
         signing_private_key: str = settings.PARLEY_SIGNING_PRIVATE_KEY
         agent_host: str = settings.PARLEY_AGENT_HOST
@@ -223,14 +227,10 @@ class Services:
 
     @cached_property
     def parley_mentions(self) -> ParleyMentionMailService:
-        secret: str = settings.PARLEY_MENTIONS_SECRET
-        return ParleyMentionMailService(
+        return build_parley_mention_mail(
             transaction=self._transaction,
-            verifier=HmacMentionVerifier(secret),
             repository=self._repos.parley_mentions,
             conversations=self._repos.parley_conversations,
-            mailer=DjangoParleyMentionMailer(),
-            tokens=DjangoParleyMentionUnsubscribeCodec(),
         )
 
     @cached_property

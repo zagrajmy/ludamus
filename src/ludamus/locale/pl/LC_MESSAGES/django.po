@@ -1308,6 +1308,7 @@ msgstr "Zarządzaj miejscami zapisanymi dla innych…"
 #: src/ludamus/templates/user/user/_party_create_modal.html
 #: src/ludamus/templates/user/user/parties.html
 #: src/ludamus/templates/user/user/party_detail.html
+#: src/ludamus/templates/whiteboard/edit.html
 msgid "Cancel"
 msgstr "Anuluj"
 
@@ -4479,6 +4480,7 @@ msgstr "Zapisano nazwę."
 #: src/ludamus/gates/web/django/parley/views.py
 #: src/ludamus/templates/user/user/parties.html
 #: src/ludamus/templates/user/user/party_detail.html
+#: src/ludamus/templates/whiteboard/edit.html
 msgid "Save name"
 msgstr "Zapisz nazwę"
 
@@ -6088,6 +6090,37 @@ msgstr "Opuszczasz drużynę."
 #: src/ludamus/gates/web/django/user/views.py
 msgid "Could not leave this party."
 msgstr "Nie udało się opuścić tej drużyny."
+
+#: src/ludamus/gates/web/django/whiteboard/forms.py
+msgid "Board name"
+msgstr "Nazwa tablicy"
+
+#: src/ludamus/gates/web/django/whiteboard/forms.py
+msgid "Everyone at the board sees this name."
+msgstr "Tę nazwę widzą wszyscy przy tablicy."
+
+#: src/ludamus/gates/web/django/whiteboard/views.py
+#, python-format
+msgid "Board %(date)s"
+msgstr "Tablica %(date)s"
+
+#: src/ludamus/gates/web/django/whiteboard/views.py
+msgid "Board renamed."
+msgstr "Zmieniono nazwę tablicy."
+
+#: src/ludamus/gates/web/django/whiteboard/views.py
+msgid "The board has a new link. The old one no longer opens it."
+msgstr "Tablica ma nowy link. Stary już jej nie otwiera."
+
+#: src/ludamus/gates/web/django/whiteboard/views.py
+msgid "Board deleted."
+msgstr "Usunięto tablicę."
+
+#: src/ludamus/gates/web/django/whiteboard/views.py
+msgid "Board deleted. Anyone still on it can keep drawing until they leave."
+msgstr ""
+"Usunięto tablicę. Osoby, które są na niej teraz, mogą rysować, dopóki z niej "
+"nie wyjdą."
 
 #: src/ludamus/inits/request_context.py
 msgid "Sphere not found"
@@ -8179,6 +8212,7 @@ msgstr "Czy na pewno chcesz to usunąć?"
 #: src/ludamus/templates/sphere/panel/connections/delete.html
 #: src/ludamus/templates/sphere/panel/connections/list.html
 #: src/ludamus/templates/sphere/panel/guilds/list.html
+#: src/ludamus/templates/whiteboard/_row.html
 msgid "Delete"
 msgstr "Usuń"
 
@@ -8826,6 +8860,11 @@ msgstr "Otwórz menu poleceń"
 msgid "Account menu"
 msgstr "Menu konta"
 
+#: src/ludamus/templates/components/navbar.html
+#: src/ludamus/templates/whiteboard/index.html
+msgid "My boards"
+msgstr "Moje tablice"
+
 #: src/ludamus/templates/components/notifications.html
 msgid "unread"
 msgstr "nieprzeczytane"
@@ -9315,6 +9354,7 @@ msgstr "Udostępnij"
 
 #: src/ludamus/templates/encounter/_organizer_actions.html
 #: src/ludamus/templates/staging_email_inbox.html
+#: src/ludamus/templates/whiteboard/_row.html
 msgid "Copy link"
 msgstr "Kopiuj link"
 
@@ -16790,6 +16830,7 @@ msgid "More actions"
 msgstr "Więcej opcji"
 
 #: src/ludamus/templates/user/user/parties.html
+#: src/ludamus/templates/whiteboard/_row.html
 msgid "Rename"
 msgstr "Zmień nazwę"
 
@@ -17202,6 +17243,73 @@ msgstr ""
 "Bilety kupione na wydarzenia w tej sferze pojawią się tutaj, gotowe do "
 "pokazania przy wejściu."
 
+#: src/ludamus/templates/whiteboard/_create_button.html
+msgid "New board"
+msgstr "Nowa tablica"
+
+#: src/ludamus/templates/whiteboard/_row.html
+msgid "Yours"
+msgstr "Twoja"
+
+#: src/ludamus/templates/whiteboard/_row.html
+msgid "Opened just now"
+msgstr "Otwarta przed chwilą"
+
+#: src/ludamus/templates/whiteboard/_row.html
+#, python-format
+msgid "Opened %(when)s ago"
+msgstr "Otwarta %(when)s temu"
+
+#: src/ludamus/templates/whiteboard/_row.html
+msgid "Board actions"
+msgstr "Opcje tablicy"
+
+#: src/ludamus/templates/whiteboard/_row.html
+msgid "Reset link"
+msgstr "Wygeneruj nowy link"
+
+#: src/ludamus/templates/whiteboard/_row.html
+msgid "Guests with the old link drop off"
+msgstr "Goście ze starym linkiem tracą dostęp"
+
+#: src/ludamus/templates/whiteboard/_row.html
+#, python-format
+msgid ""
+"Give “%(title)s” a new link? The old link stops working, and guests who came "
+"by it drop off the board."
+msgstr ""
+"Wygenerować nowy link do tablicy „%(title)s”? Stary link przestanie działać, "
+"a goście, którzy przez niego weszli, stracą dostęp do tablicy."
+
+#: src/ludamus/templates/whiteboard/_row.html
+#, python-format
+msgid ""
+"Delete “%(title)s”? Its link stops working for everyone. This cannot be "
+"undone."
+msgstr ""
+"Usunąć tablicę „%(title)s”? Jej link przestanie działać dla wszystkich. Tego "
+"nie da się cofnąć."
+
+#: src/ludamus/templates/whiteboard/_row.html
+msgid "Delete board"
+msgstr "Usuń tablicę"
+
+#: src/ludamus/templates/whiteboard/edit.html
+msgid "Rename board"
+msgstr "Zmień nazwę tablicy"
+
+#: src/ludamus/templates/whiteboard/index.html
+msgid "No boards yet"
+msgstr "Nie masz jeszcze tablic"
+
+#: src/ludamus/templates/whiteboard/index.html
+msgid ""
+"Start a board, share its link, and everyone draws and rolls dice on it "
+"together. Boards you join show up here too."
+msgstr ""
+"Załóż tablicę i udostępnij jej link, a wszyscy razem będą na niej rysować i "
+"rzucać kośćmi. Tu pojawią się też tablice, do których dołączysz."
+
 #~ msgid ""
 #~ "1280×720 (16:9) works best. We crop the top and bottom, so keep the "
 #~ "subject in the middle and leave text out. Max 8 MB. JPG, PNG, WebP, or "
@@ -17229,11 +17337,29 @@ msgstr ""
 #~ "pierwsza wersja pasowała do tego, jak działa Twoje wydarzenie. Wieczór z "
 #~ "grą tak: ogłoś go jako Spotkanie, od razu i za darmo."
 
+#~ msgid ""
+#~ "A square photo of at least 256×256 works best. We show it in a circle. "
+#~ "Max 8 MB. JPG, PNG, WebP, or AVIF."
+#~ msgstr ""
+#~ "Najlepiej kwadratowe zdjęcie, co najmniej 256×256. Pokazujemy je w kółku. "
+#~ "Maks. 8 MB. JPG, PNG, WebP lub AVIF."
+
+#~ msgid "Choose a photo to upload first."
+#~ msgstr "Najpierw wybierz zdjęcie do przesłania."
+
 #~ msgid "Use Gravatar"
 #~ msgstr "Użyj Gravatara"
 
 #~ msgid "Use Gravatar instead of provider avatar"
 #~ msgstr "Użyj Gravatara zamiast awatara z konta"
+
+#~ msgid "When you have no photo"
+#~ msgstr "Gdy nie masz zdjęcia"
+
+#~ msgid ""
+#~ "Your photo is shown now. Without it, we show the picture chosen below."
+#~ msgstr ""
+#~ "Teraz widać Twoje zdjęcie. Bez niego pokazujemy obrazek wybrany poniżej."
 
 #~ msgid "Provider avatar"
 #~ msgstr "Awatar z konta"
@@ -17244,16 +17370,16 @@ msgstr ""
 #~ msgid "Use this avatar"
 #~ msgstr "Użyj tego awatara"
 
-#~ msgid "Your avatar is provided by Gravatar, based on your email address."
-#~ msgstr ""
-#~ "Twój awatar pochodzi z Gravatara, na podstawie Twojego adresu email."
-
 #~ msgid ""
 #~ "No provider avatar is available. Log in with a provider that supports "
 #~ "avatars to get more options."
 #~ msgstr ""
 #~ "Brak awatara z konta. Zaloguj się kontem obsługującym awatary, aby "
 #~ "uzyskać więcej opcji."
+
+#~ msgid "Your avatar is provided by Gravatar, based on your email address."
+#~ msgstr ""
+#~ "Twój awatar pochodzi z Gravatara, na podstawie Twojego adresu email."
 
 #~ msgid "The leader can now enroll you directly."
 #~ msgstr "Od teraz lider może zapisywać Cię bezpośrednio."
@@ -19665,23 +19791,114 @@ msgstr ""
 #~ "Grupa do grania: dołączenie nie pozwala nikomu zapisywać Cię na punkty "
 #~ "programu. Możesz odejść w dowolnej chwili."
 
-#~ msgid ""
-#~ "A square photo of at least 256×256 works best. We show it in a circle. "
-#~ "Max 8 MB. JPG, PNG, WebP, or AVIF."
+#, python-format
+#~ msgid "Add %(die)s"
+#~ msgstr "Dodaj %(die)s"
+
+#~ msgid "Add to places"
+#~ msgstr "Dodaj do miejsc"
+
+#~ msgid "This board is full. You will join as soon as someone leaves."
+#~ msgstr "Tablica jest pełna. Dołączysz, gdy tylko ktoś wyjdzie."
+
+#~ msgid "This board no longer exists."
+#~ msgstr "Ta tablica już nie istnieje."
+
+#~ msgid "Could not open the board. Check your connection and try again."
 #~ msgstr ""
-#~ "Najlepiej kwadratowe zdjęcie, co najmniej 256×256. Pokazujemy je w kółku. "
-#~ "Maks. 8 MB. JPG, PNG, WebP lub AVIF."
+#~ "Nie udało się otworzyć tablicy. Sprawdź połączenie i spróbuj ponownie."
 
-#~ msgid "Choose a photo to upload first."
-#~ msgstr "Najpierw wybierz zdjęcie do przesłania."
+#~ msgctxt "board dice pool"
+#~ msgid "Clear"
+#~ msgstr "Wyczyść"
 
-#~ msgid "When you have no photo"
-#~ msgstr "Gdy nie masz zdjęcia"
+#, python-format
+#~ msgctxt "board die, e.g. d6"
+#~ msgid "d%(sides)s"
+#~ msgstr "k%(sides)s"
 
-#~ msgid ""
-#~ "Your photo is shown now. Without it, we show the picture chosen below."
+#~ msgctxt "board person badge"
+#~ msgid "Guest"
+#~ msgstr "Gość"
+
+#~ msgid "Images are coming soon."
+#~ msgstr "Dodawanie obrazów już wkrótce."
+
+#~ msgid "Join the board"
+#~ msgstr "Dołącz do tablicy"
+
+#~ msgid "The board's link was reset. Ask its creator for the new one."
 #~ msgstr ""
-#~ "Teraz widać Twoje zdjęcie. Bez niego pokazujemy obrazek wybrany poniżej."
+#~ "Ten link do tablicy już nie działa. Poproś o nowy osobę, która ją "
+#~ "założyła."
+
+#~ msgid "Opening the board…"
+#~ msgstr "Otwieramy tablicę…"
+
+#~ msgid "My place"
+#~ msgstr "Moje miejsce"
+
+#~ msgid "Others at the board see this name. Up to 40 characters."
+#~ msgstr "Wszyscy przy tablicy zobaczą to imię. Do 40 znaków."
+
+#~ msgid "This name cannot be used. Try another one."
+#~ msgstr "Tego imienia nie można użyć. Wpisz inne."
+
+#~ msgid "No places yet. Select something on the board and add it to places."
+#~ msgstr "Nie ma jeszcze miejsc. Zaznacz coś na tablicy i dodaj to do miejsc."
+
+#~ msgid "Nobody has rolled yet."
+#~ msgstr "Nikt jeszcze nie rzucał."
+
+#~ msgid "Place name"
+#~ msgstr "Nazwa miejsca"
+
+#~ msgid "Places"
+#~ msgstr "Miejsca"
+
+#~ msgid "Tap dice to add them to the roll."
+#~ msgstr "Dotknij kości, żeby dodać je do rzutu."
+
+#~ msgid "Reload"
+#~ msgstr "Odśwież"
+
+#, python-format
+#~ msgid "Remove %(die)s"
+#~ msgstr "Usuń %(die)s"
+
+#~ msgid "Remove from places"
+#~ msgstr "Usuń z miejsc"
+
+#~ msgctxt "board dice, a verb"
+#~ msgid "Roll"
+#~ msgstr "Rzuć"
+
+#~ msgid "Roll again"
+#~ msgstr "Rzuć jeszcze raz"
+
+#, python-format
+#~ msgid "%(name)s rolled"
+#~ msgstr "%(name)s rzuca"
+
+#~ msgid "The roll did not go through. Try again."
+#~ msgstr "Nie udało się wykonać rzutu. Spróbuj ponownie."
+
+#~ msgid "Roll log"
+#~ msgstr "Historia rzutów"
+
+#~ msgid "Wait a moment before rolling again."
+#~ msgstr "Zaczekaj chwilę przed kolejnym rzutem."
+
+#~ msgid "Too many tries. Wait a minute, then try again."
+#~ msgstr "Za dużo prób. Zaczekaj minutę i spróbuj ponownie."
+
+#~ msgctxt "board person list, next to one's own name"
+#~ msgid "you"
+#~ msgstr "ty"
+
+#, python-format
+#~ msgid "Back to %(sphere)s"
+#~ msgstr "Wróć na stronę %(sphere)s"
 
 #~ msgid "Pattern"
 #~ msgstr "Wzór"
