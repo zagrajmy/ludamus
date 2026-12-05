@@ -8,7 +8,8 @@ import type {
   PartyEnrolledNotification,
   PromotionNotification,
 } from "@zagrajmy/core/enrollment/schemas";
-import { DEFAULT_LOCALE, translator } from "@zagrajmy/i18n";
+import { DEFAULT_LOCALE, Locale, translator } from "@zagrajmy/i18n";
+import type { Translator } from "@zagrajmy/i18n";
 import { Context, DateTime, Effect, Layer, Option, Schema } from "effect";
 import { SqlClient } from "effect/sql/SqlClient";
 
@@ -94,19 +95,27 @@ const HostRow = Schema.Struct({
   eventSlug: Schema.String,
 });
 
-const AddressRow = Schema.Struct({ email: Schema.String });
+const RecipientRow = Schema.Struct({
+  deliverable: Schema.Number,
+  email: Schema.String,
+  language: Schema.String,
+});
+
+const isLocale = Schema.is(Locale);
+
+interface Copy {
+  readonly title: string;
+  readonly body: string;
+}
 
 interface Notice {
   readonly recipientUserId: number;
   readonly sessionId: number;
   readonly kind: string;
-  readonly title: string;
-  readonly body: string;
+  readonly copy: (t: Translator["t"]) => Copy;
   readonly path: string;
   readonly payload: Readonly<Record<string, PythonJson>>;
 }
-
-const { t } = translator(DEFAULT_LOCALE);
 
 const two = (value: number) => String(value).padStart(2, "0");
 
@@ -153,21 +162,30 @@ export const makeEnrollmentNotifier = Effect.gen(
       const url = `${scheme}://${domain}${notice.path}`;
       const now = toSqlDateTime(yield* DateTime.now);
 
+      const recipient = yield* sql`SELECT email, language,
+        (email_verified = 1 AND email <> '') AS deliverable
+      FROM user WHERE id = ${notice.recipientUserId}`.pipe(
+        decodeFirst(operation, RecipientRow)
+      );
+
+      const locale = Option.match(recipient, {
+        onNone: () => DEFAULT_LOCALE,
+        onSome: (row) =>
+          isLocale(row.language) ? row.language : DEFAULT_LOCALE,
+      });
+
+      const { body, title } = notice.copy(translator(locale).t);
+
       yield* sql`INSERT INTO notification ${sql.insert({
-        body: notice.body,
+        body,
         creation_time: now,
         kind: notice.kind,
         payload: pythonJson(notice.payload),
         read_at: null,
         recipient_id: notice.recipientUserId,
-        title: truncate(notice.title, 255),
+        title: truncate(title, 255),
         url,
       })} RETURNING id`.pipe(decodeRows(operation, IdRow));
-
-      const address = yield* sql`SELECT email FROM user
-      WHERE id = ${notice.recipientUserId} AND email_verified = 1 AND email <> ''`.pipe(
-        decodeFirst(operation, AddressRow)
-      );
 
       yield* Effect.logInfo("notification written").pipe(
         Effect.annotateLogs({
@@ -177,38 +195,46 @@ export const makeEnrollmentNotifier = Effect.gen(
         })
       );
 
-      if (Option.isSome(address)) {
+      if (Option.isSome(recipient) && recipient.value.deliverable === 1) {
         yield* outbox.send({
-          body: `${notice.body}\n\n${url}`,
-          subject: notice.title,
-          to: address.value.email,
+          body: `${body}\n\n${url}`,
+          subject: title,
+          to: recipient.value.email,
         });
       }
     });
 
     const notifyPromoted = (notification: PromotionNotification) =>
       deliver({
-        body: t(
-          "A confirmed spot opened up and you have been enrolled automatically."
-        ),
+        copy: (t) => ({
+          body: t(
+            "A confirmed spot opened up and you have been enrolled automatically."
+          ),
+          title: t("You're in: a spot opened in %(session)s", {
+            session: notification.sessionTitle,
+          }),
+        }),
         kind: "waitlist_promoted",
         path: enrollmentPath(notification.eventSlug, notification.sessionId),
         payload: { session_id: notification.sessionId },
         recipientUserId: notification.recipientUserId,
         sessionId: notification.sessionId,
-        title: t("You're in: a spot opened in %(session)s", {
-          session: notification.sessionTitle,
-        }),
       });
 
     const notifyOffered = (notification: OfferNotification) => {
       const deadline = deadlineText(notification.offerExpiresAt);
 
       return deliver({
-        body: t(
-          "A spot opened up — claim it before %(deadline)s using the link below, or it will go to the next person on the waiting list.",
-          { deadline }
-        ),
+        copy: (t) => ({
+          body: t(
+            "A spot opened up — claim it before %(deadline)s using the link below, or it will go to the next person on the waiting list.",
+            { deadline }
+          ),
+          title: t("A spot opened in %(session)s — claim it by %(deadline)s", {
+            deadline,
+            session: notification.sessionTitle,
+          }),
+        }),
         kind: "waitlist_offer",
         path: `/offer/${notification.claimToken}/claim/`,
         payload: {
@@ -218,36 +244,40 @@ export const makeEnrollmentNotifier = Effect.gen(
         },
         recipientUserId: notification.recipientUserId,
         sessionId: notification.sessionId,
-        title: t("A spot opened in %(session)s — claim it by %(deadline)s", {
-          deadline,
-          session: notification.sessionTitle,
-        }),
       });
     };
 
     const notifyOfferExpired = (notification: PromotionNotification) =>
       deliver({
-        body: t(
-          "The seat was not claimed in time and has been released. You can sign up again if you are still interested."
-        ),
+        copy: (t) => ({
+          body: t(
+            "The seat was not claimed in time and has been released. You can sign up again if you are still interested."
+          ),
+          title: t("Your offer for %(session)s expired", {
+            session: notification.sessionTitle,
+          }),
+        }),
         kind: "offer_expired",
         path: enrollmentPath(notification.eventSlug, notification.sessionId),
         payload: { session_id: notification.sessionId },
         recipientUserId: notification.recipientUserId,
         sessionId: notification.sessionId,
-        title: t("Your offer for %(session)s expired", {
-          session: notification.sessionTitle,
-        }),
       });
 
     const notifySeatHeld = (notification: HeldSeatNotification) => {
       const deadline = deadlineText(notification.offerExpiresAt);
 
       return deliver({
-        body: t(
-          "The seat is yours once you claim it — do so before %(deadline)s or it will be released.",
-          { deadline }
-        ),
+        copy: (t) => ({
+          body: t(
+            "The seat is yours once you claim it — do so before %(deadline)s or it will be released.",
+            { deadline }
+          ),
+          title: t("%(leader)s saved you a seat in %(session)s", {
+            leader: notification.actorName,
+            session: notification.sessionTitle,
+          }),
+        }),
         kind: "party_seat_held",
         path: `/offer/${notification.claimToken}/claim/`,
         payload: {
@@ -257,27 +287,25 @@ export const makeEnrollmentNotifier = Effect.gen(
         },
         recipientUserId: notification.recipientUserId,
         sessionId: notification.sessionId,
-        title: t("%(leader)s saved you a seat in %(session)s", {
-          leader: notification.actorName,
-          session: notification.sessionTitle,
-        }),
       });
     };
 
     const notifyPartyEnrolled = (notification: PartyEnrolledNotification) =>
       deliver({
-        body: t(
-          "You have a confirmed spot. If it does not fit your plans, you can cancel on the session page."
-        ),
+        copy: (t) => ({
+          body: t(
+            "You have a confirmed spot. If it does not fit your plans, you can cancel on the session page."
+          ),
+          title: t("%(leader)s enrolled you in %(session)s", {
+            leader: notification.actorName,
+            session: notification.sessionTitle,
+          }),
+        }),
         kind: "party_enrolled",
         path: enrollmentPath(notification.eventSlug, notification.sessionId),
         payload: { session_id: notification.sessionId },
         recipientUserId: notification.recipientUserId,
         sessionId: notification.sessionId,
-        title: t("%(leader)s enrolled you in %(session)s", {
-          leader: notification.actorName,
-          session: notification.sessionTitle,
-        }),
       });
 
     const fail = asEnrollmentFailure;
