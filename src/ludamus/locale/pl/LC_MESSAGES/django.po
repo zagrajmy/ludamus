@@ -8245,8 +8245,8 @@ msgid "Command menu"
 msgstr "Menu poleceń"
 
 #: src/ludamus/templates/components/command-menu.html
-msgid "Type a command or search…"
-msgstr "Wpisz polecenie lub szukaj…"
+msgid "Search or jump to…"
+msgstr "Szukaj lub przejdź do…"
 
 #: src/ludamus/templates/components/command-menu.html
 msgid "No results found."
