@@ -1,0 +1,23 @@
+diff --git a/dist/experimental/server/server.js b/dist/experimental/server/server.js
+index 2f654510decaf9d249fa03e7f3a5a1bdcd18de47..a8de66505e863bf02d397b698248e1f9f1b5b5de 100644
+--- a/dist/experimental/server/server.js
++++ b/dist/experimental/server/server.js
+@@ -894,6 +894,10 @@ export function renderToString(config, options) {
+                         emitHydrationMarkers: true,
+                     }
+                     : {});
++                // PATCH(zagrajmy): the whole-markup re-parse below proves view
++                // authoring (framing, structure, hydration root) and costs several
++                // parse5 passes per render, so it runs outside NODE_ENV=production.
++                if (globalThis.process?.env?.NODE_ENV !== 'production') {
+                 // Framing is checked for every render, hydratable or not. Static markup
+                 // is placed into a document the same way, so a root that does not close
+                 // cleanly swallows whatever the host writes after it either way.
+@@ -911,6 +915,7 @@ export function renderToString(config, options) {
+                         assertParsedRootMatchesView(fragments.scripted, nextDocument.body);
+                     }
+                 }
++                }
+                 return html;
+             },
+             catch: cause => new SerializationError({ cause }),

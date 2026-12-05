@@ -7,7 +7,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "build": "tsc -p tsconfig.build.json",
     "test": "vitest run --passWithNoTests",
-    "start": "node dist/main.js"
+    "start": "NODE_ENV=production node dist/main.js"
   },
   "dependencies": {
     "@effect/platform-node": "4.2.0",

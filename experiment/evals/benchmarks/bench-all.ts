@@ -183,6 +183,7 @@ const benchNew = async () => {
   const env = {
     ...process.env,
     DATABASE_PATH: database,
+    NODE_ENV: "production",
     PORT: String(port),
     PUBLIC_ORIGIN: `http://localhost:${port}`,
     SECRET_KEY: e2eEnv().SECRET_KEY ?? "e2e-secret-key",
