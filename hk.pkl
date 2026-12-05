@@ -23,7 +23,13 @@ local linters = new Mapping<String, Step> {
   // string; the Polish catalog crossed the line once Parley's copy joined
   // main's.
   ["check-added-large-files"] = (Builtins.check_added_large_files) {
-    exclude = List("poetry.lock", "src/ludamus/locale/*/LC_MESSAGES/django.po")
+    // The differential fixtures are export_cases.py's output: a few hundred
+    // Hypothesis cases per ported rule, replayed by the TypeScript port.
+    exclude = List(
+      "poetry.lock",
+      "src/ludamus/locale/*/LC_MESSAGES/django.po",
+      "experiment/packages/core/test/fixtures/differential/*.json",
+    )
   }
   ["check-merge-conflict"] = Builtins.check_merge_conflict
   // The chat's dev signing key is committed on purpose; deployments refuse it.
