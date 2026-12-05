@@ -1,0 +1,306 @@
+{
+  "label": "rust-ssr.1",
+  "origin": "http://localhost:8012",
+  "pages": [
+    {
+      "host": "crew.localhost",
+      "label": "events feed (crew sphere root)",
+      "path": "/",
+      "steps": [
+        {
+          "kind": "clickTitle",
+          "title": "Dark theme"
+        },
+        {
+          "kind": "clickTitle",
+          "title": "Light theme"
+        }
+      ],
+      "lighthouse": null,
+      "load": {
+        "bytesPerResponse": 22027,
+        "connections": 8,
+        "durationMs": 8013,
+        "errors": 0,
+        "requests": 9523,
+        "requestsPerSecond": 1188.4022015412475,
+        "statuses": {
+          "200": 9523
+        },
+        "totalMs": {
+          "count": 9523,
+          "max": 42.12530199999998,
+          "mean": 6.71689648461618,
+          "min": 1.5459869999999682,
+          "p50": 6.219348000000082,
+          "p95": 11.333254000001034,
+          "p99": 16.299692999999934
+        },
+        "ttfbMs": {
+          "count": 9523,
+          "max": 42.057263999999975,
+          "mean": 6.688895784521699,
+          "min": 1.5291540000000623,
+          "p50": 6.194745999999213,
+          "p95": 11.311579000001075,
+          "p99": 16.27056900000025
+        },
+        "url": "http://crew.localhost:8012/"
+      },
+      "vitals": {
+        "cumulativeLayoutShift": 0.0009,
+        "firstContentfulPaintMs": 2696,
+        "interactionToNextPaintMs": 72,
+        "interactions": 2,
+        "largestContentfulPaintMs": 3404,
+        "leftPage": false,
+        "reloads": 0,
+        "runs": 3,
+        "skippedSteps": 0,
+        "steps": 2,
+        "throttledTtfbMs": 152
+      },
+      "weight": {
+        "byType": {
+          "document": {
+            "bytes": 23383,
+            "count": 1
+          },
+          "stylesheet": {
+            "bytes": 141690,
+            "count": 1
+          },
+          "image": {
+            "bytes": 34189,
+            "count": 1
+          },
+          "script": {
+            "bytes": 543450,
+            "count": 8
+          },
+          "font": {
+            "bytes": 32607,
+            "count": 1
+          }
+        },
+        "consoleErrors": 0,
+        "cssBytes": 141690,
+        "cumulativeLayoutShift": 0.0009476912683910794,
+        "domContentLoadedMs": 56,
+        "htmlBytes": 23383,
+        "jsBytes": 543450,
+        "largestContentfulPaintMs": 64,
+        "loadMs": 56,
+        "requests": 12,
+        "status": 200,
+        "transferBytes": 775319,
+        "url": "http://crew.localhost:8012/"
+      }
+    },
+    {
+      "label": "landing (root sphere, anonymous)",
+      "path": "/",
+      "steps": [
+        {
+          "kind": "clickTitle",
+          "title": "Dark theme"
+        },
+        {
+          "kind": "clickTitle",
+          "title": "Light theme"
+        }
+      ],
+      "lighthouse": null,
+      "load": {
+        "bytesPerResponse": 96797,
+        "connections": 8,
+        "durationMs": 8014,
+        "errors": 0,
+        "requests": 5158,
+        "requestsPerSecond": 643.6327084074388,
+        "statuses": {
+          "200": 5158
+        },
+        "totalMs": {
+          "count": 5158,
+          "max": 65.41383599999972,
+          "mean": 12.40721543699116,
+          "min": 2.3192500000004657,
+          "p50": 10.555575999998837,
+          "p95": 23.094278999997186,
+          "p99": 32.12514899999951
+        },
+        "ttfbMs": {
+          "count": 5158,
+          "max": 65.32897900000535,
+          "mean": 12.331401651415298,
+          "min": 2.2683890000043903,
+          "p50": 10.482561999997415,
+          "p95": 23.010409000002255,
+          "p99": 32.016835000002175
+        },
+        "url": "http://localhost:8012/"
+      },
+      "vitals": {
+        "cumulativeLayoutShift": 0.0004,
+        "firstContentfulPaintMs": 3668,
+        "interactionToNextPaintMs": 128,
+        "interactions": 2,
+        "largestContentfulPaintMs": 4240,
+        "leftPage": false,
+        "reloads": 0,
+        "runs": 3,
+        "skippedSteps": 0,
+        "steps": 2,
+        "throttledTtfbMs": 152
+      },
+      "weight": {
+        "byType": {
+          "stylesheet": {
+            "bytes": 141690,
+            "count": 1
+          },
+          "document": {
+            "bytes": 98153,
+            "count": 1
+          },
+          "script": {
+            "bytes": 634548,
+            "count": 9
+          },
+          "image": {
+            "bytes": 26727,
+            "count": 1
+          },
+          "font": {
+            "bytes": 47730,
+            "count": 2
+          }
+        },
+        "consoleErrors": 0,
+        "cssBytes": 141690,
+        "cumulativeLayoutShift": 0.00004088858763376872,
+        "domContentLoadedMs": 117,
+        "htmlBytes": 98153,
+        "jsBytes": 634548,
+        "largestContentfulPaintMs": 128,
+        "loadMs": 121,
+        "requests": 14,
+        "status": 200,
+        "transferBytes": 948848,
+        "url": "http://localhost:8012/"
+      }
+    },
+    {
+      "label": "about",
+      "path": "/about/",
+      "steps": [
+        {
+          "kind": "clickTitle",
+          "title": "Dark theme"
+        },
+        {
+          "kind": "clickTitle",
+          "title": "Light theme"
+        }
+      ],
+      "lighthouse": null,
+      "load": {
+        "bytesPerResponse": 32138,
+        "connections": 8,
+        "durationMs": 8004,
+        "errors": 0,
+        "requests": 11965,
+        "requestsPerSecond": 1494.9030225705337,
+        "statuses": {
+          "200": 11965
+        },
+        "totalMs": {
+          "count": 11965,
+          "max": 32.322398000003886,
+          "mean": 5.341976631759313,
+          "min": 1.4451459999982035,
+          "p50": 4.719291000001249,
+          "p95": 9.748997000002419,
+          "p99": 15.671168999993824
+        },
+        "ttfbMs": {
+          "count": 11965,
+          "max": 32.311862999995355,
+          "mean": 5.313793770079333,
+          "min": 1.4192559999937657,
+          "p50": 4.6915100000042,
+          "p95": 9.718453000001318,
+          "p99": 15.623243000001821
+        },
+        "url": "http://localhost:8012/about/"
+      },
+      "vitals": {
+        "cumulativeLayoutShift": 0,
+        "firstContentfulPaintMs": 2724,
+        "interactionToNextPaintMs": 72,
+        "interactions": 2,
+        "largestContentfulPaintMs": 2724,
+        "leftPage": false,
+        "reloads": 0,
+        "runs": 3,
+        "skippedSteps": 0,
+        "steps": 2,
+        "throttledTtfbMs": 153
+      },
+      "weight": {
+        "byType": {
+          "document": {
+            "bytes": 33494,
+            "count": 1
+          },
+          "script": {
+            "bytes": 551292,
+            "count": 8
+          },
+          "stylesheet": {
+            "bytes": 141690,
+            "count": 1
+          },
+          "font": {
+            "bytes": 47730,
+            "count": 2
+          }
+        },
+        "consoleErrors": 0,
+        "cssBytes": 141690,
+        "cumulativeLayoutShift": 0.00004088858763376872,
+        "domContentLoadedMs": 77,
+        "htmlBytes": 33494,
+        "jsBytes": 551292,
+        "largestContentfulPaintMs": 80,
+        "loadMs": 77,
+        "requests": 12,
+        "status": 200,
+        "transferBytes": 774206,
+        "url": "http://localhost:8012/about/"
+      }
+    }
+  ],
+  "started": "2026-12-05T23:37:01.058Z",
+  "throttling": {
+    "cpuSlowdown": 4,
+    "downloadKbps": 1600,
+    "latencyMs": 150,
+    "uploadKbps": 750,
+    "viewport": {
+      "height": 720,
+      "width": 1280
+    }
+  },
+  "processes": {
+    "server": {
+      "cpuSeconds": 28.81,
+      "peakRssBytes": 125452288
+    },
+    "sidecar": {
+      "cpuSeconds": 20.66,
+      "peakRssBytes": 251801600
+    }
+  }
+}
