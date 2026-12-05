@@ -12,6 +12,9 @@ export type Rolls = {
   arrived: Roll | null;
   log: Roll[];
   receive: (message: unknown) => void;
+  // Reads the room's log again: rolls made while this person was away were
+  // sent only to the people connected then.
+  reload: () => Promise<void>;
   roll: (pool: number[]) => Promise<RollRefusal | null>;
   settle: () => void;
 };
@@ -46,23 +49,20 @@ export function useRolls(keeper: PassKeeper): Rolls {
     [keeper],
   );
 
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      try {
-        const response = await request("/rolls");
-        if (cancelled) return;
-        if (response.status === 403) return keeper.end("link-reset");
-        if (!response.ok) throw new Error(`status ${response.status}`);
-        add((await response.json()) as Roll[], false);
-      } catch (error) {
-        console.error("board: roll log did not load", error);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
+  const reload = useCallback(async () => {
+    try {
+      const response = await request("/rolls");
+      if (response.status === 403) return keeper.end("link-reset");
+      if (!response.ok) throw new Error(`status ${response.status}`);
+      add((await response.json()) as Roll[], false);
+    } catch (error) {
+      console.error("board: roll log did not load", error);
+    }
   }, [add, keeper, request]);
+
+  useEffect(() => {
+    void reload();
+  }, [reload]);
 
   const roll = useCallback(
     async (pool: number[]): Promise<RollRefusal | null> => {
@@ -97,7 +97,7 @@ export function useRolls(keeper: PassKeeper): Rolls {
   const settle = useCallback(() => setArrived(null), []);
 
   return useMemo(
-    () => ({ arrived, log, receive, roll, settle }),
-    [arrived, log, receive, roll, settle],
+    () => ({ arrived, log, receive, reload, roll, settle }),
+    [arrived, log, receive, reload, roll, settle],
   );
 }

@@ -21,8 +21,12 @@ export type Roll = {
   sub: string;
 };
 
+// A pass and when it was asked for: its five minutes run from about then,
+// however long the page took to start using it.
+export type Admission = { askedAt: number; bootstrap: Bootstrap };
+
 export type Answer =
-  | { bootstrap: Bootstrap; kind: "ready" }
+  | (Admission & { kind: "ready" })
   | { kind: "failed" | "gone" | "throttled" }
   | { kind: "name-invalid" | "name-required" };
 
@@ -33,6 +37,7 @@ export type Door = { bootstrapUrl: string };
 // host and the app share as one site. Django answers only this origin, and
 // the JSON content type makes the browser ask it first (a CORS preflight).
 export async function knock(door: Door, name?: string): Promise<Answer> {
+  const askedAt = Date.now();
   let response: Response;
   try {
     response = await fetch(door.bootstrapUrl, {
@@ -59,7 +64,7 @@ export async function knock(door: Door, name?: string): Promise<Answer> {
     console.error("board: bootstrap refused", response.status);
     return { kind: "failed" };
   }
-  return { bootstrap: body as Bootstrap, kind: "ready" };
+  return { askedAt, bootstrap: body as Bootstrap, kind: "ready" };
 }
 
 // NOTE: a pass lives five minutes. One older than this is fetched again
@@ -72,15 +77,16 @@ export type Ending = "gone" | "link-reset";
 // (re)connect, and each roll request carries one.
 export class PassKeeper {
   private latest: Bootstrap;
-  private issuedAt = Date.now();
+  private askedAt: number;
   private pending: Promise<Bootstrap> | null = null;
 
   constructor(
     private readonly door: Door,
-    first: Bootstrap,
+    first: Admission,
     private readonly onEnding: (ending: Ending) => void,
   ) {
-    this.latest = first;
+    this.latest = first.bootstrap;
+    this.askedAt = first.askedAt;
   }
 
   get bootstrap(): Bootstrap {
@@ -88,7 +94,7 @@ export class PassKeeper {
   }
 
   async pass(): Promise<string> {
-    if (Date.now() - this.issuedAt < PASS_REUSE_MS) return this.latest.pass;
+    if (Date.now() - this.askedAt < PASS_REUSE_MS) return this.latest.pass;
     const renewed = await this.renew();
     return renewed.pass;
   }
@@ -113,7 +119,7 @@ export class PassKeeper {
       .then((answer) => {
         if (answer.kind === "ready") {
           this.latest = answer.bootstrap;
-          this.issuedAt = Date.now();
+          this.askedAt = answer.askedAt;
           return answer.bootstrap;
         }
         // NOTE: a person Django no longer lets in (board deleted, or a guest

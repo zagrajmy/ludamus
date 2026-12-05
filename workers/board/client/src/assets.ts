@@ -1,5 +1,6 @@
 import {
   AssetRecordType,
+  defaultHandleExternalTldrawContent,
   type Editor,
   getHashForString,
   type TLAssetStore,
@@ -23,8 +24,13 @@ export function guardExternalContent(
   editor: Editor,
   { comingSoon, toasts }: { comingSoon: string; toasts: TLUiToastsContextType },
 ): void {
-  editor.registerExternalContentHandler("files", () => {
-    toasts.addToast({ severity: "info", title: comingSoon });
+  const refuse = () => toasts.addToast({ severity: "info", title: comingSoon });
+  editor.registerExternalContentHandler("files", refuse);
+  // NOTE: shapes copied from a tldraw canvas arrive here, not as files, and
+  // bring their images along as assets the store then refuses to upload.
+  editor.registerExternalContentHandler("tldraw", async (external) => {
+    if (external.content.assets.some(({ type }) => type !== "bookmark")) return refuse();
+    return defaultHandleExternalTldrawContent(editor, external);
   });
   // NOTE: tldraw's own link handler fetches the pasted page to read its
   // preview, and the board's Content-Security-Policy refuses any host but
