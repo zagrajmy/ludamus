@@ -31,4 +31,6 @@ python tests/e2e/scripts/bootstrap_confirmations.py
 python tests/e2e/scripts/bootstrap_dynamic_fields.py
 python tests/e2e/scripts/bootstrap_worst_case.py
 
+aubr -C src/ludamus/client build
+
 date -u +"seeded at %Y-%m-%dT%H:%M:%SZ"

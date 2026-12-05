@@ -7,6 +7,8 @@ import { parseArgs } from "node:util";
 
 import { Duration, Effect, Schedule } from "effect";
 
+import { requireDjangoBuild } from "../harness/servers.ts";
+
 const { values } = parseArgs({
   options: {
     connections: { default: "8", type: "string" },
@@ -133,6 +135,8 @@ const stop = async (child: ReturnType<typeof spawn>) => {
 };
 
 const benchOld = async () => {
+  requireDjangoBuild();
+
   const port = 8010;
   const database = retargetDatabase(port);
 

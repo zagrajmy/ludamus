@@ -8,6 +8,14 @@ const e2e = path.join(repo, "tests", "e2e");
 
 export const harnessPaths = {
   database: path.join(repo, "dev.e2e.sqlite3"),
+  djangoViteManifest: path.join(
+    repo,
+    "src",
+    "ludamus",
+    "static",
+    "vite",
+    "manifest.json"
+  ),
   e2e,
   e2eEnv: path.join(repo, ".env.e2e"),
   experiment,

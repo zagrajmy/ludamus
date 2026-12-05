@@ -96,6 +96,20 @@ export const requireBuild = () => {
   }
 };
 
+export const requireDjangoBuild = () => {
+  if (!existsSync(path.join(harnessPaths.venvBin, "django-admin"))) {
+    throw new HarnessError(
+      `${harnessPaths.venvBin}/django-admin is missing. Run \`poetry install\` from the repo root.`
+    );
+  }
+
+  if (!existsSync(harnessPaths.djangoViteManifest)) {
+    throw new HarnessError(
+      `Django's client build is missing (${harnessPaths.djangoViteManifest}): every page would answer 500. Run \`aubr -C src/ludamus/client build\` from the repo root.`
+    );
+  }
+};
+
 const e2eEnvironment = () => {
   const file = readEnvFile(harnessPaths.e2eEnv);
   const secretKey = file.get("SECRET_KEY");
@@ -214,10 +228,8 @@ export const startServer = async (
 ): Promise<Server> => {
   if (target === "new") {
     requireBuild();
-  } else if (!existsSync(path.join(harnessPaths.venvBin, "django-admin"))) {
-    throw new HarnessError(
-      `${harnessPaths.venvBin}/django-admin is missing. Run \`poetry install\` from the repo root.`
-    );
+  } else {
+    requireDjangoBuild();
   }
 
   mkdirSync(logDirectory, { recursive: true });
