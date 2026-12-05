@@ -60,6 +60,7 @@ from ludamus.pacts.moderation import (
 from ludamus.pacts.notifications import NotificationKind, SubscriptionSource
 from ludamus.pacts.party import PartyConsentMode, PartyMembershipStatus
 from ludamus.pacts.propose import AccreditationType, ImportLogStatus
+from ludamus.pacts.session_buckets import BucketColor
 from ludamus.pacts.sessions import SessionStatus
 from ludamus.pacts.sphere import SphereRole, SphereVisibility
 from ludamus.pacts.tags import (
@@ -2402,6 +2403,32 @@ class Track(models.Model):
             ),
             models.UniqueConstraint(
                 Lower("name"), "event", name="track_unique_name_per_event"
+            ),
+        )
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class SessionBucket(models.Model):
+    """Organizer-defined step sessions of an event are sorted into."""
+
+    event = models.ForeignKey(
+        Event, on_delete=models.CASCADE, related_name="session_buckets"
+    )
+    name = models.CharField(max_length=255)
+    order = models.PositiveIntegerField(default=0)
+    icon = models.CharField(max_length=50, blank=True)
+    color = models.CharField(
+        max_length=20, choices=[(c.value, c.name.title()) for c in BucketColor]
+    )
+
+    class Meta:
+        db_table = "session_bucket"
+        ordering: ClassVar = ["order", "name"]
+        constraints = (
+            models.UniqueConstraint(
+                Lower("name"), "event", name="session_bucket_unique_name_per_event"
             ),
         )
 

@@ -120,6 +120,7 @@ from ludamus.mills.propose.proposal_category_settings import (
 from ludamus.mills.propose.session_fields import CFPSessionFieldService
 from ludamus.mills.propose.wizard import ProposeSessionService
 from ludamus.mills.safety import EventBanService, ShadowbanService
+from ludamus.mills.session_buckets import SessionBucketsService
 from ludamus.mills.session_modal import SessionModalService
 from ludamus.mills.sessions import (
     ProposalStatusService,
@@ -403,6 +404,15 @@ class Services:
             spheres=self._repos.spheres,
             spaces=self._repos.space_tree,
             setup=self._repos.event_setup,
+            buckets=self._repos.session_buckets,
+        )
+
+    @cached_property
+    def session_buckets(self) -> SessionBucketsService:
+        return SessionBucketsService(
+            transaction=self._transaction,
+            buckets=self._repos.session_buckets,
+            events=self._repos.events,
         )
 
     @cached_property

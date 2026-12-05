@@ -105,6 +105,8 @@ floating UI for the same corner.{% endcomment %}
                             {% sidebar_link url="panel:cfp" slug=current_event.slug icon="rectangle-stack" label=t_cfp key="session-config" %}
                             {% translate "Proposals" as t_proposals %}
                             {% sidebar_link url="panel:proposals" slug=current_event.slug icon="document-text" label=t_proposals key="proposals" %}
+                            {% translate "Buckets" as t_session_buckets %}
+                            {% sidebar_link url="panel:session-buckets" slug=current_event.slug icon="inbox-stack" label=t_session_buckets key="session-buckets" %}
                             {% translate "Facilitators" as t_facilitators %}
                             {% sidebar_link url="panel:facilitators" slug=current_event.slug icon="user-group" label=t_facilitators key="facilitators" %}
                             {% translate "Discounts" as t_discounts %}
