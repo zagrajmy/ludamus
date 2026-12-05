@@ -87,6 +87,9 @@ local linters = new Mapping<String, Step> {
       "**/*.cjs",
       "**/*.css",
     )
+    // NOTE: experiment/ formats with its own oxfmt.config.ts; the root
+    // .oxfmtrc.json wraps some expressions differently, so only one can pass.
+    exclude = List("experiment/**")
   }
 
   // Frontend — oxlint, run as an aube devDep like oxfmt
