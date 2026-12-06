@@ -473,7 +473,7 @@
     },
     "new": {
       "baseUrl": "http://localhost:8000",
-      "durationMs": 1032209.225,
+      "durationMs": 975556.0650000001,
       "exitCode": 1,
       "files": {
         "about.spec.ts": {
@@ -525,15 +525,15 @@
           "skipped": 0
         },
         "event-details.webkit.spec.ts": {
-          "failed": 2,
+          "failed": 1,
           "flaky": 0,
-          "passed": 2,
+          "passed": 3,
           "skipped": 0
         },
         "event-filters.spec.ts": {
-          "failed": 1,
+          "failed": 0,
           "flaky": 0,
-          "passed": 49,
+          "passed": 50,
           "skipped": 0
         },
         "event-hero.spec.ts": {
@@ -639,9 +639,9 @@
           "skipped": 0
         },
         "panel-crud.spec.ts": {
-          "failed": 0,
+          "failed": 1,
           "flaky": 0,
-          "passed": 11,
+          "passed": 10,
           "skipped": 0
         },
         "panel-tracks.spec.ts": {
@@ -687,9 +687,9 @@
           "skipped": 0
         },
         "proposal-duration.spec.ts": {
-          "failed": 0,
+          "failed": 1,
           "flaky": 0,
-          "passed": 1,
+          "passed": 0,
           "skipped": 0
         },
         "proposal-form-layout.spec.ts": {
@@ -807,9 +807,9 @@
           "skipped": 0
         },
         "host-enrollment.auth.spec.ts": {
-          "failed": 2,
+          "failed": 1,
           "flaky": 0,
-          "passed": 0,
+          "passed": 1,
           "skipped": 0
         },
         "party-companion.auth.spec.ts": {
@@ -819,10 +819,10 @@
           "skipped": 0
         },
         "party-enrollment.auth.spec.ts": {
-          "failed": 1,
+          "failed": 0,
           "flaky": 0,
-          "passed": 0,
-          "skipped": 1
+          "passed": 2,
+          "skipped": 0
         },
         "party-refusals.auth.spec.ts": {
           "failed": 1,
@@ -935,12 +935,12 @@
         "worst-case.spec.ts",
         "write-in-fields.spec.ts"
       ],
-      "finishedAt": "2026-12-06T05:14:37.668Z",
+      "finishedAt": "2026-12-06T15:25:03.003Z",
       "projects": [
         "chromium",
         "chromium-auth"
       ],
-      "reportFile": "evals/results/e2e/2026-12-06T04-57-23Z-matrix-new/report.json"
+      "reportFile": "evals/results/e2e/2026-12-06T15-08-44Z-matrix-new/report.json"
     }
   }
 }
