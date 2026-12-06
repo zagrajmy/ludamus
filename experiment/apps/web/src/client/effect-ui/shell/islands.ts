@@ -13,6 +13,7 @@ export const islandNames = [
   "panel-opener",
   "panel-tools",
   "panel-filters",
+  "wizard",
 ] as const;
 
 export type IslandName = (typeof islandNames)[number];

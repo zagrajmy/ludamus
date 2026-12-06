@@ -11,6 +11,10 @@ import {
   PanelFacilitatorsPage,
   facilitatorsTitle,
 } from "../../client/effect-ui/pages/panel-facilitators.js";
+import {
+  ProposeContent,
+  ProposeWizard,
+} from "../../client/effect-ui/pages/propose.js";
 import { ConsentBanner } from "../../client/effect-ui/shell/consent-banner.js";
 import { Flashes } from "../../client/effect-ui/shell/flashes.js";
 import { Frame } from "../../client/effect-ui/shell/frame.js";
@@ -31,24 +35,32 @@ import type { Flags } from "../../client/model.js";
 import { PanelChromeFlags } from "../../client/panel/chrome.js";
 import { FacilitatorsFlags } from "../../client/panel/facilitators/flags.js";
 import { PanelPageFlags } from "../../client/panel/flags.js";
+import { ProposeFlags } from "../../client/propose/flags.js";
 import { ShellFlags } from "../../client/shell/flags.js";
 import { initShell } from "../../client/shell/model.js";
 import { aboutTitle } from "../../features/about/view.js";
 import { eventsFeedTitle } from "../../features/events-feed/view.js";
+import { proposeTitle } from "../../features/propose/view.js";
 import { documentTitle } from "../../features/shell/title.js";
 import { translator } from "../../ui/i18n.js";
 import { escapeAttribute, escapeText, shellHead } from "../document.js";
 import { IslandSlotMissing } from "./island-slot-missing.js";
+import { fillRichHtml, proposeRichHtml } from "./rich-html.js";
 
 export const EffectUiPage = UiSchema.TaggedEnum({
   About: { flags: AboutFlags },
   EventsFeed: { flags: EventsFeedFlags },
   PanelFacilitators: { chrome: PanelChromeFlags, flags: FacilitatorsFlags },
+  Propose: { flags: ProposeFlags },
 });
 
 export type RenderedPage = typeof EffectUiPage.Type;
 
-export type EffectUiEntry = "about" | "events-feed" | "panel-facilitators";
+export type EffectUiEntry =
+  | "about"
+  | "events-feed"
+  | "panel-facilitators"
+  | "propose";
 
 export type EntryAssets = Readonly<{
   entryScript: string;
@@ -90,6 +102,8 @@ export const PageDocument = Html.component({
           About: ({ flags }) => AboutContent(h, flags, t),
           EventsFeed: () => IslandSlot(h, "page"),
           PanelFacilitators: () => h.text(""),
+          Propose: ({ flags }) =>
+            ProposeContent(h, { eventName: flags.eventName, t }),
         }),
       ],
       shell,
@@ -106,7 +120,8 @@ type RenderedIsland = Readonly<{
 
 const island = <Model>(
   name: IslandName,
-  render: Effect.Effect<HtmlServer.Rendered<Model>>
+  render: Effect.Effect<HtmlServer.Rendered<Model>>,
+  transform: (html: string) => string = (html) => html
 ) =>
   render.pipe(
     Effect.flatMap((rendered) =>
@@ -118,7 +133,7 @@ const island = <Model>(
             })
           )
         : Effect.succeed<RenderedIsland>({
-            html: rendered.html,
+            html: transform(rendered.html),
             name,
             state: HtmlServer.serializeState(rendered.state),
           })
@@ -241,6 +256,19 @@ const renderIslands = (page: RenderedPage, shell: ShellFlags) => {
             ),
           ]
         : [],
+      Predicate.isTagged(page, "Propose")
+        ? [
+            island(
+              "wizard",
+              HtmlServer.renderToHtml(ProposeWizard, page.flags, islandOptions)
+            ).pipe(
+              Effect.map((rendered) => ({
+                ...rendered,
+                html: fillRichHtml(rendered.html, proposeRichHtml(page.flags)),
+              }))
+            ),
+          ]
+        : [],
     ].flat()
   );
 };
@@ -271,6 +299,7 @@ const titleOf = (page: RenderedPage, shell: ShellFlags) => {
       EventsFeed: () => eventsFeedTitle(context),
       PanelFacilitators: ({ chrome }) =>
         facilitatorsTitle(chrome, translator(shell.locale)),
+      Propose: () => proposeTitle(context),
     }),
     sphereName: shell.sphere.name,
   });
@@ -284,6 +313,7 @@ const foldkitFlags = (page: RenderedPage, shell: ShellFlags): Flags => ({
       PageFlags.Panel({
         flags: { chrome, page: PanelPageFlags.Facilitators({ flags }) },
       }),
+    Propose: ({ flags }) => PageFlags.Propose({ flags }),
   }),
   shell,
 });
@@ -320,6 +350,7 @@ export const entryOf = (page: RenderedPage): EffectUiEntry =>
     About: (): EffectUiEntry => "about",
     EventsFeed: (): EffectUiEntry => "events-feed",
     PanelFacilitators: (): EffectUiEntry => "panel-facilitators",
+    Propose: (): EffectUiEntry => "propose",
   });
 
 export const renderEffectUiDocument = Effect.fn("EffectUi.renderDocument")(
