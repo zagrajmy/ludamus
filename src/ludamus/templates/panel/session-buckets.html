@@ -61,14 +61,8 @@
                             </span>
                         </td>
                         <td role="cell"
-                            class="px-4 py-4 text-sm text-foreground-secondary max-sm:col-span-2 max-sm:p-0{% if not row.receives_new and not row.ready_to_plan %} max-sm:hidden{% endif %}">
-                            {% if row.receives_new and row.ready_to_plan %}
-                                {% translate "Receives new proposals. Its sessions can go on the schedule." %}
-                            {% elif row.receives_new %}
-                                {% translate "Receives new proposals." %}
-                            {% elif row.ready_to_plan %}
-                                {% translate "Its sessions can go on the schedule." %}
-                            {% endif %}
+                            class="px-4 py-4 text-sm text-foreground-secondary max-sm:col-span-2 max-sm:p-0{% if not row.role_label %} max-sm:hidden{% endif %}">
+                            {{ row.role_label|default_if_none:"" }}
                         </td>
                         <td role="cell" class="px-4 py-4 max-sm:col-span-2 max-sm:p-0">
                             <div class="flex items-center justify-end gap-4 whitespace-nowrap max-sm:justify-start">

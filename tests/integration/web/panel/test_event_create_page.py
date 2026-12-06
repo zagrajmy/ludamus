@@ -146,9 +146,10 @@ class TestEventCreatePageView:
         assert list(event.spaces.values_list("parent", flat=True)) == [None]
 
     def test_gives_an_empty_event_the_default_buckets(self, panel_client, sphere):
-        panel_client.post(URL, data=_post_data(slug=""))
+        response = panel_client.post(URL, data=_post_data(slug=""))
 
         event = Event.objects.get(sphere=sphere)
+        _assert_created(response, name="MiM 2027", url=f"/panel/event/{event.slug}/")
         assert list(
             event.session_buckets.values_list("name", "order", "icon", "color")
         ) == [

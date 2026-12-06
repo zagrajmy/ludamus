@@ -7,7 +7,12 @@ from django.contrib import messages
 from django.urls import reverse
 
 from ludamus.links.db.django.models import SessionBucket
-from ludamus.pacts.session_buckets import BucketColor, SessionBucketDTO
+from ludamus.pacts.session_buckets import (
+    BucketColor,
+    BucketRole,
+    RankedSessionBucketDTO,
+    SessionBucketDTO,
+)
 from tests.integration.conftest import EventFactory, SphereFactory
 from tests.integration.utils import (
     FormErrorsMatcher,
@@ -24,6 +29,8 @@ LIST_TEMPLATE = "panel/session-buckets.html"
 FORM_TEMPLATE = "panel/session-bucket-form.html"
 INFO_CLASS = "bg-info-bg text-info-text"
 ONLY_BUCKET_REASON = "The only bucket cannot be deleted."
+RECEIVES_NEW = "Receives new proposals."
+READY_TO_PLAN = "Its sessions can go on the schedule."
 DUPLICATE_NAME_ERROR = (
     "A bucket with this name already exists in this event. Pick another name."
 )
@@ -75,12 +82,13 @@ def _foreign_bucket():
     return _bucket(EventFactory(sphere=SphereFactory(name="Other"), slug="foreign"))
 
 
-def _row(bucket, *, receives_new, ready_to_plan, undeletable_reason=None):
+def _row(bucket, *, role, role_label, undeletable_reason=None):
     return {
-        "bucket": SessionBucketDTO.model_validate(bucket),
+        "bucket": RankedSessionBucketDTO(
+            **SessionBucketDTO.model_validate(bucket).model_dump(), role=role
+        ),
         "color_class": INFO_CLASS,
-        "receives_new": receives_new,
-        "ready_to_plan": ready_to_plan,
+        "role_label": role_label,
         "undeletable_reason": undeletable_reason,
     }
 
@@ -145,9 +153,11 @@ class TestSessionBucketsList:
             context_data=_context(
                 event,
                 rows=[
-                    _row(inbox, receives_new=True, ready_to_plan=False),
-                    _row(middle, receives_new=False, ready_to_plan=False),
-                    _row(ready, receives_new=False, ready_to_plan=True),
+                    _row(inbox, role=BucketRole.RECEIVES_NEW, role_label=RECEIVES_NEW),
+                    _row(middle, role=None, role_label=None),
+                    _row(
+                        ready, role=BucketRole.READY_TO_PLAN, role_label=READY_TO_PLAN
+                    ),
                 ],
             ),
         )
@@ -168,8 +178,8 @@ class TestSessionBucketsList:
                 rows=[
                     _row(
                         only,
-                        receives_new=True,
-                        ready_to_plan=True,
+                        role=BucketRole.RECEIVES_NEW_AND_READY_TO_PLAN,
+                        role_label=f"{RECEIVES_NEW} {READY_TO_PLAN}",
                         undeletable_reason=ONLY_BUCKET_REASON,
                     )
                 ],
@@ -250,6 +260,27 @@ class TestSessionBucketCreate:
                 event,
                 form=FormErrorsMatcher(
                     icon=["No icon has this name. Pick a name from heroicons.com."]
+                ),
+                bucket=None,
+            ),
+        )
+        assert not SessionBucket.objects.exists()
+
+    def test_post_re_renders_an_order_beyond_the_database_column(
+        self, panel_client, event
+    ):
+        response = panel_client.post(
+            _create_url(event), data=_post_data(order="2147483648")
+        )
+
+        assert_response(
+            response,
+            HTTPStatus.OK,
+            template_name=FORM_TEMPLATE,
+            context_data=_context(
+                event,
+                form=FormErrorsMatcher(
+                    order=["Ensure this value is less than or equal to 2147483647."]
                 ),
                 bucket=None,
             ),

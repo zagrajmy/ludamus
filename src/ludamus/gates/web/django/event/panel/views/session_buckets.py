@@ -11,10 +11,7 @@ from django.urls import reverse
 from django.utils.translation import gettext as _
 from django.views.generic.base import View
 
-from ludamus.gates.web.django.event.panel.forms import (
-    BUCKET_COLOR_CLASSES,
-    SessionBucketForm,
-)
+from ludamus.gates.web.django.event.panel.forms import SessionBucketForm
 from ludamus.gates.web.django.event.panel.views.base import (
     EventPanelMixin,
     PanelContext,
@@ -22,8 +19,11 @@ from ludamus.gates.web.django.event.panel.views.base import (
 from ludamus.gates.web.django.redirects import RedirectError
 from ludamus.pacts.errors import NotFoundError
 from ludamus.pacts.session_buckets import (
+    BucketColor,
+    BucketRole,
     DuplicateSessionBucketNameError,
     LastSessionBucketError,
+    RankedSessionBucketDTO,
     SessionBucketData,
     SessionBucketDTO,
 )
@@ -35,14 +35,20 @@ if TYPE_CHECKING:
 
 _LIST_URL = "panel:session-buckets"
 _FORM_TEMPLATE = "panel/session-bucket-form.html"
+_COLOR_CLASSES = {
+    BucketColor.WARNING: "bg-warning-bg text-warning-text",
+    BucketColor.INFO: "bg-info-bg text-info-text",
+    BucketColor.DANGER: "bg-danger-bg text-danger-text",
+    BucketColor.SUCCESS: "bg-success-bg text-success-text",
+    BucketColor.NEUTRAL: "bg-bg-tertiary text-foreground-muted",
+    BucketColor.PRIMARY: "bg-primary-light text-primary",
+}
 
 
 class _BucketRow(TypedDict):
-    bucket: SessionBucketDTO
+    bucket: RankedSessionBucketDTO
     color_class: str
-    # The ends of the order carry the workflow, so the list names them.
-    receives_new: bool
-    ready_to_plan: bool
+    role_label: str | None
     undeletable_reason: str | None
 
 
@@ -53,12 +59,6 @@ class _BucketsContext(TypedDict):
 class _BucketFormContext(TypedDict):
     form: SessionBucketForm
     bucket: SessionBucketDTO | None
-
-
-def _form_context(
-    form: SessionBucketForm, bucket: SessionBucketDTO | None
-) -> _BucketFormContext:
-    return {"form": form, "bucket": bucket}
 
 
 def _bucket_not_found(slug: str) -> RedirectError:
@@ -85,7 +85,8 @@ class SessionBucketsViewMixin(EventPanelMixin):
         self, form: SessionBucketForm, bucket: SessionBucketDTO | None
     ) -> HttpResponse:
         context = self.nav_context()
-        context.update(_form_context(form, bucket))
+        form_context: _BucketFormContext = {"form": form, "bucket": bucket}
+        context.update(form_context)
         return TemplateResponse(self.request, _FORM_TEMPLATE, context)
 
     def read_bucket(self, slug: str, pk: int) -> SessionBucketDTO:
@@ -102,23 +103,29 @@ class SessionBucketsPageView(SessionBucketsViewMixin, View):
 
     def get(self, _request: PanelRequest, **_kwargs: str) -> HttpResponse:
         context = self.nav_context()
-        buckets = self.request.services.session_buckets.list_buckets(
-            self.current_event.pk
-        )
-        last = len(buckets) - 1
-        undeletable_reason = (
-            _("The only bucket cannot be deleted.") if last == 0 else None
-        )
+        service = self.request.services.session_buckets
+        buckets = service.list_buckets(self.current_event.pk)
+        undeletable = service.undeletable_pks(self.current_event.pk)
+        role_labels = {
+            BucketRole.RECEIVES_NEW: _("Receives new proposals."),
+            BucketRole.READY_TO_PLAN: _("Its sessions can go on the schedule."),
+            BucketRole.RECEIVES_NEW_AND_READY_TO_PLAN: _(
+                "Receives new proposals. Its sessions can go on the schedule."
+            ),
+        }
         rows: _BucketsContext = {
             "rows": [
                 {
                     "bucket": bucket,
-                    "color_class": BUCKET_COLOR_CLASSES[bucket.color],
-                    "receives_new": position == 0,
-                    "ready_to_plan": position == last,
-                    "undeletable_reason": undeletable_reason,
+                    "color_class": _COLOR_CLASSES[bucket.color],
+                    "role_label": role_labels[bucket.role] if bucket.role else None,
+                    "undeletable_reason": (
+                        _("The only bucket cannot be deleted.")
+                        if bucket.pk in undeletable
+                        else None
+                    ),
                 }
-                for position, bucket in enumerate(buckets)
+                for bucket in buckets
             ]
         }
         context.update(rows)
@@ -150,11 +157,11 @@ class SessionBucketCreatePageView(SessionBucketsViewMixin, View):
 class SessionBucketEditPageView(SessionBucketsViewMixin, View):
     request: PanelRequest
 
-    def get(self, _request: PanelRequest, slug: str, pk: int) -> HttpResponse:
+    def get(self, _request: PanelRequest, *, slug: str, pk: int) -> HttpResponse:
         bucket = self.read_bucket(slug, pk)
         return self.render_form(SessionBucketForm(initial=bucket.model_dump()), bucket)
 
-    def post(self, _request: PanelRequest, slug: str, pk: int) -> HttpResponse:
+    def post(self, _request: PanelRequest, *, slug: str, pk: int) -> HttpResponse:
         bucket = self.read_bucket(slug, pk)
         form = SessionBucketForm(self.request.POST)
         if form.is_valid():
@@ -178,7 +185,7 @@ class SessionBucketDeleteActionView(SessionBucketsViewMixin, View):
     request: PanelRequest
     http_method_names = ("post",)
 
-    def post(self, _request: PanelRequest, slug: str, pk: int) -> HttpResponse:
+    def post(self, _request: PanelRequest, *, slug: str, pk: int) -> HttpResponse:
         try:
             self.request.services.session_buckets.delete(
                 event_pk=self.current_event.pk, pk=pk

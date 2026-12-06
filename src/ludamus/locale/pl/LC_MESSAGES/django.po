@@ -2897,6 +2897,20 @@ msgid ""
 msgstr "Etap o tej nazwie już istnieje w tym wydarzeniu. Wybierz inną nazwę."
 
 #: src/ludamus/gates/web/django/event/panel/views/session_buckets.py
+msgid "Receives new proposals."
+msgstr "Przyjmuje nowe zgłoszenia."
+
+#: src/ludamus/gates/web/django/event/panel/views/session_buckets.py
+msgid "Its sessions can go on the schedule."
+msgstr "Jego punkty programu można umieszczać w harmonogramie."
+
+#: src/ludamus/gates/web/django/event/panel/views/session_buckets.py
+msgid "Receives new proposals. Its sessions can go on the schedule."
+msgstr ""
+"Przyjmuje nowe zgłoszenia. Jego punkty programu można umieszczać w "
+"harmonogramie."
+
+#: src/ludamus/gates/web/django/event/panel/views/session_buckets.py
 msgid "The only bucket cannot be deleted."
 msgstr "Jedynego etapu nie można usunąć."
 
@@ -14714,20 +14728,6 @@ msgstr "Etap"
 msgctxt "bucket"
 msgid "Role"
 msgstr "Rola"
-
-#: src/ludamus/templates/panel/session-buckets.html
-msgid "Receives new proposals. Its sessions can go on the schedule."
-msgstr ""
-"Przyjmuje nowe zgłoszenia. Jego punkty programu można umieszczać w "
-"harmonogramie."
-
-#: src/ludamus/templates/panel/session-buckets.html
-msgid "Receives new proposals."
-msgstr "Przyjmuje nowe zgłoszenia."
-
-#: src/ludamus/templates/panel/session-buckets.html
-msgid "Its sessions can go on the schedule."
-msgstr "Jego punkty programu można umieszczać w harmonogramie."
 
 #: src/ludamus/templates/panel/session-buckets.html
 msgid "Are you sure you want to delete this bucket?"

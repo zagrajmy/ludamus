@@ -15,7 +15,7 @@ from pydantic import ValidationError
 
 from ludamus.pacts.discounts import DiscountMethod
 from ludamus.pacts.integrations import IntegrationImplementationId, IntegrationKind
-from ludamus.pacts.session_buckets import BucketColor
+from ludamus.pacts.session_buckets import MAX_SESSION_BUCKET_ORDER, BucketColor
 from ludamus.pacts.tickets import (
     MAX_TICKET_PRICE,
     MAX_TICKET_QUANTITY,
@@ -204,14 +204,6 @@ BUCKET_COLOR_LABELS = {
     BucketColor.NEUTRAL: _("Grey"),
     BucketColor.PRIMARY: _("Coral"),
 }
-BUCKET_COLOR_CLASSES = {
-    BucketColor.WARNING: "bg-warning-bg text-warning-text",
-    BucketColor.INFO: "bg-info-bg text-info-text",
-    BucketColor.DANGER: "bg-danger-bg text-danger-text",
-    BucketColor.SUCCESS: "bg-success-bg text-success-text",
-    BucketColor.NEUTRAL: "bg-bg-tertiary text-foreground-muted",
-    BucketColor.PRIMARY: "bg-primary-light text-primary",
-}
 
 
 class SessionBucketForm(forms.Form):
@@ -226,6 +218,7 @@ class SessionBucketForm(forms.Form):
     order = forms.IntegerField(
         label=_("Order"),
         min_value=0,
+        max_value=MAX_SESSION_BUCKET_ORDER,
         initial=0,
         help_text=_(
             "The bucket with the lowest number receives new proposals. Only"

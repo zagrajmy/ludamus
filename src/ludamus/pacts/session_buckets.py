@@ -15,6 +15,17 @@ class BucketColor(StrEnum):
     PRIMARY = "primary"
 
 
+class BucketRole(StrEnum):
+    # The ends of the order carry the workflow; a lone bucket is both ends.
+    RECEIVES_NEW = "receives_new"
+    READY_TO_PLAN = "ready_to_plan"
+    RECEIVES_NEW_AND_READY_TO_PLAN = "receives_new_and_ready_to_plan"
+
+
+# NOTE: PostgreSQL stores a PositiveIntegerField as a 32-bit integer.
+MAX_SESSION_BUCKET_ORDER = 2_147_483_647
+
+
 class DuplicateSessionBucketNameError(Exception):
     pass
 
@@ -25,7 +36,7 @@ class LastSessionBucketError(Exception):
 
 class SessionBucketData(BaseModel):
     name: str = Field(min_length=1, max_length=255)
-    order: int = Field(ge=0)
+    order: int = Field(ge=0, le=MAX_SESSION_BUCKET_ORDER)
     icon: str = Field(default="", max_length=50)
     color: BucketColor
 
@@ -35,6 +46,10 @@ class SessionBucketDTO(SessionBucketData):
 
     pk: int
     event_id: int
+
+
+class RankedSessionBucketDTO(SessionBucketDTO):
+    role: BucketRole | None
 
 
 class SessionBucketRepositoryProtocol(Protocol):
@@ -55,7 +70,8 @@ class SessionBucketRepositoryProtocol(Protocol):
 
 
 class SessionBucketsServiceProtocol(Protocol):
-    def list_buckets(self, event_pk: int) -> list[SessionBucketDTO]: ...
+    def list_buckets(self, event_pk: int) -> list[RankedSessionBucketDTO]: ...
+    def undeletable_pks(self, event_pk: int) -> frozenset[int]: ...
     def read(self, *, event_pk: int, pk: int) -> SessionBucketDTO: ...
     def create(self, event_pk: int, data: SessionBucketData) -> SessionBucketDTO: ...
     def update(
