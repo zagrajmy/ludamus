@@ -1,6 +1,13 @@
-import { Duration, Effect, Option, Predicate, Schedule, Stream } from "effect";
-import { Subscription } from "effect/ui";
-import type { Command, Component } from "effect/ui";
+import {
+  Duration,
+  Effect,
+  Option,
+  Predicate,
+  Schedule,
+  Schema,
+  Stream,
+} from "effect";
+import { Command, Component, Subscription } from "effect/ui";
 import { Html, HtmlSubscription } from "effect/ui/html";
 
 import { translator } from "../../../../ui/i18n.js";
@@ -49,7 +56,7 @@ import {
   ScheduleIslandProps,
 } from "./island-model.js";
 import type { FoldDay } from "./island-model.js";
-import { SessionModal } from "./modal.js";
+import type { SessionDialog } from "./modal.js";
 import { FilterToolbar, NoResults } from "./toolbar.js";
 
 type Model = typeof ScheduleIslandModel.Type;
@@ -817,6 +824,7 @@ const updateEventPage: Update = (model, props, message) =>
         onNone: () => plan(model),
         onSome: (state) => {
           const enrolled = holds(event.footer, "You're enrolled");
+          const seatsT = translator(props.locale);
           const waiting = holds(event.footer, "On the waiting list");
 
           const next = updateShown(
@@ -848,7 +856,19 @@ const updateEventPage: Update = (model, props, message) =>
             PatchSeat.make({
               ...projection(next),
               enrolled,
+              enrolledLabel: seatsT.n(
+                "%(counter)s participant enrolled",
+                "%(counter)s participants enrolled",
+                event.seats.enrolledCount,
+                { counter: event.seats.enrolledCount }
+              ),
               sessionId: event.sessionId,
+              spotsLabel: seatsT.n(
+                "%(counter)s spot left",
+                "%(counter)s spots left",
+                event.seats.seatsLeft,
+                { counter: event.seats.seatsLeft }
+              ),
               waiting,
             }),
           ]);
@@ -1123,6 +1143,47 @@ const initialModel = (props: Props): Model => ({
   visibleCount: props.visibleCount,
 });
 
+const LazySessionDialog = Component.lazy<typeof SessionDialog>(
+  "SessionDialog",
+  async () => {
+    const loaded = await import("./modal.js");
+
+    return loaded.SessionDialog;
+  }
+);
+
+const IDLE_TIMEOUT_MS = 4000;
+
+const whenIdle = Effect.callback<undefined>((resume) => {
+  const done = () => {
+    resume(Effect.succeed(undefined));
+  };
+
+  if ("requestIdleCallback" in window) {
+    window.requestIdleCallback(done, { timeout: IDLE_TIMEOUT_MS });
+  } else {
+    setTimeout(done, IDLE_TIMEOUT_MS);
+  }
+});
+
+export const PreloadDialog = Command.make(
+  "PreloadDialog",
+  { args: { signedIn: Schema.Boolean } },
+  ({ signedIn }) =>
+    whenIdle.pipe(
+      Effect.andThen(
+        Effect.promise(async () => {
+          await Promise.all([
+            LazySessionDialog.preload(),
+            import("./dom-dialog.js"),
+            signedIn ? import("../../../rpc.js") : undefined,
+          ]);
+        })
+      ),
+      Effect.as(Component.noop)
+    )
+);
+
 export const ScheduleIsland = Html.component({
   message: ScheduleIslandMessage,
   model: ScheduleIslandModel,
@@ -1134,6 +1195,7 @@ export const ScheduleIsland = Html.component({
 
     return $.set(model).run(
       ReadClock.make(),
+      PreloadDialog.make({ signedIn: $.props.signedIn }),
       ReplaceQuery.make({ updates: filterUpdates($.props, model.filters) }),
       ...Option.match($.props.openSession, {
         onNone: (): readonly Cmd[] => [],
@@ -1175,12 +1237,33 @@ export const ScheduleIsland = Html.component({
         isShown: isFiltering(model.filters) && model.visibleCount === 0,
         t,
       }),
-      SessionModal(h, {
-        model,
-        slug: h.props.slug,
-        t,
-        useParticipantsLabel: h.props.useParticipantsLabel,
-      })
+      h.dialog
+        .id("session-dialog")
+        .class("modal modal-capped max-w-200 w-[calc(100%-0.5rem)]")
+        .attr(
+          "aria-labelledby",
+          Option.isSome(model.shown)
+            ? `session-${model.shown.value.id}-title`
+            : undefined
+        )
+        .children(
+          Option.isSome(model.shown) &&
+            LazySessionDialog(h, {
+              key: String(model.shown.value.id),
+              onEmit: {
+                ChoseFooter: ({ sessionId }) =>
+                  ScheduleIslandMessage.ClickedFooterChoice({ sessionId }),
+                Closed: () => ScheduleIslandMessage.ClosedSessionDialog(),
+              },
+              props: {
+                enrollment: model.enrollment,
+                locale: h.props.locale,
+                session: model.shown.value,
+                slug: h.props.slug,
+                useParticipantsLabel: h.props.useParticipantsLabel,
+              },
+            })
+        )
     );
   },
 });

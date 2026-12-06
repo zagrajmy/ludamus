@@ -1,8 +1,42 @@
-import { startRoomLanes } from "../../../event-page/room-lanes.js";
-import { startScheduleNow } from "../../../event-page/schedule-now.js";
-import { startScheduleRail } from "../../../event-page/schedule-rail.js";
-
 const MOUNT_ATTEMPTS = 60;
+
+const startScripts = async (
+  options: Readonly<{ onDay: (date: string) => void; signal: AbortSignal }>
+) => {
+  const { onDay, signal } = options;
+  const lanes = document.querySelector<HTMLElement>(".room-lanes");
+  const rail = document.querySelector<HTMLElement>(".schedule-rail");
+
+  const [roomLanes, scheduleRail, scheduleNow] = await Promise.all([
+    lanes === null ? null : import("../../../event-page/room-lanes.js"),
+    rail === null ? null : import("../../../event-page/schedule-rail.js"),
+    import("../../../event-page/schedule-now.js"),
+  ]);
+
+  if (signal.aborted) {
+    return;
+  }
+
+  if (lanes !== null && roomLanes !== null) {
+    roomLanes.startRoomLanes({ lanes, onDay, signal });
+  }
+
+  if (rail !== null && scheduleRail !== null) {
+    scheduleRail.startScheduleRail(rail, signal);
+  }
+
+  scheduleNow.startScheduleNow(signal);
+};
+
+const startSafely = async (
+  options: Readonly<{ onDay: (date: string) => void; signal: AbortSignal }>
+) => {
+  try {
+    await startScripts(options);
+  } catch (error) {
+    reportError(error);
+  }
+};
 
 export const startEnhancements = (onDay: (date: string) => void) => {
   const controller = new AbortController();
@@ -24,19 +58,7 @@ export const startEnhancements = (onDay: (date: string) => void) => {
       return;
     }
 
-    const lanes = document.querySelector<HTMLElement>(".room-lanes");
-
-    if (lanes !== null) {
-      startRoomLanes({ lanes, onDay, signal });
-    }
-
-    const rail = document.querySelector<HTMLElement>(".schedule-rail");
-
-    if (rail !== null) {
-      startScheduleRail(rail, signal);
-    }
-
-    startScheduleNow(signal);
+    void startSafely({ onDay, signal });
   };
 
   requestAnimationFrame(mount);

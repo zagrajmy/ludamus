@@ -1,10 +1,12 @@
-import type { EnrollActions } from "@zagrajmy/core/contracts";
+import type { EnrollActions } from "@zagrajmy/core/enrollment/footer";
 import { formatDate, shortDate } from "@zagrajmy/i18n";
-import { DateTime, Option } from "effect";
+import { DateTime, Option, Schema } from "effect";
+import { UiSchema } from "effect/ui";
 import type { View } from "effect/ui";
-import type { Html } from "effect/ui/html";
+import { Html } from "effect/ui/html";
 
 import { cx } from "../../../../ui/cx.js";
+import { Locale, translator } from "../../../../ui/i18n.js";
 import type { Translator } from "../../../../ui/i18n.js";
 import type { IconData } from "../../../../ui/icon.js";
 import {
@@ -21,19 +23,37 @@ import {
 } from "../../../../ui/icons.js";
 import { enrollmentPath } from "../../../event-page/enrollment/model.js";
 import type { FooterState } from "../../../event-page/enrollment/model.js";
-import type { RosterEntry, SessionView } from "../../../event-page/flags.js";
+import { SessionView } from "../../../event-page/flags.js";
+import type { RosterEntry } from "../../../event-page/flags.js";
 import { Icon } from "../../kit/icon.js";
-import { Enrollment, ScheduleIslandMessage } from "./island-model.js";
-import type { ScheduleIslandModel } from "./island-model.js";
+import { Enrollment } from "./island-model.js";
 import { WriteRawHtml } from "./raw-html.js";
 import { CoverHeading, LocationCrumbs, PersonAvatar } from "./session-card.js";
 
-type Message = typeof ScheduleIslandMessage.Type;
+export const SessionDialogMessage = UiSchema.TaggedEnum({
+  ClickedClose: {},
+  ClickedFooterChoice: { sessionId: Schema.Int },
+});
+
+export const SessionDialogEvents = UiSchema.TaggedEnum({
+  ChoseFooter: { sessionId: Schema.Int },
+  Closed: {},
+});
+
+export const SessionDialogProps = Schema.Struct({
+  enrollment: Enrollment,
+  locale: Locale,
+  session: SessionView,
+  slug: Schema.String,
+  useParticipantsLabel: Schema.Boolean,
+});
+
+type Message = typeof SessionDialogMessage.Type;
 
 type H = Html.H<Message>;
 
 type Context = Readonly<{
-  model: typeof ScheduleIslandModel.Type;
+  enrollment: typeof Enrollment.Type;
   slug: string;
   t: Translator;
   useParticipantsLabel: boolean;
@@ -439,7 +459,7 @@ const Info = (h: H, session: SessionView, context: Context) =>
   );
 
 const seatFor = (context: Context, sessionId: number) =>
-  Enrollment.match(context.model.enrollment, {
+  Enrollment.match(context.enrollment, {
     Loading: () => Option.none<FooterState>(),
     NotAvailable: () => Option.none<FooterState>(),
     Seat: ({ state }) =>
@@ -497,7 +517,7 @@ const Submit = (
     .attr("aria-disabled", options.state.busy ? "true" : undefined)
     .on(
       "click",
-      ScheduleIslandMessage.ClickedFooterChoice({
+      SessionDialogMessage.ClickedFooterChoice({
         sessionId: options.state.sessionId,
       })
     )
@@ -645,7 +665,7 @@ const footerClass =
   "modal-footer-lg px-6 pt-4 flex items-center justify-between gap-2 border-t border-border shrink-0 bg-bg-secondary";
 
 const Footer = (h: H, session: SessionView, context: Context) =>
-  Enrollment.match(context.model.enrollment, {
+  Enrollment.match(context.enrollment, {
     Loading: () => h.text(""),
     NotAvailable: () => h.text(""),
     Seat: ({ state }) =>
@@ -693,7 +713,7 @@ const CloseButton = (
     )
     .attr("data-modal-close", `session-${options.sessionId}`)
     .attr("aria-label", options.t.t("Close"))
-    .on("click", ScheduleIslandMessage.ClosedSessionDialog())
+    .on("click", SessionDialogMessage.ClickedClose())
     .children(Icon(h, xMarkMini, "w-5 h-5"));
 
 const Body = (h: H, session: SessionView, context: Context) =>
@@ -761,20 +781,34 @@ const Content = (h: H, session: SessionView, context: Context) => {
     );
 };
 
-export const SessionModal = (h: H, context: Context) => {
-  const { shown } = context.model;
+export const SessionDialog = Html.component({
+  events: SessionDialogEvents,
+  message: SessionDialogMessage,
+  model: Schema.Struct({}),
+  name: "SessionDialog",
+  props: SessionDialogProps,
+}).make({
+  init: () => ({}),
+  update: {
+    ClickedClose: ($) => $.emit(SessionDialogEvents.Closed()),
+    ClickedFooterChoice: ($, { sessionId }) =>
+      $.emit(SessionDialogEvents.ChoseFooter({ sessionId })),
+  },
+  view: (h) => {
+    const { props } = h;
 
-  return h.dialog
-    .id("session-dialog")
-    .class("modal modal-capped max-w-200 w-[calc(100%-0.5rem)]")
-    .attr(
-      "aria-labelledby",
-      Option.isSome(shown) ? `session-${shown.value.id}-title` : undefined
-    )
-    .children(
-      Option.isSome(shown) && [
-        Content(h, shown.value, context),
-        Footer(h, shown.value, context),
-      ]
-    );
-};
+    const context = {
+      enrollment: props.enrollment,
+      slug: props.slug,
+      t: translator(props.locale),
+      useParticipantsLabel: props.useParticipantsLabel,
+    };
+
+    return h.div
+      .class("contents")
+      .children(
+        Content(h, props.session, context),
+        Footer(h, props.session, context)
+      );
+  },
+});

@@ -68,6 +68,33 @@ export const readEventPage = implement(readEventPageContract, ({ slug }) =>
   })
 );
 
+export const readEventSessionPage = Effect.fn("EventPage.readSession")(
+  function* readEventSessionPage(
+    input: Readonly<{ sessionId: number; slug: string }>
+  ) {
+    const { event, now } = yield* openEvent(input.slug);
+    const sessions = yield* SessionStore;
+    const windows = yield* EnrollmentConfigStore;
+
+    const card = yield* sessions.readScheduledCard({
+      eventId: event.id,
+      now,
+      sessionId: SessionId.make(input.sessionId),
+    });
+
+    if (Option.isNone(card)) {
+      return yield* new NotFound({
+        entity: "Session",
+        key: String(input.sessionId),
+      });
+    }
+
+    const enrollmentWindows = yield* windows.listByEvent(event.id);
+
+    return { card: card.value, enrollmentWindows, event };
+  }
+);
+
 export const readEventSession = implement(
   readEventSessionContract,
   ({ sessionId, slug }) =>

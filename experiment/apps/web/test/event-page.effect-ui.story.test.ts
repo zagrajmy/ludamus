@@ -15,7 +15,10 @@ import {
 } from "../src/client/effect-ui/pages/event-page/island-commands.js";
 import { ScheduleIslandMessage } from "../src/client/effect-ui/pages/event-page/island-model.js";
 import { scheduleIslandProps } from "../src/client/effect-ui/pages/event-page/page.js";
-import { ScheduleIsland } from "../src/client/effect-ui/pages/event-page/schedule-island.js";
+import {
+  PreloadDialog,
+  ScheduleIsland,
+} from "../src/client/effect-ui/pages/event-page/schedule-island.js";
 import { ScheduleLayout } from "../src/client/event-page/flags.js";
 import { eventPageFlags } from "./event-page.fixtures.js";
 
@@ -34,6 +37,7 @@ const started = (props: typeof cards) =>
   Effect.map(Story.make(ScheduleIsland, props), (steps) =>
     steps
       .resolve(ReadClock, ScheduleIslandMessage.ReadClock({ now: props.now }))
+      .resolve(PreloadDialog, Component.noop)
       .resolve(ReplaceQuery, Component.noop)
       .resolve(
         Project,
