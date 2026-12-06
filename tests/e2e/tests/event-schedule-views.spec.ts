@@ -282,6 +282,39 @@ test.describe("Event schedule views", () => {
     await expect.poll(panned).toBeGreaterThan(0);
   });
 
+  test("a mouse pan of the grid holds the grabbing cursor page-wide until release", async ({
+    browserName,
+    isMobile,
+    page,
+  }) => {
+    test.skip(isMobile, "hover cursors are meaningless on touch devices");
+    test.skip(
+      browserName === "firefox",
+      "Playwright's Firefox driver dispatches no pointerup/mouseup after a drag, so the pan never ends under automation (real Firefox fires mouseup)",
+    );
+    await page.goto(`${DENSE_EVENT_URL}?view=rooms`);
+    const grid = page.getByRole("region", { name: "Rooms schedule" });
+    const outside = page.getByRole("tab", { name: "Rooms" });
+    const cursorOf = (locator: typeof grid): Promise<string> =>
+      locator.evaluate((el) => getComputedStyle(el).cursor);
+
+    const box = await grid.boundingBox();
+    expect(box).not.toBeNull();
+    const x = box!.x + box!.width / 2;
+    const y = box!.y + 80;
+    await page.mouse.move(x, y);
+    await page.keyboard.down("Space");
+    await page.mouse.down();
+    await page.mouse.move(x - 160, y, { steps: 8 });
+
+    await expect.poll(() => cursorOf(outside)).toBe("grabbing");
+    await expect.poll(() => grid.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+
+    await page.mouse.up();
+    await page.keyboard.up("Space");
+    await expect.poll(() => cursorOf(outside)).not.toBe("grabbing");
+  });
+
   test("the current day stays outside the edge fade and follows vertical scroll", async ({
     page,
   }) => {
