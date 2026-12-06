@@ -34,9 +34,13 @@ export const TabList = <M>(h: Html.H<M>, tabs: readonly TabLink[]) =>
       )
   );
 
-export const TabShell = <M, B extends View.Children<M>>(
+export const TabShell = <M>(
   h: Html.H<M>,
-  options: Readonly<{ body: B; bodyClass?: string; tabs: readonly TabLink[] }>
+  options: Readonly<{
+    body: View.Children<M, never>;
+    bodyClass?: string;
+    tabs: readonly TabLink[];
+  }>
 ) =>
   h.div
     .class(

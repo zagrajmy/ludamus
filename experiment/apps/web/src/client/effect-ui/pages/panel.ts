@@ -1,0 +1,151 @@
+import { Option } from "effect";
+import type { Html } from "effect/ui/html";
+
+import { bullet } from "../../../features/shell/title.js";
+import type { PageTitle } from "../../../features/shell/title.js";
+import type { Translator } from "../../../ui/i18n.js";
+import type {
+  PanelChromeFlags,
+  PanelCurrentEvent,
+} from "../../panel/chrome.js";
+import { PanelPageFlags } from "../../panel/flags.js";
+import type { ShellFlags } from "../../shell/flags.js";
+import { PanelFrame } from "../shell/panel-frame.js";
+import { cfpView } from "./panel-cfp.js";
+import { dashboardView } from "./panel-dashboard.js";
+import {
+  facilitatorBinView,
+  facilitatorDetailView,
+  facilitatorFormView,
+} from "./panel-facilitator-pages.js";
+import {
+  FacilitatorsContent,
+  facilitatorsHeader,
+} from "./panel-facilitators.js";
+import { proposalDetailView } from "./panel-proposal-detail.js";
+import { proposalFormView } from "./panel-proposal-form.js";
+import { proposalsView } from "./panel-proposals.js";
+import { timetableView } from "./panel-timetable.js";
+import { trackFormView, tracksView } from "./panel-tracks.js";
+import type { PanelPageView } from "./panel-view.js";
+
+const portedTags = new Set<PanelPageFlags["_tag"]>([
+  "Cfp",
+  "Dashboard",
+  "FacilitatorBin",
+  "FacilitatorDetail",
+  "FacilitatorForm",
+  "Facilitators",
+  "ProposalDetail",
+  "ProposalForm",
+  "Proposals",
+  "Timetable",
+  "TrackForm",
+  "Tracks",
+]);
+
+export const isPortedPanelPage = (page: PanelPageFlags) =>
+  portedTags.has(page._tag);
+
+const emptyView = <M>(h: Html.H<M>, t: Translator): PanelPageView<M> => ({
+  content: [h.text("")],
+  header: { subtitle: [], title: t.t("Dashboard") },
+});
+
+const viewOf = <M>(
+  h: Html.H<M>,
+  options: Readonly<{
+    event: PanelCurrentEvent;
+    page: PanelPageFlags;
+    t: Translator;
+  }>
+): PanelPageView<M> => {
+  const { event, t } = options;
+
+  return PanelPageFlags.match(options.page, {
+    Cfp: ({ flags }) => cfpView(h, { event, flags, t }),
+    Dashboard: ({ flags }) => dashboardView(h, { event, stats: flags, t }),
+    FacilitatorBin: ({ flags }) => facilitatorBinView(h, { event, flags, t }),
+    FacilitatorDetail: ({ flags }) =>
+      facilitatorDetailView(h, { event, flags, t }),
+    FacilitatorForm: ({ flags }) => facilitatorFormView(h, { event, flags, t }),
+    Facilitators: ({ flags }) => ({
+      content: [FacilitatorsContent(h, { event, flags, t })],
+      header: facilitatorsHeader(h, { event, t }),
+    }),
+    ProposalDetail: ({ flags }) => proposalDetailView(h, { event, flags, t }),
+    ProposalForm: ({ flags }) => proposalFormView(h, { event, flags, t }),
+    Proposals: ({ flags }) => proposalsView(h, { event, flags, t }),
+    Timetable: () => timetableView(h, { event, t }),
+    TrackForm: ({ flags }) => trackFormView(h, { event, flags, t }),
+    Tracks: ({ flags }) => tracksView(h, { event, flags, t }),
+  });
+};
+
+export const PanelPage = <M>(
+  h: Html.H<M>,
+  options: Readonly<{
+    chrome: PanelChromeFlags;
+    page: PanelPageFlags;
+    shell: ShellFlags;
+    t: Translator;
+  }>
+) => {
+  const { chrome, page, shell, t } = options;
+
+  const view = Option.match(chrome.currentEvent, {
+    onNone: () => emptyView(h, t),
+    onSome: (event) => viewOf(h, { event, page, t }),
+  });
+
+  return PanelFrame(h, {
+    chrome,
+    content: view.content,
+    header: view.header,
+    shell,
+    t,
+  });
+};
+
+const pageTitleOf = (page: PanelPageFlags, t: Translator) =>
+  PanelPageFlags.match(page, {
+    Cfp: () => t.t("Call for Proposals"),
+    Dashboard: () => t.t("Dashboard"),
+    FacilitatorBin: () => `${t.t("Bin")}${bullet}${t.t("Facilitators")}`,
+    FacilitatorDetail: ({ flags }) =>
+      `${flags.displayName}${bullet}${t.t("Facilitators")}`,
+    FacilitatorForm: ({ flags }) =>
+      Option.isSome(flags.facilitatorSlug)
+        ? t.t("Edit Facilitator")
+        : t.t("New Facilitator"),
+    Facilitators: () => t.t("Facilitators"),
+    ProposalDetail: ({ flags }) => `${flags.title}${bullet}${t.t("Proposals")}`,
+    ProposalForm: ({ flags }) =>
+      Option.isSome(flags.proposalId)
+        ? t.t("Edit Proposal")
+        : t.t("New Proposal"),
+    Proposals: () => t.t("Proposals"),
+    Timetable: () => t.t("Schedule"),
+    TrackForm: ({ flags }) =>
+      Option.isSome(flags.trackSlug) ? t.t("Edit Track") : t.t("New Track"),
+    Tracks: () => t.t("Tracks"),
+  });
+
+export const panelTitle = (
+  options: Readonly<{
+    chrome: PanelChromeFlags;
+    page: PanelPageFlags;
+    sphereName: string;
+    t: Translator;
+  }>
+): PageTitle => {
+  const pageTitle = pageTitleOf(options.page, options.t);
+
+  return {
+    name: Option.match(options.chrome.currentEvent, {
+      onNone: () => `${pageTitle}${bullet}${options.sphereName}`,
+      onSome: (event) => `${pageTitle}${bullet}${event.name}`,
+    }),
+    sphereSuffix: false,
+  };
+};

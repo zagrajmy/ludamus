@@ -86,8 +86,7 @@ export default defineConfig({
         about: "/src/client/effect-ui/entries/about.ts",
         "event-page": "/src/client/effect-ui/entries/event-page.ts",
         "events-feed": "/src/client/effect-ui/entries/events-feed.ts",
-        "panel-facilitators":
-          "/src/client/effect-ui/entries/panel-facilitators.ts",
+        panel: "/src/client/effect-ui/entries/panel.ts",
         landing: "/src/client/effect-ui/entries/landing.ts",
         static: "/src/client/effect-ui/entries/static.ts",
         propose: "/src/client/effect-ui/entries/propose.ts",

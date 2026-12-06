@@ -2,6 +2,7 @@ import { Cause, Effect, Option, Predicate } from "effect";
 import * as Server from "foldkit/experimental/server";
 import effectUiAssets from "virtual:zagrajmy/effect-ui-assets";
 
+import { isPortedPanelPage } from "./client/effect-ui/pages/panel.js";
 import { init } from "./client/init.js";
 import { Flags } from "./client/model.js";
 import type { PageFlags } from "./client/model.js";
@@ -55,13 +56,13 @@ const effectUiPageOf = (flags: PageFlags) => {
 
   if (
     Predicate.isTagged(flags, "Panel") &&
-    Predicate.isTagged(flags.flags.page, "Facilitators") &&
+    isPortedPanelPage(flags.flags.page) &&
     Option.isSome(flags.flags.chrome.currentEvent)
   ) {
     return Option.some(
-      EffectUiPage.PanelFacilitators({
+      EffectUiPage.Panel({
         chrome: flags.flags.chrome,
-        flags: flags.flags.page.flags,
+        page: flags.flags.page,
       })
     );
   }

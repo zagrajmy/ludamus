@@ -39,7 +39,7 @@ const assets: EffectUiAssets = {
   "event-page": entry("event-page"),
   "events-feed": entry("events-feed"),
   landing: entry("landing"),
-  "panel-facilitators": entry("panel-facilitators"),
+  panel: entry("panel"),
   propose: entry("propose"),
   static: entry("static"),
 };

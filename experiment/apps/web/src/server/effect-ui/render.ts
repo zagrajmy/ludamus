@@ -28,12 +28,24 @@ import {
   NotFoundContent,
   NotPortedContent,
 } from "../../client/effect-ui/pages/not-found.js";
+import { FacilitatorFormIsland } from "../../client/effect-ui/pages/panel-facilitator-pages.js";
 import {
   FacilitatorFiltersForm,
   FacilitatorTools,
-  PanelFacilitatorsPage,
-  facilitatorsTitle,
 } from "../../client/effect-ui/pages/panel-facilitators.js";
+import {
+  ProposalMenu,
+  menuPropsOf,
+} from "../../client/effect-ui/pages/panel-proposal-detail.js";
+import { ProposalFormIsland } from "../../client/effect-ui/pages/panel-proposal-form.js";
+import {
+  ProposalFiltersForm,
+  ProposalTools,
+  ProposalTrackScope,
+} from "../../client/effect-ui/pages/panel-proposals.js";
+import { TimetableBoard } from "../../client/effect-ui/pages/panel-timetable.js";
+import { TrackFormIsland } from "../../client/effect-ui/pages/panel-tracks.js";
+import { PanelPage, panelTitle } from "../../client/effect-ui/pages/panel.js";
 import {
   ProposeContent,
   ProposeWizard,
@@ -48,6 +60,7 @@ import {
   shellIslandsOf,
 } from "../../client/effect-ui/shell/islands.js";
 import type { IslandName } from "../../client/effect-ui/shell/islands.js";
+import { PanelConfirm } from "../../client/effect-ui/shell/panel-confirm.js";
 import { PanelOpener } from "../../client/effect-ui/shell/panel-opener.js";
 import { PanelSidebar } from "../../client/effect-ui/shell/panel-sidebar.js";
 import { ThemeSwitcher } from "../../client/effect-ui/shell/theme-switcher.js";
@@ -59,8 +72,9 @@ import { PageFlags } from "../../client/model.js";
 import type { Flags } from "../../client/model.js";
 import { NotFoundFlags, NotPortedFlags } from "../../client/not-found/flags.js";
 import { PanelChromeFlags } from "../../client/panel/chrome.js";
-import { FacilitatorsFlags } from "../../client/panel/facilitators/flags.js";
+import type { FacilitatorsFlags } from "../../client/panel/facilitators/flags.js";
 import { PanelPageFlags } from "../../client/panel/flags.js";
+import type { ProposalsFlags } from "../../client/panel/proposals/flags.js";
 import { ProposeFlags } from "../../client/propose/flags.js";
 import { ShellFlags } from "../../client/shell/flags.js";
 import { initShell } from "../../client/shell/model.js";
@@ -85,7 +99,7 @@ export const EffectUiPage = UiSchema.TaggedEnum({
   ContentPage: { flags: ContentPageFlags },
   EventPage: { flags: EventPageFlags },
   EventsFeed: { flags: EventsFeedFlags },
-  PanelFacilitators: { chrome: PanelChromeFlags, flags: FacilitatorsFlags },
+  Panel: { chrome: PanelChromeFlags, page: PanelPageFlags },
   Landing: { flags: LandingFlags },
   NotFound: { flags: NotFoundFlags },
   NotPorted: { flags: NotPortedFlags },
@@ -99,7 +113,7 @@ export type EffectUiEntry =
   | "event-page"
   | "events-feed"
   | "landing"
-  | "panel-facilitators"
+  | "panel"
   | "propose"
   | "static";
 
@@ -128,10 +142,10 @@ export const PageDocument = Html.component({
     const { page, shell } = h.props;
     const t = translator(shell.locale);
 
-    if (Predicate.isTagged(page, "PanelFacilitators")) {
-      return PanelFacilitatorsPage(h, {
+    if (Predicate.isTagged(page, "Panel")) {
+      return PanelPage(h, {
         chrome: page.chrome,
-        flags: page.flags,
+        page: page.page,
         shell,
         t,
       });
@@ -145,7 +159,7 @@ export const PageDocument = Html.component({
           ContentPage: () => ContentPageContent(h, t),
           EventPage: ({ flags }) => EventPageContent(h, { flags, t }),
           EventsFeed: () => IslandSlot(h, "page"),
-          PanelFacilitators: () => h.text(""),
+          Panel: () => h.text(""),
           Landing: ({ flags }) => LandingContent(h, flags, t),
           NotFound: () => NotFoundContent(h, t),
           NotPorted: ({ flags }) => NotPortedContent(h, flags, t),
@@ -189,13 +203,10 @@ const island = <Model>(
 
 const islandOptions = { budget: 0, includeProps: true } as const;
 
-const panelFacilitatorsIslands = (
-  page: Extract<RenderedPage, { _tag: "PanelFacilitators" }>,
-  shell: ShellFlags
+const facilitatorsIslands = (
+  flags: FacilitatorsFlags,
+  locale: ShellFlags["locale"]
 ) => {
-  const { chrome, flags } = page;
-  const { locale } = shell;
-
   const hasFilters =
     flags.rows.length > 0 ||
     flags.filters.search !== "" ||
@@ -203,14 +214,6 @@ const panelFacilitatorsIslands = (
     flags.filters.organizer !== "";
 
   return [
-    island(
-      "panel-sidebar",
-      HtmlServer.renderToHtml(PanelSidebar, { chrome }, islandOptions)
-    ),
-    island(
-      "panel-opener",
-      HtmlServer.renderToHtml(PanelOpener, { locale }, islandOptions)
-    ),
     island(
       "panel-tools",
       HtmlServer.renderToHtml(
@@ -235,6 +238,146 @@ const panelFacilitatorsIslands = (
           ),
         ]
       : []),
+  ];
+};
+
+const proposalsIslands = (
+  flags: ProposalsFlags,
+  locale: ShellFlags["locale"]
+) => [
+  island(
+    "proposal-filters",
+    HtmlServer.renderToHtml(
+      ProposalFiltersForm,
+      {
+        categories: flags.categories,
+        fields: flags.fields,
+        filterStatus: flags.filterStatus,
+        filters: flags.filters,
+        listPath: flags.listPath,
+        locale,
+      },
+      islandOptions
+    )
+  ),
+  island(
+    "proposal-tools",
+    HtmlServer.renderToHtml(
+      ProposalTools,
+      { eventSlug: flags.eventSlug, fullPath: flags.fullPath, locale },
+      islandOptions
+    )
+  ),
+  confirmIsland(locale),
+  ...(flags.tracks.length > 0
+    ? [
+        island(
+          "proposal-track",
+          HtmlServer.renderToHtml(
+            ProposalTrackScope,
+            {
+              fields: flags.fields.map(({ id, value }) => ({ id, value })),
+              filters: flags.filters,
+              listPath: flags.listPath,
+              locale,
+              tracks: flags.tracks,
+            },
+            islandOptions
+          )
+        ),
+      ]
+    : []),
+];
+
+const confirmIsland = (locale: ShellFlags["locale"]) =>
+  island(
+    "panel-confirm",
+    HtmlServer.renderToHtml(PanelConfirm, { locale }, islandOptions)
+  );
+
+const panelPageIslands = (page: PanelPageFlags, locale: ShellFlags["locale"]) =>
+  PanelPageFlags.match(page, {
+    Cfp: () => [],
+    Dashboard: () => [],
+    FacilitatorBin: () => [confirmIsland(locale)],
+    FacilitatorDetail: () => [confirmIsland(locale)],
+    FacilitatorForm: ({ flags }) => [
+      island(
+        "facilitator-form",
+        HtmlServer.renderToHtml(
+          FacilitatorFormIsland,
+          { ...flags, locale },
+          islandOptions
+        )
+      ),
+    ],
+    Facilitators: ({ flags }) => facilitatorsIslands(flags, locale),
+    ProposalDetail: ({ flags }) => [
+      confirmIsland(locale),
+      ...(flags.scheduled === ""
+        ? [
+            island(
+              "proposal-menu",
+              HtmlServer.renderToHtml(
+                ProposalMenu,
+                menuPropsOf(flags, { locale, t: translator(locale) }),
+                islandOptions
+              )
+            ),
+          ]
+        : []),
+    ],
+    ProposalForm: ({ flags }) => [
+      island(
+        "proposal-form",
+        HtmlServer.renderToHtml(
+          ProposalFormIsland,
+          { ...flags, locale },
+          islandOptions
+        )
+      ),
+    ],
+    Proposals: ({ flags }) => proposalsIslands(flags, locale),
+    Timetable: ({ flags }) => [
+      island(
+        "timetable",
+        HtmlServer.renderToHtml(
+          TimetableBoard,
+          { ...flags, locale },
+          islandOptions
+        )
+      ),
+    ],
+    TrackForm: ({ flags }) => [
+      island(
+        "panel-form",
+        HtmlServer.renderToHtml(
+          TrackFormIsland,
+          { ...flags, locale },
+          islandOptions
+        )
+      ),
+    ],
+    Tracks: () => [confirmIsland(locale)],
+  });
+
+const panelIslands = (
+  page: Extract<RenderedPage, { _tag: "Panel" }>,
+  shell: ShellFlags
+) => {
+  const { chrome } = page;
+  const { locale } = shell;
+
+  return [
+    island(
+      "panel-sidebar",
+      HtmlServer.renderToHtml(PanelSidebar, { chrome }, islandOptions)
+    ),
+    island(
+      "panel-opener",
+      HtmlServer.renderToHtml(PanelOpener, { locale }, islandOptions)
+    ),
+    ...panelPageIslands(page.page, locale),
   ];
 };
 
@@ -288,9 +431,7 @@ const renderIslands = (page: RenderedPage, shell: ShellFlags) => {
             ),
           ]
         : [],
-      Predicate.isTagged(page, "PanelFacilitators")
-        ? panelFacilitatorsIslands(page, shell)
-        : [],
+      Predicate.isTagged(page, "Panel") ? panelIslands(page, shell) : [],
       Predicate.isTagged(page, "Landing")
         ? [island("page", HtmlServer.renderToHtml(Landing, {}, islandOptions))]
         : [],
@@ -388,8 +529,13 @@ const titleOf = (page: RenderedPage, shell: ShellFlags) => {
       ContentPage: ({ flags }) => contentPageTitle(flags, context),
       EventPage: ({ flags }) => ({ name: flags.hero.name, sphereSuffix: true }),
       EventsFeed: () => eventsFeedTitle(context),
-      PanelFacilitators: ({ chrome }) =>
-        facilitatorsTitle(chrome, translator(shell.locale)),
+      Panel: ({ chrome, page: panelPage }) =>
+        panelTitle({
+          chrome,
+          page: panelPage,
+          sphereName: shell.sphere.name,
+          t: translator(shell.locale),
+        }),
       Landing: () => landingTitle(context),
       NotFound: () => notFoundTitle(context),
       NotPorted: ({ flags }) => notPortedTitle(flags),
@@ -421,10 +567,8 @@ const foldkitFlags = (page: RenderedPage, shell: ShellFlags): Flags => ({
     ContentPage: ({ flags }) => PageFlags.ContentPage({ flags }),
     EventPage: ({ flags }) => PageFlags.EventPage({ flags }),
     EventsFeed: ({ flags }) => PageFlags.EventsFeed({ flags }),
-    PanelFacilitators: ({ chrome, flags }) =>
-      PageFlags.Panel({
-        flags: { chrome, page: PanelPageFlags.Facilitators({ flags }) },
-      }),
+    Panel: ({ chrome, page: panelPage }) =>
+      PageFlags.Panel({ flags: { chrome, page: panelPage } }),
     Landing: ({ flags }) => PageFlags.Landing({ flags }),
     NotFound: ({ flags }) => PageFlags.NotFound({ flags }),
     NotPorted: ({ flags }) => PageFlags.NotPorted({ flags }),
@@ -465,7 +609,7 @@ export const entryOf = (page: RenderedPage): EffectUiEntry =>
     ContentPage: (): EffectUiEntry => "static",
     EventPage: (): EffectUiEntry => "event-page",
     EventsFeed: (): EffectUiEntry => "events-feed",
-    PanelFacilitators: (): EffectUiEntry => "panel-facilitators",
+    Panel: (): EffectUiEntry => "panel",
     Landing: (): EffectUiEntry => "landing",
     NotFound: (): EffectUiEntry => "static",
     NotPorted: (): EffectUiEntry => "static",
