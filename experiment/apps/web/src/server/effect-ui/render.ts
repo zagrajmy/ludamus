@@ -1,7 +1,10 @@
 import { Data, Effect, Option, Predicate, Schema } from "effect";
 import { Html, HtmlServer } from "effect/ui/html";
 
-import { spliceRawHtml } from "../../client/effect-ui/kit/raw-html.js";
+import {
+  rawHtmlOffset,
+  spliceRawHtml,
+} from "../../client/effect-ui/kit/raw-html.js";
 import { AboutContent } from "../../client/effect-ui/pages/about.js";
 import {
   ACCEPT_DESCRIPTION,
@@ -534,16 +537,43 @@ const renderIslands = (page: RenderedPage, shell: ShellFlags) => {
   );
 };
 
-const spliceIsland = (html: string, rendered: RenderedIsland) => {
+type Insertion = Readonly<{ at: number; html: string }>;
+
+const islandOffset = (html: string, rendered: RenderedIsland) => {
   const slot = islandSlotMarkup(rendered.name);
   const at = html.indexOf(slot);
-  const inner = at + slot.length - "</div>".length;
 
   return at === -1
     ? Effect.fail(new IslandSlotMissing({ island: rendered.name }))
-    : Effect.succeed(
-        `${html.slice(0, inner)}${rendered.html}${html.slice(inner)}`
-      );
+    : Effect.succeed<Insertion>({
+        at: at + slot.length - "</div>".length,
+        html: rendered.html,
+      });
+};
+
+const rawInsertions = (
+  html: string,
+  fragments: ReadonlyMap<string, string>
+): Insertion[] =>
+  [...fragments].flatMap(([slot, fragment]) => {
+    const at = rawHtmlOffset(html, slot);
+
+    return at === -1 ? [] : [{ at, html: fragment }];
+  });
+
+const insertAll = (html: string, insertions: readonly Insertion[]) => {
+  const ordered = insertions.toSorted((left, right) => left.at - right.at);
+  const pieces: string[] = [];
+  let from = 0;
+
+  for (const { at, html: inserted } of ordered) {
+    pieces.push(html.slice(from, at), inserted);
+    from = at;
+  }
+
+  pieces.push(html.slice(from));
+
+  return pieces;
 };
 
 const rawFragmentsOf = (page: RenderedPage): ReadonlyMap<string, string> => {
@@ -581,7 +611,7 @@ const startAfterStyles =
 const documentOf = (
   options: Readonly<{
     assets: EntryAssets;
-    body: string;
+    body: readonly string[];
     head: string;
     lang: string;
     title: string;
@@ -596,7 +626,7 @@ const documentOf = (
       (href) =>
         `<link rel="stylesheet" crossorigin href="${escapeAttribute(href)}">`
     ),
-    `</head><body><div id="root">${options.body}</div>`,
+    `</head><body><div id="root">${options.body.join("")}</div>`,
     `<script data-entry="${escapeAttribute(options.assets.entryScript)}" data-preloads="${escapeAttribute(JSON.stringify(options.assets.modulePreloads))}">${startAfterStyles}</script>`,
     "</body></html>",
   ].join("\n");
@@ -635,11 +665,14 @@ export const renderEffectUiDocument = Effect.fn("EffectUi.renderDocument")(
 
     const islands = yield* renderIslands(page, shell);
 
-    const markup = yield* Effect.reduce(
-      islands,
-      () => spliceRawHtml(frame.html, rawFragmentsOf(page)),
-      spliceIsland
+    const islandInsertions = yield* Effect.all(
+      islands.map((rendered) => islandOffset(frame.html, rendered))
     );
+
+    const markup = insertAll(frame.html, [
+      ...rawInsertions(frame.html, rawFragmentsOf(page)),
+      ...islandInsertions,
+    ]);
 
     const states = islands.map(
       (rendered) =>
@@ -650,7 +683,7 @@ export const renderEffectUiDocument = Effect.fn("EffectUi.renderDocument")(
 
     return documentOf({
       assets: options.assets[entryOf(page)],
-      body: [markup, ...states].join(""),
+      body: [...markup, ...states],
       head: shellHead({ page, shell, title }),
       lang: shell.locale,
       title,

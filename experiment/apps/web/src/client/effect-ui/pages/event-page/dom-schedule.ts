@@ -77,10 +77,8 @@ const recordsIn = (root: ParentNode) => {
 };
 
 const setFlag = (element: Element, name: string, on: boolean) => {
-  if (on) {
-    element.setAttribute(name, "");
-  } else {
-    element.removeAttribute(name);
+  if (element.hasAttribute(name) !== on) {
+    element.toggleAttribute(name, on);
   }
 };
 

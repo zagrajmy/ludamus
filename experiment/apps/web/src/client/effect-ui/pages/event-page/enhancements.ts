@@ -8,7 +8,7 @@ const startScripts = async (
   const rail = document.querySelector<HTMLElement>(".schedule-rail");
 
   const [roomLanes, scheduleRail, scheduleNow] = await Promise.all([
-    lanes === null ? null : import("../../../event-page/room-lanes.js"),
+    import("../../../event-page/room-lanes.js"),
     rail === null ? null : import("../../../event-page/schedule-rail.js"),
     import("../../../event-page/schedule-now.js"),
   ]);
@@ -17,7 +17,7 @@ const startScripts = async (
     return;
   }
 
-  if (lanes !== null && roomLanes !== null) {
+  if (lanes !== null) {
     roomLanes.startRoomLanes({ lanes, onDay, signal });
   }
 

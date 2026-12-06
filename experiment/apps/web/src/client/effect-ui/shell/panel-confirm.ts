@@ -8,6 +8,7 @@ import {
   bellAlertOutline,
   exclamationTriangleOutline,
 } from "../../../ui/icons.js";
+import { watchForLeaving } from "../../panel/leaving.js";
 import { Icon } from "../kit/icon.js";
 import { PanelActionRequest } from "../panel/action-request.js";
 
@@ -89,7 +90,10 @@ const messageFor = (event: MouseEvent) =>
   );
 
 const confirmClicks = Subscription.make("PanelConfirmClicks", "click", () =>
-  Stream.fromEventListener<MouseEvent>(document, "click").pipe(
+  Stream.fromEffect(watchForLeaving).pipe(
+    Stream.flatMap(() =>
+      Stream.fromEventListener<MouseEvent>(document, "click")
+    ),
     Stream.map(messageFor),
     Stream.filter(Option.isSome),
     Stream.map((message) => message.value)
