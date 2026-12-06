@@ -1,7 +1,37 @@
-import type { Day } from "./schedule";
+import { useEffect, useState } from "react";
 
 import { Icon } from "../Icon";
 import { chevronDownMini } from "../icons";
+import { type Day, placedByDay, type Session } from "./schedule";
+
+/**
+ * Which days are folded. A day whose programme is over arrives folded, unless
+ * the whole convention is over; read on the client, whose clock the visitor sees.
+ */
+export function useDayFolds(sessions: Session[], days: Day[]) {
+  const [folded, setFolded] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    const now = Date.now() / 1000;
+    const ends = placedByDay(sessions, days).map((placed) =>
+      placed.length === 0 ? Infinity : Math.max(...placed.map(({ tile }) => tile.end)),
+    );
+    const finished = days.filter((_, index) => (ends[index] ?? Infinity) <= now);
+    if (finished.length > 0 && finished.length < days.length) {
+      setFolded(new Set(finished.map((day) => day.key)));
+    }
+  }, [sessions, days]);
+  const toggle = (key: string) =>
+    setFolded((current) => {
+      const next = new Set(current);
+      if (next.has(key)) {
+        next.delete(key);
+      } else {
+        next.add(key);
+      }
+      return next;
+    });
+  return { folded, toggle };
+}
 
 /** Django's day heading button: the weekday, the date, and a chevron that folds the day away. */
 export function DayFold({

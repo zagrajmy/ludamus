@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import type { IconData } from "../Icon";
 
@@ -98,6 +98,18 @@ function Dates({ hero }: { hero: Hero }) {
 function CalendarMenu({ hero }: { hero: Hero }) {
   const { t } = useT();
   const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.defaultPrevented) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener("keydown", escape);
+    return () => document.removeEventListener("keydown", escape);
+  }, [open]);
   return (
     <div
       className="relative"

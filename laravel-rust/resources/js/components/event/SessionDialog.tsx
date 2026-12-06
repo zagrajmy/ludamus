@@ -1,18 +1,18 @@
-import {
-  Dialog,
-  DialogBackdrop,
-  DialogClose,
-  DialogContent,
-  DialogTitle,
-} from "@ui-sdk/react/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@ui-sdk/react/popover";
+import { useEffect, useRef } from "react";
 
 import type { Face, Roster, Session } from "./schedule";
 
 import { useT } from "../../i18n";
 import { Avatar } from "../Avatar";
 import { Icon } from "../Icon";
-import { calendarDaysMini, clockMini, mapPinMini, userPlusMini, xMarkMini } from "../icons";
+import {
+  arrowRightOnRectangleMini,
+  calendarDaysMini,
+  clockMini,
+  mapPinMini,
+  xMarkMini,
+} from "../icons";
 import { Location } from "./Location";
 
 /** Faces the roster button stacks before the count. */
@@ -190,7 +190,117 @@ function About({ session, roster }: { session: Session; roster: Roster | null })
   );
 }
 
-/** The session details dialog: what the row printed, then the roster and rendered description once they arrive. */
+const CLOSE = "icon-btn icon-btn-clear size-11 shrink-0 justify-center";
+const ON_COVER =
+  " text-white hover:text-white hover:bg-white/15 drop-shadow-[0_1px_2px_rgba(0,0,0,0.7)]";
+
+function CloseButton({ dialogId, onCover }: { dialogId: string; onCover: boolean }) {
+  const { t } = useT();
+  return (
+    <button
+      type="button"
+      className={`${CLOSE}${onCover ? ON_COVER : ""}`}
+      data-modal-close={dialogId}
+      aria-label={t("Close")}
+      onClick={(event) => event.currentTarget.closest("dialog")?.close()}
+    >
+      <Icon icon={xMarkMini} className="w-5 h-5" />
+    </button>
+  );
+}
+
+/** Django's `components/cover-heading.html`: the cover with the title printed on it. */
+function CoverHeading({
+  url,
+  title,
+  titleId,
+  dialogId,
+}: {
+  url: string;
+  title: string;
+  titleId: string;
+  dialogId: string;
+}) {
+  return (
+    <div
+      className="relative mx-1 mt-1 flex shrink-0 flex-col justify-end overflow-hidden rounded-xl bg-neutral-800 min-h-[max(min(13rem,30dvh,(100cqw_-_0.5rem)*9/16),100cqw/6)]"
+      data-cover=""
+    >
+      <img
+        src={url}
+        alt=""
+        width={640}
+        height={360}
+        className="absolute inset-0 size-full rounded-xl object-cover"
+        data-morph="cover"
+        data-cover-image=""
+      />
+      <div className="relative scrim-title rounded-b-xl ps-4 pt-16 pb-4 pe-14" data-morph="scrim">
+        <h3
+          id={titleId}
+          className="w-fit wrap-anywhere text-pretty text-3xl font-bold leading-tight tracking-tight text-white print:text-lg"
+          data-morph="cover-title"
+        >
+          {title}
+        </h3>
+      </div>
+      <div className="absolute top-1 right-1 size-11" data-morph="close">
+        <CloseButton dialogId={dialogId} onCover />
+      </div>
+    </div>
+  );
+}
+
+function Body({
+  session,
+  roster,
+  slug,
+  covered,
+}: {
+  session: Session;
+  roster: Roster | null;
+  slug: string;
+  covered: boolean;
+}) {
+  const { t } = useT();
+  const sessionUrl =
+    typeof window === "undefined"
+      ? ""
+      : `${window.location.origin}/event/${slug}/?session=${session.id}`;
+  return (
+    <div
+      className={
+        covered ? undefined : "flex-auto min-h-0 overflow-y-auto [-webkit-overflow-scrolling:touch]"
+      }
+      data-session-body={session.id}
+    >
+      <div className="scrollview-fade scrollview-fade-y-12 px-6 py-4 text-foreground">
+        <div className="flex items-center justify-between gap-3 mb-4 flex-wrap text-sm">
+          <div className="flex items-center gap-3 min-w-0">
+            <Avatar name={session.host} url={session.hostAvatar} size="size-9" />
+            <div className="font-medium text-foreground">{session.host}</div>
+          </div>
+          {(session.takesEnrollment || session.enrolled > 0) && (
+            <SessionRoster session={session} roster={roster} />
+          )}
+        </div>
+        <Facts session={session} slug={slug} />
+        <About session={session} roster={roster} />
+        <p className="mt-6 text-xs text-foreground-muted">
+          <a
+            href={roster?.reportUrl ?? `/report/?url=${encodeURIComponent(sessionUrl)}`}
+            rel="nofollow"
+            className="underline decoration-foreground-muted/50 hover:text-primary"
+          >
+            {t("Report this session")}
+          </a>
+        </p>
+      </div>
+    </div>
+  );
+}
+
+/** Django's session modal: a native `<dialog class="modal">`, filled in as the roster arrives. */
 export function SessionDialog({
   session,
   roster,
@@ -203,70 +313,82 @@ export function SessionDialog({
   onClose: () => void;
 }) {
   const { t } = useT();
+  const dialog = useRef<HTMLDialogElement>(null);
   const loaded = session !== null && roster?.sessionId === session.id ? roster : null;
-  const sessionUrl =
-    session === null || typeof window === "undefined"
-      ? ""
-      : `${window.location.origin}/event/${slug}/?session=${session.id}`;
+
+  useEffect(() => {
+    const element = dialog.current;
+    if (element === null) {
+      return;
+    }
+    if (session !== null && !element.open) {
+      element.showModal();
+      element.querySelector("[data-session-scroll]")?.scrollTo(0, 0);
+    }
+    if (session === null && element.open) {
+      element.close();
+    }
+  }, [session]);
+
+  if (session === null) {
+    return <dialog ref={dialog} className="modal modal-capped max-w-200 w-[calc(100%-0.5rem)]" />;
+  }
+  const dialogId = `session-${session.id}`;
+  const titleId = `${dialogId}-title`;
+  const cover = session.coverUrl;
   return (
-    <Dialog
-      open={session !== null}
-      onOpenChange={(open) => {
-        if (!open) {
-          onClose();
+    <dialog
+      ref={dialog}
+      id={dialogId}
+      className="modal modal-capped max-w-200 w-[calc(100%-0.5rem)]"
+      aria-labelledby={titleId}
+      onClose={onClose}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) {
+          event.currentTarget.close();
         }
       }}
     >
-      <DialogBackdrop className="fixed inset-0 z-50 bg-background/50 backdrop-blur-sm" />
-      {session !== null && (
-        <DialogContent className="fixed inset-0 z-50 m-auto flex h-fit max-h-[calc(100dvh-2rem)] w-[calc(100%-0.5rem)] max-w-200 flex-col overflow-hidden rounded-2xl border border-border bg-bg-secondary shadow-lg">
+      {cover === null ? (
+        <>
           <div className="px-6 py-4 border-b border-border flex items-center justify-between shrink-0">
-            <DialogTitle className="min-w-0 wrap-break-word text-lg font-semibold text-foreground">
-              {session.title}
-            </DialogTitle>
-            <DialogClose
-              className="icon-btn icon-btn-clear size-11 shrink-0 justify-center"
-              aria-label={t("Close")}
+            <h3
+              id={titleId}
+              className="min-w-0 wrap-break-word text-lg font-semibold text-foreground"
+              data-morph="title"
             >
-              <Icon icon={xMarkMini} className="size-5" />
-            </DialogClose>
+              {session.title}
+            </h3>
+            <CloseButton dialogId={dialogId} onCover={false} />
           </div>
-          <div className="flex-auto min-h-0 overflow-y-auto">
-            <div className="px-6 py-4 text-foreground">
-              <div className="flex items-center justify-between gap-3 mb-4 flex-wrap text-sm">
-                <div className="flex items-center gap-3 min-w-0">
-                  <Avatar name={session.host} url={session.hostAvatar} size="size-9" />
-                  <div className="font-medium text-foreground">{session.host}</div>
-                </div>
-                {(session.takesEnrollment || session.enrolled > 0) && (
-                  <SessionRoster session={session} roster={loaded} />
-                )}
-              </div>
-              <Facts session={session} slug={slug} />
-              <About session={session} roster={loaded} />
-              <p className="mt-6 text-xs text-foreground-muted">
-                <a
-                  href={loaded?.reportUrl ?? `/report/?url=${encodeURIComponent(sessionUrl)}`}
-                  rel="nofollow"
-                  className="underline decoration-foreground-muted/50 hover:text-primary"
-                >
-                  {t("Report this session")}
-                </a>
-              </p>
-            </div>
-          </div>
-          {session.takesEnrollment && (
-            <div className="modal-footer-lg px-6 pt-4 flex items-center justify-end gap-2 border-t border-border shrink-0 bg-bg-secondary">
-              <a
-                href={`/crowd/auth0/do/login?next=/event/${slug}/%3Fsession%3D${session.id}`}
-                className="btn btn-primary text-sm"
-              >
-                <Icon icon={userPlusMini} className="w-4 h-4" /> {t("Login to Enroll")}
-              </a>
-            </div>
-          )}
-        </DialogContent>
+          <Body session={session} roster={loaded} slug={slug} covered={false} />
+        </>
+      ) : (
+        <div
+          className="@container flex-auto min-h-0 overflow-y-auto overscroll-contain [-webkit-overflow-scrolling:touch] has-[>[data-session-body][hidden]]:flex-none"
+          data-session-scroll=""
+        >
+          <CoverHeading url={cover} title={session.title} titleId={titleId} dialogId={dialogId} />
+          <Body session={session} roster={loaded} slug={slug} covered />
+        </div>
       )}
-    </Dialog>
+      {session.takesEnrollment && (
+        <div
+          className="modal-footer-lg px-6 pt-4 flex items-center justify-between gap-2 border-t border-border shrink-0 bg-bg-secondary"
+          data-morph="footer"
+          data-session-footer={session.id}
+        >
+          <div className="btn-strip-compact" />
+          <div className="flex items-center gap-2">
+            <a
+              href={`/crowd/auth0/do/login?next=/event/${slug}/%3Fsession%3D${session.id}`}
+              className="btn btn-primary text-sm"
+            >
+              <Icon icon={arrowRightOnRectangleMini} className="w-4 h-4" /> {t("Login to Enroll")}
+            </a>
+          </div>
+        </div>
+      )}
+    </dialog>
   );
 }

@@ -1,8 +1,6 @@
-import { useState } from "react";
-
 import { useT } from "../../i18n";
 import { AgeMark, CompactAvailability } from "./Availability";
-import { DayFold } from "./DayFold";
+import { DayFold, useDayFolds } from "./DayFold";
 import { type Day, placedByDay, type Session, slotsOf, type Tile } from "./schedule";
 import { SessionLink } from "./SessionLink";
 
@@ -102,7 +100,7 @@ export function Ledger({
   visible: Set<number>;
   onOpen: (session: Session) => void;
 }) {
-  const [folded, setFolded] = useState<Set<string>>(new Set());
+  const { folded, toggle } = useDayFolds(sessions, days);
   const daySlots = placedByDay(sessions, days).map((placed) =>
     slotsOf(placed.filter((item) => visible.has(item.session.id))),
   );
@@ -120,6 +118,7 @@ export function Ledger({
             return (
               <section
                 key={day.key}
+                data-schedule-day={day.key}
                 className="mb-6 border-y border-border bg-bg-secondary px-2 pt-3 pb-2 last:mb-0 sm:rounded-2xl sm:border sm:px-3"
               >
                 <h3 className="mb-2 border-b border-border pb-1 text-sm font-bold uppercase tracking-wide text-foreground-secondary">
@@ -127,15 +126,7 @@ export function Ledger({
                     day={day}
                     open={open}
                     controls={panel}
-                    onToggle={() => {
-                      const next = new Set(folded);
-                      if (open) {
-                        next.add(day.key);
-                      } else {
-                        next.delete(day.key);
-                      }
-                      setFolded(next);
-                    }}
+                    onToggle={() => toggle(day.key)}
                   />
                 </h3>
                 <div id={panel} hidden={!open}>

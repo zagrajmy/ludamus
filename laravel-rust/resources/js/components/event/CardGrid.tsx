@@ -1,5 +1,3 @@
-import { useState } from "react";
-
 import type { IconData } from "../Icon";
 
 import { useT } from "../../i18n";
@@ -17,7 +15,7 @@ import {
   wrenchMini,
 } from "../icons";
 import { CardAvailability } from "./Availability";
-import { DayFold } from "./DayFold";
+import { DayFold, useDayFolds } from "./DayFold";
 import { Location } from "./Location";
 import { type Day, type Pill, placedByDay, type Session, slotsOf } from "./schedule";
 import { SessionLink } from "./SessionLink";
@@ -208,7 +206,7 @@ export function CardGrid({
   onOpen: (session: Session) => void;
 }) {
   const { t, n } = useT();
-  const [folded, setFolded] = useState<Set<string>>(new Set());
+  const { folded, toggle } = useDayFolds(sessions, days);
   const allSlots = placedByDay(sessions, days).map(slotsOf);
   const proposable = isProposalActive && allSlots.flat().length > 1;
   return (
@@ -226,23 +224,10 @@ export function CardGrid({
         const open = !folded.has(day.key);
         const panel = `schedule-day-${day.key}`;
         return (
-          <section key={day.key} className="mb-8">
+          <section key={day.key} className="mb-8" data-schedule-day={day.key}>
             {days.length > 1 && (
               <h3 className="mb-4">
-                <DayFold
-                  day={day}
-                  open={open}
-                  controls={panel}
-                  onToggle={() => {
-                    const next = new Set(folded);
-                    if (open) {
-                      next.add(day.key);
-                    } else {
-                      next.delete(day.key);
-                    }
-                    setFolded(next);
-                  }}
-                />
+                <DayFold day={day} open={open} controls={panel} onToggle={() => toggle(day.key)} />
               </h3>
             )}
             <div id={panel} hidden={!open}>

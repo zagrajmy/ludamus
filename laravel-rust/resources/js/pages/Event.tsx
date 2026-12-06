@@ -1,21 +1,24 @@
 import { router, usePage } from "@inertiajs/react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { CardGrid } from "../components/event/CardGrid";
+import {
+  applyParams,
+  choicesOf,
+  emptyFilters,
+  type Filters,
+  filtersUrl,
+  isFilterParam,
+  readFilters,
+  sanitize,
+  visibleSessions,
+  writeFilters,
+} from "../components/event/filtering";
 import { ScheduleControls, type View } from "../components/event/Filters";
 import { EventHero, type Hero } from "../components/event/Hero";
 import { Ledger } from "../components/event/Ledger";
 import { RoomLanes } from "../components/event/RoomLanes";
-import {
-  type Day,
-  type Filters,
-  readFilters,
-  type Roster,
-  type Session,
-  type TagField,
-  visibleSessions,
-  writeFilters,
-} from "../components/event/schedule";
+import { type Day, type Roster, type Session, type TagField } from "../components/event/schedule";
 import { SessionDialog } from "../components/event/SessionDialog";
 import { Icon } from "../components/Icon";
 import {
@@ -41,6 +44,11 @@ type Props = {
 };
 
 const searchOf = (url: string) => url.slice(url.indexOf("?") + 1 || url.length);
+
+const URL_SYNC_DEBOUNCE_MS = 300;
+
+const viewOf = (search: string): View =>
+  new URLSearchParams(search).get("view") === "rooms" ? "rooms" : "list";
 
 /** Set or drop one query parameter in the address bar without a navigation. */
 function replaceParam(name: string, value: string | null) {
@@ -90,26 +98,79 @@ export default function Event({
   const { t } = translator(shell.locale);
   const page = usePage<Props>();
   const initialSearch = searchOf(page.url);
-  const [filters, setFilters] = useState<Filters>(() => readFilters(initialSearch));
-  const [panelOpen, setPanelOpen] = useState(false);
-  const [view, setView] = useState<View>(() =>
-    new URLSearchParams(initialSearch).get("view") === "rooms" ? "rooms" : "list",
+  const allRooms = t("all rooms");
+  const choices = useMemo(
+    () => choicesOf(sessions, tagFields, allRooms),
+    [sessions, tagFields, allRooms],
   );
+  const [filters, setRawFilters] = useState<Filters>(() =>
+    sanitize(readFilters(initialSearch), choices),
+  );
+  const setFilters = (update: (current: Filters) => Filters) =>
+    setRawFilters((current) => sanitize(update(current), choices));
+  const [panelOpen, setPanelOpen] = useState(false);
+  const [view, setView] = useState<View>(() => viewOf(initialSearch));
   const [selected, setSelected] = useState<Session | null>(
     () => sessions.find((session) => session.id === roster?.sessionId) ?? null,
   );
-  const mounted = useRef(false);
-  const visible = useMemo(
-    () => visibleSessions(sessions, filters, days),
-    [sessions, filters, days],
-  );
+  const visible = useMemo(() => visibleSessions(sessions, filters), [sessions, filters]);
+
+  // Debounced as Django's mirror is, which also lets Inertia record its first
+  // history entry before the canonical query replaces it.
+  useEffect(() => {
+    const timer = setTimeout(() => writeFilters(filters), URL_SYNC_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [filters]);
 
   useEffect(() => {
-    if (mounted.current) {
-      writeFilters(filters);
-    }
-    mounted.current = true;
-  }, [filters]);
+    const restore = () => {
+      setRawFilters(sanitize(readFilters(globalThis.location.search), choices));
+      setView(viewOf(globalThis.location.search));
+    };
+    // Django's same-page filter links (`?enrollment=1#schedule-region`) apply in place.
+    const applyLink = (event: MouseEvent) => {
+      if (
+        event.defaultPrevented ||
+        event.button !== 0 ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey ||
+        !(event.target instanceof Element)
+      ) {
+        return;
+      }
+      const link = event.target.closest<HTMLAnchorElement>("a[href]");
+      if (!link) {
+        return;
+      }
+      const url = new URL(link.href);
+      const names = [...url.searchParams.keys()];
+      if (
+        url.origin !== globalThis.location.origin ||
+        url.pathname !== globalThis.location.pathname ||
+        names.length === 0 ||
+        names.some((name) => !isFilterParam(name, tagFields))
+      ) {
+        return;
+      }
+      event.preventDefault();
+      setRawFilters((current) => sanitize(applyParams(current, url.searchParams), choices));
+      if (link.closest("dialog")) {
+        closeSession();
+      }
+      const target = url.hash.slice(1);
+      if (target !== "") {
+        document.getElementById(target)?.scrollIntoView();
+      }
+    };
+    globalThis.addEventListener("popstate", restore);
+    document.addEventListener("click", applyLink);
+    return () => {
+      globalThis.removeEventListener("popstate", restore);
+      document.removeEventListener("click", applyLink);
+    };
+  }, [choices, tagFields]);
 
   const openSession = (session: Session) => {
     setSelected(session);
@@ -126,9 +187,16 @@ export default function Event({
     replaceParam("session", null);
   };
 
+  // A view switch is a new history entry, as Django's boosted tab link is.
   const switchView = (next: View) => {
     setView(next);
-    replaceParam("view", next === "rooms" ? "rooms" : null);
+    const url = filtersUrl(filters, globalThis.location.href);
+    if (next === "rooms") {
+      url.searchParams.set("view", "rooms");
+    } else {
+      url.searchParams.delete("view");
+    }
+    globalThis.history.pushState(globalThis.history.state, "", url);
   };
 
   const eventUrl = `${shell.links.sphereHome}event/${hero.slug}/`;
@@ -190,8 +258,7 @@ export default function Event({
             setFilters={setFilters}
             open={panelOpen}
             setOpen={setPanelOpen}
-            sessions={sessions}
-            days={days}
+            choices={choices}
             tagFields={tagFields}
             hasEnrollableSessions={hasEnrollableSessions}
             view={compact ? view : null}
@@ -206,13 +273,13 @@ export default function Event({
             <button
               type="button"
               className="text-sm mt-2 font-semibold text-primary cursor-pointer"
-              onClick={() => setFilters(readFilters(""))}
+              onClick={() => setFilters(() => emptyFilters)}
             >
               {t("Clear all filters")}
             </button>
           </div>
         )}
-        {layout}
+        {visible.size > 0 && layout}
       </div>
       {hero.isProposalActive && <ProposeCta slug={hero.slug} />}
       <SessionDialog session={selected} roster={roster} slug={hero.slug} onClose={closeSession} />

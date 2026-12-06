@@ -223,7 +223,14 @@ function TileCard({ cell, onOpen }: { cell: Cell; onOpen: (session: Session) => 
     marginInlineStart: `${(100 / cell.lanes) * cell.lane}%`,
   };
   return (
-    <div className="justify-self-start p-0.5" style={style}>
+    <div
+      className="justify-self-start p-0.5"
+      style={style}
+      data-room-lanes-cell=""
+      data-tile-col={cell.column - 1}
+      data-tile-row={cell.rowStart}
+      data-tile-span={cell.span}
+    >
       <article className="h-full min-w-0" data-session-wrapper="" data-session-card={session.id}>
         <div
           className="session group/tile relative flex h-full flex-col gap-1 rounded-xl border border-border pb-1 bg-bg-secondary p-2 transition-colors hover:border-neutral-300 dark:hover:border-neutral-600 data-ended:opacity-65 data-ended:hover:opacity-100"
@@ -235,7 +242,10 @@ function TileCard({ cell, onOpen }: { cell: Cell; onOpen: (session: Session) => 
             className="rounded-xl"
             describedBy={`room-lane-room-${cell.column - 1}`}
           />
-          <h4 className="w-fit text-sm font-semibold leading-snug text-foreground wrap-anywhere text-pretty">
+          <h4
+            className="w-fit text-sm font-semibold leading-snug text-foreground wrap-anywhere text-pretty"
+            data-morph="title"
+          >
             {session.title}
           </h4>
           {session.host !== "" && (
@@ -261,10 +271,20 @@ function TileCard({ cell, onOpen }: { cell: Cell; onOpen: (session: Session) => 
   );
 }
 
-function Head({ rooms, day }: { rooms: Room[]; day: Day | undefined }) {
+const COLLAPSED = " room-lanes-collapsed";
+
+function Head({
+  rooms,
+  day,
+  shown,
+}: {
+  rooms: Room[];
+  day: Day | undefined;
+  shown: (column: number) => boolean;
+}) {
   const { t } = useT();
   return (
-    <div className="border-b border-border/60">
+    <div className="room-lanes-head border-b border-border/60">
       {day !== undefined && (
         <div className="sticky left-0 w-fit px-2 py-1 text-sm font-bold uppercase tracking-wide text-foreground-secondary">
           {day.name}{" "}
@@ -282,8 +302,9 @@ function Head({ rooms, day }: { rooms: Room[]; day: Day | undefined }) {
           return (
             <div
               key={room.spaceId}
-              className="room-lanes-head-cell px-2 py-1.5"
+              className={`room-lanes-head-cell px-2 py-1.5${shown(index + 2) ? "" : COLLAPSED}`}
               style={{ gridColumn: index + 2 }}
+              data-lane-col={index + 1}
             >
               <div
                 className={`min-h-[1lh] wrap-anywhere text-pretty text-[0.625rem] font-semibold uppercase tracking-widest text-foreground-muted ${repeated ? "invisible" : ""}`}
@@ -307,13 +328,24 @@ function Head({ rooms, day }: { rooms: Room[]; day: Day | undefined }) {
   );
 }
 
-function TimeRow({ row, gridRow, anchor }: { row: Window; gridRow: number; anchor: boolean }) {
+function TimeRow({
+  row,
+  gridRow,
+  anchor,
+  collapsed,
+}: {
+  row: Window;
+  gridRow: number;
+  anchor: boolean;
+  collapsed: boolean;
+}) {
   const whole = row.start === row.hour;
   return (
     <>
       <div
-        className="room-lanes-time sticky left-0 z-40 bg-background pr-1 text-right text-[0.7rem] font-bold tabular-nums text-foreground-muted"
+        className={`room-lanes-time sticky left-0 z-40 bg-background pr-1 text-right text-[0.7rem] font-bold tabular-nums text-foreground-muted${collapsed ? COLLAPSED : ""}`}
         style={{ gridRow, gridColumn: 1 }}
+        data-lane-row={gridRow}
       >
         {whole && timeLabel(row.start)}
       </div>
@@ -354,6 +386,20 @@ export function RoomLanes({
       startingAt.set(cell.rowStart, [...(startingAt.get(cell.rowStart) ?? []), cell]);
     }
   }
+  // Django collapses the hour rows and room columns a filter empties.
+  const filtered = visible.size < sessions.length;
+  const coveredRows = new Set<number>();
+  const usedColumns = new Set<number>();
+  for (const cell of cells) {
+    if (visible.has(cell.session.id)) {
+      usedColumns.add(cell.column);
+      for (let row = cell.rowStart; row < cell.rowStart + cell.span; row += 1) {
+        coveredRows.add(row);
+      }
+    }
+  }
+  const rowShown = (gridRow: number) => !filtered || coveredRows.has(gridRow);
+  const columnShown = (column: number) => !filtered || usedColumns.has(column);
   const anchored = new Set<number>();
   const railSlots = placedByDay(sessions, days).map((placed) =>
     slotsOf(placed.filter((item) => visible.has(item.session.id))),
@@ -364,10 +410,16 @@ export function RoomLanes({
         className="room-lanes min-w-0 flex-1 bg-background overflow-x-auto"
         style={{ "--rooms": rooms.length } as CSSProperties}
       >
-        <Head rooms={rooms} day={days[0]} />
+        <Head rooms={rooms} day={days[0]} shown={columnShown} />
         <div
           className="room-lanes-grid room-lanes-body"
-          style={{ gridTemplateRows: rows.map(track).join(" ") }}
+          style={{
+            gridTemplateRows: rows
+              .map((row, index) =>
+                row.kind === "time" && !rowShown(index + 1) ? "0px" : track(row),
+              )
+              .join(" "),
+          }}
         >
           {days[0] !== undefined && (
             <h3 className="sr-only">
@@ -417,7 +469,13 @@ export function RoomLanes({
               anchored.add(row.hour);
             }
             return [
-              <TimeRow key={`row-${row.start}`} row={row} gridRow={gridRow} anchor={anchor} />,
+              <TimeRow
+                key={`row-${row.start}`}
+                row={row}
+                gridRow={gridRow}
+                anchor={anchor}
+                collapsed={!rowShown(gridRow)}
+              />,
               ...starting.map((cell) => (
                 <TileCard key={cell.session.id} cell={cell} onOpen={onOpen} />
               )),
