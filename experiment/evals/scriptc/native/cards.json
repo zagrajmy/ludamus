@@ -1,0 +1,25 @@
+{
+  "profile_format": 1,
+  "name": "cards",
+  "entry": "dist/card-lib.ts",
+  "emission": "llvm",
+  "abi": {
+    "prefix": "cards_",
+    "init_symbol": "cards_init",
+    "sink_register_symbol": "cards_sink"
+  },
+  "exports": [
+    {
+      "export": "renderCardsJson",
+      "symbol": "cards_render",
+      "params": ["string"],
+      "returns": "string"
+    },
+    {
+      "export": "ping",
+      "symbol": "cards_ping",
+      "params": ["f64"],
+      "returns": "f64"
+    }
+  ]
+}
