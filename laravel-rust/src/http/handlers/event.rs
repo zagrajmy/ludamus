@@ -1,0 +1,967 @@
+//! The public event page, Django's `EventPageView`, for a reader who is not signed in: the hero,
+//! every published session with what its card or ledger row prints, and the details dialog's
+//! roster on demand. Signed in, the page renders as for a visitor; seats held, bookmarks and
+//! enrollment actions are outside this slice.
+
+use std::collections::{BTreeMap, HashMap};
+
+use laravel::db;
+use laravel::inertia::{Page, props};
+use laravel::prelude::*;
+use laravel::time::civil::Date;
+use laravel::time::{SignedDuration, Timestamp, ZonedDateTime};
+use serde::Serialize;
+
+use crate::dates;
+use crate::http::context::{Context, Locale, parse_stored};
+use crate::http::handlers::feed::placeholder_cover_url;
+use crate::http::shell::{display_name, gravatar, set_title, shell};
+use crate::markdown;
+
+/// Django's `COMPACT_SCHEDULE_MIN_SESSIONS`: from this many sessions the schedule is a ledger.
+const COMPACT_MIN_SESSIONS: usize = 20;
+/// Django's `PROGRAMME_DAY_STARTS_AT_HOUR`: a night session belongs to the evening before.
+const DAY_TURNOVER_HOURS: i8 = 6;
+/// Below this share of seats left, the spots label turns coral.
+const SCARCE_SHARE: f64 = 0.2;
+/// Field values a card shows before the rest fold into "+N".
+const VISIBLE_PILLS: usize = 4;
+/// Confirmed participants a card stacks beside the host.
+const CARD_FACES: usize = 3;
+
+#[derive(db::FromRow)]
+struct EventRow {
+    id: i64,
+    name: String,
+    slug: String,
+    description: String,
+    start_time: String,
+    end_time: String,
+    publication_time: Option<String>,
+    proposal_start_time: Option<String>,
+    proposal_end_time: Option<String>,
+    visibility: String,
+    cover_image: String,
+    address: String,
+    use_session_cover_placeholders: bool,
+    has_maps: bool,
+}
+
+#[derive(db::FromRow)]
+struct Window {
+    id: i64,
+    start_time: String,
+    end_time: String,
+    limit_to_end_time: bool,
+    banner_text: String,
+    restrict_to_configured_users: bool,
+}
+
+#[derive(db::FromRow)]
+struct SessionRow {
+    id: i64,
+    title: String,
+    description: String,
+    participants_limit: i64,
+    min_age: i64,
+    duration: String,
+    cover_image: String,
+    host: String,
+    host_email: String,
+    category_name: Option<String>,
+    space_id: Option<i64>,
+    start_time: String,
+    end_time: String,
+    enrolled: i64,
+    waiting: i64,
+    max_percentage: Option<i64>,
+    eligible_windows: String,
+    bookmarks: i64,
+    tracks: Option<String>,
+}
+
+#[derive(db::FromRow)]
+struct LocationRow {
+    space_id: i64,
+    parent_id: i64,
+    space_name: String,
+    parent_name: String,
+    programme_order: i64,
+    sort_path: String,
+}
+
+#[derive(db::FromRow)]
+struct FieldValueRow {
+    session_id: i64,
+    field_slug: String,
+    field_name: String,
+    field_type: String,
+    field_icon: String,
+    show_on_cards: bool,
+    value: String,
+}
+
+#[derive(db::FromRow)]
+struct FieldOptionRow {
+    field_slug: String,
+    field_name: String,
+    value: String,
+}
+
+#[derive(db::FromRow)]
+struct SeatRow {
+    session_id: i64,
+    status: String,
+    name: String,
+    email: String,
+    avatar_url: String,
+    use_gravatar: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Crumb {
+    name: String,
+    filter: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Pill {
+    value: String,
+    icon: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Tag {
+    slug: String,
+    value: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Face {
+    name: String,
+    url: Option<String>,
+}
+
+/// One session as it sits on one programme day, clipped to it.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Tile {
+    day: usize,
+    start: i64,
+    end: i64,
+    start_label: String,
+    end_label: String,
+    hour: i64,
+    hour_label: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Card {
+    id: i64,
+    title: String,
+    host: String,
+    host_avatar: Option<String>,
+    description: String,
+    cover_url: Option<String>,
+    min_age: i64,
+    duration: String,
+    room: String,
+    path: String,
+    crumbs: Vec<Crumb>,
+    space_id: i64,
+    venue_id: i64,
+    venue_name: String,
+    room_order: (bool, i64, String),
+    tracks: Vec<String>,
+    category: String,
+    tags: Vec<Tag>,
+    pills: Vec<Pill>,
+    overflow: Vec<Pill>,
+    start: i64,
+    end: i64,
+    start_label: String,
+    end_label: String,
+    when_label: String,
+    status: &'static str,
+    availability: &'static str,
+    takes_enrollment: bool,
+    enrolled: i64,
+    waiting: i64,
+    limit: i64,
+    spots_left: i64,
+    scarce: bool,
+    ended: bool,
+    bookmarks: i64,
+    faces: Vec<Face>,
+    tiles: Vec<Tile>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Day {
+    key: String,
+    start: i64,
+    name: String,
+    date: String,
+    abbreviation: String,
+    label: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct StatusPill {
+    label: String,
+    tone: &'static str,
+    icon: Option<&'static str>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct TagField {
+    slug: String,
+    name: String,
+    options: Vec<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Hero {
+    name: String,
+    slug: String,
+    description_html: String,
+    cover_url: Option<String>,
+    start_iso: String,
+    end_iso: String,
+    same_day: bool,
+    day_label: String,
+    start_short: String,
+    end_short: String,
+    start_time: String,
+    end_time: String,
+    address_lines: Vec<String>,
+    address_query: String,
+    google_calendar_url: String,
+    maps_url: Option<String>,
+    print_url: String,
+    is_ended: bool,
+    is_proposal_active: bool,
+    is_unlisted: bool,
+    pills: Vec<StatusPill>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Roster {
+    session_id: i64,
+    description_html: String,
+    fields: Vec<(String, Vec<String>)>,
+    confirmed: Vec<Face>,
+    waiting: Vec<Face>,
+    report_url: String,
+    login_url: String,
+}
+
+struct Access {
+    open_window_ids: Vec<i64>,
+    opens_at: Option<Timestamp>,
+    limits_to_end_time: bool,
+    banners: Vec<String>,
+}
+
+fn timestamp(stored: &str) -> Timestamp {
+    parse_stored(stored).unwrap_or(Timestamp::UNIX_EPOCH)
+}
+
+fn iso(at: &ZonedDateTime) -> String {
+    at.strftime("%Y-%m-%dT%H:%M:%S%:z").to_string()
+}
+
+/// Django's `format_duration`: `PT1H30M` reads "1h 30min".
+fn duration_label(iso_duration: &str) -> String {
+    let Some(rest) = iso_duration.strip_prefix("PT") else {
+        return String::new();
+    };
+    let (hours, rest) = match rest.split_once('H') {
+        Some((hours, rest)) => (hours.parse::<i64>().unwrap_or(0), rest),
+        None => (0, rest),
+    };
+    let minutes = rest.strip_suffix('M').and_then(|minutes| minutes.parse::<i64>().ok()).unwrap_or(0);
+    match (hours, minutes) {
+        (0, 0) => String::new(),
+        (hours, 0) => format!("{hours}h"),
+        (0, minutes) => format!("{minutes}min"),
+        (hours, minutes) => format!("{hours}h {minutes}min"),
+    }
+}
+
+/// Django's `short_date`: "Sat Dec 26" in English, "So 26 gru" in Polish.
+fn short_date(locale: Locale, at: &ZonedDateTime) -> String {
+    let format = match locale {
+        Locale::En => "D M j",
+        Locale::Pl => "D j b",
+    };
+    dates::render(locale, at, format)
+}
+
+fn turnover_date(context: &Context, at: Timestamp) -> Date {
+    at.to_zoned_datetime(context.zone.clone())
+        .checked_sub(SignedDuration::from_hours(i64::from(DAY_TURNOVER_HOURS)))
+        .map(|shifted| shifted.date())
+        .unwrap_or_else(|_| at.to_zoned_datetime(context.zone.clone()).date())
+}
+
+fn day_opening(context: &Context, day: Date) -> ZonedDateTime {
+    day.at(DAY_TURNOVER_HOURS, 0, 0, 0)
+        .to_zoned_datetime(context.zone.clone())
+        .unwrap_or_else(|_| Timestamp::UNIX_EPOCH.to_zoned_datetime(context.zone.clone()))
+}
+
+/// Django's `DayTurnover.windows`: one piece of the session per programme day it touches.
+fn day_pieces(context: &Context, start: Timestamp, end: Timestamp) -> Vec<(Date, Timestamp, Timestamp)> {
+    let first = turnover_date(context, start);
+    let last = turnover_date(context, end);
+    if first == last {
+        return vec![(first, start, end)];
+    }
+    let mut pieces = Vec::new();
+    let mut day = first;
+    while day <= last {
+        let opens = day_opening(context, day).timestamp();
+        let next = day.tomorrow().unwrap_or(day);
+        let closes = day_opening(context, next).timestamp();
+        let piece_start = if start > opens { start } else { opens };
+        let piece_end = if end < closes { end } else { closes };
+        if piece_start < piece_end {
+            pieces.push((day, piece_start, piece_end));
+        }
+        if next == day {
+            break;
+        }
+        day = next;
+    }
+    pieces
+}
+
+fn floor_to_hour(context: &Context, at: Timestamp) -> ZonedDateTime {
+    let local = at.to_zoned_datetime(context.zone.clone());
+    local
+        .with()
+        .minute(0)
+        .second(0)
+        .subsec_nanosecond(0)
+        .build()
+        .unwrap_or(local)
+}
+
+async fn event_row(sphere_id: i64, slug: &str) -> laravel::Result<Option<EventRow>> {
+    db::query!(
+        "SELECT event.id AS id, event.name AS name, event.slug AS slug,
+                event.description AS description, event.start_time AS start_time,
+                event.end_time AS end_time, event.publication_time AS publication_time,
+                event.proposal_start_time AS proposal_start_time,
+                event.proposal_end_time AS proposal_end_time, event.visibility AS visibility,
+                event.cover_image AS cover_image, event.address AS address,
+                event.use_session_cover_placeholders AS use_session_cover_placeholders,
+                EXISTS (SELECT 1 FROM event_map WHERE event_map.event_id = event.id) AS has_maps
+           FROM event
+          WHERE event.sphere_id = {sphere_id} AND event.slug = {slug} AND event.deleted_at IS NULL
+          LIMIT 1"
+    )
+    .select_one_as()
+    .await
+}
+
+async fn windows(event_id: i64) -> laravel::Result<Vec<Window>> {
+    db::query!(
+        "SELECT id, start_time, end_time, limit_to_end_time, banner_text, restrict_to_configured_users
+           FROM enrollment_config WHERE event_id = {event_id} ORDER BY id LIMIT 200"
+    )
+    .select_as()
+    .await
+}
+
+/// The sessions the schedule lists, as the Node port's `listScheduledCards` reads them: one
+/// statement for the rows and their seat counts, the rest keyed by event.
+async fn session_rows(event_id: i64, now: &str, only: Option<i64>) -> laravel::Result<Vec<SessionRow>> {
+    let every_session = only.is_none();
+    let only = only.unwrap_or(0);
+    db::query!(
+        "SELECT s.id AS id, s.title AS title, s.description AS description,
+                s.participants_limit AS participants_limit, s.min_age AS min_age,
+                s.duration AS duration, s.cover_image AS cover_image,
+                COALESCE(NULLIF(u.name, ''), s.facilitator_name, '') AS host,
+                COALESCE(u.email, '') AS host_email,
+                c.name AS category_name, a.space_id AS space_id,
+                a.start_time AS start_time, a.end_time AS end_time,
+                (SELECT COUNT(*) FROM session_participant p
+                  WHERE p.session_id = s.id AND p.status IN ('confirmed', 'offered')) AS enrolled,
+                (SELECT COUNT(*) FROM session_participant p
+                  WHERE p.session_id = s.id AND p.status = 'waiting') AS waiting,
+                (SELECT MAX(ec.percentage_slots) FROM enrollment_config ec
+                  WHERE ec.event_id = s.event_id AND ec.start_time < {now} AND {now} < ec.end_time
+                    AND s.participants_limit <> 0
+                    AND (ec.limit_to_end_time = 0 OR a.start_time < ec.end_time)) AS max_percentage,
+                (SELECT COALESCE(group_concat(ec.id), '') FROM enrollment_config ec
+                  WHERE ec.event_id = s.event_id AND ec.start_time < {now} AND {now} < ec.end_time
+                    AND s.participants_limit <> 0
+                    AND (ec.limit_to_end_time = 0 OR a.start_time < ec.end_time)) AS eligible_windows,
+                (SELECT COUNT(*) FROM session_bookmark b WHERE b.session_id = s.id) AS bookmarks,
+                (SELECT group_concat(name, char(31)) FROM (
+                   SELECT t.name AS name FROM session_tracks st JOIN track t ON t.id = st.track_id
+                    WHERE st.session_id = s.id ORDER BY t.name, t.id)) AS tracks
+           FROM session s
+           JOIN agenda_item a ON a.session_id = s.id
+           LEFT JOIN proposal_category c ON c.id = s.category_id
+           LEFT JOIN user u ON u.id = s.presenter_id
+          WHERE s.event_id = {event_id} AND s.deleted_at IS NULL
+            AND ({every_session} OR s.id = {only})
+            AND NOT EXISTS (
+              SELECT 1 FROM session_tracks pst JOIN track pt ON pt.id = pst.track_id
+               WHERE pst.session_id = s.id AND pt.is_public = 0)
+          ORDER BY a.start_time, s.id
+          LIMIT 2000"
+    )
+    .select_as()
+    .await
+}
+
+async fn locations(event_id: i64) -> laravel::Result<Vec<LocationRow>> {
+    db::query!(
+        "WITH RECURSIVE chain(leaf_id, id, parent_id, name, ord, depth) AS (
+           SELECT id, id, parent_id, name, \"order\", 0 FROM space WHERE event_id = {event_id}
+           UNION ALL
+           SELECT chain.leaf_id, p.id, p.parent_id, p.name, p.\"order\", chain.depth + 1
+             FROM chain JOIN space p ON p.id = chain.parent_id
+            WHERE p.event_id = {event_id} AND chain.depth < 7
+         )
+         SELECT leaf.id AS space_id, COALESCE(leaf.parent_id, 0) AS parent_id,
+                leaf.name AS space_name, COALESCE(parent.name, '') AS parent_name,
+                leaf.programme_order AS programme_order,
+                (SELECT json_group_array(json_array(chain.ord, chain.name, chain.id))
+                   FROM (SELECT * FROM chain WHERE chain.leaf_id = leaf.id ORDER BY chain.depth DESC) chain
+                ) AS sort_path
+           FROM space leaf
+           LEFT JOIN space parent ON parent.id = leaf.parent_id AND parent.event_id = leaf.event_id
+          WHERE leaf.event_id = {event_id}
+          LIMIT 2000"
+    )
+    .select_as()
+    .await
+}
+
+async fn field_values(event_id: i64, only: Option<i64>) -> laravel::Result<Vec<FieldValueRow>> {
+    let every_session = only.is_none();
+    let only = only.unwrap_or(0);
+    db::query!(
+        "SELECT v.session_id AS session_id, f.slug AS field_slug, f.name AS field_name,
+                f.field_type AS field_type, f.icon AS field_icon, f.show_on_cards AS show_on_cards,
+                v.value AS value
+           FROM session_field_value v
+           JOIN session_field f ON f.id = v.field_id
+           JOIN session s ON s.id = v.session_id
+          WHERE s.event_id = {event_id} AND f.is_public = 1 AND ({every_session} OR s.id = {only})
+          ORDER BY f.\"order\", f.name, v.id
+          LIMIT 20000"
+    )
+    .select_as()
+    .await
+}
+
+async fn field_options(event_id: i64) -> laravel::Result<Vec<FieldOptionRow>> {
+    db::query!(
+        "SELECT f.slug AS field_slug, f.name AS field_name, o.value AS value
+           FROM session_field f JOIN session_field_option o ON o.field_id = f.id
+          WHERE f.event_id = {event_id} AND f.field_type = 'select' AND f.is_public = 1
+          ORDER BY f.\"order\", f.name, o.\"order\", o.label
+          LIMIT 5000"
+    )
+    .select_as()
+    .await
+}
+
+/// Seats with the people in them, for one session (the dialog) or all (the card faces).
+async fn seats(event_id: i64, session_id: Option<i64>) -> laravel::Result<Vec<SeatRow>> {
+    let any_session = session_id.is_none();
+    let session_id = session_id.unwrap_or(0);
+    db::query!(
+        "SELECT p.session_id AS session_id, p.status AS status,
+                COALESCE(NULLIF(u.name, ''), u.username, '') AS name, u.email AS email,
+                CASE
+                  WHEN u.avatar_source = 'uploaded' AND u.uploaded_avatar <> '' THEN '/media/' || u.uploaded_avatar
+                  WHEN u.avatar_source = 'provider' AND u.avatar_url <> '' THEN u.avatar_url
+                  WHEN u.avatar_source = 'gravatar' AND u.email <> '' THEN ''
+                  WHEN u.avatar_url <> '' THEN u.avatar_url
+                  ELSE ''
+                END AS avatar_url,
+                (u.avatar_url = '' OR u.avatar_source = 'gravatar') AND u.email <> ''
+                  AND NOT (u.avatar_source = 'uploaded' AND u.uploaded_avatar <> '') AS use_gravatar
+           FROM session_participant p
+           JOIN user u ON u.id = p.user_id
+           JOIN session s ON s.id = p.session_id
+          WHERE s.event_id = {event_id} AND ({any_session} OR p.session_id = {session_id})
+          ORDER BY p.id
+          LIMIT 5000"
+    )
+    .select_as()
+    .await
+}
+
+fn face(seat: &SeatRow) -> Face {
+    let name = display_name(&seat.name, &seat.email);
+    Face {
+        url: if seat.use_gravatar || seat.avatar_url.is_empty() {
+            gravatar(&seat.email)
+        } else {
+            Some(seat.avatar_url.clone())
+        },
+        name,
+    }
+}
+
+/// Django's `viewer_access` for a visitor: windows open to everyone, and the next to open.
+fn access(windows: &[Window], now: Timestamp) -> Access {
+    let usable: Vec<&Window> = windows.iter().filter(|window| !window.restrict_to_configured_users).collect();
+    let open = |window: &Window| timestamp(&window.start_time) <= now && now < timestamp(&window.end_time);
+    let opened: Vec<&Window> = windows.iter().filter(|window| open(window)).collect();
+    Access {
+        open_window_ids: usable.iter().filter(|window| open(window)).map(|window| window.id).collect(),
+        opens_at: usable.iter().map(|window| timestamp(&window.start_time)).filter(|start| *start > now).min(),
+        limits_to_end_time: opened.iter().any(|window| window.limit_to_end_time),
+        banners: opened
+            .iter()
+            .filter(|window| !window.banner_text.is_empty())
+            .map(|window| window.banner_text.clone())
+            .collect(),
+    }
+}
+
+fn status_pills(context: &Context, is_live: bool, is_ended: bool, proposals: bool, access: &Access) -> Vec<StatusPill> {
+    let locale = context.locale;
+    let mut pills = Vec::new();
+    if is_live {
+        pills.push(StatusPill { label: locale.t("Happening now!"), tone: "live", icon: None });
+    } else if is_ended {
+        pills.push(StatusPill { label: locale.t("Completed"), tone: "ended", icon: Some("check-circle") });
+    }
+    if !access.open_window_ids.is_empty() {
+        pills.push(StatusPill { label: locale.t("Enrollment Open"), tone: "enrollment", icon: Some("user-plus") });
+    } else if let Some(opens_at) = access.opens_at {
+        let local = opens_at.to_zoned_datetime(context.zone.clone());
+        let label = locale
+            .t("Your enrollment opens %(day)s at %(time)s")
+            .replace("%(day)s", &short_date(locale, &local))
+            .replace("%(time)s", &format!("{}:{:02}", local.hour(), local.minute()));
+        pills.push(StatusPill { label, tone: "upcoming", icon: Some("clock") });
+    }
+    if proposals {
+        pills.push(StatusPill { label: locale.t("Proposals Open"), tone: "proposals", icon: Some("light-bulb") });
+    }
+    if !is_live && !is_ended && access.opens_at.is_none() {
+        pills.push(StatusPill { label: locale.t("Upcoming"), tone: "upcoming", icon: Some("clock") });
+    }
+    pills.truncate(2);
+    pills
+}
+
+fn google_calendar_url(context: &Context, event: &EventRow, start: Timestamp, end: Timestamp) -> String {
+    let utc = |at: Timestamp| at.strftime("%Y%m%dT%H%M%SZ").to_string();
+    let details = format!("{}/event/{}/", context.sphere_origin(), event.slug);
+    let mut query = vec![
+        ("action", "TEMPLATE".to_owned()),
+        ("text", event.name.clone()),
+        ("dates", format!("{}/{}", utc(start), utc(end))),
+        ("details", details),
+    ];
+    let address = event.address.lines().map(str::trim).filter(|line| !line.is_empty()).collect::<Vec<_>>();
+    if !address.is_empty() {
+        query.push(("location", address.join(", ")));
+    }
+    let encoded = query
+        .into_iter()
+        .map(|(key, value)| format!("{key}={}", form_encode(&value)))
+        .collect::<Vec<_>>()
+        .join("&");
+    format!("https://calendar.google.com/calendar/render?{encoded}")
+}
+
+/// `urllib.parse.urlencode`'s quoting: spaces as `+`, the unreserved set kept.
+fn form_encode(value: &str) -> String {
+    value
+        .bytes()
+        .map(|byte| match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => (byte as char).to_string(),
+            b' ' => "+".to_owned(),
+            other => format!("%{other:02X}"),
+        })
+        .collect()
+}
+
+/// Django's `urlencode` filter, which keeps `/` and turns a space into `%20`.
+fn path_encode(value: &str) -> String {
+    value
+        .bytes()
+        .map(|byte| match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' | b'/' => (byte as char).to_string(),
+            other => format!("%{other:02X}"),
+        })
+        .collect()
+}
+
+fn query_param<'a>(context: &'a Context, name: &str) -> Option<&'a str> {
+    context.query.as_deref()?.split('&').find_map(|pair| {
+        let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
+        (key == name).then_some(value)
+    })
+}
+
+async fn open_event(context: &Context, slug: &str) -> laravel::Result<EventRow> {
+    let event = event_row(context.sphere.id, slug).await?.or_abort(404)?;
+    let now = context.now_stored();
+    let published = event.publication_time.as_deref().is_some_and(|at| at <= now.as_str());
+    let is_open = published || event.visibility == "unlisted";
+    if !is_open && !context.has_panel_access() {
+        return Err(laravel::abort(404));
+    }
+    Ok(event)
+}
+
+struct Location {
+    parent_id: i64,
+    space_name: String,
+    parent_name: String,
+    programme_order: i64,
+    path: Vec<(i64, String, i64)>,
+}
+
+fn location_map(rows: Vec<LocationRow>) -> HashMap<i64, Location> {
+    rows.into_iter()
+        .map(|row| {
+            let path: Vec<(i64, String, i64)> = serde_json::from_str(&row.sort_path).unwrap_or_default();
+            (
+                row.space_id,
+                Location {
+                    parent_id: row.parent_id,
+                    space_name: row.space_name,
+                    parent_name: row.parent_name,
+                    programme_order: row.programme_order,
+                    path,
+                },
+            )
+        })
+        .collect()
+}
+
+fn crumbs(location: &Location, space_id: i64) -> Vec<Crumb> {
+    location
+        .path
+        .iter()
+        .map(|(_, name, id)| Crumb {
+            name: name.clone(),
+            filter: if *id == space_id {
+                Some(id.to_string())
+            } else if *id == location.parent_id {
+                Some(format!("venue:{id}"))
+            } else {
+                None
+            },
+        })
+        .collect()
+}
+
+struct Answers {
+    tags: Vec<Tag>,
+    pills: Vec<Pill>,
+    overflow: Vec<Pill>,
+    fields: Vec<(String, Vec<String>)>,
+}
+
+fn answers(rows: &[&FieldValueRow]) -> Answers {
+    let mut answers = Answers { tags: Vec::new(), pills: Vec::new(), overflow: Vec::new(), fields: Vec::new() };
+    for row in rows {
+        let parsed: serde_json::Value = serde_json::from_str(&row.value).unwrap_or(serde_json::Value::Null);
+        let values: Vec<String> = match &parsed {
+            serde_json::Value::Array(items) => items.iter().filter_map(|item| item.as_str().map(str::to_owned)).collect(),
+            serde_json::Value::String(text) => vec![text.clone()],
+            _ => Vec::new(),
+        };
+        if row.field_type == "select" && parsed.is_array() {
+            answers.tags.extend(values.iter().map(|value| Tag { slug: row.field_slug.clone(), value: value.clone() }));
+        }
+        if row.show_on_cards {
+            for (index, value) in values.iter().enumerate() {
+                let pill = Pill { value: value.clone(), icon: row.field_icon.clone() };
+                if index < VISIBLE_PILLS { answers.pills.push(pill) } else { answers.overflow.push(pill) }
+            }
+        }
+        answers.fields.push((row.field_name.clone(), values));
+    }
+    answers
+}
+
+pub async fn show(Params(slug): Params<String>, request: Request) -> laravel::Result<Page> {
+    let context = Context::load(&request).await?;
+    let event = open_event(&context, &slug).await?;
+    let wants_roster_only = request.header("x-inertia-partial-data") == Some("roster");
+    let roster = roster(&context, &event).await?;
+    if wants_roster_only {
+        return Ok(laravel::inertia::render("Event", props! { roster }));
+    }
+
+    let locale = context.locale;
+    let zone = context.zone.clone();
+    let now = context.now;
+    let now_stored = context.now_stored();
+    let start = timestamp(&event.start_time);
+    let end = timestamp(&event.end_time);
+    let is_live = start < now && now < end;
+    let is_ended = end < now;
+    let published = event.publication_time.as_deref().is_some_and(|at| at <= now_stored.as_str());
+    let proposal_window = match (&event.proposal_start_time, &event.proposal_end_time) {
+        (Some(opens), Some(closes)) => opens.as_str() <= now_stored.as_str() && now_stored.as_str() <= closes.as_str(),
+        _ => false,
+    };
+    let is_proposal_active = (published || event.visibility == "unlisted") && proposal_window;
+
+    let windows = windows(event.id).await?;
+    let access = access(&windows, now);
+    let rows = session_rows(event.id, &now_stored, None).await?;
+    let compact = rows.len() >= COMPACT_MIN_SESSIONS;
+    let locations = location_map(locations(event.id).await?);
+    let values = field_values(event.id, None).await?;
+    let mut values_by_session: HashMap<i64, Vec<&FieldValueRow>> = HashMap::new();
+    for value in &values {
+        values_by_session.entry(value.session_id).or_default().push(value);
+    }
+    let mut faces_by_session: HashMap<i64, Vec<SeatRow>> = HashMap::new();
+    if !compact {
+        for seat in seats(event.id, None).await? {
+            faces_by_session.entry(seat.session_id).or_default().push(seat);
+        }
+    }
+
+    let mut day_starts: BTreeMap<Date, ZonedDateTime> = BTreeMap::new();
+    let mut cards = Vec::with_capacity(rows.len());
+    let mut pieces_by_card = Vec::with_capacity(rows.len());
+    for row in rows {
+        let session_start = timestamp(&row.start_time);
+        let session_end = timestamp(&row.end_time);
+        let local_start = session_start.to_zoned_datetime(zone.clone());
+        let local_end = session_end.to_zoned_datetime(zone.clone());
+        let space_id = row.space_id.unwrap_or(0);
+        let location = locations.get(&space_id);
+        let is_ongoing = session_start <= now;
+        let ended = session_end <= now;
+        let eligible: Vec<i64> = row.eligible_windows.split(',').filter_map(|id| id.parse().ok()).collect();
+        let limit = match (row.participants_limit, row.max_percentage) {
+            (0, _) => 0,
+            (limit, None) => limit,
+            (limit, Some(percentage)) => (limit * percentage + 99) / 100,
+        };
+        let takes_enrollment = row.participants_limit > 0;
+        let is_enrollment_available = eligible.iter().any(|id| access.open_window_ids.contains(id));
+        let is_full = row.participants_limit != 0 && row.enrolled >= limit;
+        let availability = if ended {
+            "ended"
+        } else if access.limits_to_end_time && is_ongoing {
+            "in-progress"
+        } else if !takes_enrollment {
+            "no-enrollment"
+        } else if !is_enrollment_available {
+            "unavailable"
+        } else if is_full {
+            "full"
+        } else {
+            "available"
+        };
+        let spots_left = (limit - row.enrolled).max(0);
+        let answers = answers(values_by_session.get(&row.id).map(Vec::as_slice).unwrap_or_default());
+        for (day, _, _) in day_pieces(&context, session_start, session_end) {
+            day_starts.entry(day).or_insert_with(|| day_opening(&context, day));
+        }
+        pieces_by_card.push(day_pieces(&context, session_start, session_end));
+        let faces = faces_by_session.get(&row.id).map(|seats| {
+            let mut sorted: Vec<&SeatRow> = seats.iter().collect();
+            sorted.sort_by(|left, right| left.status.cmp(&right.status));
+            sorted.into_iter().take(CARD_FACES).filter(|seat| seat.status == "confirmed").map(face).collect()
+        });
+        cards.push(Card {
+            id: row.id,
+            host: display_name(&row.host, ""),
+            host_avatar: (!row.host_email.is_empty()).then(|| gravatar(&row.host_email)).flatten(),
+            cover_url: if !row.cover_image.is_empty() {
+                Some(format!("/media/{}", row.cover_image))
+            } else if event.use_session_cover_placeholders {
+                Some(placeholder_cover_url(row.id))
+            } else {
+                None
+            },
+            title: row.title,
+            description: row.description,
+            min_age: row.min_age,
+            duration: duration_label(&row.duration),
+            room: location.map(|location| location.space_name.clone()).unwrap_or_default(),
+            path: location
+                .map(|location| location.path.iter().map(|(_, name, _)| name.as_str()).collect::<Vec<_>>().join(" > "))
+                .unwrap_or_default(),
+            crumbs: location.map(|location| crumbs(location, space_id)).unwrap_or_default(),
+            space_id,
+            venue_id: location.map_or(0, |location| location.parent_id),
+            venue_name: location.map(|location| location.parent_name.clone()).unwrap_or_default(),
+            room_order: (
+                space_id == 0,
+                location.map_or(0, |location| location.programme_order),
+                location
+                    .map(|location| serde_json::to_string(&location.path).unwrap_or_default())
+                    .unwrap_or_default(),
+            ),
+            tracks: row.tracks.map(|tracks| tracks.split('\u{1f}').map(str::to_owned).collect()).unwrap_or_default(),
+            category: row.category_name.unwrap_or_default(),
+            tags: answers.tags,
+            pills: answers.pills,
+            overflow: answers.overflow,
+            start: session_start.as_second(),
+            end: session_end.as_second(),
+            start_label: dates::render(locale, &local_start, "H:i"),
+            end_label: dates::render(locale, &local_end, "H:i"),
+            when_label: dates::render(locale, &local_start, "l, j F"),
+            status: if is_ongoing && !ended { "in-progress" } else { availability },
+            availability,
+            takes_enrollment,
+            enrolled: row.enrolled,
+            waiting: row.waiting,
+            limit,
+            spots_left,
+            scarce: limit != 0 && (spots_left as f64) / (limit as f64) < SCARCE_SHARE,
+            ended,
+            bookmarks: if compact { row.bookmarks } else { 0 },
+            faces: faces.unwrap_or_default(),
+            tiles: Vec::new(),
+        });
+    }
+
+    let day_index: HashMap<Date, usize> = day_starts.keys().enumerate().map(|(index, day)| (*day, index)).collect();
+    for (card, pieces) in cards.iter_mut().zip(pieces_by_card) {
+        card.tiles = pieces
+            .into_iter()
+            .map(|(day, piece_start, piece_end)| {
+                let hour = floor_to_hour(&context, piece_start);
+                Tile {
+                    day: day_index.get(&day).copied().unwrap_or(0),
+                    start: piece_start.as_second(),
+                    end: piece_end.as_second(),
+                    start_label: dates::render(locale, &piece_start.to_zoned_datetime(zone.clone()), "H:i"),
+                    end_label: dates::render(locale, &piece_end.to_zoned_datetime(zone.clone()), "H:i"),
+                    hour: hour.timestamp().as_second(),
+                    hour_label: dates::render(locale, &hour, "H:i"),
+                }
+            })
+            .collect();
+    }
+    let days: Vec<Day> = day_starts
+        .iter()
+        .map(|(day, opening)| Day {
+            key: day.to_string(),
+            start: opening.timestamp().as_second(),
+            name: dates::render(locale, opening, "l"),
+            date: dates::render(locale, opening, "j F"),
+            abbreviation: dates::render(locale, opening, "D"),
+            label: dates::render(locale, opening, "l, j F"),
+        })
+        .collect();
+
+    let options = field_options(event.id).await?;
+    let mut tag_fields: Vec<TagField> = Vec::new();
+    for option in options {
+        match tag_fields.last_mut() {
+            Some(field) if field.slug == option.field_slug => field.options.push(option.value),
+            _ => tag_fields.push(TagField { slug: option.field_slug, name: option.field_name, options: vec![option.value] }),
+        }
+    }
+    tag_fields.retain(|field| {
+        let mut answered: Vec<&str> = cards
+            .iter()
+            .flat_map(|card| card.tags.iter())
+            .filter(|tag| tag.slug == field.slug && field.options.contains(&tag.value))
+            .map(|tag| tag.value.as_str())
+            .collect();
+        answered.sort_unstable();
+        answered.dedup();
+        answered.len() > 1
+    });
+
+    let local_start = start.to_zoned_datetime(zone.clone());
+    let local_end = end.to_zoned_datetime(zone.clone());
+    let address_lines: Vec<String> = event.address.lines().map(str::to_owned).collect();
+    let hero = Hero {
+        description_html: if event.description.is_empty() { String::new() } else { markdown::to_html(&event.description) },
+        cover_url: (!event.cover_image.is_empty()).then(|| format!("/media/{}", event.cover_image)),
+        start_iso: iso(&local_start),
+        end_iso: iso(&local_end),
+        same_day: local_start.date() == local_end.date(),
+        day_label: dates::render(locale, &local_start, "l, j E"),
+        start_short: short_date(locale, &local_start),
+        end_short: short_date(locale, &local_end),
+        start_time: format!("{}:{:02}", local_start.hour(), local_start.minute()),
+        end_time: format!("{}:{:02}", local_end.hour(), local_end.minute()),
+        address_query: path_encode(&address_lines.join(", ")),
+        address_lines,
+        google_calendar_url: google_calendar_url(&context, &event, start, end),
+        maps_url: event.has_maps.then(|| format!("/event/{}/maps/", event.slug)),
+        print_url: format!("/event/{}/print/", event.slug),
+        is_ended,
+        is_proposal_active,
+        is_unlisted: event.visibility == "unlisted",
+        pills: status_pills(&context, is_live, is_ended, is_proposal_active, &access),
+        name: event.name.clone(),
+        slug: event.slug.clone(),
+    };
+    set_title(&context, &event.name, true);
+    let shell = shell(&context).await?;
+    let has_enrollable_sessions = cards.iter().any(|card| card.takes_enrollment);
+    let notices = access.banners;
+
+    Ok(laravel::inertia::render(
+        "Event",
+        props! {
+            shell,
+            hero,
+            notices,
+            days,
+            compact,
+            tagFields => tag_fields,
+            hasEnrollableSessions => has_enrollable_sessions,
+            sessions => cards,
+            roster,
+        },
+    ))
+}
+
+/// The dialog's roster and rendered description for `?session=<id>`, scoped to this event's
+/// listed sessions so a foreign or unlisted id reads as nothing.
+async fn roster(context: &Context, event: &EventRow) -> laravel::Result<Option<Roster>> {
+    let Some(session_id) = query_param(context, "session").and_then(|raw| raw.parse::<i64>().ok()) else {
+        return Ok(None);
+    };
+    let listed = session_rows(event.id, &context.now_stored(), Some(session_id)).await?;
+    let Some(row) = listed.into_iter().next() else {
+        return Ok(None);
+    };
+    let values = field_values(event.id, Some(session_id)).await?;
+    let own: Vec<&FieldValueRow> = values.iter().collect();
+    let seats = seats(event.id, Some(session_id)).await?;
+    let session_url = format!("{}/event/{}/?session={session_id}", context.sphere_origin(), event.slug);
+    Ok(Some(Roster {
+        session_id,
+        description_html: markdown::to_html(&row.description),
+        fields: answers(&own).fields,
+        confirmed: seats.iter().filter(|seat| seat.status == "confirmed" || seat.status == "offered").map(face).collect(),
+        waiting: seats.iter().filter(|seat| seat.status == "waiting").map(face).collect(),
+        report_url: format!("/report/?url={}", form_encode(&session_url)),
+        login_url: format!("/crowd/auth0/do/login?next=/event/{}/%3Fsession%3D{session_id}", event.slug),
+    }))
+}

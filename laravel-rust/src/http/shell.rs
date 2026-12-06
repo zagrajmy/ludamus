@@ -73,7 +73,7 @@ pub fn display_name(name: &str, email: &str) -> String {
     email.split('@').next().unwrap_or_default().to_owned()
 }
 
-fn gravatar(email: &str) -> Option<String> {
+pub fn gravatar(email: &str) -> Option<String> {
     let normalized = email.trim().to_lowercase();
     (!normalized.is_empty()).then(|| {
         let digest = Sha256::digest(normalized.as_bytes());
