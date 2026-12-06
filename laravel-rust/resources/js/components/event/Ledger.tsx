@@ -1,20 +1,36 @@
+import { memo, useMemo } from "react";
+
 import { useT } from "../../i18n";
 import { AgeMark, CompactAvailability } from "./Availability";
 import { DayFold, useDayFolds } from "./DayFold";
 import { type Day, placedByDay, type Session, slotsOf, type Tile } from "./schedule";
 import { SessionLink } from "./SessionLink";
 
-function LedgerRow({
+/** Where the event's clock lives, for schedule-now.ts: Django's compact schedule stamps the same. */
+export const scheduleClock = {
+  "data-event-time-zone": "Europe/Warsaw",
+  "data-day-starts-at": "6",
+};
+
+// Memoised: a keystroke in the search box flips `hidden` on the rows it changes, not all of them.
+const LedgerRow = memo(function LedgerRow({
   session,
   tile,
+  hidden,
   onOpen,
 }: {
   session: Session;
   tile: Tile;
+  hidden: boolean;
   onOpen: (session: Session) => void;
 }) {
   return (
-    <article className="min-w-0" data-session-wrapper="" data-session-card={session.id}>
+    <article
+      className="min-w-0"
+      hidden={hidden}
+      data-session-wrapper=""
+      data-session-card={session.id}
+    >
       <div
         className="session group/row relative flex flex-wrap items-center gap-x-2 rounded-lg px-2 py-2 max-sm:pl-12 sm:flex-nowrap sm:gap-x-3 transition-colors has-[a:hover]:duration-0 has-[a:hover]:bg-bg-tertiary dark:has-[a:hover]:bg-bg-tertiary/50 data-ended:opacity-65 data-ended:has-[a:hover]:opacity-100"
         {...session.data}
@@ -49,7 +65,7 @@ function LedgerRow({
       </div>
     </article>
   );
-}
+});
 
 export function HourRail({
   days,
@@ -101,15 +117,18 @@ export function Ledger({
   onOpen: (session: Session) => void;
 }) {
   const { folded, toggle } = useDayFolds(days);
-  const daySlots = placedByDay(sessions, days).map((placed) =>
-    slotsOf(placed.filter((item) => visible.has(item.session.id))),
+  // Every row stays rendered and a filter hides what it leaves out, as Django's session-filters
+  // does: the clock's seam and the tests' row handles hold on to rows, not to positions.
+  const allSlots = useMemo(() => placedByDay(sessions, days).map(slotsOf), [sessions, days]);
+  const railSlots = allSlots.map((slots) =>
+    slots.filter((slot) => slot.items.some(({ session }) => visible.has(session.id))),
   );
   return (
-    <div className="-mx-4 sm:mx-0">
+    <div className="-mx-4 sm:mx-0" {...scheduleClock}>
       <div className="flex items-start sm:gap-1">
         <div className="min-w-0 flex-1">
           {days.map((day, index) => {
-            const slots = daySlots[index];
+            const slots = allSlots[index];
             if (slots.length === 0) {
               return null;
             }
@@ -119,6 +138,9 @@ export function Ledger({
               <section
                 key={day.key}
                 data-schedule-day={day.key}
+                data-day={day.key}
+                data-folded={open ? undefined : ""}
+                hidden={railSlots[index].length === 0}
                 className="mb-6 border-y border-border bg-bg-secondary px-2 pt-3 pb-2 last:mb-0 sm:rounded-2xl sm:border sm:px-3"
               >
                 <h3 className="mb-2 border-b border-border pb-1 text-sm font-bold uppercase tracking-wide text-foreground-secondary">
@@ -129,11 +151,12 @@ export function Ledger({
                     onToggle={() => toggle(day.key)}
                   />
                 </h3>
-                <div id={panel} hidden={!open}>
+                <div id={panel} hidden={!open} data-day-panel="">
                   {slots.map((slot) => (
                     <div
                       key={slot.hour}
-                      className="time-slot-section scroll-mt-24"
+                      hidden={!slot.items.some(({ session }) => visible.has(session.id))}
+                      className="time-slot-section scroll-mt-24 [content-visibility:auto] [contain-intrinsic-size:auto_7.5rem] [overflow-clip-margin:1rem]"
                       id={`slot-${slot.hour}`}
                     >
                       <div className="px-2 pt-3 pb-1 text-[0.7rem] font-bold tabular-nums tracking-wide text-foreground-muted">
@@ -145,6 +168,7 @@ export function Ledger({
                             key={`${session.id}-${tile.day}`}
                             session={session}
                             tile={tile}
+                            hidden={!visible.has(session.id)}
                             onOpen={onOpen}
                           />
                         ))}
@@ -156,7 +180,7 @@ export function Ledger({
             );
           })}
         </div>
-        <HourRail days={days} slots={daySlots} />
+        <HourRail days={days} slots={railSlots} />
       </div>
     </div>
   );

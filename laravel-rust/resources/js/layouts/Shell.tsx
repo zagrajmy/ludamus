@@ -374,7 +374,21 @@ function readTheme(): Theme {
   }
 }
 
+// Django's theme script: transitions pause while the colours swap, and the pause lifts two
+// frames later so the swap paints under it without a synchronous style pass.
+function pauseTransitions() {
+  const pause = document.createElement("style");
+  pause.textContent = "*,*::before,*::after{transition:none!important}";
+  document.head.append(pause);
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      pause.remove();
+    });
+  });
+}
+
 function applyTheme(theme: Theme) {
+  pauseTransitions();
   const dark =
     theme === "dark" ||
     (theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);

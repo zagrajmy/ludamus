@@ -436,13 +436,19 @@ const haystackOf = (session: Session) => {
 };
 
 /** The ids of the sessions every filter and every typed word lets through. */
-export function visibleSessions(sessions: Session[], filters: Filters): Set<number> {
+/** `endedSince`: sessions the page's clock has seen end since it was served (schedule-now.ts). */
+export function visibleSessions(
+  sessions: Session[],
+  filters: Filters,
+  endedSince: ReadonlySet<number> = new Set(),
+): Set<number> {
   const tokens = normalizeText(filters.q).split(/\s+/).filter(Boolean);
   return new Set(
     sessions
       .filter(
         (session) =>
           matchesChoices(session, filters) &&
+          !(filters.hideEnded && endedSince.has(session.id)) &&
           tokens.every((token) => haystackOf(session).includes(token)),
       )
       .map((session) => session.id),

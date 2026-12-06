@@ -1,5 +1,5 @@
 import { router, usePage } from "@inertiajs/react";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { CardGrid } from "../components/event/CardGrid";
 import {
@@ -31,6 +31,7 @@ import {
 } from "../components/icons";
 import { translator, useT } from "../i18n";
 import { Shell, type ShellProps } from "../layouts/Shell";
+import { mountScheduleNow } from "../schedule-now";
 
 type Props = {
   shell: ShellProps;
@@ -170,7 +171,35 @@ export default function Event({
   const [selected, setSelected] = useState<Session | null>(
     () => sessions.find((session) => session.id === roster?.sessionId) ?? null,
   );
-  const visible = useMemo(() => visibleSessions(sessions, filters), [sessions, filters]);
+  const [endedSince, setEndedSince] = useState<ReadonlySet<number>>(() => new Set());
+  const visible = useMemo(
+    () => visibleSessions(sessions, filters, endedSince),
+    [sessions, filters, endedSince],
+  );
+
+  // The clock runs on the rendered schedule (schedule-now.ts); what it sees end feeds the
+  // hide-ended filter, and every re-filter tells it to place the seam again.
+  const nowLabel = t("Now");
+  useEffect(() => {
+    if (!compact) return undefined;
+    const readEnded = () => {
+      const ids = [...document.querySelectorAll<HTMLElement>(".session[data-ended]")].map(
+        (element) => Number(element.dataset.sessionId),
+      );
+      setEndedSince((current) =>
+        ids.every((id) => current.has(id)) ? current : new Set([...current, ...ids]),
+      );
+    };
+    document.addEventListener("schedule:ended", readEnded);
+    const stop = mountScheduleNow(nowLabel);
+    return () => {
+      document.removeEventListener("schedule:ended", readEnded);
+      stop();
+    };
+  }, [compact, nowLabel]);
+  useEffect(() => {
+    document.dispatchEvent(new CustomEvent("schedule:filtered"));
+  }, [visible, view]);
 
   // Debounced as Django's mirror is, which also lets Inertia record its first
   // history entry before the canonical query replaces it.
@@ -229,7 +258,7 @@ export default function Event({
     };
   }, [choices, tagFields]);
 
-  const openSession = (session: Session) => {
+  const openSession = useCallback((session: Session) => {
     setSelected(session);
     // The address names the open session at once, as Django's modal does, not when the roster
     // the reload fetches arrives.
@@ -240,12 +269,12 @@ export default function Event({
       only: ["roster"],
       replace: true,
     });
-  };
+  }, []);
 
-  const closeSession = () => {
+  const closeSession = useCallback(() => {
     setSelected(null);
     replaceParam("session", null);
-  };
+  }, []);
 
   // A view switch is a new history entry, as Django's boosted tab link is.
   const switchView = (next: View) => {
@@ -260,7 +289,8 @@ export default function Event({
   };
 
   const eventUrl = `${shell.links.sphereHome}event/${hero.slug}/`;
-  const layout = (() => {
+  // The schedule is the page's bulk: opening a session or the filter panel must not re-render it.
+  const layout = useMemo(() => {
     if (!compact) {
       return (
         <CardGrid
@@ -277,7 +307,7 @@ export default function Event({
       return <RoomLanes sessions={sessions} days={days} visible={visible} onOpen={openSession} />;
     }
     return <Ledger sessions={sessions} days={days} visible={visible} onOpen={openSession} />;
-  })();
+  }, [compact, view, sessions, days, visible, hero.slug, hero.isProposalActive, openSession]);
 
   return (
     <Shell
