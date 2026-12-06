@@ -146,7 +146,7 @@
   animation-timing-function: var(--vt-morph-ease);
 }
 
-:root:not(:has(dialog.modal[id^="session-"][open])) {
+:root:not(:has(dialog.modal[id^="session-"][open]))::view-transition {
   --vt-morph-duration: var(--vt-morph-exit-duration);
 }
 

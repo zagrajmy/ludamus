@@ -6,6 +6,8 @@ const PAN_READY = "room-lanes-pan-ready";
 
 const PANNING = "room-lanes-panning";
 
+const PAGE_PANNING = "room-lanes-page-panning";
+
 type PositionedCell = Readonly<{
   cell: HTMLElement;
   instantEnd: number;
@@ -298,8 +300,12 @@ const mountDayMirrors = (
   const sync = () => {
     const overlayTop = overlay.getBoundingClientRect().top;
 
-    for (const { mirror, source } of pairs) {
-      mirror.style.top = `${source.getBoundingClientRect().top - overlayTop}px`;
+    const tops = pairs.map(
+      ({ source }) => source.getBoundingClientRect().top - overlayTop
+    );
+
+    for (const [index, { mirror, source }] of pairs.entries()) {
+      mirror.style.top = `${tops[index] ?? 0}px`;
 
       const state = source
         .querySelector("[data-day-fold]")
@@ -398,6 +404,14 @@ const bindPanning = (
   let hovered = false;
   let pansLive = 0;
   let swallowClick = false;
+
+  signal.addEventListener(
+    "abort",
+    () => {
+      document.documentElement.classList.remove(PAGE_PANNING);
+    },
+    { once: true }
+  );
 
   const paintReady = () => {
     scroller.classList.toggle(PAN_READY, spaceHeld && hovered);
@@ -510,6 +524,7 @@ const bindPanning = (
         pansLive -= 1;
         drag.abort();
         scroller.classList.remove(PANNING);
+        document.documentElement.classList.remove(PAGE_PANNING);
 
         if (panning) {
           swallowClick = true;
@@ -542,6 +557,7 @@ const bindPanning = (
           if (!panning) {
             panning = true;
             scroller.classList.add(PANNING);
+            document.documentElement.classList.add(PAGE_PANNING);
             document.getSelection()?.removeAllRanges();
           }
 
