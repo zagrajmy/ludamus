@@ -51,7 +51,7 @@ def icon(name: str, *, variant: str = "outline", **kwargs: object) -> str:
         kwargs |= {"style": escape(s)}
 
     try:
-        return _render(variant, name, kwargs)
+        return _render(variant=variant, name=name, kwargs=kwargs)
     except IconDoesNotExist:
         if settings.DEBUG:
             raise
@@ -59,7 +59,7 @@ def icon(name: str, *, variant: str = "outline", **kwargs: object) -> str:
         return ""
 
 
-def _render(variant: str, name: str, kwargs: Mapping[str, Hashable]) -> str:
+def _render(*, variant: str, name: str, kwargs: Mapping[str, Hashable]) -> str:
     renderer = _VARIANT_RENDERERS[variant]
     # NOTE: 1 and True are equal and hash alike but render differently, so
     # each value's type is part of the key.
@@ -69,7 +69,7 @@ def _render(variant: str, name: str, kwargs: Mapping[str, Hashable]) -> str:
     except TypeError:
         # NOTE: An unhashable attribute value cannot key the memo.
         return renderer(name, **kwargs)
-    return _rendered(variant, name, attrs)
+    return _rendered(variant=variant, name=name, attrs=attrs)
 
 
 # NOTE: heroicons parses each SVG once but copies and serialises the tree on
@@ -78,7 +78,7 @@ def _render(variant: str, name: str, kwargs: Mapping[str, Hashable]) -> str:
 # rebuilt. A miss raises instead of being cached, so a missing icon still logs.
 @lru_cache(maxsize=1024)
 def _rendered(
-    variant: str, name: str, attrs: tuple[tuple[str, Hashable, type], ...]
+    *, variant: str, name: str, attrs: tuple[tuple[str, Hashable, type], ...]
 ) -> str:
     # heroicons already returns a SafeString.
     return _VARIANT_RENDERERS[variant](name, **{key: value for key, value, _ in attrs})
