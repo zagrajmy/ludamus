@@ -74,6 +74,7 @@ export function asRoom(conversation: ConversationInfo, fallbackTitle: string): R
     // A request is answered before it is written in.
     canWrite: conversation.canWrite && conversation.state === "active",
     conversation,
+    createdAt: conversation.createdAt,
     id: conversation.id,
     kind: "conversation",
     moderating: false,
