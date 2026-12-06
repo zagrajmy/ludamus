@@ -13,6 +13,7 @@ use laravel::db;
 use laravel::http::Redirect;
 use laravel::inertia::{self, props};
 use laravel::prelude::*;
+use laravel::rate_limit::Limit;
 use laravel::time::civil::Date;
 use laravel::time::tz::TimeZone;
 use laravel::time::{SignedDuration, Timestamp};
@@ -1278,6 +1279,14 @@ pub async fn submit(Params(slug): Params<String>, request: Request) -> laravel::
     if !state.session_data.get("title").is_some_and(answered) {
         return refuse(&wizard.context, "Missing session details. Please start over.", propose_url(&slug));
     }
+    if wizard.context.viewer.is_none() {
+        // Django's `check_rate_limit`: one anonymous proposal per client and event in the window.
+        let key = format!("proposal_rate:{}:{}", wizard.event.id, client_ip(&request));
+        if laravel::rate_limit::attempt(&key, Limit::per(1, PROPOSAL_RATE_LIMIT_SECONDS.seconds())).await?.is_err() {
+            tracing::info!(event = wizard.event.id, "anonymous proposal refused by the rate limit");
+            return refuse(&wizard.context, "Please wait before submitting another proposal.", propose_url(&slug));
+        }
+    }
     wizard.imply(&mut state);
     let fields = wizard.session_fields().await?;
     let tracks = wizard.tracks().await?;
@@ -1286,4 +1295,20 @@ pub async fn submit(Params(slug): Params<String>, request: Request) -> laravel::
     let message = wizard.t("Session proposal '{}' submitted successfully!").replace("{}", &title);
     inertia::flash("success", message)?;
     Ok(Redirect::to(format!("/event/{slug}/")).into_response())
+}
+
+/// Django's `PROPOSAL_RATE_LIMIT_SECONDS`.
+const PROPOSAL_RATE_LIMIT_SECONDS: i64 = 300;
+
+/// Django's `get_client_ip`: Cloudflare's `CF-Connecting-IP`, else the rightmost
+/// `X-Forwarded-For` entry (the one our own proxy appended), else the peer; the first that
+/// parses as an address wins.
+fn client_ip(request: &Request) -> String {
+    let parsed = |value: &str| value.trim().parse::<std::net::IpAddr>().ok();
+    request
+        .header("cf-connecting-ip")
+        .and_then(parsed)
+        .or_else(|| request.header("x-forwarded-for").and_then(|list| list.rsplit(',').next()).and_then(parsed))
+        .unwrap_or_else(|| request.ip())
+        .to_string()
 }
