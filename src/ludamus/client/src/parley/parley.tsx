@@ -18,9 +18,7 @@ import { type Blocks, Details } from "./details";
 import { counted } from "./format";
 import { IconButton, TitleBar } from "./header";
 import { Icon } from "./icons";
-import { roomCache } from "./room-cache";
 import { BlockedPeople, NewGroup, NewMessage } from "./people";
-import { RoomList } from "./room-list";
 import {
   agentUrl,
   type Bootstrap,
@@ -29,6 +27,8 @@ import {
   type Room,
   type RoomActivity,
 } from "./protocol";
+import { roomCache } from "./room-cache";
+import { RoomList } from "./room-list";
 import { type Activity, type Source, useActivity } from "./use-activity";
 import { useFloatingWindow } from "./use-floating-window";
 
@@ -79,6 +79,7 @@ function settle(view: View, rooms: Room[], first: Room | undefined): Shown {
 type Shell = { closeLabel: string; connectionError: string; loading: string; retry: string };
 
 const PASS_REFUSED_WINDOW = 5000;
+const STALE_RETRY_MS = 30_000;
 const LAUNCHER =
   "parley-launcher fixed right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-40 size-11 place-items-center rounded-full bg-primary transition-[background-color,transform] duration-150 hover:bg-primary-hover active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus";
 
@@ -580,6 +581,9 @@ function Parley({
   const followLink = useCallback(() => setLink(""), []);
   const [view, setView] = useState<View>(initialOpen ? ENTRY : { kind: "closed", left: ENTRY });
   const [bootstrap, setBootstrap] = useState<Bootstrap | null>(null);
+  // The pass ran out or was closed. The chat stays open on the old one, its
+  // outbox holding what is written meanwhile, until a new one comes.
+  const [stale, setStale] = useState(false);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [badge, setBadge] = useState(NO_BADGE);
@@ -598,13 +602,18 @@ function Parley({
   // A pass refused right after it was issued would be refused again, so that
   // waits for the person to retry instead of looping.
   const passClosed = useCallback(() => {
-    if (Date.now() - loadedAt.current < PASS_REFUSED_WINDOW) setFailed(true);
-    setBootstrap(null);
+    if (Date.now() - loadedAt.current >= PASS_REFUSED_WINDOW) setStale(true);
+    else {
+      setFailed(true);
+      setBootstrap(null);
+    }
   }, []);
 
   useEffect(() => {
-    if (!(wanted || visible) || bootstrap !== null || failed) return;
+    if (!(wanted || visible) || (bootstrap !== null && !stale) || failed) return;
     let active = true;
+    let later: ReturnType<typeof setTimeout> | undefined;
+    const again = () => setAttempt((count) => count + 1);
     const load = async () => {
       try {
         const response = await fetch(bootstrapUrl, { credentials: "same-origin" });
@@ -620,17 +629,27 @@ function Parley({
         if (!active) return;
         loadedAt.current = Date.now();
         setBootstrap(data);
+        setStale(false);
       } catch {
+        if (!active) return;
+        // A chat already open keeps going and tries again: in a while, or
+        // as soon as the network is back.
+        if (stale) {
+          later = setTimeout(again, STALE_RETRY_MS);
+          globalThis.addEventListener("online", again, { once: true });
+        }
         // NOTE: a background connect that fails stays quiet; opening the chat
         // re-runs this effect and shows the error if it fails again.
-        if (active && wanted) setFailed(true);
+        else if (wanted) setFailed(true);
       }
     };
     void load();
     return () => {
       active = false;
+      clearTimeout(later);
+      globalThis.removeEventListener("online", again);
     };
-  }, [attempt, bootstrap, bootstrapUrl, failed, visible, wanted]);
+  }, [attempt, bootstrap, bootstrapUrl, failed, stale, visible, wanted]);
 
   useEffect(() => {
     if (bootstrap === null) return;
@@ -640,11 +659,11 @@ function Parley({
     const padded = normalized.padEnd(Math.ceil(normalized.length / 4) * 4, "=");
     const payload = JSON.parse(atob(padded)) as { exp: number };
     const refreshAt = payload.exp * 1000 - 30_000;
-    const timer = setTimeout(() => setBootstrap(null), Math.max(1000, refreshAt - Date.now()));
+    const timer = setTimeout(() => setStale(true), Math.max(1000, refreshAt - Date.now()));
     // NOTE: a sleeping computer holds the timer back while the pass's cookie
     // still expires, so a tab woken past it would dial with no pass at all.
     const shown = () => {
-      if (document.visibilityState === "visible" && Date.now() >= refreshAt) setBootstrap(null);
+      if (document.visibilityState === "visible" && Date.now() >= refreshAt) setStale(true);
     };
     document.addEventListener("visibilitychange", shown);
     return () => {

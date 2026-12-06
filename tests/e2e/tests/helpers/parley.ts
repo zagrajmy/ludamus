@@ -184,6 +184,9 @@ export const bootstrap = {
     searching: "Searching…",
     searchPeople: "Find a person",
     sending: "Sending…",
+    waitingToSend: "Waiting for connection",
+    notSent: "Not sent",
+    discardMessage: "Discard",
     sendLabel: "Send message",
     sessionRoom: "Programme point",
     title: "Chat",
@@ -291,6 +294,7 @@ export class FakeWorker {
   readonly calls: { input: Record<string, unknown>; method: string; url: string }[] = [];
   readonly sockets: WebSocketRoute[] = [];
   private readonly handlers = new Map<string, Handler>();
+  private unreachable: RegExp | null = null;
 
   constructor(private readonly activity: Record<string, Activity> = {}) {}
 
@@ -322,11 +326,26 @@ export class FakeWorker {
     await Promise.all(closing.map((socket) => socket.close({ code, reason: "test" })));
   }
 
+  // Drops the matching sockets, as a lost network would, and turns away
+  // every redial until reachable().
+  async unreachableAt(path: RegExp): Promise<void> {
+    this.unreachable = path;
+    await this.close(1011, path);
+  }
+
+  reachable(): void {
+    this.unreachable = null;
+  }
+
   called(method: string): { input: Record<string, unknown>; method: string; url: string }[] {
     return this.calls.filter((call) => call.method === method);
   }
 
   private accept(socket: WebSocketRoute): void {
+    if (this.unreachable?.test(socket.url()) === true) {
+      void socket.close({ code: 1011, reason: "test" });
+      return;
+    }
     this.sockets.push(socket);
     // A socket the page closes is gone; only open ones hear pushes and closes.
     socket.onClose(() => {
