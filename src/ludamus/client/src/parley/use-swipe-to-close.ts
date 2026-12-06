@@ -14,91 +14,118 @@ const SPRING_RESPONSE = 0.3;
 const SETTLED_PX = 0.5;
 const SETTLED_SPEED = 0.02;
 
-const reducedMotion = (): boolean => matchMedia("(prefers-reduced-motion: reduce)").matches;
+const nothing = (): void => undefined;
+
+// Moves the window by `translate`, which its opening transition leaves alone.
+const placer = (frame: HTMLElement) => (px: number) => {
+  frame.style.translate = px === 0 ? "" : `0 ${px}px`;
+};
+
+// A list scrolled away from its top keeps the pull for itself.
+function scrolledDown(target: Element): boolean {
+  const scroller = target.closest<HTMLElement>("[data-parley-swipe-scroll]");
+  return scroller !== null && scroller.scrollTop > 0;
+}
+
+// A press that may become a pull: the main button, inside a view that offers
+// it, on a phone, and not on a list that still has room to scroll up.
+function pullable(event: PointerEvent<HTMLElement>): boolean {
+  const target = event.target as Element;
+  return mainPress(event) && target.closest("[data-parley-swipe]") !== null && onPhone(target);
+}
+
+const mainPress = (event: PointerEvent<HTMLElement>) => event.isPrimary && event.button === 0;
+
+const onPhone = (target: Element) => !matchMedia(FLOATING).matches && !scrolledDown(target);
+
+type Glide = {
+  done: () => void;
+  from: number;
+  place: (px: number) => void;
+  speed: number;
+  to: number;
+};
+
+// Springs from `from` to `to`, carrying on at `speed` px/ms, then calls
+// `done`. Returns what stops it early.
+function glide({ done, from, place, speed, to }: Glide): () => void {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    place(to);
+    done();
+    return nothing;
+  }
+  const spring = solveSpring(SPRING_RESPONSE, 1, from - to, speed);
+  const start = performance.now();
+  let frameId = 0;
+  const tick = () => {
+    const t = performance.now() - start;
+    const settled =
+      Math.abs(spring.position(t)) < SETTLED_PX && Math.abs(spring.velocity(t)) < SETTLED_SPEED;
+    place(settled ? to : to + spring.position(t));
+    if (settled) done();
+    else frameId = requestAnimationFrame(tick);
+  };
+  frameId = requestAnimationFrame(tick);
+  return () => cancelAnimationFrame(frameId);
+}
+
+// Where a release sends the window: away on a long pull or a flick,
+// otherwise back.
+const closes = ({ height, offset, speed }: { height: number; offset: number; speed: number }) =>
+  offset > height * CLOSE_AT || speed > FLICK;
+
+// Follows a pull that starts downwards, stretches when pushed up, and on
+// release closes the window or springs it back. Returns what ends it.
+function pull(frame: HTMLElement, down: PointerEvent<HTMLElement>, close: () => void) {
+  const place = placer(frame);
+  const tracker = createVelocityTracker();
+  let offset = 0;
+  let stopGlide = nothing;
+  const release = (up: globalThis.PointerEvent, canceled: boolean) => {
+    const speed = canceled ? 0 : tracker.velocity(up.timeStamp);
+    const height = frame.offsetHeight;
+    const away = !canceled && closes({ height, offset, speed });
+    stopGlide = glide(
+      away
+        ? { done: close, from: offset, place, speed: Math.max(speed, 0), to: height }
+        : { done: nothing, from: offset, place, speed, to: 0 },
+    );
+  };
+  const unbind = bindDrag(frame, down.nativeEvent, {
+    cancelOnEscape: true,
+    onEnd: release,
+    onMove: ({ event, y }) => {
+      tracker.add(event.timeStamp, y);
+      const pulled = y - down.clientY;
+      offset = pulled >= 0 ? pulled : -rubberBand(-pulled, STRETCH);
+      place(offset);
+    },
+    // Sideways or upwards stays the page's.
+    onStart: (moved) => moved.clientY - down.clientY > Math.abs(moved.clientX - down.clientX),
+    threshold: dragThreshold,
+  });
+  return () => {
+    unbind();
+    stopGlide();
+    place(0);
+  };
+}
 
 // On a phone the chat fills the screen, so a view marked `data-parley-swipe`
 // lets it go away the way a sheet does: the window follows a finger pulling
 // down, then closes past a quarter of its height or on a flick, and springs
-// back otherwise. A `data-parley-swipe-scroll` list scrolled away from its top
-// scrolls instead. The window moves by `translate`, which its opening
-// transition leaves alone.
+// back otherwise. A `data-parley-swipe-scroll` list scrolled away from its
+// top scrolls instead.
 export function useSwipeToClose(frameRef: RefObject<HTMLElement | null>, close: () => void) {
-  const stop = useRef<(() => void) | null>(null);
-  useEffect(() => () => stop.current?.(), []);
-
+  const stop = useRef<() => void>(nothing);
+  useEffect(() => () => stop.current(), []);
   return (event: PointerEvent<HTMLElement>) => {
     const frame = frameRef.current;
-    const target = event.target as Element;
-    const scroller = target.closest<HTMLElement>("[data-parley-swipe-scroll]");
-    if (
-      frame === null ||
-      target.closest("[data-parley-swipe]") === null ||
-      !event.isPrimary ||
-      event.button !== 0 ||
-      matchMedia(FLOATING).matches ||
-      (scroller !== null && scroller.scrollTop > 0)
-    )
-      return;
-    stop.current?.();
-    const place = (px: number) => {
-      frame.style.translate = px === 0 ? "" : `0 ${px}px`;
-    };
-    const tracker = createVelocityTracker();
-    const startX = event.clientX;
-    const startY = event.clientY;
-    let offset = 0;
-    let frameId = 0;
-    const settle = (to: number, speed: number, done?: () => void) => {
-      if (reducedMotion()) {
-        place(to);
-        done?.();
-        return;
-      }
-      const spring = solveSpring(SPRING_RESPONSE, 1, offset - to, speed);
-      const start = performance.now();
-      const tick = () => {
-        const t = performance.now() - start;
-        if (
-          Math.abs(spring.position(t)) < SETTLED_PX &&
-          Math.abs(spring.velocity(t)) < SETTLED_SPEED
-        ) {
-          place(to);
-          done?.();
-          return;
-        }
-        place(to + spring.position(t));
-        frameId = requestAnimationFrame(tick);
-      };
-      frameId = requestAnimationFrame(tick);
-    };
-    const unbind = bindDrag(frame, event.nativeEvent, {
-      cancelOnEscape: true,
-      onEnd: (end, canceled) => {
-        const speed = canceled ? 0 : tracker.velocity(end.timeStamp);
-        const height = frame.offsetHeight;
-        if (!canceled && (offset > height * CLOSE_AT || speed > FLICK)) {
-          settle(height, Math.max(speed, 0), () => {
-            close();
-            place(0);
-          });
-        } else {
-          settle(0, speed);
-        }
-      },
-      onMove: ({ event: moved, y }) => {
-        tracker.add(moved.timeStamp, y);
-        const pulled = y - startY;
-        offset = pulled >= 0 ? pulled : -rubberBand(-pulled, STRETCH);
-        place(offset);
-      },
-      // Only a pull that starts downwards; sideways or up stays the page's.
-      onStart: (moved) => moved.clientY - startY > Math.abs(moved.clientX - startX),
-      threshold: dragThreshold,
+    if (frame === null || !pullable(event)) return;
+    stop.current();
+    stop.current = pull(frame, event, () => {
+      close();
+      stop.current();
     });
-    stop.current = () => {
-      unbind();
-      cancelAnimationFrame(frameId);
-      place(0);
-    };
   };
 }
