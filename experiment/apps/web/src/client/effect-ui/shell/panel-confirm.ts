@@ -1,5 +1,5 @@
 import { Effect, Option, Schema, Stream } from "effect";
-import { Command, Subscription, UiSchema } from "effect/ui";
+import { Command, Component, Subscription, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 
 import type { Translator } from "../../../ui/i18n.js";
@@ -37,6 +37,15 @@ export const RunPanelAction = Command.make(
         runPanelAction({ request, translator: translator(locale) })
       ),
       Effect.as(PanelConfirmMessage.LeftPage())
+    )
+);
+
+export const PreloadRunAction = Command.make(
+  "PreloadRunAction",
+  { args: {} },
+  () =>
+    Effect.promise(async () => await import("../panel/run-action.js")).pipe(
+      Effect.as(Component.noop)
     )
 );
 
@@ -161,7 +170,7 @@ export const PanelConfirm = Html.component({
   name: "PanelConfirm",
   props: PanelConfirmProps,
 }).make({
-  init: () => ({ pending: null }),
+  init: ($) => $.set({ pending: null }).run(PreloadRunAction.make()),
   subscriptions: () => [confirmClicks],
   update: {
     Cancelled: ($) => $.evolve({ pending: null }),

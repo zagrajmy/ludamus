@@ -1,5 +1,6 @@
 import { describe, it } from "@effect/vitest";
 import { Effect, Option } from "effect";
+import { Component } from "effect/ui";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Locator, Story } from "effect/ui/testing";
 
@@ -20,6 +21,7 @@ import {
 import {
   PanelConfirm,
   PanelConfirmMessage,
+  PreloadRunAction,
   RunPanelAction,
 } from "../src/client/effect-ui/shell/panel-confirm.js";
 import { PanelPageFlags } from "../src/client/panel/flags.js";
@@ -195,6 +197,7 @@ describe("panel confirmation on effect/ui", () => {
       const steps = yield* Story.make(PanelConfirm, { locale: "en" });
 
       steps
+        .resolve(PreloadRunAction, Component.noop)
         .send(PanelConfirmMessage.Requested({ pending }))
         .send(PanelConfirmMessage.Confirmed())
         .expectExact(
@@ -210,7 +213,10 @@ describe("panel confirmation on effect/ui", () => {
     Effect.gen(function* dialog() {
       const scene = yield* HtmlScene.make(PanelConfirm, { locale: "en" });
 
-      scene.expect(HtmlLocator.role("alertdialog")).toBeAbsent();
+      scene
+        .resolve(PreloadRunAction, Component.noop)
+        .expect(HtmlLocator.role("alertdialog"))
+        .toBeAbsent();
     })
   );
 });
