@@ -1,15 +1,13 @@
-import { FormError, PanelRefusalReason } from "@zagrajmy/core/contracts";
+import { FormError } from "@zagrajmy/core/panel/form-error";
+import { PanelRefusalReason } from "@zagrajmy/core/panel/refusal-reason";
 import { Effect, Option, Predicate, Result, Schema } from "effect";
 
 import type { Translator } from "../../../ui/i18n.js";
-import {
-  isLeaving,
-  watchForLeaving,
-  writeFlashCookie,
-} from "../../panel/leaving.js";
-import type { FlashNote } from "../../panel/leaving.js";
+import { watchForLeaving } from "../../panel/leaving.js";
 import type { Backend } from "../../rpc.js";
 import { keepAliveBackend } from "../../rpc.js";
+import { leave } from "./leave.js";
+import type { Departure } from "./leave.js";
 
 export const BROKEN_SAVE =
   "Something went wrong on our side and your change wasn't saved. Please try again.";
@@ -20,24 +18,10 @@ const Invalid = Schema.Struct({ errors: Schema.Array(FormError) });
 
 export type Stay = Readonly<{ errors: readonly FormError[] }>;
 
-export type SaveOutcome = Readonly<{
-  href: string;
-  notes: readonly FlashNote[];
-}>;
+export type SaveOutcome = Departure;
 
-const leave = (outcome: SaveOutcome) =>
-  writeFlashCookie(outcome.notes).pipe(
-    Effect.andThen(
-      Effect.suspend(() =>
-        isLeaving()
-          ? Effect.void
-          : Effect.sync(() => {
-              window.location.assign(outcome.href);
-            })
-      )
-    ),
-    Effect.as<Stay>({ errors: [] })
-  );
+const settle = (outcome: SaveOutcome) =>
+  leave(outcome).pipe(Effect.as<Stay>({ errors: [] }));
 
 const refusalText = (reason: PanelRefusalReason, translator: Translator) =>
   reason === "read_only"
@@ -52,11 +36,12 @@ const failureResult = (
   failure: Readonly<{ _tag: string }>,
   options: Readonly<{
     listHref: string;
+    missingHref: string;
     missingText: string;
     translator: Translator;
   }>
 ) => {
-  const { listHref, missingText, translator } = options;
+  const { listHref, missingHref, missingText, translator } = options;
 
   if (Predicate.isTagged(failure, "FormInvalid")) {
     return Effect.succeed<Stay>(
@@ -68,8 +53,8 @@ const failureResult = (
   }
 
   if (Predicate.isTagged(failure, "NotFound")) {
-    return leave({
-      href: listHref,
+    return settle({
+      href: missingHref,
       notes: [{ level: "error", text: missingText }],
     });
   }
@@ -78,7 +63,7 @@ const failureResult = (
     return Option.match(Schema.decodeUnknownOption(Refusal)(failure), {
       onNone: () => Effect.succeed(brokenErrors),
       onSome: ({ reason }) =>
-        leave({
+        settle({
           href: listHref,
           notes: [{ level: "error", text: refusalText(reason, translator) }],
         }),
@@ -91,6 +76,7 @@ const failureResult = (
 export const settleSave = <A, E extends Readonly<{ _tag: string }>>(
   options: Readonly<{
     listHref: string;
+    missingHref?: string;
     missingText: string;
     save: Effect.Effect<A, E, Backend>;
     success: (value: A) => SaveOutcome;
@@ -98,6 +84,7 @@ export const settleSave = <A, E extends Readonly<{ _tag: string }>>(
   }>
 ) => {
   const { listHref, missingText, translator } = options;
+  const missingHref = options.missingHref ?? listHref;
 
   return watchForLeaving.pipe(
     Effect.andThen(options.save),
@@ -106,8 +93,13 @@ export const settleSave = <A, E extends Readonly<{ _tag: string }>>(
     Effect.flatMap(
       Result.match({
         onFailure: (failure) =>
-          failureResult(failure, { listHref, missingText, translator }),
-        onSuccess: (value) => leave(options.success(value)),
+          failureResult(failure, {
+            listHref,
+            missingHref,
+            missingText,
+            translator,
+          }),
+        onSuccess: (value) => settle(options.success(value)),
       })
     ),
     Effect.catchDefect(() => Effect.succeed(brokenErrors))

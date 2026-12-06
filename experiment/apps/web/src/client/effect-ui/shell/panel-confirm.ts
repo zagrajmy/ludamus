@@ -9,7 +9,7 @@ import {
   exclamationTriangleOutline,
 } from "../../../ui/icons.js";
 import { Icon } from "../kit/icon.js";
-import { PanelActionRequest } from "../panel/run-action.js";
+import { PanelActionRequest } from "../panel/action-request.js";
 
 const ConfirmIconName = Schema.Literals(["bell-alert", "exclamation-triangle"]);
 

@@ -52,8 +52,13 @@ const surfaceConstructorNames = new Set([
 const browserContractModules = new Set([
   "packages/capability/rpc-group",
   "packages/core/contracts",
+  "packages/core/enrollment/api",
   "packages/core/enrollment/footer",
+  "packages/core/enrollment/refusals",
   "packages/core/notification",
+  "packages/core/panel/form-error",
+  "packages/core/panel/refusal-reason",
+  "packages/core/placement",
   "packages/core/user",
   "packages/devtools/contracts",
 ]);

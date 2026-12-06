@@ -1,4 +1,5 @@
-import { FormError, PanelRefusalReason } from "@zagrajmy/core/contracts";
+import { FormError } from "@zagrajmy/core/panel/form-error";
+import { PanelRefusalReason } from "@zagrajmy/core/panel/refusal-reason";
 import { Effect, Match, Option, Predicate, Result, Schema } from "effect";
 
 import type { Translator } from "../../../ui/i18n.js";
@@ -9,36 +10,11 @@ import {
 } from "../../panel/leaving.js";
 import type { FlashNote } from "../../panel/leaving.js";
 import { Backend, keepAliveBackend } from "../../rpc.js";
-
-export const panelActionKinds = [
-  "change-status",
-  "delete-facilitator",
-  "delete-proposal",
-  "delete-track",
-  "restore-facilitator",
-  "restore-proposal",
-] as const;
-
-export const PanelActionKind = Schema.Literals(panelActionKinds);
-
-export type PanelActionKind = typeof PanelActionKind.Type;
-
-const SessionStatus = Schema.Literals([
-  "accepted",
-  "on_hold",
-  "pending",
-  "rejected",
-]);
-
-export const PanelActionRequest = Schema.Struct({
-  eventSlug: Schema.String,
-  kind: PanelActionKind,
-  next: Schema.String,
-  status: Schema.NullOr(SessionStatus),
-  target: Schema.String,
-});
-
-export type PanelActionRequest = typeof PanelActionRequest.Type;
+import type {
+  PanelActionKind,
+  PanelActionRequest,
+  SessionStatus,
+} from "./action-request.js";
 
 const BROKEN_SAVE =
   "Something went wrong on our side and your change wasn't saved. Please try again.";

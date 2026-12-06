@@ -1,4 +1,4 @@
-import { FormError } from "@zagrajmy/core/contracts";
+import { FormError } from "@zagrajmy/core/panel/form-error";
 import { Effect, Option, Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
 import type { View } from "effect/ui";
@@ -14,7 +14,7 @@ import {
   xMarkOutline,
 } from "../../../ui/icons.js";
 import type { PanelCurrentEvent } from "../../panel/chrome.js";
-import { errorsFor } from "../../panel/failure.js";
+import { errorsFor } from "../../panel/errors.js";
 import { durationLabel } from "../../panel/proposals/duration.js";
 import {
   ProposalFormFlags,

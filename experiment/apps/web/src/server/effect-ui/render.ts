@@ -3,12 +3,23 @@ import { UiSchema } from "effect/ui";
 import { Html, HtmlServer } from "effect/ui/html";
 
 import { AboutFlags } from "../../client/about/flags.js";
+import { ProposalAcceptFlags } from "../../client/accept/flags.js";
 import { ContentPageFlags } from "../../client/content-page/flags.js";
 import { AboutContent } from "../../client/effect-ui/pages/about.js";
+import {
+  ACCEPT_DESCRIPTION,
+  AcceptContent,
+  AcceptForm,
+} from "../../client/effect-ui/pages/accept-page.js";
 import {
   ContentPageContent,
   rawHtmlSlot,
 } from "../../client/effect-ui/pages/content-page.js";
+import {
+  ENROLL_DESCRIPTION,
+  EnrollContent,
+  EnrollForm,
+} from "../../client/effect-ui/pages/enroll-page.js";
 import { CalendarMenu } from "../../client/effect-ui/pages/event-page/calendar-menu.js";
 import { HERO_DESCRIPTION } from "../../client/effect-ui/pages/event-page/hero.js";
 import {
@@ -28,6 +39,10 @@ import {
   NotFoundContent,
   NotPortedContent,
 } from "../../client/effect-ui/pages/not-found.js";
+import {
+  OfferActions,
+  OfferContent,
+} from "../../client/effect-ui/pages/offer-page.js";
 import { FacilitatorFormIsland } from "../../client/effect-ui/pages/panel-facilitator-pages.js";
 import {
   FacilitatorFiltersForm,
@@ -65,12 +80,14 @@ import { PanelOpener } from "../../client/effect-ui/shell/panel-opener.js";
 import { PanelSidebar } from "../../client/effect-ui/shell/panel-sidebar.js";
 import { ThemeSwitcher } from "../../client/effect-ui/shell/theme-switcher.js";
 import { ViewerMenus } from "../../client/effect-ui/shell/viewer-menus.js";
+import { EnrollPageFlags } from "../../client/enroll-page/flags.js";
 import { EventPageFlags } from "../../client/event-page/flags.js";
 import { EventsFeedFlags } from "../../client/events-feed/flags.js";
 import { LandingFlags } from "../../client/landing/flags.js";
 import { PageFlags } from "../../client/model.js";
 import type { Flags } from "../../client/model.js";
 import { NotFoundFlags, NotPortedFlags } from "../../client/not-found/flags.js";
+import { OfferPageFlags } from "../../client/offer-page/flags.js";
 import { PanelChromeFlags } from "../../client/panel/chrome.js";
 import type { FacilitatorsFlags } from "../../client/panel/facilitators/flags.js";
 import { PanelPageFlags } from "../../client/panel/flags.js";
@@ -98,11 +115,14 @@ export const EffectUiPage = UiSchema.TaggedEnum({
   About: { flags: AboutFlags },
   ContentPage: { flags: ContentPageFlags },
   EventPage: { flags: EventPageFlags },
+  EnrollPage: { flags: EnrollPageFlags },
   EventsFeed: { flags: EventsFeedFlags },
+  OfferPage: { flags: OfferPageFlags },
   Panel: { chrome: PanelChromeFlags, page: PanelPageFlags },
   Landing: { flags: LandingFlags },
   NotFound: { flags: NotFoundFlags },
   NotPorted: { flags: NotPortedFlags },
+  ProposalAccept: { flags: ProposalAcceptFlags },
   Propose: { flags: ProposeFlags },
 });
 
@@ -115,7 +135,8 @@ export type EffectUiEntry =
   | "landing"
   | "panel"
   | "propose"
-  | "static";
+  | "static"
+  | "task";
 
 export type EntryAssets = Readonly<{
   entryScript: string;
@@ -157,12 +178,15 @@ export const PageDocument = Html.component({
         EffectUiPage.match(page, {
           About: ({ flags }) => AboutContent(h, flags, t),
           ContentPage: () => ContentPageContent(h, t),
+          EnrollPage: ({ flags }) => EnrollContent(h, { flags, t }),
           EventPage: ({ flags }) => EventPageContent(h, { flags, t }),
           EventsFeed: () => IslandSlot(h, "page"),
+          OfferPage: ({ flags }) => OfferContent(h, { flags, t }),
           Panel: () => h.text(""),
           Landing: ({ flags }) => LandingContent(h, flags, t),
           NotFound: () => NotFoundContent(h, t),
           NotPorted: ({ flags }) => NotPortedContent(h, flags, t),
+          ProposalAccept: ({ flags }) => AcceptContent(h, { flags, t }),
           Propose: ({ flags }) =>
             ProposeContent(h, { eventName: flags.eventName, t }),
         }),
@@ -476,6 +500,61 @@ const renderIslands = (page: RenderedPage, shell: ShellFlags) => {
               : []),
           ]
         : [],
+      Predicate.isTagged(page, "EnrollPage")
+        ? [
+            island(
+              "enroll-form",
+              HtmlServer.renderToHtml(
+                EnrollForm,
+                {
+                  avatars: page.flags.avatars,
+                  eventUrl: page.flags.eventUrl,
+                  form: page.flags.form,
+                  locale,
+                  partiesUrl: page.flags.partiesUrl,
+                  partyParam: page.flags.partyParam,
+                },
+                islandOptions
+              )
+            ),
+          ]
+        : [],
+      Predicate.isTagged(page, "OfferPage")
+        ? [
+            island(
+              "offer-actions",
+              HtmlServer.renderToHtml(
+                OfferActions,
+                { locale, token: page.flags.token },
+                islandOptions
+              )
+            ),
+          ]
+        : [],
+      Predicate.isTagged(page, "ProposalAccept")
+        ? [
+            island(
+              "accept-form",
+              HtmlServer.renderToHtml(
+                AcceptForm,
+                {
+                  blocker: page.flags.blocker,
+                  busy: page.flags.busy,
+                  durationMinutes: page.flags.durationMinutes,
+                  eventSlug: page.flags.eventSlug,
+                  locale,
+                  offeredHint: page.flags.offeredHint,
+                  sessionId: page.flags.sessionId,
+                  spaceRequired: page.flags.spaceRequired,
+                  spaces: page.flags.spaces,
+                  startTime: page.flags.startTime,
+                  title: page.flags.title,
+                },
+                islandOptions
+              )
+            ),
+          ]
+        : [],
       Predicate.isTagged(page, "Propose")
         ? [
             island(
@@ -527,8 +606,16 @@ const titleOf = (page: RenderedPage, shell: ShellFlags) => {
     page: EffectUiPage.match(page, {
       About: () => aboutTitle(context),
       ContentPage: ({ flags }) => contentPageTitle(flags, context),
+      EnrollPage: ({ flags }) => ({
+        name: `${context.translator.t("Enrollment")} • ${flags.form.title}`,
+        sphereSuffix: true,
+      }),
       EventPage: ({ flags }) => ({ name: flags.hero.name, sphereSuffix: true }),
       EventsFeed: () => eventsFeedTitle(context),
+      OfferPage: ({ flags }) => ({
+        name: `${context.translator.t("Claim your spot")} • ${flags.offer.sessionTitle}`,
+        sphereSuffix: true,
+      }),
       Panel: ({ chrome, page: panelPage }) =>
         panelTitle({
           chrome,
@@ -539,14 +626,26 @@ const titleOf = (page: RenderedPage, shell: ShellFlags) => {
       Landing: () => landingTitle(context),
       NotFound: () => notFoundTitle(context),
       NotPorted: ({ flags }) => notPortedTitle(flags),
+      ProposalAccept: ({ flags }) => ({
+        name: `${context.translator.t("Accept Proposal")} • ${flags.title}`,
+        sphereSuffix: true,
+      }),
       Propose: () => proposeTitle(context),
     }),
     sphereName: shell.sphere.name,
   });
 };
 
-const rawFragmentsOf = (page: RenderedPage): ReadonlyMap<string, string> =>
-  Predicate.isTagged(page, "EventPage")
+const rawFragmentsOf = (page: RenderedPage): ReadonlyMap<string, string> => {
+  if (Predicate.isTagged(page, "EnrollPage")) {
+    return new Map([[ENROLL_DESCRIPTION, page.flags.descriptionHtml]]);
+  }
+
+  if (Predicate.isTagged(page, "ProposalAccept")) {
+    return new Map([[ACCEPT_DESCRIPTION, page.flags.descriptionHtml]]);
+  }
+
+  return Predicate.isTagged(page, "EventPage")
     ? new Map([
         [HERO_DESCRIPTION, page.flags.hero.descriptionHtml],
         ...(Predicate.isTagged(page.flags.layout, "Compact") &&
@@ -560,18 +659,22 @@ const rawFragmentsOf = (page: RenderedPage): ReadonlyMap<string, string> =>
           : []),
       ])
     : new Map();
+};
 
 const foldkitFlags = (page: RenderedPage, shell: ShellFlags): Flags => ({
   page: EffectUiPage.match(page, {
     About: ({ flags }) => PageFlags.About({ flags }),
     ContentPage: ({ flags }) => PageFlags.ContentPage({ flags }),
+    EnrollPage: ({ flags }) => PageFlags.EnrollPage({ flags }),
     EventPage: ({ flags }) => PageFlags.EventPage({ flags }),
     EventsFeed: ({ flags }) => PageFlags.EventsFeed({ flags }),
+    OfferPage: ({ flags }) => PageFlags.OfferPage({ flags }),
     Panel: ({ chrome, page: panelPage }) =>
       PageFlags.Panel({ flags: { chrome, page: panelPage } }),
     Landing: ({ flags }) => PageFlags.Landing({ flags }),
     NotFound: ({ flags }) => PageFlags.NotFound({ flags }),
     NotPorted: ({ flags }) => PageFlags.NotPorted({ flags }),
+    ProposalAccept: ({ flags }) => PageFlags.ProposalAccept({ flags }),
     Propose: ({ flags }) => PageFlags.Propose({ flags }),
   }),
   shell,
@@ -607,12 +710,15 @@ export const entryOf = (page: RenderedPage): EffectUiEntry =>
   EffectUiPage.match(page, {
     About: (): EffectUiEntry => "about",
     ContentPage: (): EffectUiEntry => "static",
+    EnrollPage: (): EffectUiEntry => "task",
     EventPage: (): EffectUiEntry => "event-page",
     EventsFeed: (): EffectUiEntry => "events-feed",
+    OfferPage: (): EffectUiEntry => "task",
     Panel: (): EffectUiEntry => "panel",
     Landing: (): EffectUiEntry => "landing",
     NotFound: (): EffectUiEntry => "static",
     NotPorted: (): EffectUiEntry => "static",
+    ProposalAccept: (): EffectUiEntry => "task",
     Propose: (): EffectUiEntry => "propose",
   });
 

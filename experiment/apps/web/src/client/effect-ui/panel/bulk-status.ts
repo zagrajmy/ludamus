@@ -1,4 +1,4 @@
-import { PanelRefusalReason } from "@zagrajmy/core/contracts";
+import { PanelRefusalReason } from "@zagrajmy/core/panel/refusal-reason";
 import { Effect, Option, Predicate, Result, Schema } from "effect";
 
 import type { Translator } from "../../../ui/i18n.js";

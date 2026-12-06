@@ -1,4 +1,4 @@
-import { FormError } from "@zagrajmy/core/contracts";
+import { FormError } from "@zagrajmy/core/panel/form-error";
 import { Effect, Option, Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
 import type { View } from "effect/ui";

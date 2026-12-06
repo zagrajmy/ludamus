@@ -93,11 +93,4 @@ export const refusalText = (
     ? translator.t("Your role can read the panel, but not make changes here.")
     : translator.t("You don't have permission to access the backoffice panel.");
 
-export const errorsFor = (
-  errors: readonly FormError[],
-  field: string,
-  translator: Translator
-) =>
-  errors.flatMap((entry) =>
-    entry.field === field ? [translator.t(entry.msgid, entry.vars)] : []
-  );
+export { errorsFor } from "./errors.js";

@@ -89,6 +89,7 @@ export default defineConfig({
         panel: "/src/client/effect-ui/entries/panel.ts",
         landing: "/src/client/effect-ui/entries/landing.ts",
         static: "/src/client/effect-ui/entries/static.ts",
+        task: "/src/client/effect-ui/entries/task.ts",
         propose: "/src/client/effect-ui/entries/propose.ts",
       },
     }),

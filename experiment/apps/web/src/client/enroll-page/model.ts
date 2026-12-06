@@ -36,7 +36,9 @@ const CTA_FOR: Readonly<Record<Exclude<SeatHint, null>, string>> = {
   wait: "Join the waiting list",
 };
 
-export const enrollPreview = (model: EnrollPageModel): EnrollPreview => {
+export const enrollPreview = (
+  model: Pick<EnrollPageModel, "form" | "guests" | "included">
+): EnrollPreview => {
   const { rows } = model.form;
   const isIn = (userId: number) => model.included.includes(userId);
 

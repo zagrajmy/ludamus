@@ -67,6 +67,18 @@ const effectUiPageOf = (flags: PageFlags) => {
     );
   }
 
+  if (Predicate.isTagged(flags, "EnrollPage")) {
+    return Option.some(EffectUiPage.EnrollPage({ flags: flags.flags }));
+  }
+
+  if (Predicate.isTagged(flags, "OfferPage")) {
+    return Option.some(EffectUiPage.OfferPage({ flags: flags.flags }));
+  }
+
+  if (Predicate.isTagged(flags, "ProposalAccept")) {
+    return Option.some(EffectUiPage.ProposalAccept({ flags: flags.flags }));
+  }
+
   if (Predicate.isTagged(flags, "Landing")) {
     return Option.some(EffectUiPage.Landing({ flags: flags.flags }));
   }
