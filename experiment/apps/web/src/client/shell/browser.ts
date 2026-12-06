@@ -62,8 +62,11 @@ export const paintTheme = (theme: ThemeChoice) =>
         "content",
         resolved === "dark" ? themeColors.dark : themeColors.light
       );
-    window.getComputedStyle(pause).getPropertyValue("opacity");
-    pause.remove();
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        pause.remove();
+      });
+    });
   });
 
 export const applyTheme = (options: {

@@ -1,4 +1,4 @@
-export const SESSION_DIALOG_SELECTOR = "#session-dialog";
+export const SESSION_DIALOG_SELECTOR = "[data-session-dialog]";
 
 const MORPH_CONTAINER = "session-morph";
 

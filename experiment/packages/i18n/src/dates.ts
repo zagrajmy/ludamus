@@ -557,6 +557,10 @@ const MILLIS_PER_SECOND = 1000;
 
 const MICROS_PER_MILLI = 1000;
 
+const FORMATTED_INSTANT_MEMO_LIMIT = 8192;
+
+const formattedInstants = new Map<string, string>();
+
 export const formatInstant = ({
   at,
   format,
@@ -575,10 +579,29 @@ export const formatInstant = ({
     return formatDate({ format, locale, value: DateTime.formatIso(at) });
   }
 
+  const key = `${locale} ${epochMillis} ${format}`;
+  const known = formattedInstants.get(key);
+
+  if (known !== undefined) {
+    return known;
+  }
+
+  if (formattedInstants.size >= FORMATTED_INSTANT_MEMO_LIMIT) {
+    formattedInstants.clear();
+  }
+
   const millisecond =
     ((epochMillis % MILLIS_PER_SECOND) + MILLIS_PER_SECOND) % MILLIS_PER_SECOND;
 
-  return render(locale, toLocal(at, millisecond * MICROS_PER_MILLI), format);
+  const formatted = render(
+    locale,
+    toLocal(at, millisecond * MICROS_PER_MILLI),
+    format
+  );
+
+  formattedInstants.set(key, formatted);
+
+  return formatted;
 };
 
 export const shortDate = (locale: Locale, value: string): string =>

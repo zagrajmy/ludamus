@@ -243,15 +243,38 @@ const tildeStandIn = "";
 
 const safeRenderer = new Marked({ async: false, breaks: true, gfm: true });
 
-export const renderSafeMarkdown = (source: string) =>
-  source === ""
-    ? ""
-    : sanitizeHtml(
-        safeRenderer
-          .parse(source.replaceAll(loneTilde, tildeStandIn), { async: false })
-          .replaceAll(tildeStandIn, "~")
-          .replaceAll("%EE%80%80", "~")
-      );
+const renderSafeMarkdownNow = (source: string) =>
+  sanitizeHtml(
+    safeRenderer
+      .parse(source.replaceAll(loneTilde, tildeStandIn), { async: false })
+      .replaceAll(tildeStandIn, "~")
+      .replaceAll("%EE%80%80", "~")
+  );
+
+const SAFE_MARKDOWN_MEMO_LIMIT = 4096;
+
+const safeMarkdown = new Map<string, string>();
+
+export const renderSafeMarkdown = (source: string) => {
+  if (source === "") {
+    return "";
+  }
+
+  const known = safeMarkdown.get(source);
+
+  if (known !== undefined) {
+    return known;
+  }
+
+  if (safeMarkdown.size >= SAFE_MARKDOWN_MEMO_LIMIT) {
+    safeMarkdown.clear();
+  }
+
+  const rendered = renderSafeMarkdownNow(source);
+  safeMarkdown.set(source, rendered);
+
+  return rendered;
+};
 
 const SUMMARY_WORDS = 20;
 
