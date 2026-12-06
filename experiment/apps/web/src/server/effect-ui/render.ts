@@ -433,6 +433,9 @@ const foldkitFlags = (page: RenderedPage, shell: ShellFlags): Flags => ({
   shell,
 });
 
+const startAfterStyles =
+  '(()=>{const d=document.currentScript.dataset;for(const h of JSON.parse(d.preloads)){const l=document.createElement("link");l.rel="modulepreload";l.crossOrigin="";l.href=h;document.head.append(l)}import(d.entry)})()';
+
 const documentOf = (
   options: Readonly<{
     assets: EntryAssets;
@@ -447,16 +450,12 @@ const documentOf = (
     `<html lang="${escapeAttribute(options.lang)}">`,
     `<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>${escapeText(options.title)}</title>`,
     options.head,
-    ...options.assets.modulePreloads.map(
-      (href) =>
-        `<link rel="modulepreload" crossorigin href="${escapeAttribute(href)}">`
-    ),
     ...options.assets.stylesheets.map(
       (href) =>
         `<link rel="stylesheet" crossorigin href="${escapeAttribute(href)}">`
     ),
     `</head><body><div id="root">${options.body}</div>`,
-    `<script type="module" crossorigin src="${escapeAttribute(options.assets.entryScript)}"></script>`,
+    `<script data-entry="${escapeAttribute(options.assets.entryScript)}" data-preloads="${escapeAttribute(JSON.stringify(options.assets.modulePreloads))}">${startAfterStyles}</script>`,
     "</body></html>",
   ].join("\n");
 

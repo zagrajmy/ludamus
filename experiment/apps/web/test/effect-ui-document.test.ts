@@ -58,7 +58,7 @@ describe("Effect UI document", () => {
         expect(hasState(html, "flashes")).toBe(false);
         expect(hasState(html, "consent")).toBe(false);
         expect(hasState(html, "page")).toBe(false);
-        expect(html).toContain('src="/assets/eui-about.js"');
+        expect(html).toContain('data-entry="/assets/eui-about.js"');
       })
   );
 
@@ -83,7 +83,7 @@ describe("Effect UI document", () => {
       expect(hasState(html, "page")).toBe(true);
       expect(html).toContain('id="aud-gracz"');
       expect(html).not.toContain("{{");
-      expect(html).toContain('src="/assets/eui-landing.js"');
+      expect(html).toContain('data-entry="/assets/eui-landing.js"');
     })
   );
 
@@ -103,7 +103,7 @@ describe("Effect UI document", () => {
       expect(html).toContain("<h1>Polityka</h1><p>Treść</p>");
       expect(html).not.toContain("RAW-HTML-SLOT");
       expect(hasState(html, "page")).toBe(false);
-      expect(html).toContain('src="/assets/eui-static.js"');
+      expect(html).toContain('data-entry="/assets/eui-static.js"');
     })
   );
 
@@ -117,7 +117,7 @@ describe("Effect UI document", () => {
 
       expect(html).toContain("<title>Page Not Found");
       expect(hasState(html, "page")).toBe(false);
-      expect(html).toContain('src="/assets/eui-static.js"');
+      expect(html).toContain('data-entry="/assets/eui-static.js"');
     })
   );
 
@@ -146,7 +146,7 @@ describe("Effect UI document", () => {
           expect(hasState(html, island)).toBe(true);
         }
 
-        expect(html).toContain('src="/assets/eui-events-feed.js"');
+        expect(html).toContain('data-entry="/assets/eui-events-feed.js"');
       })
   );
 });
