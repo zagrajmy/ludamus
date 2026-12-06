@@ -1,6 +1,6 @@
 import { bindDrag, dragThreshold } from "@ui-sdk/core";
 import { createVelocityTracker, rubberBand, solveSpring } from "@ui-sdk/core/gesture";
-import { type PointerEvent, useEffect, useRef } from "react";
+import { type PointerEvent, type RefObject, useEffect, useRef } from "react";
 
 import { FLOATING } from "./use-floating-window";
 
@@ -16,21 +16,23 @@ const SETTLED_SPEED = 0.02;
 
 const reducedMotion = (): boolean => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-// On a phone the chat fills the screen, so it goes away the way a sheet
-// does: it follows a finger pulling down, then closes past a quarter of its
-// height or on a flick, and springs back otherwise. A list scrolled away from
-// its top scrolls instead. The window is moved with `translate`, which its
-// opening transition leaves alone.
-export function useSwipeToClose(close: () => void) {
+// On a phone the chat fills the screen, so a view marked `data-parley-swipe`
+// lets it go away the way a sheet does: the window follows a finger pulling
+// down, then closes past a quarter of its height or on a flick, and springs
+// back otherwise. A `data-parley-swipe-scroll` list scrolled away from its top
+// scrolls instead. The window moves by `translate`, which its opening
+// transition leaves alone.
+export function useSwipeToClose(frameRef: RefObject<HTMLElement | null>, close: () => void) {
   const stop = useRef<(() => void) | null>(null);
   useEffect(() => () => stop.current?.(), []);
 
   return (event: PointerEvent<HTMLElement>) => {
-    const frame = event.currentTarget.closest<HTMLElement>("#parley-panel");
+    const frame = frameRef.current;
     const target = event.target as Element;
-    const scroller = target.closest<HTMLElement>("[data-swipe-scroll]");
+    const scroller = target.closest<HTMLElement>("[data-parley-swipe-scroll]");
     if (
       frame === null ||
+      target.closest("[data-parley-swipe]") === null ||
       !event.isPrimary ||
       event.button !== 0 ||
       matchMedia(FLOATING).matches ||

@@ -7,7 +7,6 @@ import { counterpart, roomKind } from "./conversations";
 import { ago, counted } from "./format";
 import { IconButton, PanelHeader } from "./header";
 import { Icon } from "./icons";
-import { useSwipeToClose } from "./use-swipe-to-close";
 
 const SECTION = "px-2 pt-3 pb-1 text-xs font-semibold text-foreground-muted";
 
@@ -191,12 +190,11 @@ export function RoomList({
   );
   const moderationUnread =
     moderation?.rooms.some(({ id }) => activity[id]?.unread === true) === true;
-  const swipe = useSwipeToClose(close);
   // At its top, the list leaves a downward pull to the swipe and still scrolls
   // when pushed up.
   const [atTop, setAtTop] = useState(true);
   return (
-    <div className="flex min-h-0 flex-1 flex-col" onPointerDown={swipe}>
+    <div className="flex min-h-0 flex-1 flex-col" data-parley-swipe>
       <PanelHeader back={null} close={close} closeLabel={copy.closeLabel} title={copy.roomsLabel}>
         {showBlocked !== null && (
           <IconButton icon="Block" label={copy.blockedPeople} onClick={showBlocked} />
@@ -208,7 +206,7 @@ export function RoomList({
       <nav
         aria-label={copy.roomsLabel}
         className={`min-h-0 flex-1 overflow-y-auto overscroll-contain px-[5px] pt-[5px] pb-[max(5px,env(safe-area-inset-bottom))] ${atTop ? "touch-pan-x touch-pan-down float:touch-auto" : ""}`}
-        data-swipe-scroll
+        data-parley-swipe-scroll
         onKeyDown={moveAmongRows}
         onScroll={(event) => setAtTop(event.currentTarget.scrollTop <= 0)}
       >
