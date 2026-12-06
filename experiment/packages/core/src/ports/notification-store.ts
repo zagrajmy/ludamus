@@ -17,5 +17,9 @@ export class NotificationStore extends Context.Service<
       readonly userId: number;
       readonly id: number;
     }) => Effect.Effect<Option.Option<NavbarNotification>, StoreFailure>;
+    readonly rememberLanguage: (options: {
+      readonly userId: number;
+      readonly language: string;
+    }) => Effect.Effect<void, StoreFailure>;
   }
 >()("@zagrajmy/core/NotificationStore") {}

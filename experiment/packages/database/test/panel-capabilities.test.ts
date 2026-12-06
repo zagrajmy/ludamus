@@ -618,6 +618,12 @@ layer(DatabaseTest, { buildPerTest: true })(
 
           const tester = yield* userIdOf("e2e-tester");
 
+          yield* (yield* SqlClient)
+            .unsafe(
+              "UPDATE user SET language = 'pl' WHERE username = 'e2e-polish-proposer'"
+            )
+            .pipe(Effect.orDie);
+
           const spaceId = yield* spaceIdOf({
             event: "accept-lab",
             name: "The Only Room",
@@ -657,6 +663,13 @@ layer(DatabaseTest, { buildPerTest: true })(
               `SELECT title AS value FROM notification WHERE kind = 'proposal_accepted' AND recipient_id = ${tester} AND json_extract(payload, '$.session_id') = ${first}`
             )
           ).toBe("Accepted: Solo Showcase");
+          expect(
+            yield* scalar(
+              `SELECT body AS value FROM notification JOIN session ON session.id = ${second} WHERE kind = 'proposal_accepted' AND recipient_id = session.presenter_id AND json_extract(payload, '$.session_id') = ${second}`
+            )
+          ).toBe(
+            "Twoje zgłoszenie na Solo Room Convention zostało zaakceptowane i dodane do programu."
+          );
           expect(
             yield* scalar(
               `SELECT COUNT(*) AS value FROM agenda_item WHERE session_id = ${second}`

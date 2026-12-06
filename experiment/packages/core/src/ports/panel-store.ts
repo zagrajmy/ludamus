@@ -19,10 +19,11 @@ export class PanelStore extends Context.Service<
       readonly userId: UserId;
     }) => Effect.Effect<Option.Option<PanelRole>, StoreFailure>;
     readonly announceAcceptance: (options: {
-      readonly body: string;
+      readonly eventName: string;
+      readonly placed: boolean;
       readonly recipientIds: readonly UserId[];
       readonly sessionId: SessionId;
-      readonly title: string;
+      readonly sessionTitle: string;
       readonly url: string;
     }) => Effect.Effect<void, StoreFailure>;
     readonly eventStats: (

@@ -7,6 +7,8 @@ import {
   SphereManager,
 } from "@zagrajmy/core/panel/schemas";
 import { PanelStore } from "@zagrajmy/core/ports/panel-store";
+import { Locale, translator } from "@zagrajmy/i18n";
+import type { Translator } from "@zagrajmy/i18n";
 import { DateTime, Effect, Layer, Option, Schema } from "effect";
 import { SqlClient } from "effect/sql/SqlClient";
 
@@ -34,11 +36,40 @@ const ScheduledRow = Schema.Struct({
 });
 
 const AnnouncementInput = Schema.Struct({
-  body: Schema.String,
+  eventName: Schema.String,
+  placed: Schema.Boolean,
   recipientIds: Schema.Array(UserId),
   sessionId: SessionId,
-  title: Schema.String.check(Schema.isMaxLength(255)),
+  sessionTitle: Schema.String,
   url: Schema.String,
+});
+
+const LanguageRow = Schema.Struct({ language: Schema.String });
+
+const UNRECORDED_LANGUAGE: Locale = "en";
+
+const TITLE_MAX_LENGTH = 255;
+
+const isLocale = Schema.is(Locale);
+
+const truncated = (text: string) =>
+  text.length > TITLE_MAX_LENGTH
+    ? `${text.slice(0, TITLE_MAX_LENGTH - 1)}…`
+    : text;
+
+const acceptanceCopy = (
+  t: Translator["t"],
+  input: typeof AnnouncementInput.Type
+) => ({
+  body: input.placed
+    ? t("Your proposal for %(event)s was accepted and added to the agenda.", {
+        event: input.eventName,
+      })
+    : t(
+        "Your proposal for %(event)s was accepted. It will appear on the agenda once the organizers give it a time and place.",
+        { event: input.eventName }
+      ),
+  title: truncated(t("Accepted: %(session)s", { session: input.sessionTitle })),
 });
 
 const StatsRow = Schema.Struct({
@@ -139,13 +170,7 @@ export const makePanelStore = Effect.gen(function* makePanelStore() {
   );
 
   const announceAcceptance = Effect.fn("PanelStore.announceAcceptance")(
-    function* announceAcceptance(options: {
-      readonly body: string;
-      readonly recipientIds: readonly UserId[];
-      readonly sessionId: SessionId;
-      readonly title: string;
-      readonly url: string;
-    }) {
+    function* announceAcceptance(options: typeof AnnouncementInput.Type) {
       const input = yield* decodeInput(
         "PanelStore.announceAcceptance",
         AnnouncementInput
@@ -157,17 +182,32 @@ export const makePanelStore = Effect.gen(function* makePanelStore() {
       yield* Effect.forEach(
         [...new Set(input.recipientIds)],
         (recipientId) =>
-          sql`
+          Effect.gen(function* announceTo() {
+            const recorded =
+              yield* sql`SELECT language FROM user WHERE id = ${recipientId}`.pipe(
+                decodeFirst("PanelStore.announceAcceptance", LanguageRow)
+              );
+
+            const locale = Option.match(recorded, {
+              onNone: () => UNRECORDED_LANGUAGE,
+              onSome: (row) =>
+                isLocale(row.language) ? row.language : UNRECORDED_LANGUAGE,
+            });
+
+            const { body, title } = acceptanceCopy(translator(locale).t, input);
+
+            yield* sql`
             INSERT INTO notification (kind, title, body, url, payload, creation_time, read_at, recipient_id)
-            SELECT 'proposal_accepted', ${input.title}, ${input.body}, ${input.url}, ${payload}, ${now}, NULL, ${recipientId}
+            SELECT 'proposal_accepted', ${title}, ${body}, ${input.url}, ${payload}, ${now}, NULL, ${recipientId}
             WHERE NOT EXISTS (
               SELECT 1 FROM notification
               WHERE recipient_id = ${recipientId} AND kind = 'proposal_accepted'
                 AND json_extract(payload, '$.session_id') = ${input.sessionId}
             )
-          `,
+          `.pipe(storeFailure("PanelStore.announceAcceptance"));
+          }),
         { discard: true }
-      ).pipe(storeFailure("PanelStore.announceAcceptance"));
+      );
     }
   );
 
