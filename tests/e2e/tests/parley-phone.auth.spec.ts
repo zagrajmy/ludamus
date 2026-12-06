@@ -21,12 +21,25 @@ test("On a phone, the composer takes taps over iOS Safari's toolbar strip", asyn
   const panel = await openRoom(page, "Zagrajmy", bootstrap.copy.emptyEvent);
   const composer = panel.getByLabel("Message", { exact: true });
 
+  // A message the room takes at once never says it was on its way.
+  await page.evaluate((note) => {
+    const seen = window as unknown as { sawNote: boolean };
+    seen.sawNote = false;
+    new MutationObserver(() => {
+      seen.sawNote ||= document.body.textContent?.includes(note) === true;
+    }).observe(document.body, { characterData: true, childList: true, subtree: true });
+  }, bootstrap.copy.sending);
+
   await composer.click();
   await expect(composer).toBeFocused();
   await composer.fill("Tapped, not typed");
   await panel.getByRole("button", { name: bootstrap.copy.sendLabel }).click();
   await expect(panel.getByText("Tapped, not typed")).toBeVisible();
   await expect(composer).toHaveValue("");
+  await page.waitForTimeout(1200);
+  expect(await page.evaluate(() => (window as unknown as { sawNote: boolean }).sawNote)).toBe(
+    false,
+  );
 });
 
 test("Messages written without a connection wait on the device and go out once it is back", async ({
