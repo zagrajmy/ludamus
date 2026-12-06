@@ -114,7 +114,7 @@ function CalendarMenu({ hero }: { hero: Hero }) {
         <div className="w-8 h-8 bg-coral-100 dark:bg-coral-900/30 rounded-lg flex items-center justify-center shrink-0">
           <Icon icon={calendarDaysMini} className="w-4 h-4 text-coral-600" />
         </div>
-        <div className="text-box-trim-both">
+        <div className="text-box-trim-both" data-event-dates="">
           <Dates hero={hero} />
         </div>
         <span className="sr-only">{t("Add to calendar")}</span>

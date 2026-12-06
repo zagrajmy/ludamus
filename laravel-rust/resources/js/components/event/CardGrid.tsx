@@ -93,10 +93,14 @@ function Card({
 }) {
   const { n } = useT();
   return (
-    <article className="h-full min-w-0 print:break-inside-avoid">
+    <article
+      className="h-full min-w-0 print:break-inside-avoid"
+      data-session-wrapper=""
+      data-session-card={session.id}
+    >
       <div
         className="session relative flex h-full w-full flex-col rounded-2xl border duration-100 ring-offset-background ring-offset-[.5px] bg-(--card-surface) [--card-surface:var(--color-neutral-50)] dark:[--card-surface:var(--color-neutral-800)] border-border hover:ring-1 hover:ring-neutral-200 dark:hover:ring-neutral-600"
-        data-ended={session.ended ? "" : undefined}
+        {...session.data}
       >
         <SessionLink session={session} onOpen={onOpen} className="rounded-2xl" />
         {session.coverUrl !== null && (

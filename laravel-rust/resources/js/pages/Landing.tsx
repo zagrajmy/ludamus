@@ -1,3 +1,5 @@
+import { useEffect } from "react";
+
 import { ContactCta } from "../components/ContactCta";
 import { CopyChip } from "../components/CopyChip";
 import { EncounterCard, type FeedItem } from "../components/FeedCard";
@@ -68,6 +70,44 @@ function OpenEncounters({ encounters }: { encounters: FeedItem[] }) {
   );
 }
 
+const PLAYER_HASHES = new Set(["#gracze", "#g-conventions-heading"]);
+
+/** Django's landing.ts: `#gracze` opens the player view, and the view chosen is kept in the hash. */
+function useAudienceHash() {
+  useEffect(() => {
+    const org = document.getElementById("aud-org") as HTMLInputElement | null;
+    const player = document.getElementById("aud-gracz") as HTMLInputElement | null;
+    if (org === null || player === null) {
+      return undefined;
+    }
+    if (PLAYER_HASHES.has(location.hash)) {
+      player.checked = true;
+    }
+    const sync = () => {
+      history.replaceState(
+        null,
+        "",
+        player.checked ? "#gracze" : location.pathname + location.search,
+      );
+    };
+    const follow = () => {
+      if (PLAYER_HASHES.has(location.hash)) {
+        player.checked = true;
+      } else if (location.hash === "" || location.hash === "#") {
+        org.checked = true;
+      }
+    };
+    org.addEventListener("change", sync);
+    player.addEventListener("change", sync);
+    addEventListener("hashchange", follow);
+    return () => {
+      org.removeEventListener("change", sync);
+      player.removeEventListener("change", sync);
+      removeEventListener("hashchange", follow);
+    };
+  }, []);
+}
+
 export default function Landing({
   shell,
   contactEmail,
@@ -77,6 +117,7 @@ export default function Landing({
   encountersEnabled,
 }: Props) {
   const { t, tc, nc } = translator(shell.locale);
+  useAudienceHash();
   return (
     <Shell shell={shell} main="grow flex flex-col w-full mb-8">
       <div className="landing group/aud leading-[1.55]">

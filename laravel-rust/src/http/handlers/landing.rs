@@ -6,7 +6,7 @@ use laravel::inertia::{Page, props};
 use crate::http::context::Context;
 use crate::http::handlers::about::{CONTACT_EMAIL, conventions, stats};
 use crate::http::handlers::feed::{encounter_items, encounters};
-use crate::http::shell::shell;
+use crate::http::shell::{Preview, set_preview, shell};
 
 /// How many open encounters the landing lists before sending you to the feed.
 const LANDING_ENCOUNTERS: usize = 4;
@@ -21,7 +21,9 @@ pub async fn show(context: Context) -> laravel::Result<Page> {
     let conventions = conventions(&context).await?;
     let stats = stats().await?;
     let shell = shell(&context).await?;
-    head::merge(Head::new().exact_title(context.locale.t("Zagrajmy • conventions and events")));
+    let title = context.locale.t("Zagrajmy • conventions and events");
+    head::merge(Head::new().exact_title(title.clone()));
+    set_preview(&context, &Preview { title: &title, description: "", image: None });
 
     Ok(laravel::inertia::render(
         "Landing",

@@ -57,7 +57,13 @@ pub fn deferred_scripts(tags: &str) -> Value {
     ))
 }
 
+/// The head with a bare `<title>`, as Django and crawlers' patterns expect; the framework keys every tag.
+pub fn unkeyed_title(head: &str) -> Value {
+    Value::from_safe_string(head.replacen(r#"<title data-inertia="title">"#, "<title>", 1))
+}
+
 pub fn register(environment: &mut Environment<'static>) {
+    environment.add_filter("unkeyed_title", |head: String| unkeyed_title(&head));
     environment.add_filter("stylesheets", |tags: String| stylesheets(&tags));
     environment.add_filter("deferred_scripts", |tags: String| deferred_scripts(&tags));
 }

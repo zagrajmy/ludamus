@@ -554,6 +554,25 @@ export function Shell({
   const [theme, setThemeState] = useState<Theme>("system");
   useEffect(() => {
     setThemeState(readTheme());
+    const system = window.matchMedia("(prefers-color-scheme: dark)");
+    const followSystem = () => {
+      if (readTheme() === "system") {
+        applyTheme("system");
+      }
+    };
+    const followOtherTabs = (event: StorageEvent) => {
+      if (event.key === "theme") {
+        const next = readTheme();
+        applyTheme(next);
+        setThemeState(next);
+      }
+    };
+    system.addEventListener("change", followSystem);
+    window.addEventListener("storage", followOtherTabs);
+    return () => {
+      system.removeEventListener("change", followSystem);
+      window.removeEventListener("storage", followOtherTabs);
+    };
   }, []);
   const setTheme = (next: Theme) => {
     try {

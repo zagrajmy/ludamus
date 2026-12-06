@@ -5,7 +5,7 @@ use laravel::prelude::*;
 use serde::Serialize;
 
 use crate::http::context::Context;
-use crate::http::shell::shell;
+use crate::http::shell::{Preview, set_preview, shell};
 
 pub const CONTACT_EMAIL: &str = "kontakt@zagrajmy.net";
 const CONVENTION_SUBDOMAINS: [&str; 3] = ["kapitularz", "bachanalia", "o2f"];
@@ -68,11 +68,12 @@ pub async fn show(request: Request) -> laravel::Result<Page> {
     let conventions = conventions(&context).await?;
     let stats = stats().await?;
     let locale = context.locale;
-    head::merge(
-        Head::new().exact_title(locale.t("About Zagrajmy")).description(locale.t(
-            "Zagrajmy is an event programme platform that runs proposals, the schedule, enrollment, and print for organizers of conventions, conferences, and meetups.",
-        )),
+    let title = locale.t("About Zagrajmy");
+    let description = locale.t(
+        "Zagrajmy is an event programme platform that runs proposals, the schedule, enrollment, and print for organizers of conventions, conferences, and meetups.",
     );
+    head::merge(Head::new().exact_title(title.clone()));
+    set_preview(&context, &Preview { title: &title, description: &description, image: None });
 
     Ok(inertia::render(
         "About",

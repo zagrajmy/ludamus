@@ -150,6 +150,7 @@ pub fn render(locale: Locale, at: &ZonedDateTime, format: &str) -> String {
             'D' => text.push_str(names.weekdays_abbreviated[weekday_index(at.weekday())]),
             'E' => text.push_str(names.months_genitive[month]),
             'F' => text.push_str(names.months[month]),
+            'G' => text.push_str(&hour.to_string()),
             'H' => text.push_str(&format!("{hour:02}")),
             'i' => text.push_str(&format!("{minute:02}")),
             'j' => text.push_str(&at.day().to_string()),

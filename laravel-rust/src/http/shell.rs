@@ -155,7 +155,7 @@ pub async fn shell(context: &Context) -> laravel::Result<Shell> {
 }
 
 /// Django's `<title>`: the page, the sphere when the page asks for it, and "Zagrajmy" off the root sphere.
-pub fn set_title(context: &Context, name: &str, sphere_suffix: bool) {
+pub fn set_title(context: &Context, name: &str, sphere_suffix: bool) -> String {
     let mut parts = vec![name.to_owned()];
     if sphere_suffix {
         parts.push(context.sphere.name.clone());
@@ -164,5 +164,47 @@ pub fn set_title(context: &Context, name: &str, sphere_suffix: bool) {
         parts.push("Zagrajmy".to_owned());
     }
     parts.retain(|part| !part.is_empty());
-    head::merge(Head::new().exact_title(parts.join(" • ")));
+    let title = parts.join(" • ");
+    head::merge(Head::new().exact_title(title.clone()));
+    title
+}
+
+/// Django's link-preview tags from `base.html`: what a crawler that runs no script unfurls.
+pub struct Preview<'a> {
+    pub title: &'a str,
+    pub description: &'a str,
+    pub image: Option<&'a str>,
+}
+
+pub fn set_preview(context: &Context, preview: &Preview<'_>) {
+    let origin = context.sphere_origin();
+    let image = match preview.image.filter(|url| !url.is_empty()) {
+        Some(url) if url.starts_with("http") => url.to_owned(),
+        Some(url) => format!("{origin}{url}"),
+        None => format!("{origin}/static/og-image.jpg"),
+    };
+    head::merge(
+        Head::new()
+            .meta("description", preview.description)
+            .meta("og:type", "website")
+            .meta("og:url", context.absolute_url())
+            .meta("og:site_name", context.sphere.name.clone())
+            .meta("og:title", preview.title)
+            .meta("og:description", preview.description)
+            .meta("og:image", image.clone())
+            .meta("twitter:card", "summary_large_image")
+            .meta("twitter:title", preview.title)
+            .meta("twitter:description", preview.description)
+            .meta("twitter:image", image),
+    );
+}
+
+/// Django's `Truncator(..).words(20)` over the plain text of a description.
+pub fn summary(plain: &str) -> String {
+    const SUMMARY_WORDS: usize = 20;
+    let words: Vec<&str> = plain.split_whitespace().collect();
+    if words.len() <= SUMMARY_WORDS {
+        return words.join(" ");
+    }
+    format!("{}…", words[..SUMMARY_WORDS].join(" "))
 }

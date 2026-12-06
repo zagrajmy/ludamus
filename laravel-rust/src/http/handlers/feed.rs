@@ -7,7 +7,7 @@ use serde::Serialize;
 
 use crate::dates::{self, DateLeaf};
 use crate::http::context::Context;
-use crate::http::shell::{set_title, shell};
+use crate::http::shell::{Preview, set_preview, set_title, shell};
 use crate::markdown;
 
 const PAST_LIMIT: usize = 24;
@@ -287,7 +287,8 @@ pub async fn show(context: Context) -> laravel::Result<Page> {
 
     let announcements = announcements(context.sphere.id).await?;
     let shell = shell(&context).await?;
-    set_title(&context, &context.locale.t("Events"), true);
+    let title = set_title(&context, &context.locale.t("Events"), true);
+    set_preview(&context, &Preview { title: &title, description: "", image: None });
 
     Ok(laravel::inertia::render(
         "Feed",

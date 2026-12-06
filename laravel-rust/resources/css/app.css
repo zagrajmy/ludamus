@@ -350,6 +350,11 @@ body {
   overflow: hidden;
 }
 
+/* Inertia's root sits between the shell and its scroller, so it passes the height on. */
+.app-shell > #app {
+  height: 100%;
+}
+
 .app-scroll {
   /* The strip the bar covers: 0 on a viewport the bar shrinks instead of
      overlapping, and 0 everywhere the two viewports agree. */
@@ -385,7 +390,8 @@ body:has(dialog.modal[open]) .app-scroll {
 }
 
 @media print {
-  .app-shell {
+  .app-shell,
+  .app-shell > #app {
     height: auto;
     overflow: visible;
   }

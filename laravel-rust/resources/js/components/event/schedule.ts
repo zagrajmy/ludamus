@@ -28,6 +28,7 @@ export type Availability =
   | "unavailable";
 
 export type Session = {
+  data: Record<string, string>;
   id: number;
   title: string;
   host: string;

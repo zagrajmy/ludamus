@@ -17,7 +17,7 @@
       })();
     </script>
     {% set assets = vite("resources/js/app.tsx", "resources/js/pages/" ~ page.component ~ ".tsx") %}
-    {{ vite_react_refresh() }} {{ assets | stylesheets }} {{ inertia_head }}
+    {{ vite_react_refresh() }} {{ assets | stylesheets }} {{ inertia_head | unkeyed_title }}
   </head>
   <body class="app-shell font-sans antialiased bg-background text-foreground print:bg-white">
     {{ inertia }} {{ assets | deferred_scripts }}
