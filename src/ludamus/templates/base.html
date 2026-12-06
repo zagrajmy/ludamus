@@ -210,6 +210,8 @@
         {% vite_asset 'src/actions.ts' %}
         {% if current_user and current_user.is_active and PARLEY_OPEN %}
             {% vite_asset 'src/parley/index.ts' %}
+        {% else %}
+            {% vite_asset 'src/parley-signed-out.ts' %}
         {% endif %}
         {% vite_asset 'src/app-scroll.ts' %}
         {% vite_asset 'src/confirm.ts' %}
