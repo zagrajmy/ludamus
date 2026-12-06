@@ -1,0 +1,238 @@
+{
+ "target": "laravel-rust",
+ "startTime": "2026-12-06T06:24:08.141Z",
+ "durationMs": 994466.449,
+ "files": {
+  "about.spec.ts": {
+   "passed": 3,
+   "failed": 0,
+   "notRun": 0,
+   "failing": []
+  },
+  "content-pages.spec.ts": {
+   "passed": 1,
+   "failed": 3,
+   "notRun": 0,
+   "failing": [
+    "privacy policy renders from the markdown file (line 6)",
+    "terms of service renders from the markdown file (line 14)",
+    "the old flatpage URL still lands on the policy (line 21)"
+   ]
+  },
+  "event-description.spec.ts": {
+   "passed": 1,
+   "failed": 0,
+   "notRun": 0,
+   "failing": []
+  },
+  "event-details.spec.ts": {
+   "passed": 6,
+   "failed": 9,
+   "notRun": 0,
+   "failing": [
+    "the hero offers the print-ready program next to the venue tools (line 17)",
+    "session card shows a slot while its modal is open (line 113)",
+    "modal chrome morphs on its own groups, staggered behind the title (line 136)",
+    "shared morph groups fly free between card and modal (line 180)",
+    "the modal footer morphs from a zero-height anchor on the card (line 208)",
+    "reopening a session modal starts at the top of the panel (line 244)",
+    "opens the code-entry dialog from the banner and cancels back out (line 285)",
+    "closes the code-entry dialog from the X button (line 304)",
+    "rejects an unknown code with a flash message and stays on the event (line 314)"
+   ]
+  },
+  "event-details.webkit.spec.ts": {
+   "passed": 1,
+   "failed": 3,
+   "notRun": 0,
+   "failing": [
+    "closing a session modal on iOS starts no view transition (line 64)",
+    "mobile session modal opened over a scrolled page keeps the Close button tappable on iOS (line 142)",
+    "allows iOS touch scrolling inside long mobile session modal content (line 223)"
+   ]
+  },
+  "event-filters.spec.ts": {
+   "passed": 50,
+   "failed": 0,
+   "notRun": 0,
+   "failing": []
+  },
+  "event-hero.spec.ts": {
+   "passed": 10,
+   "failed": 1,
+   "notRun": 0,
+   "failing": [
+    "runs the hero edge to edge on a phone (line 156)"
+   ]
+  },
+  "event-location-crumbs.spec.ts": {
+   "passed": 3,
+   "failed": 0,
+   "notRun": 0,
+   "failing": []
+  },
+  "event-maps.spec.ts": {
+   "passed": 0,
+   "failed": 1,
+   "notRun": 3,
+   "failing": [
+    "a viewer sees the empty state and no organizer controls (line 29)"
+   ]
+  },
+  "event-multiselect.spec.ts": {
+   "passed": 10,
+   "failed": 3,
+   "notRun": 0,
+   "failing": [
+    "multi-select form submits repeated values like its native fallback (line 118)",
+    "scriptless multi-select retains native selections and form values (line 137)",
+    "refreshes an open virtual list and prunes only removed selections (line 151)"
+   ]
+  },
+  "event-multiselect.webkit.spec.ts": {
+   "passed": 2,
+   "failed": 0,
+   "notRun": 0,
+   "failing": []
+  },
+  "event-propose-entry.spec.ts": {
+   "passed": 2,
+   "failed": 0,
+   "notRun": 0,
+   "failing": []
+  },
+  "event-schedule-folding.spec.ts": {
+   "passed": 6,
+   "failed": 5,
+   "notRun": 0,
+   "failing": [
+    "jumping to an hour from the rail unfolds its day (line 138)",
+    "a day folds to its seam and unfolds from it (line 199)",
+    "the sticky day bar folds the day in view — the first day included (line 222)",
+    "a finished convention keeps every day open on the rooms grid (line 238)",
+    "finished days arrive folded and the bar brings them back (line 255)"
+   ]
+  },
+  "event-schedule-rail.spec.ts": {
+   "passed": 2,
+   "failed": 2,
+   "notRun": 0,
+   "failing": [
+    "long-press on a marker cannot open the current page in a new tab (line 35)",
+    "drag-scrubbing scrolls the schedule and shows the grabbing cursor (line 48)"
+   ]
+  },
+  "event-schedule-views.spec.ts": {
+   "passed": 11,
+   "failed": 23,
+   "notRun": 0,
+   "failing": [
+    "overnight bookmark copies share one state and one request (line 962)",
+    "the hour scrubber can still reach an hour whose session starts at :30 (line 130)",
+    "a session through the day turnover is one tile across the seam (line 152)",
+    "hours of lull fold into one thin labelled row (line 190)",
+    "the grid offers a sideways scrollbar at its bottom edge (line 225)",
+    "the grid is reachable by keyboard to pan it (line 254)",
+    "the current day stays outside the edge fade and follows vertical scroll (line 285)",
+    "day seams bypass the fade while cards keep the body mask (line 313)",
+    "day headings delimit their sessions in reading order (line 359)",
+    "same-room conflicts remain visible and repack after filtering (line 404)",
+    "a line marks where the programme has got to (line 466)",
+    "a spanning session keeps the current-hour geometry after filtering (line 516)",
+    "the rooms grid dims a tile once the clock passes its end (line 591)",
+    "the search box takes a tap while a session modal is still animating out (line 608)",
+    "the ledger opens the current day at its top on a morning before its programme (line 660)",
+    "the ledger marks the seam between finished and upcoming (line 692)",
+    "the ledger marker stays before tomorrow for an overnight session (line 725)",
+    "the ledger dims a session once the clock passes its end (line 755)",
+    "the ledger clock follows the event timezone across DST (line 773)",
+    "the ledger stays marked while the final sessions are running (line 792)",
+    "a filter that empties a day keeps its name and drops its hours (line 829)",
+    "the grid pans like a map: drag the background, or anything with Space (line 860)",
+    "hides what is over and keeps narrowing as the clock passes the rest (line 1120)"
+   ]
+  },
+  "event-schedule-views.webkit.spec.ts": {
+   "passed": 0,
+   "failed": 1,
+   "notRun": 0,
+   "failing": [
+    "a room's name stands over that room's sessions (line 9)"
+   ]
+  },
+  "event-slot-headers.spec.ts": {
+   "passed": 1,
+   "failed": 1,
+   "notRun": 0,
+   "failing": [
+    "the open day reads one group per start time, in time order (line 15)"
+   ]
+  },
+  "event-time.spec.ts": {
+   "passed": 4,
+   "failed": 0,
+   "notRun": 0,
+   "failing": []
+  },
+  "feed-cards.spec.ts": {
+   "passed": 5,
+   "failed": 0,
+   "notRun": 0,
+   "failing": []
+  },
+  "footer-license.spec.ts": {
+   "passed": 2,
+   "failed": 0,
+   "notRun": 0,
+   "failing": []
+  },
+  "landing-print-transition.spec.ts": {
+   "passed": 8,
+   "failed": 0,
+   "notRun": 0,
+   "failing": []
+  },
+  "landing.spec.ts": {
+   "passed": 16,
+   "failed": 0,
+   "notRun": 0,
+   "failing": []
+  },
+  "link-preview.spec.ts": {
+   "passed": 3,
+   "failed": 0,
+   "notRun": 0,
+   "failing": []
+  },
+  "page-title.spec.ts": {
+   "passed": 1,
+   "failed": 1,
+   "notRun": 0,
+   "failing": [
+    "names an organizer's event in panel and print titles (line 25)"
+   ]
+  },
+  "session-modal-cover.spec.ts": {
+   "passed": 3,
+   "failed": 9,
+   "notRun": 0,
+   "failing": [
+    "prints the title on a covered card in white over the cover (line 111)",
+    "opens on the card's cover heading, at the card's title size (line 132)",
+    "keeps the modal's parts inside the growing sheet mid-morph (line 171)",
+    "lands the opening morph on its final frame without a jump (line 227)",
+    "scrolls the cover away on a phone (line 296)",
+    "keeps the title legible on a very light cover (desktop) (line 372)",
+    "keeps the title legible on a very light cover (phone) (line 372)",
+    "keeps the title legible on a busy cover (desktop) (line 372)",
+    "keeps the title legible on a busy cover (phone) (line 372)"
+   ]
+  },
+  "theme-color.spec.ts": {
+   "passed": 2,
+   "failed": 0,
+   "notRun": 0,
+   "failing": []
+  }
+ }
+}
