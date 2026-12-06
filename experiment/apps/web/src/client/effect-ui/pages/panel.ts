@@ -1,4 +1,4 @@
-import { Option } from "effect";
+import { Option, Predicate } from "effect";
 import type { Html } from "effect/ui/html";
 
 import type { Translator } from "../../../ui/i18n.js";
@@ -13,6 +13,7 @@ import type { PageTitle } from "../../shell/title.js";
 import { PanelFrame } from "../shell/panel-frame.js";
 import { cfpView } from "./panel-cfp.js";
 import { dashboardView } from "./panel-dashboard.js";
+import { eventCreateView } from "./panel-event-create.js";
 import {
   facilitatorBinView,
   facilitatorDetailView,
@@ -32,6 +33,7 @@ import type { PanelPageView } from "./panel-view.js";
 const portedTags = new Set<PanelPageFlags["_tag"]>([
   "Cfp",
   "Dashboard",
+  "EventCreate",
   "FacilitatorBin",
   "FacilitatorDetail",
   "FacilitatorForm",
@@ -65,6 +67,7 @@ const viewOf = <M>(
   return PanelPageFlags.match(options.page, {
     Cfp: ({ flags }) => cfpView(h, { event, flags, t }),
     Dashboard: ({ flags }) => dashboardView(h, { event, stats: flags, t }),
+    EventCreate: ({ flags }) => eventCreateView(h, { flags, t }),
     FacilitatorBin: ({ flags }) => facilitatorBinView(h, { event, flags, t }),
     FacilitatorDetail: ({ flags }) =>
       facilitatorDetailView(h, { event, flags, t }),
@@ -94,7 +97,10 @@ export const PanelPage = <M>(
   const { chrome, page, shell, t } = options;
 
   const view = Option.match(chrome.currentEvent, {
-    onNone: () => emptyView(h, t),
+    onNone: () =>
+      Predicate.isTagged(page, "EventCreate")
+        ? eventCreateView(h, { flags: page.flags, t })
+        : emptyView(h, t),
     onSome: (event) => viewOf(h, { event, page, t }),
   });
 
@@ -109,8 +115,9 @@ export const PanelPage = <M>(
 
 const pageTitleOf = (page: PanelPageFlags, t: Translator) =>
   PanelPageFlags.match(page, {
-    Cfp: () => t.t("Call for Proposals"),
+    Cfp: () => t.t("Session configuration"),
     Dashboard: () => t.t("Dashboard"),
+    EventCreate: () => t.t("New event"),
     FacilitatorBin: () => `${t.t("Bin")}${bullet}${t.t("Facilitators")}`,
     FacilitatorDetail: ({ flags }) =>
       `${flags.displayName}${bullet}${t.t("Facilitators")}`,

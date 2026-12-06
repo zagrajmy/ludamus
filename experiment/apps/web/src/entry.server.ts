@@ -17,6 +17,10 @@ import {
   sessionViewRequestOf,
 } from "./server/pages/event-session-view.js";
 import {
+  isPanelActionPath,
+  respondToPanelAction,
+} from "./server/pages/panel/actions.js";
+import {
   isProposeStepPath,
   respondToProposeStep,
 } from "./server/pages/propose.js";
@@ -40,6 +44,13 @@ const renderPageEffect = Effect.fn("renderPage")(
       isProposeStepPath(new URL(request.url).pathname)
     ) {
       return yield* respondToProposeStep(yield* loadRequestContext(request));
+    }
+
+    if (
+      request.method === "POST" &&
+      isPanelActionPath(new URL(request.url).pathname)
+    ) {
+      return yield* respondToPanelAction(yield* loadRequestContext(request));
     }
 
     const sessionView = sessionViewRequestOf(new URL(request.url).pathname);

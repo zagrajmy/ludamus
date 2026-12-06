@@ -393,6 +393,7 @@ export const submitEnrollmentsContract = defineContract("submitEnrollments", {
   description:
     "Enroll, waitlist or cancel the viewer, their companions, party members and guests in one session; a freed seat promotes the waiting list",
   failure: Schema.Union([...EnrollmentFailures]),
+  http: { method: "POST", path: "/session/:sessionId/enrollment/" },
   input: SubmitEnrollmentsInput,
   output: SubmittedEnrollments,
 });
@@ -436,6 +437,7 @@ export const toggleBookmarkContract = defineContract("toggleBookmark", {
   annotations: { readOnly: false },
   description: "Bookmark or unbookmark a public session for the viewer",
   failure: Schema.Union([...EnrollmentFailures]),
+  http: { method: "POST", path: "/session/:sessionId/bookmark/" },
   input: BookmarkInput,
   output: BookmarkToggled,
 });

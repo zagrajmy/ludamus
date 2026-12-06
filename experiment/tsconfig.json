@@ -10,5 +10,5 @@
     "tools/oxlint/**/*.ts",
     "evals/**/*.ts"
   ],
-  "exclude": ["node_modules", "dist", ".turbo"]
+  "exclude": ["node_modules", "dist", ".turbo", "evals/scriptc"]
 }

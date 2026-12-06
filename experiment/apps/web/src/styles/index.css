@@ -57,7 +57,8 @@
   font-family: "Outfit Fallback";
   font-style: normal;
   font-weight: 400;
-  src: local("Arial"), local("ArialMT"), local("Liberation Sans"), local("Arimo");
+  src:
+    local("Arial"), local("ArialMT"), local("Liberation Sans"), local("Arimo");
   size-adjust: 100.16%;
   ascent-override: 99.84%;
   descent-override: 25.96%;
@@ -68,7 +69,8 @@
   font-style: normal;
   font-weight: 700;
   src:
-    local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"), local("Arimo Bold");
+    local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"),
+    local("Arimo Bold");
   size-adjust: 95.78%;
   ascent-override: 104.41%;
   descent-override: 27.15%;
@@ -87,7 +89,9 @@
 @custom-variant panel (.panel-shell &);
 
 @theme {
-  --font-sans: "Outfit", "Outfit Fallback", Arial, "Liberation Sans", Arimo, system-ui, sans-serif;
+  --font-sans:
+    "Outfit", "Outfit Fallback", Arial, "Liberation Sans", Arimo, system-ui,
+    sans-serif;
 
   --color-warm-50: #fdfcfb;
   --color-warm-100: #f7f5f3;

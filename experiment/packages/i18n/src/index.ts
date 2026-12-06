@@ -1,6 +1,11 @@
 export { DEFAULT_LOCALE, Locale } from "./locale-schema.js";
 
-export { CurrentLocale, CurrentTranslator, negotiateLocale } from "./locale.js";
+export {
+  CurrentLocale,
+  CurrentTranslator,
+  negotiateLocale,
+  statedLocale,
+} from "./locale.js";
 
 export { interpolate, translator } from "./translator.js";
 

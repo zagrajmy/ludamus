@@ -81,13 +81,6 @@ export const readProposalInEvent = Effect.fn("Panel.readProposalInEvent")(
   }
 );
 
-const TITLE_MAX_LENGTH = 255;
-
-const truncated = (text: string) =>
-  text.length > TITLE_MAX_LENGTH
-    ? `${text.slice(0, TITLE_MAX_LENGTH - 1)}…`
-    : text;
-
 const announceAcceptance = Effect.fn("Panel.announceAcceptance")(
   function* announceAcceptance(options: {
     readonly event: Readonly<{ name: string; slug: string }>;
@@ -115,12 +108,11 @@ const announceAcceptance = Effect.fn("Panel.announceAcceptance")(
     const page = `${config.publicOrigin.protocol}//${sphere.domain}/event/${event.slug}/`;
 
     yield* (yield* PanelStore).announceAcceptance({
-      body: placed
-        ? `Your proposal for ${event.name} was accepted and added to the agenda.`
-        : `Your proposal for ${event.name} was accepted. It will appear on the agenda once the organizers give it a time and place.`,
+      eventName: event.name,
+      placed,
       recipientIds,
       sessionId: session.id,
-      title: truncated(`Accepted: ${session.title}`),
+      sessionTitle: session.title,
       url: placed ? `${page}?session=${session.id}` : page,
     });
   }

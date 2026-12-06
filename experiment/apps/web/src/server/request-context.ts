@@ -1,9 +1,10 @@
 import { SessionResolver } from "@zagrajmy/auth";
 import type { SphereChromeRow, ViewerChromeRow } from "@zagrajmy/core/feed";
+import { NotificationStore } from "@zagrajmy/core/ports/notification-store";
 import { ShellStore } from "@zagrajmy/core/ports/shell-store";
 import { Clock, Config, Effect, Option, Schema } from "effect";
 
-import { negotiateLocale, translator } from "../ui/i18n.js";
+import { negotiateLocale, statedLocale, translator } from "../ui/i18n.js";
 import type { Translator } from "../ui/i18n.js";
 import { instantFromMillis } from "./format/instant.js";
 import type { Instant } from "./format/instant.js";
@@ -75,10 +76,20 @@ export const loadRequestContext = Effect.fn("RequestContext.load")(
     const millis = yield* Clock.currentTimeMillis;
     const chosen = cookie(request.headers.get("cookie"), "django_language");
 
-    const locale =
-      chosen === "en" || chosen === "pl"
-        ? chosen
-        : negotiateLocale(request.headers.get("accept-language"));
+    const accepted = request.headers.get("accept-language");
+
+    const cookieLocale =
+      chosen === "en" || chosen === "pl" ? chosen : undefined;
+
+    const stated = cookieLocale ?? statedLocale(accepted);
+    const locale = stated ?? negotiateLocale(accepted);
+
+    if (Option.isSome(user) && stated !== undefined) {
+      yield* (yield* NotificationStore).rememberLanguage({
+        language: stated,
+        userId: user.value.id,
+      });
+    }
 
     const context: RequestContext = {
       hasPanelAccess: Option.match(viewer, {

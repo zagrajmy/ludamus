@@ -62,10 +62,10 @@ const supportedVariant = (tag: string) => {
   return isLocale(generic) ? generic : undefined;
 };
 
-export const negotiateLocale = (header: string | null): Locale => {
+export const statedLocale = (header: string | null): Locale | undefined => {
   for (const { tag } of boundedRanges(header ?? "")) {
     if (tag === "*") {
-      break;
+      return undefined;
     }
 
     if (!LANGUAGE_CODE.test(tag)) {
@@ -79,5 +79,8 @@ export const negotiateLocale = (header: string | null): Locale => {
     }
   }
 
-  return DEFAULT_LOCALE;
+  return undefined;
 };
+
+export const negotiateLocale = (header: string | null): Locale =>
+  statedLocale(header) ?? DEFAULT_LOCALE;

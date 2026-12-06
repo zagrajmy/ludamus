@@ -1,8 +1,9 @@
 import { CurrentSphere, EventStore, PanelStore } from "@zagrajmy/core";
+import type { Event } from "@zagrajmy/core";
 import type { PanelMode } from "@zagrajmy/core/panel/access";
 import { currentPanelAccess, refusalFor } from "@zagrajmy/core/panel/access";
 import { loadPanelEventChrome } from "@zagrajmy/core/panel/context";
-import { Effect, Option } from "effect";
+import { Array, DateTime, Effect, Option } from "effect";
 
 import type { PanelNav } from "../../../client/panel/chrome.js";
 import { PanelPageFlags } from "../../../client/panel/flags.js";
@@ -363,6 +364,40 @@ const routeIndex = Effect.fn("PanelRouter.routeIndex")(function* routeIndex() {
   });
 });
 
+const routeEventCreate = Effect.fn("PanelRouter.routeEventCreate")(
+  function* routeEventCreate(context: RequestContext) {
+    const sphere = yield* CurrentSphere;
+    const events = yield* (yield* EventStore).listBySphere(sphere.id);
+
+    const latest = Array.reduce(events, Option.none<Event>(), (found, event) =>
+      Option.isSome(found) &&
+      !DateTime.isGreaterThan(event.startTime, found.value.startTime)
+        ? found
+        : Option.some(event)
+    );
+
+    return page(
+      EffectUiPage.Panel({
+        chrome: {
+          activeNav: "event-create",
+          currentEvent: Option.none(),
+          events: events.map((event) => ({
+            name: event.name,
+            slug: event.slug,
+          })),
+          locale: context.translator.locale,
+        },
+        page: PanelPageFlags.EventCreate({
+          flags: {
+            events: events.map((event) => ({ id: event.id, name: event.name })),
+            latestId: latest.pipe(Option.map((event) => event.id)),
+          },
+        }),
+      })
+    );
+  }
+);
+
 export const routePanel = Effect.fn("PanelRouter.route")(function* routePanel(
   context: RequestContext
 ) {
@@ -392,6 +427,10 @@ export const routePanel = Effect.fn("PanelRouter.route")(function* routePanel(
     }
 
     const [kind, slug, ...rest] = parts;
+
+    if (kind === "events" && slug === "new" && parts.length === 2) {
+      return yield* routeEventCreate(context);
+    }
 
     if (kind === "event" && slug !== undefined) {
       return yield* routeEvent(context, slug, rest);

@@ -4,6 +4,7 @@ import { UiSchema } from "effect/ui";
 import { CfpFlags } from "./cfp/flags.js";
 import { PanelChromeFlags } from "./chrome.js";
 import { DashboardFlags } from "./dashboard/flags.js";
+import { EventCreateFlags } from "./event-create/flags.js";
 import {
   FacilitatorBinFlags,
   FacilitatorDetailFlags,
@@ -21,6 +22,7 @@ import { TrackFormFlags, TracksFlags } from "./tracks/flags.js";
 export const PanelPageFlags = UiSchema.TaggedEnum({
   Cfp: { flags: CfpFlags },
   Dashboard: { flags: DashboardFlags },
+  EventCreate: { flags: EventCreateFlags },
   FacilitatorBin: { flags: FacilitatorBinFlags },
   FacilitatorDetail: { flags: FacilitatorDetailFlags },
   FacilitatorForm: { flags: FacilitatorFormFlags },

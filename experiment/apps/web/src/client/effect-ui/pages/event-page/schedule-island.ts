@@ -628,20 +628,22 @@ const updateEventPage: Update = (model, props, message) =>
     ChangedViewport: ({ isNarrow }) => plan({ ...model, isNarrow }),
     ClickedApplyFilters: () => closePanel(model),
     ClickedBookmark: ({ bookmarked, count, sessionId }) =>
-      plan(model, [
-        PatchBookmark.make({
-          ...projection(model),
-          bookmarked: !bookmarked,
-          count: Math.max(0, count + (bookmarked ? -1 : 1)),
-          sessionId,
-        }),
-        ToggleBookmark.make({
-          ...projection(model),
-          bookmarked,
-          count,
-          sessionId,
-        }),
-      ]),
+      model.bookmarking.includes(sessionId)
+        ? plan(model)
+        : plan({ ...model, bookmarking: [...model.bookmarking, sessionId] }, [
+            PatchBookmark.make({
+              ...projection(model),
+              bookmarked: !bookmarked,
+              count: Math.max(0, count + (bookmarked ? -1 : 1)),
+              sessionId,
+            }),
+            ToggleBookmark.make({
+              ...projection(model),
+              bookmarked,
+              count,
+              sessionId,
+            }),
+          ]),
     ClickedClearAll: () =>
       withFilters({
         filters: EMPTY_FILTERS,
@@ -813,6 +815,12 @@ const updateEventPage: Update = (model, props, message) =>
       plan(
         visibleCount === model.visibleCount ? model : { ...model, visibleCount }
       ),
+    SettledBookmark: ({ sessionId, visibleCount }) =>
+      plan({
+        ...model,
+        bookmarking: model.bookmarking.filter((id) => id !== sessionId),
+        visibleCount,
+      }),
     ReadClock: ({ now }) =>
       plan({ ...model, folded: finishedDays(props.foldDays, now), now }),
     ScrolledRoomsDay: ({ date }) =>
@@ -1127,6 +1135,7 @@ const enhancements = (model: Model) =>
 
 const initialModel = (props: Props): Model => ({
   combobox: Option.none(),
+  bookmarking: [],
   enrollment: Option.match(props.openSession, {
     onNone: () => Enrollment.NotAvailable(),
     onSome: (session) => enrollmentFor(props, session),

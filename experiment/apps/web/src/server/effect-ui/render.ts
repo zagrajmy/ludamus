@@ -285,6 +285,7 @@ const panelPageIslands = (page: PanelPageFlags, locale: ShellFlags["locale"]) =>
   PanelPageFlags.match(page, {
     Cfp: () => [],
     Dashboard: () => [],
+    EventCreate: () => [],
     FacilitatorBin: () => [confirmIsland(locale)],
     FacilitatorDetail: () => [confirmIsland(locale)],
     FacilitatorForm: ({ flags }) => [
