@@ -5,14 +5,18 @@
 
 const MINUTE_MS = 60_000;
 
-const eventTimeZone = (): string | undefined =>
+export const eventTimeZone = (): string | undefined =>
   document.querySelector<HTMLElement>("[data-event-time-zone]")?.dataset.eventTimeZone;
 
-const programmeDayStartHour = (): number =>
+export const programmeDayStartHour = (): number =>
   Number(document.querySelector<HTMLElement>("[data-day-starts-at]")?.dataset.dayStartsAt ?? 0);
 
 // Django's `programmeDate`: the programme day holding an instant, read off the zone's wall clock.
-const programmeDate = (at: number, timeZone: string | undefined, dayStartHour: number): string => {
+export const programmeDate = (
+  at: number,
+  timeZone: string | undefined,
+  dayStartHour: number,
+): string => {
   const parts = new Intl.DateTimeFormat("en-CA", {
     ...(timeZone ? { timeZone } : {}),
     day: "2-digit",
