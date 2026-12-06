@@ -38,8 +38,33 @@ export const WriteRawHtml = Mount.make(
   }
 );
 
-const escapeRegExp = (value: string) =>
-  value.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`);
+const EMPTY_CLOSE = "></div>";
+
+const isInsideDivTag = (html: string, at: number) =>
+  html.lastIndexOf("<div", at) > html.lastIndexOf(">", at);
+
+const spliceOne = (options: {
+  readonly fragment: string;
+  readonly html: string;
+  readonly slot: string;
+}) => {
+  const { fragment, html } = options;
+  const marker = markerOf(options.slot);
+
+  for (
+    let at = html.indexOf(marker);
+    at !== -1;
+    at = html.indexOf(marker, at + marker.length)
+  ) {
+    const close = html.indexOf(">", at);
+
+    if (isInsideDivTag(html, at) && html.startsWith(EMPTY_CLOSE, close)) {
+      return `${html.slice(0, close + 1)}${fragment}${html.slice(close + 1)}`;
+    }
+  }
+
+  return html;
+};
 
 export const spliceRawHtml = (
   html: string,
@@ -48,13 +73,7 @@ export const spliceRawHtml = (
   let markup = html;
 
   for (const [slot, fragment] of fragments) {
-    markup = markup.replace(
-      new RegExp(
-        `(<div[^>]*${escapeRegExp(markerOf(slot))}[^>]*>)(</div>)`,
-        "u"
-      ),
-      (_match, open: string, close: string) => `${open}${fragment}${close}`
-    );
+    markup = spliceOne({ fragment, html: markup, slot });
   }
 
   return markup;

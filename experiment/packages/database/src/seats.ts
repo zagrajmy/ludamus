@@ -16,7 +16,7 @@ export const seatsQuery = (options: {
     AND (ec.limit_to_end_time = 0 OR a.start_time < ec.end_time)`;
 
   return sql`
-    WITH seat AS (
+    WITH seat AS MATERIALIZED (
       SELECT s.id AS sessionId, s.participants_limit AS participantsLimit,
         (SELECT COUNT(*) FROM session_participant p
          WHERE p.session_id = s.id AND p.status IN ('confirmed', 'offered')) AS enrolledCount,

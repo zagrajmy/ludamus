@@ -48,6 +48,34 @@
     U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
+/* NOTE: Arial-metric faces sized to Outfit, so text set before the woff2
+   arrives wraps where Outfit will and the swap moves nothing (a wider
+   system-ui pushed the event hero's status pills onto a second line).
+   size-adjust is Outfit's English-letter-frequency-weighted advance width
+   over Arial's (Liberation Sans, same metrics) at that weight; the overrides
+   are Outfit's hhea ascent/descent/lineGap per em divided by size-adjust. */
+@font-face {
+  font-family: "Outfit Fallback";
+  font-style: normal;
+  font-weight: 400;
+  src: local("Arial"), local("ArialMT"), local("Liberation Sans"), local("Arimo");
+  size-adjust: 100.16%;
+  ascent-override: 99.84%;
+  descent-override: 25.96%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Outfit Fallback";
+  font-style: normal;
+  font-weight: 700;
+  src:
+    local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"), local("Arimo Bold");
+  size-adjust: 95.78%;
+  ascent-override: 104.41%;
+  descent-override: 27.15%;
+  line-gap-override: 0%;
+}
+
 @plugin "@tailwindcss/typography";
 @plugin "@hasparus/tailwind/scrollview-fade";
 
@@ -63,7 +91,9 @@
 @custom-variant float (@media (min-width: 40rem) and (min-height: 30rem));
 
 @theme {
-  --font-sans: "Outfit", system-ui, sans-serif;
+  /* NOTE: Firefox can skip the adjusted bold face while Outfit is loading.
+     Keep the same system font families available before the generic fallback. */
+  --font-sans: "Outfit", "Outfit Fallback", Arial, "Liberation Sans", Arimo, system-ui, sans-serif;
 
   --color-warm-50: #fdfcfb;
   --color-warm-100: #f7f5f3;
@@ -374,11 +404,24 @@ body {
   scroll-padding-bottom: var(--toolbar-cover);
 }
 
-/* Hold the page's last box off the bar from inside it, so the strip is painted
-   in that box's own surface and the page reads as running under the bar rather
-   than ending above something else. Inside rather than a strip of the
-   scroller's own, which could only ever guess at that surface. */
-.app-scroll > :last-child::after {
+@media screen {
+  /* The event page opts into painting under Safari's chrome. Keep the nav
+     and landscape content inside the device's safe area. */
+  .event-app-shell {
+    padding-top: env(safe-area-inset-top);
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
+  }
+
+  .event-app-shell .app-scroll {
+    --toolbar-cover: max(calc(100lvh - 100dvh), env(safe-area-inset-bottom));
+  }
+}
+
+/* Hold the page's last box off the bar from inside it so the strip takes its
+   background. The zero-height consent host is transparent. */
+.app-scroll > :last-child:not([data-consent-host])::after,
+.app-scroll > :has(+ [data-consent-host])::after {
   content: "";
   display: block;
   height: var(--toolbar-cover);
@@ -410,7 +453,8 @@ body:has(dialog.modal[open], [aria-modal="true"]) .app-scroll {
     overflow: visible;
   }
 
-  .app-scroll > :last-child::after {
+  .app-scroll > :last-child::after,
+  .app-scroll > :has(+ [data-consent-host])::after {
     content: none;
   }
 }
