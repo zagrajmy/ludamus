@@ -1,0 +1,596 @@
+{
+ "target": "laravel-rust",
+ "scope": "the 65 in-slice spec files the Node rewrite is measured on",
+ "startTime": "2026-12-06T16:10:08.811Z",
+ "durationMs": 3048482.0670000003,
+ "totals": {
+  "passed": 174,
+  "failed": 144,
+  "notRun": 84
+ },
+ "files": {
+  "about.spec.ts": {
+   "passed": 3,
+   "failed": 0,
+   "notRun": 0,
+   "failing": []
+  },
+  "anonymous-enrollment.spec.ts": {
+   "passed": 0,
+   "failed": 1,
+   "notRun": 0,
+   "failing": [
+    "a visitor signs up with a code, waits for a full session, and gives both back from another browser (line 54)"
+   ]
+  },
+  "anonymous-proposal.spec.ts": {
+   "passed": 0,
+   "failed": 2,
+   "notRun": 0,
+   "failing": [
+    "redirects to login when anonymous proposals are disabled (line 4)",
+    "lets an anonymous visitor submit a proposal when enabled (line 10)"
+   ]
+  },
+  "capacity-promotion.auth.spec.ts": {
+   "passed": 0,
+   "failed": 1,
+   "notRun": 0,
+   "failing": [
+    "raising a full session's limit seats the first waiter, and only her (line 33)"
+   ]
+  },
+  "content-pages.spec.ts": {
+   "passed": 1,
+   "failed": 3,
+   "notRun": 0,
+   "failing": [
+    "privacy policy renders from the markdown file (line 6)",
+    "terms of service renders from the markdown file (line 14)",
+    "the old flatpage URL still lands on the policy (line 21)"
+   ]
+  },
+  "cover-images.spec.ts": {
+   "passed": 0,
+   "failed": 1,
+   "notRun": 9,
+   "failing": [
+    "manager uploads cover image via the dropzone (line 31)"
+   ]
+  },
+  "discord-proposal.auth.spec.ts": {
+   "passed": 1,
+   "failed": 1,
+   "notRun": 0,
+   "failing": [
+    "skips the step and carries email and handle to the review (line 21)"
+   ]
+  },
+  "dynamic-fields.spec.ts": {
+   "passed": 0,
+   "failed": 5,
+   "notRun": 0,
+   "failing": [
+    "names a multi-select group with a legend instead of an orphan label (line 15)",
+    "sets a field's icon a pixel below its label's cap middle (line 28)",
+    "caps a text field's length and leaves its write-in requirement to the server (line 49)",
+    "points the input at its help text (line 60)",
+    "gives the custom-value companion a name and the same length cap (line 67)"
+   ]
+  },
+  "enroll-states.auth.spec.ts": {
+   "passed": 6,
+   "failed": 0,
+   "notRun": 0,
+   "failing": []
+  },
+  "enrollment-banner.auth.spec.ts": {
+   "passed": 1,
+   "failed": 0,
+   "notRun": 0,
+   "failing": []
+  },
+  "event-description.spec.ts": {
+   "passed": 1,
+   "failed": 0,
+   "notRun": 0,
+   "failing": []
+  },
+  "event-details.spec.ts": {
+   "passed": 6,
+   "failed": 9,
+   "notRun": 0,
+   "failing": [
+    "the hero offers the print-ready program next to the venue tools (line 17)",
+    "session card shows a slot while its modal is open (line 113)",
+    "modal chrome morphs on its own groups, staggered behind the title (line 136)",
+    "shared morph groups fly free between card and modal (line 180)",
+    "the modal footer morphs from a zero-height anchor on the card (line 208)",
+    "reopening a session modal starts at the top of the panel (line 244)",
+    "opens the code-entry dialog from the banner and cancels back out (line 285)",
+    "closes the code-entry dialog from the X button (line 304)",
+    "rejects an unknown code with a flash message and stays on the event (line 314)"
+   ]
+  },
+  "event-details.webkit.spec.ts": {
+   "passed": 1,
+   "failed": 3,
+   "notRun": 0,
+   "failing": [
+    "closing a session modal on iOS starts no view transition (line 64)",
+    "mobile session modal opened over a scrolled page keeps the Close button tappable on iOS (line 142)",
+    "allows iOS touch scrolling inside long mobile session modal content (line 223)"
+   ]
+  },
+  "event-filters.spec.ts": {
+   "passed": 49,
+   "failed": 1,
+   "notRun": 0,
+   "failing": [
+    "a same-page filter href applies without a reload (line 800)"
+   ]
+  },
+  "event-hero.spec.ts": {
+   "passed": 11,
+   "failed": 1,
+   "notRun": 0,
+   "failing": [
+    "runs the hero edge to edge on a phone (line 156)"
+   ]
+  },
+  "event-location-crumbs.spec.ts": {
+   "passed": 3,
+   "failed": 0,
+   "notRun": 0,
+   "failing": []
+  },
+  "event-multiselect.spec.ts": {
+   "passed": 10,
+   "failed": 3,
+   "notRun": 0,
+   "failing": [
+    "multi-select form submits repeated values like its native fallback (line 118)",
+    "scriptless multi-select retains native selections and form values (line 137)",
+    "refreshes an open virtual list and prunes only removed selections (line 151)"
+   ]
+  },
+  "event-multiselect.webkit.spec.ts": {
+   "passed": 2,
+   "failed": 0,
+   "notRun": 0,
+   "failing": []
+  },
+  "event-propose-entry.spec.ts": {
+   "passed": 2,
+   "failed": 0,
+   "notRun": 0,
+   "failing": []
+  },
+  "event-schedule-folding.spec.ts": {
+   "passed": 6,
+   "failed": 5,
+   "notRun": 0,
+   "failing": [
+    "jumping to an hour from the rail unfolds its day (line 138)",
+    "a day folds to its seam and unfolds from it (line 199)",
+    "the sticky day bar folds the day in view — the first day included (line 222)",
+    "a finished convention keeps every day open on the rooms grid (line 238)",
+    "finished days arrive folded and the bar brings them back (line 255)"
+   ]
+  },
+  "event-schedule-rail.spec.ts": {
+   "passed": 2,
+   "failed": 2,
+   "notRun": 0,
+   "failing": [
+    "long-press on a marker cannot open the current page in a new tab (line 35)",
+    "drag-scrubbing scrolls the schedule and shows the grabbing cursor (line 48)"
+   ]
+  },
+  "event-schedule-views.spec.ts": {
+   "passed": 11,
+   "failed": 23,
+   "notRun": 0,
+   "failing": [
+    "the hour scrubber can still reach an hour whose session starts at :30 (line 130)",
+    "a session through the day turnover is one tile across the seam (line 152)",
+    "hours of lull fold into one thin labelled row (line 190)",
+    "the grid offers a sideways scrollbar at its bottom edge (line 225)",
+    "the grid is reachable by keyboard to pan it (line 254)",
+    "the current day stays outside the edge fade and follows vertical scroll (line 285)",
+    "day seams bypass the fade while cards keep the body mask (line 313)",
+    "day headings delimit their sessions in reading order (line 359)",
+    "same-room conflicts remain visible and repack after filtering (line 404)",
+    "a line marks where the programme has got to (line 466)",
+    "a spanning session keeps the current-hour geometry after filtering (line 516)",
+    "the rooms grid dims a tile once the clock passes its end (line 591)",
+    "the search box takes a tap while a session modal is still animating out (line 608)",
+    "the ledger opens the current day at its top on a morning before its programme (line 660)",
+    "the ledger marks the seam between finished and upcoming (line 692)",
+    "the ledger marker stays before tomorrow for an overnight session (line 725)",
+    "the ledger dims a session once the clock passes its end (line 755)",
+    "the ledger clock follows the event timezone across DST (line 773)",
+    "the ledger stays marked while the final sessions are running (line 792)",
+    "a filter that empties a day keeps its name and drops its hours (line 829)",
+    "the grid pans like a map: drag the background, or anything with Space (line 860)",
+    "hides what is over and keeps narrowing as the clock passes the rest (line 1120)",
+    "overnight bookmark copies share one state and one request (line 962)"
+   ]
+  },
+  "event-schedule-views.webkit.spec.ts": {
+   "passed": 0,
+   "failed": 1,
+   "notRun": 0,
+   "failing": [
+    "a room's name stands over that room's sessions (line 9)"
+   ]
+  },
+  "event-slot-headers.spec.ts": {
+   "passed": 1,
+   "failed": 1,
+   "notRun": 0,
+   "failing": [
+    "the open day reads one group per start time, in time order (line 15)"
+   ]
+  },
+  "event-time.spec.ts": {
+   "passed": 4,
+   "failed": 0,
+   "notRun": 0,
+   "failing": []
+  },
+  "feed-cards.spec.ts": {
+   "passed": 5,
+   "failed": 0,
+   "notRun": 0,
+   "failing": []
+  },
+  "footer-license.spec.ts": {
+   "passed": 2,
+   "failed": 0,
+   "notRun": 0,
+   "failing": []
+  },
+  "host-enrollment.auth.spec.ts": {
+   "passed": 1,
+   "failed": 1,
+   "notRun": 0,
+   "failing": [
+    "a host with nobody set up yet enrolls others by creating a party (line 17)"
+   ]
+  },
+  "landing.spec.ts": {
+   "passed": 16,
+   "failed": 0,
+   "notRun": 0,
+   "failing": []
+  },
+  "link-preview.spec.ts": {
+   "passed": 3,
+   "failed": 0,
+   "notRun": 0,
+   "failing": []
+  },
+  "markdown-sanitising.spec.ts": {
+   "passed": 0,
+   "failed": 1,
+   "notRun": 0,
+   "failing": [
+    "renders benign markdown and strips scripts, handlers and javascript: links (line 17)"
+   ]
+  },
+  "page-title.spec.ts": {
+   "passed": 1,
+   "failed": 1,
+   "notRun": 0,
+   "failing": [
+    "names an organizer's event in panel and print titles (line 25)"
+   ]
+  },
+  "panel-crud.spec.ts": {
+   "passed": 2,
+   "failed": 1,
+   "notRun": 8,
+   "failing": [
+    "creates a proposal bound to the facilitator (line 73)"
+   ]
+  },
+  "panel-tracks.spec.ts": {
+   "passed": 0,
+   "failed": 1,
+   "notRun": 0,
+   "failing": [
+    "organizer sets up a private track with rooms and a manager, then moves its rooms (line 33)"
+   ]
+  },
+  "panel-tracks.webkit.spec.ts": {
+   "passed": 0,
+   "failed": 1,
+   "notRun": 0,
+   "failing": [
+    "a track fits the screen, and its actions are in reach (line 10)"
+   ]
+  },
+  "panel.spec.ts": {
+   "passed": 0,
+   "failed": 1,
+   "notRun": 56,
+   "failing": [
+    "panel sends a manager of an empty sphere to create its first event (line 79)"
+   ]
+  },
+  "party-companion.auth.spec.ts": {
+   "passed": 0,
+   "failed": 1,
+   "notRun": 0,
+   "failing": [
+    "a name corrected in the reopened dialog is submitted and joins the roster (line 25)"
+   ]
+  },
+  "party-enrollment.auth.spec.ts": {
+   "passed": 2,
+   "failed": 0,
+   "notRun": 0,
+   "failing": []
+  },
+  "party-refusals.auth.spec.ts": {
+   "passed": 0,
+   "failed": 1,
+   "notRun": 0,
+   "failing": [
+    "a blank invite and an ambiguous companion are refused, and a stale decline says the invite is gone (line 31)"
+   ]
+  },
+  "promotion.auth.spec.ts": {
+   "passed": 1,
+   "failed": 0,
+   "notRun": 0,
+   "failing": []
+  },
+  "proposal-accept.spec.ts": {
+   "passed": 0,
+   "failed": 1,
+   "notRun": 5,
+   "failing": [
+    "a foregone space is named, and the time is asked for (line 32)"
+   ]
+  },
+  "proposal-bulk-review.spec.ts": {
+   "passed": 0,
+   "failed": 1,
+   "notRun": 1,
+   "failing": [
+    "accepting two at once sends both to the timetable and leaves the third to decide (line 38)"
+   ]
+  },
+  "proposal-cards.spec.ts": {
+   "passed": 0,
+   "failed": 6,
+   "notRun": 0,
+   "failing": [
+    "shows pending proposals under their own heading (line 20)",
+    "card links to the review screen, not the session modal (line 28)",
+    "states a day it could run on, not a submission stamp (line 37)",
+    "a no-sign-up proposal states no seat count (line 47)",
+    "more days than fit are named to assistive tech (line 55)",
+    "a proposal is not offered to the enrollment filters (line 67)"
+   ]
+  },
+  "proposal-delete-restore.spec.ts": {
+   "passed": 0,
+   "failed": 1,
+   "notRun": 1,
+   "failing": [
+    "soft-deletes a pending session from its detail page (line 15)"
+   ]
+  },
+  "proposal-duration.spec.ts": {
+   "passed": 0,
+   "failed": 1,
+   "notRun": 0,
+   "failing": [
+    "reveals the hour and minute steppers only for a custom duration (line 7)"
+   ]
+  },
+  "proposal-form-layout.spec.ts": {
+   "passed": 0,
+   "failed": 2,
+   "notRun": 0,
+   "failing": [
+    "keeps three columns wide, two medium, one narrow (line 22)",
+    "leaves the participants limit uncapped (line 41)"
+   ]
+  },
+  "proposal-orphan-answers.spec.ts": {
+   "passed": 0,
+   "failed": 1,
+   "notRun": 0,
+   "failing": [
+    "shows an answer outside the category read-only until the category asks it (line 13)"
+   ]
+  },
+  "proposal-status-badge.spec.ts": {
+   "passed": 0,
+   "failed": 2,
+   "notRun": 0,
+   "failing": [
+    "a placed session reads Scheduled on every panel page (line 19)",
+    "on hold looks the same on the list and the confirmations card (line 38)"
+   ]
+  },
+  "proposal-status-filter.spec.ts": {
+   "passed": 0,
+   "failed": 6,
+   "notRun": 0,
+   "failing": [
+    "opens on the pending backlog (line 13)",
+    "keeps \"All statuses\" when the track filter submits (line 19)",
+    "keeps the category filter when the track filter submits (line 32)",
+    "empty filtered list offers a way back to every status (line 43)",
+    "an event with no proposals reads as empty, not as filtered out (line 54)",
+    "Clear drops the filters instead of applying the pending default (line 62)"
+   ]
+  },
+  "propose-reuse.auth.spec.ts": {
+   "passed": 0,
+   "failed": 5,
+   "notRun": 0,
+   "failing": [
+    "copies a past session in place and reads like its modal (line 54)",
+    "still offers earlier sessions after the step comes back with errors (line 118)",
+    "previews a picked cover at the shape the help text asks for (line 138)",
+    "keeps the age's + clear of whatever is typed (line 169)",
+    "reads a typed seat range as its upper bound (line 207)"
+   ]
+  },
+  "public-host-name.spec.ts": {
+   "passed": 0,
+   "failed": 1,
+   "notRun": 0,
+   "failing": [
+    "session card and modal show the local-part, not the address (line 5)"
+   ]
+  },
+  "resign-after-close.auth.spec.ts": {
+   "passed": 0,
+   "failed": 4,
+   "notRun": 0,
+   "failing": [
+    "enrolled viewer can give the seat back (line 29)",
+    "waiting viewer can leave the list (line 63)",
+    "states the seat in words, with nothing left to act on (line 91)",
+    "states a waiting place the same way (line 101)"
+   ]
+  },
+  "seat-label.spec.ts": {
+   "passed": 5,
+   "failed": 0,
+   "notRun": 0,
+   "failing": []
+  },
+  "session-bookmark-signed-out.auth.spec.ts": {
+   "passed": 0,
+   "failed": 1,
+   "notRun": 0,
+   "failing": [
+    "a bookmark after the session ended asks to sign in again (line 10)"
+   ]
+  },
+  "session-modal-cover.spec.ts": {
+   "passed": 3,
+   "failed": 9,
+   "notRun": 0,
+   "failing": [
+    "prints the title on a covered card in white over the cover (line 111)",
+    "opens on the card's cover heading, at the card's title size (line 132)",
+    "keeps the modal's parts inside the growing sheet mid-morph (line 171)",
+    "lands the opening morph on its final frame without a jump (line 227)",
+    "scrolls the cover away on a phone (line 296)",
+    "keeps the title legible on a very light cover (desktop) (line 372)",
+    "keeps the title legible on a very light cover (phone) (line 372)",
+    "keeps the title legible on a busy cover (desktop) (line 372)",
+    "keeps the title legible on a busy cover (phone) (line 372)"
+   ]
+  },
+  "session-tags-cloud.spec.ts": {
+   "passed": 0,
+   "failed": 3,
+   "notRun": 0,
+   "failing": [
+    "one +N for the whole cloud, age among the chips, hover shows the rest (line 62)",
+    "on a phone the popover stays on screen and never pans the page sideways (line 128)",
+    "a tag wider than 200px spends the card's width, then stops at its edge (line 162)"
+   ]
+  },
+  "signup-age.auth.spec.ts": {
+   "passed": 0,
+   "failed": 6,
+   "notRun": 0,
+   "failing": [
+    "can finish signup and manage a schedule (line 17)",
+    "can finish signup and manage a schedule (line 17)",
+    "returns to the convention without a blocked form redirect (line 89)",
+    "is directed to guardian-managed participation (line 105)",
+    "clears tracking cookies where cookieStore is missing (line 129)",
+    "ignores inherited tracking consent and can confirm its age (line 147)"
+   ]
+  },
+  "slot-availability.spec.ts": {
+   "passed": 0,
+   "failed": 1,
+   "notRun": 2,
+   "failing": [
+    "a proposer picks one of the event's slots, not a part of a day (line 15)"
+   ]
+  },
+  "sphere-logo.spec.ts": {
+   "passed": 0,
+   "failed": 1,
+   "notRun": 2,
+   "failing": [
+    "manager uploads an SVG logo and sees it previewed (line 34)"
+   ]
+  },
+  "theme-color.spec.ts": {
+   "passed": 2,
+   "failed": 0,
+   "notRun": 0,
+   "failing": []
+  },
+  "uncategorized-proposal.spec.ts": {
+   "passed": 0,
+   "failed": 2,
+   "notRun": 0,
+   "failing": [
+    "submits without category setup, including participant validation (line 16)",
+    "submits without category setup, including participant validation (line 16)"
+   ]
+  },
+  "unlisted-events.spec.ts": {
+   "passed": 6,
+   "failed": 1,
+   "notRun": 0,
+   "failing": [
+    "the root sphere's manager dashboard leaves the unlisted event out (line 77)"
+   ]
+  },
+  "waiting-list.auth.spec.ts": {
+   "passed": 3,
+   "failed": 4,
+   "notRun": 0,
+   "failing": [
+    "uses the profile menu motion (line 38)",
+    "opens on hover, preserves the safe path, and closes on pointer out (line 73)",
+    "is keyboard operable with a live aria-expanded (line 129)",
+    "open menu has no critical or serious axe violations (line 147)"
+   ]
+  },
+  "worst-case.spec.ts": {
+   "passed": 1,
+   "failed": 5,
+   "notRun": 0,
+   "failing": [
+    "the unread badge caps at 99+ and the label keeps the count (line 42)",
+    "a long proposal title keeps its breadcrumb and actions on a phone (line 51)",
+    "a long room name keeps its row in the venue tree (line 74)",
+    "a one-seat room's conflict reads in the singular (line 99)",
+    "programme order names every room on a phone (line 105)"
+   ]
+  },
+  "write-in-fields.spec.ts": {
+   "passed": 0,
+   "failed": 8,
+   "notRun": 0,
+   "failing": [
+    "carries a write-in alongside the picked options (line 19)",
+    "keeps plain write-in usable when enhancement fails to load (line 49)",
+    "shows the write-in again when the proposer steps back (line 74)",
+    "keeps overflowing text and clears validation after removing a chip (line 110)",
+    "keeps keyboard focus when blur commits a draft beside existing chips (line 135)",
+    "keeps server validation attached to the visible write-in (line 158)",
+    "commits chips on Enter, removes them, and submits the joined value (line 190)",
+    "keeps multi-value and custom-value settings on the edit page (line 235)"
+   ]
+  }
+ }
+}
