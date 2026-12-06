@@ -546,7 +546,7 @@ export function Conversation({
           <button
             aria-busy={sending}
             aria-label={sending ? copy.sending : copy.sendLabel}
-            className="absolute end-1 bottom-1 grid size-8 place-items-center rounded-lg text-primary transition-colors hover:bg-primary-light focus-visible:outline-2 focus-visible:outline-border-focus disabled:text-foreground-muted disabled:hover:bg-transparent"
+            className="absolute end-1 bottom-1 grid size-8 place-items-center rounded-lg text-foreground-secondary transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-border-focus disabled:text-foreground-muted disabled:hover:text-foreground-muted"
             disabled={sending || body.trim() === "" || tooLong}
             type="submit"
           >
