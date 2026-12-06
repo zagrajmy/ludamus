@@ -9,6 +9,7 @@ import {
   UserId,
   publicDisplayName,
   readEventPage,
+  readEventSessionPage,
 } from "@zagrajmy/core";
 import type {
   EnrollmentConfig,
@@ -643,9 +644,11 @@ const spaceChoices = (options: {
 const readViewer = Effect.fn("EventPage.readViewer")(
   function* readViewer(options: {
     readonly context: RequestContext;
-    readonly page: EventPage;
+    readonly eventId: EventPage["event"]["id"];
+    readonly isCompact: boolean;
+    readonly windowIds: readonly EnrollmentConfig["id"][];
   }) {
-    const { context, page } = options;
+    const { context, eventId, windowIds } = options;
 
     if (Option.isNone(context.viewer)) {
       return NO_VIEWER;
@@ -661,19 +664,15 @@ const readViewer = Effect.fn("EventPage.readViewer")(
     const companions = yield* users.companionsOf(userId);
 
     const seats = yield* participations.listForUsersInEvent({
-      eventId: page.event.id,
+      eventId,
       userIds: [userId, ...companions.map((companion) => companion.id)],
     });
 
-    const bookmarked = page.isCompact
-      ? yield* bookmarks.bookmarkedSessionIds({
-          eventId: page.event.id,
-          userId,
-        })
+    const bookmarked = options.isCompact
+      ? yield* bookmarks.bookmarkedSessionIds({ eventId, userId })
       : [];
 
     const domain = viewer.email.split("@")[1] ?? "";
-    const windowIds = page.enrollmentWindows.map((window) => window.id);
 
     const configured = [
       ...(yield* windows.userAllowances({
@@ -746,6 +745,34 @@ const linkPreviewOf = (options: {
   };
 };
 
+const seatRules = (options: {
+  readonly now: DateTime.Utc;
+  readonly viewer: Viewer;
+  readonly windows: readonly EnrollmentConfig[];
+}) => {
+  const { now, windows } = options;
+
+  const access = viewerAccess({
+    configuredWindowIds: options.viewer.configuredWindowIds,
+    now,
+    windows: windows.map(windowRules),
+  });
+
+  const activeWindows = windows.filter(
+    (window) =>
+      DateTime.isLessThan(window.startTime, now) &&
+      DateTime.isLessThan(now, window.endTime)
+  );
+
+  return {
+    access,
+    activeWindows,
+    enrollable: (windowIds: readonly number[]) =>
+      accessSeats({ access, windowIds }),
+    inactiveWhenOngoing: activeWindows.some((window) => window.limitToEndTime),
+  };
+};
+
 const buildFlags = Effect.fn("EventPage.buildFlags")(
   function* buildFlags(options: {
     readonly context: RequestContext;
@@ -756,19 +783,16 @@ const buildFlags = Effect.fn("EventPage.buildFlags")(
     const { locale } = translator;
     const { event } = page;
     const now = DateTime.makeUnsafe(context.now.epochMillis);
-    const viewer = yield* readViewer({ context, page });
 
-    const access = viewerAccess({
-      configuredWindowIds: viewer.configuredWindowIds,
-      now,
-      windows: page.enrollmentWindows.map(windowRules),
+    const viewer = yield* readViewer({
+      context,
+      eventId: event.id,
+      isCompact: page.isCompact,
+      windowIds: page.enrollmentWindows.map((window) => window.id),
     });
 
-    const activeWindows = page.enrollmentWindows.filter(
-      (window) =>
-        DateTime.isLessThan(window.startTime, now) &&
-        DateTime.isLessThan(now, window.endTime)
-    );
+    const { access, activeWindows, enrollable, inactiveWhenOngoing } =
+      seatRules({ now, viewer, windows: page.enrollmentWindows });
 
     const bookmarkCounts = new Map(
       page.bookmarkCounts.map((row) => [row.sessionId, row.count])
@@ -778,10 +802,8 @@ const buildFlags = Effect.fn("EventPage.buildFlags")(
       sessionView({
         bookmarks: bookmarkCounts,
         card,
-        enrollable: (windowIds) => accessSeats({ access, windowIds }),
-        inactiveWhenOngoing: activeWindows.some(
-          (window) => window.limitToEndTime
-        ),
+        enrollable,
+        inactiveWhenOngoing,
         locale,
         now,
         translator,
@@ -1046,5 +1068,71 @@ export const loadEventPage = Effect.fn("EventPage.load")(
     }
 
     return Option.some(yield* buildFlags({ context, page: page.value }));
+  }
+);
+
+export const loadEventSession = Effect.fn("EventPage.loadSession")(
+  function* loadEventSession(
+    context: RequestContext,
+    request: Readonly<{ sessionId: number; slug: string }>
+  ) {
+    const found = yield* readEventSessionPage(request).pipe(
+      Effect.provideService(CurrentSphere, {
+        domain: context.sphere.domain,
+        id: SphereId.make(context.sphere.id),
+        name: context.sphere.name,
+      }),
+      Effect.map(Option.some),
+      Effect.catchTag("NotFound", () => Effect.succeed(Option.none()))
+    );
+
+    if (Option.isNone(found)) {
+      return Option.none<SessionView>();
+    }
+
+    const { card, enrollmentWindows, event } = found.value;
+    const { translator } = context;
+    const now = DateTime.makeUnsafe(context.now.epochMillis);
+
+    const viewer = yield* readViewer({
+      context,
+      eventId: event.id,
+      isCompact: false,
+      windowIds: enrollmentWindows.map((window) => window.id),
+    });
+
+    const bookmark = yield* (yield* BookmarkStore).sessionState({
+      eventId: event.id,
+      sessionId: card.session.id,
+      userId: Option.match(context.viewer, {
+        onNone: () => null,
+        onSome: (signedIn) => UserId.make(signedIn.id),
+      }),
+    });
+
+    const { enrollable, inactiveWhenOngoing } = seatRules({
+      now,
+      viewer,
+      windows: enrollmentWindows,
+    });
+
+    return Option.some(
+      sessionView({
+        bookmarks: new Map([[card.session.id, bookmark.count]]),
+        card,
+        enrollable,
+        inactiveWhenOngoing,
+        locale: translator.locale,
+        now,
+        translator,
+        usePlaceholders: event.useSessionCoverPlaceholders,
+        viewer: {
+          ...viewer,
+          bookmarked: bookmark.bookmarked
+            ? new Set([card.session.id])
+            : new Set(),
+        },
+      })
+    );
   }
 );

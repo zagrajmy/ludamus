@@ -2,7 +2,7 @@ import { Effect, Option, Schema } from "effect";
 
 import { SessionView } from "../../client/event-page/flags.js";
 import type { RequestContext } from "../request-context.js";
-import { loadEventPage } from "./event-page.js";
+import { loadEventSession } from "./event-page.js";
 
 const SESSION_VIEW_PATH =
   /^\/event\/(?<slug>[^/]+)\/session\/(?<id>\d+)\/view\/$/u;
@@ -40,15 +40,7 @@ export const respondWithSessionView = Effect.fn("EventSessionView.respond")(
     context: RequestContext,
     request: SessionViewRequest
   ) {
-    const flags = yield* loadEventPage(context, request.slug);
-
-    const session = flags.pipe(
-      Option.flatMap((page) =>
-        Option.fromNullishOr(
-          page.sessions.find((candidate) => candidate.id === request.sessionId)
-        )
-      )
-    );
+    const session = yield* loadEventSession(context, request);
 
     if (Option.isNone(session)) {
       yield* Effect.logInfo("Session view not found", request);
