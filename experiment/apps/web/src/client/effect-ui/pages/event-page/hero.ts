@@ -19,8 +19,8 @@ import type {
   StatusPill,
 } from "../../../event-page/flags.js";
 import { Icon } from "../../kit/icon.js";
+import { RawHtml } from "../../kit/raw-html.js";
 import { IslandSlot } from "../../shell/islands.js";
-import { RawHtml } from "./raw-html.js";
 
 const pillIcons: ReadonlyMap<string, IconData> = new Map([
   ["check-circle", checkCircleMini],

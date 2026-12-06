@@ -8,16 +8,10 @@ overrides:
   '@effect/platform-node': 4.2.0
   '@effect/platform-node-shared': 4.2.0
 
-patchedDependencies:
-  foldkit@0.171.1: 73920c79742661b20ff7f555b6a8aa6a09c540adf39a8d3b268af1eab22776ee
-
 importers:
 
   .:
     devDependencies:
-      '@foldkit/oxlint-plugin':
-        specifier: 0.15.4
-        version: 0.15.4(effect@4.2.0)
       '@oxlint/plugins':
         specifier: 1.96.0
         version: 1.96.0
@@ -97,9 +91,6 @@ importers:
       '@effect/platform-browser':
         specifier: 4.2.0
         version: 4.2.0(effect@4.2.0)
-      '@foldkit/ui':
-        specifier: 0.171.1
-        version: 0.171.1(effect@4.2.0)(foldkit@0.171.1(patch_hash=73920c79742661b20ff7f555b6a8aa6a09c540adf39a8d3b268af1eab22776ee)(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))
       '@zagrajmy/auth':
         specifier: workspace:*
         version: link:../../packages/auth
@@ -118,9 +109,6 @@ importers:
       effect:
         specifier: 4.2.0
         version: 4.2.0
-      foldkit:
-        specifier: 0.171.1
-        version: 0.171.1(patch_hash=73920c79742661b20ff7f555b6a8aa6a09c540adf39a8d3b268af1eab22776ee)(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
       marked:
         specifier: 18.4.0
         version: 18.4.0
@@ -131,9 +119,6 @@ importers:
       '@effect/vitest':
         specifier: 4.2.0
         version: 4.2.0(effect@4.2.0)(vitest@5.1.2(@types/node@24.19.2)(jsdom@30.1.3)(vite@8.4.1(@types/node@24.19.2)(jiti@2.7.0)(yaml@2.9.1)))
-      '@foldkit/vite-plugin':
-        specifier: 0.29.1
-        version: 0.29.1(effect@4.2.0)(foldkit@0.171.1(patch_hash=73920c79742661b20ff7f555b6a8aa6a09c540adf39a8d3b268af1eab22776ee)(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))(redis@6.3.1)(vite@8.4.1(@types/node@24.19.2)(jiti@2.7.0)(yaml@2.9.1))
       '@hasparus/tailwind':
         specifier: 1.1.8
         version: 1.1.8(tailwindcss@4.3.5)
@@ -390,34 +375,6 @@ packages:
     peerDependenciesMeta:
       '@noble/hashes':
         optional: true
-
-  '@floating-ui/core@1.8.0':
-    resolution: {integrity: sha512-0CIZ5itps/8x7BG8dEIhs53BvCUH2PCoogtakwRTut+Arm58sJooJ0AuZhLw2HJYIR5cMLNPBSS728sPho2khQ==}
-
-  '@floating-ui/dom@1.8.0':
-    resolution: {integrity: sha512-yXSrzeHZBTZadLOlfyhCkJHNeLJnHRnRInwdZ40L7ZiaAtrBwoYlsDrX3v5zB1Utk7CLfzcOVnVVWoXEky7Ceg==}
-
-  '@floating-ui/utils@0.2.12':
-    resolution: {integrity: sha512-HpCo8tmWzLVad5s2d19EhAz5zqrrQ6s69qd6moPMQvkOuSwDT1YgRfWSVuc4ennqrgv3OHppiOGMQ7oC13yIww==}
-
-  '@foldkit/oxlint-plugin@0.15.4':
-    resolution: {integrity: sha512-qBFoApW7UAn5gu2GWyhL5lwyQpD9scCwESJOWQ3uC3h1oVnpToDmlCvFNC3HmfNZjQUxcGSwvWtL9LOB+ECyjg==}
-    engines: {node: '>=20.19.0 || >=22.12.0'}
-
-  '@foldkit/ui@0.171.1':
-    resolution: {integrity: sha512-GddBI1H8z0IkXOI6xtT0n5QdcLgImdl0vZbEACWDC3AAblU/1V9TL5wQjx1l4n1d90/OnnIMXGleqSn3pU/dmQ==}
-    engines: {node: '>=18.0.0'}
-    peerDependencies:
-      effect: ~4.1.0
-      foldkit: '>=0.167.0'
-
-  '@foldkit/vite-plugin@0.29.1':
-    resolution: {integrity: sha512-PYErA63nqfF4dn/exAkbHKzxHekqG2Q0pMGaT5ss6XnTfFglo11Cr6A3rDTE664IwaQ8GEXQQftCnX5Vzmb14g==}
-    engines: {node: '>=22.19.0'}
-    peerDependencies:
-      effect: ~4.1.0
-      foldkit: '>=0.167.0'
-      vite: ^8.0.0
 
   '@hasparus/tailwind@1.1.8':
     resolution: {integrity: sha512-8xiV+xjZvOPC9nVPemOWRx+rgAKujjO64x2JbKxv8yhq98eJp147qg5vnXm6BC1VlBM2kjN2rUJCuRLq6OZsZA==}
@@ -728,10 +685,6 @@ packages:
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [x64]
     os: [win32]
-
-  '@oxlint/plugins@1.88.0':
-    resolution: {integrity: sha512-G2xbfWTrbqYRhR/vfeKNMQf/sS3/ti0iKJAAkRxHuXWZH/hne/dyIb9QKk5LuR6cJLARxsL6FMoAYmfspd74MQ==}
-    engines: {node: ^12.22.0 || ^14.17.0 || >=16.0.0}
 
   '@oxlint/plugins@1.96.0':
     resolution: {integrity: sha512-BeFxs0TMVwJgHRbGGRsnTqgCgs3nst0VcCirPJAlxxezvJekrL321ZIpyQ5TwP3QomZtYzeL494gys/kmeM1ZQ==}
@@ -1235,11 +1188,6 @@ packages:
     resolution: {integrity: sha512-Btj2BOOO83o3WyH59e8MgXsxEQVcarkUOpEYrubB0urwnN10yQ364rsiByU11nZlqWYZm05i/of7io4mzihBtQ==}
     engines: {node: '>=8'}
 
-  effect-oxlint@0.4.0:
-    resolution: {integrity: sha512-IA3ihFKGK0JoZVSPPgPP58988jj4PZ5/asFOhaSYHwDyRRRbkBJn7FX8RiPi++MFpXQvb+3fQpKdPzOvUK9xPQ==}
-    peerDependencies:
-      effect: ^4.0.0
-
   effect@4.2.0:
     resolution: {integrity: sha512-F5lnrhVrAME4UWzeguo4Wi7PEKzWB9hLWa23FU1ZN5j3mY0EgJkLw0Oi+7Xu06IS+ek6Lyhop1lT3mN0+f6yvQ==}
 
@@ -1308,13 +1256,6 @@ packages:
 
   find-workspaces@0.3.1:
     resolution: {integrity: sha512-UDkGILGJSA1LN5Aa7McxCid4sqW3/e+UYsVwyxki3dDT0F8+ym0rAfnCkEfkL0rO7M+8/mvkim4t/s3IPHmg+w==}
-
-  foldkit@0.171.1:
-    resolution: {integrity: sha512-r6BNaU6ltFkpDkzBxgsD0GkXxTrn1mjM3cXLNAbBjTON6iustlGUq5w02wp+U4EIEqtH5u0HkPYxpX4ohDFK1A==}
-    engines: {node: '>=20.19.0'}
-    peerDependencies:
-      '@effect/platform-browser': ~4.1.0
-      effect: ~4.1.0
 
   fsevents@2.3.3:
     resolution: {integrity: sha512-5xoDfX+fL7faATnagmWPpbFtwh/R77WmMMqqHGS65C3vvB0YHrgF+B1YmZ3441tMj5n63k0212XNoJwzlhffQw==}
@@ -1822,14 +1763,6 @@ packages:
       yaml:
         optional: true
 
-  vitefu@1.1.3:
-    resolution: {integrity: sha512-ub4okH7Z5KLjb6hDyjqrGXqWtWvoYdU3IGm/NorpgHncKoLTCfRIbvlhBm7r0YstIaQRYlp4yEbFqDcKSzXSSg==}
-    peerDependencies:
-      vite: ^3.0.0 || ^4.0.0 || ^5.0.0 || ^6.0.0 || ^7.0.0 || ^8.0.0
-    peerDependenciesMeta:
-      vite:
-        optional: true
-
   vitest@5.1.2:
     resolution: {integrity: sha512-VIa2wXV208WraXUbzH+dQUrGcFpPuaiRA8HlhXS8R6/sy9cynw6OMqGj8fmAlH1hot7huTCtWUE14+FdXU3eLw==}
     engines: {node: ^22.12.0 || ^24.0.0 || >=26.0.0}
@@ -1900,18 +1833,6 @@ packages:
   wrap-ansi@10.0.2:
     resolution: {integrity: sha512-6OLRNZqRntVGBm26ghZ5eZhCuWWyOkRCSn8XsOIuq5stpCE/tjLbdozd93naILZig0lmD8ANfRwnhn0DLeXGlg==}
     engines: {node: '>=20'}
-
-  ws@8.22.0:
-    resolution: {integrity: sha512-Ydggc987+RO0AnWtZ/7Wq9FtNvcrL1b/RO0ud9mWjUPgDrsAAwQSF51sm2hm1XofbU/4jkpGEsLFsZZxU+1DOg==}
-    engines: {node: '>=10.0.0'}
-    peerDependencies:
-      bufferutil: ^4.0.1
-      utf-8-validate: '>=5.0.2'
-    peerDependenciesMeta:
-      bufferutil:
-        optional: true
-      utf-8-validate:
-        optional: true
 
   ws@8.23.1:
     resolution: {integrity: sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA==}
@@ -2047,44 +1968,6 @@ snapshots:
       vitest: 5.1.2(@types/node@24.19.2)(jsdom@30.1.3)(vite@8.4.1(@types/node@24.19.2)(jiti@2.7.0)(yaml@2.9.1))
 
   '@exodus/bytes@1.16.0': {}
-
-  '@floating-ui/core@1.8.0':
-    dependencies:
-      '@floating-ui/utils': 0.2.12
-
-  '@floating-ui/dom@1.8.0':
-    dependencies:
-      '@floating-ui/core': 1.8.0
-      '@floating-ui/utils': 0.2.12
-
-  '@floating-ui/utils@0.2.12': {}
-
-  '@foldkit/oxlint-plugin@0.15.4(effect@4.2.0)':
-    dependencies:
-      effect-oxlint: 0.4.0(effect@4.2.0)
-    transitivePeerDependencies:
-      - effect
-
-  '@foldkit/ui@0.171.1(effect@4.2.0)(foldkit@0.171.1(patch_hash=73920c79742661b20ff7f555b6a8aa6a09c540adf39a8d3b268af1eab22776ee)(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))':
-    dependencies:
-      '@floating-ui/dom': 1.8.0
-      effect: 4.2.0
-      foldkit: 0.171.1(patch_hash=73920c79742661b20ff7f555b6a8aa6a09c540adf39a8d3b268af1eab22776ee)(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
-
-  '@foldkit/vite-plugin@0.29.1(effect@4.2.0)(foldkit@0.171.1(patch_hash=73920c79742661b20ff7f555b6a8aa6a09c540adf39a8d3b268af1eab22776ee)(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0))(redis@6.3.1)(vite@8.4.1(@types/node@24.19.2)(jiti@2.7.0)(yaml@2.9.1))':
-    dependencies:
-      '@effect/platform-node': 4.2.0(effect@4.2.0)(redis@6.3.1)
-      '@effect/platform-node-shared': 4.2.0(effect@4.2.0)
-      effect: 4.2.0
-      foldkit: 0.171.1(patch_hash=73920c79742661b20ff7f555b6a8aa6a09c540adf39a8d3b268af1eab22776ee)(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0)
-      magic-string: 1.4.5
-      vite: 8.4.1(@types/node@24.19.2)(jiti@2.7.0)(yaml@2.9.1)
-      vitefu: 1.1.3(vite@8.4.1(@types/node@24.19.2)(jiti@2.7.0)(yaml@2.9.1))
-      ws: 8.22.0
-    transitivePeerDependencies:
-      - bufferutil
-      - redis
-      - utf-8-validate
 
   '@hasparus/tailwind@1.1.8(tailwindcss@4.3.5)':
     dependencies:
@@ -2254,8 +2137,6 @@ snapshots:
 
   '@oxlint/binding-win32-x64-msvc@1.96.0':
     optional: true
-
-  '@oxlint/plugins@1.88.0': {}
 
   '@oxlint/plugins@1.96.0': {}
 
@@ -2569,11 +2450,6 @@ snapshots:
 
   detect-libc@2.1.2: {}
 
-  effect-oxlint@0.4.0(effect@4.2.0):
-    dependencies:
-      '@oxlint/plugins': 1.88.0
-      effect: 4.2.0
-
   effect@4.2.0: {}
 
   empathic@2.1.0: {}
@@ -2649,12 +2525,6 @@ snapshots:
       fast-glob: 3.3.3
       pkg-types: 1.3.1
       yaml: 2.9.1
-
-  foldkit@0.171.1(patch_hash=73920c79742661b20ff7f555b6a8aa6a09c540adf39a8d3b268af1eab22776ee)(@effect/platform-browser@4.2.0(effect@4.2.0))(effect@4.2.0):
-    dependencies:
-      '@effect/platform-browser': 4.2.0(effect@4.2.0)
-      effect: 4.2.0
-      parse5: 8.0.1
 
   fsevents@2.3.3:
     optional: true
@@ -3134,10 +3004,6 @@ snapshots:
       napi-windows-process-start-time: 0.1.0
       yaml: 2.9.1
 
-  vitefu@1.1.3(vite@8.4.1(@types/node@24.19.2)(jiti@2.7.0)(yaml@2.9.1)):
-    optionalDependencies:
-      vite: 8.4.1(@types/node@24.19.2)(jiti@2.7.0)(yaml@2.9.1)
-
   vitest@5.1.2(@types/node@24.19.2)(jsdom@30.1.3)(vite@8.4.1(@types/node@24.19.2)(jiti@2.7.0)(yaml@2.9.1)):
     dependencies:
       '@types/chai': 5.2.3
@@ -3184,8 +3050,6 @@ snapshots:
     dependencies:
       ansi-styles: 6.2.3
       string-width: 8.3.0
-
-  ws@8.22.0: {}
 
   ws@8.23.1: {}
 

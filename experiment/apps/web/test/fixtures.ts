@@ -9,11 +9,8 @@ import type {
   FeedEventCard,
 } from "../src/client/events-feed/cards.js";
 import type { EventsFeedFlags } from "../src/client/events-feed/flags.js";
-import { init } from "../src/client/init.js";
-import { PageFlags } from "../src/client/model.js";
-import type { Flags, Model } from "../src/client/model.js";
 import type { ShellFlags, ShellViewer } from "../src/client/shell/flags.js";
-import type { DateLeaf } from "../src/ui/date-leaf.js";
+import type { DateLeaf } from "../src/ui/i18n.js";
 
 export const leaf: DateLeaf = {
   band: "nov 2031",
@@ -120,24 +117,3 @@ export const feedItem = {
   encounter: (card: FeedEncounterCard) => FeedItem.Encounter({ card }),
   event: (card: FeedEventCard) => FeedItem.Event({ card }),
 };
-
-export const modelFor = (flags: Flags): Model =>
-  init(flags, {
-    hash: Option.none(),
-    host: "crew.localhost",
-    pathname: "/",
-    port: Option.some("8000"),
-    protocol: "http:",
-    search: Option.none(),
-  }).model;
-
-export const feedModel = (
-  options: {
-    readonly feed?: Partial<EventsFeedFlags>;
-    readonly shell?: Partial<ShellFlags>;
-  } = {}
-) =>
-  modelFor({
-    page: PageFlags.EventsFeed({ flags: feedFlags(options.feed) }),
-    shell: shellFlags(options.shell),
-  });

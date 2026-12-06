@@ -20,10 +20,8 @@ import {
   PreloadDialog,
   ScheduleIsland,
 } from "../src/client/effect-ui/pages/event-page/schedule-island.js";
-import {
-  EffectUiPage,
-  renderEffectUiDocument,
-} from "../src/server/effect-ui/render.js";
+import { EffectUiPage } from "../src/server/effect-ui/page.js";
+import { renderEffectUiDocument } from "../src/server/effect-ui/render.js";
 import type { EffectUiAssets } from "../src/server/effect-ui/render.js";
 import { dropIn, eventPageFlags, strategyLab } from "./event-page.fixtures.js";
 import { shellFlags } from "./fixtures.js";
@@ -39,7 +37,8 @@ const assets: EffectUiAssets = {
   "event-page": entry("event-page"),
   "events-feed": entry("events-feed"),
   landing: entry("landing"),
-  "panel-facilitators": entry("panel-facilitators"),
+  panel: entry("panel"),
+  task: entry("task"),
   propose: entry("propose"),
   static: entry("static"),
 };

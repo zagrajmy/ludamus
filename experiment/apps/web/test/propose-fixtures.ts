@@ -1,9 +1,7 @@
 import { ProposalCategoryId, SessionId } from "@zagrajmy/core/contracts";
 import { Option } from "effect";
 
-import { PageFlags } from "../src/client/model.js";
 import type { FieldView, ProposeFlags } from "../src/client/propose/flags.js";
-import { modelFor, shellFlags } from "./fixtures.js";
 
 export const triggersField: FieldView = {
   controlRequired: false,
@@ -93,9 +91,3 @@ export const proposeFlags = (
   uncategorizedSteps: ["personal", "details", "review"],
   ...overrides,
 });
-
-export const proposeModel = (overrides: Partial<ProposeFlags> = {}) =>
-  modelFor({
-    page: PageFlags.Propose({ flags: proposeFlags(overrides) }),
-    shell: shellFlags(),
-  });

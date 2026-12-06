@@ -1,12 +1,12 @@
-# experiment/ — Zagrajmy on rat-stack + Foldkit
+# experiment/ — Zagrajmy on rat-stack + Effect UI
 
 A rewrite experiment. The plan, decisions, layer map and conventions are in [PLAN.md](PLAN.md); the measurements in [evals/REPORT.md](evals/REPORT.md).
 
 ```text
 apps/
-  web/        Foldkit application: features (pages), ui (tessera), client runtime,
+  web/        Effect UI application: pages and islands (client/effect-ui), ui (icons, i18n), server loaders,
               server entry (SSR flags loaders)
-  server/     Node host: static assets, /rpc, /api, /mcp, then the Foldkit fetch handler
+  server/     Node host: static assets, /rpc, /api, /mcp, then the web fetch handler
 packages/
   capability/ rat-stack's defineContract/implement + projections (vendored)
   core/       contracts, schemas, ports, pure rules, capabilities (no IO)

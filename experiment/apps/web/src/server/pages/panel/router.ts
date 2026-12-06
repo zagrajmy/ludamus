@@ -4,10 +4,11 @@ import { currentPanelAccess, refusalFor } from "@zagrajmy/core/panel/access";
 import { loadPanelEventChrome } from "@zagrajmy/core/panel/context";
 import { Effect, Option } from "effect";
 
-import { PageFlags } from "../../../client/model.js";
 import type { PanelNav } from "../../../client/panel/chrome.js";
 import { PanelPageFlags } from "../../../client/panel/flags.js";
 import type { PanelPageFlags as PageFlagsType } from "../../../client/panel/flags.js";
+import { EffectUiPage } from "../../effect-ui/page.js";
+import type { RenderedPage } from "../../effect-ui/page.js";
 import type { RequestContext } from "../../request-context.js";
 import { Routed } from "../../routed.js";
 import { loadCfp } from "./cfp.js";
@@ -32,7 +33,8 @@ export const isPanelPath = (pathname: string) =>
 
 const LOGIN_URL = "/crowd/login-required/";
 
-const page = (flags: PageFlags, status = 200) => Routed.Page({ flags, status });
+const page = (rendered: RenderedPage, status = 200) =>
+  Routed.Page({ page: rendered, status });
 
 const redirect = (location: string, error?: string) =>
   error === undefined
@@ -44,11 +46,11 @@ const redirect = (location: string, error?: string) =>
       });
 
 const notFound = (context: RequestContext) =>
-  page(PageFlags.NotFound({ flags: { path: context.url.pathname } }), 404);
+  page(EffectUiPage.NotFound({ flags: { path: context.url.pathname } }), 404);
 
 const notPorted = (context: RequestContext) =>
   page(
-    PageFlags.NotPorted({
+    EffectUiPage.NotPorted({
       flags: {
         pageName: context.translator.t("Panel"),
         path: context.url.pathname,
@@ -90,14 +92,12 @@ const panelPage = (
   }>
 ) =>
   page(
-    PageFlags.Panel({
-      flags: {
-        chrome: eventChrome(context, {
-          ...options.chrome,
-          activeNav: options.activeNav,
-        }),
-        page: options.page,
-      },
+    EffectUiPage.Panel({
+      chrome: eventChrome(context, {
+        ...options.chrome,
+        activeNav: options.activeNav,
+      }),
+      page: options.page,
     })
   );
 

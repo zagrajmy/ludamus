@@ -1,5 +1,5 @@
-import { Effect, Predicate, Schema, Stream } from "effect";
-import { Command, Component, Mount } from "effect/ui";
+import { Effect, Predicate, Schema } from "effect";
+import { Command, Mount } from "effect/ui";
 
 import { writeFlashCookie } from "../../panel/leaving.js";
 import {
@@ -203,17 +203,4 @@ export const EnhanceWriteIn = Mount.make(
       Effect.as(true),
       Effect.orElseSucceed(() => false)
     )
-);
-
-export const RichHtml = Mount.make(
-  "RichHtml",
-  { args: { html: Schema.String } },
-  (element: HTMLElement, _args, changes) =>
-    Stream.runForEach(changes, ({ html }) =>
-      Effect.sync(() => {
-        if (element.innerHTML !== html) {
-          element.innerHTML = html;
-        }
-      })
-    ).pipe(Effect.as(Component.noop))
 );

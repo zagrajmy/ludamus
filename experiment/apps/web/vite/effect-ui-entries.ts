@@ -14,9 +14,6 @@ const isChunk = (
   output: Rolldown.OutputBundle[string]
 ): output is Rolldown.OutputChunk => output.type === "chunk";
 
-const FOLDKIT_MODULE =
-  /[\\/]node_modules[\\/](?:\.pnpm[\\/][^\\/]+[\\/]node_modules[\\/])?(?:foldkit|@foldkit[\\/][^\\/]+)[\\/]/u;
-
 const staticClosure = (
   chunks: ReadonlyMap<string, Rolldown.OutputChunk>,
   entry: Rolldown.OutputChunk
@@ -62,11 +59,6 @@ const entryAssets = (
 };
 
 const chunkName = (entry: string) => `eui-${entry}`;
-
-const foldkitModulesIn = (closure: readonly Rolldown.OutputChunk[]) =>
-  closure.flatMap((chunk) =>
-    chunk.moduleIds.filter((id) => FOLDKIT_MODULE.test(id))
-  );
 
 export const effectUiEntries = (options: {
   readonly entries: Readonly<Record<string, string>>;
@@ -119,23 +111,6 @@ export const effectUiEntries = (options: {
             }
 
             const closure = staticClosure(chunks, chunk);
-            const foldkitModules = foldkitModulesIn(closure);
-
-            if (foldkitModules.length > 0) {
-              const sources = closure
-                .flatMap((reached) => reached.moduleIds)
-                .filter(
-                  (id) =>
-                    !FOLDKIT_MODULE.test(id) &&
-                    (this.getModuleInfo(id)?.importedIds ?? []).some(
-                      (imported) => FOLDKIT_MODULE.test(imported)
-                    )
-                );
-
-              throw new Error(
-                `The Effect UI page "${entry}" reaches Foldkit modules (${foldkitModules.join(", ")}) through: ${sources.join(", ")}`
-              );
-            }
 
             return [entry, entryAssets(closure, base)];
           })

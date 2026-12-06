@@ -4,13 +4,16 @@ import { Effect } from "effect";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Locator, Story } from "effect/ui/testing";
 
+import {
+  WriteRawHtml,
+  spliceRawHtml,
+} from "../src/client/effect-ui/kit/raw-html.js";
 import { ProposeWizard } from "../src/client/effect-ui/pages/propose.js";
 import {
   EnhanceWriteIn,
   LoadWithFlash,
   PostStep,
   ReadFormSnapshot,
-  RichHtml,
   SubmitProposal,
 } from "../src/client/effect-ui/propose/commands.js";
 import {
@@ -18,7 +21,6 @@ import {
   ProposeMessage,
   UndoIntent,
 } from "../src/client/effect-ui/propose/message.js";
-import { fillRichHtml } from "../src/server/effect-ui/rich-html.js";
 import { proposeFlags } from "./propose-fixtures.js";
 
 const personalAccepted = ProposeMessage.AcceptedStep({
@@ -42,7 +44,10 @@ const customValue = HtmlLocator.role("textbox", {
 const onDetails = () =>
   HtmlScene.make(ProposeWizard, proposeFlags()).pipe(
     Effect.map((scene) =>
-      scene.submit(email).resolve(PostStep, personalAccepted).mounted(RichHtml)
+      scene
+        .submit(email)
+        .resolve(PostStep, personalAccepted)
+        .mounted(WriteRawHtml)
     )
   );
 
@@ -339,10 +344,10 @@ describe("proposal wizard steps on effect/ui", () => {
 describe("proposal wizard rich text", () => {
   it("fills an empty block by its key and leaves other blocks alone", () => {
     const html =
-      '<div id="a" data-rich="help-one" class="x"></div><div data-rich="help-two"></div><div data-rich="help-three">kept</div>';
+      '<div id="a" data-raw-html="help-one" class="x"></div><div data-raw-html="help-two"></div><div data-raw-html="help-three">kept</div>';
 
     expect(
-      fillRichHtml(
+      spliceRawHtml(
         html,
         new Map([
           ["help-one", "<p>One</p>"],
@@ -350,7 +355,7 @@ describe("proposal wizard rich text", () => {
         ])
       )
     ).toBe(
-      '<div id="a" data-rich="help-one" class="x"><p>One</p></div><div data-rich="help-two"></div><div data-rich="help-three">kept</div>'
+      '<div id="a" data-raw-html="help-one" class="x"><p>One</p></div><div data-raw-html="help-two"></div><div data-raw-html="help-three">kept</div>'
     );
   });
 

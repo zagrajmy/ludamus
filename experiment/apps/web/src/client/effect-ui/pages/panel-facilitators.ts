@@ -2,8 +2,6 @@ import { Effect, Option, Schema, Stream } from "effect";
 import { Command, Subscription, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 
-import { bullet } from "../../../features/shell/title.js";
-import type { PageTitle } from "../../../features/shell/title.js";
 import type { Translator } from "../../../ui/i18n.js";
 import { Locale, translator } from "../../../ui/i18n.js";
 import {
@@ -12,10 +10,7 @@ import {
   plusOutline,
   trashOutline,
 } from "../../../ui/icons.js";
-import type {
-  PanelChromeFlags,
-  PanelCurrentEvent,
-} from "../../panel/chrome.js";
+import type { PanelCurrentEvent } from "../../panel/chrome.js";
 import { eventPath } from "../../panel/chrome.js";
 import { FacilitatorFilters } from "../../panel/facilitators/flags.js";
 import type {
@@ -31,13 +26,16 @@ import {
   truncate,
 } from "../../panel/facilitators/labels.js";
 import { facilitatorsQuery } from "../../panel/facilitators/query.js";
-import type { ShellFlags } from "../../shell/flags.js";
+import {
+  closestWithin,
+  selectionEvents,
+  syncBulkSelection,
+} from "../kit/bulk.js";
 import { LinkButton } from "../kit/button.js";
 import { Checkbox, FieldLabel, SelectField, TextField } from "../kit/form.js";
 import { Icon } from "../kit/icon.js";
 import { TabShell } from "../kit/tabs.js";
 import { IslandSlot } from "../shell/islands.js";
-import { PanelFrame } from "../shell/panel-frame.js";
 import type { PanelHeaderView } from "../shell/panel-frame.js";
 
 const bulkActions = [
@@ -532,32 +530,12 @@ export const SyncSelection = Command.make(
   "SyncSelection",
   { args: { checked: Schema.Boolean, isAll: Schema.Boolean } },
   ({ checked, isAll }) =>
-    Effect.sync(() => {
-      const rows = [
-        ...document.querySelectorAll<HTMLInputElement>("[data-bulk-row]"),
-      ];
-
-      if (isAll) {
-        for (const row of rows) {
-          row.checked = checked;
-        }
-      }
-
-      const selected = rows.filter((row) => row.checked).length;
-
-      const all = document.querySelector<HTMLInputElement>("[data-bulk-all]");
-
-      if (all !== null) {
-        all.checked = rows.length > 0 && selected === rows.length;
-      }
-
-      const count = document.querySelector("#bulk-selected-count");
-
-      if (count !== null) {
-        count.textContent = String(selected);
-      }
-    }).pipe(Effect.as(FacilitatorToolsMessage.SyncedSelection()))
+    syncBulkSelection({ checked, enableActions: false, isAll }).pipe(
+      Effect.as(FacilitatorToolsMessage.SyncedSelection())
+    )
 );
+
+const runActionModule = import("../panel/run-action.js");
 
 export const DeleteFacilitator = Command.make(
   "DeleteFacilitator",
@@ -570,14 +548,16 @@ export const DeleteFacilitator = Command.make(
     },
   },
   ({ eventSlug, facilitatorSlug, locale, next }) =>
-    Effect.promise(
-      async () => await import("../panel/delete-facilitator.js")
-    ).pipe(
-      Effect.flatMap(({ deleteFacilitator }) =>
-        deleteFacilitator({
-          eventSlug,
-          facilitatorSlug,
-          next,
+    Effect.promise(async () => await runActionModule).pipe(
+      Effect.flatMap(({ runPanelAction }) =>
+        runPanelAction({
+          request: {
+            eventSlug,
+            kind: "delete-facilitator",
+            next,
+            status: null,
+            target: facilitatorSlug,
+          },
           translator: translator(locale),
         })
       ),
@@ -590,15 +570,6 @@ export const FacilitatorToolsProps = Schema.Struct({
   listPath: Schema.String,
   locale: Locale,
 });
-
-const closestWithin = (event: Event, selector: string) =>
-  event.target instanceof Element
-    ? Option.fromNullishOr(event.target.closest(selector)).pipe(
-        Option.filter(
-          (element): element is HTMLElement => element instanceof HTMLElement
-        )
-      )
-    : Option.none<HTMLElement>();
 
 const deleteClicks = Subscription.make("FacilitatorDeleteClicks", "click", () =>
   Stream.fromEventListener<MouseEvent>(document, "click").pipe(
@@ -622,24 +593,7 @@ const selectionChanges = Subscription.make(
   "FacilitatorSelectionChanges",
   "change",
   () =>
-    Stream.fromEventListener<Event>(document, "change").pipe(
-      Stream.map((event) =>
-        closestWithin(event, "[data-bulk-row], [data-bulk-all]").pipe(
-          Option.filter(
-            (element): element is HTMLInputElement =>
-              element instanceof HTMLInputElement
-          ),
-          Option.map((input) =>
-            FacilitatorToolsMessage.ChangedSelection({
-              checked: input.checked,
-              isAll: Object.hasOwn(input.dataset, "bulkAll"),
-            })
-          )
-        )
-      ),
-      Stream.filter(Option.isSome),
-      Stream.map((message) => message.value)
-    )
+    selectionEvents.pipe(Stream.map(FacilitatorToolsMessage.ChangedSelection))
 );
 
 const ConfirmDialog = <M>(
@@ -748,45 +702,3 @@ export const FacilitatorTools = Html.component({
           t: translator(h.props.locale),
         }),
 });
-
-export const facilitatorsTitle = (
-  chrome: PanelChromeFlags,
-  t: Translator
-): PageTitle => ({
-  name: Option.match(chrome.currentEvent, {
-    onNone: () => t.t("Facilitators"),
-    onSome: (event) => `${t.t("Facilitators")}${bullet}${event.name}`,
-  }),
-  sphereSuffix: false,
-});
-
-export const PanelFacilitatorsPage = <M>(
-  h: Html.H<M>,
-  options: Readonly<{
-    chrome: PanelChromeFlags;
-    flags: FacilitatorsFlags;
-    shell: ShellFlags;
-    t: Translator;
-  }>
-) => {
-  const { chrome, flags, shell, t } = options;
-
-  return Option.match(chrome.currentEvent, {
-    onNone: () =>
-      PanelFrame(h, {
-        chrome,
-        content: [h.text("")],
-        header: { subtitle: [], title: t.t("Facilitators") },
-        shell,
-        t,
-      }),
-    onSome: (event) =>
-      PanelFrame(h, {
-        chrome,
-        content: [FacilitatorsContent(h, { event, flags, t })],
-        header: facilitatorsHeader(h, { event, t }),
-        shell,
-        t,
-      }),
-  });
-};

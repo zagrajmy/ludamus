@@ -18,7 +18,8 @@ import {
 } from "../src/client/effect-ui/shell/theme-switcher.js";
 import { ViewerMenus } from "../src/client/effect-ui/shell/viewer-menus.js";
 import type { ShellFlags, ShellViewer } from "../src/client/shell/flags.js";
-import { EffectUiPage, PageDocument } from "../src/server/effect-ui/render.js";
+import { EffectUiPage } from "../src/server/effect-ui/page.js";
+import { PageDocument } from "../src/server/effect-ui/render.js";
 import { manager, player, shellFlags } from "./fixtures.js";
 
 const about = EffectUiPage.About({

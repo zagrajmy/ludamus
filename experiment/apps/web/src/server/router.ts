@@ -3,7 +3,8 @@ import { Effect, Option, Predicate } from "effect";
 
 import { contentSlugs } from "../client/content-page/flags.js";
 import type { ContentSlug } from "../client/content-page/flags.js";
-import { PageFlags } from "../client/model.js";
+import { EffectUiPage } from "./effect-ui/page.js";
+import type { RenderedPage } from "./effect-ui/page.js";
 import { loadAbout } from "./pages/about.js";
 import { loadContentPage } from "./pages/content-page.js";
 import { ENROLL_PAGE_PATH, loadEnrollPage } from "./pages/enroll-page.js";
@@ -36,10 +37,11 @@ const staticPaths = new Set([
   ...contentSlugs.map((slug) => `/${slug}/`),
 ]);
 
-const page = (flags: PageFlags, status = 200) => Routed.Page({ flags, status });
+const page = (rendered: RenderedPage, status = 200) =>
+  Routed.Page({ page: rendered, status });
 
 const notFound = (context: RequestContext) =>
-  page(PageFlags.NotFound({ flags: { path: context.url.pathname } }), 404);
+  page(EffectUiPage.NotFound({ flags: { path: context.url.pathname } }), 404);
 
 const routeSessionPages = Effect.fn("Router.sessionPages")(
   function* sessionPages(context: RequestContext) {
@@ -66,7 +68,7 @@ const routeSessionPages = Effect.fn("Router.sessionPages")(
 
       return Option.some(
         Predicate.isTagged("Page")(enroll)
-          ? page(PageFlags.EnrollPage({ flags: enroll.flags }))
+          ? page(EffectUiPage.EnrollPage({ flags: enroll.flags }))
           : Routed.Redirect({
               flashes: enroll.flashes,
               location: enroll.location,
@@ -85,7 +87,7 @@ const routeSessionPages = Effect.fn("Router.sessionPages")(
 
       return Option.some(
         Predicate.isTagged("Page")(offer)
-          ? page(PageFlags.OfferPage({ flags: offer.flags }))
+          ? page(EffectUiPage.OfferPage({ flags: offer.flags }))
           : Routed.Redirect({
               flashes: offer.flashes,
               location: offer.location,
@@ -101,7 +103,7 @@ const routeSessionPages = Effect.fn("Router.sessionPages")(
 
       return Option.some(
         Predicate.isTagged("Flags")(propose)
-          ? page(PageFlags.Propose({ flags: propose.flags }))
+          ? page(EffectUiPage.Propose({ flags: propose.flags }))
           : Routed.Redirect({
               flashes: propose.flashes,
               location: propose.location,
@@ -121,7 +123,7 @@ const routeSessionPages = Effect.fn("Router.sessionPages")(
 
       return Option.some(
         Predicate.isTagged("Some")(eventPage)
-          ? page(PageFlags.EventPage({ flags: eventPage.value }))
+          ? page(EffectUiPage.EventPage({ flags: eventPage.value }))
           : notFound(context)
       );
     }
@@ -165,13 +167,13 @@ const routeRoot = Effect.fn("Router.root")(function* root(
 ) {
   if (!context.isRootSphere) {
     return page(
-      PageFlags.EventsFeed({ flags: yield* loadEventsFeed(context) })
+      EffectUiPage.EventsFeed({ flags: yield* loadEventsFeed(context) })
     );
   }
 
   if (Predicate.isTagged("Some")(context.viewer)) {
     return page(
-      PageFlags.NotPorted({
+      EffectUiPage.NotPorted({
         flags: {
           pageName: context.translator.t("Your dashboard"),
           path: context.url.pathname,
@@ -181,7 +183,7 @@ const routeRoot = Effect.fn("Router.root")(function* root(
     );
   }
 
-  return page(PageFlags.Landing({ flags: yield* loadLanding(context) }));
+  return page(EffectUiPage.Landing({ flags: yield* loadLanding(context) }));
 });
 
 const routeHome = Effect.fn("Router.home")(function* home(
@@ -215,7 +217,7 @@ const routeHome = Effect.fn("Router.home")(function* home(
   if (pathname === "/about/") {
     return Option.some(
       context.isRootSphere
-        ? page(PageFlags.About({ flags: yield* loadAbout(context) }))
+        ? page(EffectUiPage.About({ flags: yield* loadAbout(context) }))
         : Routed.Redirect({
             location: `${rootOrigin(context)}/about/`,
             status: 301,
@@ -235,7 +237,7 @@ const routeContent = Effect.fn("Router.content")(function* content(
 
   if (isContentSlug(slug) && pathname === `/${slug}/`) {
     return Option.some(
-      page(PageFlags.ContentPage({ flags: yield* loadContentPage(slug) }))
+      page(EffectUiPage.ContentPage({ flags: yield* loadContentPage(slug) }))
     );
   }
 

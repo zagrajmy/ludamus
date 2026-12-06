@@ -57,6 +57,6 @@ export const harnessPaths = {
     "web",
     "dist",
     "server",
-    "foldkit.build.json"
+    "build.json"
   ),
 } as const;

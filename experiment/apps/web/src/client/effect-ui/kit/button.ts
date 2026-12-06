@@ -11,10 +11,19 @@ const variantClasses: Readonly<Record<ButtonVariant, string>> = {
   secondary: "btn btn-secondary",
 };
 
-const buttonClass = (variant: ButtonVariant, isFullWidthMobile: boolean) =>
+const sizeClasses = {
+  md: "px-4 py-2 text-sm",
+  sm: "px-3 py-1.5 text-xs gap-1.5 rounded-xl",
+} as const;
+
+const buttonClass = (
+  variant: ButtonVariant,
+  isFullWidthMobile: boolean,
+  size: keyof typeof sizeClasses = "md"
+) =>
   cx(
     variantClasses[variant],
-    "px-4 py-2 text-sm",
+    sizeClasses[size],
     isFullWidthMobile && "max-md:w-full"
   );
 
@@ -37,11 +46,12 @@ export const LinkButton = <M>(
   options: Readonly<{
     href: string;
     icon?: IconData;
+    size?: keyof typeof sizeClasses;
     text: string;
     variant?: ButtonVariant;
   }>
 ) =>
   h.a
     .attr("href", options.href)
-    .class(buttonClass(options.variant ?? "primary", false))
+    .class(buttonClass(options.variant ?? "primary", false, options.size))
     .children(body(h, options.text, options.icon));

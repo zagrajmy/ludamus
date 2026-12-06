@@ -27,3 +27,5 @@ export const themeGlyphs: Readonly<Record<ThemeChoice, Glyph>> = {
     transform: "translate(2.5, 2)",
   },
 };
+
+export const themeInitScript = `(function(){var c=document.documentElement.classList;var t=null;try{t=localStorage.getItem(${JSON.stringify(themeStorageKey)})}catch(e){}if(t==="light"){c.add("light")}else if(t==="dark"||(t!=="light"&&window.matchMedia("(prefers-color-scheme: dark)").matches)){c.add("dark")}var m=document.querySelector('meta[name="theme-color"]');if(m){m.content=c.contains("dark")?${JSON.stringify(themeColors.dark)}:${JSON.stringify(themeColors.light)}}})();`;

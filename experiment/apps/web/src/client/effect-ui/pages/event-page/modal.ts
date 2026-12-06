@@ -26,8 +26,8 @@ import type { FooterState } from "../../../event-page/enrollment/model.js";
 import { SessionView } from "../../../event-page/flags.js";
 import type { RosterEntry } from "../../../event-page/flags.js";
 import { Icon } from "../../kit/icon.js";
+import { WriteRawHtml } from "../../kit/raw-html.js";
 import { Enrollment } from "./island-model.js";
-import { WriteRawHtml } from "./raw-html.js";
 import { CoverHeading, LocationCrumbs, PersonAvatar } from "./session-card.js";
 
 export const SessionDialogMessage = UiSchema.TaggedEnum({

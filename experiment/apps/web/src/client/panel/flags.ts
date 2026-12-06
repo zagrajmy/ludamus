@@ -1,5 +1,5 @@
 import { Schema } from "effect";
-import { defineTaggedUnion } from "foldkit/schema";
+import { UiSchema } from "effect/ui";
 
 import { CfpFlags } from "./cfp/flags.js";
 import { PanelChromeFlags } from "./chrome.js";
@@ -18,7 +18,7 @@ import {
 import { TimetableFlags } from "./timetable/flags.js";
 import { TrackFormFlags, TracksFlags } from "./tracks/flags.js";
 
-export const PanelPageFlags = defineTaggedUnion({
+export const PanelPageFlags = UiSchema.TaggedEnum({
   Cfp: { flags: CfpFlags },
   Dashboard: { flags: DashboardFlags },
   FacilitatorBin: { flags: FacilitatorBinFlags },
