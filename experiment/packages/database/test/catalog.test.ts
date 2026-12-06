@@ -11,7 +11,6 @@ import {
 } from "@zagrajmy/core";
 import { Duration, Effect, Option } from "effect";
 
-import { DatabaseTest } from "../src/database-test.js";
 import {
   categoryIdOf,
   eventIdOf,
@@ -19,6 +18,7 @@ import {
   sphereIdOf,
   userIdOf,
 } from "./seed-keys.js";
+import { DatabaseTest } from "./support/database-test.js";
 
 layer(DatabaseTest)("catalog reads", (it) => {
   describe("facilitators: alive only, Django's name ordering and live session counts", () => {

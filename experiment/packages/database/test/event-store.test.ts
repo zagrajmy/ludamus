@@ -2,9 +2,9 @@ import { describe, expect, layer } from "@effect/vitest";
 import { EventStore } from "@zagrajmy/core";
 import { DateTime, Effect, Exit, Schema } from "effect";
 
-import { DatabaseTest } from "../src/database-test.js";
 import { sphereIdOf } from "./seed-keys.js";
 import { countSphereEvents, seedNow, slugsStartingLast } from "./seed.js";
+import { DatabaseTest } from "./support/database-test.js";
 
 const LooseSphereId = Schema.Finite.pipe(Schema.brand("SphereId"));
 

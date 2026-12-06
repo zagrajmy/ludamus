@@ -2,9 +2,9 @@ import { describe, expect, layer } from "@effect/vitest";
 import { EventStore, SessionStore } from "@zagrajmy/core";
 import { Effect, Option } from "effect";
 
-import { DatabaseTest } from "../src/database-test.js";
 import { eventIdOf, sessionIdOf, sphereIdOf } from "./seed-keys.js";
 import { seedNow } from "./seed.js";
+import { DatabaseTest } from "./support/database-test.js";
 
 const eventBySlug = (slug: string) =>
   Effect.gen(function* readEvent() {

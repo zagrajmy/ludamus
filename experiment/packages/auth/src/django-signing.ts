@@ -1,12 +1,17 @@
 import { Buffer } from "node:buffer";
-import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { inflateSync } from "node:zlib";
 
-import { Data, Effect, Schema } from "effect";
+import { Data, Effect, Layer, Schema } from "effect";
+import { Digest, Mac, SecureRandom } from "effect/crypto";
 
 export class InvalidSession extends Data.TaggedError("InvalidSession")<{
   readonly reason: string;
 }> {}
+
+export const SigningCryptoLive = Layer.mergeAll(
+  Digest.layerWebCrypto,
+  Mac.layerWebCrypto
+).pipe(Layer.provide(SecureRandom.layerWebCrypto));
 
 const SESSION_KEY_SALT = "django.contrib.sessions.SessionStore";
 
@@ -18,32 +23,38 @@ const SessionPayload = Schema.Struct({
 
 export type SessionPayload = typeof SessionPayload.Type;
 
+const utf8 = (value: string) => Buffer.from(value, "utf-8");
+
 const base64UrlDecode = (value: string) => Buffer.from(value, "base64url");
 
-const base64UrlEncode = (value: Buffer) => value.toString("base64url");
+const saltedHmac = Effect.fn("DjangoSigning.saltedHmac")(
+  function* saltedHmac(keySalt: string, value: string, secret: string) {
+    const keyBytes = yield* (yield* Digest.Digest).digest(
+      Digest.sha256,
+      utf8(`${keySalt}${secret}`)
+    );
+    const key = yield* Mac.key(Mac.hmacSha256, keyBytes);
+    const tag = yield* (yield* Mac.Mac).sign(key, utf8(value));
 
-const saltedHmac = (keySalt: string, value: string, secret: string) => {
-  const key = createHash("sha256").update(`${keySalt}${secret}`).digest();
-
-  return createHmac("sha256", key).update(value).digest();
-};
+    return Buffer.from(tag);
+  },
+  Effect.mapError(() => new InvalidSession({ reason: "signing failed" }))
+);
 
 const signature = (salt: string, value: string, secret: string) =>
-  base64UrlEncode(saltedHmac(`${salt}signer`, value, secret));
+  saltedHmac(`${salt}signer`, value, secret).pipe(
+    Effect.map((tag) => tag.toString("base64url"))
+  );
 
-const constantTimeEqual = (left: string, right: string) => {
-  const a = Buffer.from(left);
-  const b = Buffer.from(right);
-
-  return a.length === b.length && timingSafeEqual(a, b);
-};
+const constantTimeEqual = (left: string, right: string) =>
+  Mac.timingSafeEqual(utf8(left), utf8(right));
 
 export const sessionAuthHash = (password: string, secret: string) =>
   saltedHmac(
     "django.contrib.auth.models.AbstractBaseUser.get_session_auth_hash",
     password,
     secret
-  ).toString("hex");
+  ).pipe(Effect.map((tag) => tag.toString("hex")));
 
 export const decodeSessionData = (sessionData: string, secret: string) =>
   Effect.gen(function* decodeDjangoSession() {
@@ -56,12 +67,9 @@ export const decodeSessionData = (sessionData: string, secret: string) =>
     const signedValue = sessionData.slice(0, lastColon);
     const providedSignature = sessionData.slice(lastColon + 1);
 
-    if (
-      !constantTimeEqual(
-        signature(SESSION_KEY_SALT, signedValue, secret),
-        providedSignature
-      )
-    ) {
+    const expected = yield* signature(SESSION_KEY_SALT, signedValue, secret);
+
+    if (!constantTimeEqual(expected, providedSignature)) {
       return yield* new InvalidSession({ reason: "bad signature" });
     }
 

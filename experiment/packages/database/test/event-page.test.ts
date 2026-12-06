@@ -8,9 +8,9 @@ import {
 import { DateTime, Effect } from "effect";
 import { TestClock } from "effect/testing";
 
-import { DatabaseTest } from "../src/database-test.js";
 import { sphereIdOf } from "./seed-keys.js";
 import { seedNow } from "./seed.js";
+import { DatabaseTest } from "./support/database-test.js";
 
 const sphereNamed = (options: Readonly<{ domain: string; name: string }>) =>
   Effect.map(sphereIdOf(options.domain), (id) => ({ ...options, id }));

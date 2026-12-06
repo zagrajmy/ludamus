@@ -93,8 +93,21 @@ const escapeCodePoint = (char: string) => {
   );
 };
 
-const asciiEscape = (text: string) =>
-  text.replaceAll(/[\u0080-\u{10FFFF}]/gu, escapeCodePoint);
+const SHORT_ESCAPES = new Map([
+  ['"', '\\"'],
+  ["\\", "\\\\"],
+  ["\b", "\\b"],
+  ["\f", "\\f"],
+  ["\n", "\\n"],
+  ["\r", "\\r"],
+  ["\t", "\\t"],
+]);
+
+const pythonString = (text: string) =>
+  `"${text.replaceAll(
+    /["\\\u0000-\u001F\u0080-\u{10FFFF}]/gu,
+    (char) => SHORT_ESCAPES.get(char) ?? escapeCodePoint(char)
+  )}"`;
 
 export const pythonJson = (value: PythonJson): string => {
   if (value === null) {
@@ -102,11 +115,11 @@ export const pythonJson = (value: PythonJson): string => {
   }
 
   if (Predicate.isString(value)) {
-    return asciiEscape(JSON.stringify(value));
+    return pythonString(value);
   }
 
   if (Predicate.isNumber(value) || Predicate.isBoolean(value)) {
-    return JSON.stringify(value);
+    return String(value);
   }
 
   if (Array.isArray(value)) {
@@ -114,10 +127,7 @@ export const pythonJson = (value: PythonJson): string => {
   }
 
   return `{${Object.entries(value)
-    .map(
-      ([key, item]) =>
-        `${asciiEscape(JSON.stringify(key))}: ${pythonJson(item)}`
-    )
+    .map(([key, item]) => `${pythonString(key)}: ${pythonJson(item)}`)
     .join(", ")}}`;
 };
 

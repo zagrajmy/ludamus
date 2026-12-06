@@ -8,9 +8,9 @@ import type { NewSession } from "@zagrajmy/core";
 import { DateTime, Effect, Exit, Option } from "effect";
 import { TestClock } from "effect/testing";
 
-import { DatabaseTest } from "../src/database-test.js";
 import { eventIdOf, sessionIdOf, trackIdOf, userIdOf } from "./seed-keys.js";
 import { brand, countRows, seedNow } from "./seed.js";
+import { DatabaseTest } from "./support/database-test.js";
 
 layer(DatabaseTest)("SessionStore panel reads", (it) => {
   describe("list_sessions_by_event", () => {

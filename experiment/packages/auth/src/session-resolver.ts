@@ -2,8 +2,13 @@ import { AppConfig } from "@zagrajmy/core";
 import { DjangoSessionStore, UserStore } from "@zagrajmy/database";
 import type { UserRow } from "@zagrajmy/database";
 import { Context, DateTime, Effect, Layer, Option, Redacted } from "effect";
+import type { Digest, Mac } from "effect/crypto";
 
-import { decodeSessionData, sessionAuthHash } from "./django-signing.js";
+import {
+  decodeSessionData,
+  sessionAuthHash,
+  SigningCryptoLive,
+} from "./django-signing.js";
 
 export class SessionResolver extends Context.Service<
   SessionResolver,
@@ -37,6 +42,7 @@ export const SessionResolverLive = Layer.effect(
   SessionResolver,
   Effect.gen(function* makeSessionResolver() {
     const secret = Redacted.value((yield* AppConfig).secretKey);
+    const signing = yield* Effect.context<Digest.Digest | Mac.Mac>();
     const sessions = yield* DjangoSessionStore;
     const users = yield* UserStore;
 
@@ -68,13 +74,15 @@ export const SessionResolverLive = Layer.effect(
 
       const user = yield* users.byId(userId);
 
-      return user.pipe(
-        Option.filter(
-          (found) =>
-            found.isActive === 1 &&
-            payload._auth_user_hash === sessionAuthHash(found.password, secret)
-        )
-      );
+      if (Option.isNone(user) || user.value.isActive !== 1) {
+        return Option.none<UserRow>();
+      }
+
+      const authHash = yield* sessionAuthHash(user.value.password, secret);
+
+      return payload._auth_user_hash === authHash
+        ? user
+        : Option.none<UserRow>();
     });
 
     return SessionResolver.of({
@@ -84,6 +92,7 @@ export const SessionResolverLive = Layer.effect(
             onNone: () => Effect.succeedNone,
             onSome: (key) =>
               resolve(key).pipe(
+                Effect.provide(signing),
                 Effect.tapError((rejection) =>
                   Effect.logWarning("session rejected", rejection)
                 ),
@@ -93,4 +102,4 @@ export const SessionResolverLive = Layer.effect(
         ),
     });
   })
-);
+).pipe(Layer.provide(SigningCryptoLive));

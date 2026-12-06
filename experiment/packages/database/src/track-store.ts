@@ -75,7 +75,7 @@ const UpdateInput = Schema.Struct({
 });
 
 const isNameConflict = (error: SqlError) =>
-  error.reason instanceof UniqueViolation &&
+  Schema.is(UniqueViolation)(error.reason) &&
   error.reason.constraint.includes("track_unique_name_per_event");
 
 const writeFailure =

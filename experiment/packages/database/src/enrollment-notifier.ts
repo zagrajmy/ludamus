@@ -1,6 +1,3 @@
-import { mkdir, writeFile } from "node:fs/promises";
-import path from "node:path";
-
 import { EnrollmentNotifier } from "@zagrajmy/core/enrollment/ports/enrollment-notifier";
 import type {
   HeldSeatNotification,
@@ -10,7 +7,17 @@ import type {
 } from "@zagrajmy/core/enrollment/schemas";
 import { DEFAULT_LOCALE, Locale, translator } from "@zagrajmy/i18n";
 import type { Translator } from "@zagrajmy/i18n";
-import { Context, DateTime, Effect, Layer, Option, Schema } from "effect";
+import {
+  Context,
+  DateTime,
+  Effect,
+  FileSystem,
+  Layer,
+  Option,
+  Path,
+  Schema,
+} from "effect";
+import { SecureRandom } from "effect/crypto";
 import { SqlClient } from "effect/sql/SqlClient";
 
 import { asEnrollmentFailure } from "./enrollment-errors.js";
@@ -46,49 +53,59 @@ const encodeHeader = (value: string): string =>
     : `=?utf-8?b?${Buffer.from(value, "utf-8").toString("base64")}?=`;
 
 export const fileMailOutbox = (directory: string) =>
-  Layer.succeed(MailOutbox, {
-    send: (mail) =>
-      Effect.gen(function* writeMailFile() {
-        const now = yield* DateTime.now;
+  Layer.effect(
+    MailOutbox,
+    Effect.gen(function* makeFileMailOutbox() {
+      const files = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const random = yield* SecureRandom.SecureRandom;
 
-        const stamp = DateTime.formatIso(now)
-          .replaceAll(/[^0-9]/gu, "")
-          .slice(0, 14);
+      return {
+        send: (mail: OutgoingMail) =>
+          Effect.gen(function* writeMailFile() {
+            const now = yield* DateTime.now;
 
-        const name = `${stamp}-${crypto.randomUUID()}.log`;
+            const stamp = DateTime.formatIso(now)
+              .replaceAll(/[^0-9]/gu, "")
+              .slice(0, 14);
 
-        const message = [
-          'Content-Type: text/plain; charset="utf-8"',
-          "MIME-Version: 1.0",
-          "Content-Transfer-Encoding: 8bit",
-          `Subject: ${encodeHeader(mail.subject)}`,
-          "From: Zagrajmy <noreply@zagrajmy.net>",
-          `To: ${mail.to}`,
-          `Date: ${DateTime.toDateUtc(now).toUTCString()}`,
-          "",
-          mail.subject,
-          "",
-          mail.body,
-          "",
-          "-".repeat(79),
-          "",
-        ].join("\n");
+            const id = yield* random.uuidV4();
+            const name = `${stamp}-${id}.log`;
 
-        yield* Effect.tryPromise(async () => {
-          await mkdir(directory, { recursive: true });
-          await writeFile(path.join(directory, name), message, "utf-8");
-        }).pipe(
-          Effect.tap(() =>
-            Effect.logInfo("mail written to the outbox").pipe(
-              Effect.annotateLogs({ file: name, subject: mail.subject })
-            )
-          ),
-          Effect.catch((error) =>
-            Effect.logWarning("mail outbox write failed", error)
-          )
-        );
-      }),
-  });
+            const message = [
+              'Content-Type: text/plain; charset="utf-8"',
+              "MIME-Version: 1.0",
+              "Content-Transfer-Encoding: 8bit",
+              `Subject: ${encodeHeader(mail.subject)}`,
+              "From: Zagrajmy <noreply@zagrajmy.net>",
+              `To: ${mail.to}`,
+              `Date: ${DateTime.toDateUtc(now).toUTCString()}`,
+              "",
+              mail.subject,
+              "",
+              mail.body,
+              "",
+              "-".repeat(79),
+              "",
+            ].join("\n");
+
+            yield* files.makeDirectory(directory, { recursive: true }).pipe(
+              Effect.andThen(
+                files.writeFileString(path.join(directory, name), message)
+              ),
+              Effect.tap(() =>
+                Effect.logInfo("mail written to the outbox").pipe(
+                  Effect.annotateLogs({ file: name, subject: mail.subject })
+                )
+              ),
+              Effect.catch((error) =>
+                Effect.logWarning("mail outbox write failed", error)
+              )
+            );
+          }),
+      };
+    })
+  ).pipe(Layer.provide(SecureRandom.layerWebCrypto));
 
 const HostRow = Schema.Struct({
   domain: Schema.String,
