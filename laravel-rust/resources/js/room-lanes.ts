@@ -343,6 +343,68 @@ const mountDayFolds = (lanes: HTMLElement | null | undefined, signal: AbortSigna
   );
 };
 
+// Node's `room-tile-containment.ts`: a tile off screen skips style and paint once its natural
+// height is known, measured when the page is idle and again after anything resizes tiles.
+const TILE_SIZE = "--tile-block-size";
+
+const whenIdle = (run: () => void): (() => void) => {
+  if ("requestIdleCallback" in globalThis) {
+    const handle = requestIdleCallback(run, { timeout: 1000 });
+    return () => cancelIdleCallback(handle);
+  }
+  const handle = setTimeout(run, 200);
+  return () => clearTimeout(handle);
+};
+
+const releaseTiles = (cells: readonly HTMLElement[]): void => {
+  for (const cell of cells) {
+    if (cell.hasAttribute("data-tile-block-size")) {
+      cell.removeAttribute("data-tile-block-size");
+      cell.style.removeProperty(TILE_SIZE);
+    }
+  }
+};
+
+const measureTiles = (cells: readonly HTMLElement[]): void => {
+  for (const cell of cells) cell.setAttribute("data-tile-measuring", "");
+  const heights = cells.map((cell) => cell.firstElementChild?.getBoundingClientRect().height);
+  for (const [index, cell] of cells.entries()) {
+    cell.removeAttribute("data-tile-measuring");
+    const height = heights[index];
+    if (height !== undefined) {
+      cell.style.setProperty(TILE_SIZE, `${height}px`);
+      cell.setAttribute("data-tile-block-size", "");
+    }
+  }
+};
+
+const containRoomTiles = (lanes: HTMLElement, signal: AbortSignal): (() => void) => {
+  let cancel = (): void => {};
+  const cells = (): HTMLElement[] => [
+    ...lanes.querySelectorAll<HTMLElement>("[data-room-lanes-cell]"),
+  ];
+  const remeasure = (): void => {
+    cancel();
+    releaseTiles(cells());
+    cancel = whenIdle(() => {
+      void document.fonts.ready.then(() => {
+        if (signal.aborted) return;
+        measureTiles(cells().filter((cell) => !cell.hidden));
+      });
+    });
+  };
+  signal.addEventListener(
+    "abort",
+    () => {
+      cancel();
+      releaseTiles(cells());
+    },
+    { once: true },
+  );
+  remeasure();
+  return remeasure;
+};
+
 /** Binds the grids under `root`; the returned function unbinds them and takes the mirrors away. */
 export const mountRoomLanes = (root: HTMLElement): (() => void) => {
   const scrollers = [...root.querySelectorAll<HTMLElement>("[data-room-lanes-scroll]")];
@@ -429,13 +491,16 @@ export const mountRoomLanes = (root: HTMLElement): (() => void) => {
     // instead of collapsing tracks in a detached tree.
     if (lanes) {
       collapseEmptyTracks(lanes);
+      const remeasureTiles = containRoomTiles(lanes, signal);
       document.addEventListener(
         "schedule:filtered",
         () => {
           collapseEmptyTracks(lanes);
+          remeasureTiles();
         },
         { signal },
       );
+      globalThis.addEventListener("resize", remeasureTiles, { signal });
     }
     // The strip's offset; room-lanes.css has the mechanism. Where its scroll
     // timeline resolves the animation owns this property and the write is

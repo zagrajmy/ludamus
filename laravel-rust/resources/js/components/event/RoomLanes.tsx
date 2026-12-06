@@ -474,7 +474,25 @@ export function RoomLanes({
       rules: placementRules(rows, cells, rooms),
     };
   }, [sessions, days]);
-  useEffect(() => (root.current === null ? undefined : mountRoomLanes(root.current)), [model]);
+  // The script measures the grid it binds; run after the tab switch has painted, so that layout
+  // pass is not part of the click.
+  useEffect(() => {
+    let unmount: (() => void) | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const frame = requestAnimationFrame(() => {
+      timer = setTimeout(() => {
+        if (root.current !== null) {
+          unmount = mountRoomLanes(root.current);
+          document.dispatchEvent(new CustomEvent("schedule:filtered"));
+        }
+      }, 0);
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+      unmount?.();
+    };
+  }, [model]);
 
   const { rooms, rows, rowDays, shownDays, starting, anchors, opened, rules } = model;
   const firstDay = shownDays[0];

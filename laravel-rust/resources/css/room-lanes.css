@@ -331,3 +331,21 @@
 .room-lanes-collapsed {
   display: none;
 }
+
+/* A tile off screen skips style and paint; room-lanes.ts measures its natural height into the
+   size, so the rows it sizes stay put. A hovered or focused tile drops the containment: the
+   tags popover lifts its card over the neighbours, and the focus ring draws past the cell. */
+[data-room-lanes-cell][data-tile-block-size] {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto var(--tile-block-size);
+  overflow-clip-margin: 1rem;
+}
+
+[data-room-lanes-cell][data-tile-block-size]:is(:hover, :focus-within) {
+  content-visibility: visible;
+}
+
+/* Measuring: the tile sits at its natural height for one read. */
+[data-room-lanes-cell][data-tile-measuring] {
+  align-self: start;
+}
