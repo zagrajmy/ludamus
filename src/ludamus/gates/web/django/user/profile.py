@@ -298,7 +298,7 @@ class ClaimPageView(View):
         if request.services.claims.read_claimable(token) is None:
             return ClaimPageView._reject_invalid_link(request)
         request.session["pending_claim_token"] = token
-        login_url = reverse("web:crowd:auth0:login")
+        login_url = reverse("web:crowd:auth:login")
         next_url = reverse("web:crowd:profile")
         return redirect(f"{login_url}?{urlencode({'next': next_url})}")
 
