@@ -12,8 +12,16 @@ const markLeaving = () => {
   document.documentElement.dataset[LEAVING] = "1";
 };
 
+// NOTE: a download or a cancelled unload also fires beforeunload and leaves
+// the page in place; the next pointer or key press proves the viewer stayed.
+const markStayed = () => {
+  delete document.documentElement.dataset[LEAVING];
+};
+
 export const watchForLeaving = Effect.sync(() => {
-  window.addEventListener("beforeunload", markLeaving, { once: true });
+  window.addEventListener("beforeunload", markLeaving);
+  window.addEventListener("pointerdown", markStayed, { capture: true });
+  window.addEventListener("keydown", markStayed, { capture: true });
 });
 
 export const isLeaving = () =>
