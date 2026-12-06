@@ -60,8 +60,9 @@ const forPointer =
 
 // NOTE: the reorder captures the pointer on the row, so the browser hands
 // the press's `click` to the row, not to the handle that was pressed. Keep
-// the handle, and whether the press turned into a drag, for the click.
-let press: { dragged: boolean; handle: HTMLElement } | null = null;
+// the handle for the click. A press that became a drag sends no click: UI
+// SDK swallows it.
+let pressedHandle: HTMLElement | null = null;
 
 const rowsByKey = (list: Element): Map<string, HTMLElement> => {
   const rows = new Map<string, HTMLElement>();
@@ -92,11 +93,6 @@ const arrangeAround = ({
 const spaceList = definePrimitive({
   api: (context) => {
     const change = createChange(context);
-    context.onDestroy(
-      context.store.subscribe(() => {
-        if (press && context.store.get().moving?.pointer) press.dragged = true;
-      }),
-    );
     const reorder = createReorder(context, {
       draft: "moving",
       key: "value",
@@ -109,10 +105,13 @@ const spaceList = definePrimitive({
     // A nested row dragged onto the box above the tree leaves its list for
     // the top level. NOTE: registered before the reorder's own pointer
     // listeners, so the drop is claimed before it can land as a reorder.
+    let stopWatching: (() => void) | null = null;
+    context.onDestroy(() => stopWatching?.());
     const watchRootDrop = (key: string, pointerId: number): void => {
       const target = rootDropTarget();
       // A second press while a row is moving belongs to no drag of its own.
       if (!target || !context.options().nested || context.store.get().moving) return;
+      stopWatching?.();
       const dragging = (): boolean => {
         const { moving } = context.store.get();
         return moving?.pointer === true && moving.key === key;
@@ -140,7 +139,7 @@ const spaceList = definePrimitive({
       globalThis.addEventListener("pointermove", move);
       globalThis.addEventListener("pointerup", up, true);
       globalThis.addEventListener("pointercancel", cancel, true);
-      context.onDestroy(stop);
+      stopWatching = stop;
     };
 
     return {
@@ -172,7 +171,7 @@ const spaceList = definePrimitive({
           api.reorder.keydown(event, key);
         },
         pointerdown: (event, { api, el, key }) => {
-          press = el ? { dragged: false, handle: el } : null;
+          pressedHandle = el ?? null;
           api.watchRootDrop(key, event.pointerId);
           api.reorder.pointerdown(event, key);
         },
@@ -272,7 +271,7 @@ const toggleChildren = (disclosure: HTMLButtonElement): void => {
 
 // The handle a press began on, when the row it sits in got the click.
 const pressedDisclosure = (
-  handle: HTMLElement | undefined,
+  handle: HTMLElement | null,
   target: Element,
 ): HTMLButtonElement | null => {
   if (!(handle instanceof HTMLButtonElement)) return null;
@@ -291,15 +290,10 @@ const branchDisclosureAt = (target: Element, event: Event): HTMLButtonElement | 
   );
 };
 
-// A keyboard click (detail 0) never belongs to a drag, even one the
-// browser cancelled without a click of its own.
-const endsDrag = (event: MouseEvent, pressed: typeof press): boolean =>
-  pressed?.dragged === true && event.detail !== 0;
-
 const clickedDisclosure = (
   event: MouseEvent,
   target: Element,
-  handle: HTMLElement | undefined,
+  handle: HTMLElement | null,
 ): HTMLButtonElement | null =>
   target.closest<HTMLButtonElement>("[data-space-disclosure]") ??
   pressedDisclosure(handle, target) ??
@@ -328,10 +322,9 @@ if (root) {
   }
   root.addEventListener("click", (event) => {
     if (!(event.target instanceof Element)) return;
-    const pressed = press;
-    press = null;
-    if (endsDrag(event, pressed)) return;
-    const disclosure = clickedDisclosure(event, event.target, pressed?.handle);
+    const handle = pressedHandle;
+    pressedHandle = null;
+    const disclosure = clickedDisclosure(event, event.target, handle);
     if (disclosure) toggleChildren(disclosure);
   });
 
