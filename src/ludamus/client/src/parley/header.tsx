@@ -29,7 +29,8 @@ export function IconButton({
   );
 }
 
-// The top of every view, which drags the window where it floats. One height
+// The top of every view, which drags the window where it floats and pulls
+// the phone's full-screen list down to close it. One height
 // for all of them keeps close in one spot as the views change.
 export function TitleBar({
   children,
@@ -40,7 +41,7 @@ export function TitleBar({
 }) {
   return (
     <header
-      className={`box-content flex h-10 items-center gap-1 border-b border-border p-[7px] pt-[max(7px,env(safe-area-inset-top))] float:cursor-grab float:touch-none float:pt-[7px] float:select-none ${className}`}
+      className={`box-content flex h-10 touch-none items-center gap-1 border-b border-border p-[7px] pt-[max(7px,env(safe-area-inset-top))] float:cursor-grab float:pt-[7px] float:select-none ${className}`}
       data-parley-drag
     >
       {children}

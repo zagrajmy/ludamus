@@ -77,13 +77,18 @@ class _OptionReader(HTMLParser):
             self._open = None
 
 
-def _read_options(*, slot: str, disabled: bool, multiple: bool) -> _ComboboxOptions:
-    """Turn the slot's options into the data the browser gets, not markup."""
+def _parse_options(slot: str) -> list[_Option]:
+    """Every <option> of the slot, disabled ones included."""
     reader = _OptionReader()
     reader.feed(slot)
     reader.close()
-    options = reader.options
+    return reader.options
 
+
+def _read_options(
+    *, options: list[_Option], disabled: bool, multiple: bool
+) -> _ComboboxOptions:
+    """Turn the slot's options into the data the browser gets, not markup."""
     selected = [option for option in options if option.selected]
     if not multiple:
         selected = selected[:1] or options[:1]
@@ -105,6 +110,7 @@ class ComboboxNode(template.Node):
 
     _BOOLEAN_ATTRS = ("multiple", "required", "disabled")
     _TEMPLATE = "components/combobox.html"
+    _CHIPS_TEMPLATE = "components/combobox-chips.html"
 
     def __init__(
         self, nodelist: template.NodeList, attrs: dict[str, FilterExpression]
@@ -132,12 +138,26 @@ class ComboboxNode(template.Node):
         toggle_label = str(resolved.pop("toggle_label", "") or _("Show options"))
         extra_class = str(resolved.pop("class", ""))
         has_errors = bool(resolved.pop("has_errors", False))
-        slot = self.nodelist.render(context)
+        # `chips=True` on a multiple combobox shows each pick as a removable
+        # chip beside the input: the form-field look, where the picks have no
+        # other home on the page. `described_by` points its input at the
+        # field's error or help text.
         multiple = bool(resolved.get("multiple"))
+        chips = bool(resolved.pop("chips", False)) and multiple
+        described_by = str(resolved.pop("described_by", ""))
+        slot = self.nodelist.render(context)
+        options = _parse_options(slot)
+        if chips and described_by:
+            # The scriptless <select> names the same error or help text.
+            resolved.setdefault("aria_describedby", described_by)
 
         return render_to_string(
-            self._TEMPLATE,
+            self._CHIPS_TEMPLATE if chips else self._TEMPLATE,
             {
+                "described_by": described_by,
+                "items": options if chips else [],
+                "disabled": bool(resolved.get("disabled")),
+                "required": bool(resolved.get("required")),
                 "attrs": format_tag_attrs(resolved, boolean_attrs=self._BOOLEAN_ATTRS),
                 "empty_text": empty_text,
                 "extra_class": extra_class,
@@ -146,7 +166,7 @@ class ComboboxNode(template.Node):
                 "name": name,
                 "multiple": multiple,
                 "options": _read_options(
-                    slot=slot,
+                    options=options,
                     disabled=bool(resolved.get("disabled")),
                     multiple=multiple,
                 ),

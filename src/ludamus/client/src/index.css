@@ -1,3 +1,7 @@
+/* NOTE: first, so the ui-sdk layer sits below every Tailwind layer. It also
+   keeps closed popups hidden before the custom elements upgrade. */
+@import "@ui-sdk/core/layer.css";
+
 @import "tailwindcss";
 
 @import "./progressive-blur.css";

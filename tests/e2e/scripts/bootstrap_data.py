@@ -61,6 +61,8 @@ from ludamus.links.db.django.models import (
     Space,
     Sphere,
     SessionAvailability,
+    Tag,
+    TagCategory,
     Ticket,
     TicketOrder,
     TicketOrderLine,
@@ -68,6 +70,7 @@ from ludamus.links.db.django.models import (
     TimeSlot,
     Track,
     User,
+    tag_search_key,
 )
 from ludamus.pacts.integrations import IntegrationImplementationId, IntegrationKind
 from ludamus.pacts.sessions import PROGRAMME_DAYS, SessionStatus
@@ -2588,6 +2591,9 @@ def main() -> None:
     _, sphere = _create_site(sphere_domain, name="E2E Test")
 
     _ensure_spheres_for_all_sites()
+    # NOTE: the seeded events are conventions, every session in a room. A space
+    # is optional by default now; the meetup event below opts out on its own.
+    Sphere.objects.update(require_session_space=True)
 
     # Test user for authenticated e2e tests
     tester = _create_test_user()
@@ -3056,9 +3062,24 @@ def main() -> None:
     )
 
     _seed_feed_cards_sphere(tester)
+    _create_board_tags()
     # Seeded accounts have browsed in English, the language the suite reads,
     # so a notification raised before their first request still reads in it.
     User.objects.update(language="en")
+
+
+def _create_board_tags() -> None:
+    # The listing form's tag picker, driven by board.auth.spec.ts. Tags are
+    # global, so the category is one no other spec filters by.
+    category = TagCategory.objects.create(name="Game system", slug="game-system")
+    for name, slug in (
+        ("Blades in the Dark", "blades-in-the-dark"),
+        ("Dungeons & Dragons", "dungeons-and-dragons"),
+        ("Mörk Borg", "mork-borg"),
+    ):
+        Tag.objects.create(
+            category=category, name=name, slug=slug, search_key=tag_search_key(name)
+        )
 
 
 def _seed_feed_cards_sphere(tester: User) -> None:

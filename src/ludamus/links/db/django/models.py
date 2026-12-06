@@ -900,8 +900,9 @@ class Sphere(models.Model):
     )
     allow_facilitator_session_edit = models.BooleanField(default=True)
     # Whether a scheduled session needs a space: conventions place every one
-    # in a room, a meetup may only need the time. Events may override it.
-    require_session_space = models.BooleanField(default=True)
+    # in a room, a meetup may only need the time. Events may override it. Off
+    # by default: a session can be accepted before its venue is known.
+    require_session_space = models.BooleanField(default=False)
     parley_enabled = models.BooleanField(default=True)
     # Whether the sphere's managers have a room of their own, and whether its
     # events have a chat unless an event says otherwise.

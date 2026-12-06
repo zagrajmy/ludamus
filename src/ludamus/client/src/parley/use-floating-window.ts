@@ -2,7 +2,7 @@ import { type CSSProperties, type PointerEvent, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 // NOTE: the same screens as the `float` variant in index.css.
-const FLOATING = "(min-width: 40rem) and (min-height: 30rem)";
+export const FLOATING = "(min-width: 40rem) and (min-height: 30rem)";
 const SPOT_KEY = "parley.window";
 const SLOP = 4;
 
