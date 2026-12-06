@@ -43,9 +43,9 @@ class ScheduleHour:
     tiles: list[ScheduleTile]
     is_repeated: bool = False
     slot_key: str = field(default="", compare=False)
-    # What the ledger heading and the hour scrubber print, worded once per
-    # hour here instead of through a date filter and a blocktranslate per
-    # hour in the template.
+    # NOTE: the ledger heading and the hour scrubber print these as they are;
+    # wording them per hour in the template costs a date filter and a
+    # translation each.
     clock: str = field(default="", compare=False)
     rail_hour: str = field(default="", compare=False)
     jump_label: str = field(default="", compare=False)

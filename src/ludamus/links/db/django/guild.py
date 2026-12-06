@@ -385,8 +385,8 @@ class GuildRepository(GuildRepositoryProtocol):
     def marks_for_sessions(
         *, sphere_id: int, presenter_ids: Mapping[int, int | None]
     ) -> dict[int, GuildMarkDTO]:
-        # The caller already holds each session's presenter: the page's cards
-        # and the modal read them, so the sessions are not read again here.
+        # NOTE: the caller answers for the sessions being its sphere's: it
+        # read them, presenters included, so they are not read again here.
         sessions = presenter_ids.items()
         presenters = [presenter_id for _, presenter_id in sessions if presenter_id]
         presenter_less_pks = [pk for pk, presenter_id in sessions if not presenter_id]
