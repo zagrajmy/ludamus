@@ -160,9 +160,9 @@ async fn held(event_id: i64, user_id: i64) -> laravel::Result<Held> {
 }
 
 #[derive(db::FromRow)]
-struct SeatRow {
+pub(crate) struct SeatRow {
     session_id: i64,
-    status: String,
+    pub(crate) status: String,
     name: String,
     email: String,
     avatar_url: String,
@@ -192,7 +192,7 @@ struct Tag {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct Face {
+pub(crate) struct Face {
     name: String,
     url: Option<String>,
 }
@@ -317,6 +317,7 @@ struct Roster {
     waiting: Vec<Face>,
     report_url: String,
     login_url: String,
+    footer: Option<crate::http::handlers::enroll::Footer>,
 }
 
 struct Access {
@@ -574,7 +575,7 @@ async fn field_options(event_id: i64) -> laravel::Result<Vec<FieldOptionRow>> {
 }
 
 /// Seats with the people in them, for one session (the dialog) or all (the card faces).
-async fn seats(event_id: i64, session_id: Option<i64>) -> laravel::Result<Vec<SeatRow>> {
+pub(crate) async fn seats(event_id: i64, session_id: Option<i64>) -> laravel::Result<Vec<SeatRow>> {
     let any_session = session_id.is_none();
     let session_id = session_id.unwrap_or(0);
     db::query!(
@@ -600,7 +601,15 @@ async fn seats(event_id: i64, session_id: Option<i64>) -> laravel::Result<Vec<Se
     .await
 }
 
-fn face(seat: &SeatRow) -> Face {
+/// The signed-in viewer as the roster draws them, for the modal's optimistic seat.
+pub(crate) fn viewer_face(viewer: &crate::http::context::Viewer) -> Face {
+    Face {
+        name: display_name(&viewer.name, &viewer.email),
+        url: if viewer.use_gravatar || viewer.avatar_url.is_empty() { gravatar(&viewer.email) } else { Some(viewer.avatar_url.clone()) },
+    }
+}
+
+pub(crate) fn face(seat: &SeatRow) -> Face {
     let name = display_name(&seat.name, &seat.email);
     Face {
         url: if seat.use_gravatar || seat.avatar_url.is_empty() {
@@ -1178,5 +1187,6 @@ async fn roster(context: &Context, event: &EventRow) -> laravel::Result<Option<R
         waiting: seats.iter().filter(|seat| seat.status == "waiting").map(face).collect(),
         report_url: format!("/report/?url={}", form_encode(&session_url)),
         login_url: format!("/crowd/auth0/do/login?next=/event/{}/%3Fsession%3D{session_id}", event.slug),
+        footer: crate::http::handlers::enroll::footer(context, &event.slug, session_id).await?,
     }))
 }

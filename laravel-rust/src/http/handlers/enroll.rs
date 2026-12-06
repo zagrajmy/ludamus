@@ -1,0 +1,1056 @@
+//! Django's `SessionEnrollPageView` over `MemberEnrollmentService` and
+//! `WaitlistPromotionService.fill_freed_seats`: the enroll page for the viewer and their
+//! companions, the desired-state submit it posts, the one-click footer post from the session
+//! modal, and the refill of a freed seat from the waiting list.
+//!
+//! Every seat decision runs in one transaction that takes SQLite's write lock before it reads
+//! the seats (`lock_session`): the framework begins SQLite transactions DEFERRED and has no
+//! `BEGIN IMMEDIATE` option, so the first statement is a no-op UPDATE of the session row, which
+//! takes the database's RESERVED lock. A second writer waits on `busy_timeout`, or fails BUSY
+//! and `transaction_with_attempts` runs it again from the start. On Postgres the same spot
+//! would read the row `FOR UPDATE` (`lock_for_update()` on the query builder).
+//!
+//! Not ported: led-party members and held seats, +N guests, the ticketing API behind passes,
+//! offers under the OFFER_CLAIM promotion mode, presenter sign-up notices.
+
+use std::collections::{HashMap, HashSet};
+
+use laravel::db;
+use laravel::http::{Json, Redirect};
+use laravel::inertia::{self, props};
+use laravel::mail::{self, Mailable, Message};
+use laravel::prelude::*;
+use serde::Serialize;
+
+use crate::enrollment::{self as rules, Choice, Policy, Skip, Window};
+use crate::http::context::{Context, Locale, stored};
+use crate::http::handlers::event::{Face, face, seats};
+use crate::http::shell::{display_name, set_title, shell};
+
+const INCLUDE: &str = "include";
+const LOCK_ATTEMPTS: u32 = 3;
+/// Django's `UNLIMITED_SLOTS`: an owner no pass configuration covers.
+const UNLIMITED_SLOTS: i64 = 1_000_000_000;
+
+#[derive(Clone, db::FromRow)]
+struct SessionRow {
+    id: i64,
+    title: String,
+    description: String,
+    participants_limit: i64,
+    presenter_id: Option<i64>,
+    event_id: i64,
+    event_slug: String,
+    event_name: String,
+    start_time: Option<String>,
+    end_time: Option<String>,
+    host: String,
+}
+
+#[derive(Clone, db::FromRow)]
+struct WindowRow {
+    id: i64,
+    percentage_slots: i64,
+    max_waitlist_sessions: i64,
+    restrict_to_configured_users: bool,
+    allow_anonymous_enrollment: bool,
+    limit_to_end_time: bool,
+    end_time: String,
+}
+
+#[derive(Clone, db::FromRow)]
+struct PersonRow {
+    id: i64,
+    name: String,
+    email: String,
+    is_active: bool,
+}
+
+#[derive(db::FromRow)]
+struct Id {
+    id: i64,
+}
+
+#[derive(db::FromRow)]
+struct StatusRow {
+    user_id: i64,
+    status: String,
+}
+
+#[derive(db::FromRow)]
+struct CountRow {
+    user_id: i64,
+    count: i64,
+}
+
+/// What the page read, as Django's `MemberEnrollPageDTO` holds it for this slice.
+struct Page {
+    session: SessionRow,
+    windows: Vec<Window>,
+    viewer: PersonRow,
+    /// The viewer first, then the companions they manage.
+    household: Vec<PersonRow>,
+    statuses: HashMap<i64, String>,
+    conflicted: HashSet<i64>,
+    overlapping: HashSet<i64>,
+    host_ids: Vec<i64>,
+    fields: HashMap<i64, rules::Field>,
+    passes: i64,
+    actor_configured: bool,
+    enrolled: i64,
+    waiting: i64,
+}
+
+fn ids_json(ids: &[i64]) -> String {
+    serde_json::to_string(ids).unwrap_or_else(|_| "[]".to_owned())
+}
+
+async fn read_session(context: &Context, slug: &str, session_id: i64) -> laravel::Result<Option<SessionRow>> {
+    let sphere_id = context.sphere.id;
+    db::query!(
+        "SELECT s.id AS id, s.title AS title, s.description AS description,
+                s.participants_limit AS participants_limit, s.presenter_id AS presenter_id,
+                e.id AS event_id, e.slug AS event_slug, e.name AS event_name,
+                a.start_time AS start_time, a.end_time AS end_time,
+                COALESCE(NULLIF(u.name, ''), u.username, '') AS host
+           FROM session s
+           JOIN event e ON e.id = s.event_id
+           LEFT JOIN agenda_item a ON a.session_id = s.id
+           LEFT JOIN user u ON u.id = s.presenter_id
+          WHERE s.id = {session_id} AND e.slug = {slug} AND e.sphere_id = {sphere_id}
+            AND s.deleted_at IS NULL AND e.deleted_at IS NULL"
+    )
+    .select_one_as()
+    .await
+}
+
+/// Django's `get_eligible_enrollment_configs`: the windows open now that can seat this session.
+async fn eligible_windows(session: &SessionRow, now: &str) -> laravel::Result<Vec<Window>> {
+    let event_id = session.event_id;
+    let rows: Vec<WindowRow> = db::query!(
+        "SELECT id, percentage_slots, max_waitlist_sessions, restrict_to_configured_users,
+                allow_anonymous_enrollment, limit_to_end_time, end_time
+           FROM enrollment_config
+          WHERE event_id = {event_id} AND start_time <= {now} AND {now} < end_time
+          ORDER BY id"
+    )
+    .select_as()
+    .await?;
+    Ok(rows
+        .into_iter()
+        .filter(|row| {
+            session.participants_limit > 0
+                && (!row.limit_to_end_time
+                    || session.start_time.as_deref().is_some_and(|start| start < row.end_time.as_str()))
+        })
+        .map(|row| Window {
+            id: row.id,
+            percentage_slots: row.percentage_slots,
+            max_waitlist_sessions: row.max_waitlist_sessions,
+            restrict_to_configured_users: row.restrict_to_configured_users,
+            allow_anonymous_enrollment: row.allow_anonymous_enrollment,
+        })
+        .collect())
+}
+
+/// Django's `virtual_config(...).allowed_slots`: the passes the open windows grant this address.
+async fn passes(event_id: i64, email: &str, now: &str) -> laravel::Result<i64> {
+    if email.is_empty() {
+        return Ok(0);
+    }
+    let domain = email.rsplit_once('@').map(|(_, domain)| domain.to_lowercase()).unwrap_or_default();
+    let user: i64 = db::query!(
+        "SELECT COALESCE(SUM(uc.allowed_slots), 0) FROM user_enrollment_config uc
+           JOIN enrollment_config ec ON ec.id = uc.enrollment_config_id
+          WHERE ec.event_id = {event_id} AND ec.start_time <= {now} AND {now} < ec.end_time
+            AND uc.user_email = {email}"
+    )
+    .scalar::<i64>()
+    .await?
+    .unwrap_or(0);
+    let by_domain: i64 = db::query!(
+        "SELECT COALESCE(SUM(dc.allowed_slots_per_user), 0) FROM domain_enrollment_config dc
+           JOIN enrollment_config ec ON ec.id = dc.enrollment_config_id
+          WHERE ec.event_id = {event_id} AND ec.start_time <= {now} AND {now} < ec.end_time
+            AND dc.domain = {domain}"
+    )
+    .scalar::<i64>()
+    .await?
+    .unwrap_or(0);
+    Ok(user + by_domain)
+}
+
+async fn people(viewer_id: i64) -> laravel::Result<Vec<PersonRow>> {
+    db::query!(
+        "SELECT id, COALESCE(NULLIF(name, ''), username, '') AS name, email, is_active FROM user
+          WHERE id = {viewer_id} OR (user_type = 'connected' AND manager_id = {viewer_id})
+          ORDER BY id = {viewer_id} DESC, id"
+    )
+    .select_as()
+    .await
+}
+
+async fn statuses(session_id: i64, user_ids: &[i64]) -> laravel::Result<HashMap<i64, String>> {
+    let ids = ids_json(user_ids);
+    let rows: Vec<StatusRow> = db::query!(
+        "SELECT user_id, status FROM session_participant
+          WHERE session_id = {session_id} AND user_id IN (SELECT value FROM json_each({ids}))"
+    )
+    .select_as()
+    .await?;
+    Ok(rows.into_iter().map(|row| (row.user_id, row.status)).collect())
+}
+
+/// Django's `conflicted_user_ids` (a seat held in an overlapping session of the event) and,
+/// with `any_status`, `overlapping_user_ids` (any row there, the page's conflict badge).
+async fn overlapping(session: &SessionRow, user_ids: &[i64], any_status: bool) -> laravel::Result<HashSet<i64>> {
+    let (Some(start), Some(end)) = (session.start_time.clone(), session.end_time.clone()) else {
+        return Ok(HashSet::new());
+    };
+    let (event_id, session_id, ids) = (session.event_id, session.id, ids_json(user_ids));
+    let rows: Vec<i64> = db::query!(
+        "SELECT DISTINCT p.user_id AS id FROM session_participant p
+           JOIN session s ON s.id = p.session_id
+           JOIN agenda_item a ON a.session_id = s.id
+          WHERE s.event_id = {event_id} AND p.session_id <> {session_id}
+            AND a.start_time < {end} AND a.end_time > {start}
+            AND ({any_status} OR p.status IN ('confirmed', 'offered'))
+            AND p.user_id IN (SELECT value FROM json_each({ids}))"
+    )
+    .select_as::<Id>()
+    .await?.into_iter().map(|row| row.id).collect::<Vec<i64>>();
+    Ok(rows.into_iter().collect())
+}
+
+async fn host_ids(session: &SessionRow) -> laravel::Result<Vec<i64>> {
+    let session_id = session.id;
+    let mut ids: Vec<i64> = db::query!(
+        "SELECT f.user_id AS id FROM facilitator f JOIN session_facilitators sf ON sf.facilitator_id = f.id
+          WHERE sf.session_id = {session_id} AND f.user_id IS NOT NULL"
+    )
+    .select_as::<Id>()
+    .await?.into_iter().map(|row| row.id).collect::<Vec<i64>>();
+    ids.extend(session.presenter_id);
+    Ok(ids)
+}
+
+async fn counts(session_id: i64) -> laravel::Result<(i64, i64)> {
+    let enrolled = db::query!(
+        "SELECT COUNT(*) FROM session_participant WHERE session_id = {session_id} AND status IN ('confirmed', 'offered')"
+    )
+    .scalar::<i64>()
+    .await?
+    .unwrap_or(0);
+    let waiting =
+        db::query!("SELECT COUNT(*) FROM session_participant WHERE session_id = {session_id} AND status = 'waiting'")
+            .scalar::<i64>()
+            .await?
+            .unwrap_or(0);
+    Ok((enrolled, waiting))
+}
+
+/// Seats on offer: the most liberal share among the windows that can seat the session.
+fn seat_limit(session: &SessionRow, windows: &[Window]) -> i64 {
+    if windows.is_empty() {
+        return session.participants_limit;
+    }
+    Policy::for_actor(windows, true).effective_participants_limit(session.participants_limit)
+}
+
+/// Django's `read_page` for the viewer and their companions.
+async fn read_page(context: &Context, session: SessionRow) -> laravel::Result<Page> {
+    let viewer_id = context.viewer.as_ref().map_or(0, |viewer| viewer.id);
+    let now = context.now_stored();
+    let household = people(viewer_id).await?;
+    let viewer = household.iter().find(|person| person.id == viewer_id).cloned().unwrap_or(PersonRow {
+        id: viewer_id,
+        name: String::new(),
+        email: String::new(),
+        is_active: true,
+    });
+    let ids: Vec<i64> = household.iter().map(|person| person.id).collect();
+    let windows = eligible_windows(&session, &now).await?;
+    let statuses = statuses(session.id, &ids).await?;
+    let conflicted = overlapping(&session, &ids, false).await?;
+    let overlapping = overlapping(&session, &ids, true).await?;
+    let host_ids = host_ids(&session).await?;
+    let passes = passes(session.event_id, &viewer.email, &now).await?;
+    let policy = Policy::for_actor(&windows, passes > 0);
+    let (event_id, json) = (session.event_id, ids_json(&ids));
+    let waitlisted: Vec<CountRow> = db::query!(
+        "SELECT p.user_id AS user_id, COUNT(*) AS count FROM session_participant p
+           JOIN session s ON s.id = p.session_id JOIN agenda_item a ON a.session_id = s.id
+          WHERE p.status = 'waiting' AND s.event_id = {event_id}
+            AND p.user_id IN (SELECT value FROM json_each({json})) GROUP BY p.user_id"
+    )
+    .select_as()
+    .await?;
+    let waitlisted: HashMap<i64, i64> = waitlisted.into_iter().map(|row| (row.user_id, row.count)).collect();
+    let restricted_out = !windows.is_empty() && !policy.can_enroll();
+    let fields = household
+        .iter()
+        .map(|person| {
+            let field = rules::person_field(&rules::PersonFacts {
+                status: statuses.get(&person.id).map(String::as_str),
+                is_host: host_ids.contains(&person.id),
+                is_member: false,
+                needs_accept: false,
+                member_can_enroll: true,
+                has_conflict: conflicted.contains(&person.id),
+                has_email: !person.email.is_empty(),
+                can_enroll: policy.can_enroll(),
+                can_join_wl: waitlisted.get(&person.id).copied().unwrap_or(0) < policy.max_waitlist_sessions(),
+                restricted_out,
+            });
+            (person.id, field)
+        })
+        .collect();
+    let (enrolled, waiting) = counts(session.id).await?;
+    Ok(Page {
+        actor_configured: !viewer.email.is_empty() && passes > 0,
+        session,
+        windows,
+        viewer,
+        household,
+        statuses,
+        conflicted,
+        overlapping,
+        host_ids,
+        fields,
+        passes,
+        enrolled,
+        waiting,
+    })
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Row {
+    user_id: i64,
+    name: String,
+    is_viewer: bool,
+    badge: &'static str,
+    badge_label: String,
+    reason: String,
+    current_in: bool,
+    disabled: bool,
+    box_checked: bool,
+    occupies_seat: bool,
+}
+
+/// Django's `enroll_row_state` and its badge.
+fn row(page: &Page, person: &PersonRow, locale: Locale) -> Row {
+    let status = page.statuses.get(&person.id).map(String::as_str);
+    let field = &page.fields[&person.id];
+    let is_host = field.help == rules::Help::SessionHost;
+    let (badge, label) = match status {
+        Some("confirmed") => ("success", "Already enrolled"),
+        Some("offered") => ("warning", "Spot offered"),
+        Some("waiting") => ("warning", "On the waiting list"),
+        _ if is_host => ("muted", "Runs this session"),
+        _ if page.overlapping.contains(&person.id) => ("danger", "Time conflict"),
+        _ => ("muted", "Available"),
+    };
+    let current_in = status.is_some();
+    let includable = field.choices.iter().any(|choice| matches!(choice, Choice::Enroll | Choice::Waitlist));
+    let (disabled, reason) = if current_in {
+        let disabled = !field.choices.contains(&Choice::Cancel);
+        (disabled, if disabled { "They manage their own enrollment" } else { "" })
+    } else {
+        let reason = if is_host {
+            "Runs this session"
+        } else if page.overlapping.contains(&person.id) {
+            "Time conflict"
+        } else if !includable {
+            "Enrollment not available"
+        } else {
+            ""
+        };
+        (!reason.is_empty(), reason)
+    };
+    let is_viewer = person.id == page.viewer.id;
+    Row {
+        user_id: person.id,
+        name: display_name(&person.name, &person.email),
+        is_viewer,
+        badge,
+        badge_label: locale.t(label),
+        reason: if reason.is_empty() || reason == label { String::new() } else { locale.t(reason) },
+        current_in,
+        disabled,
+        box_checked: current_in || (is_viewer && !disabled),
+        occupies_seat: matches!(status, Some("confirmed" | "offered")),
+    }
+}
+
+/// Where a refused request goes, and what it is told (Django's `RedirectError`).
+enum Refusal {
+    NotFound,
+    NoWindow,
+    Nothing { quiet: bool },
+    SeatsShort { requested: i64, available: i64 },
+    PassesSpent { name: String, used: i64, allowed: i64 },
+}
+
+impl Refusal {
+    fn message(&self, locale: Locale) -> (&'static str, String) {
+        match self {
+            Self::NotFound => ("error", locale.t("Session not found.")),
+            Self::NoWindow => ("error", locale.t("No enrollment configuration is available for this session.")),
+            Self::Nothing { quiet: true } => ("warning", locale.t("No changes.")),
+            Self::Nothing { quiet: false } => ("warning", locale.t("Please select at least one user to enroll.")),
+            Self::SeatsShort { requested, available } => (
+                "error",
+                locale
+                    .t("Not enough spots available. {} spots requested, {} available. Please use waiting list for some users.")
+                    .replacen("{}", &requested.to_string(), 1)
+                    .replacen("{}", &available.to_string(), 1),
+            ),
+            Self::PassesSpent { name, used, allowed } => (
+                "error",
+                locale
+                    .t("%(name)s: Cannot enroll more users. You have already enrolled %(used)s out of %(allowed)s unique people (each person can enroll in multiple sessions). Only %(available)s slots remaining for new people.")
+                    .replace("%(name)s", name)
+                    .replace("%(used)s", &used.to_string())
+                    .replace("%(allowed)s", &allowed.to_string())
+                    .replace("%(available)s", &(allowed - used).max(0).to_string()),
+            ),
+        }
+    }
+}
+
+#[derive(Default)]
+struct Outcome {
+    enrolled: Vec<String>,
+    waitlisted: Vec<String>,
+    cancelled: Vec<String>,
+    skipped: Vec<String>,
+    freed_seat: bool,
+}
+
+fn status_of(choice: Choice) -> Option<&'static str> {
+    match choice {
+        Choice::Enroll => Some("confirmed"),
+        Choice::Waitlist => Some("waiting"),
+        Choice::Cancel => None,
+    }
+}
+
+/// Django's `_desired_requests` (the page's include boxes) or `_explicit_requests` (the footer).
+fn requests(page: &Page, submitted: &HashMap<i64, String>, desired: bool) -> Vec<(i64, Choice)> {
+    if !desired {
+        return page
+            .household
+            .iter()
+            .filter(|person| person.is_active)
+            .filter_map(|person| submitted.get(&person.id).and_then(|value| Choice::parse(value)).map(|c| (person.id, c)))
+            .collect();
+    }
+    let mut cancels = Vec::new();
+    let mut wants_in: Vec<(i64, &[Choice])> = Vec::new();
+    let mut freed = 0;
+    for person in page.household.iter().filter(|person| person.is_active) {
+        let choices = page.fields[&person.id].choices.as_slice();
+        let status = page.statuses.get(&person.id).map(String::as_str);
+        let currently_in = matches!(status, Some("confirmed" | "waiting" | "offered"));
+        if submitted.get(&person.id).map(String::as_str) == Some(INCLUDE) {
+            if currently_in || page.conflicted.contains(&person.id) {
+                continue;
+            }
+            if choices.iter().any(|choice| matches!(choice, Choice::Enroll | Choice::Waitlist)) {
+                wants_in.push((person.id, choices));
+            }
+        } else if currently_in && choices.contains(&Choice::Cancel) {
+            cancels.push((person.id, Choice::Cancel));
+            freed += i64::from(matches!(status, Some("confirmed" | "offered")));
+        }
+    }
+    let policy = Policy::for_actor(&page.windows, page.actor_configured);
+    let available = policy.available_slots(page.session.participants_limit, page.enrolled - freed);
+    cancels.extend(rules::route(available, &wants_in));
+    cancels
+}
+
+/// Django's `_allowance`: who would spend a pass, if the seating window asks for passes.
+fn newcomers<'a>(page: &'a Page, submitted: &HashMap<i64, String>) -> Option<Vec<&'a PersonRow>> {
+    if !Policy::for_actor(&page.windows, page.actor_configured).requires_slot_allowance() {
+        return None;
+    }
+    let fresh: Vec<&PersonRow> = page
+        .household
+        .iter()
+        .filter(|person| match submitted.get(&person.id).map(String::as_str) {
+            Some("enroll") => true,
+            Some(INCLUDE) => !page.statuses.contains_key(&person.id),
+            _ => false,
+        })
+        .collect();
+    (!fresh.is_empty()).then_some(fresh)
+}
+
+/// Django's `can_enroll_users`: a pass covers one distinct person seated anywhere in the event.
+async fn allowance_refusal(page: &Page, submitted: &HashMap<i64, String>) -> laravel::Result<Option<Refusal>> {
+    let Some(fresh) = newcomers(page, submitted) else {
+        return Ok(None);
+    };
+    let (event_id, payers) = (page.session.event_id, ids_json(&page.household.iter().map(|p| p.id).collect::<Vec<_>>()));
+    let seated: Vec<i64> = db::query!(
+        "SELECT DISTINCT p.user_id AS id FROM session_participant p JOIN session s ON s.id = p.session_id
+          WHERE s.event_id = {event_id} AND p.status IN ('confirmed', 'offered')
+            AND p.user_id IN (SELECT value FROM json_each({payers}))"
+    )
+    .select_as::<Id>()
+    .await?.into_iter().map(|row| row.id).collect::<Vec<i64>>();
+    let used = seated.len() as i64;
+    let wanted: HashSet<i64> = seated.into_iter().chain(fresh.iter().map(|person| person.id)).collect();
+    if wanted.len() as i64 <= page.passes {
+        return Ok(None);
+    }
+    Ok(Some(Refusal::PassesSpent {
+        name: display_name(&fresh[0].name, &fresh[0].email),
+        used,
+        allowed: page.passes,
+    }))
+}
+
+/// Take the database's write lock before anything the seat decision reads.
+async fn lock_session(tx: &mut db::AnyTransaction<'_>, session_id: i64) -> laravel::Result<()> {
+    db::query!(tx, "UPDATE session SET modification_time = modification_time WHERE id = {session_id}")
+        .update()
+        .await?;
+    Ok(())
+}
+
+/// Django's `MemberEnrollmentService._take`, under the lock.
+async fn take(page: &Page, submitted: &HashMap<i64, String>, asked: &[(i64, Choice)]) -> laravel::Result<Result<Outcome, Refusal>> {
+    let session = page.session.clone();
+    let names: HashMap<i64, String> =
+        page.household.iter().map(|person| (person.id, display_name(&person.name, &person.email))).collect();
+    db::transaction_with_attempts(LOCK_ATTEMPTS, async |tx| {
+        let session_id = session.id;
+        lock_session(tx, session_id).await?;
+        let enrolled = db::query!(
+            tx,
+            "SELECT COUNT(*) FROM session_participant WHERE session_id = {session_id} AND status IN ('confirmed', 'offered')"
+        )
+        .scalar::<i64>()
+        .await?
+        .unwrap_or(0);
+        if let Some(refusal) = allowance_refusal(page, submitted).await? {
+            tracing::info!(session_id, "enroll refused under the lock: passes spent");
+            return Ok(Err(refusal));
+        }
+        let user_ids: Vec<i64> = asked.iter().map(|(user_id, _)| *user_id).collect();
+        let current = statuses(session_id, &user_ids).await?;
+        let requests: Vec<(i64, Choice)> = asked
+            .iter()
+            .copied()
+            .filter(|(user_id, choice)| status_of(*choice).is_none_or(|status| current.get(user_id).map(String::as_str) != Some(status)))
+            .collect();
+        if !asked.is_empty() && requests.is_empty() {
+            return Ok(Err(Refusal::Nothing { quiet: true }));
+        }
+        let freed = requests
+            .iter()
+            .filter(|(user_id, choice)| *choice == Choice::Cancel && matches!(current.get(user_id).map(String::as_str), Some("confirmed" | "offered")))
+            .count() as i64;
+        let members = requests.iter().filter(|(_, choice)| *choice == Choice::Enroll).count() as i64;
+        if members > 0 {
+            let room = Policy::for_actor(&page.windows, page.actor_configured)
+                .available_slots(session.participants_limit, enrolled - freed);
+            if members > room {
+                tracing::info!(session_id, members, room, "enroll refused: seats short");
+                return Ok(Err(Refusal::SeatsShort { requested: members, available: room }));
+            }
+        }
+        let shadowbanned: Vec<i64> = match session.presenter_id {
+            Some(presenter) => db::query!(tx, "SELECT target_id AS id FROM shadowban WHERE owner_id = {presenter}").select_as::<Id>().await?.into_iter().map(|row| row.id).collect::<Vec<i64>>(),
+            None => Vec::new(),
+        };
+        let enrolling: Vec<i64> = requests.iter().filter(|(_, c)| *c == Choice::Enroll).map(|(id, _)| *id).collect();
+        let conflicted = overlapping(&session, &enrolling, false).await?;
+        let now = stored(laravel::time::Timestamp::now());
+        let mut outcome = Outcome::default();
+        let mut ordered = requests.clone();
+        ordered.sort_by_key(|(_, choice)| *choice != Choice::Cancel);
+        for (user_id, choice) in ordered {
+            let name = names.get(&user_id).cloned().unwrap_or_default();
+            if choice == Choice::Cancel {
+                let deleted =
+                    db::query!(tx, "DELETE FROM session_participant WHERE session_id = {session_id} AND user_id = {user_id}")
+                        .delete()
+                        .await?;
+                if deleted == 0 {
+                    outcome.skipped.push(name);
+                    continue;
+                }
+                outcome.freed_seat |= matches!(current.get(&user_id).map(String::as_str), Some("confirmed" | "offered"));
+                outcome.cancelled.push(name);
+                continue;
+            }
+            let skip = rules::skip_reason(
+                page.host_ids.contains(&user_id),
+                shadowbanned.contains(&user_id),
+                conflicted.contains(&user_id),
+                choice,
+                current.contains_key(&user_id),
+                false,
+            );
+            if let Some(skip) = skip {
+                outcome.skipped.push(format!("{name} ({})", skip_label(skip)));
+                continue;
+            }
+            let status = status_of(choice).unwrap_or("waiting");
+            let updated = db::query!(
+                tx,
+                "UPDATE session_participant SET status = {status}, party_id = NULL, modification_time = {now}
+                  WHERE session_id = {session_id} AND user_id = {user_id}"
+            )
+            .update()
+            .await?;
+            if updated == 0 {
+                db::query!(
+                    tx,
+                    "INSERT INTO session_participant
+                       (creation_time, modification_time, status, session_id, user_id, claim_token, party_id, enrolled_by_id)
+                     VALUES ({now}, {now}, {status}, {session_id}, {user_id}, '', NULL, NULL)"
+                )
+                .insert()
+                .await?;
+            }
+            if status == "confirmed" { outcome.enrolled.push(name) } else { outcome.waitlisted.push(name) }
+        }
+        tracing::info!(
+            session_id,
+            enrolled = outcome.enrolled.len(),
+            waitlisted = outcome.waitlisted.len(),
+            cancelled = outcome.cancelled.len(),
+            skipped = outcome.skipped.len(),
+            "enrollment submit committed"
+        );
+        Ok(Ok(outcome))
+    })
+    .await
+}
+
+const fn skip_label(skip: Skip) -> &'static str {
+    match skip {
+        Skip::SessionHost => "session host",
+        Skip::NotAvailable => "not available",
+        Skip::TimeConflict => "time conflict",
+        Skip::ManagesOwn => "manages their own enrollment",
+    }
+}
+
+#[derive(db::FromRow)]
+struct WaiterRow {
+    id: i64,
+    user_id: i64,
+    party_id: Option<i64>,
+    user_type: String,
+    manager_id: Option<i64>,
+}
+
+#[derive(db::FromRow)]
+struct OwnerRow {
+    id: i64,
+    email: String,
+    email_verified: bool,
+    language: String,
+}
+
+#[derive(db::FromRow)]
+struct PromotionRow {
+    start_time: Option<String>,
+    promotion_mode: Option<String>,
+}
+
+struct Promoted {
+    to: String,
+    subject: String,
+    body: String,
+}
+
+/// Django's `WaitlistPromotionService.fill_freed_seats` in AUTO mode: lock, pick whole
+/// parties FIFO, confirm them, ring their bells in the same transaction; mail after commit.
+async fn fill_freed_seats(session: &SessionRow, domain: &str) -> laravel::Result<usize> {
+    let session = session.clone();
+    let now_at = laravel::time::Timestamp::now();
+    let now = stored(now_at);
+    let mails: Vec<Promoted> = db::transaction_with_attempts(LOCK_ATTEMPTS, async |tx| {
+        let session_id = session.id;
+        lock_session(tx, session_id).await?;
+        let Some(state): Option<PromotionRow> = db::query!(
+            tx,
+            "SELECT a.start_time AS start_time, c.promotion_mode AS promotion_mode
+               FROM session s
+               LEFT JOIN agenda_item a ON a.session_id = s.id
+               LEFT JOIN proposal_category c ON c.id = s.category_id
+              WHERE s.id = {session_id}"
+        )
+        .select_one_as()
+        .await?
+        else {
+            return Ok(Vec::new());
+        };
+        let Some(start) = state.start_time.clone() else {
+            tracing::info!(session_id, "promotes nobody: not on the timetable");
+            return Ok(Vec::new());
+        };
+        if now >= start {
+            tracing::info!(session_id, "promotes nobody: already started");
+            return Ok(Vec::new());
+        }
+        if state.promotion_mode.as_deref().is_some_and(|mode| mode != "auto") {
+            // TODO: OFFER_CLAIM offers (claim token, expiry timer) are not ported; nobody moves.
+            tracing::warn!(session_id, mode = ?state.promotion_mode, "promotes nobody: offer mode is not ported");
+            return Ok(Vec::new());
+        }
+        let rows: Vec<WaiterRow> = db::query!(
+            tx,
+            "SELECT p.id AS id, p.user_id AS user_id, p.party_id AS party_id, u.user_type AS user_type, u.manager_id AS manager_id
+               FROM session_participant p JOIN user u ON u.id = p.user_id
+              WHERE p.session_id = {session_id} AND p.status = 'waiting' ORDER BY p.creation_time, p.id"
+        )
+        .select_as()
+        .await?;
+        if rows.is_empty() {
+            return Ok(Vec::new());
+        }
+        let waiter_ids: Vec<i64> = rows.iter().map(|row| row.user_id).collect();
+        let conflicted = overlapping(&session, &waiter_ids, false).await?;
+        let sponsor = |row: &WaiterRow| (row.user_type == "connected").then_some(row.manager_id).flatten();
+        let recipients: Vec<i64> = rows.iter().map(|row| sponsor(row).unwrap_or(row.user_id)).collect();
+        let event_id = session.event_id;
+        let seated_ids = ids_json(&waiter_ids.iter().chain(recipients.iter()).copied().collect::<Vec<_>>());
+        let seated: HashSet<i64> = db::query!(
+            tx,
+            "SELECT DISTINCT p.user_id AS id FROM session_participant p JOIN session s ON s.id = p.session_id
+              WHERE s.event_id = {event_id} AND p.status IN ('confirmed', 'offered')
+                AND (p.user_id IN (SELECT value FROM json_each({seated_ids}))
+                     OR p.user_id IN (SELECT id FROM user WHERE user_type = 'connected'
+                                       AND manager_id IN (SELECT value FROM json_each({seated_ids}))))"
+        )
+        .select_as::<Id>()
+        .await?.into_iter().map(|row| row.id).collect::<Vec<i64>>()
+        .into_iter()
+        .collect();
+        let mut slots: HashMap<i64, i64> = HashMap::new();
+        for owner in &recipients {
+            if slots.contains_key(owner) {
+                continue;
+            }
+            let row: Option<OwnerRow> = db::query!(
+                tx,
+                "SELECT id, email, email_verified, language FROM user WHERE id = {owner}"
+            )
+            .select_one_as()
+            .await?;
+            let email = row.map(|row| row.email).unwrap_or_default();
+            let configured: i64 = if email.is_empty() {
+                0
+            } else {
+                db::query!(
+                    tx,
+                    "SELECT COUNT(*) FROM user_enrollment_config uc JOIN enrollment_config ec ON ec.id = uc.enrollment_config_id
+                      WHERE ec.event_id = {event_id} AND ec.start_time <= {now} AND {now} < ec.end_time AND uc.user_email = {email}"
+                )
+                .scalar::<i64>()
+                .await?
+                .unwrap_or(0)
+            };
+            let remaining = if configured == 0 {
+                UNLIMITED_SLOTS
+            } else {
+                let allowed = passes(event_id, &email, &now).await?;
+                let household: Vec<i64> = db::query!(
+                    tx,
+                    "SELECT id FROM user WHERE id = {owner} OR (user_type = 'connected' AND manager_id = {owner})"
+                )
+                .select_as::<Id>()
+                .await?.into_iter().map(|row| row.id).collect::<Vec<i64>>();
+                allowed - household.iter().filter(|id| seated.contains(id)).count() as i64
+            };
+            slots.insert(*owner, remaining);
+        }
+        let waiting: Vec<rules::Waiter> = rows
+            .iter()
+            .zip(&recipients)
+            .map(|(row, recipient)| rules::Waiter {
+                participation_id: row.id,
+                user_id: row.user_id,
+                party_id: row.party_id,
+                sponsor_id: sponsor(row),
+                recipient_user_id: *recipient,
+                has_conflict: conflicted.contains(&row.user_id),
+                holds_event_seat: seated.contains(&row.user_id),
+                owner_slots_remaining: slots[recipient],
+            })
+            .collect();
+        let windows = eligible_windows(&session, &now).await?;
+        let enrolled = db::query!(
+            tx,
+            "SELECT COUNT(*) FROM session_participant WHERE session_id = {session_id} AND status IN ('confirmed', 'offered')"
+        )
+        .scalar::<i64>()
+        .await?
+        .unwrap_or(0);
+        let seats_left = (seat_limit(&session, &windows) - enrolled).max(0);
+        let hosts = host_ids(&session).await?;
+        let shadowbanned: Vec<i64> = match session.presenter_id {
+            Some(presenter) => db::query!(tx, "SELECT target_id AS id FROM shadowban WHERE owner_id = {presenter}").select_as::<Id>().await?.into_iter().map(|row| row.id).collect::<Vec<i64>>(),
+            None => Vec::new(),
+        };
+        let parties = rules::select_promotable_parties(seats_left, &waiting, &hosts, &shadowbanned);
+        if parties.is_empty() {
+            tracing::info!(session_id, seats_left, waiting = waiting.len(), "promotes nobody");
+            return Ok(Vec::new());
+        }
+        let url = format!("http://{domain}/event/{}/?session={session_id}", session.event_slug);
+        let mut mails = Vec::new();
+        for party in parties {
+            let ids = ids_json(&party.iter().map(|waiter| waiter.participation_id).collect::<Vec<_>>());
+            db::query!(
+                tx,
+                "UPDATE session_participant SET status = 'confirmed', modification_time = {now}
+                  WHERE id IN (SELECT value FROM json_each({ids}))"
+            )
+            .update()
+            .await?;
+            let mut told: Vec<i64> = Vec::new();
+            for waiter in party {
+                if told.contains(&waiter.recipient_user_id) {
+                    continue;
+                }
+                told.push(waiter.recipient_user_id);
+                let recipient = waiter.recipient_user_id;
+                let Some(owner): Option<OwnerRow> =
+                    db::query!(tx, "SELECT id, email, email_verified, language FROM user WHERE id = {recipient}")
+                        .select_one_as()
+                        .await?
+                else {
+                    continue;
+                };
+                let locale = if owner.language == "en" { Locale::En } else { Locale::Pl };
+                let title = locale.t("You're in: a spot opened in %(session)s").replace("%(session)s", &session.title);
+                let body = locale.t("A confirmed spot opened up and you have been enrolled automatically.");
+                let payload = serde_json::json!({ "session_id": session_id }).to_string();
+                let owner_id = owner.id;
+                db::query!(
+                    tx,
+                    "INSERT INTO notification (kind, title, body, url, payload, creation_time, read_at, recipient_id)
+                     VALUES ('waitlist_promoted', {title}, {body}, {url}, {payload}, {now}, NULL, {owner_id})"
+                )
+                .insert()
+                .await?;
+                if owner.email_verified && !owner.email.is_empty() {
+                    mails.push(Promoted { to: owner.email, subject: title, body: format!("{body}\n\n{url}") });
+                }
+            }
+        }
+        tracing::info!(session_id, promoted = mails.len(), "waiting list promoted");
+        Ok(mails)
+    })
+    .await?;
+    let sent = mails.len();
+    for promoted in mails {
+        // SMTP cannot be un-sent, so mail waits for the commit; a failed send keeps the seat.
+        if let Err(error) = mail::to(promoted.to.as_str()).send(PromotedMail(promoted)).await {
+            tracing::error!(%error, "promotion mail failed");
+        }
+    }
+    Ok(sent)
+}
+
+struct PromotedMail(Promoted);
+
+impl Mailable for PromotedMail {
+    fn build(&self) -> laravel::Result<Message> {
+        Ok(Message::new().subject(self.0.subject.clone()).text(self.0.body.clone()))
+    }
+}
+
+fn enroll_url(session: &SessionRow) -> String {
+    format!("/event/{}/session/{}/enrollment/", session.event_slug, session.id)
+}
+
+pub async fn show(Params((slug, session_id)): Params<(String, i64)>, request: Request) -> laravel::Result<Response> {
+    let context = Context::load(&request).await?;
+    if context.viewer.is_none() {
+        return Ok(Redirect::to(format!("/crowd/auth0/do/login?next={}", context.path)).into_response());
+    }
+    let Some(session) = read_session(&context, &slug, session_id).await? else {
+        inertia::flash("error", context.locale.t("Session not found."))?;
+        return Ok(Redirect::to("/".to_owned()).into_response());
+    };
+    let page = read_page(&context, session).await?;
+    let rows: Vec<Row> = page.household.iter().map(|person| row(&page, person, context.locale)).collect();
+    let limit = seat_limit(&page.session, &page.windows);
+    set_title(&context, &page.session.title, true);
+    let shell = shell(&context).await?;
+    Ok(inertia::render(
+        "Enroll",
+        props! {
+            shell,
+            session => serde_json::json!({
+                "id": page.session.id,
+                "title": page.session.title,
+                "host": page.session.host,
+                "description": page.session.description,
+            }),
+            event => serde_json::json!({ "slug": page.session.event_slug, "name": page.session.event_name }),
+            seats => serde_json::json!({
+                "enrolled": page.enrolled,
+                "waiting": page.waiting,
+                "limit": limit,
+                "left": (limit - page.enrolled).max(0),
+            }),
+            rows,
+        },
+    )
+    .into_response())
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Sync {
+    session: i64,
+    status: Option<String>,
+    enrolled: i64,
+    waiting: i64,
+    limit: i64,
+    confirmed: Vec<Face>,
+    queue: Vec<Face>,
+    error: String,
+}
+
+async fn sync(session: &SessionRow, viewer_id: i64, now: &str, error: String) -> laravel::Result<Sync> {
+    let windows = eligible_windows(session, now).await?;
+    let (enrolled, waiting) = counts(session.id).await?;
+    let status = statuses(session.id, &[viewer_id]).await?.remove(&viewer_id);
+    let seated = seats(session.event_id, Some(session.id)).await?;
+    Ok(Sync {
+        session: session.id,
+        status,
+        enrolled,
+        waiting,
+        limit: seat_limit(session, &windows),
+        confirmed: seated.iter().filter(|seat| seat.status != "waiting").map(face).collect(),
+        queue: seated.iter().filter(|seat| seat.status == "waiting").map(face).collect(),
+        error,
+    })
+}
+
+pub async fn submit(Params((slug, session_id)): Params<(String, i64)>, request: Request) -> laravel::Result<Response> {
+    let context = Context::load(&request).await?;
+    let footer = request.header("x-enroll-footer").is_some();
+    let Some(viewer_id) = context.viewer.as_ref().map(|viewer| viewer.id) else {
+        return Ok(Redirect::to(format!("/crowd/auth0/do/login?next={}", context.path)).into_response());
+    };
+    let Some(session) = read_session(&context, &slug, session_id).await? else {
+        return refuse(&context, None, &Refusal::NotFound, footer, viewer_id).await;
+    };
+    let form: HashMap<String, String> = request.parse()?;
+    let desired = form.get("enroll_mode").map(String::as_str) == Some("desired");
+    let submitted: HashMap<i64, String> = form
+        .iter()
+        .filter_map(|(key, value)| key.strip_prefix("user_")?.parse().ok().map(|id| (id, value.clone())))
+        .collect();
+    let page = read_page(&context, session).await?;
+    if let Some(refusal) = allowance_refusal(&page, &submitted).await? {
+        return refuse(&context, Some(&page.session), &refusal, footer, viewer_id).await;
+    }
+    let asked = requests(&page, &submitted, desired);
+    let all_cancels = !asked.is_empty() && asked.iter().all(|(_, choice)| *choice == Choice::Cancel);
+    if !all_cancels && page.windows.is_empty() {
+        return refuse(&context, Some(&page.session), &Refusal::NoWindow, footer, viewer_id).await;
+    }
+    if asked.is_empty() {
+        return refuse(&context, Some(&page.session), &Refusal::Nothing { quiet: desired }, footer, viewer_id).await;
+    }
+    let outcome = match take(&page, &submitted, &asked).await? {
+        Ok(outcome) => outcome,
+        Err(refusal) => return refuse(&context, Some(&page.session), &refusal, footer, viewer_id).await,
+    };
+    if outcome.freed_seat {
+        fill_freed_seats(&page.session, &context.sphere.domain).await?;
+    }
+    let locale = context.locale;
+    let mut lines = Vec::new();
+    for (names, message) in [
+        (&outcome.enrolled, "Enrolled: {}"),
+        (&outcome.waitlisted, "Added to waiting list: {}"),
+        (&outcome.cancelled, "Cancelled: {}"),
+        (&outcome.skipped, "Skipped (already enrolled or conflicts): {}"),
+    ] {
+        if !names.is_empty() {
+            lines.push(locale.t(message).replacen("{}", &names.join(", "), 1));
+        }
+    }
+    if footer {
+        let now = context.now_stored();
+        return Ok(Json(sync(&page.session, viewer_id, &now, String::new()).await?).into_response());
+    }
+    if !lines.is_empty() {
+        inertia::flash("success", lines.join(" "))?;
+    }
+    Ok(Redirect::to(format!("/event/{}/", page.session.event_slug)).into_response())
+}
+
+async fn refuse(
+    context: &Context,
+    session: Option<&SessionRow>,
+    refusal: &Refusal,
+    footer: bool,
+    viewer_id: i64,
+) -> laravel::Result<Response> {
+    let (level, message) = refusal.message(context.locale);
+    tracing::info!(level, %message, "enrollment refused");
+    if let (true, Some(session)) = (footer, session) {
+        let now = context.now_stored();
+        return Ok(Json(sync(session, viewer_id, &now, message).await?).into_response());
+    }
+    inertia::flash(if level == "warning" { "error" } else { level }, message)?;
+    let to = match (refusal, session) {
+        (Refusal::NotFound, _) | (_, None) => "/".to_owned(),
+        (Refusal::NoWindow, Some(session)) => format!("/event/{}/", session.event_slug),
+        (_, Some(session)) => enroll_url(session),
+    };
+    Ok(Redirect::to(to).into_response())
+}
+
+/// The session modal's footer state for the viewer, read with the roster.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Footer {
+    status: Option<String>,
+    available: bool,
+    full: bool,
+    ended: bool,
+    viewer_id: i64,
+    viewer: Face,
+}
+
+pub async fn footer(context: &Context, slug: &str, session_id: i64) -> laravel::Result<Option<Footer>> {
+    let Some(viewer) = context.viewer.as_ref() else {
+        return Ok(None);
+    };
+    let Some(session) = read_session(context, slug, session_id).await? else {
+        return Ok(None);
+    };
+    let now = context.now_stored();
+    let windows = eligible_windows(&session, &now).await?;
+    let configured = passes(session.event_id, &viewer.email, &now).await? > 0;
+    let policy = Policy::for_actor(&windows, configured);
+    let (enrolled, _) = counts(session.id).await?;
+    let status = statuses(session.id, &[viewer.id]).await?.remove(&viewer.id);
+    let viewer_face = crate::http::handlers::event::viewer_face(viewer);
+    Ok(Some(Footer {
+        status,
+        available: policy.can_enroll(),
+        full: session.participants_limit > 0 && enrolled >= seat_limit(&session, &windows),
+        ended: session.end_time.as_deref().is_some_and(|end| end <= now.as_str()),
+        viewer_id: viewer.id,
+        viewer: viewer_face,
+    }))
+}

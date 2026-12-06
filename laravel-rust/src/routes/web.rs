@@ -2,7 +2,7 @@ use laravel::inertia::Page;
 use laravel::prelude::*;
 
 use crate::http::context::Context;
-use crate::http::handlers::{about, event, feed, landing, panel_facilitators as facilitators, propose};
+use crate::http::handlers::{about, enroll, event, feed, landing, panel_facilitators as facilitators, propose};
 
 /// Django's legacy-link shim: event URLs lost their `chronology/` segment, query kept.
 async fn drop_chronology(request: Request) -> laravel::http::Redirect {
@@ -22,10 +22,8 @@ async fn home(request: Request) -> laravel::Result<Page> {
     if !context.is_root_sphere() {
         return feed::show(context).await;
     }
-    if context.viewer.is_some() {
-        // NOTE: the dashboard is outside this slice.
-        return Err(laravel::abort(501));
-    }
+    // HACK: the signed-in dashboard is outside this slice, so a member gets the landing page,
+    // which carries the navbar and its notifications.
     landing::show(context).await
 }
 
@@ -35,6 +33,8 @@ pub fn routes(route: &mut Router) {
     route.get("/event/{slug}/", event::show);
     route.get("/chronology/event/{slug}/", drop_chronology);
     route.get("/event/{slug}/session/propose/", propose::show);
+    route.get("/event/{slug}/session/{session}/enrollment/", enroll::show);
+    route.post("/event/{slug}/session/{session}/enrollment/", enroll::submit);
 
     route.get("/panel/event/{slug}/facilitators/", facilitators::index);
     route.get("/panel/event/{slug}/facilitators/create/", facilitators::create);

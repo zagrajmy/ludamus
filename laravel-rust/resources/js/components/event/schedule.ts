@@ -87,6 +87,17 @@ export type Roster = {
   waiting: Face[];
   reportUrl: string;
   loginUrl: string;
+  footer: EnrollFooterState | null;
+};
+
+/** The signed-in viewer's way in or out of a session, read with the roster. */
+export type EnrollFooterState = {
+  status: "confirmed" | "waiting" | "offered" | null;
+  available: boolean;
+  full: boolean;
+  ended: boolean;
+  viewerId: number;
+  viewer: Face;
 };
 
 const NON_DECOMPOSING: Record<string, string> = {

@@ -1,0 +1,188 @@
+import { useState } from "react";
+
+import { Icon } from "../components/Icon";
+import { arrowLeftMini } from "../components/icons";
+import { translator } from "../i18n";
+import { Shell, type ShellProps } from "../layouts/Shell";
+
+type Row = {
+  userId: number;
+  name: string;
+  isViewer: boolean;
+  badge: "success" | "warning" | "danger" | "muted";
+  badgeLabel: string;
+  reason: string;
+  currentIn: boolean;
+  disabled: boolean;
+  boxChecked: boolean;
+  occupiesSeat: boolean;
+};
+
+type Props = {
+  shell: ShellProps;
+  session: { id: number; title: string; host: string; description: string };
+  event: { slug: string; name: string };
+  seats: { enrolled: number; waiting: number; limit: number; left: number };
+  rows: Row[];
+};
+
+type Hint = "seat" | "wait" | "leave" | null;
+
+const DOT: Record<Row["badge"], string> = {
+  success: "bg-success",
+  warning: "bg-warning",
+  danger: "bg-danger",
+  muted: "bg-foreground-muted",
+};
+
+const HINT_TONE: Record<Exclude<Hint, null>, string> = {
+  seat: "text-success-text",
+  wait: "text-warning-text",
+  leave: "text-foreground-muted",
+};
+
+/**
+ * Django's `enroll-preview.ts`: each newly ticked person is seated in row order against the
+ * seats left (cancels in the same submit free theirs first), the rest join the waiting list.
+ */
+function project(rows: Row[], ticked: Record<number, boolean>, seatsLeft: number): Hint[] {
+  let free = seatsLeft;
+  for (const row of rows) {
+    if (row.currentIn && !ticked[row.userId] && row.occupiesSeat) {
+      free += 1;
+    }
+  }
+  return rows.map((row) => {
+    if (row.currentIn) {
+      return ticked[row.userId] ? null : "leave";
+    }
+    if (!ticked[row.userId] || row.disabled) {
+      return null;
+    }
+    if (free > 0) {
+      free -= 1;
+      return "seat";
+    }
+    return "wait";
+  });
+}
+
+/** Django's `enroll_select.html`: who should be in this session, decided in one card. */
+export default function Enroll({ shell, session, event, seats, rows }: Props) {
+  const { t } = translator(shell.locale);
+  const [ticked, setTicked] = useState<Record<number, boolean>>(() =>
+    Object.fromEntries(rows.map((row) => [row.userId, row.boxChecked])),
+  );
+  const hints = project(rows, ticked, seats.left);
+  const viewerHint = hints[rows.findIndex((row) => row.isViewer)];
+  const hintText = {
+    seat: t("Gets a seat"),
+    wait: t("Joins the waiting list"),
+    leave: t("Will leave the session"),
+  };
+  const cta =
+    viewerHint === "seat"
+      ? t("Join this session")
+      : viewerHint === "wait"
+        ? t("Join the waiting list")
+        : t("Confirm");
+  return (
+    <Shell shell={shell}>
+      <div className="max-w-5xl mx-auto w-full">
+        <h1 className="text-2xl sm:text-3xl font-bold text-foreground text-balance">
+          {session.title}
+        </h1>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 mt-3 mb-6 text-sm text-foreground-secondary">
+          <span>{session.host}</span>
+          <span
+            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold tabular-nums ${seats.left === 0 ? "bg-coral-100 dark:bg-coral-900 text-coral-700 dark:text-coral-400" : "bg-teal-100 dark:bg-teal-900 text-teal-700 dark:text-teal-400"}`}
+          >
+            {seats.enrolled}/{seats.limit}
+          </span>
+          {seats.waiting > 0 && (
+            <span className="px-2 py-0.5 rounded-full text-xs font-semibold tabular-nums bg-warning-light text-warning-text">
+              +{seats.waiting}
+            </span>
+          )}
+        </div>
+        <form method="post" action={`/event/${event.slug}/session/${session.id}/enrollment/`}>
+          <input type="hidden" name="enroll_mode" value="desired" />
+          <div className="rounded-2xl border border-border bg-bg-secondary overflow-hidden shadow-(--shadow-elevated)">
+            <div className="px-4 pt-4 pb-3">
+              <h2 className="text-lg font-semibold">{t("Who should be in this session?")}</h2>
+            </div>
+            <ul className="divide-y divide-border border-t border-border">
+              {rows.map((row, index) => {
+                const hint = hints[index];
+                return (
+                  <li key={row.userId}>
+                    <label
+                      className={`flex items-center gap-3 px-4 py-3 transition-colors ${row.disabled ? "opacity-60 cursor-not-allowed" : "cursor-pointer hover:bg-bg-tertiary"}`}
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span
+                          className="block font-medium truncate"
+                          id={`enroll-name-${row.userId}`}
+                        >
+                          {row.isViewer ? `${t("You")} · ${row.name}` : row.name}
+                        </span>
+                        <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-0.5 text-xs text-foreground-secondary">
+                          <span className="inline-flex items-center gap-1.5">
+                            <span
+                              className={`w-1.5 h-1.5 rounded-full shrink-0 ${DOT[row.badge]}`}
+                            />
+                            {row.badgeLabel}
+                          </span>
+                          {row.disabled && row.reason !== "" && (
+                            <span className="text-foreground-muted">{row.reason}</span>
+                          )}
+                          <span
+                            className={`font-medium ${hint ? HINT_TONE[hint] : ""}`}
+                            hidden={hint === null}
+                            aria-live="polite"
+                          >
+                            {hint ? hintText[hint] : ""}
+                          </span>
+                        </span>
+                      </span>
+                      <span id={`enroll-include-${row.userId}`} className="sr-only">
+                        {t("Include")}
+                      </span>
+                      <input
+                        type="checkbox"
+                        name={`user_${row.userId}`}
+                        value="include"
+                        className="w-5 h-5"
+                        aria-labelledby={`enroll-include-${row.userId} enroll-name-${row.userId}`}
+                        checked={ticked[row.userId] ?? false}
+                        disabled={row.disabled}
+                        onChange={(change) =>
+                          setTicked((current) => ({
+                            ...current,
+                            [row.userId]: change.target.checked,
+                          }))
+                        }
+                      />
+                    </label>
+                  </li>
+                );
+              })}
+            </ul>
+            <div className="border-t border-border px-4 py-3 flex items-center justify-between gap-3">
+              <a
+                href={`/event/${event.slug}/`}
+                className="inline-flex items-center gap-1.5 text-sm text-foreground-muted hover:text-foreground"
+              >
+                <Icon icon={arrowLeftMini} className="w-4 h-4" />
+                {t("Back to event")}
+              </a>
+              <button type="submit" className="btn btn-primary">
+                {cta}
+              </button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </Shell>
+  );
+}

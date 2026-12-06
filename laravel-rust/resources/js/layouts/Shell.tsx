@@ -88,6 +88,7 @@ function Notifications({
         )}
       </PopoverTrigger>
       <PopoverContent
+        id="navbar-notifications-panel"
         className={`w-72 z-50 ${menuSurface}`}
         side="bottom"
         align="end"

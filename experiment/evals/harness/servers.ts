@@ -189,6 +189,9 @@ const rustEnvironment = () => {
     DJANGO_SECRET_KEY: secretKey,
     INERTIA_SSR: "true",
     LOG_LEVEL: "warn",
+    // Django's filemail capture: the specs read promotion mail from this directory.
+    MAIL_FILE_DIR: path.join(harnessPaths.e2e, ".e2e-mail"),
+    MAIL_MAILER: "file",
     SERVER_PORT: String(PORT),
   };
 };

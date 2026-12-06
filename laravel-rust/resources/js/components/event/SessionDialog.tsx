@@ -1,13 +1,15 @@
 import { Popover, PopoverContent, PopoverTrigger } from "@ui-sdk/react/popover";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
-import type { Face, Roster, Session } from "./schedule";
+import type { EnrollFooterState, Face, Roster, Session } from "./schedule";
 
 import { useT } from "../../i18n";
 import { Avatar } from "../Avatar";
 import { Icon } from "../Icon";
 import {
   arrowRightOnRectangleMini,
+  checkCircleMini,
+  userGroupMini,
   calendarDaysMini,
   clockMini,
   mapPinMini,
@@ -30,20 +32,33 @@ function RosterRow({ face }: { face: Face }) {
 }
 
 /** Django's `_session_roster.html`: the stacked faces and seat count, the full list behind them. */
-function SessionRoster({ session, roster }: { session: Session; roster: Roster | null }) {
+/** The seats as last answered, or as the viewer's click is about to make them. */
+export type Live = {
+  status: EnrollFooterState["status"];
+  enrolled: number;
+  waiting: number;
+  limit: number;
+  confirmed: Face[];
+  queue: Face[];
+};
+
+function SessionRoster({ session, live }: { session: Session; live: Live }) {
   const { t, tc } = useT();
-  const confirmed = roster?.confirmed ?? [];
-  const waiting = roster?.waiting ?? [];
-  const tone = session.enrolled >= session.limit ? "text-coral-700 dark:text-coral-400" : "";
+  const confirmed = live.confirmed;
+  const waiting = live.queue;
+  const tone = live.enrolled >= live.limit ? "text-coral-700 dark:text-coral-400" : "";
   const count = (
     <>
-      {session.enrolled}
-      {session.takesEnrollment && `/${session.limit}`}
+      {live.enrolled}
+      {session.takesEnrollment && `/${live.limit}`}
     </>
   );
   return (
     <Popover>
-      <PopoverTrigger className="inline-flex items-center gap-2 min-w-0 rounded-lg cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+      <PopoverTrigger
+        data-roster={session.id}
+        className="inline-flex items-center gap-2 min-w-0 rounded-lg cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+      >
         <span className="sr-only">{tc("session roster playing", "Participants")}</span>
         <span className="flex -space-x-2" aria-hidden="true">
           {confirmed.slice(0, STACKED_FACES).map((face, index) => (
@@ -54,16 +69,18 @@ function SessionRoster({ session, roster }: { session: Session; roster: Roster |
         </span>
         <span className="sr-only">{t("Capacity")}:</span>
         <span className={`font-medium tabular-nums ${tone}`}>{count}</span>
-        {session.waiting > 0 && (
-          <span className="inline-flex items-center gap-1.5">
-            <span className="text-foreground-muted/70" aria-hidden="true">
-              ·
-            </span>
-            <span className="text-warning-text">
-              {session.waiting} {t("waiting")}
-            </span>
+        <span
+          className="inline-flex items-center gap-1.5"
+          data-roster-waiting-block=""
+          hidden={live.waiting === 0}
+        >
+          <span className="text-foreground-muted/70" aria-hidden="true">
+            ·
           </span>
-        )}
+          <span className="text-warning-text">
+            {live.waiting} {t("waiting")}
+          </span>
+        </span>
       </PopoverTrigger>
       <PopoverContent
         side="bottom"
@@ -254,11 +271,13 @@ function CoverHeading({
 function Body({
   session,
   roster,
+  live,
   slug,
   covered,
 }: {
   session: Session;
   roster: Roster | null;
+  live: Live;
   slug: string;
   covered: boolean;
 }) {
@@ -280,8 +299,8 @@ function Body({
             <Avatar name={session.host} url={session.hostAvatar} size="size-9" />
             <div className="font-medium text-foreground">{session.host}</div>
           </div>
-          {(session.takesEnrollment || session.enrolled > 0) && (
-            <SessionRoster session={session} roster={roster} />
+          {(session.takesEnrollment || live.enrolled > 0) && (
+            <SessionRoster session={session} live={live} />
           )}
         </div>
         <Facts session={session} slug={slug} />
@@ -317,6 +336,21 @@ export function SessionDialog({
   const { t } = useT();
   const dialog = useRef<HTMLDialogElement>(null);
   const loaded = session !== null && roster?.sessionId === session.id ? roster : null;
+  const fromProps = (): Live => ({
+    status: loaded?.footer?.status ?? null,
+    enrolled: session?.enrolled ?? 0,
+    waiting: session?.waiting ?? 0,
+    limit: session?.limit ?? 0,
+    confirmed: loaded?.confirmed ?? [],
+    queue: loaded?.waiting ?? [],
+  });
+  const [live, setLive] = useState<Live>(fromProps);
+  // Another roster (another session, or a fresh read) replaces whatever the clicks left.
+  const [shown, setShown] = useState(loaded);
+  if (shown !== loaded) {
+    setShown(loaded);
+    setLive(fromProps());
+  }
 
   useEffect(() => {
     const element = dialog.current;
@@ -363,7 +397,7 @@ export function SessionDialog({
             </h3>
             <CloseButton dialogId={dialogId} onCover={false} />
           </div>
-          <Body session={session} roster={loaded} slug={slug} covered={false} />
+          <Body session={session} roster={loaded} live={live} slug={slug} covered={false} />
         </>
       ) : (
         <div
@@ -371,8 +405,17 @@ export function SessionDialog({
           data-session-scroll=""
         >
           <CoverHeading url={cover} title={session.title} titleId={titleId} dialogId={dialogId} />
-          <Body session={session} roster={loaded} slug={slug} covered />
+          <Body session={session} roster={loaded} live={live} slug={slug} covered />
         </div>
+      )}
+      {signedIn && loaded?.footer && (
+        <EnrollFooter
+          session={session}
+          slug={slug}
+          footer={loaded.footer}
+          live={live}
+          setLive={setLive}
+        />
       )}
       {session.takesEnrollment && !signedIn && (
         <div
@@ -392,5 +435,177 @@ export function SessionDialog({
         </div>
       )}
     </dialog>
+  );
+}
+
+const without = (faces: Face[], face: Face) => {
+  const at = faces.findIndex((other) => other.name === face.name);
+  return at === -1 ? faces : [...faces.slice(0, at), ...faces.slice(at + 1)];
+};
+
+/** What the viewer's click will do to the seats, shown before the server answers. */
+function optimistic(live: Live, value: string, viewer: Face): Live {
+  if (value === "enroll") {
+    return { ...live, enrolled: live.enrolled + 1, confirmed: [...live.confirmed, viewer] };
+  }
+  if (value === "waitlist") {
+    return { ...live, waiting: live.waiting + 1, queue: [...live.queue, viewer] };
+  }
+  if (live.status === "waiting") {
+    return { ...live, waiting: live.waiting - 1, queue: without(live.queue, viewer) };
+  }
+  return { ...live, enrolled: live.enrolled - 1, confirmed: without(live.confirmed, viewer) };
+}
+
+type Answer = Live & { error: string; session: number };
+
+const isAnswer = (value: unknown): value is Answer =>
+  typeof value === "object" &&
+  value !== null &&
+  typeof (value as Answer).enrolled === "number" &&
+  Array.isArray((value as Answer).confirmed);
+
+const xsrfToken = () =>
+  decodeURIComponent(document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]*)/)?.[1] ?? "");
+
+/** Django's `session-enroll-actions.html`: one click in or out, the group page beside it. */
+function EnrollFooter({
+  session,
+  slug,
+  footer,
+  live,
+  setLive,
+}: {
+  session: Session;
+  slug: string;
+  footer: EnrollFooterState;
+  live: Live;
+  setLive: (live: Live) => void;
+}) {
+  const { t } = useT();
+  const [error, setError] = useState("");
+  const url = `/event/${slug}/session/${session.id}/enrollment/`;
+  const enrolled = live.status === "confirmed";
+  const waiting = live.status === "waiting";
+  const full = live.limit > 0 && live.enrolled >= live.limit;
+  if (!footer.available && (footer.ended || !(enrolled || waiting))) {
+    return null;
+  }
+  const act = async (value: string, confirmation: string) => {
+    if (confirmation !== "" && !globalThis.confirm(confirmation)) {
+      return;
+    }
+    const before = live;
+    setLive(optimistic(before, value, footer.viewer));
+    setError("");
+    try {
+      const response = await fetch(url, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          Accept: "application/json",
+          "Content-Type": "application/x-www-form-urlencoded",
+          "X-Enroll-Footer": "1",
+          "X-XSRF-TOKEN": xsrfToken(),
+        },
+        body: new URLSearchParams({ [`user_${footer.viewerId}`]: value }),
+      });
+      const answer: unknown = await response.json();
+      if (!isAnswer(answer)) {
+        throw new Error("the answer carries no seats");
+      }
+      setLive({
+        status: answer.status,
+        enrolled: answer.enrolled,
+        waiting: answer.waiting,
+        limit: answer.limit,
+        confirmed: answer.confirmed,
+        queue: (answer as Answer & { queue: Face[] }).queue,
+      });
+      setError(answer.error);
+    } catch {
+      setLive(before);
+    }
+  };
+  const groupLabel = footer.available
+    ? t("Enroll with others…")
+    : t("Manage the seats you booked for others…");
+  let content;
+  if (enrolled || waiting) {
+    const confirmation = enrolled
+      ? footer.available
+        ? full
+          ? t(
+              "This session is full — cancelling hands your seat to the next person waiting. Cancel anyway?",
+            )
+          : ""
+        : t(
+            "Enrollment is closed — once you give up your seat you cannot take it back. Cancel anyway?",
+          )
+      : footer.available
+        ? ""
+        : t(
+            "Enrollment is closed — once you leave the waiting list you cannot rejoin it. Leave anyway?",
+          );
+    content = (
+      <div className="flex items-center gap-2.5">
+        <span
+          className={`inline-flex items-center gap-1 text-sm font-medium ${enrolled ? "text-success-text" : "text-warning-text"}`}
+        >
+          <Icon icon={enrolled ? checkCircleMini : clockMini} className="w-4 h-4" />{" "}
+          {enrolled ? t("You're enrolled") : t("On the waiting list")}
+        </span>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            className="btn btn-secondary text-sm"
+            onClick={() => void act("cancel", confirmation)}
+          >
+            <Icon icon={xMarkMini} className="w-4 h-4" /> {enrolled ? t("Cancel") : t("Leave")}
+          </button>
+          <a href={url} className="btn btn-secondary text-sm px-2.5" title={groupLabel}>
+            <Icon icon={userGroupMini} className="w-4 h-4" />
+            <span className="sr-only">{groupLabel}</span>
+          </a>
+        </div>
+      </div>
+    );
+  } else {
+    const value = full ? "waitlist" : "enroll";
+    const variant = full ? "btn-secondary" : "btn-primary";
+    content = (
+      <span className="inline-flex items-stretch">
+        <button
+          type="button"
+          className={`btn text-sm rounded-r-none ${variant}`}
+          onClick={() => void act(value, "")}
+        >
+          {full ? t("Join waiting list") : t("Enroll")}
+        </button>
+        <a
+          href={url}
+          className={`btn text-sm rounded-l-none border-l-0 ${variant}`}
+          title={groupLabel}
+        >
+          {t("with others")}
+        </a>
+      </span>
+    );
+  }
+  return (
+    <div
+      className="modal-footer-lg px-6 pt-4 flex items-center justify-end gap-2 border-t border-border shrink-0 bg-bg-secondary"
+      data-morph="footer"
+      data-session-footer={session.id}
+    >
+      <div className="flex flex-col items-end gap-1.5">
+        {error !== "" && (
+          <p className="text-xs text-danger-text text-right" role="alert">
+            {error}
+          </p>
+        )}
+        {content}
+      </div>
+    </div>
   );
 }
