@@ -1,9 +1,13 @@
 # Zagrajmy on Laravel Rust (benchmark slice)
 
-A read-only port of eight Zagrajmy pages to Laravel Rust 0.2 with Inertia v3,
-React 19, `@ui-sdk/react` and Tailwind, built to compare against Django and the
-Node rewrite in `experiment/`. It reads Django's SQLite tables and Django's
-`sessionid` cookie; it never writes to the database.
+A port of a slice of Zagrajmy to Laravel Rust 0.2 with Inertia v3, React 19,
+`@ui-sdk/react` and Tailwind, built to compare against Django and the Node
+rewrite in `experiment/`. It reads Django's SQLite tables and Django's
+`sessionid` cookie. The public pages only read; the panel's facilitator pages
+write Django's tables (one transaction per write, with Django's change-log
+rows), and the proposal wizard's entry page creates the event's
+proposal-settings row on GET as Django does. Open the database read-write
+(`?mode=rw`).
 
 ## Run it
 
