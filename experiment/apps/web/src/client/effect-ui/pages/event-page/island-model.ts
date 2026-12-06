@@ -27,6 +27,8 @@ export const OpenCombobox = Schema.Struct({
   query: Schema.Option(Schema.String),
 });
 
+export type OpenCombobox = typeof OpenCombobox.Type;
+
 export const Enrollment = UiSchema.TaggedEnum({
   Loading: { sessionId: Schema.Int },
   NotAvailable: {},

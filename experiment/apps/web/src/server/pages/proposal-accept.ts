@@ -19,8 +19,8 @@ import { Effect, Option } from "effect";
 import type { DateTime } from "effect";
 
 import type { ProposalAcceptFlags } from "../../client/accept/flags.js";
-import { PageFlags } from "../../client/model.js";
 import { durationLabel } from "../../client/panel/proposals/duration.js";
+import { EffectUiPage } from "../effect-ui/page.js";
 import { renderSafeMarkdown } from "../markdown.js";
 import { dayLabel, offeredName, offeredOf } from "../offered-times.js";
 import { mediaUrl } from "../request-context.js";
@@ -180,7 +180,7 @@ const loadAccept = Effect.fn("ProposalAccept.load")(function* loadAccept(
   };
 
   return Routed.Page({
-    flags: PageFlags.ProposalAccept({ flags }),
+    page: EffectUiPage.ProposalAccept({ flags }),
     status: 200,
   });
 });

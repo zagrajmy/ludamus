@@ -31,7 +31,7 @@ Porting is an audit. When work here shows the Django app is wrong (a rule the po
 pnpm install                  # exact pins, lockfile is authoritative
 pnpm check                    # typecheck + lint + format
 pnpm test                     # vitest across the workspace
-pnpm build                    # tsc builds and the Foldkit vite build
+pnpm build                    # tsc builds and the vite build
 mise run experiment:e2e -- <spec>   # from the repo root
 mise run experiment:evals           # from the repo root
 ```

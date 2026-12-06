@@ -14,7 +14,7 @@ export class WebBuildMissing extends Schema.TaggedError<WebBuildMissing>()(
   { cause: Schema.Defect(), location: Schema.String }
 ) {
   override get message(): string {
-    return `The Foldkit build is missing or unreadable at ${this.location}. Run \`pnpm --filter @zagrajmy/web run build\` in experiment/ first.`;
+    return `The web build is missing or unreadable at ${this.location}. Run \`pnpm --filter @zagrajmy/web run build\` in experiment/ first.`;
   }
 }
 

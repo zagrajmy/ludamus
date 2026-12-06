@@ -24,7 +24,8 @@ import {
 } from "../src/client/effect-ui/shell/panel-confirm.js";
 import { PanelPageFlags } from "../src/client/panel/flags.js";
 import type { ShellFlags } from "../src/client/shell/flags.js";
-import { EffectUiPage, PageDocument } from "../src/server/effect-ui/render.js";
+import { EffectUiPage } from "../src/server/effect-ui/page.js";
+import { PageDocument } from "../src/server/effect-ui/render.js";
 import { manager, shellFlags } from "./fixtures.js";
 import { panelChrome } from "./panel.effect-ui.fixtures.js";
 

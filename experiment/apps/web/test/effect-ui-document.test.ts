@@ -3,10 +3,8 @@ import { Effect, Option } from "effect";
 
 import { islandStateId } from "../src/client/effect-ui/shell/islands.js";
 import type { IslandName } from "../src/client/effect-ui/shell/islands.js";
-import {
-  EffectUiPage,
-  renderEffectUiDocument,
-} from "../src/server/effect-ui/render.js";
+import { EffectUiPage } from "../src/server/effect-ui/page.js";
+import { renderEffectUiDocument } from "../src/server/effect-ui/render.js";
 import type { EffectUiAssets } from "../src/server/effect-ui/render.js";
 import { feedFlags, player, shellFlags } from "./fixtures.js";
 

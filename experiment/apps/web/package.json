@@ -5,7 +5,7 @@
   "type": "module",
   "exports": {
     "./server": "./dist/server/entry.server.js",
-    "./build-manifest": "./dist/server/foldkit.build.json"
+    "./build-manifest": "./dist/server/build.json"
   },
   "scripts": {
     "dev": "vite dev --port 1355",
@@ -15,20 +15,17 @@
   },
   "dependencies": {
     "@effect/platform-browser": "4.2.0",
-    "@foldkit/ui": "0.171.1",
     "@zagrajmy/auth": "workspace:*",
     "@zagrajmy/capability": "workspace:*",
     "@zagrajmy/core": "workspace:*",
     "@zagrajmy/database": "workspace:*",
     "@zagrajmy/i18n": "workspace:*",
     "effect": "4.2.0",
-    "foldkit": "0.171.1",
     "marked": "18.4.0"
   },
   "devDependencies": {
     "@effect/platform-node": "4.2.0",
     "@effect/vitest": "4.2.0",
-    "@foldkit/vite-plugin": "0.29.1",
     "@hasparus/tailwind": "1.1.8",
     "@tailwindcss/typography": "0.5.20",
     "@tailwindcss/vite": "4.3.5",

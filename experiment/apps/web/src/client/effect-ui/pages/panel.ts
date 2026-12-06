@@ -1,8 +1,6 @@
 import { Option } from "effect";
 import type { Html } from "effect/ui/html";
 
-import { bullet } from "../../../features/shell/title.js";
-import type { PageTitle } from "../../../features/shell/title.js";
 import type { Translator } from "../../../ui/i18n.js";
 import type {
   PanelChromeFlags,
@@ -10,6 +8,8 @@ import type {
 } from "../../panel/chrome.js";
 import { PanelPageFlags } from "../../panel/flags.js";
 import type { ShellFlags } from "../../shell/flags.js";
+import { bullet } from "../../shell/title.js";
+import type { PageTitle } from "../../shell/title.js";
 import { PanelFrame } from "../shell/panel-frame.js";
 import { cfpView } from "./panel-cfp.js";
 import { dashboardView } from "./panel-dashboard.js";

@@ -1,9 +1,9 @@
 import { Match, Option } from "effect";
 
+import type { OpenCombobox } from "../effect-ui/pages/event-page/island-model.js";
 import { comboboxLabel, normalizeText } from "./filters.js";
 import type { ComboboxId, FilterState } from "./filters.js";
 import type { Choice, FilterChoices } from "./flags.js";
-import type { OpenCombobox } from "./model.js";
 
 export const comboboxOptions = (
   choices: FilterChoices,

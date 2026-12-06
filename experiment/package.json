@@ -2,7 +2,7 @@
   "name": "zagrajmy-experiment",
   "version": "0.1.0",
   "private": true,
-  "description": "Zagrajmy on rat-stack: Effect 4, Foldkit UI, capability contracts, one typed program.",
+  "description": "Zagrajmy on rat-stack: Effect 4, Effect UI, capability contracts, one typed program.",
   "license": "AGPL-3.0-only",
   "type": "module",
   "scripts": {
@@ -21,7 +21,6 @@
     "typecheck:tooling": "tsc --noEmit -p tsconfig.json"
   },
   "devDependencies": {
-    "@foldkit/oxlint-plugin": "0.15.4",
     "@oxlint/plugins": "1.96.0",
     "@types/node": "24.19.2",
     "effect": "4.2.0",
