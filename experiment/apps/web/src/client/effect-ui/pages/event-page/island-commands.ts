@@ -125,7 +125,7 @@ const DIALOG_WAIT_FRAMES = 600;
 
 const hasDialogBody = (sessionId: number) =>
   document.querySelector(
-    `#session-dialog [data-session-body="${String(sessionId)}"]`
+    `[data-session-dialog] [data-session-body="${String(sessionId)}"]`
   ) !== null;
 
 const dialogBodyRendered = (sessionId: number) =>

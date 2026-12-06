@@ -43,7 +43,7 @@ const assets: EffectUiAssets = {
   static: entry("static"),
 };
 
-const dialog = Locator.attr("id", "session-dialog");
+const dialog = Locator.attr("data-session-dialog", "");
 
 const noResults = Locator.attr("id", "filter-no-results");
 

@@ -1046,9 +1046,15 @@ const clickMessage = (target: Element): Option.Option<Message> => {
   return samePageLink(target);
 };
 
+const FILTERS_WRAPPER = ".filters-popover-wrapper";
+
 const outsideFilters = (target: EventTarget | null) =>
+  target instanceof Element && target.closest(FILTERS_WRAPPER) === null;
+
+const focusLeftFilters = (target: EventTarget | null) =>
+  outsideFilters(target) &&
   target instanceof Element &&
-  target.closest(".filters-popover-wrapper") === null;
+  target.querySelector(FILTERS_WRAPPER) === null;
 
 const preventRailContextMenu = (event: MouseEvent) => {
   if (
@@ -1083,7 +1089,7 @@ const documentClicks = Subscription.direct<undefined, Message>(
     };
 
     const onFocusIn = (event: FocusEvent) => {
-      if (outsideFilters(event.target)) {
+      if (focusLeftFilters(event.target)) {
         controls.emit(ScheduleIslandMessage.ClickedOutsideFilters());
       }
     };
@@ -1238,7 +1244,12 @@ export const ScheduleIsland = Html.component({
         t,
       }),
       h.dialog
-        .id("session-dialog")
+        .id(
+          Option.isSome(model.shown)
+            ? `session-${model.shown.value.id}`
+            : "session-dialog"
+        )
+        .attr("data-session-dialog", "")
         .class("modal modal-capped max-w-200 w-[calc(100%-0.5rem)]")
         .attr(
           "aria-labelledby",
