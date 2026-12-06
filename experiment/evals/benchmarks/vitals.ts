@@ -1,7 +1,7 @@
 import { createRequire } from "node:module";
 import path from "node:path";
 
-import { Effect, Predicate, Schema } from "effect";
+import { Data, Effect, Predicate, Schema } from "effect";
 
 import type { StoredCookie } from "./auth.ts";
 import { startEdge } from "./edge.ts";
@@ -282,15 +282,22 @@ const read = async (page: BrowserPage) =>
 
 type PageReading = typeof Reading.Type;
 
+class StepFailed extends Data.TaggedError("StepFailed")<{
+  readonly cause: unknown;
+}> {}
+
 const performAll = async (page: BrowserPage, steps: readonly BenchStep[]) =>
   await Effect.runPromise(
     Effect.forEach(
       steps,
       (step) =>
-        Effect.tryPromise(async () => {
-          await perform(page, step);
+        Effect.tryPromise({
+          catch: (cause) => new StepFailed({ cause }),
+          try: async () => {
+            await perform(page, step);
 
-          return await read(page);
+            return await read(page);
+          },
         }).pipe(Effect.orElseSucceed(() => null)),
       { concurrency: 1 }
     )

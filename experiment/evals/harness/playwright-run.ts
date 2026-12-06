@@ -44,9 +44,9 @@ export const runPlaywright = async (
   resultsDirectory: string
 ): Promise<PlaywrightRun> => {
   if (!existsSync(harnessPaths.playwright)) {
-    throw new HarnessError(
-      `${harnessPaths.playwright} is missing. Run \`mise run test:e2e:install:node\` from the repo root.`
-    );
+    throw new HarnessError({
+      message: `${harnessPaths.playwright} is missing. Run \`mise run test:e2e:install:node\` from the repo root.`,
+    });
   }
 
   mkdirSync(resultsDirectory, { recursive: true });
