@@ -65,7 +65,7 @@ def _render(variant: str, name: str, kwargs: Mapping[str, Hashable]) -> str:
     try:
         hash(attrs)
     except TypeError:
-        # An unhashable attribute value cannot key the memo.
+        # NOTE: An unhashable attribute value cannot key the memo.
         return renderer(name, **kwargs)
     return _rendered(variant, name, attrs)
 
