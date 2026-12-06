@@ -12,3 +12,12 @@ export const LinkedText = <M>(h: Html.H<M>, translated: string) =>
           .attr("href", link.groups?.href ?? "")
           .children(link.groups?.label ?? "");
   });
+
+export const StrongText = <M>(h: Html.H<M>, translated: string) =>
+  translated
+    .split(/(?<strong><strong>[^<]*<\/strong>)/u)
+    .map((piece) =>
+      piece.startsWith("<strong>")
+        ? h.strong.children(piece.slice("<strong>".length, -"</strong>".length))
+        : piece
+    );

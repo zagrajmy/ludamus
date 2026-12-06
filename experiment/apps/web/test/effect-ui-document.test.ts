@@ -19,6 +19,9 @@ const entry = (name: string) => ({
 const assets: EffectUiAssets = {
   about: entry("about"),
   "events-feed": entry("events-feed"),
+  "panel-facilitators": entry("panel-facilitators"),
+  landing: entry("landing"),
+  static: entry("static"),
 };
 
 const about = EffectUiPage.About({
@@ -55,6 +58,65 @@ describe("Effect UI document", () => {
         expect(hasState(html, "page")).toBe(false);
         expect(html).toContain('src="/assets/eui-about.js"');
       })
+  );
+
+  it.effect("the landing ships the behaviour island and both audiences", () =>
+    Effect.gen(function* landingForVisitor() {
+      const html = yield* renderEffectUiDocument({
+        assets,
+        page: EffectUiPage.Landing({
+          flags: {
+            contactEmail: "kontakt@zagrajmy.net",
+            conventions: [],
+            encounters: [],
+            encountersEnabled: false,
+            showcaseUrl: "https://kapitularz.zagrajmy.net/",
+            stats: { events: 7, sessions: 41 },
+          },
+        }),
+        shell: shellFlags({ isRootSphere: true }),
+      });
+
+      expect(filledSlot(html, "page")).toBe(true);
+      expect(hasState(html, "page")).toBe(true);
+      expect(html).toContain('id="aud-gracz"');
+      expect(html).not.toContain("{{");
+      expect(html).toContain('src="/assets/eui-landing.js"');
+    })
+  );
+
+  it.effect("a content page splices the stored document in place", () =>
+    Effect.gen(function* contentPage() {
+      const html = yield* renderEffectUiDocument({
+        assets,
+        page: EffectUiPage.ContentPage({
+          flags: {
+            documentHtml: "<h1>Polityka</h1><p>Treść</p>",
+            slug: "privacy-policy",
+          },
+        }),
+        shell: shellFlags(),
+      });
+
+      expect(html).toContain("<h1>Polityka</h1><p>Treść</p>");
+      expect(html).not.toContain("RAW-HTML-SLOT");
+      expect(hasState(html, "page")).toBe(false);
+      expect(html).toContain('src="/assets/eui-static.js"');
+    })
+  );
+
+  it.effect("not-found carries its own title and ships no page island", () =>
+    Effect.gen(function* notFound() {
+      const html = yield* renderEffectUiDocument({
+        assets,
+        page: EffectUiPage.NotFound({ flags: { path: "/nope" } }),
+        shell: shellFlags(),
+      });
+
+      expect(html).toContain("<title>Page Not Found");
+      expect(hasState(html, "page")).toBe(false);
+      expect(html).toContain('src="/assets/eui-static.js"');
+    })
   );
 
   it.effect(

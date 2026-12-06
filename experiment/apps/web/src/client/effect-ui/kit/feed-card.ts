@@ -260,35 +260,44 @@ const CopyShareLinkButton = <M>(
   h: Html.H<M>,
   options: Readonly<{
     copied: boolean;
-    onCopy: M;
+    onCopy: M | undefined;
     sharePath: string;
     translator: Translator;
   }>
-) =>
-  h.button
+) => {
+  const button = h.button
     .attr("type", "button")
-    .class("btn btn-secondary text-sm w-full")
-    .on("click", options.onCopy)
-    .children(
-      Icon(h, clipboardDocumentSolid, "h-4 w-4 flex-shrink-0"),
-      h.span.class("truncate").children(options.sharePath),
-      h.span
-        .attrs({
-          "aria-live": "polite",
-          "data-copy-popover": "",
-          "data-show": options.copied ? "" : undefined,
-          role: "status",
+    .class("btn btn-secondary text-sm w-full");
+
+  return (
+    options.onCopy === undefined
+      ? button.attrs({
+          "data-copy-done": options.translator.t("Copied!"),
+          "data-copy-key": `share-${options.sharePath}`,
+          "data-copy-text": options.sharePath,
         })
-        .class(copyPopoverClass)
-        .children(options.copied ? options.translator.t("Copied!") : "")
-    );
+      : button.on("click", options.onCopy)
+  ).children(
+    Icon(h, clipboardDocumentSolid, "h-4 w-4 flex-shrink-0"),
+    h.span.class("truncate").children(options.sharePath),
+    h.span
+      .attrs({
+        "aria-live": "polite",
+        "data-copy-popover": "",
+        "data-show": options.copied ? "" : undefined,
+        role: "status",
+      })
+      .class(copyPopoverClass)
+      .children(options.copied ? options.translator.t("Copied!") : "")
+  );
+};
 
 export const EncounterCard = <M>(
   h: Html.H<M>,
   options: Readonly<{
     card: FeedEncounterCard;
     copied: boolean;
-    onCopyShareLink: M;
+    onCopyShareLink: M | undefined;
     translator: Translator;
   }>
 ) => {
