@@ -86,6 +86,7 @@ msgid "Players"
 msgstr "Graczy"
 
 #: src/ludamus/gates/web/django/board/forms.py
+#: src/ludamus/templates/components/navbar.html
 #: src/ludamus/templates/panel/facilitator-merge.html
 #: src/ludamus/templates/panel/facilitators.html
 #: src/ludamus/templates/panel/import-log.html
@@ -8815,10 +8816,6 @@ msgid "Apply filters"
 msgstr "Zastosuj filtry"
 
 #: src/ludamus/templates/components/navbar.html
-msgid "Open command menu"
-msgstr "Otwórz menu poleceń"
-
-#: src/ludamus/templates/components/navbar.html
 msgid "Account menu"
 msgstr "Menu konta"
 
@@ -17197,6 +17194,9 @@ msgid ""
 msgstr ""
 "Bilety kupione na wydarzenia w tej sferze pojawią się tutaj, gotowe do "
 "pokazania przy wejściu."
+
+#~ msgid "Open command menu"
+#~ msgstr "Otwórz menu poleceń"
 
 #~ msgid "Invalid redirect URL."
 #~ msgstr "Nieprawidłowy adres URL przekierowania."

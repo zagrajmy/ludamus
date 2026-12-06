@@ -34,18 +34,18 @@
                     {% endif %}
                 </div>
             </div>
-            <div class="flex items-center gap-2 -translate-y-px">
+            <div class="flex items-center gap-1 -translate-y-px">
                 <button type="button"
                         data-command-menu-open
                         aria-haspopup="dialog"
                         aria-keyshortcuts="Control+K Meta+K"
-                        aria-label="{% translate "Open command menu" %}"
-                        class="h-9 px-2 rounded-full flex items-center gap-1.5 cursor-pointer transition-colors duration-150 hover:bg-bg-tertiary focus:outline-none focus-visible:bg-bg-tertiary text-foreground-secondary hover:text-foreground-primary">
-                    {% icon "magnifying-glass" class="w-5 h-5" %}
+                        class="size-9 justify-center rounded-full flex items-center cursor-pointer transition-colors duration-150 hover:bg-bg-tertiary focus:outline-none focus-visible:bg-bg-tertiary text-foreground-secondary hover:text-foreground-primary md:w-42 md:mr-1 md:justify-start md:gap-2 md:ps-2.75 md:pe-2 md:rounded-[10px] md:bg-foreground/6 md:text-foreground-muted md:hover:bg-foreground/10 md:focus-visible:bg-foreground/10">
+                    {% icon "magnifying-glass" class="size-5 md:size-4 shrink-0" %}
+                    <span class="sr-only md:not-sr-only md:flex-1 md:text-start md:text-sm">{% translate "Search" %}</span>
                     {# command-menu.ts rewrites this to ⌘K on Apple devices. #}
                     <kbd data-command-menu-shortcut
                          aria-hidden="true"
-                         class="hidden md:inline font-sans text-xs text-foreground-muted">Ctrl K</kbd>
+                         class="hidden md:inline-flex items-center h-5 px-1.5 rounded-[5px] border border-border bg-bg-secondary font-sans text-[11px] font-medium tracking-wide whitespace-nowrap text-foreground-muted">Ctrl K</kbd>
                 </button>
                 {% if request.user.is_authenticated %}
                     {% include "components/notifications.html" %}
@@ -55,8 +55,8 @@
                                 aria-controls="navbar-profile-panel"
                                 aria-expanded="false"
                                 aria-label="{% translate "Account menu" %}"
-                                class="relative w-9 h-9 rounded-full bg-neutral-800 flex items-center justify-center cursor-pointer transition-shadow duration-150 ring-2 ring-transparent hover:ring-coral-500/30 focus:outline-none focus:ring-coral-500/50 before:absolute before:-inset-1 before:content-['']">
-                            {% include "components/avatar.html" with user=current_user_info size="size-10" %}
+                                class="relative w-9 h-9 rounded-full flex items-center justify-center cursor-pointer transition-shadow duration-150 ring-2 ring-transparent hover:ring-coral-500/30 focus:outline-none focus:ring-coral-500/50 before:absolute before:-inset-1 before:content-['']">
+                            {% include "components/avatar.html" with user=current_user_info size="size-8" %}
                         </button>
                         <div id="navbar-profile-panel"
                              data-menu-panel
