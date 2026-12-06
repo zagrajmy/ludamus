@@ -7,6 +7,7 @@ from itertools import groupby, pairwise
 from typing import TYPE_CHECKING, NamedTuple
 
 from django.utils import timezone
+from django.utils.formats import date_format
 from django.utils.translation import gettext
 
 from ludamus.pacts.sessions import PROGRAMME_DAYS, Window
@@ -42,6 +43,12 @@ class ScheduleHour:
     tiles: list[ScheduleTile]
     is_repeated: bool = False
     slot_key: str = field(default="", compare=False)
+    # What the ledger heading and the hour scrubber print, worded once per
+    # hour here instead of through a date filter and a blocktranslate per
+    # hour in the template.
+    clock: str = field(default="", compare=False)
+    rail_hour: str = field(default="", compare=False)
+    jump_label: str = field(default="", compare=False)
 
 
 @dataclass
@@ -335,21 +342,29 @@ def build_schedule_days(sessions_data: dict[int, SessionData]) -> list[ScheduleD
                 start.timestamp(), ScheduleHour(start=start, tiles=[])
             )
             hour.tiles.append(tile)
-        hours = [by_hour[instant] for instant in sorted(by_hour)]
+        day_start = PROGRAMME_DAYS.opening(day, tz)
+        weekday = date_format(day_start, "l")
         hours = [
-            replace(
-                hour,
-                is_repeated=_is_ambiguous_local_hour(hour.start),
-                slot_key=_instant_key(hour.start),
-            )
-            for hour in hours
+            _finished_hour(by_hour[instant], weekday=weekday)
+            for instant in sorted(by_hour)
         ]
-        days.append(
-            ScheduleDay(
-                day_start=PROGRAMME_DAYS.opening(day, tz), hours=hours, tiles=tiles
-            )
-        )
+        days.append(ScheduleDay(day_start=day_start, hours=hours, tiles=tiles))
     return days
+
+
+def _finished_hour(hour: ScheduleHour, *, weekday: str) -> ScheduleHour:
+    clock = f"{hour.start:%H:%M}"
+    return replace(
+        hour,
+        is_repeated=_is_ambiguous_local_hour(hour.start),
+        slot_key=_instant_key(hour.start),
+        clock=clock,
+        rail_hour=f"{hour.start:%H}",
+        jump_label=gettext("Jump to %(day)s %(time)s") % {
+            "day": weekday,
+            "time": clock,
+        },
+    )
 
 
 @dataclass
