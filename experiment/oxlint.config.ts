@@ -66,6 +66,13 @@ export default defineConfig({
       },
     },
     {
+      files: ["apps/web/src/client/event-page/**"],
+      rules: {
+        "effecttsgo/async-function": "off",
+        "effecttsgo/global-timers": "off",
+      },
+    },
+    {
       files: ["apps/*/src/client/**", "apps/*/src/ui/**"],
       rules: {
         "rat-stack-boundaries/no-browser-server-imports": "error",

@@ -1,3 +1,5 @@
+import { DateTime } from "effect";
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const scheduleRoot = () =>
@@ -32,7 +34,7 @@ export const programmeDate = (
   const opened =
     part("hour") >= options.dayStartHour ? midnight : midnight - DAY_MS;
 
-  return new Date(opened).toISOString().slice(0, 10);
+  return DateTime.formatIso(DateTime.makeUnsafe(opened)).slice(0, 10);
 };
 
 const eventClock = (at: number) => {

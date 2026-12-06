@@ -1,3 +1,5 @@
+import { Effect, Schema } from "effect";
+
 export const SESSION_DIALOG_SELECTOR = "[data-session-dialog]";
 
 const MORPH_CONTAINER = "session-morph";
@@ -155,112 +157,140 @@ const setMorph = (root: HTMLElement, active: boolean) => {
   }
 };
 
-const runTransition = async (
-  options: Readonly<{ settle: () => void; swap: () => void }>
-) => {
-  const root = document.documentElement;
-  root.classList.add(PAGE_LIVE, SESSION_MORPH);
-  const transition = document.startViewTransition(options.swap);
+export class ViewTransitionSkipped extends Schema.TaggedError<
+  ViewTransitionSkipped,
+  { readonly brand: unique symbol }
+>()("ViewTransitionSkipped", { cause: Schema.Defect() }) {}
 
-  await Promise.allSettled([transition.ready, transition.finished]);
-  root.classList.remove(SESSION_MORPH);
-  options.settle();
-  root.classList.remove(PAGE_LIVE);
-};
+const settled = (promise: () => Promise<void>) =>
+  Effect.tryPromise({
+    catch: (cause) => new ViewTransitionSkipped({ cause }),
+    try: promise,
+  }).pipe(Effect.ignore);
 
-export const showSessionDialog = async (
-  options: Readonly<{ animate: boolean; sessionId: number }>
-) => {
-  const dialog = sessionDialog();
+const viewTransition = (swap: () => void) =>
+  Effect.suspend(() => {
+    const transition = document.startViewTransition(swap);
 
-  if (dialog === null) {
-    return;
-  }
-
-  const surface = sessionSurface(options.sessionId);
-
-  if (!options.animate || surface === null || !canMorph(surface)) {
-    surface?.classList.add(SUPPRESSED);
-    present(dialog);
-
-    return;
-  }
-
-  setMorph(surface, true);
-
-  await runTransition({
-    settle: () => {
-      setMorph(dialog, false);
-      surface.style.transition = "";
-    },
-    swap: () => {
-      setMorph(surface, false);
-      surface.classList.add(SUPPRESSED);
-      surface.style.transition = "none";
-      dialog.show();
-      resetScroll(dialog);
-      setMorph(dialog, true);
-    },
+    return Effect.all(
+      [settled(() => transition.ready), settled(() => transition.finished)],
+      { concurrency: "unbounded", discard: true }
+    );
   });
 
-  present(dialog);
-};
+const runTransition = Effect.fn("SessionDialog.runTransition")(
+  function* runTransition(
+    options: Readonly<{ settle: () => void; swap: () => void }>
+  ) {
+    const root = document.documentElement;
+    root.classList.add(PAGE_LIVE, SESSION_MORPH);
+
+    yield* viewTransition(options.swap);
+
+    root.classList.remove(SESSION_MORPH);
+    options.settle();
+    root.classList.remove(PAGE_LIVE);
+  }
+);
+
+export const showSessionDialog = Effect.fn("SessionDialog.show")(
+  function* showSessionDialog(
+    options: Readonly<{ animate: boolean; sessionId: number }>
+  ) {
+    const dialog = sessionDialog();
+
+    if (dialog === null) {
+      return;
+    }
+
+    const surface = sessionSurface(options.sessionId);
+
+    if (!options.animate || surface === null || !canMorph(surface)) {
+      surface?.classList.add(SUPPRESSED);
+      present(dialog);
+
+      return;
+    }
+
+    setMorph(surface, true);
+
+    yield* runTransition({
+      settle: () => {
+        setMorph(dialog, false);
+        surface.style.transition = "";
+      },
+      swap: () => {
+        setMorph(surface, false);
+        surface.classList.add(SUPPRESSED);
+        surface.style.transition = "none";
+        dialog.show();
+        resetScroll(dialog);
+        setMorph(dialog, true);
+      },
+    });
+
+    present(dialog);
+  }
+);
 
 const isAppleTouch = () =>
   /iPhone|iPad|iPod/u.test(navigator.userAgent) ||
   (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 
-const fadeOut = async (dialog: HTMLDialogElement) => {
+const fadeOut = Effect.fn("SessionDialog.fadeOut")(function* fadeOut(
+  dialog: HTMLDialogElement
+) {
   const root = document.documentElement;
   root.classList.add(PAGE_LIVE);
 
-  const transition = document.startViewTransition(() => {
+  yield* viewTransition(() => {
     dialog.close();
   });
 
-  await Promise.allSettled([transition.ready, transition.finished]);
   root.classList.remove(PAGE_LIVE);
-};
+});
 
-export const closeSessionDialog = async (sessionId: number) => {
-  const dialog = sessionDialog();
-  const surface = sessionSurface(sessionId);
+export const closeSessionDialog = Effect.fn("SessionDialog.close")(
+  function* closeSessionDialog(sessionId: number) {
+    const dialog = sessionDialog();
+    const surface = sessionSurface(sessionId);
 
-  if (dialog === null || isAppleTouch()) {
-    surface?.classList.remove(SUPPRESSED);
-    dialog?.close();
-    release();
+    if (dialog === null || isAppleTouch()) {
+      surface?.classList.remove(SUPPRESSED);
+      dialog?.close();
+      release();
 
-    return;
-  }
-
-  if (surface === null || !canMorph(surface)) {
-    surface?.classList.remove(SUPPRESSED);
-
-    if (canAnimate()) {
-      await fadeOut(dialog);
-    } else {
-      dialog.close();
+      return;
     }
 
+    if (surface === null || !canMorph(surface)) {
+      surface?.classList.remove(SUPPRESSED);
+
+      if (canAnimate()) {
+        yield* fadeOut(dialog);
+      } else {
+        dialog.close();
+      }
+
+      release();
+
+      return;
+    }
+
+    setMorph(dialog, true);
+
+    yield* runTransition({
+      settle: () => {
+        setMorph(surface, false);
+      },
+      swap: () => {
+        dialog.close();
+        setMorph(dialog, false);
+        surface.classList.remove(SUPPRESSED);
+        setMorph(surface, true);
+      },
+    });
+
     release();
-
-    return;
   }
-
-  setMorph(dialog, true);
-
-  await runTransition({
-    settle: () => {
-      setMorph(surface, false);
-    },
-    swap: () => {
-      dialog.close();
-      setMorph(dialog, false);
-      surface.classList.remove(SUPPRESSED);
-      setMorph(surface, true);
-    },
-  });
-
-  release();
-};
+);

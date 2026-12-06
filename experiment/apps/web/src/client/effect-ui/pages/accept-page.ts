@@ -249,7 +249,7 @@ export const AcceptProposal = Command.make(
     startTime: start,
     title: proposalTitle,
   }) =>
-    Effect.promise(async () => await acceptProposalModule).pipe(
+    Effect.promise(() => acceptProposalModule).pipe(
       Effect.flatMap(({ acceptProposal }) =>
         acceptProposal({
           request: {

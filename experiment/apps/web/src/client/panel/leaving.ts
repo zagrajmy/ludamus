@@ -1,6 +1,6 @@
-import { Effect } from "effect";
+import { Effect, Schema } from "effect";
 
-import type { FlashLevel } from "../../ui/flash-message.js";
+import { FlashLevel } from "../../ui/flash-message.js";
 
 export const FLASH_COOKIE = "flash";
 
@@ -24,10 +24,21 @@ export const watchForLeaving = Effect.sync(() => {
 
 export const isLeaving = () => document.documentElement.hasAttribute(LEAVING);
 
+const encodeFlashCookie = Schema.encodeEffect(
+  Schema.fromJsonString(
+    Schema.Array(Schema.Struct({ level: FlashLevel, text: Schema.String }))
+  )
+);
+
 export const writeFlashCookie = (notes: readonly FlashNote[]) =>
-  Effect.sync(() => {
-    if (notes.length > 0) {
-      // oxlint-disable-next-line unicorn/no-document-cookie -- the server reads this flash on the next full load; the Cookie Store API is missing from Firefox and WebKit, which the suite also runs.
-      document.cookie = `${FLASH_COOKIE}=${encodeURIComponent(JSON.stringify(notes))}; Path=/; SameSite=Lax`;
-    }
-  });
+  notes.length === 0
+    ? Effect.void
+    : encodeFlashCookie(notes).pipe(
+        Effect.orDie,
+        Effect.flatMap((value) =>
+          Effect.sync(() => {
+            // oxlint-disable-next-line unicorn/no-document-cookie -- the server reads this flash on the next full load; the Cookie Store API is missing from Firefox and WebKit, which the suite also runs.
+            document.cookie = `${FLASH_COOKIE}=${encodeURIComponent(value)}; Path=/; SameSite=Lax`;
+          })
+        )
+      );

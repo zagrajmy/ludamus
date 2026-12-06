@@ -57,13 +57,21 @@ export const hydrateIsland = <E, R>(
     )
   );
 
-const loaded = <A>(load: () => Promise<A>) =>
-  Effect.tryPromise({ catch: (error) => error, try: load });
+export class IslandModuleUnavailable extends Schema.TaggedError<
+  IslandModuleUnavailable,
+  { readonly brand: unique symbol }
+>()("IslandModuleUnavailable", { cause: Schema.Defect() }) {}
+
+export const loaded = <A>(load: () => Promise<A>) =>
+  Effect.tryPromise({
+    catch: (cause) => new IslandModuleUnavailable({ cause }),
+    try: load,
+  });
 
 export const shellIslands = Layer.mergeAll(
   hydrateIsland("viewer-menus", (container, state) =>
     Layer.unwrap(
-      loaded(async () => await import("./viewer-menus.js")).pipe(
+      loaded(() => import("./viewer-menus.js")).pipe(
         Effect.map(({ ViewerMenus }) =>
           HtmlHydrate.hydrate(
             ViewerMenus,
@@ -77,7 +85,7 @@ export const shellIslands = Layer.mergeAll(
   ),
   hydrateIsland("flashes", (container, state) =>
     Layer.unwrap(
-      loaded(async () => await import("./flashes.js")).pipe(
+      loaded(() => import("./flashes.js")).pipe(
         Effect.map(({ Flashes }) =>
           HtmlHydrate.hydrate(
             Flashes,
@@ -99,7 +107,7 @@ export const shellIslands = Layer.mergeAll(
   ),
   hydrateIsland("consent", (container, state) =>
     Layer.unwrap(
-      loaded(async () => await import("./consent-banner.js")).pipe(
+      loaded(() => import("./consent-banner.js")).pipe(
         Effect.map(({ ConsentBanner }) =>
           HtmlHydrate.hydrate(
             ConsentBanner,

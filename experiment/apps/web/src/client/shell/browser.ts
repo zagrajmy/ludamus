@@ -8,21 +8,39 @@ export const ConsentChoice = Schema.Literals(["accepted", "declined"]);
 
 export const darkSchemeQuery = "(prefers-color-scheme: dark)";
 
+export class BrowserApiFailed extends Schema.TaggedError<
+  BrowserApiFailed,
+  { readonly brand: unique symbol }
+>()("BrowserApiFailed", {
+  api: Schema.Literals(["clipboard", "localStorage"]),
+  cause: Schema.Defect(),
+}) {}
+
+export const writeClipboard = (text: string) =>
+  Effect.tryPromise({
+    catch: (cause) => new BrowserApiFailed({ api: "clipboard", cause }),
+    try: () => navigator.clipboard.writeText(text),
+  });
+
 export const readStorage = (key: string) =>
-  Effect.try(() => Option.fromNullishOr(window.localStorage.getItem(key))).pipe(
-    Effect.orElseSucceed(() => Option.none<string>())
-  );
+  Effect.try({
+    catch: (cause) => new BrowserApiFailed({ api: "localStorage", cause }),
+    try: () => Option.fromNullishOr(window.localStorage.getItem(key)),
+  }).pipe(Effect.orElseSucceed(() => Option.none<string>()));
 
 export const writeStorage = (key: string, value: Option.Option<string>) =>
-  Effect.try(() => {
-    Option.match(value, {
-      onNone: () => {
-        window.localStorage.removeItem(key);
-      },
-      onSome: (stored) => {
-        window.localStorage.setItem(key, stored);
-      },
-    });
+  Effect.try({
+    catch: (cause) => new BrowserApiFailed({ api: "localStorage", cause }),
+    try: () => {
+      Option.match(value, {
+        onNone: () => {
+          window.localStorage.removeItem(key);
+        },
+        onSome: (stored) => {
+          window.localStorage.setItem(key, stored);
+        },
+      });
+    },
   }).pipe(Effect.ignore);
 
 const decodeTheme = Schema.decodeUnknownOption(ThemeChoice);

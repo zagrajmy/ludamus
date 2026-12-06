@@ -107,7 +107,7 @@ export const ProposalMenuMessage = UiSchema.TaggedEnum({
 const MENU_ID = "proposal-actions-menu";
 
 export const FocusFirstItem = Command.make("FocusFirstItem", {}, () =>
-  Effect.sleep("0 millis").pipe(
+  Effect.yieldNow.pipe(
     Effect.andThen(
       Effect.sync(() => {
         document.querySelector<HTMLElement>(`#${MENU_ID} button`)?.focus();

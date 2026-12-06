@@ -723,7 +723,7 @@ export const SaveFacilitator = Command.make(
     },
   },
   ({ eventSlug, facilitatorSlug, locale, values }) =>
-    Effect.promise(async () => await saveFacilitatorModule).pipe(
+    Effect.promise(() => saveFacilitatorModule).pipe(
       Effect.flatMap(({ saveFacilitator }) =>
         saveFacilitator({
           request: { eventSlug, facilitatorSlug, values },

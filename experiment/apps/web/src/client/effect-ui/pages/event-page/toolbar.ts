@@ -32,6 +32,7 @@ import type {
   SelectId,
 } from "../../../event-page/filters.js";
 import type { ScheduleView } from "../../../event-page/flags.js";
+import { stringListJson } from "../../../json-text.js";
 import { Icon } from "../../kit/icon.js";
 import { ScheduleIslandMessage } from "./island-model.js";
 import type {
@@ -237,7 +238,7 @@ const Combobox = (
       h.input
         .attr("type", "hidden")
         .id(baseId)
-        .attr("value", JSON.stringify(selected))
+        .attr("value", stringListJson(selected))
         .attr("data-combobox-value", ""),
       h.div.attr("data-combobox-shell", "").children(
         h.input

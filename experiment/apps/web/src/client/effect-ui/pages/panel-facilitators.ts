@@ -548,7 +548,7 @@ export const DeleteFacilitator = Command.make(
     },
   },
   ({ eventSlug, facilitatorSlug, locale, next }) =>
-    Effect.promise(async () => await runActionModule).pipe(
+    Effect.promise(() => runActionModule).pipe(
       Effect.flatMap(({ runPanelAction }) =>
         runPanelAction({
           request: {

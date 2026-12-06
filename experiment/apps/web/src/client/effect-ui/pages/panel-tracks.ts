@@ -372,7 +372,7 @@ export const SaveTrack = Command.make(
     },
   },
   ({ eventSlug, locale, trackSlug, values }) =>
-    Effect.promise(async () => await saveTrackModule).pipe(
+    Effect.promise(() => saveTrackModule).pipe(
       Effect.flatMap(({ saveTrack }) =>
         saveTrack({
           request: { eventSlug, trackSlug, values },

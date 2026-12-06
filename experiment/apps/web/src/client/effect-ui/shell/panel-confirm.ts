@@ -35,7 +35,7 @@ export const RunPanelAction = Command.make(
   "RunPanelAction",
   { args: { locale: Locale, request: PanelActionRequest } },
   ({ locale, request }) =>
-    Effect.promise(async () => await runActionModule).pipe(
+    Effect.promise(() => runActionModule).pipe(
       Effect.flatMap(({ runPanelAction }) =>
         runPanelAction({ request, translator: translator(locale) })
       ),

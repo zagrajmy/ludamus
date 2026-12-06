@@ -1,11 +1,15 @@
 import {
+  Array as Arr,
+  Clock,
   Duration,
   Effect,
+  Equivalence,
   Option,
   Predicate,
   Schedule,
   Schema,
   Stream,
+  Tuple,
 } from "effect";
 import { Command, Component, Subscription } from "effect/ui";
 import { Html, HtmlSubscription } from "effect/ui/html";
@@ -110,11 +114,18 @@ const withFilters = (
     ...(options.extra ?? []),
   ]);
 
+const sameFilterPairs = Arr.makeEquivalence(
+  Tuple.makeEquivalence([
+    Equivalence.strictEqual<string>(),
+    Equivalence.strictEqual<string | null>(),
+  ])
+);
+
 const sameFilters = (props: Props, left: FilterState, right: FilterState) =>
-  JSON.stringify(
-    serializeFilters({ choices: props.choices, filters: left })
-  ) ===
-  JSON.stringify(serializeFilters({ choices: props.choices, filters: right }));
+  sameFilterPairs(
+    serializeFilters({ choices: props.choices, filters: left }),
+    serializeFilters({ choices: props.choices, filters: right })
+  );
 
 const toggled = (values: readonly string[], value: string) =>
   values.includes(value)
@@ -912,7 +923,9 @@ const TICK = Duration.seconds(30);
 const clockTicks = Subscription.make(
   "clock",
   Stream.fromEffectSchedule(
-    Effect.sync(() => ScheduleIslandMessage.Ticked({ now: Date.now() })),
+    Clock.currentTimeMillis.pipe(
+      Effect.map((now) => ScheduleIslandMessage.Ticked({ now }))
+    ),
     Schedule.spaced(TICK)
   )
 );
@@ -1160,26 +1173,28 @@ const initialModel = (props: Props): Model => ({
 
 const LazySessionDialog = Component.lazy<typeof SessionDialog>(
   "SessionDialog",
-  async () => {
-    const loaded = await import("./modal.js");
-
-    return loaded.SessionDialog;
-  }
+  () =>
+    Effect.runPromise(
+      Effect.promise(() => import("./modal.js")).pipe(
+        Effect.map((loaded) => loaded.SessionDialog)
+      )
+    )
 );
 
 const IDLE_TIMEOUT_MS = 4000;
 
-const whenIdle = Effect.callback<undefined>((resume) => {
-  const done = () => {
-    resume(Effect.succeed(undefined));
-  };
-
-  if ("requestIdleCallback" in window) {
-    window.requestIdleCallback(done, { timeout: IDLE_TIMEOUT_MS });
-  } else {
-    setTimeout(done, IDLE_TIMEOUT_MS);
-  }
-});
+const whenIdle = Effect.suspend(() =>
+  "requestIdleCallback" in window
+    ? Effect.callback<undefined>((resume) => {
+        window.requestIdleCallback(
+          () => {
+            resume(Effect.undefined);
+          },
+          { timeout: IDLE_TIMEOUT_MS }
+        );
+      })
+    : Effect.sleep(Duration.millis(IDLE_TIMEOUT_MS))
+);
 
 export const PreloadDialog = Command.make(
   "PreloadDialog",
@@ -1187,13 +1202,16 @@ export const PreloadDialog = Command.make(
   ({ signedIn }) =>
     whenIdle.pipe(
       Effect.andThen(
-        Effect.promise(async () => {
-          await Promise.all([
-            LazySessionDialog.preload(),
-            import("./dom-dialog.js"),
-            signedIn ? import("../../../rpc.js") : undefined,
-          ]);
-        })
+        Effect.all(
+          [
+            Effect.promise(() => LazySessionDialog.preload()),
+            Effect.promise(() => import("./dom-dialog.js")),
+            signedIn
+              ? Effect.promise(() => import("../../../rpc.js"))
+              : Effect.void,
+          ],
+          { concurrency: "unbounded", discard: true }
+        )
       ),
       Effect.as(Component.noop)
     )

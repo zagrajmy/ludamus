@@ -270,7 +270,7 @@ export const SubmitEnroll = Command.make(
     },
   },
   ({ eventSlug, input, locale: language }) =>
-    Effect.promise(async () => await submitEnrollmentModule).pipe(
+    Effect.promise(() => submitEnrollmentModule).pipe(
       Effect.flatMap(({ submitEnrollment }) =>
         submitEnrollment({ eventSlug, input, translator: translator(language) })
       ),
