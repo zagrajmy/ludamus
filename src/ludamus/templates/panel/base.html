@@ -81,7 +81,8 @@ floating UI for the same corner.{% endcomment %}
                 {% endif %}
                 {# Beside the picker, not among the pages below: it adds to the list the picker chooses from. #}
                 {% translate "New event" as t_new_event %}
-                {% sidebar_link url="panel:event-create" icon="plus" label=t_new_event key="event-create" compact=True %}
+                {# With no events there is no picker, so the button spells out what it does in the picker's place. #}
+                {% sidebar_link url="panel:event-create" icon="plus" label=t_new_event key="event-create" compact=True icon_only=events|default:False %}
                 {% translate "Toggle sidebar" as t_toggle_sidebar %}
                 <button id="sidebarFoldBtn"
                         type="button"
@@ -149,7 +150,8 @@ floating UI for the same corner.{% endcomment %}
                     {% endif %}
                     {% translate "Sphere" as t_sphere %}
                     {# Sphere leads the sidebar when there is no event; otherwise it follows the event categories and takes a rule to separate it from them. #}
-                    {% sidebar_cat key="sphere" label=t_sphere extra_class="not-first:mt-4 not-first:pt-2 not-first:border-t not-first:border-border" %}
+                    {# Alone, it does not fold: folding the only category leaves an empty sidebar. #}
+                    {% sidebar_cat key="sphere" label=t_sphere foldable=current_event|default:False extra_class="not-first:mt-4 not-first:pt-2 not-first:border-t not-first:border-border" %}
                         {% translate "Team" as t_team %}
                         {% sidebar_link url="multiverse:panel:team" icon="key" label=t_team key="team" %}
                         {% translate "Guilds" as t_guilds %}

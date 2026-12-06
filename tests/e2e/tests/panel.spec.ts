@@ -88,6 +88,18 @@ test("panel sends a manager of an empty sphere to create its first event", async
   await expect(page.getByText("This sphere has no events yet.", { exact: false })).toBeVisible();
   await expect(page.getByLabel("Based on")).toHaveCount(0);
 
+  // No event picker to sit beside, so the button says what it does.
+  const sidebar = page.getByRole("complementary");
+  await expect(sidebar.getByRole("link", { name: "New event" })).toHaveText("New event");
+  // Sphere is the only category: folding it would empty the sidebar.
+  await expect(sidebar.getByText("Sphere", { exact: true })).toBeVisible();
+  await expect(sidebar.getByRole("button", { name: "Sphere" })).toHaveCount(0);
+
+  // A collapsed state stored while the sphere had events must not hide it now.
+  await page.evaluate(() => localStorage.setItem("panel-cat-sphere", "1"));
+  await page.reload();
+  await expect(sidebar.getByRole("link", { name: "Team" })).toBeVisible();
+
   await context.close();
 });
 
