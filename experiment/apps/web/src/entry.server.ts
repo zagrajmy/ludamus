@@ -12,7 +12,6 @@ import {
   negotiatedVary,
   refusalFor,
 } from "./server/negotiation.js";
-import { cachedPage, pageCacheKeyOf } from "./server/page-cache.js";
 import {
   respondWithSessionView,
   sessionViewRequestOf,
@@ -103,21 +102,8 @@ const safely = (request: Request) =>
     )
   );
 
-const served = (request: Request) =>
-  Option.match(pageCacheKeyOf(request), {
-    onNone: () => safely(request),
-    onSome: (key) =>
-      cachedPage(key, safely(request)).pipe(
-        Effect.catchCause((cause) =>
-          Effect.logError("page cache failed", Cause.pretty(cause)).pipe(
-            Effect.andThen(safely(request))
-          )
-        )
-      ),
-  });
-
 const respond = async (request: Request) => {
-  const response = await serverRuntime.runPromise(served(request));
+  const response = await serverRuntime.runPromise(safely(request));
 
   return negotiatedVary(
     request,
