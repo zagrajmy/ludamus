@@ -1,16 +1,16 @@
-import { toggleBookmarkContract } from "@zagrajmy/core/contracts";
+import {
+  EnrollmentRefused,
+  submitEnrollmentsContract,
+  toggleBookmarkContract,
+} from "@zagrajmy/core/contracts";
 import { publicDisplayName } from "@zagrajmy/core/user";
 import { formatDate } from "@zagrajmy/i18n";
 import { DateTime, Effect, Option, Schema } from "effect";
-import {
-  FetchHttpClient,
-  HttpClient,
-  HttpClientRequest,
-  HttpClientResponse,
-} from "effect/http";
+import { HttpClientResponse } from "effect/http";
 import { Command, Component } from "effect/ui";
 
 import { Locale, translator } from "../../../../ui/i18n.js";
+import { ApiRefused, postApi } from "../../../api-post.js";
 import { noticesText } from "../../../enroll-page/notices.js";
 import { confirmChoice } from "../../../event-page/enrollment/confirm-choice.js";
 import { FilterState } from "../../../event-page/filters.js";
@@ -415,39 +415,44 @@ export const SubmitFooterChoice = Command.make(
         return ScheduleIslandMessage.KeptSeat({ sessionId });
       }
 
-      const { Backend } = yield* loadBackend;
-
-      return yield* Effect.gen(function* withBackend() {
-        const rpc = yield* Backend;
-
-        return yield* rpc
-          .submitEnrollments({
-            choices: [{ userId: viewerId, value }],
-            guests: null,
-            mode: "explicit",
-            party: null,
-            sessionId,
+      return yield* postApi(`/session/${sessionId}/enrollment/`, {
+        choices: [{ userId: viewerId, value }],
+        guests: null,
+        mode: "explicit",
+        party: null,
+      }).pipe(
+        Effect.flatMap(
+          HttpClientResponse.matchStatus({
+            "2xx": (response) =>
+              HttpClientResponse.schemaBodyJson(
+                submitEnrollmentsContract.output
+              )(response).pipe(
+                Effect.map((done) =>
+                  ScheduleIslandMessage.SucceededSubmitEnrollments({
+                    footer: done.footer,
+                    notice: noticesText(done.notices, t),
+                    seats: seatsOf(done.seats),
+                    sessionId,
+                  })
+                )
+              ),
+            422: (response) =>
+              HttpClientResponse.schemaBodyJson(EnrollmentRefused)(
+                response
+              ).pipe(
+                Effect.map((refused) =>
+                  ScheduleIslandMessage.FailedSubmitEnrollments({
+                    error: noticesText(refused.notices, t),
+                    footer: refused.footer,
+                    sessionId,
+                  })
+                )
+              ),
+            orElse: (response) =>
+              Effect.fail(new ApiRefused({ status: response.status })),
           })
-          .pipe(
-            Effect.map((done) =>
-              ScheduleIslandMessage.SucceededSubmitEnrollments({
-                footer: done.footer,
-                notice: noticesText(done.notices, t),
-                seats: seatsOf(done.seats),
-                sessionId,
-              })
-            ),
-            Effect.catchTag("EnrollmentRefused", (refused) =>
-              Effect.succeed(
-                ScheduleIslandMessage.FailedSubmitEnrollments({
-                  error: noticesText(refused.notices, t),
-                  footer: refused.footer,
-                  sessionId,
-                })
-              )
-            )
-          );
-      }).pipe(Effect.provide(Backend.layer));
+        )
+      );
     }).pipe(
       Effect.orElseSucceed(() =>
         ScheduleIslandMessage.FailedSubmitEnrollments({
@@ -499,12 +504,7 @@ export const ReadRoster = Command.make(
 export const LOGIN_PATH = "/crowd/auth0/do/login";
 
 const bookmarkPath = (sessionId: number) =>
-  `/api/session/${sessionId}/bookmark/`;
-
-class BookmarkRefused extends Schema.TaggedError<BookmarkRefused>()(
-  "BookmarkRefused",
-  { status: Schema.Int }
-) {}
+  `/session/${sessionId}/bookmark/` as const;
 
 export const ToggleBookmark = Command.make(
   "ToggleBookmark",
@@ -518,11 +518,7 @@ export const ToggleBookmark = Command.make(
   },
   ({ bookmarked, count, sessionId, ...projection }) =>
     Effect.gen(function* toggleBookmark() {
-      const settled = yield* HttpClient.execute(
-        HttpClientRequest.post(bookmarkPath(sessionId)).pipe(
-          HttpClientRequest.bodyJsonUnsafe({})
-        )
-      ).pipe(
+      const settled = yield* postApi(bookmarkPath(sessionId), {}).pipe(
         Effect.flatMap(
           HttpClientResponse.matchStatus({
             "2xx": HttpClientResponse.schemaBodyJson(
@@ -537,10 +533,9 @@ export const ToggleBookmark = Command.make(
                 return { bookmarked, count };
               }),
             orElse: (response) =>
-              Effect.fail(new BookmarkRefused({ status: response.status })),
+              Effect.fail(new ApiRefused({ status: response.status })),
           })
-        ),
-        Effect.provide(FetchHttpClient.layer)
+        )
       );
 
       patchBookmark({ ...settled, sessionId });
