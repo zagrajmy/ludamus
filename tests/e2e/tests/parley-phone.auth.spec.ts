@@ -28,3 +28,53 @@ test("On a phone, the composer takes taps over iOS Safari's toolbar strip", asyn
   await expect(panel.getByText("Tapped, not typed")).toBeVisible();
   await expect(composer).toHaveValue("");
 });
+
+test("Messages written without a connection wait on the device and go out once it is back", async ({
+  page,
+}) => {
+  await routeBootstrap(page);
+  const worker = await FakeWorker.install(page);
+  let sent = 0;
+  worker.on("sendMessage", (input) => {
+    sent += 1;
+    return {
+      ok: true,
+      value: message({
+        authorId: ME,
+        body: String(input.body),
+        id: 200 + sent,
+        nonce: String(input.nonce),
+      }),
+    };
+  });
+  await page.goto("/");
+  let panel = await openRoom(page, "Zagrajmy", bootstrap.copy.emptyEvent);
+  await worker.unreachableAt(/parley-event-agent/u);
+  await expect(panel.getByText(bootstrap.copy.offline)).toBeVisible();
+
+  const composer = panel.getByLabel("Message", { exact: true });
+  await composer.click();
+  await expect(composer).toBeFocused();
+  await composer.fill("Written offline");
+  await composer.press("Enter");
+  await composer.fill("And another");
+  await panel.getByRole("button", { name: bootstrap.copy.sendLabel }).click();
+  await expect(composer).toHaveValue("");
+  await expect(panel.getByText(bootstrap.copy.waitingToSend)).toHaveCount(2);
+
+  // The queue lives on the device: a reload keeps it.
+  await page.reload();
+  panel = await openRoom(page, "Zagrajmy");
+  await expect(panel.getByText("Written offline")).toBeVisible();
+  await expect(panel.getByText(bootstrap.copy.waitingToSend)).toHaveCount(2);
+  expect(worker.called("sendMessage")).toHaveLength(0);
+
+  worker.reachable();
+  await expect(panel.getByText(bootstrap.copy.waitingToSend)).toHaveCount(0, { timeout: 15_000 });
+  await expect(panel.getByText(bootstrap.copy.sending)).toHaveCount(0);
+  expect(worker.called("sendMessage").map(({ input }) => input.body)).toEqual([
+    "Written offline",
+    "And another",
+  ]);
+  await expect(panel.getByText("And another")).toHaveCount(1);
+});

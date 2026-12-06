@@ -3992,6 +3992,19 @@ msgid "Sending…"
 msgstr "Wysyłanie…"
 
 #: src/ludamus/gates/web/django/parley/views.py
+msgid "Waiting for connection"
+msgstr "Czeka na połączenie"
+
+#: src/ludamus/gates/web/django/parley/views.py
+msgid "Not sent"
+msgstr "Nie wysłano"
+
+#: src/ludamus/gates/web/django/parley/views.py
+#: src/ludamus/templates/components/bottom-sheet.html
+msgid "Discard"
+msgstr "Odrzuć"
+
+#: src/ludamus/gates/web/django/parley/views.py
 msgid "Write a message…"
 msgstr "Napisz wiadomość…"
 
@@ -8191,10 +8204,6 @@ msgstr "%(name_value)s (oznaczony)"
 #: src/ludamus/templates/components/bottom-sheet.html
 msgid "Discard your unsaved changes?"
 msgstr "Odrzucić niezapisane zmiany?"
-
-#: src/ludamus/templates/components/bottom-sheet.html
-msgid "Discard"
-msgstr "Odrzuć"
 
 #: src/ludamus/templates/components/bottom-sheet.html
 msgid "Expand to full height"

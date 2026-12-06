@@ -46,13 +46,13 @@ function mentionStyle(id: string, { own, userId }: { own: boolean; userId: strin
   return own ? "rounded-md bg-white/20 px-1" : "text-coral-700 dark:text-coral-300";
 }
 
-function MessageBody({
+export function MessageBody({
   message,
   nameOf,
   own,
   userId,
 }: {
-  message: Message;
+  message: Pick<Message, "body" | "mentions">;
   nameOf: (id: string) => string;
   own: boolean;
   userId: string;
