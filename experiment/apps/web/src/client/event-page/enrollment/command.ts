@@ -6,6 +6,7 @@ import { Locale, translator } from "../../../ui/i18n.js";
 import { noticesText } from "../../enroll-page/notices.js";
 import { Backend } from "../../rpc.js";
 import { EnrollmentSlotMessage } from "../enrollment-slot.js";
+import { confirmChoice } from "./confirm-choice.js";
 
 const seatsOf = (seats: {
   readonly enrolledCount: number;
@@ -62,12 +63,7 @@ export const SubmitFooterChoice = Command.define("SubmitFooterChoice", {
     Effect.gen(function* submitFooterChoice() {
       const { t } = translator(locale);
 
-      const proceed =
-        confirm === "" ||
-        // oxlint-disable-next-line eslint/no-alert -- Django's hx-confirm and data-confirm use the native dialog, and the specs answer it through page.once("dialog").
-        window.confirm(t(confirm));
-
-      if (!proceed) {
+      if (!confirmChoice(confirm === "" ? "" : t(confirm))) {
         return EnrollmentSlotMessage.KeptSeat({ sessionId });
       }
 

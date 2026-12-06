@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 
-import { AvatarPerson } from "../../ui/avatar.js";
+import { AvatarPerson } from "../../ui/avatar-person.js";
 
 export const StatusPillIcon = Schema.Literals([
   "check-circle",

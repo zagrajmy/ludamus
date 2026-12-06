@@ -1,7 +1,7 @@
 import { Option } from "effect";
 import type { Html } from "effect/ui/html";
 
-import type { AvatarPerson } from "../../../ui/avatar.js";
+import type { AvatarPerson } from "../../../ui/avatar-person.js";
 import { cx } from "../../../ui/cx.js";
 
 const codePoints = (text: string): readonly string[] =>
