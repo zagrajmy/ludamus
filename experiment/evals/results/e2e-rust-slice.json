@@ -309,11 +309,10 @@
    "failing": []
   },
   "write-in-fields.spec.ts": {
-   "passed": 6,
-   "failed": 2,
+   "passed": 7,
+   "failed": 1,
    "notRun": 0,
    "failing": [
-    "keeps overflowing text and clears validation after removing a chip (line 110)",
     "keeps multi-value and custom-value settings on the edit page (line 235)"
    ]
   }
