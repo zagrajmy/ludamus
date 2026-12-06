@@ -64,8 +64,9 @@ class SphereSettingsForm(forms.Form):
         required=False,
         label=_("Require a space for every scheduled session"),
         help_text=_(
-            "Default for the whole sphere; events can override it. Turn off for "
-            "meetups that only need a time."
+            "Default for the whole sphere; events can override it. Turn on for "
+            "conventions that put every session in a room. Off, a session can be "
+            "accepted before its room is known."
         ),
     )
     parley_enabled = forms.BooleanField(

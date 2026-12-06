@@ -31,6 +31,7 @@ import { roomCache } from "./room-cache";
 import { RoomList } from "./room-list";
 import { type Activity, type Source, useActivity } from "./use-activity";
 import { useFloatingWindow } from "./use-floating-window";
+import { useSwipeToClose } from "./use-swipe-to-close";
 
 type OpenView =
   | { kind: "blocked" }
@@ -130,7 +131,8 @@ function Launcher({
 }
 
 // One window for every view: on a large enough screen it floats over the
-// page, dragged by its header; anything smaller gets it full screen. Closed,
+// page, dragged by its header; anything smaller gets it full screen, and a
+// pull down on the chat list closes it. Closed,
 // it is hidden rather than gone, so the chat inside keeps listening.
 function Frame({
   children,
@@ -144,6 +146,7 @@ function Frame({
   open: boolean;
 }) {
   const { drag, frame, placed } = useFloatingWindow();
+  const swipe = useSwipeToClose(frame, close);
   // It grows out of the chat button, wherever the window was left.
   useLayoutEffect(() => {
     if (!open) return;
@@ -169,7 +172,10 @@ function Frame({
       onKeyDown={(event) => {
         if (event.key === "Escape" && !event.defaultPrevented) close();
       }}
-      onPointerDown={drag}
+      onPointerDown={(event) => {
+        drag(event);
+        swipe(event);
+      }}
       ref={frame}
       role="dialog"
       style={placed}

@@ -1,5 +1,13 @@
 import { expect, test } from "./helpers/fixtures";
-import { bootstrap, FakeWorker, message, openRoom, routeBootstrap } from "./helpers/parley";
+import {
+  bootstrap,
+  FakeWorker,
+  launcherOf,
+  message,
+  openRoom,
+  panelOf,
+  routeBootstrap,
+} from "./helpers/parley";
 
 // The default user, unlike the superuser, gets analytics, so the page carries
 // the cookie card's host, the scroller's last child.
@@ -121,4 +129,34 @@ test.describe("Before the cookie question is answered", () => {
     await expect(panel.getByText("After the cookies")).toBeVisible();
     await expect(composer).toHaveValue("");
   });
+});
+
+test("On a phone, pulling the chat list down closes it, and a short pull springs back", async ({
+  page,
+}) => {
+  await routeBootstrap(page);
+  await FakeWorker.install(page);
+  await page.goto("/");
+  await launcherOf(page).click();
+  const panel = panelOf(page);
+  const list = panel.getByRole("navigation", { name: bootstrap.copy.roomsLabel });
+  await expect(list).toBeVisible();
+  const box = (await list.boundingBox())!;
+  const x = box.x + box.width / 2;
+  const pull = async (distance: number, { holdFirst }: { holdFirst: boolean }) => {
+    await page.mouse.move(x, box.y + 20);
+    await page.mouse.down();
+    await page.mouse.move(x, box.y + 20 + distance, { steps: 10 });
+    // NOTE: a pointer held still reads no speed, so its release is no flick.
+    if (holdFirst) await page.waitForTimeout(150);
+    await page.mouse.up();
+  };
+
+  await pull(60, { holdFirst: true });
+  await expect(panel).toBeInViewport({ ratio: 1 });
+  await expect(list).toBeVisible();
+
+  await pull(400, { holdFirst: false });
+  await expect(panel).toBeHidden();
+  await expect(launcherOf(page)).toBeVisible();
 });

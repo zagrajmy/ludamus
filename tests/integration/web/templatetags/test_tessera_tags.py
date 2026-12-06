@@ -47,6 +47,15 @@ class TestIcon:
         assert 'onload="alert(1)"' not in html
         assert "&quot;" in html or "&amp;quot;" in html
 
+    def test_equal_attribute_values_of_different_types_render_apart(self) -> None:
+        tpl = Template(
+            '{% load tessera %}{% icon "user" data_n=one %}|'
+            '{% icon "user" data_n=yes %}'
+        )
+        number, boolean = tpl.render(Context({"one": 1, "yes": True})).split("|")
+        assert 'data-n="1"' in number
+        assert 'data-n="True"' in boolean
+
     @patch("ludamus.gates.web.django.templatetags.tessera.icon.settings")
     def test_missing_icon_raises_in_debug(self, mock_settings: object) -> None:
         mock_settings.DEBUG = True  # type: ignore[attr-defined]
@@ -381,6 +390,29 @@ class TestCombobox:
         html = tpl.render(Context())
         assert "<template" in html
         assert 'role="option"' in html
+
+    def test_scriptless_chips_select_names_the_same_error_as_the_input(self) -> None:
+        tpl = Template(
+            "{% load tessera %}"
+            '{% tessera_combobox id="tags" name="tags" multiple=True chips=True'
+            ' described_by="tags-errors" %}'
+            '<option value="1">Mörk Borg</option>{% end_tessera_combobox %}'
+        )
+        html = tpl.render(Context())
+        select = re.search(r"<select[^>]*>", html)
+        text_input = re.search(r'<input type="text"[^>]*>', html)
+        assert select
+        assert text_input
+        assert 'aria-describedby="tags-errors"' in select.group()
+        assert 'aria-describedby="tags-errors"' in text_input.group()
+
+    def test_chips_without_a_description_point_nowhere(self) -> None:
+        tpl = Template(
+            "{% load tessera %}"
+            '{% tessera_combobox id="tags" name="tags" multiple=True chips=True %}'
+            '<option value="1">Mörk Borg</option>{% end_tessera_combobox %}'
+        )
+        assert "aria-describedby" not in tpl.render(Context())
 
     def test_empty_state_is_visual_only(self) -> None:
         # The spoken copy goes to a live region combobox.ts keeps on the body:

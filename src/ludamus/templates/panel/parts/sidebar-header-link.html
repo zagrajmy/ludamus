@@ -1,13 +1,19 @@
 {% load tessera %}
 {% comment %}
-An icon-only sidebar entry for the header row beside the event picker, drawn
-like the fold button next to it. Same variables and same `aria-current`
-highlight contract as sidebar-link.html; `label` is the accessible name.
+A sidebar entry for the header row beside the event picker, drawn like the fold
+button next to it. Same variables and same `aria-current` highlight contract as
+sidebar-link.html.
+
+Variables:
+  icon_only  draw just the icon, with `label` as the accessible name. With no
+             picker beside it, the entry shows its label and takes the
+             picker's room; a folded sidebar is icon-only either way.
 {% endcomment %}
 <a href="{{ href }}"
    {% if active %}aria-current="page"{% endif %}
-   aria-label="{{ label }}"
+   {% if icon_only %}aria-label="{{ label }}"{% endif %}
    title="{{ label }}"
-   class="inline-flex items-center justify-center p-2 shrink-0 rounded-lg transition text-foreground-muted hover:text-foreground hover:bg-bg-secondary dark:hover:bg-bg-tertiary aria-[current=page]:text-foreground aria-[current=page]:bg-bg-secondary dark:aria-[current=page]:bg-bg-tertiary">
+   class="inline-flex items-center p-2 shrink-0 rounded-lg transition text-foreground-muted hover:text-foreground hover:bg-bg-secondary dark:hover:bg-bg-tertiary aria-[current=page]:text-foreground aria-[current=page]:bg-bg-secondary dark:aria-[current=page]:bg-bg-tertiary {% if icon_only %}justify-center{% else %}flex-1 gap-2 text-sm lg:folded:flex-none{% endif %}">
     {% icon icon class="size-5" %}
+    {% if not icon_only %}<span class="lg:folded:hidden">{{ label }}</span>{% endif %}
 </a>
