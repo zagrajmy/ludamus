@@ -11,7 +11,7 @@ import { IslandSlot, shellIslandsOf } from "./islands.js";
 export type PanelHeaderView<M> = Readonly<{
   actions?: View.Input<M>;
   adornment?: View.Input<M>;
-  subtitle: View.Children<M>;
+  subtitle: View.Children<M, never>;
   title: string;
 }>;
 
@@ -90,7 +90,7 @@ export const PanelFrame = <M>(
   h: Html.H<M>,
   options: Readonly<{
     chrome: PanelChromeFlags;
-    content: View.Children<M>;
+    content: View.Children<M, never>;
     header: PanelHeaderView<M>;
     shell: ShellFlags;
     t: Translator;
