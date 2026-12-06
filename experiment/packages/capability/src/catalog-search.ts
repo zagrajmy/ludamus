@@ -1,6 +1,6 @@
 import { Option } from "effect";
 
-import { parseNode, signatureOf } from "./catalog-model.js";
+import { parseNode, quoteString, signatureOf } from "./catalog-model.js";
 import type { Catalog, JsonSchemaNode } from "./catalog-model.js";
 
 const tokens = (text: string): readonly string[] =>
@@ -49,7 +49,7 @@ export const searchCatalog = (
   const exact = catalog.capabilities.find(
     (entry) =>
       entry.name === pathQuery ||
-      `tools[${JSON.stringify(entry.name)}]` === trimmed
+      `tools[${quoteString(entry.name)}]` === trimmed
   );
 
   const wanted = [...new Set(tokens(query))].map(termForms);

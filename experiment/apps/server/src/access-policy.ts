@@ -41,6 +41,8 @@ export const admit = Effect.fn("AccessPolicy.admit")(function* admit(
   if (requirement.signIn && !caller.signedIn) {
     return yield* new SignInRequired({ capabilityName });
   }
+
+  return yield* Effect.void;
 });
 
 export const refuseWithoutUser = <A, E, R>(

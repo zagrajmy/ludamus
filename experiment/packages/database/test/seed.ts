@@ -1,4 +1,4 @@
-import { DateTime, Duration, Effect, Schema } from "effect";
+import { DateTime, Duration, Effect, Result, Schema } from "effect";
 import { SqlClient } from "effect/sql/SqlClient";
 
 import { SqlDateTime } from "../src/rows.js";
@@ -20,7 +20,7 @@ export const seedNow = Effect.gen(function* seedNow() {
 export const brand =
   <A>(schema: Schema.Codec<A, number>) =>
   (value: number): A =>
-    Schema.decodeSync(schema)(value);
+    Result.getOrThrow(Schema.decodeResult(schema)(value));
 
 export const countRows = (
   table: "session" | "track" | "facilitator" | "session_participant"

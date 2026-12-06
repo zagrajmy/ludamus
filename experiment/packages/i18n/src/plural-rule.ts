@@ -1,11 +1,11 @@
 import { Result, Schema } from "effect";
 
-export class PluralFormsError extends Schema.TaggedError<PluralFormsError>()(
-  "PluralFormsError",
-  {
-    reason: Schema.String,
-  }
-) {
+export class PluralFormsError extends Schema.TaggedError<
+  PluralFormsError,
+  { readonly brand: unique symbol }
+>()("PluralFormsError", {
+  reason: Schema.String,
+}) {
   override get message(): string {
     return `Plural-Forms: ${this.reason}`;
   }

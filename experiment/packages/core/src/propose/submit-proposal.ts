@@ -46,7 +46,7 @@ const answeredByPrefix = (
 const throttleAnonymous = Effect.fn("Propose.throttleAnonymous")(
   function* throttleAnonymous(wizard: Wizard) {
     if (Option.isSome(wizard.viewer)) {
-      return;
+      return yield* Effect.void;
     }
 
     const throttle = yield* SubmissionThrottle;
@@ -64,6 +64,8 @@ const throttleAnonymous = Effect.fn("Propose.throttleAnonymous")(
 
       return yield* new SubmissionThrottled({ eventSlug: wizard.event.slug });
     }
+
+    return yield* Effect.void;
   }
 );
 

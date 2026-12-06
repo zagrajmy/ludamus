@@ -84,8 +84,12 @@ export const makeMcpClient = Effect.fnUntraced(function* makeMcpClient<A, E>(
     Effect.provide(clientLayer)
   );
 
+  const capabilities = yield* Schema.decodeEffect(McpSchema.ClientCapabilities)(
+    {}
+  );
+
   yield* client.initialize({
-    capabilities: Schema.decodeSync(McpSchema.ClientCapabilities)({}),
+    capabilities,
     clientInfo: { name: "TestClient", version: "0.0.0" },
     protocolVersion: "2025-06-18",
   });

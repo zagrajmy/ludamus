@@ -42,6 +42,7 @@ import type { IconData } from "../../ui/icon.js";
 import * as icons from "../../ui/icons.js";
 import { flashCookieHeader } from "../flash.js";
 import type { FlashNote } from "../flash.js";
+import { postedFormData } from "../form-body.js";
 import { renderSafeMarkdown } from "../markdown.js";
 import { dayLabel, offeredChip } from "../offered-times.js";
 import type { RequestContext } from "../request-context.js";
@@ -246,9 +247,7 @@ export const loadPropose = Effect.fn("Propose.load")(function* loadPropose(
 
 const readPostedForm = Effect.fn("Propose.readPostedForm")(
   function* readPostedForm(request: Request) {
-    const body = yield* Effect.tryPromise(
-      async () => await request.formData()
-    ).pipe(Effect.orElseSucceed(() => new FormData()));
+    const body = yield* postedFormData(request);
 
     const data: Record<string, string[]> = {};
 
@@ -298,9 +297,9 @@ export const respondToProposeStep = Effect.fn("Propose.respondToStep")(
     const match = STEP_PATH.exec(context.url.pathname);
     const eventSlug = decodeURIComponent(match?.groups?.slug ?? "");
 
-    const step: CheckableStep = Schema.decodeUnknownSync(
+    const step: CheckableStep = yield* Schema.decodeUnknownEffect(
       Schema.Literals(["personal", "category", "days", "details"])
-    )(match?.groups?.step ?? "details");
+    )(match?.groups?.step ?? "details").pipe(Effect.orDie);
 
     const { t } = context.translator;
     const propose = proposePath(eventSlug);

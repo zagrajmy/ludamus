@@ -44,6 +44,8 @@ export const readFlashes = (request: Request): readonly Flash[] =>
   );
 
 export const flashCookieHeader = (notes: readonly FlashNote[]) =>
-  `${FLASH_COOKIE}=${encodeURIComponent(JSON.stringify(notes))}; Path=/; SameSite=Lax`;
+  `${FLASH_COOKIE}=${encodeURIComponent(
+    Schema.encodeOption(FlashCookie)(notes).pipe(Option.getOrElse(() => "[]"))
+  )}; Path=/; SameSite=Lax`;
 
 export const clearedFlashCookie = `${FLASH_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax`;

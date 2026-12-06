@@ -43,7 +43,9 @@ export const fillFreedSeats = Effect.fn("Promotion.fillFreedSeats")(
         });
 
         const claimTokens = Predicate.isTagged(plan, "OfferParties")
-          ? yield* Effect.forEach(plan.parties, () => tokens.next)
+          ? yield* Effect.forEach(plan.parties, () => tokens.next, {
+              concurrency: 1,
+            })
           : [];
 
         const decided = promotionEffects({

@@ -19,6 +19,7 @@ import {
   renderRefusal,
   requestIdFromRequest,
 } from "./http-hooks.js";
+import { jsonText } from "./json-text.js";
 
 const TestServices = Layer.mergeAll(
   Path.layer,
@@ -250,7 +251,7 @@ describe("toHttpApi routes", () => {
       const same = yield* fetchJson(
         handler,
         at("/items/a/name", {
-          body: JSON.stringify({ name: "a" }),
+          body: jsonText({ name: "a" }),
           headers: { "content-type": "application/json" },
           method: "PUT",
         })

@@ -48,7 +48,6 @@ import { requirePanelEvent } from "./access.js";
 import { FormInvalid, ProposalScheduled, formError } from "./schemas.js";
 import type { FormError, ProposalAcceptance, ProposalForm } from "./schemas.js";
 import { IMAGE_SUFFIXES, ImageCheck, checkImageDataUrl } from "./uploads.js";
-import type { ImageKind } from "./uploads.js";
 
 const TEXT_MAX_LENGTH = 255;
 

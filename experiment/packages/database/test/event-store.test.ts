@@ -136,9 +136,8 @@ layer(DatabaseTest)("EventStore", (it) => {
       Effect.gen(function* step6() {
         const events = yield* EventStore;
 
-        const error = yield* Effect.flip(
-          events.listBySphere(Schema.decodeSync(LooseSphereId)(1.5))
-        );
+        const looseId = yield* Schema.decodeEffect(LooseSphereId)(1.5);
+        const error = yield* Effect.flip(events.listBySphere(looseId));
 
         expect(error._tag).toBe("InvalidStoreInput");
       })

@@ -25,7 +25,7 @@ import {
 import { formatDuration } from "@zagrajmy/core/proposal/durations";
 import type { Locale } from "@zagrajmy/i18n";
 import { formatDate, formatInstant, shortDate } from "@zagrajmy/i18n";
-import { DateTime, Effect, Option, Predicate } from "effect";
+import { DateTime, Effect, Option, Predicate, Schema } from "effect";
 
 import type {
   Availability,
@@ -97,6 +97,12 @@ const answerValues = (value: SessionCard["fieldValues"][number]["value"]) => {
 
   return value.filter((item) => item !== "");
 };
+
+const encodeSpaceOrder = Schema.encodeOption(
+  Schema.fromJsonString(
+    Schema.Array(Schema.Tuple([Schema.Finite, Schema.String, Schema.Finite]))
+  )
+);
 
 const publicSelectAnswers = (card: SessionCard) =>
   card.fieldValues.flatMap((answer) =>
@@ -312,9 +318,9 @@ const sessionView = (options: {
     (seat) => seat.status === "confirmed"
   );
 
-  const spaceOrder = JSON.stringify(
+  const spaceOrder = encodeSpaceOrder(
     card.location.sortPath.map((step) => [step.order, step.name, step.id])
-  );
+  ).pipe(Option.getOrElse(() => "[]"));
 
   return {
     availability,

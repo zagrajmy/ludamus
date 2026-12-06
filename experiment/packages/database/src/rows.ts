@@ -105,7 +105,7 @@ const SHORT_ESCAPES = new Map([
 
 const pythonString = (text: string) =>
   `"${text.replaceAll(
-    /["\\\u0000-\u001F\u0080-\u{10FFFF}]/gu,
+    /["\\]|[^ -\u007F]/gu,
     (char) => SHORT_ESCAPES.get(char) ?? escapeCodePoint(char)
   )}"`;
 

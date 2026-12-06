@@ -606,6 +606,11 @@ const rawFragmentsOf = (page: RenderedPage): ReadonlyMap<string, string> => {
     : new Map();
 };
 
+const preloadList = (preloads: readonly string[]) =>
+  Schema.encodeOption(Schema.fromJsonString(Schema.Array(Schema.String)))(
+    preloads
+  ).pipe(Option.getOrElse(() => "[]"));
+
 const startAfterStyles =
   '(()=>{const d=document.currentScript.dataset;for(const h of JSON.parse(d.preloads)){const l=document.createElement("link");l.rel="modulepreload";l.crossOrigin="";l.href=h;document.head.append(l)}import(d.entry)})()';
 
@@ -628,7 +633,7 @@ const documentOf = (
         `<link rel="stylesheet" crossorigin href="${escapeAttribute(href)}">`
     ),
     `</head><body><div id="root">${options.body.join("")}</div>`,
-    `<script data-entry="${escapeAttribute(options.assets.entryScript)}" data-preloads="${escapeAttribute(JSON.stringify(options.assets.modulePreloads))}">${startAfterStyles}</script>`,
+    `<script data-entry="${escapeAttribute(options.assets.entryScript)}" data-preloads="${escapeAttribute(preloadList(options.assets.modulePreloads))}">${startAfterStyles}</script>`,
     "</body></html>",
   ].join("\n");
 
@@ -666,8 +671,10 @@ export const renderEffectUiDocument = Effect.fn("EffectUi.renderDocument")(
 
     const islands = yield* renderIslands(page, shell);
 
-    const islandInsertions = yield* Effect.forEach(islands, (rendered) =>
-      islandOffset(frame.html, rendered)
+    const islandInsertions = yield* Effect.forEach(
+      islands,
+      (rendered) => islandOffset(frame.html, rendered),
+      { concurrency: 1 }
     );
 
     const markup = insertAll(frame.html, [

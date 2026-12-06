@@ -1,4 +1,4 @@
-import { Option, Schema } from "effect";
+import { Option, Result, Schema } from "effect";
 import type { JsonSchema } from "effect";
 import { Tool } from "effect/ai";
 
@@ -91,11 +91,18 @@ const JsonSchemaNodeSchema: Schema.Codec<JsonSchemaNode> = Schema.Struct({
 
 export const parseNode = Schema.decodeUnknownOption(JsonSchemaNodeSchema);
 
+const jsonText = Schema.encodeOption(Schema.fromJsonString(Schema.Unknown));
+
+export const quoteString = (text: string): string =>
+  jsonText(text).pipe(Option.getOrElse(() => text));
+
 const quoteKey = (key: string): string =>
-  /^[A-Za-z_$][\w$]*$/u.test(key) ? key : JSON.stringify(key);
+  /^[A-Za-z_$][\w$]*$/u.test(key) ? key : quoteString(key);
 
 const literal = (value: JsonLiteral): string =>
-  value === null ? "null" : JSON.stringify(value);
+  value === null
+    ? "null"
+    : jsonText(value).pipe(Option.getOrElse(() => String(value)));
 
 const refName = (ref: string | undefined): string | undefined =>
   ref?.startsWith("#/$defs/") === true
@@ -267,9 +274,11 @@ export const namespaceOf = (name: string): string =>
   name.includes(".") ? (name.split(".")[0] ?? "tools") : "tools";
 
 export const discoverCatalog = (catalog: Catalog, budget = 2000) => {
-  const checkedBudget = Schema.decodeSync(
-    Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
-  )(budget);
+  const checkedBudget = Result.getOrThrow(
+    Schema.decodeResult(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)))(
+      budget
+    )
+  );
 
   const groups = new Map<string, CatalogEntry[]>();
 

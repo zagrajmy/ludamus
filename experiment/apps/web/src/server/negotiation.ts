@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+
 const ASSET_EXTENSIONS = new Set([
   "avif",
   "bmp",
@@ -184,11 +186,12 @@ export const negotiatedVary = (request: Request, response: Response) => {
   });
 };
 
-export const headResponse = async (response: Response) => {
-  await response.body?.cancel();
-
-  return new Response(null, {
-    headers: response.headers,
-    status: response.status,
-  });
-};
+export const headResponse = (response: Response) =>
+  Effect.promise(() => response.body?.cancel() ?? Promise.resolve()).pipe(
+    Effect.as(
+      new Response(null, {
+        headers: response.headers,
+        status: response.status,
+      })
+    )
+  );

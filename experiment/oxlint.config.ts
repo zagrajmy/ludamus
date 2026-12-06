@@ -135,6 +135,7 @@ export default defineConfig({
     "jsdoc/require-returns-description": "off",
     "no-comments/no-comments": "error",
     "oxc/no-accumulating-spread": "error",
+    "typescript/promise-function-async": "off",
     "rat-stack-boundaries/no-browser-globals-on-server": "error",
     "rat-stack-boundaries/no-core-adapters": "error",
     "rat-stack-boundaries/no-cross-layer-imports": "error",

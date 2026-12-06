@@ -33,6 +33,7 @@ const saltedHmac = Effect.fn("DjangoSigning.saltedHmac")(
       Digest.sha256,
       utf8(`${keySalt}${secret}`)
     );
+
     const key = yield* Mac.key(Mac.hmacSha256, keyBytes);
     const tag = yield* (yield* Mac.Mac).sign(key, utf8(value));
 

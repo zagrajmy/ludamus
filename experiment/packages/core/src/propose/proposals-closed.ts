@@ -1,6 +1,9 @@
 import { Schema } from "effect";
 
-export class ProposalsClosed extends Schema.TaggedError<ProposalsClosed>()(
+export class ProposalsClosed extends Schema.TaggedError<
+  ProposalsClosed,
+  { readonly brand: unique symbol }
+>()(
   "ProposalsClosed",
   { eventIsOpen: Schema.Boolean, eventSlug: Schema.String },
   { httpApiStatus: 409 }

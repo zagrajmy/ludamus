@@ -305,14 +305,17 @@ const commit = Effect.fn("SubmitEnrollments.commit")(function* commit(options: {
         ),
       });
 
-      const expiries = yield* Effect.forEach(batch.heldSeats, (held) =>
-        holdSeat({
-          actorName: fullName(viewer),
-          partyId,
-          sessionId: session.sessionId,
-          sessionTitle: locked.value.title,
-          userId: held.userId,
-        })
+      const expiries = yield* Effect.forEach(
+        batch.heldSeats,
+        (held) =>
+          holdSeat({
+            actorName: fullName(viewer),
+            partyId,
+            sessionId: session.sessionId,
+            sessionTitle: locked.value.title,
+            userId: held.userId,
+          }),
+        { concurrency: 1 }
       );
 
       return { batch, expiries };
@@ -440,16 +443,15 @@ const freshFooter = Effect.fn("SubmitEnrollments.freshFooter")(
 
 export const submitEnrollments = implement(submitEnrollmentsContract, (input) =>
   submit(input).pipe(
-    Effect.flatMap((notices) =>
-      freshFooter(input.sessionId).pipe(
-        Effect.map(({ eventSlug, footer, seats }): SubmittedEnrollments => ({
-          eventSlug,
-          footer,
-          notices,
-          seats,
-          sessionId: input.sessionId,
-        }))
-      )
+    Effect.zipWith(
+      freshFooter(input.sessionId),
+      (notices, { eventSlug, footer, seats }): SubmittedEnrollments => ({
+        eventSlug,
+        footer,
+        notices,
+        seats,
+        sessionId: input.sessionId,
+      })
     ),
     Effect.catchTag("EnrollmentRefused", (refused) =>
       input.mode === "explicit"

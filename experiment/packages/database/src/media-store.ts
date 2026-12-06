@@ -1,6 +1,6 @@
 import { AppConfig, StoreError } from "@zagrajmy/core";
 import { MediaStore } from "@zagrajmy/core/ports/media-store";
-import { Effect, FileSystem, Layer, Option, Path, Random } from "effect";
+import { Effect, FileSystem, Layer, Path, Random } from "effect";
 
 const HEX = "0123456789abcdef";
 

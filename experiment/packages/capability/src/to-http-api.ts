@@ -391,11 +391,10 @@ const provideMiddleware = (
   const provideFromRequest = (
     httpEffect: Effect.Effect<HttpServerResponse.HttpServerResponse, unknown>
   ) =>
-    HttpServerRequest.HttpServerRequest.pipe(
-      Effect.flatMap(hook.from),
-      Effect.flatMap((service) =>
-        Effect.provideService(httpEffect, hook.tag, service)
-      )
+    Effect.provideServiceEffect(
+      httpEffect,
+      hook.tag,
+      HttpServerRequest.HttpServerRequest.pipe(Effect.flatMap(hook.from))
     );
 
   // SAFETY: the hook's requirements are erased to `unknown` here; the builder runs middleware in the group layer's context, which `HttpApiProjection["layer"]` requires to hold them.

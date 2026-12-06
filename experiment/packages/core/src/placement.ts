@@ -50,12 +50,12 @@ export const instantOfWallClock = (options: {
     .split("-")
     .map(Number);
 
-  const calendar = new Date(Date.UTC(year, month - 1, day));
+  const calendar = DateTime.makeUnsafe({ day, month, year });
 
   const isReal =
-    calendar.getUTCFullYear() === year &&
-    calendar.getUTCMonth() === month - 1 &&
-    calendar.getUTCDate() === day &&
+    DateTime.getPartUtc(calendar, "year") === year &&
+    DateTime.getPartUtc(calendar, "month") === month &&
+    DateTime.getPartUtc(calendar, "day") === day &&
     Number(groups.hour) < HOURS_PER_DAY &&
     Number(groups.minute) < MINUTES_PER_HOUR;
 
@@ -194,15 +194,15 @@ export const heldBetween = (options: {
   readonly minutes: number;
 }): boolean => {
   const from = options.start.slice(0, 16);
-  const begin = new Date(`${from}:00Z`);
+  const begin = DateTime.make(`${from}:00Z`);
 
-  if (from === "" || Number.isNaN(begin.getTime())) {
+  if (from === "" || Option.isNone(begin)) {
     return false;
   }
 
-  const to = new Date(begin.getTime() + options.minutes * MINUTE_MILLIS)
-    .toISOString()
-    .slice(0, 16);
+  const to = DateTime.formatIso(
+    DateTime.add(begin.value, { minutes: options.minutes })
+  ).slice(0, 16);
 
   return options.windows.some(
     (window) => window.start < to && window.end > from

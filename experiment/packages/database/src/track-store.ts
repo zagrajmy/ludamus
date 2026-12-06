@@ -82,7 +82,7 @@ const writeFailure =
   (operation: string, name: string) =>
   (error: SqlError): Effect.Effect<never, DuplicateName | StoreError> =>
     isNameConflict(error)
-      ? Effect.fail(new DuplicateName({ entity: "Track", name }))
+      ? Effect.fail(new DuplicateName({ entity: "Track", takenName: name }))
       : storeFailure(operation)(Effect.fail(error));
 
 export const makeTrackStore = Effect.gen(function* makeTrackStore() {

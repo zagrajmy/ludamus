@@ -113,17 +113,20 @@ const safely = (request: Request) =>
     )
   );
 
-const respond = async (request: Request) => {
-  const response = await serverRuntime.runPromise(safely(request));
-
-  return negotiatedVary(
-    request,
-    request.method === "HEAD" ? await headResponse(response) : response
+const respond = (request: Request) =>
+  safely(request).pipe(
+    Effect.filterOrElse(() => request.method !== "HEAD", headResponse),
+    Effect.map((response) => negotiatedVary(request, response))
   );
-};
 
 export default {
-  // @effect-diagnostics-next-line asyncFunction:off -- The Web request boundary is a Promise.
-  fetch: async (request: Request) =>
-    refusalFor(request) ?? (await respond(request)),
+  fetch: (request: Request) =>
+    serverRuntime.runPromise(
+      Option.fromNullishOr(refusalFor(request)).pipe(
+        Option.match({
+          onNone: () => respond(request),
+          onSome: Effect.succeed,
+        })
+      )
+    ),
 };

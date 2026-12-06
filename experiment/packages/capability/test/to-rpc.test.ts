@@ -19,6 +19,7 @@ import type {
   RpcsOf,
 } from "../src/index.js";
 import { Greeter, approved, echo, greet } from "./fixtures.js";
+import { jsonText } from "./json-text.js";
 import { NotFound } from "./not-found.js";
 
 type Assert<Condition extends true> = Condition;
@@ -165,7 +166,7 @@ describe("toRpc", () => {
       const response = yield* Effect.promise(() =>
         handler(
           new Request("http://localhost/rpc", {
-            body: JSON.stringify(
+            body: jsonText(
               InvalidStrictRpcRequest.make({
                 headers: [],
                 id: "invalid-payload",

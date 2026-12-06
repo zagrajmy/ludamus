@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 
 import { Effect, Layer, ManagedRuntime, Option, Schema } from "effect";
+import { Digest } from "effect/crypto";
 
 import { EffectUiPage } from "../../apps/web/src/server/effect-ui/page.ts";
 import { renderEffectUiDocument } from "../../apps/web/src/server/effect-ui/render.ts";
@@ -91,7 +92,8 @@ export const openDensePage = (paths: {
     }),
     Layer.mock(UserDirectory, {}),
     Layer.mock(ParticipationStore, {}),
-    Layer.mock(NotificationStore, {})
+    Layer.mock(NotificationStore, {}),
+    Digest.layerWebCrypto
   );
 
   const runtime = ManagedRuntime.make(StoresFromJson);

@@ -14,9 +14,11 @@ const snapshot = Effect.fn("DatabaseTest.snapshot")(function* snapshot(
 ) {
   const files = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
+
   const directory = yield* files.makeTempDirectoryScoped({
     prefix: "zagrajmy-db-",
   });
+
   const target = path.join(directory, "snapshot.sqlite3");
 
   yield* SqliteClient.SqliteClient.pipe(
