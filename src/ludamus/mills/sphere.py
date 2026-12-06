@@ -359,5 +359,12 @@ class SitesService:
             self._read_cache[sphere_id] = self._spheres.read(sphere_id)
         return self._read_cache[sphere_id]
 
+    def read_by_domain(self, domain: str) -> SphereDTO:
+        # The request context resolves the sphere by its host first; keeping
+        # it saves the context processor reading the same row again by id.
+        sphere = self._spheres.read_by_domain(domain)
+        self._read_cache[sphere.pk] = sphere
+        return sphere
+
     def list_spheres(self) -> list[SphereListItemDTO]:
         return self._directory.list_all()

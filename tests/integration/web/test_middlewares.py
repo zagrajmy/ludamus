@@ -12,6 +12,7 @@ from ludamus.gates.web.django.middlewares import AppMiddleware, RedirectErrorMid
 from ludamus.gates.web.django.redirects import RedirectError
 from ludamus.inits.middleware import SUBSCRIBED_SPHERES_SESSION_KEY
 from ludamus.inits.request_context import RequestContextMiddleware
+from ludamus.inits.services import Services
 from ludamus.links.db.django.models import NotificationSubscription, Sphere
 from ludamus.pacts.services import RequestContext
 
@@ -34,6 +35,7 @@ class TestRequestContextMiddleware:
         get_response_mock, middleware, rf, sphere, settings
     ):
         request = rf.get("/")
+        request.services = Services()
         request.META["HTTP_HOST"] = sphere.site.domain
         root_sphere = Sphere.objects.get(site__domain=settings.ROOT_DOMAIN)
 
@@ -67,6 +69,7 @@ class TestRequestContextMiddleware:
             [".localhost", ".local", "localhost", "127.0.0.1"]
         )
         request = rf.get("/")
+        request.services = Services()
         request.META["HTTP_HOST"] = host
         root_sphere = Sphere.objects.get(site__domain=settings.ROOT_DOMAIN)
 
@@ -87,6 +90,7 @@ class TestRequestContextMiddleware:
     ):
         settings.ALLOWED_HOSTS.append("nonexistent.example.com")
         request = _with_messages(rf.get("/"))
+        request.services = Services()
         request.META["HTTP_HOST"] = "nonexistent.example.com"
 
         response = middleware(request)
