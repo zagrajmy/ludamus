@@ -20,6 +20,16 @@ const runtimeNeutralDirectories = [
 const runtimeNeutralModules = new Set(
   [
     "./src/client/about/flags.ts",
+    "./src/client/enroll-page/notices.ts",
+    "./src/client/event-page/combobox.ts",
+    "./src/client/event-page/enrollment/confirm-choice.ts",
+    "./src/client/event-page/enrollment/model.ts",
+    "./src/client/event-page/filters.ts",
+    "./src/client/event-page/flags.ts",
+    "./src/client/event-page/room-lanes.ts",
+    "./src/client/event-page/schedule-now.ts",
+    "./src/client/event-page/schedule-rail.ts",
+    "./src/client/event-page/schedule-state.ts",
     "./src/client/events-feed/cards.ts",
     "./src/client/content-page/flags.ts",
     "./src/client/events-feed/flags.ts",
@@ -31,8 +41,11 @@ const runtimeNeutralModules = new Set(
     "./src/client/landing/flags.ts",
     "./src/client/landing/model.ts",
     "./src/client/not-found/flags.ts",
+    "./src/client/rpc.ts",
     "./src/client/shell/browser.ts",
     "./src/client/shell/flags.ts",
+    "./src/ui/avatar-person.ts",
+    "./src/ui/bookmark-icons.ts",
     "./src/ui/brand-marks.ts",
     "./src/ui/cx.ts",
     "./src/ui/flash-message.ts",
@@ -64,6 +77,7 @@ export default defineConfig({
     effectUiEntries({
       entries: {
         about: "/src/client/effect-ui/entries/about.ts",
+        "event-page": "/src/client/effect-ui/entries/event-page.ts",
         "events-feed": "/src/client/effect-ui/entries/events-feed.ts",
         "panel-facilitators":
           "/src/client/effect-ui/entries/panel-facilitators.ts",

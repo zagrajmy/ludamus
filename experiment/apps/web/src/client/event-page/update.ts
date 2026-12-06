@@ -32,14 +32,14 @@ import {
 } from "./filters.js";
 import type { ComboboxId, FilterState } from "./filters.js";
 import { EventPageMessage } from "./message.js";
+import type { EventPageModel } from "./model.js";
 import {
   finishedDays,
   openableSession,
   sessionParam,
   showsBookmarked,
   viewParam,
-} from "./model.js";
-import type { EventPageModel } from "./model.js";
+} from "./schedule-state.js";
 
 type Return = Update.Return<EventPageModel, EventPageMessage>;
 

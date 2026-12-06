@@ -1,8 +1,8 @@
 import { Option, Predicate, Schema } from "effect";
-import { defineTaggedUnion } from "foldkit/schema";
+import { UiSchema } from "effect/ui";
 
 import type { Translator } from "../../ui/i18n.js";
-import type { FilterChoices, SessionView } from "./flags.js";
+import type { FilterChoices, SessionTiming, SessionView } from "./flags.js";
 
 export const TagPick = Schema.Struct({
   slug: Schema.String,
@@ -267,19 +267,40 @@ export const filterSearch = (options: {
   return rendered === "" ? "" : `?${rendered}`;
 };
 
-export const isEnded = (session: SessionView, now: number) =>
+export type MatchableSession = Pick<
+  SessionView,
+  | "availability"
+  | "description"
+  | "host"
+  | "minAge"
+  | "spaceId"
+  | "tagCategories"
+  | "tags"
+  | "takesEnrollment"
+  | "title"
+  | "userBookmarked"
+  | "userEnrolled"
+  | "userWaiting"
+  | "venueId"
+> & {
+  readonly timing: Option.Option<
+    Pick<SessionTiming, "day" | "endsAt" | "hour" | "startsAt">
+  >;
+};
+
+export const isEnded = (session: MatchableSession, now: number) =>
   Option.match(session.timing, {
     onNone: () => false,
     onSome: (timing) => timing.endsAt <= now,
   });
 
-const isOngoing = (session: SessionView, now: number) =>
+const isOngoing = (session: MatchableSession, now: number) =>
   Option.match(session.timing, {
     onNone: () => false,
     onSome: (timing) => timing.startsAt <= now && now < timing.endsAt,
   });
 
-export const availabilityAt = (session: SessionView, now: number) => {
+export const availabilityAt = (session: MatchableSession, now: number) => {
   if (session.availability === "proposal") {
     return session.availability;
   }
@@ -287,15 +308,19 @@ export const availabilityAt = (session: SessionView, now: number) => {
   return isEnded(session, now) ? "ended" : session.availability;
 };
 
-export const statusAt = (session: SessionView, now: number) =>
+export const statusAt = (session: MatchableSession, now: number) =>
   isOngoing(session, now) ? "in-progress" : availabilityAt(session, now);
 
-const haystackOf = (session: SessionView) =>
+const haystackOf = (session: MatchableSession) =>
   normalizeText(
     `${session.title.toLowerCase()} ${session.host} ${session.description} ${session.tags.replaceAll(",", " ")}`
   );
 
-const matchesStatus = (session: SessionView, value: string, now: number) => {
+const matchesStatus = (
+  session: MatchableSession,
+  value: string,
+  now: number
+) => {
   if (value === "my-enrolled") {
     return session.userEnrolled;
   }
@@ -311,21 +336,21 @@ const matchesStatus = (session: SessionView, value: string, now: number) => {
   return statusAt(session, now) === value;
 };
 
-const matchesSpace = (session: SessionView, value: string) =>
+const matchesSpace = (session: MatchableSession, value: string) =>
   value.startsWith(VENUE_PREFIX)
     ? session.venueId === value.slice(VENUE_PREFIX.length)
     : session.spaceId === value;
 
-const tagPairs = (session: SessionView) =>
+const tagPairs = (session: MatchableSession) =>
   session.tagCategories
     .split(";")
     .filter((pair) => pair.trim() !== "")
     .map((pair) => pair.toLowerCase());
 
-const matchesTag = (session: SessionView, slug: string, value: string) =>
+const matchesTag = (session: MatchableSession, slug: string, value: string) =>
   tagPairs(session).includes(`${slug}:${value}`.toLowerCase());
 
-const timingField = (session: SessionView, key: "day" | "hour") =>
+const timingField = (session: MatchableSession, key: "day" | "hour") =>
   Option.match(session.timing, {
     onNone: () => "",
     onSome: (timing) => timing[key],
@@ -340,7 +365,7 @@ const exact = (value: string, test: (value: string) => boolean) =>
 export const sessionMatches = (options: {
   readonly filters: FilterState;
   readonly now: number;
-  readonly session: SessionView;
+  readonly session: MatchableSession;
 }) => {
   const { filters, now, session } = options;
   const tokens = normalizeText(filters.q).split(/\s+/u).filter(Boolean);
@@ -369,7 +394,7 @@ export const sessionMatches = (options: {
   );
 };
 
-export const FilterChip = defineTaggedUnion({
+export const FilterChip = UiSchema.TaggedEnum({
   Age: {},
   Combobox: { id: ComboboxId, value: Schema.String },
   Flag: { id: FlagId },

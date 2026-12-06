@@ -1,17 +1,11 @@
-import { Option, Schema } from "effect";
+import { Option } from "effect";
 import type { HtmlBuilder } from "foldkit/html";
 
+import type { AvatarPerson } from "./avatar-person.js";
 import { cx } from "./cx.js";
 import type { Translator } from "./i18n.js";
 import { icon } from "./icon.js";
 import { exclamationTriangleMini } from "./icons.js";
-
-export const AvatarPerson = Schema.Struct({
-  avatarUrl: Schema.OptionFromOptional(Schema.String),
-  name: Schema.String,
-});
-
-export type AvatarPerson = typeof AvatarPerson.Type;
 
 const codePoints = (text: string): readonly string[] =>
   text.match(/./gsu) ?? [];
