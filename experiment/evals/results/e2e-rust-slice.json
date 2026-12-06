@@ -9,6 +9,15 @@
    "notRun": 0,
    "failing": []
   },
+  "anonymous-proposal.spec.ts": {
+   "passed": 0,
+   "failed": 2,
+   "notRun": 0,
+   "failing": [
+    "redirects to login when anonymous proposals are disabled (line 4)",
+    "lets an anonymous visitor submit a proposal when enabled (line 10)"
+   ]
+  },
   "content-pages.spec.ts": {
    "passed": 1,
    "failed": 3,
@@ -96,10 +105,12 @@
    "failing": []
   },
   "event-propose-entry.spec.ts": {
-   "passed": 2,
-   "failed": 0,
+   "passed": 1,
+   "failed": 1,
    "notRun": 0,
-   "failing": []
+   "failing": [
+    "several slots put a propose link on each slot too (line 19)"
+   ]
   },
   "event-schedule-folding.spec.ts": {
    "passed": 6,
@@ -210,6 +221,14 @@
    "notRun": 0,
    "failing": [
     "names an organizer's event in panel and print titles (line 25)"
+   ]
+  },
+  "panel-crud.spec.ts": {
+   "passed": 2,
+   "failed": 1,
+   "notRun": 8,
+   "failing": [
+    "creates a proposal bound to the facilitator (line 73)"
    ]
   },
   "session-modal-cover.spec.ts": {
