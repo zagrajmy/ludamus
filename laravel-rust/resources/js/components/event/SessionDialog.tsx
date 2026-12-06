@@ -227,21 +227,28 @@ function CloseButton({ dialogId, onCover }: { dialogId: string; onCover: boolean
   );
 }
 
-/** Django's `components/cover-heading.html`: the cover with the title printed on it. */
-function CoverHeading({
+/**
+ * Django's `components/cover-heading.html`: the cover with the title printed on it. The card and
+ * the dialog's hero are this one component, so the card-to-dialog morph only moves and grows it.
+ */
+export function CoverHeading({
   url,
   title,
   titleId,
   dialogId,
+  titleInset = "ps-4",
+  floor,
 }: {
   url: string;
   title: string;
-  titleId: string;
-  dialogId: string;
+  titleId?: string;
+  dialogId?: string;
+  titleInset?: string;
+  floor: string;
 }) {
   return (
     <div
-      className="relative mx-1 mt-1 flex shrink-0 flex-col justify-end overflow-hidden rounded-xl bg-neutral-800 min-h-[max(min(13rem,30dvh,(100cqw_-_0.5rem)*9/16),100cqw/6)]"
+      className={`relative mx-1 mt-1 flex shrink-0 flex-col justify-end overflow-hidden rounded-xl bg-neutral-800 ${floor}`}
       data-cover=""
     >
       <img
@@ -253,7 +260,10 @@ function CoverHeading({
         data-morph="cover"
         data-cover-image=""
       />
-      <div className="relative scrim-title rounded-b-xl ps-4 pt-16 pb-4 pe-14" data-morph="scrim">
+      <div
+        className={`relative scrim-title rounded-b-xl ${titleInset} pt-16 pb-4 ${dialogId === undefined ? "pe-4" : "pe-14"}`}
+        data-morph="scrim"
+      >
         <h3
           id={titleId}
           className="w-fit wrap-anywhere text-pretty text-3xl font-bold leading-tight tracking-tight text-white print:text-lg"
@@ -263,7 +273,7 @@ function CoverHeading({
         </h3>
       </div>
       <div className="absolute top-1 right-1 size-11" data-morph="close">
-        <CloseButton dialogId={dialogId} onCover />
+        {dialogId !== undefined && <CloseButton dialogId={dialogId} onCover />}
       </div>
     </div>
   );
@@ -405,7 +415,13 @@ export function SessionDialog({
           className="@container flex-auto min-h-0 overflow-y-auto overscroll-contain [-webkit-overflow-scrolling:touch] has-[>[data-session-body][hidden]]:flex-none"
           data-session-scroll=""
         >
-          <CoverHeading url={cover} title={session.title} titleId={titleId} dialogId={dialogId} />
+          <CoverHeading
+            url={cover}
+            title={session.title}
+            titleId={titleId}
+            dialogId={dialogId}
+            floor="min-h-[max(min(13rem,30dvh,(100cqw_-_0.5rem)*9/16),100cqw/6)]"
+          />
           <Body session={session} roster={loaded} live={live} slug={slug} covered />
         </div>
       )}

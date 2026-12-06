@@ -18,6 +18,7 @@ import { CardAvailability } from "./Availability";
 import { DayFold, useDayFolds } from "./DayFold";
 import { Location } from "./Location";
 import { type Day, type Pill, placedByDay, type Session, slotsOf } from "./schedule";
+import { CoverHeading } from "./SessionDialog";
 import { SessionLink } from "./SessionLink";
 
 /** The Heroicons organizers can give a session field, by the name Django stores. */
@@ -102,16 +103,12 @@ function Card({
       >
         <SessionLink session={session} onOpen={onOpen} className="rounded-2xl" />
         {session.coverUrl !== null && (
-          <div className="relative min-h-40 overflow-hidden rounded-t-2xl">
-            <img
-              src={session.coverUrl}
-              alt=""
-              className="absolute inset-0 h-full w-full object-cover"
-            />
-            <h3 className="absolute bottom-0 ps-3 pb-3 text-2xl font-bold text-white drop-shadow">
-              {session.title}
-            </h3>
-          </div>
+          <CoverHeading
+            url={session.coverUrl}
+            title={session.title}
+            titleInset="ps-3"
+            floor="min-h-40"
+          />
         )}
         <div className="relative z-10 flex min-h-0 flex-1 flex-col px-4 pb-4 pointer-events-none pt-4">
           <header>
