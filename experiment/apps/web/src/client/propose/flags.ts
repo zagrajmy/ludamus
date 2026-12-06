@@ -6,7 +6,7 @@ import {
 } from "@zagrajmy/core/contracts";
 import { Schema } from "effect";
 
-import { AvatarPerson } from "../../ui/avatar.js";
+import { AvatarPerson } from "../../ui/avatar-person.js";
 import { Locale } from "../../ui/i18n.js";
 
 export const ProposeIcon = Schema.Struct({

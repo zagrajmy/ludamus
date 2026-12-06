@@ -9,6 +9,18 @@ import {
   ContentPageContent,
   rawHtmlSlot,
 } from "../../client/effect-ui/pages/content-page.js";
+import { CalendarMenu } from "../../client/effect-ui/pages/event-page/calendar-menu.js";
+import { HERO_DESCRIPTION } from "../../client/effect-ui/pages/event-page/hero.js";
+import {
+  EventPageContent,
+  scheduleIslandProps,
+} from "../../client/effect-ui/pages/event-page/page.js";
+import { spliceRawHtml } from "../../client/effect-ui/pages/event-page/raw-html.js";
+import { ScheduleIsland } from "../../client/effect-ui/pages/event-page/schedule-island.js";
+import {
+  ROOM_LANES_STYLE,
+  roomGridStyle,
+} from "../../client/effect-ui/pages/event-page/schedule.js";
 import { EventsFeed } from "../../client/effect-ui/pages/events-feed.js";
 import { Landing } from "../../client/effect-ui/pages/landing/behaviour.js";
 import { LandingContent } from "../../client/effect-ui/pages/landing/landing.js";
@@ -36,6 +48,7 @@ import { PanelOpener } from "../../client/effect-ui/shell/panel-opener.js";
 import { PanelSidebar } from "../../client/effect-ui/shell/panel-sidebar.js";
 import { ThemeSwitcher } from "../../client/effect-ui/shell/theme-switcher.js";
 import { ViewerMenus } from "../../client/effect-ui/shell/viewer-menus.js";
+import { EventPageFlags } from "../../client/event-page/flags.js";
 import { EventsFeedFlags } from "../../client/events-feed/flags.js";
 import { LandingFlags } from "../../client/landing/flags.js";
 import { PageFlags } from "../../client/model.js";
@@ -63,6 +76,7 @@ import { RawHtmlSlotMissing } from "./raw-html-slot-missing.js";
 export const EffectUiPage = UiSchema.TaggedEnum({
   About: { flags: AboutFlags },
   ContentPage: { flags: ContentPageFlags },
+  EventPage: { flags: EventPageFlags },
   EventsFeed: { flags: EventsFeedFlags },
   PanelFacilitators: { chrome: PanelChromeFlags, flags: FacilitatorsFlags },
   Landing: { flags: LandingFlags },
@@ -74,6 +88,7 @@ export type RenderedPage = typeof EffectUiPage.Type;
 
 export type EffectUiEntry =
   | "about"
+  | "event-page"
   | "events-feed"
   | "landing"
   | "panel-facilitators"
@@ -119,6 +134,7 @@ export const PageDocument = Html.component({
         EffectUiPage.match(page, {
           About: ({ flags }) => AboutContent(h, flags, t),
           ContentPage: () => ContentPageContent(h, t),
+          EventPage: ({ flags }) => EventPageContent(h, { flags, t }),
           EventsFeed: () => IslandSlot(h, "page"),
           PanelFacilitators: () => h.text(""),
           Landing: ({ flags }) => LandingContent(h, flags, t),
@@ -278,6 +294,35 @@ const renderIslands = (page: RenderedPage, shell: ShellFlags) => {
             ),
           ]
         : [],
+      Predicate.isTagged(page, "EventPage")
+        ? [
+            island(
+              "event-calendar",
+              HtmlServer.renderToHtml(
+                CalendarMenu,
+                {
+                  dates: page.flags.hero.dates,
+                  googleCalendarUrl: page.flags.hero.googleCalendarUrl,
+                  icsUrl: page.flags.hero.icsUrl,
+                  locale,
+                },
+                islandOptions
+              )
+            ),
+            ...(page.flags.sessions.length > 0
+              ? [
+                  island(
+                    "event-schedule",
+                    HtmlServer.renderToHtml(
+                      ScheduleIsland,
+                      scheduleIslandProps(page.flags),
+                      islandOptions
+                    )
+                  ),
+                ]
+              : []),
+          ]
+        : [],
     ].flat()
   );
 };
@@ -295,7 +340,7 @@ const spliceIsland = (html: string, rendered: RenderedIsland) => {
     : Effect.fail(new IslandSlotMissing({ island: rendered.name }));
 };
 
-const spliceRawHtml = (html: string, page: RenderedPage) => {
+const spliceContentDocument = (html: string, page: RenderedPage) => {
   if (!Predicate.isTagged(page, "ContentPage")) {
     return Effect.succeed(html);
   }
@@ -316,6 +361,7 @@ const titleOf = (page: RenderedPage, shell: ShellFlags) => {
     page: EffectUiPage.match(page, {
       About: () => aboutTitle(context),
       ContentPage: ({ flags }) => contentPageTitle(flags, context),
+      EventPage: ({ flags }) => ({ name: flags.hero.name, sphereSuffix: true }),
       EventsFeed: () => eventsFeedTitle(context),
       PanelFacilitators: ({ chrome }) =>
         facilitatorsTitle(chrome, translator(shell.locale)),
@@ -327,10 +373,27 @@ const titleOf = (page: RenderedPage, shell: ShellFlags) => {
   });
 };
 
+const rawFragmentsOf = (page: RenderedPage): ReadonlyMap<string, string> =>
+  Predicate.isTagged(page, "EventPage")
+    ? new Map([
+        [HERO_DESCRIPTION, page.flags.hero.descriptionHtml],
+        ...(Predicate.isTagged(page.flags.layout, "Compact") &&
+        page.flags.view === "rooms"
+          ? [
+              [
+                ROOM_LANES_STYLE,
+                `<style>${roomGridStyle(page.flags.layout.rooms)}</style>`,
+              ] as const,
+            ]
+          : []),
+      ])
+    : new Map();
+
 const foldkitFlags = (page: RenderedPage, shell: ShellFlags): Flags => ({
   page: EffectUiPage.match(page, {
     About: ({ flags }) => PageFlags.About({ flags }),
     ContentPage: ({ flags }) => PageFlags.ContentPage({ flags }),
+    EventPage: ({ flags }) => PageFlags.EventPage({ flags }),
     EventsFeed: ({ flags }) => PageFlags.EventsFeed({ flags }),
     PanelFacilitators: ({ chrome, flags }) =>
       PageFlags.Panel({
@@ -374,6 +437,7 @@ export const entryOf = (page: RenderedPage): EffectUiEntry =>
   EffectUiPage.match(page, {
     About: (): EffectUiEntry => "about",
     ContentPage: (): EffectUiEntry => "static",
+    EventPage: (): EffectUiEntry => "event-page",
     EventsFeed: (): EffectUiEntry => "events-feed",
     PanelFacilitators: (): EffectUiEntry => "panel-facilitators",
     Landing: (): EffectUiEntry => "landing",
@@ -401,9 +465,9 @@ export const renderEffectUiDocument = Effect.fn("EffectUi.renderDocument")(
 
     const markup = yield* Effect.reduce(
       islands,
-      () => frame.html,
+      () => spliceRawHtml(frame.html, rawFragmentsOf(page)),
       spliceIsland
-    ).pipe(Effect.flatMap((html) => spliceRawHtml(html, page)));
+    ).pipe(Effect.flatMap((html) => spliceContentDocument(html, page)));
 
     const states = islands.map(
       (rendered) =>

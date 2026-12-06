@@ -19,8 +19,8 @@ import type {
   SelectId,
 } from "../../client/event-page/filters.js";
 import { EventPageMessage } from "../../client/event-page/message.js";
-import { showsBookmarked } from "../../client/event-page/model.js";
 import type { EventPageModel } from "../../client/event-page/model.js";
+import { showsBookmarked } from "../../client/event-page/schedule-state.js";
 import { cx } from "../../ui/cx.js";
 import { icon } from "../../ui/icon.js";
 import {
