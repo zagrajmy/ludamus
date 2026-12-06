@@ -10,9 +10,16 @@ import {
   ReplaceQuery,
   ShowDialog,
 } from "../src/client/effect-ui/pages/event-page/island-commands.js";
-import { ScheduleIslandMessage } from "../src/client/effect-ui/pages/event-page/island-model.js";
+import {
+  Enrollment,
+  ScheduleIslandMessage,
+} from "../src/client/effect-ui/pages/event-page/island-model.js";
+import { SessionDialog } from "../src/client/effect-ui/pages/event-page/modal.js";
 import { scheduleIslandProps } from "../src/client/effect-ui/pages/event-page/page.js";
-import { ScheduleIsland } from "../src/client/effect-ui/pages/event-page/schedule-island.js";
+import {
+  PreloadDialog,
+  ScheduleIsland,
+} from "../src/client/effect-ui/pages/event-page/schedule-island.js";
 import {
   EffectUiPage,
   renderEffectUiDocument,
@@ -33,6 +40,7 @@ const assets: EffectUiAssets = {
   "events-feed": entry("events-feed"),
   landing: entry("landing"),
   "panel-facilitators": entry("panel-facilitators"),
+  propose: entry("propose"),
   static: entry("static"),
 };
 
@@ -44,12 +52,22 @@ const island = (props: ReturnType<typeof scheduleIslandProps>) =>
   Effect.map(HtmlScene.make(ScheduleIsland, props), (scene) =>
     scene
       .resolve(ReadClock, ScheduleIslandMessage.ReadClock({ now: props.now }))
+      .resolve(PreloadDialog, Component.noop)
       .resolve(ReplaceQuery, Component.noop)
       .resolve(
         Project,
         ScheduleIslandMessage.Projected({ visibleCount: props.visibleCount })
       )
   );
+
+const sessionDialog = (session: typeof dropIn) =>
+  HtmlScene.make(SessionDialog, {
+    enrollment: Enrollment.NotAvailable(),
+    locale: "en",
+    session,
+    slug: "spring-meet",
+    useParticipantsLabel: false,
+  });
 
 describe("event page document on effect/ui", () => {
   it.effect(
@@ -119,16 +137,19 @@ describe("schedule island on effect/ui", () => {
 
         scene
           .resolve(ShowDialog, Component.noop)
+          .expect(dialog)
+          .toHaveAttribute("aria-labelledby", "session-2-title");
+
+        const content = yield* sessionDialog(dropIn);
+
+        content
           .expect(
-            Locator.inside(
-              dialog,
-              Locator.text("Story Circle", { exact: true })
-            )
+            HtmlLocator.role("heading", { name: "Story Circle", level: 3 })
           )
           .toExist()
-          .expect(Locator.inside(dialog, HtmlLocator.role("tablist")))
+          .expect(HtmlLocator.role("tablist"))
           .toBeAbsent()
-          .expect(Locator.inside(dialog, Locator.attr("data-roster-limit")))
+          .expect(Locator.attr("data-roster-limit"))
           .toBeAbsent();
       })
   );
@@ -147,19 +168,17 @@ describe("schedule island on effect/ui", () => {
 
         scene
           .resolve(ShowDialog, Component.noop)
-          .expect(Locator.inside(dialog, HtmlLocator.role("tab")))
+          .expect(dialog)
+          .toHaveAttribute("aria-labelledby", "session-1-title");
+
+        const content = yield* sessionDialog(strategyLab);
+
+        content
+          .expect(HtmlLocator.role("tab"))
           .toBeAbsent()
-          .expect(
-            Locator.inside(
-              dialog,
-              Locator.inside(
-                Locator.tag("button"),
-                Locator.text("Participants")
-              )
-            )
-          )
+          .expect(HtmlLocator.role("button", { name: /Participants/u }))
           .toExist()
-          .expect(Locator.inside(dialog, Locator.attr("data-roster-limit")))
+          .expect(Locator.attr("data-roster-limit"))
           .toExist();
       })
   );

@@ -1,4 +1,4 @@
-import { EnrollFooter } from "@zagrajmy/core/contracts";
+import { EnrollFooter } from "@zagrajmy/core/enrollment/footer";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 

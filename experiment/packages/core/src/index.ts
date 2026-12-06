@@ -265,6 +265,7 @@ export const capabilities = [
 export {
   readEventPage,
   readEventSession,
+  readEventSessionPage,
 } from "./event-page/read-event-page.js";
 
 export { CurrentViewer, Viewer } from "./ports/current-viewer.js";

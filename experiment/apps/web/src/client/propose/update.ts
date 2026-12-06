@@ -1,9 +1,8 @@
 import { AcceptedStep } from "@zagrajmy/core/contracts";
-import type { FieldAnswer } from "@zagrajmy/core/contracts";
-import { Predicate } from "effect";
 import type { Update } from "foldkit";
 
 import { translator } from "../../ui/i18n.js";
+import { answersToPosted } from "./answers.js";
 import {
   DETAILS_FORM_ID,
   LoadHref,
@@ -27,23 +26,6 @@ import type { PostedForm, ProposeModel } from "./model.js";
 type Return = Update.Return<ProposeModel, ProposeMessage>;
 
 const LOGIN_URL = "/crowd/login-required/";
-
-export const answersToPosted = (
-  answers: Readonly<Record<string, FieldAnswer>>
-): PostedForm =>
-  Object.fromEntries(
-    Object.entries(answers).map(([key, value]) => {
-      if (Predicate.isString(value)) {
-        return [key, [value]];
-      }
-
-      if (Predicate.isBoolean(value)) {
-        return [key, value ? ["true"] : []];
-      }
-
-      return [key, value];
-    })
-  );
 
 const nextStep = (model: ProposeModel, from: ProposeModel["step"]) => {
   const steps = stepsOf(model);

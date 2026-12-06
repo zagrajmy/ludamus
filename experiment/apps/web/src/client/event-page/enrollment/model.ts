@@ -1,4 +1,4 @@
-import { EnrollFooter } from "@zagrajmy/core/contracts";
+import { EnrollFooter } from "@zagrajmy/core/enrollment/footer";
 import { Schema } from "effect";
 
 export const FooterState = Schema.Struct({

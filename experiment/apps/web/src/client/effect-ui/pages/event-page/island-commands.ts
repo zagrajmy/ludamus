@@ -1,4 +1,4 @@
-import { publicDisplayName } from "@zagrajmy/core/contracts";
+import { publicDisplayName } from "@zagrajmy/core/user";
 import { formatDate } from "@zagrajmy/i18n";
 import { DateTime, Effect, Option, Schema } from "effect";
 import { Command, Component } from "effect/ui";
@@ -9,7 +9,6 @@ import { confirmChoice } from "../../../event-page/enrollment/confirm-choice.js"
 import { FilterState } from "../../../event-page/filters.js";
 import { ScheduleView, SessionView } from "../../../event-page/flags.js";
 import type { RosterEntry } from "../../../event-page/flags.js";
-import { closeSessionDialog, showSessionDialog } from "./dom-dialog.js";
 import { patchBookmark, patchSeat } from "./dom-patch.js";
 import { projectSchedule, swapSchedule } from "./dom-schedule.js";
 import { ScheduleIslandMessage } from "./island-model.js";
@@ -116,13 +115,46 @@ export const SwapSchedule = Command.make(
     )
 );
 
+const afterPaint = Effect.callback<number>((resume) => {
+  requestAnimationFrame((time) => {
+    resume(Effect.succeed(time));
+  });
+});
+
+const DIALOG_WAIT_FRAMES = 600;
+
+const hasDialogBody = (sessionId: number) =>
+  document.querySelector(
+    `#session-dialog [data-session-body="${String(sessionId)}"]`
+  ) !== null;
+
+const dialogBodyRendered = (sessionId: number) =>
+  Effect.sync(() => hasDialogBody(sessionId)).pipe(
+    Effect.flatMap((isReady) =>
+      isReady
+        ? Effect.succeed(true)
+        : afterPaint.pipe(Effect.map(() => hasDialogBody(sessionId)))
+    ),
+    Effect.repeat({
+      times: DIALOG_WAIT_FRAMES,
+      until: (isReady) => isReady,
+    })
+  );
+
 export const ShowDialog = Command.make(
   "ShowDialog",
   { args: { animate: Schema.Boolean, sessionId: Schema.Int } },
   (options) =>
-    Effect.promise(async () => {
-      await showSessionDialog(options);
-    }).pipe(Effect.as(Component.noop))
+    dialogBodyRendered(options.sessionId).pipe(
+      Effect.andThen(
+        Effect.promise(async () => {
+          const { showSessionDialog } = await import("./dom-dialog.js");
+
+          await showSessionDialog(options);
+        })
+      ),
+      Effect.as(Component.noop)
+    )
 );
 
 export const CloseDialog = Command.make(
@@ -130,6 +162,8 @@ export const CloseDialog = Command.make(
   { args: { sessionId: Schema.Int } },
   ({ sessionId }) =>
     Effect.promise(async () => {
+      const { closeSessionDialog } = await import("./dom-dialog.js");
+
       await closeSessionDialog(sessionId);
     }).pipe(Effect.as(Component.noop))
 );
@@ -167,12 +201,6 @@ export const ReadSession = Command.make(
       )
     )
 );
-
-const afterPaint = Effect.callback<number>((resume) => {
-  requestAnimationFrame((time) => {
-    resume(Effect.succeed(time));
-  });
-});
 
 export const ScrollTo = Command.make(
   "ScrollTo",
@@ -214,6 +242,16 @@ export const BlurActive = Command.make("BlurActive", {}, () =>
   })
 );
 
+const focusStayedNear = (input: HTMLInputElement) => {
+  const active = document.activeElement;
+
+  return (
+    active === null ||
+    active === document.body ||
+    (input.closest("[data-combobox]")?.contains(active) ?? active === input)
+  );
+};
+
 export const SettleComboboxFocus = Command.make(
   "SettleComboboxFocus",
   { args: { selector: Schema.String } },
@@ -221,7 +259,7 @@ export const SettleComboboxFocus = Command.make(
     Effect.sync(() => {
       const input = document.querySelector(selector);
 
-      if (input instanceof HTMLInputElement) {
+      if (input instanceof HTMLInputElement && focusStayedNear(input)) {
         if (window.matchMedia("(pointer: coarse)").matches) {
           input.blur();
         } else {
@@ -279,13 +317,22 @@ export const PatchSeat = Command.make(
     args: {
       ...Projection,
       enrolled: Schema.Boolean,
+      enrolledLabel: Schema.String,
       sessionId: Schema.Int,
+      spotsLabel: Schema.String,
       waiting: Schema.Boolean,
     },
   },
-  ({ enrolled, sessionId, waiting, ...projection }) =>
+  ({
+    enrolled,
+    enrolledLabel,
+    sessionId,
+    spotsLabel,
+    waiting,
+    ...projection
+  }) =>
     Effect.sync(() => {
-      patchSeat({ enrolled, sessionId, waiting });
+      patchSeat({ enrolled, enrolledLabel, sessionId, spotsLabel, waiting });
 
       return ScheduleIslandMessage.Projected({
         visibleCount: projectSchedule(projection),

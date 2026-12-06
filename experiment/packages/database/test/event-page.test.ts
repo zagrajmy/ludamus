@@ -1,5 +1,10 @@
 import { describe, expect, layer } from "@effect/vitest";
-import { CurrentSphere, readEventPage, readEventSession } from "@zagrajmy/core";
+import {
+  CurrentSphere,
+  readEventPage,
+  readEventSession,
+  readEventSessionPage,
+} from "@zagrajmy/core";
 import { DateTime, Effect } from "effect";
 import { TestClock } from "effect/testing";
 
@@ -160,6 +165,44 @@ layer(DatabaseTest)("readEventPage", (it) => {
             readEventSession
               .handler({ sessionId: other, slug: "autumn-open" })
               .pipe(Effect.provideService(CurrentSphere, yield* rootSphere))
+          ).pipe(Effect.flip);
+
+          expect(failure._tag).toBe("NotFound");
+        })
+    );
+  });
+
+  describe("readEventSessionPage", () => {
+    it.effect("reads one session with its event and enrollment windows", () =>
+      Effect.gen(function* oneSessionPage() {
+        const page = yield* pageOf("kapitularz-2025-anonymized");
+        const [first] = page.sessions;
+
+        const found = yield* atSeedTime(
+          readEventSessionPage({
+            sessionId: first?.session.id ?? 0,
+            slug: "kapitularz-2025-anonymized",
+          }).pipe(Effect.provideService(CurrentSphere, yield* rootSphere))
+        );
+
+        expect(found.card.session.title).toBe(first?.session.title);
+        expect(found.event.id).toBe(page.event.id);
+        expect(found.enrollmentWindows).toEqual(page.enrollmentWindows);
+      })
+    );
+
+    it.effect(
+      "a session of another event is NotFound under this event's slug",
+      () =>
+        Effect.gen(function* foreignSessionPage() {
+          const page = yield* pageOf("kapitularz-2025-anonymized");
+          const other = page.sessions[0]?.session.id ?? 0;
+
+          const failure = yield* atSeedTime(
+            readEventSessionPage({
+              sessionId: other,
+              slug: "autumn-open",
+            }).pipe(Effect.provideService(CurrentSphere, yield* rootSphere))
           ).pipe(Effect.flip);
 
           expect(failure._tag).toBe("NotFound");
