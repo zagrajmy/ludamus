@@ -155,6 +155,7 @@ export default defineConfig({
     "jsdoc/require-param-description": "off",
     "jsdoc/require-returns-description": "off",
     "no-comments/no-comments": "error",
+    "no-redeclare": "off",
     "oxc/no-accumulating-spread": "error",
     "typescript/promise-function-async": "off",
     "rat-stack-boundaries/no-browser-globals-on-server": "error",

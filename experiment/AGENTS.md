@@ -27,6 +27,8 @@ Porting is an audit. When work here shows the Django app is wrong (a rule the po
 
 ## Effect UI lint rules
 
+`no-redeclare` is off: a schema and its type share a name on purpose (`export const X = Schema...` beside `export type X = typeof X.Type`); the compiler catches real redeclarations (TS2451, TS2300, TS2393) and `no-var` bans the `var` case.
+
 Effect has no official lint rules for `effect/ui`, so `scripts/oxlint-plugin-effect-ui.ts` holds ours, on for `apps/*/src/{client,ui}`. Each rule has passing and failing fixtures in `scripts/oxlint-plugin-effect-ui.test.ts`, run through Oxlint's `RuleTester` by `pnpm test`.
 
 | Rule | Why |
