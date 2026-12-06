@@ -1,5 +1,7 @@
-use laravel::inertia::{self, Props, props};
+use laravel::inertia::{self, Props, RootPage, props};
 use laravel::prelude::*;
+use laravel::view::Html;
+use serde_json::{Map, Value, json};
 
 pub(crate) struct HandleInertiaRequests;
 
@@ -14,5 +16,27 @@ impl inertia::Middleware for HandleInertiaRequests {
 
     fn error_page(&self) -> Option<&str> {
         Some("Error")
+    }
+
+    /// The framework's root view with `page` cut to what `app.html` reads (the component and the
+    /// shell's locale). The default copies every prop into the template's data, which on the
+    /// dense event page is a few hundred kilobytes walked twice per first visit.
+    fn root_view(&self, page: &RootPage<'_>) -> laravel::Result<Html> {
+        let object = page.page();
+        let locale = object
+            .props
+            .get("shell")
+            .and_then(|shell| shell.get("locale"))
+            .cloned()
+            .unwrap_or(Value::Null);
+        let mut data: Map<String, Value> = page.view_data().clone();
+        data.insert(
+            "page".to_owned(),
+            json!({ "component": object.component, "props": { "shell": { "locale": locale } } }),
+        );
+        view("app", data)
+            .with_html("inertia", page.body())
+            .with_html("inertia_head", page.head())
+            .render()
     }
 }
