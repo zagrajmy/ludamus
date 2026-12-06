@@ -3,6 +3,7 @@ use laravel::cookie::EncryptCookies;
 use laravel::foundation::ApplicationBuilder;
 use laravel::inertia;
 
+use crate::assets;
 use crate::http::middleware::HandleInertiaRequests;
 use crate::routes;
 
@@ -10,6 +11,9 @@ pub fn configure() -> ApplicationBuilder {
     Application::configure()
         .with_routing(|routing, _| {
             routing.web(routes::web::routes).health("/up");
+        })
+        .with_views(|views, _| {
+            views.minijinja(assets::register);
         })
         .with_middleware(|middleware, _| {
             // Django sets these cookies and reads them back unencrypted.

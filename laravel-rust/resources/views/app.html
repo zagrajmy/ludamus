@@ -16,10 +16,10 @@
         document.querySelector('meta[name="theme-color"]').content = dark ? "#171717" : "#fdfcfb";
       })();
     </script>
-    {{ vite_react_refresh() }} {{ vite("resources/js/app.tsx", "resources/js/pages/" ~
-    page.component ~ ".tsx") }} {{ inertia_head }}
+    {% set assets = vite("resources/js/app.tsx", "resources/js/pages/" ~ page.component ~ ".tsx") %}
+    {{ vite_react_refresh() }} {{ assets | stylesheets }} {{ inertia_head }}
   </head>
   <body class="app-shell font-sans antialiased bg-background text-foreground print:bg-white">
-    {{ inertia }}
+    {{ inertia }} {{ assets | deferred_scripts }}
   </body>
 </html>
