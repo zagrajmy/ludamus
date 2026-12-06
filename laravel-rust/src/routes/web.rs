@@ -22,6 +22,8 @@ pub fn routes(route: &mut Router) {
     route.get("/", home);
     route.get("/about/", about::show);
     route.get("/event/{slug}/", event::show);
+    // Django's liveness URL, which the e2e harness polls on every target.
+    route.get("/healthz/", async || "ok");
 
     route.fallback(async || laravel::abort(404));
 }

@@ -6,13 +6,16 @@ import { reportFailure, runAgainst, summaryLine } from "./session.ts";
 
 const [first, ...rest] = process.argv.slice(2);
 
-const baseline = first === "--baseline";
+const targetFlags = { "--baseline": "baseline", "--rust": "rust" } as const;
 
-const args = (baseline ? rest : [first, ...rest]).filter(
+const flagged =
+  first === "--baseline" || first === "--rust" ? targetFlags[first] : undefined;
+
+const args = (flagged === undefined ? [first, ...rest] : rest).filter(
   (arg): arg is string => arg !== undefined && arg !== "--"
 );
 
-const target = baseline ? "baseline" : "new";
+const target = flagged ?? "new";
 
 const resultsDirectory = path.join(
   harnessPaths.results,

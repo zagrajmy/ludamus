@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { createWriteStream, existsSync, mkdirSync } from "node:fs";
 import { connect } from "node:net";
@@ -13,9 +14,9 @@ export const PORT = 8000;
 
 export const BASE_URL = `http://localhost:${PORT}`;
 
-export type Target = "baseline" | "new";
+export type Target = "baseline" | "new" | "rust";
 
-export type Occupant = "django" | "new" | "none" | "unknown";
+export type Occupant = "django" | "new" | "none" | "rust" | "unknown";
 
 export class HarnessError extends Error {
   override readonly name = "HarnessError";
@@ -50,6 +51,8 @@ const statusOf = async (url: string) => {
   }
 };
 
+const laravelRustHealthPath = "/up";
+
 export const occupantOf = async (port: number): Promise<Occupant> => {
   if (!(await isListening(port))) {
     return "none";
@@ -61,6 +64,10 @@ export const occupantOf = async (port: number): Promise<Occupant> => {
     return "new";
   }
 
+  if ((await statusOf(`${origin}${laravelRustHealthPath}`)) === 200) {
+    return "rust";
+  }
+
   return (await statusOf(`${origin}/healthz/`)) === 200 ? "django" : "unknown";
 };
 
@@ -68,6 +75,7 @@ const occupantName = {
   django: "the Django server",
   new: "the new server",
   none: "nothing",
+  rust: "the Laravel Rust server",
   unknown: "an unknown process",
 } as const;
 
@@ -116,6 +124,20 @@ export const requireDjangoBuild = () => {
   }
 };
 
+export const requireRustBuild = () => {
+  const missing = [
+    harnessPaths.rustBinary,
+    harnessPaths.rustManifest,
+    harnessPaths.rustSsr,
+  ].filter((file) => !existsSync(file));
+
+  if (missing.length > 0) {
+    throw new HarnessError(
+      `The Laravel Rust build is missing (${missing.join(", ")}). In laravel-rust/, run \`npm run build:ssr\` and \`cargo build --release\`.`
+    );
+  }
+};
+
 const e2eEnvironment = () => {
   const file = readEnvFile(harnessPaths.e2eEnv);
   const secretKey = file.get("SECRET_KEY");
@@ -152,22 +174,54 @@ const djangoEnvironment = () => {
   };
 };
 
-const commandFor = (target: Target) =>
-  target === "new"
-    ? {
-        args: [harnessPaths.serverEntry],
-        command: process.execPath,
-        env: newServerEnvironment(),
-      }
-    : {
-        args: ["runserver", "--insecure", "--noreload", `localhost:${PORT}`],
-        command: path.join(harnessPaths.venvBin, "django-admin"),
-        env: djangoEnvironment(),
-      };
+const readOnlyRustEnvironment = () => {
+  const { secretKey } = e2eEnvironment();
+
+  return {
+    ...process.env,
+    APP_DEBUG: "false",
+    APP_ENV: "production",
+    APP_KEY: `base64:${randomBytes(32).toString("base64")}`,
+    APP_URL: BASE_URL,
+    DATABASE_URL: `sqlite://${harnessPaths.database}?mode=ro`,
+    DJANGO_SECRET_KEY: secretKey,
+    INERTIA_SSR: "true",
+    LOG_LEVEL: "warn",
+    SERVER_PORT: String(PORT),
+  };
+};
+
+const commandFor = (target: Target) => {
+  if (target === "new") {
+    return {
+      args: [harnessPaths.serverEntry],
+      command: process.execPath,
+      cwd: harnessPaths.repo,
+      env: newServerEnvironment(),
+    };
+  }
+
+  if (target === "rust") {
+    return {
+      args: [],
+      command: harnessPaths.rustBinary,
+      cwd: harnessPaths.rust,
+      env: readOnlyRustEnvironment(),
+    };
+  }
+
+  return {
+    args: ["runserver", "--insecure", "--noreload", `localhost:${PORT}`],
+    command: path.join(harnessPaths.venvBin, "django-admin"),
+    cwd: harnessPaths.repo,
+    env: djangoEnvironment(),
+  };
+};
 
 export interface Server {
   readonly child: ChildProcess | undefined;
   readonly logFile: string;
+  readonly ssrSidecar: ChildProcess | undefined;
   readonly target: Target;
 }
 
@@ -176,7 +230,7 @@ const hasExited = (child: ChildProcess) =>
 
 const STOP_GRACE_MS = 5000;
 
-export const stopServer = async ({ child }: Server) => {
+const stopProcess = async (child: ChildProcess | undefined) => {
   if (child === undefined || hasExited(child)) {
     return;
   }
@@ -194,6 +248,11 @@ export const stopServer = async ({ child }: Server) => {
     child.kill("SIGKILL");
     await exit;
   }
+};
+
+export const stopServer = async ({ child, ssrSidecar }: Server) => {
+  await stopProcess(child);
+  await stopProcess(ssrSidecar);
 };
 
 const READY_TIMEOUT_MS = 120_000;
@@ -234,6 +293,8 @@ export const startServer = async (
 ): Promise<Server> => {
   if (target === "new") {
     requireBuild();
+  } else if (target === "rust") {
+    requireRustBuild();
   } else {
     requireDjangoBuild();
   }
@@ -242,10 +303,22 @@ export const startServer = async (
 
   const logFile = path.join(logDirectory, `${target}-server.log`);
   const log = createWriteStream(logFile);
-  const { args, command, env } = commandFor(target);
+  const { args, command, cwd, env } = commandFor(target);
+
+  const ssrSidecar =
+    target === "rust"
+      ? spawn(process.execPath, [harnessPaths.rustSsr], {
+          cwd: harnessPaths.rust,
+          env: { ...process.env, NODE_ENV: "production" },
+          stdio: ["ignore", "pipe", "pipe"],
+        })
+      : undefined;
+
+  ssrSidecar?.stdout.pipe(log);
+  ssrSidecar?.stderr.pipe(log);
 
   const child = spawn(command, args, {
-    cwd: harnessPaths.repo,
+    cwd,
     env,
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -253,7 +326,7 @@ export const startServer = async (
   child.stdout.pipe(log);
   child.stderr.pipe(log);
 
-  const server = { child, logFile, target };
+  const server = { child, logFile, ssrSidecar, target };
 
   await waitUntilHealthy(server, Date.now() + READY_TIMEOUT_MS);
 
@@ -265,14 +338,14 @@ export const acquireServer = async (
   logDirectory: string
 ): Promise<Server> => {
   const occupant = await occupantOf(PORT);
-  const wanted = target === "new" ? "new" : "django";
+  const wanted = target === "baseline" ? "django" : target;
 
   if (occupant === wanted) {
     process.stdout.write(
       `Reusing ${occupantName[occupant]} already on :${PORT}.\n`
     );
 
-    return { child: undefined, logFile: "", target };
+    return { child: undefined, logFile: "", ssrSidecar: undefined, target };
   }
 
   if (occupant !== "none") {

@@ -32,6 +32,22 @@ export const harnessPaths = {
   playwrightConfig: path.join(e2e, "playwright.config.ts"),
   repo,
   results: path.join(experiment, "evals", "results"),
+  rust: path.join(repo, "laravel-rust"),
+  rustBinary: path.join(
+    repo,
+    "laravel-rust",
+    "target",
+    "release",
+    "zagrajmy-rust"
+  ),
+  rustManifest: path.join(
+    repo,
+    "laravel-rust",
+    "public",
+    "build",
+    "manifest.json"
+  ),
+  rustSsr: path.join(repo, "laravel-rust", "bootstrap", "ssr", "app.js"),
   serverEntry: path.join(experiment, "apps", "server", "dist", "main.js"),
   specs: path.join(e2e, "tests"),
   venvBin: path.join(repo, ".venv", "bin"),
