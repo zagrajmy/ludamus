@@ -37,7 +37,10 @@
                         {% include "event/_schedule_day_header.html" with day_count=schedule_days|length controls=day.panel_id %}
                         <div id="{{ day.panel_id }}" data-day-panel>
                             {% for hour in day.hours %}
-                                <div class="time-slot-section scroll-mt-24"
+                                {# Off-screen hours skip style and layout, so a filter keystroke or a theme #}
+                                {# switch costs what is on screen. The clip margin keeps focus rings and #}
+                                {# the now pill from being cut at an hour's edge by the paint containment. #}
+                                <div class="time-slot-section scroll-mt-24 [content-visibility:auto] [contain-intrinsic-size:auto_7.5rem] [overflow-clip-margin:1rem]"
                                      id="slot-{{ hour.slot_key }}"
                                      data-slot-hour="{{ hour.slot_key }}">
                                     <div class="px-2 pt-3 pb-1 text-[0.7rem] font-bold tabular-nums tracking-wide text-foreground-muted">

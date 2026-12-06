@@ -220,8 +220,9 @@ const mountDayMirrors = (lanes: HTMLElement, scroller: HTMLElement, signal: Abor
 
   const sync = (): void => {
     const overlayTop = overlay.getBoundingClientRect().top;
-    for (const { mirror, source } of pairs) {
-      mirror.style.top = `${source.getBoundingClientRect().top - overlayTop}px`;
+    const tops = pairs.map(({ source }) => source.getBoundingClientRect().top - overlayTop);
+    for (const [index, { mirror, source }] of pairs.entries()) {
+      mirror.style.top = `${tops[index] ?? 0}px`;
       // The chevron the reader sees is the mirror's; keep it pointing the way
       // the fold state says.
       const state = source.querySelector("[data-day-fold]")?.getAttribute("aria-expanded");
@@ -275,6 +276,7 @@ const trackCurrentDay = (lanes: HTMLElement, head: HTMLElement): (() => void) | 
 
 const PAN_READY = "room-lanes-pan-ready";
 const PANNING = "room-lanes-panning";
+const PAGE_PANNING = "room-lanes-page-panning";
 
 // A drag starting on one of these stays a click (or a text caret), unless
 // Space says the whole grid is a map right now.
@@ -307,6 +309,13 @@ const initRoomLanes = (): void => {
   laneListeners.abort();
   laneListeners = new AbortController();
   const { signal } = laneListeners;
+  signal.addEventListener(
+    "abort",
+    () => {
+      document.documentElement.classList.remove(PAGE_PANNING);
+    },
+    { once: true },
+  );
 
   const panes = scrollers.map((scroller) => {
     const lanes = scroller.closest<HTMLElement>(".room-lanes");
@@ -516,6 +525,7 @@ const initRoomLanes = (): void => {
           pansLive -= 1;
           drag.abort();
           scroller.classList.remove(PANNING);
+          document.documentElement.classList.remove(PAGE_PANNING);
           if (!panning) return;
           swallowClick = true;
           setTimeout(() => {
@@ -541,6 +551,7 @@ const initRoomLanes = (): void => {
             if (!panning) {
               panning = true;
               scroller.classList.add(PANNING);
+              document.documentElement.classList.add(PAGE_PANNING);
               // The pre-threshold pixels may have started a text selection;
               // PANNING's user-select only stops it growing further.
               document.getSelection()?.removeAllRanges();
