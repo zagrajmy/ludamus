@@ -2,7 +2,7 @@ use laravel::inertia::Page;
 use laravel::prelude::*;
 
 use crate::http::context::Context;
-use crate::http::handlers::{about, event, feed, landing, panel_facilitators as facilitators};
+use crate::http::handlers::{about, event, feed, landing, panel_facilitators as facilitators, propose};
 
 /// Django's legacy-link shim: event URLs lost their `chronology/` segment, query kept.
 async fn drop_chronology(request: Request) -> laravel::http::Redirect {
@@ -34,6 +34,7 @@ pub fn routes(route: &mut Router) {
     route.get("/about/", about::show);
     route.get("/event/{slug}/", event::show);
     route.get("/chronology/event/{slug}/", drop_chronology);
+    route.get("/event/{slug}/session/propose/", propose::show);
 
     route.get("/panel/event/{slug}/facilitators/", facilitators::index);
     route.get("/panel/event/{slug}/facilitators/create/", facilitators::create);

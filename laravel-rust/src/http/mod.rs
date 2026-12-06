@@ -9,4 +9,5 @@ pub mod handlers {
     pub mod feed;
     pub mod landing;
     pub mod panel_facilitators;
+    pub mod propose;
 }
