@@ -189,6 +189,7 @@ const benchOld = async (label: string) => {
     ...e2eEnv(),
     DB_NAME: database,
     DJANGO_SETTINGS_MODULE: "django_bench_settings",
+    POSTHOG_API_KEY: "",
     PATH: `${venv}:${process.env.PATH ?? ""}`,
     PYTHONPATH: `${path.resolve(repoRoot, "src")}:${path.resolve(experiment, "evals/benchmarks")}`,
     ROOT_DOMAIN: `localhost:${port}`,

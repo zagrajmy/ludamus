@@ -108,6 +108,12 @@ export const requireDjangoBuild = () => {
       `Django's client build is missing (${harnessPaths.djangoViteManifest}): every page would answer 500. Run \`aubr -C src/ludamus/client build\` from the repo root.`
     );
   }
+
+  if (!existsSync(harnessPaths.djangoVendoredHtmx)) {
+    throw new HarnessError(
+      `${harnessPaths.djangoVendoredHtmx} is missing: Django's pages would load without htmx. It is git-ignored, so copy it from a checkout that has it.`
+    );
+  }
 };
 
 const e2eEnvironment = () => {
