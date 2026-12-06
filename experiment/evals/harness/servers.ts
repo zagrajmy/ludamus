@@ -174,7 +174,9 @@ const djangoEnvironment = () => {
   };
 };
 
-const readOnlyRustEnvironment = () => {
+// The slice writes Django's tables since its panel and wizard pages do (one transaction
+// per write), so it opens the seeded database read-write like the other two servers.
+const rustEnvironment = () => {
   const { secretKey } = e2eEnvironment();
 
   return {
@@ -183,7 +185,7 @@ const readOnlyRustEnvironment = () => {
     APP_ENV: "production",
     APP_KEY: `base64:${randomBytes(32).toString("base64")}`,
     APP_URL: BASE_URL,
-    DATABASE_URL: `sqlite://${harnessPaths.database}?mode=ro`,
+    DATABASE_URL: `sqlite://${harnessPaths.database}?mode=rw`,
     DJANGO_SECRET_KEY: secretKey,
     INERTIA_SSR: "true",
     LOG_LEVEL: "warn",
@@ -206,7 +208,7 @@ const commandFor = (target: Target) => {
       args: [],
       command: harnessPaths.rustBinary,
       cwd: harnessPaths.rust,
-      env: readOnlyRustEnvironment(),
+      env: rustEnvironment(),
     };
   }
 

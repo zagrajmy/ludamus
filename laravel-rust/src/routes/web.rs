@@ -2,7 +2,7 @@ use laravel::inertia::Page;
 use laravel::prelude::*;
 
 use crate::http::context::Context;
-use crate::http::handlers::{about, event, feed, landing};
+use crate::http::handlers::{about, event, feed, landing, panel_facilitators as facilitators};
 
 /// Django's legacy-link shim: event URLs lost their `chronology/` segment, query kept.
 async fn drop_chronology(request: Request) -> laravel::http::Redirect {
@@ -34,6 +34,17 @@ pub fn routes(route: &mut Router) {
     route.get("/about/", about::show);
     route.get("/event/{slug}/", event::show);
     route.get("/chronology/event/{slug}/", drop_chronology);
+
+    route.get("/panel/event/{slug}/facilitators/", facilitators::index);
+    route.get("/panel/event/{slug}/facilitators/create/", facilitators::create);
+    route.post("/panel/event/{slug}/facilitators/create/", facilitators::store);
+    route.get("/panel/event/{slug}/facilitators/bin/", facilitators::bin);
+    route.post("/panel/event/{slug}/facilitators/do/bulk-action", facilitators::bulk);
+    route.get("/panel/event/{slug}/facilitators/{facilitator}/", facilitators::show);
+    route.get("/panel/event/{slug}/facilitators/{facilitator}/edit/", facilitators::edit);
+    route.post("/panel/event/{slug}/facilitators/{facilitator}/edit/", facilitators::update);
+    route.post("/panel/event/{slug}/facilitators/{facilitator}/do/delete", facilitators::destroy);
+    route.post("/panel/event/{slug}/facilitators/{facilitator}/do/restore", facilitators::restore);
     // Django's liveness URL, which the e2e harness polls on every target.
     route.get("/healthz/", async || "ok");
 

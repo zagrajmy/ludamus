@@ -1,0 +1,115 @@
+//! Django's `EventPanelMixin`: who may open an event's panel pages, the event the URL
+//! names (scoped to the sphere the host serves), and the chrome every panel page renders.
+
+use laravel::db;
+use laravel::http::Redirect;
+use laravel::inertia;
+use laravel::prelude::*;
+use serde::Serialize;
+
+use crate::http::context::Context;
+use crate::http::shell::{Shell, shell};
+
+const MANAGER_ROLE: &str = "manager";
+
+#[derive(Clone, Serialize, db::FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct EventOption {
+    pub id: i64,
+    pub slug: String,
+    pub name: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Chrome {
+    events: Vec<EventOption>,
+    event: EventOption,
+}
+
+pub struct Panel {
+    pub context: Context,
+    pub event: EventOption,
+    pub user_id: i64,
+}
+
+/// Why a request does not reach the page: answered the way Django's mixins answer it.
+pub enum Refusal {
+    SignIn(String),
+    Elsewhere(Response),
+}
+
+impl From<Refusal> for Response {
+    fn from(refusal: Refusal) -> Self {
+        match refusal {
+            Refusal::SignIn(path) => {
+                Redirect::to(format!("/crowd/auth0/do/login?next={path}")).into_response()
+            }
+            Refusal::Elsewhere(response) => response,
+        }
+    }
+}
+
+fn refuse(message: String, to: &str) -> laravel::Result<Refusal> {
+    inertia::flash("error", message)?;
+    Ok(Refusal::Elsewhere(Redirect::to(to.to_owned()).into_response()))
+}
+
+impl Panel {
+    /// Any sphere role reads a panel page; changing something takes the manager role
+    /// (Django's `PANEL_WRITE` capability), and a superuser holds both.
+    pub async fn load(request: &Request, slug: &str, writes: bool) -> laravel::Result<Result<Self, Refusal>> {
+        let context = Context::load(request).await?;
+        let Some(viewer) = context.viewer.as_ref() else {
+            return Ok(Err(Refusal::SignIn(context.path.clone())));
+        };
+        let reads = viewer.is_superuser || viewer.sphere_role.is_some();
+        if !reads {
+            let message = context.locale.t("You don't have permission to access the backoffice panel.");
+            return refuse(message, "/").map(Err);
+        }
+        if writes && !viewer.is_superuser && viewer.sphere_role.as_deref() != Some(MANAGER_ROLE) {
+            let message = context.locale.t("Your role can read the panel, but not make changes here.");
+            let back = request.header("referer").unwrap_or("/").to_owned();
+            return refuse(message, &back).map(Err);
+        }
+        let user_id = viewer.id;
+
+        let sphere_id = context.sphere.id;
+        let event: Option<EventOption> = db::query!(
+            "SELECT id, slug, name FROM event
+             WHERE sphere_id = {sphere_id} AND slug = {slug} AND deleted_at IS NULL"
+        )
+        .select_one_as()
+        .await?;
+        let Some(event) = event else {
+            let message = context.locale.t("Event not found.");
+            return refuse(message, "/panel/").map(Err);
+        };
+
+        Ok(Ok(Self { context, event, user_id }))
+    }
+
+    pub async fn shell(&self) -> laravel::Result<Shell> {
+        shell(&self.context).await
+    }
+
+    pub async fn chrome(&self) -> laravel::Result<Chrome> {
+        let sphere_id = self.context.sphere.id;
+        let events = db::query!(
+            "SELECT id, slug, name FROM event
+             WHERE sphere_id = {sphere_id} AND deleted_at IS NULL ORDER BY start_time DESC, id DESC"
+        )
+        .select_as()
+        .await?;
+        Ok(Chrome { events, event: self.event.clone() })
+    }
+
+    pub fn t(&self, msgid: &str) -> String {
+        self.context.locale.t(msgid)
+    }
+
+    pub fn url(&self, rest: &str) -> String {
+        format!("/panel/event/{}/{rest}", self.event.slug)
+    }
+}

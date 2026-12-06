@@ -1,5 +1,6 @@
 pub mod context;
 pub mod middleware;
+pub mod panel;
 pub mod shell;
 
 pub mod handlers {
@@ -7,4 +8,5 @@ pub mod handlers {
     pub mod event;
     pub mod feed;
     pub mod landing;
+    pub mod panel_facilitators;
 }

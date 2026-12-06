@@ -12,6 +12,22 @@ const CATALOG: &str = "resources/js/i18n/pl.json";
 #[derive(Default, Deserialize)]
 struct Catalog {
     messages: HashMap<String, String>,
+    #[serde(default)]
+    plurals: HashMap<String, Vec<String>>,
+}
+
+/// Polish has four plural forms; the catalog's Plural-Forms header picks them this way.
+fn polish_form(n: u64) -> usize {
+    let (tens, hundreds) = (n % 10, n % 100);
+    if n == 1 {
+        0
+    } else if (2..=4).contains(&tens) && !(12..=14).contains(&hundreds) {
+        1
+    } else if tens <= 1 || (5..=9).contains(&tens) || (12..=14).contains(&hundreds) {
+        2
+    } else {
+        3
+    }
 }
 
 static POLISH: LazyLock<Catalog> = LazyLock::new(|| {
@@ -34,6 +50,20 @@ impl Locale {
         match self {
             Locale::En => msgid.to_owned(),
             Locale::Pl => POLISH.messages.get(msgid).cloned().unwrap_or_else(|| msgid.to_owned()),
+        }
+    }
+
+    /// Django's `ngettext`: the form for `count`, before any `{name}` is filled in.
+    pub fn n(self, singular: &str, plural: &str, count: u64) -> String {
+        let english = if count == 1 { singular } else { plural };
+        match self {
+            Locale::En => english.to_owned(),
+            Locale::Pl => POLISH
+                .plurals
+                .get(singular)
+                .and_then(|forms| forms.get(polish_form(count)))
+                .cloned()
+                .unwrap_or_else(|| english.to_owned()),
         }
     }
 }

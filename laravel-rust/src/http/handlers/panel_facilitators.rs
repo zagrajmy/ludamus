@@ -1,0 +1,706 @@
+//! The panel's facilitator pages for an event: Django's `FacilitatorsPageView`, the bin,
+//! the detail page, create and edit, and the delete and restore actions. Every write
+//! runs in one transaction on Django's tables and leaves the change-log row Django writes.
+
+use laravel::db;
+use laravel::http::Redirect;
+use laravel::inertia::{self, props};
+use laravel::prelude::*;
+use laravel::validation::InvalidInput;
+use serde::Serialize;
+
+use crate::http::context::{Context, stored};
+use crate::http::panel::{Panel, Refusal};
+use crate::http::shell::{display_name, set_title};
+
+const ACCREDITATION_TYPES: [(&str, &str); 5] = [
+    ("none", "None"),
+    ("standard", "Standard"),
+    ("guest", "Guest"),
+    ("honorary", "Honorary"),
+    ("creator", "Program creator"),
+];
+const DISPLAY_NAME_MAX_LENGTH: usize = 255;
+const SLUG_MAX_LENGTH: usize = 50;
+const SLUG_ATTEMPTS: usize = 8;
+const SLUG_SUFFIX_LENGTH: usize = 5;
+const DELETED_LOG_VALUE: &str = "yes";
+#[derive(Serialize)]
+struct Choice {
+    value: &'static str,
+    label: String,
+}
+
+fn accreditation_choices(context: &Context) -> Vec<Choice> {
+    ACCREDITATION_TYPES
+        .iter()
+        .map(|(value, label)| Choice { value, label: context.locale.t(label) })
+        .collect()
+}
+
+fn accreditation_label(context: &Context, value: &str) -> String {
+    let label = ACCREDITATION_TYPES.iter().find(|(key, _)| *key == value).map_or("None", |(_, label)| label);
+    context.locale.t(label)
+}
+
+/// Django's `slugify` after `unidecode`: ASCII, lower case, word characters, single dashes.
+fn slugify(value: &str) -> String {
+    let ascii = value.ascii().to_lowercase();
+    let kept: String = ascii
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-' || c.is_whitespace())
+        .collect();
+    let mut slug = String::new();
+    for c in kept.chars() {
+        if c == '-' || c.is_whitespace() {
+            if !slug.ends_with('-') {
+                slug.push('-');
+            }
+        } else {
+            slug.push(c);
+        }
+    }
+    let trimmed = slug.trim_matches('-');
+    trimmed[..trimmed.len().min(SLUG_MAX_LENGTH)].trim_matches('-').to_owned()
+}
+
+async fn slug_taken(event_id: i64, slug: &str) -> laravel::Result<bool> {
+    let found = db::query!("SELECT COUNT(*) FROM facilitator WHERE event_id = {event_id} AND slug = {slug}")
+        .scalar::<i64>()
+        .await?;
+    Ok(found.unwrap_or(0) > 0)
+}
+
+/// Django's `unique_slug`: the name's slug, else a random five-character suffix, eight tries.
+async fn unique_slug(event_id: i64, name: &str) -> laravel::Result<String> {
+    let base = Some(slugify(name)).filter(|slug| !slug.is_empty()).unwrap_or_else(|| "facilitator".to_owned());
+    let mut slug = base.clone();
+    for _ in 0..SLUG_ATTEMPTS {
+        if !slug_taken(event_id, &slug).await? {
+            return Ok(slug);
+        }
+        let suffix = laravel::str::random(SLUG_SUFFIX_LENGTH).to_lowercase();
+        let room = SLUG_MAX_LENGTH - SLUG_SUFFIX_LENGTH - 1;
+        slug = format!("{}-{suffix}", base[..base.len().min(room)].trim_end_matches('-'));
+    }
+    Err(laravel::abort(500))
+}
+
+#[derive(Serialize, db::FromRow)]
+#[serde(rename_all = "camelCase")]
+struct ListRow {
+    slug: String,
+    display_name: String,
+    linked: bool,
+    guild: Option<String>,
+    sessions: i64,
+    accreditation_type: String,
+    organizer_id: Option<i64>,
+    organizer_name: Option<String>,
+    organizer_email: Option<String>,
+    deleted_at: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ListItem {
+    slug: String,
+    display_name: String,
+    linked: String,
+    guild: Option<String>,
+    sessions: i64,
+    accreditation_type: String,
+    accreditation: String,
+    organizer: Option<String>,
+    can_step_down: bool,
+    is_unassigned: bool,
+    deleted_at: Option<String>,
+}
+
+fn list_item(panel: &Panel, row: ListRow) -> ListItem {
+    let context = &panel.context;
+    let is_superuser = context.viewer.as_ref().is_some_and(|viewer| viewer.is_superuser);
+    ListItem {
+        linked: context.locale.t(if row.linked { "Linked" } else { "None" }),
+        accreditation: accreditation_label(context, &row.accreditation_type),
+        organizer: row
+            .organizer_name
+            .as_deref()
+            .map(|name| display_name(name, row.organizer_email.as_deref().unwrap_or_default())),
+        can_step_down: row.organizer_id.is_some_and(|id| id == panel.user_id || is_superuser),
+        is_unassigned: row.organizer_id.is_none(),
+        deleted_at: row
+            .deleted_at
+            .as_deref()
+            .and_then(|at| context.local(at))
+            .map(|at| crate::dates::render(context.locale, &at, "d.m.Y H:i")),
+        slug: row.slug,
+        display_name: row.display_name,
+        guild: row.guild,
+        sessions: row.sessions,
+        accreditation_type: row.accreditation_type,
+    }
+}
+
+#[laravel::query]
+#[derive(Default, Serialize)]
+pub struct Filters {
+    #[serde(default)]
+    search: Option<String>,
+    #[serde(default)]
+    accreditation: Option<String>,
+    #[serde(default)]
+    organizer: Option<String>,
+}
+
+fn guard(result: laravel::Result<Result<Panel, Refusal>>) -> laravel::Result<Result<Panel, Response>> {
+    Ok(result?.map_err(Response::from))
+}
+
+macro_rules! panel {
+    ($request:expr, $slug:expr, $writes:expr) => {
+        match guard(Panel::load(&$request, &$slug, $writes).await)? {
+            Ok(panel) => panel,
+            Err(response) => return Ok(response),
+        }
+    };
+}
+
+pub async fn index(Params(slug): Params<String>, Query(filters): Query<Filters>, request: Request) -> laravel::Result<Response> {
+    let panel = panel!(request, slug, false);
+    let event_id = panel.event.id;
+    let search = filters.search.clone().unwrap_or_default();
+    let pattern = format!("%{search}%");
+    let accreditation = filters
+        .accreditation
+        .clone()
+        .filter(|value| ACCREDITATION_TYPES.iter().any(|(key, _)| key == value))
+        .unwrap_or_default();
+    let organizer = filters.organizer.clone().filter(|value| value == "mine" || value == "unassigned").unwrap_or_default();
+    let user_id = panel.user_id;
+    let rows: Vec<ListRow> = db::query!(
+        "SELECT f.slug AS slug, f.display_name AS display_name, f.user_id IS NOT NULL AS linked,
+                guild.name AS guild,
+                (SELECT COUNT(DISTINCT s.id) FROM session_facilitators sf JOIN session s ON s.id = sf.session_id
+                 WHERE sf.facilitator_id = f.id AND s.deleted_at IS NULL) AS sessions, f.accreditation_type AS accreditation_type,
+                f.organizer_id AS organizer_id, organizer.name AS organizer_name,
+                organizer.email AS organizer_email, f.deleted_at AS deleted_at
+         FROM facilitator f
+         LEFT JOIN user organizer ON organizer.id = f.organizer_id
+         LEFT JOIN user linked ON linked.id = f.user_id
+         LEFT JOIN guild ON guild.id = f.guild_id
+         WHERE f.event_id = {event_id} AND f.deleted_at IS NULL
+           AND ({search} = '' OR f.display_name LIKE {pattern} OR linked.name LIKE {pattern} OR linked.email LIKE {pattern})
+           AND ({accreditation} = '' OR f.accreditation_type = {accreditation})
+           AND ({organizer} = '' OR ({organizer} = 'mine' AND f.organizer_id = {user_id})
+                OR ({organizer} = 'unassigned' AND f.organizer_id IS NULL))
+         ORDER BY f.display_name, f.id"
+    )
+    .select_as()
+    .await?;
+    let filters_active = !(search.is_empty() && accreditation.is_empty() && organizer.is_empty());
+    let facilitators: Vec<ListItem> = rows.into_iter().map(|row| list_item(&panel, row)).collect();
+    set_title(&panel.context, &format!("{} • {}", panel.t("Facilitators"), panel.event.name), false);
+
+    let chrome = panel.chrome().await?;
+    let shell = panel.shell().await?;
+    let filters = Filters { search: Some(search), accreditation: Some(accreditation), organizer: Some(organizer) };
+    Ok(inertia::render(
+        "Panel/Facilitators",
+        props! {
+            shell,
+            chrome,
+            tab => "list",
+            facilitators,
+            filters,
+            filtersActive => filters_active,
+            accreditationTypes => accreditation_choices(&panel.context),
+        },
+    )
+    .into_response())
+}
+
+pub async fn bin(Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
+    let panel = panel!(request, slug, false);
+    let event_id = panel.event.id;
+    let rows: Vec<ListRow> = db::query!(
+        "SELECT f.slug AS slug, f.display_name AS display_name, f.user_id IS NOT NULL AS linked,
+                NULL AS guild, 0 AS sessions, f.accreditation_type AS accreditation_type,
+                f.organizer_id AS organizer_id, NULL AS organizer_name, NULL AS organizer_email,
+                f.deleted_at AS deleted_at
+         FROM facilitator f
+         WHERE f.event_id = {event_id} AND f.deleted_at IS NOT NULL
+         ORDER BY f.deleted_at DESC, f.display_name, f.id"
+    )
+    .select_as()
+    .await?;
+    let facilitators: Vec<ListItem> = rows.into_iter().map(|row| list_item(&panel, row)).collect();
+    set_title(&panel.context, &format!("{} • {}", panel.t("Bin"), panel.t("Facilitators")), false);
+
+    let chrome = panel.chrome().await?;
+    let shell = panel.shell().await?;
+    Ok(inertia::render(
+        "Panel/Facilitators",
+        props! {
+            shell,
+            chrome,
+            tab => "bin",
+            facilitators,
+            filters => Filters::default(),
+            filtersActive => false,
+            accreditationTypes => accreditation_choices(&panel.context),
+        },
+    )
+    .into_response())
+}
+
+#[derive(db::FromRow)]
+struct FacilitatorRow {
+    id: i64,
+    slug: String,
+    display_name: String,
+    accreditation_type: String,
+    is_collective: bool,
+    internal_comment: String,
+    deleted_at: Option<String>,
+    linked_name: Option<String>,
+    linked_email: Option<String>,
+    organizer_name: Option<String>,
+    organizer_email: Option<String>,
+    guild: Option<String>,
+}
+
+async fn facilitator(event_id: i64, slug: &str, include_deleted: bool) -> laravel::Result<Option<FacilitatorRow>> {
+    db::query!(
+        "SELECT f.id AS id, f.slug AS slug, f.display_name AS display_name,
+                f.accreditation_type AS accreditation_type, f.is_collective AS is_collective,
+                f.internal_comment AS internal_comment, f.deleted_at AS deleted_at,
+                linked.name AS linked_name, linked.email AS linked_email,
+                organizer.name AS organizer_name, organizer.email AS organizer_email, guild.name AS guild
+         FROM facilitator f
+         LEFT JOIN user linked ON linked.id = f.user_id AND linked.is_active = 1
+         LEFT JOIN user organizer ON organizer.id = f.organizer_id
+         LEFT JOIN guild ON guild.id = f.guild_id
+         WHERE f.event_id = {event_id} AND f.slug = {slug}
+           AND ({include_deleted} OR f.deleted_at IS NULL)"
+    )
+    .select_one_as()
+    .await
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Detail {
+    slug: String,
+    display_name: String,
+    accreditation_type: String,
+    accreditation: String,
+    is_collective: bool,
+    internal_comment: String,
+    is_deleted: bool,
+    linked_user: Option<String>,
+    organizer: Option<String>,
+    guild: Option<String>,
+}
+
+fn detail(context: &Context, row: FacilitatorRow) -> Detail {
+    Detail {
+        accreditation: accreditation_label(context, &row.accreditation_type),
+        is_deleted: row.deleted_at.is_some(),
+        linked_user: row.linked_name.as_deref().map(|name| {
+            let email = row.linked_email.as_deref().unwrap_or_default();
+            let shown = display_name(name, email);
+            if email.is_empty() { shown } else { format!("{shown} · {email}") }
+        }),
+        organizer: row
+            .organizer_name
+            .as_deref()
+            .map(|name| display_name(name, row.organizer_email.as_deref().unwrap_or_default())),
+        slug: row.slug,
+        display_name: row.display_name,
+        accreditation_type: row.accreditation_type,
+        is_collective: row.is_collective,
+        internal_comment: row.internal_comment,
+        guild: row.guild,
+    }
+}
+
+#[derive(Serialize, db::FromRow)]
+#[serde(rename_all = "camelCase")]
+struct SessionRow {
+    id: i64,
+    title: String,
+    status: String,
+    is_deleted: bool,
+    is_scheduled: bool,
+}
+
+fn not_found(panel: &Panel) -> laravel::Result<Response> {
+    inertia::flash("error", panel.t("Facilitator not found."))?;
+    Ok(Redirect::to(panel.url("facilitators/")).into_response())
+}
+
+pub async fn show(Params((slug, facilitator_slug)): Params<(String, String)>, request: Request) -> laravel::Result<Response> {
+    let panel = panel!(request, slug, false);
+    let Some(row) = facilitator(panel.event.id, &facilitator_slug, true).await? else {
+        return not_found(&panel);
+    };
+    let facilitator_id = row.id;
+    let sessions: Vec<SessionRow> = db::query!(
+        "SELECT s.id AS id, s.title AS title, s.status AS status, s.deleted_at IS NOT NULL AS is_deleted,
+                EXISTS (SELECT 1 FROM agenda_item a WHERE a.session_id = s.id) AS is_scheduled
+         FROM session s JOIN session_facilitators sf ON sf.session_id = s.id
+         WHERE sf.facilitator_id = {facilitator_id} ORDER BY s.title, s.id"
+    )
+    .select_as()
+    .await?;
+    let facilitator = detail(&panel.context, row);
+    set_title(&panel.context, &format!("{} • {}", facilitator.display_name, panel.t("Facilitators")), false);
+
+    let chrome = panel.chrome().await?;
+    let shell = panel.shell().await?;
+    Ok(inertia::render("Panel/FacilitatorDetail", props! { shell, chrome, facilitator, sessions }).into_response())
+}
+
+#[laravel::input]
+pub struct FacilitatorInput {
+    display_name: Option<String>,
+    accreditation_type: Option<String>,
+    #[serde(default)]
+    is_collective: bool,
+    #[serde(default)]
+    assign_me: bool,
+    internal_comment: Option<String>,
+}
+
+/// Django's `FacilitatorFieldsForm.accreditation_type`: blank means "none", anything else
+/// must be one of the choices.
+fn clean_accreditation(context: &Context, value: Option<&str>, errors: &mut InvalidInput) -> String {
+    match value {
+        None => "none".to_owned(),
+        Some(value) if ACCREDITATION_TYPES.iter().any(|(key, _)| *key == value) => value.to_owned(),
+        Some(value) => {
+            let message = context.locale.t("Select a valid choice. %(value)s is not one of the available choices.");
+            errors.add("accreditation_type", message.replace("%(value)s", value));
+            "none".to_owned()
+        }
+    }
+}
+
+fn form_page(component_props: laravel::inertia::Props) -> laravel::Result<Response> {
+    Ok(inertia::render("Panel/FacilitatorForm", component_props).into_response())
+}
+
+pub async fn create(Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
+    let panel = panel!(request, slug, false);
+    set_title(&panel.context, &panel.t("New Facilitator"), false);
+    let chrome = panel.chrome().await?;
+    let shell = panel.shell().await?;
+    form_page(
+        props! {
+            shell,
+            chrome,
+            facilitator => None::<Detail>,
+            accreditationTypes => accreditation_choices(&panel.context),
+        },
+    )
+}
+
+pub async fn store(Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
+    let panel = panel!(request, slug, true);
+    let input: FacilitatorInput = request.parse()?;
+    let mut errors = InvalidInput::new();
+    let display_name = input.display_name.unwrap_or_default();
+    if display_name.is_empty() {
+        errors.add("display_name", panel.t("Display name is required."));
+    } else if display_name.chars().count() > DISPLAY_NAME_MAX_LENGTH {
+        errors.add("display_name", panel.t("Display name is too long (max 255 characters)."));
+    }
+    let accreditation = clean_accreditation(&panel.context, input.accreditation_type.as_deref(), &mut errors);
+    if !errors.is_empty() {
+        return Err(errors.into());
+    }
+
+    let event_id = panel.event.id;
+    let organizer_id = input.assign_me.then_some(panel.user_id);
+    let is_collective = input.is_collective;
+    let facilitator_id = db::transaction(async |tx| {
+        let slug = unique_slug(event_id, &display_name).await?;
+        let id = db::query!(
+            tx,
+            "INSERT INTO facilitator (display_name, slug, event_id, user_id, accreditation_type,
+                 internal_comment, organizer_id, ident, guild_id, is_collective, deleted_at)
+             VALUES ({display_name}, {slug}, {event_id}, NULL, {accreditation}, '', {organizer_id}, '',
+                 NULL, {is_collective}, NULL)"
+        )
+        .insert_returning_id()
+        .await?;
+        Ok(id)
+    })
+    .await?;
+    tracing::info!(event_id, ?facilitator_id, user_id = panel.user_id, "facilitator created");
+
+    inertia::flash("success", panel.t("Facilitator created successfully."))?;
+    Ok(Redirect::to(panel.url("facilitators/")).into_response())
+}
+
+pub async fn edit(Params((slug, facilitator_slug)): Params<(String, String)>, request: Request) -> laravel::Result<Response> {
+    let panel = panel!(request, slug, false);
+    let Some(row) = facilitator(panel.event.id, &facilitator_slug, false).await? else {
+        return not_found(&panel);
+    };
+    set_title(&panel.context, &panel.t("Edit Facilitator"), false);
+    let chrome = panel.chrome().await?;
+    let shell = panel.shell().await?;
+    form_page(
+        props! {
+            shell,
+            chrome,
+            facilitator => Some(detail(&panel.context, row)),
+            accreditationTypes => accreditation_choices(&panel.context),
+        },
+    )
+}
+
+/// One change-log entry, in the shape Django's `log_facilitator_changes` stores.
+async fn log_changes(
+    panel: &Panel,
+    facilitator_id: i64,
+    changes: &[serde_json::Value],
+) -> laravel::Result<()> {
+    if changes.is_empty() {
+        return Ok(());
+    }
+    let changes = serde_json::Value::Array(changes.to_vec()).to_string();
+    let now = stored(laravel::now().timestamp());
+    let (event_id, user_id) = (panel.event.id, panel.user_id);
+    db::query!(
+        "INSERT INTO facilitator_change_log (changes, creation_time, event_id, facilitator_id, user_id)
+         VALUES ({changes}, {now}, {event_id}, {facilitator_id}, {user_id})"
+    )
+    .insert()
+    .await?;
+    Ok(())
+}
+
+fn change(field: &str, old: impl Serialize, new: impl Serialize) -> serde_json::Value {
+    serde_json::json!({ "field": field, "field_id": null, "old": old, "new": new })
+}
+
+pub async fn update(Params((slug, facilitator_slug)): Params<(String, String)>, request: Request) -> laravel::Result<Response> {
+    let panel = panel!(request, slug, true);
+    let input: FacilitatorInput = request.parse()?;
+    let mut errors = InvalidInput::new();
+    let accreditation = clean_accreditation(&panel.context, input.accreditation_type.as_deref(), &mut errors);
+    if !errors.is_empty() {
+        return Err(errors.into());
+    }
+    let comment = input.internal_comment.unwrap_or_default();
+    let is_collective = input.is_collective;
+    let event_id = panel.event.id;
+
+    let updated = db::transaction(async |tx| {
+        let Some(row) = facilitator(event_id, &facilitator_slug, false).await? else {
+            return Ok(false);
+        };
+        let mut changes = Vec::new();
+        if row.accreditation_type != accreditation {
+            changes.push(change("accreditation_type", &row.accreditation_type, &accreditation));
+        }
+        if row.internal_comment != comment {
+            changes.push(change("internal_comment", &row.internal_comment, &comment));
+        }
+        if row.is_collective != is_collective {
+            changes.push(change("is_collective", row.is_collective, is_collective));
+        }
+        let id = row.id;
+        db::query!(
+            tx,
+            "UPDATE facilitator SET accreditation_type = {accreditation}, internal_comment = {comment},
+                 is_collective = {is_collective}
+             WHERE id = {id} AND event_id = {event_id} AND deleted_at IS NULL"
+        )
+        .update()
+        .await?;
+        log_changes(&panel, id, &changes).await?;
+        Ok(true)
+    })
+    .await?;
+    if !updated {
+        return not_found(&panel);
+    }
+    tracing::info!(event_id, facilitator = %facilitator_slug, user_id = panel.user_id, "facilitator updated");
+
+    inertia::flash("success", panel.t("Facilitator updated successfully."))?;
+    Ok(Redirect::to(panel.url(&format!("facilitators/{facilitator_slug}/"))).into_response())
+}
+
+#[laravel::input]
+pub struct NextInput {
+    next: Option<String>,
+}
+
+/// Django's `safe_next_url`: a same-site path from the form, else the facilitator list.
+fn back(panel: &Panel, request: &Request) -> String {
+    let next = request.parse::<NextInput>().ok().and_then(|input| input.next);
+    next.filter(|path| path.starts_with('/') && !path.starts_with("//"))
+        .unwrap_or_else(|| panel.url("facilitators/"))
+}
+
+#[derive(db::FromRow)]
+struct SessionCounts {
+    live: i64,
+    deleted: i64,
+}
+
+enum Deletion {
+    Missing,
+    NamedOn(SessionCounts),
+    Deleted,
+}
+
+fn named_on_message(panel: &Panel, counts: &SessionCounts) -> String {
+    let total = counts.live + counts.deleted;
+    let count = u64::try_from(total).unwrap_or_default();
+    let locale = panel.context.locale;
+    if counts.deleted == 0 {
+        return locale
+            .n(
+                "This facilitator is named on {count} session. Remove them from it before deleting.",
+                "This facilitator is named on {count} sessions. Remove them from those before deleting.",
+                count,
+            )
+            .replace("{count}", &total.to_string());
+    }
+    locale
+        .n(
+            "This facilitator is named on {count} session, {deleted} of them deleted. Remove them from all of these first — the deleted ones are in the {bin_link}.",
+            "This facilitator is named on {count} sessions, {deleted} of them deleted. Remove them from all of these first — the deleted ones are in the {bin_link}.",
+            count,
+        )
+        .replace("{count}", &total.to_string())
+        .replace("{deleted}", &counts.deleted.to_string())
+        .replace("{bin_link}", &locale.t("proposal bin"))
+}
+
+pub async fn destroy(Params((slug, facilitator_slug)): Params<(String, String)>, request: Request) -> laravel::Result<Response> {
+    let panel = panel!(request, slug, true);
+    let back = back(&panel, &request);
+    let event_id = panel.event.id;
+    let now = panel.context.now_stored();
+
+    // NOTE: SQLite takes the write lock at the first write, so the count and the update
+    // see the same rows only because Django's writers queue on that lock too.
+    let outcome = db::transaction(async |tx| {
+        let Some(row) = facilitator(event_id, &facilitator_slug, false).await? else {
+            return Ok(Deletion::Missing);
+        };
+        let id = row.id;
+        let counts: SessionCounts = db::query!(
+            tx,
+            "SELECT COUNT(DISTINCT CASE WHEN s.deleted_at IS NULL THEN s.id END) AS live,
+                    COUNT(DISTINCT CASE WHEN s.deleted_at IS NOT NULL THEN s.id END) AS deleted
+             FROM session_facilitators sf JOIN session s ON s.id = sf.session_id
+             WHERE sf.facilitator_id = {id}"
+        )
+        .select_one_as()
+        .await?
+        .unwrap_or(SessionCounts { live: 0, deleted: 0 });
+        if counts.live > 0 || counts.deleted > 0 {
+            return Ok(Deletion::NamedOn(counts));
+        }
+        db::query!(tx, "UPDATE facilitator SET deleted_at = {now} WHERE id = {id} AND deleted_at IS NULL")
+            .update()
+            .await?;
+        log_changes(&panel, id, &[change("deleted", "", DELETED_LOG_VALUE)]).await?;
+        Ok(Deletion::Deleted)
+    })
+    .await?;
+
+    match outcome {
+        Deletion::Missing => not_found(&panel),
+        Deletion::NamedOn(counts) => {
+            tracing::info!(event_id, facilitator = %facilitator_slug, live = counts.live, deleted = counts.deleted, "facilitator delete refused");
+            inertia::flash("error", named_on_message(&panel, &counts))?;
+            Ok(Redirect::to(back).into_response())
+        }
+        Deletion::Deleted => {
+            tracing::info!(event_id, facilitator = %facilitator_slug, user_id = panel.user_id, "facilitator deleted");
+            inertia::flash("success", panel.t("Facilitator deleted."))?;
+            Ok(Redirect::to(back).into_response())
+        }
+    }
+}
+
+/// Django's `FacilitatorPanelService.restore`: the dead row back, and who did it logged.
+async fn restore_one(panel: &Panel, facilitator_slug: &str) -> laravel::Result<bool> {
+    let event_id = panel.event.id;
+    let restored = db::transaction(async |tx| {
+        let Some(row) = facilitator(event_id, facilitator_slug, true).await? else {
+            return Ok(false);
+        };
+        let id = row.id;
+        db::query!(tx, "UPDATE facilitator SET deleted_at = NULL WHERE id = {id}").update().await?;
+        log_changes(panel, id, &[change("deleted", DELETED_LOG_VALUE, "")]).await?;
+        Ok(true)
+    })
+    .await?;
+    if restored {
+        tracing::info!(event_id, facilitator = %facilitator_slug, user_id = panel.user_id, "facilitator restored");
+    }
+    Ok(restored)
+}
+
+pub async fn restore(Params((slug, facilitator_slug)): Params<(String, String)>, request: Request) -> laravel::Result<Response> {
+    let panel = panel!(request, slug, true);
+    let back = back(&panel, &request);
+    if !restore_one(&panel, &facilitator_slug).await? {
+        return not_found(&panel);
+    }
+    inertia::flash("success", panel.t("Facilitator restored."))?;
+    Ok(Redirect::to(back).into_response())
+}
+
+#[laravel::input]
+pub struct BulkInput {
+    action: Option<String>,
+    #[serde(default)]
+    facilitator_slugs: Vec<String>,
+}
+
+/// Django's `FacilitatorBulkActionView`, for the one action the bin offers: restore.
+pub async fn bulk(Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
+    let panel = panel!(request, slug, true);
+    let back = back(&panel, &request);
+    let input: BulkInput = request.parse()?;
+    if input.action.as_deref() != Some("restore") {
+        inertia::flash("error", panel.t("Unknown bulk action."))?;
+        return Ok(Redirect::to(back).into_response());
+    }
+    if input.facilitator_slugs.is_empty() {
+        inertia::flash("error", panel.t("No facilitators selected."))?;
+        return Ok(Redirect::to(back).into_response());
+    }
+    let (mut applied, mut missing) = (0_u64, 0_u64);
+    for facilitator_slug in &input.facilitator_slugs {
+        if restore_one(&panel, facilitator_slug).await? {
+            applied += 1;
+        } else {
+            missing += 1;
+        }
+    }
+    let locale = panel.context.locale;
+    if applied > 0 {
+        let message = locale.n("%(count)d facilitator updated.", "%(count)d facilitators updated.", applied);
+        inertia::flash("success", message.replace("%(count)d", &applied.to_string()))?;
+    }
+    if missing > 0 {
+        let message = locale.n(
+            "%(count)d facilitator could not be found.",
+            "%(count)d facilitators could not be found.",
+            missing,
+        );
+        inertia::flash("error", message.replace("%(count)d", &missing.to_string()))?;
+    }
+    Ok(Redirect::to(back).into_response())
+}
