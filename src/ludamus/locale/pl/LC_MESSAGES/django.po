@@ -86,6 +86,7 @@ msgid "Players"
 msgstr "Graczy"
 
 #: src/ludamus/gates/web/django/board/forms.py
+#: src/ludamus/templates/components/navbar.html
 #: src/ludamus/templates/panel/facilitator-merge.html
 #: src/ludamus/templates/panel/facilitators.html
 #: src/ludamus/templates/panel/import-log.html
@@ -3989,6 +3990,19 @@ msgstr "Spróbuj ponownie"
 #: src/ludamus/gates/web/django/parley/views.py
 msgid "Sending…"
 msgstr "Wysyłanie…"
+
+#: src/ludamus/gates/web/django/parley/views.py
+msgid "Waiting for connection"
+msgstr "Czeka na połączenie"
+
+#: src/ludamus/gates/web/django/parley/views.py
+msgid "Not sent"
+msgstr "Nie wysłano"
+
+#: src/ludamus/gates/web/django/parley/views.py
+#: src/ludamus/templates/components/bottom-sheet.html
+msgid "Discard"
+msgstr "Odrzuć"
 
 #: src/ludamus/gates/web/django/parley/views.py
 msgid "Write a message…"
@@ -8192,10 +8206,6 @@ msgid "Discard your unsaved changes?"
 msgstr "Odrzucić niezapisane zmiany?"
 
 #: src/ludamus/templates/components/bottom-sheet.html
-msgid "Discard"
-msgstr "Odrzuć"
-
-#: src/ludamus/templates/components/bottom-sheet.html
 msgid "Expand to full height"
 msgstr "Rozwiń na pełną wysokość"
 
@@ -8828,10 +8838,6 @@ msgstr "Wyczyść"
 #: src/ludamus/templates/event/event.html
 msgid "Apply filters"
 msgstr "Zastosuj filtry"
-
-#: src/ludamus/templates/components/navbar.html
-msgid "Open command menu"
-msgstr "Otwórz menu poleceń"
 
 #: src/ludamus/templates/components/navbar.html
 msgid "Account menu"
@@ -17270,6 +17276,9 @@ msgid ""
 msgstr ""
 "Bilety kupione na wydarzenia w tej sferze pojawią się tutaj, gotowe do "
 "pokazania przy wejściu."
+
+#~ msgid "Open command menu"
+#~ msgstr "Otwórz menu poleceń"
 
 #~ msgid ""
 #~ "1280×720 (16:9) works best. We crop the top and bottom, so keep the "

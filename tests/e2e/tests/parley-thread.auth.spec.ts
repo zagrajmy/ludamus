@@ -212,13 +212,38 @@ test("The composer sends, counts, and says what went wrong", async ({ page }) =>
   await composer.press("Enter");
   await expect(panel.getByText("Second thought")).toBeVisible();
 
+  // A room that says "not yet" gets the message again, under the same
+  // nonce, while the composer is already free for the next one.
   reply = "rate_limited";
+  const before = worker.called("sendMessage").length;
   await composer.fill("Again");
   await send.click();
-  await expect(panel.getByRole("alert")).toHaveText(bootstrap.copy.errorRateLimited);
+  await expect(composer).toHaveValue("");
+  await expect(panel.getByText(bootstrap.copy.sending)).toBeVisible();
+  await expect.poll(() => worker.called("sendMessage").length).toBeGreaterThan(before + 1);
+  reply = "ok";
+  await expect(panel.getByText(bootstrap.copy.sending)).toHaveCount(0, { timeout: 10_000 });
+  await expect(panel.getByText("Again")).toHaveCount(1);
+  const tries = worker.called("sendMessage").filter(({ input }) => input.body === "Again");
+  expect(new Set(tries.map(({ input }) => input.nonce)).size).toBe(1);
+  await expect(panel.getByRole("alert")).toHaveCount(0);
+
+  // A room that says no keeps the message, says why, and offers a way out.
   reply = "weird";
+  await composer.fill("Refused");
   await send.click();
   await expect(panel.getByRole("alert")).toHaveText(bootstrap.copy.errorUnknown);
+  await expect(panel.getByText(bootstrap.copy.notSent)).toBeVisible();
+  reply = "ok";
+  await panel.getByRole("button", { name: bootstrap.copy.retry }).click();
+  await expect(panel.getByText(bootstrap.copy.notSent)).toHaveCount(0);
+  await expect(panel.getByText("Refused")).toHaveCount(1);
+  reply = "weird";
+  await composer.fill("Never mind");
+  await composer.press("Enter");
+  await expect(panel.getByText(bootstrap.copy.notSent)).toBeVisible();
+  await panel.getByRole("button", { name: bootstrap.copy.discardMessage }).click();
+  await expect(panel.getByText("Never mind")).toHaveCount(0);
 
   await composer.fill("y".repeat(950));
   await expect(panel.getByText("950/1,000")).toBeVisible();
@@ -229,21 +254,22 @@ test("The composer sends, counts, and says what went wrong", async ({ page }) =>
   await composer.press("Enter");
   expect(worker.called("sendMessage")).toHaveLength(sends);
 
-  // A socket that never answers lets the composer go after 10 s.
+  // A socket that never answers holds the message, not the composer, and
+  // the message goes once the room answers again.
   reply = "silent";
   await composer.fill("Into the void");
   await composer.press("Enter");
-  await expect(panel.getByRole("button", { name: bootstrap.copy.sending })).toHaveAttribute(
-    "aria-busy",
-    "true",
-  );
-  await composer.press("Enter");
-  expect(worker.called("sendMessage")).toHaveLength(sends + 1);
-  await expect(panel.getByRole("alert")).toHaveText(bootstrap.copy.connectionError, {
-    timeout: 15_000,
-  });
+  await expect(composer).toHaveValue("");
+  await expect(panel.getByText(bootstrap.copy.sending)).toBeVisible();
+  reply = "ok";
+  await expect(panel.getByText(bootstrap.copy.sending)).toHaveCount(0, { timeout: 20_000 });
+  await expect(panel.getByText("Into the void")).toHaveCount(1);
+  await expect(panel.getByRole("alert")).toHaveCount(0);
 
   // Closing the chat with a draft still announced takes the "typing…" back.
+  const starts = worker.called("startTyping").length;
+  await composer.fill("Half a thought");
+  await expect.poll(() => worker.called("startTyping").length).toBe(starts + 1);
   const stops = worker.called("stopTyping").length;
   await panel.getByRole("button", { name: bootstrap.copy.closeLabel }).click();
   await expect(panelOf(page)).toBeHidden();
@@ -283,14 +309,18 @@ test("A mute replaces the composer, says until when, and lifts on its own", asyn
   await composer.fill("Can I talk?");
   await panel.getByRole("button", { name: bootstrap.copy.sendLabel }).click();
   await expect(panel.getByText(/Your writing access is muted until /u)).toBeVisible();
-  // The mute ends on its own when its time is up.
+  // The mute ends on its own when its time is up; the message it stopped
+  // waits to be sent again by hand, not on its own.
   await expect(composer).toBeVisible({ timeout: 5000 });
   await expect(panel.getByText(bootstrap.copy.writingRestored)).toBeVisible();
+  await expect(panel.getByText(bootstrap.copy.notSent)).toBeVisible();
 
   refusal = "plain";
-  await panel.getByRole("button", { name: bootstrap.copy.sendLabel }).click();
+  await panel.getByRole("button", { name: bootstrap.copy.retry }).click();
   await expect(panel.getByText(bootstrap.copy.errorMuted)).toBeVisible();
   await restore();
+  await panel.getByRole("button", { name: bootstrap.copy.discardMessage }).click();
+  await expect(panel.getByText("Can I talk?")).toHaveCount(0);
 
   // A typing ping goes out at most every 3 s.
   refusal = "announced";
