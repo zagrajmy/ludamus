@@ -3,10 +3,8 @@ import { Effect, Option } from "effect";
 
 import { islandStateId } from "../src/client/effect-ui/shell/islands.js";
 import type { IslandName } from "../src/client/effect-ui/shell/islands.js";
-import {
-  EffectUiPage,
-  renderEffectUiDocument,
-} from "../src/server/effect-ui/render.js";
+import { EffectUiPage } from "../src/server/effect-ui/page.js";
+import { renderEffectUiDocument } from "../src/server/effect-ui/render.js";
 import type { EffectUiAssets } from "../src/server/effect-ui/render.js";
 import { feedFlags, player, shellFlags } from "./fixtures.js";
 
@@ -20,7 +18,8 @@ const assets: EffectUiAssets = {
   about: entry("about"),
   "event-page": entry("event-page"),
   "events-feed": entry("events-feed"),
-  "panel-facilitators": entry("panel-facilitators"),
+  panel: entry("panel"),
+  task: entry("task"),
   landing: entry("landing"),
   static: entry("static"),
   propose: entry("propose"),
@@ -100,8 +99,9 @@ describe("Effect UI document", () => {
         shell: shellFlags(),
       });
 
-      expect(html).toContain("<h1>Polityka</h1><p>Treść</p>");
-      expect(html).not.toContain("RAW-HTML-SLOT");
+      expect(html).toMatch(
+        /<div[^>]*data-raw-html="document"[^>]*><h1>Polityka<\/h1><p>Treść<\/p><\/div>/u
+      );
       expect(hasState(html, "page")).toBe(false);
       expect(html).toContain('data-entry="/assets/eui-static.js"');
     })

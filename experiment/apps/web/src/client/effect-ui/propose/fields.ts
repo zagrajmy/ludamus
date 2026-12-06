@@ -16,7 +16,8 @@ import {
 } from "../../propose/look.js";
 import type { PostedForm } from "../../propose/model.js";
 import { Icon } from "../kit/icon.js";
-import { EnhanceWriteIn, RichHtml } from "./commands.js";
+import { RawHtml, WriteRawHtml } from "../kit/raw-html.js";
+import { EnhanceWriteIn } from "./commands.js";
 import { ProposeMessage } from "./message.js";
 
 export type H = Html.H<ProposeMessage>;
@@ -48,11 +49,11 @@ export const RichBlock = (
     key: string;
   }>
 ) =>
-  h.div
-    .attr("id", options.id)
-    .attr("data-rich", options.key)
-    .class(options.className)
-    .onMount(RichHtml({ html: options.html }));
+  RawHtml(h, {
+    attrs: options.id === undefined ? {} : { id: options.id },
+    className: options.className,
+    slot: options.key,
+  }).onMount(WriteRawHtml({ html: options.html }));
 
 const joinIds = (ids: readonly string[]) => {
   const joined = ids.filter((id) => id !== "").join(" ");

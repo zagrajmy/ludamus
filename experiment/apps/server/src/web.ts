@@ -14,13 +14,12 @@ export class WebBuildMissing extends Schema.TaggedError<WebBuildMissing>()(
   { cause: Schema.Defect(), location: Schema.String }
 ) {
   override get message(): string {
-    return `The Foldkit build is missing or unreadable at ${this.location}. Run \`pnpm --filter @zagrajmy/web run build\` in experiment/ first.`;
+    return `The web build is missing or unreadable at ${this.location}. Run \`pnpm --filter @zagrajmy/web run build\` in experiment/ first.`;
   }
 }
 
 const BuildManifest = Schema.Struct({
   client: Schema.String,
-  prerendered: Schema.Array(Schema.String),
   schemaVersion: Schema.Literals([1]),
   server: Schema.String,
   serverEntry: Schema.String,

@@ -1,10 +1,10 @@
 import { Data } from "effect";
 
-import type { PageFlags } from "../client/model.js";
+import type { RenderedPage } from "./effect-ui/page.js";
 import type { FlashNote } from "./flash.js";
 
 export type Routed = Data.TaggedEnum<{
-  Page: { readonly flags: PageFlags; readonly status: number };
+  Page: { readonly page: RenderedPage; readonly status: number };
   Redirect: {
     readonly flashes?: readonly FlashNote[];
     readonly location: string;
