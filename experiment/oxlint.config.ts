@@ -14,6 +14,7 @@ export default defineConfig({
   ],
   jsPlugins: [
     "./scripts/oxlint-plugin-effect-tests.ts",
+    "./scripts/oxlint-plugin-effect-ui.ts",
     "./scripts/oxlint-plugin-no-comments.ts",
     {
       name: "rat-stack-boundaries",
@@ -75,7 +76,20 @@ export default defineConfig({
     {
       files: ["apps/*/src/client/**", "apps/*/src/ui/**"],
       rules: {
+        "effect-ui/hydrate-decoded-props": "error",
+        "effect-ui/keyed-list-rows": "error",
+        "effect-ui/lazy-browser-reads": "error",
+        "effect-ui/no-position-key": "error",
+        "effect-ui/no-raw-event-attribute": "error",
+        "effect-ui/no-raw-html-sink": "error",
+        "effect-ui/pure-component-functions": "error",
         "rat-stack-boundaries/no-browser-server-imports": "error",
+      },
+    },
+    {
+      files: ["apps/web/src/client/effect-ui/kit/raw-html.ts"],
+      rules: {
+        "effect-ui/no-raw-html-sink": "off",
       },
     },
     {
