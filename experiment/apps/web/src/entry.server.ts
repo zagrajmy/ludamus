@@ -18,6 +18,10 @@ import {
   hasFlashCookie,
 } from "./server/flash.js";
 import {
+  respondWithSessionView,
+  sessionViewRequestOf,
+} from "./server/pages/event-session-view.js";
+import {
   isProposeStepPath,
   respondToProposeStep,
 } from "./server/pages/propose.js";
@@ -60,6 +64,17 @@ const renderPageEffect = Effect.fn("renderPage")(
     ) {
       return Server.Responded(
         yield* respondToProposeStep(yield* loadRequestContext(request))
+      );
+    }
+
+    const sessionView = sessionViewRequestOf(new URL(request.url).pathname);
+
+    if (request.method === "POST" && Option.isSome(sessionView)) {
+      return Server.Responded(
+        yield* respondWithSessionView(
+          yield* loadRequestContext(request),
+          sessionView.value
+        )
       );
     }
 

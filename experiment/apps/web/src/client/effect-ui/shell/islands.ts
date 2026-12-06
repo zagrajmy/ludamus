@@ -9,6 +9,8 @@ export const islandNames = [
   "theme",
   "consent",
   "page",
+  "event-calendar",
+  "event-schedule",
 ] as const;
 
 export type IslandName = (typeof islandNames)[number];
