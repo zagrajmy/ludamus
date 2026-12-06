@@ -428,7 +428,7 @@ export const makePartyStore = Effect.gen(function* makePartyStore() {
 
   const createMembershipIfAbsent = Effect.fn(
     "PartyStore.createMembershipIfAbsent"
-  )(function* createMembershipIfAbsent(request: typeof MembershipRequest.Type) {
+  )(function* createMembershipIfAbsent(request: MembershipRequest) {
     const input = yield* decodeInput(
       "PartyStore.createMembershipIfAbsent",
       MembershipRequest

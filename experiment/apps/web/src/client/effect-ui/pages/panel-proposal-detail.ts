@@ -236,7 +236,7 @@ export const ProposalMenu = Html.component({
 
 export const menuPropsOf = (
   flags: ProposalDetailFlags,
-  options: Readonly<{ locale: typeof Locale.Type; t: Translator }>
+  options: Readonly<{ locale: Locale; t: Translator }>
 ) => ({
   eventSlug: flags.eventSlug,
   items: flowOf(flags.status, options.t).menu,

@@ -141,20 +141,21 @@ export const loadEnrollPage = Effect.fn("EnrollPage.load")(
             ? PageOutcome.Page({ flags: flagsOf(form, context, party) })
             : notFound
         ),
-        Effect.catchTag("NotFound", () => Effect.succeed(notFound)),
-        Effect.catchTag("EnrollmentRefused", (refused) =>
-          Effect.succeed(
-            redirect(
-              refusedLocation({
-                destination: refused.destination,
-                eventSlug: refused.eventSlug ?? path.eventSlug,
-                pathname: context.url.pathname,
-              }),
-              flashes(refused.notices, context)
-            )
-          )
-        ),
-        Effect.catchTag("LoginRequired", () => Effect.succeed(redirect(login)))
+        Effect.catchTags({
+          NotFound: () => Effect.succeed(notFound),
+          EnrollmentRefused: (refused) =>
+            Effect.succeed(
+              redirect(
+                refusedLocation({
+                  destination: refused.destination,
+                  eventSlug: refused.eventSlug ?? path.eventSlug,
+                  pathname: context.url.pathname,
+                }),
+                flashes(refused.notices, context)
+              )
+            ),
+          LoginRequired: () => Effect.succeed(redirect(login)),
+        })
       );
   }
 );

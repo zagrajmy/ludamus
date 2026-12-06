@@ -43,7 +43,7 @@ export const fillFreedSeats = Effect.fn("Promotion.fillFreedSeats")(
         });
 
         const claimTokens = Predicate.isTagged(plan, "OfferParties")
-          ? yield* Effect.all(plan.parties.map(() => tokens.next))
+          ? yield* Effect.forEach(plan.parties, () => tokens.next)
           : [];
 
         const decided = promotionEffects({
@@ -63,16 +63,19 @@ export const fillFreedSeats = Effect.fn("Promotion.fillFreedSeats")(
       })
     );
 
-    yield* Effect.all(
-      effects.promotions.map((item) => notifier.notifyPromoted(item)),
+    yield* Effect.forEach(
+      effects.promotions,
+      (item) => notifier.notifyPromoted(item),
       { discard: true }
     );
-    yield* Effect.all(
-      effects.offers.map((item) => notifier.notifyOffered(item)),
+    yield* Effect.forEach(
+      effects.offers,
+      (item) => notifier.notifyOffered(item),
       { discard: true }
     );
-    yield* Effect.all(
-      effects.expiries.map((item) => scheduler.scheduleExpiry(item)),
+    yield* Effect.forEach(
+      effects.expiries,
+      (item) => scheduler.scheduleExpiry(item),
       { discard: true }
     );
 
@@ -244,8 +247,9 @@ export const expireOffer = Effect.fn("Promotion.expireOffer")(
       return NO_PROMOTION;
     }
 
-    yield* Effect.all(
-      decision.notifications.map((item) => notifier.notifyOfferExpired(item)),
+    yield* Effect.forEach(
+      decision.notifications,
+      (item) => notifier.notifyOfferExpired(item),
       { discard: true }
     );
 

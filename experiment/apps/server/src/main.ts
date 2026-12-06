@@ -36,7 +36,7 @@ const requireDatabase = Effect.fn("Server.requireDatabase")(
     const fileSystem = yield* FileSystem.FileSystem;
 
     if (!(yield* fileSystem.exists(databasePath))) {
-      yield* new DatabaseMissing({ path: databasePath });
+      return yield* new DatabaseMissing({ path: databasePath });
     }
   }
 );

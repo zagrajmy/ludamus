@@ -125,7 +125,7 @@ export const makeEnrollmentConfigStore = Effect.gen(
 
     const createUserConfig = Effect.fn(
       "EnrollmentConfigStore.createUserConfig"
-    )(function* createUserConfig(config: typeof NewUserEnrollmentConfig.Type) {
+    )(function* createUserConfig(config: NewUserEnrollmentConfig) {
       const input = yield* decodeInput(
         "EnrollmentConfigStore.createUserConfig",
         NewUserEnrollmentConfig
@@ -142,21 +142,19 @@ export const makeEnrollmentConfigStore = Effect.gen(
       })} RETURNING ${userColumns}
     `.pipe(decodeRows("EnrollmentConfigStore.createUserConfig", UserConfigRow));
 
-      return yield* Option.match(Option.fromNullishOr(rows[0]), {
-        onNone: () =>
-          Effect.fail(
-            new StoreError({
-              operation: "EnrollmentConfigStore.createUserConfig",
-              reason: "insert returned no row",
-            })
-          ),
-        onSome: Effect.succeed,
-      });
+      return yield* Effect.fromOption(
+        Option.fromNullishOr(rows[0]),
+        () =>
+          new StoreError({
+            operation: "EnrollmentConfigStore.createUserConfig",
+            reason: "insert returned no row",
+          })
+      );
     });
 
     const updateUserConfig = Effect.fn(
       "EnrollmentConfigStore.updateUserConfig"
-    )(function* updateUserConfig(config: typeof UserEnrollmentConfig.Type) {
+    )(function* updateUserConfig(config: UserEnrollmentConfig) {
       const input = yield* decodeInput(
         "EnrollmentConfigStore.updateUserConfig",
         UserEnrollmentConfig

@@ -7,8 +7,8 @@ import { decodeRows } from "./rows.js";
 export const UserRow = Schema.Struct({
   email: Schema.String,
   id: Schema.Int,
-  isActive: Schema.Number,
-  isSuperuser: Schema.Number,
+  isActive: Schema.Finite,
+  isSuperuser: Schema.Finite,
   name: Schema.String,
   password: Schema.String,
   slug: Schema.String,

@@ -18,7 +18,7 @@ const AuthState = Schema.fromJsonString(
 );
 
 const readAuthState = (authState: string) =>
-  Schema.decodeUnknownSync(AuthState)(
+  Schema.decodeSync(AuthState)(
     readFileSync(path.resolve(e2eDirectory, authState), "utf-8")
   );
 

@@ -80,9 +80,9 @@ export const decodeSessionData = (sessionData: string, secret: string) =>
       try: () => (compressed ? inflateSync(raw) : raw).toString("utf-8"),
     });
 
-    return yield* Schema.decodeUnknownEffect(
-      Schema.fromJsonString(SessionPayload)
-    )(json).pipe(
+    return yield* Schema.decodeEffect(Schema.fromJsonString(SessionPayload))(
+      json
+    ).pipe(
       Effect.mapError(
         () => new InvalidSession({ reason: "unexpected payload" })
       )

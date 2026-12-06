@@ -28,7 +28,7 @@ export const QueryUpdate = Schema.Tuple([
 const Projection = {
   filters: FilterState,
   folded: Schema.Array(Schema.String),
-  now: Schema.Number,
+  now: Schema.Finite,
   roomsDay: Schema.String,
 };
 

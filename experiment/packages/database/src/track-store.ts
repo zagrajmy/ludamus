@@ -337,18 +337,16 @@ export const makeTrackStore = Effect.gen(function* makeTrackStore() {
       );
     }).pipe(
       sql.withTransaction,
-      Effect.catchTag(
-        "SqlError",
-        writeFailure("TrackStore.create", input.track.name)
-      ),
-      Effect.catchTag("NotFound", () =>
-        Effect.fail(
-          new StoreError({
-            operation: "TrackStore.create",
-            reason: "inserted row vanished",
-          })
-        )
-      )
+      Effect.catchTags({
+        NotFound: () =>
+          Effect.fail(
+            new StoreError({
+              operation: "TrackStore.create",
+              reason: "inserted row vanished",
+            })
+          ),
+        SqlError: writeFailure("TrackStore.create", input.track.name),
+      })
     );
   });
 

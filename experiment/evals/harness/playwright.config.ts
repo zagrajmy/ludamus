@@ -16,8 +16,7 @@ const nested = Option.liftPredicate(loaded.default.default, Predicate.isObject);
 
 const base = Option.match(nested, {
   onNone: () => loaded.default,
-  onSome: (inner) =>
-    Schema.decodeUnknownSync(ConfigModule.fields.default)(inner),
+  onSome: (inner) => Schema.decodeSync(ConfigModule.fields.default)(inner),
 });
 
 const resultsDirectory =

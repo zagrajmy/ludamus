@@ -430,7 +430,7 @@ export const makePromotionStore = Effect.gen(function* makePromotionStore() {
   });
 
   const createOffered = Effect.fn("PromotionStore.createOffered")(
-    function* createOffered(seat: typeof HeldSeatData.Type) {
+    function* createOffered(seat: HeldSeatData) {
       const operation = "PromotionStore.createOffered";
       const input = yield* decodeInput(operation, HeldSeatData)(seat);
       const now = toSqlDateTime(yield* DateTime.now);
@@ -517,7 +517,7 @@ export const makePromotionStore = Effect.gen(function* makePromotionStore() {
     identity: Option.Option<typeof IdentityRow.Type>
   ) =>
     Option.match(identity, {
-      onNone: () => Effect.succeed(Option.none<Offer>()),
+      onNone: () => Effect.succeedNone,
       onSome: (found) => party(operation, found),
     });
 

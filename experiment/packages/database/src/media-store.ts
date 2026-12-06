@@ -24,16 +24,14 @@ export const MediaStoreLive = Layer.effect(
       readonly folder: string;
       readonly suffix: string;
     }) {
-      const root = yield* Option.match(config.mediaRoot, {
-        onNone: () =>
-          Effect.fail(
-            new StoreError({
-              operation: "MediaStore.save",
-              reason: "MediaRootUnset",
-            })
-          ),
-        onSome: Effect.succeed,
-      });
+      const root = yield* Effect.fromOption(
+        config.mediaRoot,
+        () =>
+          new StoreError({
+            operation: "MediaStore.save",
+            reason: "MediaRootUnset",
+          })
+      );
 
       const stored = `${options.folder}/${yield* uploadName}${options.suffix}`;
       const target = path.join(root, stored);

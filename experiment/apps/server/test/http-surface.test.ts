@@ -49,7 +49,7 @@ const fakeContext = RequestContext.of({
     Effect.succeed(
       headers.cookie === undefined ? Option.none() : Option.some(viewer)
     ),
-  viewer: () => Effect.succeed(Option.none()),
+  viewer: () => Effect.succeedNone,
 });
 
 const call = (headers: Readonly<Record<string, string>>) =>
@@ -98,7 +98,7 @@ describe("HTTP API surface", () => {
   );
 
   it.effect("answers 403 to a cross-site write, signed in or not", () =>
-    Effect.gen(function* crossSite() {
+    Effect.gen(function* crossOriginWrite() {
       const answer = yield* call({
         cookie: "sessionid=x",
         origin: "https://evil.example",

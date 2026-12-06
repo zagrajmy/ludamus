@@ -117,12 +117,12 @@ export const SessionTiming = Schema.Struct({
   dayLabel: Schema.String,
   endClock: Schema.String,
   endIso: Schema.String,
-  endsAt: Schema.Number,
+  endsAt: Schema.Finite,
   hour: Schema.String,
   sessionEndIso: Schema.String,
   startClock: Schema.String,
   startIso: Schema.String,
-  startsAt: Schema.Number,
+  startsAt: Schema.Finite,
   when: Schema.String,
 });
 
@@ -179,7 +179,7 @@ export const CardSlot = Schema.Struct({
   dateLabel: Schema.String,
   hour: Schema.String,
   sessionIds: Schema.Array(Schema.Int),
-  startsAt: Schema.Number,
+  startsAt: Schema.Finite,
 });
 
 export type CardSlot = typeof CardSlot.Type;
@@ -205,11 +205,11 @@ export const LedgerTile = Schema.Struct({
   dayLabel: Schema.String,
   endClock: Schema.String,
   endIso: Schema.String,
-  endsAt: Schema.Number,
+  endsAt: Schema.Finite,
   sessionId: Schema.Int,
   startClock: Schema.String,
   startIso: Schema.String,
-  startsAt: Schema.Number,
+  startsAt: Schema.Finite,
 });
 
 export type LedgerTile = typeof LedgerTile.Type;
@@ -219,7 +219,7 @@ export const LedgerHour = Schema.Struct({
   hourLabel: Schema.String,
   repeatedZone: Schema.String,
   slotKey: Schema.String,
-  startsAt: Schema.Number,
+  startsAt: Schema.Finite,
   tiles: Schema.Array(LedgerTile),
 });
 
@@ -227,9 +227,9 @@ export type LedgerHour = typeof LedgerHour.Type;
 
 export const LedgerDay = Schema.Struct({
   day: ScheduleDay,
-  endsAt: Schema.Number,
+  endsAt: Schema.Finite,
   hours: Schema.Array(LedgerHour),
-  startsAt: Schema.Number,
+  startsAt: Schema.Finite,
 });
 
 export type LedgerDay = typeof LedgerDay.Type;
@@ -247,7 +247,7 @@ export const RoomTile = Schema.Struct({
   column: Schema.Int,
   endClock: Schema.String,
   endIso: Schema.String,
-  endsAt: Schema.Number,
+  endsAt: Schema.Finite,
   laneCount: Schema.Int,
   laneIndex: Schema.Int,
   sessionId: Schema.Int,
@@ -255,7 +255,7 @@ export const RoomTile = Schema.Struct({
   span: Schema.Int,
   startClock: Schema.String,
   startIso: Schema.String,
-  startsAt: Schema.Number,
+  startsAt: Schema.Finite,
 });
 
 export type RoomTile = typeof RoomTile.Type;
@@ -266,7 +266,7 @@ export const RoomRow = Schema.TaggedUnion({
     clock: Schema.String,
     dayIndex: Schema.Int,
     endIso: Schema.String,
-    endsAt: Schema.Number,
+    endsAt: Schema.Finite,
     foldUntil: Schema.String,
     isCut: Schema.Boolean,
     isFold: Schema.Boolean,
@@ -275,7 +275,7 @@ export const RoomRow = Schema.TaggedUnion({
     repeatedZone: Schema.String,
     slotKey: Schema.String,
     startIso: Schema.String,
-    startsAt: Schema.Number,
+    startsAt: Schema.Finite,
     tiles: Schema.Array(RoomTile),
   },
 });
@@ -351,7 +351,7 @@ export const EventPageFlags = Schema.Struct({
   }),
   locale: Schema.Literals(["en", "pl"]),
   loginUrl: Schema.String,
-  now: Schema.Number,
+  now: Schema.Finite,
   ownProposals: Schema.Array(SessionView),
   pendingProposals: Schema.Array(SessionView),
   pendingWizard: Schema.Boolean,

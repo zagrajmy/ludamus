@@ -35,11 +35,11 @@ export const admit = Effect.fn("AccessPolicy.admit")(function* admit(
   const { capabilityName } = requirement;
 
   if (requirement.mutation && !caller.sameOrigin) {
-    yield* new CrossSiteRequest({ capabilityName });
+    return yield* new CrossSiteRequest({ capabilityName });
   }
 
   if (requirement.signIn && !caller.signedIn) {
-    yield* new SignInRequired({ capabilityName });
+    return yield* new SignInRequired({ capabilityName });
   }
 });
 

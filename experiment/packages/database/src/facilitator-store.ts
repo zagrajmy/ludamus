@@ -108,7 +108,7 @@ export const makeFacilitatorStore = Effect.gen(
       );
 
     const create = Effect.fn("FacilitatorStore.create")(function* create(
-      facilitator: typeof NewFacilitator.Type
+      facilitator: NewFacilitator
     ) {
       const input = yield* decodeInput(
         "FacilitatorStore.create",

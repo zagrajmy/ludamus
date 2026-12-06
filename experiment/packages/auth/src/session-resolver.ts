@@ -81,7 +81,7 @@ export const SessionResolverLive = Layer.effect(
       fromCookieHeader: (cookieHeader) =>
         cookieValue(cookieHeader, SESSION_COOKIE).pipe(
           Option.match({
-            onNone: () => Effect.succeed(Option.none<UserRow>()),
+            onNone: () => Effect.succeedNone,
             onSome: (key) =>
               resolve(key).pipe(
                 Effect.tapError((rejection) =>

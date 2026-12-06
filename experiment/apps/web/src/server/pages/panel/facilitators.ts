@@ -147,8 +147,8 @@ export const loadFacilitatorPage = Effect.fn("PanelPages.loadFacilitatorPage")(
       facilitator.userId === null
         ? Option.none()
         : yield* (yield* UserDirectory).readById(facilitator.userId).pipe(
-            Effect.map(Option.some),
-            Effect.catchTag("NotFound", () => Effect.succeed(Option.none()))
+            Effect.asSome,
+            Effect.catchTag("NotFound", () => Effect.succeedNone)
           );
 
     const flags: FacilitatorDetailFlags = {

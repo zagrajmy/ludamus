@@ -305,16 +305,14 @@ const commit = Effect.fn("SubmitEnrollments.commit")(function* commit(options: {
         ),
       });
 
-      const expiries = yield* Effect.all(
-        batch.heldSeats.map((held) =>
-          holdSeat({
-            actorName: fullName(viewer),
-            partyId,
-            sessionId: session.sessionId,
-            sessionTitle: locked.value.title,
-            userId: held.userId,
-          })
-        )
+      const expiries = yield* Effect.forEach(batch.heldSeats, (held) =>
+        holdSeat({
+          actorName: fullName(viewer),
+          partyId,
+          sessionId: session.sessionId,
+          sessionTitle: locked.value.title,
+          userId: held.userId,
+        })
       );
 
       return { batch, expiries };
@@ -372,25 +370,24 @@ const submit = Effect.fn("SubmitEnrollments.submit")(function* submit(
   const scheduler = yield* OfferExpiryScheduler;
   const notifier = yield* EnrollmentNotifier;
 
-  yield* Effect.all(
-    expiries.map((item) => scheduler.scheduleExpiry(item)),
-    { discard: true }
-  );
+  yield* Effect.forEach(expiries, (item) => scheduler.scheduleExpiry(item), {
+    discard: true,
+  });
 
   if (batch.freedSeat) {
     yield* fillFreedSeats(session.sessionId);
   }
 
-  yield* Effect.all(
-    batch.enrolledMemberUserIds.map((recipientUserId) =>
+  yield* Effect.forEach(
+    batch.enrolledMemberUserIds,
+    (recipientUserId) =>
       notifier.notifyPartyEnrolled({
         actorName: fullName(viewer),
         eventSlug: session.eventSlug,
         recipientUserId,
         sessionId: session.sessionId,
         sessionTitle: session.title,
-      })
-    ),
+      }),
     { discard: true }
   );
 

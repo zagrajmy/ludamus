@@ -666,8 +666,8 @@ export const renderEffectUiDocument = Effect.fn("EffectUi.renderDocument")(
 
     const islands = yield* renderIslands(page, shell);
 
-    const islandInsertions = yield* Effect.all(
-      islands.map((rendered) => islandOffset(frame.html, rendered))
+    const islandInsertions = yield* Effect.forEach(islands, (rendered) =>
+      islandOffset(frame.html, rendered)
     );
 
     const markup = insertAll(frame.html, [

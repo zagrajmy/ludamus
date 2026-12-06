@@ -96,7 +96,7 @@ const HostRow = Schema.Struct({
 });
 
 const RecipientRow = Schema.Struct({
-  deliverable: Schema.Number,
+  deliverable: Schema.Finite,
   email: Schema.String,
   language: Schema.String,
 });

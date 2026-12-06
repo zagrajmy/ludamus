@@ -1065,10 +1065,8 @@ export const loadEventPage = Effect.fn("EventPage.load")(
         id: SphereId.make(context.sphere.id),
         name: context.sphere.name,
       }),
-      Effect.map(Option.some),
-      Effect.catchTag("NotFound", () =>
-        Effect.succeed(Option.none<EventPage>())
-      )
+      Effect.asSome,
+      Effect.catchTag("NotFound", () => Effect.succeedNone)
     );
 
     if (Option.isNone(page)) {
@@ -1090,8 +1088,8 @@ export const loadEventSession = Effect.fn("EventPage.loadSession")(
         id: SphereId.make(context.sphere.id),
         name: context.sphere.name,
       }),
-      Effect.map(Option.some),
-      Effect.catchTag("NotFound", () => Effect.succeed(Option.none()))
+      Effect.asSome,
+      Effect.catchTag("NotFound", () => Effect.succeedNone)
     );
 
     if (Option.isNone(found)) {

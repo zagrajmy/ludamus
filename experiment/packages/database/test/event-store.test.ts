@@ -6,7 +6,7 @@ import { DatabaseTest } from "../src/database-test.js";
 import { sphereIdOf } from "./seed-keys.js";
 import { countSphereEvents, seedNow, slugsStartingLast } from "./seed.js";
 
-const LooseSphereId = Schema.Number.pipe(Schema.brand("SphereId"));
+const LooseSphereId = Schema.Finite.pipe(Schema.brand("SphereId"));
 
 layer(DatabaseTest)("EventStore", (it) => {
   describe("feed visibility hides what Django's listed_events hides", () => {

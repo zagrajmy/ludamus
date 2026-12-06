@@ -38,7 +38,7 @@ export const Enrollment = UiSchema.TaggedEnum({
 
 export const FoldDay = Schema.Struct({
   date: Schema.String,
-  endsAt: Schema.Number,
+  endsAt: Schema.Finite,
 });
 
 export const ScheduleIslandProps = Schema.Struct({
@@ -48,7 +48,7 @@ export const ScheduleIslandProps = Schema.Struct({
   isCompact: Schema.Boolean,
   locale: Locale,
   loginUrl: Schema.String,
-  now: Schema.Number,
+  now: Schema.Finite,
   openSession: Schema.Option(SessionView),
   query: Schema.String,
   showBookmarked: Schema.Boolean,
@@ -68,7 +68,7 @@ export const ScheduleIslandModel = Schema.Struct({
   isNarrow: Schema.Boolean,
   isPanelOpen: Schema.Boolean,
   isSwapping: Schema.Boolean,
-  now: Schema.Number,
+  now: Schema.Finite,
   openSession: Schema.Option(Schema.Int),
   roomsDay: Schema.String,
   shown: Schema.Option(SessionView),
@@ -130,7 +130,7 @@ export const ScheduleIslandMessage = UiSchema.TaggedEnum({
   PressedEscape: {},
   Projected: { visibleCount: Schema.Int },
   SettledBookmark: { sessionId: Schema.Int, visibleCount: Schema.Int },
-  ReadClock: { now: Schema.Number },
+  ReadClock: { now: Schema.Finite },
   ScrolledRoomsDay: { date: Schema.String },
   SucceededSubmitEnrollments: {
     footer: EnrollFooter,
@@ -140,7 +140,7 @@ export const ScheduleIslandMessage = UiSchema.TaggedEnum({
   },
   SwappedSchedule: { ok: Schema.Boolean, view: ScheduleView },
   SwitchedView: { view: ScheduleView },
-  Ticked: { now: Schema.Number },
+  Ticked: { now: Schema.Finite },
   ToggledFlag: { checked: Schema.Boolean, id: FlagId },
   TypedCombobox: { id: ComboboxId, value: Schema.String },
 });

@@ -3,7 +3,7 @@ import { Result, Schema } from "effect";
 export class PoSyntaxError extends Schema.TaggedError<PoSyntaxError>()(
   "PoSyntaxError",
   {
-    line: Schema.Number,
+    line: Schema.Finite,
     reason: Schema.String,
   }
 ) {

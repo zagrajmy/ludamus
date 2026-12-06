@@ -62,7 +62,7 @@ const throttleAnonymous = Effect.fn("Propose.throttleAnonymous")(
         eventId: wizard.event.id,
       });
 
-      yield* new SubmissionThrottled({ eventSlug: wizard.event.slug });
+      return yield* new SubmissionThrottled({ eventSlug: wizard.event.slug });
     }
   }
 );

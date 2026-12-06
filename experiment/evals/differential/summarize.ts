@@ -21,8 +21,8 @@ const Fixture = Schema.Union([
 ]);
 
 const VitestReport = Schema.Struct({
-  numFailedTests: Schema.Number,
-  numPassedTests: Schema.Number,
+  numFailedTests: Schema.Finite,
+  numPassedTests: Schema.Finite,
   testResults: Schema.Array(
     Schema.Struct({
       assertionResults: Schema.Array(

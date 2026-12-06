@@ -171,13 +171,13 @@ const readScript = `(() => {
 })()`;
 
 const Reading = Schema.Struct({
-  document: Schema.Number,
-  events: Schema.Array(Schema.Tuple([Schema.Number, Schema.Number])),
-  fcp: Schema.NullOr(Schema.Number),
-  lcp: Schema.NullOr(Schema.Number),
+  document: Schema.Finite,
+  events: Schema.Array(Schema.Tuple([Schema.Finite, Schema.Finite])),
+  fcp: Schema.NullOr(Schema.Finite),
+  lcp: Schema.NullOr(Schema.Finite),
   path: Schema.String,
-  responseStart: Schema.Number,
-  shifts: Schema.Array(Schema.Tuple([Schema.Number, Schema.Number])),
+  responseStart: Schema.Finite,
+  shifts: Schema.Array(Schema.Tuple([Schema.Finite, Schema.Finite])),
 });
 
 const SESSION_GAP_MS = 1000;

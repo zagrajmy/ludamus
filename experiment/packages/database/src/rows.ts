@@ -36,17 +36,15 @@ export const SqlDateTime = Schema.String.pipe(
     Schema.DateTimeUtc,
     SchemaTransformation.transformEffect({
       decode: (value: string, options) =>
-        Option.match(fromSqlDateTime(value), {
-          onNone: () =>
-            Effect.fail(
-              new SchemaIssue.InvalidValue(
-                { expected: "a Django datetime string" },
-                Option.some(value),
-                options
-              )
-            ),
-          onSome: Effect.succeed,
-        }),
+        Effect.fromOption(
+          fromSqlDateTime(value),
+          () =>
+            new SchemaIssue.InvalidValue(
+              { expected: "a Django datetime string" },
+              Option.some(value),
+              options
+            )
+        ),
       encode: (value: DateTime.Utc) => Effect.succeed(toSqlDateTime(value)),
     })
   )
@@ -54,7 +52,7 @@ export const SqlDateTime = Schema.String.pipe(
 
 export const SqlBool = Schema.BooleanFromBit;
 
-export const SqlDuration = Schema.Number.pipe(
+export const SqlDuration = Schema.Finite.pipe(
   Schema.decodeTo(
     Schema.Duration,
     SchemaTransformation.transform({

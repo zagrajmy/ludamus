@@ -2,7 +2,7 @@ import { Schema } from "effect";
 
 export const FormErrorVars = Schema.Record(
   Schema.String,
-  Schema.Union([Schema.String, Schema.Number])
+  Schema.Union([Schema.String, Schema.Finite])
 );
 
 export const FormError = Schema.Struct({

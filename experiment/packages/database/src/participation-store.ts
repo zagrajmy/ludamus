@@ -169,9 +169,7 @@ export const makeParticipationStore = Effect.gen(
 
     const listForUsersInEvent = Effect.fn(
       "ParticipationStore.listForUsersInEvent"
-    )(function* listForUsersInEvent(
-      scope: typeof EventParticipationScope.Type
-    ) {
+    )(function* listForUsersInEvent(scope: EventParticipationScope) {
       const input = yield* decodeInput(
         "ParticipationStore.listForUsersInEvent",
         EventParticipationScope
@@ -193,7 +191,7 @@ export const makeParticipationStore = Effect.gen(
     });
 
     const occupyingUserIds = Effect.fn("ParticipationStore.occupyingUserIds")(
-      function* occupyingUserIds(scope: typeof EventParticipationScope.Type) {
+      function* occupyingUserIds(scope: EventParticipationScope) {
         const input = yield* decodeInput(
           "ParticipationStore.occupyingUserIds",
           EventParticipationScope
@@ -265,7 +263,7 @@ export const makeParticipationStore = Effect.gen(
       readonly partyId: number | null;
       readonly enrolledById: number | null;
       readonly now: string;
-      readonly offer: typeof OfferTerms.Type | null;
+      readonly offer: OfferTerms | null;
     }) =>
       sql`INSERT INTO session_participant ${sql.insert({
         claim_token: options.offer?.claimToken ?? "",
@@ -288,7 +286,7 @@ export const makeParticipationStore = Effect.gen(
       })}`;
 
     const upsertSeat = Effect.fn("ParticipationStore.upsertSeat")(
-      function* upsertSeat(seat: typeof SeatRequest.Type) {
+      function* upsertSeat(seat: SeatRequest) {
         const input = yield* decodeInput(
           "ParticipationStore.upsertSeat",
           SeatRequest
@@ -310,7 +308,7 @@ export const makeParticipationStore = Effect.gen(
     );
 
     const createIfAbsent = Effect.fn("ParticipationStore.createIfAbsent")(
-      function* createIfAbsent(seat: typeof SeatRequest.Type) {
+      function* createIfAbsent(seat: SeatRequest) {
         const input = yield* decodeInput(
           "ParticipationStore.createIfAbsent",
           SeatRequest
@@ -331,7 +329,7 @@ export const makeParticipationStore = Effect.gen(
     );
 
     const createGuest = Effect.fn("ParticipationStore.createGuest")(
-      function* createGuest(seat: typeof GuestSeat.Type) {
+      function* createGuest(seat: GuestSeat) {
         const input = yield* decodeInput(
           "ParticipationStore.createGuest",
           GuestSeat
@@ -354,7 +352,7 @@ export const makeParticipationStore = Effect.gen(
     );
 
     const createOffered = Effect.fn("ParticipationStore.createOffered")(
-      function* createOffered(seat: typeof HeldSeat.Type) {
+      function* createOffered(seat: HeldSeat) {
         const input = yield* decodeInput(
           "ParticipationStore.createOffered",
           HeldSeat

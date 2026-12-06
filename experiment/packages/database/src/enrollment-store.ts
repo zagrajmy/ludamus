@@ -574,12 +574,9 @@ export const makeEnrollmentStore = Effect.gen(function* makeEnrollmentStore() {
         })
       );
 
-    yield* Effect.all(
-      input.writes.map((write) => writeOne(write)),
-      {
-        discard: true,
-      }
-    );
+    yield* Effect.forEach(input.writes, (write) => writeOne(write), {
+      discard: true,
+    });
   });
 
   const occupyingUserIds = Effect.fn("EnrollmentStore.occupyingUserIds")(
