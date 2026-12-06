@@ -11,9 +11,9 @@ import { DateTime, Effect, Option, Schema } from "effect";
 import { SqlClient } from "effect/sql/SqlClient";
 import { TestClock } from "effect/testing";
 
-import { DatabaseTest } from "../src/database-test.js";
 import { eventIdOf, sessionIdOf, spaceIdOf, userIdOf } from "./seed-keys.js";
 import { countRows } from "./seed.js";
+import { DatabaseTest } from "./support/database-test.js";
 
 const kapitularzEvent = eventIdOf("kapitularz-2025-anonymized");
 

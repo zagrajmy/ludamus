@@ -1,4 +1,4 @@
-import { Option } from "effect";
+import { DateTime, Option } from "effect";
 
 export type Instant = Readonly<{ epochMillis: number; microsecond: number }>;
 
@@ -44,8 +44,7 @@ export const instantFromMillis = (epochMillis: number): Instant => ({
 });
 
 export const storedTimestamp = (instant: Instant) =>
-  new Date(instant.epochMillis)
-    .toISOString()
+  DateTime.formatIso(DateTime.makeUnsafe(instant.epochMillis))
     .replace("T", " ")
     .replace("Z", "")
     .padEnd(26, "0");

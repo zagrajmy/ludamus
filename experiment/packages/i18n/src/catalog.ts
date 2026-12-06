@@ -12,7 +12,9 @@ const CatalogFile = Schema.Struct({
   plurals: Schema.Record(Schema.String, Schema.Array(Schema.String)),
 });
 
-const polish = Schema.decodeUnknownSync(CatalogFile)(catalogFile);
+const polish = Result.getOrThrow(
+  Schema.decodeUnknownResult(CatalogFile)(catalogFile)
+);
 
 const polishPlurals = Result.getOrThrow(compilePluralForms(polish.pluralForms));
 

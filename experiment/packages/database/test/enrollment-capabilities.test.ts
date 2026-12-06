@@ -9,12 +9,12 @@ import { DateTime, Duration, Effect, Option, Schema } from "effect";
 import { SqlClient } from "effect/sql/SqlClient";
 import { TestClock } from "effect/testing";
 
-import { DatabaseTest } from "../src/database-test.js";
 import { MailOutbox } from "../src/enrollment-notifier.js";
 import type { OutgoingMail } from "../src/enrollment-notifier.js";
 import { toSqlDateTime } from "../src/rows.js";
 import { sessionIdOf, sphereIdOf, userIdOf } from "./seed-keys.js";
 import { countRows, seedNow } from "./seed.js";
+import { DatabaseTest } from "./support/database-test.js";
 
 const seatAvailable = sessionIdOf({
   event: "enroll-states",

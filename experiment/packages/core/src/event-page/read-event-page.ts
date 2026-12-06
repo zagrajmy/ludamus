@@ -108,12 +108,9 @@ export const readEventSession = implement(
         sessionId: SessionId.make(sessionId),
       });
 
-      return yield* Option.match(card, {
-        onNone: () =>
-          Effect.fail(
-            new NotFound({ entity: "Session", key: String(sessionId) })
-          ),
-        onSome: Effect.succeed,
-      });
+      return yield* Effect.fromOption(
+        card,
+        () => new NotFound({ entity: "Session", key: String(sessionId) })
+      );
     })
 );

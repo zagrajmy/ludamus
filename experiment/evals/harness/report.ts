@@ -37,7 +37,7 @@ const PlaywrightReport = Schema.Struct({
   errors: Schema.Array(
     Schema.Struct({ message: Schema.optional(Schema.String) })
   ),
-  stats: Schema.Struct({ duration: Schema.Number }),
+  stats: Schema.Struct({ duration: Schema.Finite }),
   suites: Schema.Array(ReportSuite),
 });
 
@@ -81,9 +81,9 @@ export interface ReadReport {
 }
 
 export const readReport = (file: string): ReadReport => {
-  const report = Schema.decodeUnknownSync(
-    Schema.fromJsonString(PlaywrightReport)
-  )(readFileSync(file, "utf-8"));
+  const report = Schema.decodeSync(Schema.fromJsonString(PlaywrightReport))(
+    readFileSync(file, "utf-8")
+  );
 
   const byFile = new Map<string, Tally>();
 

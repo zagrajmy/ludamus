@@ -62,10 +62,8 @@ export const loadTrackForm = Effect.fn("PanelPages.loadTrackForm")(
       eventId: event.id,
       trackSlug: trackSlug.value,
     }).pipe(
-      Effect.map(Option.some),
-      Effect.catchTag("NotFound", () =>
-        Effect.succeed(Option.none<TrackEdit>())
-      )
+      Effect.asSome,
+      Effect.catchTag("NotFound", () => Effect.succeedNone)
     );
 
     return pipe(

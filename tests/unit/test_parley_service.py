@@ -208,6 +208,7 @@ def test_bootstrap_grants_a_member_their_own_rooms_in_every_sphere() -> None:
         "canWrite": True,
         "canModerate": False,
         "moderating": False,
+        "createdAt": 0,
     }
     assert (result.can_message, result.age_gate) == (False, "unconfirmed")
     assert access.asked == [(NOW, frozenset(), frozenset())]

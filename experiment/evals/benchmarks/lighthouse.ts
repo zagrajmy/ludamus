@@ -15,7 +15,7 @@ const LighthouseReport = Schema.fromJsonString(
     categories: Schema.optional(
       Schema.Record(
         Schema.String,
-        Schema.Struct({ score: Schema.optional(Schema.NullOr(Schema.Number)) })
+        Schema.Struct({ score: Schema.optional(Schema.NullOr(Schema.Finite)) })
       )
     ),
   })
@@ -64,7 +64,7 @@ export const runLighthouse = (
   }
 
   try {
-    const report = Schema.decodeUnknownSync(LighthouseReport)(result.stdout);
+    const report = Schema.decodeSync(LighthouseReport)(result.stdout);
 
     const score = (key: string): number | null => {
       const value = report.categories?.[key]?.score;

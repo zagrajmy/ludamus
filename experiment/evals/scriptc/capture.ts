@@ -67,12 +67,12 @@ const capture = Effect.gen(function* captureEventPage() {
   return {
     host,
     nowMillis,
-    page: Schema.encodeSync(Schema.toCodecJson(EventPage))(page),
-    rootSphere: Schema.encodeSync(Schema.toCodecJson(SphereChromeRow))(
+    page: yield* Schema.encodeEffect(Schema.toCodecJson(EventPage))(page),
+    rootSphere: yield* Schema.encodeEffect(Schema.toCodecJson(SphereChromeRow))(
       rootSphere.value
     ),
     slug: values.slug,
-    sphere: Schema.encodeSync(Schema.toCodecJson(SphereChromeRow))(
+    sphere: yield* Schema.encodeEffect(Schema.toCodecJson(SphereChromeRow))(
       sphere.value
     ),
   };

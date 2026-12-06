@@ -142,10 +142,10 @@ const timingScript = `(() => {
 })()`;
 
 const BrowserTiming = Schema.Struct({
-  cls: Schema.Number,
-  domContentLoaded: Schema.Number,
-  lcp: Schema.NullOr(Schema.Number),
-  load: Schema.Number,
+  cls: Schema.Finite,
+  domContentLoaded: Schema.Finite,
+  lcp: Schema.NullOr(Schema.Finite),
+  load: Schema.Finite,
 });
 
 export const measurePageWeight = async (

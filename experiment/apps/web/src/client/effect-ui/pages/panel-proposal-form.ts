@@ -390,15 +390,22 @@ export const ProposalFormProps = Schema.Struct({
   locale: Locale,
 });
 
+export class CoverUnreadable extends Schema.TaggedError<
+  CoverUnreadable,
+  { readonly brand: unique symbol }
+>()("CoverUnreadable", {
+  reason: Schema.Literals(["NoFilePicked", "UnreadableFile"]),
+}) {}
+
 const readCover = Effect.callback<
   Readonly<{ dataUrl: string; name: string }>,
-  Error
+  CoverUnreadable
 >((resume) => {
   const file = document.querySelector<HTMLInputElement>(`#${COVER_INPUT_ID}`)
     ?.files?.[0];
 
   if (file === undefined) {
-    resume(Effect.fail(new Error("No file picked")));
+    resume(Effect.fail(new CoverUnreadable({ reason: "NoFilePicked" })));
 
     return;
   }
@@ -409,13 +416,13 @@ const readCover = Effect.callback<
     resume(
       Schema.decodeUnknownEffect(Schema.String)(reader.result).pipe(
         Effect.map((dataUrl) => ({ dataUrl, name: file.name })),
-        Effect.mapError(() => new Error("Unreadable file"))
+        Effect.mapError(() => new CoverUnreadable({ reason: "UnreadableFile" }))
       )
     );
   });
 
   reader.addEventListener("error", () => {
-    resume(Effect.fail(new Error("Unreadable file")));
+    resume(Effect.fail(new CoverUnreadable({ reason: "UnreadableFile" })));
   });
 
   reader.readAsDataURL(file);
@@ -448,7 +455,7 @@ export const SaveProposal = Command.make(
     },
   },
   ({ locale, ...request }) =>
-    Effect.promise(async () => await saveProposalModule).pipe(
+    Effect.promise(() => saveProposalModule).pipe(
       Effect.flatMap(({ saveProposal }) =>
         saveProposal({ request, translator: translator(locale) })
       ),

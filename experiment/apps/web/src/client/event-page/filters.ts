@@ -2,6 +2,7 @@ import { Option, Predicate, Schema } from "effect";
 import { UiSchema } from "effect/ui";
 
 import type { Translator } from "../../ui/i18n.js";
+import { stringListJson } from "../json-text.js";
 import type { FilterChoices, SessionTiming, SessionView } from "./flags.js";
 
 export const TagPick = Schema.Struct({
@@ -196,7 +197,7 @@ export const parseFilters = (options: {
 };
 
 const list = (values: readonly string[]) =>
-  values.length === 0 ? null : JSON.stringify(values);
+  values.length === 0 ? null : stringListJson(values);
 
 const text = (value: string) => (value.trim() === "" ? null : value.trim());
 

@@ -1,17 +1,14 @@
 import { Effect, Layer } from "effect";
 import { HtmlHydrate } from "effect/ui/html";
 
-import { hydrateIsland, shellIslands } from "../shell/hydrate.js";
+import { hydrateIsland, loaded, shellIslands } from "../shell/hydrate.js";
 
 import "../../../styles/index.css";
 
 const pageIslands = Layer.mergeAll(
   hydrateIsland("enroll-form", (container, state) =>
     Layer.unwrap(
-      Effect.tryPromise({
-        catch: (error) => error,
-        try: async () => await import("../pages/enroll-page.js"),
-      }).pipe(
+      loaded(() => import("../pages/enroll-page.js")).pipe(
         Effect.map(({ EnrollForm }) =>
           HtmlHydrate.hydrate(
             EnrollForm,
@@ -25,10 +22,7 @@ const pageIslands = Layer.mergeAll(
   ),
   hydrateIsland("offer-actions", (container, state) =>
     Layer.unwrap(
-      Effect.tryPromise({
-        catch: (error) => error,
-        try: async () => await import("../pages/offer-page.js"),
-      }).pipe(
+      loaded(() => import("../pages/offer-page.js")).pipe(
         Effect.map(({ OfferActions }) =>
           HtmlHydrate.hydrate(
             OfferActions,
@@ -42,10 +36,7 @@ const pageIslands = Layer.mergeAll(
   ),
   hydrateIsland("accept-form", (container, state) =>
     Layer.unwrap(
-      Effect.tryPromise({
-        catch: (error) => error,
-        try: async () => await import("../pages/accept-page.js"),
-      }).pipe(
+      loaded(() => import("../pages/accept-page.js")).pipe(
         Effect.map(({ AcceptForm }) =>
           HtmlHydrate.hydrate(
             AcceptForm,

@@ -19,6 +19,7 @@ import {
   noArgs,
   NotFound,
 } from "./fixtures.js";
+import { jsonText } from "./json-text.js";
 
 const TestServices = Layer.mergeAll(
   Path.layer,
@@ -161,8 +162,8 @@ describe("toHttpApi", () => {
     expect(paths).toContain("/greet");
     expect(document.info.title).toBe("TestApi");
     expect(document.paths["/greet"]?.post?.requestBody).toBeDefined();
-    expect(JSON.stringify(document)).not.toContain("ApprovalDenied");
-    expect(JSON.stringify(document)).not.toContain('"429"');
+    expect(jsonText(document)).not.toContain("ApprovalDenied");
+    expect(jsonText(document)).not.toContain('"429"');
   });
 
   it("documents bodyless decode failures for every projected POST", () => {
@@ -216,7 +217,7 @@ describe("toHttpApi", () => {
       expect(Object.keys(responses)).toContain("200");
     }
 
-    expect(JSON.stringify(document.paths["/greet"])).toContain("422");
+    expect(jsonText(document.paths["/greet"])).toContain("422");
   });
 
   it.layer(TestServices)("enforces approval as a 403 HTTP failure", (test) => {
@@ -255,7 +256,7 @@ describe("toHttpApi", () => {
     test.effect("publishes the approval response separately", () =>
       Effect.sync(() => {
         const document = approvalProjection.openApi();
-        expect(JSON.stringify(document.paths["/approved"])).toContain("403");
+        expect(jsonText(document.paths["/approved"])).toContain("403");
       })
     );
   });

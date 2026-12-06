@@ -41,10 +41,13 @@ def open_hours_event_fixture(sphere):
     # the date stays in the future because waitlist promotion skips sessions
     # that have already started.
     start = datetime(2037, 8, 6, 8, 0, tzinfo=UTC)  # 10:00 in Warsaw
+    # NOTE: these grids are a convention's, every session in a room, so no
+    # "No space" column; test_timetable_without_space covers the other kind.
     return EventFactory(
         sphere=sphere,
         start_time=start,
         end_time=start + timedelta(minutes=OPEN_MINUTES),
+        require_session_space=True,
     )
 
 

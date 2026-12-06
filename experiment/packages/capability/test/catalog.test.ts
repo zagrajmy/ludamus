@@ -11,6 +11,7 @@ import {
   typeOf,
 } from "../src/catalog.js";
 import { echo, greet, mixed } from "./fixtures.js";
+import { jsonText } from "./json-text.js";
 
 const catalog = toCatalog([echo, greet, mixed]);
 
@@ -224,7 +225,7 @@ describe("searchCatalog", () => {
         for (const query of [
           entry.name,
           `tools.${entry.name}`,
-          `tools[${JSON.stringify(entry.name)}]`,
+          `tools[${jsonText(entry.name)}]`,
         ]) {
           expect(
             searchCatalog(generated, query).map((match) => match.name)

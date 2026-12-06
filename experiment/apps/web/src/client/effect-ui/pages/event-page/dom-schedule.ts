@@ -1,4 +1,5 @@
-import { Option, Schema } from "effect";
+import { Effect, Option, Schema } from "effect";
+import { FetchHttpClient, HttpClient, HttpClientResponse } from "effect/http";
 
 import {
   availabilityAt,
@@ -237,20 +238,19 @@ export const scheduleView = () =>
   document.querySelector<HTMLElement>("[data-compact-schedule]")?.dataset
     .view ?? "list";
 
-export const swapSchedule = async (href: string) => {
-  const response = await fetch(href, {
-    credentials: "same-origin",
-    headers: { accept: "text/html" },
-  });
-
-  if (!response.ok) {
-    return false;
-  }
-
-  const parsed = new DOMParser().parseFromString(
-    await response.text(),
-    "text/html"
+const fetchScheduleHtml = (href: string) =>
+  HttpClient.get(href, { headers: { accept: "text/html" } }).pipe(
+    Effect.flatMap(HttpClientResponse.filterStatusOk),
+    Effect.flatMap((response) => response.text),
+    Effect.provide(FetchHttpClient.layer),
+    Effect.provideService(FetchHttpClient.RequestInit, {
+      credentials: "same-origin",
+    }),
+    Effect.option
   );
+
+const replaceSchedule = (html: string) => {
+  const parsed = new DOMParser().parseFromString(html, "text/html");
 
   const next = parsed.querySelector("[data-compact-schedule]");
   const current = document.querySelector("[data-compact-schedule]");
@@ -263,3 +263,8 @@ export const swapSchedule = async (href: string) => {
 
   return true;
 };
+
+export const swapSchedule = (href: string) =>
+  fetchScheduleHtml(href).pipe(
+    Effect.map((html) => Option.isSome(html) && replaceSchedule(html.value))
+  );

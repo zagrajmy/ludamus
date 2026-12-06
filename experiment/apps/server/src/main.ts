@@ -21,10 +21,10 @@ import { logRequests } from "./request-log.js";
 import { surfaces } from "./surfaces.js";
 import { webRoutes } from "./web.js";
 
-export class DatabaseMissing extends Schema.TaggedError<DatabaseMissing>()(
-  "DatabaseMissing",
-  { path: Schema.String }
-) {
+export class DatabaseMissing extends Schema.TaggedError<
+  DatabaseMissing,
+  { readonly brand: unique symbol }
+>()("DatabaseMissing", { path: Schema.String }) {
   override get message(): string {
     return `DATABASE_PATH ${this.path} does not exist. Seed it with \`mise run test:e2e:prep\` from the repo root.`;
   }
@@ -36,8 +36,10 @@ const requireDatabase = Effect.fn("Server.requireDatabase")(
     const fileSystem = yield* FileSystem.FileSystem;
 
     if (!(yield* fileSystem.exists(databasePath))) {
-      yield* new DatabaseMissing({ path: databasePath });
+      return yield* new DatabaseMissing({ path: databasePath });
     }
+
+    return yield* Effect.void;
   }
 );
 

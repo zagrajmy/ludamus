@@ -30,10 +30,17 @@ def proposal_status(status: str, *, is_scheduled: bool = False) -> ProposalStatu
     return proposal_status_look(status, is_scheduled=bool(is_scheduled))
 
 
-# One collapsible category of the panel sidebar, wrapping its links.
+# One category of the panel sidebar, wrapping its links. A category that is the
+# only one in the sidebar passes `foldable=False`: folding it would leave an
+# empty sidebar, so it gets a plain heading instead of a toggle.
 @register.simple_block_tag(end_name="end_sidebar_cat")
 def sidebar_cat(
-    content: SafeString, *, key: str, label: str, extra_class: str = ""
+    content: SafeString,
+    *,
+    key: str,
+    label: str,
+    extra_class: str = "",
+    foldable: bool = True,
 ) -> SafeString:
     if key not in PANEL_CAT_KEYS:
         msg = (
@@ -44,7 +51,13 @@ def sidebar_cat(
 
     return render_to_string(
         "panel/parts/sidebar-category.html",
-        {"key": key, "label": label, "links": content, "extra_class": extra_class},
+        {
+            "key": key,
+            "label": label,
+            "links": content,
+            "extra_class": extra_class,
+            "foldable": bool(foldable),
+        },
     )
 
 
@@ -63,6 +76,7 @@ def sidebar_link(
     key: str | None = None,
     new_tab: bool = False,
     compact: bool = False,
+    icon_only: bool = True,
     **url_kwargs: str,
 ) -> SafeString:
     if key is not None and key not in PANEL_NAV_KEYS:
@@ -85,8 +99,9 @@ def sidebar_link(
         )
         raise ImproperlyConfigured(msg)
 
-    # `compact` is the icon-only entry beside the event picker: the same
-    # destination contract, drawn as a header button rather than a list row.
+    # `compact` is the entry beside the event picker: the same destination
+    # contract, drawn as a header button rather than a list row. It is icon-only
+    # next to the picker; with no picker, `icon_only=False` shows its label.
     return render_to_string(
         (
             "panel/parts/sidebar-header-link.html"
@@ -99,5 +114,6 @@ def sidebar_link(
             "label": label,
             "active": key is not None and key == active_nav,
             "new_tab": new_tab,
+            "icon_only": bool(icon_only),
         },
     )

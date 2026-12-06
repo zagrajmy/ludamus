@@ -123,11 +123,11 @@ const routeProposals = Effect.fn("PanelRouter.routeProposals")(
 
     if (first === undefined) {
       const list = yield* loadProposals(context, chrome).pipe(
-        Effect.map(Option.some),
+        Effect.asSome,
         Effect.catchIf(
           (error): error is TrackOutsideEvent =>
             error instanceof TrackOutsideEvent,
-          () => Effect.succeed(Option.none())
+          () => Effect.succeedNone
         )
       );
 
@@ -343,8 +343,8 @@ const routeEvent = Effect.fn("PanelRouter.routeEvent")(function* routeEvent(
   rest: readonly string[]
 ) {
   const chrome = yield* loadPanelEventChrome({ mode: "read", slug }).pipe(
-    Effect.map(Option.some),
-    Effect.catchTag("NotFound", () => Effect.succeed(Option.none()))
+    Effect.asSome,
+    Effect.catchTag("NotFound", () => Effect.succeedNone)
   );
 
   if (Option.isNone(chrome)) {

@@ -1,12 +1,12 @@
 import { Result, Schema } from "effect";
 
-export class PoSyntaxError extends Schema.TaggedError<PoSyntaxError>()(
-  "PoSyntaxError",
-  {
-    line: Schema.Number,
-    reason: Schema.String,
-  }
-) {
+export class PoSyntaxError extends Schema.TaggedError<
+  PoSyntaxError,
+  { readonly brand: unique symbol }
+>()("PoSyntaxError", {
+  line: Schema.Finite,
+  reason: Schema.String,
+}) {
   override get message(): string {
     return `line ${this.line}: ${this.reason}`;
   }

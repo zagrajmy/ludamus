@@ -4,10 +4,14 @@ allowBuilds:
   # posthog-js transitive dep; its postinstall only prints the funding
   # banner — install without ever executing the script.
   core-js: false
+# NOTE: @ui-sdk/* 0.1.0-beta.24 is the owner-approved newest beta, younger than
+# the cooldown; drop it from this list once it is a week old (2026-12-10).
 # NOTE: cross-spawn 7.1.2 fixes a critical advisory (CVE-2026-137199) and is
 # younger than .npmrc's 7-day cooldown. Remove this once it is a week old.
 minimumReleaseAgeExclude:
   - cross-spawn
+  - "@ui-sdk/core"
+  - "@ui-sdk/web"
 packages:
   - "./src/ludamus/client"
   - "./tests/e2e"

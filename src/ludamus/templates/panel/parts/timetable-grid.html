@@ -115,7 +115,7 @@
                                     {% translate "No space" %}
                                 {% endif %}
                             </div>
-                            {% if col.space.capacity %}
+                            {% if col.space and col.space.capacity %}
                                 <div class="text-xs text-neutral-400">{{ col.space.capacity }} cap.</div>
                             {% endif %}
                             {% comment %}

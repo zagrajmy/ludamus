@@ -74,7 +74,7 @@ export const ResolveOffer = Command.make(
     },
   },
   ({ action, locale: language, token: offerToken }) =>
-    Effect.promise(async () => await resolveOfferModule).pipe(
+    Effect.promise(() => resolveOfferModule).pipe(
       Effect.flatMap(({ resolveOffer }) =>
         resolveOffer({
           action,

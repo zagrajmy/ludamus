@@ -9,24 +9,24 @@ import { sliceAreaOf } from "../harness/slice.ts";
 import { measureCode } from "./code-metrics.ts";
 import { sliceAreas } from "./slice-files.ts";
 
-const Timings = Schema.Struct({ p50: Schema.Number, p95: Schema.Number });
+const Timings = Schema.Struct({ p50: Schema.Finite, p95: Schema.Finite });
 
 const BenchPageResult = Schema.Struct({
   label: Schema.String,
   lighthouse: Schema.NullOr(
     Schema.Struct({
-      accessibility: Schema.NullOr(Schema.Number),
-      bestPractices: Schema.NullOr(Schema.Number),
-      performance: Schema.NullOr(Schema.Number),
-      seo: Schema.NullOr(Schema.Number),
+      accessibility: Schema.NullOr(Schema.Finite),
+      bestPractices: Schema.NullOr(Schema.Finite),
+      performance: Schema.NullOr(Schema.Finite),
+      seo: Schema.NullOr(Schema.Finite),
     })
   ),
   load: Schema.Struct({
-    bytesPerResponse: Schema.Number,
-    errors: Schema.Number,
-    requests: Schema.Number,
-    requestsPerSecond: Schema.Number,
-    statuses: Schema.Record(Schema.String, Schema.Number),
+    bytesPerResponse: Schema.Finite,
+    errors: Schema.Finite,
+    requests: Schema.Finite,
+    requestsPerSecond: Schema.Finite,
+    statuses: Schema.Record(Schema.String, Schema.Finite),
     totalMs: Timings,
     ttfbMs: Timings,
   }),
@@ -34,27 +34,27 @@ const BenchPageResult = Schema.Struct({
   path: Schema.String,
   vitals: Schema.optional(
     Schema.Struct({
-      cumulativeLayoutShift: Schema.NullOr(Schema.Number),
-      interactionToNextPaintMs: Schema.NullOr(Schema.Number),
-      interactions: Schema.Number,
-      largestContentfulPaintMs: Schema.NullOr(Schema.Number),
-      reloads: Schema.Number,
-      skippedSteps: Schema.Number,
-      steps: Schema.Number,
+      cumulativeLayoutShift: Schema.NullOr(Schema.Finite),
+      interactionToNextPaintMs: Schema.NullOr(Schema.Finite),
+      interactions: Schema.Finite,
+      largestContentfulPaintMs: Schema.NullOr(Schema.Finite),
+      reloads: Schema.Finite,
+      skippedSteps: Schema.Finite,
+      steps: Schema.Finite,
     })
   ),
   weight: Schema.Struct({
-    consoleErrors: Schema.Number,
-    cssBytes: Schema.Number,
-    cumulativeLayoutShift: Schema.NullOr(Schema.Number),
-    domContentLoadedMs: Schema.Number,
-    htmlBytes: Schema.Number,
-    jsBytes: Schema.Number,
-    largestContentfulPaintMs: Schema.NullOr(Schema.Number),
-    loadMs: Schema.Number,
-    requests: Schema.Number,
-    status: Schema.Number,
-    transferBytes: Schema.Number,
+    consoleErrors: Schema.Finite,
+    cssBytes: Schema.Finite,
+    cumulativeLayoutShift: Schema.NullOr(Schema.Finite),
+    domContentLoadedMs: Schema.Finite,
+    htmlBytes: Schema.Finite,
+    jsBytes: Schema.Finite,
+    largestContentfulPaintMs: Schema.NullOr(Schema.Finite),
+    loadMs: Schema.Finite,
+    requests: Schema.Finite,
+    status: Schema.Finite,
+    transferBytes: Schema.Finite,
   }),
 });
 
@@ -82,8 +82,8 @@ const MatrixSchema = Schema.Struct({
 const DifferentialSchema = Schema.Struct({
   functions: Schema.Array(
     Schema.Struct({
-      cases: Schema.Number,
-      mismatches: Schema.Number,
+      cases: Schema.Finite,
+      mismatches: Schema.Finite,
       name: Schema.String,
     })
   ),
@@ -262,8 +262,8 @@ if (old !== null && fresh !== null) {
 }
 
 const ProcessUse = Schema.Struct({
-  cpuSeconds: Schema.Number,
-  peakRssBytes: Schema.Number,
+  cpuSeconds: Schema.Finite,
+  peakRssBytes: Schema.Finite,
 });
 
 const RustBenchSchema = Schema.Struct({

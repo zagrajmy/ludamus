@@ -3,6 +3,7 @@ import { Effect, Predicate } from "effect";
 
 import type { FlashNote } from "../../flash.js";
 import { flashCookieHeader } from "../../flash.js";
+import { postedFormData } from "../../form-body.js";
 import type { RequestContext } from "../../request-context.js";
 import { providePanelServices } from "./context.js";
 
@@ -61,9 +62,7 @@ export const respondToPanelAction = Effect.fn("PanelActions.respond")(
     const { t } = context.translator;
     const list = `/panel/event/${eventSlug}/facilitators/`;
 
-    const form = yield* Effect.tryPromise(
-      async () => await context.request.formData()
-    ).pipe(Effect.orElseSucceed(() => new FormData()));
+    const form = yield* postedFormData(context.request);
 
     const back = postedNext(form, list);
 

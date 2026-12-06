@@ -31,9 +31,11 @@ const render = (error: FieldError): string => {
       : error.msgid;
 
   return template.replaceAll(PYTHON_FORMAT, (...match: unknown[]) => {
-    const groups = Schema.decodeUnknownSync(
-      Schema.Struct({ name: Schema.String })
-    )(match.at(-1));
+    const groups = Result.getOrThrow(
+      Schema.decodeUnknownResult(Schema.Struct({ name: Schema.String }))(
+        match.at(-1)
+      )
+    );
 
     return String(error.vars[groups.name] ?? "");
   });

@@ -2,11 +2,11 @@ import { describe, expect, layer } from "@effect/vitest";
 import { EventStore } from "@zagrajmy/core";
 import { DateTime, Effect, Exit, Schema } from "effect";
 
-import { DatabaseTest } from "../src/database-test.js";
 import { sphereIdOf } from "./seed-keys.js";
 import { countSphereEvents, seedNow, slugsStartingLast } from "./seed.js";
+import { DatabaseTest } from "./support/database-test.js";
 
-const LooseSphereId = Schema.Number.pipe(Schema.brand("SphereId"));
+const LooseSphereId = Schema.Finite.pipe(Schema.brand("SphereId"));
 
 layer(DatabaseTest)("EventStore", (it) => {
   describe("feed visibility hides what Django's listed_events hides", () => {
@@ -136,9 +136,8 @@ layer(DatabaseTest)("EventStore", (it) => {
       Effect.gen(function* step6() {
         const events = yield* EventStore;
 
-        const error = yield* Effect.flip(
-          events.listBySphere(Schema.decodeSync(LooseSphereId)(1.5))
-        );
+        const looseId = yield* Schema.decodeEffect(LooseSphereId)(1.5);
+        const error = yield* Effect.flip(events.listBySphere(looseId));
 
         expect(error._tag).toBe("InvalidStoreInput");
       })

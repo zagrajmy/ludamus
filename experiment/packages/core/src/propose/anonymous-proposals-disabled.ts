@@ -1,6 +1,9 @@
 import { Schema } from "effect";
 
-export class AnonymousProposalsDisabled extends Schema.TaggedError<AnonymousProposalsDisabled>()(
+export class AnonymousProposalsDisabled extends Schema.TaggedError<
+  AnonymousProposalsDisabled,
+  { readonly brand: unique symbol }
+>()(
   "AnonymousProposalsDisabled",
   { eventSlug: Schema.String },
   { httpApiStatus: 401 }

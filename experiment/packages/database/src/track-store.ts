@@ -75,14 +75,14 @@ const UpdateInput = Schema.Struct({
 });
 
 const isNameConflict = (error: SqlError) =>
-  error.reason instanceof UniqueViolation &&
+  Schema.is(UniqueViolation)(error.reason) &&
   error.reason.constraint.includes("track_unique_name_per_event");
 
 const writeFailure =
   (operation: string, name: string) =>
   (error: SqlError): Effect.Effect<never, DuplicateName | StoreError> =>
     isNameConflict(error)
-      ? Effect.fail(new DuplicateName({ entity: "Track", name }))
+      ? Effect.fail(new DuplicateName({ entity: "Track", takenName: name }))
       : storeFailure(operation)(Effect.fail(error));
 
 export const makeTrackStore = Effect.gen(function* makeTrackStore() {
@@ -337,18 +337,16 @@ export const makeTrackStore = Effect.gen(function* makeTrackStore() {
       );
     }).pipe(
       sql.withTransaction,
-      Effect.catchTag(
-        "SqlError",
-        writeFailure("TrackStore.create", input.track.name)
-      ),
-      Effect.catchTag("NotFound", () =>
-        Effect.fail(
-          new StoreError({
-            operation: "TrackStore.create",
-            reason: "inserted row vanished",
-          })
-        )
-      )
+      Effect.catchTags({
+        NotFound: () =>
+          Effect.fail(
+            new StoreError({
+              operation: "TrackStore.create",
+              reason: "inserted row vanished",
+            })
+          ),
+        SqlError: writeFailure("TrackStore.create", input.track.name),
+      })
     );
   });
 

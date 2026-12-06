@@ -48,7 +48,6 @@ import { requirePanelEvent } from "./access.js";
 import { FormInvalid, ProposalScheduled, formError } from "./schemas.js";
 import type { FormError, ProposalAcceptance, ProposalForm } from "./schemas.js";
 import { IMAGE_SUFFIXES, ImageCheck, checkImageDataUrl } from "./uploads.js";
-import type { ImageKind } from "./uploads.js";
 
 const TEXT_MAX_LENGTH = 255;
 
@@ -195,10 +194,10 @@ export const bulkChangeProposalStatusHandler = Effect.fn(
         .atomic(applyStatus({ event, proposalId, status: change.status }))
         .pipe(
           Effect.as("applied" as const),
-          Effect.catchTag("ProposalScheduled", () =>
-            Effect.succeed("scheduled" as const)
-          ),
-          Effect.catchTag("NotFound", () => Effect.succeed("missing" as const))
+          Effect.catchTags({
+            NotFound: () => Effect.succeed("missing" as const),
+            ProposalScheduled: () => Effect.succeed("scheduled" as const),
+          })
         )
   );
 
@@ -521,11 +520,7 @@ const ORIGINAL_NAME_MAX_LENGTH = 255;
 
 const checkedCover = (form: ProposalForm) => {
   if (form.coverImage === null) {
-    return Effect.succeed(
-      Option.none<
-        Readonly<{ bytes: Uint8Array; kind: ImageKind; name: string }>
-      >()
-    );
+    return Effect.succeedNone;
   }
 
   const { name } = form.coverImage;
@@ -535,13 +530,11 @@ const checkedCover = (form: ProposalForm) => {
     ? Effect.fail(
         new FormInvalid({ errors: [formError("cover_image", check.msgid)] })
       )
-    : Effect.succeed(
-        Option.some({
-          bytes: check.bytes,
-          kind: check.kind,
-          name: name.slice(0, ORIGINAL_NAME_MAX_LENGTH),
-        })
-      );
+    : Effect.succeedSome({
+        bytes: check.bytes,
+        kind: check.kind,
+        name: name.slice(0, ORIGINAL_NAME_MAX_LENGTH),
+      });
 };
 
 export const saveProposalHandler = Effect.fn("Panel.saveProposal")(
@@ -738,20 +731,15 @@ export const acceptProposalHandler = Effect.fn("Panel.acceptProposal")(
               new NotFound({ entity: "Space", key: String(acceptance.spaceId) })
             );
 
-        const start = yield* Option.match(
+        const start = yield* Effect.fromOption(
           instantOfWallClock({
             timeZone: EVENT_TIME_ZONE,
             wall: acceptance.startTime,
           }),
-          {
-            onNone: () =>
-              Effect.fail(
-                new FormInvalid({
-                  errors: [formError("start_time", "Enter a valid date/time.")],
-                })
-              ),
-            onSome: Effect.succeed,
-          }
+          () =>
+            new FormInvalid({
+              errors: [formError("start_time", "Enter a valid date/time.")],
+            })
         );
 
         const end = placementEnd({

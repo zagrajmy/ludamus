@@ -32,7 +32,10 @@ export const RefusalDestination = Schema.Literals([
 
 export type RefusalDestination = typeof RefusalDestination.Type;
 
-export class EnrollmentRefused extends Schema.TaggedError<EnrollmentRefused>()(
+export class EnrollmentRefused extends Schema.TaggedError<
+  EnrollmentRefused,
+  { readonly brand: unique symbol }
+>()(
   "EnrollmentRefused",
   {
     destination: RefusalDestination,

@@ -955,7 +955,7 @@ const RoomsGrid = <M>(
                 h.div.class("room-lanes-grid").children(
                   ...grid.columns.map((column, index) =>
                     h.div
-                      .key(`head-${index}`)
+                      .key(`head-${column.key}`)
                       .class("room-lanes-head-cell px-2 py-1.5")
                       .attr("data-lane-col", String(index + 1))
                       .attr("data-lane-group", column.groupKey)
@@ -983,9 +983,9 @@ const RoomsGrid = <M>(
                           )
                       )
                   ),
-                  ...grid.columns.map((_column, index) =>
+                  ...grid.columns.map((column, index) =>
                     h.div
-                      .key(`head-rule-${index}`)
+                      .key(`head-rule-${column.key}`)
                       .class("room-lanes-rule room-lanes-head-rule")
                       .attr("data-lane-col", String(index + 1))
                   )
@@ -1022,9 +1022,9 @@ const RoomsGrid = <M>(
                         .children(firstDay.dateLabel)
                     ),
                 ...RoomBodyCells(h, { context, grid }),
-                ...grid.columns.map((_column, index) =>
+                ...grid.columns.map((column, index) =>
                   h.div
-                    .key(`rule-${index}`)
+                    .key(`rule-${column.key}`)
                     .class("room-lanes-rule")
                     .attr("data-lane-col", String(index + 1))
                 )

@@ -769,7 +769,7 @@ export const makeSessionStore = Effect.gen(function* makeSessionStore() {
   };
 
   const create = Effect.fn("SessionStore.create")(function* create(
-    session: typeof NewSession.Type
+    session: NewSession
   ) {
     const input = yield* decodeInput(
       "SessionStore.create",

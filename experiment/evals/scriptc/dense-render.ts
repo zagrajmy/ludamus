@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 
 import { Effect, Layer, ManagedRuntime, Option, Schema } from "effect";
+import { Digest } from "effect/crypto";
 
 import { EffectUiPage } from "../../apps/web/src/server/effect-ui/page.ts";
 import { renderEffectUiDocument } from "../../apps/web/src/server/effect-ui/render.ts";
@@ -25,7 +26,7 @@ import { fixedClock } from "./fixed-clock.ts";
 
 const Captured = Schema.Struct({
   host: Schema.String,
-  nowMillis: Schema.Number,
+  nowMillis: Schema.Finite,
   page: EventPage,
   rootSphere: SphereChromeRow,
   slug: Schema.String,
@@ -53,11 +54,11 @@ export const openDensePage = (paths: {
   readonly assets: string;
   readonly data: string;
 }): PageRenderer => {
-  const captured = Schema.decodeUnknownSync(
+  const captured = Schema.decodeSync(
     Schema.fromJsonString(Schema.toCodecJson(Captured))
   )(readFileSync(paths.data, "utf-8"));
 
-  const assets: EffectUiAssets = Schema.decodeUnknownSync(
+  const assets: EffectUiAssets = Schema.decodeSync(
     Schema.fromJsonString(AssetsSchema)
   )(readFileSync(paths.assets, "utf-8"));
 
@@ -71,10 +72,10 @@ export const openDensePage = (paths: {
             ? Option.some(captured.sphere)
             : Option.none<SphereChromeRow>()
         ),
-      sphereBySite: () => Effect.succeed(Option.some(captured.rootSphere)),
+      sphereBySite: () => Effect.succeedSome(captured.rootSphere),
     }),
     Layer.mock(SessionResolver, {
-      fromCookieHeader: () => Effect.succeed(Option.none()),
+      fromCookieHeader: () => Effect.succeedNone,
     }),
     Layer.mock(EventStore, { readBySlug: () => Effect.succeed(page.event) }),
     Layer.mock(SessionStore, {
@@ -91,7 +92,8 @@ export const openDensePage = (paths: {
     }),
     Layer.mock(UserDirectory, {}),
     Layer.mock(ParticipationStore, {}),
-    Layer.mock(NotificationStore, {})
+    Layer.mock(NotificationStore, {}),
+    Digest.layerWebCrypto
   );
 
   const runtime = ManagedRuntime.make(StoresFromJson);

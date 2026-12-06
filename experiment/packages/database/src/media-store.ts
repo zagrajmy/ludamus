@@ -1,6 +1,6 @@
 import { AppConfig, StoreError } from "@zagrajmy/core";
 import { MediaStore } from "@zagrajmy/core/ports/media-store";
-import { Effect, FileSystem, Layer, Option, Path, Random } from "effect";
+import { Effect, FileSystem, Layer, Path, Random } from "effect";
 
 const HEX = "0123456789abcdef";
 
@@ -24,16 +24,14 @@ export const MediaStoreLive = Layer.effect(
       readonly folder: string;
       readonly suffix: string;
     }) {
-      const root = yield* Option.match(config.mediaRoot, {
-        onNone: () =>
-          Effect.fail(
-            new StoreError({
-              operation: "MediaStore.save",
-              reason: "MediaRootUnset",
-            })
-          ),
-        onSome: Effect.succeed,
-      });
+      const root = yield* Effect.fromOption(
+        config.mediaRoot,
+        () =>
+          new StoreError({
+            operation: "MediaStore.save",
+            reason: "MediaRootUnset",
+          })
+      );
 
       const stored = `${options.folder}/${yield* uploadName}${options.suffix}`;
       const target = path.join(root, stored);

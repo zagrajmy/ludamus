@@ -1,6 +1,9 @@
 import { Schema } from "effect";
 
-export class FacilitatorHasSessions extends Schema.TaggedError<FacilitatorHasSessions>()(
+export class FacilitatorHasSessions extends Schema.TaggedError<
+  FacilitatorHasSessions,
+  { readonly brand: unique symbol }
+>()(
   "FacilitatorHasSessions",
   { deleted: Schema.Int, live: Schema.Int },
   { description: "FacilitatorHasSessions", httpApiStatus: 409 }

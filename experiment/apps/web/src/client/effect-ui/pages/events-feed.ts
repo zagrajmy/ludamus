@@ -8,6 +8,7 @@ import { calendarDaysOutline, plusOutline } from "../../../ui/icons.js";
 import { FeedItem, encounterSharePath } from "../../events-feed/cards.js";
 import { EventsFeedFlags } from "../../events-feed/flags.js";
 import type { Announcement } from "../../events-feed/flags.js";
+import { writeClipboard } from "../../shell/browser.js";
 import { LinkButton } from "../kit/button.js";
 import { EncounterCard, EventCard, FeedGrid } from "../kit/feed-card.js";
 import { Icon } from "../kit/icon.js";
@@ -25,11 +26,11 @@ export const CopyShareLink = Command.make(
   "CopyShareLink",
   { args: { shareCode: Schema.String } },
   ({ shareCode }) =>
-    Effect.tryPromise(async () => {
-      await navigator.clipboard.writeText(
+    Effect.suspend(() =>
+      writeClipboard(
         `${window.location.origin}${encounterSharePath(shareCode)}`
-      );
-    }).pipe(
+      )
+    ).pipe(
       Effect.match({
         onFailure: () => EventsFeedMessage.FailedCopyShareLink({ shareCode }),
         onSuccess: () =>

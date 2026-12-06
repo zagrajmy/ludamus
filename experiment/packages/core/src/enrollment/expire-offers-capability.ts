@@ -14,7 +14,9 @@ export const expireOffers = implement(expireOffersContract, () =>
     const now = yield* DateTime.now;
     const lapsed = yield* store.listLapsedOffers({ now, sphereId: sphere.id });
 
-    const results = yield* Effect.all(lapsed.map((item) => expireOffer(item)));
+    const results = yield* Effect.forEach(lapsed, (item) => expireOffer(item), {
+      concurrency: 1,
+    });
 
     const swept: ExpiredOffers = {
       expired: lapsed.length,

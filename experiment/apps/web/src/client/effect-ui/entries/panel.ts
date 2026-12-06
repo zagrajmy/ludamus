@@ -1,7 +1,7 @@
 import { Effect, Layer } from "effect";
 import { HtmlHydrate } from "effect/ui/html";
 
-import { hydrateIsland, shellIslands } from "../shell/hydrate.js";
+import { hydrateIsland, loaded, shellIslands } from "../shell/hydrate.js";
 import { panelIslands } from "../shell/panel-hydrate.js";
 
 import "../../../styles/index.css";
@@ -9,10 +9,7 @@ import "../../../styles/index.css";
 const pageIslands = Layer.mergeAll(
   hydrateIsland("panel-filters", (container, state) =>
     Layer.unwrap(
-      Effect.tryPromise({
-        catch: (error) => error,
-        try: async () => await import("../pages/panel-facilitators.js"),
-      }).pipe(
+      loaded(() => import("../pages/panel-facilitators.js")).pipe(
         Effect.map(({ FacilitatorFiltersForm }) =>
           HtmlHydrate.hydrate(
             FacilitatorFiltersForm,
@@ -26,10 +23,7 @@ const pageIslands = Layer.mergeAll(
   ),
   hydrateIsland("proposal-filters", (container, state) =>
     Layer.unwrap(
-      Effect.tryPromise({
-        catch: (error) => error,
-        try: async () => await import("../pages/panel-proposals.js"),
-      }).pipe(
+      loaded(() => import("../pages/panel-proposals.js")).pipe(
         Effect.map(({ ProposalFiltersForm }) =>
           HtmlHydrate.hydrate(
             ProposalFiltersForm,
@@ -43,10 +37,7 @@ const pageIslands = Layer.mergeAll(
   ),
   hydrateIsland("proposal-tools", (container, state) =>
     Layer.unwrap(
-      Effect.tryPromise({
-        catch: (error) => error,
-        try: async () => await import("../pages/panel-proposals.js"),
-      }).pipe(
+      loaded(() => import("../pages/panel-proposals.js")).pipe(
         Effect.map(({ ProposalTools }) =>
           HtmlHydrate.hydrate(
             ProposalTools,
@@ -60,10 +51,7 @@ const pageIslands = Layer.mergeAll(
   ),
   hydrateIsland("proposal-track", (container, state) =>
     Layer.unwrap(
-      Effect.tryPromise({
-        catch: (error) => error,
-        try: async () => await import("../pages/panel-proposals.js"),
-      }).pipe(
+      loaded(() => import("../pages/panel-proposals.js")).pipe(
         Effect.map(({ ProposalTrackScope }) =>
           HtmlHydrate.hydrate(
             ProposalTrackScope,
@@ -77,10 +65,7 @@ const pageIslands = Layer.mergeAll(
   ),
   hydrateIsland("proposal-menu", (container, state) =>
     Layer.unwrap(
-      Effect.tryPromise({
-        catch: (error) => error,
-        try: async () => await import("../pages/panel-proposal-detail.js"),
-      }).pipe(
+      loaded(() => import("../pages/panel-proposal-detail.js")).pipe(
         Effect.map(({ ProposalMenu }) =>
           HtmlHydrate.hydrate(
             ProposalMenu,
@@ -94,10 +79,7 @@ const pageIslands = Layer.mergeAll(
   ),
   hydrateIsland("timetable", (container, state) =>
     Layer.unwrap(
-      Effect.tryPromise({
-        catch: (error) => error,
-        try: async () => await import("../pages/panel-timetable.js"),
-      }).pipe(
+      loaded(() => import("../pages/panel-timetable.js")).pipe(
         Effect.map(({ TimetableBoard }) =>
           HtmlHydrate.hydrate(
             TimetableBoard,
@@ -111,10 +93,7 @@ const pageIslands = Layer.mergeAll(
   ),
   hydrateIsland("panel-confirm", (container, state) =>
     Layer.unwrap(
-      Effect.tryPromise({
-        catch: (error) => error,
-        try: async () => await import("../shell/panel-confirm.js"),
-      }).pipe(
+      loaded(() => import("../shell/panel-confirm.js")).pipe(
         Effect.map(({ PanelConfirm }) =>
           HtmlHydrate.hydrate(
             PanelConfirm,
@@ -128,10 +107,7 @@ const pageIslands = Layer.mergeAll(
   ),
   hydrateIsland("panel-form", (container, state) =>
     Layer.unwrap(
-      Effect.tryPromise({
-        catch: (error) => error,
-        try: async () => await import("../pages/panel-tracks.js"),
-      }).pipe(
+      loaded(() => import("../pages/panel-tracks.js")).pipe(
         Effect.map(({ TrackFormIsland }) =>
           HtmlHydrate.hydrate(
             TrackFormIsland,
@@ -145,10 +121,7 @@ const pageIslands = Layer.mergeAll(
   ),
   hydrateIsland("facilitator-form", (container, state) =>
     Layer.unwrap(
-      Effect.tryPromise({
-        catch: (error) => error,
-        try: async () => await import("../pages/panel-facilitator-pages.js"),
-      }).pipe(
+      loaded(() => import("../pages/panel-facilitator-pages.js")).pipe(
         Effect.map(({ FacilitatorFormIsland }) =>
           HtmlHydrate.hydrate(
             FacilitatorFormIsland,
@@ -162,10 +135,7 @@ const pageIslands = Layer.mergeAll(
   ),
   hydrateIsland("proposal-form", (container, state) =>
     Layer.unwrap(
-      Effect.tryPromise({
-        catch: (error) => error,
-        try: async () => await import("../pages/panel-proposal-form.js"),
-      }).pipe(
+      loaded(() => import("../pages/panel-proposal-form.js")).pipe(
         Effect.map(({ ProposalFormIsland }) =>
           HtmlHydrate.hydrate(
             ProposalFormIsland,
@@ -179,10 +149,7 @@ const pageIslands = Layer.mergeAll(
   ),
   hydrateIsland("panel-tools", (container, state) =>
     Layer.unwrap(
-      Effect.tryPromise({
-        catch: (error) => error,
-        try: async () => await import("../pages/panel-facilitators.js"),
-      }).pipe(
+      loaded(() => import("../pages/panel-facilitators.js")).pipe(
         Effect.map(({ FacilitatorTools }) =>
           HtmlHydrate.hydrate(
             FacilitatorTools,

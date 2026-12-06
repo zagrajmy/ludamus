@@ -6,6 +6,7 @@ import { FeedStoreLive } from "@zagrajmy/database/feed-store";
 import { LandingStoreLive } from "@zagrajmy/database/landing-store";
 import { ShellStoreLive } from "@zagrajmy/database/shell-store";
 import { Layer, ManagedRuntime } from "effect";
+import { Digest } from "effect/crypto";
 
 const PageStoresLive = Layer.mergeAll(
   FeedStoreLive,
@@ -15,7 +16,8 @@ const PageStoresLive = Layer.mergeAll(
 
 export const ServerLive = Layer.mergeAll(
   SessionResolverLive,
-  PageStoresLive
+  PageStoresLive,
+  Digest.layerWebCrypto
 ).pipe(
   Layer.provideMerge(DatabaseLive),
   Layer.provideMerge(AppConfig.layer),

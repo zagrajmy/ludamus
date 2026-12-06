@@ -1,4 +1,4 @@
-import { Option, Schema } from "effect";
+import { Option, Result, Schema } from "effect";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -49,7 +49,9 @@ const DjangoCase = Schema.Union([
   }),
 ]);
 
-const replayed = Schema.decodeUnknownSync(Schema.Array(DjangoCase))(cases);
+const replayed = Result.getOrThrow(
+  Schema.decodeUnknownResult(Schema.Array(DjangoCase))(cases)
+);
 
 const ofKind = <Kind extends (typeof replayed)[number]["kind"]>(kind: Kind) =>
   replayed.filter(

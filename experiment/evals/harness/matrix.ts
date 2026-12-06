@@ -15,7 +15,7 @@ import {
 
 const MatrixRun = Schema.Struct({
   baseUrl: Schema.String,
-  durationMs: Schema.Number,
+  durationMs: Schema.Finite,
   exitCode: Schema.Int,
   files: Schema.Record(Schema.String, FileCounts),
   filter: Schema.Array(Schema.String),
@@ -41,7 +41,7 @@ const matrixMarkdown = path.join(harnessPaths.results, "e2e-matrix.md");
 
 const previousMatrix = (): MatrixFile =>
   existsSync(matrixJson)
-    ? Schema.decodeUnknownSync(Schema.fromJsonString(Matrix))(
+    ? Schema.decodeSync(Schema.fromJsonString(Matrix))(
         readFileSync(matrixJson, "utf-8")
       )
     : { runs: {} };

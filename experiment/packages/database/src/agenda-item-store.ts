@@ -62,7 +62,7 @@ export const makeAgendaItemStore = Effect.gen(function* makeAgendaItemStore() {
   );
 
   const create = Effect.fn("AgendaItemStore.create")(function* create(
-    item: typeof NewAgendaItem.Type
+    item: NewAgendaItem
   ) {
     const input = yield* decodeInput(
       "AgendaItemStore.create",

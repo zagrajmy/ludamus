@@ -50,7 +50,7 @@ const ChangeFromStored = StoredChange.pipe(
         new: stored.new,
         old: stored.old,
       }),
-      encode: (change: typeof ContentFieldChange.Type) => ({
+      encode: (change: ContentFieldChange) => ({
         field: change.field,
         field_id: change.fieldId,
         new: change.new,
@@ -114,14 +114,14 @@ const optionalTime = (value: DateTime.Utc | null) =>
 export const makeChangeLogStore = Effect.gen(function* makeChangeLogStore() {
   const sql = yield* SqlClient;
 
-  const keyset = (before: typeof ChangeLogCursor.Type | null): Fragment =>
+  const keyset = (before: ChangeLogCursor | null): Fragment =>
     before === null
       ? sql`1 = 1`
       : sql`(l.creation_time < ${toSqlDateTime(before.creationTime)}
           OR (l.creation_time = ${toSqlDateTime(before.creationTime)} AND l.id < ${before.id}))`;
 
   const logFacilitatorChange = Effect.fn("ChangeLogStore.logFacilitatorChange")(
-    function* logFacilitatorChange(entry: typeof NewFacilitatorChangeLog.Type) {
+    function* logFacilitatorChange(entry: NewFacilitatorChangeLog) {
       const input = yield* decodeInput(
         "ChangeLogStore.logFacilitatorChange",
         NewFacilitatorChangeLog
@@ -171,7 +171,7 @@ export const makeChangeLogStore = Effect.gen(function* makeChangeLogStore() {
   });
 
   const logScheduleChange = Effect.fn("ChangeLogStore.logScheduleChange")(
-    function* logScheduleChange(entry: typeof NewScheduleChangeLog.Type) {
+    function* logScheduleChange(entry: NewScheduleChangeLog) {
       const input = yield* decodeInput(
         "ChangeLogStore.logScheduleChange",
         NewScheduleChangeLog
@@ -215,7 +215,7 @@ export const makeChangeLogStore = Effect.gen(function* makeChangeLogStore() {
   const scheduleWhere = (
     operation: string,
     where: Fragment,
-    before: typeof ChangeLogCursor.Type | null
+    before: ChangeLogCursor | null
   ) =>
     sql`
       SELECT ${sql.literal(SCHEDULE_COLUMNS)} ${sql.literal(SCHEDULE_FROM)}

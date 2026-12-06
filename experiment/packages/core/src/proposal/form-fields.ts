@@ -11,7 +11,7 @@ import {
 
 export const FieldErrorVars = Schema.Record(
   Schema.String,
-  Schema.Union([Schema.String, Schema.Number])
+  Schema.Union([Schema.String, Schema.Finite])
 );
 
 export const FieldError = Schema.Struct({

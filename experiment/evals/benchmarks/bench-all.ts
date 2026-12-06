@@ -13,7 +13,8 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { parseArgs } from "node:util";
 
-import { Duration, Effect, Schedule, Schema } from "effect";
+import { Data, Duration, Effect, Schedule, Schema } from "effect";
+import { FetchHttpClient, HttpClient } from "effect/http";
 
 import { requireDjangoBuild } from "../harness/servers.ts";
 import { sampleProcesses } from "./resources.ts";
@@ -85,16 +86,22 @@ const retargetDatabase = (port: number): string => {
   return file;
 };
 
+class ServerNotReady extends Data.TaggedError("ServerNotReady")<{
+  readonly url: string;
+  readonly reason: string;
+}> {}
+
 const probeServer = (url: string) =>
-  Effect.tryPromise(
-    async () =>
-      await fetch(url.replace("localhost", "127.0.0.1"), {
-        redirect: "manual",
-      })
-  ).pipe(
+  HttpClient.get(url.replace("localhost", "127.0.0.1")).pipe(
+    Effect.provide(FetchHttpClient.layer),
+    Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
+    Effect.mapError(
+      (cause) => new ServerNotReady({ reason: cause.message, url })
+    ),
     Effect.filterOrFail(
       (response) => response.status < 500,
-      (response) => new Error(`${url} answered ${response.status}`)
+      (response) =>
+        new ServerNotReady({ reason: `answered ${response.status}`, url })
     )
   );
 
@@ -106,7 +113,10 @@ const waitForServer = async (url: string, timeoutMs: number) => {
         duration: Duration.millis(timeoutMs),
         orElse: () =>
           Effect.fail(
-            new Error(`${url} did not come up within ${timeoutMs} ms`)
+            new ServerNotReady({
+              reason: `did not come up within ${timeoutMs} ms`,
+              url,
+            })
           ),
       }),
       Effect.asVoid

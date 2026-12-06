@@ -9,10 +9,10 @@ import {
 
 import { RequestContext } from "./request-context.js";
 
-export class WebBuildMissing extends Schema.TaggedError<WebBuildMissing>()(
-  "WebBuildMissing",
-  { cause: Schema.Defect(), location: Schema.String }
-) {
+export class WebBuildMissing extends Schema.TaggedError<
+  WebBuildMissing,
+  { readonly brand: unique symbol }
+>()("WebBuildMissing", { cause: Schema.Defect(), location: Schema.String }) {
   override get message(): string {
     return `The web build is missing or unreadable at ${this.location}. Run \`pnpm --filter @zagrajmy/web run build\` in experiment/ first.`;
   }

@@ -1,7 +1,8 @@
 import { publicDisplayName } from "@zagrajmy/core/contracts";
 import type { ViewerChromeRow } from "@zagrajmy/core/feed";
 import { NotificationStore } from "@zagrajmy/core/ports/notification-store";
-import { Config, Effect, Option } from "effect";
+import { Config, DateTime, Effect, Option } from "effect";
+import { Digest } from "effect/crypto";
 
 import type { ShellFlags, ShellViewer } from "../client/shell/flags.js";
 import { readFlashes } from "./flash.js";
@@ -13,10 +14,8 @@ import {
 } from "./request-context.js";
 import type { RequestContext } from "./request-context.js";
 
-const hex = (bytes: ArrayBuffer) =>
-  [...new Uint8Array(bytes)]
-    .map((byte) => byte.toString(16).padStart(2, "0"))
-    .join("");
+const hex = (bytes: Uint8Array) =>
+  [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 
 const gravatarUrl = Effect.fn("Shell.gravatarUrl")(function* gravatarUrl(
   email: string
@@ -27,12 +26,9 @@ const gravatarUrl = Effect.fn("Shell.gravatarUrl")(function* gravatarUrl(
     return Option.none<string>();
   }
 
-  const digest = yield* Effect.promise(
-    async () =>
-      await crypto.subtle.digest(
-        "SHA-256",
-        new TextEncoder().encode(normalized)
-      )
+  const digest = yield* (yield* Digest.Digest).digest(
+    Digest.sha256,
+    new TextEncoder().encode(normalized)
   );
 
   return Option.some(
@@ -117,7 +113,10 @@ export const loadShellFlags = Effect.fn("Shell.load")(function* loadShellFlags(
     },
     supportEmail,
     viewer,
-    year: new Date(context.now.epochMillis).getUTCFullYear(),
+    year: DateTime.getPartUtc(
+      DateTime.makeUnsafe(context.now.epochMillis),
+      "year"
+    ),
   };
 
   return flags;

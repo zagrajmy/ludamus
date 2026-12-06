@@ -16,6 +16,7 @@ import {
   audienceForHash,
   playersHash,
 } from "../../../landing/model.js";
+import { writeClipboard } from "../../../shell/browser.js";
 
 export const LandingMessage = UiSchema.TaggedEnum({
   AdvancedAct: {},
@@ -151,9 +152,9 @@ export const CopyToClipboard = Command.make(
         "[data-copy-popover]"
       );
 
-      const written = yield* Effect.tryPromise(async () => {
-        await navigator.clipboard.writeText(absoluteTextOf(copyText ?? ""));
-      }).pipe(Effect.option);
+      const written = yield* writeClipboard(
+        absoluteTextOf(copyText ?? "")
+      ).pipe(Effect.option);
 
       if (Option.isNone(written) || popover === null) {
         return LandingMessage.Done();

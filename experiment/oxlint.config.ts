@@ -1,8 +1,9 @@
+import { strict } from "@effect/tsgo/oxlint-presets";
 import { defineConfig } from "oxlint";
 import core from "ultracite/oxlint/core";
 
 export default defineConfig({
-  extends: [core],
+  extends: [core, strict],
   ignorePatterns: [
     ...(core.ignorePatterns ?? []),
     "**/dist/**",
@@ -13,6 +14,7 @@ export default defineConfig({
   ],
   jsPlugins: [
     "./scripts/oxlint-plugin-effect-tests.ts",
+    "./scripts/oxlint-plugin-effect-ui.ts",
     "./scripts/oxlint-plugin-no-comments.ts",
     {
       name: "rat-stack-boundaries",
@@ -43,9 +45,51 @@ export default defineConfig({
       },
     },
     {
+      files: [
+        "*.config.ts",
+        "apps/*/*.config.ts",
+        "apps/*/vite/**",
+        "evals/**",
+        "packages/*/scripts/**",
+        "packages/*/*.config.ts",
+        "scripts/**",
+        "tools/**",
+      ],
+      rules: {
+        "effecttsgo/async-function": "off",
+        "effecttsgo/global-date": "off",
+        "effecttsgo/global-fetch": "off",
+        "effecttsgo/global-json": "off",
+        "effecttsgo/global-timers": "off",
+        "effecttsgo/node-builtin-import": "off",
+        "effecttsgo/process-env": "off",
+        "effecttsgo/schema-sync": "off",
+      },
+    },
+    {
+      files: ["apps/web/src/client/event-page/**"],
+      rules: {
+        "effecttsgo/async-function": "off",
+        "effecttsgo/global-timers": "off",
+      },
+    },
+    {
       files: ["apps/*/src/client/**", "apps/*/src/ui/**"],
       rules: {
+        "effect-ui/hydrate-decoded-props": "error",
+        "effect-ui/keyed-list-rows": "error",
+        "effect-ui/lazy-browser-reads": "error",
+        "effect-ui/no-position-key": "error",
+        "effect-ui/no-raw-event-attribute": "error",
+        "effect-ui/no-raw-html-sink": "error",
+        "effect-ui/pure-component-functions": "error",
         "rat-stack-boundaries/no-browser-server-imports": "error",
+      },
+    },
+    {
+      files: ["apps/web/src/client/effect-ui/kit/raw-html.ts"],
+      rules: {
+        "effect-ui/no-raw-html-sink": "off",
       },
     },
     {
@@ -56,6 +100,34 @@ export default defineConfig({
     },
   ],
   rules: {
+    "effecttsgo/any-unknown-in-error-context": "error",
+    "effecttsgo/async-function": "error",
+    "effecttsgo/crypto-random-uuid": "error",
+    "effecttsgo/crypto-random-uuid-in-effect": "error",
+    "effecttsgo/effect-try-without-catch": "error",
+    "effecttsgo/extends-native-error": "error",
+    "effecttsgo/global-console": "error",
+    "effecttsgo/global-console-in-effect": "error",
+    "effecttsgo/global-date": "error",
+    "effecttsgo/global-date-in-effect": "error",
+    "effecttsgo/global-fetch": "error",
+    "effecttsgo/global-fetch-in-effect": "error",
+    "effecttsgo/global-json": "error",
+    "effecttsgo/global-json-in-effect": "error",
+    "effecttsgo/global-random": "error",
+    "effecttsgo/global-random-in-effect": "error",
+    "effecttsgo/global-timers": "error",
+    "effecttsgo/global-timers-in-effect": "error",
+    "effecttsgo/instance-of-schema": "error",
+    "effecttsgo/lazy-effect": "off",
+    "effecttsgo/new-promise": "error",
+    "effecttsgo/node-builtin-import": "error",
+    "effecttsgo/process-env": "error",
+    "effecttsgo/process-env-in-effect": "error",
+    "effecttsgo/promise-all-in-effect": "error",
+    "effecttsgo/promise-race-in-effect": "error",
+    "effecttsgo/schema-sync": "error",
+    "effecttsgo/unsafe-effect-type-assertion": "error",
     "anti-slop-effect/no-manual-effect-error-tag": "error",
     "anti-slop-effect/no-manual-tag-comparison": "error",
     "anti-slop-effect/no-manual-tagged-construction": "error",
@@ -83,7 +155,9 @@ export default defineConfig({
     "jsdoc/require-param-description": "off",
     "jsdoc/require-returns-description": "off",
     "no-comments/no-comments": "error",
+    "no-redeclare": "off",
     "oxc/no-accumulating-spread": "error",
+    "typescript/promise-function-async": "off",
     "rat-stack-boundaries/no-browser-globals-on-server": "error",
     "rat-stack-boundaries/no-core-adapters": "error",
     "rat-stack-boundaries/no-cross-layer-imports": "error",

@@ -32,7 +32,6 @@ import { MediaStore } from "@zagrajmy/core/ports/media-store";
 import { DateTime, Duration, Effect, Option, Predicate, Schema } from "effect";
 import { SqlClient } from "effect/sql/SqlClient";
 
-import { DatabaseTest } from "../src/database-test.js";
 import {
   facilitatorIdOf,
   sessionIdOf,
@@ -41,6 +40,7 @@ import {
   userIdOf,
 } from "./seed-keys.js";
 import { countRows } from "./seed.js";
+import { DatabaseTest } from "./support/database-test.js";
 
 const root = { domain: "localhost:8000", name: "Root Domain Sphere" };
 

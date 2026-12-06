@@ -2,7 +2,10 @@ import { Schema } from "effect";
 
 import { PanelRefusalReason } from "./refusal-reason.js";
 
-export class PanelAccessDenied extends Schema.TaggedError<PanelAccessDenied>()(
+export class PanelAccessDenied extends Schema.TaggedError<
+  PanelAccessDenied,
+  { readonly brand: unique symbol }
+>()(
   "PanelAccessDenied",
   { reason: PanelRefusalReason },
   { description: "PanelAccessDenied", httpApiStatus: 403 }

@@ -333,8 +333,8 @@ const fieldText = (value: FieldValue, context: RequestContext) => {
 
 const readScoped = (event: Event, proposalId: number) =>
   readProposalInEvent({ eventId: event.id, proposalId }).pipe(
-    Effect.map(Option.some),
-    Effect.catchTag("NotFound", () => Effect.succeed(Option.none()))
+    Effect.asSome,
+    Effect.catchTag("NotFound", () => Effect.succeedNone)
   );
 
 export const loadProposalDetail = Effect.fn("PanelPages.loadProposalDetail")(
@@ -374,8 +374,8 @@ export const loadProposalDetail = Effect.fn("PanelPages.loadProposalDetail")(
       session.presenterId === null
         ? Option.none()
         : yield* (yield* UserDirectory).readById(session.presenterId).pipe(
-            Effect.map(Option.some),
-            Effect.catchTag("NotFound", () => Effect.succeed(Option.none()))
+            Effect.asSome,
+            Effect.catchTag("NotFound", () => Effect.succeedNone)
           );
 
     const placementSpace = (placed: typeof agenda) =>
@@ -394,7 +394,7 @@ export const loadProposalDetail = Effect.fn("PanelPages.loadProposalDetail")(
           .readInEvent({ eventId: event.id, id: spaceId })
           .pipe(
             Effect.map((space) => Option.some(space.name)),
-            Effect.catchTag("NotFound", () => Effect.succeed(Option.none()))
+            Effect.catchTag("NotFound", () => Effect.succeedNone)
           );
       });
 

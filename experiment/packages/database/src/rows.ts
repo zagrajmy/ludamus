@@ -36,17 +36,15 @@ export const SqlDateTime = Schema.String.pipe(
     Schema.DateTimeUtc,
     SchemaTransformation.transformEffect({
       decode: (value: string, options) =>
-        Option.match(fromSqlDateTime(value), {
-          onNone: () =>
-            Effect.fail(
-              new SchemaIssue.InvalidValue(
-                { expected: "a Django datetime string" },
-                Option.some(value),
-                options
-              )
-            ),
-          onSome: Effect.succeed,
-        }),
+        Effect.fromOption(
+          fromSqlDateTime(value),
+          () =>
+            new SchemaIssue.InvalidValue(
+              { expected: "a Django datetime string" },
+              Option.some(value),
+              options
+            )
+        ),
       encode: (value: DateTime.Utc) => Effect.succeed(toSqlDateTime(value)),
     })
   )
@@ -54,7 +52,7 @@ export const SqlDateTime = Schema.String.pipe(
 
 export const SqlBool = Schema.BooleanFromBit;
 
-export const SqlDuration = Schema.Number.pipe(
+export const SqlDuration = Schema.Finite.pipe(
   Schema.decodeTo(
     Schema.Duration,
     SchemaTransformation.transform({
@@ -95,8 +93,21 @@ const escapeCodePoint = (char: string) => {
   );
 };
 
-const asciiEscape = (text: string) =>
-  text.replaceAll(/[\u0080-\u{10FFFF}]/gu, escapeCodePoint);
+const SHORT_ESCAPES = new Map([
+  ['"', '\\"'],
+  ["\\", "\\\\"],
+  ["\b", "\\b"],
+  ["\f", "\\f"],
+  ["\n", "\\n"],
+  ["\r", "\\r"],
+  ["\t", "\\t"],
+]);
+
+const pythonString = (text: string) =>
+  `"${text.replaceAll(
+    /["\\]|[^ -\u007F]/gu,
+    (char) => SHORT_ESCAPES.get(char) ?? escapeCodePoint(char)
+  )}"`;
 
 export const pythonJson = (value: PythonJson): string => {
   if (value === null) {
@@ -104,11 +115,11 @@ export const pythonJson = (value: PythonJson): string => {
   }
 
   if (Predicate.isString(value)) {
-    return asciiEscape(JSON.stringify(value));
+    return pythonString(value);
   }
 
   if (Predicate.isNumber(value) || Predicate.isBoolean(value)) {
-    return JSON.stringify(value);
+    return String(value);
   }
 
   if (Array.isArray(value)) {
@@ -116,10 +127,7 @@ export const pythonJson = (value: PythonJson): string => {
   }
 
   return `{${Object.entries(value)
-    .map(
-      ([key, item]) =>
-        `${asciiEscape(JSON.stringify(key))}: ${pythonJson(item)}`
-    )
+    .map(([key, item]) => `${pythonString(key)}: ${pythonJson(item)}`)
     .join(", ")}}`;
 };
 

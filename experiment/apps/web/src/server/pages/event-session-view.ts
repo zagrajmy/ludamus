@@ -22,7 +22,7 @@ export const sessionViewRequestOf = (
       });
 };
 
-const encodeSessionView = Schema.encodeSync(Schema.toCodecJson(SessionView));
+const encodeSessionView = Schema.encodeEffect(Schema.toCodecJson(SessionView));
 
 const jsonHeaders = {
   "cache-control": "private, no-store",
@@ -48,8 +48,8 @@ export const respondWithSessionView = Effect.fn("EventSessionView.respond")(
       return notFound();
     }
 
-    return Response.json(encodeSessionView(session.value), {
-      headers: jsonHeaders,
-    });
+    const body = yield* encodeSessionView(session.value).pipe(Effect.orDie);
+
+    return Response.json(body, { headers: jsonHeaders });
   }
 );

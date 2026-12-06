@@ -1,42 +1,54 @@
+import { Cause, Effect } from "effect";
+
 const MOUNT_ATTEMPTS = 60;
 
-const startScripts = async (
+const startScripts = Effect.fn("Enhancements.startScripts")(
+  function* startScripts(
+    options: Readonly<{ onDay: (date: string) => void; signal: AbortSignal }>
+  ) {
+    const { onDay, signal } = options;
+    const lanes = document.querySelector<HTMLElement>(".room-lanes");
+    const rail = document.querySelector<HTMLElement>(".schedule-rail");
+
+    const [roomLanes, scheduleRail, scheduleNow] = yield* Effect.all(
+      [
+        Effect.promise(() => import("../../../event-page/room-lanes.js")),
+        rail === null
+          ? Effect.succeed(null)
+          : Effect.promise(
+              () => import("../../../event-page/schedule-rail.js")
+            ),
+        Effect.promise(() => import("../../../event-page/schedule-now.js")),
+      ],
+      { concurrency: "unbounded" }
+    );
+
+    if (signal.aborted) {
+      return;
+    }
+
+    if (lanes !== null) {
+      roomLanes.startRoomLanes({ lanes, onDay, signal });
+    }
+
+    if (rail !== null && scheduleRail !== null) {
+      scheduleRail.startScheduleRail(rail, signal);
+    }
+
+    scheduleNow.startScheduleNow(signal);
+  }
+);
+
+const startSafely = (
   options: Readonly<{ onDay: (date: string) => void; signal: AbortSignal }>
-) => {
-  const { onDay, signal } = options;
-  const lanes = document.querySelector<HTMLElement>(".room-lanes");
-  const rail = document.querySelector<HTMLElement>(".schedule-rail");
-
-  const [roomLanes, scheduleRail, scheduleNow] = await Promise.all([
-    import("../../../event-page/room-lanes.js"),
-    rail === null ? null : import("../../../event-page/schedule-rail.js"),
-    import("../../../event-page/schedule-now.js"),
-  ]);
-
-  if (signal.aborted) {
-    return;
-  }
-
-  if (lanes !== null) {
-    roomLanes.startRoomLanes({ lanes, onDay, signal });
-  }
-
-  if (rail !== null && scheduleRail !== null) {
-    scheduleRail.startScheduleRail(rail, signal);
-  }
-
-  scheduleNow.startScheduleNow(signal);
-};
-
-const startSafely = async (
-  options: Readonly<{ onDay: (date: string) => void; signal: AbortSignal }>
-) => {
-  try {
-    await startScripts(options);
-  } catch (error) {
-    reportError(error);
-  }
-};
+) =>
+  startScripts(options).pipe(
+    Effect.catchCause((cause) =>
+      Effect.sync(() => {
+        reportError(Cause.squash(cause));
+      })
+    )
+  );
 
 export const startEnhancements = (onDay: (date: string) => void) => {
   const controller = new AbortController();
@@ -58,7 +70,7 @@ export const startEnhancements = (onDay: (date: string) => void) => {
       return;
     }
 
-    void startSafely({ onDay, signal });
+    Effect.runFork(startSafely({ onDay, signal }));
   };
 
   requestAnimationFrame(mount);

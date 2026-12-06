@@ -802,7 +802,7 @@ export const BulkChange = Command.make(
     },
   },
   ({ eventSlug, locale, reloadHref, status }) =>
-    Effect.promise(async () => await bulkStatusModule).pipe(
+    Effect.promise(() => bulkStatusModule).pipe(
       Effect.flatMap(({ bulkChangeStatus }) =>
         bulkChangeStatus({
           eventSlug,

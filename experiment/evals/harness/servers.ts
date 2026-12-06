@@ -7,6 +7,8 @@ import { connect } from "node:net";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
+import { Data } from "effect";
+
 import { readEnvFile } from "./env-file.ts";
 import { harnessPaths } from "./paths.ts";
 
@@ -18,9 +20,9 @@ export type Target = "baseline" | "new" | "rust";
 
 export type Occupant = "django" | "new" | "none" | "rust" | "unknown";
 
-export class HarnessError extends Error {
-  override readonly name = "HarnessError";
-}
+export class HarnessError extends Data.TaggedError("HarnessError")<{
+  readonly message: string;
+}> {}
 
 const isListening = async (port: number) => {
   const socket = connect({ host: "127.0.0.1", port });
@@ -86,9 +88,9 @@ export const requireSeed = () => {
   ].filter((file) => !existsSync(file));
 
   if (missing.length > 0) {
-    throw new HarnessError(
-      `The e2e seed is missing (${missing.join(", ")}). Run \`mise run test:e2e:prep\` from the repo root first.`
-    );
+    throw new HarnessError({
+      message: `The e2e seed is missing (${missing.join(", ")}). Run \`mise run test:e2e:prep\` from the repo root first.`,
+    });
   }
 };
 
@@ -98,29 +100,29 @@ export const requireBuild = () => {
   );
 
   if (missing.length > 0) {
-    throw new HarnessError(
-      `The experiment build is missing (${missing.join(", ")}). Run \`mise run experiment:build\` first.`
-    );
+    throw new HarnessError({
+      message: `The experiment build is missing (${missing.join(", ")}). Run \`mise run experiment:build\` first.`,
+    });
   }
 };
 
 export const requireDjangoBuild = () => {
   if (!existsSync(path.join(harnessPaths.venvBin, "django-admin"))) {
-    throw new HarnessError(
-      `${harnessPaths.venvBin}/django-admin is missing. Run \`poetry install\` from the repo root.`
-    );
+    throw new HarnessError({
+      message: `${harnessPaths.venvBin}/django-admin is missing. Run \`poetry install\` from the repo root.`,
+    });
   }
 
   if (!existsSync(harnessPaths.djangoViteManifest)) {
-    throw new HarnessError(
-      `Django's client build is missing (${harnessPaths.djangoViteManifest}): every page would answer 500. Run \`aubr -C src/ludamus/client build\` from the repo root.`
-    );
+    throw new HarnessError({
+      message: `Django's client build is missing (${harnessPaths.djangoViteManifest}): every page would answer 500. Run \`aubr -C src/ludamus/client build\` from the repo root.`,
+    });
   }
 
   if (!existsSync(harnessPaths.djangoVendoredHtmx)) {
-    throw new HarnessError(
-      `${harnessPaths.djangoVendoredHtmx} is missing: Django's pages would load without htmx. It is git-ignored, so copy it from a checkout that has it.`
-    );
+    throw new HarnessError({
+      message: `${harnessPaths.djangoVendoredHtmx} is missing: Django's pages would load without htmx. It is git-ignored, so copy it from a checkout that has it.`,
+    });
   }
 };
 
@@ -132,9 +134,9 @@ export const requireRustBuild = () => {
   ].filter((file) => !existsSync(file));
 
   if (missing.length > 0) {
-    throw new HarnessError(
-      `The Laravel Rust build is missing (${missing.join(", ")}). In laravel-rust/, run \`npm run build:ssr\` and \`cargo build --release\`.`
-    );
+    throw new HarnessError({
+      message: `The Laravel Rust build is missing (${missing.join(", ")}). In laravel-rust/, run \`npm run build:ssr\` and \`cargo build --release\`.`,
+    });
   }
 };
 
@@ -143,7 +145,9 @@ const e2eEnvironment = () => {
   const secretKey = file.get("SECRET_KEY");
 
   if (secretKey === undefined) {
-    throw new HarnessError(`${harnessPaths.e2eEnv} has no SECRET_KEY.`);
+    throw new HarnessError({
+      message: `${harnessPaths.e2eEnv} has no SECRET_KEY.`,
+    });
   }
 
   return { file, secretKey };
@@ -278,9 +282,9 @@ const waitUntilHealthy = async (
   const { child, logFile, target } = server;
 
   if (child !== undefined && child.exitCode !== null) {
-    throw new HarnessError(
-      `The ${target} server exited with code ${child.exitCode} before it answered on :${PORT}. See ${logFile}.`
-    );
+    throw new HarnessError({
+      message: `The ${target} server exited with code ${child.exitCode} before it answered on :${PORT}. See ${logFile}.`,
+    });
   }
 
   if ((await statusOf(`${BASE_URL}/healthz/`)) === 200) {
@@ -290,9 +294,9 @@ const waitUntilHealthy = async (
   if (Date.now() > deadline) {
     await stopServer(server);
 
-    throw new HarnessError(
-      `The ${target} server did not answer ${BASE_URL}/healthz/ within ${READY_TIMEOUT_MS / 1000}s. See ${logFile}.`
-    );
+    throw new HarnessError({
+      message: `The ${target} server did not answer ${BASE_URL}/healthz/ within ${READY_TIMEOUT_MS / 1000}s. See ${logFile}.`,
+    });
   }
 
   await delay(POLL_MS);
@@ -361,9 +365,9 @@ export const acquireServer = async (
   }
 
   if (occupant !== "none") {
-    throw new HarnessError(
-      `Port ${PORT} is busy with ${occupantName[occupant]}, but this run wants the ${target} server. Stop it first: \`mise run test:e2e:kill\`.`
-    );
+    throw new HarnessError({
+      message: `Port ${PORT} is busy with ${occupantName[occupant]}, but this run wants the ${target} server. Stop it first: \`mise run test:e2e:kill\`.`,
+    });
   }
 
   return await startServer(target, logDirectory);

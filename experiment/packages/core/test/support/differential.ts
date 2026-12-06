@@ -1,4 +1,4 @@
-import { DateTime, Predicate, Schema } from "effect";
+import { DateTime, Predicate, Result, Schema } from "effect";
 
 export type Json =
   | string
@@ -39,18 +39,22 @@ const canonical = (value: Json): Json => {
   );
 };
 
+const jsonText = (value: Json) =>
+  Result.getOrThrow(
+    Schema.encodeUnknownResult(Schema.fromJsonString(Schema.Unknown))(value)
+  );
+
 export const replay = <S extends Schema.Decoder<unknown>>(options: {
   readonly cases: readonly DifferentialCase[];
   readonly input: S;
   readonly run: (input: S["Type"]) => Json;
 }): readonly Mismatch[] => {
-  const decode = Schema.decodeUnknownSync(options.input);
+  const decode = Schema.decodeUnknownResult(options.input);
 
   return options.cases.flatMap((testCase, index) => {
-    const port = options.run(decode(testCase.input));
+    const port = options.run(Result.getOrThrow(decode(testCase.input)));
 
-    return JSON.stringify(canonical(port)) ===
-      JSON.stringify(canonical(testCase.output))
+    return jsonText(canonical(port)) === jsonText(canonical(testCase.output))
       ? []
       : [{ index, input: testCase.input, port, python: testCase.output }];
   });

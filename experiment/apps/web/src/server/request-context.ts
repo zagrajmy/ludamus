@@ -10,12 +10,12 @@ import { instantFromMillis } from "./format/instant.js";
 import type { Instant } from "./format/instant.js";
 import { MissingRootSphere } from "./missing-root-sphere.js";
 
-export class UnknownSphere extends Schema.TaggedError<UnknownSphere>()(
-  "UnknownSphere",
-  {
-    host: Schema.String,
-  }
-) {
+export class UnknownSphere extends Schema.TaggedError<
+  UnknownSphere,
+  { readonly brand: unique symbol }
+>()("UnknownSphere", {
+  host: Schema.String,
+}) {
   override get message(): string {
     return `No sphere is served at ${this.host}`;
   }

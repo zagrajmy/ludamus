@@ -1,4 +1,5 @@
 import { Effect, Predicate, Schema } from "effect";
+import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 import { Command, Mount } from "effect/ui";
 
 import { writeFlashCookie } from "../../panel/leaving.js";
@@ -8,6 +9,7 @@ import {
   stepPath,
 } from "../../propose/flags.js";
 import { PostedForm } from "../../propose/model.js";
+import { loaded } from "../shell/hydrate.js";
 import { ProposeMessage, SnapshotIntent } from "./message.js";
 import type { SubmitRefusal } from "./message.js";
 
@@ -46,24 +48,23 @@ export const PostStep = Command.make(
   },
   ({ categoryId, data, eventSlug, step }) =>
     Effect.gen(function* postStep() {
-      const response = yield* Effect.tryPromise(
-        async () =>
-          await fetch(stepPath({ eventSlug, step }), {
-            body: toFormData(data),
-            credentials: "same-origin",
-            headers:
-              categoryId === null
-                ? {}
-                : { [PROPOSE_CATEGORY_HEADER]: String(categoryId) },
-            method: "POST",
-          })
+      const response = yield* HttpClient.execute(
+        HttpClientRequest.post(stepPath({ eventSlug, step })).pipe(
+          HttpClientRequest.bodyFormData(toFormData(data)),
+          HttpClientRequest.setHeaders(
+            categoryId === null
+              ? {}
+              : { [PROPOSE_CATEGORY_HEADER]: String(categoryId) }
+          )
+        )
+      ).pipe(
+        Effect.provide(FetchHttpClient.layer),
+        Effect.provideService(FetchHttpClient.RequestInit, {
+          credentials: "same-origin",
+        })
       );
 
-      const payload = yield* Effect.tryPromise(async () => {
-        const body: unknown = await response.json();
-
-        return body;
-      });
+      const payload = yield* response.json;
 
       const outcome = yield* decodeResponse(payload);
 
@@ -152,7 +153,7 @@ export const SubmitProposal = Command.make(
   (input) =>
     Effect.gen(function* submitOnServer() {
       const { submitProposal } = yield* Effect.promise(
-        async () => await import("./submit.js")
+        () => import("./submit.js")
       );
 
       const outcome = yield* submitProposal(input);
@@ -188,9 +189,7 @@ export const EnhanceWriteIn = Mount.make(
   "EnhanceWriteIn",
   { args: { name: Schema.String } },
   (element: HTMLElement) =>
-    Effect.tryPromise(
-      async () => await import("../../propose/write-in-chips.js")
-    ).pipe(
+    loaded(() => import("../../propose/write-in-chips.js")).pipe(
       Effect.flatMap((module) =>
         Effect.sync(() => {
           const input = element.querySelector("input[data-write-in-chips]");

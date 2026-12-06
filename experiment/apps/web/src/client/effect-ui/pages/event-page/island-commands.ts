@@ -5,8 +5,8 @@ import {
 } from "@zagrajmy/core/contracts";
 import { publicDisplayName } from "@zagrajmy/core/user";
 import { formatDate } from "@zagrajmy/i18n";
-import { DateTime, Effect, Option, Schema } from "effect";
-import { HttpClientResponse } from "effect/http";
+import { Clock, DateTime, Effect, Option, Schema } from "effect";
+import { FetchHttpClient, HttpClient, HttpClientResponse } from "effect/http";
 import { Command, Component } from "effect/ui";
 
 import { Locale, translator } from "../../../../ui/i18n.js";
@@ -28,7 +28,7 @@ export const QueryUpdate = Schema.Tuple([
 const Projection = {
   filters: FilterState,
   folded: Schema.Array(Schema.String),
-  now: Schema.Number,
+  now: Schema.Finite,
   roomsDay: Schema.String,
 };
 
@@ -112,11 +112,8 @@ export const SwapSchedule = Command.make(
   "SwapSchedule",
   { args: { view: ScheduleView } },
   ({ view }) =>
-    Effect.promise(
-      async () =>
-        await swapSchedule(
-          `${window.location.pathname}${window.location.search}`
-        )
+    Effect.suspend(() =>
+      swapSchedule(`${window.location.pathname}${window.location.search}`)
     ).pipe(
       Effect.map((ok) => ScheduleIslandMessage.SwappedSchedule({ ok, view }))
     )
@@ -154,11 +151,9 @@ export const ShowDialog = Command.make(
   (options) =>
     dialogBodyRendered(options.sessionId).pipe(
       Effect.andThen(
-        Effect.promise(async () => {
-          const { showSessionDialog } = await import("./dom-dialog.js");
-
-          await showSessionDialog(options);
-        })
+        Effect.promise(() => import("./dom-dialog.js")).pipe(
+          Effect.flatMap(({ showSessionDialog }) => showSessionDialog(options))
+        )
       ),
       Effect.as(Component.noop)
     )
@@ -168,11 +163,10 @@ export const CloseDialog = Command.make(
   "CloseDialog",
   { args: { sessionId: Schema.Int } },
   ({ sessionId }) =>
-    Effect.promise(async () => {
-      const { closeSessionDialog } = await import("./dom-dialog.js");
-
-      await closeSessionDialog(sessionId);
-    }).pipe(Effect.as(Component.noop))
+    Effect.promise(() => import("./dom-dialog.js")).pipe(
+      Effect.flatMap(({ closeSessionDialog }) => closeSessionDialog(sessionId)),
+      Effect.as(Component.noop)
+    )
 );
 
 const decodeSession = Schema.decodeUnknownEffect(
@@ -183,24 +177,15 @@ export const ReadSession = Command.make(
   "ReadSession",
   { args: { sessionId: Schema.Int, slug: Schema.String } },
   ({ sessionId, slug }) =>
-    Effect.tryPromise(async () => {
-      const response = await fetch(
-        `/event/${slug}/session/${sessionId}/view/`,
-        {
-          credentials: "same-origin",
-          headers: { accept: "application/json" },
-          method: "POST",
-        }
-      );
-
-      if (!response.ok) {
-        throw new Error(`Session view answered ${String(response.status)}.`);
-      }
-
-      const body: unknown = await response.json();
-
-      return body;
+    HttpClient.post(`/event/${slug}/session/${sessionId}/view/`, {
+      headers: { accept: "application/json" },
     }).pipe(
+      Effect.flatMap(HttpClientResponse.filterStatusOk),
+      Effect.flatMap((response) => response.json),
+      Effect.provide(FetchHttpClient.layer),
+      Effect.provideService(FetchHttpClient.RequestInit, {
+        credentials: "same-origin",
+      }),
       Effect.flatMap(decodeSession),
       Effect.map((session) => ScheduleIslandMessage.GotSession({ session })),
       Effect.orElseSucceed(() =>
@@ -295,7 +280,9 @@ export const SelectInputText = Command.make(
 );
 
 export const ReadClock = Command.make("ReadClock", {}, () =>
-  Effect.sync(() => ScheduleIslandMessage.ReadClock({ now: Date.now() }))
+  Clock.currentTimeMillis.pipe(
+    Effect.map((now) => ScheduleIslandMessage.ReadClock({ now }))
+  )
 );
 
 export const PatchBookmark = Command.make(
@@ -347,7 +334,7 @@ export const PatchSeat = Command.make(
     })
 );
 
-const loadBackend = Effect.promise(async () => await import("../../../rpc.js"));
+const loadBackend = Effect.promise(() => import("../../../rpc.js"));
 
 const seatsOf = (
   seats: Readonly<{
@@ -521,9 +508,10 @@ export const ToggleBookmark = Command.make(
       const settled = yield* postApi(bookmarkPath(sessionId), {}).pipe(
         Effect.flatMap(
           HttpClientResponse.matchStatus({
-            "2xx": HttpClientResponse.schemaBodyJson(
-              toggleBookmarkContract.output
-            ),
+            "2xx": (response) =>
+              HttpClientResponse.schemaBodyJson(toggleBookmarkContract.output)(
+                response
+              ),
             401: () =>
               Effect.sync(() => {
                 window.location.assign(

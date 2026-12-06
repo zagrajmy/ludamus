@@ -115,6 +115,47 @@ test("Chats from every sphere and party sit in one list, each saying what it is"
   await expect(panel.getByText(copy.emptyEvent)).toBeVisible();
 });
 
+test("The latest activity leads the list, and a new chat with no messages counts from when it began", async ({
+  page,
+}) => {
+  const hour = 60 * 60 * 1000;
+  const now = Date.now();
+  const longTalk: Conversation = {
+    ...party,
+    createdAt: now - 240 * hour,
+    id: "conversation:31",
+    name: "Long talk",
+    title: "Long talk",
+  };
+  const fresh: Conversation = {
+    ...party,
+    createdAt: now - hour,
+    id: "conversation:32",
+    kind: "group",
+    name: "Fresh group",
+    title: "Fresh group",
+  };
+  const quietSession = { ...elsewhere, createdAt: now - 72 * hour, sphere: 1 };
+  await routeBootstrap(page, [
+    { canMessage: true, conversations: [longTalk, fresh], rooms: [organizers, quietSession] },
+  ]);
+  await FakeWorker.install(page, {
+    [longTalk.id]: { at: now - 2 * hour, mentionedBy: [], unread: false },
+  });
+
+  await page.goto("/");
+  await launcherOf(page).click();
+  const rows = panelOf(page)
+    .getByRole("navigation", { name: copy.roomsLabel })
+    .getByRole("listitem");
+  await expect(rows).toHaveText([
+    /Fresh group/u,
+    /Long talk/u,
+    new RegExp(quietSession.title, "u"),
+    new RegExp(organizers.title, "u"),
+  ]);
+});
+
 test("A party's chat belongs to the party: nobody renames or leaves it there", async ({ page }) => {
   await routeBootstrap(page, [{ canMessage: true, conversations: [party], rooms: [] }]);
   await FakeWorker.install(page);

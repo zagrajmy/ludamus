@@ -305,16 +305,17 @@ const commit = Effect.fn("SubmitEnrollments.commit")(function* commit(options: {
         ),
       });
 
-      const expiries = yield* Effect.all(
-        batch.heldSeats.map((held) =>
+      const expiries = yield* Effect.forEach(
+        batch.heldSeats,
+        (held) =>
           holdSeat({
             actorName: fullName(viewer),
             partyId,
             sessionId: session.sessionId,
             sessionTitle: locked.value.title,
             userId: held.userId,
-          })
-        )
+          }),
+        { concurrency: 1 }
       );
 
       return { batch, expiries };
@@ -372,25 +373,24 @@ const submit = Effect.fn("SubmitEnrollments.submit")(function* submit(
   const scheduler = yield* OfferExpiryScheduler;
   const notifier = yield* EnrollmentNotifier;
 
-  yield* Effect.all(
-    expiries.map((item) => scheduler.scheduleExpiry(item)),
-    { discard: true }
-  );
+  yield* Effect.forEach(expiries, (item) => scheduler.scheduleExpiry(item), {
+    discard: true,
+  });
 
   if (batch.freedSeat) {
     yield* fillFreedSeats(session.sessionId);
   }
 
-  yield* Effect.all(
-    batch.enrolledMemberUserIds.map((recipientUserId) =>
+  yield* Effect.forEach(
+    batch.enrolledMemberUserIds,
+    (recipientUserId) =>
       notifier.notifyPartyEnrolled({
         actorName: fullName(viewer),
         eventSlug: session.eventSlug,
         recipientUserId,
         sessionId: session.sessionId,
         sessionTitle: session.title,
-      })
-    ),
+      }),
     { discard: true }
   );
 
@@ -443,16 +443,15 @@ const freshFooter = Effect.fn("SubmitEnrollments.freshFooter")(
 
 export const submitEnrollments = implement(submitEnrollmentsContract, (input) =>
   submit(input).pipe(
-    Effect.flatMap((notices) =>
-      freshFooter(input.sessionId).pipe(
-        Effect.map(({ eventSlug, footer, seats }): SubmittedEnrollments => ({
-          eventSlug,
-          footer,
-          notices,
-          seats,
-          sessionId: input.sessionId,
-        }))
-      )
+    Effect.zipWith(
+      freshFooter(input.sessionId),
+      (notices, { eventSlug, footer, seats }): SubmittedEnrollments => ({
+        eventSlug,
+        footer,
+        notices,
+        seats,
+        sessionId: input.sessionId,
+      })
     ),
     Effect.catchTag("EnrollmentRefused", (refused) =>
       input.mode === "explicit"
