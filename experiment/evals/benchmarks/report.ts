@@ -290,8 +290,7 @@ for (const name of readdirSync(resultsDirectory).toSorted()) {
   }
 }
 
-/** The numbered runs of a target when there are any, else its single committed run. */
-const repeatedRuns = (
+const numberedRunsOrTheSingleCommittedOne = (
   target: "new" | "old",
   single: typeof BenchSchema.Type | null
 ): readonly (typeof BenchSchema.Type)[] => {
@@ -345,8 +344,8 @@ if (rustRuns.size > 0) {
   );
 
   const targets: [string, readonly (typeof BenchSchema.Type)[]][] = [
-    ["Django", repeatedRuns("old", old)],
-    ["Node", repeatedRuns("new", fresh)],
+    ["Django", numberedRunsOrTheSingleCommittedOne("old", old)],
+    ["Node", numberedRunsOrTheSingleCommittedOne("new", fresh)],
     ...rustRuns.entries(),
   ];
 

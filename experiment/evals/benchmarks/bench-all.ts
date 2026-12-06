@@ -8,8 +8,7 @@ import {
   readFileSync,
   writeFileSync,
 } from "node:fs";
-import { get } from "node:http";
-import type { IncomingMessage } from "node:http";
+import { get, IncomingMessage } from "node:http";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { parseArgs } from "node:util";
@@ -140,19 +139,20 @@ const measure = (label: string, port: number) => {
   }
 };
 
-// Unlike `measure`, keeps this process's event loop free so it can sample the
-// server's processes while run.ts drives the load.
-const measureSampled = async (
+const measureWithTheEventLoopFreeToSample = async (
   label: string,
   port: number,
   pids: Readonly<Record<string, number>>
 ) => {
   const finish = sampleProcesses(pids);
+
   const run = spawn("node", runArguments(label, port), {
     cwd: experiment,
     stdio: "inherit",
   });
-  const [code] = await once(run, "exit");
+
+  const exit: unknown[] = await once(run, "exit");
+  const [code] = exit;
   const processes = finish();
 
   if (code !== 0) {
@@ -160,9 +160,11 @@ const measureSampled = async (
   }
 
   const file = path.resolve(resultsDirectory, `bench-${label}.json`);
+
   const result = Schema.decodeUnknownSync(
     Schema.Record(Schema.String, Schema.Unknown)
   )(JSON.parse(readFileSync(file, "utf-8")));
+
   writeFileSync(file, `${JSON.stringify({ ...result, processes }, null, 2)}\n`);
 };
 
@@ -254,31 +256,46 @@ const benchNew = async (label: string) => {
 
 type RustVariant = Readonly<{ ssr: boolean; tokioWorkerThreads?: string }>;
 
-// "capped" matches gunicorn's one worker with two threads in benchOld.
-const rustVariants: Readonly<Record<string, RustVariant>> = {
-  "rust-csr-capped": { ssr: false, tokioWorkerThreads: "2" },
+const threadsOfGunicornsOneWorkerInBenchOld = "2";
+
+const rustVariants = {
+  "rust-csr-capped": {
+    ssr: false,
+    tokioWorkerThreads: threadsOfGunicornsOneWorkerInBenchOld,
+  },
   "rust-ssr": { ssr: true },
-  "rust-ssr-capped": { ssr: true, tokioWorkerThreads: "2" },
-};
+  "rust-ssr-capped": {
+    ssr: true,
+    tokioWorkerThreads: threadsOfGunicornsOneWorkerInBenchOld,
+  },
+} as const satisfies Readonly<Record<string, RustVariant>>;
+
+const rustVariantsByName = new Map<string, RustVariant>(
+  Object.entries(rustVariants)
+);
 
 const rustRoot = path.resolve(repoRoot, "laravel-rust");
 
 const inertiaSsrPort = 13_714;
 
-// The SSR gateway falls back to client rendering without a word when the
-// sidecar fails, so a run proves the HTML it measures was rendered.
-const requireServerRendered = async (port: number, ssr: boolean) => {
-  const message = await new Promise<IncomingMessage>((resolve, reject) => {
-    get(
-      {
-        headers: { host: `localhost:${port}` },
-        host: "127.0.0.1",
-        path: "/about/",
-        port,
-      },
-      resolve
-    ).on("error", reject);
+const proveTheMeasuredHtmlWasRenderedAsAskedSinceSsrFallsBackSilently = async (
+  port: number,
+  ssr: boolean
+) => {
+  const request = get({
+    headers: { host: `localhost:${port}` },
+    host: "127.0.0.1",
+    path: "/about/",
+    port,
   });
+
+  const response: unknown[] = await once(request, "response");
+  const [message] = response;
+
+  if (!(message instanceof IncomingMessage)) {
+    throw new TypeError(`laravel-rust on ${port}: no response to /about/`);
+  }
+
   let html = "";
 
   for await (const chunk of message) {
@@ -295,6 +312,7 @@ const requireServerRendered = async (port: number, ssr: boolean) => {
 const benchRustVariant = async (label: string, variant: RustVariant) => {
   const port = 8012;
   const database = retargetDatabase(port);
+
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     APP_DEBUG: "false",
@@ -321,11 +339,16 @@ const benchRustVariant = async (label: string, variant: RustVariant) => {
         stdio: ["ignore", "ignore", "inherit"],
       })
     : undefined;
-  const server = spawn(path.resolve(rustRoot, "target/release/zagrajmy-rust"), [], {
-    cwd: rustRoot,
-    env,
-    stdio: ["ignore", "ignore", "inherit"],
-  });
+
+  const server = spawn(
+    path.resolve(rustRoot, "target/release/zagrajmy-rust"),
+    [],
+    {
+      cwd: rustRoot,
+      env,
+      stdio: ["ignore", "ignore", "inherit"],
+    }
+  );
 
   try {
     if (sidecar !== undefined) {
@@ -333,11 +356,17 @@ const benchRustVariant = async (label: string, variant: RustVariant) => {
     }
 
     await waitForServer(`http://localhost:${port}/up`, 60_000);
-    await requireServerRendered(port, variant.ssr);
-    await measureSampled(label, port, {
-      server: server.pid ?? 0,
-      ...(sidecar?.pid === undefined ? {} : { sidecar: sidecar.pid }),
-    });
+    await proveTheMeasuredHtmlWasRenderedAsAskedSinceSsrFallsBackSilently(
+      port,
+      variant.ssr
+    );
+
+    const pids =
+      sidecar?.pid === undefined
+        ? { server: server.pid ?? 0 }
+        : { server: server.pid ?? 0, sidecar: sidecar.pid };
+
+    await measureWithTheEventLoopFreeToSample(label, port, pids);
   } finally {
     await stop(server);
 
@@ -352,23 +381,44 @@ const repeats = Number(values.repeat);
 const runLabel = (name: string, run: number) =>
   repeats === 1 ? name : `${name}.${run}`;
 
-const benchRust = async (run: number) => {
-  const chosen = values["rust-variant"] ?? Object.keys(rustVariants);
+const inSequence = async <A>(
+  items: readonly A[],
+  step: (item: A) => Promise<void>
+) => {
+  await Effect.runPromise(
+    Effect.forEach(
+      items,
+      (item) =>
+        Effect.promise(async () => {
+          await step(item);
+        }),
+      {
+        discard: true,
+      }
+    )
+  );
+};
 
-  for (const name of chosen) {
-    const variant = rustVariants[name];
+const benchRust = async (run: number) => {
+  const chosen = values["rust-variant"] ?? [...rustVariantsByName.keys()];
+
+  await inSequence(chosen, async (name) => {
+    const variant = rustVariantsByName.get(name);
 
     if (variant === undefined) {
       throw new Error(`unknown rust variant ${name}`);
     }
 
     await benchRustVariant(runLabel(name, run), variant);
-  }
+  });
 };
 
-// Round-robin, so a slow stretch on a shared machine lands on every target
-// rather than on whichever one happened to be running.
-for (let run = 1; run <= repeats; run += 1) {
+const roundRobinSoASlowStretchLandsOnEveryTarget = Array.from(
+  { length: repeats },
+  (_, index) => index + 1
+);
+
+await inSequence(roundRobinSoASlowStretchLandsOnEveryTarget, async (run) => {
   if (targets.has("old")) {
     await benchOld(runLabel("old", run));
   }
@@ -380,7 +430,7 @@ for (let run = 1; run <= repeats; run += 1) {
   if (targets.has("rust")) {
     await benchRust(run);
   }
-}
+});
 
 if (values["skip-report"]) {
   process.exit(0);

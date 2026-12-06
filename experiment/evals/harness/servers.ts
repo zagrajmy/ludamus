@@ -174,8 +174,15 @@ const djangoEnvironment = () => {
   };
 };
 
-// The slice writes Django's tables since its panel and wizard pages do (one transaction
-// per write), so it opens the seeded database read-write like the other two servers.
+const panelAndWizardWritesNeedReadWrite = "mode=rw";
+
+const djangoFilemailCaptureTheSpecsRead = path.join(
+  harnessPaths.e2e,
+  ".e2e-mail"
+);
+
+const wizardStateOutgrowsCookieSessions = "file";
+
 const rustEnvironment = () => {
   const { secretKey } = e2eEnvironment();
 
@@ -185,16 +192,14 @@ const rustEnvironment = () => {
     APP_ENV: "production",
     APP_KEY: `base64:${randomBytes(32).toString("base64")}`,
     APP_URL: BASE_URL,
-    DATABASE_URL: `sqlite://${harnessPaths.database}?mode=rw`,
+    DATABASE_URL: `sqlite://${harnessPaths.database}?${panelAndWizardWritesNeedReadWrite}`,
     DJANGO_SECRET_KEY: secretKey,
     INERTIA_SSR: "true",
     LOG_LEVEL: "warn",
-    // Django's filemail capture: the specs read promotion mail from this directory.
-    MAIL_FILE_DIR: path.join(harnessPaths.e2e, ".e2e-mail"),
+    MAIL_FILE_DIR: djangoFilemailCaptureTheSpecsRead,
     MAIL_MAILER: "file",
     SERVER_PORT: String(PORT),
-    // The proposal wizard keeps a half-written proposal between steps; a cookie holds 4 KB.
-    SESSION_DRIVER: "file",
+    SESSION_DRIVER: wizardStateOutgrowsCookieSessions,
   };
 };
 
