@@ -185,7 +185,13 @@ test.describe("Big event hero while the web font loads", () => {
     await page.goto("/event/kapitularz-2025-anonymized/", { waitUntil: "domcontentloaded" });
     const schedule = page.getByRole("heading", { name: "Sessions", exact: true, level: 2 });
     await expect(schedule).toBeVisible();
-    await page.evaluate(() => new Promise(requestAnimationFrame));
+    await page.evaluate(async () => {
+      // NOTE: a narrow system font can hide a missing Outfit fallback on this page.
+      const root = document.documentElement;
+      const fonts = getComputedStyle(root).getPropertyValue("--font-sans");
+      root.style.setProperty("--font-sans", fonts.replace(/system-ui,\s*sans-serif/u, "monospace"));
+      await new Promise(requestAnimationFrame);
+    });
     const before = await schedule.boundingBox();
 
     releaseFont();

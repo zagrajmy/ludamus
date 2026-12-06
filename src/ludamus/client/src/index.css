@@ -91,7 +91,9 @@
 @custom-variant float (@media (min-width: 40rem) and (min-height: 30rem));
 
 @theme {
-  --font-sans: "Outfit", "Outfit Fallback", system-ui, sans-serif;
+  /* NOTE: Firefox can skip the adjusted bold face while Outfit is loading.
+     Keep the same system font families available before the generic fallback. */
+  --font-sans: "Outfit", "Outfit Fallback", Arial, "Liberation Sans", Arimo, system-ui, sans-serif;
 
   --color-warm-50: #fdfcfb;
   --color-warm-100: #f7f5f3;
