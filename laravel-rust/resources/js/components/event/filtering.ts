@@ -428,7 +428,7 @@ const haystackOf = (session: Session) => {
   if (known !== undefined) {
     return known;
   }
-  const { data } = session;
+  const data = sessionAttributes(session);
   const tags = (data["data-tags"] ?? "").replaceAll(",", " ");
   const haystack = normalizeText(
     `${data["data-title"] ?? ""} ${data["data-host"] ?? ""} ${session.description} ${tags}`,
