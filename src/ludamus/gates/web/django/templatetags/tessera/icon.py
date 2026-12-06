@@ -61,7 +61,9 @@ def icon(name: str, *, variant: str = "outline", **kwargs: object) -> str:
 
 def _render(variant: str, name: str, kwargs: Mapping[str, Hashable]) -> str:
     renderer = _VARIANT_RENDERERS[variant]
-    attrs = tuple(kwargs.items())
+    # NOTE: 1 and True are equal and hash alike but render differently, so
+    # each value's type is part of the key.
+    attrs = tuple((key, value, type(value)) for key, value in kwargs.items())
     try:
         hash(attrs)
     except TypeError:
@@ -75,6 +77,8 @@ def _render(variant: str, name: str, kwargs: Mapping[str, Hashable]) -> str:
 # The markup is a pure function of these arguments, so it is kept rather than
 # rebuilt. A miss raises instead of being cached, so a missing icon still logs.
 @lru_cache(maxsize=1024)
-def _rendered(variant: str, name: str, attrs: tuple[tuple[str, Hashable], ...]) -> str:
+def _rendered(
+    variant: str, name: str, attrs: tuple[tuple[str, Hashable, type], ...]
+) -> str:
     # heroicons already returns a SafeString.
-    return _VARIANT_RENDERERS[variant](name, **dict(attrs))
+    return _VARIANT_RENDERERS[variant](name, **{key: value for key, value, _ in attrs})

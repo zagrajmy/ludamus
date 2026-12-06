@@ -47,6 +47,15 @@ class TestIcon:
         assert 'onload="alert(1)"' not in html
         assert "&quot;" in html or "&amp;quot;" in html
 
+    def test_equal_attribute_values_of_different_types_render_apart(self) -> None:
+        tpl = Template(
+            '{% load tessera %}{% icon "user" data_n=one %}|'
+            '{% icon "user" data_n=yes %}'
+        )
+        number, boolean = tpl.render(Context({"one": 1, "yes": True})).split("|")
+        assert 'data-n="1"' in number
+        assert 'data-n="True"' in boolean
+
     @patch("ludamus.gates.web.django.templatetags.tessera.icon.settings")
     def test_missing_icon_raises_in_debug(self, mock_settings: object) -> None:
         mock_settings.DEBUG = True  # type: ignore[attr-defined]
