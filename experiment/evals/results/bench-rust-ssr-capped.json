@@ -18,41 +18,41 @@
       ],
       "lighthouse": null,
       "load": {
-        "bytesPerResponse": 22027,
+        "bytesPerResponse": 24197,
         "connections": 8,
-        "durationMs": 8014,
+        "durationMs": 8015,
         "errors": 0,
-        "requests": 7988,
-        "requestsPerSecond": 996.8101432754665,
+        "requests": 7896,
+        "requestsPerSecond": 985.2046796154727,
         "statuses": {
-          "200": 7988
+          "200": 7896
         },
         "totalMs": {
-          "count": 7988,
-          "max": 60.69745999999998,
-          "mean": 8.000766893465213,
-          "min": 2.1486700000000383,
-          "p50": 7.4280109999999695,
-          "p95": 13.179556999999932,
-          "p99": 18.8620549999996
+          "count": 7896,
+          "max": 53.820790999999986,
+          "mean": 8.100965091312059,
+          "min": 2.5913229999996474,
+          "p50": 7.471806999999899,
+          "p95": 13.84614000000056,
+          "p99": 19.828551999999945
         },
         "ttfbMs": {
-          "count": 7988,
-          "max": 60.649648999999954,
-          "mean": 7.960887309714563,
-          "min": 2.12824599999999,
-          "p50": 7.383469999999988,
-          "p95": 13.118806999999833,
-          "p99": 18.84297499999957
+          "count": 7896,
+          "max": 53.72151800000006,
+          "mean": 8.063345138677812,
+          "min": 2.569024999999783,
+          "p50": 7.437828000000081,
+          "p95": 13.801570000000538,
+          "p99": 19.811277999999675
         },
         "url": "http://crew.localhost:8012/"
       },
       "vitals": {
         "cumulativeLayoutShift": 0.0009,
-        "firstContentfulPaintMs": 1024,
-        "interactionToNextPaintMs": 104,
+        "firstContentfulPaintMs": 632,
+        "interactionToNextPaintMs": 80,
         "interactions": 2,
-        "largestContentfulPaintMs": 1672,
+        "largestContentfulPaintMs": 980,
         "leftPage": false,
         "reloads": 0,
         "runs": 3,
@@ -63,37 +63,37 @@
       "weight": {
         "byType": {
           "document": {
-            "bytes": 23383,
+            "bytes": 25553,
             "count": 1
           },
           "stylesheet": {
-            "bytes": 175387,
+            "bytes": 179774,
             "count": 1
           },
           "image": {
             "bytes": 34189,
             "count": 1
           },
-          "script": {
-            "bytes": 554599,
-            "count": 8
-          },
           "font": {
             "bytes": 32607,
             "count": 1
+          },
+          "script": {
+            "bytes": 555956,
+            "count": 8
           }
         },
         "consoleErrors": 0,
-        "cssBytes": 175387,
+        "cssBytes": 179774,
         "cumulativeLayoutShift": 0.0009476912683910794,
-        "domContentLoadedMs": 88,
-        "htmlBytes": 23383,
-        "jsBytes": 554599,
-        "largestContentfulPaintMs": 104,
-        "loadMs": 88,
+        "domContentLoadedMs": 69,
+        "htmlBytes": 25553,
+        "jsBytes": 555956,
+        "largestContentfulPaintMs": 100,
+        "loadMs": 70,
         "requests": 12,
         "status": 200,
-        "transferBytes": 820165,
+        "transferBytes": 828079,
         "url": "http://crew.localhost:8012/"
       }
     },
@@ -112,61 +112,57 @@
       ],
       "lighthouse": null,
       "load": {
-        "bytesPerResponse": 96797,
+        "bytesPerResponse": 98919,
         "connections": 8,
-        "durationMs": 8015,
+        "durationMs": 8027,
         "errors": 0,
-        "requests": 3812,
-        "requestsPerSecond": 475.6019883603118,
+        "requests": 3994,
+        "requestsPerSecond": 497.55395468513245,
         "statuses": {
-          "200": 3812
+          "200": 3994
         },
         "totalMs": {
-          "count": 3812,
-          "max": 110.06114299999899,
-          "mean": 16.790506662644287,
-          "min": 4.346340000000055,
-          "p50": 14.753655999997136,
-          "p95": 30.26914400000169,
-          "p99": 39.557976999996754
+          "count": 3994,
+          "max": 101.83135699999912,
+          "mean": 16.035609457436138,
+          "min": 3.8902090000010503,
+          "p50": 14.253985999999713,
+          "p95": 28.986723999998503,
+          "p99": 37.56049500000154
         },
         "ttfbMs": {
-          "count": 3812,
-          "max": 109.97756599999775,
-          "mean": 16.69993596117521,
-          "min": 4.2841259999986505,
-          "p50": 14.666030000000319,
-          "p95": 30.15862399999969,
-          "p99": 39.43792399999802
+          "count": 3994,
+          "max": 101.72127999999793,
+          "mean": 15.942312700801203,
+          "min": 3.823796000000584,
+          "p50": 14.178497000000789,
+          "p95": 28.874424999998155,
+          "p99": 37.3080009999976
         },
         "url": "http://localhost:8012/"
       },
       "vitals": {
         "cumulativeLayoutShift": 0.0001,
-        "firstContentfulPaintMs": 1448,
-        "interactionToNextPaintMs": 264,
+        "firstContentfulPaintMs": 960,
+        "interactionToNextPaintMs": 200,
         "interactions": 2,
-        "largestContentfulPaintMs": 1948,
+        "largestContentfulPaintMs": 1524,
         "leftPage": false,
         "reloads": 0,
         "runs": 3,
         "skippedSteps": 0,
         "steps": 2,
-        "throttledTtfbMs": 153
+        "throttledTtfbMs": 152
       },
       "weight": {
         "byType": {
           "document": {
-            "bytes": 98153,
+            "bytes": 100275,
             "count": 1
           },
           "stylesheet": {
-            "bytes": 175387,
+            "bytes": 179774,
             "count": 1
-          },
-          "script": {
-            "bytes": 645702,
-            "count": 9
           },
           "image": {
             "bytes": 26727,
@@ -175,19 +171,23 @@
           "font": {
             "bytes": 47730,
             "count": 2
+          },
+          "script": {
+            "bytes": 647709,
+            "count": 9
           }
         },
         "consoleErrors": 0,
-        "cssBytes": 175387,
+        "cssBytes": 179774,
         "cumulativeLayoutShift": 0.00004088858763376872,
-        "domContentLoadedMs": 199,
-        "htmlBytes": 98153,
-        "jsBytes": 645702,
-        "largestContentfulPaintMs": 368,
-        "loadMs": 235,
+        "domContentLoadedMs": 168,
+        "htmlBytes": 100275,
+        "jsBytes": 647709,
+        "largestContentfulPaintMs": 352,
+        "loadMs": 210,
         "requests": 14,
         "status": 200,
-        "transferBytes": 993699,
+        "transferBytes": 1002215,
         "url": "http://localhost:8012/"
       }
     },
@@ -249,78 +249,78 @@
       ],
       "lighthouse": null,
       "load": {
-        "bytesPerResponse": 58413,
+        "bytesPerResponse": 84075,
         "connections": 8,
-        "durationMs": 8012,
+        "durationMs": 8021,
         "errors": 0,
-        "requests": 3827,
-        "requestsPerSecond": 477.6842599021544,
+        "requests": 3542,
+        "requestsPerSecond": 441.61573735876965,
         "statuses": {
-          "200": 3827
+          "200": 3542
         },
         "totalMs": {
-          "count": 3827,
-          "max": 74.27890299999854,
-          "mean": 16.714239808988708,
-          "min": 4.798317000000679,
-          "p50": 15.28756300000532,
-          "p95": 29.1508779999931,
-          "p99": 41.52557999999408
+          "count": 3542,
+          "max": 65.92221000000427,
+          "mean": 18.070774240542043,
+          "min": 5.847693000003346,
+          "p50": 16.419093000004068,
+          "p95": 30.794824999997218,
+          "p99": 43.04372699999658
         },
         "ttfbMs": {
-          "count": 3827,
-          "max": 74.1945229999983,
-          "mean": 16.64205314319308,
-          "min": 4.750196000000869,
-          "p50": 15.216546999996353,
-          "p95": 29.096192999997584,
-          "p99": 41.42630599999393
+          "count": 3542,
+          "max": 65.86003400000482,
+          "mean": 17.969880264257437,
+          "min": 5.778193999998621,
+          "p50": 16.34542800000054,
+          "p95": 30.704149999997753,
+          "p99": 42.83410400000139
         },
         "url": "http://localhost:8012/event/autumn-open/"
       },
       "vitals": {
-        "cumulativeLayoutShift": 0.0023,
-        "firstContentfulPaintMs": 1120,
-        "interactionToNextPaintMs": 160,
+        "cumulativeLayoutShift": 0.0949,
+        "firstContentfulPaintMs": 784,
+        "interactionToNextPaintMs": 184,
         "interactions": 8,
-        "largestContentfulPaintMs": 1120,
+        "largestContentfulPaintMs": 784,
         "leftPage": false,
         "reloads": 0,
         "runs": 3,
         "skippedSteps": 3,
         "steps": 10,
-        "throttledTtfbMs": 152
+        "throttledTtfbMs": 153
       },
       "weight": {
         "byType": {
           "document": {
-            "bytes": 59799,
+            "bytes": 85461,
             "count": 1
           },
           "stylesheet": {
-            "bytes": 175387,
+            "bytes": 179774,
             "count": 1
-          },
-          "script": {
-            "bytes": 600634,
-            "count": 7
           },
           "font": {
             "bytes": 47730,
             "count": 2
+          },
+          "script": {
+            "bytes": 619448,
+            "count": 7
           }
         },
         "consoleErrors": 0,
-        "cssBytes": 175387,
-        "cumulativeLayoutShift": 0.0022908966408835517,
-        "domContentLoadedMs": 115,
-        "htmlBytes": 59799,
-        "jsBytes": 600634,
-        "largestContentfulPaintMs": 120,
-        "loadMs": 116,
+        "cssBytes": 179774,
+        "cumulativeLayoutShift": 0.09734379565715791,
+        "domContentLoadedMs": 24,
+        "htmlBytes": 85461,
+        "jsBytes": 619448,
+        "largestContentfulPaintMs": 104,
+        "loadMs": 75,
         "requests": 11,
         "status": 200,
-        "transferBytes": 883550,
+        "transferBytes": 932413,
         "url": "http://localhost:8012/event/autumn-open/"
       }
     },
@@ -382,78 +382,78 @@
       ],
       "lighthouse": null,
       "load": {
-        "bytesPerResponse": 384706,
+        "bytesPerResponse": 640163,
         "connections": 8,
-        "durationMs": 8057,
+        "durationMs": 8059,
         "errors": 0,
-        "requests": 1206,
-        "requestsPerSecond": 149.69030005965666,
+        "requests": 764,
+        "requestsPerSecond": 94.80427478843282,
         "statuses": {
-          "200": 1206
+          "200": 764
         },
         "totalMs": {
-          "count": 1206,
-          "max": 256.7438589999947,
-          "mean": 53.23742780596995,
-          "min": 19.436851000005845,
-          "p50": 49.91278100000636,
-          "p95": 87.97423300000082,
-          "p99": 109.41987099999096
+          "count": 764,
+          "max": 256.30965700000525,
+          "mean": 84.03249562434551,
+          "min": 31.013609999994515,
+          "p50": 75.80820600000152,
+          "p95": 142.32157899999584,
+          "p99": 176.4897590000037
         },
         "ttfbMs": {
-          "count": 1206,
-          "max": 256.26984300000186,
-          "mean": 52.971532886401285,
-          "min": 17.963071000005584,
-          "p50": 49.668776999998954,
-          "p95": 87.78911500000686,
-          "p99": 109.24101399999927
+          "count": 764,
+          "max": 256.00656100000197,
+          "mean": 83.48402799345595,
+          "min": 30.460705999998027,
+          "p50": 75.15314900000521,
+          "p95": 140.95369799999753,
+          "p99": 176.08797399999457
         },
         "url": "http://localhost:8012/event/kapitularz-2025-anonymized/"
       },
       "vitals": {
         "cumulativeLayoutShift": 0.2675,
-        "firstContentfulPaintMs": 1288,
-        "interactionToNextPaintMs": 616,
-        "interactions": 11,
-        "largestContentfulPaintMs": 1288,
+        "firstContentfulPaintMs": 996,
+        "interactionToNextPaintMs": 840,
+        "interactions": 12,
+        "largestContentfulPaintMs": 996,
         "leftPage": false,
         "reloads": 0,
         "runs": 3,
         "skippedSteps": 0,
         "steps": 10,
-        "throttledTtfbMs": 154
+        "throttledTtfbMs": 152
       },
       "weight": {
         "byType": {
           "stylesheet": {
-            "bytes": 175387,
+            "bytes": 179774,
             "count": 1
           },
           "document": {
-            "bytes": 386113,
+            "bytes": 641570,
             "count": 1
-          },
-          "script": {
-            "bytes": 600634,
-            "count": 7
           },
           "font": {
             "bytes": 32607,
             "count": 1
+          },
+          "script": {
+            "bytes": 619448,
+            "count": 7
           }
         },
         "consoleErrors": 0,
-        "cssBytes": 175387,
+        "cssBytes": 179774,
         "cumulativeLayoutShift": 0.26746493339538574,
-        "domContentLoadedMs": 149,
-        "htmlBytes": 386113,
-        "jsBytes": 600634,
-        "largestContentfulPaintMs": 148,
-        "loadMs": 150,
+        "domContentLoadedMs": 77,
+        "htmlBytes": 641570,
+        "jsBytes": 619448,
+        "largestContentfulPaintMs": 240,
+        "loadMs": 211,
         "requests": 10,
         "status": 200,
-        "transferBytes": 1194741,
+        "transferBytes": 1473399,
         "url": "http://localhost:8012/event/kapitularz-2025-anonymized/"
       }
     },
@@ -474,45 +474,45 @@
       "load": {
         "bytesPerResponse": 3989,
         "connections": 8,
-        "durationMs": 8002,
+        "durationMs": 8001,
         "errors": 0,
-        "requests": 24884,
-        "requestsPerSecond": 3109.615244108009,
+        "requests": 24644,
+        "requestsPerSecond": 3080.0249311795696,
         "statuses": {
-          "500": 24884
+          "500": 24644
         },
         "totalMs": {
-          "count": 24884,
-          "max": 19.401550000009593,
-          "mean": 2.56530169140809,
-          "min": 0.7855949999939185,
-          "p50": 2.41657099997974,
-          "p95": 3.999288000020897,
-          "p99": 5.612888000003295
+          "count": 24644,
+          "max": 19.004867000010563,
+          "mean": 2.5901457434263087,
+          "min": 0.9565589999838267,
+          "p50": 2.43869400001131,
+          "p95": 4.046510000014678,
+          "p99": 5.680288000003202
         },
         "ttfbMs": {
-          "count": 24884,
-          "max": 19.391380000015488,
-          "mean": 2.542597757273871,
-          "min": 0.7778910000051837,
-          "p50": 2.3930919999838807,
-          "p95": 3.9772370000137016,
-          "p99": 5.583114000008209
+          "count": 24644,
+          "max": 18.98798400000669,
+          "mean": 2.567229197127096,
+          "min": 0.9381690000009257,
+          "p50": 2.416268000000855,
+          "p95": 4.016159999999218,
+          "p99": 5.630206000001635
         },
         "url": "http://localhost:8012/event/open-mic/session/propose/"
       },
       "vitals": {
         "cumulativeLayoutShift": 0,
-        "firstContentfulPaintMs": 228,
+        "firstContentfulPaintMs": 232,
         "interactionToNextPaintMs": null,
         "interactions": 0,
-        "largestContentfulPaintMs": 228,
+        "largestContentfulPaintMs": 232,
         "leftPage": false,
         "reloads": -1,
         "runs": 3,
         "skippedSteps": 2,
         "steps": 2,
-        "throttledTtfbMs": 153
+        "throttledTtfbMs": 152
       },
       "weight": {
         "byType": {
@@ -524,11 +524,11 @@
         "consoleErrors": 1,
         "cssBytes": 0,
         "cumulativeLayoutShift": 0,
-        "domContentLoadedMs": 16,
+        "domContentLoadedMs": 20,
         "htmlBytes": 5396,
         "jsBytes": 0,
-        "largestContentfulPaintMs": 28,
-        "loadMs": 16,
+        "largestContentfulPaintMs": 32,
+        "loadMs": 20,
         "requests": 1,
         "status": 500,
         "transferBytes": 5396,
@@ -550,41 +550,41 @@
       ],
       "lighthouse": null,
       "load": {
-        "bytesPerResponse": 32138,
+        "bytesPerResponse": 34692,
         "connections": 8,
-        "durationMs": 8005,
+        "durationMs": 8009,
         "errors": 0,
-        "requests": 8349,
-        "requestsPerSecond": 1042.9255925872685,
+        "requests": 7819,
+        "requestsPerSecond": 976.2416537294216,
         "statuses": {
-          "200": 8349
+          "200": 7819
         },
         "totalMs": {
-          "count": 8349,
-          "max": 61.249420000007376,
-          "mean": 7.65696948724394,
-          "min": 2.0476550000021234,
-          "p50": 7.015469000005396,
-          "p95": 13.83590199999162,
-          "p99": 18.90414199998486
+          "count": 7819,
+          "max": 36.104672999994364,
+          "mean": 8.178098400946327,
+          "min": 2.4329929999948945,
+          "p50": 7.412363999988884,
+          "p95": 14.376204000000143,
+          "p99": 18.84115799999563
         },
         "ttfbMs": {
-          "count": 8349,
-          "max": 61.20333699998446,
-          "mean": 7.617730711702126,
-          "min": 2.0286789999809116,
-          "p50": 6.977451000013389,
-          "p95": 13.798830999992788,
-          "p99": 18.828324000001885
+          "count": 7819,
+          "max": 36.06656799998018,
+          "mean": 8.136447621179412,
+          "min": 2.392725999990944,
+          "p50": 7.37283199999365,
+          "p95": 14.336920999980066,
+          "p99": 18.805110999994213
         },
         "url": "http://localhost:8012/about/"
       },
       "vitals": {
         "cumulativeLayoutShift": 0,
-        "firstContentfulPaintMs": 1072,
-        "interactionToNextPaintMs": 80,
+        "firstContentfulPaintMs": 692,
+        "interactionToNextPaintMs": 104,
         "interactions": 2,
-        "largestContentfulPaintMs": 1072,
+        "largestContentfulPaintMs": 692,
         "leftPage": false,
         "reloads": 0,
         "runs": 3,
@@ -595,33 +595,33 @@
       "weight": {
         "byType": {
           "document": {
-            "bytes": 33494,
+            "bytes": 36048,
             "count": 1
           },
           "stylesheet": {
-            "bytes": 175387,
+            "bytes": 179774,
             "count": 1
-          },
-          "script": {
-            "bytes": 562443,
-            "count": 8
           },
           "font": {
             "bytes": 47730,
             "count": 2
+          },
+          "script": {
+            "bytes": 563800,
+            "count": 8
           }
         },
         "consoleErrors": 0,
-        "cssBytes": 175387,
+        "cssBytes": 179774,
         "cumulativeLayoutShift": 0.00004088858763376872,
-        "domContentLoadedMs": 92,
-        "htmlBytes": 33494,
-        "jsBytes": 562443,
-        "largestContentfulPaintMs": 104,
-        "loadMs": 129,
+        "domContentLoadedMs": 25,
+        "htmlBytes": 36048,
+        "jsBytes": 563800,
+        "largestContentfulPaintMs": 84,
+        "loadMs": 81,
         "requests": 12,
         "status": 200,
-        "transferBytes": 819054,
+        "transferBytes": 827352,
         "url": "http://localhost:8012/about/"
       }
     },
@@ -643,39 +643,39 @@
       "load": {
         "bytesPerResponse": 3989,
         "connections": 8,
-        "durationMs": 8002,
+        "durationMs": 8001,
         "errors": 0,
-        "requests": 26489,
-        "requestsPerSecond": 3310.313293801211,
+        "requests": 23965,
+        "requestsPerSecond": 2995.1099949546424,
         "statuses": {
-          "500": 26489
+          "500": 23965
         },
         "totalMs": {
-          "count": 26489,
-          "max": 18.499640999973053,
-          "mean": 2.4113769472610587,
-          "min": 0.8464709999971092,
-          "p50": 2.3295210000069346,
-          "p95": 3.498751999984961,
-          "p99": 4.346965000004275
+          "count": 23965,
+          "max": 51.32951000001049,
+          "mean": 2.663779385144987,
+          "min": 0.8984420000051614,
+          "p50": 2.5185899999924004,
+          "p95": 3.912348000012571,
+          "p99": 5.314141999988351
         },
         "ttfbMs": {
-          "count": 26489,
-          "max": 17.788426999992225,
-          "mean": 2.394450633583694,
-          "min": 0.8224909999989904,
-          "p50": 2.3136520000116434,
-          "p95": 3.4835949999978766,
-          "p99": 4.323778999998467
+          "count": 23965,
+          "max": 51.30871599999955,
+          "mean": 2.641520530857592,
+          "min": 0.8721939999959432,
+          "p50": 2.496140999981435,
+          "p95": 3.8890339999925345,
+          "p99": 5.260860000009416
         },
         "url": "http://localhost:8012/panel/event/frostfire-con/facilitators/"
       },
       "vitals": {
         "cumulativeLayoutShift": 0,
-        "firstContentfulPaintMs": 228,
+        "firstContentfulPaintMs": 248,
         "interactionToNextPaintMs": null,
         "interactions": 0,
-        "largestContentfulPaintMs": 228,
+        "largestContentfulPaintMs": 248,
         "leftPage": false,
         "reloads": -1,
         "runs": 3,
@@ -763,41 +763,41 @@
       ],
       "lighthouse": null,
       "load": {
-        "bytesPerResponse": 46362,
+        "bytesPerResponse": 63839,
         "connections": 8,
-        "durationMs": 8011,
+        "durationMs": 8016,
         "errors": 0,
-        "requests": 3896,
-        "requestsPerSecond": 486.30311359621476,
+        "requests": 3505,
+        "requestsPerSecond": 437.22975982432524,
         "statuses": {
-          "200": 3896
+          "200": 3505
         },
         "totalMs": {
-          "count": 3896,
-          "max": 60.269021999964025,
-          "mean": 16.425585202002164,
-          "min": 5.19916000001831,
-          "p50": 15.15039100003196,
-          "p95": 26.62549599999329,
-          "p99": 38.6425899999449
+          "count": 3505,
+          "max": 62.27737899997737,
+          "mean": 18.256179589158993,
+          "min": 7.296147999993991,
+          "p50": 16.823108999989927,
+          "p95": 31.69754500000272,
+          "p99": 43.10127799998736
         },
         "ttfbMs": {
-          "count": 3896,
-          "max": 60.24894199997652,
-          "mean": 16.37774253234135,
-          "min": 5.166153000027407,
-          "p50": 15.093103000021074,
-          "p95": 26.562719999987166,
-          "p99": 38.611102999944706
+          "count": 3505,
+          "max": 62.21591600001557,
+          "mean": 18.20472828987167,
+          "min": 7.2604990000254475,
+          "p50": 16.76878600002965,
+          "p95": 31.547121999959927,
+          "p99": 43.040548000019044
         },
         "url": "http://localhost:8012/event/enroll-states/"
       },
       "vitals": {
         "cumulativeLayoutShift": 0.0017,
-        "firstContentfulPaintMs": 1112,
-        "interactionToNextPaintMs": 216,
+        "firstContentfulPaintMs": 720,
+        "interactionToNextPaintMs": 256,
         "interactions": 10,
-        "largestContentfulPaintMs": 1112,
+        "largestContentfulPaintMs": 720,
         "leftPage": false,
         "reloads": 0,
         "runs": 3,
@@ -807,43 +807,43 @@
       },
       "weight": {
         "byType": {
-          "document": {
-            "bytes": 47748,
-            "count": 1
-          },
           "stylesheet": {
-            "bytes": 175387,
+            "bytes": 179774,
             "count": 1
           },
-          "script": {
-            "bytes": 600634,
-            "count": 7
+          "document": {
+            "bytes": 65225,
+            "count": 1
           },
           "font": {
             "bytes": 32607,
             "count": 1
           },
+          "script": {
+            "bytes": 619448,
+            "count": 7
+          },
           "image": {
-            "bytes": 4058,
+            "bytes": 4056,
             "count": 2
           }
         },
         "consoleErrors": 0,
-        "cssBytes": 175387,
+        "cssBytes": 179774,
         "cumulativeLayoutShift": 0.0016723305384318034,
-        "domContentLoadedMs": 67,
-        "htmlBytes": 47748,
-        "jsBytes": 600634,
-        "largestContentfulPaintMs": 128,
-        "loadMs": 109,
+        "domContentLoadedMs": 71,
+        "htmlBytes": 65225,
+        "jsBytes": 619448,
+        "largestContentfulPaintMs": 116,
+        "loadMs": 80,
         "requests": 12,
         "status": 200,
-        "transferBytes": 860434,
+        "transferBytes": 901110,
         "url": "http://localhost:8012/event/enroll-states/"
       }
     }
   ],
-  "started": "2026-12-06T04:44:31.446Z",
+  "started": "2026-12-06T14:13:35.907Z",
   "throttling": {
     "compression": "gzip level 6 at a proxy in front of the server",
     "cpuSlowdown": 4,
@@ -857,12 +857,12 @@
   },
   "processes": {
     "server": {
-      "cpuSeconds": 111.94999999999999,
-      "peakRssBytes": 112377856
+      "cpuSeconds": 109.67999999999999,
+      "peakRssBytes": 148135936
     },
     "sidecar": {
-      "cpuSeconds": 50.92,
-      "peakRssBytes": 400494592
+      "cpuSeconds": 53.059999999999995,
+      "peakRssBytes": 338231296
     }
   }
 }
