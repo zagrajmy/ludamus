@@ -142,7 +142,7 @@ const lines: string[] = [];
 
 const push = (line = "") => lines.push(line);
 
-push("# Evals: Django (old) vs rat-stack + Foldkit (new)");
+push("# Evals: Django (old) vs rat-stack + Effect UI (new)");
 
 push();
 
@@ -211,7 +211,7 @@ if (old !== null && fresh !== null) {
     push("## Web vitals under throttling");
     push();
     push(
-      "Headless Chromium, 1280×720, CPU slowed 4×, network 150 ms latency and 1.6 Mbit/s down, cache empty, median of 3 runs. LCP and CLS are read after load; INP is the slowest of the scripted interactions on that page (theme switch everywhere; filters, search, rooms tab and session dialog on event pages). `steps` is performed/scripted; a step whose control a server does not render is skipped."
+      "Headless Chromium, 1280×720, CPU slowed 4×, network 150 ms latency and 1.6 Mbit/s down, responses gzip-compressed by a proxy in front of the server as the production edge does, cache empty, median of 3 runs. LCP and CLS are read after load; INP is the slowest of the scripted interactions on that page (theme switch everywhere; filters, search, rooms tab and session dialog on event pages). `steps` is performed/scripted; a step whose control a server does not render is skipped."
     );
     push();
     push(
