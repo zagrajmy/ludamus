@@ -105,12 +105,10 @@
    "failing": []
   },
   "event-propose-entry.spec.ts": {
-   "passed": 1,
-   "failed": 1,
+   "passed": 2,
+   "failed": 0,
    "notRun": 0,
-   "failing": [
-    "several slots put a propose link on each slot too (line 19)"
-   ]
+   "failing": []
   },
   "event-schedule-folding.spec.ts": {
    "passed": 6,
