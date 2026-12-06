@@ -89,8 +89,6 @@ const messageFor = (event: MouseEvent) =>
     )
   );
 
-// SAFETY: the action module loads lazily, so a navigation can start before
-// the action runs; the unload watch has to be in place before any click.
 const confirmClicks = Subscription.make("PanelConfirmClicks", "click", () =>
   Stream.fromEffect(watchForLeaving).pipe(
     Stream.flatMap(() =>
