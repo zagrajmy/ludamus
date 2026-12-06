@@ -43,13 +43,8 @@ const EMPTY_CLOSE = "></div>";
 const isInsideDivTag = (html: string, at: number) =>
   html.lastIndexOf("<div", at) > html.lastIndexOf(">", at);
 
-const spliceOne = (options: {
-  readonly fragment: string;
-  readonly html: string;
-  readonly slot: string;
-}) => {
-  const { fragment, html } = options;
-  const marker = markerOf(options.slot);
+export const rawHtmlOffset = (html: string, slot: string) => {
+  const marker = markerOf(slot);
 
   for (
     let at = html.indexOf(marker);
@@ -59,11 +54,22 @@ const spliceOne = (options: {
     const close = html.indexOf(">", at);
 
     if (isInsideDivTag(html, at) && html.startsWith(EMPTY_CLOSE, close)) {
-      return `${html.slice(0, close + 1)}${fragment}${html.slice(close + 1)}`;
+      return close + 1;
     }
   }
 
-  return html;
+  return -1;
+};
+
+const spliceOne = (options: {
+  readonly fragment: string;
+  readonly html: string;
+  readonly slot: string;
+}) => {
+  const { fragment, html } = options;
+  const at = rawHtmlOffset(html, options.slot);
+
+  return at === -1 ? html : `${html.slice(0, at)}${fragment}${html.slice(at)}`;
 };
 
 export const spliceRawHtml = (

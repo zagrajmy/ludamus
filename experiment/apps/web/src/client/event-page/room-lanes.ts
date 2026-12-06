@@ -1,5 +1,7 @@
 import { constVoid } from "effect/Function";
 
+import { containRoomTiles, watchTileWidths } from "./room-tile-containment.js";
+
 const COLLAPSED = "room-lanes-collapsed";
 
 const PAN_READY = "room-lanes-pan-ready";
@@ -647,6 +649,7 @@ export const startRoomLanes = (
   const syncMirrors = mountDayMirrors({ lanes, scroller, signal });
   const syncDay = currentDayTracker({ head, lanes, onDay: options.onDay });
   syncDay();
+  const resizedTiles = containRoomTiles({ lanes, signal });
 
   let queued = 0;
 
@@ -660,13 +663,24 @@ export const startRoomLanes = (
   };
 
   const relayout = () => {
+    const changedTiles = watchTileWidths(lanes);
     collapseEmptyTracks(lanes);
+    resizedTiles(changedTiles());
     syncMirrors();
     queueDay();
   };
 
   page?.addEventListener("scroll", queueDay, { passive: true, signal });
   globalThis.addEventListener("resize", queueDay, { signal });
+  globalThis.addEventListener(
+    "resize",
+    () => {
+      resizedTiles([
+        ...lanes.querySelectorAll<HTMLElement>("[data-room-lanes-cell]"),
+      ]);
+    },
+    { signal }
+  );
   document.addEventListener("schedule:filtered", relayout, { signal });
 
   const observer = new MutationObserver(relayout);

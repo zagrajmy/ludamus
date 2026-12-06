@@ -588,6 +588,7 @@ const DurationControl = <M>(
 
 type FormState = Readonly<{
   categoryId: string;
+  categorySwaps: number;
   cover: Readonly<{ dataUrl: string; name: string }> | null;
   coverCleared: boolean;
   errors: readonly FormError[];
@@ -852,6 +853,7 @@ const SessionCard = <M>(
     )?.durations ?? [];
 
   return h.div
+    .key(`proposal-session-fields-${state.categorySwaps}`)
     .id("proposal-session-fields")
     .class("card")
     .children(
@@ -965,6 +967,7 @@ export const ProposalFormIsland = Html.component({
   message: ProposalFormMessage,
   model: Schema.Struct({
     categoryId: Schema.String,
+    categorySwaps: Schema.Int,
     cover: Schema.NullOr(
       Schema.Struct({ dataUrl: Schema.String, name: Schema.String })
     ),
@@ -980,6 +983,7 @@ export const ProposalFormIsland = Html.component({
   init: ($) =>
     $.set({
       categoryId: $.props.values.categoryId,
+      categorySwaps: 0,
       cover: null,
       coverCleared: false,
       errors: [],
@@ -988,7 +992,11 @@ export const ProposalFormIsland = Html.component({
       isSaving: false,
     }),
   update: {
-    ChangedCategory: ($, { value }) => $.evolve({ categoryId: value }),
+    ChangedCategory: ($, { value }) =>
+      $.evolve({
+        categoryId: value,
+        categorySwaps: $.model.categorySwaps + 1,
+      }),
     ChangedSearch: ($, { value }) => $.evolve({ facilitatorSearch: value }),
     ChosenCover: ($, { dataUrl, name }) =>
       $.evolve({ cover: { dataUrl, name }, coverCleared: false }),
