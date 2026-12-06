@@ -20,7 +20,6 @@ export class WebBuildMissing extends Schema.TaggedError<WebBuildMissing>()(
 
 const BuildManifest = Schema.Struct({
   client: Schema.String,
-  prerendered: Schema.Array(Schema.String),
   schemaVersion: Schema.Literals([1]),
   server: Schema.String,
   serverEntry: Schema.String,
