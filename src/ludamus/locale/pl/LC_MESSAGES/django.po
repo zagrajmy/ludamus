@@ -10305,10 +10305,6 @@ msgid "Waiting List"
 msgstr "Lista oczekujących"
 
 #: src/ludamus/templates/event/parts/_session_roster.html
-msgid "No one on the waiting list."
-msgstr "Nikt nie czeka na liście oczekujących."
-
-#: src/ludamus/templates/event/parts/_session_roster.html
 msgid "No participants enrolled yet."
 msgstr "Brak zapisanych uczestników."
 
@@ -19793,3 +19789,6 @@ msgstr ""
 #~ msgctxt "cover pattern"
 #~ msgid "Tables"
 #~ msgstr "Stoły"
+
+#~ msgid "No one on the waiting list."
+#~ msgstr "Nikt nie czeka na liście oczekujących."
