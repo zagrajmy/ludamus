@@ -22,7 +22,9 @@ export default defineConfig({
       // The Rust server uses HTTP by default.
       detectTls: false,
     }),
-    inertia(),
+    // One SSR worker per core: a single Node process renders one page at a time, and the dense
+    // event page queues behind itself under a handful of concurrent visitors.
+    inertia({ ssr: { cluster: true } }),
     react(),
     tailwindcss(),
   ]),
