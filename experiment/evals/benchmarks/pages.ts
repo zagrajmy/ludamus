@@ -5,6 +5,7 @@ export type BenchStep =
       name: string;
       exact?: boolean;
       pattern?: string;
+      selects?: boolean;
     }>
   | Readonly<{ kind: "clickTitle"; title: string }>
   | Readonly<{ kind: "type"; role: string; name: string; text: string }>
@@ -31,8 +32,10 @@ const eventSteps: readonly BenchStep[] = [
     role: "textbox",
     text: "gra",
   },
+  { key: "Control+a", kind: "press" },
+  { key: "Backspace", kind: "press" },
   { exact: true, kind: "click", name: "Filters", role: "button" },
-  { kind: "click", name: "Rooms", role: "tab" },
+  { kind: "click", name: "Rooms", role: "tab", selects: true },
   {
     kind: "click",
     name: "Open details",

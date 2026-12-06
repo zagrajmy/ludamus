@@ -4,11 +4,13 @@ import path from "node:path";
 import { Effect, Predicate, Schema } from "effect";
 
 import type { StoredCookie } from "./auth.ts";
+import { startEdge } from "./edge.ts";
 import type { BenchStep } from "./pages.ts";
 
 interface Locator {
   readonly click: (options: { readonly timeout: number }) => Promise<void>;
   readonly first: () => Locator;
+  readonly waitFor: (options: { readonly timeout: number }) => Promise<void>;
   readonly pressSequentially: (
     text: string,
     options: { readonly timeout: number }
@@ -34,7 +36,11 @@ interface BrowserPage {
   readonly evaluate: (expression: string) => Promise<SerializedValue>;
   readonly getByRole: (
     role: string,
-    options: { readonly exact?: boolean; readonly name: string | RegExp }
+    options: {
+      readonly exact?: boolean;
+      readonly name: string | RegExp;
+      readonly selected?: boolean;
+    }
   ) => Locator;
   readonly getByTitle: (
     title: string,
@@ -75,7 +81,11 @@ interface Browser {
 }
 
 interface PlaywrightLibrary {
-  readonly chromium: { readonly launch: () => Promise<Browser> };
+  readonly chromium: {
+    readonly launch: (options: {
+      readonly proxy: { readonly bypass: string; readonly server: string };
+    }) => Promise<Browser>;
+  };
 }
 
 const require = createRequire(import.meta.url);
@@ -107,6 +117,7 @@ const loadPlaywright = (): PlaywrightLibrary => {
 };
 
 export const throttling = {
+  compression: "gzip level 6 at a proxy in front of the server",
   cpuSlowdown: 4,
   downloadKbps: 1600,
   latencyMs: 150,
@@ -117,6 +128,8 @@ export const throttling = {
 const RUNS = 3;
 
 const STEP_TIMEOUT_MS = 4000;
+
+const SWITCH_TIMEOUT_MS = 15_000;
 
 const SETTLE_MS = 400;
 
@@ -252,6 +265,13 @@ const perform = async (page: BrowserPage, step: BenchStep) => {
     await target?.pressSequentially(step.text, { timeout: STEP_TIMEOUT_MS });
   } else {
     await target?.click({ timeout: STEP_TIMEOUT_MS });
+  }
+
+  if (step.kind === "click" && step.selects === true) {
+    await page
+      .getByRole(step.role, { name: step.name, selected: true })
+      .first()
+      .waitFor({ timeout: SWITCH_TIMEOUT_MS });
   }
 
   await page.waitForTimeout(SETTLE_MS);
@@ -422,7 +442,11 @@ export const measureVitals = async (input: {
   readonly url: string;
 }): Promise<PageVitals> => {
   const { chromium } = loadPlaywright();
-  const browser = await chromium.launch();
+  const edge = await startEdge();
+
+  const browser = await chromium.launch({
+    proxy: { bypass: "<-loopback>", server: edge.server },
+  });
 
   const samples = await Effect.runPromise(
     Effect.forEach(
@@ -433,6 +457,7 @@ export const measureVitals = async (input: {
   );
 
   await browser.close();
+  await edge.close();
 
   const cls = median(samples.map((sample) => sample.cls));
 
