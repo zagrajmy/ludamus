@@ -1,4 +1,4 @@
-import { NavbarNotifications } from "@zagrajmy/core/contracts";
+import { NavbarNotifications } from "@zagrajmy/core/notification";
 import { Option, Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";

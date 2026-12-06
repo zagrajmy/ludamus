@@ -3,8 +3,19 @@ import { UiSchema } from "effect/ui";
 import { Html, HtmlServer } from "effect/ui/html";
 
 import { AboutFlags } from "../../client/about/flags.js";
+import { ContentPageFlags } from "../../client/content-page/flags.js";
 import { AboutContent } from "../../client/effect-ui/pages/about.js";
+import {
+  ContentPageContent,
+  rawHtmlSlot,
+} from "../../client/effect-ui/pages/content-page.js";
 import { EventsFeed } from "../../client/effect-ui/pages/events-feed.js";
+import { Landing } from "../../client/effect-ui/pages/landing/behaviour.js";
+import { LandingContent } from "../../client/effect-ui/pages/landing/landing.js";
+import {
+  NotFoundContent,
+  NotPortedContent,
+} from "../../client/effect-ui/pages/not-found.js";
 import {
   FacilitatorFiltersForm,
   FacilitatorTools,
@@ -26,29 +37,47 @@ import { PanelSidebar } from "../../client/effect-ui/shell/panel-sidebar.js";
 import { ThemeSwitcher } from "../../client/effect-ui/shell/theme-switcher.js";
 import { ViewerMenus } from "../../client/effect-ui/shell/viewer-menus.js";
 import { EventsFeedFlags } from "../../client/events-feed/flags.js";
+import { LandingFlags } from "../../client/landing/flags.js";
 import { PageFlags } from "../../client/model.js";
 import type { Flags } from "../../client/model.js";
+import { NotFoundFlags, NotPortedFlags } from "../../client/not-found/flags.js";
 import { PanelChromeFlags } from "../../client/panel/chrome.js";
 import { FacilitatorsFlags } from "../../client/panel/facilitators/flags.js";
 import { PanelPageFlags } from "../../client/panel/flags.js";
 import { ShellFlags } from "../../client/shell/flags.js";
 import { initShell } from "../../client/shell/model.js";
 import { aboutTitle } from "../../features/about/view.js";
+import { contentPageTitle } from "../../features/content-page/view.js";
 import { eventsFeedTitle } from "../../features/events-feed/view.js";
+import { landingTitle } from "../../features/landing/view.js";
+import {
+  notFoundTitle,
+  notPortedTitle,
+} from "../../features/not-found/view.js";
 import { documentTitle } from "../../features/shell/title.js";
 import { translator } from "../../ui/i18n.js";
 import { escapeAttribute, escapeText, shellHead } from "../document.js";
 import { IslandSlotMissing } from "./island-slot-missing.js";
+import { RawHtmlSlotMissing } from "./raw-html-slot-missing.js";
 
 export const EffectUiPage = UiSchema.TaggedEnum({
   About: { flags: AboutFlags },
+  ContentPage: { flags: ContentPageFlags },
   EventsFeed: { flags: EventsFeedFlags },
   PanelFacilitators: { chrome: PanelChromeFlags, flags: FacilitatorsFlags },
+  Landing: { flags: LandingFlags },
+  NotFound: { flags: NotFoundFlags },
+  NotPorted: { flags: NotPortedFlags },
 });
 
 export type RenderedPage = typeof EffectUiPage.Type;
 
-export type EffectUiEntry = "about" | "events-feed" | "panel-facilitators";
+export type EffectUiEntry =
+  | "about"
+  | "events-feed"
+  | "landing"
+  | "panel-facilitators"
+  | "static";
 
 export type EntryAssets = Readonly<{
   entryScript: string;
@@ -85,11 +114,16 @@ export const PageDocument = Html.component({
     }
 
     return Frame(h, {
+      layout: Predicate.isTagged(page, "Landing") ? "bleed" : "contained",
       content: [
         EffectUiPage.match(page, {
           About: ({ flags }) => AboutContent(h, flags, t),
+          ContentPage: () => ContentPageContent(h, t),
           EventsFeed: () => IslandSlot(h, "page"),
           PanelFacilitators: () => h.text(""),
+          Landing: ({ flags }) => LandingContent(h, flags, t),
+          NotFound: () => NotFoundContent(h, t),
+          NotPorted: ({ flags }) => NotPortedContent(h, flags, t),
         }),
       ],
       shell,
@@ -229,6 +263,9 @@ const renderIslands = (page: RenderedPage, shell: ShellFlags) => {
       Predicate.isTagged(page, "PanelFacilitators")
         ? panelFacilitatorsIslands(page, shell)
         : [],
+      Predicate.isTagged(page, "Landing")
+        ? [island("page", HtmlServer.renderToHtml(Landing, {}, islandOptions))]
+        : [],
       Predicate.isTagged(page, "EventsFeed")
         ? [
             island(
@@ -258,6 +295,16 @@ const spliceIsland = (html: string, rendered: RenderedIsland) => {
     : Effect.fail(new IslandSlotMissing({ island: rendered.name }));
 };
 
+const spliceRawHtml = (html: string, page: RenderedPage) => {
+  if (!Predicate.isTagged(page, "ContentPage")) {
+    return Effect.succeed(html);
+  }
+
+  return html.includes(rawHtmlSlot)
+    ? Effect.succeed(html.replace(rawHtmlSlot, () => page.flags.documentHtml))
+    : Effect.fail(new RawHtmlSlotMissing({ slot: rawHtmlSlot }));
+};
+
 const titleOf = (page: RenderedPage, shell: ShellFlags) => {
   const context = {
     shell: initShell(shell),
@@ -268,9 +315,13 @@ const titleOf = (page: RenderedPage, shell: ShellFlags) => {
     isRootSphere: shell.isRootSphere,
     page: EffectUiPage.match(page, {
       About: () => aboutTitle(context),
+      ContentPage: ({ flags }) => contentPageTitle(flags, context),
       EventsFeed: () => eventsFeedTitle(context),
       PanelFacilitators: ({ chrome }) =>
         facilitatorsTitle(chrome, translator(shell.locale)),
+      Landing: () => landingTitle(context),
+      NotFound: () => notFoundTitle(context),
+      NotPorted: ({ flags }) => notPortedTitle(flags),
     }),
     sphereName: shell.sphere.name,
   });
@@ -279,11 +330,15 @@ const titleOf = (page: RenderedPage, shell: ShellFlags) => {
 const foldkitFlags = (page: RenderedPage, shell: ShellFlags): Flags => ({
   page: EffectUiPage.match(page, {
     About: ({ flags }) => PageFlags.About({ flags }),
+    ContentPage: ({ flags }) => PageFlags.ContentPage({ flags }),
     EventsFeed: ({ flags }) => PageFlags.EventsFeed({ flags }),
     PanelFacilitators: ({ chrome, flags }) =>
       PageFlags.Panel({
         flags: { chrome, page: PanelPageFlags.Facilitators({ flags }) },
       }),
+    Landing: ({ flags }) => PageFlags.Landing({ flags }),
+    NotFound: ({ flags }) => PageFlags.NotFound({ flags }),
+    NotPorted: ({ flags }) => PageFlags.NotPorted({ flags }),
   }),
   shell,
 });
@@ -318,8 +373,12 @@ const documentOf = (
 export const entryOf = (page: RenderedPage): EffectUiEntry =>
   EffectUiPage.match(page, {
     About: (): EffectUiEntry => "about",
+    ContentPage: (): EffectUiEntry => "static",
     EventsFeed: (): EffectUiEntry => "events-feed",
     PanelFacilitators: (): EffectUiEntry => "panel-facilitators",
+    Landing: (): EffectUiEntry => "landing",
+    NotFound: (): EffectUiEntry => "static",
+    NotPorted: (): EffectUiEntry => "static",
   });
 
 export const renderEffectUiDocument = Effect.fn("EffectUi.renderDocument")(
@@ -344,7 +403,7 @@ export const renderEffectUiDocument = Effect.fn("EffectUi.renderDocument")(
       islands,
       () => frame.html,
       spliceIsland
-    );
+    ).pipe(Effect.flatMap((html) => spliceRawHtml(html, page)));
 
     const states = islands.map(
       (rendered) =>

@@ -1,4 +1,4 @@
-import { NavbarNotifications } from "@zagrajmy/core/contracts";
+import { NavbarNotifications } from "@zagrajmy/core/notification";
 import { Schema } from "effect";
 
 import { Flash } from "../../ui/flash-message.js";

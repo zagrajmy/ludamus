@@ -62,6 +62,22 @@ const effectUiPageOf = (flags: PageFlags) => {
     );
   }
 
+  if (Predicate.isTagged(flags, "Landing")) {
+    return Option.some(EffectUiPage.Landing({ flags: flags.flags }));
+  }
+
+  if (Predicate.isTagged(flags, "ContentPage")) {
+    return Option.some(EffectUiPage.ContentPage({ flags: flags.flags }));
+  }
+
+  if (Predicate.isTagged(flags, "NotFound")) {
+    return Option.some(EffectUiPage.NotFound({ flags: flags.flags }));
+  }
+
+  if (Predicate.isTagged(flags, "NotPorted")) {
+    return Option.some(EffectUiPage.NotPorted({ flags: flags.flags }));
+  }
+
   return Option.none<RenderedPage>();
 };
 
