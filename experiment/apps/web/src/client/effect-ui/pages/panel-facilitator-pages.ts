@@ -245,15 +245,28 @@ const DeletedBanner = <M>(
             "This facilitator is deleted — they show up nowhere in the program."
           )
         ),
-      RunButton(h, {
-        class: "btn btn-secondary px-4 py-2 text-sm",
-        eventSlug: event.slug,
-        icon: arrowUturnLeftOutline,
-        kind: "restore-facilitator",
-        label: t.t("Restore"),
-        next: eventPath(event.slug, `facilitators/${flags.slug}/`),
-        target: flags.slug,
-      })
+      h.form
+        .attrs({
+          action: eventPath(
+            event.slug,
+            `facilitators/${flags.slug}/do/restore`
+          ),
+          method: "post",
+        })
+        .children(
+          h.input.attrs({
+            name: "next",
+            type: "hidden",
+            value: eventPath(event.slug, `facilitators/${flags.slug}/`),
+          }),
+          h.button
+            .attr("type", "submit")
+            .class("btn btn-secondary px-4 py-2 text-sm")
+            .children(
+              Icon(h, arrowUturnLeftOutline, "w-4 h-4"),
+              h.span.class("btn-label").children(t.t("Restore"))
+            )
+        )
     );
 };
 
