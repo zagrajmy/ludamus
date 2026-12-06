@@ -800,18 +800,10 @@ struct Location {
     path: Vec<(i64, String, i64)>,
 }
 
-/// Django's `session_data_attrs`: the `data-*` contract the schedule's filters, sorting and
-/// tests read off every session, rendered as the same attribute names and values.
+/// The part of Django's `session_data_attrs` only the server knows: the times with their offset,
+/// the programme day, the venue and room ids, and the viewer's marks. The page's
+/// `sessionAttributes` adds the attributes that restate the card's own fields.
 struct SessionData<'a> {
-    title: &'a str,
-    id: i64,
-    host: &'a str,
-    tags: &'a [Tag],
-    tracks: &'a [String],
-    category: &'a str,
-    status: &'static str,
-    takes_enrollment: bool,
-    min_age: i64,
     location: Option<&'a Location>,
     space_id: i64,
     start: &'a ZonedDateTime,
@@ -828,43 +820,15 @@ struct ViewerMarks {
 }
 
 impl SessionData<'_> {
-    fn attributes(&self, locale: Locale) -> BTreeMap<&'static str, String> {
+    fn attributes(&self) -> BTreeMap<&'static str, String> {
         let flag = |on: bool| if on { "true" } else { "false" }.to_owned();
-        let mut categories: Vec<String> = self
-            .tags
-            .iter()
-            .map(|tag| format!("{}:{}", tag.slug, tag.value))
-            .collect();
-        categories.extend(self.tracks.iter().map(|track| format!("__track:{track}")));
-        if !self.category.is_empty() {
-            categories.push(format!("__category:{}", self.category));
-        }
         let mut data = BTreeMap::from([
-            ("data-title", self.title.to_lowercase()),
-            ("data-session-id", self.id.to_string()),
-            ("data-host", self.host.to_owned()),
-            (
-                "data-tags",
-                self.tags
-                    .iter()
-                    .map(|tag| tag.value.as_str())
-                    .collect::<Vec<_>>()
-                    .join(","),
-            ),
-            ("data-tag-categories", categories.join(";")),
-            ("data-status", self.status.to_owned()),
-            ("data-takes-enrollment", flag(self.takes_enrollment)),
             ("data-user-enrolled", flag(self.marks.enrolled)),
             ("data-user-waiting", flag(self.marks.waiting)),
             ("data-bookmarked", flag(self.marks.bookmarked)),
-            ("data-min-age", self.min_age.to_string()),
             (
                 "data-venue",
                 self.location.map_or_default(|location| location.parent_id.to_string()),
-            ),
-            (
-                "data-venue-name",
-                self.location.map_or_default(|location| location.parent_name.clone()),
             ),
             (
                 "data-space",
@@ -874,21 +838,9 @@ impl SessionData<'_> {
                     self.space_id.to_string()
                 },
             ),
-            (
-                "data-space-name",
-                self.location.map_or_default(|location| location.space_name.clone()),
-            ),
-            (
-                "data-space-order",
-                self.location
-                    .map_or_default(|location| serde_json::to_string(&location.path).unwrap_or_default()),
-            ),
-            ("data-session-end", iso(self.end)),
             ("data-start", iso(self.start)),
             ("data-end", iso(self.end)),
             ("data-day", self.start.strftime("%Y-%m-%d").to_string()),
-            ("data-day-label", dates::render(locale, self.start, "l, j F")),
-            ("data-hour", self.start.strftime("%H:%M").to_string()),
         ]);
         if self.ended {
             data.insert("data-ended", String::new());
@@ -1202,15 +1154,6 @@ impl<'a> CardShaper<'a> {
         };
         let host = display_name(&row.host, &row.host);
         let data = SessionData {
-            title: &row.title,
-            id: row.id,
-            host: &host,
-            tags: &answers.tags,
-            tracks: &tracks,
-            category: &category,
-            status,
-            takes_enrollment,
-            min_age: row.min_age,
             location,
             space_id,
             start: &local_start,
@@ -1218,7 +1161,7 @@ impl<'a> CardShaper<'a> {
             ended,
             marks: self.marks(row.id),
         }
-        .attributes(locale);
+        .attributes();
         Card {
             data,
             id: row.id,

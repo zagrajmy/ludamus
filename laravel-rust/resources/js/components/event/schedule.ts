@@ -27,6 +27,7 @@ export type Availability =
   | "unavailable";
 
 export type Session = {
+  /** The `data-*` attributes only the server knows; `sessionAttributes` adds the rest. */
   data: Record<string, string>;
   id: number;
   title: string;
@@ -177,4 +178,42 @@ export function compareRooms(left: Session, right: Session) {
     }
   }
   return leftSteps.length - rightSteps.length;
+}
+
+const attributesBySession = new WeakMap<Session, Record<string, string>>();
+
+/**
+ * Django's `session_data_attrs`: the `data-*` contract the schedule's filters, sorting and tests
+ * read off every session. The server sends what only it knows (the times with their offset, the
+ * day, the venue and room ids, the viewer's marks); the rest restates fields the card carries.
+ */
+export function sessionAttributes(session: Session): Record<string, string> {
+  const known = attributesBySession.get(session);
+  if (known !== undefined) {
+    return known;
+  }
+  const categories = [
+    ...session.tags.map((tag) => `${tag.slug}:${tag.value}`),
+    ...session.tracks.map((track) => `__track:${track}`),
+    ...(session.category === "" ? [] : [`__category:${session.category}`]),
+  ];
+  const attributes: Record<string, string> = {
+    ...session.data,
+    "data-title": session.title.toLowerCase(),
+    "data-session-id": String(session.id),
+    "data-host": session.host,
+    "data-tags": session.tags.map((tag) => tag.value).join(","),
+    "data-tag-categories": categories.join(";"),
+    "data-status": session.status,
+    "data-takes-enrollment": String(session.takesEnrollment),
+    "data-min-age": String(session.minAge),
+    "data-venue-name": session.venueName,
+    "data-space-name": session.room,
+    "data-space-order": session.roomOrder[2],
+    "data-session-end": session.data["data-end"] ?? "",
+    "data-day-label": session.whenLabel,
+    "data-hour": session.startLabel,
+  };
+  attributesBySession.set(session, attributes);
+  return attributes;
 }

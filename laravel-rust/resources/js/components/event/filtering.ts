@@ -2,7 +2,7 @@
 // data-* map each session carries: the URL codecs, the options the panel
 // offers, the matching, and the chips.
 
-import { normalizeText, type Session, type TagField } from "./schedule";
+import { normalizeText, type Session, sessionAttributes, type TagField } from "./schedule";
 
 export type Filters = {
   q: string;
@@ -236,9 +236,9 @@ function compareOrder(left: OrderStep[], right: OrderStep[]): number {
 function distinct(sessions: Session[], key: string, labelKey = key): Map<string, string> {
   const values = new Map<string, string>();
   for (const session of sessions) {
-    const value = session.data[key];
+    const value = sessionAttributes(session)[key];
     if (value && !values.has(value)) {
-      values.set(value, session.data[labelKey] || value);
+      values.set(value, sessionAttributes(session)[labelKey] || value);
     }
   }
   return values;
@@ -251,7 +251,7 @@ const asOptions = (entries: Iterable<[string, string]>): Option[] =>
 function usedTags(sessions: Session[]): Map<string, Set<string>> {
   const used = new Map<string, Set<string>>();
   for (const session of sessions) {
-    for (const pair of (session.data["data-tag-categories"] ?? "").split(";")) {
+    for (const pair of (sessionAttributes(session)["data-tag-categories"] ?? "").split(";")) {
       const [slug, value] = pair.split(":");
       if (slug && value) {
         used.set(slug, (used.get(slug) ?? new Set()).add(value.trim()));
@@ -267,13 +267,13 @@ function spaceChoices(sessions: Session[], allRooms: string): Option[] {
     { venue: string; venueName: string; name: string; order: OrderStep[] }
   >();
   for (const session of sessions) {
-    const key = session.data["data-space"];
+    const key = sessionAttributes(session)["data-space"];
     if (key && !rooms.has(key)) {
       rooms.set(key, {
-        venue: session.data["data-venue"] ?? "",
-        venueName: session.data["data-venue-name"] ?? "",
-        name: session.data["data-space-name"] || key,
-        order: parseOrder(session.data["data-space-order"] ?? ""),
+        venue: sessionAttributes(session)["data-venue"] ?? "",
+        venueName: sessionAttributes(session)["data-venue-name"] ?? "",
+        name: sessionAttributes(session)["data-space-name"] || key,
+        order: parseOrder(sessionAttributes(session)["data-space-order"] ?? ""),
       });
     }
   }
@@ -300,7 +300,9 @@ const byValue = (left: Option, right: Option) => left.value.localeCompare(right.
 
 /** The options Django's session-filters.ts builds from the rendered cards. */
 export function choicesOf(sessions: Session[], tagFields: TagField[], allRooms: string): Choices {
-  const minAges = new Set(sessions.map((session) => Number(session.data["data-min-age"]) || 0));
+  const minAges = new Set(
+    sessions.map((session) => Number(sessionAttributes(session)["data-min-age"]) || 0),
+  );
   const used = usedTags(sessions);
   const named = (slug: string) =>
     [...(used.get(slug) ?? [])].map((value) => ({ value, label: value })).sort(byLabel);
@@ -397,7 +399,7 @@ function matchesStatus(data: Record<string, string>, value: string): boolean {
 }
 
 function matchesChoices(session: Session, filters: Filters): boolean {
-  const { data } = session;
+  const data = sessionAttributes(session);
   const age = parseAge(filters.age);
   const any = (values: string[], match: (value: string) => boolean) =>
     values.length === 0 || values.some(match);

@@ -17,7 +17,14 @@ import {
 import { CardAvailability } from "./Availability";
 import { DayFold, useDayFolds } from "./DayFold";
 import { Location } from "./Location";
-import { type Day, type Pill, placedByDay, type Session, slotsOf } from "./schedule";
+import {
+  type Day,
+  type Pill,
+  placedByDay,
+  type Session,
+  sessionAttributes,
+  slotsOf,
+} from "./schedule";
 import { CoverHeading } from "./SessionDialog";
 import { SessionLink } from "./SessionLink";
 
@@ -99,7 +106,7 @@ function Card({
     >
       <div
         className="session relative flex h-full w-full flex-col rounded-2xl border duration-100 ring-offset-background ring-offset-[.5px] bg-(--card-surface) [--card-surface:var(--color-neutral-50)] dark:[--card-surface:var(--color-neutral-800)] border-border hover:ring-1 hover:ring-neutral-200 dark:hover:ring-neutral-600"
-        {...session.data}
+        {...sessionAttributes(session)}
       >
         <SessionLink session={session} onOpen={onOpen} className="rounded-2xl" />
         {session.coverUrl !== null && (

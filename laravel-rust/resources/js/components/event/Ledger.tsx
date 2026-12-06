@@ -3,7 +3,14 @@ import { memo, useMemo } from "react";
 import { useT } from "../../i18n";
 import { AgeMark, CompactAvailability } from "./Availability";
 import { DayFold, useDayFolds } from "./DayFold";
-import { type Day, placedByDay, type Session, slotsOf, type Tile } from "./schedule";
+import {
+  type Day,
+  placedByDay,
+  type Session,
+  sessionAttributes,
+  slotsOf,
+  type Tile,
+} from "./schedule";
 import { SessionLink } from "./SessionLink";
 
 /** Where the event's clock lives, for schedule-now.ts: Django's compact schedule stamps the same. */
@@ -33,7 +40,7 @@ const LedgerRow = memo(function LedgerRow({
     >
       <div
         className="session group/row relative flex flex-wrap items-center gap-x-2 rounded-lg px-2 py-2 max-sm:pl-12 sm:flex-nowrap sm:gap-x-3 transition-colors has-[a:hover]:duration-0 has-[a:hover]:bg-bg-tertiary dark:has-[a:hover]:bg-bg-tertiary/50 data-ended:opacity-65 data-ended:has-[a:hover]:opacity-100"
-        {...session.data}
+        {...sessionAttributes(session)}
       >
         <SessionLink session={session} onOpen={onOpen} className="rounded-lg" />
         <span className="w-8 shrink-0 whitespace-nowrap text-[0.7rem] tabular-nums text-foreground-secondary max-sm:absolute max-sm:left-2 max-sm:top-1/2 max-sm:-translate-y-1/2 sm:w-28 sm:pt-1.5">

@@ -13,6 +13,7 @@ import {
   type Placed,
   placedByDay,
   type Session,
+  sessionAttributes,
   slotsOf,
 } from "./schedule";
 import { SessionLink } from "./SessionLink";
@@ -392,7 +393,7 @@ const TileCard = memo(function TileCard({
       >
         <div
           className="session group/tile relative flex h-full flex-col gap-1 rounded-xl border border-border pb-1 bg-bg-secondary p-2 transition-colors hover:border-neutral-300 dark:hover:border-neutral-600 data-ended:opacity-65 data-ended:hover:opacity-100"
-          {...session.data}
+          {...sessionAttributes(session)}
         >
           <SessionLink
             session={session}
