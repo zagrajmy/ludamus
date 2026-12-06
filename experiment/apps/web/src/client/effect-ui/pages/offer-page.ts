@@ -62,6 +62,8 @@ const { locale, token } = OfferPageFlags.fields;
 
 export const OfferProps = Schema.Struct({ locale, token });
 
+const resolveOfferModule = import("../task/resolve-offer.js");
+
 export const ResolveOffer = Command.make(
   "ResolveOffer",
   {
@@ -72,7 +74,7 @@ export const ResolveOffer = Command.make(
     },
   },
   ({ action, locale: language, token: offerToken }) =>
-    Effect.promise(async () => await import("../task/resolve-offer.js")).pipe(
+    Effect.promise(async () => await resolveOfferModule).pipe(
       Effect.flatMap(({ resolveOffer }) =>
         resolveOffer({
           action,

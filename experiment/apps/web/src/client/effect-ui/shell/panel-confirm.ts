@@ -1,5 +1,5 @@
 import { Effect, Option, Schema, Stream } from "effect";
-import { Command, Component, Subscription, UiSchema } from "effect/ui";
+import { Command, Subscription, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 
 import type { Translator } from "../../../ui/i18n.js";
@@ -28,24 +28,17 @@ export const PanelConfirmMessage = UiSchema.TaggedEnum({
   Ran: { request: PanelActionRequest },
 });
 
+const runActionModule = import("../panel/run-action.js");
+
 export const RunPanelAction = Command.make(
   "RunPanelAction",
   { args: { locale: Locale, request: PanelActionRequest } },
   ({ locale, request }) =>
-    Effect.promise(async () => await import("../panel/run-action.js")).pipe(
+    Effect.promise(async () => await runActionModule).pipe(
       Effect.flatMap(({ runPanelAction }) =>
         runPanelAction({ request, translator: translator(locale) })
       ),
       Effect.as(PanelConfirmMessage.LeftPage())
-    )
-);
-
-export const PreloadRunAction = Command.make(
-  "PreloadRunAction",
-  { args: {} },
-  () =>
-    Effect.promise(async () => await import("../panel/run-action.js")).pipe(
-      Effect.as(Component.noop)
     )
 );
 
@@ -170,7 +163,7 @@ export const PanelConfirm = Html.component({
   name: "PanelConfirm",
   props: PanelConfirmProps,
 }).make({
-  init: ($) => $.set({ pending: null }).run(PreloadRunAction.make()),
+  init: () => ({ pending: null }),
   subscriptions: () => [confirmClicks],
   update: {
     Cancelled: ($) => $.evolve({ pending: null }),

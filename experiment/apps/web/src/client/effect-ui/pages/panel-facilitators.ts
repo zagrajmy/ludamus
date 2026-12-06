@@ -535,6 +535,8 @@ export const SyncSelection = Command.make(
     )
 );
 
+const runActionModule = import("../panel/run-action.js");
+
 export const DeleteFacilitator = Command.make(
   "DeleteFacilitator",
   {
@@ -546,7 +548,7 @@ export const DeleteFacilitator = Command.make(
     },
   },
   ({ eventSlug, facilitatorSlug, locale, next }) =>
-    Effect.promise(async () => await import("../panel/run-action.js")).pipe(
+    Effect.promise(async () => await runActionModule).pipe(
       Effect.flatMap(({ runPanelAction }) =>
         runPanelAction({
           request: {

@@ -258,6 +258,8 @@ export const EnrollProps = Schema.Struct({
 
 type EnrollProps = typeof EnrollProps.Type;
 
+const submitEnrollmentModule = import("../task/submit-enrollment.js");
+
 export const SubmitEnroll = Command.make(
   "SubmitEnroll",
   {
@@ -268,9 +270,7 @@ export const SubmitEnroll = Command.make(
     },
   },
   ({ eventSlug, input, locale: language }) =>
-    Effect.promise(
-      async () => await import("../task/submit-enrollment.js")
-    ).pipe(
+    Effect.promise(async () => await submitEnrollmentModule).pipe(
       Effect.flatMap(({ submitEnrollment }) =>
         submitEnrollment({ eventSlug, input, translator: translator(language) })
       ),

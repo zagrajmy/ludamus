@@ -430,6 +430,8 @@ export const ReadCover = Command.make("ReadCover", {}, () =>
   )
 );
 
+const saveProposalModule = import("../panel/save-proposal.js");
+
 export const SaveProposal = Command.make(
   "SaveProposal",
   {
@@ -446,7 +448,7 @@ export const SaveProposal = Command.make(
     },
   },
   ({ locale, ...request }) =>
-    Effect.promise(async () => await import("../panel/save-proposal.js")).pipe(
+    Effect.promise(async () => await saveProposalModule).pipe(
       Effect.flatMap(({ saveProposal }) =>
         saveProposal({ request, translator: translator(locale) })
       ),

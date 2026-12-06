@@ -789,6 +789,8 @@ export const SyncProposalSelection = Command.make(
     )
 );
 
+const bulkStatusModule = import("../panel/bulk-status.js");
+
 export const BulkChange = Command.make(
   "BulkChange",
   {
@@ -800,7 +802,7 @@ export const BulkChange = Command.make(
     },
   },
   ({ eventSlug, locale, reloadHref, status }) =>
-    Effect.promise(async () => await import("../panel/bulk-status.js")).pipe(
+    Effect.promise(async () => await bulkStatusModule).pipe(
       Effect.flatMap(({ bulkChangeStatus }) =>
         bulkChangeStatus({
           eventSlug,

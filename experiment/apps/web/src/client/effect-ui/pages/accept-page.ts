@@ -227,6 +227,8 @@ export const AcceptProps = Schema.Struct({
 
 type AcceptProps = typeof AcceptProps.Type;
 
+const acceptProposalModule = import("../panel/accept-proposal.js");
+
 export const AcceptProposal = Command.make(
   "AcceptProposal",
   {
@@ -247,9 +249,7 @@ export const AcceptProposal = Command.make(
     startTime: start,
     title: proposalTitle,
   }) =>
-    Effect.promise(
-      async () => await import("../panel/accept-proposal.js")
-    ).pipe(
+    Effect.promise(async () => await acceptProposalModule).pipe(
       Effect.flatMap(({ acceptProposal }) =>
         acceptProposal({
           request: {

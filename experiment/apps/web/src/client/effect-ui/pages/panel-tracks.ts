@@ -359,6 +359,8 @@ export const TrackFormProps = Schema.Struct({
   locale: Locale,
 });
 
+const saveTrackModule = import("../panel/save-track.js");
+
 export const SaveTrack = Command.make(
   "SaveTrack",
   {
@@ -370,7 +372,7 @@ export const SaveTrack = Command.make(
     },
   },
   ({ eventSlug, locale, trackSlug, values }) =>
-    Effect.promise(async () => await import("../panel/save-track.js")).pipe(
+    Effect.promise(async () => await saveTrackModule).pipe(
       Effect.flatMap(({ saveTrack }) =>
         saveTrack({
           request: { eventSlug, trackSlug, values },

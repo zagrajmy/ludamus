@@ -697,6 +697,8 @@ export const FacilitatorFormProps = Schema.Struct({
   locale: Locale,
 });
 
+const saveFacilitatorModule = import("../panel/save-facilitator.js");
+
 export const SaveFacilitator = Command.make(
   "SaveFacilitator",
   {
@@ -708,9 +710,7 @@ export const SaveFacilitator = Command.make(
     },
   },
   ({ eventSlug, facilitatorSlug, locale, values }) =>
-    Effect.promise(
-      async () => await import("../panel/save-facilitator.js")
-    ).pipe(
+    Effect.promise(async () => await saveFacilitatorModule).pipe(
       Effect.flatMap(({ saveFacilitator }) =>
         saveFacilitator({
           request: { eventSlug, facilitatorSlug, values },
