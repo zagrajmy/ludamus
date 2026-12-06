@@ -11,7 +11,8 @@
 <html lang="{{ LANGUAGE_CODE }}">
     <head>
         <meta charset="utf-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="viewport"
+              content="width=device-width, initial-scale=1{% block viewport_fit %}{% endblock viewport_fit %}">
         <meta name="htmx-config" content="{&quot;allowEval&quot;:false}">
         {% comment %}One value, three tags: a block can't hand its output to a
         variable, so object pages override all three description blocks with one

@@ -76,6 +76,11 @@ test("Chats from every sphere and party sit in one list, each saying what it is"
       "/agents/parley-sphere-agent/1",
       "/agents/parley-sphere-agent/2",
     ]);
+  // NOTE: the feed's getActivity answer replaces what the client holds, so
+  // news pushed ahead of it is wiped; the real Worker never answers late.
+  await expect
+    .poll(() => worker.called("getActivity").map(({ url }) => new URL(url).pathname))
+    .toContain("/agents/parley-sphere-agent/2");
   worker.push(
     "room.activity",
     { at: Date.now(), latestMessageId: 4, mentionedBy: [], roomId: elsewhere.id },

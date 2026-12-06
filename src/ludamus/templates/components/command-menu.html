@@ -18,7 +18,7 @@
      data-command-menu
      {% if request.user.is_authenticated %}data-entries-url="{% url 'web:command-menu-entries' %}"{% endif %}
      data-title="{% translate "Command menu" %}"
-     data-placeholder="{% translate "Type a command or search…" %}"
+     data-placeholder="{% translate "Search or jump to…" %}"
      data-empty="{% translate "No results found." %}"
      data-entries-error="{% translate "Your events and encounters did not load. Reload the page to search them." %}"
      data-back="{% translate "Back" %}">
