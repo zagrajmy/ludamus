@@ -396,6 +396,7 @@ const CompactAvailability = <M>(
 
   if (availability === "available") {
     return h.span
+      .attr("data-spots-left", "")
       .class(
         "font-semibold tabular-nums",
         session.spotsScarce

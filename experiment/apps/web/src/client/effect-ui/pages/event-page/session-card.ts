@@ -270,6 +270,7 @@ const AvailabilityLabel = <M>(
 
   if (availability === "available") {
     return h.span
+      .attr("data-spots-left", "")
       .class(
         "text-sm font-semibold",
         session.spotsScarce
@@ -326,6 +327,7 @@ const PresenterRow = <M>(h: Html.H<M>, session: SessionView, t: Translator) =>
       session.enrolledCount > 0 &&
         h.span
           .class("shrink-0 flex justify-end grow -space-x-2")
+          .attr("data-enrolled-count", "")
           .attr("role", "img")
           .attr(
             "aria-label",

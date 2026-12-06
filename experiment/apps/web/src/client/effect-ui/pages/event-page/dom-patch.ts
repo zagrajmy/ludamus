@@ -81,11 +81,38 @@ export const patchBookmark = (
   }
 };
 
+const CARD_ENROLLED = ["ring-2", "ring-coral-400"];
+
+const COMPACT_ENROLLED = ["bg-coral-50/60", "dark:bg-coral-950/40"];
+
 export const patchSeat = (
-  options: Readonly<{ enrolled: boolean; sessionId: number; waiting: boolean }>
+  options: Readonly<{
+    enrolled: boolean;
+    enrolledLabel: string;
+    sessionId: number;
+    spotsLabel: string;
+    waiting: boolean;
+  }>
 ) => {
   for (const surface of surfacesOf(options.sessionId)) {
     surface.dataset.userEnrolled = options.enrolled ? "true" : "false";
     surface.dataset.userWaiting = options.waiting ? "true" : "false";
+
+    const tokens =
+      surface.closest("[data-compact-schedule]") === null
+        ? CARD_ENROLLED
+        : COMPACT_ENROLLED;
+
+    for (const token of tokens) {
+      surface.classList.toggle(token, options.enrolled);
+    }
+
+    for (const spots of surface.querySelectorAll("[data-spots-left]")) {
+      spots.textContent = options.spotsLabel;
+    }
+
+    for (const count of surface.querySelectorAll("[data-enrolled-count]")) {
+      count.setAttribute("aria-label", options.enrolledLabel);
+    }
   }
 };
