@@ -1,0 +1,544 @@
+{
+  "label": "old.3",
+  "origin": "http://localhost:8010",
+  "pages": [
+    {
+      "host": "crew.localhost",
+      "label": "events feed (crew sphere root)",
+      "path": "/",
+      "steps": [
+        {
+          "kind": "clickTitle",
+          "title": "Dark theme"
+        },
+        {
+          "kind": "clickTitle",
+          "title": "Light theme"
+        }
+      ],
+      "lighthouse": null,
+      "load": {
+        "bytesPerResponse": 45653,
+        "connections": 8,
+        "durationMs": 8114,
+        "errors": 0,
+        "requests": 484,
+        "requestsPerSecond": 59.64664374392744,
+        "statuses": {
+          "200": 484
+        },
+        "totalMs": {
+          "count": 484,
+          "max": 310.0929940000001,
+          "mean": 133.25241443595036,
+          "min": 26.56686400000001,
+          "p50": 130.6117009999998,
+          "p95": 162.21126100000038,
+          "p99": 291.72040700000025
+        },
+        "ttfbMs": {
+          "count": 484,
+          "max": 310.0479519999999,
+          "mean": 132.70241115289252,
+          "min": 26.422033999999996,
+          "p50": 130.1101550000003,
+          "p95": 160.19057199999997,
+          "p99": 291.63042799999994
+        },
+        "url": "http://crew.localhost:8010/"
+      },
+      "vitals": {
+        "cumulativeLayoutShift": 0.0009,
+        "firstContentfulPaintMs": 2392,
+        "interactionToNextPaintMs": 64,
+        "interactions": 2,
+        "largestContentfulPaintMs": 2820,
+        "leftPage": false,
+        "reloads": 0,
+        "runs": 3,
+        "skippedSteps": 0,
+        "steps": 2,
+        "throttledTtfbMs": 153
+      },
+      "weight": {
+        "byType": {
+          "document": {
+            "bytes": 46754,
+            "count": 1
+          },
+          "stylesheet": {
+            "bytes": 262094,
+            "count": 1
+          },
+          "script": {
+            "bytes": 99461,
+            "count": 20
+          },
+          "image": {
+            "bytes": 34734,
+            "count": 1
+          },
+          "font": {
+            "bytes": 33152,
+            "count": 1
+          }
+        },
+        "consoleErrors": 2,
+        "cssBytes": 262094,
+        "cumulativeLayoutShift": 0.0009395500818888346,
+        "domContentLoadedMs": 109,
+        "htmlBytes": 46754,
+        "jsBytes": 99461,
+        "largestContentfulPaintMs": 120,
+        "loadMs": 110,
+        "requests": 24,
+        "status": 200,
+        "transferBytes": 476195,
+        "url": "http://crew.localhost:8010/"
+      }
+    },
+    {
+      "label": "landing (root sphere, anonymous)",
+      "path": "/",
+      "steps": [
+        {
+          "kind": "clickTitle",
+          "title": "Dark theme"
+        },
+        {
+          "kind": "clickTitle",
+          "title": "Light theme"
+        }
+      ],
+      "lighthouse": null,
+      "load": {
+        "bytesPerResponse": 184362,
+        "connections": 8,
+        "durationMs": 8093,
+        "errors": 0,
+        "requests": 663,
+        "requestsPerSecond": 81.91918801862943,
+        "statuses": {
+          "200": 663
+        },
+        "totalMs": {
+          "count": 663,
+          "max": 138.92651699999988,
+          "mean": 97.15119876621424,
+          "min": 13.631682999999612,
+          "p50": 95.6481789999998,
+          "p95": 116.3360990000001,
+          "p99": 123.31600400000025
+        },
+        "ttfbMs": {
+          "count": 663,
+          "max": 138.45014000000083,
+          "mean": 96.41508086425341,
+          "min": 13.423205999999482,
+          "p50": 94.93265699999756,
+          "p95": 114.65966900000058,
+          "p99": 122.7211959999986
+        },
+        "url": "http://localhost:8010/"
+      },
+      "vitals": {
+        "cumulativeLayoutShift": 0.0001,
+        "firstContentfulPaintMs": 3284,
+        "interactionToNextPaintMs": 160,
+        "interactions": 2,
+        "largestContentfulPaintMs": 3800,
+        "leftPage": false,
+        "reloads": 0,
+        "runs": 3,
+        "skippedSteps": 0,
+        "steps": 2,
+        "throttledTtfbMs": 152
+      },
+      "weight": {
+        "byType": {
+          "stylesheet": {
+            "bytes": 262094,
+            "count": 1
+          },
+          "document": {
+            "bytes": 185427,
+            "count": 1
+          },
+          "script": {
+            "bytes": 101644,
+            "count": 21
+          },
+          "image": {
+            "bytes": 27272,
+            "count": 1
+          },
+          "font": {
+            "bytes": 48820,
+            "count": 2
+          }
+        },
+        "consoleErrors": 2,
+        "cssBytes": 262094,
+        "cumulativeLayoutShift": 0.00003567616144816081,
+        "domContentLoadedMs": 208,
+        "htmlBytes": 185427,
+        "jsBytes": 101644,
+        "largestContentfulPaintMs": 180,
+        "loadMs": 209,
+        "requests": 26,
+        "status": 200,
+        "transferBytes": 625257,
+        "url": "http://localhost:8010/"
+      }
+    },
+    {
+      "label": "event page (3 sessions)",
+      "path": "/event/autumn-open/",
+      "steps": [
+        {
+          "exact": true,
+          "kind": "click",
+          "name": "Filters",
+          "role": "button"
+        },
+        {
+          "kind": "type",
+          "name": "Search by name or text...",
+          "role": "textbox",
+          "text": "gra"
+        },
+        {
+          "exact": true,
+          "kind": "click",
+          "name": "Filters",
+          "role": "button"
+        },
+        {
+          "kind": "click",
+          "name": "Rooms",
+          "role": "tab"
+        },
+        {
+          "kind": "click",
+          "name": "Open details",
+          "pattern": "^Open details for ",
+          "role": "link"
+        },
+        {
+          "kind": "click",
+          "name": "Close",
+          "role": "button"
+        },
+        {
+          "kind": "clickTitle",
+          "title": "Dark theme"
+        },
+        {
+          "kind": "clickTitle",
+          "title": "Light theme"
+        }
+      ],
+      "lighthouse": null,
+      "load": {
+        "bytesPerResponse": 127156,
+        "connections": 8,
+        "durationMs": 8231,
+        "errors": 0,
+        "requests": 275,
+        "requestsPerSecond": 33.410310676983876,
+        "statuses": {
+          "200": 275
+        },
+        "totalMs": {
+          "count": 275,
+          "max": 356.96865499999694,
+          "mean": 236.47599758545448,
+          "min": 72.60019499999908,
+          "p50": 239.0667089999988,
+          "p95": 276.7268589999949,
+          "p99": 304.97082700000465
+        },
+        "ttfbMs": {
+          "count": 275,
+          "max": 356.8729549999989,
+          "mean": 236.05503610545463,
+          "min": 69.9246639999983,
+          "p50": 238.86263599999802,
+          "p95": 276.6449549999961,
+          "p99": 304.35591399999976
+        },
+        "url": "http://localhost:8010/event/autumn-open/"
+      },
+      "vitals": {
+        "cumulativeLayoutShift": 0.0023,
+        "firstContentfulPaintMs": 3164,
+        "interactionToNextPaintMs": 120,
+        "interactions": 7,
+        "largestContentfulPaintMs": 3164,
+        "leftPage": false,
+        "reloads": 0,
+        "runs": 3,
+        "skippedSteps": 3,
+        "steps": 8,
+        "throttledTtfbMs": 151
+      },
+      "weight": {
+        "byType": {
+          "document": {
+            "bytes": 128258,
+            "count": 1
+          },
+          "stylesheet": {
+            "bytes": 263173,
+            "count": 2
+          },
+          "script": {
+            "bytes": 155815,
+            "count": 33
+          },
+          "font": {
+            "bytes": 48820,
+            "count": 2
+          }
+        },
+        "consoleErrors": 2,
+        "cssBytes": 263173,
+        "cumulativeLayoutShift": 0.013889678724524046,
+        "domContentLoadedMs": 224,
+        "htmlBytes": 128258,
+        "jsBytes": 155815,
+        "largestContentfulPaintMs": 176,
+        "loadMs": 229,
+        "requests": 38,
+        "status": 200,
+        "transferBytes": 596066,
+        "url": "http://localhost:8010/event/autumn-open/"
+      }
+    },
+    {
+      "label": "event page (dense, 100+ sessions)",
+      "path": "/event/kapitularz-2025-anonymized/",
+      "steps": [
+        {
+          "exact": true,
+          "kind": "click",
+          "name": "Filters",
+          "role": "button"
+        },
+        {
+          "kind": "type",
+          "name": "Search by name or text...",
+          "role": "textbox",
+          "text": "gra"
+        },
+        {
+          "exact": true,
+          "kind": "click",
+          "name": "Filters",
+          "role": "button"
+        },
+        {
+          "kind": "click",
+          "name": "Rooms",
+          "role": "tab"
+        },
+        {
+          "kind": "click",
+          "name": "Open details",
+          "pattern": "^Open details for ",
+          "role": "link"
+        },
+        {
+          "kind": "click",
+          "name": "Close",
+          "role": "button"
+        },
+        {
+          "kind": "clickTitle",
+          "title": "Dark theme"
+        },
+        {
+          "kind": "clickTitle",
+          "title": "Light theme"
+        }
+      ],
+      "lighthouse": null,
+      "load": {
+        "bytesPerResponse": 443460,
+        "connections": 8,
+        "durationMs": 8355,
+        "errors": 0,
+        "requests": 196,
+        "requestsPerSecond": 23.457818665470572,
+        "statuses": {
+          "200": 196
+        },
+        "totalMs": {
+          "count": 196,
+          "max": 470.76763700001175,
+          "mean": 334.81501487244975,
+          "min": 76.12104700000782,
+          "p50": 333.1112140000041,
+          "p95": 398.2234199999948,
+          "p99": 468.2556690000056
+        },
+        "ttfbMs": {
+          "count": 196,
+          "max": 469.34562200002256,
+          "mean": 334.2243279336734,
+          "min": 70.52400299999863,
+          "p50": 332.35522900000797,
+          "p95": 396.5713429999887,
+          "p99": 467.9722409999813
+        },
+        "url": "http://localhost:8010/event/kapitularz-2025-anonymized/"
+      },
+      "vitals": {
+        "cumulativeLayoutShift": 0.2677,
+        "firstContentfulPaintMs": 3548,
+        "interactionToNextPaintMs": 256,
+        "interactions": 7,
+        "largestContentfulPaintMs": 3548,
+        "leftPage": false,
+        "reloads": 2,
+        "runs": 3,
+        "skippedSteps": 1,
+        "steps": 8,
+        "throttledTtfbMs": 152
+      },
+      "weight": {
+        "byType": {
+          "stylesheet": {
+            "bytes": 263173,
+            "count": 2
+          },
+          "document": {
+            "bytes": 444562,
+            "count": 1
+          },
+          "script": {
+            "bytes": 155836,
+            "count": 33
+          },
+          "font": {
+            "bytes": 33152,
+            "count": 1
+          }
+        },
+        "consoleErrors": 2,
+        "cssBytes": 263173,
+        "cumulativeLayoutShift": 0.26872359466552737,
+        "domContentLoadedMs": 297,
+        "htmlBytes": 444562,
+        "jsBytes": 155836,
+        "largestContentfulPaintMs": 200,
+        "loadMs": 298,
+        "requests": 37,
+        "status": 200,
+        "transferBytes": 896723,
+        "url": "http://localhost:8010/event/kapitularz-2025-anonymized/"
+      }
+    },
+    {
+      "label": "about",
+      "path": "/about/",
+      "steps": [
+        {
+          "kind": "clickTitle",
+          "title": "Dark theme"
+        },
+        {
+          "kind": "clickTitle",
+          "title": "Light theme"
+        }
+      ],
+      "lighthouse": null,
+      "load": {
+        "bytesPerResponse": 57949,
+        "connections": 8,
+        "durationMs": 8048,
+        "errors": 0,
+        "requests": 1124,
+        "requestsPerSecond": 139.6628490637434,
+        "statuses": {
+          "200": 1124
+        },
+        "totalMs": {
+          "count": 1124,
+          "max": 88.61423600002308,
+          "mean": 57.115296477758,
+          "min": 8.97655200000736,
+          "p50": 55.32893499999773,
+          "p95": 71.84152200000244,
+          "p99": 79.0219549999747
+        },
+        "ttfbMs": {
+          "count": 1124,
+          "max": 87.38414200002444,
+          "mean": 56.655054503558645,
+          "min": 8.918313000001945,
+          "p50": 54.91147300001467,
+          "p95": 71.65663199999835,
+          "p99": 78.3410889999941
+        },
+        "url": "http://localhost:8010/about/"
+      },
+      "vitals": {
+        "cumulativeLayoutShift": 0,
+        "firstContentfulPaintMs": 2448,
+        "interactionToNextPaintMs": 88,
+        "interactions": 2,
+        "largestContentfulPaintMs": 2448,
+        "leftPage": false,
+        "reloads": 0,
+        "runs": 3,
+        "skippedSteps": 0,
+        "steps": 2,
+        "throttledTtfbMs": 153
+      },
+      "weight": {
+        "byType": {
+          "document": {
+            "bytes": 59013,
+            "count": 1
+          },
+          "stylesheet": {
+            "bytes": 262094,
+            "count": 1
+          },
+          "script": {
+            "bytes": 99450,
+            "count": 20
+          },
+          "font": {
+            "bytes": 48820,
+            "count": 2
+          }
+        },
+        "consoleErrors": 2,
+        "cssBytes": 262094,
+        "cumulativeLayoutShift": 0.00003567616144816081,
+        "domContentLoadedMs": 130,
+        "htmlBytes": 59013,
+        "jsBytes": 99450,
+        "largestContentfulPaintMs": 144,
+        "loadMs": 130,
+        "requests": 24,
+        "status": 200,
+        "transferBytes": 469377,
+        "url": "http://localhost:8010/about/"
+      }
+    }
+  ],
+  "started": "2026-12-06T01:25:21.138Z",
+  "throttling": {
+    "cpuSlowdown": 4,
+    "downloadKbps": 1600,
+    "latencyMs": 150,
+    "uploadKbps": 750,
+    "viewport": {
+      "height": 720,
+      "width": 1280
+    }
+  }
+}
