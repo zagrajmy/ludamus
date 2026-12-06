@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, NamedTuple
 
 from django.db.models import Count, Q
 
-from ludamus.links.db.django.models import Facilitator, Guild, GuildMembership, Session
+from ludamus.links.db.django.models import Facilitator, Guild, GuildMembership
 from ludamus.links.db.django.repositories.storage import (
     save_replacing_files,
     with_original_names,
@@ -39,6 +39,8 @@ from ludamus.pacts.guild import (
 from ludamus.pacts.user import UserType
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from django.db.models import QuerySet
 
     from ludamus.links.db.django.models import User
@@ -381,19 +383,12 @@ class GuildRepository(GuildRepositoryProtocol):
 
     @staticmethod
     def marks_for_sessions(
-        *, sphere_id: int, session_pks: list[int]
+        *, sphere_id: int, presenter_ids: Mapping[int, int | None]
     ) -> dict[int, GuildMarkDTO]:
-        if not session_pks:
-            return {}
-        # Two columns, not instances: a page of a thousand rows asks this once.
-        sessions = list(
-            Session.objects.filter(
-                pk__in=session_pks, event__sphere_id=sphere_id
-            ).values_list("pk", "presenter_id")
-        )
-        if not sessions:
-            return {}
-        presenter_ids = [presenter_id for _, presenter_id in sessions if presenter_id]
+        # The caller already holds each session's presenter: the page's cards
+        # and the modal read them, so the sessions are not read again here.
+        sessions = presenter_ids.items()
+        presenters = [presenter_id for _, presenter_id in sessions if presenter_id]
         presenter_less_pks = [pk for pk, presenter_id in sessions if not presenter_id]
         by_session: dict[int, list[_CoFacilitator]] = {}
         facilitator_user_ids: list[int] = []
@@ -424,7 +419,7 @@ class GuildRepository(GuildRepositoryProtocol):
                 if user_id:
                     facilitator_user_ids.append(user_id)
         by_user = marks_for_users(
-            sphere_id=sphere_id, user_pks=presenter_ids + facilitator_user_ids
+            sphere_id=sphere_id, user_pks=presenters + facilitator_user_ids
         )
         marks: dict[int, GuildMarkDTO] = {}
         for pk, presenter_id in sessions:
