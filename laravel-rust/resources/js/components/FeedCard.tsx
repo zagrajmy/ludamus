@@ -22,10 +22,8 @@ export type DateLeaf = {
   datetime: string;
   day: string;
   hour: string;
-  isOngoing: boolean;
-  isRange: boolean;
-  isSunday: boolean;
-  isToday: boolean;
+  /** One day (today? a Sunday?) or several (still running?). */
+  span: { kind: "day"; today: boolean; sunday: boolean } | { kind: "range"; ongoing: boolean };
   label: string;
   weekday: string;
 };
@@ -88,10 +86,10 @@ export function DateLeafBadge({ leaf }: { leaf: DateLeaf }) {
         aria-hidden="true"
         className={cx(
           "whitespace-nowrap font-bold",
-          leaf.isRange
+          leaf.span.kind === "range"
             ? "pt-2 pb-px text-base tracking-[-.045em]"
             : "pt-1.5 text-[26px] tracking-[-.02em]",
-          leaf.isSunday && "text-coral-700 dark:text-coral-400",
+          leaf.span.kind === "day" && leaf.span.sunday && "text-coral-700 dark:text-coral-400",
         )}
       >
         {leaf.day}
@@ -100,8 +98,10 @@ export function DateLeafBadge({ leaf }: { leaf: DateLeaf }) {
         aria-hidden="true"
         className={cx(
           "mt-[3px] whitespace-nowrap font-semibold uppercase",
-          leaf.isRange ? "text-[9px]" : "text-[10px] tracking-[.06em]",
-          leaf.isToday ? "text-coral-700 dark:text-coral-300" : "text-foreground-muted",
+          leaf.span.kind === "range" ? "text-[9px]" : "text-[10px] tracking-[.06em]",
+          leaf.span.kind === "day" && leaf.span.today
+            ? "text-coral-700 dark:text-coral-300"
+            : "text-foreground-muted",
         )}
       >
         {leaf.weekday}
@@ -110,7 +110,7 @@ export function DateLeafBadge({ leaf }: { leaf: DateLeaf }) {
         aria-hidden="true"
         className={cx(
           "mt-[7px] self-stretch whitespace-nowrap border-t border-dashed border-warm-300 pt-[5px] pb-1.5 text-xs font-semibold dark:border-neutral-600",
-          leaf.isOngoing && "text-coral-700 dark:text-coral-300",
+          leaf.span.kind === "range" && leaf.span.ongoing && "text-coral-700 dark:text-coral-300",
         )}
       >
         {leaf.hour}

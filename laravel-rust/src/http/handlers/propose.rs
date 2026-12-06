@@ -105,6 +105,10 @@ impl Category {
 }
 
 #[derive(db::FromRow)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "one row of Django's field tables as stored: four independent boolean columns, regrouped in OrgField"
+)]
 struct FieldRow {
     id: i64,
     slug: String,
@@ -205,8 +209,10 @@ async fn organizer_fields(
                 name: row.name,
                 question: row.question,
                 field_type: row.field_type,
-                is_multiple: row.is_multiple,
-                allow_custom: row.allow_custom,
+                answers: form::Answers {
+                    multiple: row.is_multiple,
+                    custom: row.allow_custom,
+                },
                 help_text: row.help_text,
                 max_length: row.max_length,
                 icon: row.icon,
@@ -309,6 +315,24 @@ async fn offers(event: &EventRow, context: &Context) -> laravel::Result<Vec<Offe
     Ok(offered)
 }
 
+/// Django's `get_account_answers`: the email, and the Discord handle for each Discord field.
+async fn account_answers(context: &Context, personal: &[OrgField]) -> laravel::Result<(String, Map<String, Value>)> {
+    let Some(viewer) = &context.viewer else {
+        return Ok((String::new(), Map::new()));
+    };
+    let user_id = viewer.id;
+    let handle = db::query!("SELECT discord_username FROM user WHERE id = {user_id}")
+        .scalar::<String>()
+        .await?
+        .unwrap_or_default();
+    let answers = personal
+        .iter()
+        .filter(|field| field.field_type == "discord" && !handle.is_empty())
+        .map(|field| (format!("personal_{}", field.slug), json!(handle)))
+        .collect();
+    Ok((viewer.email.clone(), answers))
+}
+
 impl Wizard {
     /// Django's `_get_event` and the anonymous check of `ProposeWizardMixin.dispatch`.
     async fn load(request: &Request, slug: &str) -> laravel::Result<Result<Self, Response>> {
@@ -359,23 +383,7 @@ impl Wizard {
         .select_as()
         .await?;
         let personal = organizer_fields(rows, "personal", event_id).await?;
-        // Django's `get_account_answers`: the email, and the Discord handle for each Discord field.
-        let (account_email, account_answers) = match &context.viewer {
-            Some(viewer) => {
-                let user_id = viewer.id;
-                let handle = db::query!("SELECT discord_username FROM user WHERE id = {user_id}")
-                    .scalar::<String>()
-                    .await?
-                    .unwrap_or_default();
-                let answers = personal
-                    .iter()
-                    .filter(|field| field.field_type == "discord" && !handle.is_empty())
-                    .map(|field| (format!("personal_{}", field.slug), json!(handle)))
-                    .collect();
-                (viewer.email.clone(), answers)
-            }
-            None => (String::new(), Map::new()),
-        };
+        let (account_email, account_answers) = account_answers(&context, &personal).await?;
         let offers = offers(&event, &context).await?;
         let category = match categories.as_slice() {
             [only] => Some(only.clone()),
@@ -613,7 +621,7 @@ fn descriptor(wizard: &Wizard, prefix: &str, field: &OrgField, answer: &(Value, 
         "name": field.name,
         "question": field.question,
         "fieldType": field.field_type,
-        "isMultiple": field.is_multiple,
+        "isMultiple": field.answers.multiple,
         "offersCustom": field.offers_custom(),
         "controlRequired": field.control_required(),
         "isRequired": field.is_required,
@@ -640,7 +648,7 @@ fn field_values(field: &OrgField, prefix: &str, typed: Option<&Input>, stored: &
 
 fn typed_values(field: &OrgField, key: &str, typed: &Input) -> (Value, String) {
     let value = match field.field_type.as_str() {
-        "select" if field.is_multiple => json!(form::values(typed, key)),
+        "select" if field.answers.multiple => json!(form::values(typed, key)),
         "checkbox" => json!(!form::text(typed, key).is_empty()),
         _ => json!(form::text(typed, key)),
     };
@@ -668,13 +676,7 @@ fn days(offers: &[&Offer], selected: &[String], locale: Locale, zone: &TimeZone)
         .collect()
 }
 
-async fn step_props(
-    wizard: &Wizard,
-    request: &Request,
-    at: &str,
-    shown: &Shown,
-    state: &State,
-) -> laravel::Result<Value> {
+async fn step_props(wizard: &Wizard, at: &str, shown: &Shown, state: &State) -> laravel::Result<Value> {
     let typed = shown.typed.as_ref();
     let errors = &shown.errors;
     let locale = wizard.context.locale;
@@ -734,7 +736,7 @@ async fn step_props(
                 "error": first_error("availability"),
             })
         }
-        "details" => details_props(wizard, request, shown, state).await?,
+        "details" => details_props(wizard, shown, state).await?,
         _ => review_props(wizard, state).await?,
     })
 }
@@ -766,24 +768,6 @@ async fn saved_personal_data(wizard: &Wizard) -> laravel::Result<Map<String, Val
 /// Django's `ReusableSessionRepository.list_reusable`: the newest session per title the viewer
 /// ran in the sphere's other events, with the answers it lends a new proposal.
 async fn reusable(wizard: &Wizard, fields: &[OrgField], with_duration: bool) -> laravel::Result<Vec<Value>> {
-    #[derive(db::FromRow)]
-    struct Earlier {
-        id: i64,
-        title: String,
-        event_name: String,
-        description: String,
-        participants_limit: i64,
-        min_age: i64,
-        duration: String,
-        presented: bool,
-    }
-    #[derive(db::FromRow)]
-    struct Answer {
-        session_id: i64,
-        slug: String,
-        is_public: bool,
-        value: String,
-    }
     let Some(viewer) = &wizard.context.viewer else {
         return Ok(Vec::new());
     };
@@ -807,7 +791,7 @@ async fn reusable(wizard: &Wizard, fields: &[OrgField], with_duration: bool) -> 
         return Ok(Vec::new());
     }
     let ids = json!(earlier.iter().map(|session| session.id).collect::<Vec<_>>()).to_string();
-    let answers: Vec<Answer> = db::query!(
+    let answers: Vec<EarlierAnswer> = db::query!(
         "SELECT v.session_id AS session_id, f.slug AS slug, f.is_public AS is_public, v.value AS value
          FROM session_field_value v JOIN session_field f ON f.id = v.field_id
          WHERE v.session_id IN (SELECT value FROM json_each({ids}))"
@@ -817,50 +801,114 @@ async fn reusable(wizard: &Wizard, fields: &[OrgField], with_duration: bool) -> 
     Ok(earlier
         .into_iter()
         .map(|session| {
-            // Django's `carried_answers`: organizer-only answers are the presenter's own.
-            let carried: Map<String, Value> = answers
-                .iter()
-                .filter(|answer| answer.session_id == session.id && (answer.is_public || session.presented))
-                .filter_map(|answer| {
-                    Some((
-                        format!("session_{}", answer.slug),
-                        serde_json::from_str(&answer.value).ok()?,
-                    ))
-                })
-                .collect();
-            let mut values = Map::new();
-            values.insert("title".into(), json!(session.title));
-            values.insert("description".into(), json!(session.description));
-            let limit = if session.participants_limit == 0 {
-                String::new()
-            } else {
-                session.participants_limit.to_string()
-            };
-            values.insert("participants_limit".into(), json!(limit));
-            values.insert("min_age".into(), json!(session.min_age.to_string()));
-            if with_duration {
-                values.insert("duration".into(), json!(session.duration));
-            }
-            for field in fields {
-                let key = format!("session_{}", field.slug);
-                let (value, custom) = unfold(field, carried.get(&key));
-                let name = if field.field_type == "select" && field.is_multiple {
-                    format!("{key}[]")
-                } else {
-                    key.clone()
-                };
-                values.insert(name, value);
-                if field.offers_custom() {
-                    values.insert(format!("{key}_custom"), json!(custom));
-                }
-            }
+            let values = lent_values(&session, &answers, fields, with_duration);
             json!({ "id": session.id, "title": session.title, "eventName": session.event_name, "values": values })
         })
         .collect())
 }
 
-async fn details_props(wizard: &Wizard, request: &Request, shown: &Shown, state: &State) -> laravel::Result<Value> {
-    let _ = request;
+#[derive(db::FromRow)]
+struct Earlier {
+    id: i64,
+    title: String,
+    event_name: String,
+    description: String,
+    participants_limit: i64,
+    min_age: i64,
+    duration: String,
+    presented: bool,
+}
+
+#[derive(db::FromRow)]
+struct EarlierAnswer {
+    session_id: i64,
+    slug: String,
+    is_public: bool,
+    value: String,
+}
+
+/// The form values an earlier session lends a new proposal, keyed as the details step posts them.
+fn lent_values(
+    session: &Earlier,
+    answers: &[EarlierAnswer],
+    fields: &[OrgField],
+    with_duration: bool,
+) -> Map<String, Value> {
+    // Django's `carried_answers`: organizer-only answers are the presenter's own.
+    let carried: Map<String, Value> = answers
+        .iter()
+        .filter(|answer| answer.session_id == session.id && (answer.is_public || session.presented))
+        .filter_map(|answer| {
+            Some((
+                format!("session_{}", answer.slug),
+                serde_json::from_str(&answer.value).ok()?,
+            ))
+        })
+        .collect();
+    let mut values = Map::new();
+    values.insert("title".into(), json!(session.title));
+    values.insert("description".into(), json!(session.description));
+    let limit = if session.participants_limit == 0 {
+        String::new()
+    } else {
+        session.participants_limit.to_string()
+    };
+    values.insert("participants_limit".into(), json!(limit));
+    values.insert("min_age".into(), json!(session.min_age.to_string()));
+    if with_duration {
+        values.insert("duration".into(), json!(session.duration));
+    }
+    for field in fields {
+        let key = format!("session_{}", field.slug);
+        let (value, custom) = unfold(field, carried.get(&key));
+        let name = if field.field_type == "select" && field.answers.multiple {
+            format!("{key}[]")
+        } else {
+            key.clone()
+        };
+        values.insert(name, value);
+        if field.offers_custom() {
+            values.insert(format!("{key}_custom"), json!(custom));
+        }
+    }
+    values
+}
+
+/// The seats input's placeholder (the category's range) and whether a limit is required.
+fn seats_hint(wizard: &Wizard) -> (String, bool) {
+    let (min_limit, max_limit) = wizard.category.as_ref().map_or((0, 0), |category| {
+        (category.min_participants_limit, category.max_participants_limit)
+    });
+    let placeholder = if max_limit > 0 {
+        format!("{min_limit}–{max_limit}")
+    } else if min_limit > 0 {
+        format!("{min_limit}+")
+    } else {
+        wizard.t("no sign-up")
+    };
+    (placeholder, min_limit > 0)
+}
+
+/// The event's tracks, each checked as typed on the details step or as last saved.
+async fn track_choices(wizard: &Wizard, typed: Option<&Input>, state: &State) -> laravel::Result<Vec<Value>> {
+    let selected: Vec<i64> = typed.map_or_else(
+        || state.track_pks.clone(),
+        |typed| {
+            form::values(typed, "track_pks")
+                .iter()
+                .filter_map(|id| id.parse().ok())
+                .collect()
+        },
+    );
+    Ok(wizard
+        .tracks()
+        .await?
+        .into_iter()
+        .map(|track| json!({ "id": track.id, "name": track.name, "checked": selected.contains(&track.id) }))
+        .collect())
+}
+
+async fn details_props(wizard: &Wizard, shown: &Shown, state: &State) -> laravel::Result<Value> {
     let typed = shown.typed.as_ref();
     let errors = &shown.errors;
     let locale = wizard.context.locale;
@@ -895,33 +943,9 @@ async fn details_props(wizard: &Wizard, request: &Request, shown: &Shown, state:
         (None, None) => "0".to_owned(),
         _ => text_of("min_age"),
     };
-    let category = wizard.category.as_ref();
-    let (min_limit, max_limit) = category.map_or((0, 0), |category| {
-        (category.min_participants_limit, category.max_participants_limit)
-    });
-    let placeholder = if max_limit > 0 {
-        format!("{min_limit}–{max_limit}")
-    } else if min_limit > 0 {
-        format!("{min_limit}+")
-    } else {
-        wizard.t("no sign-up")
-    };
-    let durations = category.map_or_default(Category::durations);
-    let selected_tracks: Vec<i64> = typed.map_or_else(
-        || state.track_pks.clone(),
-        |typed| {
-            form::values(typed, "track_pks")
-                .iter()
-                .filter_map(|id| id.parse().ok())
-                .collect()
-        },
-    );
-    let tracks: Vec<Value> = wizard
-        .tracks()
-        .await?
-        .into_iter()
-        .map(|track| json!({ "id": track.id, "name": track.name, "checked": selected_tracks.contains(&track.id) }))
-        .collect();
+    let (placeholder, seats_required) = seats_hint(wizard);
+    let durations = wizard.category.as_ref().map_or_default(Category::durations);
+    let tracks = track_choices(wizard, typed, state).await?;
     let errors_of = |key: &str| translate_errors(locale, errors.get(key).map_or(&[][..], Vec::as_slice));
     Ok(json!({
         "values": {
@@ -940,7 +964,7 @@ async fn details_props(wizard: &Wizard, request: &Request, shown: &Shown, state:
             "facilitator_name": errors_of("facilitator_name"),
             "duration": errors_of("duration"),
         },
-        "seats": { "placeholder": placeholder, "required": min_limit > 0 },
+        "seats": { "placeholder": placeholder, "required": seats_required },
         "durations": durations.iter().map(|(option, label)| json!({ "value": option, "label": label })).collect::<Vec<_>>(),
         "publicFields": descriptors.iter().filter(|(public, _)| *public).map(|(_, value)| value).collect::<Vec<_>>(),
         "privateFields": descriptors.iter().filter(|(public, _)| !*public).map(|(_, value)| value).collect::<Vec<_>>(),
@@ -1017,7 +1041,7 @@ async fn render(mut wizard: Wizard, request: &Request, shown: Shown, mut state: 
     } else {
         steps.first().copied().unwrap_or("details").to_owned()
     };
-    let data = step_props(&wizard, request, &at, &shown, &state).await?;
+    let data = step_props(&wizard, &at, &shown, &state).await?;
     let context = &wizard.context;
     set_title(context, &context.locale.t("Propose Session"), true);
     let shell = shell(context).await?;
@@ -1170,6 +1194,45 @@ pub(crate) async fn days_step(Params(slug): Params<String>, request: Request) ->
     show_step(&request, &slug, &step(wizard.after("days")))
 }
 
+/// The seats typed, kept even when out of the category's range, and what is wrong with them.
+fn checked_seats(category: Option<&Category>, input: &Input) -> (Option<i64>, Option<String>) {
+    let (min_limit, max_limit) = category.map_or((0, 0), |category| {
+        (category.min_participants_limit, category.max_participants_limit)
+    });
+    match form::seats(&form::text(input, "participants_limit")) {
+        Err(message) => (None, Some(message.to_owned())),
+        Ok(None) if min_limit > 0 => (None, Some(form::REQUIRED.to_owned())),
+        Ok(None) => (None, None),
+        Ok(Some(seats)) => {
+            let floor = min_limit.max(0);
+            let error = if seats < floor {
+                Some(format!("Ensure this value is greater than or equal to {floor}."))
+            } else if max_limit > 0 && seats > max_limit {
+                Some(format!("Ensure this value is less than or equal to {max_limit}."))
+            } else if seats > 2_147_483_647 {
+                Some("Ensure this value is less than or equal to 2147483647.".to_owned())
+            } else {
+                None
+            };
+            (Some(seats), error)
+        }
+    }
+}
+
+/// Django's `min_age` field: blank, or a whole number from 0 to 80.
+fn checked_min_age(input: &Input) -> Result<Option<i64>, &'static str> {
+    let age = form::text(input, "min_age");
+    if age.is_empty() {
+        return Ok(None);
+    }
+    match age.parse::<i64>() {
+        Err(_) => Err("Enter a whole number."),
+        Ok(age) if age < 0 => Err("Ensure this value is greater than or equal to 0."),
+        Ok(age) if age > 80 => Err("Ensure this value is less than or equal to 80."),
+        Ok(age) => Ok(Some(age)),
+    }
+}
+
 fn check_details(
     wizard: &Wizard,
     fields: &[OrgField],
@@ -1195,53 +1258,19 @@ fn check_details(
         }
         data.insert(key.to_owned(), json!(typed));
     }
-    let category = wizard.category.as_ref();
-    let (min_limit, max_limit) = category.map_or((0, 0), |category| {
-        (category.min_participants_limit, category.max_participants_limit)
-    });
-    match form::seats(&form::text(input, "participants_limit")) {
-        Err(message) => drop(errors.insert("participants_limit".to_owned(), vec![message.to_owned()])),
-        Ok(None) if min_limit > 0 => {
-            drop(errors.insert("participants_limit".to_owned(), vec![form::REQUIRED.to_owned()]));
-        }
+    let (seats, seats_error) = checked_seats(wizard.category.as_ref(), input);
+    if let Some(seats) = seats {
+        data.insert("participants_limit".to_owned(), json!(seats));
+    }
+    if let Some(message) = seats_error {
+        errors.insert("participants_limit".to_owned(), vec![message]);
+    }
+    match checked_min_age(input) {
+        Ok(Some(age)) => drop(data.insert("min_age".to_owned(), json!(age))),
         Ok(None) => {}
-        Ok(Some(seats)) => {
-            let floor = min_limit.max(0);
-            if seats < floor {
-                errors.insert(
-                    "participants_limit".to_owned(),
-                    vec![format!("Ensure this value is greater than or equal to {floor}.")],
-                );
-            } else if max_limit > 0 && seats > max_limit {
-                errors.insert(
-                    "participants_limit".to_owned(),
-                    vec![format!("Ensure this value is less than or equal to {max_limit}.")],
-                );
-            } else if seats > 2_147_483_647 {
-                errors.insert(
-                    "participants_limit".to_owned(),
-                    vec!["Ensure this value is less than or equal to 2147483647.".to_owned()],
-                );
-            }
-            data.insert("participants_limit".to_owned(), json!(seats));
-        }
+        Err(message) => drop(errors.insert("min_age".to_owned(), vec![message.to_owned()])),
     }
-    let age = form::text(input, "min_age");
-    if !age.is_empty() {
-        match age.parse::<i64>() {
-            Err(_) => drop(errors.insert("min_age".to_owned(), vec!["Enter a whole number.".to_owned()])),
-            Ok(age) if age < 0 => drop(errors.insert(
-                "min_age".to_owned(),
-                vec!["Ensure this value is greater than or equal to 0.".to_owned()],
-            )),
-            Ok(age) if age > 80 => drop(errors.insert(
-                "min_age".to_owned(),
-                vec!["Ensure this value is less than or equal to 80.".to_owned()],
-            )),
-            Ok(age) => drop(data.insert("min_age".to_owned(), json!(age))),
-        }
-    }
-    let durations = category.map_or_default(Category::durations);
+    let durations = wizard.category.as_ref().map_or_default(Category::durations);
     if !durations.is_empty() {
         let duration = form::text(input, "duration");
         if duration.is_empty() {
@@ -1344,6 +1373,264 @@ async fn unique_slug(event_id: i64, text: &str, table: &str, fallback: &str) -> 
     Err(laravel::abort(500))
 }
 
+/// A proposal as it will be written: every value read off the wizard's state beforehand.
+struct Proposal<'a> {
+    event_id: i64,
+    user_id: Option<i64>,
+    host: String,
+    host_slug: String,
+    title: String,
+    session_slug: String,
+    description: String,
+    duration: String,
+    limit: i64,
+    min_age: i64,
+    category_id: Option<i64>,
+    contact: String,
+    language: &'static str,
+    now: String,
+    offered: Vec<&'a Offer>,
+    session_answers: Vec<(String, String)>,
+    personal_answers: Vec<(String, String)>,
+    track_ids: Vec<i64>,
+    discord: Option<String>,
+}
+
+/// The answered fields among these, as `(slug, stored JSON)`, read under `prefix_<slug>`.
+fn stored_answers(fields: &[OrgField], prefix: &str, answers: &Map<String, Value>) -> Vec<(String, String)> {
+    fields
+        .iter()
+        .filter_map(|field| {
+            let value = answers
+                .get(&format!("{prefix}_{}", field.slug))
+                .filter(|value| answered(value))?;
+            Some((field.slug.clone(), value.to_string()))
+        })
+        .collect()
+}
+
+/// The Discord handle typed into the event's Discord field, if it is one Discord would take.
+fn typed_discord(wizard: &Wizard, state: &State) -> Option<String> {
+    let field = wizard.personal.iter().find(|field| field.field_type == "discord")?;
+    state
+        .personal_data
+        .get(&format!("personal_{}", field.slug))
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|handle| !handle.is_empty() && handle.len() <= 32)
+        .map(str::to_owned)
+}
+
+/// The host label: the name typed, else the proposer's; never a raw email.
+fn host_label(wizard: &Wizard, data: &Map<String, Value>) -> String {
+    let viewer = wizard.context.viewer.as_ref();
+    let default_name = viewer.map_or_default(|viewer| display_name(&viewer.name, &viewer.email));
+    let typed_name = data
+        .get("facilitator_name")
+        .and_then(Value::as_str)
+        .map_or(default_name, str::to_owned);
+    Some(display_name(&typed_name, &typed_name))
+        .filter(|name| !name.is_empty())
+        .unwrap_or(typed_name)
+}
+
+async fn proposal<'a>(
+    wizard: &'a Wizard,
+    state: &State,
+    fields: &[OrgField],
+    tracks: &[Track],
+) -> laravel::Result<Proposal<'a>> {
+    let data = &state.session_data;
+    let text = |key: &str| match data.get(key) {
+        Some(Value::String(text)) => text.clone(),
+        Some(Value::Number(number)) => number.to_string(),
+        _ => String::new(),
+    };
+    let number = |key: &str| text(key).parse::<i64>().unwrap_or(0);
+    let host = host_label(wizard, data);
+    let title = text("title");
+    let event_id = wizard.event.id;
+    Ok(Proposal {
+        event_id,
+        user_id: wizard.context.viewer.as_ref().map(|viewer| viewer.id),
+        host_slug: unique_slug(event_id, &host, "facilitator", "facilitator").await?,
+        host,
+        session_slug: unique_slug(event_id, &title, "session", "session").await?,
+        title,
+        description: text("description"),
+        duration: text("duration"),
+        limit: number("participants_limit"),
+        min_age: number("min_age"),
+        category_id: wizard.category.as_ref().map(|category| category.id),
+        contact: state.contact_email.clone().unwrap_or_default(),
+        language: match wizard.context.locale {
+            Locale::En => "en",
+            Locale::Pl => "pl",
+        },
+        now: stored(laravel::now().timestamp()),
+        offered: wizard
+            .offers
+            .iter()
+            .filter(|offer| state.availability.contains(&offer.value))
+            .collect(),
+        session_answers: stored_answers(fields, "session", data),
+        personal_answers: stored_answers(&wizard.personal, "personal", &state.personal_data),
+        track_ids: state
+            .track_pks
+            .iter()
+            .copied()
+            .filter(|id| tracks.iter().any(|track| track.id == *id))
+            .collect(),
+        discord: typed_discord(wizard, state),
+    })
+}
+
+/// The proposer's host row in the event: their own if they have one, else a new one.
+async fn host_row(tx: &mut db::AnyTransaction<'_>, proposal: &Proposal<'_>) -> laravel::Result<i64> {
+    let Proposal {
+        event_id,
+        user_id,
+        host,
+        host_slug,
+        ..
+    } = proposal;
+    if let Some(user_id) = user_id {
+        let existing = db::query!(tx, "SELECT id FROM facilitator WHERE user_id = {user_id} AND event_id = {event_id} AND deleted_at IS NULL ORDER BY id LIMIT 1")
+            .scalar::<i64>()
+            .await?;
+        if let Some(id) = existing {
+            return Ok(id);
+        }
+    }
+    db::query!(
+        tx,
+        "INSERT INTO facilitator (display_name, slug, event_id, user_id, accreditation_type, internal_comment,
+             organizer_id, ident, guild_id, is_collective, deleted_at)
+         VALUES ({host}, {host_slug}, {event_id}, {user_id}, 'none', '', NULL, '', NULL, 0, NULL) RETURNING id"
+    )
+    .insert_returning_id()
+    .await?
+    .ok_or_else(|| laravel::abort(500))
+}
+
+async fn session_row(tx: &mut db::AnyTransaction<'_>, proposal: &Proposal<'_>) -> laravel::Result<i64> {
+    let Proposal {
+        event_id,
+        user_id,
+        host,
+        title,
+        session_slug,
+        description,
+        duration,
+        limit,
+        min_age,
+        category_id,
+        contact,
+        now,
+        ..
+    } = proposal;
+    let language = proposal.language;
+    db::query!(
+        tx,
+        "INSERT INTO session (title, slug, description, creation_time, modification_time, participants_limit, min_age,
+             category_id, presenter_id, status, contact_email, duration, cover_image, deleted_at, event_id, ident,
+             cover_image_original_name, facilitator_name, schedule_confirmed, acceptance_mailed_at, contact_language)
+         VALUES ({title}, {session_slug}, {description}, {now}, {now}, {limit}, {min_age}, {category_id}, {user_id},
+             'pending', {contact}, {duration}, '', NULL, {event_id}, '', '', {host}, 0, NULL, {language}) RETURNING id"
+    )
+    .insert_returning_id()
+    .await?
+    .ok_or_else(|| laravel::abort(500))
+}
+
+/// What hangs off the new session: its times, its answers and its tracks.
+async fn session_links(
+    tx: &mut db::AnyTransaction<'_>,
+    proposal: &Proposal<'_>,
+    session_id: i64,
+) -> laravel::Result<()> {
+    let Proposal { event_id, now, .. } = proposal;
+    for offer in &proposal.offered {
+        match (offer.slot, offer.part) {
+            (Some(slot), _) => {
+                db::query!(
+                    tx,
+                    "INSERT INTO session_time_slots (session_id, timeslot_id) VALUES ({session_id}, {slot})"
+                )
+                .insert()
+                .await?;
+            }
+            (None, Some(part)) => {
+                let day = offer.day.to_string();
+                db::query!(
+                    tx,
+                    "INSERT INTO session_availability (day, part, session_id) VALUES ({day}, {part}, {session_id})"
+                )
+                .insert()
+                .await?;
+            }
+            (None, None) => {}
+        }
+    }
+    for (field_slug, value) in &proposal.session_answers {
+        db::query!(
+            tx,
+            "INSERT INTO session_field_value (creation_time, modification_time, field_id, session_id, value)
+             SELECT {now}, {now}, id, {session_id}, {value} FROM session_field WHERE event_id = {event_id} AND slug = {field_slug}"
+        )
+        .insert()
+        .await?;
+    }
+    for track_id in &proposal.track_ids {
+        db::query!(
+            tx,
+            "INSERT INTO session_tracks (session_id, track_id) VALUES ({session_id}, {track_id})"
+        )
+        .insert()
+        .await?;
+    }
+    Ok(())
+}
+
+/// The host's personal-data answers, replacing what they gave before; and a Discord handle
+/// typed here saves the proposer typing it next time.
+async fn host_answers(
+    tx: &mut db::AnyTransaction<'_>,
+    proposal: &Proposal<'_>,
+    facilitator_id: i64,
+) -> laravel::Result<()> {
+    let Proposal { event_id, now, .. } = proposal;
+    for (field_slug, value) in &proposal.personal_answers {
+        db::query!(
+            tx,
+            "DELETE FROM personal_data_field_value WHERE facilitator_id = {facilitator_id} AND event_id = {event_id}
+               AND field_id = (SELECT id FROM personal_data_field WHERE event_id = {event_id} AND slug = {field_slug})"
+        )
+        .delete()
+        .await?;
+        db::query!(
+            tx,
+            "INSERT INTO personal_data_field_value (value, creation_time, modification_time, event_id, field_id, facilitator_id)
+             SELECT {value}, {now}, {now}, {event_id}, id, {facilitator_id} FROM personal_data_field
+             WHERE event_id = {event_id} AND slug = {field_slug}"
+        )
+        .insert()
+        .await?;
+    }
+    if let (Some(user_id), Some(handle)) = (proposal.user_id, &proposal.discord) {
+        let filled = db::query!(
+            tx,
+            "UPDATE user SET discord_username = {handle} WHERE id = {user_id} AND discord_username = ''"
+        )
+        .update()
+        .await?;
+        if filled > 0 {
+            tracing::info!(event_id, user_id, "proposal filled the user's Discord handle");
+        }
+    }
+    Ok(())
+}
+
 /// Django's `ProposeSessionService.submit`: the session, its host, its answers, its times and
 /// its tracks are written together or not at all.
 async fn write_proposal(
@@ -1352,171 +1639,28 @@ async fn write_proposal(
     fields: &[OrgField],
     tracks: &[Track],
 ) -> laravel::Result<String> {
-    let data = &state.session_data;
-    let text = |key: &str| match data.get(key) {
-        Some(Value::String(text)) => text.clone(),
-        Some(Value::Number(number)) => number.to_string(),
-        _ => String::new(),
-    };
-    let number = |key: &str| text(key).parse::<i64>().unwrap_or(0);
-    let viewer = wizard.context.viewer.as_ref();
-    let default_name = viewer.map_or_default(|viewer| display_name(&viewer.name, &viewer.email));
-    let typed_name = data
-        .get("facilitator_name")
-        .and_then(Value::as_str)
-        .map_or(default_name, str::to_owned);
-    // Stored host labels must not be raw emails either.
-    let host = Some(display_name(&typed_name, &typed_name))
-        .filter(|name| !name.is_empty())
-        .unwrap_or(typed_name);
-    let title = text("title");
-    let event_id = wizard.event.id;
-    let session_slug = unique_slug(event_id, &title, "session", "session").await?;
-    let host_slug = unique_slug(event_id, &host, "facilitator", "facilitator").await?;
-    let now = stored(laravel::now().timestamp());
-    let user_id = viewer.map(|viewer| viewer.id);
-    let category_id = wizard.category.as_ref().map(|category| category.id);
-    let (description, duration) = (text("description"), text("duration"));
-    let (limit, min_age) = (number("participants_limit"), number("min_age"));
-    let contact = state.contact_email.clone().unwrap_or_default();
-    let language = match wizard.context.locale {
-        Locale::En => "en",
-        Locale::Pl => "pl",
-    };
-    let offered: Vec<&Offer> = wizard
-        .offers
-        .iter()
-        .filter(|offer| state.availability.contains(&offer.value))
-        .collect();
-    let session_answers: Vec<(String, String)> = fields
-        .iter()
-        .filter_map(|field| {
-            let value = data
-                .get(&format!("session_{}", field.slug))
-                .filter(|value| answered(value))?;
-            Some((field.slug.clone(), value.to_string()))
-        })
-        .collect();
-    let personal_answers: Vec<(String, String)> = wizard
-        .personal
-        .iter()
-        .filter_map(|field| {
-            let value = state
-                .personal_data
-                .get(&format!("personal_{}", field.slug))
-                .filter(|value| answered(value))?;
-            Some((field.slug.clone(), value.to_string()))
-        })
-        .collect();
-    let track_ids: Vec<i64> = state
-        .track_pks
-        .iter()
-        .copied()
-        .filter(|id| tracks.iter().any(|track| track.id == *id))
-        .collect();
-    let discord = wizard
-        .personal
-        .iter()
-        .find(|field| field.field_type == "discord")
-        .and_then(|field| {
-            state
-                .personal_data
-                .get(&format!("personal_{}", field.slug))
-                .and_then(Value::as_str)
-                .map(str::trim)
-                .filter(|handle| !handle.is_empty() && handle.len() <= 32)
-                .map(str::to_owned)
-        });
+    let proposal = proposal(wizard, state, fields, tracks).await?;
     db::transaction(async |tx| {
-        let existing: Option<i64> = match user_id {
-            Some(user_id) => db::query!(tx, "SELECT id FROM facilitator WHERE user_id = {user_id} AND event_id = {event_id} AND deleted_at IS NULL ORDER BY id LIMIT 1")
-                .scalar::<i64>()
-                .await?,
-            None => None,
-        };
-        let facilitator_id = match existing {
-            Some(id) => id,
-            None => db::query!(
-                tx,
-                "INSERT INTO facilitator (display_name, slug, event_id, user_id, accreditation_type, internal_comment,
-                     organizer_id, ident, guild_id, is_collective, deleted_at)
-                 VALUES ({host}, {host_slug}, {event_id}, {user_id}, 'none', '', NULL, '', NULL, 0, NULL) RETURNING id"
-            )
-            .insert_returning_id()
-            .await?
-            .ok_or_else(|| laravel::abort(500))?,
-        };
-        let session_id = db::query!(
+        let facilitator_id = host_row(tx, &proposal).await?;
+        let session_id = session_row(tx, &proposal).await?;
+        db::query!(
             tx,
-            "INSERT INTO session (title, slug, description, creation_time, modification_time, participants_limit, min_age,
-                 category_id, presenter_id, status, contact_email, duration, cover_image, deleted_at, event_id, ident,
-                 cover_image_original_name, facilitator_name, schedule_confirmed, acceptance_mailed_at, contact_language)
-             VALUES ({title}, {session_slug}, {description}, {now}, {now}, {limit}, {min_age}, {category_id}, {user_id},
-                 'pending', {contact}, {duration}, '', NULL, {event_id}, '', '', {host}, 0, NULL, {language}) RETURNING id"
+            "INSERT INTO session_facilitators (session_id, facilitator_id) VALUES ({session_id}, {facilitator_id})"
         )
-        .insert_returning_id()
-        .await?
-        .ok_or_else(|| laravel::abort(500))?;
-        db::query!(tx, "INSERT INTO session_facilitators (session_id, facilitator_id) VALUES ({session_id}, {facilitator_id})")
-            .insert()
-            .await?;
-        for offer in &offered {
-            match (offer.slot, offer.part) {
-                (Some(slot), _) => {
-                    db::query!(tx, "INSERT INTO session_time_slots (session_id, timeslot_id) VALUES ({session_id}, {slot})").insert().await?;
-                }
-                (None, Some(part)) => {
-                    let day = offer.day.to_string();
-                    db::query!(tx, "INSERT INTO session_availability (day, part, session_id) VALUES ({day}, {part}, {session_id})")
-                        .insert()
-                        .await?;
-                }
-                (None, None) => {}
-            }
-        }
-        for (field_slug, value) in &session_answers {
-            db::query!(
-                tx,
-                "INSERT INTO session_field_value (creation_time, modification_time, field_id, session_id, value)
-                 SELECT {now}, {now}, id, {session_id}, {value} FROM session_field WHERE event_id = {event_id} AND slug = {field_slug}"
-            )
-            .insert()
-            .await?;
-        }
-        for (field_slug, value) in &personal_answers {
-            db::query!(
-                tx,
-                "DELETE FROM personal_data_field_value WHERE facilitator_id = {facilitator_id} AND event_id = {event_id}
-                   AND field_id = (SELECT id FROM personal_data_field WHERE event_id = {event_id} AND slug = {field_slug})"
-            )
-            .delete()
-            .await?;
-            db::query!(
-                tx,
-                "INSERT INTO personal_data_field_value (value, creation_time, modification_time, event_id, field_id, facilitator_id)
-                 SELECT {value}, {now}, {now}, {event_id}, id, {facilitator_id} FROM personal_data_field
-                 WHERE event_id = {event_id} AND slug = {field_slug}"
-            )
-            .insert()
-            .await?;
-        }
-        for track_id in &track_ids {
-            db::query!(tx, "INSERT INTO session_tracks (session_id, track_id) VALUES ({session_id}, {track_id})").insert().await?;
-        }
-        // A handle typed here saves the proposer typing it next time.
-        if let (Some(user_id), Some(handle)) = (user_id, &discord) {
-            let filled = db::query!(tx, "UPDATE user SET discord_username = {handle} WHERE id = {user_id} AND discord_username = ''")
-                .update()
-                .await?;
-            if filled > 0 {
-                tracing::info!(event_id, user_id, "proposal filled the user's Discord handle");
-            }
-        }
-        tracing::info!(event_id, session_id, anonymous = user_id.is_none(), "session proposed");
+        .insert()
+        .await?;
+        session_links(tx, &proposal, session_id).await?;
+        host_answers(tx, &proposal, facilitator_id).await?;
+        tracing::info!(
+            event_id = proposal.event_id,
+            session_id,
+            anonymous = proposal.user_id.is_none(),
+            "session proposed"
+        );
         Ok(())
     })
     .await?;
-    Ok(title)
+    Ok(proposal.title)
 }
 
 pub(crate) async fn submit(Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {

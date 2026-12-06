@@ -170,79 +170,118 @@ pub(crate) struct Field {
     pub(crate) help: Help,
 }
 
-pub(crate) struct PersonFacts<'a> {
-    pub(crate) status: Option<&'a str>,
-    pub(crate) is_host: bool,
-    pub(crate) is_member: bool,
-    pub(crate) needs_accept: bool,
-    pub(crate) member_can_enroll: bool,
-    pub(crate) has_conflict: bool,
-    pub(crate) has_email: bool,
+/// Whose hands a person's enrollment is in. Django checks `needs_accept` before `is_member`, so
+/// an account awaiting acceptance is that whatever else it is.
+#[derive(Clone, Copy)]
+pub(crate) enum Account {
+    /// Managed from the household page.
+    Managed,
+    /// A member who manages their own enrollment; `may_enroll` is the member's own access.
+    Member { may_enroll: bool },
+    /// A member who has yet to accept being managed; seats offered to them are theirs to claim.
+    AwaitingAccept { may_enroll: bool },
+}
+
+impl Account {
+    /// Django's three flags, in the order `person_field` reads them.
+    pub(crate) const fn of(needs_accept: bool, is_member: bool, may_enroll: bool) -> Self {
+        if needs_accept {
+            Self::AwaitingAccept { may_enroll }
+        } else if is_member {
+            Self::Member { may_enroll }
+        } else {
+            Self::Managed
+        }
+    }
+}
+
+/// What the seating windows allow the acting user.
+#[derive(Clone, Copy)]
+pub(crate) struct Allowance {
     pub(crate) can_enroll: bool,
     pub(crate) can_join_wl: bool,
     pub(crate) restricted_out: bool,
+}
+
+pub(crate) struct PersonFacts<'a> {
+    pub(crate) status: Option<&'a str>,
+    pub(crate) account: Account,
+    pub(crate) allowance: Allowance,
+    pub(crate) is_host: bool,
+    pub(crate) has_conflict: bool,
+    pub(crate) has_email: bool,
+}
+
+/// `person_field` for someone the household page manages: their own row's options, else why
+/// there are none.
+fn managed_field(facts: &PersonFacts<'_>, fresh: impl Fn() -> (Vec<Choice>, Help)) -> (Vec<Choice>, Help) {
+    use Choice::{Cancel, Enroll, Waitlist};
+    let when = |choice: Choice, keep: bool| keep.then_some(choice);
+    let own = match facts.status {
+        Some("confirmed") => (
+            [Some(Cancel), when(Waitlist, facts.allowance.can_join_wl)]
+                .into_iter()
+                .flatten()
+                .collect(),
+            Help::None,
+        ),
+        Some("waiting") => (
+            [Some(Cancel), when(Enroll, facts.allowance.can_enroll)]
+                .into_iter()
+                .flatten()
+                .collect(),
+            Help::None,
+        ),
+        Some("offered") => (vec![Cancel], Help::None),
+        _ => fresh(),
+    };
+    if own.0.is_empty() && !facts.has_conflict {
+        if !facts.allowance.restricted_out {
+            (vec![], Help::NoOptions)
+        } else if !facts.has_email {
+            (vec![], Help::EmailRequired)
+        } else {
+            (vec![], Help::AccessRequired)
+        }
+    } else {
+        own
+    }
 }
 
 /// Django's `person_field`, with the option labels left to the page.
 #[must_use]
 pub(crate) fn person_field(facts: &PersonFacts<'_>) -> Field {
     use Choice::{Cancel, Enroll, Waitlist};
+    let allowance = facts.allowance;
     let when = |choice: Choice, keep: bool| keep.then_some(choice);
     let fresh = || -> (Vec<Choice>, Help) {
-        let wait = when(Waitlist, facts.can_join_wl);
+        let wait = when(Waitlist, allowance.can_join_wl);
         if facts.has_conflict {
             return (wait.into_iter().collect(), Help::TimeConflict);
         }
         (
-            [when(Enroll, facts.can_enroll), wait].into_iter().flatten().collect(),
+            [when(Enroll, allowance.can_enroll), wait]
+                .into_iter()
+                .flatten()
+                .collect(),
             Help::None,
         )
     };
-    let (mut choices, mut help) = if facts.needs_accept {
-        match facts.status {
+    let (mut choices, mut help) = match facts.account {
+        Account::AwaitingAccept { may_enroll } => match facts.status {
             Some("offered") => (vec![Cancel], Help::WithdrawReleases),
             Some(_) => (vec![], Help::OwnEnrollment),
             None if facts.has_conflict => (vec![], Help::TimeConflict),
-            None if !facts.can_enroll => (vec![], Help::None),
-            None if !facts.member_can_enroll => (vec![], Help::AccessRequired),
+            None if !allowance.can_enroll => (vec![], Help::None),
+            None if !may_enroll => (vec![], Help::AccessRequired),
             None => (vec![Enroll], Help::ReleasedIfUnclaimed),
-        }
-    } else if facts.is_member {
-        match facts.status {
+        },
+        Account::Member { may_enroll } => match facts.status {
             Some(_) => (vec![], Help::OwnEnrollment),
-            None if !facts.member_can_enroll => (vec![], Help::AccessRequired),
+            None if !may_enroll => (vec![], Help::AccessRequired),
             None => fresh(),
-        }
-    } else {
-        let own = match facts.status {
-            Some("confirmed") => (
-                [Some(Cancel), when(Waitlist, facts.can_join_wl)]
-                    .into_iter()
-                    .flatten()
-                    .collect(),
-                Help::None,
-            ),
-            Some("waiting") => (
-                [Some(Cancel), when(Enroll, facts.can_enroll)]
-                    .into_iter()
-                    .flatten()
-                    .collect(),
-                Help::None,
-            ),
-            Some("offered") => (vec![Cancel], Help::None),
-            _ => fresh(),
-        };
-        if own.0.is_empty() && !facts.has_conflict {
-            if !facts.restricted_out {
-                (vec![], Help::NoOptions)
-            } else if !facts.has_email {
-                (vec![], Help::EmailRequired)
-            } else {
-                (vec![], Help::AccessRequired)
-            }
-        } else {
-            own
-        }
+        },
+        Account::Managed => managed_field(facts, fresh),
     };
     if facts.is_host {
         choices.retain(|choice| *choice == Cancel);
@@ -476,17 +515,18 @@ mod differential {
         for case in &all {
             let i = &case["input"];
             let flag = |key: &str| i[key].as_bool().unwrap();
+            let account = Account::of(flag("needsAccept"), flag("isMember"), flag("memberCanEnroll"));
             let field = person_field(&PersonFacts {
                 status: i["status"].as_str(),
+                account,
+                allowance: Allowance {
+                    can_enroll: flag("canEnroll"),
+                    can_join_wl: flag("canJoinWl"),
+                    restricted_out: flag("restrictedOut"),
+                },
                 is_host: flag("isHost"),
-                is_member: flag("isMember"),
-                needs_accept: flag("needsAccept"),
-                member_can_enroll: flag("memberCanEnroll"),
                 has_conflict: flag("hasConflict"),
                 has_email: flag("hasEmail"),
-                can_enroll: flag("canEnroll"),
-                can_join_wl: flag("canJoinWl"),
-                restricted_out: flag("restrictedOut"),
             });
             let got = serde_json::json!({
                 "choices": field.choices.iter().map(|c| c.as_str()).collect::<Vec<_>>(),

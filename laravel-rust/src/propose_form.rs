@@ -25,8 +25,7 @@ pub(crate) struct OrgField {
     pub(crate) name: String,
     pub(crate) question: String,
     pub(crate) field_type: String,
-    pub(crate) is_multiple: bool,
-    pub(crate) allow_custom: bool,
+    pub(crate) answers: Answers,
     pub(crate) help_text: String,
     pub(crate) max_length: i64,
     pub(crate) icon: String,
@@ -35,10 +34,18 @@ pub(crate) struct OrgField {
     pub(crate) options: Vec<(String, String)>,
 }
 
+/// What an answer to a field may be: several of its options, and words of the proposer's own.
+#[derive(Clone, Copy, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Answers {
+    pub(crate) multiple: bool,
+    pub(crate) custom: bool,
+}
+
 impl OrgField {
     #[must_use]
     pub(crate) fn offers_custom(&self) -> bool {
-        self.allow_custom && self.field_type != "checkbox"
+        self.answers.custom && self.field_type != "checkbox"
     }
 
     /// A write-in can stand in for a choice, so the control alone cannot enforce it.
@@ -48,7 +55,7 @@ impl OrgField {
     }
 
     fn is_multi(&self) -> bool {
-        self.field_type == "select" && self.is_multiple
+        self.field_type == "select" && self.answers.multiple
     }
 
     fn known(&self, value: &str) -> bool {
@@ -127,7 +134,7 @@ pub(crate) fn check_fields(
     for field in fields {
         let key = format!("{prefix}_{}", field.slug);
         let chosen = match field.field_type.as_str() {
-            "select" if field.is_multiple => {
+            "select" if field.answers.multiple => {
                 let picked = values(input, &key);
                 if let Some(stray) = picked.iter().find(|value| !field.known(value)) {
                     push(
@@ -178,7 +185,7 @@ pub(crate) fn check_fields(
         if field.is_required && field.offers_custom() && !answered && !errors.contains_key(&key) {
             push(errors, &key, "Pick an option or type your own.".to_owned());
         }
-        let folded = if field.allow_custom {
+        let folded = if field.answers.custom {
             merge_custom(chosen, &custom, field.is_multi())
         } else {
             chosen
@@ -216,12 +223,12 @@ pub(crate) fn unfold(field: &OrgField, stored: Option<&Value>) -> (Value, String
         Value::Null | Value::Bool(_) | Value::Number(_) | Value::Object(_) => Vec::new(),
     };
     let (known, custom): (Vec<String>, Vec<String>) = all.into_iter().partition(|value| field.known(value));
-    let custom = if field.allow_custom {
+    let custom = if field.answers.custom {
         custom.join("; ")
     } else {
         String::new()
     };
-    if field.is_multiple {
+    if field.answers.multiple {
         (json!(known), custom)
     } else {
         (json!(known.into_iter().next().unwrap_or_default()), custom)
@@ -296,8 +303,10 @@ mod tests {
             name: "Trigger warnings".into(),
             question: "Any trigger warnings?".into(),
             field_type: "select".into(),
-            is_multiple: true,
-            allow_custom: true,
+            answers: Answers {
+                multiple: true,
+                custom: true,
+            },
             help_text: String::new(),
             max_length: 50,
             icon: String::new(),

@@ -234,12 +234,17 @@ pub(crate) struct DateLeaf {
     pub(crate) datetime: String,
     pub(crate) day: String,
     pub(crate) hour: String,
-    pub(crate) is_ongoing: bool,
-    pub(crate) is_range: bool,
-    pub(crate) is_sunday: bool,
-    pub(crate) is_today: bool,
+    pub(crate) span: Span,
     pub(crate) label: String,
     pub(crate) weekday: String,
+}
+
+/// How much of the calendar a leaf covers: one day, or several (an event past the day rollover).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub(crate) enum Span {
+    Day { today: bool, sunday: bool },
+    Range { ongoing: bool },
 }
 
 /// An event that ends before 6:00 still belongs to the previous day.
@@ -304,10 +309,14 @@ pub(crate) fn leaf(
         } else {
             render(locale, start, "H:i")
         },
-        is_ongoing,
-        is_range,
-        is_sunday: !is_range && start.weekday() == Weekday::Sunday,
-        is_today,
+        span: if is_range {
+            Span::Range { ongoing: is_ongoing }
+        } else {
+            Span::Day {
+                today: is_today,
+                sunday: start.weekday() == Weekday::Sunday,
+            }
+        },
         label,
         weekday,
     }
@@ -353,7 +362,7 @@ mod tests {
             Some(&warsaw(2027, 1, 10, 2, 0)),
             &now,
         );
-        assert!(!leaf.is_range);
+        assert!(matches!(leaf.span, Span::Day { .. }));
         assert_eq!(leaf.band, "sty 2027");
         assert_eq!(leaf.label, "9 sty 2027, 18:00 – 10 sty 2027, 02:00");
     }

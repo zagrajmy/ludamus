@@ -222,13 +222,9 @@ struct Card {
     cover_url: Option<String>,
     min_age: i64,
     duration: String,
-    room: String,
-    path: String,
-    crumbs: Vec<Crumb>,
+    #[serde(flatten)]
+    place: Place,
     space_id: i64,
-    venue_id: i64,
-    venue_name: String,
-    room_order: (bool, i64, String),
     tracks: Vec<String>,
     category: String,
     tags: Vec<Tag>,
@@ -288,14 +284,8 @@ struct Hero {
     slug: String,
     description_html: String,
     cover_url: Option<String>,
-    start_iso: String,
-    end_iso: String,
-    same_day: bool,
-    day_label: String,
-    start_short: String,
-    end_short: String,
-    start_time: String,
-    end_time: String,
+    #[serde(flatten)]
+    when: HeroWhen,
     address_lines: Vec<String>,
     address_query: String,
     google_calendar_url: String,
@@ -305,6 +295,20 @@ struct Hero {
     is_proposal_active: bool,
     is_unlisted: bool,
     pills: Vec<StatusPill>,
+}
+
+/// When the event runs, in the forms the hero shows it.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct HeroWhen {
+    start_iso: String,
+    end_iso: String,
+    same_day: bool,
+    day_label: String,
+    start_short: String,
+    end_short: String,
+    start_time: String,
+    end_time: String,
 }
 
 #[derive(Serialize)]
@@ -390,8 +394,8 @@ fn session_preview(locale: Locale, zone: &TimeZone, card: &Card) -> String {
             dates::render(locale, &end, "G:i")
         ));
     }
-    if !card.path.is_empty() {
-        parts.push(format!("— {}", card.path));
+    if !card.place.path.is_empty() {
+        parts.push(format!("— {}", card.place.path));
     }
     if !card.host.is_empty() {
         parts.push(format!("· {}", card.host));
@@ -813,6 +817,11 @@ struct SessionData<'a> {
     start: &'a ZonedDateTime,
     end: &'a ZonedDateTime,
     ended: bool,
+    marks: ViewerMarks,
+}
+
+/// What the viewer and their companions hold on one session.
+struct ViewerMarks {
     enrolled: bool,
     waiting: bool,
     bookmarked: bool,
@@ -845,9 +854,9 @@ impl SessionData<'_> {
             ("data-tag-categories", categories.join(";")),
             ("data-status", self.status.to_owned()),
             ("data-takes-enrollment", flag(self.takes_enrollment)),
-            ("data-user-enrolled", flag(self.enrolled)),
-            ("data-user-waiting", flag(self.waiting)),
-            ("data-bookmarked", flag(self.bookmarked)),
+            ("data-user-enrolled", flag(self.marks.enrolled)),
+            ("data-user-waiting", flag(self.marks.waiting)),
+            ("data-bookmarked", flag(self.marks.bookmarked)),
             ("data-min-age", self.min_age.to_string()),
             (
                 "data-venue",
@@ -974,23 +983,20 @@ fn answers(rows: &[&FieldValueRow]) -> Answers {
     answers
 }
 
-pub(crate) async fn show(Params(slug): Params<String>, request: Request) -> laravel::Result<Page> {
-    let context = Context::load(&request).await?;
-    let event = open_event(&context, &slug).await?;
-    let wants_roster_only = request.header("x-inertia-partial-data") == Some("roster");
-    let roster = roster(&context, &event).await?;
-    if wants_roster_only {
-        return Ok(laravel::inertia::render("Event", props! { roster }));
-    }
+/// Where the event stands now: what the hero's dates and pills are read from.
+struct EventMoment {
+    start: Timestamp,
+    end: Timestamp,
+    is_live: bool,
+    is_ended: bool,
+    is_proposal_active: bool,
+}
 
-    let locale = context.locale;
-    let zone = context.zone.clone();
+fn event_moment(context: &Context, event: &EventRow) -> EventMoment {
     let now = context.now;
     let now_stored = context.now_stored();
     let start = timestamp(&event.start_time);
     let end = timestamp(&event.end_time);
-    let is_live = start < now && now < end;
-    let is_ended = end < now;
     let published = event
         .publication_time
         .as_deref()
@@ -999,74 +1005,149 @@ pub(crate) async fn show(Params(slug): Params<String>, request: Request) -> lara
         (Some(opens), Some(closes)) => opens.as_str() <= now_stored.as_str() && now_stored.as_str() <= closes.as_str(),
         _ => false,
     };
-    let is_proposal_active = (published || event.visibility == "unlisted") && proposal_window;
+    EventMoment {
+        start,
+        end,
+        is_live: start < now && now < end,
+        is_ended: end < now,
+        is_proposal_active: (published || event.visibility == "unlisted") && proposal_window,
+    }
+}
 
-    let windows = windows(event.id).await?;
-    let access = access(&windows, now);
-    let rows = session_rows(event.id, &now_stored, None).await?;
+/// Everything the session cards are built from, read in one pass per page.
+struct Programme {
+    rows: Vec<SessionRow>,
+    access: Access,
+    held: Held,
+    compact: bool,
+    locations: HashMap<i64, Location>,
+    values: Vec<FieldValueRow>,
+    seats: HashMap<i64, Vec<SeatRow>>,
+}
+
+async fn programme(context: &Context, event_id: i64) -> laravel::Result<Programme> {
+    let windows = windows(event_id).await?;
+    let rows = session_rows(event_id, &context.now_stored(), None).await?;
     let held = match &context.viewer {
-        Some(viewer) => held(event.id, viewer.id).await?,
+        Some(viewer) => held(event_id, viewer.id).await?,
         None => Held::default(),
     };
     let compact = rows.len() >= COMPACT_MIN_SESSIONS;
-    let locations = location_map(locations(event.id).await?);
-    let values = field_values(event.id, None).await?;
-    let mut values_by_session: HashMap<i64, Vec<&FieldValueRow>> = HashMap::new();
-    for value in &values {
-        values_by_session.entry(value.session_id).or_default().push(value);
-    }
-    let mut faces_by_session: HashMap<i64, Vec<SeatRow>> = HashMap::new();
+    let mut seats_by_session: HashMap<i64, Vec<SeatRow>> = HashMap::new();
     if !compact {
-        for seat in seats(event.id, None).await? {
-            faces_by_session.entry(seat.session_id).or_default().push(seat);
+        for seat in seats(event_id, None).await? {
+            seats_by_session.entry(seat.session_id).or_default().push(seat);
+        }
+    }
+    Ok(Programme {
+        rows,
+        access: access(&windows, context.now),
+        held,
+        compact,
+        locations: location_map(locations(event_id).await?),
+        values: field_values(event_id, None).await?,
+        seats: seats_by_session,
+    })
+}
+
+/// Django's `max_participants`: the session's limit, cut to the share the event keeps open.
+const fn effective_limit(row: &SessionRow) -> i64 {
+    match (row.participants_limit, row.max_percentage) {
+        (0, _) => 0,
+        (limit, None) => limit,
+        (limit, Some(percentage)) => limit.saturating_mul(percentage).saturating_add(99) / 100,
+    }
+}
+
+/// The session's tracks, stored joined by the unit separator.
+fn track_names(row: &SessionRow) -> Vec<String> {
+    row.tracks
+        .as_deref()
+        .map_or_default(|tracks| tracks.split('\u{1f}').map(str::to_owned).collect())
+}
+
+/// Where a session sits, as the card shows it and the rooms grid orders it.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Place {
+    room: String,
+    path: String,
+    crumbs: Vec<Crumb>,
+    venue_id: i64,
+    venue_name: String,
+    room_order: (bool, i64, String),
+}
+
+fn place(location: Option<&Location>, space_id: i64) -> Place {
+    Place {
+        room: location.map_or_default(|location| location.space_name.clone()),
+        path: location.map_or_default(|location| {
+            location
+                .path
+                .iter()
+                .map(|(_, name, _)| name.as_str())
+                .collect::<Vec<_>>()
+                .join(" > ")
+        }),
+        crumbs: location.map_or_default(|location| crumbs(location, space_id)),
+        venue_id: location.map_or(0, |location| location.parent_id),
+        venue_name: location.map_or_default(|location| location.parent_name.clone()),
+        room_order: (
+            space_id == 0,
+            location.map_or(0, |location| location.programme_order),
+            location.map_or_default(|location| serde_json::to_string(&location.path).unwrap_or_default()),
+        ),
+    }
+}
+
+/// Turns the programme's rows into cards; one per page, holding what every card reads.
+struct CardShaper<'a> {
+    context: &'a Context,
+    programme: &'a Programme,
+    values_by_session: HashMap<i64, Vec<&'a FieldValueRow>>,
+    placeholder_covers: bool,
+}
+
+impl<'a> CardShaper<'a> {
+    fn new(context: &'a Context, programme: &'a Programme, placeholder_covers: bool) -> Self {
+        let mut values_by_session: HashMap<i64, Vec<&FieldValueRow>> = HashMap::new();
+        for value in &programme.values {
+            values_by_session.entry(value.session_id).or_default().push(value);
+        }
+        Self {
+            context,
+            programme,
+            values_by_session,
+            placeholder_covers,
         }
     }
 
-    let mut day_starts: BTreeMap<Date, ZonedDateTime> = BTreeMap::new();
-    let mut cards = Vec::with_capacity(rows.len());
-    let mut pieces_by_card = Vec::with_capacity(rows.len());
-    for row in rows {
-        let session_start = timestamp(&row.start_time);
-        let session_end = timestamp(&row.end_time);
-        let local_start = session_start.to_zoned_datetime(zone.clone());
-        let local_end = session_end.to_zoned_datetime(zone.clone());
-        let space_id = row.space_id.unwrap_or(0);
-        let location = locations.get(&space_id);
-        let is_ongoing = session_start <= now;
-        let ended = session_end <= now;
-        let eligible: Vec<i64> = row
+    /// Django's `session_availability`: what the card's enrollment control says.
+    fn availability(&self, row: &SessionRow, limit: i64, ended: bool, is_ongoing: bool) -> &'static str {
+        let access = &self.programme.access;
+        let takes_enrollment = row.participants_limit > 0;
+        let open = row
             .eligible_windows
             .split(',')
-            .filter_map(|id| id.parse().ok())
-            .collect();
-        let limit = match (row.participants_limit, row.max_percentage) {
-            (0, _) => 0,
-            (limit, None) => limit,
-            (limit, Some(percentage)) => limit.saturating_mul(percentage).saturating_add(99) / 100,
-        };
-        let takes_enrollment = row.participants_limit > 0;
-        let is_enrollment_available = eligible.iter().any(|id| access.open_window_ids.contains(id));
-        let is_full = row.participants_limit != 0 && row.enrolled >= limit;
-        let availability = if ended {
+            .filter_map(|id| id.parse::<i64>().ok())
+            .any(|id| access.open_window_ids.contains(&id));
+        if ended {
             "ended"
         } else if access.limits_to_end_time && is_ongoing {
             "in-progress"
         } else if !takes_enrollment {
             "no-enrollment"
-        } else if !is_enrollment_available {
+        } else if !open {
             "unavailable"
-        } else if is_full {
+        } else if row.participants_limit != 0 && row.enrolled >= limit {
             "full"
         } else {
             "available"
-        };
-        let spots_left = limit.saturating_sub(row.enrolled).max(0);
-        let answers = answers(values_by_session.get(&row.id).map_or_default(Vec::as_slice));
-        for (day, _, _) in day_pieces(&context, session_start, session_end) {
-            day_starts.entry(day).or_insert_with(|| day_opening(&context, day));
         }
-        pieces_by_card.push(day_pieces(&context, session_start, session_end));
-        let faces = faces_by_session.get(&row.id).map(|seats| {
+    }
+
+    fn faces(&self, session_id: i64) -> Vec<Face> {
+        self.programme.seats.get(&session_id).map_or_default(|seats| {
             let mut sorted: Vec<&SeatRow> = seats.iter().collect();
             sorted.sort_by(|left, right| left.status.cmp(&right.status));
             sorted
@@ -1075,21 +1156,55 @@ pub(crate) async fn show(Params(slug): Params<String>, request: Request) -> lara
                 .filter(|seat| seat.status == "confirmed")
                 .map(face)
                 .collect()
-        });
-        let tracks: Vec<String> = row
-            .tracks
-            .as_deref()
-            .map_or_default(|tracks| tracks.split('\u{1f}').map(str::to_owned).collect());
+        })
+    }
+
+    fn cover(&self, row: &SessionRow) -> Option<String> {
+        if !row.cover_image.is_empty() {
+            Some(format!("/media/{}", row.cover_image))
+        } else if self.placeholder_covers {
+            Some(placeholder_cover_url(row.id))
+        } else {
+            None
+        }
+    }
+
+    fn marks(&self, session_id: i64) -> ViewerMarks {
+        let held = &self.programme.held;
+        ViewerMarks {
+            enrolled: held.enrolled.contains(&session_id),
+            waiting: held.waiting.contains(&session_id),
+            bookmarked: held.bookmarked.contains(&session_id),
+        }
+    }
+
+    /// One card, its tiles left for the days to place.
+    fn card(&self, row: SessionRow) -> Card {
+        let locale = self.context.locale;
+        let now = self.context.now;
+        let (start, end) = (timestamp(&row.start_time), timestamp(&row.end_time));
+        let local_start = start.to_zoned_datetime(self.context.zone.clone());
+        let local_end = end.to_zoned_datetime(self.context.zone.clone());
+        let space_id = row.space_id.unwrap_or(0);
+        let location = self.programme.locations.get(&space_id);
+        let (is_ongoing, ended) = (start <= now, end <= now);
+        let limit = effective_limit(&row);
+        let takes_enrollment = row.participants_limit > 0;
+        let availability = self.availability(&row, limit, ended, is_ongoing);
+        let spots_left = limit.saturating_sub(row.enrolled).max(0);
+        let answers = answers(self.values_by_session.get(&row.id).map_or_default(Vec::as_slice));
+        let tracks = track_names(&row);
         let category = row.category_name.clone().unwrap_or_default();
         let status = if is_ongoing && !ended {
             "in-progress"
         } else {
             availability
         };
+        let host = display_name(&row.host, &row.host);
         let data = SessionData {
             title: &row.title,
             id: row.id,
-            host: &display_name(&row.host, &row.host),
+            host: &host,
             tags: &answers.tags,
             tracks: &tracks,
             category: &category,
@@ -1101,54 +1216,28 @@ pub(crate) async fn show(Params(slug): Params<String>, request: Request) -> lara
             start: &local_start,
             end: &local_end,
             ended,
-            enrolled: held.enrolled.contains(&row.id),
-            waiting: held.waiting.contains(&row.id),
-            bookmarked: held.bookmarked.contains(&row.id),
+            marks: self.marks(row.id),
         }
         .attributes(locale);
-        cards.push(Card {
+        Card {
             data,
             id: row.id,
-            host: display_name(&row.host, &row.host),
             host_avatar: (!row.host_email.is_empty())
                 .then(|| gravatar(&row.host_email))
                 .flatten(),
-            cover_url: if !row.cover_image.is_empty() {
-                Some(format!("/media/{}", row.cover_image))
-            } else if event.use_session_cover_placeholders {
-                Some(placeholder_cover_url(row.id))
-            } else {
-                None
-            },
-            title: row.title,
-            description: row.description,
+            host,
+            cover_url: self.cover(&row),
             min_age: row.min_age,
             duration: duration_label(&row.duration),
-            room: location.map_or_default(|location| location.space_name.clone()),
-            path: location.map_or_default(|location| {
-                location
-                    .path
-                    .iter()
-                    .map(|(_, name, _)| name.as_str())
-                    .collect::<Vec<_>>()
-                    .join(" > ")
-            }),
-            crumbs: location.map_or_default(|location| crumbs(location, space_id)),
+            place: place(location, space_id),
             space_id,
-            venue_id: location.map_or(0, |location| location.parent_id),
-            venue_name: location.map_or_default(|location| location.parent_name.clone()),
-            room_order: (
-                space_id == 0,
-                location.map_or(0, |location| location.programme_order),
-                location.map_or_default(|location| serde_json::to_string(&location.path).unwrap_or_default()),
-            ),
             tracks,
             category,
             tags: answers.tags,
             pills: answers.pills,
             overflow: answers.overflow,
-            start: session_start.as_second(),
-            end: session_end.as_second(),
+            start: start.as_second(),
+            end: end.as_second(),
             start_label: dates::render(locale, &local_start, "H:i"),
             end_label: dates::render(locale, &local_end, "H:i"),
             when_label: dates::render(locale, &local_start, "l, j F"),
@@ -1161,12 +1250,26 @@ pub(crate) async fn show(Params(slug): Params<String>, request: Request) -> lara
             spots_left,
             scarce: limit != 0 && spots_left.saturating_mul(SCARCE_ONE_IN) < limit,
             ended,
-            bookmarks: if compact { row.bookmarks } else { 0 },
-            faces: faces.unwrap_or_default(),
+            bookmarks: if self.programme.compact { row.bookmarks } else { 0 },
+            faces: self.faces(row.id),
             tiles: Vec::new(),
-        });
+            title: row.title,
+            description: row.description,
+        }
     }
+}
 
+/// The programme days the cards touch, each card's tiles placed on them; past days folded.
+fn lay_out_days(
+    context: &Context,
+    cards: &mut [Card],
+    pieces_by_card: Vec<Vec<(Date, Timestamp, Timestamp)>>,
+) -> Vec<Day> {
+    let locale = context.locale;
+    let mut day_starts: BTreeMap<Date, ZonedDateTime> = BTreeMap::new();
+    for (day, _, _) in pieces_by_card.iter().flatten() {
+        day_starts.entry(*day).or_insert_with(|| day_opening(context, *day));
+    }
     let day_index: HashMap<Date, usize> = day_starts
         .keys()
         .enumerate()
@@ -1176,13 +1279,13 @@ pub(crate) async fn show(Params(slug): Params<String>, request: Request) -> lara
         card.tiles = pieces
             .into_iter()
             .map(|(day, piece_start, piece_end)| {
-                let hour = floor_to_hour(&context, piece_start);
+                let hour = floor_to_hour(context, piece_start);
                 Tile {
                     day: day_index.get(&day).copied().unwrap_or(0),
                     start: piece_start.as_second(),
                     end: piece_end.as_second(),
-                    start_label: dates::render(locale, &piece_start.to_zoned_datetime(zone.clone()), "H:i"),
-                    end_label: dates::render(locale, &piece_end.to_zoned_datetime(zone.clone()), "H:i"),
+                    start_label: dates::render(locale, &piece_start.to_zoned_datetime(context.zone.clone()), "H:i"),
+                    end_label: dates::render(locale, &piece_end.to_zoned_datetime(context.zone.clone()), "H:i"),
                     hour: hour.timestamp().as_second(),
                     hour_label: dates::render(locale, &hour, "H:i"),
                 }
@@ -1192,9 +1295,9 @@ pub(crate) async fn show(Params(slug): Params<String>, request: Request) -> lara
     // Django's schedule-fold.ts: days before the event's programme today arrive folded,
     // unless there is one day only or every day is over. Decided here, so the first
     // paint already has them folded.
-    let today = turnover_date(&context, context.now);
+    let today = turnover_date(context, context.now);
     let fold_past = day_starts.len() > 1 && day_starts.keys().any(|day| *day >= today);
-    let days: Vec<Day> = day_starts
+    day_starts
         .iter()
         .map(|(day, opening)| Day {
             folded: fold_past && *day < today,
@@ -1205,11 +1308,30 @@ pub(crate) async fn show(Params(slug): Params<String>, request: Request) -> lara
             abbreviation: dates::render(locale, opening, "D"),
             label: dates::render(locale, opening, "l, j F"),
         })
-        .collect();
+        .collect()
+}
 
-    let options = field_options(event.id).await?;
+/// The cards and the days they sit on.
+fn cards_and_days(
+    context: &Context,
+    rows: Vec<SessionRow>,
+    programme: &Programme,
+    placeholder_covers: bool,
+) -> (Vec<Card>, Vec<Day>) {
+    let pieces_by_card: Vec<_> = rows
+        .iter()
+        .map(|row| day_pieces(context, timestamp(&row.start_time), timestamp(&row.end_time)))
+        .collect();
+    let shaper = CardShaper::new(context, programme, placeholder_covers);
+    let mut cards: Vec<Card> = rows.into_iter().map(|row| shaper.card(row)).collect();
+    let days = lay_out_days(context, &mut cards, pieces_by_card);
+    (cards, days)
+}
+
+/// The tag filters worth offering: fields whose options at least two sessions tell apart.
+async fn tag_fields(event_id: i64, cards: &[Card]) -> laravel::Result<Vec<TagField>> {
     let mut tag_fields: Vec<TagField> = Vec::new();
-    for option in options {
+    for option in field_options(event_id).await? {
         match tag_fields.last_mut() {
             Some(field) if field.slug == option.field_slug => field.options.push(option.value),
             _ => tag_fields.push(TagField {
@@ -1230,76 +1352,117 @@ pub(crate) async fn show(Params(slug): Params<String>, request: Request) -> lara
         answered.dedup();
         answered.len() > 1
     });
+    Ok(tag_fields)
+}
 
-    let local_start = start.to_zoned_datetime(zone.clone());
-    let local_end = end.to_zoned_datetime(zone.clone());
+fn hero_when(locale: Locale, local_start: &ZonedDateTime, local_end: &ZonedDateTime) -> HeroWhen {
+    HeroWhen {
+        start_iso: iso(local_start),
+        end_iso: iso(local_end),
+        same_day: local_start.date() == local_end.date(),
+        day_label: dates::render(locale, local_start, "l, j E"),
+        start_short: short_date(locale, local_start),
+        end_short: short_date(locale, local_end),
+        start_time: format!("{}:{:02}", local_start.hour(), local_start.minute()),
+        end_time: format!("{}:{:02}", local_end.hour(), local_end.minute()),
+    }
+}
+
+fn hero(context: &Context, event: &EventRow, moment: &EventMoment, access: &Access) -> Hero {
+    let local_start = moment.start.to_zoned_datetime(context.zone.clone());
+    let local_end = moment.end.to_zoned_datetime(context.zone.clone());
     let address_lines: Vec<String> = event.address.lines().map(str::to_owned).collect();
-    let hero = Hero {
+    Hero {
         description_html: if event.description.is_empty() {
             String::new()
         } else {
             markdown::to_html(&event.description)
         },
         cover_url: (!event.cover_image.is_empty()).then(|| format!("/media/{}", event.cover_image)),
-        start_iso: iso(&local_start),
-        end_iso: iso(&local_end),
-        same_day: local_start.date() == local_end.date(),
-        day_label: dates::render(locale, &local_start, "l, j E"),
-        start_short: short_date(locale, &local_start),
-        end_short: short_date(locale, &local_end),
-        start_time: format!("{}:{:02}", local_start.hour(), local_start.minute()),
-        end_time: format!("{}:{:02}", local_end.hour(), local_end.minute()),
+        when: hero_when(context.locale, &local_start, &local_end),
         address_query: path_encode(&address_lines.join(", ")),
         address_lines,
-        google_calendar_url: google_calendar_url(&context, &event, start, end),
+        google_calendar_url: google_calendar_url(context, event, moment.start, moment.end),
         maps_url: event.has_maps.then(|| format!("/event/{}/maps/", event.slug)),
         print_url: format!("/event/{}/print/", event.slug),
-        is_ended,
-        is_proposal_active,
+        is_ended: moment.is_ended,
+        is_proposal_active: moment.is_proposal_active,
         is_unlisted: event.visibility == "unlisted",
-        pills: status_pills(&context, is_live, is_ended, is_proposal_active, &access),
+        pills: status_pills(
+            context,
+            moment.is_live,
+            moment.is_ended,
+            moment.is_proposal_active,
+            access,
+        ),
         name: event.name.clone(),
         slug: event.slug.clone(),
-    };
-    let title = page_title(&context, &event.name, true);
-    show_title(title.clone());
-    let shared = roster
-        .as_ref()
-        .and_then(|roster| cards.iter().find(|card| card.id == roster.session_id));
+    }
+}
+
+/// The link preview: the shared session's when one is named, else the event's.
+fn preview_page(context: &Context, event: &EventRow, title: &str, shared: Option<&Card>, hero: &Hero) {
+    let locale = context.locale;
     if let Some(card) = shared {
-        let description = session_preview(locale, &zone, card);
+        let description = session_preview(locale, &context.zone, card);
         set_preview(
-            &context,
+            context,
             &Preview {
                 title: &format!("{} • {}", card.title, event.name),
                 description: &description,
                 image: card.cover_url.as_deref(),
             },
         );
-    } else {
-        let description = if event.description.is_empty() {
-            event_when_and_where(
-                locale,
-                &local_start,
-                &local_end,
-                &event.address.lines().collect::<Vec<_>>().join(", "),
-            )
-        } else {
-            summary(&markdown::to_plain_text(&event.description))
-        };
-        set_preview(
-            &context,
-            &Preview {
-                title: &title,
-                description: &description,
-                image: hero.cover_url.as_deref(),
-            },
-        );
+        return;
     }
+    let description = if event.description.is_empty() {
+        let local_start = timestamp(&event.start_time).to_zoned_datetime(context.zone.clone());
+        let local_end = timestamp(&event.end_time).to_zoned_datetime(context.zone.clone());
+        event_when_and_where(
+            locale,
+            &local_start,
+            &local_end,
+            &event.address.lines().collect::<Vec<_>>().join(", "),
+        )
+    } else {
+        summary(&markdown::to_plain_text(&event.description))
+    };
+    set_preview(
+        context,
+        &Preview {
+            title,
+            description: &description,
+            image: hero.cover_url.as_deref(),
+        },
+    );
+}
+
+pub(crate) async fn show(Params(slug): Params<String>, request: Request) -> laravel::Result<Page> {
+    let context = Context::load(&request).await?;
+    let event = open_event(&context, &slug).await?;
+    let wants_roster_only = request.header("x-inertia-partial-data") == Some("roster");
+    let roster = roster(&context, &event).await?;
+    if wants_roster_only {
+        return Ok(laravel::inertia::render("Event", props! { roster }));
+    }
+
+    let moment = event_moment(&context, &event);
+    let mut programme = programme(&context, event.id).await?;
+    let rows = std::mem::take(&mut programme.rows);
+    let (cards, days) = cards_and_days(&context, rows, &programme, event.use_session_cover_placeholders);
+    let compact = programme.compact;
+    let tag_fields = tag_fields(event.id, &cards).await?;
+    let hero = hero(&context, &event, &moment, &programme.access);
+    let title = page_title(&context, &event.name, true);
+    show_title(title.clone());
+    let shared = roster
+        .as_ref()
+        .and_then(|roster| cards.iter().find(|card| card.id == roster.session_id));
+    preview_page(&context, &event, &title, shared, &hero);
     let shell = shell(&context).await?;
     let has_enrollable_sessions = cards.iter().any(|card| card.takes_enrollment);
     let signed_in = context.viewer.is_some();
-    let notices = access.banners;
+    let notices = programme.access.banners;
 
     Ok(laravel::inertia::render(
         "Event",

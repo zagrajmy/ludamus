@@ -12,10 +12,10 @@ type Row = {
   badge: "success" | "warning" | "danger" | "muted";
   badgeLabel: string;
   reason: string;
-  currentIn: boolean;
+  /** What the person holds on this session now: nothing, a waiting-list place, or a seat. */
+  holding: "out" | "waiting" | "seat";
   disabled: boolean;
   boxChecked: boolean;
-  occupiesSeat: boolean;
 };
 
 type Props = {
@@ -48,12 +48,12 @@ const HINT_TONE: Record<Exclude<Hint, null>, string> = {
 function project(rows: Row[], ticked: Record<number, boolean>, seatsLeft: number): Hint[] {
   let free = seatsLeft;
   for (const row of rows) {
-    if (row.currentIn && !ticked[row.userId] && row.occupiesSeat) {
+    if (row.holding === "seat" && !ticked[row.userId]) {
       free += 1;
     }
   }
   return rows.map((row) => {
-    if (row.currentIn) {
+    if (row.holding !== "out") {
       return ticked[row.userId] ? null : "leave";
     }
     if (!ticked[row.userId] || row.disabled) {
