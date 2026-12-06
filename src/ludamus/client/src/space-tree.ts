@@ -30,9 +30,19 @@ type SpaceListState = { moving: ReorderDraft | null; value: string[] };
 const rootList = (): HTMLElement | null => document.getElementById("space-root-list");
 const rootDropTarget = (): HTMLElement | null => document.getElementById("space-root-drop-target");
 
+// Our language for what screen readers hear, from the root list's data-message-*.
+const MESSAGE_KEYS = {
+  cancel: "messageCancel",
+  drop: "messageDrop",
+  grab: "messageGrab",
+  move: "messageMove",
+} as const satisfies Record<ReorderMessage["type"], string>;
+
+const templateFor = (type: ReorderMessage["type"]): string | undefined =>
+  rootList()?.dataset[MESSAGE_KEYS[type]];
+
 const translated = (message: ReorderMessage): string => {
-  const template =
-    rootList()?.dataset[`message${message.type[0].toUpperCase()}${message.type.slice(1)}`];
+  const template = templateFor(message.type);
   if (!template) return reorderMessage(message);
   const tokens: Record<string, string> = {
     label: message.label,
