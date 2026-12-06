@@ -250,7 +250,7 @@ class SphereDTO(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     allow_facilitator_session_edit: bool = True
-    require_session_space: bool = True
+    require_session_space: bool = False
     parley_enabled: bool = True
     parley_organizers_enabled: bool = True
     parley_events_enabled: bool = False

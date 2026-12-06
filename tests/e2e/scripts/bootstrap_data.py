@@ -2591,6 +2591,9 @@ def main() -> None:
     _, sphere = _create_site(sphere_domain, name="E2E Test")
 
     _ensure_spheres_for_all_sites()
+    # NOTE: the seeded events are conventions, every session in a room. A space
+    # is optional by default now; the meetup event below opts out on its own.
+    Sphere.objects.update(require_session_space=True)
 
     # Test user for authenticated e2e tests
     tester = _create_test_user()

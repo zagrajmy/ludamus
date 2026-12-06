@@ -4962,11 +4962,13 @@ msgstr "Wymagaj przestrzeni dla każdego zaplanowanego punktu programu"
 
 #: src/ludamus/gates/web/django/sphere/panel/forms.py
 msgid ""
-"Default for the whole sphere; events can override it. Turn off for meetups "
-"that only need a time."
+"Default for the whole sphere; events can override it. Turn on for "
+"conventions that put every session in a room. Off, a session can be accepted "
+"before its room is known."
 msgstr ""
-"Domyślne ustawienie całej sfery; wydarzenia mogą je zmienić. Wyłącz dla "
-"spotkań, którym wystarczy godzina."
+"Domyślne ustawienie całej sfery; wydarzenia mogą je zmienić. Włącz dla "
+"konwentów, które umieszczają każdą sesję w sali. Gdy wyłączone, sesję można "
+"przyjąć, zanim znana jest jej sala."
 
 #: src/ludamus/gates/web/django/sphere/panel/forms.py
 msgid "Enable chat"
@@ -19792,3 +19794,10 @@ msgstr ""
 
 #~ msgid "No one on the waiting list."
 #~ msgstr "Nikt nie czeka na liście oczekujących."
+
+#~ msgid ""
+#~ "Default for the whole sphere; events can override it. Turn off for "
+#~ "meetups that only need a time."
+#~ msgstr ""
+#~ "Domyślne ustawienie całej sfery; wydarzenia mogą je zmienić. Wyłącz dla "
+#~ "spotkań, którym wystarczy godzina."
