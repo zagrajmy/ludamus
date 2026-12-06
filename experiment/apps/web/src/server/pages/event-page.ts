@@ -32,6 +32,7 @@ import type {
   EventPageFlags,
   FieldPill,
   IconGlyph,
+  RoomGrid,
   SessionView,
   StatusPill,
 } from "../../client/event-page/flags.js";
@@ -50,6 +51,8 @@ const MAX_VISIBLE_PILLS = 4;
 const SCARCE_THRESHOLD = 0.2;
 
 const ROSTER_PREVIEW = 4;
+
+const NO_ROOMS: RoomGrid = { columns: [], days: [], rows: [] };
 
 const iconIndex: Readonly<Record<string, IconData>> = icons;
 
@@ -834,11 +837,19 @@ const buildFlags = Effect.fn("EventPage.buildFlags")(
       ? []
       : buildCardDays({ locale, sessions: booked });
 
+    const view =
+      page.isCompact && context.url.searchParams.get("view") === "rooms"
+        ? "rooms"
+        : "list";
+
     const layout = page.isCompact
       ? {
           _tag: "Compact" as const,
           days: buildLedger({ locale, sessions: booked }),
-          rooms: buildRoomGrid({ locale, sessions: booked }),
+          rooms:
+            view === "rooms"
+              ? buildRoomGrid({ locale, sessions: booked })
+              : NO_ROOMS,
         }
       : {
           _tag: "Cards" as const,
@@ -1039,10 +1050,7 @@ const buildFlags = Effect.fn("EventPage.buildFlags")(
       query: context.url.search,
       sessions,
       signedIn: Option.isSome(context.viewer),
-      view:
-        page.isCompact && context.url.searchParams.get("view") === "rooms"
-          ? "rooms"
-          : "list",
+      view,
     };
 
     return flags;

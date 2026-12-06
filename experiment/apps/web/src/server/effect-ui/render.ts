@@ -536,15 +536,14 @@ const renderIslands = (page: RenderedPage, shell: ShellFlags) => {
 
 const spliceIsland = (html: string, rendered: RenderedIsland) => {
   const slot = islandSlotMarkup(rendered.name);
+  const at = html.indexOf(slot);
+  const inner = at + slot.length - "</div>".length;
 
-  return html.includes(slot)
-    ? Effect.succeed(
-        html.replace(
-          slot,
-          () => `${slot.slice(0, -"</div>".length)}${rendered.html}</div>`
-        )
-      )
-    : Effect.fail(new IslandSlotMissing({ island: rendered.name }));
+  return at === -1
+    ? Effect.fail(new IslandSlotMissing({ island: rendered.name }))
+    : Effect.succeed(
+        `${html.slice(0, inner)}${rendered.html}${html.slice(inner)}`
+      );
 };
 
 const rawFragmentsOf = (page: RenderedPage): ReadonlyMap<string, string> => {
