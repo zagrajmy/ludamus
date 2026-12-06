@@ -162,7 +162,7 @@ export const cfpView = <M>(
     header: {
       actions: NewCategory(h, event.slug, t),
       subtitle: [`${event.name} · ${t.t("Categories")}`],
-      title: t.t("Call for Proposals"),
+      title: t.t("Session configuration"),
     },
   };
 };

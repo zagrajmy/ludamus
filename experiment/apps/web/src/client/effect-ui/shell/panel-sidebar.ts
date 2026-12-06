@@ -22,6 +22,7 @@ import {
   noSymbolOutline,
   plusOutline,
   printerOutline,
+  receiptPercentOutline,
   rectangleStackOutline,
   tagOutline,
   ticketOutline,
@@ -292,7 +293,7 @@ const eventCategories = (
           href: eventPath(slug, "cfp/"),
           icon: rectangleStackOutline,
           key: "cfp",
-          label: t("Call for Proposals"),
+          label: t("Session configuration"),
         },
         {
           href: eventPath(slug, "proposals/"),
@@ -308,7 +309,7 @@ const eventCategories = (
         },
         {
           href: eventPath(slug, "discounts/"),
-          icon: ticketOutline,
+          icon: receiptPercentOutline,
           label: t("Discounts"),
         },
         {
@@ -371,6 +372,19 @@ const eventCategories = (
           href: eventPath(slug, "errata/"),
           icon: megaphoneOutline,
           label: t("Errata"),
+        },
+      ],
+    }),
+    Category(h, {
+      active,
+      collapsed,
+      key: "sales",
+      label: tc("Sidebar category", "Sales"),
+      links: [
+        {
+          href: eventPath(slug, "tickets/"),
+          icon: ticketOutline,
+          label: t("Tickets"),
         },
       ],
     }),

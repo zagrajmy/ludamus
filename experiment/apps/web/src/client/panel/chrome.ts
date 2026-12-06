@@ -45,6 +45,7 @@ export const panelCategories = [
   "program",
   "schedule",
   "live",
+  "sales",
   "settings",
   "sphere",
 ] as const;

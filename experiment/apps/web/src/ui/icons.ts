@@ -590,6 +590,8 @@ export { queueListMini } from "./icons/queue-list-mini.js";
 
 export { queueListMicro } from "./icons/queue-list-micro.js";
 
+export { receiptPercentOutline } from "./icons/receipt-percent-outline.js";
+
 export { rectangleGroupOutline } from "./icons/rectangle-group-outline.js";
 
 export { rectangleGroupSolid } from "./icons/rectangle-group-solid.js";
