@@ -7,6 +7,7 @@ pub mod http;
 pub mod markdown;
 pub mod i18n;
 pub mod mail_file;
+pub mod propose_form;
 pub mod routes {
     pub mod web;
 }

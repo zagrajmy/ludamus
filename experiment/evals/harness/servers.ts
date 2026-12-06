@@ -193,6 +193,8 @@ const rustEnvironment = () => {
     MAIL_FILE_DIR: path.join(harnessPaths.e2e, ".e2e-mail"),
     MAIL_MAILER: "file",
     SERVER_PORT: String(PORT),
+    // The proposal wizard keeps a half-written proposal between steps; a cookie holds 4 KB.
+    SESSION_DRIVER: "file",
   };
 };
 

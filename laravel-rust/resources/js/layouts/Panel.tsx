@@ -1,18 +1,17 @@
-import { Link, router, usePage } from "@inertiajs/react";
-import { type ReactNode, useEffect, useState } from "react";
+import type { ReactNode } from "react";
 
+import { Link, router } from "@inertiajs/react";
+
+import { FlashRegion } from "../components/FlashRegion";
 import { Icon } from "../components/Icon";
 import {
   calendarDaysOutline,
-  checkCircleOutline,
   cog6ToothOutline,
   documentTextOutline,
-  exclamationTriangleOutline,
   homeOutline,
   rectangleStackOutline,
   tagOutline,
   userGroupOutline,
-  xMarkOutline,
 } from "../components/icons";
 import { useT } from "../i18n";
 import { Shell, type ShellProps } from "./Shell";
@@ -101,42 +100,6 @@ function Sidebar({ chrome, active }: { chrome: Chrome; active: NavKey }) {
   );
 }
 
-type Flash = { success?: string; error?: string };
-
-/** Django's flash region: a success fades on its own, an error stays until dismissed. */
-function FlashRegion() {
-  const { t } = useT();
-  const flash = usePage().flash as Flash;
-  const [shown, setShown] = useState<Flash>(flash);
-  useEffect(() => setShown(flash), [flash]);
-  const entries = (["error", "success"] as const).filter((level) => shown[level]);
-  return (
-    <div className="flash-region" role="region" aria-live="polite" aria-label={t("Notifications")}>
-      {entries.map((level) => (
-        <div
-          key={level}
-          className={`alert backdrop-blur-lg flex items-center ${level === "error" ? "alert-danger" : "alert-success"}`}
-          role={level === "error" ? "alert" : "status"}
-        >
-          <Icon
-            icon={level === "error" ? exclamationTriangleOutline : checkCircleOutline}
-            className="w-5 h-5 mr-3 shrink-0"
-          />
-          <span className="text-sm">{shown[level]}</span>
-          <button
-            type="button"
-            className="ml-auto pl-3 shrink-0 opacity-70 hover:opacity-100 transition-opacity cursor-pointer"
-            aria-label={t("Dismiss")}
-            onClick={() => setShown((current) => ({ ...current, [level]: undefined }))}
-          >
-            <Icon icon={xMarkOutline} className="w-4 h-4" />
-          </button>
-        </div>
-      ))}
-    </div>
-  );
-}
-
 /** Django's `panel/base.html`: the sidebar, the sticky page header and the content area. */
 export function PanelLayout({
   shell,
@@ -156,7 +119,7 @@ export function PanelLayout({
   children: ReactNode;
 }) {
   return (
-    <Shell shell={shell} main="flex flex-1 w-full">
+    <Shell shell={shell} main="flex flex-1 w-full" flashRegion={false}>
       <Sidebar chrome={chrome} active={active} />
       <main className="flex min-h-0 min-w-0 flex-1 flex-col">
         <header className="bg-bg-secondary border-border border-b px-3 sm:px-4 py-2 sm:py-3 sticky top-0 z-10">

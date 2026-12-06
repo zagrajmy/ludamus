@@ -9,10 +9,11 @@ import {
 } from "@ui-sdk/react/dialog";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { Avatar } from "../components/Avatar";
 import { LogoLockup, LogoMark } from "../components/Brand";
+import { FlashRegion } from "../components/FlashRegion";
 import { Icon } from "../components/Icon";
 import {
   arrowRightOnRectangleOutline,
@@ -546,13 +547,28 @@ export function Shell({
   shell,
   children,
   main = "grow flex flex-col max-w-7xl mx-auto px-4 md:px-6 lg:px-8 py-6 w-full mb-8",
+  flashRegion = true,
 }: {
   shell: ShellProps;
   children: ReactNode;
   /** The `<main>` classes; Django's landing drops the column width and padding. */
   main?: string;
+  /** Django's messages region; the panel draws its own below its header. */
+  flashRegion?: boolean;
 }) {
   const [theme, setThemeState] = useState<Theme>("system");
+  const scroller = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // Django's `app-scroll.ts`: a full-bleed child measures this scroller, not 100vw, which
+    // ignores the stable scrollbar gutter both the viewport and this element reserve.
+    const root = scroller.current;
+    if (!root) return undefined;
+    const observer = new ResizeObserver(() => {
+      root.style.setProperty("--app-scroll-w", `${root.clientWidth}px`);
+    });
+    observer.observe(root);
+    return () => observer.disconnect();
+  }, []);
   useEffect(() => {
     setThemeState(readTheme());
     const system = window.matchMedia("(prefers-color-scheme: dark)");
@@ -590,9 +606,12 @@ export function Shell({
   };
   return (
     <LocaleContext.Provider value={shell.locale}>
-      <div id="app-scroll" className="app-scroll relative">
+      <div id="app-scroll" ref={scroller} className="app-scroll relative">
         <Navbar shell={shell} setTheme={setTheme} />
-        <main className={main}>{children}</main>
+        <main className={main}>
+          {flashRegion && <FlashRegion />}
+          {children}
+        </main>
         <Footer shell={shell} theme={theme} setTheme={setTheme} />
       </div>
     </LocaleContext.Provider>

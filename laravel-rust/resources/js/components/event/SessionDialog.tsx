@@ -185,6 +185,7 @@ function About({ session, roster }: { session: Session; roster: Roster | null })
           ) : (
             <div
               className="prose prose-sm dark:prose-invert max-w-none text-foreground prose-p:text-foreground prose-p:leading-5 prose-li:leading-5"
+              data-session-description
               // SAFETY: the handler renders this from the host's Markdown with raw HTML escaped.
               dangerouslySetInnerHTML={{ __html: roster.descriptionHtml }}
             />

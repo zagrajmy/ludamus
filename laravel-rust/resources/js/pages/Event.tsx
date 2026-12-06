@@ -231,6 +231,9 @@ export default function Event({
 
   const openSession = (session: Session) => {
     setSelected(session);
+    // The address names the open session at once, as Django's modal does, not when the roster
+    // the reload fetches arrives.
+    replaceParam("session", String(session.id));
     const data = Object.fromEntries(new URLSearchParams(globalThis.location.search));
     router.reload({
       data: { ...data, session: String(session.id) },

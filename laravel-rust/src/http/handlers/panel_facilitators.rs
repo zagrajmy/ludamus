@@ -44,7 +44,7 @@ fn accreditation_label(context: &Context, value: &str) -> String {
 }
 
 /// Django's `slugify` after `unidecode`: ASCII, lower case, word characters, single dashes.
-fn slugify(value: &str) -> String {
+pub(crate) fn slugify(value: &str) -> String {
     let ascii = value.ascii().to_lowercase();
     let kept: String = ascii
         .chars()

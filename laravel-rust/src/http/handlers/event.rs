@@ -336,7 +336,7 @@ fn iso(at: &ZonedDateTime) -> String {
 }
 
 /// Django's `format_duration`: `PT1H30M` reads "1h 30min".
-fn duration_label(iso_duration: &str) -> String {
+pub(crate) fn duration_label(iso_duration: &str) -> String {
     let Some(rest) = iso_duration.strip_prefix("PT") else {
         return String::new();
     };
@@ -962,7 +962,7 @@ pub async fn show(Params(slug): Params<String>, request: Request) -> laravel::Re
         let data = SessionData {
             title: &row.title,
             id: row.id,
-            host: &display_name(&row.host, ""),
+            host: &display_name(&row.host, &row.host),
             tags: &answers.tags,
             tracks: &tracks,
             category: &category,
@@ -982,7 +982,7 @@ pub async fn show(Params(slug): Params<String>, request: Request) -> laravel::Re
         cards.push(Card {
             data,
             id: row.id,
-            host: display_name(&row.host, ""),
+            host: display_name(&row.host, &row.host),
             host_avatar: (!row.host_email.is_empty()).then(|| gravatar(&row.host_email)).flatten(),
             cover_url: if !row.cover_image.is_empty() {
                 Some(format!("/media/{}", row.cover_image))

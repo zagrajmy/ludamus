@@ -33,6 +33,12 @@ pub fn routes(route: &mut Router) {
     route.get("/event/{slug}/", event::show);
     route.get("/chronology/event/{slug}/", drop_chronology);
     route.get("/event/{slug}/session/propose/", propose::show);
+    route.post("/event/{slug}/session/propose/parts/category", propose::category);
+    route.post("/event/{slug}/session/propose/parts/personal", propose::personal);
+    route.post("/event/{slug}/session/propose/parts/days", propose::days_step);
+    route.post("/event/{slug}/session/propose/parts/details", propose::details);
+    route.post("/event/{slug}/session/propose/parts/review", propose::review);
+    route.post("/event/{slug}/session/propose/do/submit", propose::submit);
     route.get("/event/{slug}/session/{session}/enrollment/", enroll::show);
     route.post("/event/{slug}/session/{session}/enrollment/", enroll::submit);
 

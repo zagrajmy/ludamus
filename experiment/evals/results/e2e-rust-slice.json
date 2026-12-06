@@ -10,13 +10,10 @@
    "failing": []
   },
   "anonymous-proposal.spec.ts": {
-   "passed": 0,
-   "failed": 2,
+   "passed": 2,
+   "failed": 0,
    "notRun": 0,
-   "failing": [
-    "redirects to login when anonymous proposals are disabled (line 4)",
-    "lets an anonymous visitor submit a proposal when enabled (line 10)"
-   ]
+   "failing": []
   },
   "capacity-promotion.auth.spec.ts": {
    "passed": 0,
@@ -35,6 +32,18 @@
     "terms of service renders from the markdown file (line 14)",
     "the old flatpage URL still lands on the policy (line 21)"
    ]
+  },
+  "discord-proposal.auth.spec.ts": {
+   "passed": 2,
+   "failed": 0,
+   "notRun": 0,
+   "failing": []
+  },
+  "dynamic-fields.spec.ts": {
+   "passed": 5,
+   "failed": 0,
+   "notRun": 0,
+   "failing": []
   },
   "enroll-states.auth.spec.ts": {
    "passed": 6,
@@ -81,18 +90,18 @@
    ]
   },
   "event-filters.spec.ts": {
-   "passed": 50,
-   "failed": 0,
-   "notRun": 0,
-   "failing": []
-  },
-  "event-hero.spec.ts": {
-   "passed": 10,
+   "passed": 49,
    "failed": 1,
    "notRun": 0,
    "failing": [
-    "runs the hero edge to edge on a phone (line 156)"
+    "a same-page filter href applies without a reload (line 800)"
    ]
+  },
+  "event-hero.spec.ts": {
+   "passed": 12,
+   "failed": 0,
+   "notRun": 0,
+   "failing": []
   },
   "event-location-crumbs.spec.ts": {
    "passed": 3,
@@ -233,6 +242,12 @@
    "notRun": 0,
    "failing": []
   },
+  "markdown-sanitising.spec.ts": {
+   "passed": 1,
+   "failed": 0,
+   "notRun": 0,
+   "failing": []
+  },
   "page-title.spec.ts": {
    "passed": 1,
    "failed": 1,
@@ -261,6 +276,38 @@
    "notRun": 0,
    "failing": []
   },
+  "proposal-duration.spec.ts": {
+   "passed": 0,
+   "failed": 1,
+   "notRun": 0,
+   "failing": [
+    "reveals the hour and minute steppers only for a custom duration (line 7)"
+   ]
+  },
+  "proposal-form-layout.spec.ts": {
+   "passed": 0,
+   "failed": 2,
+   "notRun": 0,
+   "failing": [
+    "keeps three columns wide, two medium, one narrow (line 22)",
+    "leaves the participants limit uncapped (line 41)"
+   ]
+  },
+  "propose-reuse.auth.spec.ts": {
+   "passed": 3,
+   "failed": 2,
+   "notRun": 0,
+   "failing": [
+    "copies a past session in place and reads like its modal (line 54)",
+    "previews a picked cover at the shape the help text asks for (line 138)"
+   ]
+  },
+  "public-host-name.spec.ts": {
+   "passed": 1,
+   "failed": 0,
+   "notRun": 0,
+   "failing": []
+  },
   "session-modal-cover.spec.ts": {
    "passed": 3,
    "failed": 9,
@@ -277,11 +324,33 @@
     "keeps the title legible on a busy cover (phone) (line 372)"
    ]
   },
+  "slot-availability.spec.ts": {
+   "passed": 1,
+   "failed": 1,
+   "notRun": 1,
+   "failing": [
+    "the card names the slot the proposal picked (line 46)"
+   ]
+  },
   "theme-color.spec.ts": {
    "passed": 2,
    "failed": 0,
    "notRun": 0,
    "failing": []
+  },
+  "uncategorized-proposal.spec.ts": {
+   "passed": 2,
+   "failed": 0,
+   "notRun": 0,
+   "failing": []
+  },
+  "write-in-fields.spec.ts": {
+   "passed": 7,
+   "failed": 1,
+   "notRun": 0,
+   "failing": [
+    "keeps multi-value and custom-value settings on the edit page (line 235)"
+   ]
   }
  }
 }
