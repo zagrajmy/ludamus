@@ -44,6 +44,28 @@ export default defineConfig({
       },
     },
     {
+      files: [
+        "*.config.ts",
+        "apps/*/*.config.ts",
+        "apps/*/vite/**",
+        "evals/**",
+        "packages/*/scripts/**",
+        "packages/*/*.config.ts",
+        "scripts/**",
+        "tools/**",
+      ],
+      rules: {
+        "effecttsgo/async-function": "off",
+        "effecttsgo/global-date": "off",
+        "effecttsgo/global-fetch": "off",
+        "effecttsgo/global-json": "off",
+        "effecttsgo/global-timers": "off",
+        "effecttsgo/node-builtin-import": "off",
+        "effecttsgo/process-env": "off",
+        "effecttsgo/schema-sync": "off",
+      },
+    },
+    {
       files: ["apps/*/src/client/**", "apps/*/src/ui/**"],
       rules: {
         "rat-stack-boundaries/no-browser-server-imports": "error",
