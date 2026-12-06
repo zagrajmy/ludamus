@@ -9,6 +9,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { get, IncomingMessage } from "node:http";
+import { availableParallelism } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { parseArgs } from "node:util";
@@ -22,8 +23,10 @@ import { sampleProcesses } from "./resources.ts";
 const { values } = parseArgs({
   options: {
     connections: { default: "8", type: "string" },
+    cores: { default: "1", type: "string" },
     duration: { default: "8000", type: "string" },
     lighthouse: { default: false, type: "boolean" },
+    "load-only": { default: false, type: "boolean" },
     only: { type: "string" },
     page: { multiple: true, type: "string" },
     repeat: { default: "1", type: "string" },
@@ -47,6 +50,31 @@ const seed = path.resolve(repoRoot, "dev.e2e.sqlite3");
 const venv = path.resolve(repoRoot, ".venv/bin");
 
 mkdirSync(scratch, { recursive: true });
+
+const serverCoreCount = Number(values.cores);
+
+const machineCores = availableParallelism();
+
+if (
+  !Number.isInteger(serverCoreCount) ||
+  serverCoreCount < 1 ||
+  serverCoreCount >= machineCores
+) {
+  throw new Error(
+    `--cores must leave at least one of the ${machineCores} cores to the load generator`
+  );
+}
+
+const serverCores = `0-${serverCoreCount - 1}`;
+
+const measuringCores = `${serverCoreCount}-${machineCores - 1}`;
+
+const onCores = (cores: string, command: string, args: readonly string[]) => [
+  "-c",
+  cores,
+  command,
+  ...args,
+];
 
 if (!existsSync(seed)) {
   throw new Error(`${seed} is missing: run \`mise run test:e2e:prep\` first`);
@@ -135,19 +163,9 @@ const runArguments = (label: string, port: number) => [
   "--connections",
   values.connections,
   ...(values.lighthouse ? ["--lighthouse"] : []),
+  ...(values["load-only"] ? ["--load-only"] : []),
   ...(values.page ?? []).flatMap((page) => ["--page", page]),
 ];
-
-const measure = (label: string, port: number) => {
-  const run = spawnSync("node", runArguments(label, port), {
-    cwd: experiment,
-    stdio: "inherit",
-  });
-
-  if (run.status !== 0) {
-    throw new Error(`benchmark run for ${label} failed`);
-  }
-};
 
 const measureWithTheEventLoopFreeToSample = async (
   label: string,
@@ -156,10 +174,14 @@ const measureWithTheEventLoopFreeToSample = async (
 ) => {
   const finish = sampleProcesses(pids);
 
-  const run = spawn("node", runArguments(label, port), {
-    cwd: experiment,
-    stdio: "inherit",
-  });
+  const run = spawn(
+    "taskset",
+    onCores(measuringCores, "node", [
+      ...runArguments(label, port),
+      ...Object.values(pids).flatMap((pid) => ["--server-pid", String(pid)]),
+    ]),
+    { cwd: experiment, stdio: "inherit" }
+  );
 
   const exit: unknown[] = await once(run, "exit");
   const [code] = exit;
@@ -208,12 +230,12 @@ const benchOld = async (label: string) => {
   };
 
   const server = spawn(
-    "gunicorn",
-    [
+    "taskset",
+    onCores(serverCores, "gunicorn", [
       "--bind",
       `127.0.0.1:${port}`,
       "--workers",
-      "1",
+      String(serverCoreCount),
       "--threads",
       "2",
       "--worker-class",
@@ -221,13 +243,15 @@ const benchOld = async (label: string) => {
       "--log-level",
       "warning",
       "ludamus.edges.wsgi:application",
-    ],
+    ]),
     { cwd: repoRoot, env, stdio: ["ignore", "inherit", "inherit"] }
   );
 
   try {
     await waitForServer(`http://localhost:${port}/healthz/`, 60_000);
-    measure(label, port);
+    await measureWithTheEventLoopFreeToSample(label, port, {
+      server: server.pid ?? 0,
+    });
   } finally {
     await stop(server);
   }
@@ -247,8 +271,12 @@ const benchNew = async (label: string) => {
   };
 
   const server = spawn(
-    "node",
-    [path.resolve(experiment, "apps/server/dist/main.js")],
+    "taskset",
+    onCores(serverCores, "node", [
+      serverCoreCount === 1
+        ? path.resolve(experiment, "apps/server/dist/main.js")
+        : path.resolve(experiment, "evals/benchmarks/node-cluster.ts"),
+    ]),
     {
       cwd: experiment,
       env,
@@ -258,7 +286,9 @@ const benchNew = async (label: string) => {
 
   try {
     await waitForServer(`http://localhost:${port}/healthz/`, 60_000);
-    measure(label, port);
+    await measureWithTheEventLoopFreeToSample(label, port, {
+      server: server.pid ?? 0,
+    });
   } finally {
     await stop(server);
   }
@@ -343,7 +373,7 @@ const benchRustVariant = async (label: string, variant: RustVariant) => {
   }
 
   const sidecar = variant.ssr
-    ? spawn("node", ["bootstrap/ssr/app.js"], {
+    ? spawn("taskset", onCores(serverCores, "node", ["bootstrap/ssr/app.js"]), {
         cwd: rustRoot,
         env: { ...process.env, NODE_ENV: "production" },
         stdio: ["ignore", "ignore", "inherit"],
@@ -351,8 +381,12 @@ const benchRustVariant = async (label: string, variant: RustVariant) => {
     : undefined;
 
   const server = spawn(
-    path.resolve(rustRoot, "target/release/zagrajmy-rust"),
-    [],
+    "taskset",
+    onCores(
+      serverCores,
+      path.resolve(rustRoot, "target/release/zagrajmy-rust"),
+      []
+    ),
     {
       cwd: rustRoot,
       env,
@@ -388,8 +422,10 @@ const benchRustVariant = async (label: string, variant: RustVariant) => {
 
 const repeats = Number(values.repeat);
 
+const tier = `${serverCoreCount === 1 ? "" : `-c${serverCoreCount}`}${values["load-only"] ? "-load" : ""}`;
+
 const runLabel = (name: string, run: number) =>
-  repeats === 1 ? name : `${name}.${run}`;
+  repeats === 1 ? `${name}${tier}` : `${name}${tier}.${run}`;
 
 const inSequence = async <A>(
   items: readonly A[],
