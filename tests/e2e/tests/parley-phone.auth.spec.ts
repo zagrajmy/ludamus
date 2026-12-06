@@ -78,3 +78,34 @@ test("Messages written without a connection wait on the device and go out once i
   ]);
   await expect(panel.getByText("And another")).toHaveCount(1);
 });
+
+test.describe("Before the cookie question is answered", () => {
+  test.use({ consentSeed: null });
+
+  test("Once the cookie card is answered, nothing of it stays over the chat", async ({ page }) => {
+    await routeBootstrap(page);
+    const worker = await FakeWorker.install(page);
+    worker.on("sendMessage", (input) => ({
+      ok: true,
+      value: message({
+        authorId: ME,
+        body: String(input.body),
+        id: 300,
+        nonce: String(input.nonce),
+      }),
+    }));
+    await page.goto("/");
+    await page.addStyleTag({ content: ".app-scroll { --toolbar-cover: 100px; }" });
+    const card = page.getByRole("region", { name: "Cookie consent" });
+    await card.getByRole("button", { name: "No cookies!" }).click();
+    await expect(card).toBeHidden();
+
+    const panel = await openRoom(page, "Zagrajmy", bootstrap.copy.emptyEvent);
+    const composer = panel.getByLabel("Message", { exact: true });
+    await composer.click();
+    await composer.fill("After the cookies");
+    await panel.getByRole("button", { name: bootstrap.copy.sendLabel }).click();
+    await expect(panel.getByText("After the cookies")).toBeVisible();
+    await expect(composer).toHaveValue("");
+  });
+});

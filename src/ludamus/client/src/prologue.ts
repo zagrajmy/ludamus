@@ -315,15 +315,39 @@ const clearTrackingStorage = async (): Promise<void> => {
   }
 };
 
+// The card's host stays in the page only while the card has something to
+// ask: elsewhere it would be one more box over the page's bottom edge.
+const cardHost = (banner: HTMLElement | null) => {
+  const host = banner?.parentElement ?? null;
+  const scroller = host?.parentElement ?? null;
+  return {
+    hide: async () => {
+      if (banner === null || host === null) return;
+      banner.hidden = true;
+      // NOTE: removed once the card's exit transition has played.
+      await Promise.allSettled(banner.getAnimations().map(({ finished }) => finished));
+      if (banner.hidden) host.remove();
+    },
+    show: () => {
+      if (banner === null || host === null) return;
+      // NOTE: the scroller's last child, as the template places it.
+      if (!host.isConnected) scroller?.append(host);
+      banner.hidden = false;
+    },
+  };
+};
+
 const init = (): void => {
   const config = readServerConfig();
   const banner = document.getElementById("consent-banner");
+  const card = cardHost(banner);
   const openers = document.querySelectorAll<HTMLElement>("[data-consent-reopen]");
   const privacy = new PrivacyController({
     clear: clearTrackingStorage,
     render: (state) => {
       renderConsentState(state);
-      if (banner instanceof HTMLElement) banner.hidden = state !== null;
+      if (state === null) card.show();
+      else void card.hide();
       for (const opener of openers) opener.hidden = state === "ineligible";
     },
     revision: config?.privacy_revision ?? null,
@@ -340,13 +364,13 @@ const init = (): void => {
       const { consentChoice } = button.dataset;
       if (consentChoice !== "accepted" && consentChoice !== "declined") return;
       privacy.choose(consentChoice);
-      banner.hidden = true;
+      void card.hide();
     });
   }
 
   for (const opener of openers) {
     opener.addEventListener("click", () => {
-      banner.hidden = false;
+      card.show();
       banner.querySelector<HTMLButtonElement>("[data-consent-choice]")?.focus();
     });
   }
