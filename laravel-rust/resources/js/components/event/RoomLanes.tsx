@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef } from "react";
+import { memo, useLayoutEffect, useMemo, useRef } from "react";
 
 import { useT } from "../../i18n";
 import { mountRoomLanes } from "../../room-lanes";
@@ -475,24 +475,16 @@ export function RoomLanes({
       rules: placementRules(rows, cells, rooms),
     };
   }, [sessions, days]);
-  // The script measures the grid it binds; run after the tab switch has painted, so that layout
+  // Bound before the grid's first paint, so the script's track writes join that frame's style and
+  // layout pass instead of forcing a second one. Event.tsx defers this grid behind the tab, so the
   // pass is not part of the click.
-  useEffect(() => {
-    let unmount: (() => void) | undefined;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const frame = requestAnimationFrame(() => {
-      timer = setTimeout(() => {
-        if (root.current !== null) {
-          unmount = mountRoomLanes(root.current);
-          document.dispatchEvent(new CustomEvent("schedule:filtered"));
-        }
-      }, 0);
-    });
-    return () => {
-      cancelAnimationFrame(frame);
-      clearTimeout(timer);
-      unmount?.();
-    };
+  useLayoutEffect(() => {
+    if (root.current === null) {
+      return undefined;
+    }
+    const unmount = mountRoomLanes(root.current);
+    document.dispatchEvent(new CustomEvent("schedule:filtered"));
+    return unmount;
   }, [model]);
 
   const { rooms, rows, rowDays, shownDays, starting, anchors, opened, rules } = model;

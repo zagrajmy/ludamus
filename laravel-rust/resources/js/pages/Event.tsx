@@ -1,5 +1,5 @@
 import { router, usePage } from "@inertiajs/react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 
 import { CardGrid } from "../components/event/CardGrid";
 import {
@@ -47,7 +47,7 @@ type Props = {
 };
 
 /** Django's "You're signed up for N sessions!" box, each title opening its dialog. */
-function EnrolledBanner({
+const EnrolledBanner = memo(function EnrolledBanner({
   sessions,
   onOpen,
 }: {
@@ -98,7 +98,7 @@ function EnrolledBanner({
       </div>
     </div>
   );
-}
+});
 
 const searchOf = (url: string) => url.slice(url.indexOf("?") + 1 || url.length);
 
@@ -168,6 +168,9 @@ export default function Event({
     setRawFilters((current) => sanitize(update(current), choices));
   const [panelOpen, setPanelOpen] = useState(false);
   const [view, setView] = useState<View>(() => viewOf(initialSearch));
+  // The tab answers the click at once; the grid it names renders behind it, interruptibly, so
+  // mounting the rooms grid is not part of the click's frame.
+  const shownView = useDeferredValue(view);
   const [selected, setSelected] = useState<Session | null>(
     () => sessions.find((session) => session.id === roster?.sessionId) ?? null,
   );
@@ -199,7 +202,7 @@ export default function Event({
   }, [compact, nowLabel]);
   useEffect(() => {
     document.dispatchEvent(new CustomEvent("schedule:filtered"));
-  }, [visible, view]);
+  }, [visible, shownView]);
 
   // Debounced as Django's mirror is, which also lets Inertia record its first
   // history entry before the canonical query replaces it.
@@ -288,6 +291,10 @@ export default function Event({
     globalThis.history.pushState(globalThis.history.state, "", url);
   };
 
+  const enrolled = useMemo(
+    () => sessions.filter((session) => session.data["data-user-enrolled"] === "true"),
+    [sessions],
+  );
   const eventUrl = `${shell.links.sphereHome}event/${hero.slug}/`;
   // The schedule is the page's bulk: opening a session or the filter panel must not re-render it.
   const layout = useMemo(() => {
@@ -303,11 +310,11 @@ export default function Event({
         />
       );
     }
-    if (view === "rooms") {
+    if (shownView === "rooms") {
       return <RoomLanes sessions={sessions} days={days} visible={visible} onOpen={openSession} />;
     }
     return <Ledger sessions={sessions} days={days} visible={visible} onOpen={openSession} />;
-  }, [compact, view, sessions, days, visible, hero.slug, hero.isProposalActive, openSession]);
+  }, [compact, shownView, sessions, days, visible, hero.slug, hero.isProposalActive, openSession]);
 
   return (
     <Shell
@@ -325,12 +332,7 @@ export default function Event({
           <span>{notice}</span>
         </p>
       ))}
-      {signedIn && (
-        <EnrolledBanner
-          sessions={sessions.filter((session) => session.data["data-user-enrolled"] === "true")}
-          onOpen={openSession}
-        />
-      )}
+      {signedIn && <EnrolledBanner sessions={enrolled} onOpen={openSession} />}
       <div id="schedule-region" className="scroll-mt-24">
         <div className="flex items-center justify-between mb-3">
           <div className="flex items-center gap-3">
