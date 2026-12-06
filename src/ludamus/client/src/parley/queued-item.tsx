@@ -7,8 +7,10 @@ import type { Bootstrap } from "./protocol";
 import { fullTime } from "./format";
 import { MessageBody } from "./message-item";
 
-const TEXT_ACTION =
-  "rounded font-medium text-foreground-secondary underline-offset-2 hover:text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-border-focus";
+// NOTE: the look of tessera_button's "link" variant at size sm
+// (templatetags/tessera/button.py), which this client cannot render.
+const LINK_BUTTON =
+  "cursor-pointer whitespace-nowrap rounded-sm text-xs text-foreground-muted underline decoration-foreground-muted/40 underline-offset-3 transition-colors hover:text-primary hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
 
 type Choices = { discard: () => void; retry: () => void };
 
@@ -32,10 +34,10 @@ function Refused({ copy, discard, retry }: Choices & { copy: Bootstrap["copy"] }
   return (
     <p className="mt-1 flex items-center gap-3 text-xs">
       <span className="text-danger-text">{copy.notSent}</span>
-      <button className={TEXT_ACTION} onClick={retry} type="button">
+      <button className={LINK_BUTTON} onClick={retry} type="button">
         {copy.retry}
       </button>
-      <button className={TEXT_ACTION} onClick={discard} type="button">
+      <button className={LINK_BUTTON} onClick={discard} type="button">
         {copy.discardMessage}
       </button>
     </p>
