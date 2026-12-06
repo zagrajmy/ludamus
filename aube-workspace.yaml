@@ -1,4 +1,5 @@
 paranoid: true
+minimumReleaseAge: 10080
 allowBuilds:
   fallow: true
   # posthog-js transitive dep; its postinstall only prints the funding
@@ -8,7 +9,9 @@ allowBuilds:
 # the cooldown; drop it from this list once it is a week old (2026-12-10).
 # NOTE: cross-spawn 7.1.2 fixes a critical advisory (CVE-2026-137199) and is
 # younger than .npmrc's 7-day cooldown. Remove this once it is a week old.
+# NOTE: the owner allows immediate adoption of their oxlint config releases.
 minimumReleaseAgeExclude:
+  - "@hasparus/oxlint-config"
   - cross-spawn
   - "@ui-sdk/core"
   - "@ui-sdk/web"

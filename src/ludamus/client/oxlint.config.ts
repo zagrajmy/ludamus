@@ -6,8 +6,7 @@ const tailwindEntryPoint = fileURLToPath(new URL("src/index.css", import.meta.ur
 
 export default defineConfig({
   extends: [baseConfig],
-  ignorePatterns: ["dist", "node_modules", "../static", "*.cjs"],
-  // TODO: enable type-aware linting after fixing the existing findings.
+  ignorePatterns: ["dist", "node_modules", "*.cjs"],
   options: { typeAware: false },
   overrides: [
     {
