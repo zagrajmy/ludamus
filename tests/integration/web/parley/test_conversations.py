@@ -128,6 +128,7 @@ class TestList:
                         "canWrite": False,
                         "isAdmin": False,
                         "members": [_person(ada), _person(me)],
+                        "createdAt": int(conversation.created_at.timestamp() * 1000),
                     }
                 ]
             },
@@ -163,6 +164,7 @@ class TestDirect:
                 "canWrite": True,
                 "isAdmin": False,
                 "members": [_person(me), _person(ada)],
+                "createdAt": int(conversation.created_at.timestamp() * 1000),
             },
         )
         assert _states(conversation.pk) == {"Test User": "active", "Ada": "request"}
@@ -182,6 +184,7 @@ class TestDirect:
                 "canWrite": True,
                 "isAdmin": False,
                 "members": [_person(me), _person(ada)],
+                "createdAt": int(conversation.created_at.timestamp() * 1000),
             },
         )
         assert _states(conversation.pk) == {"Test User": "active", "Ada": "active"}
@@ -332,6 +335,7 @@ class TestGroups:
                 "canWrite": True,
                 "isAdmin": True,
                 "members": [_person(me), _person(ada), _person(bob)],
+                "createdAt": int(conversation.created_at.timestamp() * 1000),
             },
         )
 
@@ -421,6 +425,9 @@ class TestGroups:
                 "canWrite": True,
                 "isAdmin": False,
                 "members": [_person(me), _person(ada), _person(bob)],
+                "createdAt": int(
+                    ParleyConversation.objects.get(pk=pk).created_at.timestamp() * 1000
+                ),
             },
         )
         assert_response(stranger, HTTPStatus.NOT_FOUND, json={"error": "not_found"})
