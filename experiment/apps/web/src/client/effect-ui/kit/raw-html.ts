@@ -1,4 +1,4 @@
-import { Effect, Schema } from "effect";
+import { Effect, Schema, Stream } from "effect";
 import { Component, Mount } from "effect/ui";
 import type { Html } from "effect/ui/html";
 
@@ -20,14 +20,22 @@ export const RawHtml = <M>(
 export const WriteRawHtml = Mount.make(
   "WriteRawHtml",
   { args: { html: Schema.String } },
-  (node: HTMLElement, { html }) =>
-    Effect.sync(() => {
-      if (node.innerHTML !== html && node.childNodes.length === 0) {
-        node.innerHTML = html;
-      }
+  (node: HTMLElement, { html }, changes) => {
+    let written = html;
 
-      return Component.noop;
-    })
+    if (node.childNodes.length === 0) {
+      node.innerHTML = html;
+    }
+
+    return Stream.runForEach(changes, ({ html: next }) =>
+      Effect.sync(() => {
+        if (next !== written) {
+          written = next;
+          node.innerHTML = next;
+        }
+      })
+    ).pipe(Effect.as(Component.noop));
+  }
 );
 
 const escapeRegExp = (value: string) =>

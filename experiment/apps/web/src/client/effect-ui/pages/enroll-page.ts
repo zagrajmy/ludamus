@@ -17,8 +17,8 @@ import { EnrollPageFlags } from "../../enroll-page/flags.js";
 import { enrollPreview } from "../../enroll-page/model.js";
 import type { SeatHint } from "../../enroll-page/model.js";
 import { Icon } from "../kit/icon.js";
+import { RawHtml } from "../kit/raw-html.js";
 import { IslandSlot } from "../shell/islands.js";
-import { RawHtml } from "./event-page/raw-html.js";
 import { PersonAvatar } from "./event-page/session-card.js";
 
 export const ENROLL_DESCRIPTION = "enroll-description";

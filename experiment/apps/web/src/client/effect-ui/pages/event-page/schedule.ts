@@ -20,7 +20,7 @@ import type {
   SessionView,
 } from "../../../event-page/flags.js";
 import { Icon } from "../../kit/icon.js";
-import { RawHtml } from "./raw-html.js";
+import { RawHtml } from "../../kit/raw-html.js";
 import {
   openDetailsLabel,
   PersonAvatar,

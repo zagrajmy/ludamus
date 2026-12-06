@@ -4,18 +4,18 @@ import type { Translator } from "../../../ui/i18n.js";
 import { arrowLeftOutline } from "../../../ui/icons.js";
 import { HOME_PATH } from "../../../ui/paths.js";
 import { Icon } from "../kit/icon.js";
+import { RawHtml } from "../kit/raw-html.js";
 
-export const rawHtmlSlot = "RAW-HTML-SLOT-4E1D9C";
+export const DOCUMENT_SLOT = "document";
 
 export const ContentPageContent = <M>(h: Html.H<M>, { t }: Translator) =>
   h.div.class("max-w-3xl mx-auto w-full").children(
-    h.div
-      .class("card")
-      .children(
-        h.div
-          .class("card-body prose max-w-none text-foreground")
-          .children(rawHtmlSlot)
-      ),
+    h.div.class("card").children(
+      RawHtml(h, {
+        className: "card-body prose max-w-none text-foreground",
+        slot: DOCUMENT_SLOT,
+      })
+    ),
     h.div.class("mt-6 text-center").children(
       h.a
         .attr("href", HOME_PATH)

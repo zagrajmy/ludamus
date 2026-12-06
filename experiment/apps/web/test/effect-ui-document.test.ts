@@ -101,8 +101,9 @@ describe("Effect UI document", () => {
         shell: shellFlags(),
       });
 
-      expect(html).toContain("<h1>Polityka</h1><p>Treść</p>");
-      expect(html).not.toContain("RAW-HTML-SLOT");
+      expect(html).toMatch(
+        /<div[^>]*data-raw-html="document"[^>]*><h1>Polityka<\/h1><p>Treść<\/p><\/div>/u
+      );
       expect(hasState(html, "page")).toBe(false);
       expect(html).toContain('data-entry="/assets/eui-static.js"');
     })

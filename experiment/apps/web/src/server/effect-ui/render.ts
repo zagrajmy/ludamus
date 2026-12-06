@@ -5,6 +5,7 @@ import { Html, HtmlServer } from "effect/ui/html";
 import { AboutFlags } from "../../client/about/flags.js";
 import { ProposalAcceptFlags } from "../../client/accept/flags.js";
 import { ContentPageFlags } from "../../client/content-page/flags.js";
+import { spliceRawHtml } from "../../client/effect-ui/kit/raw-html.js";
 import { AboutContent } from "../../client/effect-ui/pages/about.js";
 import {
   ACCEPT_DESCRIPTION,
@@ -13,7 +14,7 @@ import {
 } from "../../client/effect-ui/pages/accept-page.js";
 import {
   ContentPageContent,
-  rawHtmlSlot,
+  DOCUMENT_SLOT,
 } from "../../client/effect-ui/pages/content-page.js";
 import {
   ENROLL_DESCRIPTION,
@@ -26,7 +27,6 @@ import {
   EventPageContent,
   scheduleIslandProps,
 } from "../../client/effect-ui/pages/event-page/page.js";
-import { spliceRawHtml } from "../../client/effect-ui/pages/event-page/raw-html.js";
 import { ScheduleIsland } from "../../client/effect-ui/pages/event-page/schedule-island.js";
 import {
   ROOM_LANES_STYLE,
@@ -108,8 +108,7 @@ import { documentTitle } from "../../features/shell/title.js";
 import { translator } from "../../ui/i18n.js";
 import { escapeAttribute, escapeText, shellHead } from "../document.js";
 import { IslandSlotMissing } from "./island-slot-missing.js";
-import { RawHtmlSlotMissing } from "./raw-html-slot-missing.js";
-import { fillRichHtml, proposeRichHtml } from "./rich-html.js";
+import { proposeRawFragments } from "./propose-fragments.js";
 
 export const EffectUiPage = UiSchema.TaggedEnum({
   About: { flags: AboutFlags },
@@ -563,7 +562,10 @@ const renderIslands = (page: RenderedPage, shell: ShellFlags) => {
             ).pipe(
               Effect.map((rendered) => ({
                 ...rendered,
-                html: fillRichHtml(rendered.html, proposeRichHtml(page.flags)),
+                html: spliceRawHtml(
+                  rendered.html,
+                  proposeRawFragments(page.flags)
+                ),
               }))
             ),
           ]
@@ -583,16 +585,6 @@ const spliceIsland = (html: string, rendered: RenderedIsland) => {
         )
       )
     : Effect.fail(new IslandSlotMissing({ island: rendered.name }));
-};
-
-const spliceContentDocument = (html: string, page: RenderedPage) => {
-  if (!Predicate.isTagged(page, "ContentPage")) {
-    return Effect.succeed(html);
-  }
-
-  return html.includes(rawHtmlSlot)
-    ? Effect.succeed(html.replace(rawHtmlSlot, () => page.flags.documentHtml))
-    : Effect.fail(new RawHtmlSlotMissing({ slot: rawHtmlSlot }));
 };
 
 const titleOf = (page: RenderedPage, shell: ShellFlags) => {
@@ -637,6 +629,10 @@ const titleOf = (page: RenderedPage, shell: ShellFlags) => {
 };
 
 const rawFragmentsOf = (page: RenderedPage): ReadonlyMap<string, string> => {
+  if (Predicate.isTagged(page, "ContentPage")) {
+    return new Map([[DOCUMENT_SLOT, page.flags.documentHtml]]);
+  }
+
   if (Predicate.isTagged(page, "EnrollPage")) {
     return new Map([[ENROLL_DESCRIPTION, page.flags.descriptionHtml]]);
   }
@@ -744,7 +740,7 @@ export const renderEffectUiDocument = Effect.fn("EffectUi.renderDocument")(
       islands,
       () => spliceRawHtml(frame.html, rawFragmentsOf(page)),
       spliceIsland
-    ).pipe(Effect.flatMap((html) => spliceContentDocument(html, page)));
+    );
 
     const states = islands.map(
       (rendered) =>

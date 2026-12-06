@@ -19,8 +19,8 @@ import { errorsFor } from "../../panel/errors.js";
 import { LinkButton } from "../kit/button.js";
 import { inputLook, labelLook, selectLook } from "../kit/form.js";
 import { Icon } from "../kit/icon.js";
+import { RawHtml } from "../kit/raw-html.js";
 import { IslandSlot } from "../shell/islands.js";
-import { RawHtml } from "./event-page/raw-html.js";
 
 export const ACCEPT_DESCRIPTION = "accept-description";
 
