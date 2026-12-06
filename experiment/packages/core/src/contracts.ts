@@ -436,6 +436,7 @@ export const toggleBookmarkContract = defineContract("toggleBookmark", {
   annotations: { readOnly: false },
   description: "Bookmark or unbookmark a public session for the viewer",
   failure: Schema.Union([...EnrollmentFailures]),
+  http: { method: "POST", path: "/session/:sessionId/bookmark/" },
   input: BookmarkInput,
   output: BookmarkToggled,
 });

@@ -60,6 +60,7 @@ export const ScheduleIslandProps = Schema.Struct({
 });
 
 export const ScheduleIslandModel = Schema.Struct({
+  bookmarking: Schema.Array(Schema.Int),
   combobox: Schema.Option(OpenCombobox),
   enrollment: Enrollment,
   filters: FilterState,
@@ -128,6 +129,7 @@ export const ScheduleIslandMessage = UiSchema.TaggedEnum({
   PressedComboboxKey: { id: ComboboxId, key: Schema.String },
   PressedEscape: {},
   Projected: { visibleCount: Schema.Int },
+  SettledBookmark: { sessionId: Schema.Int, visibleCount: Schema.Int },
   ReadClock: { now: Schema.Number },
   ScrolledRoomsDay: { date: Schema.String },
   SucceededSubmitEnrollments: {

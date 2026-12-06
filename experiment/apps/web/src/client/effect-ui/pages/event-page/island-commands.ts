@@ -1,6 +1,13 @@
+import { toggleBookmarkContract } from "@zagrajmy/core/contracts";
 import { publicDisplayName } from "@zagrajmy/core/user";
 import { formatDate } from "@zagrajmy/i18n";
 import { DateTime, Effect, Option, Schema } from "effect";
+import {
+  FetchHttpClient,
+  HttpClient,
+  HttpClientRequest,
+  HttpClientResponse,
+} from "effect/http";
 import { Command, Component } from "effect/ui";
 
 import { Locale, translator } from "../../../../ui/i18n.js";
@@ -491,6 +498,14 @@ export const ReadRoster = Command.make(
 
 export const LOGIN_PATH = "/crowd/auth0/do/login";
 
+const bookmarkPath = (sessionId: number) =>
+  `/api/session/${sessionId}/bookmark/`;
+
+class BookmarkRefused extends Schema.TaggedError<BookmarkRefused>()(
+  "BookmarkRefused",
+  { status: Schema.Int }
+) {}
+
 export const ToggleBookmark = Command.make(
   "ToggleBookmark",
   {
@@ -503,31 +518,35 @@ export const ToggleBookmark = Command.make(
   },
   ({ bookmarked, count, sessionId, ...projection }) =>
     Effect.gen(function* toggleBookmark() {
-      const { Backend } = yield* loadBackend;
+      const settled = yield* HttpClient.execute(
+        HttpClientRequest.post(bookmarkPath(sessionId)).pipe(
+          HttpClientRequest.bodyJsonUnsafe({})
+        )
+      ).pipe(
+        Effect.flatMap(
+          HttpClientResponse.matchStatus({
+            "2xx": HttpClientResponse.schemaBodyJson(
+              toggleBookmarkContract.output
+            ),
+            401: () =>
+              Effect.sync(() => {
+                window.location.assign(
+                  `${LOGIN_PATH}?next=${encodeURIComponent(`${window.location.pathname}${window.location.search}`)}`
+                );
 
-      const settled = yield* Effect.gen(function* withBackend() {
-        const rpc = yield* Backend;
-
-        return yield* rpc.toggleBookmark({ sessionId }).pipe(
-          Effect.map((state) => ({
-            bookmarked: state.bookmarked,
-            count: state.count,
-          })),
-          Effect.catchTag(["SignInRequired", "LoginRequired"], () =>
-            Effect.sync(() => {
-              window.location.assign(
-                `${LOGIN_PATH}?next=${encodeURIComponent(`${window.location.pathname}${window.location.search}`)}`
-              );
-
-              return { bookmarked, count };
-            })
-          )
-        );
-      }).pipe(Effect.provide(Backend.layer));
+                return { bookmarked, count };
+              }),
+            orElse: (response) =>
+              Effect.fail(new BookmarkRefused({ status: response.status })),
+          })
+        ),
+        Effect.provide(FetchHttpClient.layer)
+      );
 
       patchBookmark({ ...settled, sessionId });
 
-      return ScheduleIslandMessage.Projected({
+      return ScheduleIslandMessage.SettledBookmark({
+        sessionId,
         visibleCount: projectSchedule(projection),
       });
     }).pipe(
@@ -535,7 +554,8 @@ export const ToggleBookmark = Command.make(
         Effect.sync(() => {
           patchBookmark({ bookmarked, count, sessionId });
 
-          return ScheduleIslandMessage.Projected({
+          return ScheduleIslandMessage.SettledBookmark({
+            sessionId,
             visibleCount: projectSchedule(projection),
           });
         })
