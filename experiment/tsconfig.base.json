@@ -20,44 +20,23 @@
     "plugins": [
       {
         "name": "@effect/language-service",
+        "diagnostics": false,
         "ignoreEffectWarningsInTscExitCode": false,
         "namespaceImportPackages": ["effect", "@effect/platform-node"],
-        "diagnosticSeverity": {
-          "anyUnknownInErrorContext": "error",
-          "unsafeEffectTypeAssertion": "error",
-          "floatingEffect": "error",
-          "floatingEffectInVitest": "error",
-          "missingEffectContext": "error",
-          "missingEffectError": "error",
-          "missingLayerContext": "error",
-          "leakingRequirements": "error",
-          "globalErrorInEffectCatch": "error",
-          "globalErrorInEffectFailure": "error",
-          "unknownInEffectCatch": "error",
-          "tryCatchInEffectGen": "error",
-          "returnEffectInGen": "error",
-          "runEffectInsideEffect": "error",
-          "schemaSyncInEffect": "error",
-          "instanceOfSchema": "error",
-          "newPromise": "error",
-          "asyncFunction": "error",
-          "globalConsole": "error",
-          "globalConsoleInEffect": "error",
-          "globalDate": "error",
-          "globalDateInEffect": "error",
-          "globalFetch": "error",
-          "globalFetchInEffect": "error",
-          "globalRandom": "error",
-          "globalRandomInEffect": "error",
-          "globalTimers": "error",
-          "globalTimersInEffect": "error",
-          "cryptoRandomUUID": "error",
-          "cryptoRandomUUIDInEffect": "error",
-          "nodeBuiltinImport": "error",
-          "strictEffectProvide": "off",
-          "lazyEffect": "off",
-          "strictBooleanExpressions": "off"
-        }
+        "allowedUnstableApis": [
+          "@effect/platform-node",
+          "@effect/sql-sqlite-node",
+          "@effect/vitest",
+          "effect/Arbitrary",
+          "effect/FileSystem",
+          "effect/Path",
+          "effect/ai",
+          "effect/http",
+          "effect/http-api",
+          "effect/rpc",
+          "effect/sql",
+          "effect/ui"
+        ]
       }
     ]
   }
