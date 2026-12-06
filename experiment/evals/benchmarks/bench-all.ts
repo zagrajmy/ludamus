@@ -178,7 +178,7 @@ const stop = async (child: ReturnType<typeof spawn>) => {
   await exited;
 };
 
-const benchOld = async () => {
+const benchOld = async (label: string) => {
   requireDjangoBuild();
 
   const port = 8010;
@@ -214,13 +214,13 @@ const benchOld = async () => {
 
   try {
     await waitForServer(`http://localhost:${port}/healthz/`, 60_000);
-    measure("old", port);
+    measure(label, port);
   } finally {
     await stop(server);
   }
 };
 
-const benchNew = async () => {
+const benchNew = async (label: string) => {
   const port = 8011;
   const database = retargetDatabase(port);
 
@@ -245,7 +245,7 @@ const benchNew = async () => {
 
   try {
     await waitForServer(`http://localhost:${port}/healthz/`, 60_000);
-    measure("new", port);
+    measure(label, port);
   } finally {
     await stop(server);
   }
@@ -346,33 +346,39 @@ const benchRustVariant = async (label: string, variant: RustVariant) => {
   }
 };
 
-const benchRust = async () => {
+const repeats = Number(values.repeat);
+
+const runLabel = (name: string, run: number) =>
+  repeats === 1 ? name : `${name}.${run}`;
+
+const benchRust = async (run: number) => {
   const chosen = values["rust-variant"] ?? Object.keys(rustVariants);
-  const repeats = Number(values.repeat);
 
-  for (let run = 1; run <= repeats; run += 1) {
-    for (const name of chosen) {
-      const variant = rustVariants[name];
+  for (const name of chosen) {
+    const variant = rustVariants[name];
 
-      if (variant === undefined) {
-        throw new Error(`unknown rust variant ${name}`);
-      }
-
-      await benchRustVariant(repeats === 1 ? name : `${name}.${run}`, variant);
+    if (variant === undefined) {
+      throw new Error(`unknown rust variant ${name}`);
     }
+
+    await benchRustVariant(runLabel(name, run), variant);
   }
 };
 
-if (targets.has("old")) {
-  await benchOld();
-}
+// Round-robin, so a slow stretch on a shared machine lands on every target
+// rather than on whichever one happened to be running.
+for (let run = 1; run <= repeats; run += 1) {
+  if (targets.has("old")) {
+    await benchOld(runLabel("old", run));
+  }
 
-if (targets.has("new")) {
-  await benchNew();
-}
+  if (targets.has("new")) {
+    await benchNew(runLabel("new", run));
+  }
 
-if (targets.has("rust")) {
-  await benchRust();
+  if (targets.has("rust")) {
+    await benchRust(run);
+  }
 }
 
 if (values["skip-report"]) {

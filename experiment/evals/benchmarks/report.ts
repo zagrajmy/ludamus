@@ -290,6 +290,25 @@ for (const name of readdirSync(resultsDirectory).toSorted()) {
   }
 }
 
+/** The numbered runs of a target when there are any, else its single committed run. */
+const repeatedRuns = (
+  target: "new" | "old",
+  single: typeof BenchSchema.Type | null
+): readonly (typeof BenchSchema.Type)[] => {
+  const numbered = new RegExp(`^bench-${target}\\.\\d+\\.json$`, "u");
+
+  const runs = readdirSync(resultsDirectory)
+    .toSorted()
+    .filter((name) => numbered.test(name))
+    .flatMap((name) => readResult(name, decodeBench) ?? []);
+
+  if (runs.length > 0) {
+    return runs;
+  }
+
+  return single === null ? [] : [single];
+};
+
 const span = (
   values: readonly (number | null)[],
   format: (value: number) => string
@@ -315,7 +334,7 @@ if (rustRuns.size > 0) {
   push("## Third target: Laravel Rust + Inertia React");
   push();
   push(
-    "Release build, production config, no compression, its own port and database copy. `capped` sets TOKIO_WORKER_THREADS=2 to match gunicorn's two threads; `csr` turns the SSR sidecar off, so the HTML is an empty shell until JavaScript runs. Ranges are min–max over repeated runs; Django and Node columns are the single committed runs."
+    "Release build, production config, no compression, its own port and database copy. `capped` sets TOKIO_WORKER_THREADS=2 to match gunicorn's two threads; `csr` turns the SSR sidecar off, so the HTML is an empty shell until JavaScript runs. Ranges are min–max over repeated runs of each target."
   );
   push();
   push(
@@ -326,8 +345,8 @@ if (rustRuns.size > 0) {
   );
 
   const targets: [string, readonly (typeof BenchSchema.Type)[]][] = [
-    ["Django", old === null ? [] : [old]],
-    ["Node", fresh === null ? [] : [fresh]],
+    ["Django", repeatedRuns("old", old)],
+    ["Node", repeatedRuns("new", fresh)],
     ...rustRuns.entries(),
   ];
 
