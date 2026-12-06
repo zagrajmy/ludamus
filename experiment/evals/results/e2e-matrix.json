@@ -473,7 +473,7 @@
     },
     "new": {
       "baseUrl": "http://localhost:8000",
-      "durationMs": 998061.907,
+      "durationMs": 1032209.225,
       "exitCode": 1,
       "files": {
         "about.spec.ts": {
@@ -531,9 +531,9 @@
           "skipped": 0
         },
         "event-filters.spec.ts": {
-          "failed": 2,
+          "failed": 1,
           "flaky": 0,
-          "passed": 48,
+          "passed": 49,
           "skipped": 0
         },
         "event-hero.spec.ts": {
@@ -819,10 +819,10 @@
           "skipped": 0
         },
         "party-enrollment.auth.spec.ts": {
-          "failed": 0,
+          "failed": 1,
           "flaky": 0,
-          "passed": 2,
-          "skipped": 0
+          "passed": 0,
+          "skipped": 1
         },
         "party-refusals.auth.spec.ts": {
           "failed": 1,
@@ -935,12 +935,12 @@
         "worst-case.spec.ts",
         "write-in-fields.spec.ts"
       ],
-      "finishedAt": "2026-12-05T16:35:48.065Z",
+      "finishedAt": "2026-12-06T05:14:37.668Z",
       "projects": [
         "chromium",
         "chromium-auth"
       ],
-      "reportFile": "evals/results/e2e/2026-12-05T16-19-07Z-matrix-new/report.json"
+      "reportFile": "evals/results/e2e/2026-12-06T04-57-23Z-matrix-new/report.json"
     }
   }
 }
