@@ -18,6 +18,14 @@
     "lets an anonymous visitor submit a proposal when enabled (line 10)"
    ]
   },
+  "capacity-promotion.auth.spec.ts": {
+   "passed": 0,
+   "failed": 1,
+   "notRun": 0,
+   "failing": [
+    "raising a full session's limit seats the first waiter, and only her (line 33)"
+   ]
+  },
   "content-pages.spec.ts": {
    "passed": 1,
    "failed": 3,
@@ -27,6 +35,18 @@
     "terms of service renders from the markdown file (line 14)",
     "the old flatpage URL still lands on the policy (line 21)"
    ]
+  },
+  "enroll-states.auth.spec.ts": {
+   "passed": 6,
+   "failed": 0,
+   "notRun": 0,
+   "failing": []
+  },
+  "enrollment-banner.auth.spec.ts": {
+   "passed": 1,
+   "failed": 0,
+   "notRun": 0,
+   "failing": []
   },
   "event-description.spec.ts": {
    "passed": 1,
@@ -228,6 +248,18 @@
    "failing": [
     "creates a proposal bound to the facilitator (line 73)"
    ]
+  },
+  "party-enrollment.auth.spec.ts": {
+   "passed": 2,
+   "failed": 0,
+   "notRun": 0,
+   "failing": []
+  },
+  "promotion.auth.spec.ts": {
+   "passed": 1,
+   "failed": 0,
+   "notRun": 0,
+   "failing": []
   },
   "session-modal-cover.spec.ts": {
    "passed": 3,
