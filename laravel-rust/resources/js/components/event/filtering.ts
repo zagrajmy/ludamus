@@ -336,6 +336,7 @@ export const STATUSES = [
   "ended",
   "my-enrolled",
   "my-waiting",
+  "my-bookmarked",
 ] as const;
 
 /** A value naming no option is no value, as a select drops it. */

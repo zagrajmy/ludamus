@@ -305,11 +305,13 @@ export function SessionDialog({
   session,
   roster,
   slug,
+  signedIn,
   onClose,
 }: {
   session: Session | null;
   roster: Roster | null;
   slug: string;
+  signedIn: boolean;
   onClose: () => void;
 }) {
   const { t } = useT();
@@ -372,7 +374,7 @@ export function SessionDialog({
           <Body session={session} roster={loaded} slug={slug} covered />
         </div>
       )}
-      {session.takesEnrollment && (
+      {session.takesEnrollment && !signedIn && (
         <div
           className="modal-footer-lg px-6 pt-4 flex items-center justify-between gap-2 border-t border-border shrink-0 bg-bg-secondary"
           data-morph="footer"

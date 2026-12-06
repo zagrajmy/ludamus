@@ -139,6 +139,7 @@ function useStatusLabels() {
     ended: t("Ended"),
     "my-enrolled": t("Your enrollments"),
     "my-waiting": t("Your waiting list"),
+    "my-bookmarked": t("Bookmarked"),
   };
   return labels;
 }
@@ -149,17 +150,21 @@ function PanelBody({
   choices,
   tagFields,
   hasEnrollableSessions,
+  bookmarkable,
 }: {
   filters: Filters;
   setFilters: (update: (filters: Filters) => Filters) => void;
   choices: Choices;
   tagFields: TagField[];
   hasEnrollableSessions: boolean;
+  bookmarkable: boolean;
 }) {
   const { t, tc } = useT();
   const set = (patch: Partial<Filters>) => setFilters((current) => ({ ...current, ...patch }));
   const statusLabels = useStatusLabels();
-  const statuses = STATUSES.map((value) => ({ value, label: statusLabels[value] }));
+  const statuses = STATUSES.filter((value) => bookmarkable || value !== "my-bookmarked").map(
+    (value) => ({ value, label: statusLabels[value] }),
+  );
   const showDays = choices.days.length > 1;
   const showHours = choices.hours.length > 1;
   return (
@@ -529,6 +534,7 @@ export function ScheduleControls({
   choices,
   tagFields,
   hasEnrollableSessions,
+  bookmarkable,
   view,
   onView,
   slug,
@@ -540,6 +546,7 @@ export function ScheduleControls({
   choices: Choices;
   tagFields: TagField[];
   hasEnrollableSessions: boolean;
+  bookmarkable: boolean;
   view: View | null;
   onView: (view: View) => void;
   slug: string;
@@ -622,6 +629,7 @@ export function ScheduleControls({
               choices={choices}
               tagFields={tagFields}
               hasEnrollableSessions={hasEnrollableSessions}
+              bookmarkable={bookmarkable}
             />
             <div className="filter-sheet-footer px-6 py-4 border-t border-border">
               <button

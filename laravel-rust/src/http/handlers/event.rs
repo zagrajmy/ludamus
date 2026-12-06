@@ -3,7 +3,7 @@
 //! roster on demand. Signed in, the page renders as for a visitor; seats held, bookmarks and
 //! enrollment actions are outside this slice.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use laravel::db;
 use laravel::inertia::{Page, props};
@@ -106,6 +106,57 @@ struct FieldOptionRow {
     field_slug: String,
     field_name: String,
     value: String,
+}
+
+#[derive(db::FromRow)]
+struct ViewerSeatRow {
+    session_id: i64,
+    status: String,
+}
+
+#[derive(db::FromRow)]
+struct BookmarkRow {
+    session_id: i64,
+}
+
+/// What one viewer holds on this event's sessions, theirs and their companions' together.
+#[derive(Default)]
+struct Held {
+    enrolled: HashSet<i64>,
+    waiting: HashSet<i64>,
+    bookmarked: HashSet<i64>,
+}
+
+/// Django's `_set_user_participations` and the bookmark marks, for a signed-in viewer.
+async fn held(event_id: i64, user_id: i64) -> laravel::Result<Held> {
+    let seats: Vec<ViewerSeatRow> = db::query!(
+        "SELECT p.session_id AS session_id, p.status AS status
+           FROM session_participant p
+           JOIN session s ON s.id = p.session_id
+           JOIN user u ON u.id = p.user_id
+          WHERE s.event_id = {event_id}
+            AND (u.id = {user_id} OR (u.user_type = 'connected' AND u.manager_id = {user_id}))"
+    )
+    .select_as()
+    .await?;
+    let bookmarks: Vec<BookmarkRow> = db::query!(
+        "SELECT b.session_id AS session_id
+           FROM session_bookmark b
+           JOIN session s ON s.id = b.session_id
+          WHERE s.event_id = {event_id} AND b.user_id = {user_id}"
+    )
+    .select_as()
+    .await?;
+    let mut held = Held::default();
+    for seat in seats {
+        match seat.status.as_str() {
+            "confirmed" => held.enrolled.insert(seat.session_id),
+            "waiting" => held.waiting.insert(seat.session_id),
+            _ => false,
+        };
+    }
+    held.bookmarked = bookmarks.into_iter().map(|row| row.session_id).collect();
+    Ok(held)
 }
 
 #[derive(db::FromRow)]
@@ -692,6 +743,9 @@ struct SessionData<'a> {
     start: &'a ZonedDateTime,
     end: &'a ZonedDateTime,
     ended: bool,
+    enrolled: bool,
+    waiting: bool,
+    bookmarked: bool,
 }
 
 impl SessionData<'_> {
@@ -710,9 +764,9 @@ impl SessionData<'_> {
             ("data-tag-categories", categories.join(";")),
             ("data-status", self.status.to_owned()),
             ("data-takes-enrollment", flag(self.takes_enrollment)),
-            ("data-user-enrolled", flag(false)),
-            ("data-user-waiting", flag(false)),
-            ("data-bookmarked", flag(false)),
+            ("data-user-enrolled", flag(self.enrolled)),
+            ("data-user-waiting", flag(self.waiting)),
+            ("data-bookmarked", flag(self.bookmarked)),
             ("data-min-age", self.min_age.to_string()),
             ("data-venue", self.location.map(|location| location.parent_id.to_string()).unwrap_or_default()),
             ("data-venue-name", self.location.map(|location| location.parent_name.clone()).unwrap_or_default()),
@@ -828,6 +882,10 @@ pub async fn show(Params(slug): Params<String>, request: Request) -> laravel::Re
     let windows = windows(event.id).await?;
     let access = access(&windows, now);
     let rows = session_rows(event.id, &now_stored, None).await?;
+    let held = match &context.viewer {
+        Some(viewer) => held(event.id, viewer.id).await?,
+        None => Held::default(),
+    };
     let compact = rows.len() >= COMPACT_MIN_SESSIONS;
     let locations = location_map(locations(event.id).await?);
     let values = field_values(event.id, None).await?;
@@ -906,6 +964,9 @@ pub async fn show(Params(slug): Params<String>, request: Request) -> laravel::Re
             start: &local_start,
             end: &local_end,
             ended,
+            enrolled: held.enrolled.contains(&row.id),
+            waiting: held.waiting.contains(&row.id),
+            bookmarked: held.bookmarked.contains(&row.id),
         }
         .attributes(locale);
         cards.push(Card {
@@ -1068,6 +1129,7 @@ pub async fn show(Params(slug): Params<String>, request: Request) -> laravel::Re
     }
     let shell = shell(&context).await?;
     let has_enrollable_sessions = cards.iter().any(|card| card.takes_enrollment);
+    let signed_in = context.viewer.is_some();
     let notices = access.banners;
 
     Ok(laravel::inertia::render(
@@ -1080,6 +1142,7 @@ pub async fn show(Params(slug): Params<String>, request: Request) -> laravel::Re
             compact,
             tagFields => tag_fields,
             hasEnrollableSessions => has_enrollable_sessions,
+            signedIn => signed_in,
             sessions => cards,
             roster,
         },

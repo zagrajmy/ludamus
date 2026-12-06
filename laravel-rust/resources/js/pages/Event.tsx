@@ -23,6 +23,7 @@ import { SessionDialog } from "../components/event/SessionDialog";
 import { Icon } from "../components/Icon";
 import {
   arrowLeftMini,
+  checkCircleMini,
   funnelOutline,
   informationCircleMini,
   plusMini,
@@ -39,9 +40,64 @@ type Props = {
   compact: boolean;
   tagFields: TagField[];
   hasEnrollableSessions: boolean;
+  signedIn: boolean;
   sessions: Session[];
   roster: Roster | null;
 };
+
+/** Django's "You're signed up for N sessions!" box, each title opening its dialog. */
+function EnrolledBanner({
+  sessions,
+  onOpen,
+}: {
+  sessions: Session[];
+  onOpen: (session: Session) => void;
+}) {
+  const { n } = useT();
+  if (sessions.length === 0) {
+    return null;
+  }
+  return (
+    <div className="mb-6 bg-gradient-to-r from-coral-400 to-coral-500 rounded-2xl p-[2px] print:hidden">
+      <div className="rounded-2xl p-5 bg-bg-secondary">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+          <div className="w-12 h-12 bg-coral-100 dark:bg-coral-900/30 rounded-xl flex items-center justify-center shrink-0">
+            <Icon icon={checkCircleMini} className="w-6 h-6 text-coral-600 dark:text-coral-400" />
+          </div>
+          <div className="flex-1">
+            <h3 className="font-semibold text-foreground">
+              {n(
+                "You're signed up for %(counter)s session!",
+                "You're signed up for %(counter)s sessions!",
+                sessions.length,
+                { counter: sessions.length },
+              )}
+            </h3>
+            <ul className="text-sm text-foreground-muted">
+              {sessions.map((session) => (
+                <li key={session.id}>
+                  <a
+                    href={`?session=${session.id}`}
+                    className="font-medium text-foreground underline decoration-dashed decoration-foreground-muted underline-offset-2 hover:decoration-solid"
+                    aria-haspopup="dialog"
+                    aria-controls={`session-${session.id}`}
+                    onClick={(event) => {
+                      event.preventDefault();
+                      onOpen(session);
+                    }}
+                  >
+                    {session.title}
+                  </a>
+                  {` · ${session.whenLabel} · ${session.startLabel}–${session.endLabel}`}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 const searchOf = (url: string) => url.slice(url.indexOf("?") + 1 || url.length);
 
@@ -92,6 +148,7 @@ export default function Event({
   compact,
   tagFields,
   hasEnrollableSessions,
+  signedIn,
   sessions,
   roster,
 }: Props) {
@@ -235,6 +292,12 @@ export default function Event({
           <span>{notice}</span>
         </p>
       ))}
+      {signedIn && (
+        <EnrolledBanner
+          sessions={sessions.filter((session) => session.data["data-user-enrolled"] === "true")}
+          onOpen={openSession}
+        />
+      )}
       <div id="schedule-region" className="scroll-mt-24">
         <div className="flex items-center justify-between mb-3">
           <div className="flex items-center gap-3">
@@ -261,6 +324,7 @@ export default function Event({
             choices={choices}
             tagFields={tagFields}
             hasEnrollableSessions={hasEnrollableSessions}
+            bookmarkable={signedIn && compact}
             view={compact ? view : null}
             onView={switchView}
             slug={hero.slug}
@@ -282,7 +346,13 @@ export default function Event({
         {visible.size > 0 && layout}
       </div>
       {hero.isProposalActive && <ProposeCta slug={hero.slug} />}
-      <SessionDialog session={selected} roster={roster} slug={hero.slug} onClose={closeSession} />
+      <SessionDialog
+        session={selected}
+        roster={roster}
+        slug={hero.slug}
+        signedIn={signedIn}
+        onClose={closeSession}
+      />
       {!hero.isUnlisted && (
         <div className="mt-8 print:hidden">
           <a href="/" className="btn btn-secondary">
