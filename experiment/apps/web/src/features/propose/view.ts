@@ -5,6 +5,7 @@ import { defineView } from "foldkit/submodel";
 
 import { DETAILS_FORM_ID, STEP_FORM_ID } from "../../client/propose/command.js";
 import type { CategoryView, FieldView } from "../../client/propose/flags.js";
+import { errorsOf, inplaceLook, lastValue } from "../../client/propose/look.js";
 import { ProposeMessage } from "../../client/propose/message.js";
 import { categoryOf, stepsOf } from "../../client/propose/model.js";
 import type { ProposeModel } from "../../client/propose/model.js";
@@ -26,14 +27,7 @@ import { actionDropdown } from "../../ui/menu.js";
 import { pageContextOf } from "../page-context.js";
 import type { PageContext, PageInputs } from "../page-context.js";
 import type { PageTitle } from "../shell/title.js";
-import {
-  choiceList,
-  dynamicField,
-  errorsOf,
-  inplaceLook,
-  lastValue,
-  optional,
-} from "./fields.js";
+import { choiceList, dynamicField, optional } from "./fields.js";
 import type { H } from "./fields.js";
 
 const eyeMini: IconData = {

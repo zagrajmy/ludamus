@@ -23,6 +23,7 @@ const assets: EffectUiAssets = {
   "panel-facilitators": entry("panel-facilitators"),
   landing: entry("landing"),
   static: entry("static"),
+  propose: entry("propose"),
 };
 
 const about = EffectUiPage.About({

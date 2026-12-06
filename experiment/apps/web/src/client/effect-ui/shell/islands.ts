@@ -15,6 +15,7 @@ export const islandNames = [
   "panel-filters",
   "event-calendar",
   "event-schedule",
+  "wizard",
 ] as const;
 
 export type IslandName = (typeof islandNames)[number];

@@ -86,6 +86,10 @@ const effectUiPageOf = (flags: PageFlags) => {
     return Option.some(EffectUiPage.EventPage({ flags: flags.flags }));
   }
 
+  if (Predicate.isTagged(flags, "Propose")) {
+    return Option.some(EffectUiPage.Propose({ flags: flags.flags }));
+  }
+
   return Option.none<RenderedPage>();
 };
 
