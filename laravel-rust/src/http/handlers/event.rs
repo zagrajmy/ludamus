@@ -262,6 +262,7 @@ struct Day {
     date: String,
     abbreviation: String,
     label: String,
+    folded: bool,
 }
 
 #[derive(Serialize)]
@@ -1043,9 +1044,15 @@ pub async fn show(Params(slug): Params<String>, request: Request) -> laravel::Re
             })
             .collect();
     }
+    // Django's schedule-fold.ts: days before the event's programme today arrive folded,
+    // unless there is one day only or every day is over. Decided here, so the first
+    // paint already has them folded.
+    let today = turnover_date(&context, context.now);
+    let fold_past = day_starts.len() > 1 && day_starts.keys().any(|day| *day >= today);
     let days: Vec<Day> = day_starts
         .iter()
         .map(|(day, opening)| Day {
+            folded: fold_past && *day < today,
             key: day.to_string(),
             start: opening.timestamp().as_second(),
             name: dates::render(locale, opening, "l"),

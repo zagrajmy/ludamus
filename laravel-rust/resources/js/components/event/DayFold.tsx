@@ -1,25 +1,35 @@
 import { useEffect, useState } from "react";
 
+import type { Day } from "./schedule";
+
 import { Icon } from "../Icon";
 import { chevronDownMini } from "../icons";
-import { type Day, placedByDay, type Session } from "./schedule";
+
+const DAY_SECONDS = 24 * 60 * 60;
 
 /**
- * Which days are folded. A day whose programme is over arrives folded, unless
- * the whole convention is over; read on the client, whose clock the visitor sees.
+ * Which days are folded: Django's schedule-fold.ts rule, days before the event's
+ * programme today, unless only one day is shown or every day is over. The server
+ * applies it to the first paint; the visitor's clock re-checks it after hydration,
+ * which changes nothing unless the two clocks disagree on the date.
  */
-export function useDayFolds(sessions: Session[], days: Day[]) {
-  const [folded, setFolded] = useState<Set<string>>(new Set());
+export function useDayFolds(days: Day[]) {
+  const [folded, setFolded] = useState<Set<string>>(
+    () => new Set(days.filter((day) => day.folded).map((day) => day.key)),
+  );
   useEffect(() => {
     const now = Date.now() / 1000;
-    const ends = placedByDay(sessions, days).map((placed) =>
-      placed.length === 0 ? Infinity : Math.max(...placed.map(({ tile }) => tile.end)),
-    );
-    const finished = days.filter((_, index) => (ends[index] ?? Infinity) <= now);
-    if (finished.length > 0 && finished.length < days.length) {
-      setFolded(new Set(finished.map((day) => day.key)));
+    const past = days.filter((day) => day.start + DAY_SECONDS <= now);
+    if (days.length < 2 || past.length === days.length) {
+      return;
     }
-  }, [sessions, days]);
+    const keys = past.map((day) => day.key);
+    setFolded((current) =>
+      keys.length === current.size && keys.every((key) => current.has(key))
+        ? current
+        : new Set(keys),
+    );
+  }, [days]);
   const toggle = (key: string) =>
     setFolded((current) => {
       const next = new Set(current);

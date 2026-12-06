@@ -74,6 +74,7 @@ export type Day = {
   date: string;
   abbreviation: string;
   label: string;
+  folded: boolean;
 };
 
 export type TagField = { slug: string; name: string; options: string[] };

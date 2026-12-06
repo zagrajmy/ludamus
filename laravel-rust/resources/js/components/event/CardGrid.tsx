@@ -206,7 +206,7 @@ export function CardGrid({
   onOpen: (session: Session) => void;
 }) {
   const { t, n } = useT();
-  const { folded, toggle } = useDayFolds(sessions, days);
+  const { folded, toggle } = useDayFolds(days);
   const allSlots = placedByDay(sessions, days).map(slotsOf);
   const proposable = isProposalActive && allSlots.flat().length > 1;
   return (

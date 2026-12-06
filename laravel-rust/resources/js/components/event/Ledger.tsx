@@ -100,7 +100,7 @@ export function Ledger({
   visible: Set<number>;
   onOpen: (session: Session) => void;
 }) {
-  const { folded, toggle } = useDayFolds(sessions, days);
+  const { folded, toggle } = useDayFolds(days);
   const daySlots = placedByDay(sessions, days).map((placed) =>
     slotsOf(placed.filter((item) => visible.has(item.session.id))),
   );
