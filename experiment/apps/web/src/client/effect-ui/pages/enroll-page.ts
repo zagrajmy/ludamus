@@ -1,6 +1,6 @@
 import type { EnrollmentRow } from "@zagrajmy/core/enrollment/api";
 import { SubmitEnrollmentsInput } from "@zagrajmy/core/enrollment/api";
-import { Effect, Option, Schema } from "effect";
+import { DateTime, Effect, Option, Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 
@@ -181,7 +181,9 @@ const Warnings = <M>(
       h.ul.class("flex flex-col gap-2").children(
         flags.form.shadowbanWarnings.map((warning, index) =>
           h.li
-            .key(`${warning.person.name}-${index}`)
+            .key(
+              `${warning.person.name}-${DateTime.formatIso(warning.shadowbannedAt)}`
+            )
             .class("flex flex-wrap items-center gap-2")
             .children(
               h.span

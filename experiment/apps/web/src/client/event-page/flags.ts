@@ -237,6 +237,7 @@ export type LedgerDay = typeof LedgerDay.Type;
 export const RoomColumn = Schema.Struct({
   group: Schema.String,
   groupKey: Schema.String,
+  key: Schema.String,
   name: Schema.String,
   startsGroup: Schema.Boolean,
 });

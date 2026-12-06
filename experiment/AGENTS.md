@@ -25,6 +25,20 @@ Porting is an audit. When work here shows the Django app is wrong (a rule the po
 - Pages: `apps/web/src/client/<page>/` (program) and `apps/web/src/features/<page>/` (view); flags loaders in `apps/web/src/server/pages/`. See PLAN.md "Page architecture".
 - Projections are instantiated in one module of `apps/server`.
 
+## Effect UI lint rules
+
+Effect has no official lint rules for `effect/ui`, so `scripts/oxlint-plugin-effect-ui.ts` holds ours, on for `apps/*/src/{client,ui}`. Each rule has passing and failing fixtures in `scripts/oxlint-plugin-effect-ui.test.ts`, run through Oxlint's `RuleTester` by `pnpm test`.
+
+| Rule | Why |
+| --- | --- |
+| `pure-component-functions` | `init`, `update` and `view` (and any `(h, ...)` view function) read no `window`, `document`, `navigator`, storage or `location`, and call no `Effect.run*`. Effect's `AGENTS.md`: components are "pure `init`, `update` and `view` functions"; the server renders them without a browser. |
+| `no-position-key` | No `.key(...)` built from the `map` index. Effect UI docs (`ai-docs/src/90_ui/11_kit`): "Use a stable name, never a list index"; rat-stack's `effect-ui-view-boundaries`. |
+| `keyed-list-rows` | An `h.li`/`h.tr` mapped inside a component's `view` carries a key. `View.ts`: unkeyed siblings match by position. Static page views render once and are exempt; a duplicate key throws in dev, so key only by unique values. |
+| `no-raw-event-attribute` | No `.attr("onclick", ...)` or `attrs({ onclick })`; use `.on(event, message)`. rat-stack and the Foldkit plugin enforced the same. |
+| `no-raw-html-sink` | `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`, `createContextualFragment`, `setHTMLUnsafe` only in `kit/raw-html.ts` (see `apps/web/src/AGENTS.md`, "Raw HTML"). |
+| `hydrate-decoded-props` | `HtmlHydrate.hydrate` props come from `HtmlHydrate.decodeProps` or `Router.props` (Effect UI hydration guide), never a cast or `JSON.parse`. |
+| `lazy-browser-reads` | A browser global passed as an argument to an `Effect.*` or `.pipe` call is read when the Effect is built, before earlier steps run; read it in `Effect.sync`/`Effect.suspend`. `Command.ts`: a body's timing relative to the click matters. |
+
 ## Commands
 
 ```sh

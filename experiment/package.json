@@ -16,7 +16,7 @@
     "format:check": "oxfmt --check .",
     "lint": "effect-tsgo oxlint && oxfmt --check .",
     "serve": "pnpm --filter @zagrajmy/server start",
-    "test": "turbo run test",
+    "test": "turbo run test && vitest run --config vitest.config.ts",
     "typecheck": "turbo run typecheck",
     "typecheck:tooling": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p evals/scriptc/tsconfig.json"
   },

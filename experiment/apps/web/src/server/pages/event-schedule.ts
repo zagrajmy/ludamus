@@ -496,12 +496,13 @@ const placeConflicts = (positioned: readonly Placed[]): readonly Placed[] => {
 const roomColumns = (keys: readonly RoomKey[]): readonly RoomColumn[] => {
   let previous: string | undefined;
 
-  return keys.map(({ location }) => {
+  return keys.map(({ location, value }) => {
     const groupKey = location.parentId === 0 ? "" : String(location.parentId);
 
     const column = {
       group: location.parentName,
       groupKey,
+      key: value,
       name: location.spaceName,
       startsGroup: groupKey !== previous,
     };
