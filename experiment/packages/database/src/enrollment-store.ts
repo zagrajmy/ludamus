@@ -11,6 +11,7 @@ import { EnrollmentWrite } from "@zagrajmy/core/enrollment/enroll";
 import { EnrollmentStore } from "@zagrajmy/core/enrollment/ports/enrollment-store";
 import { EnrollmentWindowRules } from "@zagrajmy/core/enrollment/schemas";
 import { DateTime, Effect, Layer, Match, Option, Schema } from "effect";
+import { SecureRandom } from "effect/crypto";
 import { SqlClient } from "effect/sql/SqlClient";
 
 import { avatarColumns } from "./avatar-sql.js";
@@ -143,14 +144,15 @@ const PERSON_COLUMNS = `
   u.id AS id, u.name AS name, u.email AS email, u.slug AS slug,
   ${avatarColumns("u", { gravatar: "useGravatar", url: "avatarUrl" })}, u.is_active AS isActive`;
 
-const randomSuffix = (): string =>
-  [...crypto.getRandomValues(new Uint8Array(8))]
+const randomSuffix = (bytes: Uint8Array): string =>
+  [...bytes]
     .map((byte) => byte.toString(36).padStart(2, "0"))
     .join("")
     .slice(0, 11);
 
 export const makeEnrollmentStore = Effect.gen(function* makeEnrollmentStore() {
   const sql = yield* SqlClient;
+  const random = yield* SecureRandom.SecureRandom;
 
   const seatCounts = (options: {
     readonly sessionId: number;
@@ -497,7 +499,7 @@ export const makeEnrollmentStore = Effect.gen(function* makeEnrollmentStore() {
 
     const addGuest = (partyId: number | null) =>
       Effect.gen(function* insertGuest() {
-        const suffix = randomSuffix();
+        const suffix = randomSuffix(yield* random.randomBytes(8));
 
         const [guest] = yield* sql`INSERT INTO user ${sql.insert({
           age_band: "unknown",
@@ -627,4 +629,4 @@ export const makeEnrollmentStore = Effect.gen(function* makeEnrollmentStore() {
 export const EnrollmentStoreLive = Layer.effect(
   EnrollmentStore,
   makeEnrollmentStore
-);
+).pipe(Layer.provide(SecureRandom.layerWebCrypto));

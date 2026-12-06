@@ -5,6 +5,7 @@ import { EnrollmentTransaction } from "@zagrajmy/core/enrollment/ports/enrollmen
 import { OfferExpiryScheduler } from "@zagrajmy/core/enrollment/ports/offer-expiry-scheduler";
 import { TicketApi } from "@zagrajmy/core/enrollment/ports/ticket-api";
 import { DateTime, Effect, Layer } from "effect";
+import { SecureRandom } from "effect/crypto";
 import { SqlClient } from "effect/sql/SqlClient";
 import { isSqlError } from "effect/sql/SqlError";
 
@@ -31,13 +32,18 @@ export const EnrollmentTransactionLive = Layer.effect(
   })
 );
 
-export const ClaimTokensLive = Layer.succeed(ClaimTokens, {
-  next: Effect.sync(() =>
-    Buffer.from(
-      crypto.getRandomValues(new Uint8Array(CLAIM_TOKEN_BYTES))
-    ).toString("base64url")
-  ),
-});
+export const ClaimTokensLive = Layer.effect(
+  ClaimTokens,
+  Effect.gen(function* makeClaimTokens() {
+    const random = yield* SecureRandom.SecureRandom;
+
+    return ClaimTokens.of({
+      next: random
+        .randomBytes(CLAIM_TOKEN_BYTES)
+        .pipe(Effect.map((bytes) => Buffer.from(bytes).toString("base64url"))),
+    });
+  })
+).pipe(Layer.provide(SecureRandom.layerWebCrypto));
 
 export const OfferExpirySchedulerLive = Layer.succeed(OfferExpiryScheduler, {
   scheduleExpiry: (expiry) =>
