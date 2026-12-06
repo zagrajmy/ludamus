@@ -14,27 +14,27 @@ const MANAGER_ROLE: &str = "manager";
 
 #[derive(Clone, Serialize, db::FromRow)]
 #[serde(rename_all = "camelCase")]
-pub struct EventOption {
-    pub id: i64,
-    pub slug: String,
-    pub name: String,
+pub(crate) struct EventOption {
+    pub(crate) id: i64,
+    pub(crate) slug: String,
+    pub(crate) name: String,
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Chrome {
+pub(crate) struct Chrome {
     events: Vec<EventOption>,
     event: EventOption,
 }
 
-pub struct Panel {
-    pub context: Context,
-    pub event: EventOption,
-    pub user_id: i64,
+pub(crate) struct Panel {
+    pub(crate) context: Context,
+    pub(crate) event: EventOption,
+    pub(crate) user_id: i64,
 }
 
 /// Why a request does not reach the page: answered the way Django's mixins answer it.
-pub enum Refusal {
+pub(crate) enum Refusal {
     SignIn(String),
     Elsewhere(Response),
 }
@@ -42,9 +42,7 @@ pub enum Refusal {
 impl From<Refusal> for Response {
     fn from(refusal: Refusal) -> Self {
         match refusal {
-            Refusal::SignIn(path) => {
-                Redirect::to(format!("/crowd/auth0/do/login?next={path}")).into_response()
-            }
+            Refusal::SignIn(path) => Redirect::to(format!("/crowd/auth0/do/login?next={path}")).into_response(),
             Refusal::Elsewhere(response) => response,
         }
     }
@@ -58,18 +56,22 @@ fn refuse(message: String, to: &str) -> laravel::Result<Refusal> {
 impl Panel {
     /// Any sphere role reads a panel page; changing something takes the manager role
     /// (Django's `PANEL_WRITE` capability), and a superuser holds both.
-    pub async fn load(request: &Request, slug: &str, writes: bool) -> laravel::Result<Result<Self, Refusal>> {
+    pub(crate) async fn load(request: &Request, slug: &str, writes: bool) -> laravel::Result<Result<Self, Refusal>> {
         let context = Context::load(request).await?;
         let Some(viewer) = context.viewer.as_ref() else {
             return Ok(Err(Refusal::SignIn(context.path.clone())));
         };
         let reads = viewer.is_superuser || viewer.sphere_role.is_some();
         if !reads {
-            let message = context.locale.t("You don't have permission to access the backoffice panel.");
+            let message = context
+                .locale
+                .t("You don't have permission to access the backoffice panel.");
             return refuse(message, "/").map(Err);
         }
         if writes && !viewer.is_superuser && viewer.sphere_role.as_deref() != Some(MANAGER_ROLE) {
-            let message = context.locale.t("Your role can read the panel, but not make changes here.");
+            let message = context
+                .locale
+                .t("Your role can read the panel, but not make changes here.");
             let back = request.header("referer").unwrap_or("/").to_owned();
             return refuse(message, &back).map(Err);
         }
@@ -87,14 +89,18 @@ impl Panel {
             return refuse(message, "/panel/").map(Err);
         };
 
-        Ok(Ok(Self { context, event, user_id }))
+        Ok(Ok(Self {
+            context,
+            event,
+            user_id,
+        }))
     }
 
-    pub async fn shell(&self) -> laravel::Result<Shell> {
+    pub(crate) async fn shell(&self) -> laravel::Result<Shell> {
         shell(&self.context).await
     }
 
-    pub async fn chrome(&self) -> laravel::Result<Chrome> {
+    pub(crate) async fn chrome(&self) -> laravel::Result<Chrome> {
         let sphere_id = self.context.sphere.id;
         let events = db::query!(
             "SELECT id, slug, name FROM event
@@ -102,14 +108,19 @@ impl Panel {
         )
         .select_as()
         .await?;
-        Ok(Chrome { events, event: self.event.clone() })
+        Ok(Chrome {
+            events,
+            event: self.event.clone(),
+        })
     }
 
-    pub fn t(&self, msgid: &str) -> String {
+    #[must_use]
+    pub(crate) fn t(&self, msgid: &str) -> String {
         self.context.locale.t(msgid)
     }
 
-    pub fn url(&self, rest: &str) -> String {
+    #[must_use]
+    pub(crate) fn url(&self, rest: &str) -> String {
         format!("/panel/event/{}/{rest}", self.event.slug)
     }
 }

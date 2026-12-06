@@ -9,39 +9,41 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 /// What a form sent: a text value, the values of a checkbox group (`name[]`), or nothing.
-pub type Input = HashMap<String, Value>;
+pub(crate) type Input = HashMap<String, Value>;
 /// Errors per form name, in Django's wording before translation.
-pub type Errors = BTreeMap<String, Vec<String>>;
+pub(crate) type Errors = BTreeMap<String, Vec<String>>;
 
-pub const WRITE_IN_SEPARATOR: char = ';';
-pub const REQUIRED: &str = "This field is required.";
+pub(crate) const WRITE_IN_SEPARATOR: char = ';';
+pub(crate) const REQUIRED: &str = "This field is required.";
 
 /// An organizer-defined field: a session field with its category's requirement, or a
 /// personal-data field with its own flag.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct OrgField {
-    pub slug: String,
-    pub name: String,
-    pub question: String,
-    pub field_type: String,
-    pub is_multiple: bool,
-    pub allow_custom: bool,
-    pub help_text: String,
-    pub max_length: i64,
-    pub icon: String,
-    pub is_public: bool,
-    pub is_required: bool,
-    pub options: Vec<(String, String)>,
+pub(crate) struct OrgField {
+    pub(crate) slug: String,
+    pub(crate) name: String,
+    pub(crate) question: String,
+    pub(crate) field_type: String,
+    pub(crate) is_multiple: bool,
+    pub(crate) allow_custom: bool,
+    pub(crate) help_text: String,
+    pub(crate) max_length: i64,
+    pub(crate) icon: String,
+    pub(crate) is_public: bool,
+    pub(crate) is_required: bool,
+    pub(crate) options: Vec<(String, String)>,
 }
 
 impl OrgField {
-    pub fn offers_custom(&self) -> bool {
+    #[must_use]
+    pub(crate) fn offers_custom(&self) -> bool {
         self.allow_custom && self.field_type != "checkbox"
     }
 
     /// A write-in can stand in for a choice, so the control alone cannot enforce it.
-    pub fn control_required(&self) -> bool {
+    #[must_use]
+    pub(crate) fn control_required(&self) -> bool {
         self.is_required && self.field_type != "checkbox" && !self.offers_custom()
     }
 
@@ -53,13 +55,18 @@ impl OrgField {
         self.options.iter().any(|(known, _)| known == value)
     }
 
-    pub fn label_of(&self, value: &str) -> String {
-        self.options.iter().find(|(known, _)| known == value).map_or_else(|| value.to_owned(), |(_, label)| label.clone())
+    #[must_use]
+    pub(crate) fn label_of(&self, value: &str) -> String {
+        self.options
+            .iter()
+            .find(|(known, _)| known == value)
+            .map_or_else(|| value.to_owned(), |(_, label)| label.clone())
     }
 }
 
 /// Django's `forms.CharField`: stripped text, or empty when nothing came.
-pub fn text(input: &Input, name: &str) -> String {
+#[must_use]
+pub(crate) fn text(input: &Input, name: &str) -> String {
     match input.get(name) {
         Some(Value::String(value)) => value.trim().to_owned(),
         Some(Value::Number(number)) => number.to_string(),
@@ -68,7 +75,7 @@ pub fn text(input: &Input, name: &str) -> String {
 }
 
 /// The values a checkbox group sent, as `name[]` or as one value.
-pub fn values(input: &Input, name: &str) -> Vec<String> {
+pub(crate) fn values(input: &Input, name: &str) -> Vec<String> {
     match input.get(name) {
         Some(Value::Array(items)) => items.iter().filter_map(Value::as_str).map(str::to_owned).collect(),
         Some(Value::String(value)) if !value.is_empty() => vec![value.clone()],
@@ -78,7 +85,7 @@ pub fn values(input: &Input, name: &str) -> Vec<String> {
 
 fn too_long(limit: i64, text: &str) -> Option<String> {
     let length = text.chars().count();
-    (limit > 0 && length as i64 > limit)
+    (limit > 0 && i64::try_from(length).map_or(true, |length| length > limit))
         .then(|| format!("Ensure this value has at most {limit} characters (it has {length})."))
 }
 
@@ -89,7 +96,6 @@ fn push(errors: &mut Errors, name: &str, message: String) {
 /// Django's `merge_custom`: a write-in replaces an empty choice, or adds to the picked ones.
 fn merge_custom(chosen: Value, custom: &str, is_multiple: bool) -> Value {
     match chosen {
-        Value::Bool(_) => chosen,
         Value::Array(items) if is_multiple => {
             let mut merged: Vec<String> = items.iter().filter_map(Value::as_str).map(str::to_owned).collect();
             for part in custom.split(WRITE_IN_SEPARATOR).map(str::trim) {
@@ -100,13 +106,23 @@ fn merge_custom(chosen: Value, custom: &str, is_multiple: bool) -> Value {
             json!(merged)
         }
         Value::String(chosen) if !is_multiple => json!(if chosen.is_empty() { custom.to_owned() } else { chosen }),
-        other => other,
+        other @ (Value::Null
+        | Value::Bool(_)
+        | Value::Number(_)
+        | Value::String(_)
+        | Value::Array(_)
+        | Value::Object(_)) => other,
     }
 }
 
 /// Checks one prefix's organizer fields as `build_dynamic_fields` and `CustomAnswerFormMixin`
 /// do, and folds each write-in into its answer as `fold_custom_answers` does.
-pub fn check_fields(prefix: &str, fields: &[OrgField], input: &Input, errors: &mut Errors) -> BTreeMap<String, Value> {
+pub(crate) fn check_fields(
+    prefix: &str,
+    fields: &[OrgField],
+    input: &Input,
+    errors: &mut Errors,
+) -> BTreeMap<String, Value> {
     let mut answers = BTreeMap::new();
     for field in fields {
         let key = format!("{prefix}_{}", field.slug);
@@ -114,7 +130,11 @@ pub fn check_fields(prefix: &str, fields: &[OrgField], input: &Input, errors: &m
             "select" if field.is_multiple => {
                 let picked = values(input, &key);
                 if let Some(stray) = picked.iter().find(|value| !field.known(value)) {
-                    push(errors, &key, format!("Select a valid choice. {stray} is not one of the available choices."));
+                    push(
+                        errors,
+                        &key,
+                        format!("Select a valid choice. {stray} is not one of the available choices."),
+                    );
                 }
                 if field.control_required() && picked.is_empty() {
                     push(errors, &key, REQUIRED.to_owned());
@@ -124,7 +144,11 @@ pub fn check_fields(prefix: &str, fields: &[OrgField], input: &Input, errors: &m
             "select" => {
                 let picked = text(input, &key);
                 if !picked.is_empty() && !field.known(&picked) {
-                    push(errors, &key, format!("Select a valid choice. {picked} is not one of the available choices."));
+                    push(
+                        errors,
+                        &key,
+                        format!("Select a valid choice. {picked} is not one of the available choices."),
+                    );
                 }
                 if field.control_required() && picked.is_empty() {
                     push(errors, &key, REQUIRED.to_owned());
@@ -142,7 +166,11 @@ pub fn check_fields(prefix: &str, fields: &[OrgField], input: &Input, errors: &m
                 json!(typed)
             }
         };
-        let custom = if field.offers_custom() { text(input, &format!("{key}_custom")) } else { String::new() };
+        let custom = if field.offers_custom() {
+            text(input, &format!("{key}_custom"))
+        } else {
+            String::new()
+        };
         if let Some(message) = too_long(field.max_length, &custom) {
             push(errors, &format!("{key}_custom"), message);
         }
@@ -150,14 +178,19 @@ pub fn check_fields(prefix: &str, fields: &[OrgField], input: &Input, errors: &m
         if field.is_required && field.offers_custom() && !answered && !errors.contains_key(&key) {
             push(errors, &key, "Pick an option or type your own.".to_owned());
         }
-        let folded = if field.allow_custom { merge_custom(chosen, &custom, field.is_multi()) } else { chosen };
+        let folded = if field.allow_custom {
+            merge_custom(chosen, &custom, field.is_multi())
+        } else {
+            chosen
+        };
         answers.insert(key, folded);
     }
     answers
 }
 
 /// Django's truthiness of a cleaned value, which decides whether the wizard keeps it.
-pub fn answered(value: &Value) -> bool {
+#[must_use]
+pub(crate) fn answered(value: &Value) -> bool {
     match value {
         Value::Null => false,
         Value::Bool(flag) => *flag,
@@ -170,7 +203,7 @@ pub fn answered(value: &Value) -> bool {
 
 /// Django's `unfold_custom_answers` for one field: the known options go back to the control,
 /// anything else to the write-in beside it, joined with "; ".
-pub fn unfold(field: &OrgField, stored: Option<&Value>) -> (Value, String) {
+pub(crate) fn unfold(field: &OrgField, stored: Option<&Value>) -> (Value, String) {
     let Some(stored) = stored else {
         return (if field.is_multi() { json!([]) } else { json!("") }, String::new());
     };
@@ -180,10 +213,14 @@ pub fn unfold(field: &OrgField, stored: Option<&Value>) -> (Value, String) {
     let all: Vec<String> = match stored {
         Value::Array(items) => items.iter().filter_map(Value::as_str).map(str::to_owned).collect(),
         Value::String(value) => vec![value.clone()],
-        _ => Vec::new(),
+        Value::Null | Value::Bool(_) | Value::Number(_) | Value::Object(_) => Vec::new(),
     };
     let (known, custom): (Vec<String>, Vec<String>) = all.into_iter().partition(|value| field.known(value));
-    let custom = if field.allow_custom { custom.join("; ") } else { String::new() };
+    let custom = if field.allow_custom {
+        custom.join("; ")
+    } else {
+        String::new()
+    };
     if field.is_multiple {
         (json!(known), custom)
     } else {
@@ -192,8 +229,17 @@ pub fn unfold(field: &OrgField, stored: Option<&Value>) -> (Value, String) {
 }
 
 /// Django's `SeatsField`: a count, or a range read as its upper bound, as typed.
-pub fn seats(typed: &str) -> Result<Option<i64>, &'static str> {
-    let normalized: String = typed.chars().map(|c| if matches!(c, '\u{2013}' | '\u{2014}' | '\u{2212}') { '-' } else { c }).collect();
+pub(crate) fn seats(typed: &str) -> Result<Option<i64>, &'static str> {
+    let normalized: String = typed
+        .chars()
+        .map(|c| {
+            if matches!(c, '\u{2013}' | '\u{2014}' | '\u{2212}') {
+                '-'
+            } else {
+                c
+            }
+        })
+        .collect();
     let normalized = normalized.trim();
     if normalized.is_empty() {
         return Ok(None);
@@ -208,11 +254,11 @@ pub fn seats(typed: &str) -> Result<Option<i64>, &'static str> {
             };
         }
     }
-    normalized.parse::<i64>().map(Some).map_err(|_| "Enter a whole number.")
+    normalized.parse::<i64>().ok().map(Some).ok_or("Enter a whole number.")
 }
 
 /// Django's `EmailField` check, loosely: one `@`, a dot in the domain, no spaces.
-pub fn is_email(value: &str) -> bool {
+pub(crate) fn is_email(value: &str) -> bool {
     let Some((local, domain)) = value.split_once('@') else {
         return false;
     };
@@ -225,15 +271,18 @@ pub fn is_email(value: &str) -> bool {
 }
 
 /// Django's `format_field_value`: a list joined with commas, a flag as yes or no.
-pub fn display(field: &OrgField, value: &Value) -> String {
+pub(crate) fn display(field: &OrgField, value: &Value) -> String {
     match value {
-        Value::Array(items) => {
-            items.iter().filter_map(Value::as_str).map(|item| field.label_of(item)).collect::<Vec<_>>().join(", ")
-        }
+        Value::Array(items) => items
+            .iter()
+            .filter_map(Value::as_str)
+            .map(|item| field.label_of(item))
+            .collect::<Vec<_>>()
+            .join(", "),
         Value::String(item) => field.label_of(item),
         Value::Bool(true) => "Yes".to_owned(),
         Value::Bool(false) => "No".to_owned(),
-        other => other.to_string(),
+        other @ (Value::Null | Value::Number(_) | Value::Object(_)) => other.to_string(),
     }
 }
 
@@ -270,7 +319,10 @@ mod tests {
         let stored = &answers["session_triggers"];
         assert_eq!(stored, &json!(["horror", "krew", "przemoc"]));
         assert!(errors.is_empty());
-        assert_eq!(unfold(&field, Some(stored)), (json!(["horror"]), "krew; przemoc".to_owned()));
+        assert_eq!(
+            unfold(&field, Some(stored)),
+            (json!(["horror"]), "krew; przemoc".to_owned())
+        );
     }
 
     #[test]

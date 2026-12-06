@@ -10,7 +10,12 @@ fn media_root() -> PathBuf {
 }
 
 fn content_type(path: &Path) -> &'static str {
-    match path.extension().and_then(|extension| extension.to_str()).map(str::to_ascii_lowercase).as_deref() {
+    match path
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .map(str::to_ascii_lowercase)
+        .as_deref()
+    {
         Some("webp") => "image/webp",
         Some("png") => "image/png",
         Some("jpg" | "jpeg") => "image/jpeg",
@@ -21,10 +26,13 @@ fn content_type(path: &Path) -> &'static str {
     }
 }
 
-pub async fn show(Params(path): Params<String>) -> laravel::Result<Response> {
+pub(crate) async fn show(Params(path): Params<String>) -> laravel::Result<Response> {
     let relative = Path::new(&path);
     // SAFETY: only plain names below MEDIA_ROOT; `..`, roots and prefixes would escape it.
-    if !relative.components().all(|component| matches!(component, Component::Normal(_))) {
+    if !relative
+        .components()
+        .all(|component| matches!(component, Component::Normal(_)))
+    {
         return Err(laravel::abort(404));
     }
     let file = media_root().join(relative);
@@ -32,7 +40,10 @@ pub async fn show(Params(path): Params<String>) -> laravel::Result<Response> {
         return Err(laravel::abort(404));
     };
     Ok((
-        [(header::CONTENT_TYPE, content_type(&file)), (header::CACHE_CONTROL, "public, max-age=3600")],
+        [
+            (header::CONTENT_TYPE, content_type(&file)),
+            (header::CACHE_CONTROL, "public, max-age=3600"),
+        ],
         bytes,
     )
         .into_response())

@@ -28,6 +28,10 @@ CARGO_BUILD_JOBS=2 cargo run --release
 export of Django's catalog. Both the pages and the Rust handlers (for titles)
 read it.
 
+`scripts/lint.sh` is the Rust gate: `cargo fmt --check`, then strict Clippy
+(the `[lints]` table in `Cargo.toml`, thresholds in `clippy.toml`) with
+warnings as errors.
+
 ## Benchmark
 
 `node experiment/evals/benchmarks/bench-all.ts --only rust` from the repo root

@@ -46,19 +46,21 @@ static POLISH: LazyLock<Catalog> = LazyLock::new(|| {
 
 impl Locale {
     /// Polish text for an English msgid, as Django's gettext would give it.
-    pub fn t(self, msgid: &str) -> String {
+    #[must_use]
+    pub(crate) fn t(self, msgid: &str) -> String {
         match self {
-            Locale::En => msgid.to_owned(),
-            Locale::Pl => POLISH.messages.get(msgid).cloned().unwrap_or_else(|| msgid.to_owned()),
+            Self::En => msgid.to_owned(),
+            Self::Pl => POLISH.messages.get(msgid).cloned().unwrap_or_else(|| msgid.to_owned()),
         }
     }
 
     /// Django's `ngettext`: the form for `count`, before any `{name}` is filled in.
-    pub fn n(self, singular: &str, plural: &str, count: u64) -> String {
+    #[must_use]
+    pub(crate) fn n(self, singular: &str, plural: &str, count: u64) -> String {
         let english = if count == 1 { singular } else { plural };
         match self {
-            Locale::En => english.to_owned(),
-            Locale::Pl => POLISH
+            Self::En => english.to_owned(),
+            Self::Pl => POLISH
                 .plurals
                 .get(singular)
                 .and_then(|forms| forms.get(polish_form(count)))

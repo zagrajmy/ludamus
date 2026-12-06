@@ -10,42 +10,42 @@ use crate::django_session;
 
 #[derive(Debug, Clone, Serialize, db::FromRow)]
 #[serde(rename_all = "camelCase")]
-pub struct Sphere {
-    pub id: i64,
-    pub name: String,
-    pub logo: String,
-    pub encounters_policy: String,
-    pub domain: String,
+pub(crate) struct Sphere {
+    pub(crate) id: i64,
+    pub(crate) name: String,
+    pub(crate) logo: String,
+    pub(crate) encounters_policy: String,
+    pub(crate) domain: String,
 }
 
 #[derive(Debug, Clone, db::FromRow)]
-pub struct Viewer {
-    pub id: i64,
-    pub name: String,
-    pub username: String,
-    pub email: String,
-    pub avatar_url: String,
-    pub use_gravatar: bool,
-    pub is_superuser: bool,
-    pub sphere_role: Option<String>,
+pub(crate) struct Viewer {
+    pub(crate) id: i64,
+    pub(crate) name: String,
+    pub(crate) username: String,
+    pub(crate) email: String,
+    pub(crate) avatar_url: String,
+    pub(crate) use_gravatar: bool,
+    pub(crate) is_superuser: bool,
+    pub(crate) sphere_role: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
-pub enum Locale {
+pub(crate) enum Locale {
     En,
     Pl,
 }
 
-pub struct Context {
-    pub sphere: Sphere,
-    pub root_sphere: Sphere,
-    pub viewer: Option<Viewer>,
-    pub locale: Locale,
-    pub path: String,
-    pub query: Option<String>,
-    pub now: Timestamp,
-    pub zone: TimeZone,
+pub(crate) struct Context {
+    pub(crate) sphere: Sphere,
+    pub(crate) root_sphere: Sphere,
+    pub(crate) viewer: Option<Viewer>,
+    pub(crate) locale: Locale,
+    pub(crate) path: String,
+    pub(crate) query: Option<String>,
+    pub(crate) now: Timestamp,
+    pub(crate) zone: TimeZone,
 }
 
 async fn sphere_by_domain(domain: &str) -> laravel::Result<Option<Sphere>> {
@@ -127,12 +127,13 @@ fn negotiate(cookie: Option<&str>, header: Option<&str>) -> Locale {
 }
 
 /// Django stores datetimes as UTC text with microseconds, which sorts and compares as text.
-pub fn stored(timestamp: Timestamp) -> String {
+#[must_use]
+pub(crate) fn stored(timestamp: Timestamp) -> String {
     timestamp.strftime("%Y-%m-%d %H:%M:%S%.6f").to_string()
 }
 
 impl Context {
-    pub async fn load(request: &Request) -> laravel::Result<Self> {
+    pub(crate) async fn load(request: &Request) -> laravel::Result<Self> {
         let host = request.header("host").unwrap_or_default().to_owned();
         let sphere = sphere_by_domain(&host).await?.or_abort(404)?;
         let root_sphere = sphere_by_site(1).await?.or_abort(500)?;
@@ -166,44 +167,55 @@ impl Context {
         })
     }
 
-    pub fn now_stored(&self) -> String {
+    #[must_use]
+    pub(crate) fn now_stored(&self) -> String {
         stored(self.now)
     }
 
-    pub fn has_panel_access(&self) -> bool {
+    #[must_use]
+    pub(crate) fn has_panel_access(&self) -> bool {
         self.viewer
             .as_ref()
             .is_some_and(|viewer| viewer.is_superuser || viewer.sphere_role.is_some())
     }
 
-    pub fn is_root_sphere(&self) -> bool {
+    #[must_use]
+    pub(crate) const fn is_root_sphere(&self) -> bool {
         self.sphere.id == self.root_sphere.id
     }
 
-    pub fn sphere_origin(&self) -> String {
+    #[must_use]
+    pub(crate) fn sphere_origin(&self) -> String {
         format!("http://{}", self.sphere.domain)
     }
 
-    pub fn root_origin(&self) -> String {
+    #[must_use]
+    pub(crate) fn root_origin(&self) -> String {
         format!("http://{}", self.root_sphere.domain)
     }
 
-    pub fn absolute_url(&self) -> String {
-        match &self.query {
-            Some(query) => format!("{}{}?{query}", self.sphere_origin(), self.path),
-            None => format!("{}{}", self.sphere_origin(), self.path),
-        }
+    #[must_use]
+    pub(crate) fn absolute_url(&self) -> String {
+        self.query.as_ref().map_or_else(
+            || format!("{}{}", self.sphere_origin(), self.path),
+            |query| format!("{}{}?{query}", self.sphere_origin(), self.path),
+        )
     }
 
-    pub fn local(&self, stored: &str) -> Option<laravel::time::ZonedDateTime> {
+    #[must_use]
+    pub(crate) fn local(&self, stored: &str) -> Option<laravel::time::ZonedDateTime> {
         parse_stored(stored).map(|timestamp| timestamp.to_zoned_datetime(self.zone.clone()))
     }
 }
 
-pub fn parse_stored(stored: &str) -> Option<Timestamp> {
+#[must_use]
+pub(crate) fn parse_stored(stored: &str) -> Option<Timestamp> {
     let trimmed = stored.trim_end_matches('Z').trim_end_matches("+00:00");
     let civil: laravel::time::civil::DateTime = trimmed.replace(' ', "T").parse().ok()?;
-    civil.to_zoned_datetime(TimeZone::UTC).ok().map(|zoned| zoned.timestamp())
+    civil
+        .to_zoned_datetime(TimeZone::UTC)
+        .ok()
+        .map(|zoned| zoned.timestamp())
 }
 
 #[cfg(test)]

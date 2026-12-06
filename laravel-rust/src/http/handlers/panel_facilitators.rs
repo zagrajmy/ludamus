@@ -34,12 +34,18 @@ struct Choice {
 fn accreditation_choices(context: &Context) -> Vec<Choice> {
     ACCREDITATION_TYPES
         .iter()
-        .map(|(value, label)| Choice { value, label: context.locale.t(label) })
+        .map(|(value, label)| Choice {
+            value,
+            label: context.locale.t(label),
+        })
         .collect()
 }
 
 fn accreditation_label(context: &Context, value: &str) -> String {
-    let label = ACCREDITATION_TYPES.iter().find(|(key, _)| *key == value).map_or("None", |(_, label)| label);
+    let label = ACCREDITATION_TYPES
+        .iter()
+        .find(|(key, _)| *key == value)
+        .map_or("None", |(_, label)| label);
     context.locale.t(label)
 }
 
@@ -61,7 +67,12 @@ pub(crate) fn slugify(value: &str) -> String {
         }
     }
     let trimmed = slug.trim_matches('-');
-    trimmed[..trimmed.len().min(SLUG_MAX_LENGTH)].trim_matches('-').to_owned()
+    trimmed
+        .chars()
+        .take(SLUG_MAX_LENGTH)
+        .collect::<String>()
+        .trim_matches('-')
+        .to_owned()
 }
 
 async fn slug_taken(event_id: i64, slug: &str) -> laravel::Result<bool> {
@@ -73,15 +84,20 @@ async fn slug_taken(event_id: i64, slug: &str) -> laravel::Result<bool> {
 
 /// Django's `unique_slug`: the name's slug, else a random five-character suffix, eight tries.
 async fn unique_slug(event_id: i64, name: &str) -> laravel::Result<String> {
-    let base = Some(slugify(name)).filter(|slug| !slug.is_empty()).unwrap_or_else(|| "facilitator".to_owned());
+    let base = Some(slugify(name))
+        .filter(|slug| !slug.is_empty())
+        .unwrap_or_else(|| "facilitator".to_owned());
     let mut slug = base.clone();
     for _ in 0..SLUG_ATTEMPTS {
         if !slug_taken(event_id, &slug).await? {
             return Ok(slug);
         }
         let suffix = laravel::str::random(SLUG_SUFFIX_LENGTH).to_lowercase();
-        let room = SLUG_MAX_LENGTH - SLUG_SUFFIX_LENGTH - 1;
-        slug = format!("{}-{suffix}", base[..base.len().min(room)].trim_end_matches('-'));
+        let room = SLUG_MAX_LENGTH.saturating_sub(SLUG_SUFFIX_LENGTH).saturating_sub(1);
+        slug = format!(
+            "{}-{suffix}",
+            base.chars().take(room).collect::<String>().trim_end_matches('-')
+        );
     }
     Err(laravel::abort(500))
 }
@@ -144,7 +160,7 @@ fn list_item(panel: &Panel, row: ListRow) -> ListItem {
 
 #[laravel::query]
 #[derive(Default, Serialize)]
-pub struct Filters {
+pub(crate) struct Filters {
     #[serde(default)]
     search: Option<String>,
     #[serde(default)]
@@ -166,7 +182,11 @@ macro_rules! panel {
     };
 }
 
-pub async fn index(Params(slug): Params<String>, Query(filters): Query<Filters>, request: Request) -> laravel::Result<Response> {
+pub(crate) async fn index(
+    Params(slug): Params<String>,
+    Query(filters): Query<Filters>,
+    request: Request,
+) -> laravel::Result<Response> {
     let panel = panel!(request, slug, false);
     let event_id = panel.event.id;
     let search = filters.search.clone().unwrap_or_default();
@@ -176,7 +196,11 @@ pub async fn index(Params(slug): Params<String>, Query(filters): Query<Filters>,
         .clone()
         .filter(|value| ACCREDITATION_TYPES.iter().any(|(key, _)| key == value))
         .unwrap_or_default();
-    let organizer = filters.organizer.clone().filter(|value| value == "mine" || value == "unassigned").unwrap_or_default();
+    let organizer = filters
+        .organizer
+        .clone()
+        .filter(|value| value == "mine" || value == "unassigned")
+        .unwrap_or_default();
     let user_id = panel.user_id;
     let rows: Vec<ListRow> = db::query!(
         "SELECT f.slug AS slug, f.display_name AS display_name, f.user_id IS NOT NULL AS linked,
@@ -200,11 +224,19 @@ pub async fn index(Params(slug): Params<String>, Query(filters): Query<Filters>,
     .await?;
     let filters_active = !(search.is_empty() && accreditation.is_empty() && organizer.is_empty());
     let facilitators: Vec<ListItem> = rows.into_iter().map(|row| list_item(&panel, row)).collect();
-    set_title(&panel.context, &format!("{} • {}", panel.t("Facilitators"), panel.event.name), false);
+    set_title(
+        &panel.context,
+        &format!("{} • {}", panel.t("Facilitators"), panel.event.name),
+        false,
+    );
 
     let chrome = panel.chrome().await?;
     let shell = panel.shell().await?;
-    let filters = Filters { search: Some(search), accreditation: Some(accreditation), organizer: Some(organizer) };
+    let shown_filters = Filters {
+        search: Some(search),
+        accreditation: Some(accreditation),
+        organizer: Some(organizer),
+    };
     Ok(inertia::render(
         "Panel/Facilitators",
         props! {
@@ -212,7 +244,7 @@ pub async fn index(Params(slug): Params<String>, Query(filters): Query<Filters>,
             chrome,
             tab => "list",
             facilitators,
-            filters,
+            filters => shown_filters,
             filtersActive => filters_active,
             accreditationTypes => accreditation_choices(&panel.context),
         },
@@ -220,7 +252,7 @@ pub async fn index(Params(slug): Params<String>, Query(filters): Query<Filters>,
     .into_response())
 }
 
-pub async fn bin(Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
+pub(crate) async fn bin(Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
     let panel = panel!(request, slug, false);
     let event_id = panel.event.id;
     let rows: Vec<ListRow> = db::query!(
@@ -235,7 +267,11 @@ pub async fn bin(Params(slug): Params<String>, request: Request) -> laravel::Res
     .select_as()
     .await?;
     let facilitators: Vec<ListItem> = rows.into_iter().map(|row| list_item(&panel, row)).collect();
-    set_title(&panel.context, &format!("{} • {}", panel.t("Bin"), panel.t("Facilitators")), false);
+    set_title(
+        &panel.context,
+        &format!("{} • {}", panel.t("Bin"), panel.t("Facilitators")),
+        false,
+    );
 
     let chrome = panel.chrome().await?;
     let shell = panel.shell().await?;
@@ -310,7 +346,11 @@ fn detail(context: &Context, row: FacilitatorRow) -> Detail {
         linked_user: row.linked_name.as_deref().map(|name| {
             let email = row.linked_email.as_deref().unwrap_or_default();
             let shown = display_name(name, email);
-            if email.is_empty() { shown } else { format!("{shown} · {email}") }
+            if email.is_empty() {
+                shown
+            } else {
+                format!("{shown} · {email}")
+            }
         }),
         organizer: row
             .organizer_name
@@ -340,7 +380,10 @@ fn not_found(panel: &Panel) -> laravel::Result<Response> {
     Ok(Redirect::to(panel.url("facilitators/")).into_response())
 }
 
-pub async fn show(Params((slug, facilitator_slug)): Params<(String, String)>, request: Request) -> laravel::Result<Response> {
+pub(crate) async fn show(
+    Params((slug, facilitator_slug)): Params<(String, String)>,
+    request: Request,
+) -> laravel::Result<Response> {
     let panel = panel!(request, slug, false);
     let Some(row) = facilitator(panel.event.id, &facilitator_slug, true).await? else {
         return not_found(&panel);
@@ -355,15 +398,23 @@ pub async fn show(Params((slug, facilitator_slug)): Params<(String, String)>, re
     .select_as()
     .await?;
     let facilitator = detail(&panel.context, row);
-    set_title(&panel.context, &format!("{} • {}", facilitator.display_name, panel.t("Facilitators")), false);
+    set_title(
+        &panel.context,
+        &format!("{} • {}", facilitator.display_name, panel.t("Facilitators")),
+        false,
+    );
 
     let chrome = panel.chrome().await?;
     let shell = panel.shell().await?;
-    Ok(inertia::render("Panel/FacilitatorDetail", props! { shell, chrome, facilitator, sessions }).into_response())
+    Ok(inertia::render(
+        "Panel/FacilitatorDetail",
+        props! { shell, chrome, facilitator, sessions },
+    )
+    .into_response())
 }
 
 #[laravel::input]
-pub struct FacilitatorInput {
+pub(crate) struct FacilitatorInput {
     display_name: Option<String>,
     accreditation_type: Option<String>,
     #[serde(default)]
@@ -380,33 +431,33 @@ fn clean_accreditation(context: &Context, value: Option<&str>, errors: &mut Inva
         None => "none".to_owned(),
         Some(value) if ACCREDITATION_TYPES.iter().any(|(key, _)| *key == value) => value.to_owned(),
         Some(value) => {
-            let message = context.locale.t("Select a valid choice. %(value)s is not one of the available choices.");
+            let message = context
+                .locale
+                .t("Select a valid choice. %(value)s is not one of the available choices.");
             errors.add("accreditation_type", message.replace("%(value)s", value));
             "none".to_owned()
         }
     }
 }
 
-fn form_page(component_props: laravel::inertia::Props) -> laravel::Result<Response> {
-    Ok(inertia::render("Panel/FacilitatorForm", component_props).into_response())
+fn form_page(component_props: inertia::Props) -> Response {
+    inertia::render("Panel/FacilitatorForm", component_props).into_response()
 }
 
-pub async fn create(Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
+pub(crate) async fn create(Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
     let panel = panel!(request, slug, false);
     set_title(&panel.context, &panel.t("New Facilitator"), false);
     let chrome = panel.chrome().await?;
     let shell = panel.shell().await?;
-    form_page(
-        props! {
-            shell,
-            chrome,
-            facilitator => None::<Detail>,
-            accreditationTypes => accreditation_choices(&panel.context),
-        },
-    )
+    Ok(form_page(props! {
+        shell,
+        chrome,
+        facilitator => None::<Detail>,
+        accreditationTypes => accreditation_choices(&panel.context),
+    }))
 }
 
-pub async fn store(Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
+pub(crate) async fn store(Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
     let panel = panel!(request, slug, true);
     let input: FacilitatorInput = request.parse()?;
     let mut errors = InvalidInput::new();
@@ -414,7 +465,10 @@ pub async fn store(Params(slug): Params<String>, request: Request) -> laravel::R
     if display_name.is_empty() {
         errors.add("display_name", panel.t("Display name is required."));
     } else if display_name.chars().count() > DISPLAY_NAME_MAX_LENGTH {
-        errors.add("display_name", panel.t("Display name is too long (max 255 characters)."));
+        errors.add(
+            "display_name",
+            panel.t("Display name is too long (max 255 characters)."),
+        );
     }
     let accreditation = clean_accreditation(&panel.context, input.accreditation_type.as_deref(), &mut errors);
     if !errors.is_empty() {
@@ -425,12 +479,12 @@ pub async fn store(Params(slug): Params<String>, request: Request) -> laravel::R
     let organizer_id = input.assign_me.then_some(panel.user_id);
     let is_collective = input.is_collective;
     let facilitator_id = db::transaction(async |tx| {
-        let slug = unique_slug(event_id, &display_name).await?;
+        let fresh_slug = unique_slug(event_id, &display_name).await?;
         let id = db::query!(
             tx,
             "INSERT INTO facilitator (display_name, slug, event_id, user_id, accreditation_type,
                  internal_comment, organizer_id, ident, guild_id, is_collective, deleted_at)
-             VALUES ({display_name}, {slug}, {event_id}, NULL, {accreditation}, '', {organizer_id}, '',
+             VALUES ({display_name}, {fresh_slug}, {event_id}, NULL, {accreditation}, '', {organizer_id}, '',
                  NULL, {is_collective}, NULL)"
         )
         .insert_returning_id()
@@ -438,13 +492,21 @@ pub async fn store(Params(slug): Params<String>, request: Request) -> laravel::R
         Ok(id)
     })
     .await?;
-    tracing::info!(event_id, ?facilitator_id, user_id = panel.user_id, "facilitator created");
+    tracing::info!(
+        event_id,
+        ?facilitator_id,
+        user_id = panel.user_id,
+        "facilitator created"
+    );
 
     inertia::flash("success", panel.t("Facilitator created successfully."))?;
     Ok(Redirect::to(panel.url("facilitators/")).into_response())
 }
 
-pub async fn edit(Params((slug, facilitator_slug)): Params<(String, String)>, request: Request) -> laravel::Result<Response> {
+pub(crate) async fn edit(
+    Params((slug, facilitator_slug)): Params<(String, String)>,
+    request: Request,
+) -> laravel::Result<Response> {
     let panel = panel!(request, slug, false);
     let Some(row) = facilitator(panel.event.id, &facilitator_slug, false).await? else {
         return not_found(&panel);
@@ -452,22 +514,16 @@ pub async fn edit(Params((slug, facilitator_slug)): Params<(String, String)>, re
     set_title(&panel.context, &panel.t("Edit Facilitator"), false);
     let chrome = panel.chrome().await?;
     let shell = panel.shell().await?;
-    form_page(
-        props! {
-            shell,
-            chrome,
-            facilitator => Some(detail(&panel.context, row)),
-            accreditationTypes => accreditation_choices(&panel.context),
-        },
-    )
+    Ok(form_page(props! {
+        shell,
+        chrome,
+        facilitator => Some(detail(&panel.context, row)),
+        accreditationTypes => accreditation_choices(&panel.context),
+    }))
 }
 
 /// One change-log entry, in the shape Django's `log_facilitator_changes` stores.
-async fn log_changes(
-    panel: &Panel,
-    facilitator_id: i64,
-    changes: &[serde_json::Value],
-) -> laravel::Result<()> {
+async fn log_changes(panel: &Panel, facilitator_id: i64, changes: &[serde_json::Value]) -> laravel::Result<()> {
     if changes.is_empty() {
         return Ok(());
     }
@@ -487,7 +543,10 @@ fn change(field: &str, old: impl Serialize, new: impl Serialize) -> serde_json::
     serde_json::json!({ "field": field, "field_id": null, "old": old, "new": new })
 }
 
-pub async fn update(Params((slug, facilitator_slug)): Params<(String, String)>, request: Request) -> laravel::Result<Response> {
+pub(crate) async fn update(
+    Params((slug, facilitator_slug)): Params<(String, String)>,
+    request: Request,
+) -> laravel::Result<Response> {
     let panel = panel!(request, slug, true);
     let input: FacilitatorInput = request.parse()?;
     let mut errors = InvalidInput::new();
@@ -536,7 +595,7 @@ pub async fn update(Params((slug, facilitator_slug)): Params<(String, String)>, 
 }
 
 #[laravel::input]
-pub struct NextInput {
+pub(crate) struct NextInput {
     next: Option<String>,
 }
 
@@ -559,8 +618,12 @@ enum Deletion {
     Deleted,
 }
 
+#[expect(
+    clippy::literal_string_with_formatting_args,
+    reason = "the `{count}` placeholders are Django's msgids, looked up verbatim in its catalogue"
+)]
 fn named_on_message(panel: &Panel, counts: &SessionCounts) -> String {
-    let total = counts.live + counts.deleted;
+    let total = counts.live.saturating_add(counts.deleted);
     let count = u64::try_from(total).unwrap_or_default();
     let locale = panel.context.locale;
     if counts.deleted == 0 {
@@ -583,7 +646,10 @@ fn named_on_message(panel: &Panel, counts: &SessionCounts) -> String {
         .replace("{bin_link}", &locale.t("proposal bin"))
 }
 
-pub async fn destroy(Params((slug, facilitator_slug)): Params<(String, String)>, request: Request) -> laravel::Result<Response> {
+pub(crate) async fn destroy(
+    Params((slug, facilitator_slug)): Params<(String, String)>,
+    request: Request,
+) -> laravel::Result<Response> {
     let panel = panel!(request, slug, true);
     let back = back(&panel, &request);
     let event_id = panel.event.id;
@@ -609,9 +675,12 @@ pub async fn destroy(Params((slug, facilitator_slug)): Params<(String, String)>,
         if counts.live > 0 || counts.deleted > 0 {
             return Ok(Deletion::NamedOn(counts));
         }
-        db::query!(tx, "UPDATE facilitator SET deleted_at = {now} WHERE id = {id} AND deleted_at IS NULL")
-            .update()
-            .await?;
+        db::query!(
+            tx,
+            "UPDATE facilitator SET deleted_at = {now} WHERE id = {id} AND deleted_at IS NULL"
+        )
+        .update()
+        .await?;
         log_changes(&panel, id, &[change("deleted", "", DELETED_LOG_VALUE)]).await?;
         Ok(Deletion::Deleted)
     })
@@ -640,7 +709,9 @@ async fn restore_one(panel: &Panel, facilitator_slug: &str) -> laravel::Result<b
             return Ok(false);
         };
         let id = row.id;
-        db::query!(tx, "UPDATE facilitator SET deleted_at = NULL WHERE id = {id}").update().await?;
+        db::query!(tx, "UPDATE facilitator SET deleted_at = NULL WHERE id = {id}")
+            .update()
+            .await?;
         log_changes(panel, id, &[change("deleted", DELETED_LOG_VALUE, "")]).await?;
         Ok(true)
     })
@@ -651,7 +722,10 @@ async fn restore_one(panel: &Panel, facilitator_slug: &str) -> laravel::Result<b
     Ok(restored)
 }
 
-pub async fn restore(Params((slug, facilitator_slug)): Params<(String, String)>, request: Request) -> laravel::Result<Response> {
+pub(crate) async fn restore(
+    Params((slug, facilitator_slug)): Params<(String, String)>,
+    request: Request,
+) -> laravel::Result<Response> {
     let panel = panel!(request, slug, true);
     let back = back(&panel, &request);
     if !restore_one(&panel, &facilitator_slug).await? {
@@ -662,14 +736,14 @@ pub async fn restore(Params((slug, facilitator_slug)): Params<(String, String)>,
 }
 
 #[laravel::input]
-pub struct BulkInput {
+pub(crate) struct BulkInput {
     action: Option<String>,
     #[serde(default)]
     facilitator_slugs: Vec<String>,
 }
 
 /// Django's `FacilitatorBulkActionView`, for the one action the bin offers: restore.
-pub async fn bulk(Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
+pub(crate) async fn bulk(Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
     let panel = panel!(request, slug, true);
     let back = back(&panel, &request);
     let input: BulkInput = request.parse()?;
@@ -684,14 +758,18 @@ pub async fn bulk(Params(slug): Params<String>, request: Request) -> laravel::Re
     let (mut applied, mut missing) = (0_u64, 0_u64);
     for facilitator_slug in &input.facilitator_slugs {
         if restore_one(&panel, facilitator_slug).await? {
-            applied += 1;
+            applied = applied.saturating_add(1);
         } else {
-            missing += 1;
+            missing = missing.saturating_add(1);
         }
     }
     let locale = panel.context.locale;
     if applied > 0 {
-        let message = locale.n("%(count)d facilitator updated.", "%(count)d facilitators updated.", applied);
+        let message = locale.n(
+            "%(count)d facilitator updated.",
+            "%(count)d facilitators updated.",
+            applied,
+        );
         inertia::flash("success", message.replace("%(count)d", &applied.to_string()))?;
     }
     if missing > 0 {

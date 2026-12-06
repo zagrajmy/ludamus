@@ -5,14 +5,13 @@ use crate::http::context::Context;
 use crate::http::handlers::{about, enroll, event, feed, landing, media, panel_facilitators as facilitators, propose};
 
 /// Django's legacy-link shim: event URLs lost their `chronology/` segment, query kept.
-async fn drop_chronology(request: Request) -> laravel::http::Redirect {
+async fn drop_chronology(request: Request) -> Redirect {
     let uri = request.uri();
-    let path = uri.path().strip_prefix("/chronology").unwrap_or(uri.path());
-    let target = match uri.query() {
-        Some(query) => format!("{path}?{query}"),
-        None => path.to_owned(),
-    };
-    laravel::http::Redirect::to(target).permanent()
+    let path = uri.path().strip_prefix("/chronology").unwrap_or_else(|| uri.path());
+    let target = uri
+        .query()
+        .map_or_else(|| path.to_owned(), |query| format!("{path}?{query}"));
+    Redirect::to(target).permanent()
 }
 
 /// Django's `index_page`: every other sphere's root is its feed; the root sphere
@@ -27,7 +26,7 @@ async fn home(request: Request) -> laravel::Result<Page> {
     landing::show(context).await
 }
 
-pub fn routes(route: &mut Router) {
+pub(crate) fn routes(route: &mut Router) {
     route.get("/", home);
     route.get("/about/", about::show);
     route.get("/media/{*path}", media::show);
@@ -49,10 +48,22 @@ pub fn routes(route: &mut Router) {
     route.get("/panel/event/{slug}/facilitators/bin/", facilitators::bin);
     route.post("/panel/event/{slug}/facilitators/do/bulk-action", facilitators::bulk);
     route.get("/panel/event/{slug}/facilitators/{facilitator}/", facilitators::show);
-    route.get("/panel/event/{slug}/facilitators/{facilitator}/edit/", facilitators::edit);
-    route.post("/panel/event/{slug}/facilitators/{facilitator}/edit/", facilitators::update);
-    route.post("/panel/event/{slug}/facilitators/{facilitator}/do/delete", facilitators::destroy);
-    route.post("/panel/event/{slug}/facilitators/{facilitator}/do/restore", facilitators::restore);
+    route.get(
+        "/panel/event/{slug}/facilitators/{facilitator}/edit/",
+        facilitators::edit,
+    );
+    route.post(
+        "/panel/event/{slug}/facilitators/{facilitator}/edit/",
+        facilitators::update,
+    );
+    route.post(
+        "/panel/event/{slug}/facilitators/{facilitator}/do/delete",
+        facilitators::destroy,
+    );
+    route.post(
+        "/panel/event/{slug}/facilitators/{facilitator}/do/restore",
+        facilitators::restore,
+    );
     // Django's liveness URL, which the e2e harness polls on every target.
     route.get("/healthz/", async || "ok");
 

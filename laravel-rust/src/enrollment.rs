@@ -8,94 +8,129 @@
 use std::collections::HashMap;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Window {
-    pub id: i64,
-    pub percentage_slots: i64,
-    pub max_waitlist_sessions: i64,
-    pub restrict_to_configured_users: bool,
-    pub allow_anonymous_enrollment: bool,
+pub(crate) struct Window {
+    pub(crate) id: i64,
+    pub(crate) percentage_slots: i64,
+    pub(crate) max_waitlist_sessions: i64,
+    pub(crate) restrict_to_configured_users: bool,
+    pub(crate) allow_anonymous_enrollment: bool,
 }
 
 /// Django's `seat_cap`: a window's share of the limit, rounded up.
-pub fn seat_cap(participants_limit: i64, percentage_slots: i64) -> i64 {
-    (participants_limit * percentage_slots + 99) / 100
+#[must_use]
+pub(crate) const fn seat_cap(participants_limit: i64, percentage_slots: i64) -> i64 {
+    participants_limit.saturating_mul(percentage_slots).saturating_add(99) / 100
 }
 
 #[derive(Debug, Clone, Default)]
-pub struct Policy {
-    pub windows: Vec<Window>,
+pub(crate) struct Policy {
+    pub(crate) windows: Vec<Window>,
 }
 
 impl Policy {
-    pub fn for_actor(windows: &[Window], is_configured_user: bool) -> Self {
-        let windows =
-            windows.iter().filter(|window| is_configured_user || !window.restrict_to_configured_users).cloned().collect();
+    #[must_use]
+    pub(crate) fn for_actor(windows: &[Window], is_configured_user: bool) -> Self {
+        let windows = windows
+            .iter()
+            .filter(|window| is_configured_user || !window.restrict_to_configured_users)
+            .cloned()
+            .collect();
         Self { windows }
     }
 
-    pub fn for_guest(windows: &[Window]) -> Self {
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn for_guest(windows: &[Window]) -> Self {
         Self::for_actor(windows, false)
     }
 
-    pub fn for_anonymous(windows: &[Window]) -> Self {
-        let windows = Self::for_guest(windows).windows.into_iter().filter(|window| window.allow_anonymous_enrollment);
-        Self { windows: windows.collect() }
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn for_anonymous(windows: &[Window]) -> Self {
+        let windows = Self::for_guest(windows)
+            .windows
+            .into_iter()
+            .filter(|window| window.allow_anonymous_enrollment);
+        Self {
+            windows: windows.collect(),
+        }
     }
 
-    pub fn can_enroll(&self) -> bool {
+    #[must_use]
+    pub(crate) const fn can_enroll(&self) -> bool {
         !self.windows.is_empty()
     }
 
     /// The most liberal share, a window open to everyone winning a tie; the first such on equal rank.
-    pub fn seating_window(&self) -> Option<&Window> {
+    #[must_use]
+    pub(crate) fn seating_window(&self) -> Option<&Window> {
         let rank = |window: &Window| (window.percentage_slots, !window.restrict_to_configured_users);
-        self.windows.iter().fold(None, |best: Option<&Window>, window| match best {
-            Some(best) if rank(best) >= rank(window) => Some(best),
-            _ => Some(window),
-        })
+        self.windows
+            .iter()
+            .fold(None, |best: Option<&Window>, window| match best {
+                Some(best) if rank(best) >= rank(window) => Some(best),
+                _ => Some(window),
+            })
     }
 
-    pub fn percentage_slots(&self) -> i64 {
+    #[must_use]
+    pub(crate) fn percentage_slots(&self) -> i64 {
         self.seating_window().map_or(0, |window| window.percentage_slots)
     }
 
-    pub fn max_waitlist_sessions(&self) -> i64 {
-        self.windows.iter().map(|window| window.max_waitlist_sessions).max().unwrap_or(0)
+    #[must_use]
+    pub(crate) fn max_waitlist_sessions(&self) -> i64 {
+        self.windows
+            .iter()
+            .map(|window| window.max_waitlist_sessions)
+            .max()
+            .unwrap_or(0)
     }
 
-    pub fn requires_slot_allowance(&self) -> bool {
-        self.seating_window().is_some_and(|window| window.restrict_to_configured_users)
+    #[must_use]
+    pub(crate) fn requires_slot_allowance(&self) -> bool {
+        self.seating_window()
+            .is_some_and(|window| window.restrict_to_configured_users)
     }
 
-    pub fn effective_participants_limit(&self, participants_limit: i64) -> i64 {
+    #[must_use]
+    pub(crate) fn effective_participants_limit(&self, participants_limit: i64) -> i64 {
         if self.windows.is_empty() {
             return 0;
         }
         seat_cap(participants_limit, self.percentage_slots())
     }
 
-    pub fn is_full(&self, participants_limit: i64, enrolled_count: i64) -> bool {
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn is_full(&self, participants_limit: i64, enrolled_count: i64) -> bool {
         !self.windows.is_empty() && enrolled_count >= self.effective_participants_limit(participants_limit)
     }
 
-    pub fn available_slots(&self, participants_limit: i64, enrolled_count: i64) -> i64 {
-        (self.effective_participants_limit(participants_limit) - enrolled_count).max(0)
+    #[must_use]
+    pub(crate) fn available_slots(&self, participants_limit: i64, enrolled_count: i64) -> i64 {
+        self.effective_participants_limit(participants_limit)
+            .saturating_sub(enrolled_count)
+            .max(0)
     }
 }
 
-pub fn restricts_everyone(windows: &[Window]) -> bool {
+#[cfg(test)]
+#[must_use]
+pub(crate) fn restricts_everyone(windows: &[Window]) -> bool {
     !windows.is_empty() && !Policy::for_guest(windows).can_enroll()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Choice {
+pub(crate) enum Choice {
     Enroll,
     Waitlist,
     Cancel,
 }
 
 impl Choice {
-    pub fn parse(value: &str) -> Option<Self> {
+    #[must_use]
+    pub(crate) fn parse(value: &str) -> Option<Self> {
         match value {
             "enroll" => Some(Self::Enroll),
             "waitlist" => Some(Self::Waitlist),
@@ -104,7 +139,9 @@ impl Choice {
         }
     }
 
-    pub const fn as_str(self) -> &'static str {
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) const fn as_str(self) -> &'static str {
         match self {
             Self::Enroll => "enroll",
             Self::Waitlist => "waitlist",
@@ -114,7 +151,7 @@ impl Choice {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Help {
+pub(crate) enum Help {
     None,
     TimeConflict,
     EmailRequired,
@@ -128,34 +165,38 @@ pub enum Help {
 
 /// What one person's row offers: the moves (Django's non-empty option values) and the hint.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Field {
-    pub choices: Vec<Choice>,
-    pub help: Help,
+pub(crate) struct Field {
+    pub(crate) choices: Vec<Choice>,
+    pub(crate) help: Help,
 }
 
-pub struct PersonFacts<'a> {
-    pub status: Option<&'a str>,
-    pub is_host: bool,
-    pub is_member: bool,
-    pub needs_accept: bool,
-    pub member_can_enroll: bool,
-    pub has_conflict: bool,
-    pub has_email: bool,
-    pub can_enroll: bool,
-    pub can_join_wl: bool,
-    pub restricted_out: bool,
+pub(crate) struct PersonFacts<'a> {
+    pub(crate) status: Option<&'a str>,
+    pub(crate) is_host: bool,
+    pub(crate) is_member: bool,
+    pub(crate) needs_accept: bool,
+    pub(crate) member_can_enroll: bool,
+    pub(crate) has_conflict: bool,
+    pub(crate) has_email: bool,
+    pub(crate) can_enroll: bool,
+    pub(crate) can_join_wl: bool,
+    pub(crate) restricted_out: bool,
 }
 
 /// Django's `person_field`, with the option labels left to the page.
-pub fn person_field(facts: &PersonFacts<'_>) -> Field {
+#[must_use]
+pub(crate) fn person_field(facts: &PersonFacts<'_>) -> Field {
     use Choice::{Cancel, Enroll, Waitlist};
     let when = |choice: Choice, keep: bool| keep.then_some(choice);
-    let fresh = |facts: &PersonFacts<'_>| -> (Vec<Choice>, Help) {
+    let fresh = || -> (Vec<Choice>, Help) {
         let wait = when(Waitlist, facts.can_join_wl);
         if facts.has_conflict {
             return (wait.into_iter().collect(), Help::TimeConflict);
         }
-        ([when(Enroll, facts.can_enroll), wait].into_iter().flatten().collect(), Help::None)
+        (
+            [when(Enroll, facts.can_enroll), wait].into_iter().flatten().collect(),
+            Help::None,
+        )
     };
     let (mut choices, mut help) = if facts.needs_accept {
         match facts.status {
@@ -170,14 +211,26 @@ pub fn person_field(facts: &PersonFacts<'_>) -> Field {
         match facts.status {
             Some(_) => (vec![], Help::OwnEnrollment),
             None if !facts.member_can_enroll => (vec![], Help::AccessRequired),
-            None => fresh(facts),
+            None => fresh(),
         }
     } else {
         let own = match facts.status {
-            Some("confirmed") => ([Some(Cancel), when(Waitlist, facts.can_join_wl)].into_iter().flatten().collect(), Help::None),
-            Some("waiting") => ([Some(Cancel), when(Enroll, facts.can_enroll)].into_iter().flatten().collect(), Help::None),
+            Some("confirmed") => (
+                [Some(Cancel), when(Waitlist, facts.can_join_wl)]
+                    .into_iter()
+                    .flatten()
+                    .collect(),
+                Help::None,
+            ),
+            Some("waiting") => (
+                [Some(Cancel), when(Enroll, facts.can_enroll)]
+                    .into_iter()
+                    .flatten()
+                    .collect(),
+                Help::None,
+            ),
             Some("offered") => (vec![Cancel], Help::None),
-            _ => fresh(facts),
+            _ => fresh(),
         };
         if own.0.is_empty() && !facts.has_conflict {
             if !facts.restricted_out {
@@ -201,7 +254,7 @@ pub fn person_field(facts: &PersonFacts<'_>) -> Field {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Skip {
+pub(crate) enum Skip {
     SessionHost,
     NotAvailable,
     TimeConflict,
@@ -209,21 +262,34 @@ pub enum Skip {
 }
 
 /// Django's `skip_reason`: why a submit leaves this person where they are.
-pub fn skip_reason(is_host: bool, shadowbanned: bool, conflicted: bool, choice: Choice, holds_row: bool, needs_accept: bool) -> Option<Skip> {
-    if is_host {
+#[must_use]
+pub(crate) fn skip_reason(standing: &[Standing], choice: Choice) -> Option<Skip> {
+    let has = |fact: Standing| standing.contains(&fact);
+    if has(Standing::Host) {
         return Some(Skip::SessionHost);
     }
-    if shadowbanned {
+    if has(Standing::Shadowbanned) {
         return Some(Skip::NotAvailable);
     }
-    if choice == Choice::Enroll && conflicted {
+    if choice == Choice::Enroll && has(Standing::Conflicted) {
         return Some(Skip::TimeConflict);
     }
-    (needs_accept && holds_row).then_some(Skip::ManagesOwn)
+    (has(Standing::NeedsAccept) && has(Standing::HoldsRow)).then_some(Skip::ManagesOwn)
+}
+
+/// What `skip_reason` reads about a person: each fact present when it holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Standing {
+    Host,
+    Shadowbanned,
+    Conflicted,
+    HoldsRow,
+    NeedsAccept,
 }
 
 /// Django's `_route`: seats first in household order, the rest to the waiting list.
-pub fn route(available: i64, wants_in: &[(i64, &[Choice])]) -> Vec<(i64, Choice)> {
+#[must_use]
+pub(crate) fn route(available: i64, wants_in: &[(i64, &[Choice])]) -> Vec<(i64, Choice)> {
     let mut available = available;
     let mut routed = Vec::new();
     for (user_id, choices) in wants_in {
@@ -235,7 +301,7 @@ pub fn route(available: i64, wants_in: &[(i64, &[Choice])]) -> Vec<(i64, Choice)
             continue;
         };
         if choice == Choice::Enroll {
-            available -= 1;
+            available = available.saturating_sub(1);
         }
         routed.push((*user_id, choice));
     }
@@ -243,43 +309,48 @@ pub fn route(available: i64, wants_in: &[(i64, &[Choice])]) -> Vec<(i64, Choice)
 }
 
 #[derive(Debug, Clone)]
-pub struct Waiter {
-    pub participation_id: i64,
-    pub user_id: i64,
-    pub party_id: Option<i64>,
-    pub sponsor_id: Option<i64>,
-    pub recipient_user_id: i64,
-    pub has_conflict: bool,
-    pub holds_event_seat: bool,
-    pub owner_slots_remaining: i64,
+pub(crate) struct Waiter {
+    pub(crate) participation_id: i64,
+    pub(crate) user_id: i64,
+    pub(crate) party_id: Option<i64>,
+    pub(crate) sponsor_id: Option<i64>,
+    pub(crate) recipient_user_id: i64,
+    pub(crate) has_conflict: bool,
+    pub(crate) holds_event_seat: bool,
+    pub(crate) owner_slots_remaining: i64,
 }
+
+/// A party's grouping: whether it is a declared party, and the id it is grouped by.
+type PartyKey = (bool, i64);
 
 /// Django's `select_promotable_parties`: strict FIFO by party, whole parties only, a party
 /// with nobody eligible or no passes left skipped, the first that does not fit stopping the walk.
-pub fn select_promotable_parties<'a>(
+#[must_use]
+pub(crate) fn select_promotable_parties<'a>(
     seats_left: i64,
     waiting: &'a [Waiter],
     host_ids: &[i64],
     shadowbanned: &[i64],
 ) -> Vec<Vec<&'a Waiter>> {
-    let mut parties: Vec<Vec<&Waiter>> = Vec::new();
-    let mut index: HashMap<(bool, i64), usize> = HashMap::new();
+    let mut parties: Vec<(PartyKey, Vec<&Waiter>)> = Vec::new();
     let mut slots: HashMap<i64, i64> = HashMap::new();
     for waiter in waiting {
-        let key = match waiter.party_id {
-            Some(party) => (true, party),
-            None => (false, waiter.sponsor_id.unwrap_or(waiter.user_id)),
-        };
-        let at = *index.entry(key).or_insert_with(|| {
-            parties.push(Vec::new());
-            parties.len() - 1
-        });
-        parties[at].push(waiter);
-        slots.entry(waiter.recipient_user_id).or_insert(waiter.owner_slots_remaining);
+        let key = waiter.party_id.map_or_else(
+            || (false, waiter.sponsor_id.unwrap_or(waiter.user_id)),
+            |party| (true, party),
+        );
+        match parties.iter_mut().find(|(party, _)| *party == key) {
+            Some((_, members)) => members.push(waiter),
+            None => parties.push((key, vec![waiter])),
+        }
+        slots
+            .entry(waiter.recipient_user_id)
+            .or_insert(waiter.owner_slots_remaining);
     }
+    let left = |remaining: &HashMap<i64, i64>, owner: &i64| remaining.get(owner).copied().unwrap_or_default();
     let mut seats = seats_left;
     let mut selected = Vec::new();
-    for party in parties {
+    for (_, party) in parties {
         let eligible: Vec<&Waiter> = party
             .into_iter()
             .filter(|w| !host_ids.contains(&w.user_id) && !w.has_conflict && !shadowbanned.contains(&w.user_id))
@@ -291,23 +362,30 @@ pub fn select_promotable_parties<'a>(
         for waiter in &eligible {
             let cost = i64::from(!waiter.holds_event_seat);
             match needed.iter_mut().find(|(owner, _)| *owner == waiter.recipient_user_id) {
-                Some((_, count)) => *count += cost,
+                Some((_, count)) => *count = count.saturating_add(cost),
                 None => needed.push((waiter.recipient_user_id, cost)),
             }
         }
-        let short: Vec<i64> = needed.iter().filter(|(owner, n)| *n > slots[owner]).map(|(owner, _)| *owner).collect();
+        let short: Vec<i64> = needed
+            .iter()
+            .filter(|(owner, n)| *n > left(&slots, owner))
+            .map(|(owner, _)| *owner)
+            .collect();
         if !short.is_empty() {
-            if short.iter().all(|owner| slots[owner] <= 0) {
+            if short.iter().all(|owner| left(&slots, owner) <= 0) {
                 continue;
             }
             break;
         }
-        if eligible.len() as i64 > seats {
+        let size = i64::try_from(eligible.len()).unwrap_or(i64::MAX);
+        if size > seats {
             break;
         }
-        seats -= eligible.len() as i64;
+        seats = seats.saturating_sub(size);
         for (owner, count) in needed {
-            *slots.get_mut(&owner).expect("every owner has a slot entry") -= count;
+            if let Some(remaining) = slots.get_mut(&owner) {
+                *remaining = remaining.saturating_sub(count);
+            }
         }
         selected.push(eligible);
     }
@@ -346,6 +424,10 @@ mod differential {
             .collect()
     }
 
+    #[expect(
+        clippy::print_stderr,
+        reason = "the replay's evidence is how many Django cases it checked"
+    )]
     fn report(name: &str, total: usize, mismatches: &[String]) {
         eprintln!("{name}: {total} cases, {} mismatches", mismatches.len());
         assert!(mismatches.is_empty(), "{name} mismatches:\n{}", mismatches.join("\n"));
@@ -423,7 +505,14 @@ mod differential {
         let mut bad = Vec::new();
         for case in &all {
             let i = &case["input"];
-            let ids = |key: &str| i[key].as_array().unwrap().iter().map(|v| v.as_i64().unwrap()).collect::<Vec<_>>();
+            let ids = |key: &str| {
+                i[key]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|v| v.as_i64().unwrap())
+                    .collect::<Vec<_>>()
+            };
             let waiting: Vec<Waiter> = i["waiting"]
                 .as_array()
                 .unwrap()
@@ -439,12 +528,18 @@ mod differential {
                     owner_slots_remaining: w["ownerSlotsRemaining"].as_i64().unwrap(),
                 })
                 .collect();
-            let parties =
-                select_promotable_parties(i["availableSeats"].as_i64().unwrap(), &waiting, &ids("hostIds"), &ids("shadowbannedUserIds"));
-            let got = serde_json::json!(parties
-                .iter()
-                .map(|party| party.iter().map(|w| w.participation_id).collect::<Vec<_>>())
-                .collect::<Vec<_>>());
+            let parties = select_promotable_parties(
+                i["availableSeats"].as_i64().unwrap(),
+                &waiting,
+                &ids("hostIds"),
+                &ids("shadowbannedUserIds"),
+            );
+            let got = serde_json::json!(
+                parties
+                    .iter()
+                    .map(|party| party.iter().map(|w| w.participation_id).collect::<Vec<_>>())
+                    .collect::<Vec<_>>()
+            );
             if got != case["output"] {
                 bad.push(format!("{i}\n  want {}\n  got  {got}", case["output"]));
             }

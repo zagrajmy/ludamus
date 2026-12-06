@@ -1,15 +1,15 @@
-pub mod context;
-pub mod middleware;
-pub mod panel;
-pub mod shell;
+pub(crate) mod context;
+pub(crate) mod middleware;
+pub(crate) mod panel;
+pub(crate) mod shell;
 
-pub mod handlers {
-    pub mod about;
-        pub mod enroll;
-    pub mod event;
-    pub mod feed;
-    pub mod landing;
-    pub mod media;
-    pub mod panel_facilitators;
-    pub mod propose;
+pub(crate) mod handlers {
+    pub(crate) mod about;
+    pub(crate) mod enroll;
+    pub(crate) mod event;
+    pub(crate) mod feed;
+    pub(crate) mod landing;
+    pub(crate) mod media;
+    pub(crate) mod panel_facilitators;
+    pub(crate) mod propose;
 }

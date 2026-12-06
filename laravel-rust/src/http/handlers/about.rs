@@ -7,26 +7,26 @@ use serde::Serialize;
 use crate::http::context::Context;
 use crate::http::shell::{Preview, set_preview, shell};
 
-pub const CONTACT_EMAIL: &str = "kontakt@zagrajmy.net";
+pub(crate) const CONTACT_EMAIL: &str = "kontakt@zagrajmy.net";
 const CONVENTION_SUBDOMAINS: [&str; 3] = ["kapitularz", "bachanalia", "o2f"];
 
 #[derive(Serialize, db::FromRow)]
 #[serde(rename_all = "camelCase")]
-pub struct Convention {
-    pub name: String,
-    pub domain: String,
-    pub event_slug: String,
-    pub cover_image: Option<String>,
+pub(crate) struct Convention {
+    pub(crate) name: String,
+    pub(crate) domain: String,
+    pub(crate) event_slug: String,
+    pub(crate) cover_image: Option<String>,
 }
 
 #[derive(Serialize, db::FromRow)]
-pub struct Stats {
-    pub events: i64,
-    pub sessions: i64,
+pub(crate) struct Stats {
+    pub(crate) events: i64,
+    pub(crate) sessions: i64,
 }
 
 /// The showcased conventions, in the order the landing page names them.
-pub async fn conventions(context: &Context) -> laravel::Result<Vec<Convention>> {
+pub(crate) async fn conventions(context: &Context) -> laravel::Result<Vec<Convention>> {
     let domains: Vec<String> = CONVENTION_SUBDOMAINS
         .iter()
         .map(|subdomain| format!("{subdomain}.{}", context.root_sphere.domain))
@@ -52,7 +52,7 @@ pub async fn conventions(context: &Context) -> laravel::Result<Vec<Convention>> 
     Ok(rows)
 }
 
-pub async fn stats() -> laravel::Result<Stats> {
+pub(crate) async fn stats() -> laravel::Result<Stats> {
     db::query!(
         "SELECT (SELECT COUNT(*) FROM event) AS events,
                 (SELECT COUNT(*) FROM session WHERE deleted_at IS NULL) AS sessions"
@@ -62,7 +62,7 @@ pub async fn stats() -> laravel::Result<Stats> {
     .or_abort(500)
 }
 
-pub async fn show(request: Request) -> laravel::Result<Page> {
+pub(crate) async fn show(request: Request) -> laravel::Result<Page> {
     let context = Context::load(&request).await?;
     let shell = shell(&context).await?;
     let conventions = conventions(&context).await?;
@@ -73,7 +73,14 @@ pub async fn show(request: Request) -> laravel::Result<Page> {
         "Zagrajmy is an event programme platform that runs proposals, the schedule, enrollment, and print for organizers of conventions, conferences, and meetups.",
     );
     head::merge(Head::new().exact_title(title.clone()));
-    set_preview(&context, &Preview { title: &title, description: &description, image: None });
+    set_preview(
+        &context,
+        &Preview {
+            title: &title,
+            description: &description,
+            image: None,
+        },
+    );
 
     Ok(inertia::render(
         "About",

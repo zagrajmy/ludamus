@@ -7,8 +7,8 @@ use std::path::PathBuf;
 use base64::Engine;
 use laravel::mail::{Email, SentMessage, Transport};
 
-pub struct FileTransport {
-    pub directory: PathBuf,
+pub(crate) struct FileTransport {
+    pub(crate) directory: PathBuf,
 }
 
 /// RFC 2047: a header word outside ASCII travels base64-encoded.
@@ -20,6 +20,10 @@ fn header_text(text: &str) -> String {
 }
 
 impl Transport for FileTransport {
+    #[expect(
+        clippy::unused_async_trait_impl,
+        reason = "the framework's `Transport` trait declares `send` async"
+    )]
     async fn send(&self, email: &Email) -> laravel::Result<SentMessage> {
         let join = |addresses: &[laravel::mail::Address]| {
             addresses.iter().map(ToString::to_string).collect::<Vec<_>>().join(", ")

@@ -13,7 +13,7 @@ const SUPPORT_EMAIL: &str = "support@zagrajmy.net";
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Links {
+pub(crate) struct Links {
     home: String,
     sphere_home: String,
     about: String,
@@ -26,7 +26,7 @@ pub struct Links {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct ShellViewer {
+pub(crate) struct ShellViewer {
     name: String,
     email: String,
     avatar_url: Option<String>,
@@ -34,7 +34,7 @@ pub struct ShellViewer {
 
 #[derive(Serialize, db::FromRow)]
 #[serde(rename_all = "camelCase")]
-pub struct Notification {
+pub(crate) struct Notification {
     id: i64,
     title: String,
     body: String,
@@ -43,14 +43,14 @@ pub struct Notification {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Notifications {
+pub(crate) struct Notifications {
     items: Vec<Notification>,
     unread: i64,
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Shell {
+pub(crate) struct Shell {
     locale: Locale,
     path: String,
     request_url: String,
@@ -65,7 +65,8 @@ pub struct Shell {
 }
 
 /// Django's `display_name`: the name unless it is empty or an email, else the email's local part.
-pub fn display_name(name: &str, email: &str) -> String {
+#[must_use]
+pub(crate) fn display_name(name: &str, email: &str) -> String {
     let name = name.trim();
     if !name.is_empty() && !name.contains('@') {
         return name.to_owned();
@@ -73,7 +74,8 @@ pub fn display_name(name: &str, email: &str) -> String {
     email.split('@').next().unwrap_or_default().to_owned()
 }
 
-pub fn gravatar(email: &str) -> Option<String> {
+#[must_use]
+pub(crate) fn gravatar(email: &str) -> Option<String> {
     let normalized = email.trim().to_lowercase();
     (!normalized.is_empty()).then(|| {
         let digest = Sha256::digest(normalized.as_bytes());
@@ -84,7 +86,11 @@ pub fn gravatar(email: &str) -> Option<String> {
 fn shell_viewer(viewer: &Viewer) -> ShellViewer {
     let shown = display_name(&viewer.name, &viewer.email);
     ShellViewer {
-        name: if shown.is_empty() { viewer.username.clone() } else { shown },
+        name: if shown.is_empty() {
+            viewer.username.clone()
+        } else {
+            shown
+        },
         email: viewer.email.clone(),
         avatar_url: if viewer.use_gravatar || viewer.avatar_url.is_empty() {
             gravatar(&viewer.email)
@@ -102,12 +108,10 @@ async fn notifications(user_id: i64) -> laravel::Result<Notifications> {
     )
     .select_as()
     .await?;
-    let unread = db::query!(
-        "SELECT COUNT(*) FROM notification WHERE recipient_id = {user_id} AND read_at IS NULL"
-    )
-    .scalar::<i64>()
-    .await?
-    .unwrap_or(0);
+    let unread = db::query!("SELECT COUNT(*) FROM notification WHERE recipient_id = {user_id} AND read_at IS NULL")
+        .scalar::<i64>()
+        .await?
+        .unwrap_or(0);
 
     Ok(Notifications { items, unread })
 }
@@ -115,15 +119,13 @@ async fn notifications(user_id: i64) -> laravel::Result<Notifications> {
 fn encode_next(url: &str) -> String {
     url.bytes()
         .map(|byte| match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' | b'/' => {
-                (byte as char).to_string()
-            }
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' | b'/' => char::from(byte).to_string(),
             _ => format!("%{byte:02X}"),
         })
         .collect()
 }
 
-pub async fn shell(context: &Context) -> laravel::Result<Shell> {
+pub(crate) async fn shell(context: &Context) -> laravel::Result<Shell> {
     let root = context.root_origin();
     let notifications = match &context.viewer {
         Some(viewer) => Some(notifications(viewer.id).await?),
@@ -155,7 +157,8 @@ pub async fn shell(context: &Context) -> laravel::Result<Shell> {
 }
 
 /// Django's `<title>`: the page, the sphere when the page asks for it, and "Zagrajmy" off the root sphere.
-pub fn set_title(context: &Context, name: &str, sphere_suffix: bool) -> String {
+#[must_use]
+pub(crate) fn page_title(context: &Context, name: &str, sphere_suffix: bool) -> String {
     let mut parts = vec![name.to_owned()];
     if sphere_suffix {
         parts.push(context.sphere.name.clone());
@@ -164,19 +167,27 @@ pub fn set_title(context: &Context, name: &str, sphere_suffix: bool) -> String {
         parts.push("Zagrajmy".to_owned());
     }
     parts.retain(|part| !part.is_empty());
-    let title = parts.join(" • ");
-    head::merge(Head::new().exact_title(title.clone()));
-    title
+    parts.join(" • ")
+}
+
+/// Puts a title made by [`page_title`] in the page's `<head>`.
+pub(crate) fn show_title(title: String) {
+    head::merge(Head::new().exact_title(title));
+}
+
+/// [`page_title`] straight into the page's `<head>`.
+pub(crate) fn set_title(context: &Context, name: &str, sphere_suffix: bool) {
+    show_title(page_title(context, name, sphere_suffix));
 }
 
 /// Django's link-preview tags from `base.html`: what a crawler that runs no script unfurls.
-pub struct Preview<'a> {
-    pub title: &'a str,
-    pub description: &'a str,
-    pub image: Option<&'a str>,
+pub(crate) struct Preview<'a> {
+    pub(crate) title: &'a str,
+    pub(crate) description: &'a str,
+    pub(crate) image: Option<&'a str>,
 }
 
-pub fn set_preview(context: &Context, preview: &Preview<'_>) {
+pub(crate) fn set_preview(context: &Context, preview: &Preview<'_>) {
     let origin = context.sphere_origin();
     let image = match preview.image.filter(|url| !url.is_empty()) {
         Some(url) if url.starts_with("http") => url.to_owned(),
@@ -200,11 +211,15 @@ pub fn set_preview(context: &Context, preview: &Preview<'_>) {
 }
 
 /// Django's `Truncator(..).words(20)` over the plain text of a description.
-pub fn summary(plain: &str) -> String {
+#[must_use]
+pub(crate) fn summary(plain: &str) -> String {
     const SUMMARY_WORDS: usize = 20;
     let words: Vec<&str> = plain.split_whitespace().collect();
     if words.len() <= SUMMARY_WORDS {
         return words.join(" ");
     }
-    format!("{}…", words[..SUMMARY_WORDS].join(" "))
+    format!(
+        "{}…",
+        words.iter().take(SUMMARY_WORDS).copied().collect::<Vec<_>>().join(" ")
+    )
 }

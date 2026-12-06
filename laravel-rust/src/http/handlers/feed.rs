@@ -7,7 +7,7 @@ use serde::Serialize;
 
 use crate::dates::{self, DateLeaf};
 use crate::http::context::Context;
-use crate::http::shell::{Preview, set_preview, set_title, shell};
+use crate::http::shell::{Preview, page_title, set_preview, shell, show_title};
 use crate::markdown;
 
 const PAST_LIMIT: usize = 24;
@@ -28,7 +28,7 @@ struct EventRow {
 }
 
 #[derive(db::FromRow)]
-pub struct EncounterRow {
+pub(crate) struct EncounterRow {
     id: i64,
     title: String,
     game: String,
@@ -45,7 +45,7 @@ pub struct EncounterRow {
 }
 
 #[derive(Serialize, db::FromRow)]
-pub struct Announcement {
+pub(crate) struct Announcement {
     id: i64,
     title: String,
     content: String,
@@ -53,7 +53,7 @@ pub struct Announcement {
 
 #[derive(Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
-pub enum Attendance {
+pub(crate) enum Attendance {
     Attending { count: i64 },
     Full,
     SignedUp { count: i64, max: i64 },
@@ -62,7 +62,7 @@ pub enum Attendance {
 
 #[derive(Serialize)]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
-pub enum FeedItem {
+pub(crate) enum FeedItem {
     Event {
         slug: String,
         name: String,
@@ -88,25 +88,30 @@ pub enum FeedItem {
     },
 }
 
-pub fn media_url(stored: &str) -> String {
+#[must_use]
+pub(crate) fn media_url(stored: &str) -> String {
     format!("/media/{stored}")
 }
 
-pub fn placeholder_cover_url(key: i64) -> String {
-    format!("/static/placeholder-images/{:02}.webp", key.rem_euclid(10) + 1)
+#[must_use]
+pub(crate) fn placeholder_cover_url(key: i64) -> String {
+    format!(
+        "/static/placeholder-images/{:02}.webp",
+        key.rem_euclid(10).saturating_add(1)
+    )
 }
 
 fn present(value: String) -> Option<String> {
     (!value.is_empty()).then_some(value)
 }
 
-pub struct Dated {
-    pub start: i64,
-    pub item: FeedItem,
+pub(crate) struct Dated {
+    pub(crate) start: i64,
+    pub(crate) item: FeedItem,
 }
 
-fn is_before(context: &Context, stored: Option<&str>) -> Option<bool> {
-    stored.map(|value| value < context.now_stored().as_str())
+fn is_before(context: &Context, stored: &str) -> bool {
+    stored < context.now_stored().as_str()
 }
 
 fn event_items(context: &Context, now: &ZonedDateTime, events: Vec<EventRow>) -> Vec<Dated> {
@@ -117,7 +122,10 @@ fn event_items(context: &Context, now: &ZonedDateTime, events: Vec<EventRow>) ->
             let start = context.local(&event.start_time)?;
             let end = context.local(&event.end_time);
             let now_stored = context.now_stored();
-            let is_unpublished = event.publication_time.as_deref().is_none_or(|published| published > now_stored.as_str());
+            let is_unpublished = event
+                .publication_time
+                .as_deref()
+                .is_none_or(|published| published > now_stored.as_str());
             let is_proposal_active = matches!(
                 (event.proposal_start_time.as_deref(), event.proposal_end_time.as_deref()),
                 (Some(opens), Some(closes)) if opens < now_stored.as_str() && now_stored.as_str() < closes
@@ -126,7 +134,7 @@ fn event_items(context: &Context, now: &ZonedDateTime, events: Vec<EventRow>) ->
                 start: start.timestamp().as_millisecond(),
                 item: FeedItem::Event {
                     cover_url: if event.cover_image.is_empty() {
-                        placeholder_cover_url(position as i64)
+                        placeholder_cover_url(i64::try_from(position).unwrap_or_default())
                     } else {
                         media_url(&event.cover_image)
                     },
@@ -146,18 +154,24 @@ fn event_items(context: &Context, now: &ZonedDateTime, events: Vec<EventRow>) ->
 
 fn attendance(encounter: &EncounterRow, is_mine: bool, has_started: bool) -> Attendance {
     if encounter.max_participants == 0 || has_started {
-        return Attendance::Attending { count: encounter.rsvp_count };
+        return Attendance::Attending {
+            count: encounter.rsvp_count,
+        };
     }
     if is_mine {
-        return Attendance::SignedUp { count: encounter.rsvp_count, max: encounter.max_participants };
+        return Attendance::SignedUp {
+            count: encounter.rsvp_count,
+            max: encounter.max_participants,
+        };
     }
-    match (encounter.max_participants - encounter.rsvp_count).max(0) {
+    match encounter.max_participants.saturating_sub(encounter.rsvp_count).max(0) {
         0 => Attendance::Full,
         left => Attendance::SpotsLeft { left },
     }
 }
 
-pub fn encounter_items(context: &Context, now: &ZonedDateTime, encounters: Vec<EncounterRow>) -> Vec<Dated> {
+#[must_use]
+pub(crate) fn encounter_items(context: &Context, now: &ZonedDateTime, encounters: Vec<EncounterRow>) -> Vec<Dated> {
     let viewer_id = context.viewer.as_ref().map(|viewer| viewer.id);
     encounters
         .into_iter()
@@ -211,7 +225,7 @@ async fn events(sphere_id: i64) -> laravel::Result<Vec<EventRow>> {
     .await
 }
 
-pub async fn encounters(context: &Context, upcoming: bool) -> laravel::Result<Vec<EncounterRow>> {
+pub(crate) async fn encounters(context: &Context, upcoming: bool) -> laravel::Result<Vec<EncounterRow>> {
     let sphere_id = context.sphere.id;
     let viewer_id = context.viewer.as_ref().map_or(-1, |viewer| viewer.id);
     let now = context.now_stored();
@@ -249,22 +263,32 @@ async fn announcements(sphere_id: i64) -> laravel::Result<Vec<Announcement>> {
 }
 
 fn merged(mut items: Vec<Dated>, newest_first: bool) -> Vec<FeedItem> {
-    items.sort_by_key(|dated| if newest_first { -dated.start } else { dated.start });
+    items.sort_by_key(|dated| {
+        if newest_first {
+            dated.start.saturating_neg()
+        } else {
+            dated.start
+        }
+    });
     items.into_iter().map(|dated| dated.item).collect()
 }
 
-pub async fn show(context: Context) -> laravel::Result<Page> {
+pub(crate) async fn show(context: Context) -> laravel::Result<Page> {
     let now = context.now.to_zoned_datetime(context.zone.clone());
     let now_stored = context.now_stored();
     let panel = context.has_panel_access();
     let listed = |event: &EventRow| {
-        event.visibility == "public" && event.publication_time.as_deref().is_some_and(|at| at <= now_stored.as_str())
+        event.visibility == "public"
+            && event
+                .publication_time
+                .as_deref()
+                .is_some_and(|at| at <= now_stored.as_str())
     };
     let (past_events, upcoming_events): (Vec<EventRow>, Vec<EventRow>) = events(context.sphere.id)
         .await?
         .into_iter()
         .filter(|event| panel || listed(event))
-        .partition(|event| is_before(&context, Some(&event.end_time)).unwrap_or(false));
+        .partition(|event| is_before(&context, &event.end_time));
 
     let encounters_on = context.sphere.encounters_policy != "none";
     let (upcoming_encounters, past_encounters) = if encounters_on {
@@ -287,8 +311,16 @@ pub async fn show(context: Context) -> laravel::Result<Page> {
 
     let announcements = announcements(context.sphere.id).await?;
     let shell = shell(&context).await?;
-    let title = set_title(&context, &context.locale.t("Events"), true);
-    set_preview(&context, &Preview { title: &title, description: "", image: None });
+    let title = page_title(&context, &context.locale.t("Events"), true);
+    show_title(title.clone());
+    set_preview(
+        &context,
+        &Preview {
+            title: &title,
+            description: "",
+            image: None,
+        },
+    );
 
     Ok(laravel::inertia::render(
         "Feed",

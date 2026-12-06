@@ -1,15 +1,15 @@
 mod app;
-pub mod assets;
-pub mod django_session;
-pub mod dates;
-pub mod enrollment;
-pub mod http;
-pub mod markdown;
-pub mod i18n;
-pub mod mail_file;
-pub mod propose_form;
-pub mod routes {
-    pub mod web;
+mod assets;
+mod dates;
+mod django_session;
+mod enrollment;
+mod http;
+mod i18n;
+mod mail_file;
+mod markdown;
+mod propose_form;
+mod routes {
+    pub(crate) mod web;
 }
 
 pub use app::{configure, create};
