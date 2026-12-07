@@ -10,7 +10,8 @@
         "build": "npm run catalog && vp build",
         "build:ssr": "npm run catalog && vp build && vp build --ssr",
         "ssr": "node bootstrap/ssr/app.js",
-        "types:check": "tsc --noEmit",
+        "types:check": "tsrs --noEmit",
+        "types:check:tsc": "tsc --noEmit",
         "check": "vp check",
         "check:fix": "vp check --fix"
     },
@@ -28,7 +29,8 @@
         "react": "19.3.0",
         "react-dom": "19.3.0",
         "tailwindcss": "4.3.3",
-        "typescript": "5.9.3",
+        "tsrs": "7.1.0-rc.1",
+        "typescript": "7.0.2",
         "vite": "npm:@voidzero-dev/vite-plus-core@8.3.8001"
     },
     "devDependencies": {

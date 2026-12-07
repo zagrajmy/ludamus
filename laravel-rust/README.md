@@ -32,6 +32,12 @@ read it.
 (the `[lints]` table in `Cargo.toml`, thresholds in `clippy.toml`) with
 warnings as errors.
 
+`npm run types:check` type-checks the pages with `tsrs` (Cloudflare and
+VoidZero's Rust port of TypeScript 7.1, pinned in `package.json`). It prints
+the same diagnostics as Microsoft's compiler but exits 2 where `tsc` exits 1.
+`npm run types:check:tsc` runs the reference `tsc` (TypeScript 7.0.2) to
+compare when `tsrs` reports something surprising.
+
 ## Benchmark
 
 `node experiment/evals/benchmarks/bench-all.ts --only rust` from the repo root
