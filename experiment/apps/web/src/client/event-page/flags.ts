@@ -348,6 +348,7 @@ export const EventPageFlags = Schema.Struct({
   layout: ScheduleLayout,
   linkPreview: Schema.Struct({
     description: Schema.String,
+    image: Schema.String,
     title: Schema.String,
   }),
   locale: Schema.Literals(["en", "pl"]),

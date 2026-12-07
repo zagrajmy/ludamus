@@ -151,7 +151,7 @@ export const eventPageFlags = (
     ],
     slotCount: 1,
   }),
-  linkPreview: { description: "", title: "" },
+  linkPreview: { description: "", image: "", title: "" },
   locale: "en",
   loginUrl: "/crowd/auth0/do/login",
   now: startsAt - 24 * HOUR,
