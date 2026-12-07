@@ -19,7 +19,7 @@ export class SessionResolver extends Context.Service<
   }
 >()("@zagrajmy/auth/SessionResolver") {}
 
-const SESSION_COOKIE = "sessionid";
+export const SESSION_COOKIE = "sessionid";
 
 export const cookieValue = (cookieHeader: string | null, name: string) => {
   if (cookieHeader === null) {

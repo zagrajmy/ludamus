@@ -1,0 +1,201 @@
+{
+  "label": "new-threads-load",
+  "origin": "http://localhost:8011",
+  "pages": [
+    {
+      "label": "event page (3 sessions)",
+      "path": "/event/autumn-open/",
+      "steps": [
+        {
+          "exact": true,
+          "kind": "click",
+          "name": "Filters",
+          "role": "button"
+        },
+        {
+          "kind": "type",
+          "name": "Search by name or text...",
+          "role": "textbox",
+          "text": "gra"
+        },
+        {
+          "key": "Control+a",
+          "kind": "press"
+        },
+        {
+          "key": "Backspace",
+          "kind": "press"
+        },
+        {
+          "exact": true,
+          "kind": "click",
+          "name": "Filters",
+          "role": "button"
+        },
+        {
+          "kind": "click",
+          "name": "Rooms",
+          "role": "tab",
+          "selects": true
+        },
+        {
+          "kind": "click",
+          "name": "Open details",
+          "pattern": "^Open details for ",
+          "role": "link"
+        },
+        {
+          "kind": "click",
+          "name": "Close",
+          "role": "button"
+        },
+        {
+          "kind": "clickTitle",
+          "title": "Dark theme"
+        },
+        {
+          "kind": "clickTitle",
+          "title": "Light theme"
+        }
+      ],
+      "load": {
+        "bytesPerResponse": 70177,
+        "connections": 8,
+        "durationMs": 8004,
+        "errors": 0,
+        "requests": 14606,
+        "requestsPerSecond": 1824.8990169683175,
+        "statuses": {
+          "200": 14606
+        },
+        "totalMs": {
+          "count": 14606,
+          "max": 255.5833050000001,
+          "mean": 4.3762580640832685,
+          "min": 0.7822119999991628,
+          "p50": 3.357759999999871,
+          "p95": 11.005396999999903,
+          "p99": 17.64784099999997
+        },
+        "ttfbMs": {
+          "count": 14606,
+          "max": 255.316683,
+          "mean": 4.261216823771062,
+          "min": 0.7605610000000524,
+          "p50": 3.2354949999999008,
+          "p95": 10.788154999998369,
+          "p99": 17.588861999999608
+        },
+        "url": "http://localhost:8011/event/autumn-open/",
+        "serverCpuMsPerRequest": 1.4927109711860929
+      }
+    },
+    {
+      "label": "event page (dense, 100+ sessions)",
+      "path": "/event/kapitularz-2025-anonymized/",
+      "steps": [
+        {
+          "exact": true,
+          "kind": "click",
+          "name": "Filters",
+          "role": "button"
+        },
+        {
+          "kind": "type",
+          "name": "Search by name or text...",
+          "role": "textbox",
+          "text": "gra"
+        },
+        {
+          "key": "Control+a",
+          "kind": "press"
+        },
+        {
+          "key": "Backspace",
+          "kind": "press"
+        },
+        {
+          "exact": true,
+          "kind": "click",
+          "name": "Filters",
+          "role": "button"
+        },
+        {
+          "kind": "click",
+          "name": "Rooms",
+          "role": "tab",
+          "selects": true
+        },
+        {
+          "kind": "click",
+          "name": "Open details",
+          "pattern": "^Open details for ",
+          "role": "link"
+        },
+        {
+          "kind": "click",
+          "name": "Close",
+          "role": "button"
+        },
+        {
+          "kind": "clickTitle",
+          "title": "Dark theme"
+        },
+        {
+          "kind": "clickTitle",
+          "title": "Light theme"
+        }
+      ],
+      "load": {
+        "bytesPerResponse": 367460,
+        "connections": 8,
+        "durationMs": 8004,
+        "errors": 0,
+        "requests": 7603,
+        "requestsPerSecond": 949.9405867075403,
+        "statuses": {
+          "200": 7603
+        },
+        "totalMs": {
+          "count": 7603,
+          "max": 191.65894599999956,
+          "mean": 8.409678609233193,
+          "min": 1.130327999999281,
+          "p50": 5.905554000000848,
+          "p95": 21.125716999998986,
+          "p99": 39.80186099999992
+        },
+        "ttfbMs": {
+          "count": 7603,
+          "max": 191.37961499999983,
+          "mean": 8.043255546494823,
+          "min": 0.979816999999457,
+          "p50": 5.559087999999974,
+          "p95": 20.518521999998484,
+          "p99": 39.391217999998844
+        },
+        "url": "http://localhost:8011/event/kapitularz-2025-anonymized/",
+        "serverCpuMsPerRequest": 3.0375920084121977
+      }
+    }
+  ],
+  "started": "2026-12-07T05:31:25.899Z",
+  "throttling": {
+    "compression": "gzip level 6 at a proxy in front of the server",
+    "cpuSlowdown": 4,
+    "downloadKbps": 1600,
+    "latencyMs": 150,
+    "uploadKbps": 750,
+    "viewport": {
+      "height": 720,
+      "width": 1280
+    }
+  },
+  "processes": {
+    "server": {
+      "cpuSeconds": 45.01,
+      "peakPssBytes": 1375271936,
+      "peakRssBytes": 1423282176
+    }
+  }
+}

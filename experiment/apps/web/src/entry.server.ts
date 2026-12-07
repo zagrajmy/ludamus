@@ -12,6 +12,7 @@ import {
   negotiatedVary,
   refusalFor,
 } from "./server/negotiation.js";
+import { cachedPage, pageCacheKeyOf } from "./server/page-cache.js";
 import {
   respondWithSessionView,
   sessionViewRequestOf,
@@ -113,8 +114,21 @@ const safely = (request: Request) =>
     )
   );
 
+const served = (request: Request) =>
+  Option.match(pageCacheKeyOf(request), {
+    onNone: () => safely(request),
+    onSome: (key) =>
+      cachedPage(key, safely(request)).pipe(
+        Effect.catchCause((cause) =>
+          Effect.logError("page cache failed", Cause.pretty(cause)).pipe(
+            Effect.andThen(safely(request))
+          )
+        )
+      ),
+  });
+
 const respond = (request: Request) =>
-  safely(request).pipe(
+  served(request).pipe(
     Effect.filterOrElse(() => request.method !== "HEAD", headResponse),
     Effect.map((response) => negotiatedVary(request, response))
   );
