@@ -1,6 +1,7 @@
 import { AppConfig } from "@zagrajmy/core";
 import { Effect, FileSystem, Path, Predicate, Schema } from "effect";
 import {
+  Headers,
   HttpRouter,
   HttpServerRequest,
   HttpServerResponse,
@@ -94,6 +95,23 @@ const refusedMethod = HttpServerResponse.empty({
 
 const badRequest = HttpServerResponse.empty({ status: 400 });
 
+const fromWebWithBodyHeadersLast = (response: Response) => {
+  const translated = HttpServerResponse.fromWeb(response);
+
+  return HttpServerResponse.setBody(
+    HttpServerResponse.empty({
+      cookies: translated.cookies,
+      headers: Headers.remove(
+        Headers.remove(translated.headers, "content-type"),
+        "content-length"
+      ),
+      status: translated.status,
+      statusText: translated.statusText,
+    }),
+    translated.body
+  );
+};
+
 export const webRoutes = HttpRouter.use(
   Effect.fn("Web.routes")(function* webRoutes(router) {
     const build = yield* loadBuild();
@@ -128,7 +146,7 @@ export const webRoutes = HttpRouter.use(
         () => build.fetch(new Request(target, webRequest))
       );
 
-      return HttpServerResponse.fromWeb(response);
+      return fromWebWithBodyHeadersLast(response);
     });
 
     const handle = (request: HttpServerRequest.HttpServerRequest) => {
