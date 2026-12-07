@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { flushSync } from "react-dom";
 
 import type { Day } from "./schedule";
 
@@ -30,6 +31,29 @@ export function useDayFolds(days: Day[]) {
         : new Set(keys),
     );
   }, [days]);
+  // A jump to an hour (the rail's) announces its target first; a folded day opens, and is laid
+  // out, before the scroll that follows.
+  useEffect(() => {
+    const unfold = (event: Event) => {
+      const section =
+        event.target instanceof Element ? event.target.closest("[data-schedule-day]") : null;
+      const key = section?.getAttribute("data-schedule-day");
+      if (key) {
+        flushSync(() =>
+          setFolded((current) => {
+            if (!current.has(key)) {
+              return current;
+            }
+            const next = new Set(current);
+            next.delete(key);
+            return next;
+          }),
+        );
+      }
+    };
+    document.addEventListener("schedule:jump", unfold);
+    return () => document.removeEventListener("schedule:jump", unfold);
+  }, []);
   const toggle = (key: string) =>
     setFolded((current) => {
       const next = new Set(current);

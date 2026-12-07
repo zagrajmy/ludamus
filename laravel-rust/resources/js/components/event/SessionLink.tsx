@@ -23,6 +23,8 @@ export function SessionLink({
       href={`?session=${session.id}`}
       className={`session-link absolute inset-0 z-10 ${className}`}
       aria-haspopup="dialog"
+      aria-controls={`session-${session.id}`}
+      aria-label={t("Open details for %(title)s", { title: session.title })}
       aria-describedby={describedBy}
       onClick={(event) => {
         if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) {
