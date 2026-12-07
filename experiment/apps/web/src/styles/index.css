@@ -363,6 +363,10 @@ body {
   -webkit-overflow-scrolling: touch;
 }
 
+body {
+  overflow: hidden;
+}
+
 /* Every page wears the shell (base.html and the self-contained 500), so the
    document never scrolls and the root needs no scrollbar gutter — .app-scroll
    below reserves the only one, for the only scroller there is.
@@ -415,6 +419,7 @@ body:has(dialog.modal[open]) .app-scroll {
 }
 
 @media print {
+  body,
   .app-shell {
     height: auto;
     overflow: visible;
