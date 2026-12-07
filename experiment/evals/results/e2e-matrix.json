@@ -2,7 +2,7 @@
   "runs": {
     "baseline": {
       "baseUrl": "http://localhost:8000",
-      "durationMs": 405596.99199999997,
+      "durationMs": 470469.31299999997,
       "exitCode": 1,
       "files": {
         "about.spec.ts": {
@@ -14,7 +14,7 @@
         "anonymous-enrollment.spec.ts": {
           "failed": 0,
           "flaky": 0,
-          "passed": 1,
+          "passed": 2,
           "skipped": 0
         },
         "anonymous-proposal.spec.ts": {
@@ -68,7 +68,7 @@
         "event-hero.spec.ts": {
           "failed": 0,
           "flaky": 0,
-          "passed": 11,
+          "passed": 12,
           "skipped": 0
         },
         "event-location-crumbs.spec.ts": {
@@ -110,7 +110,7 @@
         "event-schedule-views.spec.ts": {
           "failed": 0,
           "flaky": 0,
-          "passed": 34,
+          "passed": 35,
           "skipped": 0
         },
         "event-schedule-views.webkit.spec.ts": {
@@ -218,7 +218,7 @@
         "proposal-duration.spec.ts": {
           "failed": 0,
           "flaky": 0,
-          "passed": 1,
+          "passed": 2,
           "skipped": 0
         },
         "proposal-form-layout.spec.ts": {
@@ -464,12 +464,12 @@
         "worst-case.spec.ts",
         "write-in-fields.spec.ts"
       ],
-      "finishedAt": "2026-12-05T20:27:47.755Z",
+      "finishedAt": "2026-12-07T01:18:11.543Z",
       "projects": [
         "chromium",
         "chromium-auth"
       ],
-      "reportFile": "evals/results/e2e/2026-12-05T20-20-59Z-matrix-baseline/report.json"
+      "reportFile": "evals/results/e2e/2026-12-07T01-10-18Z-matrix-baseline/report.json"
     },
     "new": {
       "baseUrl": "http://localhost:8000",
