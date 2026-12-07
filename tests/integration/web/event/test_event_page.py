@@ -132,7 +132,7 @@ _PROPOSALS_IN_QUEUE = 5
 # nothing reads (#1063) adds a fixed number of queries per page, which a
 # constant-in-N check never sees. One of them asks whether the event sells
 # tickets; a free event stops there.
-_EVENT_PAGE_QUERIES = 17
+_EVENT_PAGE_QUERIES = 16
 
 
 class TestEventPageView:

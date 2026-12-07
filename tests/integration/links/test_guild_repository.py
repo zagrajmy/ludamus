@@ -448,7 +448,7 @@ class TestMarksForSessions:
         session.facilitators.add(facilitator)
 
         result = GuildRepository.marks_for_sessions(
-            sphere_id=sphere.pk, session_pks=[session.pk, other.pk]
+            sphere_id=sphere.pk, presenter_ids={session.pk: None, other.pk: None}
         )
 
         assert result == {
@@ -458,7 +458,7 @@ class TestMarksForSessions:
     def test_does_not_query_for_an_empty_page(self, sphere, django_assert_num_queries):
         with django_assert_num_queries(0):
             assert not GuildRepository.marks_for_sessions(
-                sphere_id=sphere.pk, session_pks=[]
+                sphere_id=sphere.pk, presenter_ids={}
             )
 
     def test_excludes_a_guild_from_another_sphere(self, sphere, other_sphere):
@@ -475,7 +475,7 @@ class TestMarksForSessions:
         session.facilitators.add(facilitator)
 
         assert not GuildRepository.marks_for_sessions(
-            sphere_id=sphere.pk, session_pks=[session.pk]
+            sphere_id=sphere.pk, presenter_ids={session.pk: None}
         )
 
     def test_prefers_the_presenters_guild_over_a_cofacilitator(self, sphere):
@@ -493,7 +493,7 @@ class TestMarksForSessions:
         session.facilitators.add(cofacilitator)
 
         result = GuildRepository.marks_for_sessions(
-            sphere_id=sphere.pk, session_pks=[session.pk]
+            sphere_id=sphere.pk, presenter_ids={session.pk: presenter.pk}
         )
 
         assert result == {
@@ -512,7 +512,7 @@ class TestMarksForSessions:
         session.facilitators.add(facilitator)
 
         result = GuildRepository.marks_for_sessions(
-            sphere_id=sphere.pk, session_pks=[session.pk]
+            sphere_id=sphere.pk, presenter_ids={session.pk: None}
         )
 
         assert result == {

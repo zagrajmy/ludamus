@@ -3155,6 +3155,11 @@ msgstr "Twoje imię lub pseudonim"
 msgid "Duration"
 msgstr "Czas trwania"
 
+#: src/ludamus/gates/web/django/event/schedule.py
+#, python-format
+msgid "Jump to %(day)s %(time)s"
+msgstr "Przejdź do %(day)s %(time)s"
+
 #: src/ludamus/gates/web/django/event/status_pills.py
 #: src/ludamus/templates/panel/base.html
 #: src/ludamus/templates/panel/proposal-settings.html
@@ -9510,11 +9515,6 @@ msgstr "Zgłoś"
 #: src/ludamus/templates/event/_compact_schedule.html
 msgid "Jump to time"
 msgstr "Przejdź do godziny"
-
-#: src/ludamus/templates/event/_compact_schedule.html
-#, python-format
-msgid "Jump to %(day)s %(time)s"
-msgstr "Przejdź do %(day)s %(time)s"
 
 #: src/ludamus/templates/event/_hero_tools.html
 msgid "Print the program"
