@@ -53,6 +53,7 @@ import {
   menuPropsOf,
 } from "../../client/effect-ui/pages/panel-proposal-detail.js";
 import { ProposalFormIsland } from "../../client/effect-ui/pages/panel-proposal-form.js";
+import { ProposalSettingsIsland } from "../../client/effect-ui/pages/panel-proposal-settings.js";
 import {
   ProposalFiltersForm,
   ProposalTools,
@@ -61,6 +62,7 @@ import {
 import { SphereSettingsIsland } from "../../client/effect-ui/pages/panel-sphere-settings.js";
 import { TimetableBoard } from "../../client/effect-ui/pages/panel-timetable.js";
 import { TrackFormIsland } from "../../client/effect-ui/pages/panel-tracks.js";
+import { SpaceTreeIsland } from "../../client/effect-ui/pages/panel-venues.js";
 import { PanelPage } from "../../client/effect-ui/pages/panel.js";
 import {
   ProposeContent,
@@ -326,6 +328,16 @@ const panelPageIslands = (page: PanelPageFlags, locale: ShellFlags["locale"]) =>
           ]
         : []),
     ],
+    ProposalSettings: ({ flags }) => [
+      island(
+        "proposal-settings",
+        HtmlServer.renderToHtml(
+          ProposalSettingsIsland,
+          { ...flags, locale },
+          islandOptions
+        )
+      ),
+    ],
     ProposalForm: ({ flags }) => [
       island(
         "proposal-form",
@@ -337,6 +349,8 @@ const panelPageIslands = (page: PanelPageFlags, locale: ShellFlags["locale"]) =>
       ),
     ],
     Proposals: ({ flags }) => proposalsIslands(flags, locale),
+    SpaceCopy: () => [],
+    SpaceForm: () => [],
     SphereSettings: ({ flags }) => [
       island(
         "sphere-settings",
@@ -368,6 +382,17 @@ const panelPageIslands = (page: PanelPageFlags, locale: ShellFlags["locale"]) =>
       ),
     ],
     Tracks: () => [confirmIsland(locale)],
+    Venues: ({ flags }) => [
+      island(
+        "space-tree",
+        HtmlServer.renderToHtml(
+          SpaceTreeIsland,
+          { ...flags, locale },
+          islandOptions
+        )
+      ),
+      confirmIsland(locale),
+    ],
   });
 
 const panelIslands = (

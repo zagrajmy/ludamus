@@ -23,6 +23,10 @@ import {
   respondToPanelAction,
 } from "./server/pages/panel/actions.js";
 import {
+  isVenueActionPath,
+  respondToVenueAction,
+} from "./server/pages/panel/venue-actions.js";
+import {
   isProposeStepPath,
   respondToProposeStep,
 } from "./server/pages/propose.js";
@@ -57,6 +61,15 @@ const renderPageEffect = Effect.fn("renderPage")(function* renderPageEffect(
     isPanelActionPath(new URL(request.url).pathname)
   ) {
     return yield* respondToPanelAction(
+      yield* loadRequestContext(request, sphere)
+    );
+  }
+
+  if (
+    request.method === "POST" &&
+    isVenueActionPath(new URL(request.url).pathname)
+  ) {
+    return yield* respondToVenueAction(
       yield* loadRequestContext(request, sphere)
     );
   }

@@ -1,9 +1,23 @@
-import { EventId, Space, SpaceId, SpaceStore } from "@zagrajmy/core";
+import {
+  EventId,
+  Space,
+  SpaceDraft,
+  SpaceId,
+  SpaceStore,
+  StoreError,
+} from "@zagrajmy/core";
 import type { Location } from "@zagrajmy/core";
-import { Effect, Layer, Schema } from "effect";
+import { DateTime, Effect, Layer, Schema } from "effect";
 import { SqlClient } from "effect/sql/SqlClient";
 
-import { decodeInput, decodeOne, decodeRows, SqlDateTime } from "./rows.js";
+import {
+  decodeInput,
+  decodeOne,
+  decodeRows,
+  SqlDateTime,
+  storeFailure,
+  toSqlDateTime,
+} from "./rows.js";
 import { LocationRow } from "./shared-rows.js";
 import { ROW_BUDGET } from "./sql-fragments.js";
 
@@ -22,6 +36,27 @@ const SPACE_COLUMNS = `
 const LocatedRow = Schema.Struct({ ...LocationRow.fields, leafId: SpaceId });
 
 const ScopeInput = Schema.Struct({ eventId: EventId, id: SpaceId });
+
+const IdRow = Schema.Struct({ id: SpaceId });
+
+const TrackNameRow = Schema.Struct({ name: Schema.String, spaceId: SpaceId });
+
+const ExistsRow = Schema.Struct({ taken: Schema.Int });
+
+const SlugInput = Schema.Struct({
+  eventId: EventId,
+  excludeId: Schema.NullOr(SpaceId),
+  parentId: Schema.NullOr(SpaceId),
+  slug: Schema.String,
+});
+
+const UpdateInput = Schema.Struct({ draft: SpaceDraft, id: SpaceId });
+
+const ReorderInput = Schema.Struct({
+  eventId: EventId,
+  ids: Schema.Array(SpaceId),
+  parentId: Schema.NullOr(SpaceId),
+});
 
 export const locationsQuery = (sql: SqlClient, eventId: EventId) => sql`
   WITH RECURSIVE chain(leafId, id, parentId, name, ord, depth) AS (
@@ -99,7 +134,168 @@ export const makeSpaceStore = Effect.gen(function* makeSpaceStore() {
     }
   );
 
-  return SpaceStore.of({ listByEvent, locationsByEvent, readInEvent });
+  const idsWithSessions = Effect.fn("SpaceStore.idsWithSessions")(
+    function* idsWithSessions(eventId: EventId) {
+      const valid = yield* decodeInput(
+        "SpaceStore.idsWithSessions",
+        EventId
+      )(eventId);
+
+      const rows = yield* sql`
+        SELECT DISTINCT ai.space_id AS id FROM agenda_item ai
+        JOIN space sp ON sp.id = ai.space_id
+        WHERE sp.event_id = ${valid}
+        LIMIT ${ROW_BUDGET.eventSpaces}
+      `.pipe(decodeRows("SpaceStore.idsWithSessions", IdRow));
+
+      return rows.map((row) => row.id);
+    }
+  );
+
+  const trackNamesByEvent = Effect.fn("SpaceStore.trackNamesByEvent")(
+    function* trackNamesByEvent(eventId: EventId) {
+      const valid = yield* decodeInput(
+        "SpaceStore.trackNamesByEvent",
+        EventId
+      )(eventId);
+
+      return yield* sql`
+        SELECT ts.space_id AS spaceId, t.name AS name FROM track_spaces ts
+        JOIN track t ON t.id = ts.track_id
+        JOIN space sp ON sp.id = ts.space_id
+        WHERE sp.event_id = ${valid}
+        ORDER BY t.name
+        LIMIT ${ROW_BUDGET.eventSpaces}
+      `.pipe(decodeRows("SpaceStore.trackNamesByEvent", TrackNameRow));
+    }
+  );
+
+  const slugExists = Effect.fn("SpaceStore.slugExists")(function* slugExists(
+    options: typeof SlugInput.Type
+  ) {
+    const input = yield* decodeInput(
+      "SpaceStore.slugExists",
+      SlugInput
+    )(options);
+
+    const parent =
+      input.parentId === null
+        ? sql`parent_id IS NULL`
+        : sql`parent_id = ${input.parentId}`;
+
+    const rows = yield* sql`
+      SELECT COUNT(*) AS taken FROM space
+      WHERE event_id = ${input.eventId} AND ${parent} AND slug = ${input.slug}
+        AND id != ${input.excludeId ?? 0}
+    `.pipe(decodeRows("SpaceStore.slugExists", ExistsRow));
+
+    return (rows[0]?.taken ?? 0) > 0;
+  });
+
+  const insert = Effect.fn("SpaceStore.insert")(function* insert(
+    draft: SpaceDraft
+  ) {
+    const valid = yield* decodeInput("SpaceStore.insert", SpaceDraft)(draft);
+    const now = toSqlDateTime(yield* DateTime.now);
+
+    const rows = yield* sql`
+      INSERT INTO space (event_id, parent_id, name, slug, capacity, description,
+        location, "order", programme_order, creation_time, modification_time)
+      VALUES (${valid.eventId}, ${valid.parentId}, ${valid.name}, ${valid.slug},
+        ${valid.capacity}, ${valid.description}, ${valid.location}, ${valid.order},
+        ${valid.programmeOrder}, ${now}, ${now})
+      RETURNING id
+    `.pipe(decodeRows("SpaceStore.insert", IdRow));
+
+    const [inserted] = rows;
+
+    if (inserted === undefined) {
+      return yield* new StoreError({
+        operation: "SpaceStore.insert",
+        reason: "insert returned no id",
+      });
+    }
+
+    return inserted.id;
+  });
+
+  const update = Effect.fn("SpaceStore.update")(function* update(
+    options: typeof UpdateInput.Type
+  ) {
+    const { draft, id } = yield* decodeInput(
+      "SpaceStore.update",
+      UpdateInput
+    )(options);
+
+    const now = toSqlDateTime(yield* DateTime.now);
+
+    yield* sql`
+      UPDATE space SET parent_id = ${draft.parentId}, name = ${draft.name},
+        slug = ${draft.slug}, capacity = ${draft.capacity},
+        description = ${draft.description}, location = ${draft.location},
+        "order" = ${draft.order}, modification_time = ${now}
+      WHERE id = ${id} AND event_id = ${draft.eventId}
+    `.pipe(storeFailure("SpaceStore.update"));
+  });
+
+  const deleteMany = Effect.fn("SpaceStore.deleteMany")(function* deleteMany(
+    ids: readonly SpaceId[]
+  ) {
+    const valid = yield* decodeInput(
+      "SpaceStore.deleteMany",
+      Schema.Array(SpaceId)
+    )(ids);
+
+    if (valid.length === 0) {
+      return;
+    }
+
+    yield* Effect.all([
+      sql`DELETE FROM track_spaces WHERE ${sql.in("space_id", valid)}`,
+      sql`DELETE FROM event_map_spaces WHERE ${sql.in("space_id", valid)}`,
+      sql`UPDATE schedule_change_log SET old_space_id = NULL WHERE ${sql.in("old_space_id", valid)}`,
+      sql`UPDATE schedule_change_log SET new_space_id = NULL WHERE ${sql.in("new_space_id", valid)}`,
+      sql`DELETE FROM space WHERE ${sql.in("id", valid)}`,
+    ]).pipe(storeFailure("SpaceStore.deleteMany"));
+  });
+
+  const reorder = Effect.fn("SpaceStore.reorder")(function* reorder(
+    options: typeof ReorderInput.Type
+  ) {
+    const input = yield* decodeInput(
+      "SpaceStore.reorder",
+      ReorderInput
+    )(options);
+
+    const parent =
+      input.parentId === null
+        ? sql`parent_id IS NULL`
+        : sql`parent_id = ${input.parentId}`;
+
+    const now = toSqlDateTime(yield* DateTime.now);
+
+    yield* Effect.forEach(
+      input.ids,
+      (id, order) => sql`
+        UPDATE space SET "order" = ${order}, modification_time = ${now}
+        WHERE id = ${id} AND event_id = ${input.eventId} AND ${parent} AND "order" != ${order}
+      `,
+      { discard: true }
+    ).pipe(storeFailure("SpaceStore.reorder"));
+  });
+
+  return SpaceStore.of({
+    deleteMany,
+    idsWithSessions,
+    insert,
+    listByEvent,
+    locationsByEvent,
+    readInEvent,
+    reorder,
+    slugExists,
+    trackNamesByEvent,
+    update,
+  });
 });
 
 export const SpaceStoreLive = Layer.effect(SpaceStore, makeSpaceStore);

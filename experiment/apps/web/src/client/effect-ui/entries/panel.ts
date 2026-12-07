@@ -119,6 +119,34 @@ const pageIslands = Layer.mergeAll(
       )
     )
   ),
+  hydrateIsland("proposal-settings", (container, state) =>
+    Layer.unwrap(
+      loaded(() => import("../pages/panel-proposal-settings.js")).pipe(
+        Effect.map(({ ProposalSettingsIsland }) =>
+          HtmlHydrate.hydrate(
+            ProposalSettingsIsland,
+            HtmlHydrate.decodeProps(ProposalSettingsIsland, state),
+            container,
+            state
+          )
+        )
+      )
+    )
+  ),
+  hydrateIsland("space-tree", (container, state) =>
+    Layer.unwrap(
+      loaded(() => import("../pages/panel-venues.js")).pipe(
+        Effect.map(({ SpaceTreeIsland }) =>
+          HtmlHydrate.hydrate(
+            SpaceTreeIsland,
+            HtmlHydrate.decodeProps(SpaceTreeIsland, state),
+            container,
+            state
+          )
+        )
+      )
+    )
+  ),
   hydrateIsland("sphere-settings", (container, state) =>
     Layer.unwrap(
       loaded(() => import("../pages/panel-sphere-settings.js")).pipe(

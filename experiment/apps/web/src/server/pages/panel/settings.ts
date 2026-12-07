@@ -1,4 +1,5 @@
 import type { Event } from "@zagrajmy/core";
+import { EventStore } from "@zagrajmy/core";
 import { EVENT_TIME_ZONE } from "@zagrajmy/core/availability";
 import {
   choiceOf,
@@ -11,6 +12,7 @@ import { DateTime, Effect, Option } from "effect";
 
 import type {
   EventSettingsFlags,
+  ProposalSettingsFlags,
   SphereSettingsFlags,
 } from "../../../client/panel/settings/flags.js";
 import { mediaUrl } from "../../request-context.js";
@@ -65,6 +67,26 @@ export const loadEventSettings = Effect.fn("PanelPages.loadEventSettings")(
     return flags;
   }
 );
+
+export const loadProposalSettings = Effect.fn(
+  "PanelPages.loadProposalSettings"
+)(function* loadProposalSettings(event: Event) {
+  const settings = yield* (yield* EventStore).readProposalSettings(event.id);
+
+  const flags: ProposalSettingsFlags = {
+    eventSlug: event.slug,
+    values: {
+      allowAnonymousProposals: settings.allowAnonymousProposals,
+      description: settings.description,
+      proposalEndTime:
+        event.proposalEndTime === null ? "" : wall(event.proposalEndTime),
+      proposalStartTime:
+        event.proposalStartTime === null ? "" : wall(event.proposalStartTime),
+    },
+  };
+
+  return flags;
+});
 
 export const loadSphereSettingsPage = Effect.fn(
   "PanelPages.loadSphereSettings"

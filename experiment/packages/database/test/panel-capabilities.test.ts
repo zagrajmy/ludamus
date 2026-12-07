@@ -32,6 +32,14 @@ import {
   deleteTrackHandler,
   updateTrackHandler,
 } from "@zagrajmy/core/panel/tracks";
+import {
+  SPACE_DELETE_REFUSED,
+  copySpaceToEventHandler,
+  createSpaceHandler,
+  deleteSpaceHandler,
+  duplicateSpaceHandler,
+  updateSpaceHandler,
+} from "@zagrajmy/core/panel/venues";
 import { wallClockOf } from "@zagrajmy/core/placement";
 import { MediaStore } from "@zagrajmy/core/ports/media-store";
 import { DateTime, Duration, Effect, Option, Predicate, Schema } from "effect";
@@ -853,6 +861,118 @@ layer(DatabaseTest, { buildPerTest: true })(
         expect(saved).toStrictEqual({ slug: "thornwood-days" });
         expect(yield* eventName("thornwood-days")).toBe(settingsForm.name);
       })
+    );
+    it.effect(
+      "a space of another event cannot be edited, deleted, duplicated or nested into",
+      () =>
+        Effect.gen(function* foreignSpaceWrites() {
+          const foreignSpaceId = Number(
+            yield* scalar(
+              `SELECT space.id AS value FROM space
+                JOIN event ON event.id = space.event_id
+                WHERE event.slug <> 'thornwood-days' LIMIT 1`
+            )
+          );
+
+          const nameBefore = yield* scalar(
+            `SELECT name AS value FROM space WHERE id = ${foreignSpaceId}`
+          );
+
+          const before = yield* countRows("space");
+          const fields = { capacity: "", description: "", location: "" };
+
+          const failures = yield* Effect.all([
+            updateSpaceHandler({
+              ...fields,
+              eventSlug: "thornwood-days",
+              name: "Hijacked",
+              parent: "",
+              spaceId: foreignSpaceId,
+            }).pipe(asRootManager, Effect.flip),
+            deleteSpaceHandler({
+              eventSlug: "thornwood-days",
+              spaceId: foreignSpaceId,
+            }).pipe(asRootManager, Effect.flip),
+            duplicateSpaceHandler({
+              eventSlug: "thornwood-days",
+              spaceId: foreignSpaceId,
+            }).pipe(asRootManager, Effect.flip),
+            createSpaceHandler({
+              ...fields,
+              eventSlug: "thornwood-days",
+              name: "Nested Intruder",
+              parentId: foreignSpaceId,
+            }).pipe(asRootManager, Effect.flip),
+          ]);
+
+          expect(failures.map((failure) => failure._tag)).toEqual([
+            "NotFound",
+            "NotFound",
+            "NotFound",
+            "NotFound",
+          ]);
+          expect(yield* countRows("space")).toBe(before);
+          expect(
+            yield* scalar(
+              `SELECT name AS value FROM space WHERE id = ${foreignSpaceId}`
+            )
+          ).toBe(nameBefore);
+        })
+    );
+
+    it.effect("a space cannot be copied to an event of another sphere", () =>
+      Effect.gen(function* foreignTarget() {
+        const oakRoom = yield* spaceIdOf({
+          event: "thornwood-days",
+          name: "Oak Room",
+        });
+
+        const crewEvent = Number(
+          yield* scalar(
+            "SELECT id AS value FROM event WHERE slug = 'crew-open-night'"
+          )
+        );
+
+        const before = yield* countRows("space");
+
+        const failure = yield* copySpaceToEventHandler({
+          eventSlug: "thornwood-days",
+          spaceId: oakRoom,
+          targetEventId: crewEvent,
+        }).pipe(asRootManager, Effect.flip);
+
+        expect(failure._tag).toBe("NotFound");
+        expect(yield* countRows("space")).toBe(before);
+      })
+    );
+
+    it.effect(
+      "a space holding a scheduled session refuses deletion and keeps its subtree",
+      () =>
+        Effect.gen(function* bookedSpace() {
+          const booked = Number(
+            yield* scalar(
+              `SELECT space.id AS value FROM space
+                JOIN event ON event.id = space.event_id
+                JOIN agenda_item ON agenda_item.space_id = space.id
+                WHERE event.slug = 'sunhaven-festival' LIMIT 1`
+            )
+          );
+
+          const before = yield* countRows("space");
+
+          const failure = yield* deleteSpaceHandler({
+            eventSlug: "sunhaven-festival",
+            spaceId: booked,
+          }).pipe(asRootManager, Effect.flip);
+
+          expect(failure).toEqual(
+            new FormInvalid({
+              errors: [formError("", SPACE_DELETE_REFUSED)],
+            })
+          );
+          expect(yield* countRows("space")).toBe(before);
+        })
     );
   }
 );

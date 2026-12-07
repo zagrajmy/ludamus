@@ -4,6 +4,7 @@ import {
   EventListItem,
   EventProposalSettings,
   EventSettingsChanges,
+  ProposalSettingsChanges,
   EventStore,
   EventSummary,
 } from "@zagrajmy/core";
@@ -68,6 +69,14 @@ const SettingsInput = Schema.Struct({
   changes: EventSettingsChanges,
   id: Event.fields.id,
 });
+
+const ProposalSettingsInput = Schema.Struct({
+  changes: ProposalSettingsChanges,
+  id: Event.fields.id,
+});
+
+const sqlTimeOrNull = (value: DateTime.Utc | null) =>
+  value === null ? null : toSqlDateTime(value);
 
 const sqlBoolOrNull = (value: boolean | null) =>
   value === null ? null : Number(value);
@@ -378,8 +387,43 @@ export const makeEventStore = Effect.gen(function* makeEventStore() {
     }
   );
 
+  const updateProposalSettings = Effect.fn("EventStore.updateProposalSettings")(
+    function* updateProposalSettings(
+      options: typeof ProposalSettingsInput.Type
+    ) {
+      const { changes, id } = yield* decodeInput(
+        "EventStore.updateProposalSettings",
+        ProposalSettingsInput
+      )(options);
+
+      const start = sqlTimeOrNull(changes.proposalStartTime);
+      const end = sqlTimeOrNull(changes.proposalEndTime);
+
+      yield* sql`
+        UPDATE event SET proposal_start_time = ${start}, proposal_end_time = ${end}
+        WHERE id = ${id}
+      `.pipe(storeFailure("EventStore.updateProposalSettings"));
+
+      yield* sql`
+        INSERT INTO event_proposal_settings (event_id, description, allow_anonymous_proposals)
+        VALUES (${id}, ${changes.description}, ${Number(changes.allowAnonymousProposals)})
+        ON CONFLICT (event_id) DO UPDATE SET
+          description = excluded.description,
+          allow_anonymous_proposals = excluded.allow_anonymous_proposals
+      `.pipe(storeFailure("EventStore.updateProposalSettings"));
+
+      if (changes.applyDatesToCategories) {
+        yield* sql`
+          UPDATE proposal_category SET start_time = ${start}, end_time = ${end}
+          WHERE event_id = ${id}
+        `.pipe(storeFailure("EventStore.updateProposalSettings"));
+      }
+    }
+  );
+
   return EventStore.of({
     readSettingsDefaults,
+    updateProposalSettings,
     updateSettings,
     listBySphere,
     listForFeed,

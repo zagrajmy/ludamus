@@ -35,7 +35,11 @@ const LOGO_INPUT_ID = "id_logo";
 
 const LOGO_ACCEPT = IMAGE_ACCEPT;
 
-export const settingsTabs = (slug: string, t: Translator) =>
+export const settingsTabs = (
+  slug: string,
+  t: Translator,
+  activeKey = "general"
+) =>
   [
     { key: "general", label: t.t("General"), rest: "settings/" },
     {
@@ -62,7 +66,7 @@ export const settingsTabs = (slug: string, t: Translator) =>
     },
     { key: "mcp", label: t.t("MCP access"), rest: "settings/mcp/" },
   ].map((tab) => ({
-    active: tab.key === "general",
+    active: tab.key === activeKey,
     href: eventPath(slug, tab.rest),
     key: tab.key,
     label: tab.label,

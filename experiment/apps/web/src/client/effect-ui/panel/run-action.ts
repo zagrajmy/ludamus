@@ -36,14 +36,18 @@ const listSections: Readonly<Record<PanelActionKind, string>> = {
   "change-status": "proposals",
   "delete-facilitator": "facilitators",
   "delete-proposal": "proposals",
+  "delete-space": "venues",
   "delete-track": "tracks",
+  "duplicate-space": "venues",
   "restore-facilitator": "facilitators",
   "restore-proposal": "proposals",
 };
 
 const returnsToList = new Set<PanelActionKind>([
   "delete-proposal",
+  "delete-space",
   "delete-track",
+  "duplicate-space",
   "restore-proposal",
 ]);
 
@@ -64,7 +68,9 @@ const successTexts: Readonly<Record<PanelActionKind, string>> = {
   "change-status": "Proposal moved back to pending.",
   "delete-facilitator": "Facilitator deleted.",
   "delete-proposal": "Proposal deleted.",
+  "delete-space": "Space deleted successfully.",
   "delete-track": "Track deleted.",
+  "duplicate-space": "Space duplicated successfully.",
   "restore-facilitator": "Facilitator restored.",
   "restore-proposal": "Proposal restored.",
 };
@@ -80,7 +86,9 @@ const missingTexts: Readonly<Record<PanelActionKind, string>> = {
   "change-status": "Proposal not found.",
   "delete-facilitator": "Facilitator not found.",
   "delete-proposal": "Proposal not found.",
+  "delete-space": "Space not found.",
   "delete-track": "Track not found.",
+  "duplicate-space": "Space not found.",
   "restore-facilitator": "Facilitator not found.",
   "restore-proposal": "Proposal not found.",
 };
@@ -193,8 +201,14 @@ const perform = (request: PanelActionRequest) =>
       Match.when("delete-proposal", () =>
         backend.deleteProposal({ eventSlug, proposalId })
       ),
+      Match.when("delete-space", () =>
+        backend.deleteSpace({ eventSlug, spaceId: proposalId })
+      ),
       Match.when("delete-track", () =>
         backend.deleteTrack({ eventSlug, trackSlug: target })
+      ),
+      Match.when("duplicate-space", () =>
+        backend.duplicateSpace({ eventSlug, spaceId: proposalId })
       ),
       Match.when("restore-facilitator", () =>
         backend.restoreFacilitator({ eventSlug, facilitatorSlug: target })

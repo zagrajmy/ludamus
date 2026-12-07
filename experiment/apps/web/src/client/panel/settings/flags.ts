@@ -65,3 +65,19 @@ export const SphereSettingsFlags = Schema.Struct({
 });
 
 export type SphereSettingsFlags = typeof SphereSettingsFlags.Type;
+
+export const ProposalSettingsValues = Schema.Struct({
+  allowAnonymousProposals: Schema.Boolean,
+  description: Schema.String,
+  proposalEndTime: Schema.String,
+  proposalStartTime: Schema.String,
+});
+
+export type ProposalSettingsValues = typeof ProposalSettingsValues.Type;
+
+export const ProposalSettingsFlags = Schema.Struct({
+  eventSlug: Schema.String,
+  values: ProposalSettingsValues,
+});
+
+export type ProposalSettingsFlags = typeof ProposalSettingsFlags.Type;

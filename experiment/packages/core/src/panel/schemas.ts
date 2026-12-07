@@ -87,6 +87,17 @@ export const EventSettingsForm = Schema.Struct({
 
 export type EventSettingsForm = typeof EventSettingsForm.Type;
 
+export const ProposalSettingsForm = Schema.Struct({
+  ...EventSlugInput,
+  allowAnonymousProposals: Schema.Boolean,
+  applyDatesToCategories: Schema.Boolean,
+  description: Schema.String,
+  proposalEndTime: Schema.String,
+  proposalStartTime: Schema.String,
+});
+
+export type ProposalSettingsForm = typeof ProposalSettingsForm.Type;
+
 export const EncountersPolicy = Schema.Literals([
   "none",
   "managers",
@@ -136,6 +147,57 @@ export const TrackRef = Schema.Struct({
   ...EventSlugInput,
   trackSlug: Schema.String,
 });
+
+export const SpaceFields = {
+  capacity: Schema.String,
+  description: Schema.String,
+  location: Schema.String,
+  name: Schema.String,
+};
+
+export const SpaceForm = Schema.Struct({
+  ...EventSlugInput,
+  ...SpaceFields,
+  parentId: Schema.NullOr(Schema.Int),
+});
+
+export type SpaceForm = typeof SpaceForm.Type;
+
+export const SpaceEditForm = Schema.Struct({
+  ...EventSlugInput,
+  ...SpaceFields,
+  parent: Schema.String,
+  spaceId: Schema.Int,
+});
+
+export type SpaceEditForm = typeof SpaceEditForm.Type;
+
+export const SpaceRef = Schema.Struct({
+  ...EventSlugInput,
+  spaceId: Schema.Int,
+});
+
+export type SpaceRef = typeof SpaceRef.Type;
+
+export const SpaceCopy = Schema.Struct({
+  ...EventSlugInput,
+  spaceId: Schema.Int,
+  targetEventId: Schema.Int,
+});
+
+export type SpaceCopy = typeof SpaceCopy.Type;
+
+export const SpaceReorder = Schema.Struct({
+  ...EventSlugInput,
+  parentId: Schema.NullOr(Schema.Int),
+  spaceIds: Schema.Array(Schema.Int),
+});
+
+export type SpaceReorder = typeof SpaceReorder.Type;
+
+export const SavedSpace = Schema.Struct({ id: Schema.Int });
+
+export const CopiedSpace = Schema.Struct({ eventName: Schema.String });
 
 export const SavedSlug = Schema.Struct({ slug: Schema.String });
 

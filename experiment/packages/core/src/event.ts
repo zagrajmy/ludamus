@@ -109,6 +109,16 @@ export const EventSettingsChanges = Schema.Struct({
 
 export type EventSettingsChanges = typeof EventSettingsChanges.Type;
 
+export const ProposalSettingsChanges = Schema.Struct({
+  allowAnonymousProposals: Schema.Boolean,
+  applyDatesToCategories: Schema.Boolean,
+  description: Schema.String,
+  proposalEndTime: Schema.NullOr(Schema.DateTimeUtc),
+  proposalStartTime: Schema.NullOr(Schema.DateTimeUtc),
+});
+
+export type ProposalSettingsChanges = typeof ProposalSettingsChanges.Type;
+
 interface EventClock {
   readonly endTime: DateTime.Utc;
   readonly proposalEndTime: DateTime.Utc | null;

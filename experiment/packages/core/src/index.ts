@@ -60,6 +60,7 @@ export {
   EventListItem,
   EventProposalSettings,
   EventSettingsChanges,
+  ProposalSettingsChanges,
   EventSettingsDefaults,
   EventSummary,
   EventVisibility,
@@ -179,6 +180,7 @@ export {
   SPACE_MAX_DEPTH,
   SortPathStep,
   Space,
+  SpaceDraft,
   SpaceOption,
 } from "./space.js";
 

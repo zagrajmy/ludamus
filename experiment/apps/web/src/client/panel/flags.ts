@@ -16,9 +16,14 @@ import {
   ProposalFormFlags,
   ProposalsFlags,
 } from "./proposals/flags.js";
-import { EventSettingsFlags, SphereSettingsFlags } from "./settings/flags.js";
+import {
+  EventSettingsFlags,
+  ProposalSettingsFlags,
+  SphereSettingsFlags,
+} from "./settings/flags.js";
 import { TimetableFlags } from "./timetable/flags.js";
 import { TrackFormFlags, TracksFlags } from "./tracks/flags.js";
+import { SpaceCopyFlags, SpaceFormFlags, VenuesFlags } from "./venues/flags.js";
 
 export const PanelPageFlags = UiSchema.TaggedEnum({
   Cfp: { flags: CfpFlags },
@@ -31,11 +36,15 @@ export const PanelPageFlags = UiSchema.TaggedEnum({
   Facilitators: { flags: FacilitatorsFlags },
   ProposalDetail: { flags: ProposalDetailFlags },
   ProposalForm: { flags: ProposalFormFlags },
+  ProposalSettings: { flags: ProposalSettingsFlags },
   Proposals: { flags: ProposalsFlags },
+  SpaceCopy: { flags: SpaceCopyFlags },
+  SpaceForm: { flags: SpaceFormFlags },
   SphereSettings: { flags: SphereSettingsFlags },
   Timetable: { flags: TimetableFlags },
   TrackForm: { flags: TrackFormFlags },
   Tracks: { flags: TracksFlags },
+  Venues: { flags: VenuesFlags },
 });
 
 export type PanelPageFlags = typeof PanelPageFlags.Type;

@@ -1,4 +1,5 @@
 import { restoreFacilitatorHandler } from "@zagrajmy/core/panel/facilitators";
+import type { PanelAccessDenied } from "@zagrajmy/core/panel/panel-access-denied";
 import { Effect, Predicate } from "effect";
 
 import type { FlashNote } from "../../flash.js";
@@ -15,7 +16,7 @@ const RESTORE_FACILITATOR =
 export const isPanelActionPath = (pathname: string) =>
   RESTORE_FACILITATOR.test(pathname);
 
-const isCrossSite = (request: Request) => {
+export const isCrossSite = (request: Request) => {
   if (request.headers.get("sec-fetch-site") === "cross-site") {
     return true;
   }
@@ -31,7 +32,7 @@ const isCrossSite = (request: Request) => {
   );
 };
 
-const redirect = (location: string, notes: readonly FlashNote[]) =>
+export const redirect = (location: string, notes: readonly FlashNote[]) =>
   new Response(null, {
     headers: { location, "set-cookie": flashCookieHeader(notes) },
     status: 302,
@@ -44,6 +45,30 @@ const postedNext = (form: FormData, fallback: string) => {
   const next = form.get("next");
 
   return Predicate.isString(next) && isLocalPath(next) ? next : fallback;
+};
+
+export const refusedRedirect = (
+  options: Readonly<{
+    back: string;
+    reason: PanelAccessDenied["reason"];
+    t: RequestContext["translator"]["t"];
+  }>
+) => {
+  const { back, reason, t } = options;
+
+  if (reason === "sign_in") {
+    return redirect(`${LOGIN_URL}?next=${encodeURIComponent(back)}`, []);
+  }
+
+  return redirect(reason === "read_only" ? back : "/", [
+    {
+      level: "error",
+      text:
+        reason === "read_only"
+          ? t("Your role can read the panel, but not make changes here.")
+          : t("You don't have permission to access the backoffice panel."),
+    },
+  ]);
 };
 
 export const respondToPanelAction = Effect.fn("PanelActions.respond")(
@@ -81,23 +106,7 @@ export const respondToPanelAction = Effect.fn("PanelActions.respond")(
             ])
           ),
         PanelAccessDenied: (denied) =>
-          Effect.succeed(
-            denied.reason === "sign_in"
-              ? redirect(`${LOGIN_URL}?next=${encodeURIComponent(back)}`, [])
-              : redirect(denied.reason === "read_only" ? back : "/", [
-                  {
-                    level: "error",
-                    text:
-                      denied.reason === "read_only"
-                        ? t(
-                            "Your role can read the panel, but not make changes here."
-                          )
-                        : t(
-                            "You don't have permission to access the backoffice panel."
-                          ),
-                  },
-                ])
-          ),
+          Effect.succeed(refusedRedirect({ back, reason: denied.reason, t })),
       }),
       providePanelServices(context)
     );
