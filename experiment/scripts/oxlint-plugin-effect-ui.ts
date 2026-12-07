@@ -672,6 +672,28 @@ const lazyBrowserReads = defineRule({
   },
 });
 
+const textareaThroughKit = defineRule({
+  create(context) {
+    return {
+      MemberExpression(node) {
+        if (propertyName(node) === "textarea") {
+          context.report({ messageId: "textarea", node });
+        }
+      },
+    };
+  },
+  meta: {
+    docs: {
+      description: "Build every textarea through the kit's `Textarea`.",
+    },
+    messages: {
+      textarea:
+        "A raw `h.textarea` loses its server-rendered text when the island hydrates: hydration skips writing a value that already matches, then removes the textarea's text child, and the field reads empty. Fix: use `Textarea(h, value)` from `kit/textarea.ts`, which restores the value on mount.",
+    },
+    type: "problem",
+  },
+});
+
 export default definePlugin({
   meta: { name: "effect-ui" },
   rules: {
@@ -682,5 +704,6 @@ export default definePlugin({
     "no-raw-event-attribute": noRawEventAttribute,
     "no-raw-html-sink": noRawHtmlSink,
     "pure-component-functions": pureComponentFunctions,
+    "textarea-through-kit": textareaThroughKit,
   },
 });

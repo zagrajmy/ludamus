@@ -24,6 +24,7 @@ import type { DropzoneFit, ShownImage } from "../kit/dropzone.js";
 import { inputLook, labelLook, selectLook } from "../kit/form.js";
 import { Icon } from "../kit/icon.js";
 import { TabShell } from "../kit/tabs.js";
+import { Textarea } from "../kit/textarea.js";
 import { IslandSlot } from "../shell/islands.js";
 import type { PanelPageView } from "./panel-view.js";
 
@@ -171,10 +172,9 @@ const TextArea = <M>(
   spec: FieldSpec & Readonly<{ rows: number; value: string }>
 ) =>
   Field(h, spec, (errors) =>
-    h.textarea
+    Textarea(h, spec.value)
       .id(`id_${spec.name}`)
       .attrs({ ...fieldAttrs(spec, errors), rows: String(spec.rows) })
-      .value(spec.value)
       .class(`${inputLook} leading-relaxed`)
   );
 

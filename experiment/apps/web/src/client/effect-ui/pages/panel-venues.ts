@@ -35,6 +35,7 @@ import {
   RunButton,
 } from "../kit/panel.js";
 import { TabShell } from "../kit/tabs.js";
+import { Textarea } from "../kit/textarea.js";
 import { IslandSlot } from "../shell/islands.js";
 import type { PanelPageView } from "./panel-view.js";
 
@@ -490,10 +491,9 @@ export const spaceFormView = <M>(
                 label: t.t("Location"),
               }),
               FormField(h, {
-                control: h.textarea
+                control: Textarea(h, values.description)
                   .id("id_description")
                   .attrs({ name: "description", rows: "3" })
-                  .value(values.description)
                   .class(`${inputLook} leading-relaxed`),
                 id: "id_description",
                 label: t.t("Description"),

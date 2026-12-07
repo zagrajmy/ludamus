@@ -32,6 +32,7 @@ import { Icon } from "../kit/icon.js";
 import { RunButton } from "../kit/panel.js";
 import { StatusBadge } from "../kit/session-status.js";
 import { TabShell } from "../kit/tabs.js";
+import { Textarea } from "../kit/textarea.js";
 import { IslandSlot } from "../shell/islands.js";
 import { panelCrumbs } from "../shell/panel-frame.js";
 import type { PanelPageView } from "./panel-view.js";
@@ -551,15 +552,14 @@ const CommentField = <M>(
       .attr("for", "id_internal_comment")
       .class(labelLook)
       .children(options.t.t("Internal comment")),
-    h.textarea
+    Textarea(h, options.value)
       .id("id_internal_comment")
       .attrs({
         "aria-describedby": "id_internal_comment_helptext",
         name: "internal_comment",
         rows: "3",
       })
-      .class(inputLook)
-      .value(options.value),
+      .class(inputLook),
     h.p
       .id("id_internal_comment_helptext")
       .class("mt-1 text-xs text-foreground-muted")

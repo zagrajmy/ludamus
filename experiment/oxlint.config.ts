@@ -83,7 +83,14 @@ export default defineConfig({
         "effect-ui/no-raw-event-attribute": "error",
         "effect-ui/no-raw-html-sink": "error",
         "effect-ui/pure-component-functions": "error",
+        "effect-ui/textarea-through-kit": "error",
         "rat-stack-boundaries/no-browser-server-imports": "error",
+      },
+    },
+    {
+      files: ["apps/web/src/client/effect-ui/kit/textarea.ts"],
+      rules: {
+        "effect-ui/textarea-through-kit": "off",
       },
     },
     {

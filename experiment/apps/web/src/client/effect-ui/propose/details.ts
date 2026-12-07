@@ -15,6 +15,7 @@ import { errorsOf, inplaceLook, lastValue } from "../../propose/look.js";
 import { Avatar } from "../kit/avatar.js";
 import { Icon } from "../kit/icon.js";
 import { DisclosureMenu, MenuSurface } from "../kit/menu.js";
+import { Textarea } from "../kit/textarea.js";
 import { DETAILS_FORM_ID } from "./commands.js";
 import { ChoiceList, DynamicField, flag } from "./fields.js";
 import type { H } from "./fields.js";
@@ -314,7 +315,7 @@ const DescriptionRow = (h: H, ctx: Ctx) => {
           .children(ctx.t.t("About this session"))
       ),
     h.div.class("text-sm leading-5 text-foreground").children(
-      h.textarea
+      Textarea(h, lastValue(ctx.model.detailsDraft, "description"))
         .attrs({
           "aria-invalid": invalid ? "true" : undefined,
           "data-ph-unmask": "",
@@ -327,7 +328,6 @@ const DescriptionRow = (h: H, ctx: Ctx) => {
           rows: "4",
         })
         .class(inplaceLook("textarea"))
-        .value(lastValue(ctx.model.detailsDraft, "description"))
         .on("input", ({ value }) =>
           ProposeMessage.ChangedDescription({ value })
         ),

@@ -24,6 +24,7 @@ import {
 import type { ShownImage } from "../kit/dropzone.js";
 import { inputLook, labelLook, selectLook } from "../kit/form.js";
 import { Icon } from "../kit/icon.js";
+import { Textarea } from "../kit/textarea.js";
 import { IslandSlot } from "../shell/islands.js";
 import type { PanelPageView } from "./panel-view.js";
 
@@ -168,14 +169,13 @@ const TextareaInput = <M>(h: Html.H<M>, spec: FieldSpec) => {
       t: spec.t,
       text: spec.label,
     }),
-    h.textarea
+    Textarea(h, spec.value)
       .id(id)
       .attrs({
         ...describedAttrs(described),
         name: spec.name,
         rows: "5",
       })
-      .value(spec.value)
       .class(textareaLook),
     Messages(h, described)
   );
