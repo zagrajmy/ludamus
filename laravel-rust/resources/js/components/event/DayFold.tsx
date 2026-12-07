@@ -90,7 +90,7 @@ export function DayFold({
       onClick={onToggle}
     >
       <span className="flex items-baseline gap-2">
-        <span>{day.name}</span>
+        <span>{day.name}</span>{" "}
         <span className="text-xs font-medium normal-case tracking-normal text-foreground-muted">
           {day.date}
         </span>
