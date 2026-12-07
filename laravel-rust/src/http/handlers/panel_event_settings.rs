@@ -2,9 +2,9 @@
 //! description, address, the cover image and logo, and the per-event overrides of the
 //! sphere's defaults.
 //!
-//! NOTE: the dates, the publication choice and the chat switch are left out. Publishing
-//! announces the event to followers and the chat switch revokes passes, which this slice
-//! cannot do, so those stay as stored and are changed in Django.
+//! NOTE: the publication choice and the chat switch are left out. Publishing announces the
+//! event to followers and the chat switch revokes passes, which this slice cannot do, so
+//! those stay as stored and are changed in Django.
 
 use laravel::db;
 use laravel::http::{Redirect, UploadedFile};
@@ -13,6 +13,7 @@ use laravel::prelude::*;
 use laravel::validation::InvalidInput;
 use serde::Serialize;
 
+use crate::http::context::parse_stored;
 use crate::http::panel::{Panel, panel};
 use crate::http::shell::set_title;
 use crate::uploads;
@@ -40,6 +41,10 @@ struct SettingsRow {
     auto_confirm_sessions: bool,
     use_session_cover_placeholders: bool,
     use_participants_label: bool,
+    #[serde(skip)]
+    start_time: String,
+    #[serde(skip)]
+    end_time: String,
 }
 
 #[derive(db::FromRow)]
@@ -85,7 +90,8 @@ pub(crate) async fn show(Params(slug): Params<String>, request: Request) -> lara
     let settings: Option<SettingsRow> = db::query!(
         "SELECT name, slug, description, address, cover_image, cover_image_original_name, logo,
                 logo_original_name, allow_facilitator_session_edit, require_session_space,
-                auto_confirm_sessions, use_session_cover_placeholders, use_participants_label
+                auto_confirm_sessions, use_session_cover_placeholders, use_participants_label,
+                start_time, end_time
          FROM event WHERE id = {event_id}"
     )
     .select_one_as()
@@ -119,6 +125,8 @@ pub(crate) async fn show(Params(slug): Params<String>, request: Request) -> lara
     );
     let cover_url = media_url(&settings.cover_image);
     let logo_url = media_url(&settings.logo);
+    let start_time = panel.context.local_input(&settings.start_time);
+    let end_time = panel.context.local_input(&settings.end_time);
     set_title(&panel.context, &panel.t("Event Settings"), false);
     let chrome = panel.chrome().await?;
     let shell = panel.shell().await?;
@@ -126,6 +134,7 @@ pub(crate) async fn show(Params(slug): Params<String>, request: Request) -> lara
         "Panel/EventSettings",
         props! {
             shell, chrome, settings,
+            startTime => start_time, endTime => end_time,
             coverUrl => cover_url, logoUrl => logo_url,
             editChoices => edit_choices, spaceChoices => space_choices,
             coverAccept => COVER_ACCEPT, logoAccept => LOGO_ACCEPT,
@@ -148,6 +157,8 @@ pub(crate) struct SettingsInput {
     auto_confirm_sessions: Option<String>,
     use_session_cover_placeholders: Option<String>,
     use_participants_label: Option<String>,
+    start_time: Option<String>,
+    end_time: Option<String>,
     cover_image: Option<UploadedFile>,
     #[serde(rename = "cover_image-clear")]
     cover_image_clear: Option<String>,
@@ -263,6 +274,32 @@ struct Cleaned {
     address: String,
     allow_edit: Option<bool>,
     require_space: Option<bool>,
+    dates: Option<(String, String)>,
+}
+
+/// Django's required `DateTimeField` pair, then `EventDatesInvalidError`: the end after the start.
+fn clean_dates(panel: &Panel, errors: &mut InvalidInput, input: &SettingsInput) -> Option<(String, String)> {
+    let mut read = |field: &str, value: Option<&str>| {
+        let value = value.unwrap_or_default();
+        let stored = panel.context.stored_from_input(value);
+        if stored.is_none() {
+            let message = if value.trim().is_empty() {
+                "This field is required."
+            } else {
+                "Enter a valid date/time."
+            };
+            errors.add(field, panel.t(message));
+        }
+        stored
+    };
+    let start = read("start_time", input.start_time.as_deref());
+    let end = read("end_time", input.end_time.as_deref());
+    let (start, end) = (start?, end?);
+    if end <= start {
+        errors.add("end_time", panel.t("End time must be after start time."));
+        return None;
+    }
+    Some((start, end))
 }
 
 fn clean(panel: &Panel, input: &SettingsInput, errors: &mut InvalidInput) -> Cleaned {
@@ -283,6 +320,7 @@ fn clean(panel: &Panel, input: &SettingsInput, errors: &mut InvalidInput) -> Cle
             "require_session_space",
             input.require_session_space.as_deref(),
         ),
+        dates: clean_dates(panel, errors, input),
     }
 }
 
@@ -318,8 +356,18 @@ pub(crate) async fn update(Params(slug): Params<String>, request: Request) -> la
         address,
         allow_edit,
         require_space,
+        dates,
         ..
     } = cleaned;
+    let (start_time, end_time) = dates.ok_or_else(|| laravel::abort(500))?;
+    let publication: Option<String> = db::query!("SELECT publication_time FROM event WHERE id = {event_id}")
+        .scalar::<Option<String>>()
+        .await?
+        .flatten();
+    if publication.is_some_and(|published| parse_stored(&published) > parse_stored(&start_time)) {
+        errors.add("start_time", panel.t("Publication time must not be after start time."));
+        return Err(errors.into());
+    }
     let auto_confirm = checked(input.auto_confirm_sessions.as_deref());
     let placeholders = checked(input.use_session_cover_placeholders.as_deref());
     let participants = checked(input.use_participants_label.as_deref());
@@ -331,6 +379,7 @@ pub(crate) async fn update(Params(slug): Params<String>, request: Request) -> la
              allow_facilitator_session_edit = {allow_edit}, require_session_space = {require_space},
              auto_confirm_sessions = {auto_confirm}, use_session_cover_placeholders = {placeholders},
              use_participants_label = {participants},
+             start_time = {start_time}, end_time = {end_time},
              cover_image = CASE WHEN {replaces_cover} THEN {cover_path} ELSE cover_image END,
              cover_image_original_name = CASE WHEN {replaces_cover} THEN {cover_name} ELSE cover_image_original_name END,
              logo = CASE WHEN {replaces_logo} THEN {logo_path} ELSE logo END,

@@ -238,6 +238,22 @@ impl Context {
     pub(crate) fn local(&self, stored: &str) -> Option<laravel::time::ZonedDateTime> {
         parse_stored(stored).map(|timestamp| timestamp.to_zoned_datetime(self.zone.clone()))
     }
+
+    /// A stored datetime as a `datetime-local` input shows it, in the event's zone.
+    #[must_use]
+    pub(crate) fn local_input(&self, stored: &str) -> String {
+        self.local(stored)
+            .map_or_default(|at| at.strftime("%Y-%m-%dT%H:%M").to_string())
+    }
+
+    /// Django's `DateTimeField` with the `%Y-%m-%dT%H:%M` input format: a `datetime-local`
+    /// value read in the event's zone, stored as UTC text.
+    #[must_use]
+    pub(crate) fn stored_from_input(&self, value: &str) -> Option<String> {
+        let civil: laravel::time::civil::DateTime = value.trim().parse().ok()?;
+        let zoned = civil.to_zoned_datetime(self.zone.clone()).ok()?;
+        Some(stored(zoned.timestamp()))
+    }
 }
 
 #[must_use]

@@ -4,8 +4,9 @@ use laravel::prelude::*;
 use crate::http::context::Context;
 use crate::http::handlers::{
     about, accept, content, enroll, event, feed, landing, media, notifications, panel_cfp as cfp,
-    panel_event_settings as event_settings, panel_facilitators as facilitators, panel_proposal_form as proposal_form,
-    panel_proposals as proposals, propose, sphere_settings,
+    panel_dashboard as dashboard, panel_event_settings as event_settings, panel_facilitators as facilitators,
+    panel_proposal_form as proposal_form, panel_proposal_settings as proposal_settings, panel_proposals as proposals,
+    panel_venues as venues, propose, sphere_settings,
 };
 
 /// Django's legacy-link shim: event URLs lost their `chronology/` segment, query kept.
@@ -53,8 +54,21 @@ pub(crate) fn routes(route: &mut Router) {
     route.get("/event/{slug}/session/{session}/enrollment/", enroll::show);
     route.post("/event/{slug}/session/{session}/enrollment/", enroll::submit);
 
+    panel_routes(route);
+    // Django's liveness URL, which the e2e harness polls on every target.
+    route.get("/healthz/", async || "ok");
+
+    route.fallback(async || laravel::abort(404));
+}
+
+/// The organiser panel: the sphere's pages, then each event's.
+fn panel_routes(route: &mut Router) {
     route.get("/multiverse/panel/", sphere_settings::show);
     route.post("/multiverse/panel/", sphere_settings::update);
+    route.get("/panel/", dashboard::root);
+    route.get("/panel/events/new/", dashboard::create_event);
+    route.get("/panel/event/{slug}/", dashboard::index);
+    route.get("/panel/event/{slug}/timetable/", dashboard::timetable);
     route.get("/panel/event/{slug}/facilitators/", facilitators::index);
     route.get("/panel/event/{slug}/facilitators/create/", facilitators::create);
     route.post("/panel/event/{slug}/facilitators/create/", facilitators::store);
@@ -77,8 +91,22 @@ pub(crate) fn routes(route: &mut Router) {
         "/panel/event/{slug}/facilitators/{facilitator}/do/restore",
         facilitators::restore,
     );
+    route.get("/panel/event/{slug}/venues/", venues::index);
+    route.get("/panel/event/{slug}/venues/create/", venues::create);
+    route.post("/panel/event/{slug}/venues/create/", venues::store);
+    route.get("/panel/event/{slug}/venues/{parent}/create/", venues::create_child);
+    route.post("/panel/event/{slug}/venues/{parent}/create/", venues::store_child);
+    route.get("/panel/event/{slug}/venues/{space}/edit/", venues::edit);
+    route.post("/panel/event/{slug}/venues/{space}/edit/", venues::update);
+    route.post("/panel/event/{slug}/venues/{space}/do/delete", venues::destroy);
+    route.post("/panel/event/{slug}/venues/{space}/do/duplicate", venues::duplicate);
+    route.get("/panel/event/{slug}/venues/{space}/do/copy", venues::copy_form);
+    route.post("/panel/event/{slug}/venues/{space}/do/copy", venues::copy);
+    route.post("/panel/event/{slug}/venues/do/reorder", venues::reorder);
     route.get("/panel/event/{slug}/settings/", event_settings::show);
     route.post("/panel/event/{slug}/settings/", event_settings::update);
+    route.get("/panel/event/{slug}/settings/proposals/", proposal_settings::show);
+    route.post("/panel/event/{slug}/settings/proposals/", proposal_settings::update);
     route.get("/panel/event/{slug}/cfp/", cfp::index);
     route.post("/panel/event/{slug}/cfp/{category}/do/delete", cfp::destroy);
     route.get("/panel/event/{slug}/proposals/", proposals::index);
@@ -96,8 +124,4 @@ pub(crate) fn routes(route: &mut Router) {
         "/panel/event/{slug}/proposals/{proposal}/do/{action}",
         proposals::status,
     );
-    // Django's liveness URL, which the e2e harness polls on every target.
-    route.get("/healthz/", async || "ok");
-
-    route.fallback(async || laravel::abort(404));
 }

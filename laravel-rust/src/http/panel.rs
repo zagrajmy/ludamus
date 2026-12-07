@@ -24,7 +24,69 @@ pub(crate) struct EventOption {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Chrome {
     events: Vec<EventOption>,
-    event: EventOption,
+    event: Option<EventOption>,
+}
+
+/// The sphere's live events, newest first, for the sidebar's picker.
+async fn sphere_events(sphere_id: i64) -> laravel::Result<Vec<EventOption>> {
+    db::query!(
+        "SELECT id, slug, name FROM event
+         WHERE sphere_id = {sphere_id} AND deleted_at IS NULL ORDER BY start_time DESC, id DESC"
+    )
+    .select_as()
+    .await
+}
+
+/// Django's `PanelAccessMixin`: the sphere's panel without an event in the URL.
+pub(crate) struct SpherePanel {
+    pub(crate) context: Context,
+}
+
+impl SpherePanel {
+    pub(crate) async fn load(request: &Request, writes: bool) -> laravel::Result<Result<Self, Refusal>> {
+        let context = Context::load(request).await?;
+        Ok(admit(request, context, writes)?.map(|(context, _)| Self { context }))
+    }
+
+    pub(crate) async fn events(&self) -> laravel::Result<Vec<EventOption>> {
+        sphere_events(self.context.sphere.id).await
+    }
+
+    pub(crate) async fn chrome(&self) -> laravel::Result<Chrome> {
+        Ok(Chrome {
+            events: self.events().await?,
+            event: None,
+        })
+    }
+
+    #[must_use]
+    pub(crate) fn t(&self, msgid: &str) -> String {
+        self.context.locale.t(msgid)
+    }
+}
+
+/// Any sphere role reads a panel page; changing something takes the manager role
+/// (Django's `PANEL_WRITE` capability), and a superuser holds both.
+fn admit(request: &Request, context: Context, writes: bool) -> laravel::Result<Result<(Context, i64), Refusal>> {
+    let Some(viewer) = context.viewer.as_ref() else {
+        return Ok(Err(Refusal::SignIn(context.path)));
+    };
+    let reads = viewer.is_superuser || viewer.sphere_role.is_some();
+    if !reads {
+        let message = context
+            .locale
+            .t("You don't have permission to access the backoffice panel.");
+        return refuse(message, "/").map(Err);
+    }
+    if writes && !viewer.is_superuser && viewer.sphere_role.as_deref() != Some(MANAGER_ROLE) {
+        let message = context
+            .locale
+            .t("Your role can read the panel, but not make changes here.");
+        let back = request.header("referer").unwrap_or("/").to_owned();
+        return refuse(message, &back).map(Err);
+    }
+    let user_id = viewer.id;
+    Ok(Ok((context, user_id)))
 }
 
 pub(crate) struct Panel {
@@ -54,29 +116,12 @@ fn refuse(message: String, to: &str) -> laravel::Result<Refusal> {
 }
 
 impl Panel {
-    /// Any sphere role reads a panel page; changing something takes the manager role
-    /// (Django's `PANEL_WRITE` capability), and a superuser holds both.
     pub(crate) async fn load(request: &Request, slug: &str, writes: bool) -> laravel::Result<Result<Self, Refusal>> {
         let context = Context::load(request).await?;
-        let Some(viewer) = context.viewer.as_ref() else {
-            return Ok(Err(Refusal::SignIn(context.path.clone())));
+        let (context, user_id) = match admit(request, context, writes)? {
+            Ok(admitted) => admitted,
+            Err(refusal) => return Ok(Err(refusal)),
         };
-        let reads = viewer.is_superuser || viewer.sphere_role.is_some();
-        if !reads {
-            let message = context
-                .locale
-                .t("You don't have permission to access the backoffice panel.");
-            return refuse(message, "/").map(Err);
-        }
-        if writes && !viewer.is_superuser && viewer.sphere_role.as_deref() != Some(MANAGER_ROLE) {
-            let message = context
-                .locale
-                .t("Your role can read the panel, but not make changes here.");
-            let back = request.header("referer").unwrap_or("/").to_owned();
-            return refuse(message, &back).map(Err);
-        }
-        let user_id = viewer.id;
-
         let sphere_id = context.sphere.id;
         let event: Option<EventOption> = db::query!(
             "SELECT id, slug, name FROM event
@@ -100,17 +145,14 @@ impl Panel {
         shell(&self.context).await
     }
 
+    pub(crate) async fn events(&self) -> laravel::Result<Vec<EventOption>> {
+        sphere_events(self.context.sphere.id).await
+    }
+
     pub(crate) async fn chrome(&self) -> laravel::Result<Chrome> {
-        let sphere_id = self.context.sphere.id;
-        let events = db::query!(
-            "SELECT id, slug, name FROM event
-             WHERE sphere_id = {sphere_id} AND deleted_at IS NULL ORDER BY start_time DESC, id DESC"
-        )
-        .select_as()
-        .await?;
         Ok(Chrome {
-            events,
-            event: self.event.clone(),
+            events: sphere_events(self.context.sphere.id).await?,
+            event: Some(self.event.clone()),
         })
     }
 

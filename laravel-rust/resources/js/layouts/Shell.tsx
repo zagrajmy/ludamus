@@ -554,13 +554,17 @@ export function Shell({
   children,
   main = "grow flex flex-col max-w-7xl mx-auto px-4 md:px-6 lg:px-8 py-6 w-full mb-8",
   flashRegion = true,
+  panel = false,
 }: {
   shell: ShellProps;
   children: ReactNode;
-  /** The `<main>` classes; Django's landing drops the column width and padding. */
-  main?: string;
+  /** The `<main>` classes; Django's landing drops the column width and padding. `null`
+   * leaves the region to the page, as the panel's `main_region` block does. */
+  main?: string | null;
   /** Django's messages region; the panel draws its own below its header. */
   flashRegion?: boolean;
+  /** Django's `panel-shell` body class, which the `panel:` variant keys on. */
+  panel?: boolean;
 }) {
   const [theme, setThemeState] = useState<Theme>("system");
   const scroller = useRef<HTMLDivElement>(null);
@@ -612,12 +616,20 @@ export function Shell({
   };
   return (
     <LocaleContext.Provider value={shell.locale}>
-      <div id="app-scroll" ref={scroller} className="app-scroll relative">
+      <div
+        id="app-scroll"
+        ref={scroller}
+        className={`app-scroll relative ${panel ? "panel-shell" : ""}`}
+      >
         <Navbar shell={shell} setTheme={setTheme} />
-        <main className={main}>
-          {flashRegion && <FlashRegion />}
-          {children}
-        </main>
+        {main === null ? (
+          children
+        ) : (
+          <main className={main}>
+            {flashRegion && <FlashRegion />}
+            {children}
+          </main>
+        )}
         <Footer shell={shell} theme={theme} setTheme={setTheme} />
       </div>
     </LocaleContext.Provider>

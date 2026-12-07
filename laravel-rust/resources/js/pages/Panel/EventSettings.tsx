@@ -7,7 +7,7 @@ import { Dropzone, type Picked } from "../../components/Dropzone";
 import { Icon } from "../../components/Icon";
 import { checkOutline } from "../../components/icons";
 import { translator } from "../../i18n";
-import { type Chrome, PanelLayout } from "../../layouts/Panel";
+import { type Chrome, PanelLayout, TabShell, settingsTabs } from "../../layouts/Panel";
 
 type Settings = {
   name: string;
@@ -29,6 +29,8 @@ type Props = {
   shell: ShellProps;
   chrome: Chrome;
   settings: Settings;
+  startTime: string;
+  endTime: string;
   coverUrl: string | null;
   logoUrl: string | null;
   editChoices: Choice[];
@@ -189,6 +191,67 @@ function TextField({
       {help !== undefined && <Help id={id}>{help}</Help>}
       <FieldError id={id} error={error} />
     </div>
+  );
+}
+
+function DateField({
+  name,
+  label,
+  value,
+  error,
+}: {
+  name: string;
+  label: string;
+  value: string;
+  error: string | undefined;
+}) {
+  const id = `id_${name}`;
+  return (
+    <div>
+      <label htmlFor={id} className={LABEL}>
+        {label}
+      </label>
+      <input
+        id={id}
+        name={name}
+        type="datetime-local"
+        required
+        defaultValue={value}
+        aria-invalid={error !== undefined}
+        aria-describedby={described(id, false, error)}
+        className={INPUT}
+      />
+      <FieldError id={id} error={error} />
+    </div>
+  );
+}
+
+function Dates({
+  props,
+  errors,
+  t,
+}: {
+  props: Props;
+  errors: Errors;
+  t: (msgid: string) => string;
+}) {
+  return (
+    <Card title={t("Event Dates")}>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+        <DateField
+          name="start_time"
+          label={t("Start time")}
+          value={props.startTime}
+          error={errors.start_time}
+        />
+        <DateField
+          name="end_time"
+          label={t("End time")}
+          value={props.endTime}
+          error={errors.end_time}
+        />
+      </div>
+    </Card>
   );
 }
 
@@ -384,10 +447,13 @@ export default function EventSettings(props: Props) {
       subtitle={chrome.event.name}
       actions={save}
     >
-      <form id="settings-form" onSubmit={submit} className="max-w-2xl space-y-6">
-        <Basics props={props} errors={errors} onCover={setCover} onLogo={setLogo} t={t} />
-        <Defaults props={props} errors={errors} t={t} />
-      </form>
+      <TabShell tabs={settingsTabs(chrome.event.slug, "general", t)}>
+        <form id="settings-form" onSubmit={submit} className="max-w-2xl space-y-6">
+          <Basics props={props} errors={errors} onCover={setCover} onLogo={setLogo} t={t} />
+          <Dates props={props} errors={errors} t={t} />
+          <Defaults props={props} errors={errors} t={t} />
+        </form>
+      </TabShell>
     </PanelLayout>
   );
 }

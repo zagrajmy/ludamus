@@ -1,0 +1,793 @@
+//! The panel's venues tree (Django's `SpacesPageView` and the space actions beside it): the
+//! event's spaces as nested lists, creating one at the top or inside another, editing and
+//! reparenting it, duplicating a subtree, copying it to another event of the sphere,
+//! deleting it, and reordering siblings. Every space id is read within the URL's event.
+
+use std::collections::{HashMap, HashSet};
+
+use laravel::db;
+use laravel::http::{Json, Redirect};
+use laravel::inertia::{self, props};
+use laravel::prelude::*;
+use laravel::validation::InvalidInput;
+use serde::Serialize;
+
+use crate::http::handlers::panel_facilitators::slugify;
+use crate::http::panel::{Panel, panel};
+use crate::http::shell::set_title;
+
+const TEXT_MAX_LENGTH: usize = 255;
+const SLUG_MAX_LENGTH: usize = 50;
+const MAX_DEPTH: usize = 7;
+const NO_CHILDREN_REASON: &str = "A space holding a scheduled session cannot contain other spaces.";
+const DELETE_REFUSED: &str = "Cannot delete a space with scheduled sessions.";
+
+#[derive(Clone, db::FromRow)]
+struct SpaceRow {
+    id: i64,
+    parent_id: Option<i64>,
+    name: String,
+    capacity: Option<i64>,
+    description: String,
+    location: String,
+    order: i64,
+}
+
+/// The event's spaces, siblings in Django's `order`, then by id.
+async fn event_spaces(event_id: i64) -> laravel::Result<Vec<SpaceRow>> {
+    db::query!(
+        r#"SELECT id, parent_id, name, capacity, description, location, "order" AS "order"
+           FROM space WHERE event_id = {event_id} ORDER BY "order", id"#
+    )
+    .select_as()
+    .await
+}
+
+#[derive(db::FromRow)]
+struct Id {
+    id: i64,
+}
+
+/// The spaces an agenda item is placed in: they hold sessions, so they take no children.
+async fn spaces_with_sessions(event_id: i64) -> laravel::Result<HashSet<i64>> {
+    let rows: Vec<Id> = db::query!(
+        "SELECT DISTINCT a.space_id AS id FROM agenda_item a JOIN space sp ON sp.id = a.space_id
+         WHERE sp.event_id = {event_id}"
+    )
+    .select_as()
+    .await?;
+    Ok(rows.into_iter().map(|row| row.id).collect())
+}
+
+fn children_of(spaces: &[SpaceRow], parent: Option<i64>) -> impl DoubleEndedIterator<Item = &SpaceRow> {
+    spaces.iter().filter(move |space| space.parent_id == parent)
+}
+
+/// The space and everything under it, parents before children.
+fn subtree(spaces: &[SpaceRow], root: i64) -> Vec<i64> {
+    let mut ids = vec![root];
+    let mut at = 0;
+    while let Some(&id) = ids.get(at) {
+        ids.extend(children_of(spaces, Some(id)).map(|child| child.id));
+        at = at.saturating_add(1);
+    }
+    ids
+}
+
+fn depth_of(spaces: &[SpaceRow], start: Option<i64>) -> usize {
+    let mut depth = 0_usize;
+    let mut cursor = start;
+    while let Some(space) = cursor.and_then(|id| spaces.iter().find(|space| space.id == id)) {
+        depth = depth.saturating_add(1);
+        cursor = space.parent_id;
+    }
+    depth
+}
+
+fn height_of(spaces: &[SpaceRow], id: i64) -> usize {
+    children_of(spaces, Some(id))
+        .map(|child| height_of(spaces, child.id))
+        .max()
+        .unwrap_or(0)
+        .saturating_add(1)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Node {
+    id: i64,
+    name: String,
+    location: String,
+    capacity: Option<i64>,
+    tracks: Vec<String>,
+    accepts_children: bool,
+    undeletable: bool,
+    children: Vec<Self>,
+}
+
+struct TreeFacts<'a> {
+    spaces: &'a [SpaceRow],
+    with_sessions: &'a HashSet<i64>,
+    tracks: &'a HashMap<i64, Vec<String>>,
+}
+
+fn build(facts: &TreeFacts<'_>, parent: Option<i64>) -> Vec<Node> {
+    children_of(facts.spaces, parent)
+        .map(|space| Node {
+            id: space.id,
+            name: space.name.clone(),
+            location: space.location.clone(),
+            capacity: space.capacity,
+            tracks: facts.tracks.get(&space.id).cloned().unwrap_or_default(),
+            accepts_children: !facts.with_sessions.contains(&space.id),
+            undeletable: subtree(facts.spaces, space.id)
+                .iter()
+                .any(|id| facts.with_sessions.contains(id)),
+            children: build(facts, Some(space.id)),
+        })
+        .collect()
+}
+
+#[derive(db::FromRow)]
+struct TrackName {
+    space_id: i64,
+    name: String,
+}
+
+pub(crate) async fn index(Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
+    let panel = panel!(request, slug, false);
+    let event_id = panel.event.id;
+    let spaces = event_spaces(event_id).await?;
+    let with_sessions = spaces_with_sessions(event_id).await?;
+    let names: Vec<TrackName> = db::query!(
+        "SELECT ts.space_id AS space_id, t.name AS name FROM track_spaces ts
+         JOIN track t ON t.id = ts.track_id JOIN space sp ON sp.id = ts.space_id
+         WHERE sp.event_id = {event_id} ORDER BY t.name"
+    )
+    .select_as()
+    .await?;
+    let mut tracks: HashMap<i64, Vec<String>> = HashMap::new();
+    for entry in names {
+        tracks.entry(entry.space_id).or_default().push(entry.name);
+    }
+    let tree = build(
+        &TreeFacts {
+            spaces: &spaces,
+            with_sessions: &with_sessions,
+            tracks: &tracks,
+        },
+        None,
+    );
+    let no_children_reason = panel.t(NO_CHILDREN_REASON);
+    set_title(&panel.context, &panel.t("Venues"), false);
+    let chrome = panel.chrome().await?;
+    let shell = panel.shell().await?;
+    Ok(inertia::render(
+        "Panel/Venues",
+        props! { shell, chrome, tree, noChildrenReason => no_children_reason },
+    )
+    .into_response())
+}
+
+/// A space of the URL's event, or a flash and the way back to the tree.
+async fn space_in_event(panel: &Panel, id: i64) -> laravel::Result<Result<SpaceRow, Response>> {
+    let spaces = event_spaces(panel.event.id).await?;
+    if let Some(space) = spaces.into_iter().find(|space| space.id == id) {
+        return Ok(Ok(space));
+    }
+    inertia::flash("error", panel.t("Space not found."))?;
+    Ok(Err(Redirect::to(panel.url("venues/")).into_response()))
+}
+
+macro_rules! space {
+    ($panel:expr, $id:expr) => {
+        match space_in_event(&$panel, $id).await? {
+            Ok(space) => space,
+            Err(response) => return Ok(response),
+        }
+    };
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SpaceFields {
+    name: String,
+    capacity: String,
+    location: String,
+    description: String,
+    parent: String,
+}
+
+#[derive(Serialize)]
+struct Choice {
+    value: String,
+    label: String,
+}
+
+async fn render_form(
+    panel: &Panel,
+    parent: Option<SpaceRow>,
+    editing: Option<(i64, Vec<Choice>)>,
+    fields: SpaceFields,
+) -> laravel::Result<Response> {
+    let title = panel.t(if editing.is_some() { "Edit space" } else { "New space" });
+    set_title(&panel.context, &title, false);
+    let parent_name = parent.map(|parent| parent.name);
+    let (space_id, parent_choices) = editing.map_or((None, None), |(id, choices)| (Some(id), Some(choices)));
+    let chrome = panel.chrome().await?;
+    let shell = panel.shell().await?;
+    Ok(inertia::render(
+        "Panel/SpaceForm",
+        props! {
+            shell, chrome, fields,
+            spaceId => space_id, parentName => parent_name, parentChoices => parent_choices,
+        },
+    )
+    .into_response())
+}
+
+const fn blank() -> SpaceFields {
+    SpaceFields {
+        name: String::new(),
+        capacity: String::new(),
+        location: String::new(),
+        description: String::new(),
+        parent: String::new(),
+    }
+}
+
+pub(crate) async fn create(Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
+    let panel = panel!(request, slug, true);
+    render_form(&panel, None, None, blank()).await
+}
+
+pub(crate) async fn create_child(
+    Params((slug, parent_id)): Params<(String, i64)>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let panel = panel!(request, slug, true);
+    let parent = space!(panel, parent_id);
+    render_form(&panel, Some(parent), None, blank()).await
+}
+
+#[laravel::input]
+pub(crate) struct SpaceInput {
+    name: Option<String>,
+    capacity: Option<String>,
+    location: Option<String>,
+    description: Option<String>,
+    parent: Option<String>,
+}
+
+struct Cleaned {
+    name: String,
+    capacity: Option<i64>,
+    location: String,
+    description: String,
+}
+
+/// Django's `SpaceForm`: a name, an optional whole capacity of at least one, a location.
+fn clean(panel: &Panel, input: &SpaceInput, errors: &mut InvalidInput) -> Cleaned {
+    let name = input.name.as_deref().unwrap_or_default().trim().to_owned();
+    if name.is_empty() {
+        errors.add("name", panel.t("Space name is required."));
+    } else if name.chars().count() > TEXT_MAX_LENGTH {
+        errors.add("name", panel.t("Space name is too long (max 255 characters)."));
+    }
+    let raw = input.capacity.as_deref().unwrap_or_default().trim();
+    let capacity = if raw.is_empty() {
+        None
+    } else if let Ok(number) = raw.parse::<i64>() {
+        if number < 1 {
+            errors.add("capacity", panel.t("Capacity must be at least 1."));
+        }
+        Some(number)
+    } else {
+        errors.add("capacity", panel.t("Enter a whole number."));
+        None
+    };
+    let location = input.location.as_deref().unwrap_or_default().trim().to_owned();
+    let length = location.chars().count();
+    if length > TEXT_MAX_LENGTH {
+        let message = panel
+            .t("Ensure this value has at most %(limit_value)d characters (it has %(show_value)d).")
+            .replace("%(limit_value)d", &TEXT_MAX_LENGTH.to_string())
+            .replace("%(show_value)d", &length.to_string());
+        errors.add("location", message);
+    }
+    Cleaned {
+        name,
+        capacity,
+        location,
+        description: input.description.as_deref().unwrap_or_default().trim().to_owned(),
+    }
+}
+
+/// Django's refusals for a new parent: it holds no session and the subtree stays shallow.
+fn check_parent(
+    panel: &Panel,
+    spaces: &[SpaceRow],
+    with_sessions: &HashSet<i64>,
+    parent: Option<i64>,
+    height: usize,
+) -> Option<String> {
+    let parent = parent?;
+    if with_sessions.contains(&parent) {
+        return Some(panel.t(NO_CHILDREN_REASON));
+    }
+    (depth_of(spaces, Some(parent)).saturating_add(height) > MAX_DEPTH).then(|| {
+        panel
+            .t("Spaces can be nested at most %(max)d levels deep.")
+            .replace("%(max)d", &MAX_DEPTH.to_string())
+    })
+}
+
+/// A slug free among the parent's children: the name's, then `-2`, `-3` and so on.
+async fn free_slug(event_id: i64, parent: Option<i64>, name: &str, except: Option<i64>) -> laravel::Result<String> {
+    let base = Some(slugify(name))
+        .filter(|slug| !slug.is_empty())
+        .unwrap_or_else(|| "space".to_owned());
+    let except = except.unwrap_or(0);
+    let mut candidate = base.clone();
+    for attempt in 2_u32.. {
+        let taken = db::query!(
+            "SELECT COUNT(*) FROM space WHERE event_id = {event_id} AND parent_id IS {parent}
+               AND slug = {candidate} AND id != {except}"
+        )
+        .scalar::<i64>()
+        .await?
+        .unwrap_or(0);
+        if taken == 0 {
+            break;
+        }
+        let suffix = format!("-{attempt}");
+        let room = SLUG_MAX_LENGTH.saturating_sub(suffix.len());
+        candidate = format!("{}{suffix}", base.chars().take(room).collect::<String>());
+    }
+    Ok(candidate)
+}
+
+fn next_order<'a>(spaces: impl Iterator<Item = &'a SpaceRow>) -> i64 {
+    spaces
+        .map(|space| space.order)
+        .max()
+        .map_or(0, |top| top.saturating_add(1))
+}
+
+struct NewSpace<'a> {
+    event_id: i64,
+    parent: Option<i64>,
+    fields: &'a Cleaned,
+    order: i64,
+}
+
+async fn insert(space: NewSpace<'_>) -> laravel::Result<i64> {
+    let NewSpace {
+        event_id,
+        parent,
+        fields,
+        order,
+    } = space;
+    let slug = free_slug(event_id, parent, &fields.name, None).await?;
+    let now = crate::http::context::stored(laravel::now().timestamp());
+    let (name, capacity, location, description) =
+        (&fields.name, fields.capacity, &fields.location, &fields.description);
+    db::query!(
+        r#"INSERT INTO space (event_id, parent_id, name, slug, capacity, description, location, "order",
+               programme_order, creation_time, modification_time)
+           VALUES ({event_id}, {parent}, {name}, {slug}, {capacity}, {description}, {location}, {order},
+               (SELECT COALESCE(MAX(programme_order) + 1, 0) FROM space WHERE event_id = {event_id}),
+               {now}, {now})
+           RETURNING id"#
+    )
+    .insert_returning_id()
+    .await?
+    .ok_or_else(|| laravel::abort(500))
+}
+
+async fn store_in(panel: &Panel, request: &Request, parent: Option<SpaceRow>) -> laravel::Result<Response> {
+    let input: SpaceInput = request.parse()?;
+    let mut errors = InvalidInput::new();
+    let fields = clean(panel, &input, &mut errors);
+    let event_id = panel.event.id;
+    let spaces = event_spaces(event_id).await?;
+    let with_sessions = spaces_with_sessions(event_id).await?;
+    let parent_id = parent.as_ref().map(|parent| parent.id);
+    if errors.is_empty()
+        && let Some(refusal) = check_parent(panel, &spaces, &with_sessions, parent_id, 1)
+    {
+        errors.add("", refusal);
+    }
+    if !errors.is_empty() {
+        return Err(errors.into());
+    }
+    let order = next_order(children_of(&spaces, parent_id));
+    let id = insert(NewSpace {
+        event_id,
+        parent: parent_id,
+        fields: &fields,
+        order,
+    })
+    .await?;
+    tracing::info!(event_id, space_id = id, user_id = panel.user_id, "space created");
+    inertia::flash("success", panel.t("Space created successfully."))?;
+    Ok(Redirect::to(panel.url("venues/")).into_response())
+}
+
+pub(crate) async fn store(Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
+    let panel = panel!(request, slug, true);
+    store_in(&panel, &request, None).await
+}
+
+pub(crate) async fn store_child(
+    Params((slug, parent_id)): Params<(String, i64)>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let panel = panel!(request, slug, true);
+    let parent = space!(panel, parent_id);
+    store_in(&panel, &request, Some(parent)).await
+}
+
+/// Django's `list_reparent_targets`: "Top level", then every space outside this one's
+/// subtree that may take children, named by its path.
+async fn parent_choices(panel: &Panel, space_id: i64) -> laravel::Result<Vec<Choice>> {
+    let spaces = event_spaces(panel.event.id).await?;
+    let with_sessions = spaces_with_sessions(panel.event.id).await?;
+    let own = subtree(&spaces, space_id);
+    let mut choices = vec![Choice {
+        value: String::new(),
+        label: panel.t("Top level"),
+    }];
+    let mut stack: Vec<(i64, String)> = children_of(&spaces, None)
+        .rev()
+        .map(|space| (space.id, space.name.clone()))
+        .collect();
+    while let Some((id, path)) = stack.pop() {
+        if !own.contains(&id) && !with_sessions.contains(&id) {
+            choices.push(Choice {
+                value: id.to_string(),
+                label: path.clone(),
+            });
+        }
+        stack.extend(
+            children_of(&spaces, Some(id))
+                .rev()
+                .map(|child| (child.id, format!("{path} > {}", child.name))),
+        );
+    }
+    Ok(choices)
+}
+
+pub(crate) async fn edit(
+    Params((slug, space_id)): Params<(String, i64)>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let panel = panel!(request, slug, true);
+    let space = space!(panel, space_id);
+    let choices = parent_choices(&panel, space.id).await?;
+    let fields = SpaceFields {
+        name: space.name,
+        capacity: space.capacity.map_or_default(|capacity| capacity.to_string()),
+        location: space.location,
+        description: space.description,
+        parent: space.parent_id.map_or_default(|parent| parent.to_string()),
+    };
+    render_form(&panel, None, Some((space.id, choices)), fields).await
+}
+
+pub(crate) async fn update(
+    Params((slug, space_id)): Params<(String, i64)>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let panel = panel!(request, slug, true);
+    let space = space!(panel, space_id);
+    let input: SpaceInput = request.parse()?;
+    let mut errors = InvalidInput::new();
+    let fields = clean(&panel, &input, &mut errors);
+    let choices = parent_choices(&panel, space.id).await?;
+    let raw_parent = input.parent.as_deref().unwrap_or_default().trim().to_owned();
+    if !choices.iter().any(|choice| choice.value == raw_parent) {
+        let message = panel
+            .t("Select a valid choice. %(value)s is not one of the available choices.")
+            .replace("%(value)s", &raw_parent);
+        errors.add("parent", message);
+    }
+    let parent = raw_parent.parse::<i64>().ok();
+    let event_id = panel.event.id;
+    let spaces = event_spaces(event_id).await?;
+    let moved = parent != space.parent_id;
+    if errors.is_empty() && moved {
+        let with_sessions = spaces_with_sessions(event_id).await?;
+        if let Some(refusal) = check_parent(&panel, &spaces, &with_sessions, parent, height_of(&spaces, space.id)) {
+            errors.add("", refusal);
+        }
+    }
+    if !errors.is_empty() {
+        return Err(errors.into());
+    }
+    let new_slug = free_slug(event_id, parent, &fields.name, Some(space.id)).await?;
+    let order = if moved {
+        next_order(children_of(&spaces, parent).filter(|sibling| sibling.id != space.id))
+    } else {
+        space.order
+    };
+    let now = crate::http::context::stored(laravel::now().timestamp());
+    let Cleaned {
+        name,
+        capacity,
+        location,
+        description,
+    } = fields;
+    db::query!(
+        r#"UPDATE space SET parent_id = {parent}, name = {name}, slug = {new_slug}, capacity = {capacity},
+               description = {description}, location = {location}, "order" = {order},
+               modification_time = {now}
+           WHERE id = {space_id} AND event_id = {event_id}"#
+    )
+    .update()
+    .await?;
+    tracing::info!(event_id, space_id, moved, user_id = panel.user_id, "space updated");
+    inertia::flash("success", panel.t("Space updated successfully."))?;
+    Ok(Redirect::to(panel.url("venues/")).into_response())
+}
+
+pub(crate) async fn destroy(
+    Params((slug, space_id)): Params<(String, i64)>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let panel = panel!(request, slug, true);
+    let space = space!(panel, space_id);
+    let event_id = panel.event.id;
+    let spaces = event_spaces(event_id).await?;
+    let with_sessions = spaces_with_sessions(event_id).await?;
+    let doomed = subtree(&spaces, space.id);
+    if doomed.iter().any(|id| with_sessions.contains(id)) {
+        inertia::flash("error", panel.t(DELETE_REFUSED))?;
+        return Ok(Redirect::to(panel.url("venues/")).into_response());
+    }
+    let ids = serde_json::to_string(&doomed).map_err(|error| {
+        tracing::error!(%error, "space ids not encoded");
+        laravel::abort(500)
+    })?;
+    db::transaction(async |tx| {
+        db::query!(tx, "DELETE FROM track_spaces WHERE space_id IN (SELECT value FROM json_each({ids}))")
+            .delete()
+            .await?;
+        db::query!(tx, "DELETE FROM event_map_spaces WHERE space_id IN (SELECT value FROM json_each({ids}))")
+            .delete()
+            .await?;
+        db::query!(
+            tx,
+            "UPDATE schedule_change_log SET old_space_id = NULL WHERE old_space_id IN (SELECT value FROM json_each({ids}))"
+        )
+        .update()
+        .await?;
+        db::query!(
+            tx,
+            "UPDATE schedule_change_log SET new_space_id = NULL WHERE new_space_id IN (SELECT value FROM json_each({ids}))"
+        )
+        .update()
+        .await?;
+        db::query!(
+            tx,
+            "UPDATE agenda_item SET space_id = NULL WHERE space_id IN (SELECT value FROM json_each({ids}))"
+        )
+        .update()
+        .await?;
+        db::query!(
+            tx,
+            "DELETE FROM space WHERE event_id = {event_id} AND id IN (SELECT value FROM json_each({ids}))"
+        )
+        .delete()
+        .await?;
+        Ok(())
+    })
+    .await?;
+    tracing::info!(
+        event_id,
+        space_id,
+        removed = doomed.len(),
+        user_id = panel.user_id,
+        "space deleted"
+    );
+    inertia::flash("success", panel.t("Space deleted successfully."))?;
+    Ok(Redirect::to(panel.url("venues/")).into_response())
+}
+
+/// Django's `_copy_name`: "X (Copy)", then "X (Copy 2)" and so on.
+fn copy_name(name: &str) -> String {
+    let Some(base) = name.strip_suffix(')') else {
+        return format!("{name} (Copy)");
+    };
+    if let Some(stem) = base.strip_suffix(" (Copy") {
+        return format!("{stem} (Copy 2)");
+    }
+    if let Some((stem, count)) = base.rsplit_once(" (Copy ")
+        && let Ok(count) = count.parse::<u32>()
+    {
+        return format!("{stem} (Copy {})", count.saturating_add(1));
+    }
+    format!("{name} (Copy)")
+}
+
+/// The source subtree inserted under `parent` in `event_id`, the root renamed `root_name`.
+async fn clone_subtree(
+    spaces: &[SpaceRow],
+    source: &SpaceRow,
+    event_id: i64,
+    parent: Option<i64>,
+    root_name: String,
+) -> laravel::Result<i64> {
+    let mut copied: HashMap<i64, i64> = HashMap::new();
+    let mut root = 0;
+    for id in subtree(spaces, source.id) {
+        let Some(original) = spaces.iter().find(|space| space.id == id) else {
+            continue;
+        };
+        let is_root = id == source.id;
+        let target_parent = if is_root {
+            parent
+        } else {
+            original.parent_id.and_then(|old| copied.get(&old).copied())
+        };
+        let fields = Cleaned {
+            name: if is_root {
+                root_name.clone()
+            } else {
+                original.name.clone()
+            },
+            capacity: original.capacity,
+            location: original.location.clone(),
+            description: original.description.clone(),
+        };
+        let new_id = insert(NewSpace {
+            event_id,
+            parent: target_parent,
+            fields: &fields,
+            order: original.order,
+        })
+        .await?;
+        if is_root {
+            root = new_id;
+        }
+        copied.insert(id, new_id);
+    }
+    Ok(root)
+}
+
+pub(crate) async fn duplicate(
+    Params((slug, space_id)): Params<(String, i64)>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let panel = panel!(request, slug, true);
+    let space = space!(panel, space_id);
+    let event_id = panel.event.id;
+    let spaces = event_spaces(event_id).await?;
+    let copy = clone_subtree(&spaces, &space, event_id, space.parent_id, copy_name(&space.name)).await?;
+    tracing::info!(event_id, space_id, copy, user_id = panel.user_id, "space duplicated");
+    inertia::flash("success", panel.t("Space duplicated successfully."))?;
+    Ok(Redirect::to(panel.url("venues/")).into_response())
+}
+
+async fn copy_targets(panel: &Panel) -> laravel::Result<Vec<Choice>> {
+    let events = panel.events().await?;
+    Ok(events
+        .into_iter()
+        .filter(|event| event.id != panel.event.id)
+        .map(|event| Choice {
+            value: event.id.to_string(),
+            label: event.name,
+        })
+        .collect())
+}
+
+pub(crate) async fn copy_form(
+    Params((slug, space_id)): Params<(String, i64)>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let panel = panel!(request, slug, true);
+    let space = space!(panel, space_id);
+    let targets = copy_targets(&panel).await?;
+    if targets.is_empty() {
+        inertia::flash("warning", panel.t("No other events available to copy to."))?;
+        return Ok(Redirect::to(panel.url("venues/")).into_response());
+    }
+    set_title(&panel.context, &panel.t("Copy to event"), false);
+    let chrome = panel.chrome().await?;
+    let shell = panel.shell().await?;
+    Ok(inertia::render(
+        "Panel/SpaceCopy",
+        props! { shell, chrome, spaceId => space.id, spaceName => space.name, targets },
+    )
+    .into_response())
+}
+
+#[laravel::input]
+pub(crate) struct CopyInput {
+    target_event: Option<String>,
+}
+
+pub(crate) async fn copy(
+    Params((slug, space_id)): Params<(String, i64)>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let panel = panel!(request, slug, true);
+    let space = space!(panel, space_id);
+    let input: CopyInput = request.parse()?;
+    let targets = copy_targets(&panel).await?;
+    let raw = input.target_event.unwrap_or_default();
+    let Some(target) = targets.iter().find(|choice| choice.value == raw) else {
+        let mut errors = InvalidInput::new();
+        let message = if raw.is_empty() {
+            "Please select a target event."
+        } else {
+            "Invalid event selection."
+        };
+        errors.add("target_event", panel.t(message));
+        return Err(errors.into());
+    };
+    let target_id = raw.parse::<i64>().map_err(|error| {
+        tracing::warn!(%error, "copy target not a number");
+        laravel::abort(400)
+    })?;
+    let spaces = event_spaces(panel.event.id).await?;
+    clone_subtree(&spaces, &space, target_id, None, space.name.clone()).await?;
+    tracing::info!(
+        event_id = panel.event.id,
+        space_id,
+        target_id,
+        user_id = panel.user_id,
+        "space copied"
+    );
+    let message = panel
+        .t("Space copied to %(event)s successfully.")
+        .replace("%(event)s", &target.label);
+    inertia::flash("success", message)?;
+    Ok(Redirect::to(panel.url("venues/")).into_response())
+}
+
+#[laravel::input]
+pub(crate) struct ReorderInput {
+    parent_pk: Option<i64>,
+    space_ids: Option<Vec<i64>>,
+}
+
+/// Django's `SpaceReorderActionView`: the siblings under `parent_pk`, in the order sent.
+pub(crate) async fn reorder(Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
+    let panel = panel!(request, slug, true);
+    let Ok(input) = request.parse::<ReorderInput>() else {
+        return Ok((
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({ "error": "Invalid JSON" })),
+        )
+            .into_response());
+    };
+    let Some(ids) = input.space_ids else {
+        return Ok((
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({ "error": "Invalid space_ids" })),
+        )
+            .into_response());
+    };
+    let event_id = panel.event.id;
+    let spaces = event_spaces(event_id).await?;
+    // NOTE: as Django's repository does, an id that is not a child of `parent_pk` in this
+    // event is skipped, and the others take their position in the list sent.
+    let siblings: HashSet<i64> = children_of(&spaces, input.parent_pk).map(|space| space.id).collect();
+    let now = crate::http::context::stored(laravel::now().timestamp());
+    db::transaction(async |tx| {
+        for (order, id) in (0_i64..).zip(&ids).filter(|(_, id)| siblings.contains(id)) {
+            db::query!(
+                tx,
+                r#"UPDATE space SET "order" = {order}, modification_time = {now}
+                   WHERE id = {id} AND event_id = {event_id}"#
+            )
+            .update()
+            .await?;
+        }
+        Ok(())
+    })
+    .await?;
+    tracing::info!(event_id, count = ids.len(), user_id = panel.user_id, "spaces reordered");
+    Ok(Json(serde_json::json!({ "success": true })).into_response())
+}

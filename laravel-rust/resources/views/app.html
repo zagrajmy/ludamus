@@ -14,6 +14,18 @@
           (theme !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches);
         document.documentElement.classList.add(dark ? "dark" : "light");
         document.querySelector('meta[name="theme-color"]').content = dark ? "#171717" : "#fdfcfb";
+        // Django's panel/base.html head script: the folded sidebar and collapsed categories
+        // are restored before paint.
+        try {
+          if (localStorage.getItem("panel-sidebar-folded") === "1") {
+            document.documentElement.setAttribute("data-folded", "");
+          }
+          Object.keys(localStorage).forEach(function (key) {
+            if (key.indexOf("panel-cat-") === 0 && localStorage.getItem(key) === "1") {
+              document.documentElement.classList.add("catc-" + key.slice(10));
+            }
+          });
+        } catch (error) {}
       })();
     </script>
     {% set assets = vite("resources/js/app.tsx", "resources/js/pages/" ~ page.component ~ ".tsx") %}
