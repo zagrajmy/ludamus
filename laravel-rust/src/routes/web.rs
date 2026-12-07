@@ -3,8 +3,8 @@ use laravel::prelude::*;
 
 use crate::http::context::Context;
 use crate::http::handlers::{
-    about, accept, content, enroll, event, feed, landing, media, notifications, panel_facilitators as facilitators,
-    panel_proposals as proposals, propose,
+    about, accept, content, enroll, event, feed, landing, media, notifications, panel_cfp as cfp,
+    panel_facilitators as facilitators, panel_proposal_form as proposal_form, panel_proposals as proposals, propose,
 };
 
 /// Django's legacy-link shim: event URLs lost their `chronology/` segment, query kept.
@@ -74,8 +74,14 @@ pub(crate) fn routes(route: &mut Router) {
         "/panel/event/{slug}/facilitators/{facilitator}/do/restore",
         facilitators::restore,
     );
+    route.get("/panel/event/{slug}/cfp/", cfp::index);
+    route.post("/panel/event/{slug}/cfp/{category}/do/delete", cfp::destroy);
     route.get("/panel/event/{slug}/proposals/", proposals::index);
+    route.get("/panel/event/{slug}/proposals/create/", proposal_form::create);
+    route.post("/panel/event/{slug}/proposals/create/", proposal_form::store);
     route.get("/panel/event/{slug}/proposals/{proposal}/", proposals::show);
+    route.get("/panel/event/{slug}/proposals/{proposal}/edit/", proposal_form::edit);
+    route.post("/panel/event/{slug}/proposals/{proposal}/edit/", proposal_form::update);
     route.post("/panel/event/{slug}/proposals/{proposal}/do/delete", proposals::destroy);
     route.post(
         "/panel/event/{slug}/proposals/{proposal}/do/restore",

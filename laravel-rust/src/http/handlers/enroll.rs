@@ -1075,6 +1075,14 @@ async fn fill_freed_seats(session: &SessionRow, domain: &str) -> laravel::Result
     Ok(sent)
 }
 
+/// The refill a raised (or lifted) seat limit triggers after an organizer's edit.
+pub(crate) async fn refill(context: &Context, slug: &str, session_id: i64) -> laravel::Result<usize> {
+    let Some(session) = read_session(context, slug, session_id).await? else {
+        return Ok(0);
+    };
+    fill_freed_seats(&session, &context.sphere.domain).await
+}
+
 struct PromotedMail(Promoted);
 
 impl Mailable for PromotedMail {

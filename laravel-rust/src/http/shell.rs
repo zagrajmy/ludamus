@@ -116,7 +116,7 @@ async fn notifications(user_id: i64) -> laravel::Result<Notifications> {
     Ok(Notifications { items, unread })
 }
 
-fn encode_next(url: &str) -> String {
+pub(crate) fn encode_next(url: &str) -> String {
     url.bytes()
         .map(|byte| match byte {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' | b'/' => char::from(byte).to_string(),

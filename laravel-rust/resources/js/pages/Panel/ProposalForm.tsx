@@ -1,0 +1,636 @@
+import { Link, router, usePage } from "@inertiajs/react";
+import { type FormEvent, type KeyboardEvent, useState } from "react";
+
+import type { ShellProps } from "../../layouts/Shell";
+
+import { Icon } from "../../components/Icon";
+import { checkOutline, minusMini, plusMini, plusOutline } from "../../components/icons";
+import { translator } from "../../i18n";
+import { type Chrome, PanelLayout } from "../../layouts/Panel";
+
+const FORM_ID = "proposal-form";
+const CUSTOM = "custom";
+const LIST_KEYS = new Set(["facilitator_ids", "track_ids"]);
+const PAGE_STEP = 10;
+
+type Named = { id: number; name: string };
+type Category = Named & { durations: { value: string; label: string }[] };
+type Values = {
+  title: string;
+  categoryId: string;
+  facilitatorName: string;
+  contactEmail: string;
+  description: string;
+  minAge: string;
+  participantsLimit: string;
+  duration: string;
+  durationHours: string;
+  durationMinutes: string;
+  facilitatorIds: number[];
+  trackIds: number[];
+};
+
+type Props = {
+  shell: ShellProps;
+  chrome: Chrome;
+  proposal: { id: number; title: string; next: string } | null;
+  values: Values;
+  categories: Category[];
+  facilitators: Named[];
+  tracks: Named[];
+  cancel: string;
+  maxHours: number;
+  maxMinutes: number;
+};
+
+type Errors = Record<string, string | undefined>;
+type T = (msgid: string) => string;
+
+const input =
+  "w-full border rounded-lg px-4 py-2 bg-bg-secondary focus:outline-none focus:ring-2 focus:ring-primary";
+const labelClass = "block text-sm font-medium text-foreground-secondary mb-1";
+
+function FieldError({ id, message }: { id: string; message: string | undefined }) {
+  return message ? (
+    <p id={id} className="text-xs mt-1 text-danger">
+      {message}
+    </p>
+  ) : null;
+}
+
+/** Django's `tessera_field` for a text-like input: label, control, help, error. */
+function Field({
+  name,
+  label,
+  errors,
+  required = false,
+  help,
+  children,
+}: {
+  name: string;
+  label: string;
+  errors: Errors;
+  required?: boolean;
+  help?: string;
+  children: (describedBy: string | undefined, invalid: boolean) => React.ReactNode;
+}) {
+  const error = errors[name];
+  const ids = [help ? `id_${name}_help` : "", error ? `id_${name}_errors` : ""].filter(Boolean);
+  return (
+    <div>
+      <label htmlFor={`id_${name}`} className={labelClass}>
+        {label}
+        {required && <span className="text-danger ml-0.5">*</span>}
+      </label>
+      {children(ids.length > 0 ? ids.join(" ") : undefined, error !== undefined)}
+      {help && (
+        <p id={`id_${name}_help`} className="text-xs mt-1 text-foreground-muted">
+          {help}
+        </p>
+      )}
+      <FieldError id={`id_${name}_errors`} message={error} />
+    </div>
+  );
+}
+
+const border = (invalid: boolean) => (invalid ? "border-danger" : "border-border");
+
+/** Django's `components/stepper-field.html`: a number field between − and + buttons. */
+function Stepper({
+  name,
+  label,
+  initial,
+  max,
+  invalid,
+  t,
+}: {
+  name: string;
+  label: string;
+  initial: string;
+  max: number;
+  invalid: boolean;
+  t: T;
+}) {
+  const min = 0;
+  const [value, setValue] = useState(initial);
+  const id = `id_${name}`;
+  const number = value.trim() === "" ? null : Number(value);
+  const known = number !== null && Number.isFinite(number);
+  const clamp = (next: number) => String(Math.min(max, Math.max(min, Math.round(next))));
+  const step = (by: number) => setValue(clamp((known ? number : min) + by));
+  const commit = () => {
+    if (value.trim() === "") return;
+    setValue(known ? clamp(number) : "");
+  };
+  const keys: Record<string, () => void> = {
+    ArrowUp: () => step(1),
+    ArrowDown: () => step(-1),
+    PageUp: () => step(PAGE_STEP),
+    PageDown: () => step(-PAGE_STEP),
+    Home: () => setValue(String(min)),
+    End: () => setValue(String(max)),
+  };
+  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    const action = keys[event.key];
+    if (action) {
+      event.preventDefault();
+      action();
+    }
+  };
+  const button =
+    "w-8 grid place-items-center bg-bg-tertiary text-foreground-secondary hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40";
+  return (
+    <div className="flex flex-col gap-1">
+      <label htmlFor={id} className={labelClass}>
+        {label}
+      </label>
+      <div
+        className={`inline-flex self-start items-stretch rounded-lg border ${border(invalid)} overflow-hidden`}
+      >
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-controls={id}
+          aria-label={t("Decrease: %(label)s").replace("%(label)s", label)}
+          disabled={known && number <= min}
+          onClick={() => step(-1)}
+          className={button}
+        >
+          <Icon icon={minusMini} className="w-4 h-4" />
+        </button>
+        <input
+          type="text"
+          role="spinbutton"
+          inputMode="numeric"
+          id={id}
+          name={name}
+          value={value}
+          min={min}
+          max={max}
+          aria-valuemin={min}
+          aria-valuemax={max}
+          aria-valuenow={known ? number : undefined}
+          aria-invalid={invalid || undefined}
+          aria-describedby={invalid ? `${id}_errors` : undefined}
+          onChange={(event) => setValue(event.target.value)}
+          onBlur={commit}
+          onKeyDown={onKeyDown}
+          className="w-10 py-1.5 text-center text-base sm:text-sm border-0 bg-bg-secondary text-foreground tabular-nums focus:ring-0"
+        />
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-controls={id}
+          aria-label={t("Increase: %(label)s").replace("%(label)s", label)}
+          disabled={known && number >= max}
+          onClick={() => step(1)}
+          className={button}
+        >
+          <Icon icon={plusMini} className="w-4 h-4" />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Django's `parts/proposal-session-fields.html`, re-rendered whenever the category changes. */
+function SessionFields({
+  category,
+  values,
+  errors,
+  maxHours,
+  maxMinutes,
+  t,
+}: {
+  category: Category | undefined;
+  values: Values;
+  errors: Errors;
+  maxHours: number;
+  maxMinutes: number;
+  t: T;
+}) {
+  const offered = category?.durations ?? [];
+  const sameCategory = String(category?.id ?? "") === values.categoryId;
+  const [duration, setDuration] = useState(sameCategory ? values.duration : "");
+  const stepperErrors = [errors.duration_hours, errors.duration_minutes].filter(Boolean);
+  return (
+    <div id="proposal-session-fields" className="space-y-6">
+      <div className="card">
+        <div className="card-body">
+          <h3 className="text-lg font-semibold text-foreground mb-2">
+            {t("Participants and duration")}
+          </h3>
+          <div className="space-y-4">
+            <Field
+              name="participants_limit"
+              label={t("Participants Limit")}
+              errors={errors}
+              help={t("Empty or 0 = no enrollment")}
+            >
+              {(describedBy, invalid) => (
+                <input
+                  type="number"
+                  min={0}
+                  id="id_participants_limit"
+                  name="participants_limit"
+                  defaultValue={values.participantsLimit}
+                  aria-describedby={describedBy}
+                  aria-invalid={invalid || undefined}
+                  className={`${input} ${border(invalid)}`}
+                />
+              )}
+            </Field>
+            <div>
+              {offered.length > 0 && (
+                <Field name="duration" label={t("Duration")} errors={errors}>
+                  {(describedBy, invalid) => (
+                    <select
+                      id="id_duration"
+                      name="duration"
+                      value={duration}
+                      onChange={(event) => setDuration(event.target.value)}
+                      aria-describedby={describedBy}
+                      aria-invalid={invalid || undefined}
+                      className={`${input} ${border(invalid)}`}
+                    >
+                      <option value="">---</option>
+                      {offered.map((choice) => (
+                        <option key={choice.value} value={choice.value}>
+                          {choice.label}
+                        </option>
+                      ))}
+                      <option value={CUSTOM}>{t("Custom")}</option>
+                    </select>
+                  )}
+                </Field>
+              )}
+              <fieldset hidden={offered.length > 0 && duration !== CUSTOM}>
+                <legend className={offered.length > 0 ? "sr-only" : `${labelClass} block`}>
+                  {offered.length > 0 ? t("Custom duration") : t("Duration")}
+                </legend>
+                <div className="flex items-end gap-3">
+                  <Stepper
+                    name="duration_hours"
+                    label={t("Hours")}
+                    initial={sameCategory ? values.durationHours : ""}
+                    max={maxHours}
+                    invalid={errors.duration_hours !== undefined}
+                    t={t}
+                  />
+                  <Stepper
+                    name="duration_minutes"
+                    label={t("Minutes")}
+                    initial={sameCategory ? values.durationMinutes : ""}
+                    max={maxMinutes}
+                    invalid={errors.duration_minutes !== undefined}
+                    t={t}
+                  />
+                </div>
+                {stepperErrors.length > 0 && (
+                  <div role="alert">
+                    <FieldError id="id_duration_hours_errors" message={errors.duration_hours} />
+                    <FieldError id="id_duration_minutes_errors" message={errors.duration_minutes} />
+                  </div>
+                )}
+              </fieldset>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Django's `parts/facilitator-picker.html`: search-first, the ticked rows always shown. */
+function FacilitatorPicker({
+  facilitators,
+  initial,
+  t,
+}: {
+  facilitators: Named[];
+  initial: number[];
+  t: T;
+}) {
+  const [query, setQuery] = useState("");
+  const [checked, setChecked] = useState(() => new Set(initial));
+  const needle = query.trim().toLowerCase();
+  const shown = (facilitator: Named) =>
+    needle === "" ? checked.has(facilitator.id) : facilitator.name.toLowerCase().includes(needle);
+  const none = needle !== "" && !facilitators.some(shown);
+  const toggle = (id: number) =>
+    setChecked((before) => {
+      const after = new Set(before);
+      if (after.has(id)) after.delete(id);
+      else after.add(id);
+      return after;
+    });
+  return (
+    <div>
+      <div className="mb-4">
+        <input
+          type="text"
+          id="facilitator-search"
+          placeholder={t("Search by name…")}
+          aria-label={t("Search facilitators by name")}
+          autoComplete="off"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          className={`${input} border-border`}
+        />
+      </div>
+      <div className="space-y-2" id="facilitator-list">
+        {facilitators.map((facilitator) => (
+          <label
+            key={facilitator.id}
+            hidden={!shown(facilitator)}
+            className="flex items-center gap-2 text-sm py-3 rounded-md hover:bg-foreground/5"
+          >
+            <input
+              type="checkbox"
+              name="facilitator_ids"
+              value={facilitator.id}
+              checked={checked.has(facilitator.id)}
+              onChange={() => toggle(facilitator.id)}
+              className="size-4"
+            />
+            {facilitator.name}
+          </label>
+        ))}
+      </div>
+      <p id="no-facilitators-found" className="text-sm text-foreground-muted mt-2" hidden={!none}>
+        {t("No facilitators match your search.")}
+      </p>
+    </div>
+  );
+}
+
+function formData(form: HTMLFormElement): Record<string, string | string[]> {
+  const data: Record<string, string | string[]> = { facilitator_ids: [], track_ids: [] };
+  for (const [key, value] of new FormData(form)) {
+    if (typeof value !== "string") continue;
+    const before = data[key];
+    if (LIST_KEYS.has(key)) {
+      data[key] = [...(Array.isArray(before) ? before : []), value];
+    } else {
+      data[key] = value;
+    }
+  }
+  return data;
+}
+
+/** Django's `panel/proposal-form.html`: create a proposal by hand, or edit one. */
+export default function ProposalForm({
+  shell,
+  chrome,
+  proposal,
+  values,
+  categories,
+  facilitators,
+  tracks,
+  cancel,
+  maxHours,
+  maxMinutes,
+}: Props) {
+  const { t } = translator(shell.locale);
+  const errors = (usePage().props.errors ?? {}) as Errors;
+  const [categoryId, setCategoryId] = useState(values.categoryId);
+  const [swaps, setSwaps] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const base = `/panel/event/${chrome.event.slug}/proposals`;
+  const action = proposal ? `${base}/${proposal.id}/edit/` : `${base}/create/`;
+  const category = categories.find((option) => String(option.id) === categoryId);
+
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    router.post(action, formData(event.currentTarget), {
+      preserveState: true,
+      preserveScroll: true,
+      onStart: () => setBusy(true),
+      onFinish: () => setBusy(false),
+    });
+  };
+
+  const actions = (
+    <div className="flex items-center space-x-3">
+      <Link href={cancel} className="btn btn-secondary">
+        {t("Cancel")}
+      </Link>
+      <button type="submit" form={FORM_ID} className="btn btn-primary" disabled={busy}>
+        <Icon icon={proposal ? checkOutline : plusOutline} className="w-4 h-4" />
+        <span className="btn-label">{proposal ? t("Save") : t("Create Proposal")}</span>
+      </button>
+    </div>
+  );
+
+  return (
+    <PanelLayout
+      shell={shell}
+      chrome={chrome}
+      active="proposals"
+      title={proposal ? proposal.title : t("New Proposal")}
+      subtitle={`${chrome.event.name} · ${t("Proposals")}`}
+      actions={actions}
+    >
+      {errors.form && (
+        <div className="px-4 pt-4 lg:px-6 lg:pt-6">
+          <div
+            role="alert"
+            className="rounded-lg border border-danger bg-danger/10 p-3 text-sm text-danger"
+          >
+            {errors.form}
+          </div>
+        </div>
+      )}
+      <form
+        id={FORM_ID}
+        method="post"
+        action={action}
+        onSubmit={submit}
+        className="p-4 lg:p-6 grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6 items-start"
+      >
+        {proposal && proposal.next !== "" && (
+          <input type="hidden" name="next" value={proposal.next} />
+        )}
+        <div className="card">
+          <div className="card-body">
+            <h3 className="text-lg font-semibold text-foreground mb-2">{t("Proposal Details")}</h3>
+            <div className="space-y-6">
+              <Field name="title" label={t("Title")} errors={errors} required>
+                {(describedBy, invalid) => (
+                  <input
+                    type="text"
+                    id="id_title"
+                    name="title"
+                    maxLength={255}
+                    required
+                    defaultValue={values.title}
+                    aria-describedby={describedBy}
+                    aria-invalid={invalid || undefined}
+                    className={`${input} ${border(invalid)}`}
+                  />
+                )}
+              </Field>
+              {categories.length > 0 && (
+                <Field name="category_id" label={t("Category")} errors={errors} required>
+                  {(describedBy, invalid) => (
+                    <select
+                      id="id_category_id"
+                      name="category_id"
+                      value={categoryId}
+                      onChange={(event) => {
+                        setCategoryId(event.target.value);
+                        setSwaps((count) => count + 1);
+                      }}
+                      aria-describedby={describedBy}
+                      aria-invalid={invalid || undefined}
+                      className={`${input} ${border(invalid)}`}
+                    >
+                      <option value="">{t("— Select category —")}</option>
+                      {categories.map((option) => (
+                        <option key={option.id} value={option.id}>
+                          {option.name}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </Field>
+              )}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <Field name="facilitator_name" label={t("Presenter name")} errors={errors} required>
+                  {(describedBy, invalid) => (
+                    <input
+                      type="text"
+                      id="id_facilitator_name"
+                      name="facilitator_name"
+                      maxLength={255}
+                      required
+                      defaultValue={values.facilitatorName}
+                      aria-describedby={describedBy}
+                      aria-invalid={invalid || undefined}
+                      className={`${input} ${border(invalid)}`}
+                    />
+                  )}
+                </Field>
+                <Field name="contact_email" label={t("Contact Email")} errors={errors}>
+                  {(describedBy, invalid) => (
+                    <input
+                      type="email"
+                      id="id_contact_email"
+                      name="contact_email"
+                      defaultValue={values.contactEmail}
+                      aria-describedby={describedBy}
+                      aria-invalid={invalid || undefined}
+                      className={`${input} ${border(invalid)}`}
+                    />
+                  )}
+                </Field>
+              </div>
+              <Field
+                name="description"
+                label={t("Description")}
+                errors={errors}
+                help={t("Supports Markdown formatting.")}
+              >
+                {(describedBy, invalid) => (
+                  <textarea
+                    id="id_description"
+                    name="description"
+                    rows={5}
+                    defaultValue={values.description}
+                    aria-describedby={describedBy}
+                    aria-invalid={invalid || undefined}
+                    className={`${input} ${border(invalid)}`}
+                  />
+                )}
+              </Field>
+              <Field name="min_age" label={t("Minimum Age")} errors={errors}>
+                {(describedBy, invalid) => (
+                  <input
+                    type="number"
+                    min={0}
+                    id="id_min_age"
+                    name="min_age"
+                    defaultValue={values.minAge}
+                    aria-describedby={describedBy}
+                    aria-invalid={invalid || undefined}
+                    className={`${input} ${border(invalid)}`}
+                  />
+                )}
+              </Field>
+            </div>
+          </div>
+        </div>
+        <SessionFields
+          key={swaps}
+          category={category}
+          values={values}
+          errors={errors}
+          maxHours={maxHours}
+          maxMinutes={maxMinutes}
+          t={t}
+        />
+        {facilitators.length > 0 ? (
+          <div className="card">
+            <div className="card-body">
+              <h3 className="text-lg font-semibold text-foreground mb-2">
+                {t("Facilitators")}
+                {!proposal && <span className="text-danger ml-0.5">*</span>}
+              </h3>
+              <FacilitatorPicker
+                facilitators={facilitators}
+                initial={values.facilitatorIds}
+                t={t}
+              />
+            </div>
+          </div>
+        ) : (
+          !proposal && (
+            <div className="card">
+              <div className="card-body">
+                <h3 className="text-lg font-semibold text-foreground mb-2">
+                  {t("Facilitators")}
+                  <span className="text-danger ml-0.5">*</span>
+                </h3>
+                <p className="text-sm text-foreground-muted">
+                  {t("This event has no facilitators yet.")}
+                  <a
+                    href={`/panel/event/${chrome.event.slug}/facilitators/create/`}
+                    target="_blank"
+                    rel="noopener"
+                    className="text-primary underline hover:no-underline ml-1"
+                  >
+                    {t("Create one first")}
+                  </a>
+                </p>
+              </div>
+            </div>
+          )
+        )}
+        {tracks.length > 0 && (
+          <div className="card">
+            <div className="card-body">
+              <h3 className="text-lg font-semibold text-foreground mb-2">{t("Tracks")}</h3>
+              <p className="text-sm text-foreground-muted mb-4">
+                {t("Assign this proposal to one or more programme tracks.")}
+              </p>
+              <div className="space-y-2">
+                {tracks.map((track) => (
+                  <label key={track.id} className="flex items-center gap-2 py-2 text-sm">
+                    <input
+                      type="checkbox"
+                      name="track_ids"
+                      value={track.id}
+                      defaultChecked={values.trackIds.includes(track.id)}
+                      className="size-4"
+                    />
+                    {track.name}
+                  </label>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+      </form>
+    </PanelLayout>
+  );
+}
