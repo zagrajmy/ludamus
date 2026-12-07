@@ -210,6 +210,7 @@ export function CardGrid({
   visible,
   slug,
   isProposalActive,
+  isLive,
   onOpen,
 }: {
   sessions: Session[];
@@ -217,12 +218,17 @@ export function CardGrid({
   visible: Set<number>;
   slug: string;
   isProposalActive: boolean;
+  isLive: boolean;
   onOpen: (session: Session) => void;
 }) {
   const { t, n } = useT();
   const { folded, toggle } = useDayFolds(days);
   const allSlots = placedByDay(sessions, days).map(slotsOf);
   const proposable = isProposalActive && allSlots.flat().length > 1;
+  // While the event runs, "Now" marks the first slot still to play, page-wide.
+  const upNext = allSlots
+    .flat()
+    .find((slot) => !slot.items.every((item) => item.session.ended))?.hour;
   return (
     <div>
       {days.map((day, index) => {
@@ -257,6 +263,12 @@ export function CardGrid({
                       >
                         {slot.label}
                       </div>
+                      {isLive && slot.hour === upNext && (
+                        <span className="text-sm text-teal-600 dark:text-teal-400 font-medium flex items-center gap-1.5 print:hidden">
+                          <span className="w-2 h-2 bg-teal-500 rounded-full live-dot" />
+                          {t("Now")}
+                        </span>
+                      )}
                       <span className="ml-auto text-xs text-foreground-muted">
                         {n("%(count)s session", "%(count)s sessions", slot.items.length)}
                       </span>
