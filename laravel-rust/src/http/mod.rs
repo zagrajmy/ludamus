@@ -6,6 +6,7 @@ pub(crate) mod shell;
 pub(crate) mod handlers {
     pub(crate) mod about;
     pub(crate) mod accept;
+    pub(crate) mod anonymous;
     pub(crate) mod content;
     pub(crate) mod enroll;
     pub(crate) mod event;

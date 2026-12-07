@@ -1427,6 +1427,7 @@ pub(crate) async fn show(Params(slug): Params<String>, request: Request) -> lara
     let shell = shell(&context).await?;
     let has_enrollable_sessions = cards.iter().any(|card| card.takes_enrollment);
     let signed_in = context.viewer.is_some();
+    let anonymous_code = crate::http::handlers::anonymous::code(&context, &request).await?;
     let notices = programme.access.banners;
     let review_queue = if proposal_window_open(&context, &event) {
         review_queue(&context, event.id, &event.slug, event.use_session_cover_placeholders).await?
@@ -1445,6 +1446,7 @@ pub(crate) async fn show(Params(slug): Params<String>, request: Request) -> lara
             tagFields => tag_fields,
             hasEnrollableSessions => has_enrollable_sessions,
             signedIn => signed_in,
+            anonymousCode => anonymous_code,
             sessions => cards,
             reviewQueue => review_queue,
             roster,

@@ -3,7 +3,7 @@ use laravel::prelude::*;
 
 use crate::http::context::Context;
 use crate::http::handlers::{
-    about, accept, content, enroll, event, feed, landing, media, notifications, panel_cfp as cfp,
+    about, accept, anonymous, content, enroll, event, feed, landing, media, notifications, panel_cfp as cfp,
     panel_dashboard as dashboard, panel_event_settings as event_settings, panel_facilitators as facilitators,
     panel_personal_data as personal_data, panel_proposal_form as proposal_form,
     panel_proposal_settings as proposal_settings, panel_proposals as proposals, panel_venues as venues, propose,
@@ -43,6 +43,9 @@ pub(crate) fn routes(route: &mut Router) {
     route.get("/notifications/{notification}/do/open", notifications::open);
     route.get("/event/{slug}/", event::show);
     route.get("/chronology/event/{slug}/", drop_chronology);
+    route.get("/event/{slug}/anonymous/do/activate", anonymous::activate);
+    route.post("/anonymous/do/load", anonymous::load);
+    route.get("/anonymous/do/reset/", anonymous::reset);
     route.get("/event/{slug}/session/propose/", propose::show);
     route.post("/event/{slug}/session/propose/parts/category", propose::category);
     route.post("/event/{slug}/session/propose/parts/personal", propose::personal);

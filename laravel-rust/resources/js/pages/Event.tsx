@@ -2,6 +2,7 @@ import { router, usePage } from "@inertiajs/react";
 import { memo, useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { flushSync } from "react-dom";
 
+import { AnonymousMode } from "../components/event/AnonymousMode";
 import { CardGrid } from "../components/event/CardGrid";
 import {
   applyParams,
@@ -45,6 +46,7 @@ type Props = {
   tagFields: TagField[];
   hasEnrollableSessions: boolean;
   signedIn: boolean;
+  anonymousCode: string | null;
   sessions: Session[];
   roster: Roster | null;
   reviewQueue: ReviewQueueProps | null;
@@ -154,6 +156,7 @@ export default function Event({
   tagFields,
   hasEnrollableSessions,
   signedIn,
+  anonymousCode,
   sessions,
   roster,
   reviewQueue,
@@ -339,6 +342,7 @@ export default function Event({
         </p>
       ))}
       {signedIn && <EnrolledBanner sessions={enrolled} onOpen={openSession} />}
+      {anonymousCode !== null && <AnonymousMode code={anonymousCode} />}
       <div id="schedule-region" className="scroll-mt-24">
         <div className="flex items-center justify-between mb-3">
           <div className="flex items-center gap-3">

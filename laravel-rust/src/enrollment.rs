@@ -38,13 +38,11 @@ impl Policy {
         Self { windows }
     }
 
-    #[cfg(test)]
     #[must_use]
     pub(crate) fn for_guest(windows: &[Window]) -> Self {
         Self::for_actor(windows, false)
     }
 
-    #[cfg(test)]
     #[must_use]
     pub(crate) fn for_anonymous(windows: &[Window]) -> Self {
         let windows = Self::for_guest(windows)
