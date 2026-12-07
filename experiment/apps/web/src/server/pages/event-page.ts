@@ -1000,6 +1000,7 @@ const buildFlags = Effect.fn("EventPage.buildFlags")(
       hero: {
         addressLines,
         addressQuery: encodeURIComponent(addressInline),
+        coverButtonsAtBottom: context.sphere.eventCoverButtonsAtBottom,
         coverUrl: event.coverImage === "" ? "" : mediaUrl(event.coverImage),
         dates: {
           endIso: dated(endIso, "c"),

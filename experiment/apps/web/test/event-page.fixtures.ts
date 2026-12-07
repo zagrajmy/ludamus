@@ -102,6 +102,7 @@ export const eventPageFlags = (
   hero: {
     addressLines: [],
     addressQuery: "",
+    coverButtonsAtBottom: false,
     coverUrl: "",
     dates: {
       endIso: "2031-05-02T18:00:00+02:00",

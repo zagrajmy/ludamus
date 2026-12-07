@@ -1,5 +1,6 @@
 import type { Html } from "effect/ui/html";
 
+import { cx } from "../../../../ui/cx.js";
 import type { Translator } from "../../../../ui/i18n.js";
 import type { IconData } from "../../../../ui/icon.js";
 import {
@@ -45,13 +46,20 @@ const StatusPillView = <M>(h: Html.H<M>, pill: StatusPill) =>
 
 const HeroTools = <M>(
   h: Html.H<M>,
-  options: Readonly<{ hero: EventHero; t: Translator }>
+  options: Readonly<{ hero: EventHero; onCover: boolean; t: Translator }>
 ) => {
+  const horizontal = options.onCover && options.hero.coverButtonsAtBottom;
+
   const tool = (href: string, label: string, glyph: IconData) =>
     h.a
       .attr("href", href)
       .class(
-        "icon-btn shrink-0 justify-center overflow-hidden size-12 rounded-2xl"
+        cx(
+          "icon-btn shrink-0 justify-center overflow-hidden",
+          options.onCover
+            ? "size-11 rounded-xl bg-bg-secondary"
+            : "size-12 rounded-2xl"
+        )
       )
       .attr("title", label)
       .children(
@@ -60,7 +68,12 @@ const HeroTools = <M>(
       );
 
   return h.div
-    .class("flex gap-1 flex-col max-sm:basis-full sm:flex-row")
+    .class(
+      cx(
+        "flex gap-1",
+        horizontal ? "flex-row" : "flex-col max-sm:basis-full sm:flex-row"
+      )
+    )
     .children(
       tool(
         options.hero.printUrl,
@@ -222,7 +235,7 @@ const Ctas = <M>(
           text: t.t("Sign up for sessions"),
           variant: "btn-secondary",
         }),
-      hero.coverUrl === "" && HeroTools(h, { hero, t })
+      hero.coverUrl === "" && HeroTools(h, { hero, onCover: false, t })
     );
 };
 
@@ -259,8 +272,15 @@ export const Hero = <M>(
                 "block h-auto w-full sm:h-full sm:rounded-t-3xl sm:object-cover"
               ),
             h.div
-              .class("absolute right-4 sm:right-8 top-4 sm:top-8")
-              .children(HeroTools(h, { hero, t }))
+              .class(
+                cx(
+                  "absolute right-4 sm:right-8",
+                  hero.coverButtonsAtBottom
+                    ? "bottom-4 sm:bottom-8"
+                    : "top-4 sm:top-8"
+                )
+              )
+              .children(HeroTools(h, { hero, onCover: true, t }))
           ),
       h.div.class("px-4 py-6 sm:p-8 print:p-0").children(
         h.div

@@ -56,6 +56,7 @@ export type EncountersPolicy = typeof EncountersPolicy.Type;
 export const SphereChromeRow = Schema.Struct({
   domain: Schema.String,
   encountersPolicy: EncountersPolicy,
+  eventCoverButtonsAtBottom: Schema.BooleanFromBit,
   id: Schema.Int,
   logo: Schema.String,
   name: Schema.String,
