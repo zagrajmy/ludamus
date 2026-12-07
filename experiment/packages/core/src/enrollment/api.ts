@@ -203,7 +203,9 @@ export const SessionFooter = Schema.Struct({
   footer: EnrollFooter,
   seats: SessionSeatCounts,
   sessionId: Schema.Int,
+  viewerAvatarUrl: Schema.String,
   viewerId: Schema.Int,
+  viewerName: Schema.String,
 });
 
 export type SessionFooter = typeof SessionFooter.Type;

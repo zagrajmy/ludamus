@@ -1,5 +1,6 @@
 import { PanelStore, SessionStore } from "@zagrajmy/core";
 import type { Event } from "@zagrajmy/core";
+import { UNSCHEDULED_LIST_LIMIT } from "@zagrajmy/core/panel/schemas";
 import { formatDate } from "@zagrajmy/i18n";
 import { DateTime, Effect } from "effect";
 
@@ -9,6 +10,10 @@ import type { RequestContext } from "../../request-context.js";
 export const loadTimetable = Effect.fn("PanelPages.loadTimetable")(
   function* loadTimetable(context: RequestContext, event: Event) {
     const scheduled = yield* (yield* PanelStore).scheduledSessions(event.id);
+
+    const unscheduled = yield* (yield* PanelStore).unscheduledSessions(
+      event.id
+    );
 
     const facilitators = yield* (yield* SessionStore).facilitatorsBySession(
       scheduled.map((session) => session.id)
@@ -43,6 +48,8 @@ export const loadTimetable = Effect.fn("PanelPages.loadTimetable")(
     }
 
     const flags: TimetableFlags = {
+      hasMoreUnassigned: unscheduled.length > UNSCHEDULED_LIST_LIMIT,
+      unassigned: unscheduled.slice(0, UNSCHEDULED_LIST_LIMIT),
       days: [...days.entries()].map(([label, sessions]) => ({
         label,
         sessions,

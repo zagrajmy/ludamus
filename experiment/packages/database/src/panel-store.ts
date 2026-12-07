@@ -6,8 +6,11 @@ import {
   ScheduledSession,
   SphereManager,
   SphereSettings,
+  UNSCHEDULED_LIST_LIMIT,
+  UnscheduledSession,
 } from "@zagrajmy/core/panel/schemas";
 import { PanelStore } from "@zagrajmy/core/ports/panel-store";
+import { durationMinutes } from "@zagrajmy/core/proposal/durations";
 import { Locale, translator } from "@zagrajmy/i18n";
 import type { Translator } from "@zagrajmy/i18n";
 import { DateTime, Effect, Layer, Option, Schema } from "effect";
@@ -35,6 +38,15 @@ const ScheduledRow = Schema.Struct({
   ...ScheduledSession.fields,
   endTime: SqlDateTime,
   startTime: SqlDateTime,
+});
+
+const UnscheduledRow = Schema.Struct({
+  categoryName: Schema.String,
+  duration: Schema.String,
+  facilitatorName: Schema.String,
+  id: UnscheduledSession.fields.id,
+  participantsLimit: Schema.Int,
+  title: Schema.String,
 });
 
 const AnnouncementInput = Schema.Struct({
@@ -183,6 +195,33 @@ export const makePanelStore = Effect.gen(function* makePanelStore() {
     }
   );
 
+  const unscheduledSessions = Effect.fn("PanelStore.unscheduledSessions")(
+    function* unscheduledSessions(eventId: EventId) {
+      const id = yield* decodeInput(
+        "PanelStore.unscheduledSessions",
+        EventId
+      )(eventId);
+
+      const rows = yield* sql`
+        SELECT s.id AS id, s.title AS title, s.facilitator_name AS facilitatorName,
+               COALESCE(c.name, '') AS categoryName, s.duration AS duration,
+               s.participants_limit AS participantsLimit
+        FROM session s
+        LEFT JOIN proposal_category c ON c.id = s.category_id
+        WHERE s.event_id = ${id} AND s.deleted_at IS NULL
+          AND s.status = 'accepted'
+          AND NOT EXISTS (SELECT 1 FROM agenda_item a WHERE a.session_id = s.id)
+        ORDER BY s.title, s.id
+        LIMIT ${UNSCHEDULED_LIST_LIMIT + 1}
+      `.pipe(decodeRows("PanelStore.unscheduledSessions", UnscheduledRow));
+
+      return rows.map(({ duration, ...row }) => ({
+        ...row,
+        durationMinutes: durationMinutes(duration),
+      }));
+    }
+  );
+
   const announceAcceptance = Effect.fn("PanelStore.announceAcceptance")(
     function* announceAcceptance(options: typeof AnnouncementInput.Type) {
       const input = yield* decodeInput(
@@ -299,6 +338,7 @@ export const makePanelStore = Effect.gen(function* makePanelStore() {
     roleOf,
     scheduledSessions,
     sphereManagers,
+    unscheduledSessions,
   });
 });
 

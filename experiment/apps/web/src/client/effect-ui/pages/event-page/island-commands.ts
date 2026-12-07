@@ -371,6 +371,13 @@ export const ReadEnrollFooter = Command.make(
               footer: found.footer,
               seats: seatsOf(found.seats),
               sessionId,
+              viewer: {
+                avatarUrl:
+                  found.viewerAvatarUrl === ""
+                    ? Option.none()
+                    : Option.some(found.viewerAvatarUrl),
+                name: found.viewerName,
+              },
               viewerId: found.viewerId,
             });
       }).pipe(Effect.provide(Backend.layer));

@@ -31,7 +31,12 @@ export const readEnrollFooter = implement(readEnrollFooterContract, (input) =>
               ? shadowbannedSeats(session.seats)
               : session.seats,
             sessionId,
+            viewerAvatarUrl:
+              viewer === undefined || viewer.useGravatar
+                ? ""
+                : viewer.avatarUrl,
             viewerId,
+            viewerName: viewer?.name ?? "",
           };
 
           return footer;

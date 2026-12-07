@@ -24,6 +24,7 @@ import {
 import type { ShownImage } from "../kit/dropzone.js";
 import { inputLook, labelLook, selectLook } from "../kit/form.js";
 import { Icon } from "../kit/icon.js";
+import { clampedText, Stepper, steppedText } from "../kit/stepper.js";
 import { Textarea } from "../kit/textarea.js";
 import { IslandSlot } from "../shell/islands.js";
 import type { PanelPageView } from "./panel-view.js";
@@ -246,8 +247,21 @@ const CoverDropzone = <M>(
     name: "cover_image",
   });
 
+const MAX_DURATION_HOURS = 23;
+
+const MAX_DURATION_MINUTES = 59;
+
+const DurationField = Schema.Literals(["hours", "minutes"]);
+
 export const ProposalFormMessage = UiSchema.TaggedEnum({
   ChangedCategory: { value: Schema.String },
+  CommittedDuration: { field: DurationField, text: Schema.String },
+  JumpedDuration: {
+    edge: Schema.Literals(["max", "min"]),
+    field: DurationField,
+  },
+  SteppedDuration: { delta: Schema.Int, field: DurationField },
+  TypedDuration: { field: DurationField, text: Schema.String },
   ChangedSearch: { value: Schema.String },
   ChosenCover: {
     dataUrl: Schema.String,
@@ -264,6 +278,19 @@ export const ProposalFormMessage = UiSchema.TaggedEnum({
   },
   ToggledFacilitator: { id: Schema.Int },
 });
+
+const durationLimit = (field: typeof DurationField.Type) => ({
+  max: field === "hours" ? MAX_DURATION_HOURS : MAX_DURATION_MINUTES,
+  min: 0,
+});
+
+const durationValue = (field: typeof DurationField.Type, text: string) => ({
+  ...durationLimit(field),
+  text,
+});
+
+const durationPatch = (field: typeof DurationField.Type, text: string) =>
+  field === "hours" ? { durationHours: text } : { durationMinutes: text };
 
 export const ProposalFormProps = Schema.Struct({
   ...ProposalFormFlags.fields,
@@ -343,16 +370,73 @@ export const proposalValuesOf = (
   trackIds: idsOf(entries, "track_ids"),
 });
 
+type DurationMessages<M> = Readonly<{
+  committed: (field: typeof DurationField.Type, text: string) => M;
+  edge: (field: typeof DurationField.Type, edge: "max" | "min") => M;
+  input: (field: typeof DurationField.Type, text: string) => M;
+  step: (field: typeof DurationField.Type, delta: number) => M;
+}>;
+
+const DurationStepper = <M>(
+  h: Html.H<M>,
+  options: Readonly<{
+    errors: readonly string[];
+    field: typeof DurationField.Type;
+    label: string;
+    messages: DurationMessages<M>;
+    t: Translator;
+    value: Readonly<{ max: number; min: number; text: string }>;
+  }>
+) => {
+  const { field, messages, t } = options;
+  const name = `duration_${field}`;
+  const id = `id_${name}`;
+
+  return h.div.class("flex flex-col gap-1").children(
+    FieldLabel(h, {
+      forId: id,
+      required: false,
+      t,
+      text: options.label,
+    }),
+    Stepper(h, {
+      decreaseLabel: t.t("Decrease: %(label)s", { label: options.label }),
+      describedBy: options.errors.length > 0 ? `${id}_errors` : undefined,
+      hasErrors: options.errors.length > 0,
+      id,
+      increaseLabel: t.t("Increase: %(label)s", { label: options.label }),
+      name,
+      onCommit: (text) => messages.committed(field, text),
+      onEdge: (edge) => messages.edge(field, edge),
+      onInput: (text) => messages.input(field, text),
+      onStep: (delta) => messages.step(field, delta),
+      value: options.value,
+    }),
+    options.errors.length > 0 &&
+      h.div
+        .id(`${id}_errors`)
+        .attr("role", "alert")
+        .children(
+          options.errors.map((error) =>
+            h.p.key(error).class("text-xs mt-1 text-danger").children(error)
+          )
+        )
+  );
+};
+
 const DurationControl = <M>(
   h: Html.H<M>,
   options: Readonly<{
     errors: readonly FormError[];
     flags: ProposalFormFlags;
+    hours: string;
+    messages: DurationMessages<M>;
+    minutes: string;
     offered: readonly string[];
     t: Translator;
   }>
 ) => {
-  const { errors, flags, offered, t } = options;
+  const { errors, flags, messages, offered, t } = options;
   const hasPicker = offered.length > 0;
   const durationErrors = errorsFor(errors, "duration", t);
 
@@ -413,22 +497,22 @@ const DurationControl = <M>(
               : "block text-sm font-medium text-foreground-secondary mb-1"
           )
           .children(hasPicker ? t.t("Custom duration") : t.t("Duration")),
-        h.div.class("grid grid-cols-2 gap-4").children(
-          TextInput(h, {
-            errors,
+        h.div.class("flex items-end gap-3").children(
+          DurationStepper(h, {
+            errors: errorsFor(errors, "duration_hours", t),
+            field: "hours",
             label: t.t("Hours"),
-            name: "duration_hours",
+            messages,
             t,
-            type: "number",
-            value: flags.values.durationHours,
+            value: { max: MAX_DURATION_HOURS, min: 0, text: options.hours },
           }),
-          TextInput(h, {
-            errors,
+          DurationStepper(h, {
+            errors: errorsFor(errors, "duration_minutes", t),
+            field: "minutes",
             label: t.t("Minutes"),
-            name: "duration_minutes",
+            messages,
             t,
-            type: "number",
-            value: flags.values.durationMinutes,
+            value: { max: MAX_DURATION_MINUTES, min: 0, text: options.minutes },
           })
         )
       )
@@ -440,6 +524,8 @@ type FormState = Readonly<{
   categorySwaps: number;
   cover: Readonly<{ dataUrl: string; name: string; previewUrl: string }> | null;
   coverCleared: boolean;
+  durationHours: string;
+  durationMinutes: string;
   errors: readonly FormError[];
   facilitatorIds: readonly number[];
   facilitatorSearch: string;
@@ -690,11 +776,12 @@ const SessionCard = <M>(
   h: Html.H<M>,
   options: Readonly<{
     flags: ProposalFormFlags;
+    messages: DurationMessages<M>;
     state: FormState;
     t: Translator;
   }>
 ) => {
-  const { flags, state, t } = options;
+  const { flags, messages, state, t } = options;
 
   const offered =
     flags.categories.find(
@@ -716,7 +803,15 @@ const SessionCard = <M>(
           type: "number",
           value: flags.values.participantsLimit,
         }),
-        DurationControl(h, { errors: state.errors, flags, offered, t })
+        DurationControl(h, {
+          errors: state.errors,
+          flags,
+          hours: state.durationHours,
+          messages,
+          minutes: state.durationMinutes,
+          offered,
+          t,
+        })
       )
     );
 };
@@ -763,6 +858,7 @@ const FormBody = <M>(
       changedCategory: (value: string) => M;
       changedSearch: (value: string) => M;
       clearedCover: M;
+      duration: DurationMessages<M>;
       pickedCover: M;
       submitted: (
         payload: Readonly<{
@@ -799,7 +895,7 @@ const FormBody = <M>(
       .on("submit", messages.submitted)
       .children(
         DetailsCard(h, { flags, messages, state, t }),
-        SessionCard(h, { flags, state, t }),
+        SessionCard(h, { flags, messages: messages.duration, state, t }),
         FacilitatorCard(h, {
           flags,
           onSearch: messages.changedSearch,
@@ -825,6 +921,8 @@ export const ProposalFormIsland = Html.component({
       })
     ),
     coverCleared: Schema.Boolean,
+    durationHours: Schema.String,
+    durationMinutes: Schema.String,
     errors: Schema.Array(FormError),
     facilitatorIds: Schema.Array(Schema.Int),
     facilitatorSearch: Schema.String,
@@ -839,6 +937,8 @@ export const ProposalFormIsland = Html.component({
       categorySwaps: 0,
       cover: null,
       coverCleared: false,
+      durationHours: $.props.values.durationHours,
+      durationMinutes: $.props.values.durationMinutes,
       errors: [],
       facilitatorIds: $.props.values.facilitatorIds,
       facilitatorSearch: "",
@@ -853,6 +953,33 @@ export const ProposalFormIsland = Html.component({
     ChangedSearch: ($, { value }) => $.evolve({ facilitatorSearch: value }),
     ChosenCover: ($, cover) => $.evolve({ cover, coverCleared: false }),
     ClearedCover: ($) => $.evolve({ cover: null, coverCleared: true }),
+    CommittedDuration: ($, { field, text }) =>
+      $.evolve(durationPatch(field, clampedText(durationValue(field, text)))),
+    JumpedDuration: ($, { edge, field }) =>
+      $.evolve(
+        durationPatch(
+          field,
+          String(
+            edge === "max" ? durationLimit(field).max : durationLimit(field).min
+          )
+        )
+      ),
+    SteppedDuration: ($, { delta, field }) =>
+      $.evolve(
+        durationPatch(
+          field,
+          steppedText(
+            durationValue(
+              field,
+              field === "hours"
+                ? $.model.durationHours
+                : $.model.durationMinutes
+            ),
+            delta
+          )
+        )
+      ),
+    TypedDuration: ($, { field, text }) => $.evolve(durationPatch(field, text)),
     Failed: ($, { errors }) => $.evolve({ errors, isSaving: false }),
     FailedReadCover: ($) => $.model,
     Finished: ($) => $.model,
@@ -894,6 +1021,16 @@ export const ProposalFormIsland = Html.component({
           changedSearch: (value) =>
             ProposalFormMessage.ChangedSearch({ value }),
           clearedCover: ProposalFormMessage.ClearedCover(),
+          duration: {
+            committed: (field, text) =>
+              ProposalFormMessage.CommittedDuration({ field, text }),
+            edge: (field, edge) =>
+              ProposalFormMessage.JumpedDuration({ edge, field }),
+            input: (field, text) =>
+              ProposalFormMessage.TypedDuration({ field, text }),
+            step: (field, delta) =>
+              ProposalFormMessage.SteppedDuration({ delta, field }),
+          },
           pickedCover: ProposalFormMessage.PickedCover(),
           submitted: ({ entries }) =>
             ProposalFormMessage.Submitted({ entries }),

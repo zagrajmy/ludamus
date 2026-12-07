@@ -210,6 +210,7 @@ const AccountMenu = (
         ],
         extraClass: cx("w-48", surfaceClass),
         isOpen: options.isOpen,
+        origin: "origin-[10.875rem_-0.5rem]",
       })
     ),
     panelClass: "absolute right-0 top-full mt-2 z-50",

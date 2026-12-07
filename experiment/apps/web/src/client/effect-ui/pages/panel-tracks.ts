@@ -3,6 +3,7 @@ import { Effect, Option, Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 
+import { cx } from "../../../ui/cx.js";
 import type { Translator } from "../../../ui/i18n.js";
 import { Locale, translator } from "../../../ui/i18n.js";
 import {
@@ -47,13 +48,20 @@ const TrackRowView = <M>(
 
   return h.tr
     .key(track.slug)
-    .class("hover:bg-bg-tertiary")
+    .attr("role", "row")
+    .class(
+      "hover:bg-bg-tertiary max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:items-start max-sm:gap-x-3 max-sm:gap-y-2 max-sm:p-4"
+    )
     .children(
       h.td
-        .class("px-6 py-4 text-sm font-medium text-foreground")
+        .attr("role", "cell")
+        .class(
+          "px-6 py-4 text-sm font-medium text-foreground max-sm:p-0 max-sm:text-base"
+        )
         .children(track.name),
       h.td
-        .class("px-6 py-4 whitespace-nowrap text-sm")
+        .attr("role", "cell")
+        .class("px-6 py-4 whitespace-nowrap text-sm max-sm:p-0")
         .children(
           track.isPublic
             ? h.span
@@ -68,18 +76,33 @@ const TrackRowView = <M>(
                 .children(t.t("Private"))
         ),
       h.td
-        .class("px-6 py-4 text-sm")
+        .attr("role", "cell")
+        .class(
+          cx(
+            "px-6 py-4 text-sm max-sm:col-span-2 max-sm:p-0",
+            track.spaceNames.length === 0 && "max-sm:hidden"
+          )
+        )
         .children(
           PillList(h, { icon: mapPinOutline, items: track.spaceNames, t })
         ),
       h.td
-        .class("px-6 py-4 text-sm")
+        .attr("role", "cell")
+        .class(
+          cx(
+            "px-6 py-4 text-sm max-sm:col-span-2 max-sm:p-0",
+            track.managerNames.length === 0 && "max-sm:hidden"
+          )
+        )
         .attr("data-ph-mask", "")
         .children(
           PillList(h, { icon: userOutline, items: track.managerNames, t })
         ),
       h.td
-        .class("px-6 py-4 whitespace-nowrap text-right text-sm font-medium")
+        .attr("role", "cell")
+        .class(
+          "px-6 py-4 whitespace-nowrap text-right text-sm font-medium max-sm:col-span-2 max-sm:p-0 max-sm:pt-1 max-sm:text-left"
+        )
         .children(
           h.a
             .attrs({
@@ -127,15 +150,20 @@ export const tracksView = <M>(
           ])
         : TesseraTable(h, {
             body: [
-              TableHead(h, [
-                { label: t.tc("place", "Name") },
-                { label: t.t("Visibility") },
-                { label: t.t("Spaces") },
-                { label: t.t("Organizers") },
-                { align: "right", label: t.t("Actions") },
-              ]),
+              TableHead(
+                h,
+                [
+                  { label: t.tc("place", "Name") },
+                  { label: t.t("Visibility") },
+                  { label: t.t("Spaces") },
+                  { label: t.t("Organizers") },
+                  { align: "right", label: t.t("Actions") },
+                ],
+                { stacked: true }
+              ),
               h.tbody
-                .class("bg-bg-secondary divide-y divide-border")
+                .attr("role", "rowgroup")
+                .class("bg-bg-secondary divide-y divide-border max-sm:block")
                 .children(
                   flags.tracks.map((track) =>
                     TrackRowView(h, { event, t, track })
@@ -143,6 +171,8 @@ export const tracksView = <M>(
                 ),
             ],
             flush: true,
+            stacked: true,
+            tableClass: "max-sm:block",
           }),
       IslandSlot(h, "panel-confirm"),
     ],

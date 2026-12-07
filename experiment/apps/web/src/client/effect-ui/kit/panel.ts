@@ -9,25 +9,34 @@ import { Icon } from "./icon.js";
 
 export type TableColumn = Readonly<{ align?: "right"; label: string }>;
 
-export const TableHead = <M>(h: Html.H<M>, columns: readonly TableColumn[]) =>
-  h.thead.class("bg-bg-tertiary").children(
-    h.tr.children(
-      columns.map((column) =>
-        h.th
-          .attr("scope", "col")
-          .class(
-            `px-6 py-3 ${column.align === "right" ? "text-right" : "text-left"} text-xs font-medium text-foreground-muted uppercase tracking-wider`
-          )
-          .children(column.label)
+export const TableHead = <M>(
+  h: Html.H<M>,
+  columns: readonly TableColumn[],
+  options: Readonly<{ stacked?: boolean }> = {}
+) =>
+  h.thead
+    .class(cx("bg-bg-tertiary", options.stacked === true && "max-sm:sr-only"))
+    .attr("role", options.stacked === true ? "rowgroup" : undefined)
+    .children(
+      h.tr.attr("role", options.stacked === true ? "row" : undefined).children(
+        columns.map((column) =>
+          h.th
+            .attr("scope", "col")
+            .attr("role", options.stacked === true ? "columnheader" : undefined)
+            .class(
+              `px-6 py-3 ${column.align === "right" ? "text-right" : "text-left"} text-xs font-medium text-foreground-muted uppercase tracking-wider`
+            )
+            .children(column.label)
+        )
       )
-    )
-  );
+    );
 
 export const TesseraTable = <M>(
   h: Html.H<M>,
   options: Readonly<{
     body: View.Children<M, never>;
     flush?: boolean;
+    stacked?: boolean;
     tableClass?: string;
   }>
 ) =>
@@ -38,13 +47,12 @@ export const TesseraTable = <M>(
         : "card overflow-hidden"
     )
     .children(
-      h.div
-        .class("overflow-x-auto")
-        .children(
-          h.table
-            .class(cx("min-w-full divide-y divide-border", options.tableClass))
-            .children(options.body)
-        )
+      h.div.class("overflow-x-auto").children(
+        h.table
+          .attr("role", options.stacked === true ? "table" : undefined)
+          .class(cx("min-w-full divide-y divide-border", options.tableClass))
+          .children(options.body)
+      )
     );
 
 export const EmptyCard = <M>(h: Html.H<M>, children: View.Children<M, never>) =>

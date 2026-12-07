@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Effect, Predicate } from "effect";
+import { Effect, Option, Predicate } from "effect";
 import { Story } from "effect/ui/testing";
 
 import {
@@ -24,6 +24,8 @@ const seated = {
   footer: enrollFooter,
   notice: "",
   sessionId: 1,
+  unconfirmed: Option.none(),
+  viewer: { avatarUrl: Option.none<string>(), name: "Wren" },
   viewerId: 7,
 };
 
@@ -33,6 +35,7 @@ const answer = (sessionId: number) =>
     footer: enrolledFooter,
     seats: seats({ seatsLeft: 5 }),
     sessionId,
+    viewer: { avatarUrl: Option.none<string>(), name: "Wren" },
     viewerId: 7,
   });
 

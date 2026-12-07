@@ -30,7 +30,7 @@ export const Icon = <M>(h: Html.H<M>, data: IconData, extraClass?: string) => {
       viewBox: viewBoxes[data.variant],
       width: sizes[data.variant],
     })
-    .class(cx("shrink-0 align-middle", extraClass))
+    .class(cx("shrink-0", extraClass))
     .children(
       data.paths.map((path) =>
         h.path.attrs({
