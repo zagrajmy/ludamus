@@ -39,15 +39,10 @@ export const titleOf = (page: RenderedPage, shell: ShellFlags) => {
   return documentTitle({
     isRootSphere: shell.isRootSphere,
     page: EffectUiPage.match(page, {
-      About: (): PageTitle => ({
-        name: t("About Zagrajmy"),
-        sphereSuffix: false,
-      }),
       ContentPage: ({ flags }) => sphereTitle(t(contentTitles[flags.slug])),
       EnrollPage: ({ flags }) =>
         sphereTitle(`${t("Enrollment")} • ${flags.form.title}`),
       EventPage: ({ flags }) => sphereTitle(flags.hero.name),
-      EventsFeed: () => sphereTitle(t("Events")),
       OfferPage: ({ flags }) =>
         sphereTitle(`${t("Claim your spot")} • ${flags.offer.sessionTitle}`),
       Panel: ({ chrome, page: panelPage }) =>
@@ -74,12 +69,6 @@ export const titleOf = (page: RenderedPage, shell: ShellFlags) => {
 const descriptionOf = (page: RenderedPage, shell: ShellFlags) => {
   const i18n = translator(shell.locale);
 
-  if (Predicate.isTagged(page, "About")) {
-    return i18n.t(
-      "Zagrajmy is an event programme platform that runs proposals, the schedule, enrollment, and print for organizers of conventions, conferences, and meetups."
-    );
-  }
-
   if (Predicate.isTagged(page, "Landing")) {
     return i18n.t(
       "Zagrajmy runs your event programme: proposals, review, the schedule, the event page, enrollment with waiting lists, and print. Write to us: kontakt@zagrajmy.net"
@@ -104,26 +93,37 @@ export const shellHead = (
   options: Readonly<{ page: RenderedPage; shell: ShellFlags; title: string }>
 ) => {
   const { page, shell, title } = options;
-  const description = escapeAttribute(descriptionOf(page, shell));
+  const isEventPage = Predicate.isTagged(page, "EventPage");
+
+  return headTags({
+    description: descriptionOf(page, shell),
+    image:
+      isEventPage && page.flags.linkPreview.image !== ""
+        ? page.flags.linkPreview.image
+        : "/static/og-image.jpg",
+    noindex: isEventPage && page.flags.hero.isUnlisted,
+    previewTitle:
+      isEventPage && page.flags.linkPreview.title !== ""
+        ? page.flags.linkPreview.title
+        : title,
+    shell,
+  });
+};
+
+export const headTags = (
+  options: Readonly<{
+    description: string;
+    image: string;
+    noindex: boolean;
+    previewTitle: string;
+    shell: ShellFlags;
+  }>
+) => {
+  const { shell } = options;
+  const description = escapeAttribute(options.description);
   const { origin } = new URL(shell.requestUrl);
-
-  const image = escapeAttribute(
-    Predicate.isTagged(page, "EventPage") && page.flags.linkPreview.image !== ""
-      ? `${origin}${page.flags.linkPreview.image}`
-      : `${origin}/static/og-image.jpg`
-  );
-
-  const previewTitle =
-    Predicate.isTagged(page, "EventPage") && page.flags.linkPreview.title !== ""
-      ? page.flags.linkPreview.title
-      : title;
-
-  const escapedTitle = escapeAttribute(previewTitle);
-
-  const robots =
-    Predicate.isTagged(page, "EventPage") && page.flags.hero.isUnlisted
-      ? ['<meta name="robots" content="noindex">']
-      : [];
+  const image = escapeAttribute(`${origin}${options.image}`);
+  const escapedTitle = escapeAttribute(options.previewTitle);
 
   return [
     `<meta name="description" content="${description}">`,
@@ -141,6 +141,6 @@ export const shellHead = (
     '<link rel="alternate icon" type="image/x-icon" href="/static/favicon.ico">',
     `<meta name="theme-color" content="${themeColors.light}">`,
     `<script>${themeInitScript}</script>`,
-    ...robots,
+    ...(options.noindex ? ['<meta name="robots" content="noindex">'] : []),
   ].join("\n");
 };

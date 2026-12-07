@@ -1,30 +1,6 @@
 import { Option } from "effect";
 
-import {
-  EncounterAttendance,
-  FeedItem,
-} from "../src/client/events-feed/cards.js";
-import type {
-  FeedEncounterCard,
-  FeedEventCard,
-} from "../src/client/events-feed/cards.js";
-import type { EventsFeedFlags } from "../src/client/events-feed/flags.js";
 import type { ShellFlags, ShellViewer } from "../src/client/shell/flags.js";
-import type { DateLeaf } from "../src/ui/i18n.js";
-
-export const leaf: DateLeaf = {
-  band: "nov 2031",
-  bandIsLong: true,
-  datetime: "2031-11-09T13:00:00+01:00",
-  day: "9",
-  hour: "13:00",
-  isOngoing: false,
-  isRange: false,
-  isSunday: true,
-  isToday: false,
-  label: "Nov 9, 2031, 1 p.m. – 6 p.m.",
-  weekday: "Sun",
-};
 
 export const shellFlags = (
   overrides: Partial<ShellFlags> = {}
@@ -69,51 +45,4 @@ export const manager: ShellViewer = {
   ...player,
   hasPanelAccess: true,
   name: "Mira Manager",
-};
-
-export const eventCard = (
-  overrides: Partial<FeedEventCard> = {}
-): FeedEventCard => ({
-  coverUrl: "/static/placeholder-images/01.webp",
-  descriptionText: "Three days of board games.",
-  isLinkOnly: false,
-  isProposalActive: false,
-  isUnpublished: false,
-  leaf,
-  name: "Harvest Convention",
-  sessionCount: 2,
-  slug: "harvest-convention",
-  ...overrides,
-});
-
-export const encounterCard = (
-  overrides: Partial<FeedEncounterCard> = {}
-): FeedEncounterCard => ({
-  attendance: EncounterAttendance.SpotsLeft({ left: 4 }),
-  coverUrl: "/static/placeholder-images/02.webp",
-  game: Option.some("Memoir '44"),
-  isMine: false,
-  isPublic: true,
-  leaf,
-  organizerName: Option.some("Tester"),
-  place: Option.some("Tester's place"),
-  shareCode: "FEED01",
-  title: "Late Night Tactics",
-  ...overrides,
-});
-
-export const feedFlags = (
-  overrides: Partial<EventsFeedFlags> = {}
-): EventsFeedFlags => ({
-  announcements: [],
-  canCreateEncounter: false,
-  past: [],
-  showHidden: false,
-  upcoming: [],
-  ...overrides,
-});
-
-export const feedItem = {
-  encounter: (card: FeedEncounterCard) => FeedItem.Encounter({ card }),
-  event: (card: FeedEventCard) => FeedItem.Event({ card }),
 };

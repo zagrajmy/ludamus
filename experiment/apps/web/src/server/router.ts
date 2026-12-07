@@ -5,11 +5,9 @@ import { contentSlugs } from "../client/content-page/flags.js";
 import type { ContentSlug } from "../client/content-page/flags.js";
 import { EffectUiPage } from "./effect-ui/page.js";
 import type { RenderedPage } from "./effect-ui/page.js";
-import { loadAbout } from "./pages/about.js";
 import { loadContentPage } from "./pages/content-page.js";
 import { ENROLL_PAGE_PATH, loadEnrollPage } from "./pages/enroll-page.js";
 import { loadEventPage } from "./pages/event-page.js";
-import { loadEventsFeed } from "./pages/events-feed.js";
 import { loadLanding } from "./pages/landing.js";
 import { OFFER_PAGE_PATH, loadOfferPage } from "./pages/offer-page.js";
 import { isPanelPath, routePanel } from "./pages/panel/router.js";
@@ -18,7 +16,6 @@ import {
   routeProposalAccept,
 } from "./pages/proposal-accept.js";
 import { loadPropose, proposeSlugOf } from "./pages/propose.js";
-import { rootOrigin } from "./request-context.js";
 import type { RequestContext } from "./request-context.js";
 import { Routed } from "./routed.js";
 
@@ -165,12 +162,6 @@ const routeNotificationOpen = Effect.fn("Router.notificationOpen")(
 const routeRoot = Effect.fn("Router.root")(function* root(
   context: RequestContext
 ) {
-  if (!context.isRootSphere) {
-    return page(
-      EffectUiPage.EventsFeed({ flags: yield* loadEventsFeed(context) })
-    );
-  }
-
   if (Predicate.isTagged("Some")(context.viewer)) {
     return page(
       EffectUiPage.NotPorted({
@@ -211,17 +202,6 @@ const routeHome = Effect.fn("Router.home")(function* home(
   if (pathname === "/events/" || pathname === "/timeline/") {
     return Option.some(
       Routed.Redirect({ location: `/${search}`, status: 301 })
-    );
-  }
-
-  if (pathname === "/about/") {
-    return Option.some(
-      context.isRootSphere
-        ? page(EffectUiPage.About({ flags: yield* loadAbout(context) }))
-        : Routed.Redirect({
-            location: `${rootOrigin(context)}/about/`,
-            status: 301,
-          })
     );
   }
 

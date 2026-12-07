@@ -256,7 +256,7 @@ const hostOrPlaceLine = <M>(
   );
 };
 
-const CopyShareLinkButton = <M>(
+export const CopyShareLinkButton = <M>(
   h: Html.H<M>,
   options: Readonly<{
     copied: boolean;
@@ -296,8 +296,7 @@ export const EncounterCard = <M>(
   h: Html.H<M>,
   options: Readonly<{
     card: FeedEncounterCard;
-    copied: boolean;
-    onCopyShareLink: M | undefined;
+    copyButton?: View.Input<M>;
     translator: Translator;
   }>
 ) => {
@@ -377,12 +376,13 @@ export const EncounterCard = <M>(
           )
         ),
       card.isMine &&
-        CopyShareLinkButton(h, {
-          copied: options.copied,
-          onCopy: options.onCopyShareLink,
-          sharePath,
-          translator,
-        })
+        (options.copyButton ??
+          CopyShareLinkButton(h, {
+            copied: false,
+            onCopy: undefined,
+            sharePath,
+            translator,
+          }))
     );
 };
 

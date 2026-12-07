@@ -3,6 +3,8 @@ import { ShellStore } from "@zagrajmy/core/ports/shell-store";
 import { Cause, Effect, Option, Predicate } from "effect";
 import effectUiAssets from "virtual:zagrajmy/effect-ui-assets";
 
+import { findRoute } from "./app/page.js";
+import { routes } from "./app/routes.js";
 import { renderEffectUiDocument } from "./server/effect-ui/render.js";
 import {
   clearedFlashCookie,
@@ -27,10 +29,6 @@ import {
   respondToCategoryAction,
 } from "./server/pages/panel/cfp-actions.js";
 import {
-  isVenueActionPath,
-  respondToVenueAction,
-} from "./server/pages/panel/venue-actions.js";
-import {
   isProposeStepPath,
   respondToProposeStep,
 } from "./server/pages/propose.js";
@@ -41,15 +39,10 @@ import { route } from "./server/router.js";
 import { serverRuntime } from "./server/runtime.js";
 import { loadShellFlags } from "./server/shell.js";
 
-const formActionOf = (pathname: string) => {
-  if (isVenueActionPath(pathname)) {
-    return Option.some(respondToVenueAction);
-  }
-
-  return isCategoryActionPath(pathname)
+const formActionOf = (pathname: string) =>
+  isCategoryActionPath(pathname)
     ? Option.some(respondToCategoryAction)
     : Option.none();
-};
 
 const pageHeaders = { "cache-control": "private, no-store", vary: "cookie" };
 
@@ -63,6 +56,16 @@ const renderPageEffect = Effect.fn("renderPage")(function* renderPageEffect(
   request: Request,
   sphere: SphereChromeRow
 ) {
+  const app = findRoute(routes, request);
+
+  if (Option.isSome(app)) {
+    const served = yield* app.value(yield* loadRequestContext(request, sphere));
+
+    if (Option.isSome(served)) {
+      return served.value;
+    }
+  }
+
   if (
     request.method === "POST" &&
     isProposeStepPath(new URL(request.url).pathname)
