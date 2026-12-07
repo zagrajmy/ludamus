@@ -2,6 +2,7 @@ import { router, usePage } from "@inertiajs/react";
 import { memo, useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { flushSync } from "react-dom";
 
+import { useBookmarksVersion } from "../bookmarks";
 import { AnonymousMode } from "../components/event/AnonymousMode";
 import { CardGrid } from "../components/event/CardGrid";
 import {
@@ -183,9 +184,10 @@ export default function Event({
     () => sessions.find((session) => session.id === roster?.sessionId) ?? null,
   );
   const [endedSince, setEndedSince] = useState<ReadonlySet<number>>(() => new Set());
+  const bookmarksVersion = useBookmarksVersion();
   const visible = useMemo(
     () => visibleSessions(sessions, filters, endedSince),
-    [sessions, filters, endedSince],
+    [sessions, filters, endedSince, bookmarksVersion],
   );
 
   // The clock runs on the rendered schedule (schedule-now.ts); what it sees end feeds the
@@ -315,6 +317,7 @@ export default function Event({
           visible={visible}
           slug={hero.slug}
           isProposalActive={hero.isProposalActive}
+          isLive={hero.pills.some((pill) => pill.tone === "live")}
           onOpen={openSession}
         />
       );

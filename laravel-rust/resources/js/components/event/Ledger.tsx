@@ -1,7 +1,9 @@
 import { memo, useEffect, useMemo, useRef } from "react";
 
+import { useBookmark } from "../../bookmarks";
 import { useT } from "../../i18n";
 import { AgeMark, CompactAvailability } from "./Availability";
+import { Bookmark } from "./Bookmark";
 import { DayFold, useDayFolds } from "./DayFold";
 import {
   type Day,
@@ -23,14 +25,18 @@ export const scheduleClock = {
 const LedgerRow = memo(function LedgerRow({
   session,
   tile,
+  dayKey,
   hidden,
   onOpen,
 }: {
   session: Session;
   tile: Tile;
+  dayKey: string;
   hidden: boolean;
   onOpen: (session: Session) => void;
 }) {
+  // The row carries its own day: an overnight session has one row under each.
+  const marks = useBookmark(session);
   return (
     <article
       className="min-w-0"
@@ -39,8 +45,11 @@ const LedgerRow = memo(function LedgerRow({
       data-session-card={session.id}
     >
       <div
-        className="session group/row relative flex flex-wrap items-center gap-x-2 rounded-lg px-2 py-2 max-sm:pl-12 sm:flex-nowrap sm:gap-x-3 transition-colors has-[a:hover]:duration-0 has-[a:hover]:bg-bg-tertiary dark:has-[a:hover]:bg-bg-tertiary/50 data-ended:opacity-65 data-ended:has-[a:hover]:opacity-100"
+        className="session group/row relative flex flex-wrap items-center gap-x-2 rounded-lg px-2 py-2 max-sm:pl-12 sm:flex-nowrap sm:gap-x-3 transition-colors has-[a:hover]:duration-0 has-[a:hover]:bg-bg-tertiary dark:has-[a:hover]:bg-bg-tertiary/50 max-sm:has-[.bookmark-affordance]:pr-11 data-ended:opacity-65 data-ended:has-[a:hover]:opacity-100"
         {...sessionAttributes(session)}
+        data-no-morph=""
+        data-bookmarked={String(marks.bookmarked)}
+        data-day={dayKey}
       >
         <SessionLink session={session} onOpen={onOpen} className="rounded-lg" />
         <span className="w-8 shrink-0 whitespace-nowrap text-[0.7rem] tabular-nums text-foreground-secondary max-sm:absolute max-sm:left-2 max-sm:top-1/2 max-sm:-translate-y-1/2 sm:w-28 sm:pt-1.5">
@@ -68,6 +77,10 @@ const LedgerRow = memo(function LedgerRow({
             </>
           )}
         </span>
+        <Bookmark
+          session={session}
+          wrapper="z-20 shrink-0 self-center pointer-events-auto max-sm:absolute max-sm:right-1 max-sm:top-1/2 max-sm:-translate-y-1/2"
+        />
         <span className="sr-only">{session.description}</span>
       </div>
     </article>
@@ -264,6 +277,7 @@ export function Ledger({
                             key={`${session.id}-${tile.day}`}
                             session={session}
                             tile={tile}
+                            dayKey={day.key}
                             hidden={!visible.has(session.id)}
                             onOpen={onOpen}
                           />

@@ -16,6 +16,7 @@ import {
   mapPinMini,
   xMarkMini,
 } from "../icons";
+import { Bookmark } from "./Bookmark";
 import { Location } from "./Location";
 
 /** Faces the roster button stacks before the count. */
@@ -166,6 +167,9 @@ function Facts({ session, slug }: { session: Session; slug: string }) {
           </span>
         )}
       </div>
+      {!session.takesEnrollment && (
+        <Bookmark session={session} wrapper="shrink-0 min-w-14 flex justify-end" />
+      )}
     </div>
   );
 }

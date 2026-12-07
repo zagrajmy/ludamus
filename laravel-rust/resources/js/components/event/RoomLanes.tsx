@@ -6,6 +6,7 @@ import { Avatar } from "../Avatar";
 import { Icon } from "../Icon";
 import { chevronDownMini } from "../icons";
 import { AgeMark, CompactAvailability } from "./Availability";
+import { Bookmark } from "./Bookmark";
 import { HourRail, scheduleClock } from "./Ledger";
 import {
   compareRooms,
@@ -423,6 +424,7 @@ const TileCard = memo(function TileCard({
             <span className="min-w-0 truncate text-foreground-muted">
               <CompactAvailability session={session} />
             </span>
+            <Bookmark session={session} wrapper="shrink-0" />
           </div>
         </div>
       </article>
