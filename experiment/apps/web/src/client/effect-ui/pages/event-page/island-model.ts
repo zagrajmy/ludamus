@@ -2,6 +2,7 @@ import { EnrollFooter } from "@zagrajmy/core/enrollment/footer";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 
+import { AvatarPerson } from "../../../../ui/avatar-person.js";
 import { Locale } from "../../../../ui/i18n.js";
 import {
   FooterSeats,
@@ -115,6 +116,7 @@ export const ScheduleIslandMessage = UiSchema.TaggedEnum({
     footer: EnrollFooter,
     seats: FooterSeats,
     sessionId: Schema.Int,
+    viewer: AvatarPerson,
     viewerId: Schema.Int,
   },
   GotRoster: { entries: Schema.Array(RosterEntry), sessionId: Schema.Int },

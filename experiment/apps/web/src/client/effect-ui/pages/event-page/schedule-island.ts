@@ -61,6 +61,7 @@ import {
 } from "./island-model.js";
 import type { FoldDay } from "./island-model.js";
 import type { SessionDialog } from "./modal.js";
+import { withViewerSeat } from "./optimistic-seat.js";
 import { FilterToolbar, NoResults } from "./toolbar.js";
 
 type Model = typeof ScheduleIslandModel.Type;
@@ -699,8 +700,24 @@ const updateEventPage: Update = (model, props, message) =>
                 {
                   ...model,
                   enrollment: Enrollment.Seat({
-                    state: { ...state, busy: true, error: "" },
+                    state: {
+                      ...state,
+                      busy: true,
+                      error: "",
+                      unconfirmed: model.shown,
+                    },
                   }),
+                  shown: model.shown.pipe(
+                    Option.map((session) =>
+                      session.id === sessionId
+                        ? withViewerSeat({
+                            choice: state.footer.actions?.submitValue ?? "",
+                            session,
+                            viewer: state.viewer,
+                          })
+                        : session
+                    )
+                  ),
                 },
                 [
                   SubmitFooterChoice.make({
@@ -750,8 +767,10 @@ const updateEventPage: Update = (model, props, message) =>
                 error,
                 footer: footer ?? state.footer,
                 notice: "",
+                unconfirmed: Option.none(),
               },
             }),
+            shown: Option.orElse(state.unconfirmed, () => model.shown),
           }),
       }),
     FocusedGuard: ({ selector }) => plan(model, [Focus.make({ selector })]),
@@ -768,6 +787,8 @@ const updateEventPage: Update = (model, props, message) =>
                 footer: event.footer,
                 notice: "",
                 sessionId: event.sessionId,
+                unconfirmed: Option.none(),
+                viewer: event.viewer,
                 viewerId: event.viewerId,
               },
             }),
@@ -801,7 +822,10 @@ const updateEventPage: Update = (model, props, message) =>
         onSome: (state) =>
           plan({
             ...model,
-            enrollment: Enrollment.Seat({ state: { ...state, busy: false } }),
+            enrollment: Enrollment.Seat({
+              state: { ...state, busy: false, unconfirmed: Option.none() },
+            }),
+            shown: Option.orElse(state.unconfirmed, () => model.shown),
           }),
       }),
     PickedOption: ({ id, pointerType, value }) => {
@@ -856,6 +880,7 @@ const updateEventPage: Update = (model, props, message) =>
                   error: "",
                   footer: event.footer,
                   notice: event.footer.actions === null ? event.notice : "",
+                  unconfirmed: Option.none(),
                 },
               }),
             },
