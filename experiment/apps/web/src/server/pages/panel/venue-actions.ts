@@ -3,6 +3,7 @@ import { FormInvalid } from "@zagrajmy/core/panel/form-invalid";
 import {
   copySpaceToEventHandler,
   createSpaceHandler,
+  duplicateSpaceHandler,
   reorderSpacesHandler,
   updateSpaceHandler,
 } from "@zagrajmy/core/panel/venues";
@@ -17,7 +18,7 @@ import { routePanel } from "./router.js";
 import { PostedSpaceForm } from "./venues.js";
 
 const VENUE_FORM =
-  /^\/panel\/event\/(?<slug>[^/]+)\/venues\/(?:(?<space>\d+)\/)?(?<verb>create|edit|do\/copy|do\/reorder)$/u;
+  /^\/panel\/event\/(?<slug>[^/]+)\/venues\/(?:(?<space>\d+)\/)?(?<verb>create|edit|do\/copy|do\/duplicate|do\/reorder)$/u;
 
 const venueRequestOf = (pathname: string) => {
   const groups = VENUE_FORM.exec(pathname)?.groups;
@@ -27,7 +28,10 @@ const venueRequestOf = (pathname: string) => {
   }
 
   const { slug = "", space, verb = "" } = groups;
-  const needsSpace = verb === "edit" || verb === "do/copy";
+
+  const needsSpace =
+    verb === "edit" || verb === "do/copy" || verb === "do/duplicate";
+
   const refusesSpace = verb === "do/reorder";
 
   if (
@@ -146,6 +150,13 @@ const submitted = Effect.fn("VenueActions.submit")(function* submitted(
       parent: field(form, "parent"),
       spaceId: spaceId ?? 0,
     }).pipe(Effect.as(t("Space updated successfully.")));
+  }
+
+  if (verb === "do/duplicate") {
+    return yield* duplicateSpaceHandler({
+      eventSlug,
+      spaceId: spaceId ?? 0,
+    }).pipe(Effect.as(t("Space duplicated successfully.")));
   }
 
   const target = field(form, "target_event");

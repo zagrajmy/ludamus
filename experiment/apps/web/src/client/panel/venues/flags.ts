@@ -17,6 +17,7 @@ export type SpaceNodeRow = typeof SpaceNodeRow.Type;
 
 export const VenuesFlags = Schema.Struct({
   canCopy: Schema.Boolean,
+  csrfToken: Schema.String,
   eventSlug: Schema.String,
   nodes: Schema.Array(SpaceNodeRow),
 });
@@ -40,6 +41,7 @@ export type SpaceFormValues = typeof SpaceFormValues.Type;
 
 export const SpaceFormFlags = Schema.Struct({
   action: Schema.String,
+  csrfToken: Schema.String,
   editing: Schema.Boolean,
   errors: Schema.Array(FormError),
   parentChoices: Schema.Array(Choice),
@@ -52,6 +54,7 @@ export type SpaceFormFlags = typeof SpaceFormFlags.Type;
 export const SpaceCopyFlags = Schema.Struct({
   action: Schema.String,
   choices: Schema.Array(Choice),
+  csrfToken: Schema.String,
   errors: Schema.Array(FormError),
   spaceName: Schema.String,
   target: Schema.String,

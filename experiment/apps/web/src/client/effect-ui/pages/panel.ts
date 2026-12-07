@@ -11,6 +11,7 @@ import type { ShellFlags } from "../../shell/flags.js";
 import { bullet } from "../../shell/title.js";
 import type { PageTitle } from "../../shell/title.js";
 import { PanelFrame } from "../shell/panel-frame.js";
+import { categoryFormView } from "./panel-category-form.js";
 import { cfpView } from "./panel-cfp.js";
 import { dashboardView } from "./panel-dashboard.js";
 import { eventCreateView } from "./panel-event-create.js";
@@ -35,6 +36,7 @@ import { spaceCopyView, spaceFormView, venuesView } from "./panel-venues.js";
 import type { PanelPageView } from "./panel-view.js";
 
 const portedTags = new Set<PanelPageFlags["_tag"]>([
+  "CategoryForm",
   "Cfp",
   "Dashboard",
   "EventCreate",
@@ -90,6 +92,7 @@ const viewOf = <M>(
   const { event, t } = options;
 
   return PanelPageFlags.match(options.page, {
+    CategoryForm: ({ flags }) => categoryFormView(h, { event, flags, t }),
     Cfp: ({ flags }) => cfpView(h, { event, flags, t }),
     Dashboard: ({ flags }) => dashboardView(h, { event, stats: flags, t }),
     EventCreate: ({ flags }) => eventCreateView(h, { flags, t }),
@@ -143,6 +146,8 @@ export const PanelPage = <M>(
 
 const pageTitleOf = (page: PanelPageFlags, t: Translator) =>
   PanelPageFlags.match(page, {
+    CategoryForm: ({ flags }) =>
+      flags.editing ? t.t("Configure Category") : t.t("New Category"),
     Cfp: () => t.t("Session configuration"),
     Dashboard: () => t.t("Dashboard"),
     EventCreate: () => t.t("New event"),

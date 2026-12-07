@@ -6,8 +6,9 @@ import type { CategoryWindow, CfpFlags } from "../../panel/cfp/flags.js";
 import type { PanelCurrentEvent } from "../../panel/chrome.js";
 import { eventPath } from "../../panel/chrome.js";
 import { LinkButton } from "../kit/button.js";
-import { TableHead, TesseraTable } from "../kit/panel.js";
+import { ConfirmButton, TableHead, TesseraTable } from "../kit/panel.js";
 import { TabShell } from "../kit/tabs.js";
+import { IslandSlot } from "../shell/islands.js";
 import type { PanelPageView } from "./panel-view.js";
 
 const windowBadge: Readonly<
@@ -101,16 +102,16 @@ const CategoryRowView = <M>(
             ? h.span
                 .class("text-sm text-foreground-muted")
                 .children(t.t("Has proposals"))
-            : h.button
-                .attrs({
-                  disabled: "",
-                  title: t.t("Not available in this version yet."),
-                  type: "button",
-                })
-                .class(
-                  "text-sm text-danger hover:text-danger/80 disabled:opacity-50"
-                )
-                .children(t.t("Delete"))
+            : ConfirmButton(h, {
+                class: "text-sm text-danger hover:text-danger/80",
+                confirmLabel: t.t("Confirm"),
+                eventSlug: event.slug,
+                kind: "delete-category",
+                label: t.t("Delete"),
+                message: t.t("Are you sure you want to delete this category?"),
+                next: eventPath(event.slug, "cfp/"),
+                target: category.slug,
+              })
         )
     );
 };
@@ -158,7 +159,10 @@ export const cfpView = <M>(
         });
 
   return {
-    content: [TabShell(h, { body: [body], tabs: cfpTabs(event.slug, t) })],
+    content: [
+      TabShell(h, { body: [body], tabs: cfpTabs(event.slug, t) }),
+      IslandSlot(h, "panel-confirm"),
+    ],
     header: {
       actions: NewCategory(h, event.slug, t),
       subtitle: [`${event.name} · ${t.t("Categories")}`],

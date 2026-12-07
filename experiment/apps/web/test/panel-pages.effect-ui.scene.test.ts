@@ -334,6 +334,7 @@ describe("space form on effect/ui", () => {
           PanelPageFlags.SpaceForm({
             flags: {
               action: "/panel/event/autumn-open/venues/create",
+              csrfToken: "token",
               editing: false,
               errors: [
                 {

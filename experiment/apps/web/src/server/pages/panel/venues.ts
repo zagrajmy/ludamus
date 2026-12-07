@@ -13,6 +13,7 @@ import type {
   VenuesFlags,
 } from "../../../client/panel/venues/flags.js";
 import type { Translator } from "../../../ui/i18n.js";
+import { CsrfToken } from "./context.js";
 
 const flatten = (nodes: readonly SpaceNode[]): readonly SpaceNodeRow[] =>
   nodes.flatMap((node) => [
@@ -61,6 +62,7 @@ export const loadVenues = Effect.fn("PanelPages.loadVenues")(
 
     const flags: VenuesFlags = {
       canCopy: others.length > 0,
+      csrfToken: yield* CsrfToken,
       eventSlug: event.slug,
       nodes: flatten(tree),
     };
@@ -80,9 +82,10 @@ export const PostedSpaceForm = Context.Reference<
 >("@zagrajmy/web/PostedSpaceForm", { defaultValue: () => Option.none() });
 
 const withPosted = Effect.fn("PanelPages.withPosted")(function* withPosted(
-  flags: SpaceFormFlags
+  raw: Omit<SpaceFormFlags, "csrfToken">
 ) {
   const posted = yield* PostedSpaceForm;
+  const flags: SpaceFormFlags = { ...raw, csrfToken: yield* CsrfToken };
 
   return Option.match(posted, {
     onNone: () => flags,
@@ -122,7 +125,7 @@ export const loadSpaceCreate = Effect.fn("PanelPages.loadSpaceCreate")(
 
     const found = yield* spaceInEvent(event, parent.value);
 
-    const toFlags = (space: Space): SpaceFormFlags => ({
+    const toFlags = (space: Space): Omit<SpaceFormFlags, "csrfToken"> => ({
       action: venuesPath(event, `${space.id}/create`),
       editing: false,
       errors: [],
@@ -148,7 +151,7 @@ export const loadSpaceEdit = Effect.fn("PanelPages.loadSpaceEdit")(
     const space = found.value;
     const { tree } = yield* loadSpaceTree(event.id);
 
-    const flags: SpaceFormFlags = {
+    const flags: Omit<SpaceFormFlags, "csrfToken"> = {
       action: venuesPath(event, `${space.id}/edit`),
       editing: true,
       errors: [],
@@ -204,6 +207,7 @@ export const loadSpaceCopy = Effect.fn("PanelPages.loadSpaceCopy")(
           label: other.name,
           value: String(other.id),
         })),
+        csrfToken: yield* CsrfToken,
         errors: Option.match(posted, {
           onNone: () => [],
           onSome: ({ errors }) => errors,

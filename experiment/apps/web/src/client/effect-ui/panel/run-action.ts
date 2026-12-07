@@ -34,6 +34,7 @@ const panelPath = (eventSlug: string, section: string) =>
 
 const listSections: Readonly<Record<PanelActionKind, string>> = {
   "change-status": "proposals",
+  "delete-category": "cfp",
   "delete-facilitator": "facilitators",
   "delete-proposal": "proposals",
   "delete-space": "venues",
@@ -44,6 +45,7 @@ const listSections: Readonly<Record<PanelActionKind, string>> = {
 };
 
 const returnsToList = new Set<PanelActionKind>([
+  "delete-category",
   "delete-proposal",
   "delete-space",
   "delete-track",
@@ -66,6 +68,7 @@ const statusMessages: Readonly<Record<typeof SessionStatus.Type, string>> = {
 
 const successTexts: Readonly<Record<PanelActionKind, string>> = {
   "change-status": "Proposal moved back to pending.",
+  "delete-category": "Category deleted successfully.",
   "delete-facilitator": "Facilitator deleted.",
   "delete-proposal": "Proposal deleted.",
   "delete-space": "Space deleted successfully.",
@@ -84,6 +87,7 @@ const successText = (request: PanelActionRequest, translator: Translator) =>
 
 const missingTexts: Readonly<Record<PanelActionKind, string>> = {
   "change-status": "Proposal not found.",
+  "delete-category": "Category not found.",
   "delete-facilitator": "Facilitator not found.",
   "delete-proposal": "Proposal not found.",
   "delete-space": "Space not found.",
@@ -194,6 +198,9 @@ const perform = (request: PanelActionRequest) =>
           proposalId,
           status: request.status ?? "pending",
         })
+      ),
+      Match.when("delete-category", () =>
+        backend.deleteCategory({ categorySlug: target, eventSlug })
       ),
       Match.when("delete-facilitator", () =>
         backend.deleteFacilitator({ eventSlug, facilitatorSlug: target })

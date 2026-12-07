@@ -25,7 +25,7 @@ import type {
 } from "../../panel/venues/flags.js";
 import { VenuesFlags } from "../../panel/venues/flags.js";
 import { LinkButton } from "../kit/button.js";
-import { inputLook, labelLook, selectLook } from "../kit/form.js";
+import { CsrfField, inputLook, labelLook, selectLook } from "../kit/form.js";
 import { Icon } from "../kit/icon.js";
 import { DisclosureMenu } from "../kit/menu.js";
 import {
@@ -33,7 +33,6 @@ import {
   EmptyCard,
   InfoPopover,
   PillList,
-  RunButton,
 } from "../kit/panel.js";
 import { TabShell } from "../kit/tabs.js";
 import { Textarea } from "../kit/textarea.js";
@@ -118,6 +117,7 @@ const SpaceMenu = <M>(
   h: Html.H<M>,
   options: Readonly<{
     canCopy: boolean;
+    csrfToken: string;
     eventSlug: string;
     isOpen: boolean;
     node: SpaceNodeRow;
@@ -138,14 +138,18 @@ const SpaceMenu = <M>(
         "absolute right-0 z-10 mt-2 w-44 rounded-lg border border-border bg-bg-secondary shadow-lg"
       )
       .children(
-        RunButton(h, {
-          class: `${MENU_ITEM} rounded-t-lg`,
-          eventSlug,
-          kind: "duplicate-space",
-          label: t.t("Duplicate"),
-          next: venues,
-          target,
-        }),
+        h.form
+          .attrs({
+            action: eventPath(eventSlug, `venues/${target}/do/duplicate`),
+            method: "post",
+          })
+          .children(
+            CsrfField(h, options.csrfToken),
+            h.button
+              .attr("type", "submit")
+              .class(`${MENU_ITEM} rounded-t-lg`)
+              .children(t.t("Duplicate"))
+          ),
         options.canCopy &&
           h.a
             .attr("href", eventPath(eventSlug, `venues/${target}/do/copy`))
@@ -230,6 +234,7 @@ const SpaceRow = <M>(
   h: Html.H<M>,
   options: Readonly<{
     canCopy: boolean;
+    csrfToken: string;
     eventSlug: string;
     isOpen: boolean;
     node: SpaceNodeRow;
@@ -302,6 +307,7 @@ const SpaceList = <M>(
   h: Html.H<M>,
   options: Readonly<{
     canCopy: boolean;
+    csrfToken: string;
     eventSlug: string;
     nested: boolean;
     nodes: readonly SpaceNodeRow[];
@@ -369,6 +375,7 @@ export const SpaceTreeIsland = Html.component({
   view: (h, model) =>
     SpaceList(h, {
       canCopy: h.props.canCopy,
+      csrfToken: h.props.csrfToken,
       eventSlug: h.props.eventSlug,
       nested: false,
       nodes: h.props.nodes,
@@ -476,6 +483,7 @@ export const spaceFormView = <M>(
             .attrs({ action: flags.action, method: "post" })
             .class("space-y-4")
             .children(
+              CsrfField(h, flags.csrfToken),
               FormAlerts(h, errors("")),
               FormField(h, {
                 control: textInput(h, {
@@ -592,6 +600,7 @@ export const spaceCopyView = <M>(
             .attrs({ action: flags.action, method: "post" })
             .class("space-y-4")
             .children(
+              CsrfField(h, flags.csrfToken),
               FormAlerts(h, errorsFor(flags.errors, "", t)),
               FormField(h, {
                 control: h.select

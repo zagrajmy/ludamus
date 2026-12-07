@@ -23,6 +23,10 @@ import {
   respondToPanelAction,
 } from "./server/pages/panel/actions.js";
 import {
+  isCategoryActionPath,
+  respondToCategoryAction,
+} from "./server/pages/panel/cfp-actions.js";
+import {
   isVenueActionPath,
   respondToVenueAction,
 } from "./server/pages/panel/venue-actions.js";
@@ -36,6 +40,16 @@ import type { Routed } from "./server/routed.js";
 import { route } from "./server/router.js";
 import { serverRuntime } from "./server/runtime.js";
 import { loadShellFlags } from "./server/shell.js";
+
+const formActionOf = (pathname: string) => {
+  if (isVenueActionPath(pathname)) {
+    return Option.some(respondToVenueAction);
+  }
+
+  return isCategoryActionPath(pathname)
+    ? Option.some(respondToCategoryAction)
+    : Option.none();
+};
 
 const pageHeaders = { "cache-control": "private, no-store", vary: "cookie" };
 
@@ -67,12 +81,11 @@ const renderPageEffect = Effect.fn("renderPage")(function* renderPageEffect(
     );
   }
 
-  if (
-    request.method === "POST" &&
-    isVenueActionPath(new URL(request.url).pathname)
-  ) {
+  const formAction = formActionOf(new URL(request.url).pathname);
+
+  if (request.method === "POST" && Option.isSome(formAction)) {
     const context = yield* loadRequestContext(request, sphere);
-    const answer = yield* respondToVenueAction(context);
+    const answer = yield* formAction.value(context);
 
     return answer instanceof Response
       ? answer
