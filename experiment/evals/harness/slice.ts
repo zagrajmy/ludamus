@@ -109,6 +109,7 @@ export const outOfSliceAreas: readonly SliceArea[] = [
       "parley-mention-emails.auth",
       "parley-mentions.auth",
       "parley-moderation.auth",
+      "parley-phone.auth",
       "parley-reactions.auth",
       "parley-rooms.auth",
       "parley-thread.auth",

@@ -47,7 +47,9 @@ class SessionModalComponentView(View):
             shadowbanned_ids=shadowbanned_ids,
             access=access,
             guild=request.services.guilds.mark_for_session(
-                sphere_id=request.context.current_sphere_id, session_pk=session_id
+                sphere_id=request.context.current_sphere_id,
+                session_pk=session_id,
+                presenter_id=dto.session.presenter_id,
             ),
         )
         if not data.takes_enrollment:
