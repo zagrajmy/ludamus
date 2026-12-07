@@ -4,6 +4,7 @@ use laravel::db;
 use laravel::head::{self, Head};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
+use ts_rs::TS;
 
 use crate::django_session::hex;
 use crate::http::context::{Context, Locale, Viewer};
@@ -11,8 +12,9 @@ use crate::http::context::{Context, Locale, Viewer};
 const NAVBAR_NOTIFICATION_LIMIT: i64 = 10;
 const SUPPORT_EMAIL: &str = "support@zagrajmy.net";
 
-#[derive(Serialize)]
+#[derive(Serialize, TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(export)]
 pub(crate) struct Links {
     home: String,
     sphere_home: String,
@@ -24,16 +26,18 @@ pub(crate) struct Links {
     panel: Option<&'static str>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(export)]
 pub(crate) struct ShellViewer {
     name: String,
     email: String,
     avatar_url: Option<String>,
 }
 
-#[derive(Serialize, db::FromRow)]
+#[derive(Serialize, TS, db::FromRow)]
 #[serde(rename_all = "camelCase")]
+#[ts(export)]
 pub(crate) struct Notification {
     id: i64,
     title: String,
@@ -41,15 +45,17 @@ pub(crate) struct Notification {
     is_read: bool,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(export)]
 pub(crate) struct Notifications {
     items: Vec<Notification>,
     unread: i64,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(export, rename = "ShellProps")]
 pub(crate) struct Shell {
     locale: Locale,
     path: String,

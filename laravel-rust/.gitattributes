@@ -4,3 +4,5 @@
 *.html diff=html
 *.md diff=markdown
 *.rs diff=rust
+
+/resources/js/generated/** linguist-generated

@@ -5,6 +5,7 @@ use laravel::db;
 use laravel::prelude::*;
 use laravel::time::{Timestamp, tz::TimeZone};
 use serde::Serialize;
+use ts_rs::TS;
 
 use crate::django_session;
 
@@ -31,8 +32,9 @@ pub(crate) struct Viewer {
     pub(crate) language: String,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "lowercase")]
+#[ts(export)]
 pub(crate) enum Locale {
     En,
     Pl,

@@ -9,6 +9,8 @@ import {
 } from "@ui-sdk/react/dialog";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
+import type { ShellProps } from "../generated/ShellProps";
+
 import { Avatar } from "../components/Avatar";
 import { LogoLockup, LogoMark } from "../components/Brand";
 import { DisclosureMenu } from "../components/DisclosureMenu";
@@ -26,31 +28,7 @@ import {
 } from "../components/icons";
 import { LocaleContext, type Locale, type Translate, translator, useT } from "../i18n";
 
-export type ShellProps = {
-  locale: Locale;
-  path: string;
-  requestUrl: string;
-  sphereName: string;
-  sphereLogo: string | null;
-  isRootSphere: boolean;
-  links: {
-    home: string;
-    sphereHome: string;
-    about: string;
-    dashboard: string;
-    login: string;
-    logout: string;
-    profile: string;
-    panel: string | null;
-  };
-  viewer: { name: string; email: string; avatarUrl: string | null } | null;
-  notifications: {
-    items: { id: number; title: string; body: string; isRead: boolean }[];
-    unread: number;
-  } | null;
-  supportEmail: string;
-  year: number;
-};
+export type { ShellProps };
 
 const iconButton =
   "relative w-9 h-9 rounded-full flex items-center justify-center cursor-pointer transition-colors duration-150 hover:bg-bg-tertiary focus:outline-none focus-visible:bg-bg-tertiary text-foreground-secondary hover:text-foreground-primary";

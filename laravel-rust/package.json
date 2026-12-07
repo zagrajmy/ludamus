@@ -10,6 +10,7 @@
         "build": "npm run catalog && vp build",
         "build:ssr": "npm run catalog && vp build && vp build --ssr",
         "ssr": "node bootstrap/ssr/app.js",
+        "types:generate": "bash scripts/types.sh generate",
         "types:check": "tsrs --noEmit",
         "types:check:tsc": "tsc --noEmit",
         "check": "vp check",

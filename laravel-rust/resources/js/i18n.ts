@@ -1,6 +1,8 @@
 import { createContext, useContext } from "react";
 
-export type Locale = "en" | "pl";
+import type { Locale } from "./generated/Locale";
+
+export type { Locale };
 
 type Catalog = { messages: Record<string, string>; plurals: Record<string, string[]> };
 
