@@ -46,6 +46,7 @@ struct EventRow {
     address: String,
     use_session_cover_placeholders: bool,
     has_maps: bool,
+    cover_buttons_at_bottom: bool,
 }
 
 #[derive(db::FromRow)]
@@ -285,6 +286,7 @@ struct Hero {
     slug: String,
     description_html: String,
     cover_url: Option<String>,
+    cover_buttons_at_bottom: bool,
     #[serde(flatten)]
     when: HeroWhen,
     address_lines: Vec<String>,
@@ -478,8 +480,9 @@ async fn event_row(sphere_id: i64, slug: &str) -> laravel::Result<Option<EventRo
                 event.proposal_end_time AS proposal_end_time, event.visibility AS visibility,
                 event.cover_image AS cover_image, event.address AS address,
                 event.use_session_cover_placeholders AS use_session_cover_placeholders,
-                EXISTS (SELECT 1 FROM event_map WHERE event_map.event_id = event.id) AS has_maps
-           FROM event
+                EXISTS (SELECT 1 FROM event_map WHERE event_map.event_id = event.id) AS has_maps,
+                sphere.event_cover_buttons_at_bottom AS cover_buttons_at_bottom
+           FROM event JOIN sphere ON sphere.id = event.sphere_id
           WHERE event.sphere_id = {sphere_id} AND event.slug = {slug} AND event.deleted_at IS NULL
           LIMIT 1"
     )
@@ -1329,6 +1332,7 @@ fn hero(context: &Context, event: &EventRow, moment: &EventMoment, access: &Acce
             markdown::to_html(&event.description)
         },
         cover_url: (!event.cover_image.is_empty()).then(|| format!("/media/{}", event.cover_image)),
+        cover_buttons_at_bottom: event.cover_buttons_at_bottom,
         when: hero_when(context.locale, &local_start, &local_end),
         address_query: path_encode(&address_lines.join(", ")),
         address_lines,

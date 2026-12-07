@@ -7,6 +7,7 @@ const MAX_IMAGE_SIZE: usize = 8 * 1024 * 1024;
 /// SAFETY: a small file can still decode to a huge bitmap, so the pixel count is capped too.
 const MAX_IMAGE_PIXELS: u64 = 24_000_000;
 const SVG_FORBIDDEN_TAGS: [&str; 2] = ["script", "foreignobject"];
+const RASTER_FORMAT_ERROR: &str = "Unsupported image format. Use JPG, PNG, WebP, or AVIF.";
 const LOGO_FORMAT_ERROR: &str = "Unsupported image format. Use JPG, PNG, WebP, AVIF, or SVG.";
 pub(crate) const SVG_ERROR: &str = "Invalid or unsafe SVG file.";
 const UPLOAD_SUFFIXES: [&str; 6] = ["jpg", "jpeg", "png", "webp", "avif", "svg"];
@@ -101,6 +102,14 @@ fn check_raster(bytes: &[u8], format_error: &'static str) -> Result<(), &'static
         return Err("Image dimensions are too large.");
     }
     Ok(())
+}
+
+/// Django's `validate_uploaded_raster`: an event cover or a session cover.
+pub(crate) fn check_image(bytes: &[u8]) -> Result<(), &'static str> {
+    if bytes.len() > MAX_IMAGE_SIZE {
+        return Err("Image too large. Maximum size is 8 MB.");
+    }
+    check_raster(bytes, RASTER_FORMAT_ERROR)
 }
 
 fn svg_attribute_is_safe(attribute: &roxmltree::Attribute<'_, '_>) -> bool {

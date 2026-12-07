@@ -1,0 +1,335 @@
+//! The panel's event settings, General tab (Django's `EventSettingsPageView`): name, slug,
+//! description, address, the cover image and logo, and the per-event overrides of the
+//! sphere's defaults.
+//!
+//! NOTE: the dates, the publication choice and the chat switch are left out. Publishing
+//! announces the event to followers and the chat switch revokes passes, which this slice
+//! cannot do, so those stay as stored and are changed in Django.
+
+use laravel::db;
+use laravel::http::{Redirect, UploadedFile};
+use laravel::inertia::{self, props};
+use laravel::prelude::*;
+use laravel::validation::InvalidInput;
+use serde::Serialize;
+
+use crate::http::panel::{Panel, panel};
+use crate::http::shell::set_title;
+use crate::uploads;
+
+const NAME_MAX_LENGTH: usize = 255;
+const SLUG_MAX_LENGTH: usize = 50;
+const ADDRESS_MAX_LENGTH: usize = 255;
+const MAX_ADDRESS_LINES: usize = 2;
+const COVER_ACCEPT: &str = "image/jpeg,image/png,image/webp,image/avif";
+const LOGO_ACCEPT: &str = "image/jpeg,image/png,image/webp,image/avif,image/svg+xml";
+
+#[derive(Serialize, db::FromRow)]
+#[serde(rename_all = "camelCase")]
+struct SettingsRow {
+    name: String,
+    slug: String,
+    description: String,
+    address: String,
+    cover_image: String,
+    cover_image_original_name: String,
+    logo: String,
+    logo_original_name: String,
+    allow_facilitator_session_edit: Option<bool>,
+    require_session_space: Option<bool>,
+    auto_confirm_sessions: bool,
+    use_session_cover_placeholders: bool,
+    use_participants_label: bool,
+}
+
+#[derive(db::FromRow)]
+struct SphereDefaults {
+    allow_facilitator_session_edit: bool,
+    require_session_space: bool,
+}
+
+#[derive(Serialize)]
+struct Choice {
+    value: &'static str,
+    label: String,
+}
+
+/// Django's `_follow_sphere_choices`: the empty choice names what the sphere decides now.
+fn override_choices(panel: &Panel, inherited: &str, on: &str, off: &str) -> Vec<Choice> {
+    let follow = panel
+        .t("Use sphere default (currently: {})")
+        .replace("{}", &panel.t(inherited));
+    vec![
+        Choice { value: "", label: follow },
+        Choice { value: "true", label: panel.t(on) },
+        Choice { value: "false", label: panel.t(off) },
+    ]
+}
+
+fn media_url(stored: &str) -> Option<String> {
+    (!stored.is_empty()).then(|| format!("/media/{stored}"))
+}
+
+pub(crate) async fn show(Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
+    let panel = panel!(request, slug, false);
+    let event_id = panel.event.id;
+    let settings: Option<SettingsRow> = db::query!(
+        "SELECT name, slug, description, address, cover_image, cover_image_original_name, logo,
+                logo_original_name, allow_facilitator_session_edit, require_session_space,
+                auto_confirm_sessions, use_session_cover_placeholders, use_participants_label
+         FROM event WHERE id = {event_id}"
+    )
+    .select_one_as()
+    .await?;
+    let settings = settings.ok_or_else(|| laravel::abort(404))?;
+    let sphere_id = panel.context.sphere.id;
+    let defaults: Option<SphereDefaults> = db::query!(
+        "SELECT allow_facilitator_session_edit, require_session_space FROM sphere WHERE id = {sphere_id}"
+    )
+    .select_one_as()
+    .await?;
+    let defaults = defaults.ok_or_else(|| laravel::abort(404))?;
+    let edit_choices = override_choices(
+        &panel,
+        if defaults.allow_facilitator_session_edit { "allowed" } else { "disallowed" },
+        "Allow",
+        "Disallow",
+    );
+    let space_choices = override_choices(
+        &panel,
+        if defaults.require_session_space { "required" } else { "optional" },
+        "Required",
+        "Optional",
+    );
+    let cover_url = media_url(&settings.cover_image);
+    let logo_url = media_url(&settings.logo);
+    set_title(&panel.context, &panel.t("Event Settings"), false);
+    let chrome = panel.chrome().await?;
+    let shell = panel.shell().await?;
+    Ok(inertia::render(
+        "Panel/EventSettings",
+        props! {
+            shell, chrome, settings,
+            coverUrl => cover_url, logoUrl => logo_url,
+            editChoices => edit_choices, spaceChoices => space_choices,
+            coverAccept => COVER_ACCEPT, logoAccept => LOGO_ACCEPT,
+        },
+    )
+    .into_response())
+}
+
+/// NOTE: read through `request.validate()`, the only reader that carries uploaded files;
+/// `panel!` has already checked who may submit it.
+#[derive(serde::Deserialize, laravel::validation::Validate)]
+#[validate(anyone)]
+pub(crate) struct SettingsInput {
+    name: Option<String>,
+    slug: Option<String>,
+    description: Option<String>,
+    address: Option<String>,
+    allow_facilitator_session_edit: Option<String>,
+    require_session_space: Option<String>,
+    auto_confirm_sessions: Option<String>,
+    use_session_cover_placeholders: Option<String>,
+    use_participants_label: Option<String>,
+    cover_image: Option<UploadedFile>,
+    #[serde(rename = "cover_image-clear")]
+    cover_image_clear: Option<String>,
+    logo: Option<UploadedFile>,
+    #[serde(rename = "logo-clear")]
+    logo_clear: Option<String>,
+}
+
+fn checked(value: Option<&str>) -> bool {
+    matches!(value, Some("on" | "1" | "true"))
+}
+
+/// Django's `_choice_to_override`: empty follows the sphere.
+fn override_value(panel: &Panel, errors: &mut InvalidInput, field: &str, value: Option<&str>) -> Option<bool> {
+    match value.unwrap_or_default() {
+        "" => None,
+        "true" => Some(true),
+        "false" => Some(false),
+        other => {
+            let message = panel
+                .t("Select a valid choice. %(value)s is not one of the available choices.")
+                .replace("%(value)s", other);
+            errors.add(field, message);
+            None
+        }
+    }
+}
+
+fn too_long(panel: &Panel, limit: usize, length: usize) -> String {
+    panel
+        .t("Ensure this value has at most %(limit_value)d characters (it has %(show_value)d).")
+        .replace("%(limit_value)d", &limit.to_string())
+        .replace("%(show_value)d", &length.to_string())
+}
+
+fn clean_name(panel: &Panel, errors: &mut InvalidInput, value: Option<&str>) -> String {
+    let name = value.unwrap_or_default().trim().to_owned();
+    if name.is_empty() {
+        errors.add("name", panel.t("Event name is required."));
+    } else if name.chars().count() > NAME_MAX_LENGTH {
+        errors.add("name", panel.t("Event name is too long (max 255 characters)."));
+    }
+    name
+}
+
+/// Django's `SlugField`: letters, digits, hyphens and underscores, at most 50.
+fn clean_slug(panel: &Panel, errors: &mut InvalidInput, value: Option<&str>) -> String {
+    let slug = value.unwrap_or_default().trim().to_owned();
+    let length = slug.chars().count();
+    if slug.is_empty() {
+        errors.add("slug", panel.t("Event slug is required."));
+    } else if !slug
+        .chars()
+        .all(|letter| letter.is_ascii_alphanumeric() || matches!(letter, '-' | '_'))
+    {
+        errors.add(
+            "slug",
+            panel.t("Enter a valid “slug” consisting of letters, numbers, underscores or hyphens."),
+        );
+    } else if length > SLUG_MAX_LENGTH {
+        errors.add("slug", too_long(panel, SLUG_MAX_LENGTH, length));
+    }
+    slug
+}
+
+/// Django's `clean_address`: blank lines dropped, each line trimmed, at most two.
+fn clean_address(panel: &Panel, errors: &mut InvalidInput, value: Option<&str>) -> String {
+    let kept: Vec<&str> = value
+        .unwrap_or_default()
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .collect();
+    let address = kept.join("\n");
+    let length = address.chars().count();
+    if kept.len() > MAX_ADDRESS_LINES {
+        errors.add("address", panel.t("An address can have at most two lines."));
+    } else if length > ADDRESS_MAX_LENGTH {
+        errors.add("address", too_long(panel, ADDRESS_MAX_LENGTH, length));
+    }
+    address
+}
+
+/// The file to store for one upload field: a checked upload, `""` to remove the stored
+/// one, or `None` to keep it.
+async fn file_change(
+    panel: &Panel,
+    errors: &mut InvalidInput,
+    field: &str,
+    upload: (Option<&UploadedFile>, bool),
+    check: fn(&[u8]) -> Result<(), &'static str>,
+) -> laravel::Result<Option<(String, String)>> {
+    let (file, clear) = upload;
+    if let Some(file) = file {
+        let bytes = file.bytes().await.map_err(|error| {
+            tracing::warn!(%error, field, "event settings upload unreadable");
+            laravel::abort(400)
+        })?;
+        if let Err(problem) = check(&bytes) {
+            errors.add(field, panel.t(problem));
+            return Ok(None);
+        }
+        let name = file.client_name().chars().take(255).collect::<String>();
+        return Ok(Some((uploads::store("events", &name, &bytes)?, name)));
+    }
+    Ok(clear.then(|| (String::new(), String::new())))
+}
+
+struct Cleaned {
+    name: String,
+    slug: String,
+    description: String,
+    address: String,
+    allow_edit: Option<bool>,
+    require_space: Option<bool>,
+}
+
+fn clean(panel: &Panel, input: &SettingsInput, errors: &mut InvalidInput) -> Cleaned {
+    Cleaned {
+        name: clean_name(panel, errors, input.name.as_deref()),
+        slug: clean_slug(panel, errors, input.slug.as_deref()),
+        description: input.description.clone().unwrap_or_default(),
+        address: clean_address(panel, errors, input.address.as_deref()),
+        allow_edit: override_value(
+            panel,
+            errors,
+            "allow_facilitator_session_edit",
+            input.allow_facilitator_session_edit.as_deref(),
+        ),
+        require_space: override_value(
+            panel,
+            errors,
+            "require_session_space",
+            input.require_session_space.as_deref(),
+        ),
+    }
+}
+
+pub(crate) async fn update(Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
+    let panel = panel!(request, slug, true);
+    let input: SettingsInput = request.validate().await?;
+    let mut errors = InvalidInput::new();
+    let cleaned = clean(&panel, &input, &mut errors);
+    let (event_id, sphere_id) = (panel.event.id, panel.context.sphere.id);
+    let new_slug = cleaned.slug.clone();
+    let taken = db::query!(
+        "SELECT COUNT(*) FROM event WHERE sphere_id = {sphere_id} AND slug = {new_slug} AND id != {event_id}"
+    )
+    .scalar::<i64>()
+    .await?
+    .unwrap_or(0);
+    if errors.is_empty() && taken > 0 {
+        errors.add("slug", panel.t("An event with this slug already exists."));
+    }
+    if !errors.is_empty() {
+        return Err(errors.into());
+    }
+    let cover_upload = (input.cover_image.as_ref(), checked(input.cover_image_clear.as_deref()));
+    let cover = file_change(&panel, &mut errors, "cover_image", cover_upload, uploads::check_image).await?;
+    let logo_upload = (input.logo.as_ref(), checked(input.logo_clear.as_deref()));
+    let logo = file_change(&panel, &mut errors, "logo", logo_upload, uploads::check_logo).await?;
+    if !errors.is_empty() {
+        return Err(errors.into());
+    }
+    let Cleaned {
+        name,
+        description,
+        address,
+        allow_edit,
+        require_space,
+        ..
+    } = cleaned;
+    let auto_confirm = checked(input.auto_confirm_sessions.as_deref());
+    let placeholders = checked(input.use_session_cover_placeholders.as_deref());
+    let participants = checked(input.use_participants_label.as_deref());
+    let (replaces_cover, replaces_logo) = (cover.is_some(), logo.is_some());
+    let (cover_path, cover_name) = cover.unwrap_or_default();
+    let (logo_path, logo_name) = logo.unwrap_or_default();
+    db::query!(
+        "UPDATE event SET name = {name}, slug = {new_slug}, description = {description}, address = {address},
+             allow_facilitator_session_edit = {allow_edit}, require_session_space = {require_space},
+             auto_confirm_sessions = {auto_confirm}, use_session_cover_placeholders = {placeholders},
+             use_participants_label = {participants},
+             cover_image = CASE WHEN {replaces_cover} THEN {cover_path} ELSE cover_image END,
+             cover_image_original_name = CASE WHEN {replaces_cover} THEN {cover_name} ELSE cover_image_original_name END,
+             logo = CASE WHEN {replaces_logo} THEN {logo_path} ELSE logo END,
+             logo_original_name = CASE WHEN {replaces_logo} THEN {logo_name} ELSE logo_original_name END
+         WHERE id = {event_id} AND sphere_id = {sphere_id}"
+    )
+    .update()
+    .await?;
+    tracing::info!(
+        event_id,
+        user_id = panel.user_id,
+        replaces_cover,
+        replaces_logo,
+        "event settings saved"
+    );
+    inertia::flash("success", panel.t("Event settings saved successfully."))?;
+    Ok(Redirect::to(format!("/panel/event/{new_slug}/settings/")).into_response())
+}

@@ -3,7 +3,7 @@ use laravel::prelude::*;
 
 use crate::http::context::Context;
 use crate::http::handlers::{
-    about, accept, content, enroll, event, feed, landing, media, notifications, panel_cfp as cfp,
+    about, accept, content, enroll, event, feed, landing, media, notifications, panel_cfp as cfp, panel_event_settings as event_settings,
     panel_facilitators as facilitators, panel_proposal_form as proposal_form, panel_proposals as proposals, propose,
     sphere_settings,
 };
@@ -77,6 +77,8 @@ pub(crate) fn routes(route: &mut Router) {
         "/panel/event/{slug}/facilitators/{facilitator}/do/restore",
         facilitators::restore,
     );
+    route.get("/panel/event/{slug}/settings/", event_settings::show);
+    route.post("/panel/event/{slug}/settings/", event_settings::update);
     route.get("/panel/event/{slug}/cfp/", cfp::index);
     route.post("/panel/event/{slug}/cfp/{category}/do/delete", cfp::destroy);
     route.get("/panel/event/{slug}/proposals/", proposals::index);

@@ -12,6 +12,7 @@ import {
   clockMini,
   lightBulbMini,
   mapPinMini,
+  mapMini,
   printerMini,
   queueListMini,
   userPlusMini,
@@ -28,6 +29,7 @@ export type Hero = {
   slug: string;
   descriptionHtml: string;
   coverUrl: string | null;
+  coverButtonsAtBottom: boolean;
   startIso: string;
   endIso: string;
   sameDay: boolean;
@@ -187,6 +189,44 @@ function Address({ hero }: { hero: Hero }) {
   );
 }
 
+/** Django's `event/_hero_tools.html`: over a photo each button needs its own background. */
+function HeroTools({
+  hero,
+  onCover,
+  horizontal,
+}: {
+  hero: Hero;
+  onCover: boolean;
+  horizontal: boolean;
+}) {
+  const { t } = useT();
+  const size = onCover ? "size-11 rounded-xl bg-bg-secondary" : "size-12 rounded-2xl";
+  return (
+    <div
+      className={`flex gap-1 ${horizontal ? "flex-row" : "flex-col max-sm:basis-full sm:flex-row"}`}
+    >
+      <a
+        href={hero.printUrl}
+        className={`icon-btn shrink-0 justify-center overflow-hidden ${size}`}
+        title={t("Print the program")}
+      >
+        <Icon icon={printerMini} className="size-5" />
+        <span className="sr-only">{t("Print the program")}</span>
+      </a>
+      {hero.mapsUrl !== null && (
+        <a
+          href={hero.mapsUrl}
+          className={`icon-btn shrink-0 justify-center overflow-hidden ${size}`}
+          title={t("Venue maps")}
+        >
+          <Icon icon={mapMini} className="size-5" />
+          <span className="sr-only">{t("Venue maps")}</span>
+        </a>
+      )}
+    </div>
+  );
+}
+
 export function EventHero({
   hero,
   sessionCount,
@@ -203,7 +243,20 @@ export function EventHero({
       data-event-hero
     >
       {hero.coverUrl !== null && (
-        <img src={hero.coverUrl} alt="" className="w-full max-h-96 object-cover sm:rounded-t-3xl" />
+        // NOTE: phones show the whole cover at its natural aspect ratio; from sm upward it
+        // becomes a fixed-height banner and crops vertically.
+        <div className="relative sm:h-72 print:hidden" data-event-cover>
+          <img
+            src={hero.coverUrl}
+            alt={t("Cover image for %(event_name)s").replace("%(event_name)s", hero.name)}
+            className="block h-auto w-full sm:h-full sm:rounded-t-3xl sm:object-cover"
+          />
+          <div
+            className={`absolute right-4 sm:right-8 ${hero.coverButtonsAtBottom ? "bottom-4 sm:bottom-8" : "top-4 sm:top-8"}`}
+          >
+            <HeroTools hero={hero} onCover horizontal={hero.coverButtonsAtBottom} />
+          </div>
+        </div>
       )}
       <div className="px-4 py-6 sm:p-8 print:p-0">
         <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-6">
@@ -259,16 +312,7 @@ export function EventHero({
                 </a>
               )}
               {hero.coverUrl === null && (
-                <div className="flex gap-1 flex-col max-sm:basis-full sm:flex-row">
-                  <a
-                    href={hero.printUrl}
-                    className="icon-btn shrink-0 justify-center overflow-hidden size-12 rounded-2xl"
-                    title={t("Print the program")}
-                  >
-                    <Icon icon={printerMini} className="size-5" />
-                    <span className="sr-only">{t("Print the program")}</span>
-                  </a>
-                </div>
+                <HeroTools hero={hero} onCover={false} horizontal={false} />
               )}
             </div>
           </div>
