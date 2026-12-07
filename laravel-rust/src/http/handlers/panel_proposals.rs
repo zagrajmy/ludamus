@@ -9,9 +9,10 @@ use laravel::prelude::*;
 use serde::Serialize;
 
 use crate::http::context::Locale;
+use crate::http::handlers::accept;
 use crate::http::handlers::event::duration_label;
 use crate::http::panel::{Panel, panel, safe_next};
-use crate::http::shell::set_title;
+use crate::http::shell::{encode_next, set_title};
 
 const STATUSES: [(&str, &str); 4] = [
     ("pending", "Pending"),
@@ -585,4 +586,117 @@ pub(crate) async fn restore(
     );
     inertia::flash("success", panel.t("Proposal restored."))?;
     Ok(Redirect::to(back).into_response())
+}
+
+/// Django's status transitions: the stored status and the flash each one leaves.
+const TRANSITIONS: [(&str, &str, &str); 4] = [
+    ("pending", "pending", "Proposal moved back to pending."),
+    ("accept", "accepted", "Proposal accepted."),
+    ("hold", "on_hold", "Proposal put on hold."),
+    ("reject", "rejected", "Proposal rejected."),
+];
+
+#[derive(db::FromRow)]
+struct StatusRow {
+    title: String,
+    status: String,
+    contact_email: String,
+    contact_language: String,
+    placed: bool,
+}
+
+enum Transition {
+    Missing,
+    Scheduled,
+    Done(Vec<accept::Mail>),
+}
+
+/// Django's `proposal_detail_url`: the detail page, still carrying the list's `next`.
+fn detail_with_next(panel: &Panel, request: &Request, proposal_id: i64) -> String {
+    let detail = panel.url(&format!("proposals/{proposal_id}/"));
+    let back = safe_next(request, String::new());
+    if back.is_empty() {
+        detail
+    } else {
+        format!("{detail}?next={}", encode_next(&back))
+    }
+}
+
+/// Django's `ProposalStatusService._set_status`: a placed session can only be accepted,
+/// and the first acceptance tells the people behind it.
+pub(crate) async fn status(
+    Params((slug, proposal_id, action)): Params<(String, i64, String)>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let Some(&(_, target, message)) = TRANSITIONS.iter().find(|(name, ..)| *name == action) else {
+        return Err(laravel::abort(404));
+    };
+    let panel = panel!(request, slug, true);
+    let detail = detail_with_next(&panel, &request, proposal_id);
+    let (event_id, event_name) = (panel.event.id, panel.event.name.clone());
+    let now = panel.context.now_stored();
+    let url = format!("{}/event/{}/", panel.context.sphere_origin(), panel.event.slug);
+    let outcome = db::transaction(async |tx| {
+        let row: Option<StatusRow> = db::query!(
+            tx,
+            "SELECT s.title AS title, s.status AS status, s.contact_email AS contact_email,
+                    s.contact_language AS contact_language,
+                    EXISTS (SELECT 1 FROM agenda_item a WHERE a.session_id = s.id) AS placed
+             FROM session s WHERE s.id = {proposal_id} AND s.event_id = {event_id} AND s.deleted_at IS NULL"
+        )
+        .select_one_as()
+        .await?;
+        let Some(row) = row else {
+            return Ok(Transition::Missing);
+        };
+        if target != "accepted" && row.placed {
+            return Ok(Transition::Scheduled);
+        }
+        db::query!(
+            tx,
+            "UPDATE session SET status = {target}, modification_time = {now} WHERE id = {proposal_id}"
+        )
+        .update()
+        .await?;
+        if target != "accepted" || row.status == "accepted" {
+            return Ok(Transition::Done(Vec::new()));
+        }
+        let accepted = accept::Accepted {
+            session_id: proposal_id,
+            title: &row.title,
+            event_name: &event_name,
+            contact_email: &row.contact_email,
+            contact_language: &row.contact_language,
+            placed: row.placed,
+        };
+        let link = if row.placed {
+            format!("{url}?session={proposal_id}")
+        } else {
+            url.clone()
+        };
+        accept::announce(tx, &accepted, &link, &now).await.map(Transition::Done)
+    })
+    .await?;
+    match outcome {
+        Transition::Missing => not_found(&panel, back_to_list(&panel, &request)),
+        Transition::Scheduled => {
+            inertia::flash(
+                "error",
+                panel.t("This session is scheduled and can only be accepted. Remove it from the timetable to change its status."),
+            )?;
+            Ok(Redirect::to(detail).into_response())
+        }
+        Transition::Done(mails) => {
+            tracing::info!(
+                event_id,
+                session_id = proposal_id,
+                status = target,
+                user_id = panel.user_id,
+                "proposal status set"
+            );
+            accept::send(mails).await;
+            inertia::flash("success", panel.t(message))?;
+            Ok(Redirect::to(detail).into_response())
+        }
+    }
 }

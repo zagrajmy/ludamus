@@ -11,8 +11,13 @@ import { type ReactNode, useState } from "react";
 
 import type { ShellProps } from "../../layouts/Shell";
 
+import { DisclosureMenu } from "../../components/DisclosureMenu";
 import { Icon } from "../../components/Icon";
-import { bellAlertOutline, exclamationTriangleOutline } from "../../components/icons";
+import {
+  bellAlertOutline,
+  ellipsisVerticalOutline,
+  exclamationTriangleOutline,
+} from "../../components/icons";
 import { StatusBadge } from "../../components/StatusBadge";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout, TabShell } from "../../layouts/Panel";
@@ -54,6 +59,16 @@ function Card({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
+type Action = "pending" | "accept" | "hold" | "reject";
+
+/** Django's `parts/proposal-actions.html`: the likely next status, the rest under More. */
+function statusActions(status: string): { primary: Action | null; more: Action[] } {
+  if (status === "pending") return { primary: "accept", more: ["hold", "reject"] };
+  if (status === "on_hold") return { primary: "accept", more: ["pending", "reject"] };
+  if (status === "rejected") return { primary: "pending", more: ["accept", "hold"] };
+  return { primary: null, more: ["pending", "hold", "reject"] };
+}
+
 function Term({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div>
@@ -79,12 +94,54 @@ export default function ProposalDetail({ shell, chrome, proposal, facilitators, 
       {t("Proposals")}
     </Link>
   );
+  const labels: Record<Action, string> = {
+    pending: t("Move to pending"),
+    accept: t("Accept"),
+    hold: t("Hold"),
+    reject: t("Reject"),
+  };
+  const transition = (action: Action) =>
+    router.post(`${here}/do/${action}`, { next: back }, { preserveScroll: true });
+  const { primary, more } = statusActions(proposal.status);
   const actions = (
     <div className="flex flex-wrap items-center gap-2">
       <StatusBadge t={t} status={proposal.status} isScheduled={proposal.scheduled !== null} />
       <Link href={`${here}/edit/?next=${encodeURIComponent(back)}`} className="btn btn-secondary">
         {t("Edit")}
       </Link>
+      {proposal.scheduled === null && (
+        <>
+          {primary !== null && (
+            <button type="button" className="btn btn-primary" onClick={() => transition(primary)}>
+              <span className="btn-label">{labels[primary]}</span>
+            </button>
+          )}
+          <DisclosureMenu
+            key={proposal.status}
+            id="proposal-actions-menu"
+            label={t("More")}
+            buttonClass="btn btn-secondary"
+            surfaceClass="min-w-40 rounded-lg border border-border bg-bg-secondary py-1"
+            button={
+              <>
+                <span className="btn-label">{t("More")}</span>
+                <Icon icon={ellipsisVerticalOutline} className="w-4 h-4" />
+              </>
+            }
+          >
+            {more.map((action) => (
+              <button
+                key={action}
+                type="button"
+                onClick={() => transition(action)}
+                className="block w-full px-3 py-2 text-left text-sm text-foreground hover:bg-bg-tertiary focus-visible:bg-bg-tertiary"
+              >
+                {labels[action]}
+              </button>
+            ))}
+          </DisclosureMenu>
+        </>
+      )}
     </div>
   );
 

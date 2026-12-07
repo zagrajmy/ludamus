@@ -87,6 +87,10 @@ pub(crate) fn routes(route: &mut Router) {
         "/panel/event/{slug}/proposals/{proposal}/do/restore",
         proposals::restore,
     );
+    route.post(
+        "/panel/event/{slug}/proposals/{proposal}/do/{action}",
+        proposals::status,
+    );
     // Django's liveness URL, which the e2e harness polls on every target.
     route.get("/healthz/", async || "ok");
 

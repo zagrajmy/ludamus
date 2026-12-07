@@ -374,7 +374,7 @@ struct Recipient {
     language: String,
 }
 
-struct Mail {
+pub(crate) struct Mail {
     to: String,
     subject: String,
     body: String,
@@ -388,30 +388,44 @@ impl Mailable for AcceptedMail {
     }
 }
 
-/// Django's `_acceptance_copy` for a placed session, in the recipient's language.
-fn acceptance_copy(language: &str, row: &SessionRow) -> (String, String) {
+/// What Django's `announce_acceptance` needs to know about the accepted session.
+pub(crate) struct Accepted<'a> {
+    pub(crate) session_id: i64,
+    pub(crate) title: &'a str,
+    pub(crate) event_name: &'a str,
+    pub(crate) contact_email: &'a str,
+    pub(crate) contact_language: &'a str,
+    pub(crate) placed: bool,
+}
+
+/// Django's `_acceptance_copy`, in the recipient's language.
+fn acceptance_copy(language: &str, accepted: &Accepted<'_>) -> (String, String) {
     let locale = if language == "en" { Locale::En } else { Locale::Pl };
     let title: String = locale
         .t("Accepted: %(session)s")
-        .replace("%(session)s", &row.title)
+        .replace("%(session)s", accepted.title)
         .chars()
         .take(TITLE_MAX_CHARS)
         .collect();
-    let body = locale
-        .t("Your proposal for %(event)s was accepted and added to the agenda.")
-        .replace("%(event)s", &row.event_name);
-    (title, body)
+    let body = if accepted.placed {
+        locale.t("Your proposal for %(event)s was accepted and added to the agenda.")
+    } else {
+        locale.t(
+            "Your proposal for %(event)s was accepted. It will appear on the agenda once the organizers give it a time and place.",
+        )
+    };
+    (title, body.replace("%(event)s", accepted.event_name))
 }
 
 /// Django's `announce_acceptance`: each account behind the session hears once; a proposal
 /// sent without one is answered at the address it came from, once.
-async fn announce(
+pub(crate) async fn announce(
     tx: &mut db::AnyTransaction<'_>,
-    row: &SessionRow,
+    row: &Accepted<'_>,
     url: &str,
     now: &str,
 ) -> laravel::Result<Vec<Mail>> {
-    let session_id = row.id;
+    let session_id = row.session_id;
     let recipients: Vec<Recipient> = db::query!(
         tx,
         "SELECT id, email, email_verified, language FROM user
@@ -435,9 +449,9 @@ async fn announce(
         .update()
         .await?;
         if marked > 0 {
-            let (subject, body) = acceptance_copy(&row.contact_language, row);
+            let (subject, body) = acceptance_copy(row.contact_language, row);
             mails.push(Mail {
-                to: row.contact_email.clone(),
+                to: row.contact_email.to_owned(),
                 subject,
                 body: format!("{body}\n\n{url}"),
             });
@@ -533,9 +547,27 @@ async fn place(
         )
         .insert()
         .await?;
-        announce(tx, row, &url, &now).await.map(Some)
+        let accepted = Accepted {
+            session_id,
+            title: &row.title,
+            event_name: &row.event_name,
+            contact_email: &row.contact_email,
+            contact_language: &row.contact_language,
+            placed: true,
+        };
+        announce(tx, &accepted, &url, &now).await.map(Some)
     })
     .await
+}
+
+/// Sends the acceptance mails, after the commit: SMTP cannot be un-sent, and a failed send
+/// keeps the acceptance.
+pub(crate) async fn send(mails: Vec<Mail>) {
+    for accepted in mails {
+        if let Err(error) = mail::to(accepted.to.as_str()).send(AcceptedMail(accepted)).await {
+            tracing::error!(%error, "acceptance mail failed");
+        }
+    }
 }
 
 pub(crate) async fn store(
@@ -556,12 +588,7 @@ pub(crate) async fn store(
         space_id = placement.space_id,
         "proposal accepted"
     );
-    for accepted in mails {
-        // SMTP cannot be un-sent, so mail waits for the commit; a failed send keeps the placement.
-        if let Err(error) = mail::to(accepted.to.as_str()).send(AcceptedMail(accepted)).await {
-            tracing::error!(%error, "acceptance mail failed");
-        }
-    }
+    send(mails).await;
     let message = context
         .locale
         .t("Proposal '{}' has been accepted and added to the agenda.")
