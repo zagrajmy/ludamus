@@ -732,6 +732,10 @@ test.describe("Event schedule views", () => {
 
     const marker = page.getByText(`Now ${atClock}`);
     await expect(marker).toBeVisible();
+    // NOTE: hour sections off screen skip rendering (content-visibility: auto),
+    // and Firefox reads no innerText from a skipped one. The seam's two
+    // neighbours are what gets read, so bring them on screen with it.
+    await marker.evaluate((seam) => seam.scrollIntoView({ block: "center" }));
 
     // The row directly above the seam has started and the one directly below
     // has not — the only thing the seam claims. Read off the times the rows
