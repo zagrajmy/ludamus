@@ -5,6 +5,7 @@ use crate::http::context::Context;
 use crate::http::handlers::{
     about, accept, content, enroll, event, feed, landing, media, notifications, panel_cfp as cfp,
     panel_facilitators as facilitators, panel_proposal_form as proposal_form, panel_proposals as proposals, propose,
+    sphere_settings,
 };
 
 /// Django's legacy-link shim: event URLs lost their `chronology/` segment, query kept.
@@ -52,6 +53,8 @@ pub(crate) fn routes(route: &mut Router) {
     route.get("/event/{slug}/session/{session}/enrollment/", enroll::show);
     route.post("/event/{slug}/session/{session}/enrollment/", enroll::submit);
 
+    route.get("/multiverse/panel/", sphere_settings::show);
+    route.post("/multiverse/panel/", sphere_settings::update);
     route.get("/panel/event/{slug}/facilitators/", facilitators::index);
     route.get("/panel/event/{slug}/facilitators/create/", facilitators::create);
     route.post("/panel/event/{slug}/facilitators/create/", facilitators::store);

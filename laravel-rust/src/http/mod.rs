@@ -19,4 +19,5 @@ pub(crate) mod handlers {
     pub(crate) mod panel_proposals;
     pub(crate) mod propose;
     pub(crate) mod review_queue;
+    pub(crate) mod sphere_settings;
 }

@@ -1,13 +1,11 @@
 //! Django's `MEDIA_URL`: uploaded covers and images, read from Django's `MEDIA_ROOT`.
 
-use std::path::{Component, Path, PathBuf};
+use std::path::{Component, Path};
 
 use laravel::http::header;
 use laravel::prelude::*;
 
-fn media_root() -> PathBuf {
-    std::env::var_os("MEDIA_ROOT").map_or_else(|| PathBuf::from("../src/ludamus/media"), PathBuf::from)
-}
+use crate::uploads::media_root;
 
 fn content_type(path: &Path) -> &'static str {
     match path

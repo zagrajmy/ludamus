@@ -1,0 +1,217 @@
+//! The sphere panel's settings page (Django's `SphereSettingsPageView`): sphere-wide
+//! defaults, the event-cover button placement, who may organize encounters, and the logo,
+//! which is checked as Django's `validate_uploaded_logo` checks it.
+//!
+//! NOTE: the three chat switches are left out. Turning a chat off in Django revokes the
+//! passes already issued and resyncs encounter chats, which this slice cannot do, so they
+//! stay as stored and are changed in Django.
+
+use laravel::db;
+use laravel::http::{Redirect, UploadedFile};
+use laravel::inertia::{self, props};
+use laravel::prelude::*;
+use laravel::validation::InvalidInput;
+use serde::Serialize;
+
+use crate::http::context::Context;
+use crate::http::shell::{set_title, shell};
+use crate::uploads;
+
+const MANAGER_ROLE: &str = "manager";
+const POLICIES: [(&str, &str); 3] = [
+    ("none", "Nobody (encounters are off here)"),
+    ("managers", "Sphere managers only"),
+    ("everyone", "Everyone"),
+];
+const LOGO_ACCEPT: &str = "image/jpeg,image/png,image/webp,image/avif,image/svg+xml";
+
+#[derive(Serialize, db::FromRow)]
+#[serde(rename_all = "camelCase")]
+struct SettingsRow {
+    name: String,
+    allow_facilitator_session_edit: bool,
+    require_session_space: bool,
+    event_cover_buttons_at_bottom: bool,
+    encounters_policy: String,
+    logo: String,
+    logo_original_name: String,
+}
+
+async fn settings(sphere_id: i64) -> laravel::Result<SettingsRow> {
+    let row: Option<SettingsRow> = db::query!(
+        "SELECT name, allow_facilitator_session_edit, require_session_space, event_cover_buttons_at_bottom,
+                encounters_policy, logo, logo_original_name
+         FROM sphere WHERE id = {sphere_id}"
+    )
+    .select_one_as()
+    .await?;
+    row.ok_or_else(|| laravel::abort(404))
+}
+
+/// Django's `SphereAccessMixin`: a sign-in first, then a role in this sphere; changing
+/// anything takes the manager role.
+fn refusal(context: &Context, request: &Request, writes: bool) -> laravel::Result<Option<Response>> {
+    let Some(viewer) = context.viewer.as_ref() else {
+        let login = format!("/crowd/auth0/do/login?next={}", context.path);
+        return Ok(Some(Redirect::to(login).into_response()));
+    };
+    if !(viewer.is_superuser || viewer.sphere_role.is_some()) {
+        inertia::flash(
+            "error",
+            context
+                .locale
+                .t("You don't have permission to access the sphere panel."),
+        )?;
+        return Ok(Some(Redirect::to("/".to_owned()).into_response()));
+    }
+    if writes && !viewer.is_superuser && viewer.sphere_role.as_deref() != Some(MANAGER_ROLE) {
+        inertia::flash(
+            "error",
+            context
+                .locale
+                .t("Your role can read the panel, but not make changes here."),
+        )?;
+        let back = request.header("referer").unwrap_or("/").to_owned();
+        return Ok(Some(Redirect::to(back).into_response()));
+    }
+    Ok(None)
+}
+
+#[derive(Serialize)]
+struct Choice {
+    value: &'static str,
+    label: String,
+}
+
+pub(crate) async fn show(request: Request) -> laravel::Result<Response> {
+    let context = Context::load(&request).await?;
+    if let Some(response) = refusal(&context, &request, false)? {
+        return Ok(response);
+    }
+    let settings = settings(context.sphere.id).await?;
+    let logo_url = (!settings.logo.is_empty()).then(|| format!("/media/{}", settings.logo));
+    let policies: Vec<Choice> = POLICIES
+        .iter()
+        .map(|(value, label)| Choice {
+            value,
+            label: context.locale.t(label),
+        })
+        .collect();
+    set_title(&context, &context.locale.t("Sphere settings"), false);
+    let shell = shell(&context).await?;
+    Ok(inertia::render(
+        "SphereSettings",
+        props! { shell, settings, logoUrl => logo_url, policies, logoAccept => LOGO_ACCEPT },
+    )
+    .into_response())
+}
+
+/// NOTE: read through `request.validate()`, the only reader that carries uploaded files;
+/// `refusal` has already checked who may submit it.
+#[derive(serde::Deserialize, laravel::validation::Validate)]
+#[validate(anyone)]
+pub(crate) struct SettingsInput {
+    allow_facilitator_session_edit: Option<String>,
+    require_session_space: Option<String>,
+    event_cover_buttons_at_bottom: Option<String>,
+    encounters_policy: Option<String>,
+    confirmed_encounters_disable: Option<String>,
+    logo: Option<UploadedFile>,
+    #[serde(rename = "logo-clear")]
+    logo_clear: Option<String>,
+}
+
+fn checked(value: Option<&str>) -> bool {
+    matches!(value, Some("on" | "1" | "true"))
+}
+
+/// The logo to store: a checked upload, `""` to remove the stored one, or `None` to keep it.
+async fn logo_change(
+    context: &Context,
+    input: &SettingsInput,
+    errors: &mut InvalidInput,
+) -> laravel::Result<Option<(String, String)>> {
+    if let Some(file) = input.logo.as_ref() {
+        let bytes = file.bytes().await.map_err(|error| {
+            tracing::warn!(%error, "sphere logo upload unreadable");
+            laravel::abort(400)
+        })?;
+        if let Err(problem) = uploads::check_logo(&bytes) {
+            errors.add("logo", context.locale.t(problem));
+            return Ok(None);
+        }
+        let name = file.client_name().chars().take(255).collect::<String>();
+        let stored = uploads::store("spheres", &name, &bytes)?;
+        return Ok(Some((stored, name)));
+    }
+    if checked(input.logo_clear.as_deref()) {
+        return Ok(Some((String::new(), String::new())));
+    }
+    Ok(None)
+}
+
+pub(crate) async fn update(request: Request) -> laravel::Result<Response> {
+    let context = Context::load(&request).await?;
+    if let Some(response) = refusal(&context, &request, true)? {
+        return Ok(response);
+    }
+    let input: SettingsInput = request.validate().await?;
+    let mut errors = InvalidInput::new();
+    let policy = input.encounters_policy.clone().unwrap_or_default();
+    if !POLICIES.iter().any(|(value, _)| *value == policy) {
+        let message = context
+            .locale
+            .t("Select a valid choice. %(value)s is not one of the available choices.")
+            .replace("%(value)s", &policy);
+        errors.add("encounters_policy", message);
+    }
+    let sphere_id = context.sphere.id;
+    let current = settings(sphere_id).await?;
+    if errors.is_empty()
+        && policy == "none"
+        && current.encounters_policy != "none"
+        && !checked(input.confirmed_encounters_disable.as_deref())
+    {
+        let encounters = db::query!("SELECT COUNT(*) FROM encounter WHERE sphere_id = {sphere_id}")
+            .scalar::<i64>()
+            .await?
+            .unwrap_or(0);
+        if encounters > 0 {
+            errors.add(
+                "confirm_encounters",
+                context
+                    .locale
+                    .t("Turning them off hides them from everyone. Save again to confirm."),
+            );
+        }
+    }
+    if !errors.is_empty() {
+        return Err(errors.into());
+    }
+    let logo = logo_change(&context, &input, &mut errors).await?;
+    if !errors.is_empty() {
+        return Err(errors.into());
+    }
+    let allow_edit = checked(input.allow_facilitator_session_edit.as_deref());
+    let require_space = checked(input.require_session_space.as_deref());
+    let at_bottom = checked(input.event_cover_buttons_at_bottom.as_deref());
+    let (logo_path, logo_name) = logo.clone().unwrap_or_default();
+    let replaces_logo = logo.is_some();
+    db::query!(
+        "UPDATE sphere SET allow_facilitator_session_edit = {allow_edit}, require_session_space = {require_space},
+             event_cover_buttons_at_bottom = {at_bottom}, encounters_policy = {policy},
+             logo = CASE WHEN {replaces_logo} THEN {logo_path} ELSE logo END,
+             logo_original_name = CASE WHEN {replaces_logo} THEN {logo_name} ELSE logo_original_name END
+         WHERE id = {sphere_id}"
+    )
+    .update()
+    .await?;
+    tracing::info!(
+        sphere_id,
+        user_id = context.viewer.as_ref().map(|viewer| viewer.id),
+        replaces_logo,
+        "sphere settings saved"
+    );
+    inertia::flash("success", context.locale.t("Sphere settings saved successfully."))?;
+    Ok(Redirect::to("/multiverse/panel/".to_owned()).into_response())
+}

@@ -8,6 +8,7 @@ mod i18n;
 mod mail_file;
 mod markdown;
 mod propose_form;
+mod uploads;
 mod routes {
     pub(crate) mod web;
 }

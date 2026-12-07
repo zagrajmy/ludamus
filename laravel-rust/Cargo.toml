@@ -21,6 +21,7 @@ sha2 = "=0.11.3"
 tracing = "0.1"
 comrak = { version = "=1.3.0", default-features = false }
 ammonia = "=4.2.6"
+roxmltree = "=0.21.2"
 
 # Line tables keep panic and backtrace locations while making builds faster and binaries smaller.
 [lints.rust]
