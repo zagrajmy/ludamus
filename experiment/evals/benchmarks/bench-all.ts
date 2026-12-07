@@ -23,10 +23,11 @@ import { sampleProcesses } from "./resources.ts";
 const { values } = parseArgs({
   options: {
     connections: { default: "8", type: "string" },
-    cores: { default: "1", type: "string" },
+    cores: { default: "all", type: "string" },
     duration: { default: "8000", type: "string" },
     lighthouse: { default: false, type: "boolean" },
     "load-only": { default: false, type: "boolean" },
+    "node-cluster": { default: false, type: "boolean" },
     only: { type: "string" },
     page: { multiple: true, type: "string" },
     repeat: { default: "1", type: "string" },
@@ -51,23 +52,29 @@ const venv = path.resolve(repoRoot, ".venv/bin");
 
 mkdirSync(scratch, { recursive: true });
 
-const serverCoreCount = Number(values.cores);
-
 const machineCores = availableParallelism();
+
+const wholeMachine = values.cores === "all";
+
+const serverCoreCount = wholeMachine ? machineCores : Number(values.cores);
 
 if (
   !Number.isInteger(serverCoreCount) ||
   serverCoreCount < 1 ||
-  serverCoreCount >= machineCores
+  (!wholeMachine && serverCoreCount >= machineCores)
 ) {
   throw new Error(
-    `--cores must leave at least one of the ${machineCores} cores to the load generator`
+    `--cores is "all" or a count that leaves at least one of the ${machineCores} cores to the load generator`
   );
 }
 
-const serverCores = `0-${serverCoreCount - 1}`;
+const everyCore = `0-${machineCores - 1}`;
 
-const measuringCores = `${serverCoreCount}-${machineCores - 1}`;
+const serverCores = wholeMachine ? everyCore : `0-${serverCoreCount - 1}`;
+
+const measuringCores = wholeMachine
+  ? everyCore
+  : `${serverCoreCount}-${machineCores - 1}`;
 
 const onCores = (cores: string, command: string, args: readonly string[]) => [
   "-c",
@@ -273,9 +280,9 @@ const benchNew = async (label: string) => {
   const server = spawn(
     "taskset",
     onCores(serverCores, "node", [
-      serverCoreCount === 1
-        ? path.resolve(experiment, "apps/server/dist/main.js")
-        : path.resolve(experiment, "evals/benchmarks/node-cluster.ts"),
+      values["node-cluster"]
+        ? path.resolve(experiment, "evals/benchmarks/node-cluster.ts")
+        : path.resolve(experiment, "apps/server/dist/main.js"),
     ]),
     {
       cwd: experiment,
@@ -422,7 +429,7 @@ const benchRustVariant = async (label: string, variant: RustVariant) => {
 
 const repeats = Number(values.repeat);
 
-const tier = `${serverCoreCount === 1 ? "" : `-c${serverCoreCount}`}${values["load-only"] ? "-load" : ""}`;
+const tier = `${wholeMachine ? "" : `-c${serverCoreCount}`}${values["load-only"] ? "-load" : ""}`;
 
 const runLabel = (name: string, run: number) =>
   repeats === 1 ? `${name}${tier}` : `${name}${tier}.${run}`;
@@ -470,7 +477,9 @@ await inSequence(roundRobinSoASlowStretchLandsOnEveryTarget, async (run) => {
   }
 
   if (targets.has("new")) {
-    await benchNew(runLabel("new", run));
+    await benchNew(
+      runLabel(values["node-cluster"] ? "new-cluster" : "new", run)
+    );
   }
 
   if (targets.has("rust")) {
