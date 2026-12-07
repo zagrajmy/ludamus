@@ -3,7 +3,7 @@ use laravel::prelude::*;
 
 use crate::http::context::Context;
 use crate::http::handlers::{
-    about, accept, enroll, event, feed, landing, media, notifications, panel_facilitators as facilitators,
+    about, accept, content, enroll, event, feed, landing, media, notifications, panel_facilitators as facilitators,
     panel_proposals as proposals, propose,
 };
 
@@ -32,6 +32,10 @@ async fn home(request: Request) -> laravel::Result<Page> {
 pub(crate) fn routes(route: &mut Router) {
     route.get("/", home);
     route.get("/about/", about::show);
+    route.get("/privacy-policy/", content::privacy);
+    route.get("/terms-of-service/", content::terms);
+    route.get("/page/{slug}/", content::legacy);
+    route.get("/page//{slug}/", content::legacy);
     route.get("/media/{*path}", media::show);
     route.get("/notifications/{notification}/do/open", notifications::open);
     route.get("/event/{slug}/", event::show);
