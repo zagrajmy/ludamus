@@ -1,0 +1,517 @@
+{
+  "label": "new-threads-load",
+  "origin": "http://localhost:8011",
+  "pages": [
+    {
+      "host": "crew.localhost",
+      "label": "events feed (crew sphere root)",
+      "path": "/",
+      "steps": [
+        {
+          "kind": "clickTitle",
+          "title": "Dark theme"
+        },
+        {
+          "kind": "clickTitle",
+          "title": "Light theme"
+        }
+      ],
+      "load": {
+        "bytesPerResponse": 20381,
+        "connections": 8,
+        "durationMs": 8010,
+        "errors": 0,
+        "requests": 7290,
+        "requestsPerSecond": 910.1092631338778,
+        "statuses": {
+          "200": 7290
+        },
+        "totalMs": {
+          "count": 7290,
+          "max": 148.00960099999998,
+          "mean": 8.770295819067222,
+          "min": 2.154637999999977,
+          "p50": 7.263261999999486,
+          "p95": 19.73659299999997,
+          "p99": 30.40592899999956
+        },
+        "ttfbMs": {
+          "count": 7290,
+          "max": 147.941915,
+          "mean": 8.734830626748984,
+          "min": 2.139263000000028,
+          "p50": 7.230868999999984,
+          "p95": 19.68988100000024,
+          "p99": 30.240943000000016
+        },
+        "url": "http://crew.localhost:8011/",
+        "serverCpuMsPerRequest": 3.8821110349554493
+      }
+    },
+    {
+      "label": "landing (root sphere, anonymous)",
+      "path": "/",
+      "steps": [
+        {
+          "kind": "clickTitle",
+          "title": "Dark theme"
+        },
+        {
+          "kind": "clickTitle",
+          "title": "Light theme"
+        }
+      ],
+      "load": {
+        "bytesPerResponse": 94168,
+        "connections": 8,
+        "durationMs": 8029,
+        "errors": 0,
+        "requests": 4731,
+        "requestsPerSecond": 589.2434883561805,
+        "statuses": {
+          "200": 4731
+        },
+        "totalMs": {
+          "count": 4731,
+          "max": 97.27756000000045,
+          "mean": 13.543850940181786,
+          "min": 3.205869999999777,
+          "p50": 11.436529999999038,
+          "p95": 29.06492100000105,
+          "p99": 45.37706699999762
+        },
+        "ttfbMs": {
+          "count": 4731,
+          "max": 96.73998000000029,
+          "mean": 13.35757587064046,
+          "min": 3.149209000001065,
+          "p50": 11.265169999998761,
+          "p95": 28.68347300000096,
+          "p99": 45.32076199999938
+        },
+        "url": "http://localhost:8011/",
+        "serverCpuMsPerRequest": 5.994510135135135
+      }
+    },
+    {
+      "label": "event page (3 sessions)",
+      "path": "/event/autumn-open/",
+      "steps": [
+        {
+          "exact": true,
+          "kind": "click",
+          "name": "Filters",
+          "role": "button"
+        },
+        {
+          "kind": "type",
+          "name": "Search by name or text...",
+          "role": "textbox",
+          "text": "gra"
+        },
+        {
+          "key": "Control+a",
+          "kind": "press"
+        },
+        {
+          "key": "Backspace",
+          "kind": "press"
+        },
+        {
+          "exact": true,
+          "kind": "click",
+          "name": "Filters",
+          "role": "button"
+        },
+        {
+          "kind": "click",
+          "name": "Rooms",
+          "role": "tab",
+          "selects": true
+        },
+        {
+          "kind": "click",
+          "name": "Open details",
+          "pattern": "^Open details for ",
+          "role": "link"
+        },
+        {
+          "kind": "click",
+          "name": "Close",
+          "role": "button"
+        },
+        {
+          "kind": "clickTitle",
+          "title": "Dark theme"
+        },
+        {
+          "kind": "clickTitle",
+          "title": "Light theme"
+        }
+      ],
+      "load": {
+        "bytesPerResponse": 70177,
+        "connections": 8,
+        "durationMs": 8037,
+        "errors": 0,
+        "requests": 2197,
+        "requestsPerSecond": 273.36805423337114,
+        "statuses": {
+          "200": 2197
+        },
+        "totalMs": {
+          "count": 2197,
+          "max": 135.6923339999994,
+          "mean": 29.176038942648987,
+          "min": 4.798754999999801,
+          "p50": 37.0885300000009,
+          "p95": 57.26216800000111,
+          "p99": 78.71071999999913
+        },
+        "ttfbMs": {
+          "count": 2197,
+          "max": 135.6282570000003,
+          "mean": 29.10248026081016,
+          "min": 4.7579450000012,
+          "p50": 37.04049800000212,
+          "p95": 57.18887399999949,
+          "p99": 78.66327099999762
+        },
+        "url": "http://localhost:8011/event/autumn-open/",
+        "serverCpuMsPerRequest": 8.419618528610354
+      }
+    },
+    {
+      "label": "event page (dense, 100+ sessions)",
+      "path": "/event/kapitularz-2025-anonymized/",
+      "steps": [
+        {
+          "exact": true,
+          "kind": "click",
+          "name": "Filters",
+          "role": "button"
+        },
+        {
+          "kind": "type",
+          "name": "Search by name or text...",
+          "role": "textbox",
+          "text": "gra"
+        },
+        {
+          "key": "Control+a",
+          "kind": "press"
+        },
+        {
+          "key": "Backspace",
+          "kind": "press"
+        },
+        {
+          "exact": true,
+          "kind": "click",
+          "name": "Filters",
+          "role": "button"
+        },
+        {
+          "kind": "click",
+          "name": "Rooms",
+          "role": "tab",
+          "selects": true
+        },
+        {
+          "kind": "click",
+          "name": "Open details",
+          "pattern": "^Open details for ",
+          "role": "link"
+        },
+        {
+          "kind": "click",
+          "name": "Close",
+          "role": "button"
+        },
+        {
+          "kind": "clickTitle",
+          "title": "Dark theme"
+        },
+        {
+          "kind": "clickTitle",
+          "title": "Light theme"
+        }
+      ],
+      "load": {
+        "bytesPerResponse": 367460,
+        "connections": 8,
+        "durationMs": 8083,
+        "errors": 0,
+        "requests": 1153,
+        "requestsPerSecond": 142.65215180337464,
+        "statuses": {
+          "200": 1153
+        },
+        "totalMs": {
+          "count": 1153,
+          "max": 182.18544900000052,
+          "mean": 55.83135788464879,
+          "min": 15.516987999999401,
+          "p50": 52.70734099999754,
+          "p95": 99.78579199999876,
+          "p99": 128.68515800000023
+        },
+        "ttfbMs": {
+          "count": 1153,
+          "max": 181.86609399999725,
+          "mean": 55.28663196964441,
+          "min": 15.289777999998478,
+          "p50": 52.16895300000033,
+          "p95": 99.64718099999664,
+          "p99": 127.3245530000022
+        },
+        "url": "http://localhost:8011/event/kapitularz-2025-anonymized/",
+        "serverCpuMsPerRequest": 25.993091537132983
+      }
+    },
+    {
+      "label": "proposal wizard entry",
+      "path": "/event/open-mic/session/propose/",
+      "steps": [
+        {
+          "kind": "clickTitle",
+          "title": "Dark theme"
+        },
+        {
+          "kind": "clickTitle",
+          "title": "Light theme"
+        }
+      ],
+      "load": {
+        "bytesPerResponse": 27190,
+        "connections": 8,
+        "durationMs": 8019,
+        "errors": 0,
+        "requests": 5814,
+        "requestsPerSecond": 725.0540842677113,
+        "statuses": {
+          "200": 5814
+        },
+        "totalMs": {
+          "count": 5814,
+          "max": 124.19599399999424,
+          "mean": 11.006546785345654,
+          "min": 2.8691650000037043,
+          "p50": 8.14124499999889,
+          "p95": 25.280086999999185,
+          "p99": 37.76021100000071
+        },
+        "ttfbMs": {
+          "count": 5814,
+          "max": 124.15687099999923,
+          "mean": 10.975439328173316,
+          "min": 2.845708000000741,
+          "p50": 8.109311000000162,
+          "p95": 25.253303999998025,
+          "p99": 37.733775000000605
+        },
+        "url": "http://localhost:8011/event/open-mic/session/propose/",
+        "serverCpuMsPerRequest": 4.846193504038498
+      }
+    },
+    {
+      "label": "about",
+      "path": "/about/",
+      "steps": [
+        {
+          "kind": "clickTitle",
+          "title": "Dark theme"
+        },
+        {
+          "kind": "clickTitle",
+          "title": "Light theme"
+        }
+      ],
+      "load": {
+        "bytesPerResponse": 27411,
+        "connections": 8,
+        "durationMs": 8027,
+        "errors": 0,
+        "requests": 7464,
+        "requestsPerSecond": 929.8858712648862,
+        "statuses": {
+          "200": 7464
+        },
+        "totalMs": {
+          "count": 7464,
+          "max": 80.29867500000546,
+          "mean": 8.577489111870305,
+          "min": 1.8135240000046906,
+          "p50": 8.12231900000188,
+          "p95": 17.720431000001554,
+          "p99": 27.129559999993944
+        },
+        "ttfbMs": {
+          "count": 7464,
+          "max": 80.27576100000442,
+          "mean": 8.547407666934621,
+          "min": 1.7888349999993807,
+          "p50": 8.095257999993919,
+          "p95": 17.65833399999974,
+          "p99": 27.108967999993183
+        },
+        "url": "http://localhost:8011/about/",
+        "serverCpuMsPerRequest": 3.230686838934261
+      }
+    },
+    {
+      "authState": ".auth-state-manager.json",
+      "label": "panel facilitators (manager)",
+      "path": "/panel/event/frostfire-con/facilitators/",
+      "steps": [
+        {
+          "kind": "clickTitle",
+          "title": "Dark theme"
+        },
+        {
+          "kind": "clickTitle",
+          "title": "Light theme"
+        }
+      ],
+      "load": {
+        "bytesPerResponse": 83813,
+        "connections": 8,
+        "durationMs": 8027,
+        "errors": 0,
+        "requests": 2751,
+        "requestsPerSecond": 342.71922542231937,
+        "statuses": {
+          "200": 2751
+        },
+        "totalMs": {
+          "count": 2751,
+          "max": 146.21246899999824,
+          "mean": 23.29044015121773,
+          "min": 7.927739000006113,
+          "p50": 20.66579400000046,
+          "p95": 42.16229000000021,
+          "p99": 55.37961499999801
+        },
+        "ttfbMs": {
+          "count": 2751,
+          "max": 146.15362299999833,
+          "mean": 23.183365922937124,
+          "min": 7.833383000004687,
+          "p50": 20.560967999997956,
+          "p95": 42.053577999999106,
+          "p99": 55.332362999994075
+        },
+        "url": "http://localhost:8011/panel/event/frostfire-con/facilitators/",
+        "serverCpuMsPerRequest": 8.896952104499269
+      }
+    },
+    {
+      "authState": ".auth-state.json",
+      "label": "event page (signed in)",
+      "path": "/event/enroll-states/",
+      "steps": [
+        {
+          "exact": true,
+          "kind": "click",
+          "name": "Filters",
+          "role": "button"
+        },
+        {
+          "kind": "type",
+          "name": "Search by name or text...",
+          "role": "textbox",
+          "text": "gra"
+        },
+        {
+          "key": "Control+a",
+          "kind": "press"
+        },
+        {
+          "key": "Backspace",
+          "kind": "press"
+        },
+        {
+          "exact": true,
+          "kind": "click",
+          "name": "Filters",
+          "role": "button"
+        },
+        {
+          "kind": "click",
+          "name": "Rooms",
+          "role": "tab",
+          "selects": true
+        },
+        {
+          "kind": "click",
+          "name": "Open details",
+          "pattern": "^Open details for ",
+          "role": "link"
+        },
+        {
+          "kind": "click",
+          "name": "Close",
+          "role": "button"
+        },
+        {
+          "kind": "clickTitle",
+          "title": "Dark theme"
+        },
+        {
+          "kind": "clickTitle",
+          "title": "Light theme"
+        }
+      ],
+      "load": {
+        "bytesPerResponse": 59874,
+        "connections": 8,
+        "durationMs": 8026,
+        "errors": 0,
+        "requests": 2961,
+        "requestsPerSecond": 368.9282639489255,
+        "statuses": {
+          "200": 2961
+        },
+        "totalMs": {
+          "count": 2961,
+          "max": 140.30003800000122,
+          "mean": 21.63207242181689,
+          "min": 6.441960999996809,
+          "p50": 19.709029000005103,
+          "p95": 40.0028389999934,
+          "p99": 53.35903999999573
+        },
+        "ttfbMs": {
+          "count": 2961,
+          "max": 140.2582859999966,
+          "mean": 21.581257208375444,
+          "min": 6.41570099999808,
+          "p50": 19.646380999998655,
+          "p95": 39.95582699999795,
+          "p99": 53.32784199999878
+        },
+        "url": "http://localhost:8011/event/enroll-states/",
+        "serverCpuMsPerRequest": 9.632501685772091
+      }
+    }
+  ],
+  "started": "2026-12-07T01:59:30.180Z",
+  "throttling": {
+    "compression": "gzip level 6 at a proxy in front of the server",
+    "cpuSlowdown": 4,
+    "downloadKbps": 1600,
+    "latencyMs": 150,
+    "uploadKbps": 750,
+    "viewport": {
+      "height": 720,
+      "width": 1280
+    }
+  },
+  "processes": {
+    "server": {
+      "cpuSeconds": 210.84,
+      "peakPssBytes": 2071680000,
+      "peakRssBytes": 2166202368
+    }
+  }
+}
