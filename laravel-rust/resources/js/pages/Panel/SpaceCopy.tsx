@@ -1,13 +1,12 @@
 import { router, usePage } from "@inertiajs/react";
 import { type FormEvent, useState } from "react";
 
+import type { Choice } from "../../generated/Choice";
 import type { ShellProps } from "../../layouts/Shell";
 
 import { CsrfField } from "../../components/CsrfField";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout } from "../../layouts/Panel";
-
-type Choice = { value: string; label: string };
 
 /** Django's `panel/space-copy.html`: a subtree copied into another event of the sphere. */
 export default function SpaceCopy({

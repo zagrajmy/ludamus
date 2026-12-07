@@ -1,11 +1,8 @@
+import type { TimetableDay as Day } from "../../generated/TimetableDay";
 import type { ShellProps } from "../../layouts/Shell";
 
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout, TabShell } from "../../layouts/Panel";
-
-type Placed = { id: number; title: string; time: string; room: string | null };
-
-type Day = { label: string; sessions: Placed[] };
 
 /** The schedule tab of Django's `panel/timetable.html`, as a day-by-day list of placed sessions. */
 export default function Timetable({

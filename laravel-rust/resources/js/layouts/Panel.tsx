@@ -1,6 +1,9 @@
 import { Link, router } from "@inertiajs/react";
 import { type ReactNode, useEffect, useState } from "react";
 
+import type { EventOption } from "../generated/EventOption";
+import type { SphereChrome } from "../generated/SphereChrome";
+
 import { FlashRegion } from "../components/FlashRegion";
 import { Icon, type IconData } from "../components/Icon";
 import {
@@ -27,12 +30,10 @@ import {
 import { translator, useT } from "../i18n";
 import { Shell, type ShellProps } from "./Shell";
 
-export type EventOption = { id: number; slug: string; name: string };
+/** The chrome of a page inside one event: the generated one, with the event chosen. */
+export type Chrome = Omit<SphereChrome, "event"> & { event: EventOption };
 
-export type Chrome = { events: EventOption[]; event: EventOption };
-
-/** The sphere's pages have no event in the URL, so the picker chooses none. */
-export type SphereChrome = { events: EventOption[]; event: EventOption | null };
+export type { EventOption, SphereChrome };
 
 type NavKey =
   | "index"

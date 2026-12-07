@@ -1,21 +1,13 @@
 import { router, usePage } from "@inertiajs/react";
 import { type FormEvent, useState } from "react";
 
+import type { SphereSettings as Settings } from "../generated/SphereSettings";
+
 import { Dropzone, type Picked } from "../components/Dropzone";
 import { Icon } from "../components/Icon";
 import { checkOutline } from "../components/icons";
 import { translator } from "../i18n";
 import { Shell, type ShellProps } from "../layouts/Shell";
-
-type Settings = {
-  name: string;
-  allowFacilitatorSessionEdit: boolean;
-  requireSessionSpace: boolean;
-  eventCoverButtonsAtBottom: boolean;
-  encountersPolicy: string;
-  logo: string;
-  logoOriginalName: string;
-};
 
 type Props = {
   shell: ShellProps;

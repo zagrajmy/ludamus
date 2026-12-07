@@ -9,6 +9,8 @@ dir=resources/js/generated
 generate() {
   rm -rf "$dir"
   cargo test --quiet --locked --lib export_bindings > /dev/null
+  # NOTE: the repository hooks reject trailing whitespace, which ts-rs leaves after a field list.
+  sed -i 's/[[:space:]]*$//' "$dir"/*.ts
 }
 
 case "${1:-}" in

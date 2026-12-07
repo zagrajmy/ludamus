@@ -8,6 +8,7 @@ use laravel::inertia::{self, props};
 use laravel::prelude::*;
 use laravel::validation::InvalidInput;
 use serde::Serialize;
+use ts_rs::TS;
 
 use crate::http::panel::{Panel, panel};
 use crate::http::shell::set_title;
@@ -22,13 +23,15 @@ struct CategoryRow {
     accepted: i64,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(export, rename = "CfpCategory")]
 struct Category {
     name: String,
     slug: String,
     accepted: i64,
     proposals: i64,
+    #[ts(type = "\"muted\" | \"upcoming\" | \"active\"")]
     status: &'static str,
     status_label: String,
     window: Option<String>,
@@ -209,8 +212,9 @@ struct SettingsRow {
     asks_availability: bool,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(export, rename = "CfpCategorySettings")]
 struct CategorySettings {
     slug: String,
     name: String,

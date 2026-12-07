@@ -1,6 +1,7 @@
 import { Popover, PopoverContent, PopoverTrigger } from "@ui-sdk/react/popover";
 import { useLayoutEffect, useRef, useState } from "react";
 
+import type { Sync } from "../../generated/Sync";
 import type { EnrollFooterState, Face, Roster, Session } from "./schedule";
 
 import { useT } from "../../i18n";
@@ -35,14 +36,7 @@ function RosterRow({ face }: { face: Face }) {
 
 /** Django's `_session_roster.html`: the stacked faces and seat count, the full list behind them. */
 /** The seats as last answered, or as the viewer's click is about to make them. */
-export type Live = {
-  status: EnrollFooterState["status"];
-  enrolled: number;
-  waiting: number;
-  limit: number;
-  confirmed: Face[];
-  queue: Face[];
-};
+export type Live = Omit<Sync, "error" | "notice" | "session">;
 
 function SessionRoster({ session, live }: { session: Session; live: Live }) {
   const { t, tc } = useT();
@@ -525,13 +519,11 @@ function optimistic(live: Live, value: string, viewer: Face): Live {
   return { ...live, enrolled: live.enrolled - 1, confirmed: without(live.confirmed, viewer) };
 }
 
-type Answer = Live & { error: string; notice: string; session: number };
-
-const isAnswer = (value: unknown): value is Answer =>
+const isSync = (value: unknown): value is Sync =>
   typeof value === "object" &&
   value !== null &&
-  typeof (value as Answer).enrolled === "number" &&
-  Array.isArray((value as Answer).confirmed);
+  typeof (value as Sync).enrolled === "number" &&
+  Array.isArray((value as Sync).confirmed);
 
 const xsrfToken = () =>
   decodeURIComponent(document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]*)/)?.[1] ?? "");
@@ -596,7 +588,7 @@ function EnrollFooter({
         body: new URLSearchParams({ [`user_${footer.viewerId}`]: value }),
       });
       const answer: unknown = await response.json();
-      if (!isAnswer(answer)) {
+      if (!isSync(answer)) {
         throw new Error("the answer carries no seats");
       }
       setLive({
@@ -605,7 +597,7 @@ function EnrollFooter({
         waiting: answer.waiting,
         limit: answer.limit,
         confirmed: answer.confirmed,
-        queue: (answer as Answer & { queue: Face[] }).queue,
+        queue: answer.queue,
       });
       setError(answer.error);
       setNotice(answer.notice);

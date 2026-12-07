@@ -1,6 +1,7 @@
 import { router } from "@inertiajs/react";
 import { type FormEvent, useState } from "react";
 
+import type { ProposalSettings as Settings } from "../../generated/ProposalSettings";
 import type { ShellProps } from "../../layouts/Shell";
 
 import { Icon } from "../../components/Icon";
@@ -8,13 +9,6 @@ import { checkOutline } from "../../components/icons";
 import { MarkdownTextarea } from "../../components/MarkdownTextarea";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout, TabShell, settingsTabs } from "../../layouts/Panel";
-
-type Settings = {
-  description: string;
-  startTime: string;
-  endTime: string;
-  allowAnonymousProposals: boolean;
-};
 
 const LABEL = "block text-sm font-medium text-foreground-secondary mb-1";
 const INPUT =

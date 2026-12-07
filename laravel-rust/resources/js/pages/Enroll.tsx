@@ -1,22 +1,11 @@
 import { useState } from "react";
 
+import type { EnrollRow as Row } from "../generated/EnrollRow";
+
 import { Icon } from "../components/Icon";
 import { arrowLeftMini } from "../components/icons";
 import { translator } from "../i18n";
 import { Shell, type ShellProps } from "../layouts/Shell";
-
-type Row = {
-  userId: number;
-  name: string;
-  isViewer: boolean;
-  badge: "success" | "warning" | "danger" | "muted";
-  badgeLabel: string;
-  reason: string;
-  /** What the person holds on this session now: nothing, a waiting-list place, or a seat. */
-  holding: "out" | "waiting" | "seat";
-  disabled: boolean;
-  boxChecked: boolean;
-};
 
 type Props = {
   shell: ShellProps;

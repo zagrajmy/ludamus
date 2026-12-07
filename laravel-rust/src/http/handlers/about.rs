@@ -3,6 +3,7 @@ use laravel::head::{self, Head};
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use serde::Serialize;
+use ts_rs::TS;
 
 use crate::http::context::Context;
 use crate::http::shell::{Preview, set_preview, shell};
@@ -10,8 +11,9 @@ use crate::http::shell::{Preview, set_preview, shell};
 pub(crate) const CONTACT_EMAIL: &str = "kontakt@zagrajmy.net";
 const CONVENTION_SUBDOMAINS: [&str; 3] = ["kapitularz", "bachanalia", "o2f"];
 
-#[derive(Serialize, db::FromRow)]
+#[derive(Serialize, TS, db::FromRow)]
 #[serde(rename_all = "camelCase")]
+#[ts(export)]
 pub(crate) struct Convention {
     pub(crate) name: String,
     pub(crate) domain: String,
@@ -19,7 +21,8 @@ pub(crate) struct Convention {
     pub(crate) cover_image: Option<String>,
 }
 
-#[derive(Serialize, db::FromRow)]
+#[derive(Serialize, TS, db::FromRow)]
+#[ts(export, rename = "SiteStats")]
 pub(crate) struct Stats {
     pub(crate) events: i64,
     pub(crate) sessions: i64,

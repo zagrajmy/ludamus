@@ -1,9 +1,11 @@
 import { useSyncExternalStore } from "react";
 
+import type { Mark } from "./generated/Mark";
+
 import { sessionAttributes, type Session } from "./components/event/schedule";
 
 /** Django's `session-bookmarks.ts`: one state per session, shared by every copy of it. */
-export type Mark = { bookmarked: boolean; count: number };
+export type { Mark };
 
 const marks = new Map<number, Mark>();
 const seeded = new WeakMap<Session, Mark>();

@@ -7,6 +7,7 @@ use laravel::inertia::{self, props};
 use laravel::prelude::*;
 use laravel::validation::InvalidInput;
 use serde::Serialize;
+use ts_rs::TS;
 
 use crate::http::handlers::panel_cfp::limit;
 use crate::http::handlers::panel_facilitators::slugify;
@@ -22,7 +23,12 @@ const FIELD_TYPES: [&str; 4] = ["text", "select", "checkbox", "discord"];
 const TEXT_KINDS: [&str; 2] = ["text", "discord"];
 
 /// A field's four switches, stored as their own columns and read here as one set.
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Default, TS)]
+#[ts(
+    export,
+    rename = "PersonalDataFlags",
+    type = "Array<\"multiple\" | \"custom\" | \"public\" | \"required\">"
+)]
 struct Flags(i64);
 
 const MULTIPLE: i64 = 1;
@@ -72,11 +78,13 @@ struct FieldRow {
     options: i64,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(export, rename = "PersonalDataFieldSummary")]
 struct FieldSummary {
     name: String,
     slug: String,
+    #[ts(type = "\"text\" | \"select\" | \"checkbox\" | \"discord\"")]
     field_type: String,
     options: i64,
     flags: Flags,
@@ -128,8 +136,9 @@ pub(crate) async fn index(Params(slug): Params<String>, request: Request) -> lar
 }
 
 /// What the create and edit forms start from.
-#[derive(Serialize)]
+#[derive(Serialize, TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(export, rename = "PersonalDataFieldForm")]
 struct FieldForm {
     slug: Option<String>,
     name: String,

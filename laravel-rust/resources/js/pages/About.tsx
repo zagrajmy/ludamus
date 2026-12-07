@@ -1,5 +1,8 @@
 import { Fragment } from "react";
 
+import type { Convention } from "../generated/Convention";
+import type { SiteStats } from "../generated/SiteStats";
+
 import { ContactCta } from "../components/ContactCta";
 import { translator } from "../i18n";
 import { Shell, type ShellProps } from "../layouts/Shell";
@@ -7,8 +10,8 @@ import { Shell, type ShellProps } from "../layouts/Shell";
 type Props = {
   shell: ShellProps;
   contactEmail: string;
-  conventions: { name: string; domain: string }[];
-  stats: { events: number; sessions: number };
+  conventions: Convention[];
+  stats: SiteStats;
 };
 
 export default function About({ shell, contactEmail, conventions, stats }: Props) {

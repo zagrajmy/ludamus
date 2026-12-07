@@ -1,6 +1,8 @@
 import { router, usePage } from "@inertiajs/react";
 import { type FormEvent, type ReactNode, useState } from "react";
 
+import type { Choice } from "../../generated/Choice";
+import type { EventSettings as Settings } from "../../generated/EventSettings";
 import type { ShellProps } from "../../layouts/Shell";
 
 import { Dropzone, type Picked } from "../../components/Dropzone";
@@ -8,22 +10,6 @@ import { Icon } from "../../components/Icon";
 import { checkOutline } from "../../components/icons";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout, TabShell, settingsTabs } from "../../layouts/Panel";
-
-type Settings = {
-  name: string;
-  slug: string;
-  description: string;
-  address: string;
-  coverImageOriginalName: string;
-  logoOriginalName: string;
-  allowFacilitatorSessionEdit: boolean | null;
-  requireSessionSpace: boolean | null;
-  autoConfirmSessions: boolean;
-  useSessionCoverPlaceholders: boolean;
-  useParticipantsLabel: boolean;
-};
-
-type Choice = { value: string; label: string };
 
 type Props = {
   shell: ShellProps;

@@ -1,5 +1,8 @@
 import { useState } from "react";
 
+import type { Attendance } from "../generated/Attendance";
+import type { DateLeaf } from "../generated/DateLeaf";
+import type { FeedItem } from "../generated/FeedItem";
 import type { IconData } from "./Icon";
 
 import { useT } from "../i18n";
@@ -16,50 +19,7 @@ import {
   usersOutline,
 } from "./icons";
 
-export type DateLeaf = {
-  band: string;
-  bandIsLong: boolean;
-  datetime: string;
-  day: string;
-  hour: string;
-  /** One day (today? a Sunday?) or several (still running?). */
-  span: { kind: "day"; today: boolean; sunday: boolean } | { kind: "range"; ongoing: boolean };
-  label: string;
-  weekday: string;
-};
-
-type Attendance =
-  | { kind: "attending"; count: number }
-  | { kind: "full" }
-  | { kind: "signedUp"; count: number; max: number }
-  | { kind: "spotsLeft"; left: number };
-
-export type FeedItem =
-  | {
-      type: "event";
-      slug: string;
-      name: string;
-      descriptionText: string;
-      coverUrl: string;
-      leaf: DateLeaf;
-      sessionCount: number;
-      isLinkOnly: boolean;
-      isUnpublished: boolean;
-      isProposalActive: boolean;
-    }
-  | {
-      type: "encounter";
-      shareCode: string;
-      title: string;
-      coverUrl: string;
-      leaf: DateLeaf;
-      game: string | null;
-      place: string | null;
-      organizerName: string | null;
-      isMine: boolean;
-      isPublic: boolean;
-      attendance: Attendance;
-    };
+export type { DateLeaf, FeedItem };
 
 const cx = (...classes: (string | false | undefined)[]) => classes.filter(Boolean).join(" ");
 

@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 
+import type { Hero } from "../../generated/Hero";
+import type { StatusPill } from "../../generated/StatusPill";
 import type { IconData } from "../Icon";
 
 import { useT } from "../../i18n";
@@ -18,36 +20,7 @@ import {
   userPlusMini,
 } from "../icons";
 
-export type StatusPill = {
-  label: string;
-  tone: "ended" | "enrollment" | "live" | "proposals" | "upcoming";
-  icon: string | null;
-};
-
-export type Hero = {
-  name: string;
-  slug: string;
-  descriptionHtml: string;
-  coverUrl: string | null;
-  coverTools: "top" | "bottom";
-  startIso: string;
-  endIso: string;
-  sameDay: boolean;
-  dayLabel: string;
-  startShort: string;
-  endShort: string;
-  startTime: string;
-  endTime: string;
-  addressLines: string[];
-  addressQuery: string;
-  googleCalendarUrl: string;
-  mapsUrl: string | null;
-  printUrl: string;
-  isEnded: boolean;
-  isProposalActive: boolean;
-  isUnlisted: boolean;
-  pills: StatusPill[];
-};
+export type { Hero, StatusPill };
 
 const TONES: Record<StatusPill["tone"], string> = {
   enrollment: "bg-coral-100 dark:bg-coral-900/30 text-coral-700 dark:text-coral-400",

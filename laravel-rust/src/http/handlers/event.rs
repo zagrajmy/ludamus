@@ -11,6 +11,7 @@ use laravel::prelude::*;
 use laravel::time::civil::Date;
 use laravel::time::{SignedDuration, Timestamp, ZonedDateTime, tz::TimeZone};
 use serde::Serialize;
+use ts_rs::TS;
 
 use crate::dates;
 use crate::http::context::{Context, Locale, parse_stored};
@@ -171,37 +172,42 @@ pub(crate) struct SeatRow {
     use_gravatar: bool,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(export)]
 struct Crumb {
     name: String,
     filter: Option<String>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(export)]
 struct Pill {
     value: String,
     icon: String,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(export)]
 struct Tag {
     slug: String,
     value: String,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(export)]
 pub(crate) struct Face {
     name: String,
     url: Option<String>,
 }
 
 /// One session as it sits on one programme day, clipped to it.
-#[derive(Serialize)]
+#[derive(Serialize, TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(export)]
 struct Tile {
     day: usize,
     start: i64,
@@ -212,8 +218,9 @@ struct Tile {
     hour_label: String,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(export, rename = "Session")]
 struct Card {
     data: BTreeMap<&'static str, String>,
     id: i64,
@@ -237,7 +244,9 @@ struct Card {
     start_label: String,
     end_label: String,
     when_label: String,
+    #[ts(type = "\"available\" | \"ended\" | \"full\" | \"in-progress\" | \"no-enrollment\" | \"unavailable\"")]
     status: &'static str,
+    #[ts(type = "\"available\" | \"ended\" | \"full\" | \"in-progress\" | \"no-enrollment\" | \"unavailable\"")]
     availability: &'static str,
     takes_enrollment: bool,
     enrolled: i64,
@@ -251,8 +260,9 @@ struct Card {
     tiles: Vec<Tile>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(export)]
 struct Day {
     key: String,
     start: i64,
@@ -263,31 +273,36 @@ struct Day {
     folded: bool,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(export)]
 struct StatusPill {
     label: String,
+    #[ts(type = "\"ended\" | \"enrollment\" | \"live\" | \"proposals\" | \"upcoming\"")]
     tone: &'static str,
     icon: Option<&'static str>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(export)]
 struct TagField {
     slug: String,
     name: String,
     options: Vec<String>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, TS)]
 #[serde(rename_all = "lowercase")]
+#[ts(export)]
 enum CoverTools {
     Top,
     Bottom,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(export)]
 struct Hero {
     name: String,
     slug: String,
@@ -308,7 +323,7 @@ struct Hero {
 }
 
 /// When the event runs, in the forms the hero shows it.
-#[derive(Serialize)]
+#[derive(Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 struct HeroWhen {
     start_iso: String,
@@ -321,8 +336,9 @@ struct HeroWhen {
     end_time: String,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(export)]
 struct Roster {
     session_id: i64,
     description_html: String,
@@ -1036,7 +1052,7 @@ fn track_names(row: &SessionRow) -> Vec<String> {
 }
 
 /// Where a session sits, as the card shows it and the rooms grid orders it.
-#[derive(Serialize)]
+#[derive(Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 struct Place {
     room: String,

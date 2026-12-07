@@ -13,6 +13,7 @@ use laravel::time::civil::DateTime;
 use laravel::time::{SignedDuration, Timestamp};
 use laravel::validation::InvalidInput;
 use serde::Serialize;
+use ts_rs::TS;
 
 use crate::http::context::{Context, Locale, parse_stored, stored};
 use crate::http::handlers::event::duration_label;
@@ -61,16 +62,18 @@ struct BusyRow {
     end_time: String,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(export, rename = "AcceptSpace")]
 struct SpaceOption {
     id: i64,
     name: String,
     group: String,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(export, rename = "AcceptProposal")]
 struct Proposal {
     id: i64,
     title: String,

@@ -7,6 +7,7 @@ use laravel::http::Redirect;
 use laravel::inertia::{self, props};
 use laravel::prelude::*;
 use serde::Serialize;
+use ts_rs::TS;
 
 use crate::http::panel::{Panel, panel};
 use crate::http::shell::set_title;
@@ -19,8 +20,9 @@ struct Row {
     proposal_end_time: Option<String>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(export)]
 struct ProposalSettings {
     description: String,
     start_time: String,

@@ -5,10 +5,29 @@ use laravel::db;
 use laravel::http::Json;
 use laravel::prelude::*;
 
+use serde::Serialize;
+use ts_rs::TS;
+
 use crate::http::context::Context;
 
+/// What the star toggle answers: the viewer's flag and the session's new total.
+#[derive(Serialize, TS)]
+#[ts(export, rename = "Mark")]
+struct Toggled {
+    bookmarked: bool,
+    count: i64,
+}
+
+/// Why the toggle was refused.
+#[derive(Serialize, TS)]
+#[ts(export, rename = "MarkRefusal")]
+struct Refusal<'a> {
+    #[ts(type = "\"auth\" | \"not-found\"")]
+    error: &'a str,
+}
+
 fn refused(status: StatusCode, error: &str) -> Response {
-    (status, Json(serde_json::json!({ "error": error }))).into_response()
+    (status, Json(Refusal { error })).into_response()
 }
 
 pub(crate) async fn toggle(Params(session_id): Params<i64>, request: Request) -> laravel::Result<Response> {
@@ -48,5 +67,5 @@ pub(crate) async fn toggle(Params(session_id): Params<i64>, request: Request) ->
             .await?
             .is_some();
     tracing::info!(session_id, user_id, bookmarked, "bookmark toggled");
-    Ok(Json(serde_json::json!({ "bookmarked": bookmarked, "count": count })).into_response())
+    Ok(Json(Toggled { bookmarked, count }).into_response())
 }

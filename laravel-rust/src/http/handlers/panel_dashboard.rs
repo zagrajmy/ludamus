@@ -7,6 +7,7 @@ use laravel::http::Redirect;
 use laravel::inertia::{self, props};
 use laravel::prelude::*;
 use serde::Serialize;
+use ts_rs::TS;
 
 use crate::http::panel::{SpherePanel, panel};
 use crate::http::shell::{set_title, shell};
@@ -41,8 +42,9 @@ pub(crate) async fn create_event(request: Request) -> laravel::Result<Response> 
     Ok(inertia::render("Panel/EventCreate", props! { shell, chrome }).into_response())
 }
 
-#[derive(Serialize, db::FromRow)]
+#[derive(Serialize, TS, db::FromRow)]
 #[serde(rename_all = "camelCase")]
+#[ts(export, rename = "DashboardStats")]
 struct Stats {
     pending: i64,
     scheduled: i64,
@@ -84,8 +86,9 @@ struct PlacedRow {
     room: Option<String>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(export, rename = "TimetablePlaced")]
 struct Placed {
     id: i64,
     title: String,
@@ -93,7 +96,8 @@ struct Placed {
     room: Option<String>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, TS)]
+#[ts(export, rename = "TimetableDay")]
 struct Day {
     label: String,
     sessions: Vec<Placed>,

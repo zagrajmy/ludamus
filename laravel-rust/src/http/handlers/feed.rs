@@ -4,6 +4,7 @@ use laravel::db;
 use laravel::inertia::{Page, props};
 use laravel::time::ZonedDateTime;
 use serde::Serialize;
+use ts_rs::TS;
 
 use crate::dates::{self, DateLeaf};
 use crate::http::context::Context;
@@ -44,15 +45,17 @@ pub(crate) struct EncounterRow {
     rsvp_count: i64,
 }
 
-#[derive(Serialize, db::FromRow)]
+#[derive(Serialize, TS, db::FromRow)]
+#[ts(export)]
 pub(crate) struct Announcement {
     id: i64,
     title: String,
     content: String,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, TS)]
 #[serde(tag = "kind", rename_all = "camelCase")]
+#[ts(export)]
 pub(crate) enum Attendance {
     Attending { count: i64 },
     Full,
@@ -60,8 +63,9 @@ pub(crate) enum Attendance {
     SpotsLeft { left: i64 },
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, TS)]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[ts(export)]
 pub(crate) enum FeedItem {
     Event {
         slug: String,

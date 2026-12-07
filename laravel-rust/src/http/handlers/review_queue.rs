@@ -8,6 +8,7 @@ use laravel::db;
 use laravel::time::Timestamp;
 use laravel::time::civil::Date;
 use serde::Serialize;
+use ts_rs::TS;
 
 use crate::dates;
 use crate::http::context::{Context, parse_stored};
@@ -49,8 +50,9 @@ struct Offered {
     name: String,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(export)]
 pub(crate) struct ProposalCard {
     id: i64,
     title: String,
@@ -67,8 +69,9 @@ pub(crate) struct ProposalCard {
     more_offers: Vec<String>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(export, rename = "ReviewQueueProps")]
 pub(crate) struct ReviewQueue {
     wizard: bool,
     cards: Vec<ProposalCard>,

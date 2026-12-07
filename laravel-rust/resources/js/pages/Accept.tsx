@@ -1,6 +1,9 @@
 import { Link, router, usePage } from "@inertiajs/react";
 import { type ReactNode, useState } from "react";
 
+import type { AcceptProposal as Proposal } from "../generated/AcceptProposal";
+import type { AcceptSpace as Space } from "../generated/AcceptSpace";
+
 import { Avatar } from "../components/Avatar";
 import { Icon } from "../components/Icon";
 import {
@@ -11,23 +14,6 @@ import {
 } from "../components/icons";
 import { translator } from "../i18n";
 import { Shell, type ShellProps } from "../layouts/Shell";
-
-type Proposal = {
-  id: number;
-  title: string;
-  description: string;
-  host: string;
-  hostAvatar: string | null;
-  contactEmail: string;
-  coverUrl: string | null;
-  seats: number;
-  length: string;
-  minAge: number;
-  submitted: string;
-  offers: string[];
-};
-
-type Space = { id: number; name: string; group: string };
 
 type Props = {
   shell: ShellProps;

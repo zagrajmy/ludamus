@@ -9,6 +9,9 @@ import {
 } from "@ui-sdk/react/alert-dialog";
 import { useState } from "react";
 
+import type { Choice } from "../../generated/Choice";
+import type { Facilitator } from "../../generated/Facilitator";
+import type { FacilitatorFilters } from "../../generated/FacilitatorFilters";
 import type { ShellProps } from "../../layouts/Shell";
 
 import { Icon } from "../../components/Icon";
@@ -21,28 +24,14 @@ import {
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout, TabShell } from "../../layouts/Panel";
 
-export type Choice = { value: string; label: string };
-
-type Facilitator = {
-  slug: string;
-  displayName: string;
-  linked: string;
-  guild: string | null;
-  sessions: number;
-  accreditationType: string;
-  accreditation: string;
-  organizer: string | null;
-  canStepDown: boolean;
-  isUnassigned: boolean;
-  deletedAt: string | null;
-};
+export type { Choice };
 
 type Props = {
   shell: ShellProps;
   chrome: Chrome;
   tab: "list" | "bin";
   facilitators: Facilitator[];
-  filters: { search: string | null; accreditation: string | null; organizer: string | null };
+  filters: FacilitatorFilters;
   filtersActive: boolean;
   accreditationTypes: Choice[];
 };

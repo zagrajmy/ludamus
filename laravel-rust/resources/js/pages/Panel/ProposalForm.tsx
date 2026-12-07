@@ -1,6 +1,9 @@
 import { Link, router, usePage } from "@inertiajs/react";
 import { type FormEvent, type KeyboardEvent, useState } from "react";
 
+import type { CategoryOption as Category } from "../../generated/CategoryOption";
+import type { Named } from "../../generated/Named";
+import type { ProposalFormValues as Values } from "../../generated/ProposalFormValues";
 import type { ShellProps } from "../../layouts/Shell";
 
 import { Dropzone, type Picked } from "../../components/Dropzone";
@@ -15,25 +18,6 @@ const LIST_KEYS = new Set(["facilitator_ids", "track_ids"]);
 const PAGE_STEP = 10;
 const COVER_ACCEPT = "image/jpeg,image/png,image/webp,image/avif";
 const UNPICKED: Picked = { file: null, clear: false };
-
-type Named = { id: number; name: string };
-type Category = Named & { durations: { value: string; label: string }[] };
-type Values = {
-  title: string;
-  categoryId: string;
-  facilitatorName: string;
-  contactEmail: string;
-  description: string;
-  minAge: string;
-  participantsLimit: string;
-  duration: string;
-  durationHours: string;
-  durationMinutes: string;
-  facilitatorIds: number[];
-  trackIds: number[];
-  coverUrl: string | null;
-  coverName: string;
-};
 
 type Props = {
   shell: ShellProps;

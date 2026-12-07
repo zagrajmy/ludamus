@@ -1,3 +1,4 @@
+import type { DashboardStats as Stats } from "../../generated/DashboardStats";
 import type { ShellProps } from "../../layouts/Shell";
 
 import { Icon, type IconData } from "../../components/Icon";
@@ -9,14 +10,6 @@ import {
 } from "../../components/icons";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout } from "../../layouts/Panel";
-
-type Stats = {
-  pending: number;
-  scheduled: number;
-  proposals: number;
-  hosts: number;
-  rooms: number;
-};
 
 const TONES = {
   blue: ["bg-blue-100 dark:bg-blue-100/20", "text-blue-600 dark:text-blue-400"],

@@ -12,9 +12,10 @@ use laravel::inertia::{self, props};
 use laravel::prelude::*;
 use laravel::validation::InvalidInput;
 use serde::Serialize;
+use ts_rs::TS;
 
 use crate::http::context::parse_stored;
-use crate::http::panel::{Panel, panel};
+use crate::http::panel::{Choice, Panel, panel};
 use crate::http::shell::set_title;
 use crate::uploads;
 
@@ -25,8 +26,9 @@ const MAX_ADDRESS_LINES: usize = 2;
 const COVER_ACCEPT: &str = "image/jpeg,image/png,image/webp,image/avif";
 const LOGO_ACCEPT: &str = "image/jpeg,image/png,image/webp,image/avif,image/svg+xml";
 
-#[derive(Serialize, db::FromRow)]
+#[derive(Serialize, TS, db::FromRow)]
 #[serde(rename_all = "camelCase")]
+#[ts(export, rename = "EventSettings")]
 struct SettingsRow {
     name: String,
     slug: String,
@@ -53,12 +55,6 @@ struct SphereDefaults {
     require_session_space: bool,
 }
 
-#[derive(Serialize)]
-struct Choice {
-    value: &'static str,
-    label: String,
-}
-
 /// Django's `_follow_sphere_choices`: the empty choice names what the sphere decides now.
 fn override_choices(panel: &Panel, inherited: &str, on: &str, off: &str) -> Vec<Choice> {
     let follow = panel
@@ -66,15 +62,15 @@ fn override_choices(panel: &Panel, inherited: &str, on: &str, off: &str) -> Vec<
         .replace("{}", &panel.t(inherited));
     vec![
         Choice {
-            value: "",
+            value: String::new(),
             label: follow,
         },
         Choice {
-            value: "true",
+            value: "true".to_owned(),
             label: panel.t(on),
         },
         Choice {
-            value: "false",
+            value: "false".to_owned(),
             label: panel.t(off),
         },
     ]

@@ -9,6 +9,7 @@ import {
 } from "@ui-sdk/react/alert-dialog";
 import { useEffect, useRef, useState } from "react";
 
+import type { VenueNode as Node } from "../../generated/VenueNode";
 import type { ShellProps } from "../../layouts/Shell";
 
 import { CsrfField } from "../../components/CsrfField";
@@ -30,17 +31,6 @@ import {
 } from "../../components/icons";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout, TabShell } from "../../layouts/Panel";
-
-type Node = {
-  id: number;
-  name: string;
-  location: string;
-  capacity: number | null;
-  tracks: string[];
-  acceptsChildren: boolean;
-  undeletable: boolean;
-  children: Node[];
-};
 
 type T = ReturnType<typeof translator>;
 

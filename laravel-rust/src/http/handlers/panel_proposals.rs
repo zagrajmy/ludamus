@@ -7,11 +7,12 @@ use laravel::http::Redirect;
 use laravel::inertia::{self, props};
 use laravel::prelude::*;
 use serde::Serialize;
+use ts_rs::TS;
 
 use crate::http::context::Locale;
 use crate::http::handlers::accept;
 use crate::http::handlers::event::duration_label;
-use crate::http::panel::{Panel, panel, safe_next};
+use crate::http::panel::{Choice, Named, Panel, panel, safe_next};
 use crate::http::shell::{encode_next, set_title};
 
 const STATUSES: [(&str, &str); 4] = [
@@ -24,25 +25,14 @@ const SCHEDULED: &str = "scheduled";
 const STATUS_ALL: &str = "all";
 const MULTI_TRACKS: &str = "multi";
 
-#[derive(Serialize)]
-struct Choice {
-    value: String,
-    label: String,
-}
-
 #[derive(db::FromRow)]
 struct Id {
     id: i64,
 }
 
-#[derive(Serialize, db::FromRow)]
-struct Named {
-    id: i64,
-    name: String,
-}
-
-#[derive(Serialize)]
+#[derive(Serialize, TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(export)]
 struct TrackOption {
     id: i64,
     name: String,
@@ -60,8 +50,9 @@ struct ListRow {
     is_scheduled: bool,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(export, rename = "ProposalListItem")]
 struct ListItem {
     id: i64,
     title: String,
@@ -100,8 +91,9 @@ pub(crate) struct Filters {
     track: Option<String>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(export, rename = "ProposalFilters")]
 struct Shown {
     search: String,
     status: String,
@@ -354,15 +346,17 @@ struct AgendaRow {
     end_time: String,
 }
 
-#[derive(Serialize, db::FromRow)]
+#[derive(Serialize, TS, db::FromRow)]
 #[serde(rename_all = "camelCase")]
+#[ts(export)]
 struct FacilitatorLink {
     slug: String,
     display_name: String,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(export, rename = "ProposalDetailData")]
 struct Detail {
     id: i64,
     title: String,

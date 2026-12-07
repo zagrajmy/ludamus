@@ -1,5 +1,10 @@
 import { Link, router } from "@inertiajs/react";
 
+import type { Choice } from "../../generated/Choice";
+import type { Named } from "../../generated/Named";
+import type { ProposalFilters as Filters } from "../../generated/ProposalFilters";
+import type { ProposalListItem as Proposal } from "../../generated/ProposalListItem";
+import type { TrackOption } from "../../generated/TrackOption";
 import type { ShellProps } from "../../layouts/Shell";
 
 import { Icon } from "../../components/Icon";
@@ -7,18 +12,6 @@ import { plusOutline } from "../../components/icons";
 import { StatusBadge } from "../../components/StatusBadge";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout, TabShell } from "../../layouts/Panel";
-
-type Proposal = {
-  id: number;
-  title: string;
-  host: string;
-  category: string;
-  status: string;
-  isScheduled: boolean;
-  created: string;
-};
-
-type Filters = { search: string; status: string; category: string; track: string };
 
 type Props = {
   shell: ShellProps;
@@ -28,9 +21,9 @@ type Props = {
   hasProposals: boolean;
   statusFiltered: boolean;
   filters: Filters;
-  statuses: { value: string; label: string }[];
-  categories: { id: number; name: string }[];
-  tracks: { id: number; name: string; managed: boolean }[];
+  statuses: Choice[];
+  categories: Named[];
+  tracks: TrackOption[];
   fullPath: string;
 };
 

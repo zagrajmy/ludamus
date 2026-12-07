@@ -1,4 +1,5 @@
 import type { FeedItem } from "../components/FeedCard";
+import type { Announcement } from "../generated/Announcement";
 
 import { FeedGrid } from "../components/FeedCard";
 import { Icon } from "../components/Icon";
@@ -8,7 +9,7 @@ import { Shell, type ShellProps } from "../layouts/Shell";
 
 type Props = {
   shell: ShellProps;
-  announcements: { id: number; title: string; content: string }[];
+  announcements: Announcement[];
   upcoming: FeedItem[];
   past: FeedItem[];
   canCreateEncounter: boolean;

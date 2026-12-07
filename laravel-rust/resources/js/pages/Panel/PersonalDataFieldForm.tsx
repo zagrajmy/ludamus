@@ -1,6 +1,7 @@
 import { router, usePage } from "@inertiajs/react";
 import { type FormEvent, type ReactNode, useState } from "react";
 
+import type { PersonalDataFieldForm as Field } from "../../generated/PersonalDataFieldForm";
 import type { ShellProps } from "../../layouts/Shell";
 
 import { CsrfField } from "../../components/CsrfField";
@@ -8,18 +9,6 @@ import { Icon } from "../../components/Icon";
 import { checkOutline, plusOutline } from "../../components/icons";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout } from "../../layouts/Panel";
-
-type Field = {
-  slug: string | null;
-  name: string;
-  question: string;
-  fieldType: string;
-  options: string;
-  flags: ("multiple" | "custom" | "public" | "required")[];
-  maxLength: number;
-  helpText: string;
-  order: number;
-};
 
 const input =
   "w-full border rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-primary aria-invalid:border-danger border-border";

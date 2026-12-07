@@ -1,6 +1,7 @@
 import { router, usePage } from "@inertiajs/react";
 import { type FormEvent, type ReactNode, useState } from "react";
 
+import type { CfpCategorySettings as Category } from "../../generated/CfpCategorySettings";
 import type { ShellProps } from "../../layouts/Shell";
 
 import { CsrfField } from "../../components/CsrfField";
@@ -8,17 +9,6 @@ import { Icon } from "../../components/Icon";
 import { checkOutline } from "../../components/icons";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout } from "../../layouts/Panel";
-
-type Category = {
-  slug: string;
-  name: string;
-  description: string;
-  startTime: string;
-  endTime: string;
-  minParticipantsLimit: number;
-  maxParticipantsLimit: number;
-  asksAvailability: boolean;
-};
 
 const INPUT =
   "w-full border border-border aria-invalid:border-danger rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-primary";

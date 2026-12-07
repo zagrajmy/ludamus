@@ -1,24 +1,13 @@
+import type { ProposalCard } from "../../generated/ProposalCard";
+import type { ReviewQueueProps } from "../../generated/ReviewQueueProps";
+
 import { useT } from "../../i18n";
 import { Avatar } from "../Avatar";
 import { Icon } from "../Icon";
 import { calendarDaysMini, clockMini, inboxMini } from "../icons";
 import { CoverHeading } from "./SessionDialog";
 
-export type ProposalCard = {
-  id: number;
-  title: string;
-  host: string;
-  hostAvatar: string | null;
-  description: string;
-  coverUrl: string | null;
-  duration: string;
-  limit: number;
-  reviewUrl: string;
-  firstOffer: string;
-  moreOffers: string[];
-};
-
-export type ReviewQueueProps = { wizard: boolean; cards: ProposalCard[] };
+export type { ProposalCard, ReviewQueueProps };
 
 /** Django's `_proposal_slot.html`: the earliest time offered, then a count of the rest. */
 function OfferedSlot({ card }: { card: ProposalCard }) {

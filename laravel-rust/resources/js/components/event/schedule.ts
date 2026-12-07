@@ -1,105 +1,17 @@
 // The event page's session data as the Rust handler serves it, and the
 // day and slot grouping the layouts share. Filtering is in filtering.ts.
 
-export type Crumb = { name: string; filter: string | null };
+import type { Crumb } from "../../generated/Crumb";
+import type { Day } from "../../generated/Day";
+import type { EnrollFooterState } from "../../generated/EnrollFooterState";
+import type { Face } from "../../generated/Face";
+import type { Pill } from "../../generated/Pill";
+import type { Roster } from "../../generated/Roster";
+import type { Session } from "../../generated/Session";
+import type { TagField } from "../../generated/TagField";
+import type { Tile } from "../../generated/Tile";
 
-export type Pill = { value: string; icon: string };
-
-export type Face = { name: string; url: string | null };
-
-/** One session as it sits on one programme day, clipped to that day. */
-export type Tile = {
-  day: number;
-  start: number;
-  end: number;
-  startLabel: string;
-  endLabel: string;
-  hour: number;
-  hourLabel: string;
-};
-
-export type Availability =
-  | "available"
-  | "ended"
-  | "full"
-  | "in-progress"
-  | "no-enrollment"
-  | "unavailable";
-
-export type Session = {
-  /** The `data-*` attributes only the server knows; `sessionAttributes` adds the rest. */
-  data: Record<string, string>;
-  id: number;
-  title: string;
-  host: string;
-  hostAvatar: string | null;
-  description: string;
-  coverUrl: string | null;
-  minAge: number;
-  duration: string;
-  room: string;
-  path: string;
-  crumbs: Crumb[];
-  spaceId: number;
-  venueId: number;
-  venueName: string;
-  roomOrder: [boolean, number, string];
-  tracks: string[];
-  category: string;
-  tags: { slug: string; value: string }[];
-  pills: Pill[];
-  overflow: Pill[];
-  start: number;
-  end: number;
-  startLabel: string;
-  endLabel: string;
-  whenLabel: string;
-  status: Availability;
-  availability: Availability;
-  takesEnrollment: boolean;
-  enrolled: number;
-  waiting: number;
-  limit: number;
-  spotsLeft: number;
-  scarce: boolean;
-  ended: boolean;
-  bookmarks: number;
-  faces: Face[];
-  tiles: Tile[];
-};
-
-export type Day = {
-  key: string;
-  start: number;
-  name: string;
-  date: string;
-  abbreviation: string;
-  label: string;
-  folded: boolean;
-};
-
-export type TagField = { slug: string; name: string; options: string[] };
-
-export type Roster = {
-  sessionId: number;
-  descriptionHtml: string;
-  fields: [string, string[]][];
-  confirmed: Face[];
-  waiting: Face[];
-  reportUrl: string;
-  loginUrl: string;
-  footer: EnrollFooterState | null;
-};
-
-/** The signed-in viewer's way in or out of a session, read with the roster. */
-export type EnrollFooterState = {
-  status: "confirmed" | "waiting" | "offered" | null;
-  available: boolean;
-  full: boolean;
-  ended: boolean;
-  viewerId: number;
-  viewer: Face;
-};
+export type { Crumb, Day, EnrollFooterState, Face, Pill, Roster, Session, TagField, Tile };
 
 const NON_DECOMPOSING: Record<string, string> = {
   æ: "ae",

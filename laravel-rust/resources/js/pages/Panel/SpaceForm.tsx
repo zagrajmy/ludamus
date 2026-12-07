@@ -1,21 +1,13 @@
 import { router, usePage } from "@inertiajs/react";
 import { type FormEvent, type ReactNode, useState } from "react";
 
+import type { Choice } from "../../generated/Choice";
+import type { SpaceFields as Fields } from "../../generated/SpaceFields";
 import type { ShellProps } from "../../layouts/Shell";
 
 import { CsrfField } from "../../components/CsrfField";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout } from "../../layouts/Panel";
-
-type Fields = {
-  name: string;
-  capacity: string;
-  location: string;
-  description: string;
-  parent: string;
-};
-
-type Choice = { value: string; label: string };
 
 type Errors = Record<string, string | undefined>;
 

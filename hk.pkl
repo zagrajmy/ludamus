@@ -92,7 +92,7 @@ local linters = new Mapping<String, Step> {
     )
     // NOTE: experiment/ formats with its own oxfmt.config.ts; the root
     // .oxfmtrc.json wraps some expressions differently, so only one can pass.
-    exclude = List("experiment/**")
+    exclude = List("experiment/**", "laravel-rust/resources/js/generated/**")
   }
 
   // Frontend — oxlint, run as an aube devDep like oxfmt
@@ -102,7 +102,7 @@ local linters = new Mapping<String, Step> {
     // formal/check.sh; it carries the whole runtime, used or not.
     // NOTE: experiment/ is its own workspace with a type-aware oxlint config,
     // which oxlint only accepts as a root config; `pnpm lint` there runs it.
-    exclude = List("formal/**/*.gen.mjs", "experiment/**")
+    exclude = List("formal/**/*.gen.mjs", "experiment/**", "laravel-rust/resources/js/generated/**")
   }
 
   // Config / infra

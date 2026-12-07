@@ -1,5 +1,7 @@
 import { Link, router } from "@inertiajs/react";
 
+import type { FacilitatorDetail } from "../../generated/FacilitatorDetail";
+import type { FacilitatorSession as Session } from "../../generated/FacilitatorSession";
 import type { ShellProps } from "../../layouts/Shell";
 
 import { Icon } from "../../components/Icon";
@@ -8,26 +10,7 @@ import { StatusBadge } from "../../components/StatusBadge";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout, TabShell } from "../../layouts/Panel";
 
-export type FacilitatorDetail = {
-  slug: string;
-  displayName: string;
-  accreditationType: string;
-  accreditation: string;
-  isCollective: boolean;
-  internalComment: string;
-  isDeleted: boolean;
-  linkedUser: string | null;
-  organizer: string | null;
-  guild: string | null;
-};
-
-type Session = {
-  id: number;
-  title: string;
-  status: string;
-  isDeleted: boolean;
-  isScheduled: boolean;
-};
+export type { FacilitatorDetail };
 
 function Term({
   label,

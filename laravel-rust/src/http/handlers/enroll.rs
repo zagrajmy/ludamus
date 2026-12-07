@@ -21,6 +21,7 @@ use laravel::inertia::{self, props};
 use laravel::mail::{self, Mailable, Message};
 use laravel::prelude::*;
 use serde::Serialize;
+use ts_rs::TS;
 
 use crate::enrollment::{self as rules, Choice, Policy, Skip, Window};
 use crate::http::context::{Context, Locale, stored};
@@ -340,12 +341,14 @@ async fn read_page(context: &Context, session: SessionRow) -> laravel::Result<Pa
     })
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(export, rename = "EnrollRow")]
 struct Row {
     user_id: i64,
     name: String,
     is_viewer: bool,
+    #[ts(type = "\"success\" | \"warning\" | \"danger\" | \"muted\"")]
     badge: &'static str,
     badge_label: String,
     reason: String,
@@ -355,8 +358,9 @@ struct Row {
 }
 
 /// What a person holds on the session now; a seat is confirmed or offered.
-#[derive(Serialize, Clone, Copy, PartialEq, Eq)]
+#[derive(Serialize, TS, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
+#[ts(export)]
 enum Holding {
     Out,
     Waiting,
@@ -1143,10 +1147,12 @@ pub(crate) async fn show(
     .into_response())
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(export)]
 pub(crate) struct Sync {
     session: i64,
+    #[ts(type = "\"confirmed\" | \"waiting\" | \"offered\" | null")]
     status: Option<String>,
     enrolled: i64,
     waiting: i64,
@@ -1275,9 +1281,11 @@ async fn refuse(
 }
 
 /// The session modal's footer state for the viewer, read with the roster.
-#[derive(Serialize)]
+#[derive(Serialize, TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(export, rename = "EnrollFooterState")]
 pub(crate) struct Footer {
+    #[ts(type = "\"confirmed\" | \"waiting\" | \"offered\" | null")]
     status: Option<String>,
     available: bool,
     full: bool,

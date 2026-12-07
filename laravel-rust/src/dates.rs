@@ -4,6 +4,7 @@
 use laravel::time::ZonedDateTime;
 use laravel::time::civil::Weekday;
 use serde::Serialize;
+use ts_rs::TS;
 
 use crate::http::context::Locale;
 
@@ -226,8 +227,9 @@ pub(crate) fn range_label(locale: Locale, start: &ZonedDateTime, end: &ZonedDate
 }
 
 /// The tear-off calendar leaf on feed and event cards.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(export)]
 pub(crate) struct DateLeaf {
     pub(crate) band: String,
     pub(crate) band_is_long: bool,
@@ -240,8 +242,9 @@ pub(crate) struct DateLeaf {
 }
 
 /// How much of the calendar a leaf covers: one day, or several (an event past the day rollover).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
 #[serde(tag = "kind", rename_all = "camelCase")]
+#[ts(export)]
 pub(crate) enum Span {
     Day { today: bool, sunday: bool },
     Range { ongoing: bool },

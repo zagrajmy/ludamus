@@ -11,9 +11,10 @@ use laravel::inertia::{self, props};
 use laravel::prelude::*;
 use laravel::validation::InvalidInput;
 use serde::Serialize;
+use ts_rs::TS;
 
 use crate::http::handlers::panel_facilitators::slugify;
-use crate::http::panel::{Panel, panel};
+use crate::http::panel::{Choice, Panel, panel};
 use crate::http::shell::set_title;
 
 const TEXT_MAX_LENGTH: usize = 255;
@@ -92,8 +93,9 @@ fn height_of(spaces: &[SpaceRow], id: i64) -> usize {
         .saturating_add(1)
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(export, rename = "VenueNode")]
 struct Node {
     id: i64,
     name: String,
@@ -188,20 +190,15 @@ macro_rules! space {
     };
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(export)]
 struct SpaceFields {
     name: String,
     capacity: String,
     location: String,
     description: String,
     parent: String,
-}
-
-#[derive(Serialize)]
-struct Choice {
-    value: String,
-    label: String,
 }
 
 async fn render_form(

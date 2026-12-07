@@ -12,8 +12,10 @@ use laravel::inertia::{self, props};
 use laravel::prelude::*;
 use laravel::validation::InvalidInput;
 use serde::Serialize;
+use ts_rs::TS;
 
 use crate::http::context::Context;
+use crate::http::panel::Choice;
 use crate::http::shell::{set_title, shell};
 use crate::uploads;
 
@@ -25,8 +27,9 @@ const POLICIES: [(&str, &str); 3] = [
 ];
 const LOGO_ACCEPT: &str = "image/jpeg,image/png,image/webp,image/avif,image/svg+xml";
 
-#[derive(Serialize, db::FromRow)]
+#[derive(Serialize, TS, db::FromRow)]
 #[serde(rename_all = "camelCase")]
+#[ts(export, rename = "SphereSettings")]
 struct SettingsRow {
     name: String,
     allow_facilitator_session_edit: bool,
@@ -77,12 +80,6 @@ fn refusal(context: &Context, request: &Request, writes: bool) -> laravel::Resul
     Ok(None)
 }
 
-#[derive(Serialize)]
-struct Choice {
-    value: &'static str,
-    label: String,
-}
-
 pub(crate) async fn show(request: Request) -> laravel::Result<Response> {
     let context = Context::load(&request).await?;
     if let Some(response) = refusal(&context, &request, false)? {
@@ -93,7 +90,7 @@ pub(crate) async fn show(request: Request) -> laravel::Result<Response> {
     let policies: Vec<Choice> = POLICIES
         .iter()
         .map(|(value, label)| Choice {
-            value,
+            value: (*value).to_owned(),
             label: context.locale.t(label),
         })
         .collect();

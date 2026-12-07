@@ -1,18 +1,19 @@
 import { useEffect } from "react";
 
+import type { Convention } from "../generated/Convention";
+import type { SiteStats } from "../generated/SiteStats";
+
 import { ContactCta } from "../components/ContactCta";
 import { CopyChip } from "../components/CopyChip";
 import { EncounterCard, type FeedItem } from "../components/FeedCard";
 import { translator, useT } from "../i18n";
 import { Shell, type ShellProps } from "../layouts/Shell";
 
-type Convention = { name: string; domain: string; eventSlug: string; coverImage: string | null };
-
 type Props = {
   shell: ShellProps;
   contactEmail: string;
   conventions: Convention[];
-  stats: { events: number; sessions: number };
+  stats: SiteStats;
   encounters: FeedItem[];
   encountersEnabled: boolean;
 };

@@ -8,9 +8,10 @@ use laravel::inertia::{self, props};
 use laravel::prelude::*;
 use laravel::validation::InvalidInput;
 use serde::Serialize;
+use ts_rs::TS;
 
 use crate::http::context::{Context, stored};
-use crate::http::panel::{Panel, panel, safe_next};
+use crate::http::panel::{Choice, Panel, panel, safe_next};
 use crate::http::shell::{display_name, set_title};
 
 const ACCREDITATION_TYPES: [(&str, &str); 5] = [
@@ -25,17 +26,11 @@ const SLUG_MAX_LENGTH: usize = 50;
 const SLUG_ATTEMPTS: usize = 8;
 const SLUG_SUFFIX_LENGTH: usize = 5;
 const DELETED_LOG_VALUE: &str = "yes";
-#[derive(Serialize)]
-struct Choice {
-    value: &'static str,
-    label: String,
-}
-
 fn accreditation_choices(context: &Context) -> Vec<Choice> {
     ACCREDITATION_TYPES
         .iter()
         .map(|(value, label)| Choice {
-            value,
+            value: (*value).to_owned(),
             label: context.locale.t(label),
         })
         .collect()
@@ -117,8 +112,9 @@ struct ListRow {
     deleted_at: Option<String>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(export, rename = "Facilitator")]
 struct ListItem {
     slug: String,
     display_name: String,
@@ -159,7 +155,8 @@ fn list_item(panel: &Panel, row: ListRow) -> ListItem {
 }
 
 #[laravel::query]
-#[derive(Default, Serialize)]
+#[derive(Default, Serialize, TS)]
+#[ts(export, rename = "FacilitatorFilters")]
 pub(crate) struct Filters {
     #[serde(default)]
     search: Option<String>,
@@ -311,8 +308,9 @@ async fn facilitator(event_id: i64, slug: &str, include_deleted: bool) -> larave
     .await
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(export, rename = "FacilitatorDetail")]
 struct Detail {
     slug: String,
     display_name: String,
@@ -352,8 +350,9 @@ fn detail(context: &Context, row: FacilitatorRow) -> Detail {
     }
 }
 
-#[derive(Serialize, db::FromRow)]
+#[derive(Serialize, TS, db::FromRow)]
 #[serde(rename_all = "camelCase")]
+#[ts(export, rename = "FacilitatorSession")]
 struct SessionRow {
     id: i64,
     title: String,

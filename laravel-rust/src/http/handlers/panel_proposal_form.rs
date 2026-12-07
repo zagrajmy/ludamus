@@ -11,6 +11,7 @@ use laravel::time::SignedDuration;
 use laravel::validation::InvalidInput;
 use serde::Serialize;
 use serde_json::{Value, json};
+use ts_rs::TS;
 
 use crate::http::context::parse_stored;
 use crate::http::context::stored;
@@ -18,7 +19,7 @@ use crate::http::handlers::enroll;
 use crate::http::handlers::event::duration_label;
 use crate::http::handlers::panel_event_settings::{checked, file_change, media_url};
 use crate::http::handlers::panel_facilitators::slugify;
-use crate::http::panel::{Panel, panel, safe_next};
+use crate::http::panel::{Named, Panel, panel, safe_next};
 use crate::http::shell::{encode_next, set_title};
 use crate::propose_form::is_email;
 use crate::uploads;
@@ -34,14 +35,16 @@ const SLUG_ATTEMPTS: usize = 8;
 const SLUG_SUFFIX_LENGTH: usize = 5;
 const NON_FIELD: &str = "form";
 
-#[derive(Serialize)]
+#[derive(Serialize, TS)]
+#[ts(export)]
 struct DurationChoice {
     value: String,
     label: String,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(export)]
 struct CategoryOption {
     id: i64,
     name: String,
@@ -53,12 +56,6 @@ struct CategoryRow {
     id: i64,
     name: String,
     durations: String,
-}
-
-#[derive(Serialize, db::FromRow)]
-struct Named {
-    id: i64,
-    name: String,
 }
 
 /// The durations a category offers, labelled; ones that do not parse are left out.
@@ -134,8 +131,9 @@ fn build_duration(hours: i64, minutes: i64) -> String {
     format!("PT{hours}{minutes}")
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(export, rename = "ProposalFormValues")]
 struct Values {
     title: String,
     category_id: String,

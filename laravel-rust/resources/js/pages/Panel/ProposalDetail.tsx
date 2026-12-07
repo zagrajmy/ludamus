@@ -9,6 +9,8 @@ import {
 } from "@ui-sdk/react/alert-dialog";
 import { type ReactNode, useState } from "react";
 
+import type { FacilitatorLink } from "../../generated/FacilitatorLink";
+import type { ProposalDetailData as Proposal } from "../../generated/ProposalDetailData";
 import type { ShellProps } from "../../layouts/Shell";
 
 import { DisclosureMenu } from "../../components/DisclosureMenu";
@@ -22,29 +24,11 @@ import { StatusBadge } from "../../components/StatusBadge";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout, TabShell } from "../../layouts/Panel";
 
-type Proposal = {
-  id: number;
-  title: string;
-  slug: string;
-  description: string;
-  status: string;
-  created: string;
-  modified: string;
-  participantsLimit: number;
-  minAge: number;
-  duration: string;
-  contactEmail: string;
-  host: string;
-  category: string | null;
-  presenter: string | null;
-  scheduled: string | null;
-};
-
 type Props = {
   shell: ShellProps;
   chrome: Chrome;
   proposal: Proposal;
-  facilitators: { slug: string; displayName: string }[];
+  facilitators: FacilitatorLink[];
   back: string;
 };
 

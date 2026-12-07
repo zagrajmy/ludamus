@@ -6,22 +6,41 @@ use laravel::http::Redirect;
 use laravel::inertia;
 use laravel::prelude::*;
 use serde::Serialize;
+use ts_rs::TS;
 
 use crate::http::context::Context;
 use crate::http::shell::{Shell, shell};
 
 const MANAGER_ROLE: &str = "manager";
 
-#[derive(Clone, Serialize, db::FromRow)]
+/// A row's id and the name a select or list shows for it.
+#[derive(Serialize, TS, db::FromRow)]
+#[ts(export)]
+pub(crate) struct Named {
+    pub(crate) id: i64,
+    pub(crate) name: String,
+}
+
+/// A value and the label a select shows for it.
+#[derive(Serialize, TS)]
+#[ts(export)]
+pub(crate) struct Choice {
+    pub(crate) value: String,
+    pub(crate) label: String,
+}
+
+#[derive(Clone, Serialize, TS, db::FromRow)]
 #[serde(rename_all = "camelCase")]
+#[ts(export)]
 pub(crate) struct EventOption {
     pub(crate) id: i64,
     pub(crate) slug: String,
     pub(crate) name: String,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(export, rename = "SphereChrome")]
 pub(crate) struct Chrome {
     events: Vec<EventOption>,
     event: Option<EventOption>,
