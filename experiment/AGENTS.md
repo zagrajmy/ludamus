@@ -6,7 +6,7 @@ The product rules of Zagrajmy itself (UX, Polish copy, accessibility, the enroll
 
 ## Project law
 
-- One contract, every surface. `defineContract` in `packages/core/src/contracts.ts`, `implement` beside the data it needs, registered once in `capabilities`. `/rpc`, `/api`, `/mcp` are projections from `packages/capability`; no hand-rolled route, tool or RPC.
+- One contract, every surface. `defineContract` in `packages/core/src/contracts.ts`, `implement` beside the data it needs, registered once in `capabilities`; a panel write is an `operation` (below), whose `.capability` is registered the same way. `/rpc`, `/api`, `/mcp` are projections from `packages/capability`; no hand-rolled route, tool or RPC.
 - Schemas are the contract: input, output and failure are Effect `Schema`; OpenAPI and MCP declarations are derived.
 - Django owns the database schema for the whole strangler-fig period (PLAN.md D2). Stores mirror its tables, decode every row, bound every read, and never write outside a capability.
 - The Playwright suite in `../tests/e2e` is the acceptance bar and must not be edited to pass. Seed data comes only from `../tests/e2e/scripts`.
@@ -27,13 +27,15 @@ Porting is an audit. When work here shows the Django app is wrong (a rule the po
 
 ## The app/ skeleton (new pages go here)
 
-`apps/web/src/app/` replaces the flags → page union → entry → loader chain for the pages it serves (About, events feed, panel venues). `entry.server.ts` asks its route table first and falls back to the old router.
+`apps/web/src/app/` replaces the flags → page union → entry → loader chain for the pages it serves (About, events feed, panel venues and tracks). `entry.server.ts` asks its route table first and falls back to the old router.
 
 - One file per page family exports `xRoutes: Route[]`; add them to `routes.ts`. A route is `route({ method, path, respond })` or, in the panel, `panelRoute({ method, nav, path, respond })`, which loads the event, refuses access (sign-in, read-only, none) and gives `respond` a `PanelContext`.
 - `respond(context, params, form)` returns an Effect of a `Reply`: `show(doc)`, `redirect(location, notes)`, `notFound`, `pass` (let the old router answer) or `json(body)`. `params` is typed from the path (`:space/` gives `params.space`). The form is parsed only for urlencoded or multipart posts.
 - A `Doc` is `Site` or `Panel`; its `view(h, kit)` is a builder view rendered once on the server, never shipped as props. Read data in `respond`, close over it in `view`.
 - Interactivity is a keyed island: `kit.mount({ component, from: "venues", key, props })` server-renders the component where it sits; `client.ts` hydrates it from `<from>.island.ts`, whose `islands` record maps component names to `hydrator(component)`. Props carry only what that widget needs.
-- Writes are forms that post to the page's own URL (or `/:id/<verb>/`) and redirect with a flash; a confirm is `ConfirmButton` plus one `Confirm` island per page. CSRF and origin are checked in `web.ts`; scope every id in the URL to `panel.event` before use (`spaceInEvent`).
+- A write is one `operation({ name, description, fields, run })` from `packages/core/src/op.ts`, its SQL beside it in `packages/core/src/panel/<family>.ts`. `run(input, { event })` returns `done | invalid | refused | notFound`. Fields with a `label` are form controls; fields without one are hidden keys. The MCP input schema, the parsed input type and the form all come from `fields`; field order is the MCP `required` order, so do not reorder.
+- `formRoutes({ op, path, show, keys, load, ... })` gives the GET form and its POST; `actionRoute` a POST that redirects with a flash. `keys` copies URL params into the input; posted fields not in `show` are dropped. A confirm is `ConfirmButton` plus one `Confirm` island per page. CSRF and origin are checked in `web.ts`.
+- Scope every request id to the event inside the operation with `inEvent` (`findSpace`, `findTrack`); `test/app-writes.test.ts` posts a foreign id through the route table.
 - Unions are plain `{ _tag }` objects matched with `switch` and a `never` default; the Match and tagged-constructor rules are off in `app/` for that.
 - `*.island.ts` and `client.ts` count as browser code for the boundary and effect-ui rules; every other `app/` file is server code.
 
