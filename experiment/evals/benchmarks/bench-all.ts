@@ -202,7 +202,10 @@ const benchNew = async () => {
 
   const server = spawn(
     "node",
-    [path.resolve(experiment, "apps/server/dist/main.js")],
+    [
+      "--conditions=production",
+      path.resolve(experiment, "apps/server/dist/main.js"),
+    ],
     {
       cwd: experiment,
       env,

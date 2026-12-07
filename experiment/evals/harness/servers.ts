@@ -159,7 +159,7 @@ const djangoEnvironment = () => {
 const commandFor = (target: Target) =>
   target === "new"
     ? {
-        args: [harnessPaths.serverEntry],
+        args: ["--conditions=production", harnessPaths.serverEntry],
         command: process.execPath,
         env: newServerEnvironment(),
       }
