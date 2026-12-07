@@ -19,7 +19,6 @@ import { ProposalCategoryStoreLive } from "./proposal-category-store.js";
 import { ProposerStoreLive } from "./proposer-store.js";
 import { SafetyStoreLive } from "./safety-store.js";
 import { SessionStoreLive } from "./session-store.js";
-import { SpaceStoreLive } from "./space-store.js";
 import { SphereStoreLive } from "./sphere-store.js";
 import { TimeSlotStoreLive } from "./time-slot-store.js";
 import { TrackStoreLive } from "./track-store.js";
@@ -46,7 +45,6 @@ export const StoresLive = Layer.mergeAll(
   ProposerStoreLive,
   SafetyStoreLive,
   SessionStoreLive,
-  SpaceStoreLive,
   SphereStoreLive,
   StoreTransactionLive,
   SubmissionThrottle.memory,

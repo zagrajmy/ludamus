@@ -44,7 +44,7 @@ describe("app routes", () => {
     ).toBe(false);
     expect(
       Option.isSome(
-        findRoute(routes, request("GET", "/panel/event/frostfire-con/tracks/"))
+        findRoute(routes, request("GET", "/panel/event/frostfire-con/cfp/"))
       )
     ).toBe(false);
   });

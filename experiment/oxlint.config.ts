@@ -93,7 +93,12 @@ export default defineConfig({
       },
     },
     {
-      files: ["apps/web/src/app/**"],
+      files: [
+        "apps/web/src/app/**",
+        "packages/core/src/op.ts",
+        "packages/core/src/panel/tracks.ts",
+        "packages/core/src/panel/venues.ts",
+      ],
       rules: {
         "anti-slop-effect/no-manual-tag-comparison": "off",
         "anti-slop-effect/no-manual-tagged-construction": "off",

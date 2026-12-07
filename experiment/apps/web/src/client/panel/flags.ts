@@ -22,7 +22,6 @@ import {
   SphereSettingsFlags,
 } from "./settings/flags.js";
 import { TimetableFlags } from "./timetable/flags.js";
-import { TrackFormFlags, TracksFlags } from "./tracks/flags.js";
 
 export const PanelPageFlags = UiSchema.TaggedEnum({
   CategoryForm: { flags: CategoryFormFlags },
@@ -40,8 +39,6 @@ export const PanelPageFlags = UiSchema.TaggedEnum({
   Proposals: { flags: ProposalsFlags },
   SphereSettings: { flags: SphereSettingsFlags },
   Timetable: { flags: TimetableFlags },
-  TrackForm: { flags: TrackFormFlags },
-  Tracks: { flags: TracksFlags },
 });
 
 export type PanelPageFlags = typeof PanelPageFlags.Type;

@@ -238,8 +238,6 @@ export { SessionStore } from "./ports/session-store.js";
 
 export type { EventScoped } from "./ports/session-store.js";
 
-export { SpaceStore } from "./ports/space-store.js";
-
 export {
   DuplicateName,
   InvalidStoreInput,

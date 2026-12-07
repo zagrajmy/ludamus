@@ -7,6 +7,7 @@ import {
 } from "@zagrajmy/core";
 import type { Viewer } from "@zagrajmy/core";
 import { EVENT_TIME_ZONE } from "@zagrajmy/core/availability";
+import { INVALID_CHOICE } from "@zagrajmy/core/op";
 import {
   CATEGORY_HAS_PROPOSALS,
   createCategoryHandler,
@@ -34,17 +35,16 @@ import {
   formError,
 } from "@zagrajmy/core/panel/schemas";
 import {
-  createTrackHandler,
-  deleteTrackHandler,
-  updateTrackHandler,
+  createTrack,
+  deleteTrack,
+  updateTrack,
 } from "@zagrajmy/core/panel/tracks";
 import {
-  SPACE_DELETE_REFUSED,
-  copySpaceToEventHandler,
-  createSpaceHandler,
-  deleteSpaceHandler,
-  duplicateSpaceHandler,
-  updateSpaceHandler,
+  copySpaceToEvent,
+  createSpace,
+  deleteSpace,
+  duplicateSpace,
+  updateSpace,
 } from "@zagrajmy/core/panel/venues";
 import { wallClockOf } from "@zagrajmy/core/placement";
 import { MediaStore } from "@zagrajmy/core/ports/media-store";
@@ -266,10 +266,12 @@ layer(DatabaseTest, { buildPerTest: true })(
         Effect.gen(function* foreignEvent() {
           const before = yield* countRows("track");
 
-          const failure = yield* createTrackHandler({
-            ...(yield* trackForm),
-            eventSlug: "crew-open-night",
-          }).pipe(asRootManager, Effect.flip);
+          const failure = yield* createTrack
+            .handle({
+              ...(yield* trackForm),
+              eventSlug: "crew-open-night",
+            })
+            .pipe(asRootManager, Effect.flip);
 
           expect(failure._tag).toBe("NotFound");
           expect(yield* countRows("track")).toBe(before);
@@ -278,13 +280,15 @@ layer(DatabaseTest, { buildPerTest: true })(
 
     it.effect("a manager of one sphere is refused the panel of another", () =>
       Effect.gen(function* otherSphere() {
-        const failure = yield* createTrackHandler({
-          ...(yield* trackForm),
-          eventSlug: "crew-open-night",
-        }).pipe(
-          asViewer({ sphere: crew, username: Option.some("e2e-manager") }),
-          Effect.flip
-        );
+        const failure = yield* createTrack
+          .handle({
+            ...(yield* trackForm),
+            eventSlug: "crew-open-night",
+          })
+          .pipe(
+            asViewer({ sphere: crew, username: Option.some("e2e-manager") }),
+            Effect.flip
+          );
 
         expect(failure).toEqual(
           new PanelAccessDenied({ reason: "no_panel_access" })
@@ -296,10 +300,12 @@ layer(DatabaseTest, { buildPerTest: true })(
       "a signed-out caller is asked to sign in before anything is read",
       () =>
         Effect.gen(function* signedOut() {
-          const failure = yield* createTrackHandler(yield* trackForm).pipe(
-            asViewer({ sphere: root, username: Option.none() }),
-            Effect.flip
-          );
+          const failure = yield* createTrack
+            .handle(yield* trackForm)
+            .pipe(
+              asViewer({ sphere: root, username: Option.none() }),
+              Effect.flip
+            );
 
           expect(failure).toEqual(new PanelAccessDenied({ reason: "sign_in" }));
         })
@@ -314,10 +320,12 @@ layer(DatabaseTest, { buildPerTest: true })(
         yield* sql`INSERT INTO sphere_managers (sphere_id, user_id, role) VALUES (${sphereId}, ${tester}, 'comms')`;
         const before = yield* countRows("track");
 
-        const failure = yield* createTrackHandler(yield* trackForm).pipe(
-          asViewer({ sphere: root, username: Option.some("e2e-tester") }),
-          Effect.flip
-        );
+        const failure = yield* createTrack
+          .handle(yield* trackForm)
+          .pipe(
+            asViewer({ sphere: root, username: Option.some("e2e-tester") }),
+            Effect.flip
+          );
 
         expect(failure).toEqual(new PanelAccessDenied({ reason: "read_only" }));
         expect(yield* countRows("track")).toBe(before);
@@ -336,10 +344,12 @@ layer(DatabaseTest, { buildPerTest: true })(
 
           const before = yield* countRows("track");
 
-          const failure = yield* createTrackHandler({
-            ...(yield* trackForm),
-            spaceIds: [Number(foreignSpaceId)],
-          }).pipe(asRootManager, Effect.flip);
+          const failure = yield* createTrack
+            .handle({
+              ...(yield* trackForm),
+              spaceIds: [Number(foreignSpaceId)],
+            })
+            .pipe(asRootManager, Effect.flip);
 
           expect(failure).toEqual(
             new FormInvalid({
@@ -359,16 +369,20 @@ layer(DatabaseTest, { buildPerTest: true })(
       "a track of another event cannot be edited or deleted through this one",
       () =>
         Effect.gen(function* foreignTrack() {
-          const update = yield* updateTrackHandler({
-            ...(yield* trackForm),
-            name: "Hijacked",
-            trackSlug: "adventure",
-          }).pipe(asRootManager, Effect.flip);
+          const update = yield* updateTrack
+            .handle({
+              ...(yield* trackForm),
+              name: "Hijacked",
+              trackSlug: "adventure",
+            })
+            .pipe(asRootManager, Effect.flip);
 
-          const removal = yield* deleteTrackHandler({
-            eventSlug: "thornwood-days",
-            trackSlug: "adventure",
-          }).pipe(asRootManager, Effect.flip);
+          const removal = yield* deleteTrack
+            .handle({
+              eventSlug: "thornwood-days",
+              trackSlug: "adventure",
+            })
+            .pipe(asRootManager, Effect.flip);
 
           expect(update._tag).toBe("NotFound");
           expect(removal._tag).toBe("NotFound");
@@ -384,12 +398,14 @@ layer(DatabaseTest, { buildPerTest: true })(
       "the same track name in another case is a duplicate, reported on the name field",
       () =>
         Effect.gen(function* duplicateName() {
-          yield* createTrackHandler(yield* trackForm).pipe(asRootManager);
+          yield* createTrack.handle(yield* trackForm).pipe(asRootManager);
 
-          const failure = yield* createTrackHandler({
-            ...(yield* trackForm),
-            name: "LANTERN STORIES",
-          }).pipe(asRootManager, Effect.flip);
+          const failure = yield* createTrack
+            .handle({
+              ...(yield* trackForm),
+              name: "LANTERN STORIES",
+            })
+            .pipe(asRootManager, Effect.flip);
 
           expect(failure).toEqual(
             new FormInvalid({
@@ -888,27 +904,35 @@ layer(DatabaseTest, { buildPerTest: true })(
           const fields = { capacity: "", description: "", location: "" };
 
           const failures = yield* Effect.all([
-            updateSpaceHandler({
-              ...fields,
-              eventSlug: "thornwood-days",
-              name: "Hijacked",
-              parent: "",
-              spaceId: foreignSpaceId,
-            }).pipe(asRootManager, Effect.flip),
-            deleteSpaceHandler({
-              eventSlug: "thornwood-days",
-              spaceId: foreignSpaceId,
-            }).pipe(asRootManager, Effect.flip),
-            duplicateSpaceHandler({
-              eventSlug: "thornwood-days",
-              spaceId: foreignSpaceId,
-            }).pipe(asRootManager, Effect.flip),
-            createSpaceHandler({
-              ...fields,
-              eventSlug: "thornwood-days",
-              name: "Nested Intruder",
-              parentId: foreignSpaceId,
-            }).pipe(asRootManager, Effect.flip),
+            updateSpace
+              .handle({
+                ...fields,
+                eventSlug: "thornwood-days",
+                name: "Hijacked",
+                parent: "",
+                spaceId: foreignSpaceId,
+              })
+              .pipe(asRootManager, Effect.flip),
+            deleteSpace
+              .handle({
+                eventSlug: "thornwood-days",
+                spaceId: foreignSpaceId,
+              })
+              .pipe(asRootManager, Effect.flip),
+            duplicateSpace
+              .handle({
+                eventSlug: "thornwood-days",
+                spaceId: foreignSpaceId,
+              })
+              .pipe(asRootManager, Effect.flip),
+            createSpace
+              .handle({
+                ...fields,
+                eventSlug: "thornwood-days",
+                name: "Nested Intruder",
+                parentId: foreignSpaceId,
+              })
+              .pipe(asRootManager, Effect.flip),
           ]);
 
           expect(failures.map((failure) => failure._tag)).toEqual([
@@ -941,13 +965,21 @@ layer(DatabaseTest, { buildPerTest: true })(
 
         const before = yield* countRows("space");
 
-        const failure = yield* copySpaceToEventHandler({
-          eventSlug: "thornwood-days",
-          spaceId: oakRoom,
-          targetEventId: crewEvent,
-        }).pipe(asRootManager, Effect.flip);
+        const failure = yield* copySpaceToEvent
+          .handle({
+            eventSlug: "thornwood-days",
+            spaceId: oakRoom,
+            targetEventId: crewEvent,
+          })
+          .pipe(asRootManager, Effect.flip);
 
-        expect(failure._tag).toBe("NotFound");
+        expect(failure).toEqual(
+          new FormInvalid({
+            errors: [
+              formError("targetEventId", INVALID_CHOICE, { value: crewEvent }),
+            ],
+          })
+        );
         expect(yield* countRows("space")).toBe(before);
       })
     );
@@ -1062,13 +1094,21 @@ layer(DatabaseTest, { buildPerTest: true })(
 
         const before = yield* countRows("space");
 
-        const failure = yield* copySpaceToEventHandler({
-          eventSlug: "thornwood-days",
-          spaceId: oakRoom,
-          targetEventId: ownEvent,
-        }).pipe(asRootManager, Effect.flip);
+        const failure = yield* copySpaceToEvent
+          .handle({
+            eventSlug: "thornwood-days",
+            spaceId: oakRoom,
+            targetEventId: ownEvent,
+          })
+          .pipe(asRootManager, Effect.flip);
 
-        expect(failure._tag).toBe("NotFound");
+        expect(failure).toEqual(
+          new FormInvalid({
+            errors: [
+              formError("targetEventId", INVALID_CHOICE, { value: ownEvent }),
+            ],
+          })
+        );
         expect(yield* countRows("space")).toBe(before);
       })
     );
@@ -1088,14 +1128,18 @@ layer(DatabaseTest, { buildPerTest: true })(
 
           const before = yield* countRows("space");
 
-          const failure = yield* deleteSpaceHandler({
-            eventSlug: "sunhaven-festival",
-            spaceId: booked,
-          }).pipe(asRootManager, Effect.flip);
+          const failure = yield* deleteSpace
+            .handle({
+              eventSlug: "sunhaven-festival",
+              spaceId: booked,
+            })
+            .pipe(asRootManager, Effect.flip);
 
           expect(failure).toEqual(
             new FormInvalid({
-              errors: [formError("", SPACE_DELETE_REFUSED)],
+              errors: [
+                formError("", "Cannot delete a space with scheduled sessions."),
+              ],
             })
           );
           expect(yield* countRows("space")).toBe(before);

@@ -9,7 +9,7 @@ export const selectLook =
 export const labelLook =
   "block text-sm font-medium text-foreground-secondary first-letter:uppercase";
 
-const checkboxLook =
+export const checkboxLook =
   "w-4 h-4 rounded border border-border accent-primary shrink-0 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:ring-offset-2";
 
 export type SelectChoice = Readonly<{ label: string; value: string }>;

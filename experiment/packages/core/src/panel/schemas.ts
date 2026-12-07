@@ -49,16 +49,6 @@ export type SphereManager = typeof SphereManager.Type;
 
 export const EventSlugInput = { eventSlug: Schema.String };
 
-export const TrackForm = Schema.Struct({
-  ...EventSlugInput,
-  isPublic: Schema.Boolean,
-  managerIds: Schema.Array(Schema.Int),
-  name: Schema.String,
-  spaceIds: Schema.Array(Schema.Int),
-});
-
-export type TrackForm = typeof TrackForm.Type;
-
 export const PublicationChoice = Schema.Literals([
   "link_only",
   "public_now",
@@ -148,69 +138,6 @@ export const SphereSettingsForm = Schema.Struct({
 });
 
 export type SphereSettingsForm = typeof SphereSettingsForm.Type;
-
-export const TrackEditForm = Schema.Struct({
-  ...TrackForm.fields,
-  trackSlug: Schema.String,
-});
-
-export type TrackEditForm = typeof TrackEditForm.Type;
-
-export const TrackRef = Schema.Struct({
-  ...EventSlugInput,
-  trackSlug: Schema.String,
-});
-
-export const SpaceFields = {
-  capacity: Schema.String,
-  description: Schema.String,
-  location: Schema.String,
-  name: Schema.String,
-};
-
-export const SpaceForm = Schema.Struct({
-  ...EventSlugInput,
-  ...SpaceFields,
-  parentId: Schema.NullOr(Schema.Int),
-});
-
-export type SpaceForm = typeof SpaceForm.Type;
-
-export const SpaceEditForm = Schema.Struct({
-  ...EventSlugInput,
-  ...SpaceFields,
-  parent: Schema.String,
-  spaceId: Schema.Int,
-});
-
-export type SpaceEditForm = typeof SpaceEditForm.Type;
-
-export const SpaceRef = Schema.Struct({
-  ...EventSlugInput,
-  spaceId: Schema.Int,
-});
-
-export type SpaceRef = typeof SpaceRef.Type;
-
-export const SpaceCopy = Schema.Struct({
-  ...EventSlugInput,
-  spaceId: Schema.Int,
-  targetEventId: Schema.Int,
-});
-
-export type SpaceCopy = typeof SpaceCopy.Type;
-
-export const SpaceReorder = Schema.Struct({
-  ...EventSlugInput,
-  parentId: Schema.NullOr(Schema.Int),
-  spaceIds: Schema.Array(Schema.Int),
-});
-
-export type SpaceReorder = typeof SpaceReorder.Type;
-
-export const SavedSpace = Schema.Struct({ id: Schema.Int });
-
-export const CopiedSpace = Schema.Struct({ eventName: Schema.String });
 
 export const CategoryForm = Schema.Struct({
   ...EventSlugInput,

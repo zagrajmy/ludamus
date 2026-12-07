@@ -32,7 +32,6 @@ import {
   loadSphereSettingsPage,
 } from "./settings.js";
 import { loadTimetable } from "./timetable.js";
-import { loadTrackForm, loadTracks } from "./tracks.js";
 
 const SPHERE_SETTINGS_PATH = "/multiverse/panel/";
 
@@ -344,38 +343,6 @@ const routeEventPage = Effect.fn("PanelRouter.routeEventPage")(
           flags: yield* loadTimetable(context, chrome.event),
         })
       );
-    }
-
-    if (section === "tracks") {
-      return at(
-        "tracks",
-        PanelPageFlags.Tracks({ flags: yield* loadTracks(chrome.event) })
-      );
-    }
-
-    if (section === "tracks/create") {
-      const form = yield* loadTrackForm(chrome.event, Option.none());
-
-      return Option.match(form, {
-        onNone: () => notPorted(context),
-        onSome: (flags) => at("tracks", PanelPageFlags.TrackForm({ flags })),
-      });
-    }
-
-    if (rest.length === 3 && rest[0] === "tracks" && rest[2] === "edit") {
-      const form = yield* loadTrackForm(
-        chrome.event,
-        Option.fromNullishOr(rest[1])
-      );
-
-      return Option.match(form, {
-        onNone: () =>
-          redirect(
-            `/panel/event/${slug}/tracks/`,
-            context.translator.t("Track not found.")
-          ),
-        onSome: (flags) => at("tracks", PanelPageFlags.TrackForm({ flags })),
-      });
     }
 
     if (rest[0] === "proposals") {

@@ -23,7 +23,7 @@ export type PanelContext = Readonly<{
   event: Event;
 }>;
 
-type PanelServices = Services | CurrentSphere | CurrentViewer;
+export type PanelServices = Services | CurrentSphere | CurrentViewer;
 
 const LOGIN_URL = "/crowd/login-required/";
 

@@ -47,8 +47,6 @@ export { SafetyStoreLive } from "./safety-store.js";
 
 export { SessionStoreLive } from "./session-store.js";
 
-export { SpaceStoreLive } from "./space-store.js";
-
 export { SphereStore, SphereStoreLive } from "./sphere-store.js";
 
 export { SqliteLive } from "./sqlite.js";

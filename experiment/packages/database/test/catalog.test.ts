@@ -9,6 +9,7 @@ import {
   TrackStore,
   UserDirectory,
 } from "@zagrajmy/core";
+import { listTracks } from "@zagrajmy/core/panel/tracks";
 import { Duration, Effect, Option } from "effect";
 
 import {
@@ -71,7 +72,7 @@ layer(DatabaseTest)("catalog reads", (it) => {
         const tracks = yield* TrackStore;
         const kapitularz = yield* eventIdOf("kapitularz-2025-anonymized");
         const all = yield* tracks.listByEvent(kapitularz);
-        const assigned = yield* tracks.listWithAssignments(kapitularz);
+        const assigned = yield* listTracks({ id: kapitularz });
 
         expect(all.map((track) => track.name)).toEqual([
           "Contests",

@@ -1,45 +1,45 @@
-import { implement } from "@zagrajmy/capability/implement";
-import { Effect } from "effect";
+import { Effect, Option, Schema } from "effect";
+import { SqlClient } from "effect/sql/SqlClient";
 
+import type { Event } from "../event.js";
+import { EventId } from "../ids.js";
 import {
-  copySpaceToEventContract,
-  createSpaceContract,
-  deleteSpaceContract,
-  duplicateSpaceContract,
-  reorderSpacesContract,
-  updateSpaceContract,
-} from "../contracts.js";
-import { EventId, SpaceId } from "../ids.js";
-import { CurrentSphere } from "../ports/current-sphere.js";
-import { EventStore } from "../ports/event-store.js";
-import { NotFound } from "../ports/not-found.js";
-import { SpaceStore } from "../ports/space-store.js";
-import { StoreTransaction } from "../ports/transaction.js";
+  columns,
+  decoded,
+  done,
+  inEvent,
+  invalid,
+  INVALID_CHOICE,
+  notFound,
+  operation,
+  refused,
+  sqlNow,
+} from "../op.js";
 import { SPACE_MAX_DEPTH } from "../space.js";
-import type { Space } from "../space.js";
 import { uniqueSlug } from "../unique-slug.js";
-import { requirePanelEvent } from "./access.js";
-import { FormInvalid, formError } from "./schemas.js";
-import type {
-  FormError,
-  SpaceCopy,
-  SpaceEditForm,
-  SpaceForm,
-  SpaceRef,
-  SpaceReorder,
-} from "./schemas.js";
 
-export const SPACE_NO_CHILDREN_REASON =
-  "A space holding a scheduled session cannot contain other spaces.";
+const SpaceRow = Schema.Struct({
+  capacity: Schema.NullOr(Schema.Int),
+  description: Schema.String,
+  id: Schema.Int,
+  location: Schema.String,
+  name: Schema.String,
+  order: Schema.Int,
+  parentId: Schema.NullOr(Schema.Int),
+  programmeOrder: Schema.Int,
+  slug: Schema.String,
+});
 
-export const SPACE_UNDELETABLE_REASON = "Has scheduled sessions";
+export type SpaceRow = typeof SpaceRow.Type;
 
-export const SPACE_DELETE_REFUSED =
-  "Cannot delete a space with scheduled sessions.";
-
-const SPACE_TOO_DEEP = "Spaces can be nested at most %(max)d levels deep.";
-
-const TEXT_MAX_LENGTH = 255;
+export interface SpaceNode {
+  readonly acceptsChildren: boolean;
+  readonly children: readonly SpaceNode[];
+  readonly isLeaf: boolean;
+  readonly space: SpaceRow;
+  readonly trackNames: readonly string[];
+  readonly undeletable: boolean;
+}
 
 const COPY_SUFFIX = /^(?<base>.+?) \(Copy(?: (?<count>\d+))?\)$/u;
 
@@ -47,71 +47,35 @@ export const copyName = (name: string) => {
   const match = COPY_SUFFIX.exec(name);
   const base = match?.groups?.base;
 
-  if (base === undefined) {
-    return `${name} (Copy)`;
-  }
-
-  return `${base} (Copy ${String(Number(match?.groups?.count ?? "1") + 1)})`;
+  return base === undefined
+    ? `${name} (Copy)`
+    : `${base} (Copy ${String(Number(match?.groups?.count ?? "1") + 1)})`;
 };
 
-export interface SpaceNode {
-  readonly acceptsChildren: boolean;
-  readonly children: readonly SpaceNode[];
-  readonly isLeaf: boolean;
-  readonly space: Space;
-  readonly trackNames: readonly string[];
-  readonly undeletable: boolean;
-}
-
-const childrenOf = (spaces: readonly Space[], parentId: SpaceId | null) =>
+const childrenOf = (spaces: readonly SpaceRow[], parentId: number | null) =>
   spaces.filter((space) => space.parentId === parentId);
 
-export const subtreeIds = (
-  spaces: readonly Space[],
-  id: SpaceId
-): readonly SpaceId[] => [
+const subtreeIds = (spaces: readonly SpaceRow[], id: number): number[] => [
   id,
   ...childrenOf(spaces, id).flatMap((child) => subtreeIds(spaces, child.id)),
 ];
 
-export const buildSpaceTree = (
-  options: Readonly<{
-    spaces: readonly Space[];
-    trackNames: readonly Readonly<{ name: string; spaceId: SpaceId }>[];
-    withSessions: ReadonlySet<SpaceId>;
-  }>
-): readonly SpaceNode[] => {
-  const { spaces, trackNames, withSessions } = options;
+const depthOf = (spaces: readonly SpaceRow[], id: number | null): number => {
+  const space = spaces.find((candidate) => candidate.id === id);
 
-  const build = (space: Space): SpaceNode => {
-    const children = childrenOf(spaces, space.id).map(build);
-
-    return {
-      acceptsChildren: !withSessions.has(space.id),
-      children,
-      isLeaf: children.length === 0,
-      space,
-      trackNames: trackNames
-        .filter((entry) => entry.spaceId === space.id)
-        .map((entry) => entry.name)
-        .toSorted(),
-      undeletable: subtreeIds(spaces, space.id).some((id) =>
-        withSessions.has(id)
-      ),
-    };
-  };
-
-  return childrenOf(spaces, null).map(build);
+  return space === undefined ? 0 : 1 + depthOf(spaces, space.parentId);
 };
 
-export const reparentTargets = (
-  tree: readonly SpaceNode[],
-  id: SpaceId
-): readonly Readonly<{ id: SpaceId; path: string }>[] => {
+const heightOf = (spaces: readonly SpaceRow[], id: number): number =>
+  1 + Math.max(0, ...childrenOf(spaces, id).map((c) => heightOf(spaces, c.id)));
+
+const nextOrder = (values: readonly number[]) => Math.max(-1, ...values) + 1;
+
+export const reparentTargets = (tree: readonly SpaceNode[], id: number) => {
   const walk = (
     node: SpaceNode,
     ancestors: readonly SpaceNode[]
-  ): readonly Readonly<{ id: SpaceId; path: string }>[] => {
+  ): readonly Readonly<{ id: number; path: string }>[] => {
     const lineage = [...ancestors, node];
     const skip = lineage.some((step) => step.space.id === id);
     const path = lineage.map((step) => step.space.name).join(" > ");
@@ -125,500 +89,456 @@ export const reparentTargets = (
   return tree.flatMap((root) => walk(root, []));
 };
 
-const depthOf = (spaces: readonly Space[], id: SpaceId | null): number => {
-  const space = spaces.find((candidate) => candidate.id === id);
+const IdRow = Schema.Struct({ id: Schema.Int });
 
-  return space === undefined ? 0 : 1 + depthOf(spaces, space.parentId);
-};
+const TrackName = Schema.Struct({ name: Schema.String, spaceId: Schema.Int });
 
-const heightOf = (spaces: readonly Space[], id: SpaceId): number =>
-  1 + Math.max(0, ...childrenOf(spaces, id).map((c) => heightOf(spaces, c.id)));
+export const loadSpaceTree = (event: Event) =>
+  Effect.gen(function* loadSpaceTreeSteps() {
+    const sql = yield* SqlClient;
 
-const lengthError = (field: string, value: string) =>
-  value.length > TEXT_MAX_LENGTH
-    ? [
-        formError(
-          field,
-          "Ensure this value has at most %(limit_value)d characters (it has %(show_value)d).",
-          { limit_value: TEXT_MAX_LENGTH, show_value: value.length }
+    const spaces = yield* sql`SELECT ${columns(sql, SpaceRow)} FROM space
+      WHERE event_id = ${event.id} ORDER BY "order", name, id LIMIT 2000`.pipe(
+      decoded(SpaceRow)
+    );
+
+    const busy =
+      yield* sql`SELECT DISTINCT ai.space_id AS id FROM agenda_item ai
+      JOIN space sp ON sp.id = ai.space_id WHERE sp.event_id = ${event.id}`.pipe(
+        decoded(IdRow)
+      );
+
+    const tracks = yield* sql`SELECT ts.space_id AS spaceId, t.name AS name
+      FROM track_spaces ts JOIN track t ON t.id = ts.track_id
+      WHERE t.event_id = ${event.id} ORDER BY t.name`.pipe(decoded(TrackName));
+
+    const withSessions = new Set(busy.map((row) => row.id));
+
+    const build = (space: SpaceRow): SpaceNode => {
+      const children = childrenOf(spaces, space.id).map(build);
+
+      return {
+        acceptsChildren: !withSessions.has(space.id),
+        children,
+        isLeaf: children.length === 0,
+        space,
+        trackNames: tracks.flatMap((track) =>
+          track.spaceId === space.id ? [track.name] : []
         ),
-      ]
-    : [];
+        undeletable: subtreeIds(spaces, space.id).some((id) =>
+          withSessions.has(id)
+        ),
+      };
+    };
 
-const capacityOf = (
-  raw: string
-): readonly [number | null, readonly FormError[]] => {
-  const trimmed = raw.trim();
-
-  if (trimmed === "") {
-    return [null, []];
-  }
-
-  if (!/^[+-]?\d+$/u.test(trimmed)) {
-    return [null, [formError("capacity", "Enter a whole number.")]];
-  }
-
-  const capacity = Number(trimmed);
-
-  return capacity < 1
-    ? [null, [formError("capacity", "Capacity must be at least 1.")]]
-    : [capacity, []];
-};
-
-const nameErrors = (name: string): readonly FormError[] => {
-  if (name === "") {
-    return [formError("name", "Space name is required.")];
-  }
-
-  return name.length > TEXT_MAX_LENGTH
-    ? [formError("name", "Space name is too long (max 255 characters).")]
-    : [];
-};
-
-const cleanSpaceFields = (
-  form: Readonly<{
-    capacity: string;
-    description: string;
-    location: string;
-    name: string;
-  }>
-) => {
-  const name = form.name.trim();
-  const location = form.location.trim();
-  const [capacity, capacityErrors] = capacityOf(form.capacity);
-
-  const errors = [
-    ...nameErrors(name),
-    ...capacityErrors,
-    ...lengthError("location", location),
-  ];
-
-  return errors.length > 0
-    ? Effect.fail(new FormInvalid({ errors }))
-    : Effect.succeed({
-        capacity,
-        description: form.description.trim(),
-        location,
-        name,
-      });
-};
-
-const general = (msgid: string, vars: Record<string, number> = {}) =>
-  new FormInvalid({ errors: [formError("", msgid, vars)] });
-
-const spaceSlug = (
-  options: Readonly<{
-    eventId: EventId;
-    excludeId: SpaceId | null;
-    name: string;
-    parentId: SpaceId | null;
-  }>
-) =>
-  Effect.gen(function* freeSlug() {
-    const spaces = yield* SpaceStore;
-
-    return yield* uniqueSlug({
-      exists: (slug) => spaces.slugExists({ ...options, slug }),
-      fallback: "space",
-      title: options.name,
-    });
+    return { spaces, tree: childrenOf(spaces, null).map(build), withSessions };
   });
 
-const nextOrder = (spaces: readonly Space[], pick: (space: Space) => number) =>
-  Math.max(-1, ...spaces.map(pick)) + 1;
+const listOf = (event: Event) => `/panel/event/${event.slug}/venues/`;
 
-const checkParent = Effect.fn("Venues.checkParent")(function* checkParent(
-  options: Readonly<{
-    eventId: EventId;
-    height: number;
-    parentId: SpaceId | null;
-    spaces: readonly Space[];
-  }>
-) {
-  const { parentId } = options;
+export const findSpace = (event: Event, id: number) =>
+  inEvent(SpaceRow, "space", event, { id });
 
-  if (parentId === null) {
-    return yield* Effect.void;
-  }
-
-  const withSessions = yield* (yield* SpaceStore).idsWithSessions(
-    options.eventId
+const freeSlug = (
+  event: Event,
+  options: Readonly<{ except: number; name: string; parentId: number | null }>
+) =>
+  SqlClient.pipe(
+    Effect.flatMap((sql) =>
+      uniqueSlug({
+        exists: (slug) =>
+          sql`SELECT id FROM space WHERE event_id = ${event.id} AND slug = ${slug}
+          AND parent_id IS ${options.parentId} AND id != ${options.except}`.pipe(
+            decoded(IdRow),
+            Effect.map((rows) => rows.length > 0)
+          ),
+        fallback: "space",
+        title: options.name,
+      })
+    )
   );
 
-  const tooDeep =
-    depthOf(options.spaces, parentId) + options.height > SPACE_MAX_DEPTH;
+const insertSpace = (
+  event: Event,
+  space: Omit<SpaceRow, "id" | "programmeOrder" | "slug">
+) =>
+  Effect.gen(function* insertSpaceSteps() {
+    const sql = yield* SqlClient;
+    const now = yield* sqlNow;
+    const slug = yield* freeSlug(event, { ...space, except: 0 });
 
-  const refusals = [
-    ...(withSessions.includes(parentId)
-      ? [general(SPACE_NO_CHILDREN_REASON)]
-      : []),
-    ...(tooDeep ? [general(SPACE_TOO_DEEP, { max: SPACE_MAX_DEPTH })] : []),
-  ];
-
-  const [refusal] = refusals;
-
-  return yield* refusal === undefined ? Effect.void : Effect.fail(refusal);
-});
-
-export const createSpaceHandler = Effect.fn("Panel.createSpace")(
-  function* createSpaceHandler(form: SpaceForm) {
-    const { event } = yield* requirePanelEvent({
-      mode: "write",
-      slug: form.eventSlug,
-    });
-
-    const store = yield* SpaceStore;
-    const transaction = yield* StoreTransaction;
-
-    const parentId =
-      form.parentId === null
-        ? null
-        : (yield* store.readInEvent({
-            eventId: event.id,
-            id: SpaceId.make(form.parentId),
-          })).id;
-
-    const fields = yield* cleanSpaceFields(form);
-
-    return yield* transaction.atomic(
-      Effect.gen(function* insertSpace() {
-        const spaces = yield* store.listByEvent(event.id);
-
-        yield* checkParent({ eventId: event.id, height: 1, parentId, spaces });
-
-        const slug = yield* spaceSlug({
-          eventId: event.id,
-          excludeId: null,
-          name: fields.name,
-          parentId,
-        });
-
-        const id = yield* store.insert({
-          ...fields,
-          eventId: event.id,
-          order: nextOrder(childrenOf(spaces, parentId), (s) => s.order),
-          parentId,
-          programmeOrder: nextOrder(spaces, (s) => s.programmeOrder),
-          slug,
-        });
-
-        return { id };
-      })
-    );
-  }
-);
-
-const parentChoice = (
-  raw: string,
-  targets: readonly Readonly<{ id: SpaceId; path: string }>[]
-) => {
-  if (raw.trim() === "") {
-    return Effect.succeed(null);
-  }
-
-  const target = targets.find((entry) => String(entry.id) === raw.trim());
-
-  return target === undefined
-    ? Effect.fail(
-        new FormInvalid({
-          errors: [
-            formError(
-              "parent",
-              "Select a valid choice. %(value)s is not one of the available choices.",
-              { value: raw }
-            ),
-          ],
-        })
+    const [{ programmeOrder }] = yield* sql`SELECT
+      COALESCE(MAX(programme_order) + 1, 0) AS programmeOrder FROM space
+      WHERE event_id = ${event.id}`.pipe(
+      Effect.flatMap(
+        Schema.decodeUnknownEffect(
+          Schema.Tuple([Schema.Struct({ programmeOrder: Schema.Int })])
+        )
       )
-    : Effect.succeed(target.id);
-};
-
-export const loadSpaceTree = Effect.fn("Venues.loadTree")(function* loadTree(
-  eventId: EventId
-) {
-  const store = yield* SpaceStore;
-  const spaces = yield* store.listByEvent(eventId);
-  const withSessions = yield* store.idsWithSessions(eventId);
-  const trackNames = yield* store.trackNamesByEvent(eventId);
-
-  return {
-    spaces,
-    tree: buildSpaceTree({
-      spaces,
-      trackNames,
-      withSessions: new Set(withSessions),
-    }),
-  };
-});
-
-export const updateSpaceHandler = Effect.fn("Panel.updateSpace")(
-  function* updateSpaceHandler(form: SpaceEditForm) {
-    const { event } = yield* requirePanelEvent({
-      mode: "write",
-      slug: form.eventSlug,
-    });
-
-    const store = yield* SpaceStore;
-    const transaction = yield* StoreTransaction;
-
-    const node = yield* store.readInEvent({
-      eventId: event.id,
-      id: SpaceId.make(form.spaceId),
-    });
-
-    const fields = yield* cleanSpaceFields(form);
-
-    yield* transaction.atomic(
-      Effect.gen(function* writeSpace() {
-        const { spaces, tree } = yield* loadSpaceTree(event.id);
-
-        const parentId = yield* parentChoice(
-          form.parent,
-          reparentTargets(tree, node.id)
-        );
-
-        const moved = parentId !== node.parentId;
-
-        if (moved) {
-          yield* checkParent({
-            eventId: event.id,
-            height: heightOf(spaces, node.id),
-            parentId,
-            spaces,
-          });
-        }
-
-        const slug =
-          moved || fields.name !== node.name
-            ? yield* spaceSlug({
-                eventId: event.id,
-                excludeId: node.id,
-                name: fields.name,
-                parentId,
-              })
-            : node.slug;
-
-        const siblings = childrenOf(spaces, parentId).filter(
-          (space) => space.id !== node.id
-        );
-
-        yield* store.update({
-          draft: {
-            ...fields,
-            eventId: event.id,
-            order: moved ? nextOrder(siblings, (s) => s.order) : node.order,
-            parentId,
-            programmeOrder: node.programmeOrder,
-            slug,
-          },
-          id: node.id,
-        });
-      })
     );
 
-    return {};
-  }
-);
-
-export const deleteSpaceHandler = Effect.fn("Panel.deleteSpace")(
-  function* deleteSpaceHandler(ref: SpaceRef) {
-    const { event } = yield* requirePanelEvent({
-      mode: "write",
-      slug: ref.eventSlug,
-    });
-
-    const store = yield* SpaceStore;
-    const transaction = yield* StoreTransaction;
-
-    yield* transaction.atomic(
-      Effect.gen(function* removeSubtree() {
-        const node = yield* store.readInEvent({
-          eventId: event.id,
-          id: SpaceId.make(ref.spaceId),
-        });
-
-        const spaces = yield* store.listByEvent(event.id);
-        const withSessions = yield* store.idsWithSessions(event.id);
-        const doomed = subtreeIds(spaces, node.id);
-
-        if (doomed.some((id) => withSessions.includes(id))) {
-          return yield* general(SPACE_DELETE_REFUSED);
-        }
-
-        return yield* store.deleteMany(doomed);
-      })
-    );
-
-    return {};
-  }
-);
-
-const cloneSubtree = (
-  options: Readonly<{
-    eventId: EventId;
-    name: string;
-    parentId: SpaceId | null;
-    source: Space;
-    spaces: readonly Space[];
-  }>
-): Effect.Effect<
-  SpaceId,
-  Effect.Error<ReturnType<typeof spaceSlug>>,
-  SpaceStore
-> =>
-  Effect.gen(function* clone() {
-    const store = yield* SpaceStore;
-    const { eventId, name, parentId, source, spaces } = options;
-    const existing = yield* store.listByEvent(eventId);
-
-    const slug = yield* spaceSlug({
-      eventId,
-      excludeId: null,
-      name,
-      parentId,
-    });
-
-    const id = yield* store.insert({
-      capacity: source.capacity,
-      description: source.description,
-      eventId,
-      location: source.location,
-      name,
-      order: source.order,
-      parentId,
-      programmeOrder: nextOrder(existing, (s) => s.programmeOrder),
+    const [row] = yield* sql`INSERT INTO space ${sql.insert({
+      capacity: space.capacity,
+      creation_time: now,
+      description: space.description,
+      event_id: event.id,
+      location: space.location,
+      modification_time: now,
+      name: space.name,
+      order: space.order,
+      parent_id: space.parentId,
+      programme_order: programmeOrder,
       slug,
+    })} RETURNING id`.pipe(
+      Effect.flatMap(Schema.decodeUnknownEffect(Schema.Tuple([IdRow])))
+    );
+
+    return row.id;
+  });
+
+const cloneTree = (
+  options: Readonly<{
+    event: Event;
+    name: string;
+    parentId: number | null;
+    source: SpaceRow;
+    spaces: readonly SpaceRow[];
+  }>
+): Effect.Effect<void, Readonly<{ _tag: string }>, SqlClient> =>
+  Effect.gen(function* cloneSubtree() {
+    const id = yield* insertSpace(options.event, {
+      ...options.source,
+      name: options.name,
+      parentId: options.parentId,
     });
 
     yield* Effect.forEach(
-      childrenOf(spaces, source.id),
+      childrenOf(options.spaces, options.source.id),
       (child) =>
-        cloneSubtree({
-          eventId,
+        cloneTree({
+          ...options,
           name: child.name,
           parentId: id,
           source: child,
-          spaces,
         }),
       { discard: true }
     );
-
-    return id;
   });
 
-export const duplicateSpaceHandler = Effect.fn("Panel.duplicateSpace")(
-  function* duplicateSpaceHandler(ref: SpaceRef) {
-    const { event } = yield* requirePanelEvent({
-      mode: "write",
-      slug: ref.eventSlug,
-    });
+const placementRefusal = (
+  options: Readonly<{
+    height: number;
+    parentId: number | null;
+    spaces: readonly SpaceRow[];
+    withSessions: ReadonlySet<number>;
+  }>
+) => {
+  const { parentId } = options;
 
-    const store = yield* SpaceStore;
-    const transaction = yield* StoreTransaction;
+  if (parentId === null) {
+    return Option.none<ReturnType<typeof refused>>();
+  }
 
-    return yield* transaction.atomic(
-      Effect.gen(function* duplicate() {
-        const source = yield* store.readInEvent({
-          eventId: event.id,
-          id: SpaceId.make(ref.spaceId),
-        });
-
-        const spaces = yield* store.listByEvent(event.id);
-
-        const id = yield* cloneSubtree({
-          eventId: event.id,
-          name: copyName(source.name),
-          parentId: source.parentId,
-          source,
-          spaces,
-        });
-
-        return { id };
-      })
+  if (options.withSessions.has(parentId)) {
+    return Option.some(
+      refused(
+        "A space holding a scheduled session cannot contain other spaces."
+      )
     );
   }
-);
 
-export const copySpaceToEventHandler = Effect.fn("Panel.copySpaceToEvent")(
-  function* copySpaceToEventHandler(copy: SpaceCopy) {
-    const { event } = yield* requirePanelEvent({
-      mode: "write",
-      slug: copy.eventSlug,
-    });
+  return depthOf(options.spaces, parentId) + options.height > SPACE_MAX_DEPTH
+    ? Option.some(
+        refused("Spaces can be nested at most %(max)d levels deep.", {
+          max: SPACE_MAX_DEPTH,
+        })
+      )
+    : Option.none();
+};
 
-    const sphere = yield* CurrentSphere;
-    const store = yield* SpaceStore;
-    const transaction = yield* StoreTransaction;
+const spaceFields = {
+  capacity: {
+    help: "Set the number of seats for a room that holds sessions, at any level. Leave empty for a space that only groups other spaces.",
+    kind: "integer",
+    label: "Capacity",
+    min: 1,
+    tooSmall: "Capacity must be at least 1.",
+  },
+  description: { kind: "textarea", label: "Description", rows: 3 },
+  location: {
+    help: "Building address, room number, floor — structural details.",
+    kind: "text",
+    label: "Location",
+    max: 255,
+  },
+  name: {
+    kind: "text",
+    label: "Name",
+    max: 255,
+    required: "Space name is required.",
+    tooLong: "Space name is too long (max 255 characters).",
+  },
+} as const;
 
-    const target = yield* (yield* EventStore).readInSphere({
-      id: EventId.make(copy.targetEventId),
-      sphereId: sphere.id,
-    });
+export const createSpace = operation({
+  description:
+    "Add a space to a managed event's venue tree, at the top level or inside parentId; capacity is a whole number of seats or empty for a space that only groups others",
+  fields: { ...spaceFields, parentId: { kind: "optionalId" } },
+  name: "createSpace",
+  run: (input, { event }) =>
+    Effect.gen(function* createSpaceSteps() {
+      if (
+        input.parentId !== null &&
+        Option.isNone(yield* findSpace(event, input.parentId))
+      ) {
+        return yield* notFound("Space not found.");
+      }
 
-    if (target.id === event.id) {
-      return yield* new NotFound({
-        entity: "Event",
-        key: String(copy.targetEventId),
+      const { spaces, withSessions } = yield* loadSpaceTree(event);
+
+      const refusal = placementRefusal({
+        height: 1,
+        parentId: input.parentId,
+        spaces,
+        withSessions,
       });
-    }
 
-    return yield* transaction.atomic(
-      Effect.gen(function* copyAcross() {
-        const source = yield* store.readInEvent({
-          eventId: event.id,
-          id: SpaceId.make(copy.spaceId),
+      if (Option.isSome(refusal)) {
+        return yield* refusal.value;
+      }
+
+      yield* insertSpace(event, {
+        ...input,
+        order: nextOrder(
+          childrenOf(spaces, input.parentId).map((space) => space.order)
+        ),
+      });
+
+      return yield* done(listOf(event), "Space created successfully.");
+    }),
+});
+
+export const updateSpace = operation({
+  annotations: { idempotent: true },
+  description:
+    "Edit a space of a managed event; parent is the id of its new parent, or empty for the top level",
+  fields: {
+    ...spaceFields,
+    parent: {
+      help: "Move this space elsewhere, or choose Top level to flatten it.",
+      kind: "select",
+      label: "Parent",
+    },
+    spaceId: { kind: "choice" },
+  },
+  name: "updateSpace",
+  run: (input, { event }) =>
+    Effect.gen(function* updateSpaceSteps() {
+      const found = yield* findSpace(event, input.spaceId);
+
+      if (Option.isNone(found)) {
+        return yield* notFound("Space not found.");
+      }
+
+      const node = found.value;
+      const { spaces, tree, withSessions } = yield* loadSpaceTree(event);
+
+      const target = reparentTargets(tree, node.id).find(
+        (candidate) => String(candidate.id) === input.parent
+      );
+
+      if (input.parent !== "" && target === undefined) {
+        return yield* invalid("parent", INVALID_CHOICE, {
+          value: input.parent,
         });
+      }
 
-        const spaces = yield* store.listByEvent(event.id);
+      const parentId = target?.id ?? null;
+      const moved = parentId !== node.parentId;
 
-        yield* cloneSubtree({
-          eventId: target.id,
-          name: source.name,
-          parentId: null,
-          source,
-          spaces,
+      const refusal = moved
+        ? placementRefusal({
+            height: heightOf(spaces, node.id),
+            parentId,
+            spaces,
+            withSessions,
+          })
+        : Option.none();
+
+      if (Option.isSome(refusal)) {
+        return yield* refusal.value;
+      }
+
+      const sql = yield* SqlClient;
+
+      const slug =
+        moved || input.name !== node.name
+          ? yield* freeSlug(event, { ...input, except: node.id, parentId })
+          : node.slug;
+
+      const order = moved
+        ? nextOrder(
+            childrenOf(spaces, parentId).flatMap((space) =>
+              space.id === node.id ? [] : [space.order]
+            )
+          )
+        : node.order;
+
+      yield* sql`UPDATE space SET ${sql.update({
+        capacity: input.capacity,
+        description: input.description,
+        location: input.location,
+        modification_time: yield* sqlNow,
+        name: input.name,
+        order,
+        parent_id: parentId,
+        slug,
+      })} WHERE id = ${node.id} AND event_id = ${event.id}`;
+
+      return yield* done(listOf(event), "Space updated successfully.");
+    }),
+});
+
+export const deleteSpace = operation({
+  annotations: { destructive: true },
+  description:
+    "Delete a space of a managed event and everything inside it; refused while any of them holds a scheduled session",
+  fields: { spaceId: { kind: "choice" } },
+  name: "deleteSpace",
+  run: ({ spaceId }, { event }) =>
+    Effect.gen(function* deleteSpaceSteps() {
+      if (Option.isNone(yield* findSpace(event, spaceId))) {
+        return yield* notFound("Space not found.");
+      }
+
+      const { spaces, withSessions } = yield* loadSpaceTree(event);
+      const doomed = subtreeIds(spaces, spaceId);
+
+      if (doomed.some((id) => withSessions.has(id))) {
+        return yield* refused("Cannot delete a space with scheduled sessions.");
+      }
+
+      const sql = yield* SqlClient;
+
+      yield* sql`DELETE FROM track_spaces WHERE ${sql.in("space_id", doomed)}`;
+      yield* sql`DELETE FROM event_map_spaces WHERE ${sql.in("space_id", doomed)}`;
+      yield* sql`UPDATE schedule_change_log SET old_space_id = NULL WHERE ${sql.in("old_space_id", doomed)}`;
+      yield* sql`UPDATE schedule_change_log SET new_space_id = NULL WHERE ${sql.in("new_space_id", doomed)}`;
+      yield* sql`DELETE FROM space WHERE ${sql.in("id", doomed)}`;
+
+      return yield* done(listOf(event), "Space deleted successfully.");
+    }),
+});
+
+export const duplicateSpace = operation({
+  description:
+    "Copy a space and everything inside it next to itself, named with a (Copy) suffix",
+  fields: { spaceId: { kind: "choice" } },
+  name: "duplicateSpace",
+  run: ({ spaceId }, { event }) =>
+    Effect.gen(function* duplicateSpaceSteps() {
+      const source = yield* findSpace(event, spaceId);
+
+      if (Option.isNone(source)) {
+        return yield* notFound("Space not found.");
+      }
+
+      const { spaces } = yield* loadSpaceTree(event);
+
+      yield* cloneTree({
+        event,
+        name: copyName(source.value.name),
+        parentId: source.value.parentId,
+        source: source.value,
+        spaces,
+      });
+
+      return yield* done(listOf(event), "Space duplicated successfully.");
+    }),
+});
+
+const OtherEvent = Schema.Struct({
+  id: EventId,
+  name: Schema.String,
+  slug: Schema.String,
+});
+
+export const otherEvents = (event: Event) =>
+  SqlClient.pipe(
+    Effect.flatMap((sql) =>
+      sql`SELECT id, name, slug FROM event WHERE sphere_id = ${event.sphereId}
+        AND id != ${event.id} ORDER BY start_time, id LIMIT 500`.pipe(
+        decoded(OtherEvent)
+      )
+    )
+  );
+
+export const copySpaceToEvent = operation({
+  description:
+    "Copy a space and everything inside it into another event of the same sphere, as a top-level space there",
+  fields: {
+    spaceId: { kind: "choice" },
+    targetEventId: { kind: "choice", label: "Target Event" },
+  },
+  name: "copySpaceToEvent",
+  run: ({ spaceId, targetEventId }, { event }) =>
+    Effect.gen(function* copySpaceToEventSteps() {
+      const target = (yield* otherEvents(event)).find(
+        (other) => other.id === targetEventId
+      );
+
+      if (target === undefined) {
+        return yield* invalid("targetEventId", INVALID_CHOICE, {
+          value: targetEventId,
         });
+      }
 
-        return { eventName: target.name };
-      })
-    );
-  }
-);
+      const source = yield* findSpace(event, spaceId);
 
-export const reorderSpacesHandler = Effect.fn("Panel.reorderSpaces")(
-  function* reorderSpacesHandler(order: SpaceReorder) {
-    const { event } = yield* requirePanelEvent({
-      mode: "write",
-      slug: order.eventSlug,
-    });
+      if (Option.isNone(source)) {
+        return yield* notFound("Space not found.");
+      }
 
-    yield* (yield* SpaceStore).reorder({
-      eventId: event.id,
-      ids: order.spaceIds.map((id) => SpaceId.make(id)),
-      parentId: order.parentId === null ? null : SpaceId.make(order.parentId),
-    });
+      const { spaces } = yield* loadSpaceTree(event);
 
-    return {};
-  }
-);
+      yield* cloneTree({
+        event: { ...event, id: target.id },
+        name: source.value.name,
+        parentId: null,
+        source: source.value,
+        spaces,
+      });
 
-export const createSpace = implement(createSpaceContract, createSpaceHandler);
+      return yield* done(
+        listOf(event),
+        "Space copied to %(event)s successfully.",
+        { event: target.name }
+      );
+    }),
+});
 
-export const updateSpace = implement(updateSpaceContract, updateSpaceHandler);
+export const reorderSpaces = operation({
+  annotations: { idempotent: true },
+  description:
+    "Set the order of the spaces directly inside parentId (or at the top level when it is null) of a managed event; ids outside that list are left alone",
+  fields: {
+    parentId: { kind: "optionalId" },
+    spaceIds: { kind: "checkboxes" },
+  },
+  name: "reorderSpaces",
+  run: ({ parentId, spaceIds }, { event }) =>
+    Effect.gen(function* reorderSpacesSteps() {
+      const sql = yield* SqlClient;
+      const now = yield* sqlNow;
 
-export const deleteSpace = implement(deleteSpaceContract, deleteSpaceHandler);
+      yield* Effect.forEach(
+        spaceIds,
+        (id, order) => sql`UPDATE space SET "order" = ${order},
+          modification_time = ${now} WHERE id = ${id} AND event_id = ${event.id}
+          AND parent_id IS ${parentId} AND "order" != ${order}`,
+        { discard: true }
+      );
 
-export const duplicateSpace = implement(
-  duplicateSpaceContract,
-  duplicateSpaceHandler
-);
-
-export const copySpaceToEvent = implement(
-  copySpaceToEventContract,
-  copySpaceToEventHandler
-);
-
-export const reorderSpaces = implement(
-  reorderSpacesContract,
-  reorderSpacesHandler
-);
+      return yield* done(listOf(event), "Space order saved.");
+    }),
+});

@@ -7,7 +7,6 @@ import {
   ProposalCategoryStore,
   SessionFieldId,
   SessionStore,
-  SpaceStore,
   TrackStore,
   SessionStatus,
   UserDirectory,
@@ -21,6 +20,7 @@ import type {
 } from "@zagrajmy/core";
 import type { PanelAccess } from "@zagrajmy/core/panel/access";
 import { readProposalInEvent } from "@zagrajmy/core/panel/proposals";
+import { findSpace } from "@zagrajmy/core/panel/venues";
 import { formatDate } from "@zagrajmy/i18n";
 import { DateTime, Effect, Option, Predicate, Schema } from "effect";
 
@@ -390,12 +390,9 @@ export const loadProposalDetail = Effect.fn("PanelPages.loadProposalDetail")(
           return Option.some(context.translator.t("No space"));
         }
 
-        return yield* (yield* SpaceStore)
-          .readInEvent({ eventId: event.id, id: spaceId })
-          .pipe(
-            Effect.map((space) => Option.some(space.name)),
-            Effect.catchTag("NotFound", () => Effect.succeedNone)
-          );
+        return (yield* findSpace(event, spaceId)).pipe(
+          Option.map((space) => space.name)
+        );
       });
 
     const scheduled = Option.isNone(agenda)

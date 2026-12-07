@@ -60,8 +60,28 @@ import {
   USER_SUMMARY_COLUMNS,
   UserSummaryRow,
 } from "./shared-rows.js";
-import { locationsQuery } from "./space-store.js";
 import { PUBLIC_SCHEDULED_SESSION, ROW_BUDGET } from "./sql-fragments.js";
+
+const locationsQuery = (sql: SqlClient, eventId: EventId) => sql`
+  WITH RECURSIVE chain(leafId, id, parentId, name, ord, depth) AS (
+    SELECT id, id, parent_id, name, "order", 0 FROM space WHERE event_id = ${eventId}
+    UNION ALL
+    SELECT chain.leafId, p.id, p.parent_id, p.name, p."order", chain.depth + 1
+    FROM chain JOIN space p ON p.id = chain.parentId
+    WHERE p.event_id = ${eventId} AND chain.depth < 7
+  )
+  SELECT leaf.id AS leafId, leaf.id AS spaceId, COALESCE(leaf.parent_id, 0) AS parentId,
+    leaf.name AS spaceName, COALESCE(parent.name, '') AS parentName,
+    leaf.programme_order AS programmeOrder,
+    (SELECT group_concat(chain.name, ' > ' ORDER BY chain.depth DESC)
+     FROM chain WHERE chain.leafId = leaf.id) AS path,
+    (SELECT json_group_array(json_object('id', chain.id, 'name', chain.name, 'order', chain.ord)
+       ORDER BY chain.depth DESC)
+     FROM chain WHERE chain.leafId = leaf.id) AS sortPath
+  FROM space leaf LEFT JOIN space parent ON parent.id = leaf.parent_id AND parent.event_id = leaf.event_id
+  WHERE leaf.event_id = ${eventId}
+  ORDER BY leaf.id
+  LIMIT ${ROW_BUDGET.eventSpaces}`;
 
 const CardRow = Schema.Struct({
   ...SessionRow.fields,

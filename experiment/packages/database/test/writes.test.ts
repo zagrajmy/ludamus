@@ -5,13 +5,12 @@ import {
   ParticipationStore,
   PartyStore,
   StoreTransaction,
-  TrackStore,
 } from "@zagrajmy/core";
 import { DateTime, Effect, Option, Schema } from "effect";
 import { SqlClient } from "effect/sql/SqlClient";
 import { TestClock } from "effect/testing";
 
-import { eventIdOf, sessionIdOf, spaceIdOf, userIdOf } from "./seed-keys.js";
+import { eventIdOf, sessionIdOf, userIdOf } from "./seed-keys.js";
 import { countRows } from "./seed.js";
 import { DatabaseTest } from "./support/database-test.js";
 
@@ -42,87 +41,6 @@ const storedChanges = Effect.gen(function* storedChanges() {
 });
 
 layer(DatabaseTest, { buildPerTest: true })("store writes", (it) => {
-  it.effect(
-    "tracks: create, rename and reassign within the event; names are unique case-insensitively",
-    () =>
-      Effect.gen(function* step1() {
-        const kapitularz = yield* kapitularzEvent;
-        const overlong = yield* overlongEvent;
-        const tester = yield* userIdOf("e2e-tester");
-        yield* TestClock.setTime(DateTime.toEpochMillis(fixedNow));
-        const tracks = yield* TrackStore;
-
-        const created = yield* tracks.create({
-          eventId: overlong,
-          track: {
-            isPublic: false,
-            managerIds: [tester],
-            name: "Night Games",
-            slug: "night-games",
-            spaceIds: [],
-          },
-        });
-
-        const duplicate = yield* Effect.flip(
-          tracks.create({
-            eventId: overlong,
-            track: {
-              isPublic: true,
-              managerIds: [],
-              name: "night GAMES",
-              slug: "night-games-2",
-              spaceIds: [],
-            },
-          })
-        );
-
-        const foreignSpace = yield* spaceIdOf({
-          event: "accept-lab",
-          name: "The Only Room",
-        });
-
-        const updated = yield* tracks.update({
-          eventId: overlong,
-          id: created.id,
-          track: {
-            isPublic: true,
-            managerIds: [],
-            name: "Late Games",
-            slug: "late-games",
-            spaceIds: [foreignSpace],
-          },
-        });
-
-        const wrongEvent = yield* Effect.flip(
-          tracks.delete({ eventId: kapitularz, id: created.id })
-        );
-
-        expect(created).toMatchObject({
-          isPublic: false,
-          name: "Night Games",
-          slug: "night-games",
-        });
-        expect(DateTime.formatIso(created.creationTime)).toBe(
-          "2026-11-02T08:00:00.000Z"
-        );
-        expect(duplicate._tag).toBe("DuplicateName");
-        expect(updated).toMatchObject({
-          isPublic: true,
-          name: "Late Games",
-          slug: "late-games",
-        });
-        expect(yield* tracks.spaceIds(created.id)).toEqual([]);
-        expect(yield* tracks.managerIds(created.id)).toEqual([]);
-        expect(wrongEvent._tag).toBe("NotFound");
-        yield* tracks.delete({ eventId: overlong, id: created.id });
-        expect(
-          Option.isNone(
-            yield* tracks.findByName({ eventId: overlong, name: "late games" })
-          )
-        ).toBe(true);
-      })
-  );
-
   it.effect(
     "facilitators: a soft-deleted row leaves the list but keeps its slug reserved",
     () =>

@@ -1,7 +1,7 @@
 import { describe, it } from "@effect/vitest";
 import { Effect, Option } from "effect";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
-import { Locator, Story } from "effect/ui/testing";
+import { Story } from "effect/ui/testing";
 
 import {
   BulkChange,
@@ -12,11 +12,6 @@ import {
   ProposalToolsMessage,
   SyncProposalSelection,
 } from "../src/client/effect-ui/pages/panel-proposals.js";
-import {
-  SaveTrack,
-  TrackFormIsland,
-  TrackFormMessage,
-} from "../src/client/effect-ui/pages/panel-tracks.js";
 import {
   PanelConfirm,
   PanelConfirmMessage,
@@ -38,27 +33,6 @@ const panelPage = (page: PanelPageFlags) =>
   });
 
 const link = (name: string) => HtmlLocator.role("link", { name });
-
-const track = {
-  isPublic: true,
-  managerNames: ["Ada McCall"],
-  name: "RPG",
-  slug: "rpg",
-  spaceNames: ["Hall A"],
-};
-
-const formFlags = {
-  eventSlug: "autumn-open",
-  managers: [{ id: 1, name: "Ada McCall" }],
-  spaces: [{ id: 7, name: "Hall A" }],
-  trackSlug: Option.some("rpg"),
-  values: {
-    isPublic: true,
-    managerIds: [1],
-    name: "RPG",
-    spaceIds: [7],
-  },
-};
 
 describe("panel dashboard on effect/ui", () => {
   it.effect("each stat links to the page that lists it", () =>
@@ -85,106 +59,15 @@ describe("panel dashboard on effect/ui", () => {
   );
 });
 
-describe("panel tracks on effect/ui", () => {
-  it.effect("a track row offers edit and a confirmed delete", () =>
-    Effect.gen(function* list() {
-      const scene = yield* panelPage(
-        PanelPageFlags.Tracks({
-          flags: { eventSlug: "autumn-open", tracks: [track] },
-        })
-      );
-
-      scene
-        .expect(link("Edit"))
-        .toHaveAttribute("href", "/panel/event/autumn-open/tracks/rpg/edit/")
-        .expect(HtmlLocator.role("button", { name: "Delete" }))
-        .toHaveAttribute("data-panel-confirm", "delete-track");
-    })
-  );
-
-  it.effect("with no tracks the page offers to add the first", () =>
-    Effect.gen(function* empty() {
-      const scene = yield* panelPage(
-        PanelPageFlags.Tracks({
-          flags: { eventSlug: "autumn-open", tracks: [] },
-        })
-      );
-
-      scene
-        .expect(
-          Locator.text(
-            "No tracks yet. Add a track to organize proposals by thematic area."
-          )
-        )
-        .toExist();
-    })
-  );
-
-  it.effect("the form saves what the fields hold", () =>
-    Effect.gen(function* save() {
-      const steps = yield* Story.make(TrackFormIsland, {
-        ...formFlags,
-        locale: "en",
-      });
-
-      steps
-        .send(
-          TrackFormMessage.Submitted({
-            entries: [
-              ["name", "Board games"],
-              ["is_public", "on"],
-              ["space_pks", "7"],
-              ["manager_pks", "1"],
-            ],
-          })
-        )
-        .expectExact(
-          SaveTrack.make({
-            eventSlug: "autumn-open",
-            locale: "en",
-            trackSlug: "rpg",
-            values: {
-              isPublic: true,
-              managerIds: [1],
-              name: "Board games",
-              spaceIds: [7],
-            },
-          })
-        )
-        .resolve(
-          SaveTrack,
-          TrackFormMessage.Failed({
-            errors: [{ field: "name", msgid: "Required", vars: {} }],
-          })
-        );
-    })
-  );
-
-  it.effect("a second submit while saving sends nothing", () =>
-    Effect.gen(function* twice() {
-      const steps = yield* Story.make(TrackFormIsland, {
-        ...formFlags,
-        locale: "en",
-      });
-
-      steps
-        .send(TrackFormMessage.Submitted({ entries: [["name", "A"]] }))
-        .keepPending(SaveTrack)
-        .send(TrackFormMessage.Submitted({ entries: [["name", "B"]] }))
-        .resolve(SaveTrack, TrackFormMessage.Finished());
-    })
-  );
-});
-
 describe("panel confirmation on effect/ui", () => {
   const pending = {
     confirmLabel: "Confirm",
     icon: "exclamation-triangle",
-    message: "Are you sure you want to delete this track?",
+    message: "Are you sure you want to delete this category?",
     request: {
       eventSlug: "autumn-open",
-      kind: "delete-track",
-      next: "/panel/event/autumn-open/tracks/",
+      kind: "delete-category",
+      next: "/panel/event/autumn-open/cfp/",
       status: null,
       target: "rpg",
     },

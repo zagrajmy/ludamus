@@ -5,7 +5,6 @@ export const panelActionKinds = [
   "delete-category",
   "delete-facilitator",
   "delete-proposal",
-  "delete-track",
   "restore-facilitator",
   "restore-proposal",
 ] as const;

@@ -31,7 +31,6 @@ import { proposalSettingsView } from "./panel-proposal-settings.js";
 import { proposalsView } from "./panel-proposals.js";
 import { sphereSettingsView } from "./panel-sphere-settings.js";
 import { timetableView } from "./panel-timetable.js";
-import { trackFormView, tracksView } from "./panel-tracks.js";
 import type { PanelPageView } from "./panel-view.js";
 
 const portedTags = new Set<PanelPageFlags["_tag"]>([
@@ -50,8 +49,6 @@ const portedTags = new Set<PanelPageFlags["_tag"]>([
   "Proposals",
   "SphereSettings",
   "Timetable",
-  "TrackForm",
-  "Tracks",
 ]);
 
 export const isPortedPanelPage = (page: PanelPageFlags) =>
@@ -107,8 +104,6 @@ const viewOf = <M>(
     Proposals: ({ flags }) => proposalsView(h, { event, flags, t }),
     SphereSettings: ({ flags }) => sphereSettingsView(h, { flags, t }),
     Timetable: () => timetableView(h, { event, t }),
-    TrackForm: ({ flags }) => trackFormView(h, { event, flags, t }),
-    Tracks: ({ flags }) => tracksView(h, { event, flags, t }),
   });
 };
 
@@ -162,9 +157,6 @@ const pageTitleOf = (page: PanelPageFlags, t: Translator) =>
     Proposals: () => t.t("Proposals"),
     SphereSettings: () => t.t("Sphere settings"),
     Timetable: () => t.t("Schedule"),
-    TrackForm: ({ flags }) =>
-      Option.isSome(flags.trackSlug) ? t.t("Edit Track") : t.t("New Track"),
-    Tracks: () => t.t("Tracks"),
   });
 
 export const panelTitle = (

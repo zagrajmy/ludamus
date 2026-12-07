@@ -59,7 +59,6 @@ import {
 } from "../../client/effect-ui/pages/panel-proposals.js";
 import { SphereSettingsIsland } from "../../client/effect-ui/pages/panel-sphere-settings.js";
 import { TimetableBoard } from "../../client/effect-ui/pages/panel-timetable.js";
-import { TrackFormIsland } from "../../client/effect-ui/pages/panel-tracks.js";
 import { PanelPage } from "../../client/effect-ui/pages/panel.js";
 import {
   ProposeContent,
@@ -366,17 +365,6 @@ const panelPageIslands = (page: PanelPageFlags, locale: ShellFlags["locale"]) =>
         )
       ),
     ],
-    TrackForm: ({ flags }) => [
-      island(
-        "panel-form",
-        HtmlServer.renderToHtml(
-          TrackFormIsland,
-          { ...flags, locale },
-          islandOptions
-        )
-      ),
-    ],
-    Tracks: () => [confirmIsland(locale)],
   });
 
 export const chromeIslands = (

@@ -30,7 +30,6 @@ import {
   CategoryForm,
   CategoryRef,
   CategorySettingsForm,
-  CopiedSpace,
   Done,
   EventSettingsForm,
   FacilitatorEditForm,
@@ -47,16 +46,7 @@ import {
   ProposalStatusChange,
   SavedProposal,
   SavedSlug,
-  SavedSpace,
-  SpaceCopy,
-  SpaceEditForm,
-  SpaceForm,
-  SpaceRef,
-  SpaceReorder,
   SphereSettingsForm,
-  TrackEditForm,
-  TrackForm,
-  TrackRef,
 } from "./panel/schemas.js";
 import {
   InvalidStoreInput,
@@ -275,86 +265,6 @@ export const updateSphereSettingsContract = defineContract(
   }
 );
 
-export const createSpaceContract = defineContract("createSpace", {
-  annotations: { readOnly: false },
-  description:
-    "Add a space to a managed event's venue tree, at the top level or inside parentId; capacity is a whole number of seats or empty for a space that only groups others",
-  failure: panelFormFailure,
-  input: SpaceForm,
-  output: SavedSpace,
-});
-
-export const updateSpaceContract = defineContract("updateSpace", {
-  annotations: { idempotent: true, readOnly: false },
-  description:
-    "Edit a space of a managed event; parent is the id of its new parent, or empty for the top level",
-  failure: panelFormFailure,
-  input: SpaceEditForm,
-  output: Done,
-});
-
-export const deleteSpaceContract = defineContract("deleteSpace", {
-  annotations: { destructive: true, readOnly: false },
-  description:
-    "Delete a space of a managed event and everything inside it; refused while any of them holds a scheduled session",
-  failure: panelFormFailure,
-  input: SpaceRef,
-  output: Done,
-});
-
-export const duplicateSpaceContract = defineContract("duplicateSpace", {
-  annotations: { readOnly: false },
-  description:
-    "Copy a space and everything inside it next to itself, named with a (Copy) suffix",
-  failure: panelFailure,
-  input: SpaceRef,
-  output: SavedSpace,
-});
-
-export const copySpaceToEventContract = defineContract("copySpaceToEvent", {
-  annotations: { readOnly: false },
-  description:
-    "Copy a space and everything inside it into another event of the same sphere, as a top-level space there",
-  failure: panelFailure,
-  input: SpaceCopy,
-  output: CopiedSpace,
-});
-
-export const reorderSpacesContract = defineContract("reorderSpaces", {
-  annotations: { idempotent: true, readOnly: false },
-  description:
-    "Set the order of the spaces directly inside parentId (or at the top level when it is null) of a managed event; ids outside that list are left alone",
-  failure: panelFailure,
-  input: SpaceReorder,
-  output: Done,
-});
-
-export const createTrackContract = defineContract("createTrack", {
-  annotations: { readOnly: false },
-  description:
-    "Create a track in an event the viewer manages, with its spaces and sphere managers",
-  failure: panelFormFailure,
-  input: TrackForm,
-  output: SavedSlug,
-});
-
-export const updateTrackContract = defineContract("updateTrack", {
-  annotations: { idempotent: true, readOnly: false },
-  description:
-    "Rename a track of a managed event and reassign its spaces and managers",
-  failure: panelFormFailure,
-  input: TrackEditForm,
-  output: SavedSlug,
-});
-
-export const deleteTrackContract = defineContract("deleteTrack", {
-  annotations: { destructive: true, readOnly: false },
-  description: "Delete a track of a managed event; its sessions stay",
-  failure: panelFailure,
-  input: TrackRef,
-  output: Done,
-});
-
 export const createCategoryContract = defineContract("createCategory", {
   annotations: { readOnly: false },
   description:
@@ -479,15 +389,6 @@ export const panelContracts = [
   updateEventSettingsContract,
   updateProposalSettingsContract,
   updateSphereSettingsContract,
-  createSpaceContract,
-  updateSpaceContract,
-  deleteSpaceContract,
-  duplicateSpaceContract,
-  copySpaceToEventContract,
-  reorderSpacesContract,
-  createTrackContract,
-  updateTrackContract,
-  deleteTrackContract,
   createCategoryContract,
   updateCategoryContract,
   deleteCategoryContract,

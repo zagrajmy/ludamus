@@ -37,7 +37,6 @@ const listSections: Readonly<Record<PanelActionKind, string>> = {
   "delete-category": "cfp",
   "delete-facilitator": "facilitators",
   "delete-proposal": "proposals",
-  "delete-track": "tracks",
   "restore-facilitator": "facilitators",
   "restore-proposal": "proposals",
 };
@@ -45,7 +44,6 @@ const listSections: Readonly<Record<PanelActionKind, string>> = {
 const returnsToList = new Set<PanelActionKind>([
   "delete-category",
   "delete-proposal",
-  "delete-track",
   "restore-proposal",
 ]);
 
@@ -67,7 +65,6 @@ const successTexts: Readonly<Record<PanelActionKind, string>> = {
   "delete-category": "Category deleted successfully.",
   "delete-facilitator": "Facilitator deleted.",
   "delete-proposal": "Proposal deleted.",
-  "delete-track": "Track deleted.",
   "restore-facilitator": "Facilitator restored.",
   "restore-proposal": "Proposal restored.",
 };
@@ -84,7 +81,6 @@ const missingTexts: Readonly<Record<PanelActionKind, string>> = {
   "delete-category": "Category not found.",
   "delete-facilitator": "Facilitator not found.",
   "delete-proposal": "Proposal not found.",
-  "delete-track": "Track not found.",
   "restore-facilitator": "Facilitator not found.",
   "restore-proposal": "Proposal not found.",
 };
@@ -199,9 +195,6 @@ const perform = (request: PanelActionRequest) =>
       ),
       Match.when("delete-proposal", () =>
         backend.deleteProposal({ eventSlug, proposalId })
-      ),
-      Match.when("delete-track", () =>
-        backend.deleteTrack({ eventSlug, trackSlug: target })
       ),
       Match.when("restore-facilitator", () =>
         backend.restoreFacilitator({ eventSlug, facilitatorSlug: target })

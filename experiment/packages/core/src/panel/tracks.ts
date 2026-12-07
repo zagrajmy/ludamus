@@ -1,262 +1,255 @@
-import { implement } from "@zagrajmy/capability/implement";
-import { Effect, Option } from "effect";
+import { Effect, Option, Schema } from "effect";
+import { SqlClient } from "effect/sql/SqlClient";
 
+import type { Event } from "../event.js";
 import {
-  createTrackContract,
-  deleteTrackContract,
-  updateTrackContract,
-} from "../contracts.js";
-import { SpaceId, UserId } from "../ids.js";
-import type { EventId, TrackId } from "../ids.js";
-import { CurrentSphere } from "../ports/current-sphere.js";
-import { PanelStore } from "../ports/panel-store.js";
-import { SpaceStore } from "../ports/space-store.js";
-import { TrackStore } from "../ports/track-store.js";
-import { StoreTransaction } from "../ports/transaction.js";
+  decoded,
+  done,
+  inEvent,
+  invalid,
+  notFound,
+  operation,
+  sqlNow,
+} from "../op.js";
+import type { Context, Input } from "../op.js";
 import { uniqueSlug } from "../unique-slug.js";
-import { requirePanelEvent } from "./access.js";
-import { FormInvalid, formError } from "./schemas.js";
-import type { TrackEditForm, TrackForm } from "./schemas.js";
 
-const TRACK_NAME_MAX_LENGTH = 255;
-
-export const DUPLICATE_TRACK_NAME =
-  "A track with this name already exists in this event. Pick another name.";
-
-export const FOREIGN_TRACK_SELECTION =
-  "Choose spaces from this event and managers from this sphere.";
-
-export const cleanTrackName = (raw: string) => {
-  const name = raw.trim();
-
-  if (name === "") {
-    return Option.none<string>();
-  }
-
-  return Option.some(name);
-};
-
-const validName = (raw: string) => {
-  const name = cleanTrackName(raw);
-
-  if (Option.isNone(name)) {
-    return Effect.fail(
-      new FormInvalid({
-        errors: [formError("name", "Track name is required.")],
-      })
-    );
-  }
-
-  return name.value.length > TRACK_NAME_MAX_LENGTH
-    ? Effect.fail(
-        new FormInvalid({
-          errors: [
-            formError("name", "Track name is too long (max 255 characters)."),
-          ],
-        })
-      )
-    : Effect.succeed(name.value);
-};
-
-const sortedUnique = (ids: readonly number[]) =>
-  [...new Set(ids)].toSorted((left, right) => left - right);
-
-const scopedSelection = Effect.fn("Panel.scopedTrackSelection")(
-  function* scopedSelection(options: {
-    readonly eventId: EventId;
-    readonly form: TrackForm;
-  }) {
-    const sphere = yield* CurrentSphere;
-    const spaces = yield* (yield* SpaceStore).listByEvent(options.eventId);
-    const managers = yield* (yield* PanelStore).sphereManagers(sphere.id);
-    const spaceIds = new Set<number>(spaces.map((space) => space.id));
-    const managerIds = new Set<number>(managers.map((manager) => manager.id));
-
-    if (
-      !options.form.spaceIds.every((id) => spaceIds.has(id)) ||
-      !options.form.managerIds.every((id) => managerIds.has(id))
-    ) {
-      return yield* new FormInvalid({
-        errors: [formError("", FOREIGN_TRACK_SELECTION)],
-      });
-    }
-
-    return {
-      managerIds: sortedUnique(options.form.managerIds).map((id) =>
-        UserId.make(id)
-      ),
-      spaceIds: sortedUnique(options.form.spaceIds).map((id) =>
-        SpaceId.make(id)
-      ),
-    };
-  }
-);
-
-const trackSlug = Effect.fn("Panel.trackSlug")(function* trackSlug(options: {
-  readonly eventId: EventId;
-  readonly excludeId: TrackId | null;
-  readonly name: string;
-}) {
-  const tracks = yield* TrackStore;
-
-  return yield* uniqueSlug({
-    exists: (slug) =>
-      tracks.slugExists({
-        eventId: options.eventId,
-        excludeId: options.excludeId,
-        slug,
-      }),
-    fallback: "track",
-    title: options.name,
-  });
+const TrackRow = Schema.Struct({
+  id: Schema.Int,
+  isPublic: Schema.BooleanFromBit,
+  name: Schema.String,
+  slug: Schema.String,
 });
 
-const duplicateName = () =>
-  Effect.fail(
-    new FormInvalid({ errors: [formError("name", DUPLICATE_TRACK_NAME)] })
+const Named = Schema.Struct({ id: Schema.Int, name: Schema.String });
+
+const Listed = Schema.Struct({
+  isPublic: Schema.BooleanFromBit,
+  managerNames: Schema.fromJsonString(Schema.Array(Schema.String)),
+  name: Schema.String,
+  slug: Schema.String,
+  spaceNames: Schema.fromJsonString(Schema.Array(Schema.String)),
+});
+
+const IdRow = Schema.Struct({ id: Schema.Int });
+
+export const listTracks = (event: Pick<Event, "id">) =>
+  SqlClient.pipe(
+    Effect.flatMap((sql) =>
+      sql`SELECT t.name AS name, t.slug AS slug, t.is_public AS isPublic,
+        (SELECT json_group_array(sp.name ORDER BY sp.name) FROM track_spaces ts
+         JOIN space sp ON sp.id = ts.space_id WHERE ts.track_id = t.id) AS spaceNames,
+        (SELECT json_group_array(u.name ORDER BY u.name) FROM track_managers tm
+         JOIN user u ON u.id = tm.user_id WHERE tm.track_id = t.id) AS managerNames
+        FROM track t WHERE t.event_id = ${event.id} ORDER BY t.name, t.id LIMIT 500`.pipe(
+        decoded(Listed)
+      )
+    )
   );
 
-export const createTrackHandler = Effect.fn("Panel.createTrack")(
-  function* createTrackHandler(form: TrackForm) {
-    const { event } = yield* requirePanelEvent({
-      mode: "write",
-      slug: form.eventSlug,
-    });
+export const trackChoices = (event: Event) =>
+  Effect.gen(function* trackChoicesSteps() {
+    const sql = yield* SqlClient;
 
-    const name = yield* validName(form.name);
-    const transaction = yield* StoreTransaction;
-
-    return yield* transaction.atomic(
-      Effect.gen(function* createScopedTrack() {
-        const selection = yield* scopedSelection({ eventId: event.id, form });
-
-        const slug = yield* trackSlug({
-          eventId: event.id,
-          excludeId: null,
-          name,
-        });
-
-        const track = yield* (yield* TrackStore)
-          .create({
-            eventId: event.id,
-            track: { ...selection, isPublic: form.isPublic, name, slug },
-          })
-          .pipe(Effect.catchTag("DuplicateName", duplicateName));
-
-        return { slug: track.slug };
-      })
-    );
-  }
-);
-
-export const updateTrackHandler = Effect.fn("Panel.updateTrack")(
-  function* updateTrackHandler(form: TrackEditForm) {
-    const { event } = yield* requirePanelEvent({
-      mode: "write",
-      slug: form.eventSlug,
-    });
-
-    const tracks = yield* TrackStore;
-    const transaction = yield* StoreTransaction;
-
-    return yield* transaction.atomic(
-      Effect.gen(function* updateScopedTrack() {
-        const track = yield* tracks.readBySlug({
-          eventId: event.id,
-          slug: form.trackSlug,
-        });
-
-        const name = yield* validName(form.name);
-        const selection = yield* scopedSelection({ eventId: event.id, form });
-
-        const slug =
-          name === track.name
-            ? track.slug
-            : yield* trackSlug({
-                eventId: event.id,
-                excludeId: track.id,
-                name,
-              });
-
-        const updated = yield* tracks
-          .update({
-            eventId: event.id,
-            id: track.id,
-            track: { ...selection, isPublic: form.isPublic, name, slug },
-          })
-          .pipe(Effect.catchTag("DuplicateName", duplicateName));
-
-        return { slug: updated.slug };
-      })
-    );
-  }
-);
-
-export const deleteTrackHandler = Effect.fn("Panel.deleteTrack")(
-  function* deleteTrackHandler(ref: {
-    readonly eventSlug: string;
-    readonly trackSlug: string;
-  }) {
-    const { event } = yield* requirePanelEvent({
-      mode: "write",
-      slug: ref.eventSlug,
-    });
-
-    const tracks = yield* TrackStore;
-    const transaction = yield* StoreTransaction;
-
-    yield* transaction.atomic(
-      Effect.gen(function* deleteScopedTrack() {
-        const track = yield* tracks.readBySlug({
-          eventId: event.id,
-          slug: ref.trackSlug,
-        });
-
-        yield* tracks.delete({ eventId: event.id, id: track.id });
-      })
+    const spaces = yield* sql`SELECT id, name FROM space
+      WHERE event_id = ${event.id} ORDER BY "order", name, id LIMIT 2000`.pipe(
+      decoded(Named)
     );
 
-    return {};
-  }
-);
-
-export const createTrack = implement(createTrackContract, createTrackHandler);
-
-export const updateTrack = implement(updateTrackContract, updateTrackHandler);
-
-export const deleteTrack = implement(deleteTrackContract, deleteTrackHandler);
-
-export const loadTracksPage = Effect.fn("Panel.loadTracksPage")(
-  function* loadTracksPage(eventId: EventId) {
-    return yield* (yield* TrackStore).listWithAssignments(eventId);
-  }
-);
-
-export const loadTrackFormOptions = Effect.fn("Panel.loadTrackFormOptions")(
-  function* loadTrackFormOptions(eventId: EventId) {
-    const sphere = yield* CurrentSphere;
-    const spaces = yield* (yield* SpaceStore).listByEvent(eventId);
-    const managers = yield* (yield* PanelStore).sphereManagers(sphere.id);
+    const managers = yield* sql`SELECT u.id AS id,
+      CASE WHEN u.name = '' THEN u.username ELSE u.name END AS name
+      FROM sphere_managers m JOIN user u ON u.id = m.user_id
+      WHERE m.sphere_id = ${event.sphereId} AND m.role = 'manager'
+      ORDER BY u.name, m.id LIMIT 500`.pipe(decoded(Named));
 
     return { managers, spaces };
-  }
-);
+  });
 
-export const loadTrackEdit = Effect.fn("Panel.loadTrackEdit")(
-  function* loadTrackEdit(options: {
-    readonly eventId: EventId;
-    readonly trackSlug: string;
-  }) {
-    const tracks = yield* TrackStore;
+export const findTrack = (event: Event, slug: string) =>
+  inEvent(TrackRow, "track", event, { slug });
 
-    const track = yield* tracks.readBySlug({
-      eventId: options.eventId,
-      slug: options.trackSlug,
-    });
+export const assignments = (trackId: number) =>
+  Effect.gen(function* assignmentsSteps() {
+    const sql = yield* SqlClient;
 
-    const spaceIds = yield* tracks.spaceIds(track.id);
-    const managerIds = yield* tracks.managerIds(track.id);
+    const spaces = yield* sql`SELECT space_id AS id FROM track_spaces
+      WHERE track_id = ${trackId}`.pipe(decoded(IdRow));
 
-    return { managerIds, spaceIds, track };
-  }
-);
+    const managers = yield* sql`SELECT user_id AS id FROM track_managers
+      WHERE track_id = ${trackId}`.pipe(decoded(IdRow));
+
+    return {
+      managerIds: managers.map((row) => row.id),
+      spaceIds: spaces.map((row) => row.id),
+    };
+  });
+
+const trackFields = {
+  isPublic: {
+    help: "Public tracks are shown to proposers in the submission wizard, and their sessions appear on the event schedule.",
+    kind: "checkbox",
+    label: "Public track",
+  },
+  managerIds: { kind: "checkboxes", label: "Managers" },
+  name: {
+    kind: "text",
+    label: "Name",
+    max: 255,
+    placeholder: "e.g., RPG, Board Games, LARP",
+    required: "Track name is required.",
+    tooLong: "Track name is too long (max 255 characters).",
+  },
+  spaceIds: { kind: "checkboxes", label: "Spaces" },
+} as const;
+
+const foreign = (
+  ids: readonly number[],
+  allowed: readonly Readonly<{ id: number }>[]
+) => ids.some((id) => !allowed.some((row) => row.id === id));
+
+const listOf = (event: Event) => `/panel/event/${event.slug}/tracks/`;
+
+const saveTrack = (
+  input: Input<typeof trackFields>,
+  { event }: Context,
+  current: Option.Option<typeof TrackRow.Type>
+) =>
+  Effect.gen(function* saveTrackSteps() {
+    const sql = yield* SqlClient;
+
+    const except = current.pipe(
+      Option.map((track) => track.id),
+      Option.getOrElse(() => 0)
+    );
+
+    const clash = yield* sql`SELECT id FROM track WHERE event_id = ${event.id}
+      AND LOWER(name) = LOWER(${input.name}) AND id != ${except}`.pipe(
+      decoded(IdRow)
+    );
+
+    if (clash.length > 0) {
+      return yield* invalid(
+        "name",
+        "A track with this name already exists in this event. Pick another name."
+      );
+    }
+
+    const { managers, spaces } = yield* trackChoices(event);
+
+    if (
+      foreign(input.spaceIds, spaces) ||
+      foreign(input.managerIds, managers)
+    ) {
+      return yield* invalid(
+        "",
+        "Choose spaces from this event and managers from this sphere."
+      );
+    }
+
+    const slug =
+      Option.isSome(current) && current.value.name === input.name
+        ? current.value.slug
+        : yield* uniqueSlug({
+            exists: (candidate) =>
+              sql`SELECT id FROM track WHERE event_id = ${event.id}
+              AND slug = ${candidate} AND id != ${except}`.pipe(
+                decoded(IdRow),
+                Effect.map((rows) => rows.length > 0)
+              ),
+            fallback: "track",
+            title: input.name,
+          });
+
+    const now = yield* sqlNow;
+
+    const row = {
+      is_public: input.isPublic ? 1 : 0,
+      modification_time: now,
+      name: input.name,
+      slug,
+    };
+
+    const [saved] = Option.isSome(current)
+      ? yield* sql`UPDATE track SET ${sql.update(row)}
+          WHERE id = ${except} RETURNING id`.pipe(decoded(IdRow))
+      : yield* sql`INSERT INTO track ${sql.insert({
+          ...row,
+          creation_time: now,
+          event_id: event.id,
+        })} RETURNING id`.pipe(decoded(IdRow));
+
+    const id = saved?.id ?? except;
+
+    yield* sql`DELETE FROM track_spaces WHERE track_id = ${id}`;
+    yield* sql`DELETE FROM track_managers WHERE track_id = ${id}`;
+
+    yield* Effect.forEach(
+      input.spaceIds,
+      (spaceId) =>
+        sql`INSERT INTO track_spaces (track_id, space_id) VALUES (${id}, ${spaceId})`,
+      { discard: true }
+    );
+
+    yield* Effect.forEach(
+      input.managerIds,
+      (userId) =>
+        sql`INSERT INTO track_managers (track_id, user_id) VALUES (${id}, ${userId})`,
+      { discard: true }
+    );
+
+    return yield* done(
+      listOf(event),
+      Option.isSome(current)
+        ? "Track updated successfully."
+        : "Track created successfully."
+    );
+  });
+
+export const createTrack = operation({
+  description:
+    "Create a track in an event the viewer manages, with its spaces and sphere managers",
+  fields: trackFields,
+  name: "createTrack",
+  run: (input, context) => saveTrack(input, context, Option.none()),
+});
+
+export const updateTrack = operation({
+  annotations: { idempotent: true },
+  description:
+    "Rename a track of a managed event and reassign its spaces and managers",
+  fields: { ...trackFields, trackSlug: { kind: "select" } },
+  name: "updateTrack",
+  run: (input, context) =>
+    Effect.gen(function* updateTrackSteps() {
+      const track = yield* findTrack(context.event, input.trackSlug);
+
+      return Option.isNone(track)
+        ? yield* notFound("Track not found.")
+        : yield* saveTrack(input, context, track);
+    }),
+});
+
+export const deleteTrack = operation({
+  annotations: { destructive: true },
+  description: "Delete a track of a managed event; its sessions stay",
+  fields: { trackSlug: { kind: "select" } },
+  name: "deleteTrack",
+  run: ({ trackSlug }, { event }) =>
+    Effect.gen(function* deleteTrackSteps() {
+      const track = yield* findTrack(event, trackSlug);
+
+      if (Option.isNone(track)) {
+        return yield* notFound("Track not found.");
+      }
+
+      const sql = yield* SqlClient;
+      const { id } = track.value;
+
+      yield* sql`DELETE FROM session_tracks WHERE track_id = ${id}`;
+      yield* sql`DELETE FROM track_spaces WHERE track_id = ${id}`;
+      yield* sql`DELETE FROM track_managers WHERE track_id = ${id}`;
+      yield* sql`DELETE FROM track WHERE id = ${id}`;
+
+      return yield* done(listOf(event), "Track deleted.");
+    }),
+});

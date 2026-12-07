@@ -147,20 +147,6 @@ const pageIslands = Layer.mergeAll(
       )
     )
   ),
-  hydrateIsland("panel-form", (container, state) =>
-    Layer.unwrap(
-      loaded(() => import("../pages/panel-tracks.js")).pipe(
-        Effect.map(({ TrackFormIsland }) =>
-          HtmlHydrate.hydrate(
-            TrackFormIsland,
-            HtmlHydrate.decodeProps(TrackFormIsland, state),
-            container,
-            state
-          )
-        )
-      )
-    )
-  ),
   hydrateIsland("facilitator-form", (container, state) =>
     Layer.unwrap(
       loaded(() => import("../pages/panel-facilitator-pages.js")).pipe(
