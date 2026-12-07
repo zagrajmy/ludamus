@@ -1,11 +1,14 @@
 // Writes resources/js/i18n/pl.json: the Polish strings from Django's catalog
-// (as the Node rewrite exports it) that the pages and the Rust handlers name in
-// t(...) and n(...) calls. The server reads the same file for page titles.
+// (src/ludamus/locale/pl/LC_MESSAGES/django.po, read with the Node rewrite's
+// parser) that the pages and the Rust handlers name in t(...) and n(...) calls.
+// The server reads the same file for page titles.
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
+import { parsePo } from "../../experiment/packages/i18n/src/po.ts";
+
 const root = path.resolve(import.meta.dirname, "..");
-const source = path.resolve(root, "../experiment/packages/i18n/src/catalog.generated.json");
+const source = path.resolve(root, "../src/ludamus/locale/pl/LC_MESSAGES/django.po");
 const target = path.resolve(root, "resources/js/i18n/pl.json");
 
 const normalize = (msgid) => msgid.replace(/\s+/g, " ").trim();
@@ -38,17 +41,28 @@ for (const file of [
   }
 }
 
-const catalog = JSON.parse(readFileSync(source, "utf-8"));
+const parsed = parsePo(readFileSync(source, "utf-8"));
+if (parsed._tag !== "Success") {
+  console.error(`${source}: ${parsed.failure.message}`);
+  process.exit(1);
+}
+const catalog = parsed.success;
+// Django matches a template's msgid exactly; where two msgids differ only in
+// whitespace, the one already trimmed is the one an exact lookup finds.
+const trimmedLast = (record) =>
+  Object.entries(record).toSorted(
+    ([left], [right]) => Number(left === normalize(left)) - Number(right === normalize(right)),
+  );
 const messages = {};
 const plurals = {};
-for (const [key, value] of Object.entries(catalog.messages)) {
+for (const [key, value] of trimmedLast(catalog.messages)) {
   const [context, msgid] = key.includes("\u0004") ? key.split("\u0004") : [null, key];
   const shown = context === null ? normalize(msgid) : `${context}\u0004${normalize(msgid)}`;
   if (used.has(shown)) {
     messages[shown] = normalize(value);
   }
 }
-for (const [key, forms] of Object.entries(catalog.plurals)) {
+for (const [key, forms] of trimmedLast(catalog.plurals)) {
   if (used.has(normalize(key))) {
     plurals[normalize(key)] = forms.map(normalize);
   }
