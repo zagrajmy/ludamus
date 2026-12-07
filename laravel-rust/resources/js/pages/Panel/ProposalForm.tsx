@@ -3,6 +3,7 @@ import { type FormEvent, type KeyboardEvent, useState } from "react";
 
 import type { ShellProps } from "../../layouts/Shell";
 
+import { Dropzone, type Picked } from "../../components/Dropzone";
 import { Icon } from "../../components/Icon";
 import { checkOutline, minusMini, plusMini, plusOutline } from "../../components/icons";
 import { translator } from "../../i18n";
@@ -12,6 +13,8 @@ const FORM_ID = "proposal-form";
 const CUSTOM = "custom";
 const LIST_KEYS = new Set(["facilitator_ids", "track_ids"]);
 const PAGE_STEP = 10;
+const COVER_ACCEPT = "image/jpeg,image/png,image/webp,image/avif";
+const UNPICKED: Picked = { file: null, clear: false };
 
 type Named = { id: number; name: string };
 type Category = Named & { durations: { value: string; label: string }[] };
@@ -28,6 +31,8 @@ type Values = {
   durationMinutes: string;
   facilitatorIds: number[];
   trackIds: number[];
+  coverUrl: string | null;
+  coverName: string;
 };
 
 type Props = {
@@ -396,13 +401,18 @@ export default function ProposalForm({
   const [categoryId, setCategoryId] = useState(values.categoryId);
   const [swaps, setSwaps] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [cover, setCover] = useState<Picked>(UNPICKED);
   const base = `/panel/event/${chrome.event.slug}/proposals`;
   const action = proposal ? `${base}/${proposal.id}/edit/` : `${base}/create/`;
   const category = categories.find((option) => String(option.id) === categoryId);
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    router.post(action, formData(event.currentTarget), {
+    const data: Record<string, string | string[] | File> = formData(event.currentTarget);
+    if (cover.file) data.cover_image = cover.file;
+    else if (cover.clear) data["cover_image-clear"] = "on";
+    router.post(action, data, {
+      forceFormData: true,
       preserveState: true,
       preserveScroll: true,
       onStart: () => setBusy(true),
@@ -495,6 +505,26 @@ export default function ProposalForm({
                   )}
                 </Field>
               )}
+              <div>
+                <p className={labelClass}>{t("Cover image")}</p>
+                <Dropzone
+                  id="id_cover_image"
+                  name="cover_image"
+                  label={t("Cover image")}
+                  accept={COVER_ACCEPT}
+                  initialUrl={values.coverUrl ?? ""}
+                  initialName={values.coverName}
+                  error={errors.cover_image}
+                  crop="card"
+                  onPick={setCover}
+                  t={t}
+                />
+                <p id="id_cover_image_help" className="text-xs text-foreground-muted mt-1">
+                  {t(
+                    "1280×720 (16:9) works best. Cards and shared links show roughly the middle 60% of its height, so keep what matters inside the dashed frame. Max 8 MB. JPG, PNG, WebP, or AVIF.",
+                  )}
+                </p>
+              </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <Field name="facilitator_name" label={t("Presenter name")} errors={errors} required>
                   {(describedBy, invalid) => (

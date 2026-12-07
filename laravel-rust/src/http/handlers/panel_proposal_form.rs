@@ -4,7 +4,7 @@
 //! leaves the content-change-log row Django's `SessionContentEditService` writes.
 
 use laravel::db;
-use laravel::http::Redirect;
+use laravel::http::{Redirect, UploadedFile};
 use laravel::inertia::{self, props};
 use laravel::prelude::*;
 use laravel::time::SignedDuration;
@@ -16,10 +16,12 @@ use crate::http::context::parse_stored;
 use crate::http::context::stored;
 use crate::http::handlers::enroll;
 use crate::http::handlers::event::duration_label;
+use crate::http::handlers::panel_event_settings::{checked, file_change, media_url};
 use crate::http::handlers::panel_facilitators::slugify;
 use crate::http::panel::{Panel, panel, safe_next};
 use crate::http::shell::{encode_next, set_title};
 use crate::propose_form::is_email;
+use crate::uploads;
 
 const CUSTOM_DURATION: &str = "custom";
 const MAX_DURATION_HOURS: i64 = 23;
@@ -147,6 +149,8 @@ struct Values {
     duration_minutes: String,
     facilitator_ids: Vec<i64>,
     track_ids: Vec<i64>,
+    cover_url: Option<String>,
+    cover_name: String,
 }
 
 fn blank_zero(value: i64) -> String {
@@ -164,12 +168,14 @@ struct SessionRow {
     min_age: i64,
     participants_limit: i64,
     duration: String,
+    cover_image: String,
+    cover_image_original_name: String,
 }
 
 async fn session(event_id: i64, proposal_id: i64) -> laravel::Result<Option<SessionRow>> {
     db::query!(
         "SELECT id, title, category_id, facilitator_name, contact_email, description, min_age,
-                participants_limit, duration
+                participants_limit, duration, cover_image, cover_image_original_name
          FROM session WHERE id = {proposal_id} AND event_id = {event_id} AND deleted_at IS NULL"
     )
     .select_one_as()
@@ -235,6 +241,8 @@ async fn render(panel: &Panel, proposal: Option<(SessionRow, String)>, cancel: S
                 duration_minutes: String::new(),
                 facilitator_ids: Vec::new(),
                 track_ids: Vec::new(),
+                cover_url: None,
+                cover_name: String::new(),
             },
             None,
         ),
@@ -255,6 +263,8 @@ async fn render(panel: &Panel, proposal: Option<(SessionRow, String)>, cancel: S
                     duration_minutes,
                     facilitator_ids,
                     track_ids,
+                    cover_url: media_url(&row.cover_image),
+                    cover_name: row.cover_image_original_name,
                     title: row.title.clone(),
                 },
                 Some(json!({ "id": row.id, "title": row.title, "next": next })),
@@ -321,7 +331,10 @@ pub(crate) async fn edit(
     render(&panel, Some((row, next)), cancel).await
 }
 
-#[laravel::input]
+/// NOTE: read through `request.validate()`, the only reader that carries uploaded files;
+/// `panel!` has already checked who may submit it.
+#[derive(serde::Deserialize, laravel::validation::Validate)]
+#[validate(anyone)]
 pub(crate) struct ProposalInput {
     title: Option<String>,
     category_id: Option<String>,
@@ -338,6 +351,9 @@ pub(crate) struct ProposalInput {
     #[serde(default)]
     track_ids: Vec<String>,
     next: Option<String>,
+    cover_image: Option<UploadedFile>,
+    #[serde(rename = "cover_image-clear")]
+    cover_image_clear: Option<String>,
 }
 
 /// The form once Django's `SessionEditForm` has cleaned it.
@@ -352,6 +368,7 @@ struct Cleaned {
     duration: String,
     facilitator_ids: Vec<i64>,
     track_ids: Vec<i64>,
+    cover: Option<(String, String)>,
 }
 
 fn required_text(panel: &Panel, errors: &mut InvalidInput, field: &str, value: Option<&str>, missing: &str) -> String {
@@ -517,6 +534,15 @@ async fn clean(panel: &Panel, input: ProposalInput) -> laravel::Result<Result<Cl
     let duration = clean_duration(panel, &mut errors, category, &input);
     let facilitator_ids = owned_ids(&input.facilitator_ids, &facilitators(event_id).await?);
     let track_ids = owned_ids(&input.track_ids, &tracks(event_id).await?);
+    let upload = (input.cover_image.as_ref(), checked(input.cover_image_clear.as_deref()));
+    let cover = file_change(
+        panel,
+        &mut errors,
+        ("cover_image", "sessions"),
+        upload,
+        uploads::check_image,
+    )
+    .await?;
     if !errors.is_empty() {
         return Ok(Err(errors));
     }
@@ -531,6 +557,7 @@ async fn clean(panel: &Panel, input: ProposalInput) -> laravel::Result<Result<Cl
         duration,
         facilitator_ids,
         track_ids,
+        cover,
     }))
 }
 
@@ -563,7 +590,7 @@ async fn unique_slug(event_id: i64, title: &str) -> laravel::Result<String> {
 
 pub(crate) async fn store(Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
     let panel = panel!(request, slug, true);
-    let input: ProposalInput = request.parse()?;
+    let input: ProposalInput = request.validate().await?;
     let cleaned = match clean(&panel, input).await? {
         Ok(cleaned) if cleaned.facilitator_ids.is_empty() => {
             let mut errors = InvalidInput::new();
@@ -588,6 +615,7 @@ pub(crate) async fn store(Params(slug): Params<String>, request: Request) -> lar
             duration,
             ..
         } = &cleaned;
+        let (cover_path, cover_name) = cleaned.cover.clone().unwrap_or_default();
         let id = db::query!(
             tx,
             "INSERT INTO session (title, slug, description, creation_time, modification_time, participants_limit,
@@ -595,7 +623,7 @@ pub(crate) async fn store(Params(slug): Params<String>, request: Request) -> lar
                  event_id, ident, cover_image_original_name, facilitator_name, schedule_confirmed,
                  acceptance_mailed_at, contact_language)
              VALUES ({title}, {session_slug}, {description}, {now}, {now}, {participants_limit}, {min_age},
-                 {category_id}, NULL, 'pending', {contact_email}, {duration}, '', NULL, {event_id}, '', '',
+                 {category_id}, NULL, 'pending', {contact_email}, {duration}, {cover_path}, NULL, {event_id}, '', {cover_name},
                  {facilitator_name}, 0, NULL, '') RETURNING id"
         )
         .insert_returning_id()
@@ -775,7 +803,7 @@ pub(crate) async fn update(
     if session(event_id, proposal_id).await?.is_none() {
         return not_found(&panel);
     }
-    let input: ProposalInput = request.parse()?;
+    let input: ProposalInput = request.validate().await?;
     let next = input
         .next
         .clone()
@@ -803,11 +831,15 @@ pub(crate) async fn update(
             ..
         } = &cleaned;
         let category_id = cleaned.category_id.or(old.category_id);
+        let replaces_cover = cleaned.cover.is_some();
+        let (cover_path, cover_name) = cleaned.cover.clone().unwrap_or_default();
         db::query!(
             tx,
             "UPDATE session SET title = {title}, facilitator_name = {facilitator_name},
                  description = {description}, contact_email = {contact_email},
                  participants_limit = {participants_limit}, min_age = {min_age}, duration = {duration},
+                 cover_image = CASE WHEN {replaces_cover} THEN {cover_path} ELSE cover_image END,
+                 cover_image_original_name = CASE WHEN {replaces_cover} THEN {cover_name} ELSE cover_image_original_name END,
                  category_id = {category_id}, modification_time = {now}
              WHERE id = {proposal_id} AND event_id = {event_id}"
         )

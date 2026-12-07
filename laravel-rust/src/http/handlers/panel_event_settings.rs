@@ -80,7 +80,7 @@ fn override_choices(panel: &Panel, inherited: &str, on: &str, off: &str) -> Vec<
     ]
 }
 
-fn media_url(stored: &str) -> Option<String> {
+pub(crate) fn media_url(stored: &str) -> Option<String> {
     (!stored.is_empty()).then(|| format!("/media/{stored}"))
 }
 
@@ -167,7 +167,7 @@ pub(crate) struct SettingsInput {
     logo_clear: Option<String>,
 }
 
-fn checked(value: Option<&str>) -> bool {
+pub(crate) fn checked(value: Option<&str>) -> bool {
     matches!(value, Some("on" | "1" | "true"))
 }
 
@@ -244,10 +244,10 @@ fn clean_address(panel: &Panel, errors: &mut InvalidInput, value: Option<&str>) 
 
 /// The file to store for one upload field: a checked upload, `""` to remove the stored
 /// one, or `None` to keep it.
-async fn file_change(
+pub(crate) async fn file_change(
     panel: &Panel,
     errors: &mut InvalidInput,
-    field: &str,
+    (field, folder): (&str, &str),
     upload: (Option<&UploadedFile>, bool),
     check: fn(&[u8]) -> Result<(), &'static str>,
 ) -> laravel::Result<Option<(String, String)>> {
@@ -262,7 +262,7 @@ async fn file_change(
             return Ok(None);
         }
         let name = file.client_name().chars().take(255).collect::<String>();
-        return Ok(Some((uploads::store("events", &name, &bytes)?, name)));
+        return Ok(Some((uploads::store(folder, &name, &bytes)?, name)));
     }
     Ok(clear.then(|| (String::new(), String::new())))
 }
@@ -344,9 +344,23 @@ pub(crate) async fn update(Params(slug): Params<String>, request: Request) -> la
         return Err(errors.into());
     }
     let cover_upload = (input.cover_image.as_ref(), checked(input.cover_image_clear.as_deref()));
-    let cover = file_change(&panel, &mut errors, "cover_image", cover_upload, uploads::check_image).await?;
+    let cover = file_change(
+        &panel,
+        &mut errors,
+        ("cover_image", "events"),
+        cover_upload,
+        uploads::check_image,
+    )
+    .await?;
     let logo_upload = (input.logo.as_ref(), checked(input.logo_clear.as_deref()));
-    let logo = file_change(&panel, &mut errors, "logo", logo_upload, uploads::check_logo).await?;
+    let logo = file_change(
+        &panel,
+        &mut errors,
+        ("logo", "events"),
+        logo_upload,
+        uploads::check_logo,
+    )
+    .await?;
     if !errors.is_empty() {
         return Err(errors.into());
     }
