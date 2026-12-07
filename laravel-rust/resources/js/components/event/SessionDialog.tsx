@@ -316,6 +316,23 @@ function Body({
         </div>
         <Facts session={session} slug={slug} />
         <About session={session} roster={roster} />
+        {roster?.footer &&
+          !roster.footer.available &&
+          roster.footer.ended && (
+            // NOTE: only where the footer shows no badge (past sessions), so the two never repeat.
+            <>
+              {live.status === "confirmed" && (
+                <p className="text-sm text-foreground-secondary">
+                  {t("You are enrolled in this session")}
+                </p>
+              )}
+              {live.status === "waiting" && (
+                <p className="text-sm text-foreground-secondary">
+                  {t("You are on the waiting list")}
+                </p>
+              )}
+            </>
+          )}
         <p className="mt-6 text-xs text-foreground-muted">
           <a
             href={roster?.reportUrl ?? `/report/?url=${encodeURIComponent(sessionUrl)}`}
@@ -474,7 +491,7 @@ function optimistic(live: Live, value: string, viewer: Face): Live {
   return { ...live, enrolled: live.enrolled - 1, confirmed: without(live.confirmed, viewer) };
 }
 
-type Answer = Live & { error: string; session: number };
+type Answer = Live & { error: string; notice: string; session: number };
 
 const isAnswer = (value: unknown): value is Answer =>
   typeof value === "object" &&
@@ -501,12 +518,29 @@ function EnrollFooter({
 }) {
   const { t } = useT();
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const url = `/event/${slug}/session/${session.id}/enrollment/`;
   const enrolled = live.status === "confirmed";
   const waiting = live.status === "waiting";
   const full = live.limit > 0 && live.enrolled >= live.limit;
   if (!footer.available && (footer.ended || !(enrolled || waiting))) {
-    return null;
+    // Django's `notice`: an action that leaves the viewer holding nothing still says so.
+    return notice === "" ? null : (
+      <div
+        className="modal-footer-lg px-6 pt-4 flex items-center justify-end gap-2 border-t border-border shrink-0 bg-bg-secondary"
+        data-morph="footer"
+        data-session-footer={session.id}
+      >
+        <p
+          className="text-xs text-foreground-muted flex items-center gap-1 text-right"
+          role="status"
+          aria-live="polite"
+        >
+          <Icon icon={checkCircleMini} className="w-3.5 h-3.5 shrink-0" />
+          <span>{notice}</span>
+        </p>
+      </div>
+    );
   }
   const act = async (value: string, confirmation: string) => {
     if (confirmation !== "" && !globalThis.confirm(confirmation)) {
@@ -540,6 +574,7 @@ function EnrollFooter({
         queue: (answer as Answer & { queue: Face[] }).queue,
       });
       setError(answer.error);
+      setNotice(answer.notice);
     } catch {
       setLive(before);
     }

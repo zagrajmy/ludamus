@@ -1146,6 +1146,8 @@ pub(crate) struct Sync {
     confirmed: Vec<Face>,
     queue: Vec<Face>,
     error: String,
+    /// Django's footer `notice`: what the action did, for a footer left with nothing else.
+    notice: String,
 }
 
 async fn sync(session: &SessionRow, viewer_id: i64, now: &str, error: String) -> laravel::Result<Sync> {
@@ -1170,6 +1172,7 @@ async fn sync(session: &SessionRow, viewer_id: i64, now: &str, error: String) ->
             .map(face)
             .collect(),
         error,
+        notice: String::new(),
     })
 }
 
@@ -1231,7 +1234,9 @@ pub(crate) async fn submit(
     }
     if footer {
         let now = context.now_stored();
-        return Ok(Json(sync(&page.session, viewer_id, &now, String::new()).await?).into_response());
+        let mut answer = sync(&page.session, viewer_id, &now, String::new()).await?;
+        answer.notice = lines.join(" ");
+        return Ok(Json(answer).into_response());
     }
     if !lines.is_empty() {
         inertia::flash("success", lines.join(" "))?;
