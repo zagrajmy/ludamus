@@ -12,6 +12,7 @@ const appConfig = Config.all({
     Config.withDefault(new URL("http://localhost:8000"))
   ),
   secretKey: Config.Redacted("SECRET_KEY"),
+  sharePort: Config.Boolean("SHARE_PORT").pipe(Config.withDefault(false)),
 });
 
 export interface AppSettings {
@@ -23,6 +24,7 @@ export interface AppSettings {
   readonly port: number;
   readonly publicOrigin: URL;
   readonly secretKey: Redacted.Redacted;
+  readonly sharePort: boolean;
 }
 
 export class AppConfig extends Context.Service<AppConfig, AppSettings>()(

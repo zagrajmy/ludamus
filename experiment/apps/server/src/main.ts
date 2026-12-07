@@ -76,7 +76,12 @@ const ServerLive = Layer.unwrap(
         middleware: (app) => logRequests(gate(app)),
       }
     ).pipe(
-      Layer.provide(NodeHttpServer.layer(createServer, { port: config.port }))
+      Layer.provide(
+        NodeHttpServer.layer(createServer, {
+          port: config.port,
+          reusePort: config.sharePort,
+        })
+      )
     );
   })
 );
