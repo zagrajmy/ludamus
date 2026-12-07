@@ -101,7 +101,7 @@ export const FieldLabelContent = (
         Icon(
           h,
           field.icon,
-          "inline size-[1.4cap] mr-1 align-[calc(-0.2cap_-_0.36px)] text-foreground-muted"
+          "inline size-[1.4cap] mr-1 align-[calc(-0.2cap_-_1px)] text-foreground-muted"
         ),
       shown,
       field.isRequired && [
