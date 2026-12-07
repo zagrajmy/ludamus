@@ -7,12 +7,11 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@ui-sdk/react/dialog";
-import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
-import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { Avatar } from "../components/Avatar";
 import { LogoLockup, LogoMark } from "../components/Brand";
+import { DisclosureMenu } from "../components/DisclosureMenu";
 import { FlashRegion } from "../components/FlashRegion";
 import { Icon } from "../components/Icon";
 import {
@@ -56,11 +55,8 @@ export type ShellProps = {
 const iconButton =
   "relative w-9 h-9 rounded-full flex items-center justify-center cursor-pointer transition-colors duration-150 hover:bg-bg-tertiary focus:outline-none focus-visible:bg-bg-tertiary text-foreground-secondary hover:text-foreground-primary";
 
-const menuSurface =
-  "rounded-lg shadow-lg border bg-bg-secondary border-border shadow-(--shadow-elevated) data-starting-style:opacity-0 data-ending-style:opacity-0 transition-opacity duration-150";
-
 const menuLink =
-  "flex items-center gap-1.5 px-3.5 py-2.75 text-sm transition-colors duration-150 hover:bg-bg-tertiary data-highlighted:bg-bg-tertiary text-foreground-secondary outline-none";
+  "flex items-center gap-1.5 px-3.5 py-2.75 text-sm transition-colors duration-150 hover:bg-bg-tertiary text-foreground-secondary";
 
 function Notifications({
   notifications,
@@ -76,26 +72,25 @@ function Notifications({
       ? `${t("Notifications")} (${notifications.unread} ${t("unread")})`
       : t("Notifications");
   return (
-    <Popover>
-      <PopoverTrigger className={iconButton} aria-label={label}>
-        <Icon icon={bellOutline} className="w-5 h-5" />
-        {notifications.unread > 0 && (
-          <span className="absolute -top-1 -right-1 min-w-5 h-5 px-1 rounded-full bg-coral-500 text-white text-xs font-semibold flex items-center justify-center">
-            {notifications.unread}
-          </span>
-        )}
-      </PopoverTrigger>
-      <PopoverContent
-        id="navbar-notifications-panel"
-        className={`w-72 z-50 ${menuSurface}`}
-        side="bottom"
-        align="end"
-        sideOffset={8}
-      >
-        <div className="px-3.5 py-2.5 border-b rounded-t-lg border-border flex items-center justify-between gap-2">
-          <PopoverTitle className="text-sm font-medium text-foreground-primary mb-0">
-            {t("Notifications")}
-          </PopoverTitle>
+    <DisclosureMenu
+      id="navbar-notifications-panel"
+      label={label}
+      buttonClass={iconButton}
+      surfaceClass="w-72 rounded-lg shadow-lg border bg-bg-secondary border-border"
+      button={
+        <>
+          <Icon icon={bellOutline} className="w-5 h-5" />
+          {notifications.unread > 0 && (
+            <span className="absolute top-1 right-[3px] min-w-4 h-4 px-1 rounded-full bg-coral-500 text-white text-[10px] leading-none font-semibold tabular-nums ring-2 ring-bg-secondary flex items-center justify-center">
+              {notifications.unread > 99 ? "99+" : notifications.unread}
+            </span>
+          )}
+        </>
+      }
+    >
+      <div className="px-3.5 py-2.5 border-b rounded-t-lg border-border flex items-center justify-between gap-2">
+        <p className="text-sm font-medium text-foreground-primary mb-0">{t("Notifications")}</p>
+        {notifications.items.length > 0 && (
           <form method="post" action="/notifications/do/mark-read">
             <input type="hidden" name="next" value={path} />
             <button
@@ -105,32 +100,32 @@ function Notifications({
               {t("Mark all read")}
             </button>
           </form>
-        </div>
-        {notifications.items.length === 0 && (
-          <p className="px-3.5 py-3 text-sm text-foreground-secondary">
-            {t("No notifications yet.")}
-          </p>
         )}
-        {notifications.items.map((item) => (
-          <a
-            key={item.id}
-            href={`/notifications/${item.id}/do/open`}
-            className={`block px-3.5 py-3 text-sm border-b last:border-b-0 transition-colors duration-150 hover:bg-bg-tertiary border-border ${item.isRead ? "" : "bg-bg-tertiary/40"}`}
-          >
-            <span className="block font-medium text-foreground-primary">{item.title}</span>
-            <span className="block text-xs mt-0.5 text-foreground-secondary line-clamp-2">
-              {item.body}
-            </span>
-          </a>
-        ))}
+      </div>
+      {notifications.items.length === 0 && (
+        <p className="px-3.5 py-3 text-sm text-foreground-secondary">
+          {t("No notifications yet.")}
+        </p>
+      )}
+      {notifications.items.map((item) => (
         <a
-          href="/notifications/"
-          className="block px-3.5 py-2.5 text-sm text-center rounded-b-lg font-medium transition-colors duration-150 text-foreground-secondary hover:text-foreground-primary hover:bg-bg-tertiary"
+          key={item.id}
+          href={`/notifications/${item.id}/do/open`}
+          className={`block px-3.5 py-3 text-sm border-b last:border-b-0 transition-colors duration-150 hover:bg-bg-tertiary border-border ${item.isRead ? "" : "bg-bg-tertiary/40"}`}
         >
-          {t("View all")}
+          <span className="block font-medium text-foreground-primary">{item.title}</span>
+          <span className="block text-xs mt-0.5 text-foreground-secondary line-clamp-2">
+            {item.body}
+          </span>
         </a>
-      </PopoverContent>
-    </Popover>
+      ))}
+      <a
+        href="/notifications/"
+        className="block px-3.5 py-2.5 text-sm text-center rounded-b-lg font-medium transition-colors duration-150 text-foreground-secondary hover:text-foreground-primary hover:bg-bg-tertiary"
+      >
+        {t("View all")}
+      </a>
+    </DisclosureMenu>
   );
 }
 
@@ -140,50 +135,50 @@ function AccountMenu({ shell }: { shell: ShellProps }) {
   if (viewer === null) {
     return null;
   }
-  const go = (href: string) => () => {
-    window.location.assign(href);
-  };
   return (
-    <Menu>
-      <MenuTrigger
-        aria-label={t("Account menu")}
-        className="relative w-9 h-9 rounded-full bg-neutral-800 flex items-center justify-center cursor-pointer transition-shadow duration-150 ring-2 ring-transparent hover:ring-coral-500/30 focus:outline-none focus:ring-coral-500/50"
-      >
-        <Avatar name={viewer.name} url={viewer.avatarUrl} size="size-10" />
-      </MenuTrigger>
-      <MenuContent className={`w-48 z-50 ${menuSurface}`} side="bottom" align="end" sideOffset={8}>
-        <div className="px-3.5 py-2.5 border-b rounded-t-lg border-border">
-          <p className="text-sm font-medium truncate text-foreground-primary" title={viewer.name}>
-            {viewer.name}
-          </p>
-          <p className="text-xs truncate mt-0.5 text-foreground-secondary" title={viewer.email}>
-            {viewer.email}
-          </p>
-        </div>
-        {shell.links.panel !== null && (
-          <MenuItem value="panel" onSelect={go(shell.links.panel)} className={menuLink}>
-            <Icon icon={squares2x2Outline} className="w-4 h-4" />
-            {t("Organizer panel")}
-          </MenuItem>
-        )}
-        <MenuItem value="dashboard" onSelect={go(shell.links.dashboard)} className={menuLink}>
-          <Icon icon={homeOutline} className="w-4 h-4" />
-          {t("Your dashboard")}
-        </MenuItem>
-        <MenuItem value="profile" onSelect={go(shell.links.profile)} className={menuLink}>
-          <Icon icon={userCircleOutline} className="w-4 h-4" />
-          {t("Edit profile")}
-        </MenuItem>
-        <MenuItem
-          value="logout"
-          onSelect={go(shell.links.logout)}
-          className={`${menuLink} border-t rounded-b-lg border-border`}
-        >
-          <Icon icon={arrowRightOnRectangleOutline} className="w-4 h-4" />
-          {t("Log out")}
-        </MenuItem>
-      </MenuContent>
-    </Menu>
+    <DisclosureMenu
+      id="navbar-profile-panel"
+      label={t("Account menu")}
+      hover
+      buttonClass="relative w-9 h-9 rounded-full flex items-center justify-center cursor-pointer transition-shadow duration-150 ring-2 ring-transparent hover:ring-coral-500/30 focus:outline-none focus:ring-coral-500/50 before:absolute before:-inset-1 before:content-['']"
+      button={<Avatar name={viewer.name} url={viewer.avatarUrl} size="size-8" />}
+      corridor={
+        <span
+          aria-hidden="true"
+          className="absolute right-0 -top-2 block h-2 w-48 pointer-events-auto [clip-path:polygon(81.25%_0,100%_0,100%_100%,0_100%)]"
+        />
+      }
+      // NOTE: grows out of the avatar: the w-48 surface less half the 2.25rem button, at its bottom edge.
+      origin="origin-[10.875rem_-0.5rem]"
+      surfaceClass="w-48 rounded-lg shadow-lg border bg-bg-secondary border-border"
+    >
+      <div className="px-3.5 py-2.5 border-b rounded-t-lg border-border">
+        <p className="text-sm font-medium truncate text-foreground-primary" title={viewer.name}>
+          {viewer.name}
+        </p>
+        <p className="text-xs truncate mt-0.5 text-foreground-secondary" title={viewer.email}>
+          {viewer.email}
+        </p>
+      </div>
+      {shell.links.panel !== null && (
+        <a href={shell.links.panel} className={menuLink}>
+          <Icon icon={squares2x2Outline} className="w-4 h-4 opacity-60" />
+          {t("Panel")}
+        </a>
+      )}
+      <a href={shell.links.dashboard} className={menuLink}>
+        <Icon icon={homeOutline} className="w-4 h-4 opacity-60" />
+        {t("Your dashboard")}
+      </a>
+      <a href={shell.links.profile} className={menuLink}>
+        <Icon icon={userCircleOutline} className="w-4 h-4 opacity-60" />
+        {t("Edit profile")}
+      </a>
+      <a href={shell.links.logout} className={`${menuLink} border-t rounded-b-lg border-border`}>
+        <Icon icon={arrowRightOnRectangleOutline} className="w-4 h-4 opacity-60" />
+        {t("Log out")}
+      </a>
+    </DisclosureMenu>
   );
 }
 

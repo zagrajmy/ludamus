@@ -1,3 +1,5 @@
+import { useEffect, useRef, useState } from "react";
+
 const palette = (name: string) => {
   const length = [...name].length;
   if (length % 4 === 0) {
@@ -22,10 +24,24 @@ export function Avatar({
   url: string | null;
   size?: string;
 }) {
+  const [background, text] = palette(name);
+  const image = useRef<HTMLImageElement>(null);
+  const [failed, setFailed] = useState(false);
+  const fail = () => {
+    // NOTE: no URL: it names the user at their avatar host.
+    console.warn("Avatar image failed to load; falling back to the initials placeholder");
+    setFailed(true);
+  };
+  // NOTE: a server-rendered image can fail before hydration attaches onError.
+  useEffect(() => {
+    const element = image.current;
+    if (element !== null && element.complete && element.naturalWidth === 0) {
+      fail();
+    }
+  }, [url]);
   if (name === "" && url === null) {
     return null;
   }
-  const [background, text] = palette(name);
   return (
     <div className={`${size} shrink-0 relative`} role="img" aria-label={name}>
       <div className="absolute inset-0 border border-white/80 dark:border-neutral-900 rounded-full overflow-hidden">
@@ -37,8 +53,10 @@ export function Avatar({
             {[...name].slice(0, 2).join("").toUpperCase()}
           </span>
         </div>
-        {url !== null && (
+        {url !== null && !failed && (
           <img
+            ref={image}
+            onError={fail}
             src={url}
             alt=""
             width={32}
