@@ -1,12 +1,14 @@
 import type { Event, Space, SphereId } from "@zagrajmy/core";
 import { EventStore, SpaceId, SpaceStore } from "@zagrajmy/core";
+import type { FormError } from "@zagrajmy/core/contracts";
 import type { SpaceNode } from "@zagrajmy/core/panel/venues";
 import { loadSpaceTree, reparentTargets } from "@zagrajmy/core/panel/venues";
-import { Data, Effect, Option } from "effect";
+import { Context, Data, Effect, Option } from "effect";
 
 import type {
   SpaceCopyFlags,
   SpaceFormFlags,
+  SpaceFormValues,
   SpaceNodeRow,
   VenuesFlags,
 } from "../../../client/panel/venues/flags.js";
@@ -67,6 +69,31 @@ export const loadVenues = Effect.fn("PanelPages.loadVenues")(
   }
 );
 
+export type PostedSpaceForm = Readonly<{
+  errors: readonly FormError[];
+  target: string;
+  values: Partial<SpaceFormValues>;
+}>;
+
+export const PostedSpaceForm = Context.Reference<
+  Option.Option<PostedSpaceForm>
+>("@zagrajmy/web/PostedSpaceForm", { defaultValue: () => Option.none() });
+
+const withPosted = Effect.fn("PanelPages.withPosted")(function* withPosted(
+  flags: SpaceFormFlags
+) {
+  const posted = yield* PostedSpaceForm;
+
+  return Option.match(posted, {
+    onNone: () => flags,
+    onSome: ({ errors, values }): SpaceFormFlags => ({
+      ...flags,
+      errors,
+      values: { ...flags.values, ...values },
+    }),
+  });
+});
+
 const venuesPath = (event: Event, rest: string) =>
   `/panel/event/${event.slug}/venues/${rest}`;
 
@@ -81,15 +108,16 @@ export const loadSpaceCreate = Effect.fn("PanelPages.loadSpaceCreate")(
     };
 
     if (Option.isNone(parent)) {
-      const flags: SpaceFormFlags = {
-        action: venuesPath(event, "create"),
-        editing: false,
-        parentChoices: [],
-        parentName: "",
-        values: emptyValues,
-      };
-
-      return Option.some(flags);
+      return Option.some(
+        yield* withPosted({
+          action: venuesPath(event, "create"),
+          editing: false,
+          errors: [],
+          parentChoices: [],
+          parentName: "",
+          values: emptyValues,
+        })
+      );
     }
 
     const found = yield* spaceInEvent(event, parent.value);
@@ -97,12 +125,15 @@ export const loadSpaceCreate = Effect.fn("PanelPages.loadSpaceCreate")(
     const toFlags = (space: Space): SpaceFormFlags => ({
       action: venuesPath(event, `${space.id}/create`),
       editing: false,
+      errors: [],
       parentChoices: [],
       parentName: space.name,
       values: emptyValues,
     });
 
-    return found.pipe(Option.map(toFlags));
+    return Option.isNone(found)
+      ? Option.none<SpaceFormFlags>()
+      : Option.some(yield* withPosted(toFlags(found.value)));
   }
 );
 
@@ -120,6 +151,7 @@ export const loadSpaceEdit = Effect.fn("PanelPages.loadSpaceEdit")(
     const flags: SpaceFormFlags = {
       action: venuesPath(event, `${space.id}/edit`),
       editing: true,
+      errors: [],
       parentChoices: [
         { label: translator.t("Top level"), value: "" },
         ...reparentTargets(tree, space.id).map((target) => ({
@@ -137,7 +169,7 @@ export const loadSpaceEdit = Effect.fn("PanelPages.loadSpaceEdit")(
       },
     };
 
-    return Option.some(flags);
+    return Option.some(yield* withPosted(flags));
   }
 );
 
@@ -163,6 +195,8 @@ export const loadSpaceCopy = Effect.fn("PanelPages.loadSpaceCopy")(
       return SpaceCopyPage.NoTargets({ spaceName: found.value.name });
     }
 
+    const posted = yield* PostedSpaceForm;
+
     return SpaceCopyPage.Ready({
       flags: {
         action: venuesPath(event, `${found.value.id}/do/copy`),
@@ -170,7 +204,15 @@ export const loadSpaceCopy = Effect.fn("PanelPages.loadSpaceCopy")(
           label: other.name,
           value: String(other.id),
         })),
+        errors: Option.match(posted, {
+          onNone: () => [],
+          onSome: ({ errors }) => errors,
+        }),
         spaceName: found.value.name,
+        target: Option.match(posted, {
+          onNone: () => "",
+          onSome: ({ target }) => target,
+        }),
       },
     });
   }

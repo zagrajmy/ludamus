@@ -1,4 +1,5 @@
-import type { FormInvalid } from "@zagrajmy/core/panel/form-invalid";
+import { formError } from "@zagrajmy/core/panel/form-error";
+import { FormInvalid } from "@zagrajmy/core/panel/form-invalid";
 import {
   copySpaceToEventHandler,
   createSpaceHandler,
@@ -7,11 +8,13 @@ import {
 } from "@zagrajmy/core/panel/venues";
 import { Effect, Option, Predicate, Schema } from "effect";
 
-import type { FlashNote } from "../../flash.js";
 import { UnreadableFormBody, postedFormData } from "../../form-body.js";
 import type { RequestContext } from "../../request-context.js";
+import type { Routed } from "../../routed.js";
 import { isCrossSite, redirect, refusedRedirect } from "./actions.js";
 import { providePanelServices } from "./context.js";
+import { routePanel } from "./router.js";
+import { PostedSpaceForm } from "./venues.js";
 
 const VENUE_FORM =
   /^\/panel\/event\/(?<slug>[^/]+)\/venues\/(?:(?<space>\d+)\/)?(?<verb>create|edit|do\/copy|do\/reorder)$/u;
@@ -90,30 +93,46 @@ const respondToReorder = Effect.fn("VenueActions.reorder")(
   }
 );
 
-const errorNotes = (
-  invalid: FormInvalid,
-  t: RequestContext["translator"]["t"]
-): readonly FlashNote[] =>
-  invalid.errors.map((error) => ({
-    level: "error",
-    text: t(error.msgid, error.vars),
-  }));
+const REQUIRED = "This field is required.";
+
+const INVALID_CHOICE =
+  "Select a valid choice. %(value)s is not one of the available choices.";
+
+const spaceFieldsOf = (form: FormData) => ({
+  capacity: field(form, "capacity"),
+  description: field(form, "description"),
+  location: field(form, "location"),
+  name: field(form, "name"),
+});
+
+const copyTargetOf = (raw: string): Effect.Effect<number, FormInvalid> => {
+  if (raw === "") {
+    return Effect.fail(
+      new FormInvalid({ errors: [formError("target_event", REQUIRED)] })
+    );
+  }
+
+  return /^\d+$/u.test(raw)
+    ? Effect.succeed(Number(raw))
+    : Effect.fail(
+        new FormInvalid({
+          errors: [formError("target_event", INVALID_CHOICE, { value: raw })],
+        })
+      );
+};
 
 const submitted = Effect.fn("VenueActions.submit")(function* submitted(
   context: RequestContext,
-  request: Readonly<{ eventSlug: string; spaceId: number | null; verb: string }>
+  request: Readonly<{
+    eventSlug: string;
+    form: FormData;
+    spaceId: number | null;
+    verb: string;
+  }>
 ) {
   const { t } = context.translator;
-  const form = yield* postedFormData(context.request);
-  const { eventSlug, spaceId, verb } = request;
-
-  const fields = {
-    capacity: field(form, "capacity"),
-    description: field(form, "description"),
-    eventSlug,
-    location: field(form, "location"),
-    name: field(form, "name"),
-  };
+  const { eventSlug, form, spaceId, verb } = request;
+  const fields = { ...spaceFieldsOf(form), eventSlug };
 
   if (verb === "create") {
     return yield* createSpaceHandler({ ...fields, parentId: spaceId }).pipe(
@@ -131,16 +150,49 @@ const submitted = Effect.fn("VenueActions.submit")(function* submitted(
 
   const target = field(form, "target_event");
 
-  const copied = yield* copySpaceToEventHandler({
-    eventSlug,
-    spaceId: spaceId ?? 0,
-    targetEventId: /^\d+$/u.test(target) ? Number(target) : 0,
-  });
+  const copied = yield* copyTargetOf(target).pipe(
+    Effect.flatMap((targetEventId) =>
+      copySpaceToEventHandler({
+        eventSlug,
+        spaceId: spaceId ?? 0,
+        targetEventId,
+      })
+    ),
+    Effect.catchTag("NotFound", (missing) =>
+      Effect.fail(
+        missing.entity === "Event" && missing.key === target
+          ? new FormInvalid({
+              errors: [
+                formError("target_event", INVALID_CHOICE, { value: target }),
+              ],
+            })
+          : missing
+      )
+    )
+  );
 
   return t("Space copied to %(event)s successfully.", {
     event: copied.eventName,
   });
 });
+
+const postedOf = (
+  form: FormData,
+  options: Readonly<{ errors: FormInvalid["errors"]; verb: string }>
+): PostedSpaceForm => ({
+  errors: options.errors,
+  target: field(form, "target_event"),
+  values:
+    options.verb === "edit"
+      ? { ...spaceFieldsOf(form), parent: field(form, "parent") }
+      : spaceFieldsOf(form),
+});
+
+const formAgain = (context: RequestContext, posted: PostedSpaceForm) =>
+  routePanel({
+    ...context,
+    url: new URL(`${context.url.pathname}/`, context.url),
+  }).pipe(Effect.provideService(PostedSpaceForm, Option.some(posted)));
 
 export const respondToVenueAction = Effect.fn("VenueActions.respond")(
   function* respondToVenueAction(context: RequestContext) {
@@ -163,12 +215,18 @@ export const respondToVenueAction = Effect.fn("VenueActions.respond")(
     const { t } = context.translator;
     const list = `/panel/event/${request.eventSlug}/venues/`;
     const back = context.url.pathname;
+    const form = yield* postedFormData(context.request);
 
-    return yield* submitted(context, request).pipe(
-      Effect.map((text) => redirect(list, [{ level: "success", text }])),
+    return yield* submitted(context, { ...request, form }).pipe(
+      Effect.map((text): Response | Routed =>
+        redirect(list, [{ level: "success", text }])
+      ),
       Effect.catchTags({
         FormInvalid: (invalid) =>
-          Effect.succeed(redirect(back, errorNotes(invalid, t))),
+          formAgain(
+            context,
+            postedOf(form, { errors: invalid.errors, verb: request.verb })
+          ),
         NotFound: (missing) =>
           Effect.succeed(
             redirect(list, [

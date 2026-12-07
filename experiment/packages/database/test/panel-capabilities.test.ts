@@ -946,6 +946,32 @@ layer(DatabaseTest, { buildPerTest: true })(
       })
     );
 
+    it.effect("a space cannot be copied into its own event", () =>
+      Effect.gen(function* selfTarget() {
+        const oakRoom = yield* spaceIdOf({
+          event: "thornwood-days",
+          name: "Oak Room",
+        });
+
+        const ownEvent = Number(
+          yield* scalar(
+            "SELECT id AS value FROM event WHERE slug = 'thornwood-days'"
+          )
+        );
+
+        const before = yield* countRows("space");
+
+        const failure = yield* copySpaceToEventHandler({
+          eventSlug: "thornwood-days",
+          spaceId: oakRoom,
+          targetEventId: ownEvent,
+        }).pipe(asRootManager, Effect.flip);
+
+        expect(failure._tag).toBe("NotFound");
+        expect(yield* countRows("space")).toBe(before);
+      })
+    );
+
     it.effect(
       "a space holding a scheduled session refuses deletion and keeps its subtree",
       () =>

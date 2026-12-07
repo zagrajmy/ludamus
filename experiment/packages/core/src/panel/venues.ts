@@ -12,6 +12,7 @@ import {
 import { EventId, SpaceId } from "../ids.js";
 import { CurrentSphere } from "../ports/current-sphere.js";
 import { EventStore } from "../ports/event-store.js";
+import { NotFound } from "../ports/not-found.js";
 import { SpaceStore } from "../ports/space-store.js";
 import { StoreTransaction } from "../ports/transaction.js";
 import { SPACE_MAX_DEPTH } from "../space.js";
@@ -553,6 +554,13 @@ export const copySpaceToEventHandler = Effect.fn("Panel.copySpaceToEvent")(
       id: EventId.make(copy.targetEventId),
       sphereId: sphere.id,
     });
+
+    if (target.id === event.id) {
+      return yield* new NotFound({
+        entity: "Event",
+        key: String(copy.targetEventId),
+      });
+    }
 
     return yield* transaction.atomic(
       Effect.gen(function* copyAcross() {

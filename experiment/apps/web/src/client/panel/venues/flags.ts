@@ -1,3 +1,4 @@
+import { FormError } from "@zagrajmy/core/contracts";
 import { Schema } from "effect";
 
 export const SpaceNodeRow = Schema.Struct({
@@ -40,6 +41,7 @@ export type SpaceFormValues = typeof SpaceFormValues.Type;
 export const SpaceFormFlags = Schema.Struct({
   action: Schema.String,
   editing: Schema.Boolean,
+  errors: Schema.Array(FormError),
   parentChoices: Schema.Array(Choice),
   parentName: Schema.String,
   values: SpaceFormValues,
@@ -50,7 +52,9 @@ export type SpaceFormFlags = typeof SpaceFormFlags.Type;
 export const SpaceCopyFlags = Schema.Struct({
   action: Schema.String,
   choices: Schema.Array(Choice),
+  errors: Schema.Array(FormError),
   spaceName: Schema.String,
+  target: Schema.String,
 });
 
 export type SpaceCopyFlags = typeof SpaceCopyFlags.Type;
