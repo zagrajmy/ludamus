@@ -1,20 +1,13 @@
 import { router } from "@inertiajs/react";
-import {
-  AlertDialog,
-  AlertDialogBackdrop,
-  AlertDialogClose,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogTitle,
-} from "@ui-sdk/react/alert-dialog";
 import { useState } from "react";
 
 import type { ShellProps } from "../../layouts/Shell";
 
+import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Icon } from "../../components/Icon";
-import { exclamationTriangleOutline, plusOutline } from "../../components/icons";
+import { plusOutline } from "../../components/icons";
 import { translator } from "../../i18n";
-import { type Chrome, PanelLayout, TabShell } from "../../layouts/Panel";
+import { type Chrome, PanelLayout, TabShell, cfpTabs } from "../../layouts/Panel";
 
 type Category = {
   name: string;
@@ -54,16 +47,7 @@ export default function Cfp({
       <span className="btn-label">{t("New Category")}</span>
     </a>
   );
-  const tabs = [
-    { key: "types", href: `${base}/`, label: t("Categories"), active: true },
-    {
-      key: "host",
-      href: `${base}/personal-data/`,
-      label: t("Personal data fields"),
-      active: false,
-    },
-    { key: "session", href: `${base}/session-fields/`, label: t("Session fields"), active: false },
-  ];
+  const tabs = cfpTabs(chrome.event.slug, "types", t);
   return (
     <PanelLayout
       shell={shell}
@@ -145,38 +129,15 @@ export default function Cfp({
           </div>
         )}
       </TabShell>
-      <AlertDialog
+      <ConfirmDialog
         open={pending !== null}
-        onOpenChange={(open) => (open ? undefined : setPending(null))}
-      >
-        <AlertDialogBackdrop className="fixed inset-0 z-40 bg-black/50" />
-        <AlertDialogContent className="fixed left-1/2 top-1/3 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 rounded-xl border border-border bg-bg-secondary p-0 shadow-(--shadow-elevated)">
-          <div className="flex items-start gap-3 px-6 py-4">
-            <span className="mt-0.5 flex-shrink-0 text-danger">
-              <Icon icon={exclamationTriangleOutline} className="w-6 h-6" />
-            </span>
-            <div>
-              <AlertDialogTitle className="font-semibold text-foreground text-base">
-                {t("Please confirm")}
-              </AlertDialogTitle>
-              <AlertDialogDescription className="mt-1 text-sm text-foreground-secondary text-pretty">
-                {t("Are you sure you want to delete this category?")}
-              </AlertDialogDescription>
-            </div>
-          </div>
-          <div className="flex justify-end gap-2 px-6 pb-4">
-            <AlertDialogClose className="btn btn-secondary">{t("Cancel")}</AlertDialogClose>
-            <AlertDialogClose
-              className="btn btn-danger"
-              onClick={() => {
-                if (pending) router.post(`${base}/${pending}/do/delete`);
-              }}
-            >
-              {t("Delete")}
-            </AlertDialogClose>
-          </div>
-        </AlertDialogContent>
-      </AlertDialog>
+        message={t("Are you sure you want to delete this category?")}
+        labels={{ title: t("Please confirm"), cancel: t("Cancel"), confirm: t("Confirm") }}
+        onClose={() => setPending(null)}
+        onConfirm={() => {
+          if (pending) router.post(`${base}/${pending}/do/delete`);
+        }}
+      />
     </PanelLayout>
   );
 }

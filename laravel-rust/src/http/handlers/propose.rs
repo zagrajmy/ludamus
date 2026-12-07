@@ -1342,6 +1342,16 @@ async fn slug_taken(event_id: i64, slug: &str, table: &str) -> laravel::Result<b
                 .scalar::<i64>()
                 .await?
         }
+        "personal_data_field" => {
+            db::query!("SELECT COUNT(*) FROM personal_data_field WHERE event_id = {event_id} AND slug = {slug}")
+                .scalar::<i64>()
+                .await?
+        }
+        "proposal_category" => {
+            db::query!("SELECT COUNT(*) FROM proposal_category WHERE event_id = {event_id} AND slug = {slug}")
+                .scalar::<i64>()
+                .await?
+        }
         _ => {
             db::query!("SELECT COUNT(*) FROM facilitator WHERE event_id = {event_id} AND slug = {slug}")
                 .scalar::<i64>()
@@ -1352,7 +1362,7 @@ async fn slug_taken(event_id: i64, slug: &str, table: &str) -> laravel::Result<b
 }
 
 /// Django's `unique_slug`: the text's slug, else a random five-character suffix, eight tries.
-async fn unique_slug(event_id: i64, text: &str, table: &str, fallback: &str) -> laravel::Result<String> {
+pub(crate) async fn unique_slug(event_id: i64, text: &str, table: &str, fallback: &str) -> laravel::Result<String> {
     let base = Some(slugify(text))
         .filter(|slug| !slug.is_empty())
         .unwrap_or_else(|| fallback.to_owned());

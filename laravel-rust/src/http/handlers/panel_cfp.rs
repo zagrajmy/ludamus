@@ -6,6 +6,7 @@ use laravel::db;
 use laravel::http::Redirect;
 use laravel::inertia::{self, props};
 use laravel::prelude::*;
+use laravel::validation::InvalidInput;
 use serde::Serialize;
 
 use crate::http::panel::{Panel, panel};
@@ -136,4 +137,220 @@ pub(crate) async fn destroy(
     tracing::info!(event_id, category = %category_slug, user_id = panel.user_id, ?outcome, "category delete");
     inertia::flash(kind, panel.t(message))?;
     Ok(Redirect::to(back).into_response())
+}
+
+/// Django's `ProposalCategory.offer_claim_window` default, 24 hours, as its microseconds.
+const DEFAULT_CLAIM_WINDOW: i64 = 86_400_000_000;
+const NAME_MAX_LENGTH: usize = 255;
+
+/// Django's `CFPCreatePageView` (GET): a category takes a name, the rest is configured after.
+pub(crate) async fn create(Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
+    let panel = panel!(request, slug, true);
+    set_title(&panel.context, &panel.t("New Category"), false);
+    let chrome = panel.chrome().await?;
+    let shell = panel.shell().await?;
+    Ok(inertia::render("Panel/CfpCreate", props! { shell, chrome }).into_response())
+}
+
+fn clean_name(panel: &Panel, errors: &mut InvalidInput, value: Option<&str>) -> String {
+    let name = value.unwrap_or_default().trim().to_owned();
+    if name.is_empty() {
+        errors.add("name", panel.t("Category name is required."));
+    } else if name.chars().count() > NAME_MAX_LENGTH {
+        errors.add("name", panel.t("Category name is too long (max 255 characters)."));
+    }
+    name
+}
+
+#[laravel::input]
+pub(crate) struct CreateInput {
+    name: Option<String>,
+    action: Option<String>,
+}
+
+pub(crate) async fn store(Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
+    let panel = panel!(request, slug, true);
+    let input: CreateInput = request.parse()?;
+    let mut errors = InvalidInput::new();
+    let name = clean_name(&panel, &mut errors, input.name.as_deref());
+    if !errors.is_empty() {
+        return Err(errors.into());
+    }
+    let event_id = panel.event.id;
+    let category_slug =
+        crate::http::handlers::propose::unique_slug(event_id, &name, "proposal_category", "category").await?;
+    db::query!(
+        "INSERT INTO proposal_category (name, slug, start_time, end_time, max_participants_limit,
+             min_participants_limit, event_id, durations, description, offer_claim_window,
+             promotion_mode, asks_availability)
+         VALUES ({name}, {category_slug}, NULL, NULL, 0, 0, {event_id}, '[]', '', {DEFAULT_CLAIM_WINDOW},
+             'auto', 0)"
+    )
+    .insert()
+    .await?;
+    tracing::info!(event_id, category = %category_slug, user_id = panel.user_id, "category created");
+    inertia::flash("success", panel.t("Category created successfully."))?;
+    let target = if input.action.as_deref() == Some("create_and_configure") {
+        panel.url(&format!("cfp/{category_slug}/"))
+    } else {
+        panel.url("cfp/")
+    };
+    Ok(Redirect::to(target).into_response())
+}
+
+#[derive(db::FromRow)]
+struct SettingsRow {
+    name: String,
+    description: String,
+    start_time: Option<String>,
+    end_time: Option<String>,
+    min_participants_limit: i64,
+    max_participants_limit: i64,
+    asks_availability: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CategorySettings {
+    slug: String,
+    name: String,
+    description: String,
+    start_time: String,
+    end_time: String,
+    min_participants_limit: i64,
+    max_participants_limit: i64,
+    asks_availability: bool,
+}
+
+/// Django's `ProposalCategorySettingsPageView` (GET), the category's own details.
+///
+/// NOTE: the durations, waiting-list mode and session-field requirements are not on this
+/// page yet; saving it leaves them as stored.
+pub(crate) async fn edit(
+    Params((slug, category_slug)): Params<(String, String)>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let panel = panel!(request, slug, true);
+    let event_id = panel.event.id;
+    let row: Option<SettingsRow> = db::query!(
+        "SELECT name, description, start_time, end_time, min_participants_limit, max_participants_limit,
+                asks_availability
+         FROM proposal_category WHERE event_id = {event_id} AND slug = {category_slug}"
+    )
+    .select_one_as()
+    .await?;
+    let Some(row) = row else {
+        inertia::flash("error", panel.t("Category not found."))?;
+        return Ok(Redirect::to(panel.url("cfp/")).into_response());
+    };
+    let local = |stored: Option<&str>| stored.map_or_default(|at| panel.context.local_input(at));
+    let category = CategorySettings {
+        start_time: local(row.start_time.as_deref()),
+        end_time: local(row.end_time.as_deref()),
+        slug: category_slug,
+        name: row.name,
+        description: row.description,
+        min_participants_limit: row.min_participants_limit,
+        max_participants_limit: row.max_participants_limit,
+        asks_availability: row.asks_availability,
+    };
+    set_title(&panel.context, &panel.t("Configure Category"), false);
+    let chrome = panel.chrome().await?;
+    let shell = panel.shell().await?;
+    Ok(inertia::render("Panel/CfpEdit", props! { shell, chrome, category }).into_response())
+}
+
+#[laravel::input]
+pub(crate) struct EditInput {
+    name: Option<String>,
+    description: Option<String>,
+    start_time: Option<String>,
+    end_time: Option<String>,
+    min_participants_limit: Option<String>,
+    max_participants_limit: Option<String>,
+    asks_availability: Option<String>,
+}
+
+pub(crate) fn limit(panel: &Panel, errors: &mut InvalidInput, field: &str, value: Option<&str>) -> i64 {
+    let raw = value.unwrap_or_default().trim();
+    if raw.is_empty() {
+        return 0;
+    }
+    match raw.parse::<i64>() {
+        Ok(number) if number >= 0 => number,
+        Ok(_) => {
+            let message = panel
+                .t("Ensure this value is greater than or equal to %(limit_value)s.")
+                .replace("%(limit_value)s", "0");
+            errors.add(field, message);
+            0
+        }
+        Err(_) => {
+            errors.add(field, panel.t("Enter a whole number."));
+            0
+        }
+    }
+}
+
+fn window_time(panel: &Panel, errors: &mut InvalidInput, field: &str, value: Option<&str>) -> Option<String> {
+    let raw = value.unwrap_or_default().trim();
+    if raw.is_empty() {
+        return None;
+    }
+    let stored = panel.context.stored_from_input(raw);
+    if stored.is_none() {
+        errors.add(field, panel.t("Enter a valid date/time."));
+    }
+    stored
+}
+
+pub(crate) async fn update(
+    Params((slug, category_slug)): Params<(String, String)>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let panel = panel!(request, slug, true);
+    let input: EditInput = request.parse()?;
+    let mut errors = InvalidInput::new();
+    let name = clean_name(&panel, &mut errors, input.name.as_deref());
+    let start_time = window_time(&panel, &mut errors, "start_time", input.start_time.as_deref());
+    let end_time = window_time(&panel, &mut errors, "end_time", input.end_time.as_deref());
+    let min = limit(
+        &panel,
+        &mut errors,
+        "min_participants_limit",
+        input.min_participants_limit.as_deref(),
+    );
+    let max = limit(
+        &panel,
+        &mut errors,
+        "max_participants_limit",
+        input.max_participants_limit.as_deref(),
+    );
+    if max > 0 && min > max {
+        errors.add(
+            "min_participants_limit",
+            panel.t("Minimum participants limit cannot exceed maximum."),
+        );
+    }
+    if !errors.is_empty() {
+        return Err(errors.into());
+    }
+    let description = input.description.unwrap_or_default();
+    let asks = matches!(input.asks_availability.as_deref(), Some("on" | "1" | "true"));
+    let event_id = panel.event.id;
+    let changed = db::query!(
+        "UPDATE proposal_category SET name = {name}, description = {description}, start_time = {start_time},
+             end_time = {end_time}, min_participants_limit = {min}, max_participants_limit = {max},
+             asks_availability = {asks}
+         WHERE event_id = {event_id} AND slug = {category_slug}"
+    )
+    .update()
+    .await?;
+    if changed == 0 {
+        inertia::flash("error", panel.t("Category not found."))?;
+        return Ok(Redirect::to(panel.url("cfp/")).into_response());
+    }
+    tracing::info!(event_id, category = %category_slug, user_id = panel.user_id, "category updated");
+    inertia::flash("success", panel.t("Category updated successfully."))?;
+    Ok(Redirect::to(panel.url("cfp/")).into_response())
 }

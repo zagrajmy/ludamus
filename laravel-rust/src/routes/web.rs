@@ -5,8 +5,8 @@ use crate::http::context::Context;
 use crate::http::handlers::{
     about, accept, content, enroll, event, feed, landing, media, notifications, panel_cfp as cfp,
     panel_dashboard as dashboard, panel_event_settings as event_settings, panel_facilitators as facilitators,
-    panel_proposal_form as proposal_form, panel_proposal_settings as proposal_settings, panel_proposals as proposals,
-    panel_venues as venues, propose, sphere_settings,
+    panel_proposal_settings as proposal_settings, panel_proposals as proposals, panel_venues as venues, propose,
+    sphere_settings,
 };
 
 /// Django's legacy-link shim: event URLs lost their `chronology/` segment, query kept.
@@ -108,6 +108,10 @@ fn panel_routes(route: &mut Router) {
     route.get("/panel/event/{slug}/settings/proposals/", proposal_settings::show);
     route.post("/panel/event/{slug}/settings/proposals/", proposal_settings::update);
     route.get("/panel/event/{slug}/cfp/", cfp::index);
+    route.get("/panel/event/{slug}/cfp/create/", cfp::create);
+    route.post("/panel/event/{slug}/cfp/create/", cfp::store);
+    route.get("/panel/event/{slug}/cfp/{category}/", cfp::edit);
+    route.post("/panel/event/{slug}/cfp/{category}/", cfp::update);
     route.post("/panel/event/{slug}/cfp/{category}/do/delete", cfp::destroy);
     route.get("/panel/event/{slug}/proposals/", proposals::index);
     route.get("/panel/event/{slug}/proposals/create/", proposal_form::create);

@@ -516,3 +516,13 @@ export function settingsTabs(slug: string, active: string, t: (msgid: string) =>
     ["mcp", `${base}/mcp/`, t("MCP access")],
   ].map(([key, href, label]) => ({ key, href, label, active: key === active }));
 }
+
+/** Django's `panel/_cfp_tabs.html`: the session configuration's three lists. */
+export function cfpTabs(slug: string, active: string, t: (msgid: string) => string) {
+  const base = `/panel/event/${slug}/cfp`;
+  return [
+    ["types", `${base}/`, t("Categories")],
+    ["host", `${base}/personal-data/`, t("Personal data fields")],
+    ["session", `${base}/session-fields/`, t("Session fields")],
+  ].map(([key, href, label]) => ({ key, href, label, active: key === active }));
+}
