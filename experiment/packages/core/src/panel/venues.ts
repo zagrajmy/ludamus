@@ -3,6 +3,7 @@ import { SqlClient } from "effect/sql/SqlClient";
 
 import type { Event } from "../event.js";
 import { EventId } from "../ids.js";
+import type { Outcome } from "../op.js";
 import {
   columns,
   decoded,
@@ -226,35 +227,37 @@ const cloneTree = (
   });
 
 const placementRefusal = (
-  options: Readonly<{
-    height: number;
-    parentId: number | null;
+  tree: Readonly<{
     spaces: readonly SpaceRow[];
     withSessions: ReadonlySet<number>;
-  }>
+  }>,
+  parentId: number | null,
+  height: number
 ) => {
-  const { parentId } = options;
-
-  if (parentId === null) {
-    return Option.none<ReturnType<typeof refused>>();
-  }
-
-  if (options.withSessions.has(parentId)) {
-    return Option.some(
-      refused(
-        "A space holding a scheduled session cannot contain other spaces."
-      )
+  if (parentId !== null && tree.withSessions.has(parentId)) {
+    return refused(
+      "A space holding a scheduled session cannot contain other spaces."
     );
   }
 
-  return depthOf(options.spaces, parentId) + options.height > SPACE_MAX_DEPTH
-    ? Option.some(
-        refused("Spaces can be nested at most %(max)d levels deep.", {
-          max: SPACE_MAX_DEPTH,
-        })
-      )
-    : Option.none();
+  return parentId !== null &&
+    depthOf(tree.spaces, parentId) + height > SPACE_MAX_DEPTH
+    ? refused("Spaces can be nested at most %(max)d levels deep.", {
+        max: SPACE_MAX_DEPTH,
+      })
+    : undefined;
 };
+
+const withSpace = <E>(
+  event: Event,
+  id: number,
+  then: (space: SpaceRow) => Effect.Effect<Outcome, E, SqlClient>
+) =>
+  findSpace(event, id).pipe(
+    Effect.flatMap(
+      Option.match({ onNone: () => notFound("Space not found."), onSome: then })
+    )
+  );
 
 const spaceFields = {
   capacity: {
@@ -294,23 +297,17 @@ export const createSpace = operation({
         return yield* notFound("Space not found.");
       }
 
-      const { spaces, withSessions } = yield* loadSpaceTree(event);
+      const loaded = yield* loadSpaceTree(event);
+      const refusal = placementRefusal(loaded, input.parentId, 1);
 
-      const refusal = placementRefusal({
-        height: 1,
-        parentId: input.parentId,
-        spaces,
-        withSessions,
-      });
-
-      if (Option.isSome(refusal)) {
-        return yield* refusal.value;
+      if (refusal !== undefined) {
+        return yield* refusal;
       }
 
       yield* insertSpace(event, {
         ...input,
         order: nextOrder(
-          childrenOf(spaces, input.parentId).map((space) => space.order)
+          childrenOf(loaded.spaces, input.parentId).map((space) => space.order)
         ),
       });
 
@@ -333,70 +330,61 @@ export const updateSpace = operation({
   },
   name: "updateSpace",
   run: (input, { event }) =>
-    Effect.gen(function* updateSpaceSteps() {
-      const found = yield* findSpace(event, input.spaceId);
+    withSpace(event, input.spaceId, (node) =>
+      Effect.gen(function* updateSpaceSteps() {
+        const loaded = yield* loadSpaceTree(event);
+        const { spaces, tree } = loaded;
 
-      if (Option.isNone(found)) {
-        return yield* notFound("Space not found.");
-      }
+        const target = reparentTargets(tree, node.id).find(
+          (candidate) => String(candidate.id) === input.parent
+        );
 
-      const node = found.value;
-      const { spaces, tree, withSessions } = yield* loadSpaceTree(event);
+        if (input.parent !== "" && target === undefined) {
+          return yield* invalid("parent", INVALID_CHOICE, {
+            value: input.parent,
+          });
+        }
 
-      const target = reparentTargets(tree, node.id).find(
-        (candidate) => String(candidate.id) === input.parent
-      );
+        const parentId = target?.id ?? null;
+        const moved = parentId !== node.parentId;
 
-      if (input.parent !== "" && target === undefined) {
-        return yield* invalid("parent", INVALID_CHOICE, {
-          value: input.parent,
-        });
-      }
+        const refusal = moved
+          ? placementRefusal(loaded, parentId, heightOf(spaces, node.id))
+          : undefined;
 
-      const parentId = target?.id ?? null;
-      const moved = parentId !== node.parentId;
+        if (refusal !== undefined) {
+          return yield* refusal;
+        }
 
-      const refusal = moved
-        ? placementRefusal({
-            height: heightOf(spaces, node.id),
-            parentId,
-            spaces,
-            withSessions,
-          })
-        : Option.none();
+        const sql = yield* SqlClient;
 
-      if (Option.isSome(refusal)) {
-        return yield* refusal.value;
-      }
+        const slug =
+          moved || input.name !== node.name
+            ? yield* freeSlug(event, { ...input, except: node.id, parentId })
+            : node.slug;
 
-      const sql = yield* SqlClient;
-
-      const slug =
-        moved || input.name !== node.name
-          ? yield* freeSlug(event, { ...input, except: node.id, parentId })
-          : node.slug;
-
-      const order = moved
-        ? nextOrder(
-            childrenOf(spaces, parentId).flatMap((space) =>
-              space.id === node.id ? [] : [space.order]
+        const order = moved
+          ? nextOrder(
+              childrenOf(spaces, parentId).flatMap((space) =>
+                space.id === node.id ? [] : [space.order]
+              )
             )
-          )
-        : node.order;
+          : node.order;
 
-      yield* sql`UPDATE space SET ${sql.update({
-        capacity: input.capacity,
-        description: input.description,
-        location: input.location,
-        modification_time: yield* sqlNow,
-        name: input.name,
-        order,
-        parent_id: parentId,
-        slug,
-      })} WHERE id = ${node.id} AND event_id = ${event.id}`;
+        yield* sql`UPDATE space SET ${sql.update({
+          capacity: input.capacity,
+          description: input.description,
+          location: input.location,
+          modification_time: yield* sqlNow,
+          name: input.name,
+          order,
+          parent_id: parentId,
+          slug,
+        })} WHERE id = ${node.id} AND event_id = ${event.id}`;
 
-      return yield* done(listOf(event), "Space updated successfully.");
-    }),
+        return yield* done(listOf(event), "Space updated successfully.");
+      })
+    ),
 });
 
 export const deleteSpace = operation({
@@ -406,28 +394,28 @@ export const deleteSpace = operation({
   fields: { spaceId: { kind: "choice" } },
   name: "deleteSpace",
   run: ({ spaceId }, { event }) =>
-    Effect.gen(function* deleteSpaceSteps() {
-      if (Option.isNone(yield* findSpace(event, spaceId))) {
-        return yield* notFound("Space not found.");
-      }
+    withSpace(event, spaceId, () =>
+      Effect.gen(function* deleteSpaceSteps() {
+        const { spaces, withSessions } = yield* loadSpaceTree(event);
+        const doomed = subtreeIds(spaces, spaceId);
 
-      const { spaces, withSessions } = yield* loadSpaceTree(event);
-      const doomed = subtreeIds(spaces, spaceId);
+        if (doomed.some((id) => withSessions.has(id))) {
+          return yield* refused(
+            "Cannot delete a space with scheduled sessions."
+          );
+        }
 
-      if (doomed.some((id) => withSessions.has(id))) {
-        return yield* refused("Cannot delete a space with scheduled sessions.");
-      }
+        const sql = yield* SqlClient;
 
-      const sql = yield* SqlClient;
+        yield* sql`DELETE FROM track_spaces WHERE ${sql.in("space_id", doomed)}`;
+        yield* sql`DELETE FROM event_map_spaces WHERE ${sql.in("space_id", doomed)}`;
+        yield* sql`UPDATE schedule_change_log SET old_space_id = NULL WHERE ${sql.in("old_space_id", doomed)}`;
+        yield* sql`UPDATE schedule_change_log SET new_space_id = NULL WHERE ${sql.in("new_space_id", doomed)}`;
+        yield* sql`DELETE FROM space WHERE ${sql.in("id", doomed)}`;
 
-      yield* sql`DELETE FROM track_spaces WHERE ${sql.in("space_id", doomed)}`;
-      yield* sql`DELETE FROM event_map_spaces WHERE ${sql.in("space_id", doomed)}`;
-      yield* sql`UPDATE schedule_change_log SET old_space_id = NULL WHERE ${sql.in("old_space_id", doomed)}`;
-      yield* sql`UPDATE schedule_change_log SET new_space_id = NULL WHERE ${sql.in("new_space_id", doomed)}`;
-      yield* sql`DELETE FROM space WHERE ${sql.in("id", doomed)}`;
-
-      return yield* done(listOf(event), "Space deleted successfully.");
-    }),
+        return yield* done(listOf(event), "Space deleted successfully.");
+      })
+    ),
 });
 
 export const duplicateSpace = operation({
@@ -436,25 +424,19 @@ export const duplicateSpace = operation({
   fields: { spaceId: { kind: "choice" } },
   name: "duplicateSpace",
   run: ({ spaceId }, { event }) =>
-    Effect.gen(function* duplicateSpaceSteps() {
-      const source = yield* findSpace(event, spaceId);
+    withSpace(event, spaceId, (source) =>
+      Effect.gen(function* duplicateSpaceSteps() {
+        yield* cloneTree({
+          event,
+          name: copyName(source.name),
+          parentId: source.parentId,
+          source,
+          spaces: (yield* loadSpaceTree(event)).spaces,
+        });
 
-      if (Option.isNone(source)) {
-        return yield* notFound("Space not found.");
-      }
-
-      const { spaces } = yield* loadSpaceTree(event);
-
-      yield* cloneTree({
-        event,
-        name: copyName(source.value.name),
-        parentId: source.value.parentId,
-        source: source.value,
-        spaces,
-      });
-
-      return yield* done(listOf(event), "Space duplicated successfully.");
-    }),
+        return yield* done(listOf(event), "Space duplicated successfully.");
+      })
+    ),
 });
 
 const OtherEvent = Schema.Struct({
@@ -493,26 +475,24 @@ export const copySpaceToEvent = operation({
         });
       }
 
-      const source = yield* findSpace(event, spaceId);
+      return yield* withSpace(event, spaceId, (source) =>
+        Effect.gen(function* copySubtree() {
+          yield* cloneTree({
+            event: { ...event, id: target.id },
+            name: source.name,
+            parentId: null,
+            source,
+            spaces: (yield* loadSpaceTree(event)).spaces,
+          });
 
-      if (Option.isNone(source)) {
-        return yield* notFound("Space not found.");
-      }
-
-      const { spaces } = yield* loadSpaceTree(event);
-
-      yield* cloneTree({
-        event: { ...event, id: target.id },
-        name: source.value.name,
-        parentId: null,
-        source: source.value,
-        spaces,
-      });
-
-      return yield* done(
-        listOf(event),
-        "Space copied to %(event)s successfully.",
-        { event: target.name }
+          return yield* done(
+            listOf(event),
+            "Space copied to %(event)s successfully.",
+            {
+              event: target.name,
+            }
+          );
+        })
       );
     }),
 });

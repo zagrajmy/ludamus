@@ -268,24 +268,26 @@ const list = panelRoute({
     }),
 });
 
-const missing = (panel: PanelContext) =>
-  redirect(listOf(panel), [
-    { level: "error", text: panel.context.translator.t("Space not found.") },
-  ]);
-
 const withSpace = <E, R>(
   panel: PanelContext,
   raw: string,
   then: (space: Space) => Effect.Effect<Loaded | Reply, E, R>
 ) =>
-  /^\d+$/u.test(raw)
-    ? Effect.flatMap(findSpace(panel.event, Number(raw)), (found) =>
-        Option.match(found, {
-          onNone: () => Effect.succeed(missing(panel)),
-          onSome: then,
-        })
-      )
-    : Effect.succeed<Loaded | Reply>(missing(panel));
+  Effect.flatMap(
+    findSpace(panel.event, Number(raw)),
+    Option.match({
+      onNone: () =>
+        Effect.succeed<Loaded | Reply>(
+          redirect(listOf(panel), [
+            {
+              level: "error",
+              text: panel.context.translator.t("Space not found."),
+            },
+          ])
+        ),
+      onSome: then,
+    })
+  );
 
 const SHOW = ["name", "capacity", "location", "description"] as const;
 
@@ -298,9 +300,10 @@ const create = {
   title: "New space",
 } as const;
 
-const spaceKey = ({ space }: Readonly<{ space: string }>) => ({
-  spaceId: space,
-});
+const onSpace = {
+  keys: ({ space }: Readonly<{ space: string }>) => ({ spaceId: space }),
+  nav: "venues",
+} as const;
 
 export const venueRoutes: readonly Route[] = [
   list,
@@ -319,8 +322,8 @@ export const venueRoutes: readonly Route[] = [
     path: `${VENUES}:space/create/`,
   }),
   ...formRoutes({
+    ...onSpace,
     cancel: listOf,
-    keys: spaceKey,
     load: (panel, { space }) =>
       withSpace(panel, space, (found) =>
         Effect.map(loadSpaceTree(panel.event), ({ tree }) =>
@@ -338,7 +341,6 @@ export const venueRoutes: readonly Route[] = [
           })
         )
       ),
-    nav: "venues",
     op: updateSpace,
     path: `${VENUES}:space/edit/`,
     show: [...SHOW, "parent"],
@@ -346,8 +348,8 @@ export const venueRoutes: readonly Route[] = [
     title: "Edit space",
   }),
   ...formRoutes({
+    ...onSpace,
     cancel: listOf,
-    keys: spaceKey,
     load: (panel, { space }) =>
       withSpace(panel, space, (found) =>
         Effect.map(otherEvents(panel.event), (others) =>
@@ -371,7 +373,6 @@ export const venueRoutes: readonly Route[] = [
               })
         )
       ),
-    nav: "venues",
     op: copySpaceToEvent,
     path: `${VENUES}:space/do/copy`,
     show: ["targetEventId"],
@@ -379,16 +380,14 @@ export const venueRoutes: readonly Route[] = [
     title: "Copy space",
   }),
   actionRoute({
+    ...onSpace,
     back: listOf,
-    keys: spaceKey,
-    nav: "venues",
     op: deleteSpace,
     path: `${VENUES}:space/delete/`,
   }),
   actionRoute({
+    ...onSpace,
     back: listOf,
-    keys: spaceKey,
-    nav: "venues",
     op: duplicateSpace,
     path: `${VENUES}:space/duplicate/`,
   }),
