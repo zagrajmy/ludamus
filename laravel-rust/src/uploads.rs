@@ -34,9 +34,8 @@ fn le_u14(bytes: &[u8], at: usize) -> Option<u64> {
 }
 
 fn png_size(bytes: &[u8]) -> Option<(u64, u64)> {
-    bytes
-        .starts_with(b"\x89PNG\r\n\x1a\n")
-        .then(|| Some((be_u32(bytes, 16)?, be_u32(bytes, 20)?)))?
+    let headed = bytes.starts_with(b"\x89PNG\r\n\x1a\n") && bytes.get(12..16) == Some(b"IHDR");
+    headed.then(|| Some((be_u32(bytes, 16)?, be_u32(bytes, 20)?)))?
 }
 
 /// The frame header of a baseline or progressive JPEG, found by walking its segments.
@@ -117,6 +116,23 @@ fn svg_attribute_is_safe(attribute: &roxmltree::Attribute<'_, '_>) -> bool {
     !attribute.name().to_lowercase().starts_with("on") && !unspaced.to_lowercase().contains("javascript:")
 }
 
+/// Whether the XML declaration, if any, leaves the encoding UTF-8. libxml2 decodes by the
+/// declared encoding, so a UTF-8 file declaring UTF-16 is not well-formed for Django;
+/// roxmltree reads text already decoded and ignores the declaration. Any declared encoding
+/// but UTF-8 is refused, which is stricter than Django for single-byte ones.
+fn declares_utf8(text: &str) -> bool {
+    let body = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let Some(declaration) = body.strip_prefix("<?xml").and_then(|rest| rest.split_once("?>")) else {
+        return true;
+    };
+    let Some((_, after)) = declaration.0.split_once("encoding") else {
+        return true;
+    };
+    let value = after.trim_start().trim_start_matches('=').trim_start();
+    let name = value.get(1..).and_then(|quoted| quoted.split(['"', '\'']).next());
+    name.is_some_and(|name| name.eq_ignore_ascii_case("utf-8"))
+}
+
 /// Django's `_validate_uploaded_svg`, on the parsed tree: the root is `svg`; no `script`
 /// or `foreignObject` in any namespace; no `on*` attribute; no `javascript:` in a value
 /// once whitespace is gone.
@@ -124,7 +140,7 @@ fn check_svg(bytes: &[u8]) -> Result<(), &'static str> {
     let text = std::str::from_utf8(bytes).ok().ok_or(SVG_ERROR)?;
     // SAFETY: Django parses with `resolve_entities=False`. roxmltree expands the entities a
     // DOCTYPE declares, so a document declaring any is refused before it is parsed.
-    if text.contains("<!ENTITY") {
+    if text.contains("<!ENTITY") || !declares_utf8(text) {
         return Err(SVG_ERROR);
     }
     let options = roxmltree::ParsingOptions {
@@ -185,4 +201,239 @@ pub(crate) fn store(folder: &str, client_name: &str, bytes: &[u8]) -> laravel::R
         laravel::abort(500)
     })?;
     Ok(name)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const LOGO: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10" fill="#123"/></svg>"##;
+    const XLINK: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">"#;
+    const BILLION_LAUGHS: &str = r#"<?xml version="1.0"?><!DOCTYPE svg [<!ENTITY a "aaaaaaaaaa"><!ENTITY b "&a;&a;&a;&a;&a;&a;&a;&a;&a;&a;">]><svg xmlns="http://www.w3.org/2000/svg"><text>&b;</text></svg>"#;
+
+    fn with_child(child: &str) -> String {
+        LOGO.replace("</svg>", &format!("{child}</svg>"))
+    }
+
+    fn with_rect_attribute(attribute: &str) -> String {
+        LOGO.replacen("<rect ", &format!("<rect{attribute} "), 1)
+    }
+
+    fn linked(body: &str) -> String {
+        format!("{XLINK}{body}</svg>")
+    }
+
+    /// The Node rewrite's table in `experiment/packages/core/test/panel-uploads.test.ts`.
+    fn unsafe_logos() -> Vec<(&'static str, String)> {
+        vec![
+            ("a script element", with_child("<script>alert(1)</script>")),
+            ("an onload attribute", with_rect_attribute(r#" onload="alert(1)""#)),
+            ("a script URL in an href", linked(r#"<a href="javascript:alert(1)"><rect/></a>"#)),
+            ("a decimal reference for the j", linked(r#"<a href="&#106;avascript:alert(1)"/>"#)),
+            ("a hex reference for the j", linked(r#"<a href="&#x6A;avascript:alert(1)"/>"#)),
+            ("a zero-padded decimal reference", linked(r#"<a href="&#0000106;avascript:alert(1)"/>"#)),
+            ("a zero-padded hex reference", linked(r#"<a xlink:href="&#x00006a;avascript:alert(1)"/>"#)),
+            ("a reference for the colon", linked(r#"<a href="javascript&#58;alert(1)"/>"#)),
+            ("a tab reference inside the scheme", linked(r#"<a href="java&#9;script:alert(1)"/>"#)),
+            ("a newline reference inside the scheme", linked(r#"<a href="java&#x0A;script:alert(1)"/>"#)),
+            ("a literal tab inside the scheme", linked("<a href=\"java\tscript:alert(1)\"/>")),
+            ("a no-break space inside the scheme", linked(r#"<a href="java&#160;script:alert(1)"/>"#)),
+            ("an upper-case scheme", linked(r#"<a href="JaVaScRiPt:alert(1)"/>"#)),
+            ("an on* attribute after a newline", with_rect_attribute("\nonclick=\"alert(1)\"")),
+            ("an on* attribute after a tab", with_rect_attribute("\tonmouseover=\"alert(1)\"")),
+            ("an upper-case on* attribute", with_rect_attribute(r#" ONLOAD="alert(1)""#)),
+            ("a namespaced on* attribute", linked(r#"<rect xlink:onclick="alert(1)"/>"#)),
+            (
+                "a namespaced script",
+                r#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:s="http://www.w3.org/2000/svg"><s:script>alert(1)</s:script></svg>"#.to_owned(),
+            ),
+            ("a foreignObject", with_child("<foreignObject><div/></foreignObject>")),
+            (
+                "a namespaced foreignObject",
+                r#"<svg:svg xmlns:svg="http://www.w3.org/2000/svg"><svg:foreignObject/></svg:svg>"#.to_owned(),
+            ),
+            ("an entity declaration", BILLION_LAUGHS.to_owned()),
+            ("an undeclared entity", with_child("<text>&nbsp;</text>")),
+            ("a root that is not svg", r#"<not-svg xmlns="http://www.w3.org/2000/svg"/>"#.to_owned()),
+            ("a root svg nested in html", "<html><svg/></html>".to_owned()),
+            ("an unclosed tag", LOGO.replace("/></svg>", "")),
+            ("two roots", format!("{LOGO}<svg/>")),
+            ("a mismatched end tag", r#"<svg xmlns="http://www.w3.org/2000/svg"><g></a></svg>"#.to_owned()),
+            ("text after the root", format!("{LOGO}junk")),
+            (
+                "a duplicate attribute",
+                r#"<svg xmlns="http://www.w3.org/2000/svg" width="1" width="2"/>"#.to_owned(),
+            ),
+            ("an unbound prefix", r#"<svg xmlns="http://www.w3.org/2000/svg"><x:rect/></svg>"#.to_owned()),
+            ("a bare ampersand", with_child("<text>a & b</text>")),
+            ("a reference to a forbidden character", with_child("<text>&#0;</text>")),
+            ("a declaration after whitespace", format!(r#" <?xml version="1.0"?>{LOGO}"#)),
+            ("a UTF-16 encoding declaration", format!(r#"<?xml version="1.0" encoding="UTF-16"?>{LOGO}"#)),
+        ]
+    }
+
+    fn harmless_logos() -> Vec<(&'static str, String)> {
+        vec![
+            ("a plain logo", LOGO.to_owned()),
+            ("a logo with a byte order mark", format!("\u{feff}{LOGO}")),
+            (
+                "a declaration, comment and doctype",
+                format!(
+                    "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"no\"?>\n<!-- brand -->\n<!DOCTYPE svg PUBLIC \"-//W3C//DTD SVG 1.1//EN\" \"http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd\">\n{LOGO}\n"
+                ),
+            ),
+            (
+                "references in text",
+                with_child("<text>A&#160;B &amp; C&#xA0;&lt;3</text>"),
+            ),
+            (
+                "a local xlink:href",
+                linked(r##"<defs><path id="p" d="M0 0"/></defs><use xlink:href="#p"/>"##),
+            ),
+            (
+                "a prefixed svg root",
+                r#"<s:svg xmlns:s="http://www.w3.org/2000/svg"><s:rect/></s:svg>"#.to_owned(),
+            ),
+            (
+                "a style CDATA section",
+                with_child("<style><![CDATA[rect { fill: red; }]]></style>"),
+            ),
+        ]
+    }
+
+    fn utf16le(text: &str, bom: bool) -> Vec<u8> {
+        let units = text.encode_utf16().flat_map(u16::to_le_bytes);
+        if bom {
+            [0xff, 0xfe].into_iter().chain(units).collect()
+        } else {
+            units.collect()
+        }
+    }
+
+    fn png(width: u32, height: u32) -> Vec<u8> {
+        let mut bytes = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".to_vec();
+        bytes.extend(width.to_be_bytes());
+        bytes.extend(height.to_be_bytes());
+        bytes.extend([8, 6, 0, 0, 0, 0, 0, 0, 0]);
+        bytes
+    }
+
+    #[test]
+    fn every_svg_the_node_table_calls_unsafe_is_refused() {
+        for (name, text) in unsafe_logos() {
+            assert_eq!(check_logo(text.as_bytes()), Err(SVG_ERROR), "{name} was accepted");
+        }
+    }
+
+    #[test]
+    fn every_svg_the_node_table_calls_harmless_is_accepted() {
+        for (name, text) in harmless_logos() {
+            assert_eq!(check_logo(text.as_bytes()), Ok(()), "{name} was refused");
+        }
+    }
+
+    /// Stricter than Django, which parses with `resolve_entities=False` and so accepts a
+    /// declaration nothing expands; Node refuses it too. Refusing more is safe.
+    #[test]
+    fn an_entity_declaration_is_refused_even_when_harmless() {
+        let declared = r#"<!DOCTYPE svg [<!ENTITY x "y">]><svg xmlns="http://www.w3.org/2000/svg"/>"#;
+        assert_eq!(
+            check_logo(declared.as_bytes()),
+            Err(SVG_ERROR),
+            "a declared entity passed"
+        );
+    }
+
+    #[test]
+    fn utf16_is_refused_with_or_without_a_byte_order_mark() {
+        assert_eq!(
+            check_logo(&utf16le(LOGO, true)),
+            Err(LOGO_FORMAT_ERROR),
+            "a BOM-led UTF-16 file is not sniffed as SVG, as in Django"
+        );
+        assert_eq!(
+            check_logo(&utf16le(LOGO, false)),
+            Err(SVG_ERROR),
+            "UTF-16 without a BOM passed"
+        );
+    }
+
+    #[test]
+    fn bytes_that_are_not_utf8_are_refused() {
+        let bytes = with_child("<text>\u{e9}</text>").replace('\u{e9}', "X").into_bytes();
+        let latin1: Vec<u8> = bytes
+            .into_iter()
+            .map(|byte| if byte == b'X' { 0xe9 } else { byte })
+            .collect();
+        assert_eq!(check_logo(&latin1), Err(SVG_ERROR), "a Latin-1 byte passed");
+    }
+
+    #[test]
+    fn a_png_and_its_dimensions_pass_by_signature() {
+        assert_eq!(check_image(&png(1200, 630)), Ok(()), "a cover-sized PNG was refused");
+        assert_eq!(check_logo(&png(64, 64)), Ok(()), "a PNG logo was refused");
+    }
+
+    #[test]
+    fn a_gif_is_refused_whatever_it_is_named() {
+        let gif = b"GIF89a\x01\x00\x01\x00\x80\x00\x00\xff\xff\xff\x00\x00\x00!\xf9\x04\x01\x00\x00\x00\x00,\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02D\x01\x00;";
+        assert_eq!(check_image(gif), Err(RASTER_FORMAT_ERROR), "a GIF cover passed");
+        assert_eq!(check_logo(gif), Err(LOGO_FORMAT_ERROR), "a GIF logo passed");
+    }
+
+    #[test]
+    fn content_decides_not_the_name() {
+        assert_eq!(
+            check_image(LOGO.as_bytes()),
+            Err(RASTER_FORMAT_ERROR),
+            "an SVG passed as a cover"
+        );
+        let script = with_child("<script>alert(1)</script>");
+        assert_eq!(
+            check_logo(script.as_bytes()),
+            Err(SVG_ERROR),
+            "a scripted SVG passed as a logo"
+        );
+    }
+
+    #[test]
+    fn one_byte_over_eight_megabytes_is_refused_before_the_format() {
+        let mut oversize = png(10, 10);
+        oversize.resize(MAX_IMAGE_SIZE + 1, 0);
+        let too_large = Err("Image too large. Maximum size is 8 MB.");
+        assert_eq!(check_image(&oversize), too_large, "an oversize cover passed");
+        assert_eq!(check_logo(&oversize), too_large, "an oversize logo passed");
+        oversize.truncate(MAX_IMAGE_SIZE);
+        assert_eq!(check_image(&oversize), Ok(()), "exactly 8 MB was refused");
+    }
+
+    #[test]
+    fn a_header_that_claims_too_many_pixels_is_refused() {
+        let bomb = Err("Image dimensions are too large.");
+        assert_eq!(check_image(&png(30_000, 30_000)), bomb, "a pixel-bomb PNG passed");
+        assert_eq!(check_logo(&png(6_000, 4_001)), bomb, "a PNG just over the cap passed");
+        assert_eq!(check_image(&png(6_000, 4_000)), Ok(()), "a PNG at the cap was refused");
+    }
+
+    #[test]
+    fn a_truncated_or_headless_png_is_refused() {
+        let whole = png(10, 10);
+        assert_eq!(
+            check_image(&whole[..20]),
+            Err(RASTER_FORMAT_ERROR),
+            "a PNG cut inside IHDR passed"
+        );
+        assert_eq!(
+            check_image(&whole[..8]),
+            Err(RASTER_FORMAT_ERROR),
+            "a bare PNG signature passed"
+        );
+        let mut headless = whole;
+        headless[12..16].copy_from_slice(b"tEXt");
+        assert_eq!(
+            check_image(&headless),
+            Err(RASTER_FORMAT_ERROR),
+            "a PNG without IHDR passed"
+        );
+    }
 }
