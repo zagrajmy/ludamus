@@ -301,6 +301,7 @@ const cards = (h: H, items: readonly FeedItem[], feed: Feed, kit: Kit) =>
           card,
           copyButton: kit.mount({
             component: CopyLink,
+            name: "CopyLink",
             from: "feed",
             key: card.shareCode,
             props: {

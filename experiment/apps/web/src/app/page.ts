@@ -47,9 +47,10 @@ export type Mount = <
   island: Readonly<{
     component: Parameters<
       typeof HtmlServer.renderToHtml<Name, Props, Model, Msg, Events, never, V>
-    >[0] & { readonly name: Name };
+    >[0];
     from: string;
     key: string;
+    name: Name;
     props: Parameters<
       typeof HtmlServer.renderToHtml<Name, Props, Model, Msg, Events, never, V>
     >[1];
@@ -239,8 +240,8 @@ const renderDocument = Effect.fn("App.renderDocument")(function* renderDocument(
   const pending: Effect.Effect<Island>[] = [];
 
   const kitFor = (h: H): Kit => ({
-    mount: ({ component, from, key, props }) => {
-      const slot = islandSlot(from, component.name, key);
+    mount: ({ component, from, key, name, props }) => {
+      const slot = islandSlot(from, name, key);
 
       pending.push(
         HtmlServer.renderToHtml(component, props, {

@@ -193,6 +193,7 @@ const SpaceRow = (
           .children(Icon(h, pencilSquareOutline, "w-4 h-4")),
         kit.mount({
           component: SpaceMenu,
+          name: "SpaceMenu",
           from: "venues",
           key: id,
           props: {
@@ -300,6 +301,7 @@ const list = panelRoute({
             }),
             kit.mount({
               component: Confirm,
+              name: "Confirm",
               from: "confirm",
               key: "page",
               props: { locale: kit.t.locale },
