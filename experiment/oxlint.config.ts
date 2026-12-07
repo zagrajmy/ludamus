@@ -74,7 +74,12 @@ export default defineConfig({
       },
     },
     {
-      files: ["apps/*/src/client/**", "apps/*/src/ui/**"],
+      files: [
+        "apps/*/src/client/**",
+        "apps/*/src/ui/**",
+        "apps/web/src/app/*.island.ts",
+        "apps/web/src/app/client.ts",
+      ],
       rules: {
         "effect-ui/hydrate-decoded-props": "error",
         "effect-ui/keyed-list-rows": "error",
@@ -85,6 +90,13 @@ export default defineConfig({
         "effect-ui/pure-component-functions": "error",
         "effect-ui/textarea-through-kit": "error",
         "rat-stack-boundaries/no-browser-server-imports": "error",
+      },
+    },
+    {
+      files: ["apps/web/src/app/**"],
+      rules: {
+        "anti-slop-effect/no-manual-tag-comparison": "off",
+        "anti-slop-effect/no-manual-tagged-construction": "off",
       },
     },
     {

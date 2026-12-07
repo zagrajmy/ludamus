@@ -91,7 +91,8 @@ const isFeature = (filename: string) =>
 
 const isBrowserZone = (filename: string) =>
   isFeature(filename) ||
-  /^apps\/[^/]+\/src\/(?:dev\/)?client\/.+/u.test(filename);
+  /^apps\/[^/]+\/src\/(?:dev\/)?client\/.+/u.test(filename) ||
+  /^apps\/[^/]+\/src\/app\/(?:client|[^/]+\.island)\.ts$/u.test(filename);
 
 const unwrapExpression = (node: ESTree.Expression): ESTree.Expression => {
   if (
