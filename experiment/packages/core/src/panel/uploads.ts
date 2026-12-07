@@ -1,6 +1,8 @@
 import { Data, Result } from "effect";
 import { Base64 } from "effect/encoding";
 
+import { isSafeSvg } from "./svg-check.js";
+
 export const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 
 export const IMAGE_TOO_LARGE = "Image too large. Maximum size is 8 MB.";
@@ -66,27 +68,20 @@ const decodedBytes = (dataUrl: string) => {
   return Result.isFailure(decoded) ? null : decoded.success;
 };
 
+const SVG_LEADING_BYTES: ReadonlySet<number> = new Set([
+  0xef, 0xbb, 0xbf, 0x20, 0x09, 0x0d, 0x0a,
+]);
+
 const looksLikeSvg = (bytes: Uint8Array) =>
-  new TextDecoder()
-    .decode(bytes.slice(0, 64))
-    .replace(/^[\uFEFF \t\r\n]+/u, "")
-    .startsWith("<");
+  bytes.slice(0, 64).find((byte) => !SVG_LEADING_BYTES.has(byte)) === 0x3c;
 
-const FORBIDDEN_SVG = [
-  /<\s*(?:[\w-]+:)?script\b/iu,
-  /<\s*(?:[\w-]+:)?foreignobject\b/iu,
-  /\s(?:[\w-]+:)?on[\w-]*\s*=/iu,
-  /<!ENTITY/iu,
-];
+const isSafeSvgBytes = (bytes: Uint8Array) => {
+  const text = Result.try(() =>
+    new TextDecoder("utf-8", { fatal: true }).decode(bytes)
+  );
 
-const ROOT_SVG =
-  /^(?:\s|<\?xml[^>]*\?>|<!--[\s\S]*?-->|<!DOCTYPE[^>]*>)*<\s*(?:[\w-]+:)?svg\b/iu;
-
-export const isSafeSvg = (text: string) =>
-  ROOT_SVG.test(text.replace(/^\uFEFF/u, "")) &&
-  /<\/\s*(?:[\w-]+:)?svg\s*>\s*$/iu.test(text) &&
-  !FORBIDDEN_SVG.some((pattern) => pattern.test(text)) &&
-  !/javascript:/iu.test(text.replaceAll(/\s+/gu, ""));
+  return Result.isSuccess(text) && isSafeSvg(text.success);
+};
 
 export const checkLogoDataUrl = (dataUrl: string): ImageCheck => {
   const bytes = decodedBytes(dataUrl);
@@ -100,7 +95,7 @@ export const checkLogoDataUrl = (dataUrl: string): ImageCheck => {
   }
 
   if (looksLikeSvg(bytes)) {
-    return isSafeSvg(new TextDecoder().decode(bytes))
+    return isSafeSvgBytes(bytes)
       ? ImageCheck.Accepted({ bytes, kind: "svg" })
       : ImageCheck.Refused({ msgid: UNSAFE_SVG });
   }
