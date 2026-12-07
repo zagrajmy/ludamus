@@ -441,6 +441,7 @@ export const SessionCard = <M>(
     .key(`card-${session.id}`)
     .class("h-full min-w-0 print:break-inside-avoid")
     .attr("data-session-wrapper", "")
+    .attr("data-session-card", String(session.id))
     .attr("hidden", options.isHidden ? "" : undefined)
     .children(
       h.div

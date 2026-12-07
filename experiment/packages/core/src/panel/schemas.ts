@@ -27,6 +27,19 @@ export const ScheduledSession = Schema.Struct({
 
 export type ScheduledSession = typeof ScheduledSession.Type;
 
+export const UnscheduledSession = Schema.Struct({
+  categoryName: Schema.String,
+  durationMinutes: Schema.Int,
+  facilitatorName: Schema.String,
+  id: SessionId,
+  participantsLimit: Schema.Int,
+  title: Schema.String,
+});
+
+export type UnscheduledSession = typeof UnscheduledSession.Type;
+
+export const UNSCHEDULED_LIST_LIMIT = 20;
+
 export const SphereManager = Schema.Struct({
   id: UserId,
   name: Schema.String,
