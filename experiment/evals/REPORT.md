@@ -8,14 +8,14 @@ Same seeded database (`dev.e2e.sqlite3`), same machine, same port, one process e
 
 | Page | old TTFB p50 | new TTFB p50 | ratio | old p95 | new p95 | old req/s | new req/s | ratio |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| events feed (crew sphere root) `/` | 141 ms | 25 ms | 0.18× | 188 ms | 48 ms | 55 | 275 | 5.04× |
-| landing (root sphere, anonymous) `/` | 122 ms | 41 ms | 0.34× | 164 ms | 62 ms | 63 | 182 | 2.88× |
-| event page (3 sessions) `/event/autumn-open/` | 280 ms | 65 ms | 0.23× | 347 ms | 107 ms | 28 | 114 | 4.13× |
-| event page (dense, 100+ sessions) `/event/kapitularz-2025-anonymized/` | 453 ms | 206 ms | 0.46× | 713 ms | 360 ms | 17 | 35 | 2.07× |
-| proposal wizard entry `/event/open-mic/session/propose/` | 153 ms | 36 ms | 0.23× | 201 ms | 55 ms | 51 | 209 | 4.09× |
-| about `/about/` | 70 ms | 23 ms | 0.32× | 94 ms | 43 ms | 111 | 292 | 2.62× |
-| panel facilitators (manager) `/panel/event/frostfire-con/facilitators/` | 338 ms | 60 ms | 0.18× | 401 ms | 94 ms | 23 | 125 | 5.40× |
-| event page (signed in) `/event/enroll-states/` | 374 ms | 72 ms | 0.19× | 488 ms | 99 ms | 20 | 109 | 5.34× |
+| events feed (crew sphere root) `/` | 131 ms | 25 ms | 0.19× | 170 ms | 48 ms | 59 | 275 | 4.70× |
+| landing (root sphere, anonymous) `/` | 102 ms | 41 ms | 0.41× | 122 ms | 62 ms | 78 | 182 | 2.32× |
+| event page (3 sessions) `/event/autumn-open/` | 264 ms | 65 ms | 0.24× | 317 ms | 107 ms | 30 | 114 | 3.79× |
+| event page (dense, 100+ sessions) `/event/kapitularz-2025-anonymized/` | 410 ms | 206 ms | 0.50× | 485 ms | 360 ms | 19 | 35 | 1.85× |
+| proposal wizard entry `/event/open-mic/session/propose/` | 134 ms | 36 ms | 0.27× | 150 ms | 55 ms | 59 | 209 | 3.51× |
+| about `/about/` | 57 ms | 23 ms | 0.39× | 73 ms | 43 ms | 138 | 292 | 2.11× |
+| panel facilitators (manager) `/panel/event/frostfire-con/facilitators/` | 300 ms | 60 ms | 0.20× | 356 ms | 94 ms | 27 | 125 | 4.60× |
+| event page (signed in) `/event/enroll-states/` | 360 ms | 72 ms | 0.20× | 399 ms | 99 ms | 22 | 109 | 4.96× |
 
 ## Page weight and browser timings
 
@@ -23,14 +23,14 @@ Cold load in headless Chromium, cache empty. Transfer bytes include headers.
 
 | Page | old status/new | old requests | new requests | old transfer | new transfer | ratio | old HTML | new HTML | old JS | new JS | old CSS | new CSS | old LCP | new LCP | console errors old/new |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| events feed (crew sphere root) | 200/200 | 23 | 16 | 474.1 kB | 674.8 kB | 1.42× | 46.0 kB | 20.1 kB | 103.0 kB | 396.1 kB | 258.9 kB | 206.0 kB | 336 ms | 156 ms | 0/0 |
-| landing (root sphere, anonymous) | 200/200 | 25 | 8 | 619.5 kB | 753.4 kB | 1.22× | 181.5 kB | 92.2 kB | 105.1 kB | 382.1 kB | 258.9 kB | 206.0 kB | 252 ms | 196 ms | 0/0 |
-| event page (3 sessions) | 200/200 | 37 | 26 | 590.1 kB | 842.3 kB | 1.43× | 125.7 kB | 68.8 kB | 157.1 kB | 521.1 kB | 259.9 kB | 206.0 kB | 284 ms | 140 ms | 0/0 |
-| event page (dense, 100+ sessions) | 200/200 | 36 | 28 | 889.9 kB | 1131.6 kB | 1.27× | 440.6 kB | 359.1 kB | 157.1 kB | 534.7 kB | 259.9 kB | 206.0 kB | 304 ms | 168 ms | 0/0 |
-| proposal wizard entry | 200/200 | 23 | 21 | 449.5 kB | 744.1 kB | 1.66× | 51.2 kB | 26.8 kB | 107.0 kB | 479.5 kB | 258.9 kB | 206.0 kB | 188 ms | 116 ms | 0/0 |
-| about | 200/200 | 23 | 6 | 467.4 kB | 656.2 kB | 1.40× | 58.0 kB | 27.0 kB | 103.0 kB | 376.8 kB | 258.9 kB | 206.0 kB | 168 ms | 116 ms | 0/0 |
-| panel facilitators (manager) | 200/200 | 34 | 34 | 997.2 kB | 824.8 kB | 0.83× | 174.7 kB | 82.1 kB | 484.4 kB | 504.2 kB | 258.9 kB | 206.0 kB | 236 ms | 128 ms | 1/0 |
-| event page (signed in) | 200/200 | 44 | 33 | 949.9 kB | 850.2 kB | 0.90× | 114.8 kB | 58.7 kB | 528.7 kB | 550.5 kB | 259.9 kB | 206.0 kB | 224 ms | 132 ms | 1/0 |
+| events feed (crew sphere root) | 200/200 | 25 | 16 | 479.6 kB | 674.8 kB | 1.41× | 46.2 kB | 20.1 kB | 104.6 kB | 396.1 kB | 262.8 kB | 206.0 kB | 164 ms | 156 ms | 0/0 |
+| landing (root sphere, anonymous) | 200/200 | 27 | 8 | 625.1 kB | 753.4 kB | 1.21× | 181.6 kB | 92.2 kB | 106.7 kB | 382.1 kB | 262.8 kB | 206.0 kB | 224 ms | 196 ms | 0/0 |
+| event page (3 sessions) | 200/200 | 46 | 26 | 723.0 kB | 842.3 kB | 1.16× | 126.0 kB | 68.8 kB | 286.8 kB | 521.1 kB | 262.8 kB | 206.0 kB | 184 ms | 140 ms | 0/0 |
+| event page (dense, 100+ sessions) | 200/200 | 45 | 28 | 1022.8 kB | 1131.6 kB | 1.11× | 441.0 kB | 359.1 kB | 286.8 kB | 534.7 kB | 262.8 kB | 206.0 kB | 240 ms | 168 ms | 0/0 |
+| proposal wizard entry | 200/200 | 25 | 21 | 455.0 kB | 744.1 kB | 1.64× | 51.4 kB | 26.8 kB | 108.6 kB | 479.5 kB | 262.8 kB | 206.0 kB | 156 ms | 116 ms | 0/0 |
+| about | 200/200 | 25 | 6 | 473.0 kB | 656.2 kB | 1.39× | 58.1 kB | 27.0 kB | 104.6 kB | 376.8 kB | 262.8 kB | 206.0 kB | 132 ms | 116 ms | 0/0 |
+| panel facilitators (manager) | 200/200 | 40 | 34 | 1014.0 kB | 824.8 kB | 0.81× | 174.8 kB | 82.1 kB | 497.3 kB | 504.2 kB | 262.8 kB | 206.0 kB | 204 ms | 128 ms | 1/0 |
+| event page (signed in) | 200/200 | 56 | 33 | 1093.1 kB | 850.2 kB | 0.78× | 115.1 kB | 58.7 kB | 668.8 kB | 550.5 kB | 262.8 kB | 206.0 kB | 208 ms | 132 ms | 1/0 |
 
 ## Web vitals under throttling
 
@@ -38,14 +38,14 @@ Headless Chromium, 1280×720, CPU slowed 4×, network 150 ms latency and 1.6 Mbi
 
 | Page | old LCP | new LCP | ratio | old CLS | new CLS | old INP | new INP | ratio | steps old/new |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| events feed (crew sphere root) | 1524 ms | 948 ms | 0.62× | 0.0001 | 0.0001 | 80 ms | 56 ms | 0.70× | 2/2 · 2/2 |
-| landing (root sphere, anonymous) | 1892 ms | 1668 ms | 0.88× | 0 | 0 | 264 ms | 192 ms | 0.73× | 2/2 · 2/2 |
-| event page (3 sessions) | 1068 ms | 760 ms | 0.71× | 0.0005 | 0.0005 | 200 ms | 136 ms | 0.68× | 7/10 · 7/10 |
-| event page (dense, 100+ sessions) | 1324 ms | 824 ms | 0.62× | 0.0033 | 0.0019 | 672 ms | 264 ms | 0.39× | 10/10 · 10/10 |
-| proposal wizard entry | 968 ms | 660 ms | 0.68× | 0.0002 | 0.0002 | 112 ms | 96 ms | 0.86× | 2/2 · 2/2 |
-| about | 1076 ms | 680 ms | 0.63× | 0 | 0 | 104 ms | 64 ms | 0.62× | 2/2 · 2/2 |
-| panel facilitators (manager) | 1016 ms | 744 ms | 0.73× | 0.0028 | 0.0014 | 232 ms | 104 ms | 0.45× | 2/2 · 2/2 |
-| event page (signed in) | 1032 ms | 752 ms | 0.73× | 0.0003 | 0.0003 | 232 ms | 128 ms | 0.55× | 9/10 · 9/10 |
+| events feed (crew sphere root) | 1528 ms | 948 ms | 0.62× | 0.0001 | 0.0001 | 72 ms | 56 ms | 0.78× | 2/2 · 2/2 |
+| landing (root sphere, anonymous) | 1864 ms | 1668 ms | 0.89× | 0 | 0 | 168 ms | 192 ms | 1.14× | 2/2 · 2/2 |
+| event page (3 sessions) | 956 ms | 760 ms | 0.79× | 0.0005 | 0.0005 | 152 ms | 136 ms | 0.89× | 7/10 · 7/10 |
+| event page (dense, 100+ sessions) | 1156 ms | 824 ms | 0.71× | 0.0033 | 0.0019 | 416 ms | 264 ms | 0.63× | 10/10 · 10/10 |
+| proposal wizard entry | 1112 ms | 660 ms | 0.59× | 0.0002 | 0.0002 | 88 ms | 96 ms | 1.09× | 2/2 · 2/2 |
+| about | 968 ms | 680 ms | 0.70× | 0 | 0 | 96 ms | 64 ms | 0.67× | 2/2 · 2/2 |
+| panel facilitators (manager) | 908 ms | 744 ms | 0.82× | 0.0018 | 0.0014 | 144 ms | 104 ms | 0.72× | 2/2 · 2/2 |
+| event page (signed in) | 980 ms | 752 ms | 0.77× | 0.0003 | 0.0003 | 168 ms | 128 ms | 0.76× | 9/10 · 9/10 |
 
 ## Third target: Laravel Rust + Inertia React
 
