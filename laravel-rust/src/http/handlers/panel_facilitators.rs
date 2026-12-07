@@ -10,7 +10,7 @@ use laravel::validation::InvalidInput;
 use serde::Serialize;
 
 use crate::http::context::{Context, stored};
-use crate::http::panel::{Panel, Refusal};
+use crate::http::panel::{Panel, panel, safe_next};
 use crate::http::shell::{display_name, set_title};
 
 const ACCREDITATION_TYPES: [(&str, &str); 5] = [
@@ -167,19 +167,6 @@ pub(crate) struct Filters {
     accreditation: Option<String>,
     #[serde(default)]
     organizer: Option<String>,
-}
-
-fn guard(result: laravel::Result<Result<Panel, Refusal>>) -> laravel::Result<Result<Panel, Response>> {
-    Ok(result?.map_err(Response::from))
-}
-
-macro_rules! panel {
-    ($request:expr, $slug:expr, $writes:expr) => {
-        match guard(Panel::load(&$request, &$slug, $writes).await)? {
-            Ok(panel) => panel,
-            Err(response) => return Ok(response),
-        }
-    };
 }
 
 pub(crate) async fn index(
@@ -594,16 +581,9 @@ pub(crate) async fn update(
     Ok(Redirect::to(panel.url(&format!("facilitators/{facilitator_slug}/"))).into_response())
 }
 
-#[laravel::input]
-pub(crate) struct NextInput {
-    next: Option<String>,
-}
-
 /// Django's `safe_next_url`: a same-site path from the form, else the facilitator list.
 fn back(panel: &Panel, request: &Request) -> String {
-    let next = request.parse::<NextInput>().ok().and_then(|input| input.next);
-    next.filter(|path| path.starts_with('/') && !path.starts_with("//"))
-        .unwrap_or_else(|| panel.url("facilitators/"))
+    safe_next(request, panel.url("facilitators/"))
 }
 
 #[derive(db::FromRow)]

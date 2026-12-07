@@ -11,6 +11,7 @@ pub(crate) mod handlers {
     pub(crate) mod landing;
     pub(crate) mod media;
     pub(crate) mod panel_facilitators;
+    pub(crate) mod panel_proposals;
     pub(crate) mod propose;
     pub(crate) mod review_queue;
 }

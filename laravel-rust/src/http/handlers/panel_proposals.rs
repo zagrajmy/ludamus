@@ -1,0 +1,588 @@
+//! The panel's proposal pages for an event: Django's `ProposalsPageView` (the filtered
+//! list and its "Recently deleted" section), `ProposalDetailPageView`, and the delete and
+//! restore actions. Every id in a URL is read inside the event the URL names.
+
+use laravel::db;
+use laravel::http::Redirect;
+use laravel::inertia::{self, props};
+use laravel::prelude::*;
+use serde::Serialize;
+
+use crate::http::context::Locale;
+use crate::http::handlers::event::duration_label;
+use crate::http::panel::{Panel, panel, safe_next};
+use crate::http::shell::set_title;
+
+const STATUSES: [(&str, &str); 4] = [
+    ("pending", "Pending"),
+    ("accepted", "Accepted"),
+    ("on_hold", "On hold"),
+    ("rejected", "Rejected"),
+];
+const SCHEDULED: &str = "scheduled";
+const STATUS_ALL: &str = "all";
+const MULTI_TRACKS: &str = "multi";
+
+#[derive(Serialize)]
+struct Choice {
+    value: String,
+    label: String,
+}
+
+#[derive(db::FromRow)]
+struct Id {
+    id: i64,
+}
+
+#[derive(Serialize, db::FromRow)]
+struct Named {
+    id: i64,
+    name: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct TrackOption {
+    id: i64,
+    name: String,
+    managed: bool,
+}
+
+#[derive(db::FromRow)]
+struct ListRow {
+    id: i64,
+    title: String,
+    facilitator_name: String,
+    category_name: String,
+    status: String,
+    creation_time: String,
+    is_scheduled: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ListItem {
+    id: i64,
+    title: String,
+    host: String,
+    category: String,
+    status: String,
+    is_scheduled: bool,
+    created: String,
+}
+
+fn list_item(panel: &Panel, row: ListRow) -> ListItem {
+    let context = &panel.context;
+    ListItem {
+        created: context
+            .local(&row.creation_time)
+            .map_or_default(|at| crate::dates::render(context.locale, &at, "d M Y H:i")),
+        id: row.id,
+        title: row.title,
+        host: row.facilitator_name,
+        category: row.category_name,
+        status: row.status,
+        is_scheduled: row.is_scheduled,
+    }
+}
+
+#[laravel::query]
+#[derive(Default)]
+pub(crate) struct Filters {
+    #[serde(default)]
+    search: Option<String>,
+    #[serde(default)]
+    status: Option<String>,
+    #[serde(default)]
+    category: Option<String>,
+    #[serde(default)]
+    track: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Shown {
+    search: String,
+    status: String,
+    category: String,
+    track: String,
+}
+
+/// Django's `TrackPanelService.track_filter`: an organizer who manages exactly one track
+/// lands on it unless the URL names a track; a track of another event is a 404.
+fn selected_track(requested: Option<&str>, tracks: &[TrackOption]) -> laravel::Result<Option<i64>> {
+    let managed: Vec<i64> = tracks
+        .iter()
+        .filter(|track| track.managed)
+        .map(|track| track.id)
+        .collect();
+    let Some(requested) = requested else {
+        return Ok(match managed.as_slice() {
+            [only] => Some(*only),
+            _ => None,
+        });
+    };
+    let Ok(id) = requested.trim().parse::<i64>() else {
+        return Ok(None);
+    };
+    if tracks.iter().any(|track| track.id == id) {
+        Ok(Some(id))
+    } else {
+        Err(laravel::abort(404))
+    }
+}
+
+fn status_choices(panel: &Panel) -> Vec<Choice> {
+    STATUSES
+        .iter()
+        .map(|(value, label)| Choice {
+            value: (*value).to_owned(),
+            label: panel.t(label),
+        })
+        .chain(std::iter::once(Choice {
+            value: SCHEDULED.to_owned(),
+            label: panel.t("Scheduled"),
+        }))
+        .collect()
+}
+
+async fn track_options(event_id: i64, user_id: i64) -> laravel::Result<Vec<TrackOption>> {
+    let mut tracks: Vec<TrackOption> = db::query!(
+        "SELECT t.id AS id, t.name AS name FROM track t WHERE t.event_id = {event_id} ORDER BY t.name, t.id"
+    )
+    .select_as::<Named>()
+    .await?
+    .into_iter()
+    .map(|track| TrackOption {
+        id: track.id,
+        name: track.name,
+        managed: false,
+    })
+    .collect();
+    let managed: Vec<Id> = db::query!(
+        "SELECT tm.track_id AS id FROM track_managers tm JOIN track t ON t.id = tm.track_id
+         WHERE t.event_id = {event_id} AND tm.user_id = {user_id}"
+    )
+    .select_as()
+    .await?;
+    for track in &mut tracks {
+        track.managed = managed.iter().any(|row| row.id == track.id);
+    }
+    tracks.sort_by_key(|track| !track.managed);
+    Ok(tracks)
+}
+
+struct ListQuery<'a> {
+    event_id: i64,
+    category_id: Option<i64>,
+    status: &'a str,
+    search: &'a str,
+    track_id: Option<i64>,
+    multi: bool,
+}
+
+/// Django's `list_sessions_by_event`: a status other than "scheduled" means that status
+/// and off the timetable; the search reaches the stored field answers, JSON-encoded too.
+async fn list_rows(query: &ListQuery<'_>) -> laravel::Result<Vec<ListRow>> {
+    let ListQuery {
+        event_id,
+        category_id,
+        status,
+        search,
+        track_id,
+        multi,
+    } = *query;
+    let pattern = format!("%{search}%");
+    let encoded = format!(
+        "%{}%",
+        serde_json::Value::String(search.to_owned())
+            .to_string()
+            .trim_matches('"')
+    );
+    db::query!(
+        "SELECT s.id AS id, s.title AS title, s.facilitator_name AS facilitator_name,
+                COALESCE(c.name, '') AS category_name, s.status AS status, s.creation_time AS creation_time,
+                EXISTS (SELECT 1 FROM agenda_item a WHERE a.session_id = s.id) AS is_scheduled
+         FROM session s LEFT JOIN proposal_category c ON c.id = s.category_id
+         WHERE s.event_id = {event_id} AND s.deleted_at IS NULL
+           AND ({category_id} IS NULL OR s.category_id = {category_id})
+           AND ({status} = '' OR ({status} = 'scheduled' AND EXISTS (SELECT 1 FROM agenda_item a WHERE a.session_id = s.id))
+                OR (s.status = {status} AND NOT EXISTS (SELECT 1 FROM agenda_item a WHERE a.session_id = s.id)))
+           AND ({search} = '' OR s.title LIKE {pattern} OR s.facilitator_name LIKE {pattern}
+                OR EXISTS (SELECT 1 FROM user u WHERE u.id = s.presenter_id AND u.name LIKE {pattern})
+                OR EXISTS (SELECT 1 FROM session_field_value v WHERE v.session_id = s.id
+                           AND (v.value LIKE {pattern} OR v.value LIKE {encoded})))
+           AND ({track_id} IS NULL OR EXISTS (SELECT 1 FROM session_tracks st
+                                               WHERE st.session_id = s.id AND st.track_id = {track_id}))
+           AND (NOT {multi} OR (SELECT COUNT(DISTINCT mt.track_id) FROM session_tracks mt
+                                WHERE mt.session_id = s.id) > 1)
+         ORDER BY s.creation_time DESC, s.id DESC"
+    )
+    .select_as()
+    .await
+}
+
+async fn deleted_rows(event_id: i64) -> laravel::Result<Vec<ListRow>> {
+    db::query!(
+        "SELECT s.id AS id, s.title AS title, s.facilitator_name AS facilitator_name,
+                COALESCE(c.name, '') AS category_name, s.status AS status, s.creation_time AS creation_time,
+                EXISTS (SELECT 1 FROM agenda_item a WHERE a.session_id = s.id) AS is_scheduled
+         FROM session s LEFT JOIN proposal_category c ON c.id = s.category_id
+         WHERE s.event_id = {event_id} AND s.deleted_at IS NOT NULL
+         ORDER BY s.creation_time DESC, s.id DESC"
+    )
+    .select_as()
+    .await
+}
+
+/// The list's status filter: absent means the pending backlog, unknown means every status.
+fn status_filter(raw: Option<String>) -> String {
+    let raw = raw.unwrap_or_else(|| "pending".to_owned());
+    if raw == SCHEDULED || STATUSES.iter().any(|(value, _)| *value == raw) {
+        raw
+    } else {
+        String::new()
+    }
+}
+
+pub(crate) async fn index(
+    Params(slug): Params<String>,
+    Query(filters): Query<Filters>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let panel = panel!(request, slug, false);
+    let (event_id, user_id) = (panel.event.id, panel.user_id);
+    let tracks = track_options(event_id, user_id).await?;
+    let multi = filters.track.as_deref() == Some(MULTI_TRACKS);
+    let track_id = selected_track(filters.track.as_deref(), &tracks)?;
+
+    let categories: Vec<Named> =
+        db::query!("SELECT id, name FROM proposal_category WHERE event_id = {event_id} ORDER BY name, id")
+            .select_as()
+            .await?;
+    let requested_category = filters
+        .category
+        .as_deref()
+        .and_then(|raw| raw.trim().parse::<i64>().ok());
+    let category_id = requested_category.filter(|id| categories.iter().any(|category| category.id == *id));
+
+    let status = status_filter(filters.status.clone());
+    let search = filters.search.clone().unwrap_or_default().trim().to_owned();
+
+    let rows = list_rows(&ListQuery {
+        event_id,
+        category_id,
+        status: &status,
+        search: &search,
+        track_id,
+        multi,
+    })
+    .await?;
+    let deleted = deleted_rows(event_id).await?;
+    let total = db::query!("SELECT COUNT(*) FROM session WHERE event_id = {event_id} AND deleted_at IS NULL")
+        .scalar::<i64>()
+        .await?
+        .unwrap_or(0);
+
+    let shown = Shown {
+        status: if status.is_empty() {
+            STATUS_ALL.to_owned()
+        } else {
+            status.clone()
+        },
+        category: category_id.map_or_default(|id| id.to_string()),
+        track: if multi {
+            MULTI_TRACKS.to_owned()
+        } else {
+            track_id.map_or_default(|id| id.to_string())
+        },
+        search,
+    };
+    let proposals: Vec<ListItem> = rows.into_iter().map(|row| list_item(&panel, row)).collect();
+    let deleted: Vec<ListItem> = deleted.into_iter().map(|row| list_item(&panel, row)).collect();
+    set_title(&panel.context, &panel.t("Proposals"), false);
+    let full_path = panel.context.query.as_ref().map_or_else(
+        || panel.context.path.clone(),
+        |query| format!("{}?{query}", panel.context.path),
+    );
+
+    let chrome = panel.chrome().await?;
+    let shell = panel.shell().await?;
+    Ok(inertia::render(
+        "Panel/Proposals",
+        props! {
+            shell,
+            chrome,
+            proposals,
+            deleted,
+            hasProposals => total > 0,
+            statusFiltered => !status.is_empty(),
+            filters => shown,
+            statuses => status_choices(&panel),
+            categories,
+            tracks,
+            fullPath => full_path,
+        },
+    )
+    .into_response())
+}
+
+#[derive(db::FromRow)]
+struct DetailRow {
+    id: i64,
+    title: String,
+    slug: String,
+    description: String,
+    status: String,
+    creation_time: String,
+    modification_time: String,
+    participants_limit: i64,
+    min_age: i64,
+    duration: String,
+    contact_email: String,
+    facilitator_name: String,
+    category_name: Option<String>,
+    presenter_name: Option<String>,
+    presenter_email: Option<String>,
+}
+
+#[derive(db::FromRow)]
+struct AgendaRow {
+    space_name: Option<String>,
+    start_time: String,
+    end_time: String,
+}
+
+#[derive(Serialize, db::FromRow)]
+#[serde(rename_all = "camelCase")]
+struct FacilitatorLink {
+    slug: String,
+    display_name: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Detail {
+    id: i64,
+    title: String,
+    slug: String,
+    description: String,
+    status: String,
+    created: String,
+    modified: String,
+    participants_limit: i64,
+    min_age: i64,
+    duration: String,
+    contact_email: String,
+    host: String,
+    category: Option<String>,
+    presenter: Option<String>,
+    scheduled: Option<String>,
+}
+
+/// Django's `DATETIME_FORMAT` and `TIME_FORMAT` for the two languages the site speaks.
+const fn formats(locale: Locale) -> (&'static str, &'static str) {
+    match locale {
+        Locale::En => ("N j, Y, P", "P"),
+        Locale::Pl => ("j E Y H:i", "H:i"),
+    }
+}
+
+fn local_label(panel: &Panel, stored: &str, format: &str) -> String {
+    panel
+        .context
+        .local(stored)
+        .map_or_default(|at| crate::dates::render(panel.context.locale, &at, format))
+}
+
+fn not_found(panel: &Panel, back: String) -> laravel::Result<Response> {
+    inertia::flash("error", panel.t("Proposal not found."))?;
+    Ok(Redirect::to(back).into_response())
+}
+
+fn back_to_list(panel: &Panel, request: &Request) -> String {
+    safe_next(request, panel.url("proposals/"))
+}
+
+pub(crate) async fn show(
+    Params((slug, proposal_id)): Params<(String, i64)>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let panel = panel!(request, slug, false);
+    let event_id = panel.event.id;
+    let back = back_to_list(&panel, &request);
+    let row: Option<DetailRow> = db::query!(
+        "SELECT s.id AS id, s.title AS title, s.slug AS slug, s.description AS description, s.status AS status,
+                s.creation_time AS creation_time, s.modification_time AS modification_time,
+                s.participants_limit AS participants_limit, s.min_age AS min_age, s.duration AS duration,
+                s.contact_email AS contact_email, s.facilitator_name AS facilitator_name,
+                c.name AS category_name, u.name AS presenter_name, u.email AS presenter_email
+         FROM session s
+         LEFT JOIN proposal_category c ON c.id = s.category_id
+         LEFT JOIN user u ON u.id = s.presenter_id
+         WHERE s.id = {proposal_id} AND s.event_id = {event_id} AND s.deleted_at IS NULL"
+    )
+    .select_one_as()
+    .await?;
+    let Some(row) = row else {
+        return not_found(&panel, panel.url("proposals/"));
+    };
+    let agenda: Option<AgendaRow> = db::query!(
+        "SELECT sp.name AS space_name, a.start_time AS start_time, a.end_time AS end_time
+         FROM agenda_item a LEFT JOIN space sp ON sp.id = a.space_id WHERE a.session_id = {proposal_id}"
+    )
+    .select_one_as()
+    .await?;
+    let facilitators: Vec<FacilitatorLink> = db::query!(
+        "SELECT f.slug AS slug, f.display_name AS display_name
+         FROM session_facilitators sf JOIN facilitator f ON f.id = sf.facilitator_id
+         WHERE sf.session_id = {proposal_id} AND f.event_id = {event_id} AND f.deleted_at IS NULL
+         ORDER BY f.display_name, f.id"
+    )
+    .select_as()
+    .await?;
+
+    let (date_time, time) = formats(panel.context.locale);
+    let scheduled = agenda.map(|item| {
+        let space = item.space_name.unwrap_or_else(|| panel.t("No space"));
+        panel
+            .t("Scheduled in %(space)s, %(start)s – %(end)s")
+            .replace("%(space)s", &space)
+            .replace("%(start)s", &local_label(&panel, &item.start_time, date_time))
+            .replace("%(end)s", &local_label(&panel, &item.end_time, time))
+    });
+    let detail = Detail {
+        created: local_label(&panel, &row.creation_time, date_time),
+        modified: local_label(&panel, &row.modification_time, date_time),
+        duration: duration_label(&row.duration),
+        presenter: row
+            .presenter_name
+            .zip(row.presenter_email)
+            .map(|(name, email)| format!("{name} · {email}")),
+        id: row.id,
+        title: row.title,
+        slug: row.slug,
+        description: row.description,
+        status: row.status,
+        participants_limit: row.participants_limit,
+        min_age: row.min_age,
+        contact_email: row.contact_email,
+        host: row.facilitator_name,
+        category: row.category_name,
+        scheduled,
+    };
+    set_title(
+        &panel.context,
+        &format!("{} • {}", detail.title, panel.t("Proposals")),
+        false,
+    );
+
+    let chrome = panel.chrome().await?;
+    let shell = panel.shell().await?;
+    Ok(inertia::render(
+        "Panel/ProposalDetail",
+        props! { shell, chrome, proposal => detail, facilitators, back },
+    )
+    .into_response())
+}
+
+#[derive(db::FromRow)]
+struct Placed {
+    id: i64,
+    space_id: Option<i64>,
+    start_time: String,
+    end_time: String,
+}
+
+/// Django's `SessionDeletionService.soft_delete`: a placed session leaves the timetable
+/// first (back to pending, with the unassignment logged), then the row is marked deleted.
+pub(crate) async fn destroy(
+    Params((slug, proposal_id)): Params<(String, i64)>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let panel = panel!(request, slug, true);
+    let back = back_to_list(&panel, &request);
+    let (event_id, user_id) = (panel.event.id, panel.user_id);
+    let now = panel.context.now_stored();
+    let deleted = db::transaction(async |tx| {
+        let alive = db::query!(
+            tx,
+            "SELECT id FROM session WHERE id = {proposal_id} AND event_id = {event_id} AND deleted_at IS NULL"
+        )
+        .scalar::<i64>()
+        .await?;
+        if alive.is_none() {
+            return Ok(false);
+        }
+        let placed: Option<Placed> = db::query!(
+            tx,
+            "SELECT id, space_id, start_time, end_time FROM agenda_item WHERE session_id = {proposal_id}"
+        )
+        .select_one_as()
+        .await?;
+        if let Some(Placed {
+            id: agenda_id,
+            space_id,
+            start_time: start,
+            end_time: end,
+        }) = placed
+        {
+            db::query!(tx, "DELETE FROM agenda_item WHERE id = {agenda_id}")
+                .update()
+                .await?;
+            db::query!(
+                tx,
+                "UPDATE session SET status = 'pending', schedule_confirmed = 0 WHERE id = {proposal_id}"
+            )
+            .update()
+            .await?;
+            db::query!(
+                tx,
+                "INSERT INTO schedule_change_log (action, old_start_time, old_end_time, new_start_time, new_end_time,
+                     creation_time, event_id, new_space_id, old_space_id, session_id, user_id, acknowledged_by_id,
+                     acknowledgement_time, important, moved_from_id)
+                 VALUES ('unassign', {start}, {end}, NULL, NULL, {now}, {event_id}, NULL, {space_id}, {proposal_id},
+                     {user_id}, NULL, NULL, 0, NULL)"
+            )
+            .insert()
+            .await?;
+        }
+        db::query!(tx, "UPDATE session SET deleted_at = {now} WHERE id = {proposal_id}")
+            .update()
+            .await?;
+        Ok(true)
+    })
+    .await?;
+    if !deleted {
+        return not_found(&panel, back);
+    }
+    tracing::info!(event_id, session_id = proposal_id, user_id, "proposal deleted");
+    inertia::flash("success", panel.t("Proposal deleted."))?;
+    Ok(Redirect::to(back).into_response())
+}
+
+pub(crate) async fn restore(
+    Params((slug, proposal_id)): Params<(String, i64)>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let panel = panel!(request, slug, true);
+    let back = back_to_list(&panel, &request);
+    let event_id = panel.event.id;
+    let restored = db::query!(
+        "UPDATE session SET deleted_at = NULL
+         WHERE id = {proposal_id} AND event_id = {event_id} AND deleted_at IS NOT NULL"
+    )
+    .update()
+    .await?;
+    if restored == 0 {
+        return not_found(&panel, back);
+    }
+    tracing::info!(
+        event_id,
+        session_id = proposal_id,
+        user_id = panel.user_id,
+        "proposal restored"
+    );
+    inertia::flash("success", panel.t("Proposal restored."))?;
+    Ok(Redirect::to(back).into_response())
+}

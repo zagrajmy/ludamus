@@ -4,6 +4,7 @@ import type { ShellProps } from "../../layouts/Shell";
 
 import { Icon } from "../../components/Icon";
 import { arrowUturnLeftOutline, pencilSquareOutline } from "../../components/icons";
+import { StatusBadge } from "../../components/StatusBadge";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout, TabShell } from "../../layouts/Panel";
 
@@ -27,22 +28,6 @@ type Session = {
   isDeleted: boolean;
   isScheduled: boolean;
 };
-
-function statusLabel(t: (msgid: string) => string, session: Session) {
-  if (session.isScheduled && session.status === "accepted") {
-    return t("Scheduled");
-  }
-  switch (session.status) {
-    case "accepted":
-      return t("Accepted");
-    case "on_hold":
-      return t("On hold");
-    case "rejected":
-      return t("Rejected");
-    default:
-      return t("Pending");
-  }
-}
 
 function Term({
   label,
@@ -189,9 +174,11 @@ export default function FacilitatorDetailPage({
                           {t("Deleted")}
                         </span>
                       )}
-                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-bg-tertiary text-foreground-secondary">
-                        {statusLabel(t, session)}
-                      </span>
+                      <StatusBadge
+                        t={t}
+                        status={session.status}
+                        isScheduled={session.isScheduled}
+                      />
                     </span>
                   </li>
                 ))}

@@ -2,7 +2,10 @@ use laravel::inertia::Page;
 use laravel::prelude::*;
 
 use crate::http::context::Context;
-use crate::http::handlers::{about, enroll, event, feed, landing, media, panel_facilitators as facilitators, propose};
+use crate::http::handlers::{
+    about, enroll, event, feed, landing, media, panel_facilitators as facilitators, panel_proposals as proposals,
+    propose,
+};
 
 /// Django's legacy-link shim: event URLs lost their `chronology/` segment, query kept.
 async fn drop_chronology(request: Request) -> Redirect {
@@ -63,6 +66,13 @@ pub(crate) fn routes(route: &mut Router) {
     route.post(
         "/panel/event/{slug}/facilitators/{facilitator}/do/restore",
         facilitators::restore,
+    );
+    route.get("/panel/event/{slug}/proposals/", proposals::index);
+    route.get("/panel/event/{slug}/proposals/{proposal}/", proposals::show);
+    route.post("/panel/event/{slug}/proposals/{proposal}/do/delete", proposals::destroy);
+    route.post(
+        "/panel/event/{slug}/proposals/{proposal}/do/restore",
+        proposals::restore,
     );
     // Django's liveness URL, which the e2e harness polls on every target.
     route.get("/healthz/", async || "ok");

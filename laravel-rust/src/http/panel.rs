@@ -124,3 +124,30 @@ impl Panel {
         format!("/panel/event/{}/{rest}", self.event.slug)
     }
 }
+
+pub(crate) fn guard(result: laravel::Result<Result<Panel, Refusal>>) -> laravel::Result<Result<Panel, Response>> {
+    Ok(result?.map_err(Response::from))
+}
+
+/// Loads the panel for a handler, or returns the refusal's response from it.
+macro_rules! panel {
+    ($request:expr, $slug:expr, $writes:expr) => {
+        match $crate::http::panel::guard($crate::http::panel::Panel::load(&$request, &$slug, $writes).await)? {
+            Ok(panel) => panel,
+            Err(response) => return Ok(response),
+        }
+    };
+}
+pub(crate) use panel;
+
+#[laravel::input]
+pub(crate) struct NextInput {
+    next: Option<String>,
+}
+
+/// Django's `safe_next_url`: a same-site path from the form, else `fallback`.
+pub(crate) fn safe_next(request: &Request, fallback: String) -> String {
+    let next = request.parse::<NextInput>().ok().and_then(|input| input.next);
+    next.filter(|path| path.starts_with('/') && !path.starts_with("//"))
+        .unwrap_or(fallback)
+}
