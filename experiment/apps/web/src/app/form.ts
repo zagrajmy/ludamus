@@ -40,6 +40,9 @@ type Shown<F extends Fields> = {
 
 type PanelPath = `/panel/event/:slug/${string}`;
 
+const domId = (name: string) =>
+  `id_${name.replace(/Id$/u, "").replaceAll(/[A-Z]/gu, (upper) => `_${upper.toLowerCase()}`)}`;
+
 const say = (t: Translator, message: Message) =>
   t.t(message.msgid, message.vars);
 
@@ -63,7 +66,7 @@ const Control = (
   const { field, form, name } = options;
   const got = form.get(name);
   const value = Predicate.isString(got) ? got : "";
-  const id = `id_${name}`;
+  const id = domId(name);
   const invalid = options.invalid ? "true" : undefined;
 
   switch (field.kind) {
@@ -204,7 +207,7 @@ export const formPage = <F extends Fields>(
                 return h.div.class("flex flex-col gap-y-0.5").children(
                   field.kind !== "checkbox" &&
                     h.label
-                      .attr("for", `id_${name}`)
+                      .attr("for", domId(name))
                       .class(`${labelLook} mb-1`)
                       .children(t.t(field.label)),
                   Control(h, {
