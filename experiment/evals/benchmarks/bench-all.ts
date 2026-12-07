@@ -28,6 +28,7 @@ const { values } = parseArgs({
     lighthouse: { default: false, type: "boolean" },
     "load-only": { default: false, type: "boolean" },
     "node-cluster": { default: false, type: "boolean" },
+    "node-threads": { default: false, type: "boolean" },
     only: { type: "string" },
     page: { multiple: true, type: "string" },
     repeat: { default: "1", type: "string" },
@@ -39,6 +40,22 @@ const { values } = parseArgs({
 const targets = new Set(values.only?.split(",") ?? ["old", "new", "rust"]);
 
 const repoRoot = path.resolve(import.meta.dirname, "../../..");
+
+const nodeLaunchers = {
+  cluster: { entry: "evals/benchmarks/node-cluster.ts", label: "new-cluster" },
+  single: { entry: "apps/server/dist/main.js", label: "new" },
+  threads: { entry: "evals/benchmarks/node-threads.ts", label: "new-threads" },
+};
+
+const nodeLauncherName = () => {
+  if (values["node-threads"]) {
+    return "threads";
+  }
+
+  return values["node-cluster"] ? "cluster" : "single";
+};
+
+const nodeLauncher = nodeLaunchers[nodeLauncherName()];
 
 const experiment = path.resolve(repoRoot, "experiment");
 
@@ -280,9 +297,7 @@ const benchNew = async (label: string) => {
   const server = spawn(
     "taskset",
     onCores(serverCores, "node", [
-      values["node-cluster"]
-        ? path.resolve(experiment, "evals/benchmarks/node-cluster.ts")
-        : path.resolve(experiment, "apps/server/dist/main.js"),
+      path.resolve(experiment, nodeLauncher.entry),
     ]),
     {
       cwd: experiment,
@@ -477,9 +492,7 @@ await inSequence(roundRobinSoASlowStretchLandsOnEveryTarget, async (run) => {
   }
 
   if (targets.has("new")) {
-    await benchNew(
-      runLabel(values["node-cluster"] ? "new-cluster" : "new", run)
-    );
+    await benchNew(runLabel(nodeLauncher.label, run));
   }
 
   if (targets.has("rust")) {

@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 
 export type ProcessUsage = Readonly<{
   cpuSeconds: number;
+  peakPssBytes: number;
   peakRssBytes: number;
 }>;
 
@@ -25,6 +26,18 @@ const rssOf = (pid: number) => {
     const line = readFileSync(`/proc/${pid}/status`, "utf-8")
       .split("\n")
       .find((entry) => entry.startsWith("VmRSS:"));
+
+    return line === undefined ? 0 : Number(line.split(/\s+/u)[1]) * 1024;
+  } catch {
+    return 0;
+  }
+};
+
+const pssOf = (pid: number) => {
+  try {
+    const line = readFileSync(`/proc/${pid}/smaps_rollup`, "utf-8")
+      .split("\n")
+      .find((entry) => entry.startsWith("Pss:"));
 
     return line === undefined ? 0 : Number(line.split(/\s+/u)[1]) * 1024;
   } catch {
@@ -75,6 +88,10 @@ export const treeCpuSeconds = (roots: readonly number[]) =>
 
 const treeRssBytes = (root: number) => sum(withDescendants(root).map(rssOf));
 
+const treePssBytes = (root: number) => sum(withDescendants(root).map(pssOf));
+
+const rssSamplesPerPssSample = 4;
+
 export const sampleProcesses = (pids: Readonly<Record<string, number>>) => {
   const startCpu = Object.fromEntries(
     Object.entries(pids).map(([name, pid]) => [name, treeCpuSeconds([pid])])
@@ -84,10 +101,25 @@ export const sampleProcesses = (pids: Readonly<Record<string, number>>) => {
     Object.keys(pids).map((name) => [name, 0])
   );
 
+  const sharedCountedOnce: Record<string, number> = Object.fromEntries(
+    Object.keys(pids).map((name) => [name, 0])
+  );
+
+  let samples = 0;
+
   const sample = () => {
     for (const [name, pid] of Object.entries(pids)) {
       peaks[name] = Math.max(peaks[name] ?? 0, treeRssBytes(pid));
+
+      if (samples % rssSamplesPerPssSample === 0) {
+        sharedCountedOnce[name] = Math.max(
+          sharedCountedOnce[name] ?? 0,
+          treePssBytes(pid)
+        );
+      }
     }
+
+    samples += 1;
   };
 
   sample();
@@ -103,6 +135,7 @@ export const sampleProcesses = (pids: Readonly<Record<string, number>>) => {
         name,
         {
           cpuSeconds: treeCpuSeconds([pid]) - (startCpu[name] ?? 0),
+          peakPssBytes: sharedCountedOnce[name] ?? 0,
           peakRssBytes: peaks[name] ?? 0,
         },
       ])
