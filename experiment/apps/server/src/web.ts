@@ -1,13 +1,11 @@
 import { AppConfig } from "@zagrajmy/core";
-import { Effect, FileSystem, Path, Predicate, Result, Schema } from "effect";
+import { Effect, FileSystem, Path, Predicate, Schema } from "effect";
 import {
   HttpRouter,
   HttpServerRequest,
   HttpServerResponse,
   HttpStaticServer,
 } from "effect/http";
-
-import { RequestContext } from "./request-context.js";
 
 export class WebBuildMissing extends Schema.TaggedError<
   WebBuildMissing,
@@ -89,11 +87,6 @@ const loadBuild = Effect.fn("Web.loadBuild")(function* loadBuild() {
   };
 });
 
-const unknownHostPage = (host: string) =>
-  HttpServerResponse.text(`Not found: no sphere is served at ${host}.`, {
-    status: 404,
-  });
-
 const refusedMethod = HttpServerResponse.empty({
   headers: { allow: ALLOWED_METHODS },
   status: 405,
@@ -105,7 +98,6 @@ export const webRoutes = HttpRouter.use(
   Effect.fn("Web.routes")(function* webRoutes(router) {
     const build = yield* loadBuild();
     const config = yield* AppConfig;
-    const context = yield* RequestContext;
 
     const staticFiles = yield* HttpStaticServer.make({
       index: undefined,
@@ -126,12 +118,6 @@ export const webRoutes = HttpRouter.use(
 
       if (target.origin !== new URL(origin).origin) {
         return badRequest;
-      }
-
-      const sphere = yield* context.sphere(host).pipe(Effect.result);
-
-      if (Result.isFailure(sphere)) {
-        return unknownHostPage(host);
       }
 
       const signal = yield* Effect.abortSignal;

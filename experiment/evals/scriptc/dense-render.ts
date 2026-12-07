@@ -102,7 +102,8 @@ export const openDensePage = (paths: {
 
   const renderDensePage = Effect.gen(function* renderDensePage() {
     const context = yield* loadRequestContext(
-      new Request(url, { headers: { host: captured.host } })
+      new Request(url, { headers: { host: captured.host } }),
+      captured.sphere
     );
 
     const flags = yield* loadEventPage(context, captured.slug);

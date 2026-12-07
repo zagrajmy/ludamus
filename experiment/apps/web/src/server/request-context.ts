@@ -2,24 +2,13 @@ import { SessionResolver } from "@zagrajmy/auth";
 import type { SphereChromeRow, ViewerChromeRow } from "@zagrajmy/core/feed";
 import { NotificationStore } from "@zagrajmy/core/ports/notification-store";
 import { ShellStore } from "@zagrajmy/core/ports/shell-store";
-import { Clock, Config, Effect, Option, Schema } from "effect";
+import { Clock, Config, Effect, Option } from "effect";
 
 import { negotiateLocale, statedLocale, translator } from "../ui/i18n.js";
 import type { Translator } from "../ui/i18n.js";
 import { instantFromMillis } from "./format/instant.js";
 import type { Instant } from "./format/instant.js";
 import { MissingRootSphere } from "./missing-root-sphere.js";
-
-export class UnknownSphere extends Schema.TaggedError<
-  UnknownSphere,
-  { readonly brand: unique symbol }
->()("UnknownSphere", {
-  host: Schema.String,
-}) {
-  override get message(): string {
-    return `No sphere is served at ${this.host}`;
-  }
-}
 
 export type RequestContext = Readonly<{
   hasPanelAccess: boolean;
@@ -42,18 +31,14 @@ const cookie = (header: string | null, name: string) =>
     .find((pair) => pair.startsWith(`${name}=`))
     ?.slice(name.length + 1);
 
+export const requestHost = (request: Request) =>
+  request.headers.get("host") ?? new URL(request.url).host;
+
 export const loadRequestContext = Effect.fn("RequestContext.load")(
-  function* loadRequestContext(request: Request) {
+  function* loadRequestContext(request: Request, sphere: SphereChromeRow) {
     const url = new URL(request.url);
-    const host = request.headers.get("host") ?? url.host;
     const shells = yield* ShellStore;
     const rootSiteId = yield* Config.Int("SITE_ID").pipe(Config.withDefault(1));
-    const sphere = yield* shells.sphereByDomain(host);
-
-    if (Option.isNone(sphere)) {
-      return yield* new UnknownSphere({ host });
-    }
-
     const rootSphere = yield* shells.sphereBySite(rootSiteId);
 
     if (Option.isNone(rootSphere)) {
@@ -69,7 +54,7 @@ export const loadRequestContext = Effect.fn("RequestContext.load")(
     const viewer = Option.isNone(user)
       ? Option.none<ViewerChromeRow>()
       : yield* shells.viewer({
-          sphereId: sphere.value.id,
+          sphereId: sphere.id,
           userId: user.value.id,
         });
 
@@ -96,13 +81,13 @@ export const loadRequestContext = Effect.fn("RequestContext.load")(
         onNone: () => false,
         onSome: (found) => found.isSuperuser === 1 || found.sphereRole !== null,
       }),
-      host,
-      isRootSphere: sphere.value.id === rootSphere.value.id,
+      host: requestHost(request),
+      isRootSphere: sphere.id === rootSphere.value.id,
       now: instantFromMillis(millis),
       request,
       rootSphere: rootSphere.value,
       scheme: url.protocol,
-      sphere: sphere.value,
+      sphere,
       translator: translator(locale),
       url,
       viewer,
