@@ -17,6 +17,7 @@ import {
 import { ScheduleControls, type View } from "../components/event/Filters";
 import { EventHero, type Hero } from "../components/event/Hero";
 import { Ledger } from "../components/event/Ledger";
+import { ReviewQueue, type ReviewQueueProps } from "../components/event/ReviewQueue";
 import { RoomLanes } from "../components/event/RoomLanes";
 import { type Day, type Roster, type Session, type TagField } from "../components/event/schedule";
 import { SessionDialog } from "../components/event/SessionDialog";
@@ -44,6 +45,7 @@ type Props = {
   signedIn: boolean;
   sessions: Session[];
   roster: Roster | null;
+  reviewQueue: ReviewQueueProps | null;
 };
 
 /** Django's "You're signed up for N sessions!" box, each title opening its dialog. */
@@ -152,6 +154,7 @@ export default function Event({
   signedIn,
   sessions,
   roster,
+  reviewQueue,
 }: Props) {
   const { t } = translator(shell.locale);
   const page = usePage<Props>();
@@ -381,6 +384,7 @@ export default function Event({
         {visible.size > 0 && layout}
       </div>
       {hero.isProposalActive && <ProposeCta slug={hero.slug} />}
+      {reviewQueue !== null && <ReviewQueue queue={reviewQueue} />}
       <SessionDialog
         session={selected}
         roster={roster}

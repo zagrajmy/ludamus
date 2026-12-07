@@ -31,7 +31,7 @@ use crate::propose_form::{self as form, Errors, Input, OrgField, answered, check
 const STEP_KEYS: [&str; 5] = ["personal", "category", "days", "details", "review"];
 const LOGIN_URL: &str = "/crowd/login-required/";
 const PROGRAMME_DAY_STARTS_AT_HOUR: i64 = 6;
-const DAY_PARTS: [(&str, &str, i8, i8); 4] = [
+pub(crate) const DAY_PARTS: [(&str, &str, i8, i8); 4] = [
     ("morning", "Morning", 6, 12),
     ("afternoon", "Afternoon", 12, 18),
     ("evening", "Evening", 18, 24),
@@ -224,14 +224,14 @@ async fn organizer_fields(
         .collect())
 }
 
-fn programme_day(at: Timestamp, zone: &TimeZone) -> Date {
+pub(crate) fn programme_day(at: Timestamp, zone: &TimeZone) -> Date {
     at.saturating_sub(SignedDuration::from_hours(PROGRAMME_DAY_STARTS_AT_HOUR))
         .unwrap_or(at)
         .to_zoned_datetime(zone.clone())
         .date()
 }
 
-fn part_window(day: Date, opens: i8, closes: i8, zone: &TimeZone) -> Option<(Timestamp, Timestamp)> {
+pub(crate) fn part_window(day: Date, opens: i8, closes: i8, zone: &TimeZone) -> Option<(Timestamp, Timestamp)> {
     let at = |hour: i8| -> Option<Timestamp> {
         let (day, hour) = if hour >= 24 {
             (day.tomorrow().ok()?, hour.saturating_sub(24))

@@ -15,6 +15,7 @@ use serde::Serialize;
 use crate::dates;
 use crate::http::context::{Context, Locale, parse_stored};
 use crate::http::handlers::feed::placeholder_cover_url;
+use crate::http::handlers::review_queue::review_queue;
 use crate::http::shell::{Preview, display_name, gravatar, page_title, set_preview, shell, show_title, summary};
 use crate::markdown;
 
@@ -944,6 +945,15 @@ struct EventMoment {
     is_proposal_active: bool,
 }
 
+/// Django's `is_proposal_window_open`: its dates alone, whether or not the event is published.
+fn proposal_window_open(context: &Context, event: &EventRow) -> bool {
+    let now_stored = context.now_stored();
+    match (&event.proposal_start_time, &event.proposal_end_time) {
+        (Some(opens), Some(closes)) => opens.as_str() <= now_stored.as_str() && now_stored.as_str() <= closes.as_str(),
+        _ => false,
+    }
+}
+
 fn event_moment(context: &Context, event: &EventRow) -> EventMoment {
     let now = context.now;
     let now_stored = context.now_stored();
@@ -953,10 +963,7 @@ fn event_moment(context: &Context, event: &EventRow) -> EventMoment {
         .publication_time
         .as_deref()
         .is_some_and(|at| at <= now_stored.as_str());
-    let proposal_window = match (&event.proposal_start_time, &event.proposal_end_time) {
-        (Some(opens), Some(closes)) => opens.as_str() <= now_stored.as_str() && now_stored.as_str() <= closes.as_str(),
-        _ => false,
-    };
+    let proposal_window = proposal_window_open(context, event);
     EventMoment {
         start,
         end,
@@ -1406,6 +1413,11 @@ pub(crate) async fn show(Params(slug): Params<String>, request: Request) -> lara
     let has_enrollable_sessions = cards.iter().any(|card| card.takes_enrollment);
     let signed_in = context.viewer.is_some();
     let notices = programme.access.banners;
+    let review_queue = if proposal_window_open(&context, &event) {
+        review_queue(&context, event.id, &event.slug, event.use_session_cover_placeholders).await?
+    } else {
+        None
+    };
 
     Ok(laravel::inertia::render(
         "Event",
@@ -1419,6 +1431,7 @@ pub(crate) async fn show(Params(slug): Params<String>, request: Request) -> lara
             hasEnrollableSessions => has_enrollable_sessions,
             signedIn => signed_in,
             sessions => cards,
+            reviewQueue => review_queue,
             roster,
         },
     ))
