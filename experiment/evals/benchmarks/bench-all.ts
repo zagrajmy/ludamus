@@ -297,6 +297,7 @@ const benchNew = async (label: string) => {
   const server = spawn(
     "taskset",
     onCores(serverCores, "node", [
+      "--conditions=production",
       path.resolve(experiment, nodeLauncher.entry),
     ]),
     {

@@ -1,3 +1,4 @@
+import { updateEventSettings } from "./event-settings.js";
 import {
   createFacilitator,
   deleteFacilitator,
@@ -12,9 +13,12 @@ import {
   restoreProposal,
   saveProposal,
 } from "./proposals.js";
+import { updateSphereSettings } from "./sphere-settings.js";
 import { createTrack, deleteTrack, updateTrack } from "./tracks.js";
 
 export const panelCapabilities = [
+  updateEventSettings,
+  updateSphereSettings,
   createTrack,
   updateTrack,
   deleteTrack,

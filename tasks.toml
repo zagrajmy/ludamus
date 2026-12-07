@@ -266,7 +266,7 @@ fi
 if [ ! -f apps/server/dist/main.js ] || [ ! -f apps/web/dist/server/foldkit.build.json ]; then
   pnpm build
 fi
-exec node apps/server/dist/main.js
+exec node --conditions=production apps/server/dist/main.js
 '''
 env = { _.file = '.env.e2e', DATABASE_PATH = "{{ config_root }}/dev.e2e.sqlite3", PORT = "8000", PUBLIC_ORIGIN = "http://localhost:8000" }
 

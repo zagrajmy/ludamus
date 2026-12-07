@@ -235,6 +235,7 @@ describe("proposal form on effect/ui", () => {
           ProposalFormMessage.ChosenCover({
             dataUrl: "data:image/png;base64,AAAA",
             name: "cover.png",
+            previewUrl: "blob:cover",
           })
         )
         .send(ProposalFormMessage.Submitted({ entries: [["title", "T"]] }))

@@ -7,12 +7,7 @@ import { Html } from "effect/ui/html";
 import { cx } from "../../../ui/cx.js";
 import type { Translator } from "../../../ui/i18n.js";
 import { Locale, translator } from "../../../ui/i18n.js";
-import {
-  arrowUpTrayOutline,
-  checkOutline,
-  plusOutline,
-  xMarkOutline,
-} from "../../../ui/icons.js";
+import { checkOutline, plusOutline } from "../../../ui/icons.js";
 import type { PanelCurrentEvent } from "../../panel/chrome.js";
 import { errorsFor } from "../../panel/errors.js";
 import { durationLabel } from "../../panel/proposals/duration.js";
@@ -21,12 +16,16 @@ import {
   ProposalFormValues,
 } from "../../panel/proposals/flags.js";
 import { LinkButton } from "../kit/button.js";
+import {
+  IMAGE_ACCEPT,
+  ImageDropzone,
+  readPickedImage,
+} from "../kit/dropzone.js";
+import type { ShownImage } from "../kit/dropzone.js";
 import { inputLook, labelLook, selectLook } from "../kit/form.js";
 import { Icon } from "../kit/icon.js";
 import { IslandSlot } from "../shell/islands.js";
 import type { PanelPageView } from "./panel-view.js";
-
-const IMAGE_ACCEPT = "image/jpeg,image/png,image/webp,image/avif";
 
 const COVER_INPUT_ID = "id_cover_image";
 
@@ -223,58 +222,7 @@ const CheckboxRow = <M>(
       options.label
     );
 
-type CoverView = Option.Option<Readonly<{ name: string; url: string }>>;
-
-const CoverPreview = <M>(
-  h: Html.H<M>,
-  options: Readonly<{
-    clear: M;
-    image: Readonly<{ name: string; url: string }>;
-    t: Translator;
-  }>
-) =>
-  h.div
-    .attr("data-dropzone-selected", "")
-    .class(
-      "pointer-events-none absolute -inset-px z-10 block rounded-[inherit] overflow-hidden"
-    )
-    .children(
-      h.img
-        .attrs({
-          alt: "",
-          "data-dropzone-preview": "",
-          height: "400",
-          src: options.image.url,
-          width: "800",
-        })
-        .class("absolute inset-0 w-full h-full object-cover"),
-      h.div
-        .class(
-          "absolute inset-x-0 bottom-0 flex items-baseline justify-between gap-3 pt-28 pb-2 px-3 scrim-t"
-        )
-        .children(
-          h.p
-            .attr("data-dropzone-name", "")
-            .class("min-w-0 truncate text-sm font-medium text-white")
-            .children(options.image.name)
-        ),
-      h.div
-        .attrs({ "aria-hidden": "true", "data-dropzone-safe-zone": "" })
-        .class(
-          "pointer-events-none absolute inset-y-[36%] rounded-sm border border-dashed border-white/70 drop-shadow-[0_0_1px_rgba(0,0,0,0.7)] inset-x-[2%]"
-        ),
-      h.button
-        .attrs({
-          "aria-label": options.t.t("Remove image"),
-          "data-dropzone-clear": "",
-          type: "button",
-        })
-        .class(
-          "pointer-events-auto absolute top-2 right-2 p-1.5 rounded-md text-white hover:bg-white/15 transition-colors shrink-0"
-        )
-        .on("click", options.clear)
-        .children(Icon(h, xMarkOutline, "w-4 h-4"))
-    );
+type CoverView = ShownImage;
 
 const CoverDropzone = <M>(
   h: Html.H<M>,
@@ -285,95 +233,27 @@ const CoverDropzone = <M>(
     shown: CoverView;
     t: Translator;
   }>
-) => {
-  const { errors, shown, t } = options;
-  const state = Option.isSome(shown) ? "image" : "empty";
-
-  return h.div.class("flex flex-col gap-y-0.5 not-last:mb-4").children(
-    FieldLabel(h, {
-      forId: COVER_INPUT_ID,
-      required: false,
-      t,
-      text: t.t("Cover image"),
-    }),
-    h.label
-      .attrs({
-        "data-dropzone": "",
-        "data-state": state,
-        for: COVER_INPUT_ID,
-      })
-      .class(
-        "group relative flex flex-col w-full items-center justify-center cursor-pointer overflow-hidden has-[input[aria-invalid=true]]:border-danger min-h-44 sm:min-h-48 px-4 py-6 bg-bg-tertiary border border-border rounded-lg transition-colors hover:bg-bg-secondary hover:border-primary/40 data-[state=image]:min-h-0 data-[state=image]:aspect-video"
-      )
-      .children(
-        h.input
-          .id(COVER_INPUT_ID)
-          .attrs({
-            accept: IMAGE_ACCEPT,
-            "aria-invalid": errors.length > 0 ? ("true" as const) : undefined,
-            "aria-label": t.t("Cover image"),
-            "data-dropzone-input": "",
-            name: "cover_image",
-            type: "file",
-          })
-          .class("absolute inset-0 w-full h-full opacity-0 cursor-pointer")
-          .on("change", options.picked),
-        h.div
-          .attr("data-dropzone-empty", "")
-          .class(
-            cx(
-              "pointer-events-none flex-col items-center text-center",
-              state === "empty" ? "flex" : "hidden"
-            )
-          )
-          .children(
-            h.span
-              .class(
-                "mb-3 inline-flex items-center justify-center w-11 h-11 rounded-full bg-bg-secondary text-foreground-secondary border border-border"
-              )
-              .children(Icon(h, arrowUpTrayOutline, "w-5 h-5")),
-            h.p
-              .class("text-sm text-foreground")
-              .children(
-                h.span
-                  .class("font-semibold text-primary")
-                  .children(t.t("Click to upload")),
-                " ",
-                h.span
-                  .class("text-foreground-secondary")
-                  .children(t.t("or drag and drop"))
-              ),
-            errors
-              .slice(0, 1)
-              .map((error) =>
-                h.p
-                  .key(error)
-                  .attr("data-dropzone-error", "")
-                  .class("mt-2 text-sm font-medium text-danger")
-                  .children(error)
-              )
-          ),
-        Option.match(shown, {
-          onNone: () => false,
-          onSome: (image) =>
-            CoverPreview(h, { clear: options.clear, image, t }),
-        })
-      ),
-    h.p
-      .id("id_cover_image_help")
-      .class("text-xs mt-1 text-foreground-muted")
-      .children(
-        t.t(
-          "1920×1080 (16:9) works best. We crop the top and bottom, so keep the subject in the middle and leave text out. Max 8 MB. JPG, PNG, WebP, or AVIF."
-        )
-      )
-  );
-};
+) =>
+  ImageDropzone(h, {
+    ...options,
+    accept: IMAGE_ACCEPT,
+    fit: "cover",
+    help: options.t.t(
+      "1920×1080 (16:9) works best. We crop the top and bottom, so keep the subject in the middle and leave text out. Max 8 MB. JPG, PNG, WebP, or AVIF."
+    ),
+    id: COVER_INPUT_ID,
+    label: options.t.t("Cover image"),
+    name: "cover_image",
+  });
 
 export const ProposalFormMessage = UiSchema.TaggedEnum({
   ChangedCategory: { value: Schema.String },
   ChangedSearch: { value: Schema.String },
-  ChosenCover: { dataUrl: Schema.String, name: Schema.String },
+  ChosenCover: {
+    dataUrl: Schema.String,
+    name: Schema.String,
+    previewUrl: Schema.String,
+  },
   ClearedCover: {},
   Failed: { errors: Schema.Array(FormError) },
   FailedReadCover: {},
@@ -390,48 +270,10 @@ export const ProposalFormProps = Schema.Struct({
   locale: Locale,
 });
 
-export class CoverUnreadable extends Schema.TaggedError<
-  CoverUnreadable,
-  { readonly brand: unique symbol }
->()("CoverUnreadable", {
-  reason: Schema.Literals(["NoFilePicked", "UnreadableFile"]),
-}) {}
-
-const readCover = Effect.callback<
-  Readonly<{ dataUrl: string; name: string }>,
-  CoverUnreadable
->((resume) => {
-  const file = document.querySelector<HTMLInputElement>(`#${COVER_INPUT_ID}`)
-    ?.files?.[0];
-
-  if (file === undefined) {
-    resume(Effect.fail(new CoverUnreadable({ reason: "NoFilePicked" })));
-
-    return;
-  }
-
-  const reader = new FileReader();
-
-  reader.addEventListener("load", () => {
-    resume(
-      Schema.decodeUnknownEffect(Schema.String)(reader.result).pipe(
-        Effect.map((dataUrl) => ({ dataUrl, name: file.name })),
-        Effect.mapError(() => new CoverUnreadable({ reason: "UnreadableFile" }))
-      )
-    );
-  });
-
-  reader.addEventListener("error", () => {
-    resume(Effect.fail(new CoverUnreadable({ reason: "UnreadableFile" })));
-  });
-
-  reader.readAsDataURL(file);
-});
-
 export const ReadCover = Command.make("ReadCover", {}, () =>
-  readCover.pipe(
-    Effect.map(({ dataUrl, name }) =>
-      ProposalFormMessage.ChosenCover({ dataUrl, name })
+  readPickedImage(COVER_INPUT_ID).pipe(
+    Effect.map(({ dataUrl, name, previewUrl }) =>
+      ProposalFormMessage.ChosenCover({ dataUrl, name, previewUrl })
     ),
     Effect.orElseSucceed(() => ProposalFormMessage.FailedReadCover())
   )
@@ -596,7 +438,7 @@ const DurationControl = <M>(
 type FormState = Readonly<{
   categoryId: string;
   categorySwaps: number;
-  cover: Readonly<{ dataUrl: string; name: string }> | null;
+  cover: Readonly<{ dataUrl: string; name: string; previewUrl: string }> | null;
   coverCleared: boolean;
   errors: readonly FormError[];
   facilitatorIds: readonly number[];
@@ -627,7 +469,7 @@ const DetailsCard = <M>(
           { name: flags.coverName, url: flags.coverUrl },
           () => !state.coverCleared && flags.coverUrl !== ""
         )
-      : Option.some({ name: state.cover.name, url: state.cover.dataUrl });
+      : Option.some({ name: state.cover.name, url: state.cover.previewUrl });
 
   return h.div.class("card").children(
     h.div.class("card-body").children(
@@ -976,7 +818,11 @@ export const ProposalFormIsland = Html.component({
     categoryId: Schema.String,
     categorySwaps: Schema.Int,
     cover: Schema.NullOr(
-      Schema.Struct({ dataUrl: Schema.String, name: Schema.String })
+      Schema.Struct({
+        dataUrl: Schema.String,
+        name: Schema.String,
+        previewUrl: Schema.String,
+      })
     ),
     coverCleared: Schema.Boolean,
     errors: Schema.Array(FormError),
@@ -1005,8 +851,7 @@ export const ProposalFormIsland = Html.component({
         categorySwaps: $.model.categorySwaps + 1,
       }),
     ChangedSearch: ($, { value }) => $.evolve({ facilitatorSearch: value }),
-    ChosenCover: ($, { dataUrl, name }) =>
-      $.evolve({ cover: { dataUrl, name }, coverCleared: false }),
+    ChosenCover: ($, cover) => $.evolve({ cover, coverCleared: false }),
     ClearedCover: ($) => $.evolve({ cover: null, coverCleared: true }),
     Failed: ($, { errors }) => $.evolve({ errors, isSaving: false }),
     FailedReadCover: ($) => $.model,
@@ -1017,7 +862,13 @@ export const ProposalFormIsland = Html.component({
         ? $.evolve({})
         : $.evolve({ errors: [], isSaving: true }).run(
             SaveProposal.make({
-              coverImage: $.model.cover,
+              coverImage:
+                $.model.cover === null
+                  ? null
+                  : {
+                      dataUrl: $.model.cover.dataUrl,
+                      name: $.model.cover.name,
+                    },
               coverImageClear: $.model.coverCleared,
               eventSlug: $.props.eventSlug,
               locale: $.props.locale,

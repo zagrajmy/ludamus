@@ -8,12 +8,18 @@ export const IMAGE_TOO_LARGE = "Image too large. Maximum size is 8 MB.";
 export const UNSUPPORTED_IMAGE =
   "Unsupported image format. Use JPG, PNG, WebP, or AVIF.";
 
-export type ImageKind = "avif" | "jpeg" | "png" | "webp";
+export const UNSUPPORTED_LOGO =
+  "Unsupported image format. Use JPG, PNG, WebP, AVIF, or SVG.";
+
+export const UNSAFE_SVG = "Invalid or unsafe SVG file.";
+
+export type ImageKind = "avif" | "jpeg" | "png" | "svg" | "webp";
 
 export const IMAGE_SUFFIXES: Readonly<Record<ImageKind, string>> = {
   avif: ".avif",
   jpeg: ".jpg",
   png: ".png",
+  svg: ".svg",
   webp: ".webp",
 };
 
@@ -46,6 +52,65 @@ export type ImageCheck = Data.TaggedEnum<{
 }>;
 
 export const ImageCheck = Data.taggedEnum<ImageCheck>();
+
+const decodedBytes = (dataUrl: string) => {
+  const comma = dataUrl.indexOf(",");
+  const header = comma === -1 ? "" : dataUrl.slice(0, comma);
+
+  if (!header.startsWith("data:") || !header.endsWith(";base64")) {
+    return null;
+  }
+
+  const decoded = Base64.decode(dataUrl.slice(comma + 1));
+
+  return Result.isFailure(decoded) ? null : decoded.success;
+};
+
+const looksLikeSvg = (bytes: Uint8Array) =>
+  new TextDecoder()
+    .decode(bytes.slice(0, 64))
+    .replace(/^[\uFEFF \t\r\n]+/u, "")
+    .startsWith("<");
+
+const FORBIDDEN_SVG = [
+  /<\s*(?:[\w-]+:)?script\b/iu,
+  /<\s*(?:[\w-]+:)?foreignobject\b/iu,
+  /\s(?:[\w-]+:)?on[\w-]*\s*=/iu,
+  /<!ENTITY/iu,
+];
+
+const ROOT_SVG =
+  /^(?:\s|<\?xml[^>]*\?>|<!--[\s\S]*?-->|<!DOCTYPE[^>]*>)*<\s*(?:[\w-]+:)?svg\b/iu;
+
+export const isSafeSvg = (text: string) =>
+  ROOT_SVG.test(text.replace(/^\uFEFF/u, "")) &&
+  /<\/\s*(?:[\w-]+:)?svg\s*>\s*$/iu.test(text) &&
+  !FORBIDDEN_SVG.some((pattern) => pattern.test(text)) &&
+  !/javascript:/iu.test(text.replaceAll(/\s+/gu, ""));
+
+export const checkLogoDataUrl = (dataUrl: string): ImageCheck => {
+  const bytes = decodedBytes(dataUrl);
+
+  if (bytes === null) {
+    return ImageCheck.Refused({ msgid: UNSUPPORTED_LOGO });
+  }
+
+  if (bytes.length > MAX_IMAGE_BYTES) {
+    return ImageCheck.Refused({ msgid: IMAGE_TOO_LARGE });
+  }
+
+  if (looksLikeSvg(bytes)) {
+    return isSafeSvg(new TextDecoder().decode(bytes))
+      ? ImageCheck.Accepted({ bytes, kind: "svg" })
+      : ImageCheck.Refused({ msgid: UNSAFE_SVG });
+  }
+
+  const kind = imageKindOf(bytes);
+
+  return kind === null
+    ? ImageCheck.Refused({ msgid: UNSUPPORTED_LOGO })
+    : ImageCheck.Accepted({ bytes, kind });
+};
 
 export const checkImageDataUrl = (dataUrl: string): ImageCheck => {
   const comma = dataUrl.indexOf(",");

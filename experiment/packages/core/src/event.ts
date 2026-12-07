@@ -74,6 +74,41 @@ export const SessionSpaceToggle = Schema.Struct({
   sphereDefault: Schema.Boolean,
 });
 
+export const EventSettingsDefaults = Schema.Struct({
+  eventParleyEnabled: Schema.NullOr(Schema.Boolean),
+  eventRequireSessionSpace: Schema.NullOr(Schema.Boolean),
+  sphereAllowFacilitatorSessionEdit: Schema.Boolean,
+  sphereParleyEventsEnabled: Schema.Boolean,
+  sphereRequireSessionSpace: Schema.Boolean,
+});
+
+export type EventSettingsDefaults = typeof EventSettingsDefaults.Type;
+
+export const EventSettingsChanges = Schema.Struct({
+  address: Schema.String,
+  allowFacilitatorSessionEdit: Schema.NullOr(Schema.Boolean),
+  autoConfirmSessions: Schema.Boolean,
+  coverImage: Schema.NullOr(
+    Schema.Struct({ name: Schema.String, path: Schema.String })
+  ),
+  description: Schema.String,
+  endTime: Schema.DateTimeUtc,
+  logo: Schema.NullOr(
+    Schema.Struct({ name: Schema.String, path: Schema.String })
+  ),
+  name: Schema.String,
+  parleyEnabled: Schema.NullOr(Schema.Boolean),
+  publicationTime: Schema.NullOr(Schema.DateTimeUtc),
+  requireSessionSpace: Schema.NullOr(Schema.Boolean),
+  slug: Schema.String,
+  startTime: Schema.DateTimeUtc,
+  useParticipantsLabel: Schema.Boolean,
+  useSessionCoverPlaceholders: Schema.Boolean,
+  visibility: EventVisibility,
+});
+
+export type EventSettingsChanges = typeof EventSettingsChanges.Type;
+
 interface EventClock {
   readonly endTime: DateTime.Utc;
   readonly proposalEndTime: DateTime.Utc | null;

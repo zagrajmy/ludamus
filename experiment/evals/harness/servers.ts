@@ -210,7 +210,7 @@ const rustEnvironment = () => {
 const commandFor = (target: Target) => {
   if (target === "new") {
     return {
-      args: [harnessPaths.serverEntry],
+      args: ["--conditions=production", harnessPaths.serverEntry],
       command: process.execPath,
       cwd: harnessPaths.repo,
       env: newServerEnvironment(),

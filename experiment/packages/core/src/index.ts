@@ -59,6 +59,8 @@ export {
   Event,
   EventListItem,
   EventProposalSettings,
+  EventSettingsChanges,
+  EventSettingsDefaults,
   EventSummary,
   EventVisibility,
   isEnded,

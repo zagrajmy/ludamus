@@ -8,6 +8,11 @@ import {
 import type { Viewer } from "@zagrajmy/core";
 import { EVENT_TIME_ZONE } from "@zagrajmy/core/availability";
 import {
+  END_BEFORE_START,
+  SLUG_TAKEN,
+  updateEventSettingsHandler,
+} from "@zagrajmy/core/panel/event-settings";
+import {
   deleteFacilitatorHandler,
   updateFacilitatorHandler,
 } from "@zagrajmy/core/panel/facilitators";
@@ -212,6 +217,31 @@ const openingPlus = (options: Readonly<{ event: string; minutes: number }>) =>
       timeZone: EVENT_TIME_ZONE,
     });
   });
+
+const settingsForm = {
+  address: "",
+  allowFacilitatorSessionEdit: "" as const,
+  autoConfirmSessions: false,
+  coverImage: null,
+  coverImageClear: false,
+  description: "",
+  endTime: "2031-05-02T18:00",
+  eventSlug: "thornwood-days",
+  logo: null,
+  logoClear: false,
+  name: "Thornwood Renamed",
+  parleyEnabled: "" as const,
+  publication: "link_only",
+  publicationTime: "",
+  requireSessionSpace: "" as const,
+  slug: "thornwood-days",
+  startTime: "2031-05-02T09:00",
+  useParticipantsLabel: false,
+  useSessionCoverPlaceholders: false,
+};
+
+const eventName = (slug: string) =>
+  scalar(`SELECT name AS value FROM event WHERE slug = '${slug}'`);
 
 layer(DatabaseTest, { buildPerTest: true })(
   "panel capabilities scope every id",
@@ -759,6 +789,70 @@ layer(DatabaseTest, { buildPerTest: true })(
             )
           ).toBe(1);
         })
+    );
+
+    it.effect(
+      "event settings naming an event of another sphere are NotFound and change nothing",
+      () =>
+        Effect.gen(function* foreignSettings() {
+          const failure = yield* updateEventSettingsHandler({
+            ...settingsForm,
+            eventSlug: "crew-open-night",
+            slug: "crew-open-night",
+          }).pipe(withoutUploads, asRootManager, Effect.flip);
+
+          expect(failure._tag).toBe("NotFound");
+          expect(yield* eventName("crew-open-night")).not.toBe(
+            settingsForm.name
+          );
+        })
+    );
+
+    it.effect(
+      "event settings taking another event's slug are refused on the slug field",
+      () =>
+        Effect.gen(function* takenSlug() {
+          const before = yield* eventName("thornwood-days");
+
+          const failure = yield* updateEventSettingsHandler({
+            ...settingsForm,
+            slug: "frostfire-con",
+          }).pipe(withoutUploads, asRootManager, Effect.flip);
+
+          expect(failure).toStrictEqual(
+            new FormInvalid({ errors: [formError("slug", SLUG_TAKEN)] })
+          );
+          expect(yield* eventName("thornwood-days")).toBe(before);
+        })
+    );
+
+    it.effect(
+      "event settings ending before they start are refused on the end time",
+      () =>
+        Effect.gen(function* backwards() {
+          const failure = yield* updateEventSettingsHandler({
+            ...settingsForm,
+            endTime: settingsForm.startTime,
+          }).pipe(withoutUploads, asRootManager, Effect.flip);
+
+          expect(failure).toStrictEqual(
+            new FormInvalid({
+              errors: [formError("end_time", END_BEFORE_START)],
+            })
+          );
+        })
+    );
+
+    it.effect("event settings rename an event of the sphere", () =>
+      Effect.gen(function* rename() {
+        const saved = yield* updateEventSettingsHandler(settingsForm).pipe(
+          withoutUploads,
+          asRootManager
+        );
+
+        expect(saved).toStrictEqual({ slug: "thornwood-days" });
+        expect(yield* eventName("thornwood-days")).toBe(settingsForm.name);
+      })
     );
   }
 );

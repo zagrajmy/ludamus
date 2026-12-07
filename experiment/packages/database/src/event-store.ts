@@ -1,13 +1,17 @@
 import {
+  DuplicateName,
   Event,
   EventListItem,
   EventProposalSettings,
+  EventSettingsChanges,
   EventStore,
   EventSummary,
 } from "@zagrajmy/core";
-import type { SessionSpaceToggle } from "@zagrajmy/core";
+import type { SessionSpaceToggle, StoreError } from "@zagrajmy/core";
 import { DateTime, Effect, Layer, Schema } from "effect";
 import { SqlClient } from "effect/sql/SqlClient";
+import { UniqueViolation } from "effect/sql/SqlError";
+import type { SqlError } from "effect/sql/SqlError";
 
 import {
   decodeInput,
@@ -51,6 +55,33 @@ const SpaceToggleRow = Schema.Struct({
   eventOverride: Schema.NullOr(SqlBool),
   sphereDefault: SqlBool,
 });
+
+const SettingsDefaultsRow = Schema.Struct({
+  eventParleyEnabled: Schema.NullOr(SqlBool),
+  eventRequireSessionSpace: Schema.NullOr(SqlBool),
+  sphereAllowFacilitatorSessionEdit: SqlBool,
+  sphereParleyEventsEnabled: SqlBool,
+  sphereRequireSessionSpace: SqlBool,
+});
+
+const SettingsInput = Schema.Struct({
+  changes: EventSettingsChanges,
+  id: Event.fields.id,
+});
+
+const sqlBoolOrNull = (value: boolean | null) =>
+  value === null ? null : Number(value);
+
+const isSlugTaken = (error: SqlError) =>
+  Schema.is(UniqueViolation)(error.reason) &&
+  error.reason.constraint.includes("event.slug");
+
+const settingsFailure =
+  (slug: string) =>
+  (error: SqlError): Effect.Effect<never, DuplicateName | StoreError> =>
+    isSlugTaken(error)
+      ? Effect.fail(new DuplicateName({ entity: "Event", takenName: slug }))
+      : storeFailure("EventStore.updateSettings")(Effect.fail(error));
 
 const DatesInput = Schema.Struct({
   endTime: Schema.NullOr(Schema.DateTimeUtc),
@@ -288,7 +319,68 @@ export const makeEventStore = Effect.gen(function* makeEventStore() {
       `.pipe(storeFailure("EventStore.updateDates"));
   });
 
+  const readSettingsDefaults = Effect.fn("EventStore.readSettingsDefaults")(
+    function* readSettingsDefaults(id: Event["id"]) {
+      const valid = yield* decodeInput(
+        "EventStore.readSettingsDefaults",
+        Event.fields.id
+      )(id);
+
+      return yield* sql`
+        SELECT e.parley_enabled AS eventParleyEnabled,
+               e.require_session_space AS eventRequireSessionSpace,
+               sp.allow_facilitator_session_edit AS sphereAllowFacilitatorSessionEdit,
+               sp.parley_events_enabled AS sphereParleyEventsEnabled,
+               sp.require_session_space AS sphereRequireSessionSpace
+        FROM event e JOIN sphere sp ON sp.id = e.sphere_id WHERE e.id = ${valid}
+      `.pipe(
+        decodeOne({
+          entity: "Event",
+          key: String(valid),
+          operation: "EventStore.readSettingsDefaults",
+          row: SettingsDefaultsRow,
+        })
+      );
+    }
+  );
+
+  const updateSettings = Effect.fn("EventStore.updateSettings")(
+    function* updateSettings(options: typeof SettingsInput.Type) {
+      const { changes, id } = yield* decodeInput(
+        "EventStore.updateSettings",
+        SettingsInput
+      )(options);
+
+      const { coverImage: cover, logo } = changes;
+
+      yield* sql`
+        UPDATE event SET
+          name = ${changes.name},
+          slug = ${changes.slug},
+          description = ${changes.description},
+          address = ${changes.address},
+          start_time = ${toSqlDateTime(changes.startTime)},
+          end_time = ${toSqlDateTime(changes.endTime)},
+          publication_time = ${changes.publicationTime === null ? null : toSqlDateTime(changes.publicationTime)},
+          visibility = ${changes.visibility},
+          allow_facilitator_session_edit = ${sqlBoolOrNull(changes.allowFacilitatorSessionEdit)},
+          require_session_space = ${sqlBoolOrNull(changes.requireSessionSpace)},
+          parley_enabled = ${sqlBoolOrNull(changes.parleyEnabled)},
+          auto_confirm_sessions = ${Number(changes.autoConfirmSessions)},
+          use_session_cover_placeholders = ${Number(changes.useSessionCoverPlaceholders)},
+          use_participants_label = ${Number(changes.useParticipantsLabel)},
+          cover_image = ${cover === null ? sql.literal("cover_image") : cover.path},
+          cover_image_original_name = ${cover === null ? sql.literal("cover_image_original_name") : cover.name},
+          logo = ${logo === null ? sql.literal("logo") : logo.path},
+          logo_original_name = ${logo === null ? sql.literal("logo_original_name") : logo.name}
+        WHERE id = ${id}
+      `.pipe(Effect.catch(settingsFailure(changes.slug)));
+    }
+  );
+
   return EventStore.of({
+    readSettingsDefaults,
+    updateSettings,
     listBySphere,
     listForFeed,
     listPublished,

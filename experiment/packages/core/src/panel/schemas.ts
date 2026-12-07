@@ -46,6 +46,85 @@ export const TrackForm = Schema.Struct({
 
 export type TrackForm = typeof TrackForm.Type;
 
+export const PublicationChoice = Schema.Literals([
+  "link_only",
+  "public_now",
+  "scheduled",
+]);
+
+export type PublicationChoice = typeof PublicationChoice.Type;
+
+export const SphereOverride = Schema.Literals(["", "true", "false"]);
+
+export type SphereOverride = typeof SphereOverride.Type;
+
+export const UploadedImage = Schema.Struct({
+  dataUrl: Schema.String,
+  name: Schema.String,
+});
+
+export const EventSettingsForm = Schema.Struct({
+  ...EventSlugInput,
+  address: Schema.String,
+  allowFacilitatorSessionEdit: SphereOverride,
+  autoConfirmSessions: Schema.Boolean,
+  coverImage: Schema.NullOr(UploadedImage),
+  coverImageClear: Schema.Boolean,
+  description: Schema.String,
+  endTime: Schema.String,
+  logo: Schema.NullOr(UploadedImage),
+  logoClear: Schema.Boolean,
+  name: Schema.String,
+  parleyEnabled: SphereOverride,
+  publication: Schema.String,
+  publicationTime: Schema.String,
+  requireSessionSpace: SphereOverride,
+  slug: Schema.String,
+  startTime: Schema.String,
+  useParticipantsLabel: Schema.Boolean,
+  useSessionCoverPlaceholders: Schema.Boolean,
+});
+
+export type EventSettingsForm = typeof EventSettingsForm.Type;
+
+export const EncountersPolicy = Schema.Literals([
+  "none",
+  "managers",
+  "everyone",
+]);
+
+export type EncountersPolicy = typeof EncountersPolicy.Type;
+
+export const SphereSettings = Schema.Struct({
+  allowFacilitatorSessionEdit: Schema.Boolean,
+  encountersPolicy: EncountersPolicy,
+  eventCoverButtonsAtBottom: Schema.Boolean,
+  logo: Schema.String,
+  logoOriginalName: Schema.String,
+  name: Schema.String,
+  parleyEnabled: Schema.Boolean,
+  parleyEventsEnabled: Schema.Boolean,
+  parleyOrganizersEnabled: Schema.Boolean,
+  requireSessionSpace: Schema.Boolean,
+});
+
+export type SphereSettings = typeof SphereSettings.Type;
+
+export const SphereSettingsForm = Schema.Struct({
+  allowFacilitatorSessionEdit: Schema.Boolean,
+  confirmedEncountersDisable: Schema.Boolean,
+  encountersPolicy: Schema.String,
+  eventCoverButtonsAtBottom: Schema.Boolean,
+  logo: Schema.NullOr(UploadedImage),
+  logoClear: Schema.Boolean,
+  parleyEnabled: Schema.Boolean,
+  parleyEventsEnabled: Schema.Boolean,
+  parleyOrganizersEnabled: Schema.Boolean,
+  requireSessionSpace: Schema.Boolean,
+});
+
+export type SphereSettingsForm = typeof SphereSettingsForm.Type;
+
 export const TrackEditForm = Schema.Struct({
   ...TrackForm.fields,
   trackSlug: Schema.String,

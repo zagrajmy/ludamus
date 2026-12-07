@@ -148,44 +148,52 @@ const Category = (
   options: Readonly<{
     collapsed: readonly PanelCategory[];
     extraClass?: string;
+    foldable: boolean;
     key: PanelCategory;
     label: string;
     links: readonly LinkSpec[];
     active: PanelNav;
   }>
 ) => {
-  const isCollapsed = options.collapsed.includes(options.key);
+  const isCollapsed =
+    options.foldable && options.collapsed.includes(options.key);
 
   return h.div
     .key(options.key)
     .class(options.extraClass)
-    .attr("data-cat", options.key)
+    .attr("data-cat", options.foldable ? options.key : undefined)
     .children(
-      h.button
-        .attrs({
-          "aria-controls": `sidebar-cat-${options.key}`,
-          "aria-expanded": isCollapsed ? "false" : "true",
-          "data-action": "toggle-category",
-          type: "button",
-        })
-        .class(
-          "lg:folded:hidden flex w-full items-center justify-between px-2 pt-2 pb-1 text-xs font-semibold uppercase tracking-wider text-foreground-muted hover:text-foreground active:scale-100!"
-        )
-        .on(
-          "click",
-          PanelSidebarMessage.ClickedCategory({ category: options.key })
-        )
-        .children(
-          h.span.children(options.label),
-          h.span
+      options.foldable
+        ? h.button
+            .attrs({
+              "aria-controls": `sidebar-cat-${options.key}`,
+              "aria-expanded": isCollapsed ? "false" : "true",
+              "data-action": "toggle-category",
+              type: "button",
+            })
             .class(
-              cx(
-                "sidebar-cat-chevron transition-transform duration-150",
-                isCollapsed && "-rotate-90"
-              )
+              "lg:folded:hidden flex w-full items-center justify-between px-2 pt-2 pb-1 text-xs font-semibold uppercase tracking-wider text-foreground-muted hover:text-foreground active:scale-100!"
             )
-            .children(Icon(h, chevronDownOutline, "w-4 h-4"))
-        ),
+            .on(
+              "click",
+              PanelSidebarMessage.ClickedCategory({ category: options.key })
+            )
+            .children(
+              h.span.children(options.label),
+              h.span
+                .class(
+                  cx(
+                    "sidebar-cat-chevron transition-transform duration-150",
+                    isCollapsed && "-rotate-90"
+                  )
+                )
+                .children(Icon(h, chevronDownOutline, "w-4 h-4"))
+            )
+        : h.p
+            .class(
+              "lg:folded:hidden px-2 pt-2 pb-1 text-xs font-semibold uppercase tracking-wider text-foreground-muted"
+            )
+            .children(options.label),
       h.div
         .id(`sidebar-cat-${options.key}`)
         .class(
@@ -196,6 +204,31 @@ const Category = (
         )
     );
 };
+
+const NewEventLink = (
+  h: H,
+  options: Readonly<{ active: PanelNav; iconOnly: boolean; label: string }>
+) =>
+  h.a
+    .attrs({
+      "aria-current": options.active === "event-create" ? "page" : undefined,
+      "aria-label": options.iconOnly ? options.label : undefined,
+      href: "/panel/events/new/",
+      title: options.label,
+    })
+    .class(
+      cx(
+        "inline-flex items-center p-2 shrink-0 rounded-lg transition text-foreground-muted hover:text-foreground hover:bg-bg-secondary dark:hover:bg-bg-tertiary aria-[current=page]:text-foreground aria-[current=page]:bg-bg-secondary dark:aria-[current=page]:bg-bg-tertiary",
+        options.iconOnly
+          ? "justify-center"
+          : "flex-1 gap-2 text-sm lg:folded:flex-none"
+      )
+    )
+    .children(
+      Icon(h, plusOutline, "size-5"),
+      !options.iconOnly &&
+        h.span.class("lg:folded:hidden").children(options.label)
+    );
 
 const EventSelector = (
   h: H,
@@ -284,6 +317,7 @@ const eventCategories = (
       active
     ),
     Category(h, {
+      foldable: true,
       active,
       collapsed,
       key: "program",
@@ -320,6 +354,7 @@ const eventCategories = (
       ],
     }),
     Category(h, {
+      foldable: true,
       active,
       collapsed,
       key: "schedule",
@@ -363,6 +398,7 @@ const eventCategories = (
       ],
     }),
     Category(h, {
+      foldable: true,
       active,
       collapsed,
       key: "live",
@@ -376,6 +412,7 @@ const eventCategories = (
       ],
     }),
     Category(h, {
+      foldable: true,
       active,
       collapsed,
       key: "sales",
@@ -389,6 +426,7 @@ const eventCategories = (
       ],
     }),
     Category(h, {
+      foldable: true,
       active,
       collapsed,
       key: "settings",
@@ -420,6 +458,7 @@ const sphereLinks = (t: Translator["t"]): readonly LinkSpec[] => [
   {
     href: "/multiverse/panel/",
     icon: cog6ToothOutline,
+    key: "sphere-settings",
     label: t("Sphere settings"),
   },
 ];
@@ -451,17 +490,11 @@ const Sidebar = (
         )
         .children(
           EventSelector(h, { chrome, t }),
-          h.a
-            .attrs({
-              "aria-current": active === "event-create" ? "page" : undefined,
-              "aria-label": t.t("New event"),
-              href: "/panel/events/new/",
-              title: t.t("New event"),
-            })
-            .class(
-              "inline-flex items-center justify-center p-2 shrink-0 rounded-lg transition text-foreground-muted hover:text-foreground hover:bg-bg-secondary dark:hover:bg-bg-tertiary aria-[current=page]:text-foreground aria-[current=page]:bg-bg-secondary dark:aria-[current=page]:bg-bg-tertiary"
-            )
-            .children(Icon(h, plusOutline, "size-5")),
+          NewEventLink(h, {
+            active,
+            iconOnly: chrome.events.length > 0,
+            label: t.t("New event"),
+          }),
           h.button
             .id("sidebarFoldBtn")
             .attrs({
@@ -492,6 +525,7 @@ const Sidebar = (
             collapsed: options.collapsed,
             extraClass:
               "not-first:mt-4 not-first:pt-2 not-first:border-t not-first:border-border",
+            foldable: Option.isSome(chrome.currentEvent),
             key: "sphere",
             label: t.t("Sphere"),
             links: sphereLinks(t.t),

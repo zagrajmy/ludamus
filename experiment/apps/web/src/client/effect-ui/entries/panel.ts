@@ -105,6 +105,34 @@ const pageIslands = Layer.mergeAll(
       )
     )
   ),
+  hydrateIsland("event-settings", (container, state) =>
+    Layer.unwrap(
+      loaded(() => import("../pages/panel-event-settings.js")).pipe(
+        Effect.map(({ EventSettingsIsland }) =>
+          HtmlHydrate.hydrate(
+            EventSettingsIsland,
+            HtmlHydrate.decodeProps(EventSettingsIsland, state),
+            container,
+            state
+          )
+        )
+      )
+    )
+  ),
+  hydrateIsland("sphere-settings", (container, state) =>
+    Layer.unwrap(
+      loaded(() => import("../pages/panel-sphere-settings.js")).pipe(
+        Effect.map(({ SphereSettingsIsland }) =>
+          HtmlHydrate.hydrate(
+            SphereSettingsIsland,
+            HtmlHydrate.decodeProps(SphereSettingsIsland, state),
+            container,
+            state
+          )
+        )
+      )
+    )
+  ),
   hydrateIsland("panel-form", (container, state) =>
     Layer.unwrap(
       loaded(() => import("../pages/panel-tracks.js")).pipe(

@@ -47,7 +47,7 @@ Markdown and rich text reach the page through one mechanism: `RawHtml(h, { slot 
 cd experiment
 pnpm --filter @zagrajmy/core --filter @zagrajmy/i18n --filter @zagrajmy/database --filter @zagrajmy/auth run build
 pnpm --filter @zagrajmy/web exec vite build && pnpm --filter @zagrajmy/server run build
-DATABASE_PATH=$PWD/../dev.e2e.sqlite3 SECRET_KEY=e2e-secret-key node apps/server/dist/main.js &
+DATABASE_PATH=$PWD/../dev.e2e.sqlite3 SECRET_KEY=e2e-secret-key node --conditions=production apps/server/dist/main.js &
 cd ../tests/e2e && E2E_BASE_URL=http://localhost:8000 E2E_SKIP_WEBKIT=1 npx playwright test --project=chromium feed-cards.spec.ts
 ```
 

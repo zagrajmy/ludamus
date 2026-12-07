@@ -1,10 +1,11 @@
-import { SessionId, SphereId, UserId } from "@zagrajmy/core";
+import { SessionId, SphereId, StoreError, UserId } from "@zagrajmy/core";
 import { EventId } from "@zagrajmy/core/ids";
 import type { PanelStats } from "@zagrajmy/core/panel/schemas";
 import {
   PanelRole,
   ScheduledSession,
   SphereManager,
+  SphereSettings,
 } from "@zagrajmy/core/panel/schemas";
 import { PanelStore } from "@zagrajmy/core/ports/panel-store";
 import { Locale, translator } from "@zagrajmy/i18n";
@@ -17,6 +18,7 @@ import {
   decodeInput,
   decodeRows,
   pythonJson,
+  SqlBool,
   SqlDateTime,
   storeFailure,
   toSqlDateTime,
@@ -79,6 +81,18 @@ const StatsRow = Schema.Struct({
   scheduledSessions: Schema.Int,
   totalProposals: Schema.Int,
 });
+
+const SphereSettingsRow = Schema.Struct({
+  ...SphereSettings.fields,
+  allowFacilitatorSessionEdit: SqlBool,
+  eventCoverButtonsAtBottom: SqlBool,
+  parleyEnabled: SqlBool,
+  parleyEventsEnabled: SqlBool,
+  parleyOrganizersEnabled: SqlBool,
+  requireSessionSpace: SqlBool,
+});
+
+const CountRow = Schema.Struct({ count: Schema.Int });
 
 export const makePanelStore = Effect.gen(function* makePanelStore() {
   const sql = yield* SqlClient;
@@ -211,7 +225,75 @@ export const makePanelStore = Effect.gen(function* makePanelStore() {
     }
   );
 
+  const sphereSettings = Effect.fn("PanelStore.sphereSettings")(
+    function* sphereSettings(sphereId: SphereId) {
+      return yield* sql`
+        SELECT name, logo, logo_original_name AS logoOriginalName,
+               allow_facilitator_session_edit AS allowFacilitatorSessionEdit,
+               require_session_space AS requireSessionSpace,
+               parley_enabled AS parleyEnabled,
+               parley_organizers_enabled AS parleyOrganizersEnabled,
+               parley_events_enabled AS parleyEventsEnabled,
+               event_cover_buttons_at_bottom AS eventCoverButtonsAtBottom,
+               encounters_policy AS encountersPolicy
+        FROM sphere WHERE id = ${sphereId}
+      `.pipe(
+        decodeRows("PanelStore.sphereSettings", SphereSettingsRow),
+        Effect.flatMap((rows) =>
+          rows[0] === undefined
+            ? Effect.fail(
+                new StoreError({
+                  operation: "PanelStore.sphereSettings",
+                  reason: `no sphere ${String(sphereId)}`,
+                })
+              )
+            : Effect.succeed(rows[0])
+        )
+      );
+    }
+  );
+
+  const sphereEncounterCount = Effect.fn("PanelStore.sphereEncounterCount")(
+    function* sphereEncounterCount(sphereId: SphereId) {
+      const rows = yield* sql`
+        SELECT COUNT(*) AS count FROM encounter WHERE sphere_id = ${sphereId}
+      `.pipe(decodeRows("PanelStore.sphereEncounterCount", CountRow));
+
+      return rows[0]?.count ?? 0;
+    }
+  );
+
+  const updateSphereSettings = Effect.fn("PanelStore.updateSphereSettings")(
+    function* updateSphereSettings(options: {
+      readonly sphereId: SphereId;
+      readonly changes: Omit<
+        SphereSettings,
+        "logo" | "logoOriginalName" | "name"
+      >;
+      readonly logo: Readonly<{ name: string; path: string }> | null;
+    }) {
+      const { changes, logo, sphereId } = options;
+
+      yield* sql`
+        UPDATE sphere SET
+          allow_facilitator_session_edit = ${Number(changes.allowFacilitatorSessionEdit)},
+          require_session_space = ${Number(changes.requireSessionSpace)},
+          parley_enabled = ${Number(changes.parleyEnabled)},
+          parley_organizers_enabled = ${Number(changes.parleyOrganizersEnabled)},
+          parley_events_enabled = ${Number(changes.parleyEventsEnabled)},
+          event_cover_buttons_at_bottom = ${Number(changes.eventCoverButtonsAtBottom)},
+          encounters_policy = ${changes.encountersPolicy},
+          logo = ${logo === null ? sql.literal("logo") : logo.path},
+          logo_original_name = ${logo === null ? sql.literal("logo_original_name") : logo.name}
+        WHERE id = ${sphereId}
+      `.pipe(storeFailure("PanelStore.updateSphereSettings"));
+    }
+  );
+
   return PanelStore.of({
+    sphereEncounterCount,
+    sphereSettings,
+    updateSphereSettings,
     announceAcceptance,
     eventStats,
     roleOf,

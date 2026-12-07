@@ -719,6 +719,7 @@ const windowRules = (window: EnrollmentConfig) => ({
 });
 
 const linkPreviewOf = (options: {
+  readonly eventCover: string;
   readonly eventName: string;
   readonly eventDescription: string;
   readonly search: string;
@@ -733,6 +734,7 @@ const linkPreviewOf = (options: {
   if (session === undefined) {
     return {
       description: markdownSummary(options.eventDescription),
+      image: options.eventCover,
       title: "",
     };
   }
@@ -750,6 +752,9 @@ const linkPreviewOf = (options: {
 
   return {
     description: parts.join(" "),
+    image: session.coverUrl.startsWith("/media/")
+      ? session.coverUrl
+      : options.eventCover,
     title: `${session.title} • ${options.eventName}`,
   };
 };
@@ -995,6 +1000,7 @@ const buildFlags = Effect.fn("EventPage.buildFlags")(
       hero: {
         addressLines,
         addressQuery: encodeURIComponent(addressInline),
+        coverButtonsAtBottom: context.sphere.eventCoverButtonsAtBottom,
         coverUrl: event.coverImage === "" ? "" : mediaUrl(event.coverImage),
         dates: {
           endIso: dated(endIso, "c"),
@@ -1038,6 +1044,7 @@ const buildFlags = Effect.fn("EventPage.buildFlags")(
       },
       layout,
       linkPreview: linkPreviewOf({
+        eventCover: event.coverImage === "" ? "" : mediaUrl(event.coverImage),
         eventDescription: event.description,
         eventName: event.name,
         search: context.url.search,

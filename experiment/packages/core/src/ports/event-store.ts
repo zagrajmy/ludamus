@@ -5,12 +5,14 @@ import type {
   Event,
   EventListItem,
   EventProposalSettings,
+  EventSettingsChanges,
+  EventSettingsDefaults,
   EventSummary,
   SessionSpaceToggle,
 } from "../event.js";
 import type { EventId } from "../ids.js";
 import type { SphereId } from "../sphere.js";
-import type { NotFound, StoreFailure } from "./store-error.js";
+import type { DuplicateName, NotFound, StoreFailure } from "./store-error.js";
 
 export { StoreError } from "./store-error.js";
 
@@ -47,6 +49,13 @@ export class EventStore extends Context.Service<
       readonly startTime: DateTime.Utc | null;
       readonly endTime: DateTime.Utc | null;
     }) => Effect.Effect<void, NotFound | StoreFailure>;
+    readonly readSettingsDefaults: (
+      id: EventId
+    ) => Effect.Effect<EventSettingsDefaults, NotFound | StoreFailure>;
+    readonly updateSettings: (options: {
+      readonly id: EventId;
+      readonly changes: EventSettingsChanges;
+    }) => Effect.Effect<void, DuplicateName | StoreFailure>;
     readonly readProposalSettings: (
       eventId: EventId
     ) => Effect.Effect<EventProposalSettings, StoreFailure>;

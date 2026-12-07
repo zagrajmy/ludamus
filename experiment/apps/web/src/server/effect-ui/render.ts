@@ -42,6 +42,7 @@ import {
   OfferActions,
   OfferContent,
 } from "../../client/effect-ui/pages/offer-page.js";
+import { EventSettingsIsland } from "../../client/effect-ui/pages/panel-event-settings.js";
 import { FacilitatorFormIsland } from "../../client/effect-ui/pages/panel-facilitator-pages.js";
 import {
   FacilitatorFiltersForm,
@@ -57,6 +58,7 @@ import {
   ProposalTools,
   ProposalTrackScope,
 } from "../../client/effect-ui/pages/panel-proposals.js";
+import { SphereSettingsIsland } from "../../client/effect-ui/pages/panel-sphere-settings.js";
 import { TimetableBoard } from "../../client/effect-ui/pages/panel-timetable.js";
 import { TrackFormIsland } from "../../client/effect-ui/pages/panel-tracks.js";
 import { PanelPage } from "../../client/effect-ui/pages/panel.js";
@@ -286,6 +288,16 @@ const panelPageIslands = (page: PanelPageFlags, locale: ShellFlags["locale"]) =>
     Cfp: () => [],
     Dashboard: () => [],
     EventCreate: () => [],
+    EventSettings: ({ flags }) => [
+      island(
+        "event-settings",
+        HtmlServer.renderToHtml(
+          EventSettingsIsland,
+          { ...flags, locale },
+          islandOptions
+        )
+      ),
+    ],
     FacilitatorBin: () => [confirmIsland(locale)],
     FacilitatorDetail: () => [confirmIsland(locale)],
     FacilitatorForm: ({ flags }) => [
@@ -325,6 +337,16 @@ const panelPageIslands = (page: PanelPageFlags, locale: ShellFlags["locale"]) =>
       ),
     ],
     Proposals: ({ flags }) => proposalsIslands(flags, locale),
+    SphereSettings: ({ flags }) => [
+      island(
+        "sphere-settings",
+        HtmlServer.renderToHtml(
+          SphereSettingsIsland,
+          { ...flags, locale },
+          islandOptions
+        )
+      ),
+    ],
     Timetable: ({ flags }) => [
       island(
         "timetable",

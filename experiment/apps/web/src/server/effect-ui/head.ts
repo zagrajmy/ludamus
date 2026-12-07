@@ -106,7 +106,12 @@ export const shellHead = (
   const { page, shell, title } = options;
   const description = escapeAttribute(descriptionOf(page, shell));
   const { origin } = new URL(shell.requestUrl);
-  const image = escapeAttribute(`${origin}/static/og-image.jpg`);
+
+  const image = escapeAttribute(
+    Predicate.isTagged(page, "EventPage") && page.flags.linkPreview.image !== ""
+      ? `${origin}${page.flags.linkPreview.image}`
+      : `${origin}/static/og-image.jpg`
+  );
 
   const previewTitle =
     Predicate.isTagged(page, "EventPage") && page.flags.linkPreview.title !== ""

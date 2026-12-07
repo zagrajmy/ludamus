@@ -14,6 +14,7 @@ export const ShellStoreLive = Layer.effect(
     const sphereColumns = sql`
       sphere.id AS id, sphere.name AS name, sphere.logo AS logo,
       sphere.encounters_policy AS encountersPolicy, sphere.site_id AS siteId,
+      sphere.event_cover_buttons_at_bottom AS eventCoverButtonsAtBottom,
       django_site.domain AS domain
     `;
 

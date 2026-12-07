@@ -36,6 +36,7 @@ export type EventDates = typeof EventDates.Type;
 export const EventHero = Schema.Struct({
   addressLines: Schema.Array(Schema.String),
   addressQuery: Schema.String,
+  coverButtonsAtBottom: Schema.Boolean,
   coverUrl: Schema.String,
   dates: EventDates,
   descriptionHtml: Schema.String,
@@ -348,6 +349,7 @@ export const EventPageFlags = Schema.Struct({
   layout: ScheduleLayout,
   linkPreview: Schema.Struct({
     description: Schema.String,
+    image: Schema.String,
     title: Schema.String,
   }),
   locale: Schema.Literals(["en", "pl"]),

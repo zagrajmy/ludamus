@@ -102,6 +102,7 @@ export const eventPageFlags = (
   hero: {
     addressLines: [],
     addressQuery: "",
+    coverButtonsAtBottom: false,
     coverUrl: "",
     dates: {
       endIso: "2031-05-02T18:00:00+02:00",
@@ -151,7 +152,7 @@ export const eventPageFlags = (
     ],
     slotCount: 1,
   }),
-  linkPreview: { description: "", title: "" },
+  linkPreview: { description: "", image: "", title: "" },
   locale: "en",
   loginUrl: "/crowd/auth0/do/login",
   now: startsAt - 24 * HOUR,
