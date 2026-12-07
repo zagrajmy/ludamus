@@ -1,4 +1,4 @@
-import { memo, useMemo } from "react";
+import { memo, useEffect, useMemo, useRef } from "react";
 
 import { useT } from "../../i18n";
 import { AgeMark, CompactAvailability } from "./Availability";
@@ -74,6 +74,92 @@ const LedgerRow = memo(function LedgerRow({
   );
 });
 
+/**
+ * Django's `event-timeline.ts`: the rail is a slider. A pointer pressed on it follows the
+ * pointer's height to the nearest hour marker until it lets go, wherever it has strayed to.
+ */
+function useScrub(rail: React.RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    const element = rail.current;
+    if (element === null) {
+      return undefined;
+    }
+    const abort = new AbortController();
+    const { signal } = abort;
+    let pointer: number | null = null;
+    let active: HTMLAnchorElement | null = null;
+    let swallow = false;
+    const links = () => [...element.querySelectorAll<HTMLAnchorElement>("a[href^='#slot-']")];
+    const jump = (link: HTMLAnchorElement) => {
+      const target = document.getElementById(link.getAttribute("href")?.slice(1) ?? "");
+      target?.dispatchEvent(new Event("schedule:jump", { bubbles: true }));
+      target?.scrollIntoView({ behavior: "auto", block: "start" });
+      active = link;
+    };
+    const scrubTo = (clientY: number) => {
+      let nearest: HTMLAnchorElement | null = null;
+      let best = Number.POSITIVE_INFINITY;
+      for (const link of links()) {
+        const rect = link.getBoundingClientRect();
+        const distance = Math.abs(rect.top + rect.height / 2 - clientY);
+        if (distance < best) {
+          best = distance;
+          nearest = link;
+        }
+      }
+      if (nearest !== null && nearest !== active) {
+        jump(nearest);
+      }
+    };
+    element.addEventListener("pointerdown", (event) => {
+      if ((event.pointerType === "mouse" && event.button !== 0) || pointer !== null) {
+        return;
+      }
+      pointer = event.pointerId;
+      swallow = true;
+      scrubTo(event.clientY);
+    });
+    globalThis.addEventListener(
+      "pointermove",
+      (event) => {
+        if (pointer !== event.pointerId) {
+          return;
+        }
+        element.classList.add("is-scrubbing");
+        scrubTo(event.clientY);
+      },
+      { signal },
+    );
+    const end = (event: PointerEvent) => {
+      if (pointer !== event.pointerId) {
+        return;
+      }
+      pointer = null;
+      element.classList.remove("is-scrubbing");
+      // A real drag synthesizes one trailing click on the marker under the pointer.
+      setTimeout(() => {
+        swallow = false;
+      }, 0);
+    };
+    globalThis.addEventListener("pointerup", end, { signal });
+    globalThis.addEventListener("pointercancel", end, { signal });
+    // A long press must not open the current page in a new tab.
+    element.addEventListener("contextmenu", (event) => event.preventDefault());
+    element.addEventListener(
+      "click",
+      (event) => {
+        if (swallow) {
+          swallow = false;
+          event.preventDefault();
+          event.stopPropagation();
+        }
+      },
+      { capture: true },
+    );
+    return () => abort.abort();
+  }, [rail]);
+}
+
 export function HourRail({
   days,
   slots,
@@ -82,8 +168,11 @@ export function HourRail({
   slots: { hour: number; label: string }[][];
 }) {
   const { t } = useT();
+  const rail = useRef<HTMLElement>(null);
+  useScrub(rail);
   return (
     <nav
+      ref={rail}
       className="schedule-rail print:hidden sticky top-14.5 max-h-[calc(100dvh-6rem)] shrink-0 select-none self-start overflow-y-auto py-1 text-foreground-muted max-sm:hidden"
       aria-label={t("Jump to time")}
     >
