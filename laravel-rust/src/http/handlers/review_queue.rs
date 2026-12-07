@@ -63,9 +63,9 @@ pub(crate) struct ProposalCard {
     duration: String,
     limit: i64,
     review_url: String,
-    /// The earliest time offered, as the card's meta row prints it; empty for "Any time".
+    // The earliest time offered, as the card's meta row prints it; empty for "Any time".
     first_offer: String,
-    /// The rest, read out to assistive tech after the visible "+N more".
+    // The rest, read out to assistive tech after the visible "+N more".
     more_offers: Vec<String>,
 }
 

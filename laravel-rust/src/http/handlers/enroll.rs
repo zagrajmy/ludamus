@@ -1160,7 +1160,7 @@ pub(crate) struct Sync {
     confirmed: Vec<Face>,
     queue: Vec<Face>,
     error: String,
-    /// Django's footer `notice`: what the action did, for a footer left with nothing else.
+    // Django's footer `notice`: what the action did, for a footer left with nothing else.
     notice: String,
 }
 
