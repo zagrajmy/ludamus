@@ -13,7 +13,7 @@ import { EffectUiPage } from "../../effect-ui/page.js";
 import type { RenderedPage } from "../../effect-ui/page.js";
 import type { RequestContext } from "../../request-context.js";
 import { Routed } from "../../routed.js";
-import { loadCfp } from "./cfp.js";
+import { loadCategoryCreate, loadCategoryEdit, loadCfp } from "./cfp.js";
 import { eventChrome, providePanelServices } from "./context.js";
 import {
   loadFacilitatorBin,
@@ -116,6 +116,8 @@ const panelPage = (
       page: options.page,
     })
   );
+
+const cfpSubpages = new Set(["personal-data", "session-fields", "time-slots"]);
 
 const eventMissing = (context: RequestContext) =>
   redirect("/panel/", context.translator.t("Event not found."));
@@ -365,6 +367,32 @@ const routeEventPage = Effect.fn("PanelRouter.routeEventPage")(
         "cfp",
         PanelPageFlags.Cfp({ flags: yield* loadCfp(context, chrome.event) })
       );
+    }
+
+    if (section === "cfp/create") {
+      return at(
+        "cfp",
+        PanelPageFlags.CategoryForm({
+          flags: yield* loadCategoryCreate(chrome.event),
+        })
+      );
+    }
+
+    if (
+      rest.length === 2 &&
+      rest[0] === "cfp" &&
+      !cfpSubpages.has(rest[1] ?? "")
+    ) {
+      const form = yield* loadCategoryEdit(chrome.event, rest[1] ?? "");
+
+      return Option.match(form, {
+        onNone: () =>
+          redirect(
+            `/panel/event/${slug}/cfp/`,
+            context.translator.t("Category not found.")
+          ),
+        onSome: (flags) => at("cfp", PanelPageFlags.CategoryForm({ flags })),
+      });
     }
 
     if (section === "settings") {

@@ -1,7 +1,7 @@
 import { CurrentSphere, CurrentViewer, SphereId, UserId } from "@zagrajmy/core";
 import type { Event } from "@zagrajmy/core";
 import { formatDate } from "@zagrajmy/i18n";
-import { DateTime, Effect, Option } from "effect";
+import { Context, DateTime, Effect, Option } from "effect";
 
 import type {
   PanelChromeFlags,
@@ -9,10 +9,22 @@ import type {
 } from "../../../client/panel/chrome.js";
 import type { RequestContext } from "../../request-context.js";
 
+export const CsrfToken = Context.Reference<string>("@zagrajmy/web/CsrfToken", {
+  defaultValue: () => "",
+});
+
+const csrfTokenOf = (request: Request) =>
+  (request.headers.get("cookie") ?? "")
+    .split(";")
+    .map((part) => part.trim())
+    .find((part) => part.startsWith("csrftoken="))
+    ?.slice("csrftoken=".length) ?? "";
+
 export const providePanelServices =
   (context: RequestContext) =>
   <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     effect.pipe(
+      Effect.provideService(CsrfToken, csrfTokenOf(context.request)),
       Effect.provideService(CurrentSphere, {
         domain: context.sphere.domain,
         id: SphereId.make(context.sphere.id),

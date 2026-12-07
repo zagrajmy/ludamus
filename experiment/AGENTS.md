@@ -38,6 +38,7 @@ Effect has no official lint rules for `effect/ui`, so `scripts/oxlint-plugin-eff
 | `keyed-list-rows` | An `h.li`/`h.tr` mapped inside a component's `view` carries a key. `View.ts`: unkeyed siblings match by position. Static page views render once and are exempt; a duplicate key throws in dev, so key only by unique values. |
 | `no-raw-event-attribute` | No `.attr("onclick", ...)` or `attrs({ onclick })`; use `.on(event, message)`. rat-stack and the Foldkit plugin enforced the same. |
 | `no-raw-html-sink` | `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`, `createContextualFragment`, `setHTMLUnsafe` only in `kit/raw-html.ts` (see `apps/web/src/AGENTS.md`, "Raw HTML"). |
+| `textarea-through-kit` | Every textarea is built by `Textarea` in `kit/textarea.ts`. Effect UI 4.2 hydration skips writing a `value` the textarea already shows, then removes the server-rendered text child (the view has no children), and the field's value follows its now-empty default; the kit restores it on mount. |
 | `hydrate-decoded-props` | `HtmlHydrate.hydrate` props come from `HtmlHydrate.decodeProps` or `Router.props` (Effect UI hydration guide), never a cast or `JSON.parse`. |
 | `lazy-browser-reads` | A browser global passed as an argument to an `Effect.*` or `.pipe` call is read when the Effect is built, before earlier steps run; read it in `Effect.sync`/`Effect.suspend`. `Command.ts`: a body's timing relative to the click matters. |
 

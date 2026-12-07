@@ -17,6 +17,7 @@ import {
 } from "../../../ui/icons.js";
 import type { PanelCurrentEvent } from "../../panel/chrome.js";
 import { eventPath } from "../../panel/chrome.js";
+import { errorsFor } from "../../panel/errors.js";
 import type {
   SpaceCopyFlags,
   SpaceFormFlags,
@@ -24,7 +25,7 @@ import type {
 } from "../../panel/venues/flags.js";
 import { VenuesFlags } from "../../panel/venues/flags.js";
 import { LinkButton } from "../kit/button.js";
-import { inputLook, labelLook, selectLook } from "../kit/form.js";
+import { CsrfField, inputLook, labelLook, selectLook } from "../kit/form.js";
 import { Icon } from "../kit/icon.js";
 import { DisclosureMenu } from "../kit/menu.js";
 import {
@@ -32,9 +33,9 @@ import {
   EmptyCard,
   InfoPopover,
   PillList,
-  RunButton,
 } from "../kit/panel.js";
 import { TabShell } from "../kit/tabs.js";
+import { Textarea } from "../kit/textarea.js";
 import { IslandSlot } from "../shell/islands.js";
 import type { PanelPageView } from "./panel-view.js";
 
@@ -116,6 +117,7 @@ const SpaceMenu = <M>(
   h: Html.H<M>,
   options: Readonly<{
     canCopy: boolean;
+    csrfToken: string;
     eventSlug: string;
     isOpen: boolean;
     node: SpaceNodeRow;
@@ -136,14 +138,18 @@ const SpaceMenu = <M>(
         "absolute right-0 z-10 mt-2 w-44 rounded-lg border border-border bg-bg-secondary shadow-lg"
       )
       .children(
-        RunButton(h, {
-          class: `${MENU_ITEM} rounded-t-lg`,
-          eventSlug,
-          kind: "duplicate-space",
-          label: t.t("Duplicate"),
-          next: venues,
-          target,
-        }),
+        h.form
+          .attrs({
+            action: eventPath(eventSlug, `venues/${target}/do/duplicate`),
+            method: "post",
+          })
+          .children(
+            CsrfField(h, options.csrfToken),
+            h.button
+              .attr("type", "submit")
+              .class(`${MENU_ITEM} rounded-t-lg`)
+              .children(t.t("Duplicate"))
+          ),
         options.canCopy &&
           h.a
             .attr("href", eventPath(eventSlug, `venues/${target}/do/copy`))
@@ -228,6 +234,7 @@ const SpaceRow = <M>(
   h: Html.H<M>,
   options: Readonly<{
     canCopy: boolean;
+    csrfToken: string;
     eventSlug: string;
     isOpen: boolean;
     node: SpaceNodeRow;
@@ -300,6 +307,7 @@ const SpaceList = <M>(
   h: Html.H<M>,
   options: Readonly<{
     canCopy: boolean;
+    csrfToken: string;
     eventSlug: string;
     nested: boolean;
     nodes: readonly SpaceNodeRow[];
@@ -367,6 +375,7 @@ export const SpaceTreeIsland = Html.component({
   view: (h, model) =>
     SpaceList(h, {
       canCopy: h.props.canCopy,
+      csrfToken: h.props.csrfToken,
       eventSlug: h.props.eventSlug,
       nested: false,
       nodes: h.props.nodes,
@@ -381,29 +390,44 @@ const FormField = <M>(
   h: Html.H<M>,
   options: Readonly<{
     control: View.Content<M>;
+    errors?: readonly string[];
     help?: string;
     id: string;
     label: string;
   }>
-) =>
-  h.div
-    .class("flex flex-col gap-y-0.5")
-    .children(
-      h.label
-        .attr("for", options.id)
-        .class(`${labelLook} mb-1`)
-        .children(options.label),
-      options.control,
+) => {
+  const errors = options.errors ?? [];
+
+  return h.div.class("flex flex-col gap-y-0.5").children(
+    h.label
+      .attr("for", options.id)
+      .class(`${labelLook} mb-1`)
+      .children(options.label),
+    options.control,
+    errors.length === 0 &&
       options.help !== undefined &&
-        h.p
-          .id(`${options.id}_help`)
-          .class("text-xs mt-1 text-foreground-muted")
-          .children(options.help)
-    );
+      h.p
+        .id(`${options.id}_help`)
+        .class("text-xs mt-1 text-foreground-muted")
+        .children(options.help),
+    errors.map((error) =>
+      h.p.key(error).class("text-xs mt-1 text-danger").children(error)
+    )
+  );
+};
+
+const FormAlerts = <M>(h: Html.H<M>, errors: readonly string[]) =>
+  errors.map((error) =>
+    h.div.key(error).class("alert alert-danger text-sm mb-4").children(error)
+  );
+
+const invalidAttr = (errors: readonly string[]) =>
+  errors.length > 0 ? ("true" as const) : undefined;
 
 const textInput = <M>(
   h: Html.H<M>,
   options: Readonly<{
+    errors: readonly string[];
     name: string;
     required?: boolean;
     type?: string;
@@ -413,6 +437,7 @@ const textInput = <M>(
   h.input
     .id(`id_${options.name}`)
     .attrs({
+      "aria-invalid": invalidAttr(options.errors),
       min: options.type === "number" ? "1" : undefined,
       name: options.name,
       required: options.required === true ? "" : undefined,
@@ -448,6 +473,7 @@ export const spaceFormView = <M>(
   const { event, flags, t } = options;
   const { values } = flags;
   const title = flags.editing ? t.t("Edit space") : t.t("New space");
+  const errors = (name: string) => errorsFor(flags.errors, name, t);
 
   return {
     content: [
@@ -457,21 +483,27 @@ export const spaceFormView = <M>(
             .attrs({ action: flags.action, method: "post" })
             .class("space-y-4")
             .children(
+              CsrfField(h, flags.csrfToken),
+              FormAlerts(h, errors("")),
               FormField(h, {
                 control: textInput(h, {
+                  errors: errors("name"),
                   name: "name",
                   required: true,
                   value: values.name,
                 }),
+                errors: errors("name"),
                 id: "id_name",
                 label: t.t("Name"),
               }),
               FormField(h, {
                 control: textInput(h, {
+                  errors: errors("capacity"),
                   name: "capacity",
                   type: "number",
                   value: values.capacity,
                 }),
+                errors: errors("capacity"),
                 help: t.t(
                   "Set the number of seats for a room that holds sessions, at any level. Leave empty for a space that only groups other spaces."
                 ),
@@ -480,9 +512,11 @@ export const spaceFormView = <M>(
               }),
               FormField(h, {
                 control: textInput(h, {
+                  errors: errors("location"),
                   name: "location",
                   value: values.location,
                 }),
+                errors: errors("location"),
                 help: t.t(
                   "Building address, room number, floor — structural details."
                 ),
@@ -490,11 +524,15 @@ export const spaceFormView = <M>(
                 label: t.t("Location"),
               }),
               FormField(h, {
-                control: h.textarea
+                control: Textarea(h, values.description)
                   .id("id_description")
-                  .attrs({ name: "description", rows: "3" })
-                  .value(values.description)
+                  .attrs({
+                    "aria-invalid": invalidAttr(errors("description")),
+                    name: "description",
+                    rows: "3",
+                  })
                   .class(`${inputLook} leading-relaxed`),
+                errors: errors("description"),
                 id: "id_description",
                 label: t.t("Description"),
               }),
@@ -502,7 +540,10 @@ export const spaceFormView = <M>(
                 FormField(h, {
                   control: h.select
                     .id("id_parent")
-                    .attr("name", "parent")
+                    .attrs({
+                      "aria-invalid": invalidAttr(errors("parent")),
+                      name: "parent",
+                    })
                     .class(selectLook)
                     .children(
                       flags.parentChoices.map((choice) =>
@@ -513,6 +554,7 @@ export const spaceFormView = <M>(
                           .children(choice.label)
                       )
                     ),
+                  errors: errors("parent"),
                   help: t.t(
                     "Move this space elsewhere, or choose Top level to flatten it."
                   ),
@@ -548,6 +590,7 @@ export const spaceCopyView = <M>(
   }>
 ): PanelPageView<M> => {
   const { event, flags, t } = options;
+  const targetErrors = errorsFor(flags.errors, "target_event", t);
 
   return {
     content: [
@@ -557,19 +600,27 @@ export const spaceCopyView = <M>(
             .attrs({ action: flags.action, method: "post" })
             .class("space-y-4")
             .children(
+              CsrfField(h, flags.csrfToken),
+              FormAlerts(h, errorsFor(flags.errors, "", t)),
               FormField(h, {
                 control: h.select
                   .id("id_target_event")
-                  .attrs({ name: "target_event", required: "" })
+                  .attrs({
+                    "aria-invalid": invalidAttr(targetErrors),
+                    name: "target_event",
+                    required: "",
+                  })
                   .class(selectLook)
                   .children(
                     flags.choices.map((choice) =>
                       h.option
                         .key(choice.value)
                         .attr("value", choice.value)
+                        .selected(choice.value === flags.target)
                         .children(choice.label)
                     )
                   ),
+                errors: targetErrors,
                 id: "id_target_event",
                 label: t.t("Target Event"),
               }),

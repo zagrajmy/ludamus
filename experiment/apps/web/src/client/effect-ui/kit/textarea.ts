@@ -1,5 +1,6 @@
 import { Effect, Schema } from "effect";
 import { Component, Mount } from "effect/ui";
+import type { Html } from "effect/ui/html";
 
 export const RestoreTextareaValue = Mount.make(
   "RestoreTextareaValue",
@@ -11,3 +12,6 @@ export const RestoreTextareaValue = Mount.make(
       }
     }).pipe(Effect.as(Component.noop))
 );
+
+export const Textarea = <M>(h: Html.H<M>, value: string) =>
+  h.textarea.value(value).onMount(RestoreTextareaValue({ value }));

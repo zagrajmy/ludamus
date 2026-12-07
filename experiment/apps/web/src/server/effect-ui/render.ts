@@ -287,7 +287,8 @@ const confirmIsland = (locale: ShellFlags["locale"]) =>
 
 const panelPageIslands = (page: PanelPageFlags, locale: ShellFlags["locale"]) =>
   PanelPageFlags.match(page, {
-    Cfp: () => [],
+    CategoryForm: () => [],
+    Cfp: () => [confirmIsland(locale)],
     Dashboard: () => [],
     EventCreate: () => [],
     EventSettings: ({ flags }) => [

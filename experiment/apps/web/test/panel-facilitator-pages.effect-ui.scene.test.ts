@@ -3,6 +3,7 @@ import { Effect, Option } from "effect";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Locator, Story } from "effect/ui/testing";
 
+import { RestoreTextareaValue } from "../src/client/effect-ui/kit/textarea.js";
 import {
   FacilitatorFormIsland,
   FacilitatorFormMessage,
@@ -271,6 +272,7 @@ describe("proposal form on effect/ui", () => {
       });
 
       scene
+        .mounted(RestoreTextareaValue)
         .type(HtmlLocator.label("Search facilitators by name"), "zzz")
         .expect(Locator.text("No facilitators match your search."))
         .toExist();

@@ -224,3 +224,16 @@ tester.run("lazy-browser-reads", ruleOf("lazy-browser-reads"), {
     `export const Copy = (url) => Effect.tryPromise(() => navigator.clipboard.writeText(url));`,
   ],
 });
+
+tester.run("textarea-through-kit", ruleOf("textarea-through-kit"), {
+  invalid: [
+    {
+      code: `export const field = (h, value) => h.textarea.value(value);`,
+      errors: [{ messageId: "textarea" }],
+    },
+  ],
+  valid: [
+    `export const field = (h, value) => Textarea(h, value).attr("name", "description");`,
+    `export const look = inplaceLook("textarea");`,
+  ],
+});

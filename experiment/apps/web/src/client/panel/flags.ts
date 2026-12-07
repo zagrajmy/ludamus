@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 
-import { CfpFlags } from "./cfp/flags.js";
+import { CategoryFormFlags, CfpFlags } from "./cfp/flags.js";
 import { PanelChromeFlags } from "./chrome.js";
 import { DashboardFlags } from "./dashboard/flags.js";
 import { EventCreateFlags } from "./event-create/flags.js";
@@ -26,6 +26,7 @@ import { TrackFormFlags, TracksFlags } from "./tracks/flags.js";
 import { SpaceCopyFlags, SpaceFormFlags, VenuesFlags } from "./venues/flags.js";
 
 export const PanelPageFlags = UiSchema.TaggedEnum({
+  CategoryForm: { flags: CategoryFormFlags },
   Cfp: { flags: CfpFlags },
   Dashboard: { flags: DashboardFlags },
   EventCreate: { flags: EventCreateFlags },

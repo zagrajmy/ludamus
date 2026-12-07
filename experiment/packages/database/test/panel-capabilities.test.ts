@@ -8,6 +8,12 @@ import {
 import type { Viewer } from "@zagrajmy/core";
 import { EVENT_TIME_ZONE } from "@zagrajmy/core/availability";
 import {
+  CATEGORY_HAS_PROPOSALS,
+  createCategoryHandler,
+  deleteCategoryHandler,
+  updateCategoryHandler,
+} from "@zagrajmy/core/panel/categories";
+import {
   END_BEFORE_START,
   SLUG_TAKEN,
   updateEventSettingsHandler,
@@ -939,6 +945,127 @@ layer(DatabaseTest, { buildPerTest: true })(
           eventSlug: "thornwood-days",
           spaceId: oakRoom,
           targetEventId: crewEvent,
+        }).pipe(asRootManager, Effect.flip);
+
+        expect(failure._tag).toBe("NotFound");
+        expect(yield* countRows("space")).toBe(before);
+      })
+    );
+
+    it.effect(
+      "a category is created with a slug from its name, saved and deleted",
+      () =>
+        Effect.gen(function* categoryRoundTrip() {
+          const created = yield* createCategoryHandler({
+            eventSlug: "thornwood-days",
+            name: "RPG Sessions",
+          }).pipe(asRootManager);
+
+          expect(created.slug).toBe("rpg-sessions");
+
+          yield* updateCategoryHandler({
+            asksAvailability: true,
+            categorySlug: created.slug,
+            description: "Bring dice",
+            endTime: "",
+            eventSlug: "thornwood-days",
+            maxParticipantsLimit: "6",
+            minParticipantsLimit: "2",
+            name: "Story Games",
+            startTime: "",
+          }).pipe(asRootManager);
+
+          expect(
+            yield* scalar(
+              "SELECT name || '/' || min_participants_limit || '/' || max_participants_limit || '/' || asks_availability AS value FROM proposal_category WHERE slug = 'rpg-sessions'"
+            )
+          ).toBe("Story Games/2/6/1");
+
+          const refused = yield* updateCategoryHandler({
+            asksAvailability: false,
+            categorySlug: created.slug,
+            description: "",
+            endTime: "",
+            eventSlug: "thornwood-days",
+            maxParticipantsLimit: "2",
+            minParticipantsLimit: "6",
+            name: "Story Games",
+            startTime: "",
+          }).pipe(asRootManager, Effect.flip);
+
+          expect(refused).toEqual(
+            new FormInvalid({
+              errors: [
+                formError(
+                  "",
+                  "Minimum participants limit cannot exceed maximum."
+                ),
+              ],
+            })
+          );
+
+          yield* deleteCategoryHandler({
+            categorySlug: created.slug,
+            eventSlug: "thornwood-days",
+          }).pipe(asRootManager);
+
+          expect(
+            yield* scalar(
+              "SELECT COUNT(*) AS value FROM proposal_category WHERE slug = 'rpg-sessions'"
+            )
+          ).toBe(0);
+        })
+    );
+
+    it.effect(
+      "a category with proposals, or one named through another event, is not deleted",
+      () =>
+        Effect.gen(function* categoryRefusals() {
+          const before = yield* scalar(
+            "SELECT COUNT(*) AS value FROM proposal_category"
+          );
+
+          const withProposals = yield* deleteCategoryHandler({
+            categorySlug: "rpg",
+            eventSlug: "sunhaven-festival",
+          }).pipe(asRootManager, Effect.flip);
+
+          const throughOtherEvent = yield* deleteCategoryHandler({
+            categorySlug: "rpg",
+            eventSlug: "thornwood-days",
+          }).pipe(asRootManager, Effect.flip);
+
+          expect(withProposals).toEqual(
+            new FormInvalid({
+              errors: [formError("", CATEGORY_HAS_PROPOSALS)],
+            })
+          );
+          expect(throughOtherEvent._tag).toBe("NotFound");
+          expect(
+            yield* scalar("SELECT COUNT(*) AS value FROM proposal_category")
+          ).toBe(before);
+        })
+    );
+
+    it.effect("a space cannot be copied into its own event", () =>
+      Effect.gen(function* selfTarget() {
+        const oakRoom = yield* spaceIdOf({
+          event: "thornwood-days",
+          name: "Oak Room",
+        });
+
+        const ownEvent = Number(
+          yield* scalar(
+            "SELECT id AS value FROM event WHERE slug = 'thornwood-days'"
+          )
+        );
+
+        const before = yield* countRows("space");
+
+        const failure = yield* copySpaceToEventHandler({
+          eventSlug: "thornwood-days",
+          spaceId: oakRoom,
+          targetEventId: ownEvent,
         }).pipe(asRootManager, Effect.flip);
 
         expect(failure._tag).toBe("NotFound");

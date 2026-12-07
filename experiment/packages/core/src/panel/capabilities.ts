@@ -1,3 +1,8 @@
+import {
+  createCategory,
+  deleteCategory,
+  updateCategory,
+} from "./categories.js";
 import { updateEventSettings } from "./event-settings.js";
 import {
   createFacilitator,
@@ -38,6 +43,9 @@ export const panelCapabilities = [
   createTrack,
   updateTrack,
   deleteTrack,
+  createCategory,
+  updateCategory,
+  deleteCategory,
   createFacilitator,
   updateFacilitator,
   deleteFacilitator,

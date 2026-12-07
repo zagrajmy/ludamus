@@ -18,6 +18,8 @@ import {
   SqlDateTime,
   SqlDuration,
   SqlJson,
+  storeFailure,
+  toSqlDateTime,
 } from "./rows.js";
 import { FieldOptionsJson } from "./shared-rows.js";
 import { ROW_BUDGET } from "./sql-fragments.js";
@@ -65,6 +67,29 @@ const CATEGORY_COLUMNS = `
 const ScopeInput = Schema.Struct({ eventId: EventId, id: ProposalCategoryId });
 
 const SlugInput = Schema.Struct({ eventId: EventId, slug: Schema.String });
+
+const CreateInput = Schema.Struct({
+  eventId: EventId,
+  name: Schema.String,
+  slug: Schema.String,
+});
+
+const UpdateInput = Schema.Struct({
+  changes: Schema.Struct({
+    asksAvailability: Schema.Boolean,
+    description: Schema.String,
+    endTime: Schema.NullOr(Schema.DateTimeUtc),
+    maxParticipantsLimit: Schema.Int,
+    minParticipantsLimit: Schema.Int,
+    name: Schema.String,
+    startTime: Schema.NullOr(Schema.DateTimeUtc),
+  }),
+  id: ProposalCategoryId,
+});
+
+const IdRow = Schema.Struct({ id: Schema.Int });
+
+const DAY_IN_MICROSECONDS = 86_400_000_000;
 
 export const makeProposalCategoryStore = Effect.gen(
   function* makeProposalCategoryStore() {
@@ -173,8 +198,116 @@ export const makeProposalCategoryStore = Effect.gen(
     `.pipe(decodeRows("ProposalCategoryStore.stats", CategoryStats));
     });
 
+    const slugExists = Effect.fn("ProposalCategoryStore.slugExists")(
+      function* slugExists(options: typeof SlugInput.Type) {
+        const input = yield* decodeInput(
+          "ProposalCategoryStore.slugExists",
+          SlugInput
+        )(options);
+
+        const rows = yield* sql`
+      SELECT c.id AS id FROM proposal_category c
+      WHERE c.event_id = ${input.eventId} AND c.slug = ${input.slug} LIMIT 1
+    `.pipe(decodeRows("ProposalCategoryStore.slugExists", IdRow));
+
+        return rows.length > 0;
+      }
+    );
+
+    const create = Effect.fn("ProposalCategoryStore.create")(function* create(
+      options: typeof CreateInput.Type
+    ) {
+      const input = yield* decodeInput(
+        "ProposalCategoryStore.create",
+        CreateInput
+      )(options);
+
+      yield* sql`
+      INSERT INTO proposal_category ${sql.insert({
+        asks_availability: 0,
+        description: "",
+        durations: "[]",
+        event_id: input.eventId,
+        max_participants_limit: 0,
+        min_participants_limit: 0,
+        name: input.name,
+        offer_claim_window: DAY_IN_MICROSECONDS,
+        promotion_mode: "auto",
+        slug: input.slug,
+      })}
+    `.pipe(storeFailure("ProposalCategoryStore.create"));
+
+      return yield* readWhere(
+        "ProposalCategoryStore.create",
+        input.slug,
+        sql`c.slug = ${input.slug} AND c.event_id = ${input.eventId}`
+      ).pipe(storeFailure("ProposalCategoryStore.create"));
+    });
+
+    const update = Effect.fn("ProposalCategoryStore.update")(function* update(
+      options: typeof UpdateInput.Type
+    ) {
+      const input = yield* decodeInput(
+        "ProposalCategoryStore.update",
+        UpdateInput
+      )(options);
+
+      const { changes } = input;
+
+      yield* sql`
+      UPDATE proposal_category SET ${sql.update({
+        asks_availability: changes.asksAvailability ? 1 : 0,
+        description: changes.description,
+        end_time:
+          changes.endTime === null ? null : toSqlDateTime(changes.endTime),
+        max_participants_limit: changes.maxParticipantsLimit,
+        min_participants_limit: changes.minParticipantsLimit,
+        name: changes.name,
+        start_time:
+          changes.startTime === null ? null : toSqlDateTime(changes.startTime),
+      })} WHERE id = ${input.id}
+    `.pipe(storeFailure("ProposalCategoryStore.update"));
+    });
+
+    const hasProposals = Effect.fn("ProposalCategoryStore.hasProposals")(
+      function* hasProposals(id: ProposalCategoryId) {
+        const valid = yield* decodeInput(
+          "ProposalCategoryStore.hasProposals",
+          ProposalCategoryId
+        )(id);
+
+        const rows = yield* sql`
+      SELECT s.id AS id FROM session s WHERE s.category_id = ${valid} LIMIT 1
+    `.pipe(decodeRows("ProposalCategoryStore.hasProposals", IdRow));
+
+        return rows.length > 0;
+      }
+    );
+
+    const remove = Effect.fn("ProposalCategoryStore.delete")(function* remove(
+      id: ProposalCategoryId
+    ) {
+      const valid = yield* decodeInput(
+        "ProposalCategoryStore.delete",
+        ProposalCategoryId
+      )(id);
+
+      yield* sql`DELETE FROM session_field_requirement WHERE category_id = ${valid}`.pipe(
+        storeFailure("ProposalCategoryStore.delete")
+      );
+
+      yield* sql`DELETE FROM proposal_category WHERE id = ${valid}`.pipe(
+        storeFailure("ProposalCategoryStore.delete")
+      );
+    });
+
     return ProposalCategoryStore.of({
+      create,
+      delete: remove,
+      hasProposals,
       listByEvent,
+      slugExists,
+      update,
       readBySlug,
       readInEvent,
       readRequirements,

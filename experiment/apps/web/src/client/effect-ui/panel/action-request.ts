@@ -2,6 +2,7 @@ import { Schema } from "effect";
 
 export const panelActionKinds = [
   "change-status",
+  "delete-category",
   "delete-facilitator",
   "delete-proposal",
   "delete-space",

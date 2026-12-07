@@ -9,6 +9,7 @@ import {
   admit,
   requirementOf,
   strictestRequirement,
+  writeOriginAdmitted,
 } from "../src/access-policy.js";
 import { contractForRequest } from "../src/http-hooks.js";
 import { isSameOrigin } from "../src/request-context.js";
@@ -53,7 +54,7 @@ describe("admit", () => {
   );
 
   it.effect("refuses a cross-site write before looking at the viewer", () =>
-    Effect.gen(function* crossSite() {
+    Effect.gen(function* foreignOrigin() {
       const refusal = yield* admit(requirementOf(write), {
         sameOrigin: false,
         signedIn: true,
@@ -200,5 +201,53 @@ describe("contractForRequest", () => {
     expect(
       contractForRequest(capabilities, request("GET", "/api/events/a/b"))
     ).toEqual(Option.none());
+  });
+});
+
+describe("CSRF token rule", () => {
+  const cookieToken = Option.some("a".repeat(32));
+
+  it("admits a write that presents the cookie's token, even cross-site", () => {
+    expect(
+      writeOriginAdmitted({
+        cookieToken,
+        presentedToken: Option.some("a".repeat(32)),
+        sameOrigin: false,
+      })
+    ).toBe(true);
+  });
+
+  it("refuses a wrong token, even from the same origin", () => {
+    expect(
+      [
+        Option.some(`${"a".repeat(31)}b`),
+        Option.some("a"),
+        Option.some(""),
+      ].map((presentedToken) =>
+        writeOriginAdmitted({ cookieToken, presentedToken, sameOrigin: true })
+      )
+    ).toStrictEqual([false, false, false]);
+  });
+
+  it("refuses a presented token when the browser holds no cookie", () => {
+    expect(
+      writeOriginAdmitted({
+        cookieToken: Option.none(),
+        presentedToken: Option.some("a".repeat(32)),
+        sameOrigin: true,
+      })
+    ).toBe(false);
+  });
+
+  it("falls back to the origin check when no token is presented", () => {
+    expect(
+      [true, false].map((sameOrigin) =>
+        writeOriginAdmitted({
+          cookieToken,
+          presentedToken: Option.none(),
+          sameOrigin,
+        })
+      )
+    ).toStrictEqual([true, false]);
   });
 });

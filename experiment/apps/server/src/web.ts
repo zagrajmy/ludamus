@@ -1,12 +1,22 @@
 import { AppConfig } from "@zagrajmy/core";
-import { Effect, FileSystem, Path, Predicate, Schema } from "effect";
+import { Effect, FileSystem, Option, Path, Predicate, Schema } from "effect";
 import {
   Headers,
   HttpRouter,
   HttpServerRequest,
   HttpServerResponse,
   HttpStaticServer,
+  UrlParams,
 } from "effect/http";
+
+import {
+  CSRF_COOKIE,
+  CSRF_FIELD,
+  CSRF_HEADER,
+  newCsrfToken,
+  writeOriginAdmitted,
+} from "./access-policy.js";
+import { isSameOrigin } from "./request-context.js";
 
 export class WebBuildMissing extends Schema.TaggedError<
   WebBuildMissing,
@@ -95,6 +105,40 @@ const refusedMethod = HttpServerResponse.empty({
 
 const badRequest = HttpServerResponse.empty({ status: 400 });
 
+const forbidden = HttpServerResponse.empty({ status: 403 });
+
+const CSRF_MAX_AGE_SECONDS = 31_449_600;
+
+const csrfCookie = (token: string) =>
+  `${CSRF_COOKIE}=${token}; Path=/; Max-Age=${CSRF_MAX_AGE_SECONDS}; HttpOnly; SameSite=Lax`;
+
+const cookieValue = (header: string | undefined, name: string) =>
+  Option.fromNullishOr(
+    (header ?? "")
+      .split(";")
+      .map((part) => part.trim())
+      .find((part) => part.startsWith(`${name}=`))
+  ).pipe(Option.map((part) => part.slice(name.length + 1)));
+
+const presentedCsrfToken = (request: Request) => {
+  const header = request.headers.get(CSRF_HEADER);
+
+  if (header !== null) {
+    return Effect.succeedSome(header);
+  }
+
+  const type = request.headers.get("content-type") ?? "";
+
+  if (!type.startsWith("application/x-www-form-urlencoded")) {
+    return Effect.succeed(Option.none<string>());
+  }
+
+  return HttpServerRequest.fromWeb(request.clone()).urlParamsBody.pipe(
+    Effect.map((params) => UrlParams.getFirst(params, CSRF_FIELD)),
+    Effect.orElseSucceed(() => Option.none<string>())
+  );
+};
+
 const fromWebWithBodyHeadersLast = (response: Response) => {
   const translated = HttpServerResponse.fromWeb(response);
 
@@ -140,11 +184,43 @@ export const webRoutes = HttpRouter.use(
 
       const signal = yield* Effect.abortSignal;
       const webRequest = yield* HttpServerRequest.toWeb(request, { signal });
+      const cookieToken = cookieValue(request.headers.cookie, CSRF_COOKIE);
+
+      if (
+        request.method !== "GET" &&
+        request.method !== "HEAD" &&
+        !writeOriginAdmitted({
+          cookieToken,
+          presentedToken: yield* presentedCsrfToken(webRequest),
+          sameOrigin: isSameOrigin(request.headers),
+        })
+      ) {
+        return forbidden;
+      }
+
+      const issued = Option.isNone(cookieToken)
+        ? Option.some(yield* newCsrfToken)
+        : Option.none<string>();
+
+      const forwarded = new Request(target, webRequest);
+
+      if (Option.isSome(issued)) {
+        forwarded.headers.set(
+          "cookie",
+          [request.headers.cookie, `${CSRF_COOKIE}=${issued.value}`]
+            .filter(Predicate.isNotUndefined)
+            .join("; ")
+        );
+      }
 
       const response = yield* Effect.promise(
         // oxlint-disable-next-line typescript/promise-function-async -- Effect.promise takes the Promise thunk of the Web fetch boundary; an async wrapper would trip the asyncFunction diagnostic.
-        () => build.fetch(new Request(target, webRequest))
+        () => build.fetch(forwarded)
       );
+
+      if (Option.isSome(issued)) {
+        response.headers.append("set-cookie", csrfCookie(issued.value));
+      }
 
       return fromWebWithBodyHeadersLast(response);
     });

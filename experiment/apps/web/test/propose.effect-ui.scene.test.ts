@@ -8,6 +8,7 @@ import {
   WriteRawHtml,
   spliceRawHtml,
 } from "../src/client/effect-ui/kit/raw-html.js";
+import { RestoreTextareaValue } from "../src/client/effect-ui/kit/textarea.js";
 import { ProposeWizard } from "../src/client/effect-ui/pages/propose.js";
 import {
   EnhanceWriteIn,
@@ -48,6 +49,7 @@ const onDetails = () =>
         .submit(email)
         .resolve(PostStep, personalAccepted)
         .mounted(WriteRawHtml)
+        .mounted(RestoreTextareaValue)
     )
   );
 

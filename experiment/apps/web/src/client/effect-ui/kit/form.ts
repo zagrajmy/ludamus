@@ -69,3 +69,6 @@ export const Checkbox = <M>(
     .attrs({ "aria-label": options.ariaLabel, type: "checkbox" })
     .attr("id", options.id)
     .class(checkboxLook);
+
+export const CsrfField = <M>(h: Html.H<M>, token: string) =>
+  h.input.attrs({ name: "csrfmiddlewaretoken", type: "hidden", value: token });

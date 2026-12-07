@@ -27,7 +27,12 @@ import { EventSummary } from "./event.js";
 import {
   BulkProposalStatusChange,
   BulkStatusOutcome,
+  CategoryForm,
+  CategoryRef,
+  CategorySettingsForm,
+  CopiedSpace,
   Done,
+  EventSettingsForm,
   FacilitatorEditForm,
   FacilitatorForm,
   FacilitatorHasSessions,
@@ -38,12 +43,10 @@ import {
   ProposalForm,
   ProposalRef,
   ProposalScheduled,
+  ProposalSettingsForm,
   ProposalStatusChange,
   SavedProposal,
-  EventSettingsForm,
-  ProposalSettingsForm,
   SavedSlug,
-  CopiedSpace,
   SavedSpace,
   SpaceCopy,
   SpaceEditForm,
@@ -352,6 +355,33 @@ export const deleteTrackContract = defineContract("deleteTrack", {
   output: Done,
 });
 
+export const createCategoryContract = defineContract("createCategory", {
+  annotations: { readOnly: false },
+  description:
+    "Add a proposal category to a managed event's call for proposals; answers with its slug",
+  failure: panelFormFailure,
+  input: CategoryForm,
+  output: SavedSlug,
+});
+
+export const updateCategoryContract = defineContract("updateCategory", {
+  annotations: { idempotent: true, readOnly: false },
+  description:
+    "Save a proposal category's name, description, submission window (event wall-clock times, empty for none), participant limits (0 for none) and whether proposers are asked for their availability",
+  failure: panelFormFailure,
+  input: CategorySettingsForm,
+  output: Done,
+});
+
+export const deleteCategoryContract = defineContract("deleteCategory", {
+  annotations: { destructive: true, readOnly: false },
+  description:
+    "Delete a proposal category of a managed event; refused while any proposal uses it",
+  failure: panelFormFailure,
+  input: CategoryRef,
+  output: Done,
+});
+
 export const createFacilitatorContract = defineContract("createFacilitator", {
   annotations: { readOnly: false },
   description: "Add a facilitator to an event the viewer manages",
@@ -458,6 +488,9 @@ export const panelContracts = [
   createTrackContract,
   updateTrackContract,
   deleteTrackContract,
+  createCategoryContract,
+  updateCategoryContract,
+  deleteCategoryContract,
   createFacilitatorContract,
   updateFacilitatorContract,
   deleteFacilitatorContract,

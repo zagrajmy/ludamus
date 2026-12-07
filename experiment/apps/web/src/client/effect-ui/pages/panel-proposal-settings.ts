@@ -14,7 +14,7 @@ import { inputLook, labelLook } from "../kit/form.js";
 import { Icon } from "../kit/icon.js";
 import { MarkdownHighlight } from "../kit/markdown-highlight.js";
 import { TabShell } from "../kit/tabs.js";
-import { RestoreTextareaValue } from "../kit/textarea-value.js";
+import { Textarea } from "../kit/textarea.js";
 import { IslandSlot } from "../shell/islands.js";
 import { CheckboxInput, settingsTabs } from "./panel-event-settings.js";
 import type { PanelPageView } from "./panel-view.js";
@@ -115,7 +115,7 @@ const DescriptionField = <M>(
       .class("group/markdown grid grid-cols-1")
       .attrs({ "data-markdown-editor": "", "data-ready": "" })
       .children(
-        h.textarea
+        Textarea(h, options.value)
           .id(DESCRIPTION_ID)
           .attrs({
             "aria-describedby": `${DESCRIPTION_ID}_help`,
@@ -124,8 +124,6 @@ const DescriptionField = <M>(
             name: "proposal_description",
             rows: "4",
           })
-          .value(options.value)
-          .onMount(RestoreTextareaValue({ value: options.value }))
           .class(`${markdownLook} ${markdownTextareaLook}`)
           .on("input", ({ value }) => options.edited(value)),
         h.pre

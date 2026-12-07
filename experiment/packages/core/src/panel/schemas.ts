@@ -199,6 +199,33 @@ export const SavedSpace = Schema.Struct({ id: Schema.Int });
 
 export const CopiedSpace = Schema.Struct({ eventName: Schema.String });
 
+export const CategoryForm = Schema.Struct({
+  ...EventSlugInput,
+  name: Schema.String,
+});
+
+export type CategoryForm = typeof CategoryForm.Type;
+
+export const CategoryRef = Schema.Struct({
+  ...EventSlugInput,
+  categorySlug: Schema.String,
+});
+
+export type CategoryRef = typeof CategoryRef.Type;
+
+export const CategorySettingsForm = Schema.Struct({
+  ...CategoryRef.fields,
+  asksAvailability: Schema.Boolean,
+  description: Schema.String,
+  endTime: Schema.String,
+  maxParticipantsLimit: Schema.String,
+  minParticipantsLimit: Schema.String,
+  name: Schema.String,
+  startTime: Schema.String,
+});
+
+export type CategorySettingsForm = typeof CategorySettingsForm.Type;
+
 export const SavedSlug = Schema.Struct({ slug: Schema.String });
 
 export const Done = Schema.Struct({});
