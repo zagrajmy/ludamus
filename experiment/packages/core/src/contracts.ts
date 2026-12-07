@@ -42,6 +42,7 @@ import {
   SavedProposal,
   EventSettingsForm,
   SavedSlug,
+  SphereSettingsForm,
   TrackEditForm,
   TrackForm,
   TrackRef,
@@ -239,6 +240,18 @@ export const updateEventSettingsContract = defineContract(
   }
 );
 
+export const updateSphereSettingsContract = defineContract(
+  "updateSphereSettings",
+  {
+    annotations: { idempotent: true, readOnly: false },
+    description:
+      "Save the current sphere's settings: the defaults its events inherit, chat, event cover buttons, encounters and its logo; turning encounters off over existing ones needs confirmedEncountersDisable",
+    failure: panelFormFailure,
+    input: SphereSettingsForm,
+    output: Done,
+  }
+);
+
 export const createTrackContract = defineContract("createTrack", {
   annotations: { readOnly: false },
   description:
@@ -360,6 +373,7 @@ export const acceptProposalContract = defineContract("acceptProposal", {
 
 export const panelContracts = [
   updateEventSettingsContract,
+  updateSphereSettingsContract,
   createTrackContract,
   updateTrackContract,
   deleteTrackContract,

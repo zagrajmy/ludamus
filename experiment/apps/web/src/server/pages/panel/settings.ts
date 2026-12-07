@@ -5,10 +5,14 @@ import {
   loadEventSettingsDefaults,
   publicationChoiceOf,
 } from "@zagrajmy/core/panel/event-settings";
+import { loadSphereSettings } from "@zagrajmy/core/panel/sphere-settings";
 import { wallClockOf } from "@zagrajmy/core/placement";
 import { DateTime, Effect, Option } from "effect";
 
-import type { EventSettingsFlags } from "../../../client/panel/settings/flags.js";
+import type {
+  EventSettingsFlags,
+  SphereSettingsFlags,
+} from "../../../client/panel/settings/flags.js";
 import { mediaUrl } from "../../request-context.js";
 
 const wall = (instant: DateTime.Utc) =>
@@ -61,3 +65,25 @@ export const loadEventSettings = Effect.fn("PanelPages.loadEventSettings")(
     return flags;
   }
 );
+
+export const loadSphereSettingsPage = Effect.fn(
+  "PanelPages.loadSphereSettings"
+)(function* loadSphereSettingsPage() {
+  const settings = yield* loadSphereSettings();
+
+  const flags: SphereSettingsFlags = {
+    logo: stored(settings.logo, settings.logoOriginalName),
+    name: settings.name,
+    values: {
+      allowFacilitatorSessionEdit: settings.allowFacilitatorSessionEdit,
+      encountersPolicy: settings.encountersPolicy,
+      eventCoverButtonsAtBottom: settings.eventCoverButtonsAtBottom,
+      parleyEnabled: settings.parleyEnabled,
+      parleyEventsEnabled: settings.parleyEventsEnabled,
+      parleyOrganizersEnabled: settings.parleyOrganizersEnabled,
+      requireSessionSpace: settings.requireSessionSpace,
+    },
+  };
+
+  return flags;
+});

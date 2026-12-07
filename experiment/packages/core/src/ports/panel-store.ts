@@ -7,6 +7,7 @@ import type {
   PanelStats,
   ScheduledSession,
   SphereManager,
+  SphereSettings,
 } from "../panel/schemas.js";
 import type { SphereId } from "../sphere.js";
 import type { StoreFailure } from "./store-error.js";
@@ -32,6 +33,20 @@ export class PanelStore extends Context.Service<
     readonly scheduledSessions: (
       eventId: EventId
     ) => Effect.Effect<readonly ScheduledSession[], StoreFailure>;
+    readonly sphereSettings: (
+      sphereId: SphereId
+    ) => Effect.Effect<SphereSettings, StoreFailure>;
+    readonly sphereEncounterCount: (
+      sphereId: SphereId
+    ) => Effect.Effect<number, StoreFailure>;
+    readonly updateSphereSettings: (options: {
+      readonly sphereId: SphereId;
+      readonly changes: Omit<
+        SphereSettings,
+        "logo" | "logoOriginalName" | "name"
+      >;
+      readonly logo: Readonly<{ name: string; path: string }> | null;
+    }) => Effect.Effect<void, StoreFailure>;
     readonly sphereManagers: (
       sphereId: SphereId
     ) => Effect.Effect<readonly SphereManager[], StoreFailure>;

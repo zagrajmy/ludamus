@@ -58,6 +58,7 @@ import {
   ProposalTools,
   ProposalTrackScope,
 } from "../../client/effect-ui/pages/panel-proposals.js";
+import { SphereSettingsIsland } from "../../client/effect-ui/pages/panel-sphere-settings.js";
 import { TimetableBoard } from "../../client/effect-ui/pages/panel-timetable.js";
 import { TrackFormIsland } from "../../client/effect-ui/pages/panel-tracks.js";
 import { PanelPage } from "../../client/effect-ui/pages/panel.js";
@@ -336,6 +337,16 @@ const panelPageIslands = (page: PanelPageFlags, locale: ShellFlags["locale"]) =>
       ),
     ],
     Proposals: ({ flags }) => proposalsIslands(flags, locale),
+    SphereSettings: ({ flags }) => [
+      island(
+        "sphere-settings",
+        HtmlServer.renderToHtml(
+          SphereSettingsIsland,
+          { ...flags, locale },
+          islandOptions
+        )
+      ),
+    ],
     Timetable: ({ flags }) => [
       island(
         "timetable",

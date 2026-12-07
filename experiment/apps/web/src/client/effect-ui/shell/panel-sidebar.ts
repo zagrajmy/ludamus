@@ -458,6 +458,7 @@ const sphereLinks = (t: Translator["t"]): readonly LinkSpec[] => [
   {
     href: "/multiverse/panel/",
     icon: cog6ToothOutline,
+    key: "sphere-settings",
     label: t("Sphere settings"),
   },
 ];

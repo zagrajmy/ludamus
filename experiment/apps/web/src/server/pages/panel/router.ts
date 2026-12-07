@@ -26,12 +26,14 @@ import {
   loadProposalForm,
   loadProposals,
 } from "./proposals.js";
-import { loadEventSettings } from "./settings.js";
+import { loadEventSettings, loadSphereSettingsPage } from "./settings.js";
 import { loadTimetable } from "./timetable.js";
 import { loadTrackForm, loadTracks } from "./tracks.js";
 
+const SPHERE_SETTINGS_PATH = "/multiverse/panel/";
+
 export const isPanelPath = (pathname: string) =>
-  pathname === "/panel/" || pathname.startsWith("/panel/");
+  pathname.startsWith("/panel/") || pathname === SPHERE_SETTINGS_PATH;
 
 const LOGIN_URL = "/crowd/login-required/";
 
@@ -374,6 +376,30 @@ const routeIndex = Effect.fn("PanelRouter.routeIndex")(function* routeIndex() {
   });
 });
 
+const routeSphereSettings = Effect.fn("PanelRouter.routeSphereSettings")(
+  function* routeSphereSettings(context: RequestContext) {
+    const sphere = yield* CurrentSphere;
+    const events = yield* (yield* EventStore).listBySphere(sphere.id);
+
+    return page(
+      EffectUiPage.Panel({
+        chrome: {
+          activeNav: "sphere-settings",
+          currentEvent: Option.none(),
+          events: events.map((event) => ({
+            name: event.name,
+            slug: event.slug,
+          })),
+          locale: context.translator.locale,
+        },
+        page: PanelPageFlags.SphereSettings({
+          flags: yield* loadSphereSettingsPage(),
+        }),
+      })
+    );
+  }
+);
+
 const routeEventCreate = Effect.fn("PanelRouter.routeEventCreate")(
   function* routeEventCreate(context: RequestContext) {
     const sphere = yield* CurrentSphere;
@@ -430,6 +456,10 @@ export const routePanel = Effect.fn("PanelRouter.route")(function* routePanel(
 
     if (Option.isSome(refused)) {
       return refused.value;
+    }
+
+    if (pathname === SPHERE_SETTINGS_PATH) {
+      return yield* routeSphereSettings(context);
     }
 
     if (parts.length === 0) {

@@ -27,6 +27,7 @@ import {
 import { proposalDetailView } from "./panel-proposal-detail.js";
 import { proposalFormView } from "./panel-proposal-form.js";
 import { proposalsView } from "./panel-proposals.js";
+import { sphereSettingsView } from "./panel-sphere-settings.js";
 import { timetableView } from "./panel-timetable.js";
 import { trackFormView, tracksView } from "./panel-tracks.js";
 import type { PanelPageView } from "./panel-view.js";
@@ -43,6 +44,7 @@ const portedTags = new Set<PanelPageFlags["_tag"]>([
   "ProposalDetail",
   "ProposalForm",
   "Proposals",
+  "SphereSettings",
   "Timetable",
   "TrackForm",
   "Tracks",
@@ -55,6 +57,21 @@ const emptyView = <M>(h: Html.H<M>, t: Translator): PanelPageView<M> => ({
   content: [h.text("")],
   header: { subtitle: [], title: t.t("Dashboard") },
 });
+
+const sphereLevelView = <M>(
+  h: Html.H<M>,
+  options: Readonly<{ page: PanelPageFlags; t: Translator }>
+): PanelPageView<M> => {
+  const { page, t } = options;
+
+  if (Predicate.isTagged(page, "EventCreate")) {
+    return eventCreateView(h, { flags: page.flags, t });
+  }
+
+  return Predicate.isTagged(page, "SphereSettings")
+    ? sphereSettingsView(h, { flags: page.flags, t })
+    : emptyView(h, t);
+};
 
 const viewOf = <M>(
   h: Html.H<M>,
@@ -82,6 +99,7 @@ const viewOf = <M>(
     ProposalDetail: ({ flags }) => proposalDetailView(h, { event, flags, t }),
     ProposalForm: ({ flags }) => proposalFormView(h, { event, flags, t }),
     Proposals: ({ flags }) => proposalsView(h, { event, flags, t }),
+    SphereSettings: ({ flags }) => sphereSettingsView(h, { flags, t }),
     Timetable: () => timetableView(h, { event, t }),
     TrackForm: ({ flags }) => trackFormView(h, { event, flags, t }),
     Tracks: ({ flags }) => tracksView(h, { event, flags, t }),
@@ -100,10 +118,7 @@ export const PanelPage = <M>(
   const { chrome, page, shell, t } = options;
 
   const view = Option.match(chrome.currentEvent, {
-    onNone: () =>
-      Predicate.isTagged(page, "EventCreate")
-        ? eventCreateView(h, { flags: page.flags, t })
-        : emptyView(h, t),
+    onNone: () => sphereLevelView(h, { page, t }),
     onSome: (event) => viewOf(h, { event, page, t }),
   });
 
@@ -136,6 +151,7 @@ const pageTitleOf = (page: PanelPageFlags, t: Translator) =>
         ? t.t("Edit Proposal")
         : t.t("New Proposal"),
     Proposals: () => t.t("Proposals"),
+    SphereSettings: () => t.t("Sphere settings"),
     Timetable: () => t.t("Schedule"),
     TrackForm: ({ flags }) =>
       Option.isSome(flags.trackSlug) ? t.t("Edit Track") : t.t("New Track"),

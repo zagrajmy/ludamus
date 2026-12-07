@@ -87,6 +87,44 @@ export const EventSettingsForm = Schema.Struct({
 
 export type EventSettingsForm = typeof EventSettingsForm.Type;
 
+export const EncountersPolicy = Schema.Literals([
+  "none",
+  "managers",
+  "everyone",
+]);
+
+export type EncountersPolicy = typeof EncountersPolicy.Type;
+
+export const SphereSettings = Schema.Struct({
+  allowFacilitatorSessionEdit: Schema.Boolean,
+  encountersPolicy: EncountersPolicy,
+  eventCoverButtonsAtBottom: Schema.Boolean,
+  logo: Schema.String,
+  logoOriginalName: Schema.String,
+  name: Schema.String,
+  parleyEnabled: Schema.Boolean,
+  parleyEventsEnabled: Schema.Boolean,
+  parleyOrganizersEnabled: Schema.Boolean,
+  requireSessionSpace: Schema.Boolean,
+});
+
+export type SphereSettings = typeof SphereSettings.Type;
+
+export const SphereSettingsForm = Schema.Struct({
+  allowFacilitatorSessionEdit: Schema.Boolean,
+  confirmedEncountersDisable: Schema.Boolean,
+  encountersPolicy: Schema.String,
+  eventCoverButtonsAtBottom: Schema.Boolean,
+  logo: Schema.NullOr(UploadedImage),
+  logoClear: Schema.Boolean,
+  parleyEnabled: Schema.Boolean,
+  parleyEventsEnabled: Schema.Boolean,
+  parleyOrganizersEnabled: Schema.Boolean,
+  requireSessionSpace: Schema.Boolean,
+});
+
+export type SphereSettingsForm = typeof SphereSettingsForm.Type;
+
 export const TrackEditForm = Schema.Struct({
   ...TrackForm.fields,
   trackSlug: Schema.String,

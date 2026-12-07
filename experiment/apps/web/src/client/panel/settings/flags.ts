@@ -45,3 +45,23 @@ export const EventSettingsFlags = Schema.Struct({
 });
 
 export type EventSettingsFlags = typeof EventSettingsFlags.Type;
+
+export const SphereSettingsValues = Schema.Struct({
+  allowFacilitatorSessionEdit: Schema.Boolean,
+  encountersPolicy: Schema.String,
+  eventCoverButtonsAtBottom: Schema.Boolean,
+  parleyEnabled: Schema.Boolean,
+  parleyEventsEnabled: Schema.Boolean,
+  parleyOrganizersEnabled: Schema.Boolean,
+  requireSessionSpace: Schema.Boolean,
+});
+
+export type SphereSettingsValues = typeof SphereSettingsValues.Type;
+
+export const SphereSettingsFlags = Schema.Struct({
+  logo: Schema.OptionFromOptional(StoredImage),
+  name: Schema.String,
+  values: SphereSettingsValues,
+});
+
+export type SphereSettingsFlags = typeof SphereSettingsFlags.Type;

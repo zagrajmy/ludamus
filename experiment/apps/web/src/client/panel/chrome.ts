@@ -12,6 +12,7 @@ export const PanelNav = Schema.Literals([
   "timetable",
   "settings",
   "event-create",
+  "sphere-settings",
 ]);
 
 export type PanelNav = typeof PanelNav.Type;

@@ -16,7 +16,12 @@ import type {
   FormError,
   SphereOverride,
 } from "./schemas.js";
-import { IMAGE_SUFFIXES, ImageCheck, checkImageDataUrl } from "./uploads.js";
+import {
+  IMAGE_SUFFIXES,
+  ImageCheck,
+  checkImageDataUrl,
+  checkLogoDataUrl,
+} from "./uploads.js";
 
 const NAME_MAX_LENGTH = 255;
 
@@ -175,9 +180,10 @@ const addressErrors = (lines: readonly string[]): readonly FormError[] => {
     : [];
 };
 
-const checkedImage = (
+export const checkedImage = (
   field: string,
-  image: EventSettingsForm["coverImage"]
+  image: EventSettingsForm["coverImage"],
+  check: (dataUrl: string) => ImageCheck = checkImageDataUrl
 ): readonly [
   Option.Option<
     Readonly<{
@@ -192,14 +198,14 @@ const checkedImage = (
     return [Option.none(), []];
   }
 
-  const check = checkImageDataUrl(image.dataUrl);
+  const checked = check(image.dataUrl);
 
-  return ImageCheck.$is("Refused")(check)
-    ? [Option.none(), [formError(field, check.msgid)]]
+  return ImageCheck.$is("Refused")(checked)
+    ? [Option.none(), [formError(field, checked.msgid)]]
     : [
         Option.some({
-          bytes: check.bytes,
-          kind: check.kind,
+          bytes: checked.bytes,
+          kind: checked.kind,
           name: image.name.slice(0, ORIGINAL_NAME_MAX_LENGTH),
         }),
         [],
@@ -211,7 +217,7 @@ const cleanForm = (form: EventSettingsForm) => {
   const slug = form.slug.trim();
   const address = cleanAddress(form.address);
   const [cover, coverErrors] = checkedImage("cover_image", form.coverImage);
-  const [logo, logoErrors] = checkedImage("logo", form.logo);
+  const [logo, logoErrors] = checkedImage("logo", form.logo, checkLogoDataUrl);
 
   const [startTime, startErrors] = requiredTime(
     form.startTime,
@@ -286,7 +292,7 @@ const cleanForm = (form: EventSettingsForm) => {
 const fieldFailure = (field: string, msgid: string) =>
   new FormInvalid({ errors: [formError(field, msgid)] });
 
-const storedImage = Effect.fn("Panel.storeEventImage")(function* storedImage(
+export const storedImage = Effect.fn("Panel.storeImage")(function* storedImage(
   image: Option.Option<
     Readonly<{
       bytes: Uint8Array;
@@ -294,12 +300,13 @@ const storedImage = Effect.fn("Panel.storeEventImage")(function* storedImage(
       name: string;
     }>
   >,
-  clear: boolean
+  clear: boolean,
+  folder: string
 ) {
   if (Option.isSome(image)) {
     const path = yield* (yield* MediaStore).save({
       bytes: image.value.bytes,
-      folder: "events",
+      folder,
       suffix: IMAGE_SUFFIXES[image.value.kind],
     });
 
@@ -344,8 +351,13 @@ export const updateEventSettingsHandler = Effect.fn(
 
   return yield* transaction.atomic(
     Effect.gen(function* writeSettings() {
-      const cover = yield* storedImage(cleaned.cover, form.coverImageClear);
-      const logo = yield* storedImage(cleaned.logo, form.logoClear);
+      const cover = yield* storedImage(
+        cleaned.cover,
+        form.coverImageClear,
+        "events"
+      );
+
+      const logo = yield* storedImage(cleaned.logo, form.logoClear, "events");
 
       const changes: EventSettingsChanges = {
         address: cleaned.address,

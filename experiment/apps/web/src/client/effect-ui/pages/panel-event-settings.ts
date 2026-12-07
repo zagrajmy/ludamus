@@ -196,7 +196,7 @@ const SelectInput = <M>(
       )
   );
 
-const RadioInput = <M>(
+export const RadioInput = <M>(
   h: Html.H<M>,
   spec: FieldSpec & Readonly<{ choices: readonly Choice[]; value: string }>
 ) => {
@@ -221,7 +221,7 @@ const RadioInput = <M>(
   );
 };
 
-const CheckboxInput = <M>(
+export const CheckboxInput = <M>(
   h: Html.H<M>,
   spec: FieldSpec & Readonly<{ checked: boolean }>
 ) =>
@@ -281,11 +281,15 @@ const followSphere = (
   { label: off, value: "false" },
 ];
 
-type Picked = Readonly<{ dataUrl: string; name: string; previewUrl: string }>;
+export type Picked = Readonly<{
+  dataUrl: string;
+  name: string;
+  previewUrl: string;
+}>;
 
-type ImageState = Readonly<{ cleared: boolean; picked: Picked | null }>;
+export type ImageState = Readonly<{ cleared: boolean; picked: Picked | null }>;
 
-const shownImage = (
+export const shownImage = (
   stored: Option.Option<Readonly<{ name: string; url: string }>>,
   state: ImageState
 ): ShownImage => {
@@ -299,7 +303,7 @@ const shownImage = (
   return state.cleared ? Option.none() : stored;
 };
 
-type FormMessages<M> = Readonly<{
+export type FormMessages<M> = Readonly<{
   cleared: (field: ImageField) => M;
   picked: (field: ImageField) => M;
   submitted: (
@@ -307,7 +311,7 @@ type FormMessages<M> = Readonly<{
   ) => M;
 }>;
 
-const ImageInput = <M>(
+export const ImageInput = <M>(
   h: Html.H<M>,
   options: Readonly<{
     accept: string;
@@ -613,9 +617,9 @@ const SettingsForm = <M>(
     );
 };
 
-const ImageField = Schema.Literals(["cover", "logo"]);
+export const ImageField = Schema.Literals(["cover", "logo"]);
 
-type ImageField = typeof ImageField.Type;
+export type ImageField = typeof ImageField.Type;
 
 const inputIdOf = (field: ImageField) =>
   field === "cover" ? COVER_INPUT_ID : LOGO_INPUT_ID;
@@ -722,12 +726,12 @@ export const eventSettingsValuesOf = (
   ),
 });
 
-const sentImage = (state: ImageState) =>
+export const sentImage = (state: ImageState) =>
   state.picked === null
     ? null
     : { dataUrl: state.picked.dataUrl, name: state.picked.name };
 
-const ImageStateSchema = Schema.Struct({
+export const ImageStateSchema = Schema.Struct({
   cleared: Schema.Boolean,
   picked: Schema.NullOr(
     Schema.Struct({
@@ -738,7 +742,15 @@ const ImageStateSchema = Schema.Struct({
   ),
 });
 
-const untouched: ImageState = { cleared: false, picked: null };
+export const untouched: ImageState = { cleared: false, picked: null };
+
+export const keptAfter = (
+  image: ImageState,
+  options: Readonly<{ errors: readonly FormError[]; field: string }>
+): ImageState =>
+  options.errors.some((error) => error.field === options.field)
+    ? untouched
+    : image;
 
 export const EventSettingsIsland = Html.component({
   message: EventSettingsMessage,
@@ -766,7 +778,13 @@ export const EventSettingsIsland = Html.component({
       field === "cover"
         ? $.evolve({ cover: { cleared: true, picked: null } })
         : $.evolve({ logo: { cleared: true, picked: null } }),
-    Failed: ($, { errors }) => $.evolve({ errors, isSaving: false }),
+    Failed: ($, { errors }) =>
+      $.evolve({
+        cover: keptAfter($.model.cover, { errors, field: "cover_image" }),
+        errors,
+        isSaving: false,
+        logo: keptAfter($.model.logo, { errors, field: "logo" }),
+      }),
     FailedRead: ($) => $.model,
     Finished: ($) => $.model,
     Picked: ($, { field }) => $.evolve({}).run(ReadPickedImage.make({ field })),
