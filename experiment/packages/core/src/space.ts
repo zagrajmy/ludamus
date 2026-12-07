@@ -21,6 +21,20 @@ export const Space = Schema.Struct({
 
 export type Space = typeof Space.Type;
 
+export const SpaceDraft = Schema.Struct({
+  capacity: Schema.NullOr(Schema.Int),
+  description: Schema.String,
+  eventId: EventId,
+  location: Schema.String,
+  name: Schema.String,
+  order: Schema.Int,
+  parentId: Schema.NullOr(SpaceId),
+  programmeOrder: Schema.Int,
+  slug: Schema.String,
+});
+
+export type SpaceDraft = typeof SpaceDraft.Type;
+
 export const SortPathStep = Schema.Struct({
   id: SpaceId,
   name: Schema.String,

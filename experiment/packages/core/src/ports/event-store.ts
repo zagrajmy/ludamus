@@ -8,6 +8,7 @@ import type {
   EventSettingsChanges,
   EventSettingsDefaults,
   EventSummary,
+  ProposalSettingsChanges,
   SessionSpaceToggle,
 } from "../event.js";
 import type { EventId } from "../ids.js";
@@ -56,6 +57,10 @@ export class EventStore extends Context.Service<
       readonly id: EventId;
       readonly changes: EventSettingsChanges;
     }) => Effect.Effect<void, DuplicateName | StoreFailure>;
+    readonly updateProposalSettings: (options: {
+      readonly id: EventId;
+      readonly changes: ProposalSettingsChanges;
+    }) => Effect.Effect<void, StoreFailure>;
     readonly readProposalSettings: (
       eventId: EventId
     ) => Effect.Effect<EventProposalSettings, StoreFailure>;

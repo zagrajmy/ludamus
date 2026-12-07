@@ -5,6 +5,7 @@ import {
   restoreFacilitator,
   updateFacilitator,
 } from "./facilitators.js";
+import { updateProposalSettings } from "./proposal-settings.js";
 import {
   acceptProposal,
   bulkChangeProposalStatus,
@@ -15,10 +16,25 @@ import {
 } from "./proposals.js";
 import { updateSphereSettings } from "./sphere-settings.js";
 import { createTrack, deleteTrack, updateTrack } from "./tracks.js";
+import {
+  copySpaceToEvent,
+  createSpace,
+  deleteSpace,
+  duplicateSpace,
+  reorderSpaces,
+  updateSpace,
+} from "./venues.js";
 
 export const panelCapabilities = [
   updateEventSettings,
+  updateProposalSettings,
   updateSphereSettings,
+  createSpace,
+  updateSpace,
+  deleteSpace,
+  duplicateSpace,
+  copySpaceToEvent,
+  reorderSpaces,
   createTrack,
   updateTrack,
   deleteTrack,

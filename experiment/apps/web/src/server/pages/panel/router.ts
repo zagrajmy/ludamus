@@ -8,6 +8,7 @@ import { Array, DateTime, Effect, Option } from "effect";
 import type { PanelNav } from "../../../client/panel/chrome.js";
 import { PanelPageFlags } from "../../../client/panel/flags.js";
 import type { PanelPageFlags as PageFlagsType } from "../../../client/panel/flags.js";
+import type { SpaceFormFlags } from "../../../client/panel/venues/flags.js";
 import { EffectUiPage } from "../../effect-ui/page.js";
 import type { RenderedPage } from "../../effect-ui/page.js";
 import type { RequestContext } from "../../request-context.js";
@@ -26,9 +27,20 @@ import {
   loadProposalForm,
   loadProposals,
 } from "./proposals.js";
-import { loadEventSettings, loadSphereSettingsPage } from "./settings.js";
+import {
+  loadEventSettings,
+  loadProposalSettings,
+  loadSphereSettingsPage,
+} from "./settings.js";
 import { loadTimetable } from "./timetable.js";
 import { loadTrackForm, loadTracks } from "./tracks.js";
+import {
+  SpaceCopyPage,
+  loadSpaceCopy,
+  loadSpaceCreate,
+  loadSpaceEdit,
+  loadVenues,
+} from "./venues.js";
 
 const SPHERE_SETTINGS_PATH = "/multiverse/panel/";
 
@@ -254,6 +266,74 @@ const routeFacilitators = Effect.fn("PanelRouter.routeFacilitators")(
   }
 );
 
+const routeVenues = Effect.fn("PanelRouter.routeVenues")(function* routeVenues(
+  context: RequestContext,
+  chrome: PanelChrome,
+  rest: readonly string[]
+) {
+  const { event } = chrome;
+  const sphere = yield* CurrentSphere;
+  const section = rest.join("/");
+  const list = `/panel/event/${event.slug}/venues/`;
+
+  const missing = () =>
+    redirect(list, context.translator.t("Space not found."));
+
+  const at = (pageFlags: PageFlagsType) =>
+    panelPage(context, { activeNav: "venues", chrome, page: pageFlags });
+
+  const form = (flags: Option.Option<SpaceFormFlags>) =>
+    Option.match(flags, {
+      onNone: missing,
+      onSome: (found) => at(PanelPageFlags.SpaceForm({ flags: found })),
+    });
+
+  if (section === "") {
+    return at(
+      PanelPageFlags.Venues({ flags: yield* loadVenues(event, sphere.id) })
+    );
+  }
+
+  if (section === "create") {
+    return form(yield* loadSpaceCreate(event, Option.none()));
+  }
+
+  const [spaceKey = "", ...action] = rest;
+  const verb = action.join("/");
+
+  if (verb === "create") {
+    return form(yield* loadSpaceCreate(event, Option.some(spaceKey)));
+  }
+
+  if (verb === "edit") {
+    return form(yield* loadSpaceEdit(event, spaceKey, context.translator));
+  }
+
+  if (verb === "do/copy") {
+    const copy = yield* loadSpaceCopy(event, sphere.id, spaceKey);
+
+    return SpaceCopyPage.$match(copy, {
+      Missing: missing,
+      NoTargets: () =>
+        Routed.Redirect({
+          flashes: [
+            {
+              level: "warning",
+              text: context.translator.t(
+                "No other events available to copy to."
+              ),
+            },
+          ],
+          location: list,
+          status: 302,
+        }),
+      Ready: ({ flags }) => at(PanelPageFlags.SpaceCopy({ flags })),
+    });
+  }
+
+  return notFound(context);
+});
+
 const routeEventPage = Effect.fn("PanelRouter.routeEventPage")(
   function* routeEventPage(
     context: RequestContext,
@@ -292,6 +372,15 @@ const routeEventPage = Effect.fn("PanelRouter.routeEventPage")(
         "settings",
         PanelPageFlags.EventSettings({
           flags: yield* loadEventSettings(chrome.event),
+        })
+      );
+    }
+
+    if (section === "settings/proposals") {
+      return at(
+        "settings",
+        PanelPageFlags.ProposalSettings({
+          flags: yield* loadProposalSettings(chrome.event),
         })
       );
     }
@@ -335,6 +424,10 @@ const routeEventPage = Effect.fn("PanelRouter.routeEventPage")(
           ),
         onSome: (flags) => at("tracks", PanelPageFlags.TrackForm({ flags })),
       });
+    }
+
+    if (rest[0] === "venues") {
+      return yield* routeVenues(context, chrome, rest.slice(1));
     }
 
     if (rest[0] === "proposals") {

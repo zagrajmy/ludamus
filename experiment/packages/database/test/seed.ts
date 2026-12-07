@@ -23,7 +23,7 @@ export const brand =
     Result.getOrThrow(Schema.decodeResult(schema)(value));
 
 export const countRows = (
-  table: "session" | "track" | "facilitator" | "session_participant"
+  table: "session" | "track" | "facilitator" | "session_participant" | "space"
 ) =>
   Effect.gen(function* countTable() {
     const sql = yield* SqlClient;

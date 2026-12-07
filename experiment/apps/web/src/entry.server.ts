@@ -23,6 +23,10 @@ import {
   respondToPanelAction,
 } from "./server/pages/panel/actions.js";
 import {
+  isVenueActionPath,
+  respondToVenueAction,
+} from "./server/pages/panel/venue-actions.js";
+import {
   isProposeStepPath,
   respondToProposeStep,
 } from "./server/pages/propose.js";
@@ -57,6 +61,15 @@ const renderPageEffect = Effect.fn("renderPage")(function* renderPageEffect(
     isPanelActionPath(new URL(request.url).pathname)
   ) {
     return yield* respondToPanelAction(
+      yield* loadRequestContext(request, sphere)
+    );
+  }
+
+  if (
+    request.method === "POST" &&
+    isVenueActionPath(new URL(request.url).pathname)
+  ) {
+    return yield* respondToVenueAction(
       yield* loadRequestContext(request, sphere)
     );
   }
@@ -122,11 +135,20 @@ const respond = (request: Request, sphere: SphereChromeRow) =>
     Effect.map((response) => negotiatedVary(request, response))
   );
 
-const unknownHost = (host: string) =>
-  new Response(`Not found: no sphere is served at ${host}.`, {
-    headers: { "content-type": "text/plain" },
+const unknownHost = (host: string) => {
+  const body = new TextEncoder().encode(
+    `Not found: no sphere is served at ${host}.`
+  );
+
+  return new Response(body, {
+    headers: {
+      "content-length": String(body.byteLength),
+      "content-type": "text/plain",
+    },
     status: 404,
+    statusText: "Not Found",
   });
+};
 
 const serve = Effect.fn("serve")(function* serve(request: Request) {
   const host = requestHost(request);
