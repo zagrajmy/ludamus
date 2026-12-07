@@ -19,6 +19,7 @@ export const islandNames = [
   "proposal-tools",
   "proposal-track",
   "panel-form",
+  "event-settings",
   "facilitator-form",
   "proposal-form",
   "enroll-form",

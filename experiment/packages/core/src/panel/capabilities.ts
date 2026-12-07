@@ -1,3 +1,4 @@
+import { updateEventSettings } from "./event-settings.js";
 import {
   createFacilitator,
   deleteFacilitator,
@@ -15,6 +16,7 @@ import {
 import { createTrack, deleteTrack, updateTrack } from "./tracks.js";
 
 export const panelCapabilities = [
+  updateEventSettings,
   createTrack,
   updateTrack,
   deleteTrack,

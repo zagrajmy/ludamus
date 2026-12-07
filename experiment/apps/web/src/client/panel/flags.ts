@@ -16,6 +16,7 @@ import {
   ProposalFormFlags,
   ProposalsFlags,
 } from "./proposals/flags.js";
+import { EventSettingsFlags } from "./settings/flags.js";
 import { TimetableFlags } from "./timetable/flags.js";
 import { TrackFormFlags, TracksFlags } from "./tracks/flags.js";
 
@@ -23,6 +24,7 @@ export const PanelPageFlags = UiSchema.TaggedEnum({
   Cfp: { flags: CfpFlags },
   Dashboard: { flags: DashboardFlags },
   EventCreate: { flags: EventCreateFlags },
+  EventSettings: { flags: EventSettingsFlags },
   FacilitatorBin: { flags: FacilitatorBinFlags },
   FacilitatorDetail: { flags: FacilitatorDetailFlags },
   FacilitatorForm: { flags: FacilitatorFormFlags },

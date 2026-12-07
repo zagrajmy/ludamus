@@ -14,6 +14,7 @@ import { PanelFrame } from "../shell/panel-frame.js";
 import { cfpView } from "./panel-cfp.js";
 import { dashboardView } from "./panel-dashboard.js";
 import { eventCreateView } from "./panel-event-create.js";
+import { eventSettingsView } from "./panel-event-settings.js";
 import {
   facilitatorBinView,
   facilitatorDetailView,
@@ -34,6 +35,7 @@ const portedTags = new Set<PanelPageFlags["_tag"]>([
   "Cfp",
   "Dashboard",
   "EventCreate",
+  "EventSettings",
   "FacilitatorBin",
   "FacilitatorDetail",
   "FacilitatorForm",
@@ -68,6 +70,7 @@ const viewOf = <M>(
     Cfp: ({ flags }) => cfpView(h, { event, flags, t }),
     Dashboard: ({ flags }) => dashboardView(h, { event, stats: flags, t }),
     EventCreate: ({ flags }) => eventCreateView(h, { flags, t }),
+    EventSettings: () => eventSettingsView(h, { event, t }),
     FacilitatorBin: ({ flags }) => facilitatorBinView(h, { event, flags, t }),
     FacilitatorDetail: ({ flags }) =>
       facilitatorDetailView(h, { event, flags, t }),
@@ -118,6 +121,7 @@ const pageTitleOf = (page: PanelPageFlags, t: Translator) =>
     Cfp: () => t.t("Session configuration"),
     Dashboard: () => t.t("Dashboard"),
     EventCreate: () => t.t("New event"),
+    EventSettings: () => t.t("Event Settings"),
     FacilitatorBin: () => `${t.t("Bin")}${bullet}${t.t("Facilitators")}`,
     FacilitatorDetail: ({ flags }) =>
       `${flags.displayName}${bullet}${t.t("Facilitators")}`,

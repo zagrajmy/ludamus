@@ -26,6 +26,7 @@ import {
   loadProposalForm,
   loadProposals,
 } from "./proposals.js";
+import { loadEventSettings } from "./settings.js";
 import { loadTimetable } from "./timetable.js";
 import { loadTrackForm, loadTracks } from "./tracks.js";
 
@@ -281,6 +282,15 @@ const routeEventPage = Effect.fn("PanelRouter.routeEventPage")(
       return at(
         "cfp",
         PanelPageFlags.Cfp({ flags: yield* loadCfp(context, chrome.event) })
+      );
+    }
+
+    if (section === "settings") {
+      return at(
+        "settings",
+        PanelPageFlags.EventSettings({
+          flags: yield* loadEventSettings(chrome.event),
+        })
       );
     }
 

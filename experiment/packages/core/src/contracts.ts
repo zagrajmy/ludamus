@@ -40,6 +40,7 @@ import {
   ProposalScheduled,
   ProposalStatusChange,
   SavedProposal,
+  EventSettingsForm,
   SavedSlug,
   TrackEditForm,
   TrackForm,
@@ -226,6 +227,18 @@ const panelFailure = Schema.Union([...PanelRefusals]);
 
 const panelFormFailure = Schema.Union([...PanelRefusals, FormInvalid]);
 
+export const updateEventSettingsContract = defineContract(
+  "updateEventSettings",
+  {
+    annotations: { idempotent: true, readOnly: false },
+    description:
+      "Save the general settings of a managed event: name, slug, description, address, cover image and logo, dates, who can see it, and the sphere defaults it overrides; wall-clock times are in the event's time zone",
+    failure: panelFormFailure,
+    input: EventSettingsForm,
+    output: SavedSlug,
+  }
+);
+
 export const createTrackContract = defineContract("createTrack", {
   annotations: { readOnly: false },
   description:
@@ -346,6 +359,7 @@ export const acceptProposalContract = defineContract("acceptProposal", {
 });
 
 export const panelContracts = [
+  updateEventSettingsContract,
   createTrackContract,
   updateTrackContract,
   deleteTrackContract,

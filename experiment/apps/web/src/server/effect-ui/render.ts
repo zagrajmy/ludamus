@@ -42,6 +42,7 @@ import {
   OfferActions,
   OfferContent,
 } from "../../client/effect-ui/pages/offer-page.js";
+import { EventSettingsIsland } from "../../client/effect-ui/pages/panel-event-settings.js";
 import { FacilitatorFormIsland } from "../../client/effect-ui/pages/panel-facilitator-pages.js";
 import {
   FacilitatorFiltersForm,
@@ -286,6 +287,16 @@ const panelPageIslands = (page: PanelPageFlags, locale: ShellFlags["locale"]) =>
     Cfp: () => [],
     Dashboard: () => [],
     EventCreate: () => [],
+    EventSettings: ({ flags }) => [
+      island(
+        "event-settings",
+        HtmlServer.renderToHtml(
+          EventSettingsIsland,
+          { ...flags, locale },
+          islandOptions
+        )
+      ),
+    ],
     FacilitatorBin: () => [confirmIsland(locale)],
     FacilitatorDetail: () => [confirmIsland(locale)],
     FacilitatorForm: ({ flags }) => [
