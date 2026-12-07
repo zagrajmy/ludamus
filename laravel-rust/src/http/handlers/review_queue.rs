@@ -121,6 +121,32 @@ fn offer_label(context: &Context, offer: &Offered, format: &str) -> String {
     format!("{day} {}", offer.name)
 }
 
+/// The times one proposal's host offered, earliest first: when each opens and its label.
+pub(crate) async fn offers_of(
+    context: &Context,
+    session_id: i64,
+    format: &str,
+) -> laravel::Result<Vec<(Timestamp, String)>> {
+    let parts: Vec<PartRow> =
+        db::query!("SELECT session_id, day, part FROM session_availability WHERE session_id = {session_id}")
+            .select_as()
+            .await?;
+    let slots: Vec<SlotRow> = db::query!(
+        "SELECT st.session_id AS session_id, t.start_time AS start_time, t.end_time AS end_time
+           FROM session_time_slots st JOIN time_slot t ON t.id = st.timeslot_id
+          WHERE st.session_id = {session_id}"
+    )
+    .select_as()
+    .await?;
+    let offers = offered_times(context, parts, slots)
+        .remove(&session_id)
+        .unwrap_or_default();
+    Ok(offers
+        .iter()
+        .map(|offer| (offer.opens, offer_label(context, offer, format)))
+        .collect())
+}
+
 /// The queue for an organizer while the call for proposals runs; `None` for anyone else.
 pub(crate) async fn review_queue(
     context: &Context,

@@ -5,11 +5,13 @@ pub(crate) mod shell;
 
 pub(crate) mod handlers {
     pub(crate) mod about;
+    pub(crate) mod accept;
     pub(crate) mod enroll;
     pub(crate) mod event;
     pub(crate) mod feed;
     pub(crate) mod landing;
     pub(crate) mod media;
+    pub(crate) mod notifications;
     pub(crate) mod panel_facilitators;
     pub(crate) mod panel_proposals;
     pub(crate) mod propose;

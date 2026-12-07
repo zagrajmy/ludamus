@@ -3,8 +3,8 @@ use laravel::prelude::*;
 
 use crate::http::context::Context;
 use crate::http::handlers::{
-    about, enroll, event, feed, landing, media, panel_facilitators as facilitators, panel_proposals as proposals,
-    propose,
+    about, accept, enroll, event, feed, landing, media, notifications, panel_facilitators as facilitators,
+    panel_proposals as proposals, propose,
 };
 
 /// Django's legacy-link shim: event URLs lost their `chronology/` segment, query kept.
@@ -33,6 +33,7 @@ pub(crate) fn routes(route: &mut Router) {
     route.get("/", home);
     route.get("/about/", about::show);
     route.get("/media/{*path}", media::show);
+    route.get("/notifications/{notification}/do/open", notifications::open);
     route.get("/event/{slug}/", event::show);
     route.get("/chronology/event/{slug}/", drop_chronology);
     route.get("/event/{slug}/session/propose/", propose::show);
@@ -42,6 +43,8 @@ pub(crate) fn routes(route: &mut Router) {
     route.post("/event/{slug}/session/propose/parts/details", propose::details);
     route.post("/event/{slug}/session/propose/parts/review", propose::review);
     route.post("/event/{slug}/session/propose/do/submit", propose::submit);
+    route.get("/event/{slug}/session/{session}/accept/", accept::show);
+    route.post("/event/{slug}/session/{session}/accept/", accept::store);
     route.get("/event/{slug}/session/{session}/enrollment/", enroll::show);
     route.post("/event/{slug}/session/{session}/enrollment/", enroll::submit);
 

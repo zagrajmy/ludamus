@@ -28,6 +28,7 @@ pub(crate) struct Viewer {
     pub(crate) use_gravatar: bool,
     pub(crate) is_superuser: bool,
     pub(crate) sphere_role: Option<String>,
+    pub(crate) language: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -83,7 +84,8 @@ async fn viewer(user_id: i64, sphere_id: i64) -> laravel::Result<Option<Viewer>>
            user.is_superuser AS is_superuser,
            (SELECT role FROM sphere_managers
               WHERE sphere_managers.sphere_id = {sphere_id} AND sphere_managers.user_id = user.id
-              LIMIT 1) AS sphere_role
+              LIMIT 1) AS sphere_role,
+           user.language AS language
          FROM user WHERE user.id = {user_id} AND user.is_active = 1 LIMIT 1"
     )
     .select_one_as()
@@ -92,9 +94,15 @@ async fn viewer(user_id: i64, sphere_id: i64) -> laravel::Result<Option<Viewer>>
 
 /// Django's `LocaleMiddleware`: the language cookie, then `Accept-Language`, then Polish.
 fn negotiate(cookie: Option<&str>, header: Option<&str>) -> Locale {
+    stated(cookie, header).unwrap_or(Locale::Pl)
+}
+
+/// The language the browser names (the cookie, then `Accept-Language` by quality up to `*`),
+/// without `LocaleMiddleware`'s fallback.
+fn stated(cookie: Option<&str>, header: Option<&str>) -> Option<Locale> {
     match cookie {
-        Some("en") => return Locale::En,
-        Some("pl") => return Locale::Pl,
+        Some("en") => return Some(Locale::En),
+        Some("pl") => return Some(Locale::Pl),
         _ => {}
     }
 
@@ -117,13 +125,34 @@ fn negotiate(cookie: Option<&str>, header: Option<&str>) -> Locale {
             break;
         }
         match tag.split('-').next().map(str::to_ascii_lowercase).as_deref() {
-            Some("en") => return Locale::En,
-            Some("pl") => return Locale::Pl,
+            Some("en") => return Some(Locale::En),
+            Some("pl") => return Some(Locale::Pl),
             _ => {}
         }
     }
 
-    Locale::Pl
+    None
+}
+
+/// Django's `UserLanguageMiddleware`: a signed-in browser's stated language is recorded on
+/// the account, which notifications to it are written in; only a change is written.
+async fn remember_language(viewer: &Viewer, stated: Option<Locale>) -> laravel::Result<()> {
+    let Some(stated) = stated else {
+        return Ok(());
+    };
+    let code = match stated {
+        Locale::En => "en",
+        Locale::Pl => "pl",
+    };
+    if viewer.language == code {
+        return Ok(());
+    }
+    let user_id = viewer.id;
+    db::query!("UPDATE user SET language = {code} WHERE id = {user_id}")
+        .update()
+        .await?;
+    tracing::debug!(user_id, language = code, "user now browses in a new language");
+    Ok(())
 }
 
 /// Django stores datetimes as UTC text with microseconds, which sorts and compares as text.
@@ -153,6 +182,9 @@ impl Context {
 
         let language = request.cookie("django_language");
         let locale = negotiate(language.as_deref(), request.header("accept-language"));
+        if let Some(viewer) = viewer.as_ref() {
+            remember_language(viewer, stated(language.as_deref(), request.header("accept-language"))).await?;
+        }
         let uri = request.uri();
 
         Ok(Self {

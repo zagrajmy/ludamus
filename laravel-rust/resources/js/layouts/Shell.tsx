@@ -69,14 +69,11 @@ function Notifications({
   notifications: NonNullable<ShellProps["notifications"]>;
   path: string;
 }) {
-  const { t, n } = useT();
+  const { t } = useT();
+  // NOTE: Django's `components/notifications.html` composes the label from two msgids.
   const label =
     notifications.unread > 0
-      ? n(
-          "Notifications (%(count)s unread)",
-          "Notifications (%(count)s unread)",
-          notifications.unread,
-        )
+      ? `${t("Notifications")} (${notifications.unread} ${t("unread")})`
       : t("Notifications");
   return (
     <Popover>
