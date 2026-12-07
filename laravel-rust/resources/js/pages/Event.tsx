@@ -1,5 +1,6 @@
 import { router, usePage } from "@inertiajs/react";
 import { memo, useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
+import { flushSync } from "react-dom";
 
 import { CardGrid } from "../components/event/CardGrid";
 import {
@@ -33,6 +34,7 @@ import {
 import { translator, useT } from "../i18n";
 import { Shell, type ShellProps } from "../layouts/Shell";
 import { mountScheduleNow } from "../schedule-now";
+import { openSessionDialog } from "../session-morph";
 
 type Props = {
   shell: ShellProps;
@@ -265,7 +267,8 @@ export default function Event({
   }, [choices, tagFields]);
 
   const openSession = useCallback((session: Session) => {
-    setSelected(session);
+    // The dialog is on screen when the transition's new state is captured.
+    openSessionDialog(session.id, () => flushSync(() => setSelected(session)));
     // The address names the open session at once, as Django's modal does, not when the roster
     // the reload fetches arrives.
     replaceParam("session", String(session.id));

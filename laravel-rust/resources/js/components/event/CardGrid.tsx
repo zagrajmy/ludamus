@@ -120,7 +120,10 @@ function Card({
         <div className="relative z-10 flex min-h-0 flex-1 flex-col px-4 pb-4 pointer-events-none pt-4">
           <header>
             {session.coverUrl === null && (
-              <h3 className="w-fit overflow-hidden wrap-anywhere text-pretty text-3xl font-bold leading-tight tracking-tight text-foreground-primary">
+              <h3
+                className="w-fit overflow-hidden wrap-anywhere text-pretty text-3xl font-bold leading-tight tracking-tight text-foreground-primary"
+                data-morph="title"
+              >
                 {session.title}
               </h3>
             )}
@@ -128,10 +131,13 @@ function Card({
               <div className="flex items-center gap-2.5 my-3.5 first:mt-0 min-w-0 flex-nowrap">
                 {session.host !== "" && (
                   <>
-                    <span className="shrink-0 relative">
+                    <span className="shrink-0 relative" data-morph="avatar">
                       <Avatar name={session.host} url={session.hostAvatar} />
                     </span>
-                    <span className="shrink-0 max-w-[12rem] truncate text-base font-medium text-foreground-secondary">
+                    <span
+                      className="shrink-0 max-w-[12rem] truncate text-base font-medium text-foreground-secondary"
+                      data-morph="host"
+                    >
                       {session.host}
                     </span>
                   </>
@@ -164,11 +170,14 @@ function Card({
               {session.description}
             </p>
           )}
-          <div className="relative">
+          <div className="relative" data-morph="tags">
             <TagsCloud session={session} />
           </div>
           <div className="flex-1" />
-          <div className="mt-auto pt-4 flex items-center justify-between gap-3 min-w-0">
+          <div
+            className="mt-auto pt-4 flex items-center justify-between gap-3 min-w-0"
+            data-morph="meta"
+          >
             <div className="flex items-center gap-1.5 text-sm text-foreground-secondary min-w-0 overflow-hidden">
               {session.crumbs.length > 0 && (
                 <>
@@ -188,6 +197,7 @@ function Card({
             </div>
           </div>
         </div>
+        <div className="h-0" aria-hidden="true" data-morph="footer" />
       </div>
     </article>
   );

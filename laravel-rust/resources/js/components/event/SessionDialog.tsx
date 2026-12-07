@@ -1,9 +1,10 @@
 import { Popover, PopoverContent, PopoverTrigger } from "@ui-sdk/react/popover";
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 
 import type { EnrollFooterState, Face, Roster, Session } from "./schedule";
 
 import { useT } from "../../i18n";
+import { closeSessionDialog, releaseCards, resetScroll, suppressCard } from "../../session-morph";
 import { Avatar } from "../Avatar";
 import { Icon } from "../Icon";
 import {
@@ -143,7 +144,7 @@ function Facts({ session, slug }: { session: Session; slug: string }) {
           </span>
         </span>
         {session.crumbs.length > 0 && (
-          <span className="flex items-center gap-1.5 min-w-0">
+          <span className="flex items-center gap-1.5 min-w-0" data-morph="venue">
             <Icon icon={mapPinMini} className="size-4 text-foreground-muted/80" />
             <Location session={session} slug={slug} />
           </span>
@@ -175,7 +176,10 @@ function About({ session, roster }: { session: Session; roster: Roster | null })
     <>
       {session.description !== "" && (
         <div className="mb-6">
-          <h3 className="text-sm font-semibold mb-2 text-foreground-secondary">
+          <h3
+            className="text-sm font-semibold mb-2 text-foreground-secondary"
+            data-morph="desc-label"
+          >
             {t("About this session")}
           </h3>
           {roster === null ? (
@@ -220,7 +224,12 @@ function CloseButton({ dialogId, onCover }: { dialogId: string; onCover: boolean
       className={`${CLOSE}${onCover ? ON_COVER : ""}`}
       data-modal-close={dialogId}
       aria-label={t("Close")}
-      onClick={(event) => event.currentTarget.closest("dialog")?.close()}
+      onClick={(event) => {
+        const dialog = event.currentTarget.closest("dialog");
+        if (dialog !== null) {
+          closeSessionDialog(dialog);
+        }
+      }}
     >
       <Icon icon={xMarkMini} className="w-5 h-5" />
     </button>
@@ -306,10 +315,16 @@ function Body({
     >
       <div className="scrollview-fade scrollview-fade-y-12 px-6 py-4 text-foreground">
         <div className="flex items-center justify-between gap-3 mb-4 flex-wrap text-sm">
-          <div className="flex items-center gap-3 min-w-0">
-            <Avatar name={session.host} url={session.hostAvatar} size="size-9" />
-            <div className="font-medium text-foreground">{session.host}</div>
-          </div>
+          {session.host !== "" && (
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="shrink-0 relative" data-morph="avatar">
+                <Avatar name={session.host} url={session.hostAvatar} size="size-9" />
+              </span>
+              <div className="font-medium text-foreground" data-morph="host">
+                {session.host}
+              </div>
+            </div>
+          )}
           {(session.takesEnrollment || live.enrolled > 0) && (
             <SessionRoster session={session} live={live} />
           )}
@@ -349,7 +364,7 @@ function Body({
 
 /** Django's session modal: a native `<dialog class="modal">`, filled in as the roster arrives. */
 export function SessionDialog({
-  session,
+  session: selected,
   roster,
   slug,
   signedIn,
@@ -363,6 +378,13 @@ export function SessionDialog({
 }) {
   const { t } = useT();
   const dialog = useRef<HTMLDialogElement>(null);
+  // The dialog keeps its last session's DOM once closed, as Django's fetched dialogs stay in the
+  // page, so a reopen is instant and the morph has something to land on.
+  const [last, setLast] = useState(selected);
+  if (selected !== null && selected !== last) {
+    setLast(selected);
+  }
+  const session = selected ?? last;
   const loaded = session !== null && roster?.sessionId === session.id ? roster : null;
   const fromProps = (): Live => ({
     status: loaded?.footer?.status ?? null,
@@ -380,19 +402,23 @@ export function SessionDialog({
     setLive(fromProps());
   }
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = dialog.current;
     if (element === null) {
       return;
     }
-    if (session !== null && !element.open) {
+    if (selected !== null && !element.open) {
       element.showModal();
-      element.querySelector("[data-session-scroll]")?.scrollTo(0, 0);
+      resetScroll(element);
+      suppressCard(selected.id);
     }
-    if (session === null && element.open) {
-      element.close();
+    if (selected === null) {
+      if (element.open) {
+        element.close();
+      }
+      releaseCards();
     }
-  }, [session]);
+  }, [selected]);
 
   if (session === null) {
     return <dialog ref={dialog} className="modal modal-capped max-w-200 w-[calc(100%-0.5rem)]" />;
@@ -407,9 +433,13 @@ export function SessionDialog({
       className="modal modal-capped max-w-200 w-[calc(100%-0.5rem)]"
       aria-labelledby={titleId}
       onClose={onClose}
+      onCancel={(event) => {
+        event.preventDefault();
+        closeSessionDialog(event.currentTarget);
+      }}
       onClick={(event) => {
         if (event.target === event.currentTarget) {
-          event.currentTarget.close();
+          closeSessionDialog(event.currentTarget);
         }
       }}
     >
