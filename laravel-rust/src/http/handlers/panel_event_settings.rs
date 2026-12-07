@@ -60,9 +60,18 @@ fn override_choices(panel: &Panel, inherited: &str, on: &str, off: &str) -> Vec<
         .t("Use sphere default (currently: {})")
         .replace("{}", &panel.t(inherited));
     vec![
-        Choice { value: "", label: follow },
-        Choice { value: "true", label: panel.t(on) },
-        Choice { value: "false", label: panel.t(off) },
+        Choice {
+            value: "",
+            label: follow,
+        },
+        Choice {
+            value: "true",
+            label: panel.t(on),
+        },
+        Choice {
+            value: "false",
+            label: panel.t(off),
+        },
     ]
 }
 
@@ -83,21 +92,28 @@ pub(crate) async fn show(Params(slug): Params<String>, request: Request) -> lara
     .await?;
     let settings = settings.ok_or_else(|| laravel::abort(404))?;
     let sphere_id = panel.context.sphere.id;
-    let defaults: Option<SphereDefaults> = db::query!(
-        "SELECT allow_facilitator_session_edit, require_session_space FROM sphere WHERE id = {sphere_id}"
-    )
-    .select_one_as()
-    .await?;
+    let defaults: Option<SphereDefaults> =
+        db::query!("SELECT allow_facilitator_session_edit, require_session_space FROM sphere WHERE id = {sphere_id}")
+            .select_one_as()
+            .await?;
     let defaults = defaults.ok_or_else(|| laravel::abort(404))?;
     let edit_choices = override_choices(
         &panel,
-        if defaults.allow_facilitator_session_edit { "allowed" } else { "disallowed" },
+        if defaults.allow_facilitator_session_edit {
+            "allowed"
+        } else {
+            "disallowed"
+        },
         "Allow",
         "Disallow",
     );
     let space_choices = override_choices(
         &panel,
-        if defaults.require_session_space { "required" } else { "optional" },
+        if defaults.require_session_space {
+            "required"
+        } else {
+            "optional"
+        },
         "Required",
         "Optional",
     );

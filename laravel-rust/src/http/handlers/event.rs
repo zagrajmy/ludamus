@@ -280,13 +280,20 @@ struct TagField {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "lowercase")]
+enum CoverTools {
+    Top,
+    Bottom,
+}
+
+#[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Hero {
     name: String,
     slug: String,
     description_html: String,
     cover_url: Option<String>,
-    cover_buttons_at_bottom: bool,
+    cover_tools: CoverTools,
     #[serde(flatten)]
     when: HeroWhen,
     address_lines: Vec<String>,
@@ -1332,7 +1339,11 @@ fn hero(context: &Context, event: &EventRow, moment: &EventMoment, access: &Acce
             markdown::to_html(&event.description)
         },
         cover_url: (!event.cover_image.is_empty()).then(|| format!("/media/{}", event.cover_image)),
-        cover_buttons_at_bottom: event.cover_buttons_at_bottom,
+        cover_tools: if event.cover_buttons_at_bottom {
+            CoverTools::Bottom
+        } else {
+            CoverTools::Top
+        },
         when: hero_when(context.locale, &local_start, &local_end),
         address_query: path_encode(&address_lines.join(", ")),
         address_lines,

@@ -29,7 +29,7 @@ export type Hero = {
   slug: string;
   descriptionHtml: string;
   coverUrl: string | null;
-  coverButtonsAtBottom: boolean;
+  coverTools: "top" | "bottom";
   startIso: string;
   endIso: string;
   sameDay: boolean;
@@ -252,9 +252,9 @@ export function EventHero({
             className="block h-auto w-full sm:h-full sm:rounded-t-3xl sm:object-cover"
           />
           <div
-            className={`absolute right-4 sm:right-8 ${hero.coverButtonsAtBottom ? "bottom-4 sm:bottom-8" : "top-4 sm:top-8"}`}
+            className={`absolute right-4 sm:right-8 ${hero.coverTools === "bottom" ? "bottom-4 sm:bottom-8" : "top-4 sm:top-8"}`}
           >
-            <HeroTools hero={hero} onCover horizontal={hero.coverButtonsAtBottom} />
+            <HeroTools hero={hero} onCover horizontal={hero.coverTools === "bottom"} />
           </div>
         </div>
       )}

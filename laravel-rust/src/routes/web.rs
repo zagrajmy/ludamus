@@ -3,9 +3,9 @@ use laravel::prelude::*;
 
 use crate::http::context::Context;
 use crate::http::handlers::{
-    about, accept, content, enroll, event, feed, landing, media, notifications, panel_cfp as cfp, panel_event_settings as event_settings,
-    panel_facilitators as facilitators, panel_proposal_form as proposal_form, panel_proposals as proposals, propose,
-    sphere_settings,
+    about, accept, content, enroll, event, feed, landing, media, notifications, panel_cfp as cfp,
+    panel_event_settings as event_settings, panel_facilitators as facilitators, panel_proposal_form as proposal_form,
+    panel_proposals as proposals, propose, sphere_settings,
 };
 
 /// Django's legacy-link shim: event URLs lost their `chronology/` segment, query kept.
