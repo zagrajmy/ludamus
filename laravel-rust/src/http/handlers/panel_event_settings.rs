@@ -80,6 +80,9 @@ fn override_choices(panel: &Panel, inherited: &str, on: &str, off: &str) -> Vec<
     ]
 }
 
+const COVER: (&str, &str) = ("cover_image", "events");
+const LOGO: (&str, &str) = ("logo", "events");
+
 pub(crate) fn media_url(stored: &str) -> Option<String> {
     (!stored.is_empty()).then(|| format!("/media/{stored}"))
 }
@@ -344,23 +347,9 @@ pub(crate) async fn update(Params(slug): Params<String>, request: Request) -> la
         return Err(errors.into());
     }
     let cover_upload = (input.cover_image.as_ref(), checked(input.cover_image_clear.as_deref()));
-    let cover = file_change(
-        &panel,
-        &mut errors,
-        ("cover_image", "events"),
-        cover_upload,
-        uploads::check_image,
-    )
-    .await?;
+    let cover = file_change(&panel, &mut errors, COVER, cover_upload, uploads::check_image).await?;
     let logo_upload = (input.logo.as_ref(), checked(input.logo_clear.as_deref()));
-    let logo = file_change(
-        &panel,
-        &mut errors,
-        ("logo", "events"),
-        logo_upload,
-        uploads::check_logo,
-    )
-    .await?;
+    let logo = file_change(&panel, &mut errors, LOGO, logo_upload, uploads::check_logo).await?;
     if !errors.is_empty() {
         return Err(errors.into());
     }
