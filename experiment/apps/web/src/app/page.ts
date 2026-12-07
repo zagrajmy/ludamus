@@ -232,6 +232,8 @@ const keyedInsertion = (html: string, island: Island): Insertion[] => {
     : [{ at: at + marker.length - "</div>".length, html: island.html }];
 };
 
+const Nothing = Schema.Struct({});
+
 const renderDocument = Effect.fn("App.renderDocument")(function* renderDocument(
   doc: Doc,
   shell: ShellFlags
@@ -265,9 +267,9 @@ const renderDocument = Effect.fn("App.renderDocument")(function* renderDocument(
 
   const Document = Html.component({
     message: Schema.Never,
-    model: Schema.Struct({}),
+    model: Nothing,
     name: "Document",
-    props: Schema.Struct({}),
+    props: Nothing,
   }).make({
     init: () => ({}),
     update: ($) => $.model,
