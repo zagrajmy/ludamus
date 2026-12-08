@@ -112,6 +112,7 @@ export default defineConfig({
         "panel-chrome": resolve(rootDir, "src/panel-chrome.ts"),
         "panel-columns": resolve(rootDir, "src/panel-columns.ts"),
         parley: resolve(rootDir, "src/parley/index.ts"),
+        "parley-signed-out": resolve(rootDir, "src/parley-signed-out.ts"),
         "print-controls": resolve(rootDir, "src/print-controls.ts"),
         "programme-space-order": resolve(rootDir, "src/programme-space-order.ts"),
         prologue: resolve(rootDir, "src/prologue.ts"),

@@ -27,6 +27,7 @@ import {
   type Room,
   type RoomActivity,
 } from "./protocol";
+import { forgetOutboxes } from "./outbox-store";
 import { roomCache } from "./room-cache";
 import { RoomList } from "./room-list";
 import { type Activity, type Source, useActivity } from "./use-activity";
@@ -81,6 +82,25 @@ type Shell = { closeLabel: string; connectionError: string; loading: string; ret
 
 const PASS_REFUSED_WINDOW = 5000;
 const STALE_RETRY_MS = 30_000;
+
+// Django no longer knows this person: asking again changes nothing.
+class SignedOut extends Error {}
+
+// What the chat starts from, its pass already traded for the Worker's cookie.
+async function passFrom(bootstrapUrl: string): Promise<Bootstrap> {
+  const response = await fetch(bootstrapUrl, { credentials: "same-origin" });
+  if (response.status === 401) throw new SignedOut("bootstrap");
+  if (!response.ok) throw new Error("bootstrap");
+  const data = (await response.json()) as Bootstrap;
+  const exchange = await fetch(new URL("/auth/exchange", agentUrl(data.agentHost)), {
+    body: JSON.stringify({ token: data.capabilityToken }),
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    method: "POST",
+  });
+  if (!exchange.ok) throw new Error("exchange");
+  return data;
+}
 const LAUNCHER =
   "parley-launcher fixed right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-40 size-11 place-items-center rounded-full bg-primary transition-[background-color,transform] duration-150 hover:bg-primary-hover active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus";
 
@@ -615,6 +635,15 @@ function Parley({
     }
   }, []);
 
+  // Signed out, say in another tab: the chat closes on what it showed, and
+  // what this person left unsent is not kept for whoever signs in next.
+  const signedOut = useCallback(() => {
+    forgetOutboxes(null);
+    setFailed(true);
+    setBootstrap(null);
+    setStale(false);
+  }, []);
+
   useEffect(() => {
     if (!(wanted || visible) || (bootstrap !== null && !stale) || failed) return;
     let active = true;
@@ -622,22 +651,18 @@ function Parley({
     const again = () => setAttempt((count) => count + 1);
     const load = async () => {
       try {
-        const response = await fetch(bootstrapUrl, { credentials: "same-origin" });
-        if (!response.ok) throw new Error("bootstrap");
-        const data = (await response.json()) as Bootstrap;
-        const exchange = await fetch(new URL("/auth/exchange", agentUrl(data.agentHost)), {
-          body: JSON.stringify({ token: data.capabilityToken }),
-          credentials: "include",
-          headers: { "Content-Type": "application/json" },
-          method: "POST",
-        });
-        if (!exchange.ok) throw new Error("exchange");
+        const data = await passFrom(bootstrapUrl);
         if (!active) return;
+        forgetOutboxes(data.user.id);
         loadedAt.current = Date.now();
         setBootstrap(data);
         setStale(false);
-      } catch {
+      } catch (error) {
         if (!active) return;
+        if (error instanceof SignedOut) {
+          signedOut();
+          return;
+        }
         // A chat already open keeps going and tries again: in a while, or
         // as soon as the network is back.
         if (stale) {
@@ -655,7 +680,7 @@ function Parley({
       clearTimeout(later);
       globalThis.removeEventListener("online", again);
     };
-  }, [attempt, bootstrap, bootstrapUrl, failed, stale, visible, wanted]);
+  }, [attempt, bootstrap, bootstrapUrl, failed, signedOut, stale, visible, wanted]);
 
   useEffect(() => {
     if (bootstrap === null) return;

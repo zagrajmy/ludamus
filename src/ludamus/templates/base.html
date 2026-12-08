@@ -209,6 +209,9 @@
         {% vite_asset 'src/actions.ts' %}
         {% if current_user and current_user.is_active and PARLEY_OPEN %}
             {% vite_asset 'src/parley/index.ts' %}
+        {% elif request.user.is_anonymous %}
+            {# Only where Django knows no one is signed in: an error page can lack current_user for someone who is. #}
+            {% vite_asset 'src/parley-signed-out.ts' %}
         {% endif %}
         {% vite_asset 'src/app-scroll.ts' %}
         {% vite_asset 'src/confirm.ts' %}
