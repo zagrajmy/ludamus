@@ -7559,6 +7559,7 @@ msgid "Social"
 msgstr "Media społecznościowe"
 
 #: src/ludamus/templates/about.html
+#: src/ludamus/templates/landing/org_objections.html
 msgid "Frequently asked questions"
 msgstr "Najczęściej zadawane pytania"
 
@@ -11229,14 +11230,6 @@ msgid "3 spots free"
 msgstr "3 wolne miejsca"
 
 #: src/ludamus/templates/landing/org_objections.html
-msgid "Before you write"
-msgstr "Zanim napiszesz"
-
-#: src/ludamus/templates/landing/org_objections.html
-msgid "Four questions you probably have in mind"
-msgstr "Cztery pytania, które pewnie masz w głowie"
-
-#: src/ludamus/templates/landing/org_objections.html
 msgid "What happens after the email?"
 msgstr "Co się dzieje po mailu?"
 
@@ -11367,12 +11360,8 @@ msgstr[2] "Punktów programu"
 msgstr[3] "Punktów programu"
 
 #: src/ludamus/templates/landing/org_testimonials.html
-msgid "Organizers' words"
-msgstr "Słowa organizatorów"
-
-#: src/ludamus/templates/landing/org_testimonials.html
-msgid "From the people who shipped a programme with it"
-msgstr "Od osób, które dowiozły z nim program"
+msgid "What organizers say"
+msgstr "Co mówią organizatorzy"
 
 #: src/ludamus/templates/landing/scena.html
 msgid "One event, six acts. The same programme cards play in every one."
