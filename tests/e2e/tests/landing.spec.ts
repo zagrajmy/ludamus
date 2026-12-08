@@ -42,8 +42,13 @@ test.describe("Landing", () => {
     }
   });
 
-  test("shows organizers' testimonials only in the organizer view", async ({ page }) => {
+  test("shows the FAQ and testimonials only in the organizer view", async ({ page }) => {
     await page.goto("/");
+
+    const faq = page.getByRole("heading", { name: "Frequently asked questions" });
+    const testimonials = page.getByRole("heading", { name: "What organizers say" });
+    await expect(faq).toBeVisible();
+    await expect(testimonials).toBeVisible();
 
     const mamert = page.getByRole("figure", { name: "Mamert · Bachanalia Fantastyczne" });
     await expect(mamert).toContainText("Widzę jaki potencjał i pomoc jest w takiej aplikacji.");
@@ -63,11 +68,11 @@ test.describe("Landing", () => {
     await expect(page.getByRole("figure", { name: "Sowa · Kapitularz" })).toContainText(
       "ponad 900 godzin programu",
     );
-    await expect(
-      page.getByRole("heading", { name: "Four questions you probably have in mind" }),
-    ).toHaveCSS("text-wrap", "balance");
+    await expect(faq).toHaveCSS("text-wrap", "balance");
 
     await page.getByText("For players", { exact: true }).filter({ visible: true }).click();
+    await expect(faq).toBeHidden();
+    await expect(testimonials).toBeHidden();
     await expect(mamert).toBeHidden();
   });
 
