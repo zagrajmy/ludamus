@@ -11,11 +11,11 @@ Django event management. Python 3.14, Poetry, mise.
   No single-line files. Reserve `test`/`tested` for pytest; production uses
   check/validation/verification.
 - Lint suppressions (including noqa, type ignore, pylint directives) require
-  explicit per-case approval.
-- Avoid migrations for settings or data operations. Never edit migrations on
-  main; resolve conflicts by renumbering branch migrations onto main's leaf,
-  dropping branch merge migrations. Resolve `django.po` conflicts with
-  `mise run messages-resolve`.
+  explicit per-case approval; no global lint disables.
+- Prefer settings or MCP operations over unnecessary migrations. Never edit
+  migrations on main. Resolve conflicts by renumbering branch migrations in
+  order, repointing the first dependency to main's leaf and dropping branch
+  merge migrations. Resolve `django.po` conflicts with `mise run messages-resolve`.
 - Report meaningful toolchain friction via [Frog](.agents/friction-log/README.md)
   (`mise run frog -- list`, `mise run frog -- log`).
 
@@ -25,7 +25,8 @@ Django event management. Python 3.14, Poetry, mise.
   [architecture map](docs/agents/architecture.md). Views call
   `request.services` for DTOs, not Django models. Mills own transactions and
   depend on specific repo protocols and `TransactionProtocol`.
-  Follow glimpse's import and facade rules; otherwise keep `__init__.py` empty.
+  Follow glimpse's import and facade rules; otherwise keep `__init__.py` empty
+  and import symbols from their defining modules.
 - Panel access is not object authorization. Scope every request-supplied ID
   (URL or body) to the current event/sphere in the service before reading or
   writing. Foreign IDs return 404/422 without side effects; cover this in tests.
@@ -37,7 +38,8 @@ Django event management. Python 3.14, Poetry, mise.
 
 - For user-facing changes, use [product-design](.claude/skills/product-design/SKILL.md).
   Respect the user's time: eliminate redundant information, needless choices
-  and clicks. Keep view switchers, filters and sorting semantically distinct.
+  and clicks. Keep view switchers, filters and sorting semantically distinct; preserve the
+  shape of the data (e.g. tag clouds versus definition lists).
 - Use tessera (`gates/web/django/templatetags/tessera/`), shared component
   partials and Tailwind. `extra_class` is for layout; don't duplicate
   utilities in CSS.
@@ -47,9 +49,9 @@ Django event management. Python 3.14, Poetry, mise.
 
 ## Verification
 
-- Deliver relevant behavior coverage, useful failure paths, meaningful logs
-  for new paths, reversible schema changes, translations, semantic keyboard-
-  accessible HTML and no new secrets.
+- Deliver happy-path and relevant edge-case coverage, useful errors, meaningful
+  logs for new paths, reversible schema changes, translations, keyboard-accessible
+  semantic HTML, authorization and no new secrets.
 - [Testing strategy](docs/TESTING_STRATEGY.md) and
   [assertion conventions](docs/agents/testing-assertions.md) govern tests.
   Prefer E2E for behavior, integration for IO, isolated tests for failure
