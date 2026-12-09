@@ -1,183 +1,76 @@
-# CLAUDE.md
+# Ludamus
 
 Django event management. Python 3.14, Poetry, mise.
 
-## Commands
+## Working here
 
-`mise tasks` is the source of truth for every runnable task and its
-description — run it rather than trusting a hardcoded list here. Most used:
-`mise run start`, `mise run test:py`, `mise run check`, `mise run dj <cmd>`.
+- Discover tasks with `mise tasks`; setup and local tooling: [docs/LOCAL_DEV.md](docs/LOCAL_DEV.md).
+- Match surrounding code. Use keyword-only parameters for functions/methods
+  with 3+ arguments (excluding self). Keep comments for non-obvious constraints
+  (`NOTE:`, `SAFETY:`, `HACK:`, `TODO:` with issue link), not narration.
+  No single-line files. Reserve `test`/`tested` for pytest; production uses
+  check/validation/verification.
+- Lint suppressions (including noqa, type ignore, pylint directives) require
+  explicit per-case approval.
+- Avoid migrations for settings or data operations. Never edit migrations on
+  main; resolve conflicts by renumbering branch migrations onto main's leaf,
+  dropping branch merge migrations. Resolve `django.po` conflicts with
+  `mise run messages-resolve`.
+- Report meaningful toolchain friction via [Frog](.agents/friction-log/README.md)
+  (`mise run frog -- list`, `mise run frog -- log`).
 
-## Workflow
+## Architecture and security
 
-- Consider UX: Are we torturing the user? Can something be done in a more
-  respectful or straightforward way? e.g:
-  - is the info we're showing redundant?
-  - are we asking for needless clicks? like showing a form with one selectable
-    option?
-  - does each control hold one kind of thing? a switcher switches between
-    layouts of the same set, a filter narrows the set, a sort reorders it —
-    a filter sitting among the view tabs is a type error, and so is a
-    control offering one option.
-  - UIs have types. a tag cloud wraps tokens that already carry their
-    kind; a definition list stacks named groups. restacking a cloud into
-    ragged rows is that same type error.
-- Include screenshots of affected pages in the PR description. With a server
-  running, `mise run shots -- / /events` saves PNGs to `screenshots/` (paths
-  resolve against `localhost:8000`; wraps `aubx agent-browser`). In a sandbox,
-  publish with `/here-now` and link URLs.
-- Don't ignore lint rules globally.
-- No redundant migrations: if something can be done with a settings toggle or a
-  single MCP call, it does not require a migration.
-- Migration conflict with `main`: renumber the branch's own migrations on top
-  of main's leaf, in order, and re-point the first one's `dependencies` to
-  that leaf. Drop the branch's merge migrations. Never rename, renumber, or
-  edit a migration already on `main`.
-- `django.po` conflict? `mise run messages-resolve`; hand-fix only what it
-  flags.
-- Use the `src/ludamus/gates/web/django/templatetags/tessera` design system
-  for UI; don't hand-roll components.
-- Tailwind = component look. Partials in `templates/components/`;
-  `extra_class` for page layout only. No utility copy-paste into CSS.
-- User-facing UI work (pages, forms, tables, modals, empty/error states, copy)
-  starts with the `product-design` skill (`.claude/skills/product-design/`).
-- No single-line files.
-- Tailwind is here to lower CSS output size. Prefer Tailwind over CSS files.
+- Backend work: use the `glimpse` skill and
+  [architecture map](docs/agents/architecture.md). Views call
+  `request.services` for DTOs, not Django models. Mills own transactions and
+  depend on specific repo protocols and `TransactionProtocol`.
+  Follow glimpse's import and facade rules; otherwise keep `__init__.py` empty.
+- Panel access is not object authorization. Scope every request-supplied ID
+  (URL or body) to the current event/sphere in the service before reading or
+  writing. Foreign IDs return 404/422 without side effects; cover this in tests.
+- Use `get_client_ip` in `gates/web/django/helpers.py`. Cloudflare is the
+  trusted ingress; direct reads of REMOTE_ADDR or forwarding headers are not
+  valid client-IP lookups. See [deployment](docs/DEPLOYMENT.md).
 
-## Definition of done
+## Product design
 
-Strings wrapped + i18n updated; schema change has a reversible migration;
-failure paths return useful errors, no silent swallows; keyboard-reachable
-semantic HTML; new path logs meaningful events; authz checked, no new secrets;
-happy path + one edge case tested.
+- For user-facing changes, use [product-design](.claude/skills/product-design/SKILL.md).
+  Respect the user's time: eliminate redundant information, needless choices
+  and clicks. Keep view switchers, filters and sorting semantically distinct.
+- Use tessera (`gates/web/django/templatetags/tessera/`), shared component
+  partials and Tailwind. `extra_class` is for layout; don't duplicate
+  utilities in CSS.
+- Visual changes include screenshots in the PR:
+  `mise run shots -- / /events` (local server on :8000); in sandboxes,
+  publish screenshots via /here-now and link them.
 
-## Debt metrics (tingle)
+## Verification
 
-`tingle.toml` counts debt (suppression comments, `Any`, legacy and
-old-subdomain files, …). `tingle stat --diff` /
-`tingle report --diff` show what your branch adds vs `main`.
+- Deliver relevant behavior coverage, useful failure paths, meaningful logs
+  for new paths, reversible schema changes, translations, semantic keyboard-
+  accessible HTML and no new secrets.
+- [Testing strategy](docs/TESTING_STRATEGY.md) and
+  [assertion conventions](docs/agents/testing-assertions.md) govern tests.
+  Prefer E2E for behavior, integration for IO, isolated tests for failure
+  modes the other suites miss. Test behavior, not implementation details.
+  Put rendered HTML assertions in Playwright, not Python view tests; remove
+  legacy markup assertions in tests you touch. E2E uses accessible locators,
+  not CSS/IDs; screenshots belong in PRs, not test code.
+- Run affected E2E specs with
+  `mise run test:e2e -- tests/<name>.spec.ts --project=chromium`, not the
+  hour-long full suite (CI runs it). Report checks run and gaps in the PR.
+- Debt: `tingle report --diff` explains net growth;
+  `mise run lint:tingle` is separate from `mise run check`. Justify unavoidable
+  additions; never game metrics. Fix fallow findings instead of rebaselining
+  them away; after genuine improvements use `mise run fallow:baseline`.
+  Register new Vite inputs outside `src/*.ts` in `src/ludamus/client/.fallowrc.json`.
 
-`tingle check` (`mise run lint:tingle`; `mise run check` does not run it)
-fails when the branch's metrics grow on net — paying debt in one offsets
-taking it on in another. Read the added occurrences it prints and remove what
-you can. A justified addition is fine; say so in the PR. Don't game a counter
-to keep a number flat.
+## Task-specific references
 
-## Frontend debt (fallow)
-
-`mise run lint:fallow` (in `mise run lint`) fails on frontend dead code,
-duplication or complexity beyond `src/ludamus/client/fallow-baselines/`. Fix
-what it names rather than re-baselining; after paying findings down, run
-`mise run fallow:baseline` so they cannot come back. A new Vite input outside
-`src/*.ts` also goes in `entry` in `src/ludamus/client/.fallowrc.json`.
-
-## Friction (Frog)
-
-Hit friction? Retried command, flaky tool, stale cache, bad error, gotcha.
-Check `mise run frog -- list`, then log it with `mise run frog -- log`.
-One or two sentences: what you did → what got in the way.
-[Usage and resolution](.agents/friction-log/README.md).
-
-## Architecture
-
-GLIMPSE layers, bottom to top: `pacts` (protocols, DTOs, errors), `mills`
-(logic, services), `links` (models, repos), `gates` (views, CLIs, APIs),
-`inits` (DI). `specs` (business invariants, pure constants) sits beside
-`pacts` and is imported only by `mills`. `edges` (settings, wsgi) stay
-outside the import graph.
-
-Before writing backend code in these layers, load the `glimpse` skill. It is
-the `glimpse@glimpse` plugin; install steps in
-[docs/LOCAL_DEV.md](docs/LOCAL_DEV.md). It has the import rules, file layout,
-slicing vocabulary, and patterns. The map of this codebase (nouns, pages, models,
-wiring examples) is in [docs/agents/architecture.md](docs/agents/architecture.md).
-
-Access data: views call `request.services.<service_name>.<method>(...)` and get
-back ready-to-render DTOs (Pydantic, never Django models). Services live in
-`mills/`, take specific repo protocols + `TransactionProtocol` via the
-constructor, and own transactional boundaries.
-
-## Testing
-
-- Never write unit tests after you write code.
-- Highly prefer E2E tests as the sole testing mechanism. Use them to verify
-  complex features work. At the end of E2E tests, produce a verifiable and
-  repeatable artifact.
-- E2E tests check behaviour through what assistive tech sees: roles, accessible
-  names, labels, focus and ARIA state, not CSS selectors or ids. They take no
-  `page.screenshot`; screenshots belong in the PR description.
-- Never run the whole E2E suite locally: it takes most of an hour. Run only
-  the specs you added or changed, plus the specs that cover the pages,
-  templates, or client code you touched (grep `tests/e2e/tests` for the URL,
-  role, or copy):
-  `mise run test:e2e -- tests/<name>.spec.ts --project=chromium`. CI runs
-  the full suite; say in the PR which specs you ran.
-- Python test helpers arrange or assert, never act: the call under test
-  stays in the test body. No `if` in a helper; write explicit functions and
-  extract what they share. Build complicated objects with builder or factory
-  classes. Shared helper modules are fine. Details:
-  [docs/TESTING_STRATEGY.md](docs/TESTING_STRATEGY.md).
-- If you must test a system in isolation, first write down all the ways it
-  could fail, then write the code.
-- Tautological tests considered harmful: a test that restates the code it
-  checks always passes and catches nothing.
-- Change-detector tests considered harmful: a test that breaks on every
-  refactor without a behavior change (asserting call sequences, mock
-  arguments, field-by-field mapping) costs more than it guards.
-
-## Rules
-
-- Functions/methods with 3+ parameters (excluding `self`) take them as
-  keyword-only:
-
-  ```python
-  def fun(*, a: int, b: str, precision: int) -> int: ...
-  ```
-
-- Comments are exception: only what code cannot express. Else rename or
-  split. Prefix: `NOTE:` outside constraint, `SAFETY:` hazard, `HACK:`
-  deliberate deviation, `TODO:` known gap, issue link. No narration, no
-  summaries, no work history microblogging.
-- `gates`, `links`, and templates get integration tests when they need a
-  Python test at all. Never raise coverage with a mock-everything
-  unit test. Details: [docs/TESTING_STRATEGY.md](docs/TESTING_STRATEGY.md).
-- View tests use `assert_response`, never manual assertions, and use ANY only
-  for forms/views, never for simple values ([], {}, booleans, strings, ints).
-  Patterns: [docs/agents/testing-assertions.md](docs/agents/testing-assertions.md).
-- Migrating: UI belongs to Playwright. Assert status, redirect, context, and
-  state in Python; assert rendered HTML in `tests/e2e`. Don't add
-  `assert_response(contains=...)` on markup, and drop such assertions from
-  tests you touch — the e2e run covers them, and the coverage reports combine.
-- Don't add noqa/type ignore/pylint comments or directives without explicit
-  per-case approval.
-- `test` / `tested` is reserved for pytest; production names use `check` /
-  `validation` / `verification`.
-- Panel access proves you manage the current sphere/event, not the objects the
-  request names. Scope every request-supplied id (URL pk/slug and body ids)
-  to `current_event`/sphere before read or write. Do it in the service, not
-  the view, and test that a foreign id 404/422s without side effects.
-- Keep `__init__.py` empty and import each symbol from the module that defines
-  it. The allowed facade exceptions are listed in the `glimpse` skill.
-- Client IP comes only from `get_client_ip` in `gates/web/django/helpers.py`.
-  Production sits behind Cloudflare, so `REMOTE_ADDR` and `X-Forwarded-For`
-  name the proxy; the helper reads `CF-Connecting-IP`. Never read those
-  headers directly. Topology in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
-
-## Details
-
-- [Maintainer MCP server](docs/agents/mcp.md) — `/mcp/` endpoint, token auth,
-  adding tools
-- [Production troubleshooting](docs/agents/troubleshooting.md) — PostHog and
-  Cloudflare MCP triage. In Claude web sandboxes `.mcp.json` servers stay
-  unauthenticated; use the claude.ai PostHog and Cloudflare connectors,
-  which are already set up. The `zagrajmy-cloudflare`/`zagrajmy-posthog`
-  auth warnings there are expected — don't report them.
-- [Sandbox toolchain](docs/agents/sandbox.md) — fallbacks when the egress
-  proxy blocks mise's GitHub downloads (Claude Code on the web)
-- [URL conventions](docs/CODE_LAYOUT.md)
-- [Staging](docs/DEPLOYMENT.md#7-staging-testzagrajmynet) — its address, the
-  one-PR-at-a-time limit, and how to put a PR there
-- [Moderation](docs/agents/moderation.md) — notices, chat reports, staff
-  decisions, statements of reasons, police and UKE requests
-- [Verification](docs/VERIFICATION.md) — Hypothesis/CrossHair properties, Bend
-  models, the differential test and Bombadil: which layer each covers
+- [Maintainer MCP](docs/agents/mcp.md), [troubleshooting](docs/agents/troubleshooting.md).
+  Claude web sandboxes use the PostHog/Cloudflare connectors; project MCP
+  auth warnings for those two servers are expected.
+- [Sandbox toolchain](docs/agents/sandbox.md), [URL conventions](docs/CODE_LAYOUT.md).
+- [Staging](docs/DEPLOYMENT.md#7-staging-testzagrajmynet),
+  [moderation](docs/agents/moderation.md), [formal verification](docs/VERIFICATION.md).
