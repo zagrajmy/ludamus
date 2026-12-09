@@ -1,206 +1,70 @@
 # Architecture
 
-This doc maps the codebase: where each layer lives, which nouns own which
-pages and models, and how services are wired. The rules themselves (imports,
-file layout, slicing, patterns) live in the `glimpse` plugin skill (install
-steps in [LOCAL_DEV.md](../LOCAL_DEV.md)) and are enforced by `importlinter`.
+Codebase map. The `glimpse` plugin owns layer/import/slicing rules
+([setup](../LOCAL_DEV.md)); importlinter enforces import boundaries.
 
 ## Layers
 
-| Layer    | Location          | Purpose                                               |
-| -------- | ----------------- | ----------------------------------------------------- |
-| pacts    | `pacts/{noun}.py` | Protocols, DTOs (Pydantic), errors, enums, TypedDicts |
-| specs    | `specs/{noun}.py` | Business invariants — pure constants, no IO           |
-| mills    | `mills/{noun}.py` | Business logic, Django-free                           |
-| links    | `links/`          | Repositories, UoW, external clients                   |
-| gates    | `gates/`          | Views, forms, URLs, templatetags                      |
-| inits    | `inits/`          | DI container, middleware wiring                       |
-| edges    | `edges/`          | settings, wsgi/asgi — outside GLIMPSE                 |
+| Layer | Purpose |
+| --- | --- |
+| `pacts/{noun}.py` | Protocols, Pydantic DTOs, errors, enums, TypedDicts |
+| `specs/{noun}.py` | Pure business invariants, consumed only by mills |
+| `mills/{noun}.py` | Django-free services and business logic |
+| `links/` | Repositories, UoW, external clients |
+| `gates/` | Views, forms, URLs, templatetags |
+| `inits/` | DI and middleware |
+| `edges/` | Settings, wsgi/asgi; outside GLIMPSE |
 
 ## Repository Pattern
 
-```python
-# links/db/django/repositories.py
-class ProposalRepository(ProposalRepositoryProtocol):
-    def read(self, pk: int) -> ProposalDTO:
-        try:
-            proposal = Proposal.objects.select_related("category").get(id=pk)
-        except Proposal.DoesNotExist as exception:
-            raise NotFoundError from exception
-        return ProposalDTO.model_validate(proposal)
-```
+Repositories implement pacts protocols, translate adapter failures into
+domain errors, and return DTOs. ORM models stay internal to links.
 
 ## Links Layout
 
-`links` slices by **kind**, not by entity. The kinds — and the split
-philosophy — are per-adapter; what follows is the shape for `db/django`.
-Other adapters (`payment_api/stripe`, `gravatar`, `ticket_api`) split
-differently or stay single-file.
-
-```text
-# Small (default)
-links/db/django/
-    __init__.py             # facade — public surface
-    models.py               # ORM models — internal to links
-    repositories.py         # repository implementations — public via the facade
-
-# Promoted when a kind crosses ~1000 lines
-links/db/django/
-    __init__.py             # facade — unchanged public import path
-    models/
-        __init__.py         # re-exports model classes (required for Django app-loading)
-        part1.py
-        part2.py
-    repositories/
-        __init__.py         # may be empty; the facade is one level up
-        part1.py
-        part2.py
-```
-
-Models are internal to `links`; the public face is the repository classes,
-exposed through the package facade and consumed via the protocols declared
-in `pacts`. External code imports as:
-
-```python
-from ludamus.links.db.django import SessionRepository
-```
-
-and never reaches `models`.
-
-Splitting thresholds and the halve-don't-shard baseline are in the
-`glimpse` skill (Growing rules). A per-entity submodule
-(`repositories/agenda_item.py`) is an escape hatch when one entity's repo
-genuinely dwarfs the rest, not the default.
+Slice by adapter/kind, not entity. In `links/db/django/`, start with
+`models.py` and `repositories.py`; split each at ~1000 lines into packages,
+keeping the public facade unchanged. Django model packages re-export models
+for app loading. External callers import repositories through
+`ludamus.links.db.django`, never models. Per-entity modules are an escape
+hatch for disproportionately large repositories. See glimpse's Growing rules.
 
 ## Repository Registry
 
-Repositories are wired into a flat registry, internal to `inits/`, never
-imported from gates:
-
-```python
-# inits/repositories.py
-class Repositories:
-    @cached_property
-    def personal_data_fields(self) -> PersonalDataFieldRepository:
-        return PersonalDataFieldRepository()
-
-    @cached_property
-    def proposal_categories(self) -> ProposalCategoryRepository:
-        return ProposalCategoryRepository()
-```
-
-Buckets appear when the leaf count grows past ~12. Until then, stay flat.
+`inits/repositories.py`: flat registry of cached repository properties;
+bucket when leaf count exceeds ~12. Gates never import it.
 
 ## Services (mills)
 
-Services take a `TransactionProtocol` plus the specific repo protocols they
-actually touch — never the full UoW, never imports of concrete repos:
-
-```python
-# mills/propose/personal_data_fields.py
-class CFPPersonalDataFieldService:
-    def __init__(
-        self,
-        transaction: TransactionProtocol,
-        fields: PersonalDataFieldRepositoryProtocol,
-        categories: ProposalCategoryRepositoryProtocol,
-    ) -> None:
-        self._transaction = transaction
-        self._fields = fields
-        self._categories = categories
-
-    def create(self, event_pk: int, data, requirements) -> OrganizerFieldDTO:
-        with self._transaction.atomic():
-            field = self._fields.create(event_pk, data)
-            if requirements:
-                self._categories.add_field_to_categories(field.pk, requirements)
-        return field
-```
-
-Services own transactions (`transaction.atomic()`); views never start them.
-Services return DTOs; views render them.
+Services depend on specific repo protocols and `TransactionProtocol`,
+not the full UoW or concrete repos. They own `atomic()` and return DTOs.
 
 ### Mills layout
 
-`mills/{noun}.py` is promoted to a package when it crosses ~1000
-lines. Modules slice **by service** — one view-facing service per module,
-named after its area (`mills/propose/importing.py`, `import_log.py`,
-`field_layout.py`, `personal_data_fields.py`). A service holds the methods
-used together in the same views; a method that landed somewhere only
-because it matched the service name, or had no other service to go to,
-gets its own service.
-
-Shared code splits by kind:
-
-- **Pure functions** go to a plain-function module
-  (`mills/propose/mapping.py` — row-cell parsing, slug generation).
-- **Repo-bearing machinery** becomes a collaborator class
-  (`mills/propose/engine.py` — `ImportEngine`) that services compose
-  internally. It is not a service: no protocol in `ServicesProtocol`,
-  never exposed on `request.services`, and it owns no transactions —
-  services open `atomic()` and call engine methods inside it.
-
-`pacts/{noun}.py` stays a single module; each service gets its own
-protocol there (`ProposalImportServiceProtocol`, `ImportLogServiceProtocol`,
-`ImportFieldLayoutServiceProtocol`).
+Promote `mills/{noun}.py` at ~1000 lines. Slice by view-facing service
+(e.g. `mills/propose/importing.py`, `import_log.py`, `field_layout.py`,
+`personal_data_fields.py`). Group methods used together in views.
+Extract pure functions into modules (e.g. `mapping.py`); extract shared
+repo-bearing machinery into internal collaborators (e.g. `ImportEngine` in
+`engine.py`) with no service protocol or transaction ownership.
+`pacts/{noun}.py` stays one module with a protocol per service.
 
 ## Services Tree
 
-Services are exposed to gates through a flat namespace at
-`request.services.<service_name>`:
-
-```python
-# inits/services.py
-class Services:
-    @cached_property
-    def personal_data_fields(self) -> CFPPersonalDataFieldService:
-        return CFPPersonalDataFieldService(
-            self._transaction,
-            self._repos.personal_data_fields,
-            self._repos.proposal_categories,
-        )
-```
-
-The `ServicesProtocol` in `pacts/services.py` describes the navigation
-shape. `ServiceInjectionMiddleware` attaches `request.services` per request.
+`inits/services.py` wires cached service properties;
+`pacts/services.py` defines `ServicesProtocol`.
+`ServiceInjectionMiddleware` attaches the flat `request.services` namespace.
 
 ## Views
 
-Views are glue: parse forms, call services, render DTOs. They never reach
-into repos or build services themselves. Type-hint request as
-`RootRequestProtocol` (or a narrower request like `PanelRequest`):
-
-```python
-def get(self, request: PanelRequest, slug: str) -> TemplateResponse:
-    service = request.services.personal_data_fields
-    fields = service.list_summaries(event_pk)
-    return TemplateResponse(
-        request, "panel/personal-data-fields.html", {"fields": fields}
-    )
-```
+Parse forms, call `request.services.<service_name>`, render DTOs.
+Use `RootRequestProtocol` or narrower request types (e.g. `PanelRequest`).
+Views do not instantiate services, access repos or own transactions.
 
 ## Specs
 
-Business invariants consumed only by mills. No IO, no Django.
-Sliced by noun, mirroring pacts and mills:
-
-```python
-# specs/event.py
-MAX_SESSIONS_PER_USER = 5
-```
-
-Pacts can define the structure; specs provide the values:
-
-```python
-# pacts/event.py
-class SessionLimits(TypedDict):
-    max_per_user: int
-
-# specs/event.py
-SESSION_LIMITS: SessionLimits = {"max_per_user": 5}
-```
-
----
+Pure noun-sliced invariants, no IO or Django. Pacts define structures;
+specs supply values. Only mills import specs.
 
 ## Nouns
 
