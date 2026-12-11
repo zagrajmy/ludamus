@@ -61,11 +61,16 @@ function UnreadDot({ label }: { label: string }) {
 
 type Sorted = { order: number; room: Room; seen: RoomActivity | undefined };
 
-// The most recently active first, the rest in the order they came.
+// A room's last activity is its latest message, or its creation while it has
+// none, so a new empty chat ranks among the ones just written in.
+const lastActivity = ({ room, seen }: Sorted): number =>
+  seen !== undefined && seen.at > 0 ? seen.at : room.createdAt;
+
+// The most recently active first; ties keep the order they came in.
 const byActivity = (rooms: Room[], activity: Record<string, RoomActivity>): Sorted[] =>
   rooms
     .map((room, order) => ({ order, room, seen: activity[room.id] }))
-    .toSorted((a, b) => (b.seen?.at ?? 0) - (a.seen?.at ?? 0) || a.order - b.order);
+    .toSorted((a, b) => lastActivity(b) - lastActivity(a) || a.order - b.order);
 
 function RoomRow({
   blocked,
@@ -185,8 +190,11 @@ export function RoomList({
   );
   const moderationUnread =
     moderation?.rooms.some(({ id }) => activity[id]?.unread === true) === true;
+  // At its top, the list leaves a downward pull to the swipe and still scrolls
+  // when pushed up.
+  const [atTop, setAtTop] = useState(true);
   return (
-    <>
+    <div className="flex min-h-0 flex-1 flex-col" data-parley-swipe>
       <PanelHeader back={null} close={close} closeLabel={copy.closeLabel} title={copy.roomsLabel}>
         {showBlocked !== null && (
           <IconButton icon="Block" label={copy.blockedPeople} onClick={showBlocked} />
@@ -197,8 +205,10 @@ export function RoomList({
       </PanelHeader>
       <nav
         aria-label={copy.roomsLabel}
-        className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-[5px] pt-[5px] pb-[max(5px,env(safe-area-inset-bottom))]"
+        className={`min-h-0 flex-1 overflow-y-auto overscroll-contain px-[5px] pt-[5px] pb-[max(5px,env(safe-area-inset-bottom))] ${atTop ? "touch-pan-x touch-pan-down float:touch-auto" : ""}`}
+        data-parley-swipe-scroll
         onKeyDown={moveAmongRows}
+        onScroll={(event) => setAtTop(event.currentTarget.scrollTop <= 0)}
       >
         {notice !== null && (
           <p
@@ -265,6 +275,6 @@ export function RoomList({
           </p>
         )}
       </nav>
-    </>
+    </div>
   );
 }

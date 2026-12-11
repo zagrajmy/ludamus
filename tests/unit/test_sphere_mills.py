@@ -276,6 +276,11 @@ class FakeSpheres:
         self.reads += 1
         return _sphere(sphere_id)
 
+    def read_by_domain(self, domain):
+        self.reads += 1
+        spheres = (_sphere(SPHERE_PK), _sphere(OTHER_SPHERE_PK))
+        return next(sphere for sphere in spheres if sphere.site.domain == domain)
+
 
 class FakeDirectory:
     @staticmethod
@@ -295,6 +300,16 @@ class TestSitesService:
         assert first == second == _sphere(SPHERE_PK)
         assert other == _sphere(OTHER_SPHERE_PK)
         assert spheres.reads == len({SPHERE_PK, OTHER_SPHERE_PK})
+
+    def test_a_sphere_read_by_domain_is_not_read_again_by_id(self):
+        spheres = FakeSpheres()
+        service = SitesService(spheres, FakeDirectory())
+
+        by_domain = service.read_by_domain(f"s{SPHERE_PK}.example.net")
+        by_id = service.read(SPHERE_PK)
+
+        assert by_domain == by_id == _sphere(SPHERE_PK)
+        assert spheres.reads == 1
 
     def test_list_spheres_passes_through(self):
         assert SitesService(FakeSpheres(), FakeDirectory()).list_spheres() == [

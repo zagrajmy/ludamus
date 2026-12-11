@@ -1,8 +1,12 @@
 {% load tessera %}
 {% comment %}
-One collapsible category of the panel sidebar, rendered by the sidebar_cat
-block tag. The links inside are rendered by the caller's context, so
-`active_nav` still reaches them.
+One category of the panel sidebar, rendered by the sidebar_cat block tag. The
+links inside are rendered by the caller's context, so `active_nav` still
+reaches them.
+
+A category that cannot fold drops `data-cat` too: the head script in
+panel/base.html restores a stored collapsed state by key, and that state
+would otherwise hide a body nobody can reopen.
 
 Variables:
   key          the data-cat value; client/src/panel-sidebar.css carries this
@@ -11,17 +15,24 @@ Variables:
   label        category heading, and the button's accessible name
   links        the rendered sidebar_link entries
   extra_class  layout classes from the caller, e.g. the Sphere separator
+  foldable     draw the heading as a collapse toggle
 {% endcomment %}
 <div {% if extra_class|default:"" %}class="{{ extra_class }}"{% endif %}
-     data-cat="{{ key }}">
-    <button type="button"
-            aria-expanded="true"
-            aria-controls="sidebar-cat-{{ key }}"
-            class="lg:folded:hidden flex w-full items-center justify-between px-2 pt-2 pb-1 text-xs font-semibold uppercase tracking-wider text-foreground-muted hover:text-foreground active:scale-100!"
-            data-action="toggle-category">
-        <span>{{ label }}</span>
-        <span class="sidebar-cat-chevron transition-transform duration-150">{% icon "chevron-down" class="w-4 h-4" %}</span>
-    </button>
+     {% if foldable %}data-cat="{{ key }}"{% endif %}>
+    {% if foldable %}
+        <button type="button"
+                aria-expanded="true"
+                aria-controls="sidebar-cat-{{ key }}"
+                class="lg:folded:hidden flex w-full items-center justify-between px-2 pt-2 pb-1 text-xs font-semibold uppercase tracking-wider text-foreground-muted hover:text-foreground active:scale-100!"
+                data-action="toggle-category">
+            <span>{{ label }}</span>
+            <span class="sidebar-cat-chevron transition-transform duration-150">{% icon "chevron-down" class="w-4 h-4" %}</span>
+        </button>
+    {% else %}
+        <p class="lg:folded:hidden px-2 pt-2 pb-1 text-xs font-semibold uppercase tracking-wider text-foreground-muted">
+            {{ label }}
+        </p>
+    {% endif %}
     <div id="sidebar-cat-{{ key }}"
          class="sidebar-cat-body flex flex-col gap-0.5">{{ links }}</div>
 </div>

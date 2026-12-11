@@ -286,6 +286,12 @@ def _sheet(context: template.Context) -> _Sheet:
     return sheet
 
 
+def _wall_clock(moment: datetime) -> str:
+    # NOTE: what f"{moment:%H:%M}" prints, at a fifth of strftime's cost; a
+    # row prints three of these and a big event has a thousand rows.
+    return f"{moment.hour:02d}:{moment.minute:02d}"
+
+
 def _flag(*, on: bool) -> str:
     return "true" if on else "false"
 
@@ -342,9 +348,9 @@ def _session_attrs(
         "ended": _ENDED_ATTR if data.is_ended else "",
         "start": local_start.isoformat(),
         "end": local_end.isoformat(),
-        "day": f"{local_start:%Y-%m-%d}",
+        "day": local_start.date().isoformat(),
         "day_label": sheet.day_label(local_start),
-        "hour": f"{local_start:%H:%M}",
+        "hour": _wall_clock(local_start),
     }
 
 
@@ -541,15 +547,15 @@ def _clock(
     # clocks: a session across a DST switch.
     if local_start.utcoffset() == local_end.utcoffset():
         return {
-            "start": f"{local_start:%H:%M}",
+            "start": _wall_clock(local_start),
             "start_zone": "",
-            "end": f"{local_end:%H:%M}",
+            "end": _wall_clock(local_end),
             "end_zone": "",
         }
     return {
-        "start": f"{local_start:%H:%M}",
+        "start": _wall_clock(local_start),
         "start_zone": tz_mark.format(escape(local_start.tzname() or "")),
-        "end": f"{local_end:%H:%M}",
+        "end": _wall_clock(local_end),
         "end_zone": tz_mark.format(escape(local_end.tzname() or "")),
     }
 

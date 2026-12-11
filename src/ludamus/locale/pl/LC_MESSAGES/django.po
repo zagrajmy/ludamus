@@ -3155,6 +3155,11 @@ msgstr "Twoje imię lub pseudonim"
 msgid "Duration"
 msgstr "Czas trwania"
 
+#: src/ludamus/gates/web/django/event/schedule.py
+#, python-format
+msgid "Jump to %(day)s %(time)s"
+msgstr "Przejdź do %(day)s %(time)s"
+
 #: src/ludamus/gates/web/django/event/status_pills.py
 #: src/ludamus/templates/panel/base.html
 #: src/ludamus/templates/panel/proposal-settings.html
@@ -3990,6 +3995,19 @@ msgstr "Spróbuj ponownie"
 #: src/ludamus/gates/web/django/parley/views.py
 msgid "Sending…"
 msgstr "Wysyłanie…"
+
+#: src/ludamus/gates/web/django/parley/views.py
+msgid "Waiting for connection"
+msgstr "Czeka na połączenie"
+
+#: src/ludamus/gates/web/django/parley/views.py
+msgid "Not sent"
+msgstr "Nie wysłano"
+
+#: src/ludamus/gates/web/django/parley/views.py
+#: src/ludamus/templates/components/bottom-sheet.html
+msgid "Discard"
+msgstr "Odrzuć"
 
 #: src/ludamus/gates/web/django/parley/views.py
 msgid "Write a message…"
@@ -4949,11 +4967,13 @@ msgstr "Wymagaj przestrzeni dla każdego zaplanowanego punktu programu"
 
 #: src/ludamus/gates/web/django/sphere/panel/forms.py
 msgid ""
-"Default for the whole sphere; events can override it. Turn off for meetups "
-"that only need a time."
+"Default for the whole sphere; events can override it. Turn on for "
+"conventions that put every session in a room. Off, a session can be accepted "
+"before its room is known."
 msgstr ""
-"Domyślne ustawienie całej sfery; wydarzenia mogą je zmienić. Wyłącz dla "
-"spotkań, którym wystarczy godzina."
+"Domyślne ustawienie całej sfery; wydarzenia mogą je zmienić. Włącz dla "
+"konwentów, które umieszczają każdą sesję w sali. Gdy wyłączone, sesję można "
+"przyjąć, zanim znana jest jej sala."
 
 #: src/ludamus/gates/web/django/sphere/panel/forms.py
 msgid "Enable chat"
@@ -7535,6 +7555,7 @@ msgid "Social"
 msgstr "Media społecznościowe"
 
 #: src/ludamus/templates/about.html
+#: src/ludamus/templates/landing/org_objections.html
 msgid "Frequently asked questions"
 msgstr "Najczęściej zadawane pytania"
 
@@ -8189,10 +8210,6 @@ msgid "Discard your unsaved changes?"
 msgstr "Odrzucić niezapisane zmiany?"
 
 #: src/ludamus/templates/components/bottom-sheet.html
-msgid "Discard"
-msgstr "Odrzuć"
-
-#: src/ludamus/templates/components/bottom-sheet.html
 msgid "Expand to full height"
 msgstr "Rozwiń na pełną wysokość"
 
@@ -8204,9 +8221,20 @@ msgstr "Zwiń do połowy wysokości"
 msgid "Color picker"
 msgstr "Wybierz kolor"
 
+#: src/ludamus/templates/components/combobox-chips.html
 #: src/ludamus/templates/components/combobox.html
 msgid "Results"
 msgstr "Wyniki"
+
+#: src/ludamus/templates/components/combobox-chips.html
+#, python-brace-format
+msgid "Removed: {label}"
+msgstr "Usunięto: {label}"
+
+#: src/ludamus/templates/components/combobox-chips.html
+#, python-brace-format
+msgid "Remove: {label}"
+msgstr "Usuń: {label}"
 
 #: src/ludamus/templates/components/command-menu-entries.html
 #: src/ludamus/templates/event/panel/integrations/create.html
@@ -8855,8 +8883,18 @@ msgid "Enable interface sounds"
 msgstr "Włącz dźwięki interfejsu"
 
 #: src/ludamus/templates/components/stepper-field.html
+#, python-format
+msgid "Decrease: %(label)s"
+msgstr "Zmniejsz: %(label)s"
+
+#: src/ludamus/templates/components/stepper-field.html
 msgid "Decrease"
 msgstr "Zmniejsz"
+
+#: src/ludamus/templates/components/stepper-field.html
+#, python-format
+msgid "Increase: %(label)s"
+msgstr "Zwiększ: %(label)s"
 
 #: src/ludamus/templates/components/stepper-field.html
 msgid "Increase"
@@ -9268,6 +9306,18 @@ msgid "Fruit with disabled options"
 msgstr "Owoce z wyłączonymi opcjami"
 
 #: src/ludamus/templates/design.html
+msgid "Fruit as chips"
+msgstr "Owoce jako etykiety"
+
+#: src/ludamus/templates/design.html
+msgid "Banana"
+msgstr "Banan"
+
+#: src/ludamus/templates/design.html
+msgid "Plum"
+msgstr "Śliwka"
+
+#: src/ludamus/templates/design.html
 #: src/ludamus/templates/event/_proposal_section.html
 #, python-format
 msgid "Review proposal %(title)s"
@@ -9462,11 +9512,6 @@ msgstr "Zgłoś"
 #: src/ludamus/templates/event/_compact_schedule.html
 msgid "Jump to time"
 msgstr "Przejdź do godziny"
-
-#: src/ludamus/templates/event/_compact_schedule.html
-#, python-format
-msgid "Jump to %(day)s %(time)s"
-msgstr "Przejdź do %(day)s %(time)s"
 
 #: src/ludamus/templates/event/_hero_tools.html
 msgid "Print the program"
@@ -10257,10 +10302,6 @@ msgstr "Grają"
 #: src/ludamus/templates/event/parts/_session_roster.html
 msgid "Waiting List"
 msgstr "Lista oczekujących"
-
-#: src/ludamus/templates/event/parts/_session_roster.html
-msgid "No one on the waiting list."
-msgstr "Nikt nie czeka na liście oczekujących."
 
 #: src/ludamus/templates/event/parts/_session_roster.html
 msgid "No participants enrolled yet."
@@ -11185,14 +11226,6 @@ msgid "3 spots free"
 msgstr "3 wolne miejsca"
 
 #: src/ludamus/templates/landing/org_objections.html
-msgid "Before you write"
-msgstr "Zanim napiszesz"
-
-#: src/ludamus/templates/landing/org_objections.html
-msgid "Four questions you probably have in mind"
-msgstr "Cztery pytania, które pewnie masz w głowie"
-
-#: src/ludamus/templates/landing/org_objections.html
 msgid "What happens after the email?"
 msgstr "Co się dzieje po mailu?"
 
@@ -11323,12 +11356,8 @@ msgstr[2] "Punktów programu"
 msgstr[3] "Punktów programu"
 
 #: src/ludamus/templates/landing/org_testimonials.html
-msgid "Organizers' words"
-msgstr "Słowa organizatorów"
-
-#: src/ludamus/templates/landing/org_testimonials.html
-msgid "From the people who shipped a programme with it"
-msgstr "Od osób, które dowiozły z nim program"
+msgid "What organizers say"
+msgstr "Co mówią organizatorzy"
 
 #: src/ludamus/templates/landing/scena.html
 msgid "One event, six acts. The same programme cards play in every one."
@@ -11926,17 +11955,13 @@ msgstr ""
 
 #: src/ludamus/templates/panel/_space_tree_node.html
 #, python-format
-msgid ""
-"Reorder or toggle %(name)s — arrow keys reorder; Enter or Space toggles "
-"children"
-msgstr ""
-"Zmień kolejność albo zwiń lub rozwiń „%(name)s” — strzałki zmieniają "
-"kolejność; Enter lub spacja przełącza elementy podrzędne"
+msgid "Reorder or toggle %(name)s"
+msgstr "Zmień kolejność albo zwiń lub rozwiń: %(name)s"
 
 #: src/ludamus/templates/panel/_space_tree_node.html
 #, python-format
-msgid "Reorder %(name)s — use the arrow keys"
-msgstr "Zmień kolejność: %(name)s — użyj strzałek"
+msgid "Reorder %(name)s"
+msgstr "Zmień kolejność: %(name)s"
 
 #: src/ludamus/templates/panel/_space_tree_node.html
 msgid "Group"
@@ -14780,6 +14805,46 @@ msgstr ""
 "Klawiatura: ustaw fokus na jej uchwycie i naciśnij strzałkę w lewo."
 
 #: src/ludamus/templates/panel/spaces.html
+msgid ""
+"Press Space to pick up, Up and Down Arrow to move, Space to drop, Escape to "
+"cancel. Before picking up, Left Arrow moves a nested space to the top level."
+msgstr ""
+"Naciśnij spację, aby podnieść, strzałki w górę i w dół, aby przesunąć, "
+"spację, aby upuścić, Escape, aby anulować. Przed podniesieniem strzałka w "
+"lewo przenosi zagnieżdżoną przestrzeń na najwyższy poziom."
+
+#: src/ludamus/templates/panel/spaces.html
+msgid ""
+"Press Enter to show or hide the spaces inside. Press Space to pick up, Up "
+"and Down Arrow to move, Space to drop, Escape to cancel. Before picking up, "
+"Left Arrow moves a nested space to the top level."
+msgstr ""
+"Naciśnij Enter, aby pokazać lub ukryć przestrzenie w środku. Naciśnij "
+"spację, aby podnieść, strzałki w górę i w dół, aby przesunąć, spację, aby "
+"upuścić, Escape, aby anulować. Przed podniesieniem strzałka w lewo przenosi "
+"zagnieżdżoną przestrzeń na najwyższy poziom."
+
+#: src/ludamus/templates/panel/spaces.html
+#, python-brace-format
+msgid "Picked up {label}. Position {position} of {total}."
+msgstr "Podniesiono: {label}. Pozycja {position} z {total}."
+
+#: src/ludamus/templates/panel/spaces.html
+#, python-brace-format
+msgid "{label}, position {position} of {total}."
+msgstr "{label}, pozycja {position} z {total}."
+
+#: src/ludamus/templates/panel/spaces.html
+#, python-brace-format
+msgid "Dropped {label} at position {position} of {total}."
+msgstr "Upuszczono: {label}. Pozycja {position} z {total}."
+
+#: src/ludamus/templates/panel/spaces.html
+#, python-brace-format
+msgid "Move cancelled. {label} is back at position {position} of {total}."
+msgstr "Anulowano przenoszenie. {label} wraca na pozycję {position} z {total}."
+
+#: src/ludamus/templates/panel/spaces.html
 msgid "No spaces yet. Add a single room, or nest spaces to map a larger venue."
 msgstr ""
 "Brak przestrzeni. Dodaj pojedynczą salę albo zagnieżdżaj przestrzenie, aby "
@@ -17195,11 +17260,45 @@ msgstr ""
 "Bilety kupione na wydarzenia w tej sferze pojawią się tutaj, gotowe do "
 "pokazania przy wejściu."
 
-#~ msgid "Open command menu"
-#~ msgstr "Otwórz menu poleceń"
+#~ msgid ""
+#~ "Default for the whole sphere; events can override it. Turn off for "
+#~ "meetups that only need a time."
+#~ msgstr ""
+#~ "Domyślne ustawienie całej sfery; wydarzenia mogą je zmienić. Wyłącz dla "
+#~ "spotkań, którym wystarczy godzina."
+
+#~ msgid "No one on the waiting list."
+#~ msgstr "Nikt nie czeka na liście oczekujących."
+
+#~ msgid "Before you write"
+#~ msgstr "Zanim napiszesz"
+
+#~ msgid "Four questions you probably have in mind"
+#~ msgstr "Cztery pytania, które pewnie masz w głowie"
+
+#~ msgid "Organizers' words"
+#~ msgstr "Słowa organizatorów"
+
+#~ msgid "From the people who shipped a programme with it"
+#~ msgstr "Od osób, które dowiozły z nim program"
+
+#, python-format
+#~ msgid ""
+#~ "Reorder or toggle %(name)s — arrow keys reorder; Enter or Space toggles "
+#~ "children"
+#~ msgstr ""
+#~ "Zmień kolejność albo zwiń lub rozwiń „%(name)s” — strzałki zmieniają "
+#~ "kolejność; Enter lub spacja przełącza elementy podrzędne"
+
+#, python-format
+#~ msgid "Reorder %(name)s — use the arrow keys"
+#~ msgstr "Zmień kolejność: %(name)s — użyj strzałek"
 
 #~ msgid "Invalid redirect URL."
 #~ msgstr "Nieprawidłowy adres URL przekierowania."
+
+#~ msgid "Open command menu"
+#~ msgstr "Otwórz menu poleceń"
 
 #~ msgid ""
 #~ "1280×720 (16:9) works best. We crop the top and bottom, so keep the "

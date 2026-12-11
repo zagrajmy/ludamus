@@ -4,10 +4,12 @@
 {% load tessera %}
 {% load cfp_tags %}
 {% load date_tags %}
-{% load django_vite %}
+{% load vite_tags %}
 {% load markdown_tags %}
 {% load schedule_tags %}
 {% load meta_tags %}
+{% block viewport_fit %}, viewport-fit=cover{% endblock viewport_fit %}
+{% block body_class %}{{ block.super }} event-app-shell{% endblock body_class %}
 {% block title %}
     {{ event.name }}
 {% endblock title %}

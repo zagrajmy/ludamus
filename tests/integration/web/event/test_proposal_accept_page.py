@@ -263,13 +263,15 @@ class TestProposalAcceptPageView:
 
     @pytest.mark.usefixtures("event")
     def test_get_carries_a_single_space_and_names_it(
-        self, pending_session, space, manager_client
+        self, event, pending_session, space, manager_client
     ):
-        """A lone space is carried, never asked for — and still named.
+        """A lone required space is carried, never asked for — and still named.
 
         Without the name the decision card would offer "Accept and add to
         agenda" for a room the page never mentions.
         """
+        event.require_session_space = True
+        event.save()
         response = manager_client.get(
             self._get_url(pending_session.id, pending_session.event.slug)
         )
@@ -304,7 +306,12 @@ class TestProposalAcceptPageView:
         assert _has_option(content, second.id, "Room B")
         assert not _has_option(content, parent.id, "Main Hall")
 
-    def test_get_ok_without_spaces(self, event, pending_session, manager_client):
+    def test_get_names_the_missing_spaces_where_the_event_requires_them(
+        self, event, pending_session, manager_client
+    ):
+        event.require_session_space = True
+        event.save()
+
         response = manager_client.get(
             self._get_url(pending_session.id, pending_session.event.slug)
         )

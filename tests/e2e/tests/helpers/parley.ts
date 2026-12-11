@@ -5,6 +5,8 @@ import { expect } from "./fixtures";
 export type Person = { avatarUrl: string; id: string; name: string };
 export type Conversation = {
   canWrite: boolean;
+  // Epoch milliseconds; routeBootstrap gives 0 when a test leaves it out.
+  createdAt?: number;
   id: string;
   isAdmin: boolean;
   kind: "direct" | "encounter" | "group" | "party";
@@ -17,6 +19,7 @@ export type Conversation = {
 export type BootstrapRoom = {
   canModerate: boolean;
   canWrite: boolean;
+  createdAt?: number;
   id: string;
   kind: string;
   moderating: boolean;
@@ -184,6 +187,9 @@ export const bootstrap = {
     searching: "Searching…",
     searchPeople: "Find a person",
     sending: "Sending…",
+    waitingToSend: "Waiting for connection",
+    notSent: "Not sent",
+    discardMessage: "Discard",
     sendLabel: "Send message",
     sessionRoom: "Programme point",
     title: "Chat",
@@ -261,7 +267,11 @@ export async function routeBootstrap(
     if (typeof reply === "number") return route.fulfill({ status: reply });
     const { delayMs = 0, ...fields } = reply;
     if (delayMs > 0) await new Promise((resolve) => setTimeout(resolve, delayMs));
-    return route.fulfill({ contentType: "application/json", json: { ...bootstrap, ...fields } });
+    const json = { ...bootstrap, ...fields };
+    // Django always sends createdAt; most tests have no use for it.
+    json.rooms = json.rooms.map((room) => ({ createdAt: 0, ...room }));
+    json.conversations = json.conversations.map((each) => ({ createdAt: 0, ...each }));
+    return route.fulfill({ contentType: "application/json", json });
   });
   await page.route(/\/auth\/exchange$/u, (route) =>
     route.fulfill({
@@ -291,6 +301,7 @@ export class FakeWorker {
   readonly calls: { input: Record<string, unknown>; method: string; url: string }[] = [];
   readonly sockets: WebSocketRoute[] = [];
   private readonly handlers = new Map<string, Handler>();
+  private unreachable: RegExp | null = null;
 
   constructor(private readonly activity: Record<string, Activity> = {}) {}
 
@@ -322,11 +333,26 @@ export class FakeWorker {
     await Promise.all(closing.map((socket) => socket.close({ code, reason: "test" })));
   }
 
+  // Drops the matching sockets, as a lost network would, and turns away
+  // every redial until reachable().
+  async unreachableAt(path: RegExp): Promise<void> {
+    this.unreachable = path;
+    await this.close(1011, path);
+  }
+
+  reachable(): void {
+    this.unreachable = null;
+  }
+
   called(method: string): { input: Record<string, unknown>; method: string; url: string }[] {
     return this.calls.filter((call) => call.method === method);
   }
 
   private accept(socket: WebSocketRoute): void {
+    if (this.unreachable?.test(socket.url()) === true) {
+      void socket.close({ code: 1011, reason: "test" });
+      return;
+    }
     this.sockets.push(socket);
     // A socket the page closes is gone; only open ones hear pushes and closes.
     socket.onClose(() => {

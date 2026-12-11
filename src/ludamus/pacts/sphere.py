@@ -235,6 +235,7 @@ class SpherePanelServiceProtocol(Protocol):
 
 class SitesServiceProtocol(Protocol):
     def read(self, sphere_id: int) -> SphereDTO: ...
+    def read_by_domain(self, domain: str) -> SphereDTO: ...
     def list_spheres(self) -> list[SphereListItemDTO]: ...
 
 
@@ -250,7 +251,7 @@ class SphereDTO(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     allow_facilitator_session_edit: bool = True
-    require_session_space: bool = True
+    require_session_space: bool = False
     parley_enabled: bool = True
     parley_organizers_enabled: bool = True
     parley_events_enabled: bool = False

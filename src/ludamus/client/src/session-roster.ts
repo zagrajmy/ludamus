@@ -5,7 +5,7 @@
 // replaces the guess; a request that ends without one (network error, 5xx,
 // redirect) restores what the stack and lists showed before.
 
-import "./session-roster.css";
+import "@ui-sdk/web/popover";
 
 import { numberWaitingPositions } from "./waiting-positions";
 
@@ -175,7 +175,6 @@ const hiddenWhen = ({ enrolled, waiting }: RosterState): [string, boolean][] => 
   ["[data-roster-waiting-block]", waiting === 0],
   ['[data-roster-group="confirmed"]', enrolled === 0],
   ['[data-roster-group="waiting"]', waiting === 0],
-  ['[data-roster-empty="waiting"]', waiting > 0 || enrolled === 0],
   ['[data-roster-empty="all"]', waiting > 0 || enrolled > 0],
 ];
 
