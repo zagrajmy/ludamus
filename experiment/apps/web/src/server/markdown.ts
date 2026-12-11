@@ -13,11 +13,22 @@ const entities = new Map([
 export const renderMarkdown = (source: string) =>
   renderer.parse(source, { async: false });
 
+const stripTags = (html: string) => {
+  let previous = "";
+  let current = html;
+
+  while (current !== previous) {
+    previous = current;
+    current = current.replaceAll(/<[^>]*>/gu, "");
+  }
+
+  return current;
+};
+
 export const markdownToPlainText = (source: string) =>
   source === ""
     ? ""
-    : renderMarkdown(source)
-        .replaceAll(/<[^>]*>/gu, "")
+    : stripTags(renderMarkdown(source))
         .replaceAll(
           /&(?:#39|amp|gt|lt|quot);/gu,
           (entity) => entities.get(entity) ?? entity
@@ -280,9 +291,12 @@ const SUMMARY_WORDS = 20;
 
 export const markdownSummary = (source: string) => {
   const words = decodeEntities(
-    renderSafeMarkdown(source)
-      .replaceAll(/<(?:br|\/p|\/li|\/h\d)\b[^>]*>/gu, " ")
-      .replaceAll(/<[^>]*>/gu, "")
+    stripTags(
+      renderSafeMarkdown(source).replaceAll(
+        /<(?:br|\/p|\/li|\/h\d)\b[^>]*>/gu,
+        " "
+      )
+    )
   )
     .split(/\s+/u)
     .filter((word) => word !== "");

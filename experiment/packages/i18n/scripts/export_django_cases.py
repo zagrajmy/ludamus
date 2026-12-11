@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """Export what Django renders for dates and Accept-Language, for the TS replay.
 
 test/fixtures/django-cases.json holds inputs and the real Django output for
@@ -14,18 +15,32 @@ from __future__ import annotations
 
 import json
 import os
-import random
 import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "src"))
+
+import django
+from django.test import RequestFactory
+from django.utils import timezone, translation
+from django.utils.formats import date_format
+from django.utils.translation.trans_real import get_language_from_request
+
+from ludamus.gates.web.django.templatetags.date_tags import (
+    date_leaf,
+    format_datetime_range,
+    short_date,
+)
+
 ROOT = Path(__file__).resolve().parents[4]
 PACKAGE = ROOT / "experiment" / "packages" / "i18n"
 OUT = PACKAGE / "test" / "fixtures" / "django-cases.json"
-SEED = 20261030
-RANDOM_MOMENTS = 24
+SPREAD_MOMENTS = 24
+SPREAD_SECONDS = 12 * 365 * 86400
+GOLDEN_RATIO_CONJUGATE = 0.6180339887498949
 NOW = datetime(2026, 10, 30, 19, 18, 49, 274130, tzinfo=UTC)
 FORMATS = (
     "a A b c d D E f F g G h H i I j l L m M n N O P s S t T u U w y Y z Z",
@@ -79,31 +94,12 @@ def _load_env() -> None:
         os.environ.setdefault(key.strip(), value.strip().strip("'\""))
 
 
-_load_env()
-sys.path.insert(0, str(ROOT / "src"))
-
-import django
-
-django.setup()
-
-from django.test import RequestFactory
-from django.utils import timezone, translation
-from django.utils.formats import date_format
-from django.utils.translation.trans_real import get_language_from_request
-
-from ludamus.gates.web.django.templatetags.date_tags import (
-    date_leaf,
-    format_datetime_range,
-    short_date,
-)
-
-
 def _sqlite(moment: datetime) -> str:
     text = moment.astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S")
     return f"{text}.{moment.microsecond:06d}" if moment.microsecond else text
 
 
-def _moments(rng: random.Random) -> list[datetime]:
+def _moments() -> list[datetime]:
     fixed = [
         datetime(2026, 9, 4, 14, 0, tzinfo=UTC),
         datetime(2026, 3, 29, 0, 59, tzinfo=UTC),
@@ -116,15 +112,15 @@ def _moments(rng: random.Random) -> list[datetime]:
         datetime(2031, 10, 30, 9, 0, tzinfo=UTC),
     ]
     start = datetime(2020, 1, 1, tzinfo=UTC)
-    drawn = [
+    spread = [
         start
         + timedelta(
-            seconds=rng.randrange(12 * 365 * 86400),
-            microseconds=rng.choice([0, rng.randrange(1, 10**6)]),
+            seconds=int((index * GOLDEN_RATIO_CONJUGATE) % 1 * SPREAD_SECONDS),
+            microseconds=(index * 618_033) % 10**6 if index % 2 else 0,
         )
-        for _ in range(RANDOM_MOMENTS)
+        for index in range(1, SPREAD_MOMENTS + 1)
     ]
-    return fixed + drawn
+    return fixed + spread
 
 
 def _leaf(start: datetime, end: datetime | None) -> dict[str, object]:
@@ -144,12 +140,12 @@ def _leaf(start: datetime, end: datetime | None) -> dict[str, object]:
     }
 
 
-def _date_cases(rng: random.Random) -> list[dict[str, object]]:
+def _date_cases() -> list[dict[str, object]]:
     cases: list[dict[str, object]] = []
     spans = [timedelta(hours=hours) for hours in (0, 1, 5, 7, 30, 80, 24 * 400)]
-    for locale in ("en", "pl"):
+    for shift, locale in enumerate(("en", "pl")):
         with translation.override(locale):
-            for moment in _moments(rng):
+            for position, moment in enumerate(_moments()):
                 local = timezone.localtime(moment)
                 value = _sqlite(moment)
                 cases.extend(
@@ -162,7 +158,7 @@ def _date_cases(rng: random.Random) -> list[dict[str, object]]:
                     }
                     for spec in FORMATS
                 )
-                end = moment + rng.choice(spans)
+                end = moment + spans[(position + shift) % len(spans)]
                 window = SimpleNamespace(start_time=moment, end_time=end)
                 window_fields = {
                     "end": _sqlite(end),
@@ -215,9 +211,10 @@ def _negotiation_cases() -> list[dict[str, object]]:
 
 
 def main() -> None:
-    rng = random.Random(SEED)
+    _load_env()
+    django.setup()
     with patch("django.utils.timezone.now", return_value=NOW):
-        cases = _date_cases(rng) + _negotiation_cases()
+        cases = _date_cases() + _negotiation_cases()
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(cases, ensure_ascii=False, indent=2) + "\n")
     sys.stdout.write(f"{OUT}: {len(cases)} cases\n")
