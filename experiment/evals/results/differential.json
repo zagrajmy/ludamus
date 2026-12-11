@@ -1,0 +1,118 @@
+{
+  "failedTests": 0,
+  "functions": [
+    {
+      "cases": 300,
+      "mismatches": 0,
+      "name": "availability"
+    },
+    {
+      "cases": 56,
+      "mismatches": 0,
+      "name": "carried_answers"
+    },
+    {
+      "cases": 382,
+      "mismatches": 0,
+      "name": "client_ip"
+    },
+    {
+      "cases": 289,
+      "mismatches": 0,
+      "name": "day_turnover"
+    },
+    {
+      "cases": 319,
+      "mismatches": 0,
+      "name": "details_form"
+    },
+    {
+      "cases": 300,
+      "mismatches": 0,
+      "name": "distinct_recipients"
+    },
+    {
+      "cases": 488,
+      "mismatches": 0,
+      "name": "durations"
+    },
+    {
+      "cases": 286,
+      "mismatches": 0,
+      "name": "enrollment_policy"
+    },
+    {
+      "cases": 296,
+      "mismatches": 0,
+      "name": "field_answers"
+    },
+    {
+      "cases": 300,
+      "mismatches": 0,
+      "name": "field_requirements"
+    },
+    {
+      "cases": 397,
+      "mismatches": 0,
+      "name": "field_validation"
+    },
+    {
+      "cases": 395,
+      "mismatches": 0,
+      "name": "fill_freed_seats"
+    },
+    {
+      "cases": 300,
+      "mismatches": 0,
+      "name": "is_valid_window_period"
+    },
+    {
+      "cases": 957,
+      "mismatches": 0,
+      "name": "member_submit"
+    },
+    {
+      "cases": 157,
+      "mismatches": 0,
+      "name": "membership_lookup"
+    },
+    {
+      "cases": 229,
+      "mismatches": 0,
+      "name": "offer_resolution"
+    },
+    {
+      "cases": 286,
+      "mismatches": 0,
+      "name": "person_field"
+    },
+    {
+      "cases": 397,
+      "mismatches": 0,
+      "name": "personal_form"
+    },
+    {
+      "cases": 397,
+      "mismatches": 0,
+      "name": "proposal_slug"
+    },
+    {
+      "cases": 396,
+      "mismatches": 0,
+      "name": "select_promotable_parties"
+    },
+    {
+      "cases": 290,
+      "mismatches": 0,
+      "name": "viewer_access"
+    },
+    {
+      "cases": 293,
+      "mismatches": 0,
+      "name": "window_eligibility"
+    }
+  ],
+  "generated": "2026-12-05T20:30:59.007Z",
+  "passedTests": 22,
+  "totalCases": 7510
+}

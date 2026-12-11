@@ -23,7 +23,13 @@ local linters = new Mapping<String, Step> {
   // string; the Polish catalog crossed the line once Parley's copy joined
   // main's.
   ["check-added-large-files"] = (Builtins.check_added_large_files) {
-    exclude = List("poetry.lock", "src/ludamus/locale/*/LC_MESSAGES/django.po")
+    // The differential fixtures are export_cases.py's output: a few hundred
+    // Hypothesis cases per ported rule, replayed by the TypeScript port.
+    exclude = List(
+      "poetry.lock",
+      "src/ludamus/locale/*/LC_MESSAGES/django.po",
+      "experiment/packages/core/test/fixtures/differential/*.json",
+    )
   }
   ["check-merge-conflict"] = Builtins.check_merge_conflict
   // The chat's dev signing key is committed on purpose; deployments refuse it.
@@ -43,8 +49,15 @@ local linters = new Mapping<String, Step> {
       "**/node_modules/**",
       "tests/e2e/**",
       "**/*.po",
+      "experiment/packages/i18n/src/catalog.generated.json",
+      "experiment/packages/i18n/src/dates.ts",
+      "experiment/packages/i18n/test/dates.test.ts",
+      "experiment/packages/i18n/test/fixtures/django-cases.json",
+      "experiment/packages/core/src/proposal/unidecode.ts",
+      "experiment/packages/core/test/fixtures/differential/*.json",
       "**/*.lock",
       "**/package-lock.json",
+      "**/pnpm-lock.yaml",
       "**/vendor/**",
       "CLAUDE.md",
       ".claude/**",
@@ -79,6 +92,9 @@ local linters = new Mapping<String, Step> {
       "**/*.cjs",
       "**/*.css",
     )
+    // NOTE: experiment/ formats with its own oxfmt.config.ts; the root
+    // .oxfmtrc.json wraps some expressions differently, so only one can pass.
+    exclude = List("experiment/**")
   }
 
   // Frontend — oxlint, run as an aube devDep like oxfmt
@@ -86,7 +102,9 @@ local linters = new Mapping<String, Step> {
     prefix = "aube exec --no-install"
     // Bend's compiler output, kept in step with its .bend source by
     // formal/check.sh; it carries the whole runtime, used or not.
-    exclude = List("formal/**/*.gen.mjs")
+    // NOTE: experiment/ is its own workspace with a type-aware oxlint config,
+    // which oxlint only accepts as a root config; `pnpm lint` there runs it.
+    exclude = List("formal/**/*.gen.mjs", "experiment/**")
   }
 
   // Config / infra
@@ -113,6 +131,9 @@ local linters = new Mapping<String, Step> {
       ".agents/**",
       ".claude/**",
       "**/node_modules/**",
+      // NOTE: experiment/ formats its Markdown with oxfmt, which does not wrap
+      // prose; MD013 and oxfmt cannot both pass on the same file.
+      "experiment/**",
       "src/ludamus/content/privacy-policy.md",
       "src/ludamus/content/terms-of-service.md",
     )

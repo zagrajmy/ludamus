@@ -7,6 +7,7 @@
   // verbatim; satisfying MD013/MD026/MD036 would mean rewrapping lines and
   // rewording headings in documents that are already in force.
   "ignores": [
+    "experiment/**",
     "src/ludamus/content/privacy-policy.md",
     "src/ludamus/content/terms-of-service.md"
   ]

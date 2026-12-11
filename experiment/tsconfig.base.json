@@ -1,0 +1,44 @@
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023"],
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "moduleDetection": "force",
+    "esModuleInterop": true,
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "noImplicitOverride": true,
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "erasableSyntaxOnly": true,
+    "resolveJsonModule": true,
+    "skipLibCheck": true,
+    "types": ["node"],
+    "noEmit": true,
+    "plugins": [
+      {
+        "name": "@effect/language-service",
+        "diagnostics": false,
+        "ignoreEffectWarningsInTscExitCode": false,
+        "namespaceImportPackages": ["effect", "@effect/platform-node"],
+        "allowedUnstableApis": [
+          "@effect/platform-node",
+          "@effect/sql-sqlite-node",
+          "@effect/vitest",
+          "effect/Arbitrary",
+          "effect/FileSystem",
+          "effect/Path",
+          "effect/ai",
+          "effect/crypto",
+          "effect/http",
+          "effect/http-api",
+          "effect/rpc",
+          "effect/sql",
+          "effect/ui"
+        ]
+      }
+    ]
+  }
+}

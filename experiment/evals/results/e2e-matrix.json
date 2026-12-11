@@ -1,0 +1,946 @@
+{
+  "runs": {
+    "baseline": {
+      "baseUrl": "http://localhost:8000",
+      "durationMs": 470469.31299999997,
+      "exitCode": 1,
+      "files": {
+        "about.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 3,
+          "skipped": 0
+        },
+        "anonymous-enrollment.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 2,
+          "skipped": 0
+        },
+        "anonymous-proposal.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 2,
+          "skipped": 0
+        },
+        "content-pages.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 4,
+          "skipped": 0
+        },
+        "cover-images.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 10,
+          "skipped": 0
+        },
+        "dynamic-fields.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 5,
+          "skipped": 0
+        },
+        "event-description.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 1,
+          "skipped": 0
+        },
+        "event-details.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 15,
+          "skipped": 0
+        },
+        "event-details.webkit.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 4,
+          "skipped": 0
+        },
+        "event-filters.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 50,
+          "skipped": 0
+        },
+        "event-hero.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 12,
+          "skipped": 0
+        },
+        "event-location-crumbs.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 3,
+          "skipped": 0
+        },
+        "event-multiselect.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 13,
+          "skipped": 0
+        },
+        "event-multiselect.webkit.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 2,
+          "skipped": 0
+        },
+        "event-propose-entry.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 2,
+          "skipped": 0
+        },
+        "event-schedule-folding.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 11,
+          "skipped": 0
+        },
+        "event-schedule-rail.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 4,
+          "skipped": 0
+        },
+        "event-schedule-views.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 35,
+          "skipped": 0
+        },
+        "event-schedule-views.webkit.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 1,
+          "skipped": 0
+        },
+        "event-slot-headers.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 2,
+          "skipped": 0
+        },
+        "event-time.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 4,
+          "skipped": 0
+        },
+        "feed-cards.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 5,
+          "skipped": 0
+        },
+        "footer-license.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 2,
+          "skipped": 0
+        },
+        "landing.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 16,
+          "skipped": 0
+        },
+        "link-preview.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 3,
+          "skipped": 0
+        },
+        "markdown-sanitising.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 1,
+          "skipped": 0
+        },
+        "page-title.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 2,
+          "skipped": 0
+        },
+        "panel-crud.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 11,
+          "skipped": 0
+        },
+        "panel-tracks.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 1,
+          "skipped": 0
+        },
+        "panel-tracks.webkit.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 1,
+          "skipped": 0
+        },
+        "panel.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 57,
+          "skipped": 0
+        },
+        "proposal-accept.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 6,
+          "skipped": 0
+        },
+        "proposal-bulk-review.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 2,
+          "skipped": 0
+        },
+        "proposal-cards.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 6,
+          "skipped": 0
+        },
+        "proposal-delete-restore.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 2,
+          "skipped": 0
+        },
+        "proposal-duration.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 2,
+          "skipped": 0
+        },
+        "proposal-form-layout.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 2,
+          "skipped": 0
+        },
+        "proposal-orphan-answers.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 1,
+          "skipped": 0
+        },
+        "proposal-status-badge.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 2,
+          "skipped": 0
+        },
+        "proposal-status-filter.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 6,
+          "skipped": 0
+        },
+        "public-host-name.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 1,
+          "skipped": 0
+        },
+        "seat-label.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 5,
+          "skipped": 0
+        },
+        "session-modal-cover.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 12,
+          "skipped": 0
+        },
+        "session-tags-cloud.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 3,
+          "skipped": 0
+        },
+        "slot-availability.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 3,
+          "skipped": 0
+        },
+        "sphere-logo.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 3,
+          "skipped": 0
+        },
+        "theme-color.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 2,
+          "skipped": 0
+        },
+        "uncategorized-proposal.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 2,
+          "skipped": 0
+        },
+        "unlisted-events.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 7,
+          "skipped": 0
+        },
+        "worst-case.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 6,
+          "skipped": 0
+        },
+        "write-in-fields.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 8,
+          "skipped": 0
+        },
+        "capacity-promotion.auth.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 1,
+          "skipped": 0
+        },
+        "discord-proposal.auth.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 2,
+          "skipped": 0
+        },
+        "enroll-states.auth.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 6,
+          "skipped": 0
+        },
+        "enrollment-banner.auth.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 1,
+          "skipped": 0
+        },
+        "host-enrollment.auth.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 2,
+          "skipped": 0
+        },
+        "party-companion.auth.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 1,
+          "skipped": 0
+        },
+        "party-enrollment.auth.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 2,
+          "skipped": 0
+        },
+        "party-refusals.auth.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 1,
+          "skipped": 0
+        },
+        "promotion.auth.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 1,
+          "skipped": 0
+        },
+        "propose-reuse.auth.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 5,
+          "skipped": 0
+        },
+        "resign-after-close.auth.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 4,
+          "skipped": 0
+        },
+        "session-bookmark-signed-out.auth.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 1,
+          "skipped": 0
+        },
+        "signup-age.auth.spec.ts": {
+          "failed": 4,
+          "flaky": 0,
+          "passed": 2,
+          "skipped": 0
+        },
+        "waiting-list.auth.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 7,
+          "skipped": 0
+        }
+      },
+      "filter": [
+        "--workers=2",
+        "about.spec.ts",
+        "anonymous-enrollment.spec.ts",
+        "anonymous-proposal.spec.ts",
+        "capacity-promotion.auth.spec.ts",
+        "content-pages.spec.ts",
+        "cover-images.spec.ts",
+        "discord-proposal.auth.spec.ts",
+        "dynamic-fields.spec.ts",
+        "enroll-states.auth.spec.ts",
+        "enrollment-banner.auth.spec.ts",
+        "event-description.spec.ts",
+        "event-details.spec.ts",
+        "event-details.webkit.spec.ts",
+        "event-filters.spec.ts",
+        "event-hero.spec.ts",
+        "event-location-crumbs.spec.ts",
+        "event-multiselect.spec.ts",
+        "event-multiselect.webkit.spec.ts",
+        "event-propose-entry.spec.ts",
+        "event-schedule-folding.spec.ts",
+        "event-schedule-rail.spec.ts",
+        "event-schedule-views.spec.ts",
+        "event-schedule-views.webkit.spec.ts",
+        "event-slot-headers.spec.ts",
+        "event-time.spec.ts",
+        "feed-cards.spec.ts",
+        "footer-license.spec.ts",
+        "host-enrollment.auth.spec.ts",
+        "landing.spec.ts",
+        "link-preview.spec.ts",
+        "markdown-sanitising.spec.ts",
+        "page-title.spec.ts",
+        "panel-crud.spec.ts",
+        "panel-tracks.spec.ts",
+        "panel-tracks.webkit.spec.ts",
+        "panel.spec.ts",
+        "party-companion.auth.spec.ts",
+        "party-enrollment.auth.spec.ts",
+        "party-refusals.auth.spec.ts",
+        "promotion.auth.spec.ts",
+        "proposal-accept.spec.ts",
+        "proposal-bulk-review.spec.ts",
+        "proposal-cards.spec.ts",
+        "proposal-delete-restore.spec.ts",
+        "proposal-duration.spec.ts",
+        "proposal-form-layout.spec.ts",
+        "proposal-orphan-answers.spec.ts",
+        "proposal-status-badge.spec.ts",
+        "proposal-status-filter.spec.ts",
+        "propose-reuse.auth.spec.ts",
+        "public-host-name.spec.ts",
+        "resign-after-close.auth.spec.ts",
+        "seat-label.spec.ts",
+        "session-bookmark-signed-out.auth.spec.ts",
+        "session-modal-cover.spec.ts",
+        "session-tags-cloud.spec.ts",
+        "signup-age.auth.spec.ts",
+        "slot-availability.spec.ts",
+        "sphere-logo.spec.ts",
+        "theme-color.spec.ts",
+        "uncategorized-proposal.spec.ts",
+        "unlisted-events.spec.ts",
+        "waiting-list.auth.spec.ts",
+        "worst-case.spec.ts",
+        "write-in-fields.spec.ts"
+      ],
+      "finishedAt": "2026-12-07T01:18:11.543Z",
+      "projects": [
+        "chromium",
+        "chromium-auth"
+      ],
+      "reportFile": "evals/results/e2e/2026-12-07T01-10-18Z-matrix-baseline/report.json"
+    },
+    "new": {
+      "baseUrl": "http://localhost:8000",
+      "durationMs": 882209.7139999999,
+      "exitCode": 1,
+      "files": {
+        "about.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 3,
+          "skipped": 0
+        },
+        "anonymous-enrollment.spec.ts": {
+          "failed": 1,
+          "flaky": 0,
+          "passed": 1,
+          "skipped": 0
+        },
+        "anonymous-proposal.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 2,
+          "skipped": 0
+        },
+        "content-pages.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 4,
+          "skipped": 0
+        },
+        "cover-images.spec.ts": {
+          "failed": 1,
+          "flaky": 0,
+          "passed": 7,
+          "skipped": 2
+        },
+        "dynamic-fields.spec.ts": {
+          "failed": 1,
+          "flaky": 0,
+          "passed": 4,
+          "skipped": 0
+        },
+        "event-description.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 1,
+          "skipped": 0
+        },
+        "event-details.spec.ts": {
+          "failed": 4,
+          "flaky": 0,
+          "passed": 11,
+          "skipped": 0
+        },
+        "event-details.webkit.spec.ts": {
+          "failed": 1,
+          "flaky": 0,
+          "passed": 3,
+          "skipped": 0
+        },
+        "event-filters.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 50,
+          "skipped": 0
+        },
+        "event-hero.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 12,
+          "skipped": 0
+        },
+        "event-location-crumbs.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 3,
+          "skipped": 0
+        },
+        "event-multiselect.spec.ts": {
+          "failed": 3,
+          "flaky": 0,
+          "passed": 10,
+          "skipped": 0
+        },
+        "event-multiselect.webkit.spec.ts": {
+          "failed": 1,
+          "flaky": 0,
+          "passed": 1,
+          "skipped": 0
+        },
+        "event-propose-entry.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 2,
+          "skipped": 0
+        },
+        "event-schedule-folding.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 11,
+          "skipped": 0
+        },
+        "event-schedule-rail.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 4,
+          "skipped": 0
+        },
+        "event-schedule-views.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 35,
+          "skipped": 0
+        },
+        "event-schedule-views.webkit.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 1,
+          "skipped": 0
+        },
+        "event-slot-headers.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 2,
+          "skipped": 0
+        },
+        "event-time.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 4,
+          "skipped": 0
+        },
+        "feed-cards.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 5,
+          "skipped": 0
+        },
+        "footer-license.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 2,
+          "skipped": 0
+        },
+        "landing.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 16,
+          "skipped": 0
+        },
+        "link-preview.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 3,
+          "skipped": 0
+        },
+        "markdown-sanitising.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 1,
+          "skipped": 0
+        },
+        "page-title.spec.ts": {
+          "failed": 1,
+          "flaky": 0,
+          "passed": 1,
+          "skipped": 0
+        },
+        "panel-crud.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 11,
+          "skipped": 0
+        },
+        "panel-tracks.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 1,
+          "skipped": 0
+        },
+        "panel-tracks.webkit.spec.ts": {
+          "failed": 1,
+          "flaky": 0,
+          "passed": 0,
+          "skipped": 0
+        },
+        "panel.spec.ts": {
+          "failed": 1,
+          "flaky": 0,
+          "passed": 13,
+          "skipped": 43
+        },
+        "proposal-accept.spec.ts": {
+          "failed": 1,
+          "flaky": 0,
+          "passed": 5,
+          "skipped": 0
+        },
+        "proposal-bulk-review.spec.ts": {
+          "failed": 1,
+          "flaky": 0,
+          "passed": 0,
+          "skipped": 1
+        },
+        "proposal-cards.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 6,
+          "skipped": 0
+        },
+        "proposal-delete-restore.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 2,
+          "skipped": 0
+        },
+        "proposal-duration.spec.ts": {
+          "failed": 1,
+          "flaky": 0,
+          "passed": 1,
+          "skipped": 0
+        },
+        "proposal-form-layout.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 2,
+          "skipped": 0
+        },
+        "proposal-orphan-answers.spec.ts": {
+          "failed": 1,
+          "flaky": 0,
+          "passed": 0,
+          "skipped": 0
+        },
+        "proposal-status-badge.spec.ts": {
+          "failed": 1,
+          "flaky": 0,
+          "passed": 1,
+          "skipped": 0
+        },
+        "proposal-status-filter.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 6,
+          "skipped": 0
+        },
+        "public-host-name.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 1,
+          "skipped": 0
+        },
+        "seat-label.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 5,
+          "skipped": 0
+        },
+        "session-modal-cover.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 12,
+          "skipped": 0
+        },
+        "session-tags-cloud.spec.ts": {
+          "failed": 3,
+          "flaky": 0,
+          "passed": 0,
+          "skipped": 0
+        },
+        "slot-availability.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 3,
+          "skipped": 0
+        },
+        "sphere-logo.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 3,
+          "skipped": 0
+        },
+        "theme-color.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 2,
+          "skipped": 0
+        },
+        "uncategorized-proposal.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 2,
+          "skipped": 0
+        },
+        "unlisted-events.spec.ts": {
+          "failed": 1,
+          "flaky": 0,
+          "passed": 6,
+          "skipped": 0
+        },
+        "worst-case.spec.ts": {
+          "failed": 3,
+          "flaky": 0,
+          "passed": 3,
+          "skipped": 0
+        },
+        "write-in-fields.spec.ts": {
+          "failed": 1,
+          "flaky": 0,
+          "passed": 7,
+          "skipped": 0
+        },
+        "capacity-promotion.auth.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 1,
+          "skipped": 0
+        },
+        "discord-proposal.auth.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 2,
+          "skipped": 0
+        },
+        "enroll-states.auth.spec.ts": {
+          "failed": 1,
+          "flaky": 0,
+          "passed": 3,
+          "skipped": 2
+        },
+        "enrollment-banner.auth.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 1,
+          "skipped": 0
+        },
+        "host-enrollment.auth.spec.ts": {
+          "failed": 1,
+          "flaky": 0,
+          "passed": 1,
+          "skipped": 0
+        },
+        "party-companion.auth.spec.ts": {
+          "failed": 1,
+          "flaky": 0,
+          "passed": 0,
+          "skipped": 0
+        },
+        "party-enrollment.auth.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 2,
+          "skipped": 0
+        },
+        "party-refusals.auth.spec.ts": {
+          "failed": 1,
+          "flaky": 0,
+          "passed": 0,
+          "skipped": 0
+        },
+        "promotion.auth.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 1,
+          "skipped": 0
+        },
+        "propose-reuse.auth.spec.ts": {
+          "failed": 1,
+          "flaky": 0,
+          "passed": 4,
+          "skipped": 0
+        },
+        "resign-after-close.auth.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 4,
+          "skipped": 0
+        },
+        "session-bookmark-signed-out.auth.spec.ts": {
+          "failed": 0,
+          "flaky": 0,
+          "passed": 1,
+          "skipped": 0
+        },
+        "signup-age.auth.spec.ts": {
+          "failed": 6,
+          "flaky": 0,
+          "passed": 0,
+          "skipped": 0
+        },
+        "waiting-list.auth.spec.ts": {
+          "failed": 1,
+          "flaky": 0,
+          "passed": 6,
+          "skipped": 0
+        }
+      },
+      "filter": [
+        "--workers=2",
+        "about.spec.ts",
+        "anonymous-enrollment.spec.ts",
+        "anonymous-proposal.spec.ts",
+        "capacity-promotion.auth.spec.ts",
+        "content-pages.spec.ts",
+        "cover-images.spec.ts",
+        "discord-proposal.auth.spec.ts",
+        "dynamic-fields.spec.ts",
+        "enroll-states.auth.spec.ts",
+        "enrollment-banner.auth.spec.ts",
+        "event-description.spec.ts",
+        "event-details.spec.ts",
+        "event-details.webkit.spec.ts",
+        "event-filters.spec.ts",
+        "event-hero.spec.ts",
+        "event-location-crumbs.spec.ts",
+        "event-multiselect.spec.ts",
+        "event-multiselect.webkit.spec.ts",
+        "event-propose-entry.spec.ts",
+        "event-schedule-folding.spec.ts",
+        "event-schedule-rail.spec.ts",
+        "event-schedule-views.spec.ts",
+        "event-schedule-views.webkit.spec.ts",
+        "event-slot-headers.spec.ts",
+        "event-time.spec.ts",
+        "feed-cards.spec.ts",
+        "footer-license.spec.ts",
+        "host-enrollment.auth.spec.ts",
+        "landing.spec.ts",
+        "link-preview.spec.ts",
+        "markdown-sanitising.spec.ts",
+        "page-title.spec.ts",
+        "panel-crud.spec.ts",
+        "panel-tracks.spec.ts",
+        "panel-tracks.webkit.spec.ts",
+        "panel.spec.ts",
+        "party-companion.auth.spec.ts",
+        "party-enrollment.auth.spec.ts",
+        "party-refusals.auth.spec.ts",
+        "promotion.auth.spec.ts",
+        "proposal-accept.spec.ts",
+        "proposal-bulk-review.spec.ts",
+        "proposal-cards.spec.ts",
+        "proposal-delete-restore.spec.ts",
+        "proposal-duration.spec.ts",
+        "proposal-form-layout.spec.ts",
+        "proposal-orphan-answers.spec.ts",
+        "proposal-status-badge.spec.ts",
+        "proposal-status-filter.spec.ts",
+        "propose-reuse.auth.spec.ts",
+        "public-host-name.spec.ts",
+        "resign-after-close.auth.spec.ts",
+        "seat-label.spec.ts",
+        "session-bookmark-signed-out.auth.spec.ts",
+        "session-modal-cover.spec.ts",
+        "session-tags-cloud.spec.ts",
+        "signup-age.auth.spec.ts",
+        "slot-availability.spec.ts",
+        "sphere-logo.spec.ts",
+        "theme-color.spec.ts",
+        "uncategorized-proposal.spec.ts",
+        "unlisted-events.spec.ts",
+        "waiting-list.auth.spec.ts",
+        "worst-case.spec.ts",
+        "write-in-fields.spec.ts"
+      ],
+      "finishedAt": "2026-12-07T10:34:16.710Z",
+      "projects": [
+        "chromium",
+        "chromium-auth"
+      ],
+      "reportFile": "evals/results/e2e/2026-12-07T10-19-31Z-matrix-new/report.json"
+    }
+  }
+}

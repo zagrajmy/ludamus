@@ -1,0 +1,10 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+
+overrides:
+  "@effect/platform-node": 4.2.0
+  "@effect/platform-node-shared": 4.2.0
+
+allowBuilds:
+  esbuild: true
