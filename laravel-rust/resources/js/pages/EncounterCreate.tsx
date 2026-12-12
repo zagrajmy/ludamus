@@ -127,6 +127,28 @@ export default function EncounterCreate({
                       />
                     )}
                   </Field>
+                  <Field
+                    name="invitees"
+                    label={t("Invite by email")}
+                    errors={errors}
+                    help={t(
+                      "Separate addresses with commas or new lines. Each person gets a calendar invite and can accept it from their calendar.",
+                    )}
+                  >
+                    {(describedBy, invalid) => (
+                      <textarea
+                        id="id_invitees"
+                        name="invitees"
+                        rows={3}
+                        autoComplete="off"
+                        spellCheck={false}
+                        defaultValue={values.invitees}
+                        aria-invalid={invalid || undefined}
+                        aria-describedby={describedBy}
+                        className={INPUT(invalid)}
+                      />
+                    )}
+                  </Field>
                 </div>
                 <div className="flex flex-col">
                   {input("game", values.game)}

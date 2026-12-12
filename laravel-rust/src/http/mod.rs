@@ -25,6 +25,7 @@ pub(crate) mod handlers {
     pub(crate) mod encounters;
     pub(crate) mod enroll;
     pub(crate) mod event;
+    pub(crate) mod event_maps;
     pub(crate) mod event_setup;
     pub(crate) mod feed;
     pub(crate) mod landing;
@@ -42,6 +43,7 @@ pub(crate) mod handlers {
     pub(crate) mod panel_event_settings;
     pub(crate) mod panel_export;
     pub(crate) mod panel_facilitator_fields;
+    pub(crate) mod panel_facilitator_guild;
     pub(crate) mod panel_facilitator_merge;
     pub(crate) mod panel_facilitators;
     pub(crate) mod panel_personal_data;
@@ -60,11 +62,14 @@ pub(crate) mod handlers {
     pub(crate) mod panel_venues;
     pub(crate) mod print;
     pub(crate) mod propose;
+    pub(crate) mod report;
     pub(crate) mod review_queue;
     pub(crate) mod session_edit;
     pub(crate) mod sphere_announcements;
     pub(crate) mod sphere_guilds;
     pub(crate) mod sphere_settings;
+    pub(crate) mod sphere_team;
+    pub(crate) mod staging_inbox;
     pub(crate) mod ticket_claims;
     pub(crate) mod ticket_orders;
     pub(crate) mod ticket_shop;

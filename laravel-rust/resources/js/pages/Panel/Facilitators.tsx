@@ -12,9 +12,11 @@ import { useState } from "react";
 import type { Choice } from "../../generated/Choice";
 import type { Facilitator } from "../../generated/Facilitator";
 import type { FacilitatorFilters } from "../../generated/FacilitatorFilters";
+import type { GuildMark } from "../../generated/GuildMark";
 import type { ListColumn } from "../../generated/ListColumn";
 import type { ShellProps } from "../../layouts/Shell";
 
+import { GuildAttach, GuildMarkImage } from "../../components/GuildAttach";
 import { Icon } from "../../components/Icon";
 import {
   exclamationTriangleOutline,
@@ -36,6 +38,7 @@ type Props = {
   filtersActive: boolean;
   accreditationTypes: Choice[];
   columns: ListColumn[];
+  guildOptions: GuildMark[];
 };
 
 /** A built-in column's cell; a field column the list does not read yet shows a dash. */
@@ -43,8 +46,6 @@ function cell(facilitator: Facilitator, key: string) {
   switch (key) {
     case "linked":
       return facilitator.linked;
-    case "guild":
-      return facilitator.guild ?? "—";
     case "sessions":
       return facilitator.sessions;
     case "accreditation":
@@ -228,6 +229,25 @@ export default function Facilitators(props: Props) {
     );
   const isBin = tab === "bin";
   const shownColumns = props.columns;
+  const guildCell = (facilitator: Facilitator) =>
+    facilitator.guild ? (
+      <span className="inline-flex items-center gap-1.5">
+        <GuildMarkImage guild={facilitator.guild} size="size-5" t={t} />
+        {facilitator.guild.name}
+      </span>
+    ) : (
+      <>
+        — {/* Lit on row hover, keyboard focus, or while the menu is open. */}
+        <span className="inline-block align-middle opacity-0 transition group-hover/row:opacity-100 focus-within:opacity-100 has-[[aria-expanded=true]]:opacity-100">
+          <GuildAttach
+            action={`${base}/${facilitator.slug}/do/assign-guild`}
+            name={facilitator.displayName}
+            options={props.guildOptions}
+            t={t}
+          />
+        </span>
+      </>
+    );
   const nameCell = (facilitator: Facilitator) => (
     <td key="name" className="px-6 py-4 whitespace-nowrap text-sm font-medium text-foreground">
       <Link
@@ -384,7 +404,9 @@ export default function Facilitators(props: Props) {
                             key={column.key}
                             className="px-6 py-4 whitespace-nowrap text-sm text-foreground-muted"
                           >
-                            {cell(facilitator, column.key)}
+                            {column.key === "guild"
+                              ? guildCell(facilitator)
+                              : cell(facilitator, column.key)}
                           </td>
                         ),
                       )

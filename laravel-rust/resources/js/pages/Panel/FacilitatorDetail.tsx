@@ -5,6 +5,7 @@ import type { FacilitatorSession as Session } from "../../generated/FacilitatorS
 import type { ShellProps } from "../../layouts/Shell";
 
 import { CsrfField } from "../../components/CsrfField";
+import { GuildMarkImage } from "../../components/GuildAttach";
 import { Icon } from "../../components/Icon";
 import { arrowUturnLeftOutline, pencilSquareOutline } from "../../components/icons";
 import { StatusBadge } from "../../components/StatusBadge";
@@ -114,7 +115,19 @@ export default function FacilitatorDetailPage({
                 </Term>
               )}
               <Term label={t("Linked User")}>{facilitator.linkedUser ?? none}</Term>
-              <Term label={t("Guild")}>{facilitator.guild ?? none}</Term>
+              <Term label={t("Guild")}>
+                {facilitator.guild ? (
+                  <a
+                    href={`/multiverse/panel/guilds/${facilitator.guild.id}/edit/`}
+                    className="inline-flex items-center gap-1.5 text-primary hover:text-primary/80"
+                  >
+                    <GuildMarkImage guild={facilitator.guild} size="size-5" t={t} />
+                    {facilitator.guild.name}
+                  </a>
+                ) : (
+                  none
+                )}
+              </Term>
               <Term
                 label={t("Organizer")}
                 hint={t(
