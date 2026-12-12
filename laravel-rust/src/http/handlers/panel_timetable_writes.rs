@@ -10,6 +10,7 @@ use laravel::prelude::*;
 use laravel::time::Timestamp;
 
 use crate::http::context::{parse_stored, stored};
+use crate::http::handlers::enroll;
 use crate::http::handlers::panel_timetable::{event_row, load_spaces};
 use crate::http::panel::{Panel, panel};
 use crate::timetable;
@@ -255,6 +256,7 @@ pub(crate) async fn assign(Params(slug): Params<String>, request: Request) -> la
         user_id = panel.user_id,
         "session placed on the timetable"
     );
+    enroll::refill(&panel.context, &panel.event.slug, target.session_id).await?;
     Ok(changed())
 }
 

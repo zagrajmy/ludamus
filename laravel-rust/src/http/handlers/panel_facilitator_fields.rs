@@ -42,6 +42,21 @@ pub(crate) struct Field {
     field: OrgField,
 }
 
+impl Field {
+    /// An organizer field of another kind (a session field) drawn and checked the same way.
+    pub(crate) const fn new(id: i64, field: OrgField) -> Self {
+        Self { id, field }
+    }
+
+    pub(crate) const fn id(&self) -> i64 {
+        self.id
+    }
+
+    pub(crate) const fn field(&self) -> &OrgField {
+        &self.field
+    }
+}
+
 /// The event's personal-data fields in their order, never required on the panel.
 pub(crate) async fn fields(event_id: i64) -> laravel::Result<Vec<Field>> {
     let rows: Vec<FieldRow> = db::query!(
@@ -128,10 +143,15 @@ impl PersonalField {
 
 /// The fields as the form shows them: what was typed on a refusal, else what is stored.
 pub(crate) fn descriptors(locale: Locale, fields: &[Field], shown: &Shown<'_>) -> Vec<PersonalField> {
+    descriptors_for(PREFIX, locale, fields, shown)
+}
+
+/// [`descriptors`] under another form prefix.
+pub(crate) fn descriptors_for(prefix: &str, locale: Locale, fields: &[Field], shown: &Shown<'_>) -> Vec<PersonalField> {
     fields
         .iter()
         .map(|Field { field, .. }| {
-            let key = format!("{PREFIX}_{}", field.slug);
+            let key = format!("{prefix}_{}", field.slug);
             let (value, custom_value) = match shown {
                 Shown::Typed(input, _) => typed(field, &key, input),
                 Shown::Stored(stored) => unfold(field, stored.get(&field.slug)),
@@ -207,12 +227,17 @@ fn translated(locale: Locale, message: &str) -> String {
 
 /// The answers the form sent, keyed by field id, or the errors that refuse them.
 pub(crate) fn check(fields: &[Field], input: &Input, errors: &mut Errors) -> Vec<(i64, Value)> {
+    check_for(PREFIX, fields, input, errors)
+}
+
+/// [`check`] under another form prefix.
+pub(crate) fn check_for(prefix: &str, fields: &[Field], input: &Input, errors: &mut Errors) -> Vec<(i64, Value)> {
     let org: Vec<OrgField> = fields.iter().map(|field| field.field.clone()).collect();
-    let mut answers: BTreeMap<String, Value> = check_fields(PREFIX, &org, input, errors);
+    let mut answers: BTreeMap<String, Value> = check_fields(prefix, &org, input, errors);
     fields
         .iter()
         .map(|field| {
-            let key = format!("{PREFIX}_{}", field.field.slug);
+            let key = format!("{prefix}_{}", field.field.slug);
             (field.id, answers.remove(&key).unwrap_or(Value::Null))
         })
         .collect()

@@ -3,18 +3,21 @@ import { type FormEvent, type KeyboardEvent, useState } from "react";
 
 import type { CategoryOption as Category } from "../../generated/CategoryOption";
 import type { Named } from "../../generated/Named";
+import type { ProposalCategoryAnswers as CategoryAnswers } from "../../generated/ProposalCategoryAnswers";
 import type { ProposalFormValues as Values } from "../../generated/ProposalFormValues";
+import type { Translate } from "../../i18n";
 import type { ShellProps } from "../../layouts/Shell";
 
 import { Dropzone, type Picked } from "../../components/Dropzone";
 import { Icon } from "../../components/Icon";
 import { checkOutline, minusMini, plusMini, plusOutline } from "../../components/icons";
+import { PersonalFields } from "../../components/PersonalFields";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout } from "../../layouts/Panel";
 
 const FORM_ID = "proposal-form";
 const CUSTOM = "custom";
-const LIST_KEYS = new Set(["facilitator_ids", "track_ids"]);
+const LIST_KEYS = new Set(["facilitator_ids", "track_ids", "remove_field_ids"]);
 const PAGE_STEP = 10;
 const COVER_ACCEPT = "image/jpeg,image/png,image/webp,image/avif";
 const UNPICKED: Picked = { file: null, clear: false };
@@ -27,13 +30,14 @@ type Props = {
   categories: Category[];
   facilitators: Named[];
   tracks: Named[];
+  answers: CategoryAnswers[];
   cancel: string;
   maxHours: number;
   maxMinutes: number;
 };
 
 type Errors = Record<string, string | undefined>;
-type T = (msgid: string) => string;
+type T = Translate["t"];
 
 const input =
   "w-full border rounded-lg px-4 py-2 bg-bg-secondary focus:outline-none focus:ring-2 focus:ring-primary";
@@ -185,6 +189,7 @@ function Stepper({
 /** Django's `parts/proposal-session-fields.html`, re-rendered whenever the category changes. */
 function SessionFields({
   category,
+  answers,
   values,
   errors,
   maxHours,
@@ -192,6 +197,7 @@ function SessionFields({
   t,
 }: {
   category: Category | undefined;
+  answers: CategoryAnswers | undefined;
   values: Values;
   errors: Errors;
   maxHours: number;
@@ -286,6 +292,52 @@ function SessionFields({
           </div>
         </div>
       </div>
+      {answers !== undefined && answers.fields.length > 0 && (
+        <div className="card">
+          <div className="card-body">
+            <h3 className="text-lg font-semibold text-foreground mb-2">{t("Session Fields")}</h3>
+            <PersonalFields
+              fields={answers.fields}
+              errors={errors}
+              customLabel={(question) => t("Custom value for: %(question)s", { question })}
+            />
+          </div>
+        </div>
+      )}
+      {answers !== undefined && answers.orphans.length > 0 && (
+        <div className="card">
+          <div className="card-body">
+            <h3 className="text-lg font-semibold text-foreground mb-2">
+              {t("Answers outside this category")}
+            </h3>
+            <p className="text-sm text-foreground-muted mb-4">
+              {t(
+                "This program item has answers to questions its category no longer asks. They stay as they are unless you remove them.",
+              )}
+            </p>
+            <ul className="space-y-4">
+              {answers.orphans.map((orphan) => (
+                <li key={orphan.fieldId} className="flex items-start justify-between gap-4">
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-foreground-secondary">{orphan.name}</p>
+                    <p className="text-sm text-foreground break-words">{orphan.value}</p>
+                  </div>
+                  <label className="flex items-center gap-2 text-sm text-foreground-muted shrink-0">
+                    <input
+                      type="checkbox"
+                      name="remove_field_ids"
+                      value={orphan.fieldId}
+                      aria-label={t("Remove %(name)s", { name: orphan.name })}
+                      className="size-4"
+                    />
+                    {t("Remove")}
+                  </label>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -357,9 +409,11 @@ function formData(form: HTMLFormElement): Record<string, string | string[]> {
   const data: Record<string, string | string[]> = { facilitator_ids: [], track_ids: [] };
   for (const [key, value] of new FormData(form)) {
     if (typeof value !== "string") continue;
-    const before = data[key];
-    if (LIST_KEYS.has(key)) {
-      data[key] = [...(Array.isArray(before) ? before : []), value];
+    // A checkbox group posts `name[]`; it travels as a list under `name`.
+    const name = key.endsWith("[]") ? key.slice(0, -2) : key;
+    const before = data[name];
+    if (LIST_KEYS.has(key) || name !== key) {
+      data[name] = [...(Array.isArray(before) ? before : []), value];
     } else {
       data[key] = value;
     }
@@ -376,6 +430,7 @@ export default function ProposalForm({
   categories,
   facilitators,
   tracks,
+  answers,
   cancel,
   maxHours,
   maxMinutes,
@@ -577,6 +632,7 @@ export default function ProposalForm({
         <SessionFields
           key={swaps}
           category={category}
+          answers={answers.find((entry) => String(entry.categoryId) === categoryId)}
           values={values}
           errors={errors}
           maxHours={maxHours}

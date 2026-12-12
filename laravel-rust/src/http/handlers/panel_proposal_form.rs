@@ -19,9 +19,10 @@ use crate::http::handlers::enroll;
 use crate::http::handlers::event::duration_label;
 use crate::http::handlers::panel_event_settings::{checked, file_change, media_url};
 use crate::http::handlers::panel_facilitators::slugify;
+use crate::http::handlers::panel_proposal_answers as answers;
 use crate::http::panel::{Named, Panel, panel, safe_next};
 use crate::http::shell::encode_next;
-use crate::propose_form::is_email;
+use crate::propose_form::{Errors, Input, is_email};
 use crate::uploads;
 
 const CUSTOM_DURATION: &str = "custom";
@@ -221,6 +222,7 @@ fn duration_values(duration: &str, category: Option<&CategoryOption>) -> (String
 
 async fn render(panel: &Panel, proposal: Option<(SessionRow, String)>, cancel: String) -> laravel::Result<Response> {
     let event_id = panel.event.id;
+    let answers = answers::shown(panel.context.locale, event_id, proposal.as_ref().map(|(row, _)| row.id)).await?;
     let categories = categories(event_id).await?;
     let facilitators = facilitators(event_id).await?;
     let tracks = tracks(event_id).await?;
@@ -287,6 +289,7 @@ async fn render(panel: &Panel, proposal: Option<(SessionRow, String)>, cancel: S
             categories,
             facilitators,
             tracks,
+            answers,
             cancel,
             maxHours => MAX_DURATION_HOURS,
             maxMinutes => MAX_DURATION_MINUTES,
@@ -348,6 +351,8 @@ pub(crate) struct ProposalInput {
     facilitator_ids: Vec<String>,
     #[serde(default)]
     track_ids: Vec<String>,
+    #[serde(default)]
+    remove_field_ids: Vec<String>,
     next: Option<String>,
     cover_image: Option<UploadedFile>,
     #[serde(rename = "cover_image-clear")]
@@ -367,6 +372,9 @@ struct Cleaned {
     facilitator_ids: Vec<i64>,
     track_ids: Vec<i64>,
     cover: Option<(String, String)>,
+    // The category's session-field answers by field id, and the answers to remove.
+    answers: Vec<(i64, Value)>,
+    removed: Vec<i64>,
 }
 
 fn required_text(panel: &Panel, errors: &mut InvalidInput, field: &str, value: Option<&str>, missing: &str) -> String {
@@ -498,7 +506,7 @@ fn clean_duration(
     }
 }
 
-async fn clean(panel: &Panel, input: ProposalInput) -> laravel::Result<Result<Cleaned, InvalidInput>> {
+async fn clean(panel: &Panel, input: ProposalInput, typed: &Input) -> laravel::Result<Result<Cleaned, InvalidInput>> {
     let event_id = panel.event.id;
     let categories = categories(event_id).await?;
     let mut errors = InvalidInput::new();
@@ -530,6 +538,12 @@ async fn clean(panel: &Panel, input: ProposalInput) -> laravel::Result<Result<Cl
     );
     let min_age = whole_number(panel, &mut errors, "min_age", input.min_age.as_deref(), i64::MAX);
     let duration = clean_duration(panel, &mut errors, category, &input);
+    let fields = answers::asked_by(event_id, category.map(|category| category.id)).await?;
+    let mut refused = Errors::new();
+    let given = answers::check(&fields, typed, &mut refused);
+    for (key, message) in answers::refusals(panel.context.locale, &fields, typed, &refused) {
+        errors.add(&key, message);
+    }
     let facilitator_ids = owned_ids(&input.facilitator_ids, &facilitators(event_id).await?);
     let track_ids = owned_ids(&input.track_ids, &tracks(event_id).await?);
     let upload = (input.cover_image.as_ref(), checked(input.cover_image_clear.as_deref()));
@@ -556,6 +570,12 @@ async fn clean(panel: &Panel, input: ProposalInput) -> laravel::Result<Result<Cl
         facilitator_ids,
         track_ids,
         cover,
+        answers: given,
+        removed: input
+            .remove_field_ids
+            .iter()
+            .filter_map(|id| id.trim().parse::<i64>().ok())
+            .collect(),
     }))
 }
 
@@ -589,7 +609,8 @@ async fn unique_slug(event_id: i64, title: &str) -> laravel::Result<String> {
 pub(crate) async fn store(Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
     let panel = panel!(request, slug, true);
     let input: ProposalInput = request.validate().await?;
-    let cleaned = match clean(&panel, input).await? {
+    let typed: Input = request.parse()?;
+    let cleaned = match clean(&panel, input, &typed).await? {
         Ok(cleaned) if cleaned.facilitator_ids.is_empty() => {
             let mut errors = InvalidInput::new();
             errors.add(NON_FIELD, panel.t("Please select at least one facilitator."));
@@ -643,6 +664,7 @@ pub(crate) async fn store(Params(slug): Params<String>, request: Request) -> lar
             .insert()
             .await?;
         }
+        answers::save(tx, id, &cleaned.answers, &[]).await?;
         Ok(id)
     })
     .await?;
@@ -807,7 +829,8 @@ pub(crate) async fn update(
         .clone()
         .filter(|path| path.starts_with('/') && !path.starts_with("//"))
         .unwrap_or_default();
-    let cleaned = match clean(&panel, input).await? {
+    let typed: Input = request.parse()?;
+    let cleaned = match clean(&panel, input, &typed).await? {
         Ok(cleaned) => cleaned,
         Err(errors) => return Err(errors.into()),
     };
@@ -849,6 +872,7 @@ pub(crate) async fn update(
 
         changes.extend(relink(tx, proposal_id, &cleaned.facilitator_ids, Link::Facilitators).await?);
         changes.extend(relink(tx, proposal_id, &cleaned.track_ids, Link::Tracks).await?);
+        changes.extend(answers::save(tx, proposal_id, &cleaned.answers, &cleaned.removed).await?);
         if !changes.is_empty() {
             let changes = Value::Array(changes).to_string();
             db::query!(

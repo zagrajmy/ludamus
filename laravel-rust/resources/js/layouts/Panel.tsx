@@ -40,6 +40,7 @@ type NavKey =
   | "session-config"
   | "proposals"
   | "facilitators"
+  | "discounts"
   | "venues"
   | "tracks"
   | "timetable"
@@ -239,7 +240,7 @@ function eventCategories(
           label: t("Facilitators"),
           nav: "facilitators",
         },
-        { href: `${base}/discounts/`, icon: tagOutline, label: t("Discounts") },
+        { href: `${base}/discounts/`, icon: tagOutline, label: t("Discounts"), nav: "discounts" },
         { href: `${base}/import/`, icon: arrowDownTrayOutline, label: t("Google Docs Import") },
       ],
     },

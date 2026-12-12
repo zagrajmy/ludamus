@@ -29,13 +29,16 @@ pub(crate) mod handlers {
     pub(crate) mod panel_category_config;
     pub(crate) mod panel_cfp;
     pub(crate) mod panel_columns;
+    pub(crate) mod panel_confirmations;
     pub(crate) mod panel_dashboard;
+    pub(crate) mod panel_discounts;
     pub(crate) mod panel_event_create;
     pub(crate) mod panel_event_settings;
     pub(crate) mod panel_facilitator_fields;
     pub(crate) mod panel_facilitator_merge;
     pub(crate) mod panel_facilitators;
     pub(crate) mod panel_personal_data;
+    pub(crate) mod panel_proposal_answers;
     pub(crate) mod panel_proposal_form;
     pub(crate) mod panel_proposal_settings;
     pub(crate) mod panel_proposals;
