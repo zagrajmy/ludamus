@@ -30,8 +30,9 @@ async fn home(request: Request) -> laravel::Result<Page> {
     if !context.is_root_sphere() {
         return feed::show(context).await;
     }
-    // HACK: the signed-in dashboard is outside this slice, so a member gets the landing page,
-    // which carries the navbar and its notifications.
+    if context.viewer.is_some() {
+        return crate::http::handlers::crowd_dashboard::page(&context).await;
+    }
     landing::show(context).await
 }
 
@@ -102,6 +103,7 @@ fn crowd_routes(route: &mut Router) {
     route.post("/crowd/profile/avatar/", avatar::update);
     route.get("/crowd/profile/notifications/", notifications::show);
     route.get("/notifications/", crate::http::handlers::notifications::index);
+    route.get("/dashboard/", crate::http::handlers::crowd_dashboard::show);
     route.post(
         "/crowd/profile/notifications/do/mention-mail",
         notifications::mention_mail,

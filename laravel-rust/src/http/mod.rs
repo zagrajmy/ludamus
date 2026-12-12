@@ -12,6 +12,7 @@ pub(crate) mod handlers {
     pub(crate) mod content;
     pub(crate) mod crowd;
     pub(crate) mod crowd_avatar;
+    pub(crate) mod crowd_dashboard;
     pub(crate) mod crowd_notifications;
     pub(crate) mod crowd_parties;
     pub(crate) mod crowd_privacy;
