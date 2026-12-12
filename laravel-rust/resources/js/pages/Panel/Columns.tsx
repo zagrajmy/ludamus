@@ -5,14 +5,13 @@ import type { ColumnList } from "../../generated/ColumnList";
 import type { ListColumn } from "../../generated/ListColumn";
 import type { ShellProps } from "../../layouts/Shell";
 
+import { type PickedColumn, ColumnPicker } from "../../components/ColumnPicker";
 import { Icon } from "../../components/Icon";
-import { checkOutline, chevronDownOutline, chevronUpOutline } from "../../components/icons";
+import { checkOutline } from "../../components/icons";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout, TabShell } from "../../layouts/Panel";
 import { facilitatorTabs } from "./Facilitators";
 import { proposalTabs } from "./Proposals";
-
-type Row = ListColumn & { shown: boolean };
 
 /** Django's `panel/facilitator-columns.html` and `proposal-columns.html`: tick the columns a
  * list shows and order them top to bottom. */
@@ -31,26 +30,23 @@ export default function Columns({
 }) {
   const { t } = translator(shell.locale);
   const errors = (usePage().props.errors ?? {}) as Record<string, string | undefined>;
-  const [rows, setRows] = useState<Row[]>([
+  const [rows, setRows] = useState<PickedColumn[]>([
     ...chosen.map((column) => ({ ...column, shown: true })),
     ...available.map((column) => ({ ...column, shown: false })),
   ]);
   const [busy, setBusy] = useState(false);
   const base = `/panel/event/${chrome.event.slug}/${list}`;
   const facilitators = list === "facilitators";
-  const move = (index: number, by: number) =>
-    setRows((current) => {
-      const next = [...current];
-      const [row] = next.splice(index, 1);
-      next.splice(index + by, 0, row);
-      return next;
-    });
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     router.post(
       `${base}/columns/`,
       { columns: rows.filter((row) => row.shown).map((row) => row.key) },
-      { preserveState: true, onStart: () => setBusy(true), onFinish: () => setBusy(false) },
+      {
+        preserveState: true,
+        onStart: () => setBusy(true),
+        onFinish: () => setBusy(false),
+      },
     );
   };
   const save = (
@@ -90,52 +86,7 @@ export default function Columns({
                   {errors.__all__}
                 </div>
               )}
-              <ul className="space-y-2" aria-label={t("Columns")} aria-describedby="columns-help">
-                {rows.map((row, index) => (
-                  <li
-                    key={row.key}
-                    className="flex items-center gap-3 rounded-xl border border-border bg-bg-secondary px-3 py-2 opacity-60 has-checked:opacity-100"
-                  >
-                    <label className="flex flex-1 items-center gap-2 text-sm text-foreground">
-                      <input
-                        type="checkbox"
-                        name="columns"
-                        value={row.key}
-                        checked={row.shown}
-                        onChange={(event) => {
-                          const shown = event.target.checked;
-                          setRows((current) =>
-                            current.map((other) =>
-                              other.key === row.key ? { ...other, shown } : other,
-                            ),
-                          );
-                        }}
-                      />
-                      {row.label}
-                    </label>
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        className="icon-btn h-11 w-11 justify-center"
-                        aria-label={t("Move up")}
-                        disabled={index === 0}
-                        onClick={() => move(index, -1)}
-                      >
-                        <Icon icon={chevronUpOutline} className="w-4 h-4" />
-                      </button>
-                      <button
-                        type="button"
-                        className="icon-btn h-11 w-11 justify-center"
-                        aria-label={t("Move down")}
-                        disabled={index === rows.length - 1}
-                        onClick={() => move(index, 1)}
-                      >
-                        <Icon icon={chevronDownOutline} className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </li>
-                ))}
-              </ul>
+              <ColumnPicker rows={rows} setRows={setRows} t={t} describedBy="columns-help" />
             </div>
           </div>
         </form>

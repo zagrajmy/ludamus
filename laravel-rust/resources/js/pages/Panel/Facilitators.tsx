@@ -62,14 +62,50 @@ export function facilitatorTabs(
   t: (msgid: string) => string,
   base: string,
   active: "list" | "merge" | "bin",
+  search = "",
 ) {
   return [
-    { key: "list", href: `${base}/`, label: t("List"), active: active === "list" },
-    { key: "merge", href: `${base}/merge/`, label: t("Merge"), active: active === "merge" },
-    { key: "columns", href: `${base}/columns/`, label: t("Columns"), active: false },
-    { key: "export", href: `${base}/export/`, label: t("Export"), active: false },
-    { key: "bin", href: `${base}/bin/`, label: t("Bin"), active: active === "bin" },
+    {
+      key: "list",
+      href: `${base}/`,
+      label: t("List"),
+      active: active === "list",
+    },
+    {
+      key: "merge",
+      href: `${base}/merge/`,
+      label: t("Merge"),
+      active: active === "merge",
+    },
+    {
+      key: "columns",
+      href: `${base}/columns/`,
+      label: t("Columns"),
+      active: false,
+    },
+    {
+      key: "export",
+      href: `${base}/export/${search}`,
+      label: t("Export"),
+      active: false,
+    },
+    {
+      key: "bin",
+      href: `${base}/bin/`,
+      label: t("Bin"),
+      active: active === "bin",
+    },
   ];
+}
+
+/** The list's filters as a query string, so the Export tab leaves with them. */
+function listSearch(filters: Props["filters"]) {
+  const params = new URLSearchParams();
+  for (const [name, value] of Object.entries(filters ?? {})) {
+    if (value) params.set(name, value);
+  }
+  const query = params.toString();
+  return query === "" ? "" : `?${query}`;
 }
 
 function Filters({ props, base }: { props: Props; base: string }) {
@@ -80,7 +116,11 @@ function Filters({ props, base }: { props: Props; base: string }) {
         .filter(([, value]) => value !== "")
         .map(([key, value]) => [key, String(value)]),
     );
-    router.get(`${base}/`, data, { preserveState: true, preserveScroll: true, replace: true });
+    router.get(`${base}/`, data, {
+      preserveState: true,
+      preserveScroll: true,
+      replace: true,
+    });
   };
   return (
     <div className="card p-4 mb-6">
@@ -216,7 +256,7 @@ export default function Facilitators(props: Props) {
       subtitle={`${chrome.event.name} · ${isBin ? t("Bin") : t("Facilitators")}`}
       actions={isBin ? undefined : newFacilitator}
     >
-      <TabShell tabs={facilitatorTabs(t, base, tab)}>
+      <TabShell tabs={facilitatorTabs(t, base, tab, listSearch(props.filters))}>
         {!isBin && (facilitators.length > 0 || filtersActive) && (
           <Filters props={props} base={base} />
         )}
@@ -320,7 +360,9 @@ export default function Facilitators(props: Props) {
                       <td className="px-6 py-4">
                         <input
                           type="checkbox"
-                          aria-label={t("Select %(name)s", { name: facilitator.displayName })}
+                          aria-label={t("Select %(name)s", {
+                            name: facilitator.displayName,
+                          })}
                           checked={selected.includes(facilitator.slug)}
                           onChange={(event) => toggle(facilitator.slug, event.target.checked)}
                         />
@@ -352,7 +394,9 @@ export default function Facilitators(props: Props) {
                         <button
                           type="button"
                           className="btn btn-secondary text-sm"
-                          aria-label={t("Restore %(name)s", { name: facilitator.displayName })}
+                          aria-label={t("Restore %(name)s", {
+                            name: facilitator.displayName,
+                          })}
                           onClick={() => post(facilitator, "restore")}
                         >
                           {t("Restore")}
@@ -362,7 +406,9 @@ export default function Facilitators(props: Props) {
                           <button
                             type="button"
                             title={t("Delete")}
-                            aria-label={t("Delete %(name)s", { name: facilitator.displayName })}
+                            aria-label={t("Delete %(name)s", {
+                              name: facilitator.displayName,
+                            })}
                             className="text-foreground-muted hover:text-danger inline-flex items-center"
                             onClick={() => setPending(facilitator)}
                           >

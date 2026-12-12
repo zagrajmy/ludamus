@@ -7,6 +7,7 @@ mod http;
 mod i18n;
 mod mail_file;
 mod markdown;
+mod ods;
 mod printing;
 mod propose_form;
 mod tickets;

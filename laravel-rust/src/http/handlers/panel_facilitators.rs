@@ -104,6 +104,7 @@ async fn unique_slug(event_id: i64, name: &str) -> laravel::Result<String> {
 #[derive(Serialize, db::FromRow)]
 #[serde(rename_all = "camelCase")]
 struct ListRow {
+    id: i64,
     slug: String,
     display_name: String,
     linked: bool,
@@ -170,12 +171,19 @@ pub(crate) struct Filters {
     organizer: Option<String>,
 }
 
-pub(crate) async fn index(
-    Params(slug): Params<String>,
-    Query(filters): Query<Filters>,
-    request: Request,
-) -> laravel::Result<Response> {
-    let panel = panel!(request, slug, false);
+impl Filters {
+    /// Django's `read_discount_query`: the roster page renders one filter, so it reads one.
+    pub(crate) fn accreditation_only(self) -> Self {
+        Self {
+            accreditation: self.accreditation,
+            ..Self::default()
+        }
+    }
+}
+
+/// Django's `read_facilitator_query`: the one reader of the list's filters, for the list
+/// and its exports alike. Returns the rows and the filters as applied.
+async fn filtered(panel: &Panel, filters: &Filters) -> laravel::Result<(Vec<ListRow>, String, String, String)> {
     let event_id = panel.event.id;
     let search = filters.search.clone().unwrap_or_default();
     let pattern = format!("%{search}%");
@@ -191,7 +199,7 @@ pub(crate) async fn index(
         .unwrap_or_default();
     let user_id = panel.user_id;
     let rows: Vec<ListRow> = db::query!(
-        "SELECT f.slug AS slug, f.display_name AS display_name, f.user_id IS NOT NULL AS linked,
+        "SELECT f.id AS id, f.slug AS slug, f.display_name AS display_name, f.user_id IS NOT NULL AS linked,
                 guild.name AS guild,
                 (SELECT COUNT(DISTINCT s.id) FROM session_facilitators sf JOIN session s ON s.id = sf.session_id
                  WHERE sf.facilitator_id = f.id AND s.deleted_at IS NULL) AS sessions, f.accreditation_type AS accreditation_type,
@@ -210,6 +218,40 @@ pub(crate) async fn index(
     )
     .select_as()
     .await?;
+    Ok((rows, search, accreditation, organizer))
+}
+
+/// The filtered list's built-in cells by column key, with each facilitator's id.
+pub(crate) async fn export_rows(
+    panel: &Panel,
+    filters: &Filters,
+) -> laravel::Result<Vec<crate::http::handlers::panel_export::ExportRow>> {
+    let (rows, ..) = filtered(panel, filters).await?;
+    Ok(rows
+        .into_iter()
+        .map(|row| {
+            let id = row.id;
+            let item = list_item(panel, row);
+            let cells = vec![
+                ("name", item.display_name),
+                ("linked", item.linked),
+                ("guild", item.guild.unwrap_or_default()),
+                ("sessions", item.sessions.to_string()),
+                ("accreditation", item.accreditation),
+                ("organizer", item.organizer.unwrap_or_default()),
+            ];
+            (id, cells)
+        })
+        .collect())
+}
+
+pub(crate) async fn index(
+    Params(slug): Params<String>,
+    Query(filters): Query<Filters>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let panel = panel!(request, slug, false);
+    let (rows, search, accreditation, organizer) = filtered(&panel, &filters).await?;
     let filters_active = !(search.is_empty() && accreditation.is_empty() && organizer.is_empty());
     let facilitators: Vec<ListItem> = rows.into_iter().map(|row| list_item(&panel, row)).collect();
     panel.set_title("Facilitators");

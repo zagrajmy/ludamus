@@ -119,7 +119,7 @@ async fn stored_keys(event_id: i64, list: List) -> laravel::Result<Vec<String>> 
 
 /// Django's `columns_context`: the chosen columns in their order (the built-ins when
 /// nothing is stored), then every other column.
-async fn chooser(panel: &Panel, list: List) -> laravel::Result<(Vec<Column>, Vec<Column>)> {
+pub(crate) async fn chooser(panel: &Panel, list: List) -> laravel::Result<(Vec<Column>, Vec<Column>)> {
     let all = all_columns(panel, list).await?;
     let mut keys = stored_keys(panel.event.id, list).await?;
     if keys.is_empty() {

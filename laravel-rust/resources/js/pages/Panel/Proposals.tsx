@@ -34,11 +34,21 @@ const th = "px-6 py-3 text-left text-xs font-medium text-foreground-muted upperc
 const field = "w-full px-3 py-2 border border-border rounded-lg text-sm truncate bg-bg-secondary";
 const label = "block text-xs font-medium text-foreground-muted mb-1 truncate";
 
-export function proposalTabs(t: (msgid: string) => string, base: string) {
+export function proposalTabs(t: (msgid: string) => string, base: string, search = "") {
   return [
     { key: "list", href: `${base}/`, label: t("List"), active: true },
-    { key: "columns", href: `${base}/columns/`, label: t("Columns"), active: false },
-    { key: "export", href: `${base}/export/`, label: t("Export"), active: false },
+    {
+      key: "columns",
+      href: `${base}/columns/`,
+      label: t("Columns"),
+      active: false,
+    },
+    {
+      key: "export",
+      href: `${base}/export/${search}`,
+      label: t("Export"),
+      active: false,
+    },
   ];
 }
 
@@ -100,7 +110,11 @@ export default function Proposals(props: Props) {
     const data = new FormData(form);
     const value = (name: string) => String(data.get(name) ?? "");
     visit(
-      { search: value("search").trim(), category: value("category"), status: value("status") },
+      {
+        search: value("search").trim(),
+        category: value("category"),
+        status: value("status"),
+      },
       Object.fromEntries(Object.keys(shownFields).map((name) => [name, value(name)])),
     );
   };
@@ -155,7 +169,7 @@ export default function Proposals(props: Props) {
       subtitle={`${chrome.event.name} · ${t("Submitted Proposals")}`}
       actions={actions}
     >
-      <TabShell tabs={proposalTabs(t, base)}>
+      <TabShell tabs={proposalTabs(t, base, new URL(props.fullPath, "http://x").search)}>
         <div className="card p-4 mb-6">
           <form
             className="flex flex-wrap gap-4 items-end"
@@ -330,7 +344,9 @@ export default function Proposals(props: Props) {
                     <td className="px-6 py-4">
                       <input
                         type="checkbox"
-                        aria-label={t("Select %(title)s", { title: proposal.title })}
+                        aria-label={t("Select %(title)s", {
+                          title: proposal.title,
+                        })}
                         checked={selected.includes(proposal.id)}
                         onChange={(event) => toggle(proposal.id, event.target.checked)}
                       />

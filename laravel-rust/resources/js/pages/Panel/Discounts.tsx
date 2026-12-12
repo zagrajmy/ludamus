@@ -6,6 +6,8 @@ import type { DiscountRow } from "../../generated/DiscountRow";
 import type { ShellProps } from "../../layouts/Shell";
 
 import { ConfirmDialog } from "../../components/ConfirmDialog";
+import { Icon } from "../../components/Icon";
+import { arrowDownTrayOutline } from "../../components/icons";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout } from "../../layouts/Panel";
 
@@ -177,6 +179,13 @@ export default function Discounts({
                 ))}
               </select>
             </form>
+            <a
+              href={`${base}/export/${filtered ? `?accreditation=${encodeURIComponent(accreditation)}` : ""}`}
+              className={`${secondary} max-sm:w-full`}
+            >
+              <Icon icon={arrowDownTrayOutline} className="w-4 h-4" />
+              <span className="btn-label">{t("Export accreditation sheet")}</span>
+            </a>
           </div>
         </div>
       )}
@@ -289,7 +298,11 @@ export default function Discounts({
       <ConfirmDialog
         open={removing !== null}
         message={t("Are you sure you want to remove this discount?")}
-        labels={{ title: t("Please confirm"), cancel: t("Cancel"), confirm: t("Confirm") }}
+        labels={{
+          title: t("Please confirm"),
+          cancel: t("Cancel"),
+          confirm: t("Confirm"),
+        }}
         onClose={() => setRemoving(null)}
         onConfirm={() => {
           if (removing !== null) router.post(`${base}/${removing}/do/delete`, { next: back });

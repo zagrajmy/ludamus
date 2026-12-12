@@ -1159,6 +1159,32 @@ mod panel {
         Ok(())
     }
 
+    #[laravel::test(app = panel_app)]
+    async fn an_export_column_of_another_event_is_not_read(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let sibling = events.sibling;
+        let field = db::query!(
+            r#"INSERT INTO session_field (name, slug, field_type, "order", event_id, is_multiple, allow_custom,
+                   help_text, question, max_length, icon, is_public, show_on_cards)
+               VALUES ('Secret', 'secret', 'text', 0, {sibling}, 0, 0, '', 'Secret?', 0, '', 1, 1)
+               RETURNING id"#
+        )
+        .insert_returning_id()
+        .await?
+        .unwrap_or_default();
+
+        app.get(format!("/panel/event/ours/proposals/export/?columns=field_{field}"))
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_successful()
+            .assert_header_missing("content-disposition");
+        app.get("/panel/event/ours/proposals/export/?columns=title")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_header_contains("content-disposition", ".ods");
+        Ok(())
+    }
+
     async fn insert_person(id: i64, name: &str, user_type: &str, manager_id: Option<i64>) -> laravel::Result<()> {
         let email = if user_type == "connected" {
             String::new()

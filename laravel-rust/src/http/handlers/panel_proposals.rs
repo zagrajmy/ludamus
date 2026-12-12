@@ -311,12 +311,21 @@ fn status_filter(raw: Option<String>) -> String {
     }
 }
 
-pub(crate) async fn index(
-    Params(slug): Params<String>,
-    Query(filters): Query<Filters>,
-    request: Request,
-) -> laravel::Result<Response> {
-    let panel = panel!(request, slug, false);
+struct Filtered {
+    tracks: Vec<TrackOption>,
+    categories: Vec<Named>,
+    multi: bool,
+    track_id: Option<i64>,
+    category_id: Option<i64>,
+    status: String,
+    search: String,
+    session_fields: Vec<FieldFilter>,
+    rows: Vec<ListRow>,
+}
+
+/// Django's `read_proposal_query`: the one reader of the list's filters, for the list
+/// and its export alike.
+async fn filtered(panel: &Panel, filters: &Filters) -> laravel::Result<Filtered> {
     let (event_id, user_id) = (panel.event.id, panel.user_id);
     let tracks = track_options(event_id, user_id).await?;
     let multi = filters.track.as_deref() == Some(MULTI_TRACKS);
@@ -344,7 +353,71 @@ pub(crate) async fn index(
         multi,
     })
     .await?;
-    let (session_fields, rows) = field_filters(&panel, rows).await?;
+    let (session_fields, rows) = field_filters(panel, rows).await?;
+    Ok(Filtered {
+        tracks,
+        categories,
+        multi,
+        track_id,
+        category_id,
+        status,
+        search,
+        session_fields,
+        rows,
+    })
+}
+
+/// Django's `PROPOSAL_EXPORT_CELLS` over the filtered list: each row's id and its
+/// built-in cells by column key.
+pub(crate) async fn export_rows(
+    panel: &Panel,
+    filters: &Filters,
+) -> laravel::Result<Vec<crate::http::handlers::panel_export::ExportRow>> {
+    let rows = filtered(panel, filters).await?.rows;
+    let statuses = status_choices(panel);
+    Ok(rows
+        .into_iter()
+        .map(|row| {
+            let status = statuses
+                .iter()
+                .find(|choice| choice.value == row.status)
+                .map_or_else(|| row.status.clone(), |choice| choice.label.clone());
+            let created = panel
+                .context
+                .local(&row.creation_time)
+                .map_or_default(|at| at.strftime("%Y-%m-%d").to_string());
+            let scheduled = value_text(panel, &serde_json::Value::Bool(row.is_scheduled));
+            let cells = vec![
+                ("title", row.title),
+                ("host", row.facilitator_name),
+                ("category", row.category_name),
+                ("status", status),
+                ("created", created),
+                ("scheduled", scheduled),
+            ];
+            (row.id, cells)
+        })
+        .collect())
+}
+
+pub(crate) async fn index(
+    Params(slug): Params<String>,
+    Query(filters): Query<Filters>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let panel = panel!(request, slug, false);
+    let event_id = panel.event.id;
+    let Filtered {
+        tracks,
+        categories,
+        multi,
+        track_id,
+        category_id,
+        status,
+        search,
+        session_fields,
+        rows,
+    } = filtered(&panel, &filters).await?;
     let deleted = deleted_rows(event_id).await?;
     let total = db::query!("SELECT COUNT(*) FROM session WHERE event_id = {event_id} AND deleted_at IS NULL")
         .scalar::<i64>()
