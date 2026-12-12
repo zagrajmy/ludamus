@@ -403,6 +403,7 @@ export default function Event({
         roster={roster}
         slug={hero.slug}
         signedIn={signedIn}
+        anonymous={anonymousCode !== null}
         onClose={closeSession}
       />
       {!hero.isUnlisted && (

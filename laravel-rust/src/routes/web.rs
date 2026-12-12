@@ -4,11 +4,12 @@ use laravel::prelude::*;
 use crate::http::context::Context;
 use crate::http::handlers::sphere_announcements as announcements;
 use crate::http::handlers::{
-    about, accept, anonymous, bookmark, content, enroll, event, feed, landing, media, notifications, panel_cfp as cfp,
-    panel_dashboard as dashboard, panel_event_create as event_create, panel_event_settings as event_settings,
-    panel_facilitators as facilitators, panel_personal_data as personal_data, panel_proposal_form as proposal_form,
-    panel_proposal_settings as proposal_settings, panel_proposals as proposals, panel_session_fields as session_fields,
-    panel_time_slots as time_slots, panel_venues as venues, propose, sphere_settings,
+    about, accept, anonymous, anonymous_enroll, bookmark, content, design, enroll, event, feed, landing, media,
+    notifications, panel_cfp as cfp, panel_dashboard as dashboard, panel_event_create as event_create,
+    panel_event_settings as event_settings, panel_facilitators as facilitators, panel_personal_data as personal_data,
+    panel_proposal_form as proposal_form, panel_proposal_settings as proposal_settings, panel_proposals as proposals,
+    panel_session_fields as session_fields, panel_time_slots as time_slots, panel_venues as venues, print, propose,
+    sphere_settings,
 };
 use crate::http::handlers::{panel_columns as columns, panel_facilitator_merge as merge, panel_tracks as tracks};
 
@@ -60,6 +61,7 @@ pub(crate) fn routes(route: &mut Router) {
     route.post("/event/{slug}/session/{session}/accept/", accept::store);
     route.get("/event/{slug}/session/{session}/enrollment/", enroll::show);
     route.post("/event/{slug}/session/{session}/enrollment/", enroll::submit);
+    public_routes(route);
 
     panel_routes(route);
     // Django's liveness URL, which the e2e harness polls on every target.
@@ -95,6 +97,20 @@ fn timetable_routes(route: &mut Router) {
     route.post(
         "/panel/event/{slug}/venues/do/reorder-programme",
         crate::http::handlers::panel_venue_programme::reorder,
+    );
+}
+
+/// The public pages ported in round 14B.
+fn public_routes(route: &mut Router) {
+    route.get("/event/{slug}/print/", print::show);
+    route.get("/design/", design::show);
+    route.get(
+        "/event/{slug}/session/{session}/enrollment/anonymous",
+        anonymous_enroll::show,
+    );
+    route.post(
+        "/event/{slug}/session/{session}/enrollment/anonymous",
+        anonymous_enroll::submit,
     );
 }
 

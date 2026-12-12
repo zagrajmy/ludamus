@@ -7,8 +7,10 @@ pub(crate) mod handlers {
     pub(crate) mod about;
     pub(crate) mod accept;
     pub(crate) mod anonymous;
+    pub(crate) mod anonymous_enroll;
     pub(crate) mod bookmark;
     pub(crate) mod content;
+    pub(crate) mod design;
     pub(crate) mod enroll;
     pub(crate) mod event;
     pub(crate) mod event_setup;
@@ -37,6 +39,7 @@ pub(crate) mod handlers {
     pub(crate) mod panel_tracks;
     pub(crate) mod panel_venue_programme;
     pub(crate) mod panel_venues;
+    pub(crate) mod print;
     pub(crate) mod propose;
     pub(crate) mod review_queue;
     pub(crate) mod sphere_announcements;
