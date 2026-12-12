@@ -32,7 +32,7 @@ export const readControls = (form: HTMLFormElement, names: string[]): CopyValues
         (el): el is HTMLInputElement =>
           el instanceof HTMLInputElement && (el.type === "checkbox" || el.type === "radio"),
       );
-      if (boxes.length > 1 || name.endsWith("[]")) {
+      if (boxes.length > 1 || name.endsWith("[]") || boxes.some((box) => "multi" in box.dataset)) {
         return [name, boxes.filter((box) => box.checked).map((box) => box.value)];
       }
       if (boxes.length === 1) return [name, boxes[0].checked];

@@ -861,12 +861,7 @@ fn lent_values(
     for field in fields {
         let key = format!("session_{}", field.slug);
         let (value, custom) = unfold(field, carried.get(&key));
-        let name = if field.field_type == "select" && field.answers.multiple {
-            format!("{key}[]")
-        } else {
-            key.clone()
-        };
-        values.insert(name, value);
+        values.insert(key.clone(), value);
         if field.offers_custom() {
             values.insert(format!("{key}_custom"), json!(custom));
         }
@@ -1028,7 +1023,12 @@ async fn review_props(wizard: &Wizard, state: &State) -> laravel::Result<Value> 
 }
 
 async fn render(mut wizard: Wizard, request: &Request, shown: Shown, mut state: State) -> laravel::Result<Response> {
-    if let Err(message) = wizard.pick(&state) {
+    // NOTE: Django asks for the category only from the steps after it, so the first visit
+    // and the personal and category steps render without one.
+    let needs_category = state.category_id.is_some() || !matches!(shown.step.as_str(), "" | "personal" | "category");
+    if let Err(message) = wizard.pick(&state)
+        && needs_category
+    {
         let slug = wizard.event.slug.clone();
         write_state(request, &slug, &State::default())?;
         return refuse(&wizard.context, message, propose_url(&slug));

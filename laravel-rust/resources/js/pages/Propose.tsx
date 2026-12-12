@@ -309,7 +309,8 @@ function DynamicField({ t, field, badge = true }: { t: Translate; field: Field; 
               <input
                 type="checkbox"
                 id={`${inputId}_${index}`}
-                name={`${field.key}[]`}
+                name={field.key}
+                data-multi=""
                 value={option.value}
                 defaultChecked={selected.includes(option.value)}
                 className={`w-4 h-4 rounded border ${border(invalid)} accent-primary`}
@@ -587,6 +588,15 @@ function DetailsStep({
       method="post"
       action={action}
       encType="multipart/form-data"
+      onSubmit={(event) => {
+        // HACK: Django names every box of a checkbox group alike; the form parser here keeps
+        // only the last of a repeated name, so the group posts as `name[]`.
+        for (const box of event.currentTarget.querySelectorAll<HTMLInputElement>(
+          "input[data-multi]",
+        )) {
+          if (!box.name.endsWith("[]")) box.name = `${box.name}[]`;
+        }
+      }}
       className="bg-bg-secondary border border-border rounded-2xl shadow-lg text-foreground"
     >
       <h2 className="sr-only">{t.t("Session Details")}</h2>
