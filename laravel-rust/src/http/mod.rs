@@ -73,4 +73,5 @@ pub(crate) mod handlers {
     pub(crate) mod ticket_claims;
     pub(crate) mod ticket_orders;
     pub(crate) mod ticket_shop;
+    pub(crate) mod tools;
 }
