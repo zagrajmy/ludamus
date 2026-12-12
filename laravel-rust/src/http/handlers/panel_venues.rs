@@ -652,6 +652,37 @@ async fn clone_subtree(
     Ok(root)
 }
 
+/// The venue part of Django's `EventSetupService.copy`: every tree of the source event,
+/// copied whole into the new event. Callers check both events belong to their sphere.
+pub(crate) async fn copy_venues(source_event: i64, target_event: i64) -> laravel::Result<()> {
+    let spaces = event_spaces(source_event).await?;
+    for root in spaces.iter().filter(|space| space.parent_id.is_none()) {
+        clone_subtree(&spaces, root, target_event, None, root.name.clone()).await?;
+    }
+    Ok(())
+}
+
+/// Django's `create_default`: an event without spaces gets one room to place sessions in.
+pub(crate) async fn ensure_default_space(event_id: i64, name: String) -> laravel::Result<()> {
+    if !event_spaces(event_id).await?.is_empty() {
+        return Ok(());
+    }
+    let fields = Cleaned {
+        name,
+        capacity: None,
+        location: String::new(),
+        description: String::new(),
+    };
+    insert(NewSpace {
+        event_id,
+        parent: None,
+        fields: &fields,
+        order: 0,
+    })
+    .await?;
+    Ok(())
+}
+
 pub(crate) async fn duplicate(
     Params((slug, space_id)): Params<(String, i64)>,
     request: Request,

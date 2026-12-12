@@ -4,8 +4,8 @@ use laravel::prelude::*;
 use crate::http::context::Context;
 use crate::http::handlers::{
     about, accept, anonymous, bookmark, content, enroll, event, feed, landing, media, notifications, panel_cfp as cfp,
-    panel_dashboard as dashboard, panel_event_settings as event_settings, panel_facilitators as facilitators,
-    panel_personal_data as personal_data, panel_proposal_form as proposal_form,
+    panel_dashboard as dashboard, panel_event_create as event_create, panel_event_settings as event_settings,
+    panel_facilitators as facilitators, panel_personal_data as personal_data, panel_proposal_form as proposal_form,
     panel_proposal_settings as proposal_settings, panel_proposals as proposals, panel_session_fields as session_fields,
     panel_time_slots as time_slots, panel_venues as venues, propose, sphere_settings,
 };
@@ -72,6 +72,7 @@ fn panel_routes(route: &mut Router) {
     route.post("/multiverse/panel/", sphere_settings::update);
     route.get("/panel/", dashboard::root);
     route.get("/panel/events/new/", dashboard::create_event);
+    route.post("/panel/events/new/", event_create::store_event);
     route.get("/panel/event/{slug}/", dashboard::index);
     route.get("/panel/event/{slug}/timetable/", dashboard::timetable);
     route.get("/panel/event/{slug}/facilitators/", facilitators::index);

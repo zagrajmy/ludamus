@@ -125,6 +125,33 @@ export default function EventCreate({
                 required
               />
             </div>
+            {chrome.events.length > 0 && (
+              <div>
+                <label htmlFor="id_based_on" className={LABEL}>
+                  {t("Based on")}
+                </label>
+                <select
+                  id="id_based_on"
+                  name="based_on"
+                  defaultValue={chrome.events[0]?.id}
+                  aria-invalid={errors.based_on !== undefined}
+                  aria-describedby={errors.based_on !== undefined ? "id_based_on_error" : undefined}
+                  className={INPUT}
+                >
+                  <option value="">{t("No event, start empty")}</option>
+                  {chrome.events.map((event) => (
+                    <option key={event.id} value={event.id}>
+                      {event.name}
+                    </option>
+                  ))}
+                </select>
+                {errors.based_on !== undefined && (
+                  <p id="id_based_on_error" className="text-xs mt-1 text-danger">
+                    {errors.based_on}
+                  </p>
+                )}
+              </div>
+            )}
             <div className="flex justify-end gap-2 border-t border-border pt-4">
               <button type="submit" className="btn btn-primary" disabled={busy}>
                 <span className="btn-label">{t("Create event")}</span>

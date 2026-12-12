@@ -14,7 +14,7 @@ use laravel::validation::InvalidInput;
 use serde::Serialize;
 use ts_rs::TS;
 
-use crate::http::context::parse_stored;
+use crate::http::context::{Context, parse_stored};
 use crate::http::panel::{Choice, Panel, panel};
 use crate::http::shell::set_title;
 use crate::uploads;
@@ -186,39 +186,42 @@ fn override_value(panel: &Panel, errors: &mut InvalidInput, field: &str, value: 
     }
 }
 
-fn too_long(panel: &Panel, limit: usize, length: usize) -> String {
-    panel
+fn too_long(context: &Context, limit: usize, length: usize) -> String {
+    context
+        .locale
         .t("Ensure this value has at most %(limit_value)d characters (it has %(show_value)d).")
         .replace("%(limit_value)d", &limit.to_string())
         .replace("%(show_value)d", &length.to_string())
 }
 
-fn clean_name(panel: &Panel, errors: &mut InvalidInput, value: Option<&str>) -> String {
+pub(crate) fn clean_name(context: &Context, errors: &mut InvalidInput, value: Option<&str>) -> String {
     let name = value.unwrap_or_default().trim().to_owned();
     if name.is_empty() {
-        errors.add("name", panel.t("Event name is required."));
+        errors.add("name", context.locale.t("Event name is required."));
     } else if name.chars().count() > NAME_MAX_LENGTH {
-        errors.add("name", panel.t("Event name is too long (max 255 characters)."));
+        errors.add("name", context.locale.t("Event name is too long (max 255 characters)."));
     }
     name
 }
 
 /// Django's `SlugField`: letters, digits, hyphens and underscores, at most 50.
-fn clean_slug(panel: &Panel, errors: &mut InvalidInput, value: Option<&str>) -> String {
+pub(crate) fn clean_slug(context: &Context, errors: &mut InvalidInput, value: Option<&str>) -> String {
     let slug = value.unwrap_or_default().trim().to_owned();
     let length = slug.chars().count();
     if slug.is_empty() {
-        errors.add("slug", panel.t("Event slug is required."));
+        errors.add("slug", context.locale.t("Event slug is required."));
     } else if !slug
         .chars()
         .all(|letter| letter.is_ascii_alphanumeric() || matches!(letter, '-' | '_'))
     {
         errors.add(
             "slug",
-            panel.t("Enter a valid “slug” consisting of letters, numbers, underscores or hyphens."),
+            context
+                .locale
+                .t("Enter a valid “slug” consisting of letters, numbers, underscores or hyphens."),
         );
     } else if length > SLUG_MAX_LENGTH {
-        errors.add("slug", too_long(panel, SLUG_MAX_LENGTH, length));
+        errors.add("slug", too_long(context, SLUG_MAX_LENGTH, length));
     }
     slug
 }
@@ -236,7 +239,7 @@ fn clean_address(panel: &Panel, errors: &mut InvalidInput, value: Option<&str>) 
     if kept.len() > MAX_ADDRESS_LINES {
         errors.add("address", panel.t("An address can have at most two lines."));
     } else if length > ADDRESS_MAX_LENGTH {
-        errors.add("address", too_long(panel, ADDRESS_MAX_LENGTH, length));
+        errors.add("address", too_long(&panel.context, ADDRESS_MAX_LENGTH, length));
     }
     address
 }
@@ -303,8 +306,8 @@ fn clean_dates(panel: &Panel, errors: &mut InvalidInput, input: &SettingsInput) 
 
 fn clean(panel: &Panel, input: &SettingsInput, errors: &mut InvalidInput) -> Cleaned {
     Cleaned {
-        name: clean_name(panel, errors, input.name.as_deref()),
-        slug: clean_slug(panel, errors, input.slug.as_deref()),
+        name: clean_name(&panel.context, errors, input.name.as_deref()),
+        slug: clean_slug(&panel.context, errors, input.slug.as_deref()),
         description: input.description.clone().unwrap_or_default(),
         address: clean_address(panel, errors, input.address.as_deref()),
         allow_edit: override_value(
