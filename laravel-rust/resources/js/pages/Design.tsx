@@ -3,6 +3,7 @@ import { type ReactNode, useState } from "react";
 import type { Pill } from "../generated/Pill";
 import type { Session } from "../generated/Session";
 
+import { LogoMark } from "../components/Brand";
 import { Card } from "../components/event/CardGrid";
 import { FormCombobox } from "../components/FormCombobox";
 import { listBulletOutline, mapOutline, squares2x2Outline } from "../components/icons";
@@ -31,6 +32,19 @@ const OVERFLOW_TRIGGERS = [
   "romance",
   "alcohol",
   "gambling",
+];
+/** Django's `sound.ts` tile: one chip per sound to audition. */
+const SOUNDS = [
+  "Chime",
+  "Sparkle",
+  "Droplet",
+  "Bloom",
+  "Whisper",
+  "Tick",
+  "Press",
+  "Release",
+  "Toggle",
+  "Success",
 ];
 /** The event page's `VISIBLE_PILLS`: a field's values a card shows before the rest fold. */
 const VISIBLE_PILLS = 4;
@@ -173,6 +187,52 @@ function DesignBody() {
           <div className="session-grid w-full grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4">
             <Card session={session} slug="" onOpen={() => undefined} />
           </div>
+        </Tile>
+        <Tile code="sound.ts" wide>
+          <div className="flex flex-col items-center gap-4">
+            <p className="max-w-prose text-center text-sm text-foreground-muted">
+              Interaction sounds (Cuelume), synthesised live with the Web Audio API — no audio
+              files. Press a chip to audition; ambient playback across the app is on by default and
+              can be switched off via the toggle in the footer.
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              {SOUNDS.map((sound) => (
+                <button
+                  key={sound}
+                  type="button"
+                  data-sound-play={sound.toLowerCase()}
+                  className="btn btn-secondary px-3 py-1.5 text-xs"
+                >
+                  {sound}
+                </button>
+              ))}
+            </div>
+          </div>
+        </Tile>
+        <Tile code="brand/logo-mark.html">
+          <div className="flex flex-col items-center gap-2 text-foreground [--brand-knockout:var(--color-background)]">
+            <LogoMark className="size-24" />
+          </div>
+        </Tile>
+        <Tile code="og-image.jpg" wide>
+          {/* NOTE: the card source is a build input never served, so this shows the task's
+              output: the same file every unfurl fetches. */}
+          <a
+            href="/static/og-image.jpg"
+            title={t("Open at full size")}
+            className="w-full max-w-2xl"
+          >
+            <img
+              src="/static/og-image.jpg"
+              alt={t(
+                "Link preview card: the zagrajmy wordmark over a painted cylindrical space colony",
+              )}
+              width={1200}
+              height={630}
+              loading="lazy"
+              className="w-full rounded-lg border border-border transition-colors hover:border-primary"
+            />
+          </a>
         </Tile>
       </div>
     </>
