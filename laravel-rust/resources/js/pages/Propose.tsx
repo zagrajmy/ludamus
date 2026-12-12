@@ -1,18 +1,14 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
+import { FIELD_ICONS } from "../components/field-icons";
 import { Icon, type IconData } from "../components/Icon";
 import {
-  bookOpenMini,
   checkMini,
   chevronDownMini,
   clockMini,
   documentDuplicateMini,
-  exclamationTriangleMini,
   lockClosedMini,
-  musicalNoteMini,
-  tagMini,
   usersMini,
-  wrenchMini,
 } from "../components/icons";
 import { translator, type Translate } from "../i18n";
 import { Shell, type ShellProps } from "../layouts/Shell";
@@ -95,15 +91,6 @@ type Props = {
   step: Step;
   data: CategoryData | PersonalData | DaysData | DetailsData | ReviewData;
   loginUrl: string | null;
-};
-
-const FIELD_ICONS: Record<string, IconData> = {
-  "book-open": bookOpenMini,
-  "exclamation-triangle": exclamationTriangleMini,
-  "musical-note": musicalNoteMini,
-  tag: tagMini,
-  users: usersMini,
-  wrench: wrenchMini,
 };
 
 const control =

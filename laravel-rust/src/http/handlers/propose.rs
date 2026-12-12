@@ -1347,6 +1347,11 @@ async fn slug_taken(event_id: i64, slug: &str, table: &str) -> laravel::Result<b
                 .scalar::<i64>()
                 .await?
         }
+        "session_field" => {
+            db::query!("SELECT COUNT(*) FROM session_field WHERE event_id = {event_id} AND slug = {slug}")
+                .scalar::<i64>()
+                .await?
+        }
         "proposal_category" => {
             db::query!("SELECT COUNT(*) FROM proposal_category WHERE event_id = {event_id} AND slug = {slug}")
                 .scalar::<i64>()

@@ -6,8 +6,8 @@ use crate::http::handlers::{
     about, accept, anonymous, bookmark, content, enroll, event, feed, landing, media, notifications, panel_cfp as cfp,
     panel_dashboard as dashboard, panel_event_settings as event_settings, panel_facilitators as facilitators,
     panel_personal_data as personal_data, panel_proposal_form as proposal_form,
-    panel_proposal_settings as proposal_settings, panel_proposals as proposals, panel_venues as venues, propose,
-    sphere_settings,
+    panel_proposal_settings as proposal_settings, panel_proposals as proposals, panel_session_fields as session_fields,
+    panel_venues as venues, propose, sphere_settings,
 };
 
 /// Django's legacy-link shim: event URLs lost their `chronology/` segment, query kept.
@@ -112,6 +112,26 @@ fn panel_routes(route: &mut Router) {
     route.post("/panel/event/{slug}/settings/", event_settings::update);
     route.get("/panel/event/{slug}/settings/proposals/", proposal_settings::show);
     route.post("/panel/event/{slug}/settings/proposals/", proposal_settings::update);
+    cfp_routes(route);
+    route.get("/panel/event/{slug}/proposals/", proposals::index);
+    route.get("/panel/event/{slug}/proposals/create/", proposal_form::create);
+    route.post("/panel/event/{slug}/proposals/create/", proposal_form::store);
+    route.get("/panel/event/{slug}/proposals/{proposal}/", proposals::show);
+    route.get("/panel/event/{slug}/proposals/{proposal}/edit/", proposal_form::edit);
+    route.post("/panel/event/{slug}/proposals/{proposal}/edit/", proposal_form::update);
+    route.post("/panel/event/{slug}/proposals/{proposal}/do/delete", proposals::destroy);
+    route.post(
+        "/panel/event/{slug}/proposals/{proposal}/do/restore",
+        proposals::restore,
+    );
+    route.post(
+        "/panel/event/{slug}/proposals/{proposal}/do/{action}",
+        proposals::status,
+    );
+}
+
+/// The session configuration: categories, personal data fields and session fields.
+fn cfp_routes(route: &mut Router) {
     route.get("/panel/event/{slug}/cfp/", cfp::index);
     route.get("/panel/event/{slug}/cfp/personal-data/", personal_data::index);
     route.get("/panel/event/{slug}/cfp/personal-data/create/", personal_data::create);
@@ -128,24 +148,24 @@ fn panel_routes(route: &mut Router) {
         "/panel/event/{slug}/cfp/personal-data/{field}/do/delete",
         personal_data::destroy,
     );
+    route.get("/panel/event/{slug}/cfp/session-fields/", session_fields::index);
+    route.get("/panel/event/{slug}/cfp/session-fields/create/", session_fields::create);
+    route.post("/panel/event/{slug}/cfp/session-fields/create/", session_fields::store);
+    route.get(
+        "/panel/event/{slug}/cfp/session-fields/{field}/edit/",
+        session_fields::edit,
+    );
+    route.post(
+        "/panel/event/{slug}/cfp/session-fields/{field}/edit/",
+        session_fields::update,
+    );
+    route.post(
+        "/panel/event/{slug}/cfp/session-fields/{field}/do/delete",
+        session_fields::destroy,
+    );
     route.get("/panel/event/{slug}/cfp/create/", cfp::create);
     route.post("/panel/event/{slug}/cfp/create/", cfp::store);
     route.get("/panel/event/{slug}/cfp/{category}/", cfp::edit);
     route.post("/panel/event/{slug}/cfp/{category}/", cfp::update);
     route.post("/panel/event/{slug}/cfp/{category}/do/delete", cfp::destroy);
-    route.get("/panel/event/{slug}/proposals/", proposals::index);
-    route.get("/panel/event/{slug}/proposals/create/", proposal_form::create);
-    route.post("/panel/event/{slug}/proposals/create/", proposal_form::store);
-    route.get("/panel/event/{slug}/proposals/{proposal}/", proposals::show);
-    route.get("/panel/event/{slug}/proposals/{proposal}/edit/", proposal_form::edit);
-    route.post("/panel/event/{slug}/proposals/{proposal}/edit/", proposal_form::update);
-    route.post("/panel/event/{slug}/proposals/{proposal}/do/delete", proposals::destroy);
-    route.post(
-        "/panel/event/{slug}/proposals/{proposal}/do/restore",
-        proposals::restore,
-    );
-    route.post(
-        "/panel/event/{slug}/proposals/{proposal}/do/{action}",
-        proposals::status,
-    );
 }

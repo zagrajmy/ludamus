@@ -1,19 +1,8 @@
-import type { IconData } from "../Icon";
-
 import { useT } from "../../i18n";
 import { Avatar } from "../Avatar";
+import { FIELD_ICONS } from "../field-icons";
 import { Icon } from "../Icon";
-import {
-  bookOpenMini,
-  clockMini,
-  exclamationTriangleMini,
-  mapPinMini,
-  musicalNoteMini,
-  plusMini,
-  tagMini,
-  usersMini,
-  wrenchMini,
-} from "../icons";
+import { clockMini, mapPinMini, plusMini } from "../icons";
 import { CardAvailability } from "./Availability";
 import { DayFold, useDayFolds } from "./DayFold";
 import { Location } from "./Location";
@@ -27,16 +16,6 @@ import {
 } from "./schedule";
 import { CoverHeading } from "./SessionDialog";
 import { SessionLink } from "./SessionLink";
-
-/** The Heroicons organizers can give a session field, by the name Django stores. */
-const FIELD_ICONS: Record<string, IconData> = {
-  "book-open": bookOpenMini,
-  "exclamation-triangle": exclamationTriangleMini,
-  "musical-note": musicalNoteMini,
-  tag: tagMini,
-  users: usersMini,
-  wrench: wrenchMini,
-};
 
 const PILL =
   "inline-flex min-w-0 items-center gap-1 rounded-2xl font-medium max-w-full bg-warm-200/80 dark:bg-neutral-700 text-warm-700 dark:text-neutral-300 text-sm px-2.5 py-0.5";
