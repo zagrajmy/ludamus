@@ -1846,4 +1846,49 @@ mod panel {
         assert_eq!(open, 1, "a sphere manager off staff leaves the case open");
         Ok(())
     }
+
+    async fn insert_listing(author: i64) -> laravel::Result<i64> {
+        Ok(db::query!(
+            "INSERT INTO listing (seeking, title, what, description, seats, medium, place, starts_at, when_text,
+                   contact, status, opened_at, header_image, header_image_original_name, creation_time,
+                   author_id, sphere_id, party_id)
+             VALUES ('players', 'Table', 'Dungeon', '', NULL, '', '', NULL, 'Fridays', 'email', 'open',
+                   '2030-01-01 00:00:00', '', '', '2030-01-01 00:00:00', {author}, 1, NULL)
+             RETURNING id"
+        )
+        .insert_returning_id()
+        .await?
+        .unwrap_or_default())
+    }
+
+    #[laravel::test(app = panel_app)]
+    async fn only_its_author_closes_a_listing(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        db::query!(
+            "INSERT INTO user (id, password, is_superuser, date_joined, email, is_active, is_staff, name, slug,
+                   user_type, username, discord_username, avatar_url, claim_token, email_verified,
+                   pending_email, age_band, privacy_revision, language, avatar_source, uploaded_avatar)
+             VALUES (2, '', 0, '2030-01-01 00:00:00.000000', 'author@panel.test', 1, 0, 'Author',
+                   'author', 'active', 'author', '', '', '', 1, '', '', '', 'en', 'gravatar', '')"
+        )
+        .insert()
+        .await?;
+        let own = insert_listing(1).await?;
+        let foreign = insert_listing(2).await?;
+
+        app.post(format!("/board/{foreign}/do/close"))
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_status(404);
+        app.post(format!("/board/{own}/do/close"))
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to(format!("/board/{own}/"));
+
+        let open = count("SELECT COUNT(*) FROM listing WHERE id = ? AND status = 'open'", foreign).await?;
+        assert_eq!(open, 1, "someone else's listing stays open");
+        let closed = count("SELECT COUNT(*) FROM listing WHERE id = ? AND status = 'closed'", own).await?;
+        assert_eq!(closed, 1, "the author's own listing closes");
+        Ok(())
+    }
 }

@@ -1,0 +1,631 @@
+//! The looking-for-group board on the root sphere (Django's `board/views.py` over
+//! `ListingService`): the board with its filters, the add-listing form, a listing's page
+//! and its author's close, reopen and publish. Everywhere but the root sphere the board
+//! is a 404. Every listing id a write names is read back against the sphere and the
+//! signed-in author; anyone else's listing reads as not there.
+//!
+//! Not ported yet: the tag facets and the tag picker, the header image, the party picker,
+//! editing, "My listings", and responding (with its responses page and party invites).
+
+use laravel::db;
+use laravel::http::Redirect;
+use laravel::inertia::{self, props};
+use laravel::prelude::*;
+use laravel::validation::InvalidInput;
+use serde::Serialize;
+use ts_rs::TS;
+
+use crate::http::context::Context;
+use crate::http::panel::Choice;
+use crate::http::shell::{set_title, shell};
+
+const BOARD_URL: &str = "/board/";
+const TITLE_MAX_LENGTH: usize = 255;
+const TEXT_MAX_LENGTH: usize = 255;
+const SEARCH_MAX_LENGTH: usize = 100;
+const OPEN_FOR_DAYS: i64 = 30;
+const PAGE_SIZE: i64 = 20;
+
+/// Django's `ListingSeeking`.
+#[derive(Serialize, TS, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+#[ts(export, rename = "ListingSeeking")]
+pub(crate) enum Seeking {
+    Players,
+    Gm,
+}
+
+impl Seeking {
+    fn parse(value: &str) -> Option<Self> {
+        match value {
+            "players" => Some(Self::Players),
+            "gm" => Some(Self::Gm),
+            _ => None,
+        }
+    }
+
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::Players => "players",
+            Self::Gm => "gm",
+        }
+    }
+}
+
+/// Django's `ListingStatus`.
+#[derive(Serialize, TS, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+#[ts(export, rename = "ListingStatus")]
+pub(crate) enum Status {
+    Draft,
+    Open,
+    Closed,
+}
+
+impl Status {
+    fn parse(value: &str) -> Self {
+        match value {
+            "open" => Self::Open,
+            "closed" => Self::Closed,
+            _ => Self::Draft,
+        }
+    }
+}
+
+/// Django's `ListingContact`: where the party reaches the author.
+#[derive(Serialize, TS, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+#[ts(export, rename = "ListingContact")]
+pub(crate) enum Contact {
+    Discord,
+    Email,
+}
+
+#[derive(Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub(crate) struct ListingCard {
+    id: i64,
+    seeking: Seeking,
+    status: Status,
+    party_formed: bool,
+    title: String,
+    what: String,
+    // The date and time in the reader's words, then the author's own description.
+    when: String,
+    medium: String,
+    place: String,
+    author_name: String,
+}
+
+#[derive(Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub(crate) struct ListingDetail {
+    card: ListingCard,
+    // Already rendered from the author's Markdown.
+    description: String,
+    seats: Option<i64>,
+    contact: Contact,
+    is_author: bool,
+}
+
+#[derive(Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub(crate) struct BoardFilters {
+    looking_for: String,
+    q: String,
+    closed: bool,
+}
+
+#[derive(db::FromRow)]
+struct ListingRow {
+    id: i64,
+    seeking: String,
+    status: String,
+    party_formed: bool,
+    title: String,
+    what: String,
+    description: String,
+    seats: Option<i64>,
+    medium: String,
+    place: String,
+    starts_at: Option<String>,
+    when_text: String,
+    contact: String,
+    author_id: i64,
+    author_name: String,
+}
+
+macro_rules! listing_select {
+    ($where:literal) => {
+        concat!(
+            "SELECT l.id AS id, l.seeking AS seeking, l.status AS status,
+        EXISTS (SELECT 1 FROM listing_response r
+                  JOIN party_membership m ON m.member_id = r.user_id AND m.status = 'active'
+                 WHERE r.listing_id = l.id
+                   AND (m.party_id = l.party_id
+                        OR m.party_id IN (SELECT p.party_id FROM listing_response p WHERE p.listing_id = l.id)))
+          AS party_formed,
+        l.title AS title, l.what AS what, l.description AS description, l.seats AS seats, l.medium AS medium,
+        l.place AS place, l.starts_at AS starts_at, l.when_text AS when_text, l.contact AS contact,
+        l.author_id AS author_id, u.name AS author_name
+   FROM listing l JOIN user u ON u.id = l.author_id ",
+            $where
+        )
+    };
+}
+
+fn when(context: &Context, row: &ListingRow) -> String {
+    let date = row
+        .starts_at
+        .as_deref()
+        .and_then(|stored| context.local(stored))
+        .map(|at| crate::dates::render(context.locale, &at, "j E Y, H:i"));
+    match (date, row.when_text.is_empty()) {
+        (Some(date), true) => date,
+        (Some(date), false) => format!("{date} · {}", row.when_text),
+        (None, _) => row.when_text.clone(),
+    }
+}
+
+fn card(context: &Context, row: &ListingRow) -> ListingCard {
+    ListingCard {
+        id: row.id,
+        seeking: Seeking::parse(&row.seeking).unwrap_or(Seeking::Players),
+        status: Status::parse(&row.status),
+        party_formed: row.party_formed,
+        title: row.title.clone(),
+        what: row.what.clone(),
+        when: when(context, row),
+        medium: row.medium.clone(),
+        place: row.place.clone(),
+        author_name: row.author_name.clone(),
+    }
+}
+
+/// Django's `_BoardGate`: the board lives on the root sphere only.
+fn gate(context: &Context) -> laravel::Result<()> {
+    if context.is_root_sphere() {
+        Ok(())
+    } else {
+        Err(laravel::abort(404))
+    }
+}
+
+fn sign_in(context: &Context) -> Response {
+    Redirect::to(format!("/crowd/auth0/do/login?next={}", context.path)).into_response()
+}
+
+/// Django's `_search_key`: ASCII and case-folded, so "MORK" finds "Mörk".
+fn search_key(text: &str) -> String {
+    text.ascii().to_lowercase()
+}
+
+#[laravel::query]
+pub(crate) struct BoardQuery {
+    looking_for: Option<String>,
+    q: Option<String>,
+    closed: Option<String>,
+    page: Option<i64>,
+}
+
+pub(crate) async fn index(Query(query): Query<BoardQuery>, request: Request) -> laravel::Result<Response> {
+    let context = Context::load(&request).await?;
+    gate(&context)?;
+    let looking_for = query.looking_for.unwrap_or_default();
+    // Django's `LOOKING_FOR`: a game to join is a listing seeking players, and back.
+    let seeking = match looking_for.as_str() {
+        "game" => Some(Seeking::Players.as_str()),
+        "players" => Some(Seeking::Gm.as_str()),
+        _ => None,
+    };
+    let q: String = query
+        .q
+        .unwrap_or_default()
+        .trim()
+        .chars()
+        .take(SEARCH_MAX_LENGTH)
+        .collect();
+    let closed = matches!(query.closed.as_deref(), Some("on" | "true" | "1"));
+    let sphere_id = context.sphere.id;
+    let rows: Vec<ListingRow> = db::default_connection()?
+        .query(listing_select!(
+            "WHERE l.sphere_id = ? AND (l.status = 'open' OR (? AND l.status = 'closed'))
+               AND (? IS NULL OR l.seeking = ?)
+             ORDER BY CASE WHEN l.status = 'open' THEN 0 ELSE 1 END, l.opened_at DESC, l.id DESC"
+        ))
+        .bind(sphere_id)
+        .bind(closed)
+        .bind(seeking)
+        .bind(seeking)
+        .select_as()
+        .await?;
+    let words: Vec<String> = search_key(&q).split_whitespace().map(str::to_owned).collect();
+    let matching: Vec<&ListingRow> = rows
+        .iter()
+        .filter(|row| {
+            let haystack = search_key(&format!("{} {}", row.title, row.what));
+            words.iter().all(|word| haystack.contains(word.as_str()))
+        })
+        .collect();
+    let total = i64::try_from(matching.len()).unwrap_or(i64::MAX);
+    let pages = total.saturating_add(PAGE_SIZE - 1) / PAGE_SIZE;
+    let page = query.page.unwrap_or(1).clamp(1, pages.max(1));
+    let skip = usize::try_from(page.saturating_sub(1).saturating_mul(PAGE_SIZE)).unwrap_or_default();
+    let listings: Vec<ListingCard> = matching
+        .into_iter()
+        .skip(skip)
+        .take(usize::try_from(PAGE_SIZE).unwrap_or_default())
+        .map(|row| card(&context, row))
+        .collect();
+    let filtered = seeking.is_some() || !q.is_empty() || closed;
+    let filters = BoardFilters {
+        looking_for: if seeking.is_some() {
+            looking_for
+        } else {
+            "any".to_owned()
+        },
+        q,
+        closed,
+    };
+    set_title(&context, &context.locale.t("Board"), false);
+    let signed_in = context.viewer.is_some();
+    let shell = shell(&context).await?;
+    Ok(inertia::render(
+        "Board/Index",
+        props! { shell, listings, filters, filtered, page, pages, signedIn => signed_in },
+    )
+    .into_response())
+}
+
+/// Django's `contact_channels`: the ways the author's profile can be reached.
+async fn contact_channels(user_id: i64) -> laravel::Result<Vec<Contact>> {
+    #[derive(db::FromRow)]
+    struct Reach {
+        discord_username: String,
+        email: String,
+    }
+    let reach: Option<Reach> = db::query!("SELECT discord_username, email FROM user WHERE id = {user_id}")
+        .select_one_as()
+        .await?;
+    Ok(reach.map_or_default(|reach| {
+        [
+            (Contact::Discord, !reach.discord_username.is_empty()),
+            (Contact::Email, !reach.email.is_empty()),
+        ]
+        .into_iter()
+        .filter_map(|(contact, reachable)| reachable.then_some(contact))
+        .collect()
+    }))
+}
+
+fn contact_choices(context: &Context, channels: &[Contact]) -> Vec<Choice> {
+    let all = [Contact::Discord, Contact::Email];
+    let offered: Vec<_> = all.iter().filter(|contact| channels.contains(contact)).collect();
+    let shown = if offered.is_empty() {
+        all.iter().collect()
+    } else {
+        offered
+    };
+    shown
+        .into_iter()
+        .map(|contact| Choice {
+            value: contact_name(*contact).to_owned(),
+            label: match contact {
+                Contact::Discord => context.locale.t("Discord"),
+                Contact::Email => context.locale.t("Account email"),
+            },
+        })
+        .collect()
+}
+
+pub(crate) async fn create(request: Request) -> laravel::Result<Response> {
+    let context = Context::load(&request).await?;
+    gate(&context)?;
+    let Some(viewer) = context.viewer.as_ref() else {
+        return Ok(sign_in(&context));
+    };
+    let channels = contact_channels(viewer.id).await?;
+    let contacts = contact_choices(&context, &channels);
+    set_title(&context, &context.locale.t("Add listing"), false);
+    let shell = shell(&context).await?;
+    Ok(inertia::render(
+        "Board/Create",
+        props! { shell, contacts, hasContact => !channels.is_empty(), openForDays => OPEN_FOR_DAYS },
+    )
+    .into_response())
+}
+
+#[derive(serde::Deserialize, laravel::validation::Validate)]
+#[validate(anyone)]
+pub(crate) struct ListingInput {
+    seeking: Option<String>,
+    title: Option<String>,
+    what: Option<String>,
+    description: Option<String>,
+    starts_at: Option<String>,
+    when_text: Option<String>,
+    medium: Option<String>,
+    place: Option<String>,
+    seats: Option<String>,
+    contact: Option<String>,
+    publish: Option<String>,
+}
+
+struct Cleaned {
+    seeking: &'static str,
+    title: String,
+    what: String,
+    description: String,
+    starts_at: Option<String>,
+    when_text: String,
+    medium: String,
+    place: String,
+    seats: Option<i64>,
+    contact: &'static str,
+}
+
+fn text(value: Option<&String>) -> String {
+    value.map_or_else(String::new, |value| value.trim().to_owned())
+}
+
+/// Django's `PositiveSmallIntegerField(min 1, max 99)` for a listing's seats.
+fn seats(context: &Context, value: Option<&String>, errors: &mut InvalidInput) -> Option<i64> {
+    let raw = text(value);
+    if raw.is_empty() {
+        return None;
+    }
+    let problem = match raw.parse::<i64>() {
+        Ok(seats) if (1..=99).contains(&seats) => return Some(seats),
+        Ok(seats) if seats < 1 => context.locale.t("Ensure this value is greater than or equal to 1."),
+        Ok(_) => context.locale.t("Ensure this value is less than or equal to 99."),
+        Err(_) => context.locale.t("Enter a whole number."),
+    };
+    errors.add("seats", problem);
+    None
+}
+
+/// Django's `ListingForm`, with its rule that a listing says when, drafts too.
+fn clean(context: &Context, input: &ListingInput) -> Result<Cleaned, InvalidInput> {
+    let t = |msgid: &str| context.locale.t(msgid);
+    let mut errors = InvalidInput::new();
+    let required = t("This field is required.");
+    let seeking = input.seeking.as_deref().and_then(Seeking::parse).map(Seeking::as_str);
+    if seeking.is_none() {
+        errors.add("seeking", required.clone());
+    }
+    let title = text(input.title.as_ref());
+    if title.is_empty() {
+        errors.add("title", required.clone());
+    } else if title.chars().count() > TITLE_MAX_LENGTH {
+        errors.add("title", t("Ensure this value has at most 255 characters."));
+    }
+    let what = text(input.what.as_ref());
+    if what.is_empty() {
+        errors.add("what", required.clone());
+    }
+    let mut long = |key: &str, value: &str| {
+        if value.chars().count() > TEXT_MAX_LENGTH {
+            errors.add(key, t("Ensure this value has at most 255 characters."));
+        }
+    };
+    let when_text = text(input.when_text.as_ref());
+    let medium = text(input.medium.as_ref());
+    let place = text(input.place.as_ref());
+    long("what", &what);
+    long("when_text", &when_text);
+    long("medium", &medium);
+    long("place", &place);
+    let raw_start = text(input.starts_at.as_ref());
+    let starts_at = if raw_start.is_empty() {
+        None
+    } else {
+        let parsed = context.stored_from_input(&raw_start);
+        if parsed.is_none() {
+            errors.add("starts_at", t("Enter a valid date/time."));
+        }
+        parsed
+    };
+    let seats = seats(context, input.seats.as_ref(), &mut errors);
+    let contact = match input.contact.as_deref() {
+        Some("discord") => Some("discord"),
+        Some("email") => Some("email"),
+        _ => None,
+    };
+    if contact.is_none() {
+        errors.add("contact", required);
+    }
+    if raw_start.is_empty() && when_text.is_empty() {
+        errors.add("when_text", t("Give a date and time, or describe when."));
+    }
+    let (Some(seeking), Some(contact)) = (seeking, contact) else {
+        return Err(errors);
+    };
+    if !errors.is_empty() {
+        return Err(errors);
+    }
+    Ok(Cleaned {
+        seeking,
+        title,
+        what,
+        description: text(input.description.as_ref()),
+        starts_at,
+        when_text,
+        medium,
+        place,
+        seats,
+        contact,
+    })
+}
+
+fn contact_missing(context: &Context, contact: &str) -> String {
+    if contact == "discord" {
+        context
+            .locale
+            .t("Add your Discord username to your profile, or pick another contact.")
+    } else {
+        context
+            .locale
+            .t("Add an email address to your profile, or pick another contact.")
+    }
+}
+
+const fn contact_name(contact: Contact) -> &'static str {
+    match contact {
+        Contact::Discord => "discord",
+        Contact::Email => "email",
+    }
+}
+
+pub(crate) async fn store(request: Request) -> laravel::Result<Response> {
+    let context = Context::load(&request).await?;
+    gate(&context)?;
+    let Some(viewer) = context.viewer.as_ref() else {
+        return Ok(sign_in(&context));
+    };
+    let input: ListingInput = request.validate().await?;
+    let listing = clean(&context, &input)?;
+    let publish = input.publish.is_some();
+    let author_id = viewer.id;
+    if publish {
+        let channels = contact_channels(author_id).await?;
+        if !channels.iter().any(|contact| contact_name(*contact) == listing.contact) {
+            let mut errors = InvalidInput::new();
+            errors.add("contact", contact_missing(&context, listing.contact));
+            return Err(errors.into());
+        }
+    }
+    let now = context.now_stored();
+    let (status, opened_at) = if publish {
+        ("open", Some(now.clone()))
+    } else {
+        ("draft", None)
+    };
+    let sphere_id = context.sphere.id;
+    let id = db::query!(
+        "INSERT INTO listing (seeking, title, what, description, seats, medium, place, starts_at, when_text,
+               contact, status, opened_at, header_image, header_image_original_name, creation_time, author_id,
+               sphere_id, party_id)
+         VALUES ({listing.seeking}, {listing.title}, {listing.what}, {listing.description}, {listing.seats},
+               {listing.medium}, {listing.place}, {listing.starts_at}, {listing.when_text}, {listing.contact},
+               {status}, {opened_at}, '', '', {now}, {author_id}, {sphere_id}, NULL)
+         RETURNING id"
+    )
+    .insert_returning_id()
+    .await?
+    .or_abort(500)?;
+    tracing::info!(listing = id, author = author_id, status, "listing created");
+    let message = if publish {
+        context.locale.t("Listing published.")
+    } else {
+        context.locale.t("Draft saved.")
+    };
+    inertia::flash("success", message)?;
+    Ok(Redirect::to(format!("{BOARD_URL}{id}/")).into_response())
+}
+
+async fn read(sphere_id: i64, id: i64) -> laravel::Result<Option<ListingRow>> {
+    db::default_connection()?
+        .query(listing_select!("WHERE l.id = ? AND l.sphere_id = ?"))
+        .bind(id)
+        .bind(sphere_id)
+        .select_one_as()
+        .await
+}
+
+pub(crate) async fn show(Params(id): Params<i64>, request: Request) -> laravel::Result<Response> {
+    let context = Context::load(&request).await?;
+    gate(&context)?;
+    let row = read(context.sphere.id, id).await?.ok_or_else(|| laravel::abort(404))?;
+    let is_author = context.viewer.as_ref().is_some_and(|viewer| viewer.id == row.author_id);
+    if Status::parse(&row.status) == Status::Draft && !is_author {
+        return Err(laravel::abort(404));
+    }
+    let listing = ListingDetail {
+        card: card(&context, &row),
+        description: crate::markdown::to_html(&row.description),
+        seats: row.seats,
+        contact: if row.contact == "discord" {
+            Contact::Discord
+        } else {
+            Contact::Email
+        },
+        is_author,
+    };
+    set_title(&context, &row.title, false);
+    let shell = shell(&context).await?;
+    Ok(inertia::render("Board/Detail", props! { shell, listing, openForDays => OPEN_FOR_DAYS }).into_response())
+}
+
+/// Django's `_ListingActionView`: the author's own listing, in the state the action needs.
+async fn act(request: &Request, id: i64, from: &str, to: &str) -> laravel::Result<Result<Context, Response>> {
+    let context = Context::load(request).await?;
+    gate(&context)?;
+    let Some(viewer) = context.viewer.as_ref() else {
+        return Ok(Err(sign_in(&context)));
+    };
+    let author_id = viewer.id;
+    let sphere_id = context.sphere.id;
+    let row = read(sphere_id, id).await?;
+    let Some(row) = row.filter(|row| row.author_id == author_id) else {
+        return Err(laravel::abort(404));
+    };
+    if row.status != from {
+        inertia::flash(
+            "error",
+            context.locale.t("This listing has already changed. Nothing was done."),
+        )?;
+        return Ok(Err(Redirect::to(format!("{BOARD_URL}{id}/")).into_response()));
+    }
+    if to == "open" {
+        let channels = contact_channels(author_id).await?;
+        if !channels.iter().any(|contact| contact_name(*contact) == row.contact) {
+            inertia::flash("error", contact_missing(&context, &row.contact))?;
+            return Ok(Err(Redirect::to(format!("{BOARD_URL}{id}/")).into_response()));
+        }
+        let now = context.now_stored();
+        db::query!(
+            "UPDATE listing SET status = 'open', opened_at = {now}
+              WHERE id = {id} AND sphere_id = {sphere_id} AND author_id = {author_id} AND status = {from}"
+        )
+        .update()
+        .await?;
+    } else {
+        db::query!(
+            "UPDATE listing SET status = {to}
+              WHERE id = {id} AND sphere_id = {sphere_id} AND author_id = {author_id} AND status = {from}"
+        )
+        .update()
+        .await?;
+    }
+    tracing::info!(listing = id, from, to, "listing status changed by its author");
+    Ok(Ok(context))
+}
+
+async fn action(request: Request, id: i64, from: &str, to: &str) -> laravel::Result<Response> {
+    let context = match act(&request, id, from, to).await? {
+        Ok(context) => context,
+        Err(response) => return Ok(response),
+    };
+    let done = match from {
+        "draft" => context.locale.t("Listing published."),
+        "open" => context.locale.t("Listing closed."),
+        _ => context.locale.t("Listing reopened."),
+    };
+    inertia::flash("success", done)?;
+    Ok(Redirect::to(format!("{BOARD_URL}{id}/")).into_response())
+}
+
+pub(crate) async fn publish(Params(id): Params<i64>, request: Request) -> laravel::Result<Response> {
+    action(request, id, "draft", "open").await
+}
+
+pub(crate) async fn close(Params(id): Params<i64>, request: Request) -> laravel::Result<Response> {
+    action(request, id, "open", "closed").await
+}
+
+pub(crate) async fn reopen(Params(id): Params<i64>, request: Request) -> laravel::Result<Response> {
+    action(request, id, "closed", "open").await
+}

@@ -526,6 +526,19 @@ fn organiser_back_office_routes(route: &mut Router) {
     route.post("/event/{slug}/maps/{pk}/do/attach", event_maps::attach);
     route.post("/event/{slug}/maps/{pk}/do/delete", event_maps::destroy);
     staff_case_routes(route);
+    board_routes(route);
+}
+
+/// Django's `web:board:*` URLs that are ported.
+fn board_routes(route: &mut Router) {
+    use crate::http::handlers::board;
+    route.get("/board/", board::index);
+    route.get("/board/create/", board::create);
+    route.post("/board/create/", board::store);
+    route.get("/board/{pk}/", board::show);
+    route.post("/board/{pk}/do/publish", board::publish);
+    route.post("/board/{pk}/do/close", board::close);
+    route.post("/board/{pk}/do/reopen", board::reopen);
 }
 
 /// Django's `web:staff:*` URLs and the posta Worker's hook, which has no login.
