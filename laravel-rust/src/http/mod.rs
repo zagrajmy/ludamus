@@ -10,6 +10,12 @@ pub(crate) mod handlers {
     pub(crate) mod anonymous_enroll;
     pub(crate) mod bookmark;
     pub(crate) mod content;
+    pub(crate) mod crowd;
+    pub(crate) mod crowd_avatar;
+    pub(crate) mod crowd_notifications;
+    pub(crate) mod crowd_parties;
+    pub(crate) mod crowd_privacy;
+    pub(crate) mod crowd_profile;
     pub(crate) mod design;
     pub(crate) mod enroll;
     pub(crate) mod event;

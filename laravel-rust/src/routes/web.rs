@@ -62,6 +62,7 @@ pub(crate) fn routes(route: &mut Router) {
     route.get("/event/{slug}/session/{session}/enrollment/", enroll::show);
     route.post("/event/{slug}/session/{session}/enrollment/", enroll::submit);
     public_routes(route);
+    crowd_routes(route);
 
     panel_routes(route);
     // Django's liveness URL, which the e2e harness polls on every target.
@@ -82,6 +83,59 @@ fn public_routes(route: &mut Router) {
         "/event/{slug}/session/{session}/enrollment/anonymous",
         anonymous_enroll::submit,
     );
+}
+
+/// The signed-in person's own pages under `/crowd/` (round 15B).
+fn crowd_routes(route: &mut Router) {
+    use crate::http::handlers::crowd_avatar as avatar;
+    use crate::http::handlers::crowd_notifications as notifications;
+    use crate::http::handlers::crowd_parties as parties;
+    use crate::http::handlers::crowd_privacy as privacy;
+    use crate::http::handlers::crowd_profile as profile;
+    route.get("/crowd/profile/", profile::show);
+    route.post("/crowd/profile/", profile::update);
+    route.post("/language/", profile::set_language);
+    route.get("/crowd/profile/privacy/", privacy::show);
+    route.get("/crowd/profile/privacy/age/", privacy::age);
+    route.post("/crowd/profile/privacy/age/", privacy::update_age);
+    route.get("/crowd/profile/avatar/", avatar::show);
+    route.post("/crowd/profile/avatar/", avatar::update);
+    route.get("/crowd/profile/notifications/", notifications::show);
+    route.post(
+        "/crowd/profile/notifications/do/mention-mail",
+        notifications::mention_mail,
+    );
+    route.post(
+        "/crowd/profile/notifications/{subscription}/do/mute",
+        notifications::mute,
+    );
+    route.get("/crowd/profile/parties/", parties::index);
+    route.post("/crowd/profile/parties/do/create", parties::create);
+    route.get("/crowd/profile/parties/{party}/", parties::show);
+    route.post("/crowd/profile/parties/{party}/do/rename", parties::rename);
+    route.post("/crowd/profile/parties/{party}/do/delete", parties::destroy);
+    route.post("/crowd/profile/parties/{party}/do/invite", parties::invite);
+    route.post("/crowd/profile/parties/{party}/do/invite-link", parties::invite_link);
+    route.post(
+        "/crowd/profile/parties/{party}/do/add-companion",
+        parties::add_companion,
+    );
+    route.post("/crowd/profile/parties/{party}/do/consent", parties::consent);
+    route.post("/crowd/profile/parties/{party}/do/leave", parties::leave);
+    route.post(
+        "/crowd/profile/parties/{party}/members/{membership}/do/remove",
+        parties::remove_member,
+    );
+    route.post(
+        "/crowd/profile/party-invites/{membership}/do/accept",
+        parties::accept_invite,
+    );
+    route.post(
+        "/crowd/profile/party-invites/{membership}/do/decline",
+        parties::decline_invite,
+    );
+    route.get("/crowd/profile/companions/", parties::companions_index);
+    route.post("/crowd/profile/companions/", parties::create_companion);
 }
 
 /// The organiser panel: the sphere's pages, then each event's.

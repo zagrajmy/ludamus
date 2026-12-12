@@ -687,4 +687,117 @@ mod panel {
         }
         Ok(())
     }
+
+    async fn insert_person(id: i64, name: &str, user_type: &str, manager_id: Option<i64>) -> laravel::Result<()> {
+        let email = if user_type == "connected" {
+            String::new()
+        } else {
+            format!("{name}@other.test")
+        };
+        db::query!(
+            "INSERT INTO user (id, password, is_superuser, date_joined, email, is_active, is_staff, name, slug,
+                   user_type, username, discord_username, avatar_url, claim_token, email_verified,
+                   pending_email, age_band, privacy_revision, language, avatar_source, uploaded_avatar, manager_id)
+             VALUES ({id}, '', 0, '2030-01-01 00:00:00.000000', {email}, 1, 0, {name}, {name}, {user_type},
+                   {name}, '', '', '', 1, '', '16_plus', '', 'en', 'gravatar', '', {manager_id})"
+        )
+        .insert()
+        .await?;
+        Ok(())
+    }
+
+    type Form = [(&'static str, &'static str)];
+
+    async fn insert_membership(party_id: i64, member_id: i64, status: &str) -> laravel::Result<i64> {
+        let id = db::query!(
+            "INSERT INTO party_membership (consent_mode, status, member_id, party_id)
+             VALUES ('accept_invites', {status}, {member_id}, {party_id})
+             RETURNING id"
+        )
+        .insert_returning_id()
+        .await?;
+        Ok(id.unwrap_or_default())
+    }
+
+    /// Profile requests name parties, memberships and subscriptions by id; each is scoped to
+    /// the signed-in person, so another person's party is neither changed nor joined.
+    #[laravel::test(app = panel_app)]
+    async fn another_persons_party_is_not_changed_or_joined(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_person(2, "rook", "active", None).await?;
+        insert_person(3, "wren", "active", None).await?;
+        insert_person(4, "pip", "connected", Some(1)).await?;
+        db::query!(
+            "INSERT INTO party (id, name, created_at, leader_id, invite_token)
+             VALUES (10, 'Rooks', '2030-01-01 00:00:00.000000', 2, 'rook-token')"
+        )
+        .insert()
+        .await?;
+        insert_membership(10, 2, "active").await?;
+        let wren = insert_membership(10, 3, "active").await?;
+        let invited = insert_membership(10, 4, "invited").await?;
+        let subscription = db::query!(
+            "INSERT INTO notification_subscription (muted, source, creation_time, sphere_id, user_id)
+             VALUES (0, 'visit', '2030-01-01 00:00:00.000000', 1, 2)
+             RETURNING id"
+        )
+        .insert_returning_id()
+        .await?
+        .unwrap_or_default();
+
+        let party = "/crowd/profile/parties/10";
+        let writes: [(String, &Form); 9] = [
+            (format!("{party}/do/rename"), &[("name", "Mine now")]),
+            (format!("{party}/do/delete"), &[]),
+            (format!("{party}/do/invite-link"), &[]),
+            (format!("{party}/do/invite"), &[("identifier", "manager@panel.test")]),
+            (format!("{party}/do/add-companion"), &[("display_name", "pip")]),
+            (format!("{party}/members/{wren}/do/remove"), &[]),
+            (format!("{party}/do/consent"), &[("mode", "accept_by_default")]),
+            (format!("{party}/do/leave"), &[]),
+            (format!("/crowd/profile/party-invites/{invited}/do/accept"), &[]),
+        ];
+        for (url, form) in writes {
+            let response = app
+                .post(url.clone())
+                .cookie("sessionid", SESSION_KEY)
+                .form(form.to_vec())
+                .await;
+            assert_ne!(response.status(), 500, "{url} is refused, not a crash");
+        }
+        app.post(format!("/crowd/profile/party-invites/{invited}/do/decline"))
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to("/crowd/profile/parties/");
+        app.post(format!("/crowd/profile/notifications/{subscription}/do/mute"))
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_status(404);
+
+        let party_kept = "SELECT COUNT(*) FROM party WHERE id = ? AND name = 'Rooks' AND invite_token = 'rook-token'";
+        assert_eq!(
+            count(party_kept, 10).await?,
+            1,
+            "the party keeps its name and invite link"
+        );
+        let members = "SELECT COUNT(*) FROM party_membership WHERE party_id = ?";
+        assert_eq!(count(members, 10).await?, 3, "nobody joined or was removed");
+        let pending = "SELECT COUNT(*) FROM party_membership WHERE id = ? AND status = 'invited'";
+        assert_eq!(
+            count(pending, invited).await?,
+            1,
+            "another person's invite stays pending"
+        );
+        let consent = "SELECT COUNT(*) FROM party_membership WHERE consent_mode <> 'accept_invites' AND party_id = ?";
+        assert_eq!(count(consent, 10).await?, 0, "no consent changed");
+        let bells = "SELECT COUNT(*) FROM notification WHERE recipient_id = ?";
+        assert_eq!(count(bells, 1).await?, 0, "no invite was sent");
+        let muted = "SELECT COUNT(*) FROM notification_subscription WHERE id = ? AND muted = 1";
+        assert_eq!(
+            count(muted, subscription).await?,
+            0,
+            "another person's subscription is not muted"
+        );
+        Ok(())
+    }
 }

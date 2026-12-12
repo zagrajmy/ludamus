@@ -1,0 +1,168 @@
+//! The profile's Privacy tab and its age range page (Django's `ProfilePrivacyPageView` and
+//! `ProfileAgeRangePageView`). Both only read and write the viewer's own row.
+
+use std::collections::HashMap;
+
+use laravel::db;
+use laravel::http::Redirect;
+use laravel::inertia::{self, props};
+use laravel::prelude::*;
+use serde::Serialize;
+use ts_rs::TS;
+
+use crate::http::context::Context;
+use crate::http::handlers::crowd::{ProfileTab, sidebar, signed_in};
+use crate::http::shell::{set_title, shell};
+
+const PRIVACY_URL: &str = "/crowd/profile/privacy/";
+/// Django's `_UNDER_MIN_AGE` answer.
+const UNDER_MIN_AGE: &str = "under_13";
+
+/// Django's `AgeBand`, with `under_13` for the answer that has no band.
+#[derive(Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub(crate) enum AgeAnswer {
+    #[serde(rename = "16_plus")]
+    SixteenPlus,
+    #[serde(rename = "13_15")]
+    ThirteenToFifteen,
+    #[serde(rename = "under_13")]
+    UnderThirteen,
+    #[serde(rename = "unknown")]
+    Unknown,
+}
+
+impl AgeAnswer {
+    fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "16_plus" => Some(Self::SixteenPlus),
+            "13_15" => Some(Self::ThirteenToFifteen),
+            UNDER_MIN_AGE => Some(Self::UnderThirteen),
+            _ => None,
+        }
+    }
+
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::SixteenPlus => "16_plus",
+            Self::ThirteenToFifteen => "13_15",
+            Self::UnderThirteen => UNDER_MIN_AGE,
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+async fn age_band(user_id: i64) -> laravel::Result<AgeAnswer> {
+    let raw = db::query!("SELECT age_band FROM user WHERE id = {user_id}")
+        .scalar::<String>()
+        .await?
+        .unwrap_or_default();
+    Ok(AgeAnswer::parse(&raw).unwrap_or(AgeAnswer::Unknown))
+}
+
+pub(crate) async fn show(request: Request) -> laravel::Result<Response> {
+    let context = Context::load(&request).await?;
+    let viewer = match signed_in(&context) {
+        Ok(viewer) => viewer,
+        Err(response) => return Ok(response),
+    };
+    let age = age_band(viewer.id).await?;
+    let sidebar = sidebar(&context, viewer, ProfileTab::Privacy).await?;
+    set_title(&context, &context.locale.t("Privacy"), false);
+    let shell = shell(&context).await?;
+    Ok(inertia::render("Profile/Privacy", props! { shell, sidebar, age }).into_response())
+}
+
+async fn age_page(
+    context: &Context,
+    chosen: Option<AgeAnswer>,
+    error: Option<String>,
+    confirm_disable: bool,
+) -> laravel::Result<Response> {
+    let viewer = context.viewer.as_ref().ok_or_else(|| laravel::abort(404))?;
+    let sidebar = sidebar(context, viewer, ProfileTab::Privacy).await?;
+    set_title(context, &context.locale.t("Confirm age range"), false);
+    let shell = shell(context).await?;
+    Ok(inertia::render(
+        "Profile/AgeRange",
+        props! { shell, sidebar, chosen, error, confirmDisable => confirm_disable },
+    )
+    .into_response())
+}
+
+pub(crate) async fn age(request: Request) -> laravel::Result<Response> {
+    let context = Context::load(&request).await?;
+    let user_id = match signed_in(&context) {
+        Ok(viewer) => viewer.id,
+        Err(response) => return Ok(response),
+    };
+    let current = age_band(user_id).await?;
+    age_page(
+        &context,
+        (current != AgeAnswer::Unknown).then_some(current),
+        None,
+        false,
+    )
+    .await
+}
+
+/// Django's `ProfileAgeRangePageView.post` with `confirm_age` / `disable_underage_account`.
+pub(crate) async fn update_age(request: Request) -> laravel::Result<Response> {
+    let context = Context::load(&request).await?;
+    let user_id = match signed_in(&context) {
+        Ok(viewer) => viewer.id,
+        Err(response) => return Ok(response),
+    };
+    let input: HashMap<String, String> = request.parse()?;
+    let locale = context.locale;
+    let Some(answer) = input.get("age_band").and_then(|raw| AgeAnswer::parse(raw)) else {
+        return age_page(&context, None, Some(locale.t("This field is required.")), false).await;
+    };
+    let previous = age_band(user_id).await?;
+    if answer == AgeAnswer::UnderThirteen {
+        if input.get("confirm").map(String::as_str) != Some("disable") {
+            return age_page(&context, Some(answer), None, true).await;
+        }
+        let revision = laravel::str::uuid().simple().to_string();
+        db::query!(
+            "UPDATE user SET age_band = 'unknown', privacy_revision = {revision}, is_active = 0 WHERE id = {user_id}"
+        )
+        .update()
+        .await?;
+        db::query!("DELETE FROM sphere_subscription WHERE user_id = {user_id}")
+            .delete()
+            .await?;
+        if let Some(key) = request.cookie("sessionid") {
+            db::query!("DELETE FROM django_session WHERE session_key = {key}")
+                .delete()
+                .await?;
+        }
+        tracing::info!(user_id, "account disabled: declared below minimum age");
+        return Ok(Redirect::to("/".to_owned()).into_response());
+    }
+    let band = answer.as_str();
+    if previous != answer {
+        let revision = laravel::str::uuid().simple().to_string();
+        db::query!("UPDATE user SET age_band = {band}, privacy_revision = {revision} WHERE id = {user_id}")
+            .update()
+            .await?;
+    }
+    let keeps = previous == AgeAnswer::SixteenPlus && answer == AgeAnswer::SixteenPlus;
+    let dropped = if keeps {
+        0
+    } else {
+        db::query!("DELETE FROM sphere_subscription WHERE user_id = {user_id}")
+            .delete()
+            .await?
+    };
+    tracing::info!(user_id, band, "account age range updated");
+    let message = if dropped == 0 {
+        "Age range saved. Your bookings are unchanged."
+    } else if answer == AgeAnswer::SixteenPlus {
+        "Age range saved. Your bookings are unchanged. Sphere announcement subscriptions were cleared; subscribe again from your dashboard."
+    } else {
+        "Age range saved. Your bookings are unchanged. Sphere announcement subscriptions were cleared."
+    };
+    inertia::flash("success", locale.t(message))?;
+    Ok(Redirect::to(PRIVACY_URL.to_owned()).into_response())
+}
