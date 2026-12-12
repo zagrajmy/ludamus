@@ -28,6 +28,8 @@
         "@ui-sdk/core": "0.1.0-beta.24",
         "@ui-sdk/react": "0.1.0-beta.24",
         "@vitejs/plugin-react": "6.1.1",
+        "cmdk": "1.1.1",
+        "cuelume": "0.1.0",
         "posthog-js": "1.410.5",
         "react": "19.3.0",
         "react-dom": "19.3.0",
