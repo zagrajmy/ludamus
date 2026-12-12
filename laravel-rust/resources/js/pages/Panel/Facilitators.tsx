@@ -368,13 +368,15 @@ export default function Facilitators(props: Props) {
                           >
                             <Icon icon={trashOutline} className="w-4 h-4" />
                           </button>
-                          <Link
+                          {/* NOTE: a full page load, as Django's link is: the form reads the
+                              stored answers fresh, and nothing of the list lingers while it loads. */}
+                          <a
                             href={`${base}/${facilitator.slug}/edit/`}
                             className="text-primary hover:text-primary/80 inline-flex items-center"
                           >
                             <Icon icon={pencilSquareOutline} className="w-4 h-4 mr-1" />
                             {t("Edit")}
-                          </Link>
+                          </a>
                         </div>
                       )}
                     </td>

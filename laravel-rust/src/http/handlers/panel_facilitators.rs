@@ -467,7 +467,7 @@ pub(crate) async fn store(Params(slug): Params<String>, request: Request) -> lar
     let organizer_id = input.assign_me.then_some(panel.user_id);
     let is_collective = input.is_collective;
     let now = stored(laravel::now().timestamp());
-    let facilitator_id = db::transaction(async |tx| {
+    let facilitator_id = db::transaction_with_attempts(WRITE_ATTEMPTS, async |tx| {
         let fresh_slug = unique_slug(event_id, &display_name).await?;
         let id = db::query!(
             tx,
@@ -593,7 +593,7 @@ pub(crate) async fn update(
     let is_collective = input.is_collective;
     let event_id = panel.event.id;
 
-    let updated = db::transaction(async |tx| {
+    let updated = db::transaction_with_attempts(WRITE_ATTEMPTS, async |tx| {
         let Some(row) = facilitator(event_id, &facilitator_slug, false).await? else {
             return Ok(false);
         };
@@ -810,6 +810,9 @@ async fn mark_guest_one(panel: &Panel, facilitator_slug: &str) -> laravel::Resul
 }
 
 const GUEST: &str = "guest";
+/// SQLite refuses a read transaction's upgrade to a write while another writer holds the
+/// lock, without waiting; the form's write starts again from its reads instead.
+const WRITE_ATTEMPTS: u32 = 3;
 const HAS_SESSIONS: &str =
     "This facilitator is named on sessions, deleted ones included. Remove them from those sessions first.";
 
