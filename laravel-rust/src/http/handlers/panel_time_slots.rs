@@ -60,7 +60,7 @@ struct Entry {
     id: i64,
     start: String,
     end: String,
-    /// The day it started on, when this card shows only its end.
+    // The day it started on, when this card shows only its end.
     continues_from: Option<String>,
     undeletable: Option<String>,
 }

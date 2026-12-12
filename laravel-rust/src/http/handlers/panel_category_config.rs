@@ -62,7 +62,7 @@ pub(crate) struct PickerField {
 pub(crate) struct Config {
     promotion_mode: PromotionMode,
     offer_claim_window_minutes: i64,
-    /// ISO 8601 lengths such as `PT2H30M`.
+    // ISO 8601 lengths such as `PT2H30M`.
     durations: Vec<String>,
     session_fields: Vec<PickerField>,
     proposal_count: i64,

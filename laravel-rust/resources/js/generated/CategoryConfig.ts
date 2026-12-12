@@ -2,8 +2,4 @@
 import type { CategoryPromotionMode } from "./CategoryPromotionMode";
 import type { CategorySessionField } from "./CategorySessionField";
 
-export type CategoryConfig = { promotionMode: CategoryPromotionMode, offerClaimWindowMinutes: number,
-/**
- * ISO 8601 lengths such as `PT2H30M`.
- */
-durations: Array<string>, sessionFields: Array<CategorySessionField>, proposalCount: number, };
+export type CategoryConfig = { promotionMode: CategoryPromotionMode, offerClaimWindowMinutes: number, durations: Array<string>, sessionFields: Array<CategorySessionField>, proposalCount: number, };

@@ -3,8 +3,4 @@
 /**
  * One window as a day card lists it.
  */
-export type TimeSlotEntry = { id: number, start: string, end: string,
-/**
- * The day it started on, when this card shows only its end.
- */
-continuesFrom: string | null, undeletable: string | null, };
+export type TimeSlotEntry = { id: number, start: string, end: string, continuesFrom: string | null, undeletable: string | null, };
