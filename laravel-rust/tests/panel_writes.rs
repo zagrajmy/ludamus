@@ -219,6 +219,46 @@ mod panel {
         Ok(())
     }
 
+    async fn insert_track(event_id: i64, slug: &str) -> laravel::Result<i64> {
+        let id = db::query!(
+            "INSERT INTO track (name, slug, is_public, creation_time, modification_time, event_id)
+             VALUES ({slug}, {slug}, 1, '2030-01-01 00:00:00', '2030-01-01 00:00:00', {event_id})
+             RETURNING id"
+        )
+        .insert_returning_id()
+        .await?;
+        Ok(id.unwrap_or_default())
+    }
+
+    #[laravel::test(app = panel_app)]
+    async fn a_track_of_another_event_is_not_changed_or_given_its_spaces(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let sibling = insert_track(events.sibling, "lantern").await?;
+        let foreign_space = insert_space(events.sibling, "annex").await?.to_string();
+
+        app.post("/panel/event/ours/tracks/lantern/do/delete")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to("/panel/event/ours/tracks/");
+        app.post("/panel/event/ours/tracks/lantern/edit/")
+            .cookie("sessionid", SESSION_KEY)
+            .json(serde_json::json!({ "name": "Renamed", "is_public": "on" }))
+            .await
+            .assert_redirect_to("/panel/event/ours/tracks/");
+        app.post("/panel/event/ours/tracks/create/")
+            .cookie("sessionid", SESSION_KEY)
+            .json(serde_json::json!({ "name": "Oak", "space_pks": [foreign_space] }))
+            .await
+            .assert_status(422)
+            .assert_json_missing_path("errors.name");
+
+        let kept = count("SELECT COUNT(*) FROM track WHERE id = ? AND name = 'lantern'", sibling).await?;
+        assert_eq!(kept, 1, "the other event's track is still there, unchanged");
+        let created = count("SELECT COUNT(*) FROM track WHERE event_id = ?", events.ours).await?;
+        assert_eq!(created, 0, "no track was made with another event's space");
+        Ok(())
+    }
+
     #[laravel::test(app = panel_app)]
     async fn a_personal_data_field_of_another_event_is_not_deleted(app: Application) -> laravel::Result<()> {
         let events = seed().await?;

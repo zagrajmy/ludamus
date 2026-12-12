@@ -2,6 +2,7 @@ use laravel::inertia::Page;
 use laravel::prelude::*;
 
 use crate::http::context::Context;
+use crate::http::handlers::panel_tracks as tracks;
 use crate::http::handlers::{
     about, accept, anonymous, bookmark, content, enroll, event, feed, landing, media, notifications, panel_cfp as cfp,
     panel_dashboard as dashboard, panel_event_create as event_create, panel_event_settings as event_settings,
@@ -130,6 +131,7 @@ fn panel_routes(route: &mut Router) {
     route.get("/panel/event/{slug}/settings/proposals/", proposal_settings::show);
     route.post("/panel/event/{slug}/settings/proposals/", proposal_settings::update);
     cfp_routes(route);
+    track_routes(route);
     route.get("/panel/event/{slug}/proposals/", proposals::index);
     route.get("/panel/event/{slug}/proposals/create/", proposal_form::create);
     route.post("/panel/event/{slug}/proposals/create/", proposal_form::store);
@@ -145,6 +147,16 @@ fn panel_routes(route: &mut Router) {
         "/panel/event/{slug}/proposals/{proposal}/do/{action}",
         proposals::status,
     );
+}
+
+/// The event's tracks: their spaces and managers.
+fn track_routes(route: &mut Router) {
+    route.get("/panel/event/{slug}/tracks/", tracks::index);
+    route.get("/panel/event/{slug}/tracks/create/", tracks::create);
+    route.post("/panel/event/{slug}/tracks/create/", tracks::store);
+    route.get("/panel/event/{slug}/tracks/{track}/edit/", tracks::edit);
+    route.post("/panel/event/{slug}/tracks/{track}/edit/", tracks::update);
+    route.post("/panel/event/{slug}/tracks/{track}/do/delete", tracks::destroy);
 }
 
 /// The session configuration: categories, personal data fields and session fields.
