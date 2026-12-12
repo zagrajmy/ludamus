@@ -1,0 +1,354 @@
+//! Panel requests name objects by id or slug, and each handler scopes them to the event in
+//! the URL and the sphere the host serves. Each test names another event's object (one of the
+//! same sphere's events, or another sphere's) and checks that nothing is written.
+//!
+//! The database is built from `tests/fixtures/schema.sql` (Django's tables, no rows), which
+//! `scripts/schema-fixture.mjs` regenerates from a seeded Django database.
+
+#[cfg(test)]
+mod scoped {
+    use std::path::PathBuf;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use base64::Engine;
+    use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+    use hmac::{Hmac, KeyInit, Mac};
+    use laravel::db;
+    use laravel::testing::prelude::*;
+    use sha2::{Digest, Sha256};
+
+    const SCHEMA: &str = include_str!("fixtures/schema.sql");
+    const SECRET: &str = "foreign-ids-test-secret";
+    const HOST: &str = "panel.test";
+    const SESSION_KEY: &str = "manager-session-key";
+    const PASSWORD: &str = "pbkdf2_sha256$1$salt$hash";
+
+    static DATABASES: AtomicUsize = AtomicUsize::new(0);
+
+    fn database_path() -> PathBuf {
+        let number = DATABASES.fetch_add(1, Ordering::Relaxed);
+        let path = std::env::temp_dir().join(format!("zagrajmy-rust-{}-{number}.sqlite3", std::process::id()));
+        // NOTE: a file left by an earlier run with the same process id would carry its rows.
+        drop(std::fs::remove_file(&path));
+        path
+    }
+
+    fn panel_app() -> Application {
+        let url = format!("sqlite://{}?mode=rwc", database_path().display());
+        app::configure()
+            .for_testing(env!("CARGO_MANIFEST_DIR"))
+            .with_envs([
+                ("APP_URL", format!("http://{HOST}")),
+                ("DB_CONNECTION", "sqlite".to_owned()),
+                ("DATABASE_URL", url),
+                ("DJANGO_SECRET_KEY", SECRET.to_owned()),
+                ("INERTIA_SSR", "false".to_owned()),
+                ("LOG_LEVEL", "error".to_owned()),
+            ])
+            .create()
+    }
+
+    fn salted_hmac(salt: &str, value: &[u8]) -> Vec<u8> {
+        let key = Sha256::digest(format!("{salt}{SECRET}").as_bytes());
+        let mut mac = Hmac::<Sha256>::new_from_slice(&key).expect("HMAC takes a key of any length");
+        mac.update(value);
+        mac.finalize().into_bytes().to_vec()
+    }
+
+    fn hex(bytes: &[u8]) -> String {
+        bytes
+            .iter()
+            .flat_map(|byte| [byte >> 4, byte & 0x0f])
+            .filter_map(|nibble| char::from_digit(u32::from(nibble), 16))
+            .collect()
+    }
+
+    /// What `django.contrib.sessions` stores for a signed-in user, signed as Django signs it.
+    fn session_data(user_id: i64) -> String {
+        let auth_hash = hex(&salted_hmac(
+            "django.contrib.auth.models.AbstractBaseUser.get_session_auth_hash",
+            PASSWORD.as_bytes(),
+        ));
+        let payload = format!(r#"{{"_auth_user_id":"{user_id}","_auth_user_hash":"{auth_hash}"}}"#);
+        let value = format!("{}:1tUZ7a", URL_SAFE_NO_PAD.encode(payload));
+        let signature = URL_SAFE_NO_PAD.encode(salted_hmac(
+            "django.contrib.sessions.SessionStoresigner",
+            value.as_bytes(),
+        ));
+        format!("{value}:{signature}")
+    }
+
+    struct Events {
+        ours: i64,
+        sibling: i64,
+        foreign: i64,
+    }
+
+    async fn insert_event(sphere_id: i64, slug: &str) -> laravel::Result<i64> {
+        let id = db::query!(
+            "INSERT INTO event (name, slug, description, start_time, end_time, sphere_id, cover_image, logo,
+                   auto_confirm_sessions, use_session_cover_placeholders, use_participants_label,
+                   cover_image_original_name, logo_original_name, address, visibility)
+             VALUES ({slug}, {slug}, '', '2030-05-01 08:00:00.000000', '2030-05-03 20:00:00.000000', {sphere_id},
+                   '', '', 0, 0, 0, '', '', '', 'public')
+             RETURNING id"
+        )
+        .insert_returning_id()
+        .await?;
+        Ok(id.unwrap_or_default())
+    }
+
+    /// Two spheres, a manager of the first signed in, and three events: two in the manager's
+    /// sphere and one in the other.
+    async fn seed() -> laravel::Result<Events> {
+        db::default_connection()?.query(SCHEMA).unprepared().await?;
+        db::query!(
+            "INSERT INTO django_site (id, name, domain) VALUES (1, 'Panel', 'panel.test'), (2, 'Other', 'other.test');
+             INSERT INTO sphere (id, name, site_id, allow_facilitator_session_edit, logo, logo_original_name,
+                   encounters_policy, event_cover_buttons_at_bottom, visibility, parley_enabled,
+                   parley_events_enabled, parley_organizers_enabled, require_session_space)
+             VALUES (1, 'Panel', 1, 0, '', '', 'disabled', 0, 'public', 0, 0, 0, 0),
+                    (2, 'Other', 2, 0, '', '', 'disabled', 0, 'public', 0, 0, 0, 0);"
+        )
+        .unprepared()
+        .await?;
+        db::query!(
+            "INSERT INTO user (id, password, is_superuser, date_joined, email, is_active, is_staff, name, slug,
+                   user_type, username, discord_username, avatar_url, claim_token, email_verified,
+                   pending_email, age_band, privacy_revision, language, avatar_source, uploaded_avatar)
+             VALUES (1, {PASSWORD}, 0, '2030-01-01 00:00:00.000000', 'manager@panel.test', 1, 0, 'Manager',
+                   'manager', 'active', 'manager', '', '', '', 1, '', '', '', 'en', 'gravatar', '')"
+        )
+        .insert()
+        .await?;
+        db::query!("INSERT INTO sphere_managers (sphere_id, user_id, role) VALUES (1, 1, 'manager')")
+            .insert()
+            .await?;
+        let data = session_data(1);
+        db::query!(
+            "INSERT INTO django_session (session_key, session_data, expire_date)
+             VALUES ({SESSION_KEY}, {data}, '2999-01-01 00:00:00.000000')"
+        )
+        .insert()
+        .await?;
+        Ok(Events {
+            ours: insert_event(1, "ours").await?,
+            sibling: insert_event(1, "sibling").await?,
+            foreign: insert_event(2, "theirs").await?,
+        })
+    }
+
+    async fn count(sql: &'static str, id: i64) -> laravel::Result<i64> {
+        let found = db::default_connection()?.query(sql).bind(id).scalar::<i64>().await?;
+        Ok(found.unwrap_or_default())
+    }
+
+    async fn insert_space(event_id: i64, name: &str) -> laravel::Result<i64> {
+        let id = db::query!(
+            r#"INSERT INTO space (name, slug, creation_time, modification_time, capacity, "order", event_id,
+                   description, location, programme_order, parent_id)
+               VALUES ({name}, {name}, '2030-01-01 00:00:00', '2030-01-01 00:00:00', NULL, 0, {event_id},
+                   '', '', 0, NULL)
+               RETURNING id"#
+        )
+        .insert_returning_id()
+        .await?;
+        Ok(id.unwrap_or_default())
+    }
+
+    async fn insert_category(event_id: i64, slug: &str) -> laravel::Result<i64> {
+        let id = db::query!(
+            "INSERT INTO proposal_category (name, slug, max_participants_limit, min_participants_limit, event_id,
+                   durations, description, offer_claim_window, promotion_mode, asks_availability)
+             VALUES ({slug}, {slug}, 6, 1, {event_id}, '[]', '', 86400000000, 'off', 0)
+             RETURNING id"
+        )
+        .insert_returning_id()
+        .await?;
+        Ok(id.unwrap_or_default())
+    }
+
+    #[laravel::test(app = panel_app)]
+    async fn a_space_of_another_event_is_not_deleted_or_a_copy_target(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let ours = insert_space(events.ours, "hall").await?;
+        let sibling = insert_space(events.sibling, "annex").await?;
+
+        app.post(format!("/panel/event/ours/venues/{sibling}/do/delete"))
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to("/panel/event/ours/venues/");
+        let foreign = events.foreign.to_string();
+        app.post(format!("/panel/event/ours/venues/{ours}/do/copy"))
+            .cookie("sessionid", SESSION_KEY)
+            .from(&format!("/panel/event/ours/venues/{ours}/do/copy"))
+            .form([("target_event", foreign.as_str())])
+            .await
+            .assert_redirect_back_with_errors(&["target_event"]);
+
+        let target = events.sibling.to_string();
+        app.post(format!("/panel/event/ours/venues/{ours}/do/copy"))
+            .cookie("sessionid", SESSION_KEY)
+            .form([("target_event", target.as_str())])
+            .await
+            .assert_redirect_to("/panel/event/ours/venues/");
+
+        let kept = count("SELECT COUNT(*) FROM space WHERE id = ?", sibling).await?;
+        assert_eq!(kept, 1, "the other event's space is still there");
+        let copied = count("SELECT COUNT(*) FROM space WHERE event_id = ?", events.foreign).await?;
+        assert_eq!(copied, 0, "nothing was copied into another sphere's event");
+        let allowed = count("SELECT COUNT(*) FROM space WHERE event_id = ?", events.sibling).await?;
+        assert_eq!(allowed, 2, "the same sphere's event takes the copy");
+        Ok(())
+    }
+
+    #[laravel::test(app = panel_app)]
+    async fn a_category_of_another_event_is_not_deleted(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let sibling = insert_category(events.sibling, "rpg").await?;
+
+        app.post("/panel/event/ours/cfp/rpg/do/delete")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to("/panel/event/ours/cfp/");
+
+        let kept = count("SELECT COUNT(*) FROM proposal_category WHERE id = ?", sibling).await?;
+        assert_eq!(kept, 1, "the other event's category is still there");
+        Ok(())
+    }
+
+    #[laravel::test(app = panel_app)]
+    async fn a_personal_data_field_of_another_event_is_not_deleted(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let sibling = events.sibling;
+        let field = db::query!(
+            r#"INSERT INTO personal_data_field (name, slug, "order", event_id, field_type, is_multiple, allow_custom,
+                   help_text, question, max_length, is_public, is_required)
+               VALUES ('Pronouns', 'pronouns', 0, {sibling}, 'text', 0, 0, '', 'Pronouns?', 0, 0, 0)
+               RETURNING id"#
+        )
+        .insert_returning_id()
+        .await?
+        .unwrap_or_default();
+
+        app.post("/panel/event/ours/cfp/personal-data/pronouns/do/delete")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to("/panel/event/ours/cfp/personal-data/");
+
+        let kept = count("SELECT COUNT(*) FROM personal_data_field WHERE id = ?", field).await?;
+        assert_eq!(kept, 1, "the other event's field is still there");
+        Ok(())
+    }
+
+    #[laravel::test(app = panel_app)]
+    async fn a_session_field_never_requires_another_events_category(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let sibling = insert_category(events.sibling, "rpg").await?;
+        let named = format!("category_{sibling}");
+
+        app.post("/panel/event/ours/cfp/session-fields/create/")
+            .cookie("sessionid", SESSION_KEY)
+            .form([
+                ("name", "Genre"),
+                ("question", "Which genre?"),
+                ("field_type", "text"),
+                (named.as_str(), "required"),
+            ])
+            .await
+            .assert_redirect_to("/panel/event/ours/cfp/session-fields/");
+
+        let created = count("SELECT COUNT(*) FROM session_field WHERE event_id = ?", events.ours).await?;
+        assert_eq!(created, 1, "the field was created in the event the URL names");
+        let required = count(
+            "SELECT COUNT(*) FROM session_field_requirement WHERE category_id = ?",
+            sibling,
+        )
+        .await?;
+        assert_eq!(required, 0, "the other event's category asks for nothing new");
+        Ok(())
+    }
+
+    #[laravel::test(app = panel_app)]
+    async fn an_availability_window_of_another_event_is_not_changed(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let sibling = events.sibling;
+        let slot = db::query!(
+            "INSERT INTO time_slot (start_time, end_time, event_id)
+             VALUES ('2030-05-01 08:00:00.000000', '2030-05-01 12:00:00.000000', {sibling})
+             RETURNING id"
+        )
+        .insert_returning_id()
+        .await?
+        .unwrap_or_default();
+
+        app.post(format!("/panel/event/ours/settings/availability/{slot}/do/delete"))
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to("/panel/event/ours/settings/availability/");
+        app.post(format!("/panel/event/ours/settings/availability/{slot}/edit/"))
+            .cookie("sessionid", SESSION_KEY)
+            .form([("date", "2030-05-02"), ("start_time", "10:00"), ("end_time", "11:00")])
+            .await
+            .assert_redirect_to("/panel/event/ours/settings/availability/");
+
+        let kept = count(
+            "SELECT COUNT(*) FROM time_slot WHERE id = ? AND start_time = '2030-05-01 08:00:00.000000'",
+            slot,
+        )
+        .await?;
+        assert_eq!(kept, 1, "the other event's window is unchanged");
+        Ok(())
+    }
+
+    #[laravel::test(app = panel_app)]
+    async fn proposal_settings_of_another_spheres_event_are_not_saved(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+
+        app.post("/panel/event/theirs/settings/proposals/")
+            .cookie("sessionid", SESSION_KEY)
+            .form([
+                ("proposal_description", "Ours now"),
+                ("allow_anonymous_proposals", "on"),
+            ])
+            .await
+            .assert_redirect_to("/panel/");
+
+        let saved = count(
+            "SELECT COUNT(*) FROM event_proposal_settings WHERE event_id = ?",
+            events.foreign,
+        )
+        .await?;
+        assert_eq!(saved, 0, "another sphere's event has no proposal settings");
+        Ok(())
+    }
+
+    #[laravel::test(app = panel_app)]
+    async fn a_new_event_is_not_based_on_another_spheres_event(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        insert_space(events.foreign, "secret").await?;
+        let foreign = events.foreign.to_string();
+
+        app.post("/panel/events/new/")
+            .cookie("sessionid", SESSION_KEY)
+            .from("/panel/events/new/")
+            .form([
+                ("name", "Copycat"),
+                ("start_time", "2030-06-01T10:00"),
+                ("end_time", "2030-06-02T18:00"),
+                ("based_on", foreign.as_str()),
+            ])
+            .await
+            .assert_redirect_back_with_errors(&["based_on"]);
+
+        let created = count("SELECT COUNT(*) FROM event WHERE sphere_id = ?", 1).await?;
+        assert_eq!(created, 2, "no event was created");
+        let copied = count(
+            "SELECT COUNT(*) FROM space WHERE name = 'secret' AND event_id <> ?",
+            events.foreign,
+        )
+        .await?;
+        assert_eq!(copied, 0, "no venue left the other sphere");
+        Ok(())
+    }
+}

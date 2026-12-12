@@ -63,6 +63,12 @@ the same diagnostics as Microsoft's compiler but exits 2 where `tsc` exits 1.
 `npm run types:check:tsc` runs the reference `tsc` (TypeScript 7.0.2) to
 compare when `tsrs` reports something surprising.
 
+## Integration tests
+
+`tests/` builds each test's database from `tests/fixtures/schema.sql`, Django's
+tables without rows. After a Django migration, regenerate it from a seeded
+database with `npm run schema:fixture -- path/to/dev.sqlite3`.
+
 ## Page types come from the Rust structs
 
 A struct sent to a page as props, or returned as JSON, derives `ts_rs::TS` next
