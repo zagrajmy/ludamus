@@ -2,9 +2,10 @@
 //! description, address, the cover image and logo, and the per-event overrides of the
 //! sphere's defaults.
 //!
-//! NOTE: the publication choice and the chat switch are left out. Publishing announces the
-//! event to followers and the chat switch revokes passes, which this slice cannot do, so
-//! those stay as stored and are changed in Django.
+//! NOTE: the chat switch is left out. Turning an event's chat off schedules a revocation
+//! of every pass in Django's DBOS outbox, which this slice cannot reach, so it stays as
+//! stored and is changed in Django. Publishing needs no such step: Django's sweep announces
+//! an event to followers once its publication time has passed.
 
 use laravel::db;
 use laravel::http::{Redirect, UploadedFile};
@@ -47,6 +48,10 @@ struct SettingsRow {
     start_time: String,
     #[serde(skip)]
     end_time: String,
+    #[serde(skip)]
+    visibility: String,
+    #[serde(skip)]
+    publication_time: Option<String>,
 }
 
 #[derive(db::FromRow)]
@@ -76,6 +81,54 @@ fn override_choices(panel: &Panel, inherited: &str, on: &str, off: &str) -> Vec<
     ]
 }
 
+/// Django's `PublicationChoice`: who sees the event, and from when.
+#[derive(Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub(crate) enum Publication {
+    LinkOnly,
+    PublicNow,
+    Scheduled,
+}
+
+impl Publication {
+    const ALL: [Self; 3] = [Self::LinkOnly, Self::PublicNow, Self::Scheduled];
+
+    const fn label(self) -> &'static str {
+        match self {
+            Self::LinkOnly => "Link only: anyone with the link can open it; never listed or announced",
+            Self::PublicNow => "Public now: listed and announced to followers",
+            Self::Scheduled => "Publish at a set time: listed and announced from then",
+        }
+    }
+
+    const fn value(self) -> &'static str {
+        match self {
+            Self::LinkOnly => "link_only",
+            Self::PublicNow => "public_now",
+            Self::Scheduled => "scheduled",
+        }
+    }
+
+    fn parse(value: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|choice| choice.value() == value)
+    }
+
+    /// Django's `EventDTO.publication_choice`: the choice that describes the event now.
+    fn of(visibility: &str, publication_time: Option<&str>, now: &str) -> Self {
+        if visibility == UNLISTED {
+            return Self::LinkOnly;
+        }
+        match publication_time {
+            Some(published) if parse_stored(published) <= parse_stored(now) => Self::PublicNow,
+            _ => Self::Scheduled,
+        }
+    }
+}
+
+const UNLISTED: &str = "unlisted";
+const PUBLIC: &str = "public";
+
 const COVER: (&str, &str) = ("cover_image", "events");
 const LOGO: (&str, &str) = ("logo", "events");
 
@@ -90,7 +143,7 @@ pub(crate) async fn show(Params(slug): Params<String>, request: Request) -> lara
         "SELECT name, slug, description, address, cover_image, cover_image_original_name, logo,
                 logo_original_name, allow_facilitator_session_edit, require_session_space,
                 auto_confirm_sessions, use_session_cover_placeholders, use_participants_label,
-                start_time, end_time
+                start_time, end_time, visibility, publication_time
          FROM event WHERE id = {event_id}"
     )
     .select_one_as()
@@ -126,6 +179,19 @@ pub(crate) async fn show(Params(slug): Params<String>, request: Request) -> lara
     let logo_url = media_url(&settings.logo);
     let start_time = panel.context.local_input(&settings.start_time);
     let end_time = panel.context.local_input(&settings.end_time);
+    let now = panel.context.now_stored();
+    let publication = Publication::of(&settings.visibility, settings.publication_time.as_deref(), &now);
+    let publication_time = settings
+        .publication_time
+        .as_deref()
+        .map_or_else(String::new, |stored| panel.context.local_input(stored));
+    let publication_choices: Vec<Choice> = Publication::ALL
+        .into_iter()
+        .map(|choice| Choice {
+            value: choice.value().to_owned(),
+            label: panel.t(choice.label()),
+        })
+        .collect();
     set_title(&panel.context, &panel.t("Event Settings"), false);
     let chrome = panel.chrome().await?;
     let shell = panel.shell().await?;
@@ -134,6 +200,7 @@ pub(crate) async fn show(Params(slug): Params<String>, request: Request) -> lara
         props! {
             shell, chrome, settings,
             startTime => start_time, endTime => end_time,
+            publication, publicationTime => publication_time, publicationChoices => publication_choices,
             coverUrl => cover_url, logoUrl => logo_url,
             editChoices => edit_choices, spaceChoices => space_choices,
             coverAccept => COVER_ACCEPT, logoAccept => LOGO_ACCEPT,
@@ -158,6 +225,8 @@ pub(crate) struct SettingsInput {
     use_participants_label: Option<String>,
     start_time: Option<String>,
     end_time: Option<String>,
+    publication: Option<String>,
+    publication_time: Option<String>,
     cover_image: Option<UploadedFile>,
     #[serde(rename = "cover_image-clear")]
     cover_image_clear: Option<String>,
@@ -326,6 +395,67 @@ fn clean(panel: &Panel, input: &SettingsInput, errors: &mut InvalidInput) -> Cle
     }
 }
 
+#[derive(db::FromRow)]
+struct StoredPublication {
+    visibility: String,
+    publication_time: Option<String>,
+}
+
+/// Django's `resolve_publication`: the visibility and publication time to store. Only
+/// "Publish at" reads the time from the form; the other two keep the stored one, held to
+/// the start, and an event going public now is published now unless it already is.
+fn resolve_publication(
+    panel: &Panel,
+    input: &SettingsInput,
+    stored: &StoredPublication,
+    start_time: &str,
+    errors: &mut InvalidInput,
+) -> (String, Option<String>) {
+    let now = panel.context.now_stored();
+    let earlier = |time: &str, other: &str| {
+        if parse_stored(time) <= parse_stored(other) {
+            time.to_owned()
+        } else {
+            other.to_owned()
+        }
+    };
+    let kept = stored.publication_time.as_deref().map(|time| earlier(time, start_time));
+    let Some(choice) = input.publication.as_deref().and_then(Publication::parse) else {
+        errors.add("publication", panel.t("Select a valid choice."));
+        return (stored.visibility.clone(), stored.publication_time.clone());
+    };
+    match choice {
+        Publication::LinkOnly => (UNLISTED.to_owned(), kept),
+        Publication::PublicNow => {
+            let published =
+                Publication::of(&stored.visibility, stored.publication_time.as_deref(), &now) == Publication::PublicNow;
+            let time = if published {
+                kept
+            } else {
+                Some(earlier(&now, start_time))
+            };
+            (PUBLIC.to_owned(), time)
+        }
+        Publication::Scheduled => {
+            let raw = input.publication_time.as_deref().unwrap_or_default();
+            if raw.trim().is_empty() {
+                return (PUBLIC.to_owned(), None);
+            }
+            let Some(chosen) = panel.context.stored_from_input(raw) else {
+                errors.add("publication_time", panel.t("Enter a valid date/time."));
+                return (PUBLIC.to_owned(), None);
+            };
+            if parse_stored(&chosen) > parse_stored(start_time) {
+                errors.add(
+                    "publication_time",
+                    panel.t("Publication time must not be after start time."),
+                );
+            }
+            (PUBLIC.to_owned(), Some(chosen))
+        }
+    }
+}
+
 pub(crate) async fn update(Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
     let panel = panel!(request, slug, true);
     let input: SettingsInput = request.validate().await?;
@@ -362,12 +492,13 @@ pub(crate) async fn update(Params(slug): Params<String>, request: Request) -> la
         ..
     } = cleaned;
     let (start_time, end_time) = dates.ok_or_else(|| laravel::abort(500))?;
-    let publication: Option<String> = db::query!("SELECT publication_time FROM event WHERE id = {event_id}")
-        .scalar::<Option<String>>()
-        .await?
-        .flatten();
-    if publication.is_some_and(|published| parse_stored(&published) > parse_stored(&start_time)) {
-        errors.add("start_time", panel.t("Publication time must not be after start time."));
+    let stored: Option<StoredPublication> =
+        db::query!("SELECT visibility, publication_time FROM event WHERE id = {event_id}")
+            .select_one_as()
+            .await?;
+    let stored = stored.ok_or_else(|| laravel::abort(404))?;
+    let (visibility, publication_time) = resolve_publication(&panel, &input, &stored, &start_time, &mut errors);
+    if !errors.is_empty() {
         return Err(errors.into());
     }
     let auto_confirm = checked(input.auto_confirm_sessions.as_deref());
@@ -382,6 +513,7 @@ pub(crate) async fn update(Params(slug): Params<String>, request: Request) -> la
              auto_confirm_sessions = {auto_confirm}, use_session_cover_placeholders = {placeholders},
              use_participants_label = {participants},
              start_time = {start_time}, end_time = {end_time},
+             visibility = {visibility}, publication_time = {publication_time},
              cover_image = CASE WHEN {replaces_cover} THEN {cover_path} ELSE cover_image END,
              cover_image_original_name = CASE WHEN {replaces_cover} THEN {cover_name} ELSE cover_image_original_name END,
              logo = CASE WHEN {replaces_logo} THEN {logo_path} ELSE logo END,

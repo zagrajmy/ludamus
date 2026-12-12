@@ -1,3 +1,4 @@
+import { router } from "@inertiajs/react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { FIELD_ICONS } from "../components/field-icons";
@@ -1140,7 +1141,18 @@ export default function Propose(props: Props) {
       inner = (
         <>
           <ReviewStep t={translate} data={props.data as ReviewData} />
-          <form method="post" action={`/event/${props.event.slug}/session/propose/do/submit`}>
+          {/* NOTE: Django posts the proposal in the background (htmx) and leaves the review on
+              screen until the server answers with where to go; Back stays a page load. */}
+          <form
+            method="post"
+            action={`/event/${props.event.slug}/session/propose/do/submit`}
+            onSubmit={(event) => {
+              const submitter = (event.nativeEvent as SubmitEvent).submitter;
+              if (submitter?.getAttribute("name") === "back") return;
+              event.preventDefault();
+              router.post(event.currentTarget.action, {});
+            }}
+          >
             <div className="flex flex-col sm:grid sm:grid-cols-2 gap-3 pt-6">
               <button type="submit" className="btn btn-primary">
                 {t("Submit Proposal")}

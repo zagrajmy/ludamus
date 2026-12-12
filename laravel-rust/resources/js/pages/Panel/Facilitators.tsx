@@ -12,6 +12,7 @@ import { useState } from "react";
 import type { Choice } from "../../generated/Choice";
 import type { Facilitator } from "../../generated/Facilitator";
 import type { FacilitatorFilters } from "../../generated/FacilitatorFilters";
+import type { ListColumn } from "../../generated/ListColumn";
 import type { ShellProps } from "../../layouts/Shell";
 
 import { Icon } from "../../components/Icon";
@@ -34,18 +35,37 @@ type Props = {
   filters: FacilitatorFilters;
   filtersActive: boolean;
   accreditationTypes: Choice[];
+  columns: ListColumn[];
 };
+
+/** A built-in column's cell; a field column the list does not read yet shows a dash. */
+function cell(facilitator: Facilitator, key: string) {
+  switch (key) {
+    case "linked":
+      return facilitator.linked;
+    case "guild":
+      return facilitator.guild ?? "—";
+    case "sessions":
+      return facilitator.sessions;
+    case "accreditation":
+      return facilitator.accreditation;
+    case "organizer":
+      return facilitator.organizer ?? "—";
+    default:
+      return "—";
+  }
+}
 
 const th = "px-6 py-3 text-left text-xs font-medium text-foreground-muted uppercase tracking-wider";
 
 export function facilitatorTabs(
   t: (msgid: string) => string,
   base: string,
-  active: "list" | "bin",
+  active: "list" | "merge" | "bin",
 ) {
   return [
     { key: "list", href: `${base}/`, label: t("List"), active: active === "list" },
-    { key: "merge", href: `${base}/merge/`, label: t("Merge"), active: false },
+    { key: "merge", href: `${base}/merge/`, label: t("Merge"), active: active === "merge" },
     { key: "columns", href: `${base}/columns/`, label: t("Columns"), active: false },
     { key: "export", href: `${base}/export/`, label: t("Export"), active: false },
     { key: "bin", href: `${base}/bin/`, label: t("Bin"), active: active === "bin" },
@@ -155,6 +175,11 @@ export default function Facilitators(props: Props) {
       { action: "restore", facilitator_slugs: selected, next: here },
       { preserveScroll: true, onSuccess: () => setSelected([]) },
     );
+  // NOTE: Django's bulk form posts `merge` only to be sent on to the merge page's basket.
+  const mergeSelected = () =>
+    router.visit(
+      `${base}/merge/?${selected.map((slug) => `facilitator_slugs=${encodeURIComponent(slug)}`).join("&")}`,
+    );
   const post = (facilitator: Facilitator, action: string) =>
     router.post(
       `${base}/${facilitator.slug}/do/${action}`,
@@ -162,6 +187,18 @@ export default function Facilitators(props: Props) {
       { preserveScroll: true },
     );
   const isBin = tab === "bin";
+  const shownColumns = props.columns;
+  const nameCell = (facilitator: Facilitator) => (
+    <td key="name" className="px-6 py-4 whitespace-nowrap text-sm font-medium text-foreground">
+      <Link
+        href={`${base}/${facilitator.slug}/`}
+        aria-label={facilitator.displayName}
+        className="text-primary hover:text-primary/80"
+      >
+        {facilitator.displayName}
+      </Link>
+    </td>
+  );
 
   const newFacilitator = (
     <Link href={`${base}/create/`} className="btn btn-primary">
@@ -203,12 +240,27 @@ export default function Facilitators(props: Props) {
             </button>
           </div>
         )}
+        {!isBin && facilitators.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 mb-3">
+            <span className="text-sm text-foreground-muted mr-1">
+              {t("Selected:")} <span>{selected.length}</span>
+            </span>
+            <button
+              type="button"
+              className="btn btn-secondary text-sm"
+              disabled={selected.length === 0}
+              onClick={mergeSelected}
+            >
+              {t("Merge selected")}
+            </button>
+          </div>
+        )}
         {facilitators.length > 0 ? (
           <div className="card overflow-x-auto">
             <table className="min-w-full divide-y divide-border">
               <thead className="bg-bg-tertiary">
                 <tr>
-                  {isBin && (
+                  {
                     <th scope="col" className="px-6 py-3 w-12">
                       <input
                         type="checkbox"
@@ -223,32 +275,22 @@ export default function Facilitators(props: Props) {
                         }
                       />
                     </th>
-                  )}
-                  <th scope="col" className={th}>
-                    {isBin ? t("Name") : t("Display Name")}
-                  </th>
+                  }
                   {isBin ? (
-                    <th scope="col" className={th}>
-                      {t("Deleted")}
-                    </th>
-                  ) : (
                     <>
                       <th scope="col" className={th}>
-                        {t("Linked User")}
+                        {t("Name")}
                       </th>
                       <th scope="col" className={th}>
-                        {t("Guild")}
-                      </th>
-                      <th scope="col" className={th}>
-                        {t("Sessions")}
-                      </th>
-                      <th scope="col" className={th}>
-                        {t("Accreditation")}
-                      </th>
-                      <th scope="col" className={th}>
-                        {t("Organizer")}
+                        {t("Deleted")}
                       </th>
                     </>
+                  ) : (
+                    shownColumns.map((column) => (
+                      <th key={column.key} scope="col" className={th}>
+                        {column.label}
+                      </th>
+                    ))
                   )}
                   <th scope="col" className={`${th} text-right`}>
                     {t("Actions")}
@@ -258,7 +300,7 @@ export default function Facilitators(props: Props) {
               <tbody className="divide-y divide-border">
                 {facilitators.map((facilitator) => (
                   <tr key={facilitator.slug} className="group/row hover:bg-bg-tertiary">
-                    {isBin && (
+                    {
                       <td className="px-6 py-4">
                         <input
                           type="checkbox"
@@ -267,38 +309,27 @@ export default function Facilitators(props: Props) {
                           onChange={(event) => toggle(facilitator.slug, event.target.checked)}
                         />
                       </td>
-                    )}
-                    <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-foreground">
-                      <Link
-                        href={`${base}/${facilitator.slug}/`}
-                        aria-label={facilitator.displayName}
-                        className="text-primary hover:text-primary/80"
-                      >
-                        {facilitator.displayName}
-                      </Link>
-                    </td>
+                    }
                     {isBin ? (
-                      <td className="px-6 py-4 whitespace-nowrap text-sm text-foreground-muted">
-                        {facilitator.deletedAt}
-                      </td>
-                    ) : (
                       <>
+                        {nameCell(facilitator)}
                         <td className="px-6 py-4 whitespace-nowrap text-sm text-foreground-muted">
-                          {facilitator.linked}
-                        </td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm text-foreground-muted">
-                          {facilitator.guild ?? "—"}
-                        </td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm text-foreground-muted">
-                          {facilitator.sessions}
-                        </td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm text-foreground-muted">
-                          {facilitator.accreditation}
-                        </td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm text-foreground-muted">
-                          {facilitator.organizer ?? "—"}
+                          {facilitator.deletedAt}
                         </td>
                       </>
+                    ) : (
+                      shownColumns.map((column) =>
+                        column.key === "name" ? (
+                          nameCell(facilitator)
+                        ) : (
+                          <td
+                            key={column.key}
+                            className="px-6 py-4 whitespace-nowrap text-sm text-foreground-muted"
+                          >
+                            {cell(facilitator, column.key)}
+                          </td>
+                        ),
+                      )
                     )}
                     <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
                       {isBin ? (

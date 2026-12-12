@@ -2,6 +2,7 @@ use laravel::inertia::Page;
 use laravel::prelude::*;
 
 use crate::http::context::Context;
+use crate::http::handlers::sphere_announcements as announcements;
 use crate::http::handlers::{
     about, accept, anonymous, anonymous_enroll, bookmark, content, design, enroll, event, feed, landing, media,
     notifications, panel_cfp as cfp, panel_dashboard as dashboard, panel_event_create as event_create,
@@ -10,6 +11,7 @@ use crate::http::handlers::{
     panel_session_fields as session_fields, panel_time_slots as time_slots, panel_venues as venues, print, propose,
     sphere_settings,
 };
+use crate::http::handlers::{panel_columns as columns, panel_facilitator_merge as merge, panel_tracks as tracks};
 
 /// Django's legacy-link shim: event URLs lost their `chronology/` segment, query kept.
 async fn drop_chronology(request: Request) -> Redirect {
@@ -86,6 +88,7 @@ fn public_routes(route: &mut Router) {
 fn panel_routes(route: &mut Router) {
     route.get("/multiverse/panel/", sphere_settings::show);
     route.post("/multiverse/panel/", sphere_settings::update);
+    announcement_routes(route);
     route.get("/panel/", dashboard::root);
     route.get("/panel/events/new/", dashboard::create_event);
     route.post("/panel/events/new/", event_create::store_event);
@@ -146,6 +149,7 @@ fn panel_routes(route: &mut Router) {
     route.get("/panel/event/{slug}/settings/proposals/", proposal_settings::show);
     route.post("/panel/event/{slug}/settings/proposals/", proposal_settings::update);
     cfp_routes(route);
+    list_tool_routes(route);
     route.get("/panel/event/{slug}/proposals/", proposals::index);
     route.get("/panel/event/{slug}/proposals/create/", proposal_form::create);
     route.post("/panel/event/{slug}/proposals/create/", proposal_form::store);
@@ -161,6 +165,41 @@ fn panel_routes(route: &mut Router) {
         "/panel/event/{slug}/proposals/{proposal}/do/{action}",
         proposals::status,
     );
+}
+
+/// The lists' columns choosers, the facilitators' merge tab, then the event's tracks with
+/// their spaces and managers.
+/// The sphere panel's organization announcements.
+fn announcement_routes(route: &mut Router) {
+    route.get("/multiverse/panel/announcements/", announcements::index);
+    route.get("/multiverse/panel/announcements/create/", announcements::create);
+    route.post("/multiverse/panel/announcements/create/", announcements::store);
+    route.get("/multiverse/panel/announcements/{pk}/edit/", announcements::edit);
+    route.post("/multiverse/panel/announcements/{pk}/edit/", announcements::update);
+    route.get(
+        "/multiverse/panel/announcements/{pk}/do/delete/",
+        announcements::confirm_delete,
+    );
+    route.post(
+        "/multiverse/panel/announcements/{pk}/do/delete/",
+        announcements::destroy,
+    );
+}
+
+fn list_tool_routes(route: &mut Router) {
+    route.get("/panel/event/{slug}/facilitators/columns/", columns::facilitators);
+    route.post("/panel/event/{slug}/facilitators/columns/", columns::store_facilitators);
+    route.get("/panel/event/{slug}/proposals/columns/", columns::proposals);
+    route.post("/panel/event/{slug}/proposals/columns/", columns::store_proposals);
+    route.get("/panel/event/{slug}/facilitators/merge/", merge::show);
+    route.post("/panel/event/{slug}/facilitators/merge/", merge::store);
+    route.post("/panel/event/{slug}/proposals/do/bulk-status", proposals::bulk_status);
+    route.get("/panel/event/{slug}/tracks/", tracks::index);
+    route.get("/panel/event/{slug}/tracks/create/", tracks::create);
+    route.post("/panel/event/{slug}/tracks/create/", tracks::store);
+    route.get("/panel/event/{slug}/tracks/{track}/edit/", tracks::edit);
+    route.post("/panel/event/{slug}/tracks/{track}/edit/", tracks::update);
+    route.post("/panel/event/{slug}/tracks/{track}/do/delete", tracks::destroy);
 }
 
 /// The session configuration: categories, personal data fields and session fields.

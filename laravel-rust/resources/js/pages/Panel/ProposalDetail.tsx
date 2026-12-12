@@ -11,6 +11,7 @@ import { type ReactNode, useState } from "react";
 
 import type { FacilitatorLink } from "../../generated/FacilitatorLink";
 import type { ProposalDetailData as Proposal } from "../../generated/ProposalDetailData";
+import type { ProposalFieldAnswer } from "../../generated/ProposalFieldAnswer";
 import type { ShellProps } from "../../layouts/Shell";
 
 import { DisclosureMenu } from "../../components/DisclosureMenu";
@@ -29,6 +30,7 @@ type Props = {
   chrome: Chrome;
   proposal: Proposal;
   facilitators: FacilitatorLink[];
+  fieldValues: ProposalFieldAnswer[];
   back: string;
 };
 
@@ -63,7 +65,14 @@ function Term({ label, children }: { label: string; children: ReactNode }) {
 }
 
 /** Django's `panel/proposal-detail.html`. */
-export default function ProposalDetail({ shell, chrome, proposal, facilitators, back }: Props) {
+export default function ProposalDetail({
+  shell,
+  chrome,
+  proposal,
+  facilitators,
+  fieldValues,
+  back,
+}: Props) {
   const { t } = translator(shell.locale);
   const [confirming, setConfirming] = useState(false);
   const base = `/panel/event/${chrome.event.slug}`;
@@ -188,6 +197,18 @@ export default function ProposalDetail({ shell, chrome, proposal, facilitators, 
             {proposal.minAge > 0 && <Term label={t("Minimum Age")}>{proposal.minAge}</Term>}
           </dl>
         </Card>
+        {fieldValues.length > 0 && (
+          <Card title={t("Session Fields")}>
+            <dl className="space-y-3">
+              {fieldValues.map((answer) => (
+                <div key={answer.name}>
+                  <dt className="text-xs text-foreground-muted">{answer.name}</dt>
+                  <dd className="text-foreground">{answer.value}</dd>
+                </div>
+              ))}
+            </dl>
+          </Card>
+        )}
         <Card title={t("Facilitators")}>
           {facilitators.length > 0 ? (
             <ul className="space-y-1">

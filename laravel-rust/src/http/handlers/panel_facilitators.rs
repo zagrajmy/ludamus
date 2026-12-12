@@ -11,10 +11,11 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use crate::http::context::{Context, stored};
+use crate::http::handlers::panel_columns as columns;
 use crate::http::panel::{Choice, Panel, panel, safe_next};
 use crate::http::shell::{display_name, set_title};
 
-const ACCREDITATION_TYPES: [(&str, &str); 5] = [
+pub(crate) const ACCREDITATION_TYPES: [(&str, &str); 5] = [
     ("none", "None"),
     ("standard", "Standard"),
     ("guest", "Guest"),
@@ -214,6 +215,7 @@ pub(crate) async fn index(
         false,
     );
 
+    let columns = columns::shown(&panel, columns::List::Facilitators).await?;
     let chrome = panel.chrome().await?;
     let shell = panel.shell().await?;
     let shown_filters = Filters {
@@ -231,6 +233,7 @@ pub(crate) async fn index(
             filters => shown_filters,
             filtersActive => filters_active,
             accreditationTypes => accreditation_choices(&panel.context),
+            columns,
         },
     )
     .into_response())
@@ -269,6 +272,7 @@ pub(crate) async fn bin(Params(slug): Params<String>, request: Request) -> larav
             filters => Filters::default(),
             filtersActive => false,
             accreditationTypes => accreditation_choices(&panel.context),
+            columns => Vec::<columns::Column>::new(),
         },
     )
     .into_response())

@@ -1,7 +1,9 @@
 import { Link, router } from "@inertiajs/react";
+import { useState } from "react";
 
 import type { Choice } from "../../generated/Choice";
 import type { Named } from "../../generated/Named";
+import type { ProposalFieldFilter } from "../../generated/ProposalFieldFilter";
 import type { ProposalFilters as Filters } from "../../generated/ProposalFilters";
 import type { ProposalListItem as Proposal } from "../../generated/ProposalListItem";
 import type { TrackOption } from "../../generated/TrackOption";
@@ -24,6 +26,7 @@ type Props = {
   statuses: Choice[];
   categories: Named[];
   tracks: TrackOption[];
+  sessionFields: ProposalFieldFilter[];
   fullPath: string;
 };
 
@@ -43,8 +46,11 @@ export function proposalTabs(t: (msgid: string) => string, base: string) {
  * The query a filter change navigates to. A bare proposals URL means the pending backlog
  * and the organizer's own track, so status and track always ride along, empty or not.
  */
-function query(filters: Filters) {
+function query(filters: Filters, fields: Record<string, string>) {
   const params = new URLSearchParams();
+  for (const [name, value] of Object.entries(fields)) {
+    if (value !== "") params.set(name, value);
+  }
   params.set("track", filters.track);
   if (filters.search !== "") {
     params.set("search", filters.search);
@@ -60,15 +66,43 @@ export default function Proposals(props: Props) {
   const { shell, chrome, proposals, deleted, filters } = props;
   const { t } = translator(shell.locale);
   const base = `/panel/event/${chrome.event.slug}/proposals`;
-  const visit = (changed: Partial<Filters>) =>
-    router.visit(`${base}/?${query({ ...filters, ...changed })}`, {
+  const [selected, setSelected] = useState<number[]>([]);
+  const [busy, setBusy] = useState(false);
+  const toggle = (id: number, on: boolean) =>
+    setSelected((current) => (on ? [...current, id] : current.filter((other) => other !== id)));
+  // NOTE: Django's `bulk-status.ts` form, sent as one request whatever the selection.
+  const bulk = (action: string) =>
+    router.post(
+      `${base}/do/bulk-status`,
+      { action, proposal_ids: selected, next: props.fullPath },
+      {
+        preserveScroll: true,
+        onStart: () => setBusy(true),
+        onFinish: () => setBusy(false),
+        onSuccess: () => setSelected([]),
+      },
+    );
+  const bulkButtons: [string, string, string][] = [
+    ["accept", t("Accept"), "btn-primary"],
+    ["hold", t("Hold"), "btn-secondary"],
+    ["pending", t("Move to pending"), "btn-secondary"],
+    ["reject", t("Reject"), "btn-danger"],
+  ];
+  const shownFields = Object.fromEntries(
+    props.sessionFields.map((sessionField) => [`field_${sessionField.id}`, sessionField.value]),
+  );
+  const visit = (changed: Partial<Filters>, fields: Record<string, string> = shownFields) =>
+    router.visit(`${base}/?${query({ ...filters, ...changed }, fields)}`, {
       preserveScroll: true,
       preserveState: false,
     });
-  const read = (form: HTMLFormElement): Partial<Filters> => {
+  const submit = (form: HTMLFormElement) => {
     const data = new FormData(form);
     const value = (name: string) => String(data.get(name) ?? "");
-    return { search: value("search").trim(), category: value("category"), status: value("status") };
+    visit(
+      { search: value("search").trim(), category: value("category"), status: value("status") },
+      Object.fromEntries(Object.keys(shownFields).map((name) => [name, value(name)])),
+    );
   };
 
   const create = (
@@ -127,11 +161,11 @@ export default function Proposals(props: Props) {
             className="flex flex-wrap gap-4 items-end"
             onSubmit={(event) => {
               event.preventDefault();
-              visit(read(event.currentTarget));
+              submit(event.currentTarget);
             }}
             onChange={(event) => {
               if ((event.target as HTMLElement).tagName === "SELECT") {
-                visit(read(event.currentTarget));
+                submit(event.currentTarget);
               }
             }}
           >
@@ -199,6 +233,31 @@ export default function Proposals(props: Props) {
                 </optgroup>
               </select>
             </div>
+            {props.sessionFields.map((sessionField) => (
+              <div key={sessionField.id} className="w-full sm:w-48 min-w-0">
+                <label
+                  htmlFor={`filter-field-${sessionField.id}`}
+                  title={sessionField.name}
+                  className={label}
+                >
+                  {sessionField.name}
+                </label>
+                {/* NOTE: only select fields are filterable, so every field here is one. */}
+                <select
+                  id={`filter-field-${sessionField.id}`}
+                  name={`field_${sessionField.id}`}
+                  defaultValue={sessionField.value}
+                  className={field}
+                >
+                  <option value="">—</option>
+                  {sessionField.options.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ))}
             <div className="flex items-center gap-2">
               <button type="submit" className="sr-only">
                 {t("Filter")}
@@ -212,11 +271,42 @@ export default function Proposals(props: Props) {
             </div>
           </form>
         </div>
+        {proposals.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 mb-3">
+            <span className="text-sm text-foreground-muted mr-1">
+              {t("Selected:")} <span>{selected.length}</span>
+            </span>
+            <span className="text-sm text-foreground-muted">{t("Set status:")}</span>
+            {bulkButtons.map(([action, label, variant]) => (
+              <button
+                key={action}
+                type="button"
+                className={`btn ${variant} text-sm`}
+                disabled={selected.length === 0 || busy}
+                onClick={() => bulk(action)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
         {proposals.length > 0 ? (
           <div className="card overflow-x-auto">
             <table className="min-w-full divide-y divide-border">
               <thead className="bg-bg-tertiary">
                 <tr>
+                  <th scope="col" className="px-6 py-3 w-12">
+                    <input
+                      type="checkbox"
+                      aria-label={t("Select all proposals")}
+                      checked={selected.length === proposals.length}
+                      onChange={(event) =>
+                        setSelected(
+                          event.target.checked ? proposals.map((proposal) => proposal.id) : [],
+                        )
+                      }
+                    />
+                  </th>
                   <th scope="col" className={th}>
                     {t("Title")}
                   </th>
@@ -237,6 +327,14 @@ export default function Proposals(props: Props) {
               <tbody className="bg-bg-secondary divide-y divide-border">
                 {proposals.map((proposal) => (
                   <tr key={proposal.id} className="hover:bg-bg-tertiary">
+                    <td className="px-6 py-4">
+                      <input
+                        type="checkbox"
+                        aria-label={t("Select %(title)s", { title: proposal.title })}
+                        checked={selected.includes(proposal.id)}
+                        onChange={(event) => toggle(proposal.id, event.target.checked)}
+                      />
+                    </td>
                     <td
                       className="px-6 py-4 max-w-xs truncate text-sm font-medium text-foreground"
                       title={proposal.title}
@@ -285,7 +383,7 @@ export default function Proposals(props: Props) {
                 </p>
                 {props.statusFiltered && (
                   <Link
-                    href={`${base}/?${query({ ...filters, status: "all" })}`}
+                    href={`${base}/?${query({ ...filters, status: "all" }, shownFields)}`}
                     className="btn btn-secondary"
                   >
                     {t("Show all statuses")}

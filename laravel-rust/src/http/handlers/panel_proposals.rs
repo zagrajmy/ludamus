@@ -12,7 +12,7 @@ use ts_rs::TS;
 use crate::http::context::Locale;
 use crate::http::handlers::accept;
 use crate::http::handlers::event::duration_label;
-use crate::http::panel::{Choice, Named, Panel, panel, safe_next};
+use crate::http::panel::{Choice, Named, Panel, panel, query_pairs, query_value, safe_next};
 use crate::http::shell::{encode_next, set_title};
 
 const STATUSES: [(&str, &str); 4] = [
@@ -228,6 +228,79 @@ async fn deleted_rows(event_id: i64) -> laravel::Result<Vec<ListRow>> {
     .await
 }
 
+/// A select session field the list filters on, its options and the chosen one.
+#[derive(Serialize, TS)]
+#[ts(export, rename = "ProposalFieldFilter")]
+struct FieldFilter {
+    id: i64,
+    name: String,
+    options: Vec<Choice>,
+    value: String,
+}
+
+#[derive(db::FromRow)]
+struct OptionRow {
+    field_id: i64,
+    label: String,
+    value: String,
+}
+
+#[derive(db::FromRow)]
+struct Answered {
+    session_id: i64,
+}
+
+/// Django's `field_<pk>` filters: only the event's select fields, each an exact answer, all
+/// of them at once. A key naming another event's field or a free-text one is dropped.
+async fn field_filters(panel: &Panel, mut rows: Vec<ListRow>) -> laravel::Result<(Vec<FieldFilter>, Vec<ListRow>)> {
+    let event_id = panel.event.id;
+    let fields: Vec<Named> = db::query!(
+        "SELECT id, name FROM session_field WHERE event_id = {event_id} AND field_type = 'select'
+         ORDER BY \"order\", name, id"
+    )
+    .select_as()
+    .await?;
+    let options: Vec<OptionRow> = db::query!(
+        "SELECT o.field_id AS field_id, o.label AS label, o.value AS value FROM session_field_option o
+         JOIN session_field f ON f.id = o.field_id
+         WHERE f.event_id = {event_id} ORDER BY o.\"order\", o.id"
+    )
+    .select_as()
+    .await?;
+    let requested = query_pairs(panel.context.query.as_deref());
+    let mut filters = Vec::with_capacity(fields.len());
+    for field in fields {
+        let key = format!("field_{}", field.id);
+        let value = query_value(&requested, &key);
+        if !value.is_empty() {
+            let field_id = field.id;
+            // NOTE: Python's `json.dumps` escapes non-ASCII, so the stored text is compared decoded.
+            let answered: Vec<Answered> = db::query!(
+                "SELECT session_id FROM session_field_value
+                 WHERE field_id = {field_id} AND json_valid(value) AND json_type(value) = 'text'
+                   AND json_extract(value, '$') = {value}"
+            )
+            .select_as()
+            .await?;
+            rows.retain(|row| answered.iter().any(|answer| answer.session_id == row.id));
+        }
+        filters.push(FieldFilter {
+            options: options
+                .iter()
+                .filter(|option| option.field_id == field.id)
+                .map(|option| Choice {
+                    value: option.value.clone(),
+                    label: option.label.clone(),
+                })
+                .collect(),
+            id: field.id,
+            name: field.name,
+            value,
+        });
+    }
+    Ok((filters, rows))
+}
+
 /// The list's status filter: absent means the pending backlog, unknown means every status.
 fn status_filter(raw: Option<String>) -> String {
     let raw = raw.unwrap_or_else(|| "pending".to_owned());
@@ -271,6 +344,7 @@ pub(crate) async fn index(
         multi,
     })
     .await?;
+    let (session_fields, rows) = field_filters(&panel, rows).await?;
     let deleted = deleted_rows(event_id).await?;
     let total = db::query!("SELECT COUNT(*) FROM session WHERE event_id = {event_id} AND deleted_at IS NULL")
         .scalar::<i64>()
@@ -293,7 +367,7 @@ pub(crate) async fn index(
     };
     let proposals: Vec<ListItem> = rows.into_iter().map(|row| list_item(&panel, row)).collect();
     let deleted: Vec<ListItem> = deleted.into_iter().map(|row| list_item(&panel, row)).collect();
-    set_title(&panel.context, &panel.t("Proposals"), false);
+    panel.set_title("Proposals");
     let full_path = panel.context.query.as_ref().map_or_else(
         || panel.context.path.clone(),
         |query| format!("{}?{query}", panel.context.path),
@@ -314,6 +388,7 @@ pub(crate) async fn index(
             statuses => status_choices(&panel),
             categories,
             tracks,
+            sessionFields => session_fields,
             fullPath => full_path,
         },
     )
@@ -344,6 +419,56 @@ struct AgendaRow {
     space_name: Option<String>,
     start_time: String,
     end_time: String,
+}
+
+#[derive(db::FromRow)]
+struct AnswerRow {
+    name: String,
+    value: String,
+}
+
+/// A session field's answer as the detail page shows it.
+#[derive(Serialize, TS)]
+#[ts(export, rename = "ProposalFieldAnswer")]
+struct FieldAnswer {
+    name: String,
+    value: String,
+}
+
+/// Django's `format_field_value`: a list joined with commas, a flag as Yes or No.
+pub(crate) fn value_text(panel: &Panel, value: &serde_json::Value) -> String {
+    match value {
+        serde_json::Value::Array(items) => items
+            .iter()
+            .map(|item| item.as_str().map_or_else(|| item.to_string(), str::to_owned))
+            .collect::<Vec<_>>()
+            .join(", "),
+        serde_json::Value::Bool(flag) => panel.t(if *flag { "Yes" } else { "No" }),
+        serde_json::Value::String(text) => text.clone(),
+        other @ (serde_json::Value::Null | serde_json::Value::Number(_) | serde_json::Value::Object(_)) => {
+            other.to_string()
+        }
+    }
+}
+
+/// A proposal's session field answers, in the fields' order.
+async fn field_answers(panel: &Panel, proposal_id: i64) -> laravel::Result<Vec<FieldAnswer>> {
+    let event_id = panel.event.id;
+    let answers: Vec<AnswerRow> = db::query!(
+        "SELECT f.name AS name, v.value AS value
+         FROM session_field_value v JOIN session_field f ON f.id = v.field_id
+         WHERE v.session_id = {proposal_id} AND f.event_id = {event_id}
+         ORDER BY f.\"order\", f.name"
+    )
+    .select_as()
+    .await?;
+    Ok(answers
+        .into_iter()
+        .map(|answer| FieldAnswer {
+            value: serde_json::from_str(&answer.value).map_or(answer.value, |parsed| value_text(panel, &parsed)),
+            name: answer.name,
+        })
+        .collect())
 }
 
 #[derive(Serialize, TS, db::FromRow)]
@@ -436,6 +561,7 @@ pub(crate) async fn show(
     )
     .select_as()
     .await?;
+    let field_values = field_answers(&panel, proposal_id).await?;
 
     let (date_time, time) = formats(panel.context.locale);
     let scheduled = agenda.map(|item| {
@@ -476,7 +602,7 @@ pub(crate) async fn show(
     let shell = panel.shell().await?;
     Ok(inertia::render(
         "Panel/ProposalDetail",
-        props! { shell, chrome, proposal => detail, facilitators, back },
+        props! { shell, chrome, proposal => detail, facilitators, fieldValues => field_values, back },
     )
     .into_response())
 }
@@ -616,21 +742,13 @@ fn detail_with_next(panel: &Panel, request: &Request, proposal_id: i64) -> Strin
     }
 }
 
-/// Django's `ProposalStatusService._set_status`: a placed session can only be accepted,
-/// and the first acceptance tells the people behind it.
-pub(crate) async fn status(
-    Params((slug, proposal_id, action)): Params<(String, i64, String)>,
-    request: Request,
-) -> laravel::Result<Response> {
-    let Some(&(_, target, message)) = TRANSITIONS.iter().find(|(name, ..)| *name == action) else {
-        return Err(laravel::abort(404));
-    };
-    let panel = panel!(request, slug, true);
-    let detail = detail_with_next(&panel, &request, proposal_id);
+/// Django's `ProposalStatusService._set_status` for one proposal of this event, with the
+/// acceptance mails it owes; the caller sends them once the transaction is in.
+async fn transition(panel: &Panel, proposal_id: i64, target: &'static str) -> laravel::Result<Transition> {
     let (event_id, event_name) = (panel.event.id, panel.event.name.clone());
     let now = panel.context.now_stored();
     let url = format!("{}/event/{}/", panel.context.sphere_origin(), panel.event.slug);
-    let outcome = db::transaction(async |tx| {
+    db::transaction(async |tx| {
         let row: Option<StatusRow> = db::query!(
             tx,
             "SELECT s.title AS title, s.status AS status, s.contact_email AS contact_email,
@@ -670,7 +788,22 @@ pub(crate) async fn status(
         };
         accept::announce(tx, &accepted, &link, &now).await.map(Transition::Done)
     })
-    .await?;
+    .await
+}
+
+/// Django's `ProposalStatusService._set_status`: a placed session can only be accepted,
+/// and the first acceptance tells the people behind it.
+pub(crate) async fn status(
+    Params((slug, proposal_id, action)): Params<(String, i64, String)>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let Some(&(_, target, message)) = TRANSITIONS.iter().find(|(name, ..)| *name == action) else {
+        return Err(laravel::abort(404));
+    };
+    let panel = panel!(request, slug, true);
+    let detail = detail_with_next(&panel, &request, proposal_id);
+    let event_id = panel.event.id;
+    let outcome = transition(&panel, proposal_id, target).await?;
     match outcome {
         Transition::Missing => not_found(&panel, back_to_list(&panel, &request)),
         Transition::Scheduled => {
@@ -693,4 +826,85 @@ pub(crate) async fn status(
             Ok(Redirect::to(detail).into_response())
         }
     }
+}
+
+#[laravel::input]
+pub(crate) struct BulkStatusInput {
+    #[serde(default)]
+    action: String,
+    #[serde(default)]
+    proposal_ids: Vec<i64>,
+}
+
+/// Django's `ProposalBulkStatusActionView`: one transition for each picked proposal of
+/// this event, then one message for each outcome.
+pub(crate) async fn bulk_status(Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
+    let panel = panel!(request, slug, true);
+    let back = back_to_list(&panel, &request);
+    let input: BulkStatusInput = request.parse()?;
+    let Some(&(_, target, _)) = TRANSITIONS.iter().find(|(name, ..)| *name == input.action) else {
+        inertia::flash("error", panel.t("Unknown bulk action."))?;
+        return Ok(Redirect::to(back).into_response());
+    };
+    let mut ids = input.proposal_ids;
+    ids.sort_unstable();
+    ids.dedup();
+    if ids.is_empty() {
+        inertia::flash("warning", panel.t("No proposals selected."))?;
+        return Ok(Redirect::to(back).into_response());
+    }
+    let (mut applied, mut scheduled, mut missing) = (0_u64, 0_u64, 0_u64);
+    for &proposal_id in &ids {
+        match transition(&panel, proposal_id, target).await? {
+            Transition::Done(mails) => {
+                applied = applied.saturating_add(1);
+                accept::send(mails).await;
+            }
+            Transition::Scheduled => scheduled = scheduled.saturating_add(1),
+            Transition::Missing => missing = missing.saturating_add(1),
+        }
+    }
+    let event_id = panel.event.id;
+    tracing::info!(
+        event_id,
+        status = target,
+        applied,
+        scheduled,
+        missing,
+        user_id = panel.user_id,
+        "proposal statuses set in bulk"
+    );
+    let locale = panel.context.locale;
+    let counted = |singular: &str, plural: &str, count: u64| {
+        locale
+            .n(singular, plural, count)
+            .replace("%(count)d", &count.to_string())
+    };
+    if applied > 0 {
+        inertia::flash(
+            "success",
+            counted("%(count)d proposal updated.", "%(count)d proposals updated.", applied),
+        )?;
+    }
+    if scheduled > 0 {
+        inertia::flash(
+            "warning",
+            counted(
+                "%(count)d scheduled proposal was skipped; remove it from the timetable to change its status.",
+                "%(count)d scheduled proposals were skipped; remove them from the timetable to change their status.",
+                scheduled,
+            ),
+        )?;
+    }
+    if missing > 0 {
+        inertia::flash(
+            "error",
+            counted(
+                "%(count)d proposal could not be found.",
+                "%(count)d proposals could not be found.",
+                missing,
+            ),
+        )?;
+    }
+    Ok(Redirect::to(back).into_response())
 }
