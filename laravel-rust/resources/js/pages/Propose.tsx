@@ -1,6 +1,7 @@
 import { router } from "@inertiajs/react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
+import { Dropzone } from "../components/Dropzone";
 import { FIELD_ICONS } from "../components/field-icons";
 import { Icon, type IconData } from "../components/Icon";
 import {
@@ -65,6 +66,7 @@ type DetailsData = {
   privateFields: Field[];
   tracks: { id: number; name: string; checked: boolean }[];
   trackError: string | null;
+  cover: { url: string | null; name: string; error: string | null };
   reusable: { id: number; title: string; eventName: string; values: CopyValues }[];
 };
 type Shown = { name: string; value: string; isPublic: boolean; icon: string };
@@ -99,6 +101,10 @@ const control =
 const border = (invalid: boolean) => (invalid ? "border-danger" : "border-border");
 const inplace =
   "rounded-md border border-dashed border-border bg-transparent px-2 py-1 text-foreground placeholder:text-foreground-muted hover:border-foreground-muted focus:outline-none focus:ring-2 focus:ring-primary aria-invalid:border-danger";
+const COVER_ACCEPT = "image/jpeg,image/png,image/webp,image/avif";
+// Django's `inplace_look(shape="textarea")`: a control dressed as the text it writes.
+const INPLACE_TEXTAREA =
+  "[font:inherit] [color:inherit] [letter-spacing:inherit] bg-transparent border-0 rounded-md px-1.5 py-0.5 -mx-1.5 -my-0.5 max-sm:text-base transition-[background-color,box-shadow] duration-150 hover:duration-0 hover:bg-foreground/5 focus:outline-none focus:ring-2 focus:ring-primary/40 placeholder:text-foreground-muted not-focus:outline-1 not-focus:outline-warm-400 dark:not-focus:outline-neutral-600 aria-invalid:outline-danger not-focus:outline-dashed block w-[calc(100%+0.75rem)] [@supports(field-sizing:content)]:resize-none field-sizing-content placeholder-shown:min-h-[3lh]";
 const sectionHeading = "text-sm font-medium text-foreground-muted mb-2";
 const card = "border border-border rounded-2xl p-5";
 
@@ -571,6 +577,7 @@ function DetailsStep({
   nav: ReactNode;
 }) {
   const { values, errors } = data;
+  const [coverCleared, setCoverCleared] = useState(false);
   const sole = data.durations.length === 1 ? data.durations[0] : null;
   const invalid = (key: Builtin) => errors[key].length > 0 || undefined;
   const errorId = (key: Builtin) => (errors[key].length > 0 ? `id_${key}_error` : "");
@@ -602,184 +609,205 @@ function DetailsStep({
     >
       <h2 className="sr-only">{t.t("Session Details")}</h2>
       <div className="px-6 pt-6">{stepper}</div>
-      <div data-session-info className="px-6 py-4">
-        <div className="mb-4 text-lg font-semibold text-foreground">
-          <label htmlFor="id_title" className="sr-only">
-            {t.t("Title")}
-          </label>
-          <input
-            type="text"
-            id="id_title"
-            name="title"
-            maxLength={255}
-            required
-            defaultValue={values.title}
-            placeholder={t.t("Session title")}
-            aria-invalid={invalid("title")}
-            aria-describedby={describedBy(errorId("title"))}
-            className={`${inplace} w-full text-lg font-semibold`}
-          />
-          <Errors id={errorId("title")} errors={errors.title} />
-        </div>
-        <div className="flex items-center gap-3 mb-4 font-medium text-foreground">
-          <label htmlFor="id_facilitator_name" className="sr-only">
-            {t.t("Presenter name")}
-          </label>
-          <input
-            type="text"
-            id="id_facilitator_name"
-            name="facilitator_name"
-            maxLength={255}
-            required
-            defaultValue={values.facilitator_name}
-            placeholder={t.t("Your name or nickname")}
-            aria-invalid={invalid("facilitator_name")}
-            aria-describedby={describedBy(errorId("facilitator_name"))}
-            className={`${inplace} [field-sizing:content] min-w-48 max-w-full`}
-          />
-          <Errors id={errorId("facilitator_name")} errors={errors.facilitator_name} />
-        </div>
-        <div className="grid grid-flow-col auto-cols-auto items-end justify-between sm:justify-start gap-x-4 sm:gap-x-6 w-full mb-4">
-          {sole ? (
-            <>
-              <input type="hidden" name="duration" value={sole.value} />
-              {fact(
-                null,
-                <>
-                  <span className="sr-only">{t.t("Duration")}:</span>
-                  {sole.label}
-                </>,
-                clockMini,
-              )}
-            </>
-          ) : (
-            data.durations.length > 1 &&
-            fact(
-              <label htmlFor="id_duration" className="text-xs">
-                {t.t("Duration")}
-              </label>,
-              <select
-                id="id_duration"
-                name="duration"
-                required
-                defaultValue={values.duration}
-                aria-invalid={invalid("duration")}
-                className={inplace}
-              >
-                <option value="">–</option>
-                {data.durations.map((duration) => (
-                  <option key={duration.value} value={duration.value}>
-                    {duration.label}
-                  </option>
-                ))}
-              </select>,
-              clockMini,
-            )
-          )}
-          {fact(
-            <label htmlFor="id_participants_limit" className="text-xs">
-              {t.tc("session capacity", "Seats")}
-            </label>,
-            <input
-              type="text"
-              id="id_participants_limit"
-              name="participants_limit"
-              inputMode="numeric"
-              pattern={"\\s*\\d+(\\s*[\\-–—−]\\s*\\d+)?\\s*"}
-              title={t.t("A number of seats, or a range like 3–6.")}
-              placeholder={data.seats.placeholder}
-              required={data.seats.required}
-              defaultValue={values.participants_limit}
-              aria-invalid={invalid("participants_limit")}
-              aria-describedby={describedBy(errorId("participants_limit"))}
-              className={`${inplace} w-20 text-center`}
-            />,
-            usersMini,
-          )}
-          {fact(
-            <label htmlFor="id_min_age" className="text-xs">
-              {t.t("Minimum age")}
-            </label>,
-            <span className="inline-flex items-center">
-              <input
-                type="number"
-                id="id_min_age"
-                name="min_age"
-                min={0}
-                max={80}
-                defaultValue={values.min_age}
-                aria-invalid={invalid("min_age")}
-                aria-describedby={describedBy(errorId("min_age"))}
-                className={`${inplace} [field-sizing:content] min-w-[4ch] text-center [appearance:textfield]`}
-              />
-              <span aria-hidden="true">+</span>
-            </span>,
-          )}
-        </div>
-        <Errors id={errorId("participants_limit")} errors={errors.participants_limit} />
-        <Errors id={errorId("min_age")} errors={errors.min_age} />
-        <Errors id={errorId("duration")} errors={errors.duration} />
-        <div className="mb-4">
-          <label
-            htmlFor="id_description"
-            data-morph="desc-label"
-            className="block mb-1 text-sm font-medium text-foreground-secondary"
-          >
-            {t.t("About this session")}
-          </label>
-          <textarea
-            id="id_description"
-            name="description"
-            rows={4}
-            required
-            defaultValue={values.description}
-            placeholder={t.t(
-              "What awaits participants: what it is about, how it goes, what to expect.",
-            )}
-            aria-invalid={invalid("description")}
-            aria-describedby={describedBy(errorId("description"))}
-            className={`${inplace} w-full text-sm leading-5`}
-          />
-          <Errors id={errorId("description")} errors={errors.description} />
-        </div>
-        <div data-session-fields>
-          {data.publicFields.map((field) => (
-            <DynamicField key={field.key} t={t} field={field} badge={false} />
-          ))}
-          {data.tracks.length > 0 && (
-            <fieldset
-              className="flex flex-col gap-y-1 mb-4"
-              aria-describedby={data.trackError ? "propose-track-error" : undefined}
-            >
-              <legend className="text-sm font-medium text-foreground-secondary">
-                {t.t("Tracks")}{" "}
-                <span className="text-danger" aria-hidden="true">
-                  *
-                </span>
-                <span className="sr-only">({t.t("required")})</span>
-              </legend>
-              <div className="mt-2 space-y-1">
-                {data.tracks.map((track) => (
-                  <label key={track.id} className="flex items-center cursor-pointer">
-                    <input
-                      type="checkbox"
-                      id={`id_track_${track.id}`}
-                      name="track_pks[]"
-                      value={track.id}
-                      defaultChecked={track.checked}
-                      className="w-4 h-4 rounded border border-border accent-primary"
-                    />
-                    <span className="ml-2 text-sm text-foreground">{track.name}</span>
-                  </label>
-                ))}
+      <div className="px-6 py-4">
+        <div data-session-info>
+          <div className="grid md:grid-cols-2 md:items-start gap-x-6">
+            <div className="min-w-0">
+              <div className="mb-4 text-lg font-semibold text-foreground">
+                <label htmlFor="id_title" className="sr-only">
+                  {t.t("Title")}
+                </label>
+                <input
+                  type="text"
+                  id="id_title"
+                  name="title"
+                  maxLength={255}
+                  required
+                  defaultValue={values.title}
+                  placeholder={t.t("Session title")}
+                  aria-invalid={invalid("title")}
+                  aria-describedby={describedBy(errorId("title"))}
+                  className={`${inplace} w-full text-lg font-semibold`}
+                />
+                <Errors id={errorId("title")} errors={errors.title} />
               </div>
-              {data.trackError && (
-                <p id="propose-track-error" className="text-sm text-danger">
-                  {data.trackError}
-                </p>
-              )}
-            </fieldset>
-          )}
+              <div className="flex items-center gap-3 mb-4 font-medium text-foreground">
+                <label htmlFor="id_facilitator_name" className="sr-only">
+                  {t.t("Presenter name")}
+                </label>
+                <input
+                  type="text"
+                  id="id_facilitator_name"
+                  name="facilitator_name"
+                  maxLength={255}
+                  required
+                  defaultValue={values.facilitator_name}
+                  placeholder={t.t("Your name or nickname")}
+                  aria-invalid={invalid("facilitator_name")}
+                  aria-describedby={describedBy(errorId("facilitator_name"))}
+                  className={`${inplace} [field-sizing:content] min-w-48 max-w-full`}
+                />
+                <Errors id={errorId("facilitator_name")} errors={errors.facilitator_name} />
+              </div>
+              <div className="grid grid-flow-col auto-cols-auto items-end justify-between sm:justify-start gap-x-4 sm:gap-x-6 w-full mb-4">
+                {sole ? (
+                  <>
+                    <input type="hidden" name="duration" value={sole.value} />
+                    {fact(
+                      null,
+                      <>
+                        <span className="sr-only">{t.t("Duration")}:</span>
+                        {sole.label}
+                      </>,
+                      clockMini,
+                    )}
+                  </>
+                ) : (
+                  data.durations.length > 1 &&
+                  fact(
+                    <label htmlFor="id_duration" className="text-xs">
+                      {t.t("Duration")}
+                    </label>,
+                    <select
+                      id="id_duration"
+                      name="duration"
+                      required
+                      defaultValue={values.duration}
+                      aria-invalid={invalid("duration")}
+                      className={inplace}
+                    >
+                      <option value="">–</option>
+                      {data.durations.map((duration) => (
+                        <option key={duration.value} value={duration.value}>
+                          {duration.label}
+                        </option>
+                      ))}
+                    </select>,
+                    clockMini,
+                  )
+                )}
+                {fact(
+                  <label htmlFor="id_participants_limit" className="text-xs">
+                    {t.tc("session capacity", "Seats")}
+                  </label>,
+                  <input
+                    type="text"
+                    id="id_participants_limit"
+                    name="participants_limit"
+                    inputMode="numeric"
+                    pattern={"\\s*\\d+(\\s*[\\-–—−]\\s*\\d+)?\\s*"}
+                    title={t.t("A number of seats, or a range like 3–6.")}
+                    placeholder={data.seats.placeholder}
+                    required={data.seats.required}
+                    defaultValue={values.participants_limit}
+                    aria-invalid={invalid("participants_limit")}
+                    aria-describedby={describedBy(errorId("participants_limit"))}
+                    className={`${inplace} w-20 text-center`}
+                  />,
+                  usersMini,
+                )}
+                {fact(
+                  <label htmlFor="id_min_age" className="text-xs">
+                    {t.t("Minimum age")}
+                  </label>,
+                  <span className="inline-flex items-center">
+                    <input
+                      type="number"
+                      id="id_min_age"
+                      name="min_age"
+                      min={0}
+                      max={80}
+                      defaultValue={values.min_age}
+                      aria-invalid={invalid("min_age")}
+                      aria-describedby={describedBy(errorId("min_age"))}
+                      className={`${inplace} [field-sizing:content] min-w-[4ch] text-center [appearance:textfield]`}
+                    />
+                    <span aria-hidden="true">+</span>
+                  </span>,
+                )}
+              </div>
+              <Errors id={errorId("participants_limit")} errors={errors.participants_limit} />
+              <Errors id={errorId("min_age")} errors={errors.min_age} />
+              <Errors id={errorId("duration")} errors={errors.duration} />
+            </div>
+            <div className="mb-6 min-w-0">
+              <Dropzone
+                id="id_cover_image"
+                name="cover_image"
+                label={t.t("Cover image")}
+                accept={COVER_ACCEPT}
+                initialUrl={data.cover.url ?? ""}
+                initialName={data.cover.name}
+                error={data.cover.error ?? undefined}
+                crop="card"
+                onPick={(picked) => setCoverCleared(picked.clear)}
+                t={t.t}
+              />
+              {coverCleared && <input type="hidden" name="cover_image-clear" value="on" />}
+            </div>
+          </div>
+          <div className="mb-6">
+            <h3
+              className="text-sm font-semibold mb-2 text-foreground-secondary"
+              data-morph="desc-label"
+            >
+              <label htmlFor="id_description">{t.t("About this session")}</label>
+            </h3>
+            <div className="text-sm leading-5 text-foreground">
+              <textarea
+                id="id_description"
+                name="description"
+                required
+                defaultValue={values.description}
+                placeholder={t.t(
+                  "What awaits participants: what it is about, how it goes, what to expect.",
+                )}
+                aria-invalid={invalid("description")}
+                aria-describedby={describedBy(errorId("description"))}
+                className={INPLACE_TEXTAREA}
+              />
+            </div>
+            <Errors id={errorId("description")} errors={errors.description} />
+          </div>
+          <div className="mb-6" data-session-fields>
+            {data.publicFields.map((field) => (
+              <DynamicField key={field.key} t={t} field={field} badge={false} />
+            ))}
+            {data.tracks.length > 0 && (
+              <fieldset
+                className="flex flex-col gap-y-1 mb-4"
+                aria-describedby={data.trackError ? "propose-track-error" : undefined}
+              >
+                <legend className="text-sm font-medium text-foreground-secondary">
+                  {t.t("Tracks")}{" "}
+                  <span className="text-danger" aria-hidden="true">
+                    *
+                  </span>
+                  <span className="sr-only">({t.t("required")})</span>
+                </legend>
+                <div className="mt-2 space-y-1">
+                  {data.tracks.map((track) => (
+                    <label key={track.id} className="flex items-center cursor-pointer">
+                      <input
+                        type="checkbox"
+                        id={`id_track_${track.id}`}
+                        name="track_pks[]"
+                        value={track.id}
+                        defaultChecked={track.checked}
+                        className="w-4 h-4 rounded border border-border accent-primary"
+                      />
+                      <span className="ml-2 text-sm text-foreground">{track.name}</span>
+                    </label>
+                  ))}
+                </div>
+                {data.trackError && (
+                  <p id="propose-track-error" className="text-sm text-danger">
+                    {data.trackError}
+                  </p>
+                )}
+              </fieldset>
+            )}
+          </div>
         </div>
       </div>
       {data.privateFields.length > 0 && (
