@@ -1496,6 +1496,10 @@ mod panel {
             .cookie("sessionid", SESSION_KEY)
             .await
             .assert_status(404);
+        app.get("/e/ABROAD/qr.svg")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_status(404);
         let signups = "SELECT COUNT(*) FROM encounter_rsvp WHERE encounter_id = ?";
         assert_eq!(
             count(signups, theirs).await?,

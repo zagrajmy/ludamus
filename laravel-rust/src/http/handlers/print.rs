@@ -414,11 +414,16 @@ fn resolve_range(context: &Context, query: &PrintQuery, event: (Timestamp, Times
 
 /// Django's `qr_svg`: inline SVG, dark modules `#111827` at four pixels each, no XML declaration.
 fn qr_svg(url: &str) -> String {
+    qr_svg_in(url, "#111827")
+}
+
+/// Django's `qr_svg` with its `dark` colour.
+pub(crate) fn qr_svg_in(url: &str, dark: &str) -> String {
     QrCode::new(url.as_bytes()).map_or_default(|code| {
         let image = code
             .render::<svg::Color<'_>>()
             .module_dimensions(4, 4)
-            .dark_color(svg::Color("#111827"))
+            .dark_color(svg::Color(dark))
             .light_color(svg::Color("#ffffff"))
             .build();
         image

@@ -1,24 +1,128 @@
 import { router } from "@inertiajs/react";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 
 import type { EncounterDetail } from "../generated/EncounterDetail";
 import type { Translate } from "../i18n";
 
 import { Avatar } from "../components/Avatar";
+import { DisclosureMenu } from "../components/DisclosureMenu";
 import { Icon } from "../components/Icon";
 import {
   arrowDownTrayMini,
   calendarDaysMini,
   calendarMini,
   checkCircleMini,
+  clipboardDocumentSolid,
   mapPinMini,
   puzzlePieceMini,
+  qrCodeMini,
+  shareMini,
   usersMini,
 } from "../components/icons";
 import { translator } from "../i18n";
 import { Shell, type ShellProps } from "../layouts/Shell";
 
 type T = Translate["t"];
+
+const MENU_ITEM =
+  "relative flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-foreground rounded-lg hover:bg-bg-tertiary";
+
+/** Django's `tessera_copy` as a menu item: the confirmation floats above, the item keeps its size. */
+function CopyItem({ text, label, t }: { text: string; label: string; t: T }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <button
+      type="button"
+      className={MENU_ITEM}
+      onClick={() => {
+        void navigator.clipboard.writeText(text).then(() => {
+          setCopied(true);
+          window.setTimeout(() => setCopied(false), 1600);
+        });
+      }}
+    >
+      <Icon icon={clipboardDocumentSolid} className="h-4 w-4" />
+      {label}
+      <span
+        role="status"
+        aria-live="polite"
+        data-show={copied ? "" : undefined}
+        className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-1 -translate-x-1/2 whitespace-nowrap rounded-md bg-bg-secondary px-2 py-1 text-xs font-medium text-foreground shadow-(--shadow-card) ring-1 ring-border opacity-0 transition duration-150 data-[show]:opacity-100"
+      >
+        {copied ? t("Copied!") : ""}
+      </span>
+    </button>
+  );
+}
+
+/** Django's `encounter/_organizer_actions.html` share menu and its QR dialog. */
+function OrganizerShare({ encounter, t }: { encounter: EncounterDetail; t: T }) {
+  const qr = useRef<HTMLDialogElement>(null);
+  return (
+    <div className="card">
+      <div className="card-body">
+        <DisclosureMenu
+          id="encounter-share-menu"
+          label={t("Share")}
+          buttonClass="btn btn-secondary w-full"
+          button={
+            <>
+              <Icon icon={shareMini} className="h-4 w-4" />
+              {t("Share")}
+            </>
+          }
+          surfaceClass="w-56 rounded-lg border border-border bg-bg-secondary p-1"
+        >
+          <CopyItem text={encounter.shareUrl} label={t("Copy link")} t={t} />
+          <CopyItem text={encounter.shareInfo} label={t("Copy info")} t={t} />
+          <button type="button" className={MENU_ITEM} onClick={() => qr.current?.showModal()}>
+            <Icon icon={qrCodeMini} className="h-4 w-4" />
+            {t("Show QR code")}
+          </button>
+        </DisclosureMenu>
+        <dialog
+          ref={qr}
+          className="modal m-auto rounded-xl bg-white p-6 backdrop:bg-black/50"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) event.currentTarget.close();
+          }}
+        >
+          <img src={encounter.qrUrl} alt={t("QR Code")} className="size-64" />
+        </dialog>
+      </div>
+    </div>
+  );
+}
+
+/** Django's organizer-only invitee list with each address's answer. */
+function Invitees({ encounter, t }: { encounter: EncounterDetail; t: T }) {
+  if (encounter.invitees.length === 0) return null;
+  const label = { invited: t("No answer yet"), accepted: t("Going"), declined: t("Declined") };
+  return (
+    <section className="card" aria-labelledby="encounter-invited">
+      <div className="card-body">
+        <h3
+          id="encounter-invited"
+          className="text-xs text-foreground-secondary uppercase tracking-wide mb-3"
+        >
+          {t("Invited")} ({encounter.invitees.length})
+        </h3>
+        <ul className="space-y-2">
+          {encounter.invitees.map((invitee) => (
+            <li key={invitee.email} className="flex items-center justify-between gap-2 text-sm">
+              <span className="text-foreground truncate" data-ph-block title={invitee.email}>
+                {invitee.email}
+              </span>{" "}
+              <span className="text-xs text-foreground-secondary rounded-full bg-bg-tertiary px-2 py-0.5">
+                {label[invitee.status]}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  );
+}
 
 /** Django's `encounter/_calendar_inline.html`: Google, Outlook or a file, behind one button. */
 function CalendarMenu({ encounter, t }: { encounter: EncounterDetail; t: T }) {
@@ -251,6 +355,7 @@ export default function Encounter({
           )}
         </div>
         <div className="space-y-4">
+          {encounter.standing === "creator" && <OrganizerShare encounter={encounter} t={t} />}
           <Rsvp encounter={encounter} t={t} />
           {showCalendar && <CalendarMenu encounter={encounter} t={t} />}
           <section className="card" aria-labelledby="encounter-attending">
@@ -281,6 +386,7 @@ export default function Encounter({
               )}
             </div>
           </section>
+          {encounter.standing === "creator" && <Invitees encounter={encounter} t={t} />}
           <div className="card">
             <div className="card-body">
               <h3 className="text-xs text-foreground-secondary uppercase tracking-wide mb-3">

@@ -13,7 +13,7 @@ use laravel::validation::InvalidInput;
 use serde::Serialize;
 use ts_rs::TS;
 
-use crate::http::context::{Context, parse_stored};
+use crate::http::context::{Context, parse_stored, stored};
 use crate::http::handlers::crowd::{fields, signed_in};
 use crate::http::shell::{display_name, encode_next, gravatar, set_title, shell};
 use crate::markdown;
@@ -27,6 +27,13 @@ const RSVP_THROTTLE_SECONDS: i64 = 60;
 const DEFAULT_DURATION_HOURS: i64 = 2;
 const PRODID: &str = "-//Zagrajmy//Ludamus//PL";
 const MAX_LINE_OCTETS: usize = 75;
+/// Django's `MAX_INVITEES`: addresses one encounter may invite.
+const MAX_INVITEES: usize = 50;
+/// Django's `INVITEES_PER_CREATOR_PER_DAY` and `INVITEES_PER_NEW_CREATOR_PER_DAY`.
+const INVITEES_PER_CREATOR_PER_DAY: usize = 100;
+const INVITEES_PER_NEW_CREATOR_PER_DAY: usize = 10;
+/// Django's `NEW_CREATOR_AGE`: an account younger than this gets the smaller allowance.
+const NEW_CREATOR_AGE_HOURS: i64 = 7 * 24;
 
 /// Django's `_EncounterGate`: whether the sphere runs encounters at all.
 fn enabled(context: &Context) -> bool {
@@ -58,6 +65,7 @@ pub(crate) struct EncounterFormValues {
     place: String,
     max_participants: String,
     is_public: bool,
+    invitees: String,
 }
 
 pub(crate) async fn create(request: Request) -> laravel::Result<Response> {
@@ -86,6 +94,38 @@ struct Cleaned {
     place: String,
     max_participants: i64,
     is_public: bool,
+    invitees: Vec<String>,
+}
+
+/// Django's `EncounterForm.clean_invitees`: split on commas, semicolons and whitespace,
+/// lower-case, keep the first of each address.
+fn invitees(context: &Context, errors: &mut InvalidInput, raw: &str) -> Vec<String> {
+    let mut emails: Vec<String> = Vec::new();
+    for part in raw.split(|c: char| c == ',' || c == ';' || c.is_whitespace()) {
+        let email = part.to_lowercase();
+        if !email.is_empty() && !emails.contains(&email) {
+            emails.push(email);
+        }
+    }
+    let invalid: Vec<&str> = emails
+        .iter()
+        .filter(|email| !crate::propose_form::is_email(email))
+        .map(String::as_str)
+        .collect();
+    if !invalid.is_empty() {
+        let message = context
+            .locale
+            .t("These are not email addresses: %(addresses)s")
+            .replace("%(addresses)s", &invalid.join(", "));
+        errors.add("invitees", message);
+    } else if emails.len() > MAX_INVITEES {
+        let message = context
+            .locale
+            .t("Invite at most %(limit)d people to one encounter.")
+            .replace("%(limit)d", &MAX_INVITEES.to_string());
+        errors.add("invitees", message);
+    }
+    emails
 }
 
 fn text(context: &Context, errors: &mut InvalidInput, field: &str, value: &str, required: bool) -> String {
@@ -125,6 +165,7 @@ fn clean(context: &Context, input: &std::collections::HashMap<String, String>) -
     let title = text(context, &mut errors, "title", get("title"), true);
     let game = text(context, &mut errors, "game", get("game"), false);
     let place = text(context, &mut errors, "place", get("place"), false);
+    let invitees = invitees(context, &mut errors, get("invitees"));
     let start = moment(context, &mut errors, "start_time", get("start_time"), true);
     let end = moment(context, &mut errors, "end_time", get("end_time"), false);
     if let (Some(start), Some(end)) = (&start, &end)
@@ -164,6 +205,7 @@ fn clean(context: &Context, input: &std::collections::HashMap<String, String>) -
         place,
         max_participants,
         is_public: matches!(get("is_public"), "on" | "true" | "1"),
+        invitees,
     })
 }
 
@@ -177,8 +219,8 @@ pub(crate) async fn store(request: Request) -> laravel::Result<Response> {
     if (context.viewer.is_some() && !can_create(&context)) || !enabled(&context) {
         return Err(laravel::abort(404));
     }
-    let creator_id = match signed_in(&context) {
-        Ok(viewer) => viewer.id,
+    let (creator_id, creator_email) = match signed_in(&context) {
+        Ok(viewer) => (viewer.id, viewer.email.to_lowercase()),
         Err(response) => return Ok(response),
     };
     let input = fields(&request)?;
@@ -197,7 +239,10 @@ pub(crate) async fn store(request: Request) -> laravel::Result<Response> {
         place,
         max_participants,
         is_public,
+        invitees,
     } = &cleaned;
+    let wanted: Vec<&String> = invitees.iter().filter(|email| **email != creator_email).collect();
+    check_invite_limit(&context, creator_id, &wanted).await?;
     for _ in 0..SHARE_CODE_ATTEMPTS {
         let code = share_code();
         let taken = db::query!("SELECT COUNT(*) FROM encounter WHERE share_code = {code}")
@@ -207,20 +252,133 @@ pub(crate) async fn store(request: Request) -> laravel::Result<Response> {
         if taken > 0 {
             continue;
         }
-        let id = db::query!(
-            "INSERT INTO encounter (title, description, game, start_time, end_time, place, max_participants,
-                 share_code, header_image, creation_time, creator_id, sphere_id, header_image_original_name,
-                 is_public)
-             VALUES ({title}, {description}, {game}, {start}, {end}, {place}, {max_participants}, {code}, '',
-                 {now}, {creator_id}, {sphere_id}, '', {is_public})
-             RETURNING id"
-        )
-        .insert_returning_id()
+        let id = db::transaction(async |tx| {
+            let id = db::query!(
+                tx,
+                "INSERT INTO encounter (title, description, game, start_time, end_time, place, max_participants,
+                     share_code, header_image, creation_time, creator_id, sphere_id, header_image_original_name,
+                     is_public)
+                 VALUES ({title}, {description}, {game}, {start}, {end}, {place}, {max_participants}, {code}, '',
+                     {now}, {creator_id}, {sphere_id}, '', {is_public})
+                 RETURNING id"
+            )
+            .insert_returning_id()
+            .await?;
+            for email in wanted.iter().map(|email| email.as_str()) {
+                db::query!(
+                    tx,
+                    "INSERT INTO encounter_invitee (email, status, creation_time, creator_id, encounter_id)
+                     VALUES ({email}, 'invited', {now}, {creator_id}, {id})"
+                )
+                .insert()
+                .await?;
+            }
+            Ok(id)
+        })
         .await?;
-        tracing::info!(encounter_id = id, sphere_id, creator_id, "encounter created");
+        tracing::info!(
+            encounter_id = id,
+            sphere_id,
+            creator_id,
+            invited = wanted.len(),
+            "encounter created"
+        );
         return Ok(Redirect::to(format!("/e/{code}/")).into_response());
     }
     Err(laravel::abort(500))
+}
+
+#[derive(db::FromRow)]
+struct EmailRow {
+    email: String,
+}
+
+/// Refuses the form when the new addresses would pass the creator's daily allowance.
+async fn check_invite_limit(context: &Context, creator_id: i64, wanted: &[&String]) -> laravel::Result<()> {
+    if wanted.is_empty() || !over_invite_limit(context, creator_id, wanted).await? {
+        return Ok(());
+    }
+    tracing::warn!(creator_id, "encounter creator hit the daily invite limit");
+    let mut errors = InvalidInput::new();
+    errors.add(
+        "invitees",
+        context.locale.t(
+            "You have sent as many calendar invites as one day allows. Try again tomorrow, or share the encounter link instead.",
+        ),
+    );
+    Err(errors.into())
+}
+
+/// The organizer's invitee list; nobody else sees the addresses.
+async fn invitees_for(standing: Standing, encounter_id: i64) -> laravel::Result<Vec<EncounterInvitee>> {
+    if !matches!(standing, Standing::Creator) {
+        return Ok(Vec::new());
+    }
+    let rows: Vec<InviteeRow> =
+        db::query!("SELECT email, status FROM encounter_invitee WHERE encounter_id = {encounter_id} ORDER BY email")
+            .select_as()
+            .await?;
+    Ok(rows
+        .into_iter()
+        .map(|invitee| EncounterInvitee {
+            status: match invitee.status.as_str() {
+                "accepted" => InviteeStatus::Accepted,
+                "declined" => InviteeStatus::Declined,
+                _ => InviteeStatus::Invited,
+            },
+            email: invitee.email,
+        })
+        .collect())
+}
+
+/// Django's `copy_lines`: the filled-in lines of the "Copy info" text.
+fn share_info(row: &EncounterRow, when: &str, share_url: &str) -> String {
+    [
+        row.title.as_str(),
+        row.game.as_str(),
+        when,
+        row.place.as_str(),
+        share_url,
+    ]
+    .into_iter()
+    .filter(|line| !line.is_empty())
+    .collect::<Vec<_>>()
+    .join("\n")
+}
+
+/// Django's `replace_invitees` cap: addresses new to the creator's last day of invites may
+/// not take them past the day's allowance, smaller for an account under a week old.
+async fn over_invite_limit(context: &Context, creator_id: i64, wanted: &[&String]) -> laravel::Result<bool> {
+    let day_ago = stored(
+        context
+            .now
+            .saturating_sub(SignedDuration::from_hours(24))
+            .unwrap_or(context.now),
+    );
+    let counted: Vec<EmailRow> = db::query!(
+        "SELECT DISTINCT email FROM encounter_invitee WHERE creator_id = {creator_id} AND creation_time >= {day_ago}"
+    )
+    .select_as()
+    .await?;
+    let new = wanted
+        .iter()
+        .filter(|email| !counted.iter().any(|row| row.email == ***email))
+        .count();
+    let week_ago = stored(
+        context
+            .now
+            .saturating_sub(SignedDuration::from_hours(NEW_CREATOR_AGE_HOURS))
+            .unwrap_or(context.now),
+    );
+    let joined: Option<String> = db::query!("SELECT date_joined FROM user WHERE id = {creator_id}")
+        .scalar()
+        .await?;
+    let limit = if joined.is_some_and(|joined| joined >= week_ago) {
+        INVITEES_PER_NEW_CREATOR_PER_DAY
+    } else {
+        INVITEES_PER_CREATOR_PER_DAY
+    };
+    Ok(new > 0 && counted.len().saturating_add(new) > limit)
 }
 
 #[derive(db::FromRow)]
@@ -289,6 +447,31 @@ pub(crate) enum Standing {
     Creator,
 }
 
+/// Where an invited address stands (Django's `InviteeStatus`).
+#[derive(Serialize, TS, Clone, Copy)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename = "InviteeStatus")]
+pub(crate) enum InviteeStatus {
+    Invited,
+    Accepted,
+    Declined,
+}
+
+/// One invited address, shown to the organizer only.
+#[derive(Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub(crate) struct EncounterInvitee {
+    email: String,
+    status: InviteeStatus,
+}
+
+#[derive(db::FromRow)]
+struct InviteeRow {
+    email: String,
+    status: String,
+}
+
 /// The detail page (Django's `encounter/detail.html`).
 #[derive(Serialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -309,6 +492,10 @@ pub(crate) struct EncounterDetail {
     is_full: bool,
     standing: Standing,
     share_url: String,
+    // The organizer's "Copy info": title, game, start, place and link, one per line.
+    share_info: String,
+    qr_url: String,
+    invitees: Vec<EncounterInvitee>,
     rsvp_url: String,
     cancel_url: String,
     ics_url: String,
@@ -458,6 +645,9 @@ pub(crate) async fn show(Params(code): Params<String>, request: Request) -> lara
     let shell = shell(&context).await?;
     let path = format!("/e/{}/", row.share_code);
     let encounter = EncounterDetail {
+        share_info: share_info(&row, &when, &share_url),
+        qr_url: format!("/e/{}/qr.svg", row.share_code),
+        invitees: invitees_for(standing, encounter_id).await?,
         description_html: if row.description.is_empty() {
             String::new()
         } else {
@@ -555,6 +745,17 @@ pub(crate) async fn ics(Params(code): Params<String>, request: Request) -> larav
         body,
     )
         .into_response())
+}
+
+/// Django's `EncounterQrView`: the page's absolute link as an SVG QR code.
+pub(crate) async fn qr(Params(code): Params<String>, request: Request) -> laravel::Result<Response> {
+    let context = Context::load(&request).await?;
+    let Some(row) = encounter(&context, &code).await? else {
+        return Err(laravel::abort(404));
+    };
+    let page_url = format!("{}/e/{}/", context.sphere_origin(), row.share_code);
+    let body = crate::http::handlers::print::qr_svg_in(&page_url, "#1f2937");
+    Ok(([("content-type", "image/svg+xml")], body).into_response())
 }
 
 /// Django's `get_client_ip`.
