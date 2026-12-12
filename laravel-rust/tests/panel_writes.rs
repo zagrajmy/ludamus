@@ -259,6 +259,45 @@ mod panel {
         Ok(())
     }
 
+    async fn insert_facilitator(event_id: i64, slug: &str) -> laravel::Result<i64> {
+        let id = db::query!(
+            "INSERT INTO facilitator (display_name, slug, event_id, accreditation_type, internal_comment, ident,
+                 is_collective)
+             VALUES ({slug}, {slug}, {event_id}, 'none', '', {slug}, 0)
+             RETURNING id"
+        )
+        .insert_returning_id()
+        .await?;
+        Ok(id.unwrap_or_default())
+    }
+
+    #[laravel::test(app = panel_app)]
+    async fn a_facilitator_of_another_event_is_not_merged(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        insert_facilitator(events.ours, "ada").await?;
+        insert_facilitator(events.sibling, "bea").await?;
+
+        app.post("/panel/event/ours/facilitators/merge/")
+            .cookie("sessionid", SESSION_KEY)
+            .json(serde_json::json!({
+                "facilitator_slugs": ["ada", "bea"],
+                "target_slug": "ada",
+                "display_name": "Ada",
+                "accreditation_type": "none",
+                "keep": {},
+            }))
+            .await
+            .assert_status(404);
+
+        let left = count(
+            "SELECT COUNT(*) FROM facilitator WHERE id > ? AND slug IN ('ada', 'bea')",
+            0,
+        )
+        .await?;
+        assert_eq!(left, 2, "neither facilitator was merged away");
+        Ok(())
+    }
+
     #[laravel::test(app = panel_app)]
     async fn a_personal_data_field_of_another_event_is_not_deleted(app: Application) -> laravel::Result<()> {
         let events = seed().await?;

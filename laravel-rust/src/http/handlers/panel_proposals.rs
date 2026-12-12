@@ -12,7 +12,7 @@ use ts_rs::TS;
 use crate::http::context::Locale;
 use crate::http::handlers::accept;
 use crate::http::handlers::event::duration_label;
-use crate::http::panel::{Choice, Named, Panel, panel, query_pairs, safe_next};
+use crate::http::panel::{Choice, Named, Panel, panel, query_pairs, query_value, safe_next};
 use crate::http::shell::{encode_next, set_title};
 
 const STATUSES: [(&str, &str); 4] = [
@@ -271,12 +271,7 @@ async fn field_filters(panel: &Panel, mut rows: Vec<ListRow>) -> laravel::Result
     let mut filters = Vec::with_capacity(fields.len());
     for field in fields {
         let key = format!("field_{}", field.id);
-        let value = requested
-            .iter()
-            .rev()
-            .find(|(name, _)| *name == key)
-            .map(|(_, value)| value.trim().to_owned())
-            .unwrap_or_default();
+        let value = query_value(&requested, &key);
         if !value.is_empty() {
             let field_id = field.id;
             // NOTE: Python's `json.dumps` escapes non-ASCII, so the stored text is compared decoded.
@@ -441,18 +436,39 @@ struct FieldAnswer {
 }
 
 /// Django's `format_field_value`: a list joined with commas, a flag as Yes or No.
-fn field_value_text(panel: &Panel, stored: &str) -> String {
-    match serde_json::from_str::<serde_json::Value>(stored) {
-        Ok(serde_json::Value::Array(items)) => items
+pub(crate) fn value_text(panel: &Panel, value: &serde_json::Value) -> String {
+    match value {
+        serde_json::Value::Array(items) => items
             .iter()
             .map(|item| item.as_str().map_or_else(|| item.to_string(), str::to_owned))
             .collect::<Vec<_>>()
             .join(", "),
-        Ok(serde_json::Value::Bool(flag)) => panel.t(if flag { "Yes" } else { "No" }),
-        Ok(serde_json::Value::String(text)) => text,
-        Ok(other) => other.to_string(),
-        Err(_) => stored.to_owned(),
+        serde_json::Value::Bool(flag) => panel.t(if *flag { "Yes" } else { "No" }),
+        serde_json::Value::String(text) => text.clone(),
+        other @ (serde_json::Value::Null | serde_json::Value::Number(_) | serde_json::Value::Object(_)) => {
+            other.to_string()
+        }
     }
+}
+
+/// A proposal's session field answers, in the fields' order.
+async fn field_answers(panel: &Panel, proposal_id: i64) -> laravel::Result<Vec<FieldAnswer>> {
+    let event_id = panel.event.id;
+    let answers: Vec<AnswerRow> = db::query!(
+        "SELECT f.name AS name, v.value AS value
+         FROM session_field_value v JOIN session_field f ON f.id = v.field_id
+         WHERE v.session_id = {proposal_id} AND f.event_id = {event_id}
+         ORDER BY f.\"order\", f.name"
+    )
+    .select_as()
+    .await?;
+    Ok(answers
+        .into_iter()
+        .map(|answer| FieldAnswer {
+            value: serde_json::from_str(&answer.value).map_or(answer.value, |parsed| value_text(panel, &parsed)),
+            name: answer.name,
+        })
+        .collect())
 }
 
 #[derive(Serialize, TS, db::FromRow)]
@@ -545,21 +561,7 @@ pub(crate) async fn show(
     )
     .select_as()
     .await?;
-    let answers: Vec<AnswerRow> = db::query!(
-        "SELECT f.name AS name, v.value AS value
-         FROM session_field_value v JOIN session_field f ON f.id = v.field_id
-         WHERE v.session_id = {proposal_id} AND f.event_id = {event_id}
-         ORDER BY f.\"order\", f.name"
-    )
-    .select_as()
-    .await?;
-    let field_values: Vec<FieldAnswer> = answers
-        .into_iter()
-        .map(|answer| FieldAnswer {
-            value: field_value_text(&panel, &answer.value),
-            name: answer.name,
-        })
-        .collect();
+    let field_values = field_answers(&panel, proposal_id).await?;
 
     let (date_time, time) = formats(panel.context.locale);
     let scheduled = agenda.map(|item| {

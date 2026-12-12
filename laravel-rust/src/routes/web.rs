@@ -2,7 +2,6 @@ use laravel::inertia::Page;
 use laravel::prelude::*;
 
 use crate::http::context::Context;
-use crate::http::handlers::panel_tracks as tracks;
 use crate::http::handlers::{
     about, accept, anonymous, bookmark, content, enroll, event, feed, landing, media, notifications, panel_cfp as cfp,
     panel_dashboard as dashboard, panel_event_create as event_create, panel_event_settings as event_settings,
@@ -10,6 +9,7 @@ use crate::http::handlers::{
     panel_proposal_settings as proposal_settings, panel_proposals as proposals, panel_session_fields as session_fields,
     panel_time_slots as time_slots, panel_venues as venues, propose, sphere_settings,
 };
+use crate::http::handlers::{panel_columns as columns, panel_facilitator_merge as merge, panel_tracks as tracks};
 
 /// Django's legacy-link shim: event URLs lost their `chronology/` segment, query kept.
 async fn drop_chronology(request: Request) -> Redirect {
@@ -131,7 +131,7 @@ fn panel_routes(route: &mut Router) {
     route.get("/panel/event/{slug}/settings/proposals/", proposal_settings::show);
     route.post("/panel/event/{slug}/settings/proposals/", proposal_settings::update);
     cfp_routes(route);
-    track_routes(route);
+    list_tool_routes(route);
     route.get("/panel/event/{slug}/proposals/", proposals::index);
     route.get("/panel/event/{slug}/proposals/create/", proposal_form::create);
     route.post("/panel/event/{slug}/proposals/create/", proposal_form::store);
@@ -149,8 +149,15 @@ fn panel_routes(route: &mut Router) {
     );
 }
 
-/// The event's tracks: their spaces and managers.
-fn track_routes(route: &mut Router) {
+/// The lists' columns choosers, the facilitators' merge tab, then the event's tracks with
+/// their spaces and managers.
+fn list_tool_routes(route: &mut Router) {
+    route.get("/panel/event/{slug}/facilitators/columns/", columns::facilitators);
+    route.post("/panel/event/{slug}/facilitators/columns/", columns::store_facilitators);
+    route.get("/panel/event/{slug}/proposals/columns/", columns::proposals);
+    route.post("/panel/event/{slug}/proposals/columns/", columns::store_proposals);
+    route.get("/panel/event/{slug}/facilitators/merge/", merge::show);
+    route.post("/panel/event/{slug}/facilitators/merge/", merge::store);
     route.get("/panel/event/{slug}/tracks/", tracks::index);
     route.get("/panel/event/{slug}/tracks/create/", tracks::create);
     route.post("/panel/event/{slug}/tracks/create/", tracks::store);

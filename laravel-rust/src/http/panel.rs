@@ -253,3 +253,12 @@ fn url_decode(raw: &str) -> String {
     }
     String::from_utf8_lossy(&decoded).into_owned()
 }
+
+/// The last value a query string gives `key`, trimmed; empty when it gives none.
+pub(crate) fn query_value(pairs: &[(String, String)], key: &str) -> String {
+    pairs
+        .iter()
+        .rev()
+        .find(|(name, _)| name == key)
+        .map_or_default(|(_, value)| value.trim().to_owned())
+}
