@@ -1,9 +1,11 @@
 import { router, usePage } from "@inertiajs/react";
 import { type FormEvent, type ReactNode, useState } from "react";
 
+import type { CategoryConfig } from "../../generated/CategoryConfig";
 import type { CfpCategorySettings as Category } from "../../generated/CfpCategorySettings";
 import type { ShellProps } from "../../layouts/Shell";
 
+import { Durations, SessionFieldPicker, WaitingList } from "../../components/CategoryConfig";
 import { CsrfField } from "../../components/CsrfField";
 import { Icon } from "../../components/Icon";
 import { checkOutline } from "../../components/icons";
@@ -43,15 +45,18 @@ function Labelled({
   );
 }
 
-/** Django's `panel/cfp-edit.html`: the category's details, window, limits and availability. */
+/** Django's `panel/cfp-edit.html`: the category's details, window, limits, waiting-list
+ * mode, durations, session fields and availability. */
 export default function CfpEdit({
   shell,
   chrome,
   category,
+  config,
 }: {
   shell: ShellProps;
   chrome: Chrome;
   category: Category;
+  config: CategoryConfig;
 }) {
   const { t, tc } = translator(shell.locale);
   const errors = (usePage().props.errors ?? {}) as Record<string, string | undefined>;
@@ -59,15 +64,14 @@ export default function CfpEdit({
   const base = `/panel/event/${chrome.event.slug}/cfp`;
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    router.post(
-      `${base}/${category.slug}/`,
-      Object.fromEntries(new FormData(event.currentTarget)),
-      {
-        preserveState: true,
-        onStart: () => setBusy(true),
-        onFinish: () => setBusy(false),
-      },
-    );
+    const form = new FormData(event.currentTarget);
+    // NOTE: each allowed duration posts under the same name; they travel as one list.
+    const payload = { ...Object.fromEntries(form), durations: form.getAll("durations").join(",") };
+    router.post(`${base}/${category.slug}/`, payload, {
+      preserveState: true,
+      onStart: () => setBusy(true),
+      onFinish: () => setBusy(false),
+    });
   };
   const invalid = (field: string) =>
     errors[field] !== undefined
@@ -198,6 +202,19 @@ export default function CfpEdit({
               </div>
             </div>
           </div>
+          <WaitingList
+            t={t}
+            mode={config.promotionMode}
+            minutes={config.offerClaimWindowMinutes}
+            error={errors.offer_claim_window_minutes}
+          />
+          <Durations t={t} initial={config.durations} />
+          <SessionFieldPicker
+            t={t}
+            fields={config.sessionFields}
+            proposalCount={config.proposalCount}
+            fieldsUrl={`${base}/session-fields/`}
+          />
           <div className="card">
             <div className="card-body">
               <h3 className="text-lg font-semibold text-foreground mb-2">{t("Availability")}</h3>

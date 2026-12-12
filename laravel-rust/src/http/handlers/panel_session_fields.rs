@@ -56,7 +56,7 @@ impl FieldType {
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "lowercase")]
 #[ts(export, rename = "SessionFieldRequirement")]
-enum Requirement {
+pub(crate) enum Requirement {
     None,
     Required,
     Optional,
