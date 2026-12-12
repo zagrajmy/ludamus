@@ -129,6 +129,37 @@ pub(crate) async fn read_session(
     .await
 }
 
+/// A live session in any sphere, with its sphere's domain: the dashboard's claim names the
+/// session from the root domain.
+pub(crate) async fn read_session_anywhere(session_id: i64) -> laravel::Result<Option<(SessionRow, String)>> {
+    let session: Option<SessionRow> = db::query!(
+        "SELECT s.id AS id, s.title AS title, s.description AS description,
+                s.participants_limit AS participants_limit, s.presenter_id AS presenter_id,
+                e.id AS event_id, e.slug AS event_slug, e.name AS event_name,
+                a.start_time AS start_time, a.end_time AS end_time,
+                COALESCE(NULLIF(u.name, ''), u.username, '') AS host
+           FROM session s
+           JOIN event e ON e.id = s.event_id
+           LEFT JOIN agenda_item a ON a.session_id = s.id
+           LEFT JOIN user u ON u.id = s.presenter_id
+          WHERE s.id = {session_id} AND s.deleted_at IS NULL AND e.deleted_at IS NULL"
+    )
+    .select_one_as()
+    .await?;
+    let Some(session) = session else {
+        return Ok(None);
+    };
+    let event_id = session.event_id;
+    let domain = db::query!(
+        "SELECT site.domain FROM event e JOIN sphere ON sphere.id = e.sphere_id
+           JOIN django_site site ON site.id = sphere.site_id WHERE e.id = {event_id}"
+    )
+    .scalar::<String>()
+    .await?
+    .unwrap_or_default();
+    Ok(Some((session, domain)))
+}
+
 /// Django's `get_eligible_enrollment_configs`: the windows open now that can seat this session.
 pub(crate) async fn eligible_windows(session: &SessionRow, now: &str) -> laravel::Result<Vec<Window>> {
     let event_id = session.event_id;
@@ -239,7 +270,7 @@ pub(crate) async fn overlapping(
     Ok(rows.into_iter().collect())
 }
 
-async fn host_ids(session: &SessionRow) -> laravel::Result<Vec<i64>> {
+pub(crate) async fn host_ids(session: &SessionRow) -> laravel::Result<Vec<i64>> {
     let session_id = session.id;
     let mut ids: Vec<i64> = db::query!(
         "SELECT f.user_id AS id FROM facilitator f JOIN session_facilitators sf ON sf.facilitator_id = f.id

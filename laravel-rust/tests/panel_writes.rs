@@ -1046,4 +1046,87 @@ mod panel {
         );
         Ok(())
     }
+
+    /// The dashboard's actions name a sphere or a session by id: a subscription only reaches a
+    /// public sphere other than the root, an unsubscribe only the person's own row, and a claim
+    /// only a seat held for the person claiming it.
+    #[laravel::test(app = panel_app)]
+    async fn dashboard_actions_reach_only_the_members_own_rows(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        db::query!("UPDATE user SET age_band = '16_plus' WHERE id = 1")
+            .update()
+            .await?;
+        insert_person(2, "rook", "active", None).await?;
+        db::query!(
+            "INSERT INTO django_site (id, name, domain) VALUES (3, 'Hidden', 'hidden.test');
+             INSERT INTO sphere (id, name, site_id, allow_facilitator_session_edit, logo, logo_original_name,
+                   encounters_policy, event_cover_buttons_at_bottom, visibility, parley_enabled,
+                   parley_events_enabled, parley_organizers_enabled, require_session_space)
+             VALUES (3, 'Hidden', 3, 0, '', '', 'disabled', 0, 'private', 0, 0, 0, 0);
+             INSERT INTO sphere_subscription (creation_time, sphere_id, user_id)
+             VALUES ('2030-01-01 00:00:00.000000', 2, 2);"
+        )
+        .unprepared()
+        .await?;
+        let foreign = events.foreign;
+        let session = db::query!(
+            "INSERT INTO session (title, slug, description, creation_time, modification_time, participants_limit,
+                 min_age, status, contact_email, duration, cover_image, event_id, ident, cover_image_original_name,
+                 facilitator_name, schedule_confirmed, contact_language)
+             VALUES ('Duel', 'duel', '', '2030-01-01 00:00:00', '2030-01-01 00:00:00', 2, 0, 'accepted', '',
+                 '', '', {foreign}, 'duel', '', '', 0, 'en')
+             RETURNING id"
+        )
+        .insert_returning_id()
+        .await?
+        .unwrap_or_default();
+        db::query!(
+            "INSERT INTO session_participant (creation_time, modification_time, status, session_id, user_id,
+                 claim_token, offer_expires_at, offered_at)
+             VALUES ('2030-01-01 00:00:00', '2030-01-01 00:00:00', 'offered', {session}, 2, 'rook-claim',
+                 '2999-01-01 00:00:00.000000', '2030-01-01 00:00:00')"
+        )
+        .insert()
+        .await?;
+
+        for sphere in [1, 3, 99] {
+            app.post(format!("/dashboard/spheres/{sphere}/do/subscribe"))
+                .cookie("sessionid", SESSION_KEY)
+                .await
+                .assert_status(404);
+        }
+        app.post("/dashboard/spheres/2/do/unsubscribe")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to("/dashboard/");
+        app.post(format!("/dashboard/sessions/{session}/do/claim-offer"))
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to("/dashboard/");
+
+        let mine = "SELECT COUNT(*) FROM sphere_subscription WHERE user_id = ?";
+        assert_eq!(
+            count(mine, 1).await?,
+            0,
+            "no subscription to the root, a private or a missing sphere"
+        );
+        assert_eq!(count(mine, 2).await?, 1, "another person's subscription stays");
+        let offered = "SELECT COUNT(*) FROM session_participant WHERE session_id = ? AND status = 'offered'";
+        assert_eq!(
+            count(offered, session).await?,
+            1,
+            "another person's held seat is not claimed"
+        );
+
+        app.post("/dashboard/spheres/2/do/subscribe")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to("/dashboard/");
+        assert_eq!(count(mine, 1).await?, 1, "a public sphere is subscribed");
+        app.get("/dashboard/")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_status(200);
+        Ok(())
+    }
 }

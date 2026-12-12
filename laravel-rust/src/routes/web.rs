@@ -135,6 +135,18 @@ fn crowd_routes(route: &mut Router) {
     route.get("/notifications/", crate::http::handlers::notifications::index);
     route.get("/dashboard/", crate::http::handlers::crowd_dashboard::show);
     route.post(
+        "/dashboard/spheres/{sphere}/do/subscribe",
+        crate::http::handlers::crowd_dashboard::subscribe,
+    );
+    route.post(
+        "/dashboard/spheres/{sphere}/do/unsubscribe",
+        crate::http::handlers::crowd_dashboard::unsubscribe,
+    );
+    route.post(
+        "/dashboard/sessions/{session}/do/claim-offer",
+        crate::http::handlers::crowd_dashboard::claim_offer,
+    );
+    route.post(
         "/crowd/profile/notifications/do/mention-mail",
         notifications::mention_mail,
     );
