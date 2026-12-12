@@ -11,6 +11,7 @@ use ts_rs::TS;
 
 use crate::http::context::{Context, Locale, Viewer, stored};
 use crate::http::handlers::crowd::{ProfileTab, fields, sidebar, signed_in};
+use crate::http::handlers::crowd_email;
 use crate::http::shell::{set_title, shell};
 
 const PROFILE_URL: &str = "/crowd/profile/";
@@ -95,7 +96,11 @@ async fn page(
     set_title(context, &context.locale.t("Edit profile"), false);
     let shell = shell(context).await?;
     let next = safe_next(context);
-    let mut page = inertia::render("Profile/Edit", props! { shell, sidebar, form, next, open });
+    let verification = crowd_email::verification(viewer.id).await?;
+    let mut page = inertia::render(
+        "Profile/Edit",
+        props! { shell, sidebar, form, next, open, verification },
+    );
     if let Some(message) = flash {
         page = page.flash("warning", message);
     }
@@ -258,12 +263,12 @@ pub(crate) async fn update(request: Request) -> laravel::Result<Response> {
             locale.t("Profile updated successfully!")
         }
         EmailChange::Requested => {
-            // TODO: Django also mails the signed confirm link; the slice has no signer for it yet.
             db::query!(
                 "UPDATE user SET pending_email = {address}, email_verification_sent_at = {now} WHERE id = {user_id}"
             )
             .update()
             .await?;
+            crowd_email::send_confirm_link(&context, user_id, &address, &viewer.language).await?;
             locale
                 .t("Profile updated. We sent a confirmation link to %(email)s — the address changes once you confirm it.")
                 .replace("%(email)s", &address)

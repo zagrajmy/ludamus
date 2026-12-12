@@ -125,6 +125,10 @@ fn crowd_routes(route: &mut Router) {
     use crate::http::handlers::crowd_profile as profile;
     route.get("/crowd/profile/", profile::show);
     route.post("/crowd/profile/", profile::update);
+    route.post(
+        "/crowd/profile/email/do/resend",
+        crate::http::handlers::crowd_email::resend,
+    );
     route.post("/language/", profile::set_language);
     route.get("/crowd/profile/privacy/", privacy::show);
     route.get("/crowd/profile/privacy/age/", privacy::age);

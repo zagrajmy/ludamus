@@ -131,6 +131,36 @@ pub(crate) async fn user_id(session_key: &str, secret: &str, now: &str) -> larav
     }))
 }
 
+const BASE62: &[u8] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+
+/// Django's `baseconv.base62` as `TimestampSigner` writes a timestamp.
+fn base62(mut number: u64) -> String {
+    let mut digits = Vec::new();
+    loop {
+        let index = usize::try_from(number % 62).unwrap_or_default();
+        digits.push(BASE62.get(index).copied().unwrap_or(b'0'));
+        number /= 62;
+        if number == 0 {
+            break;
+        }
+    }
+    digits.reverse();
+    String::from_utf8_lossy(&digits).into_owned()
+}
+
+/// Django's `signing.dumps` of an object already serialised as compact JSON, uncompressed:
+/// `TimestampSigner(salt=salt)` over its URL-safe base64, so Django's `signing.loads` reads it.
+#[must_use]
+pub(crate) fn dumps(json: &str, salt: &str, secret: &str, timestamp: i64) -> String {
+    let value = format!(
+        "{}:{}",
+        URL_SAFE_NO_PAD.encode(json),
+        base62(u64::try_from(timestamp).unwrap_or_default())
+    );
+    let signature = salted_hmac(&format!("{salt}signer"), value.as_bytes(), secret).unwrap_or_default();
+    format!("{value}:{}", URL_SAFE_NO_PAD.encode(signature))
+}
+
 #[must_use]
 pub(crate) fn hex(bytes: &[u8]) -> String {
     bytes
@@ -156,6 +186,16 @@ mod tests {
         let data = sign(r#"{"_auth_user_id":"7","_auth_user_hash":"abc"}"#, "secret");
         let payload = decode(&data, "secret").expect("valid signature");
         assert_eq!(payload.user_id.as_deref(), Some("7"));
+    }
+
+    #[test]
+    fn a_dumped_token_has_djangos_shape() {
+        // NOTE: what Django's `signing.dumps({"a": 1}, key="secret", salt="s")` at 1_700_000_000.
+        let token = dumps(r#"{"a":1}"#, "s", "secret", 1_700_000_000);
+        assert_eq!(token, "eyJhIjoxfQ:1r31eq:5gyOXioKxRap6XDhO5Ih4R-uCTvkRfGXgWZVe6hSvBg");
+        assert_eq!(base62(0), "0");
+        assert_eq!(base62(61), "z");
+        assert_eq!(base62(62), "10");
     }
 
     #[test]

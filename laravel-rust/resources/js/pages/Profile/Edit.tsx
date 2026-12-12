@@ -1,10 +1,13 @@
+import type { ReactNode } from "react";
+
 import type { ProfileForm } from "../../generated/ProfileForm";
 import type { ProfileSidebar } from "../../generated/ProfileSidebar";
+import type { Verification } from "../../generated/Verification";
 import type { ShellProps } from "../../layouts/Shell";
 
 import { CsrfField } from "../../components/CsrfField";
-import { translator } from "../../i18n";
-import { INPUT, ProfileLayout, postForm } from "../../layouts/Profile";
+import { translator, useT } from "../../i18n";
+import { DIALOG, INPUT, ProfileLayout, postForm, useUrlDialog } from "../../layouts/Profile";
 
 function Field({
   name,
@@ -15,6 +18,7 @@ function Field({
   type = "text",
   required = false,
   maxLength,
+  labelAction,
 }: {
   name: string;
   label: string;
@@ -24,6 +28,8 @@ function Field({
   type?: "text" | "email";
   required?: boolean;
   maxLength?: number;
+  /** Django's `label_action_template`: a control on the label's line. */
+  labelAction?: ReactNode;
 }) {
   const id = `id_${name}`;
   const described = [
@@ -34,9 +40,12 @@ function Field({
     .join(" ");
   return (
     <div className="mb-4">
-      <label htmlFor={id} className="block text-sm font-medium text-foreground-secondary mb-1">
-        {label}
-      </label>
+      <div className="flex items-baseline justify-between gap-3 mb-1">
+        <label htmlFor={id} className="block text-sm font-medium text-foreground-secondary">
+          {label}
+        </label>
+        {labelAction}
+      </div>
       <input
         id={id}
         name={name}
@@ -98,20 +107,103 @@ function LanguageSwitcher({ shell, t }: { shell: ShellProps; t: (msgid: string) 
   );
 }
 
+const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
+
+/** Django's `_email_verify_modal.html`: where the link went and how to find it. */
+function VerifyDialog({
+  verification,
+  dialog,
+}: {
+  verification: Verification;
+  dialog: ReturnType<typeof useUrlDialog>;
+}) {
+  const { t } = useT();
+  const subject = t("Confirm your email address");
+  return (
+    <dialog
+      ref={dialog.ref}
+      id="verify-email-modal"
+      className={DIALOG}
+      aria-labelledby="verify-email-modal-title"
+      onClose={dialog.onClose}
+    >
+      <div className="px-6 pt-5 pb-4">
+        <h2 id="verify-email-modal-title" className="font-semibold text-foreground">
+          {t("Verify email address")}
+        </h2>
+        <p className="mt-1 font-medium text-foreground break-all">{verification.email}</p>
+        <div className="mt-3 space-y-3 text-sm text-foreground-secondary">
+          <p>
+            {verification.sent
+              ? t("Click the link in your verification email.")
+              : t("Send a verification email, then click the link inside.")}
+          </p>
+          <p
+            dangerouslySetInnerHTML={{
+              __html: t(
+                'Search for "%(subject)s" from <span class="inline-block max-w-full break-all">%(sender)s</span>. Check spam too.',
+                { subject: escapeHtml(subject), sender: escapeHtml(verification.sender) },
+              ),
+            }}
+          />
+          {verification.current !== null && (
+            <p
+              className="text-foreground-muted"
+              dangerouslySetInnerHTML={{
+                __html: t(
+                  '<span class="break-all">%(current)s</span> stays active until you confirm.',
+                  { current: escapeHtml(verification.current) },
+                ),
+              }}
+            />
+          )}
+          {verification.gmailUrl !== null && (
+            <a
+              href={verification.gmailUrl}
+              className="btn btn-secondary text-sm"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <img src="/static/icons/gmail.svg" width={20} height={15} alt="" />
+              <span className="btn-label">{t("Open Gmail")}</span>
+            </a>
+          )}
+        </div>
+      </div>
+      <form method="post" action="/crowd/profile/email/do/resend">
+        <CsrfField />
+        <div className="modal-footer flex flex-wrap justify-end gap-2 border-t border-border px-6 pt-3 pb-4">
+          <button type="button" className="btn btn-secondary" onClick={dialog.close}>
+            <span className="btn-label">{t("Close")}</span>
+          </button>
+          <button type="submit" className="btn btn-primary">
+            <span className="btn-label">
+              {verification.sent ? t("Resend email") : t("Send email")}
+            </span>
+          </button>
+        </div>
+      </form>
+    </dialog>
+  );
+}
+
 /** Django's `user/user/edit.html`: the display name, email and Discord username. */
 export default function Edit({
   shell,
   sidebar,
   form,
   next,
+  verification,
 }: {
   shell: ShellProps;
   sidebar: ProfileSidebar;
   form: ProfileForm;
   next: string | null;
   open: boolean;
+  verification: Verification | null;
 }) {
   const { t } = translator(shell.locale);
+  const verifyDialog = useUrlDialog("verify-email");
   const action =
     next === null ? "/crowd/profile/" : `/crowd/profile/?next=${encodeURIComponent(next)}`;
   return (
@@ -138,6 +230,22 @@ export default function Edit({
           label={t("email address")}
           value={form.email}
           error={form.emailError}
+          labelAction={
+            verification !== null && (
+              <a
+                href="?verify-email=1"
+                className="text-sm font-medium text-primary hover:underline shrink-0"
+                aria-controls="verify-email-modal"
+                aria-haspopup="dialog"
+                onClick={(event) => {
+                  event.preventDefault();
+                  verifyDialog.open();
+                }}
+              >
+                {t("Verify")}
+              </a>
+            )
+          }
         />
         <Field
           name="discord_username"
@@ -151,6 +259,7 @@ export default function Edit({
           <span className="btn-label">{t("Save")}</span>
         </button>
       </form>
+      {verification !== null && <VerifyDialog verification={verification} dialog={verifyDialog} />}
       <LanguageSwitcher shell={shell} t={t} />
     </ProfileLayout>
   );
