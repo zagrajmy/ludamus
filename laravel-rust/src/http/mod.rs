@@ -23,6 +23,7 @@ pub(crate) mod handlers {
     pub(crate) mod panel_columns;
     pub(crate) mod panel_confirmations;
     pub(crate) mod panel_dashboard;
+    pub(crate) mod panel_discounts;
     pub(crate) mod panel_event_create;
     pub(crate) mod panel_event_settings;
     pub(crate) mod panel_facilitator_fields;

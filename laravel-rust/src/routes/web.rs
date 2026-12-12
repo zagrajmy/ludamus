@@ -276,6 +276,7 @@ fn cfp_routes(route: &mut Router) {
 /// Round 16A: the rest of the organiser's side.
 fn organiser_routes(route: &mut Router) {
     use crate::http::handlers::panel_confirmations as confirmations;
+    use crate::http::handlers::panel_discounts as discounts;
     route.get("/panel/event/{slug}/timetable/confirmations/", confirmations::show);
     route.post(
         "/panel/event/{slug}/timetable/confirmations/do/confirm",
@@ -289,4 +290,7 @@ fn organiser_routes(route: &mut Router) {
         "/panel/event/{slug}/facilitators/{facilitator}/do/unassign-organizer",
         confirmations::release,
     );
+    route.get("/panel/event/{slug}/discounts/", discounts::index);
+    route.post("/panel/event/{slug}/discounts/{facilitator}/assign/", discounts::assign);
+    route.post("/panel/event/{slug}/discounts/{discount}/do/delete", discounts::destroy);
 }

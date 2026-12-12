@@ -1014,4 +1014,45 @@ mod panel {
         assert_eq!(held, 1, "the other event's facilitator is not released");
         Ok(())
     }
+
+    #[laravel::test(app = panel_app)]
+    async fn a_discount_is_not_assigned_to_or_removed_from_another_event(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let theirs = insert_facilitator(events.sibling, "ash").await?;
+        let sibling = events.sibling;
+        let discount = db::query!(
+            "INSERT INTO discount (deleted_at, kind, value, note, creation_time, modification_time, event_id,
+                 facilitator_id, from_rules)
+             VALUES (NULL, 'percentage', '10.00', '', '2026-01-01 00:00:00', '2026-01-01 00:00:00',
+                     {sibling}, {theirs}, 0)
+             RETURNING id"
+        )
+        .insert_returning_id()
+        .await?
+        .unwrap_or_default();
+
+        app.post(format!("/panel/event/ours/discounts/{theirs}/assign/"))
+            .cookie("sessionid", SESSION_KEY)
+            .form([("kind", "percentage"), ("value", "5"), ("note", "")])
+            .await
+            .assert_redirect_to("/panel/event/ours/discounts/");
+        app.post(format!("/panel/event/ours/discounts/{discount}/do/delete"))
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to("/panel/event/ours/discounts/");
+
+        let live = count(
+            "SELECT COUNT(*) FROM discount WHERE facilitator_id = ? AND deleted_at IS NULL",
+            theirs,
+        )
+        .await?;
+        assert_eq!(live, 1, "no second discount is added for the other event's facilitator");
+        let kept = count(
+            "SELECT COUNT(*) FROM discount WHERE id = ? AND deleted_at IS NULL",
+            discount,
+        )
+        .await?;
+        assert_eq!(kept, 1, "the other event's discount is not removed");
+        Ok(())
+    }
 }
