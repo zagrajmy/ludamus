@@ -47,7 +47,10 @@ type NavKey =
   | "settings"
   | "tickets"
   | "export"
-  | "event-create";
+  | "event-create"
+  | "team"
+  | "guilds"
+  | "sphere-settings";
 
 type Category = "program" | "schedule" | "live" | "sales" | "settings" | "sphere";
 
@@ -334,9 +337,19 @@ function Sidebar({
   const newEvent = t("New event");
   const iconOnly = chrome.events.length > 0;
   const sphereLinks: LinkSpec[] = [
-    { href: "/multiverse/panel/team/", icon: keyOutline, label: t("Team") },
-    { href: "/multiverse/panel/guilds/", icon: identificationOutline, label: t("Guilds") },
-    { href: "/multiverse/panel/", icon: cog6ToothOutline, label: t("Sphere settings") },
+    { href: "/multiverse/panel/team/", icon: keyOutline, label: t("Team"), nav: "team" },
+    {
+      href: "/multiverse/panel/guilds/",
+      icon: identificationOutline,
+      label: t("Guilds"),
+      nav: "guilds",
+    },
+    {
+      href: "/multiverse/panel/",
+      icon: cog6ToothOutline,
+      label: t("Sphere settings"),
+      nav: "sphere-settings",
+    },
   ];
   return (
     <aside

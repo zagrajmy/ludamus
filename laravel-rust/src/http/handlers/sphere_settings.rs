@@ -15,7 +15,7 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use crate::http::context::Context;
-use crate::http::panel::Choice;
+use crate::http::panel::{Choice, SpherePanel};
 use crate::http::shell::{set_title, shell};
 use crate::uploads;
 
@@ -96,9 +96,10 @@ pub(crate) async fn show(request: Request) -> laravel::Result<Response> {
         .collect();
     set_title(&context, &context.locale.t("Sphere settings"), false);
     let shell = shell(&context).await?;
+    let chrome = SpherePanel { context }.chrome().await?;
     Ok(inertia::render(
         "SphereSettings",
-        props! { shell, settings, logoUrl => logo_url, policies, logoAccept => LOGO_ACCEPT },
+        props! { shell, chrome, settings, logoUrl => logo_url, policies, logoAccept => LOGO_ACCEPT },
     )
     .into_response())
 }

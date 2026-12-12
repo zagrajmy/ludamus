@@ -1504,4 +1504,51 @@ mod panel {
         );
         Ok(())
     }
+
+    #[laravel::test(app = panel_app)]
+    async fn a_guild_of_another_sphere_is_not_found_and_keeps_its_roster(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        let theirs = db::query!(
+            "INSERT INTO guild (name, slug, logo, creation_time, modification_time, sphere_id, logo_original_name)
+             VALUES ('Abroad', 'abroad', '', '2030-01-01 00:00:00', '2030-01-01 00:00:00', 2, '')
+             RETURNING id"
+        )
+        .insert_returning_id()
+        .await?
+        .unwrap_or_default();
+        let membership = db::query!(
+            "INSERT INTO guild_membership (creation_time, guild_id, member_id, sphere_id)
+             VALUES ('2030-01-01 00:00:00', {theirs}, 1, 2) RETURNING id"
+        )
+        .insert_returning_id()
+        .await?
+        .unwrap_or_default();
+
+        for path in [
+            format!("/multiverse/panel/guilds/{theirs}/do/delete/"),
+            format!("/multiverse/panel/guilds/{theirs}/edit/"),
+            format!("/multiverse/panel/guilds/{theirs}/members/{membership}/do/remove/"),
+        ] {
+            app.post(path)
+                .cookie("sessionid", SESSION_KEY)
+                .form([("name", "Renamed")])
+                .await
+                .assert_redirect_to("/multiverse/panel/guilds/");
+        }
+        app.post(format!("/multiverse/panel/guilds/{theirs}/do/add-member/"))
+            .cookie("sessionid", SESSION_KEY)
+            .form([("identifier", "someone@example.com")])
+            .await
+            .assert_redirect_to("/multiverse/panel/guilds/");
+        assert_eq!(
+            count("SELECT COUNT(*) FROM guild WHERE id = ? AND name = 'Abroad'", theirs).await?,
+            1
+        );
+        assert_eq!(
+            count("SELECT COUNT(*) FROM guild_membership WHERE guild_id = ?", theirs).await?,
+            1,
+            "another sphere's roster is left as it was"
+        );
+        Ok(())
+    }
 }
