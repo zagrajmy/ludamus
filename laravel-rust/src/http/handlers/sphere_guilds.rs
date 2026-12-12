@@ -377,7 +377,7 @@ pub(crate) struct MemberInput {
 }
 
 /// Django's `AssignMemberOutcome`.
-enum Placed {
+pub(crate) enum Placed {
     Assigned,
     Moved,
     AlreadyMember,
@@ -392,7 +392,7 @@ struct PresenterRow {
     guild_id: Option<i64>,
 }
 
-async fn place_user(sphere_id: i64, guild_id: i64, user_id: i64, now: &str) -> laravel::Result<Placed> {
+pub(crate) async fn place_user(sphere_id: i64, guild_id: i64, user_id: i64, now: &str) -> laravel::Result<Placed> {
     let current: Option<i64> = db::query!(
         "SELECT gm.guild_id FROM guild_membership gm JOIN guild g ON g.id = gm.guild_id
           WHERE gm.sphere_id = {sphere_id} AND g.sphere_id = {sphere_id} AND gm.member_id = {user_id}"

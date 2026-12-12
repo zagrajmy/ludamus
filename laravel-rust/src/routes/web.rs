@@ -68,6 +68,7 @@ pub(crate) fn routes(route: &mut Router) {
     panel_routes(route);
     sales_and_tools_routes(route);
     organiser_round_routes(route);
+    organiser_side_routes(route);
     // Django's liveness URL, which the e2e harness polls on every target.
     route.get("/healthz/", async || "ok");
 
@@ -461,4 +462,29 @@ fn guild_routes(route: &mut Router) {
         "/multiverse/panel/guilds/{pk}/presenters/{facilitator}/do/remove/",
         sphere_guilds::remove_facilitator,
     );
+}
+
+/// Round 19A: the rest of the organiser's side (facilitator guilds, invitations, event
+/// tools, moderation and the public odds and ends).
+fn organiser_side_routes(route: &mut Router) {
+    use crate::http::handlers::panel_facilitator_guild;
+    route.post(
+        "/panel/event/{slug}/facilitators/{facilitator}/do/assign-guild",
+        panel_facilitator_guild::assign,
+    );
+    team_routes(route);
+}
+
+/// Django's `multiverse:panel:team*` URLs and the join link.
+fn team_routes(route: &mut Router) {
+    use crate::http::handlers::sphere_team;
+    route.get("/multiverse/panel/team/", sphere_team::index);
+    route.post("/multiverse/panel/team/do/invite", sphere_team::invite);
+    route.post(
+        "/multiverse/panel/team/invitations/{pk}/do/reissue",
+        sphere_team::reissue,
+    );
+    route.post("/multiverse/panel/team/invitations/{pk}/do/revoke", sphere_team::revoke);
+    route.get("/multiverse/join/{token}/", sphere_team::join);
+    route.post("/multiverse/join/{token}/", sphere_team::accept);
 }

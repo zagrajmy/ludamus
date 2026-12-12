@@ -1551,4 +1551,82 @@ mod panel {
         );
         Ok(())
     }
+
+    #[laravel::test(app = panel_app)]
+    async fn a_guild_attach_takes_neither_another_spheres_guild_nor_another_events_facilitator(
+        app: Application,
+    ) -> laravel::Result<()> {
+        let events = seed().await?;
+        let ours = insert_facilitator(events.ours, "bob").await?;
+        let sibling = insert_facilitator(events.sibling, "eve").await?;
+        let mut guilds = Vec::new();
+        for sphere_id in [1_i64, 2] {
+            let slug = format!("guild-{sphere_id}");
+            let id = db::query!(
+                "INSERT INTO guild (name, slug, logo, creation_time, modification_time, sphere_id, logo_original_name)
+                 VALUES ({slug}, {slug}, '', '2030-01-01 00:00:00', '2030-01-01 00:00:00', {sphere_id}, '')
+                 RETURNING id"
+            )
+            .insert_returning_id()
+            .await?;
+            guilds.push(id.unwrap_or_default());
+        }
+        let (home, abroad) = (guilds[0], guilds[1]);
+
+        app.post("/panel/event/ours/facilitators/bob/do/assign-guild")
+            .cookie("sessionid", SESSION_KEY)
+            .form([("guild_pk", abroad.to_string())])
+            .await
+            .assert_redirect_to("/panel/event/ours/facilitators/");
+        app.post("/panel/event/ours/facilitators/eve/do/assign-guild")
+            .cookie("sessionid", SESSION_KEY)
+            .form([("guild_pk", home.to_string())])
+            .await
+            .assert_redirect_to("/panel/event/ours/facilitators/");
+        let marked = "SELECT COUNT(*) FROM facilitator WHERE id = ? AND guild_id IS NOT NULL";
+        assert_eq!(count(marked, ours).await?, 0, "another sphere's guild is not attached");
+        assert_eq!(
+            count(marked, sibling).await?,
+            0,
+            "another event's facilitator is not found"
+        );
+
+        app.post("/panel/event/ours/facilitators/bob/do/assign-guild")
+            .cookie("sessionid", SESSION_KEY)
+            .form([("guild_pk", home.to_string())])
+            .await
+            .assert_redirect_to("/panel/event/ours/facilitators/");
+        assert_eq!(count(marked, ours).await?, 1, "the sphere's own guild is attached");
+        Ok(())
+    }
+
+    #[laravel::test(app = panel_app)]
+    async fn another_spheres_invitation_is_neither_reissued_nor_withdrawn(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        let theirs = db::query!(
+            "INSERT INTO sphere_invitation (role, token_hash, note, creation_time, expires_at, sphere_id)
+             VALUES ('manager', 'abroad-hash', 'Abroad', '2030-01-01 00:00:00', '2999-01-01 00:00:00', 2)
+             RETURNING id"
+        )
+        .insert_returning_id()
+        .await?
+        .unwrap_or_default();
+        for action in ["reissue", "revoke"] {
+            app.post(format!("/multiverse/panel/team/invitations/{theirs}/do/{action}"))
+                .cookie("sessionid", SESSION_KEY)
+                .form([("next", "/")])
+                .await
+                .assert_redirect_to("/multiverse/panel/team/");
+        }
+        assert_eq!(
+            count(
+                "SELECT COUNT(*) FROM sphere_invitation WHERE id = ? AND token_hash = 'abroad-hash'",
+                theirs
+            )
+            .await?,
+            1,
+            "another sphere's link keeps working"
+        );
+        Ok(())
+    }
 }

@@ -1,10 +1,12 @@
 import { Form, Link } from "@inertiajs/react";
 
+import type { GuildMark } from "../../generated/GuildMark";
 import type { PersonalField } from "../../generated/PersonalField";
 import type { ShellProps } from "../../layouts/Shell";
 import type { FacilitatorDetail } from "./FacilitatorDetail";
 import type { Choice } from "./Facilitators";
 
+import { GuildAttach, GuildMarkImage } from "../../components/GuildAttach";
 import { Icon } from "../../components/Icon";
 import { checkOutline, plusOutline } from "../../components/icons";
 import { PersonalFields } from "../../components/PersonalFields";
@@ -60,12 +62,14 @@ export default function FacilitatorForm({
   facilitator,
   accreditationTypes,
   personal,
+  guildOptions = [],
 }: {
   shell: ShellProps;
   chrome: Chrome;
   facilitator: FacilitatorDetail | null;
   accreditationTypes: Choice[];
   personal: PersonalField[];
+  guildOptions?: GuildMark[];
 }) {
   const { t } = translator(shell.locale);
   const base = `/panel/event/${chrome.event.slug}/facilitators`;
@@ -110,6 +114,30 @@ export default function FacilitatorForm({
                             "Cached name from the submission wizard — edit the proposal's presenter name to change the byline.",
                           )}
                         </p>
+                      </div>
+                      <div>
+                        <dt className="text-xs text-foreground-muted">{t("Guild")}</dt>
+                        <dd className="text-foreground">
+                          {facilitator.guild ? (
+                            <a
+                              href={`/multiverse/panel/guilds/${facilitator.guild.id}/edit/`}
+                              className="inline-flex items-center gap-1.5 text-primary hover:text-primary/80"
+                            >
+                              <GuildMarkImage guild={facilitator.guild} size="size-5" t={t} />
+                              {facilitator.guild.name}
+                            </a>
+                          ) : (
+                            <span className="inline-flex items-center gap-1.5">
+                              <span className="text-foreground-muted">—</span>
+                              <GuildAttach
+                                action={`${base}/${facilitator.slug}/do/assign-guild`}
+                                name={facilitator.displayName}
+                                options={guildOptions}
+                                t={t}
+                              />
+                            </span>
+                          )}
+                        </dd>
                       </div>
                       <div>
                         <dt className="text-xs text-foreground-muted">{t("Organizer")}</dt>

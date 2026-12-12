@@ -14,6 +14,7 @@ use ts_rs::TS;
 use crate::http::context::{Context, stored};
 use crate::http::handlers::panel_columns as columns;
 use crate::http::handlers::panel_facilitator_fields::{self as personal, Shown};
+use crate::http::handlers::panel_facilitator_guild::{self as guilds, GuildMark};
 use crate::http::panel::{Choice, Panel, panel, safe_next};
 use crate::http::shell::display_name;
 use crate::propose_form::{Errors, Input};
@@ -108,7 +109,9 @@ struct ListRow {
     slug: String,
     display_name: String,
     linked: bool,
-    guild: Option<String>,
+    guild_id: Option<i64>,
+    guild_name: Option<String>,
+    guild_logo: Option<String>,
     sessions: i64,
     accreditation_type: String,
     organizer_id: Option<i64>,
@@ -124,7 +127,7 @@ struct ListItem {
     slug: String,
     display_name: String,
     linked: String,
-    guild: Option<String>,
+    guild: Option<GuildMark>,
     sessions: i64,
     accreditation_type: String,
     accreditation: String,
@@ -153,7 +156,7 @@ fn list_item(panel: &Panel, row: ListRow) -> ListItem {
             .map(|at| crate::dates::render(context.locale, &at, "d.m.Y H:i")),
         slug: row.slug,
         display_name: row.display_name,
-        guild: row.guild,
+        guild: GuildMark::from_columns(row.guild_id, row.guild_name, row.guild_logo),
         sessions: row.sessions,
         accreditation_type: row.accreditation_type,
     }
@@ -200,7 +203,7 @@ async fn filtered(panel: &Panel, filters: &Filters) -> laravel::Result<(Vec<List
     let user_id = panel.user_id;
     let rows: Vec<ListRow> = db::query!(
         "SELECT f.id AS id, f.slug AS slug, f.display_name AS display_name, f.user_id IS NOT NULL AS linked,
-                guild.name AS guild,
+                guild.id AS guild_id, guild.name AS guild_name, guild.logo AS guild_logo,
                 (SELECT COUNT(DISTINCT s.id) FROM session_facilitators sf JOIN session s ON s.id = sf.session_id
                  WHERE sf.facilitator_id = f.id AND s.deleted_at IS NULL) AS sessions, f.accreditation_type AS accreditation_type,
                 f.organizer_id AS organizer_id, organizer.name AS organizer_name,
@@ -208,7 +211,11 @@ async fn filtered(panel: &Panel, filters: &Filters) -> laravel::Result<(Vec<List
          FROM facilitator f
          LEFT JOIN user organizer ON organizer.id = f.organizer_id
          LEFT JOIN user linked ON linked.id = f.user_id
-         LEFT JOIN guild ON guild.id = f.guild_id
+         LEFT JOIN event fe ON fe.id = f.event_id
+         LEFT JOIN guild_membership gm
+                ON f.user_id IS NOT NULL AND gm.member_id = f.user_id AND gm.sphere_id = fe.sphere_id
+         LEFT JOIN guild ON guild.sphere_id = fe.sphere_id
+                AND guild.id = CASE WHEN f.user_id IS NULL THEN f.guild_id ELSE gm.guild_id END
          WHERE f.event_id = {event_id} AND f.deleted_at IS NULL
            AND ({search} = '' OR f.display_name LIKE {pattern} OR linked.name LIKE {pattern} OR linked.email LIKE {pattern})
            AND ({accreditation} = '' OR f.accreditation_type = {accreditation})
@@ -235,7 +242,7 @@ pub(crate) async fn export_rows(
             let cells = vec![
                 ("name", item.display_name),
                 ("linked", item.linked),
-                ("guild", item.guild.unwrap_or_default()),
+                ("guild", item.guild.map_or_default(|guild| guild.name)),
                 ("sessions", item.sessions.to_string()),
                 ("accreditation", item.accreditation),
                 ("organizer", item.organizer.unwrap_or_default()),
@@ -257,6 +264,7 @@ pub(crate) async fn index(
     panel.set_title("Facilitators");
 
     let columns = columns::shown(&panel, columns::List::Facilitators).await?;
+    let guild_options = guilds::options(&panel).await?;
     let chrome = panel.chrome().await?;
     let shell = panel.shell().await?;
     let shown_filters = Filters {
@@ -275,6 +283,7 @@ pub(crate) async fn index(
             filtersActive => filters_active,
             accreditationTypes => accreditation_choices(&panel.context),
             columns,
+            guildOptions => guild_options,
         },
     )
     .into_response())
@@ -285,7 +294,7 @@ pub(crate) async fn bin(Params(slug): Params<String>, request: Request) -> larav
     let event_id = panel.event.id;
     let rows: Vec<ListRow> = db::query!(
         "SELECT f.id AS id, f.slug AS slug, f.display_name AS display_name, f.user_id IS NOT NULL AS linked,
-                NULL AS guild, 0 AS sessions, f.accreditation_type AS accreditation_type,
+                NULL AS guild_id, NULL AS guild_name, NULL AS guild_logo, 0 AS sessions, f.accreditation_type AS accreditation_type,
                 f.organizer_id AS organizer_id, NULL AS organizer_name, NULL AS organizer_email,
                 f.deleted_at AS deleted_at
          FROM facilitator f
@@ -310,6 +319,7 @@ pub(crate) async fn bin(Params(slug): Params<String>, request: Request) -> larav
             filtersActive => false,
             accreditationTypes => accreditation_choices(&panel.context),
             columns => Vec::<columns::Column>::new(),
+            guildOptions => Vec::<GuildMark>::new(),
         },
     )
     .into_response())
@@ -328,7 +338,9 @@ struct FacilitatorRow {
     linked_email: Option<String>,
     organizer_name: Option<String>,
     organizer_email: Option<String>,
-    guild: Option<String>,
+    guild_id: Option<i64>,
+    guild_name: Option<String>,
+    guild_logo: Option<String>,
 }
 
 async fn facilitator(event_id: i64, slug: &str, include_deleted: bool) -> laravel::Result<Option<FacilitatorRow>> {
@@ -337,11 +349,16 @@ async fn facilitator(event_id: i64, slug: &str, include_deleted: bool) -> larave
                 f.accreditation_type AS accreditation_type, f.is_collective AS is_collective,
                 f.internal_comment AS internal_comment, f.deleted_at AS deleted_at,
                 linked.name AS linked_name, linked.email AS linked_email,
-                organizer.name AS organizer_name, organizer.email AS organizer_email, guild.name AS guild
+                organizer.name AS organizer_name, organizer.email AS organizer_email,
+                guild.id AS guild_id, guild.name AS guild_name, guild.logo AS guild_logo
          FROM facilitator f
          LEFT JOIN user linked ON linked.id = f.user_id AND linked.is_active = 1
          LEFT JOIN user organizer ON organizer.id = f.organizer_id
-         LEFT JOIN guild ON guild.id = f.guild_id
+         LEFT JOIN event fe ON fe.id = f.event_id
+         LEFT JOIN guild_membership gm
+                ON f.user_id IS NOT NULL AND gm.member_id = f.user_id AND gm.sphere_id = fe.sphere_id
+         LEFT JOIN guild ON guild.sphere_id = fe.sphere_id
+                AND guild.id = CASE WHEN f.user_id IS NULL THEN f.guild_id ELSE gm.guild_id END
          WHERE f.event_id = {event_id} AND f.slug = {slug}
            AND ({include_deleted} OR f.deleted_at IS NULL)"
     )
@@ -362,7 +379,7 @@ struct Detail {
     is_deleted: bool,
     linked_user: Option<String>,
     organizer: Option<String>,
-    guild: Option<String>,
+    guild: Option<GuildMark>,
 }
 
 fn detail(context: &Context, row: FacilitatorRow) -> Detail {
@@ -387,7 +404,7 @@ fn detail(context: &Context, row: FacilitatorRow) -> Detail {
         accreditation_type: row.accreditation_type,
         is_collective: row.is_collective,
         internal_comment: row.internal_comment,
-        guild: row.guild,
+        guild: GuildMark::from_columns(row.guild_id, row.guild_name, row.guild_logo),
     }
 }
 
@@ -551,6 +568,7 @@ pub(crate) async fn edit(
     let fields = personal::fields(panel.event.id).await?;
     let answers = personal::stored(panel.event.id, row.id).await?;
     let personal = personal::descriptors(panel.context.locale, &fields, &Shown::Stored(&answers));
+    let guild_options = guilds::options(&panel).await?;
     let chrome = panel.chrome().await?;
     let shell = panel.shell().await?;
     Ok(form_page(props! {
@@ -559,6 +577,7 @@ pub(crate) async fn edit(
         facilitator => Some(detail(&panel.context, row)),
         accreditationTypes => accreditation_choices(&panel.context),
         personal,
+        guildOptions => guild_options,
     }))
 }
 
