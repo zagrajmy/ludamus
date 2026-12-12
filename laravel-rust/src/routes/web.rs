@@ -2,6 +2,7 @@ use laravel::inertia::Page;
 use laravel::prelude::*;
 
 use crate::http::context::Context;
+use crate::http::handlers::sphere_announcements as announcements;
 use crate::http::handlers::{
     about, accept, anonymous, bookmark, content, enroll, event, feed, landing, media, notifications, panel_cfp as cfp,
     panel_dashboard as dashboard, panel_event_create as event_create, panel_event_settings as event_settings,
@@ -71,6 +72,7 @@ pub(crate) fn routes(route: &mut Router) {
 fn panel_routes(route: &mut Router) {
     route.get("/multiverse/panel/", sphere_settings::show);
     route.post("/multiverse/panel/", sphere_settings::update);
+    announcement_routes(route);
     route.get("/panel/", dashboard::root);
     route.get("/panel/events/new/", dashboard::create_event);
     route.post("/panel/events/new/", event_create::store_event);
@@ -151,6 +153,23 @@ fn panel_routes(route: &mut Router) {
 
 /// The lists' columns choosers, the facilitators' merge tab, then the event's tracks with
 /// their spaces and managers.
+/// The sphere panel's organization announcements.
+fn announcement_routes(route: &mut Router) {
+    route.get("/multiverse/panel/announcements/", announcements::index);
+    route.get("/multiverse/panel/announcements/create/", announcements::create);
+    route.post("/multiverse/panel/announcements/create/", announcements::store);
+    route.get("/multiverse/panel/announcements/{pk}/edit/", announcements::edit);
+    route.post("/multiverse/panel/announcements/{pk}/edit/", announcements::update);
+    route.get(
+        "/multiverse/panel/announcements/{pk}/do/delete/",
+        announcements::confirm_delete,
+    );
+    route.post(
+        "/multiverse/panel/announcements/{pk}/do/delete/",
+        announcements::destroy,
+    );
+}
+
 fn list_tool_routes(route: &mut Router) {
     route.get("/panel/event/{slug}/facilitators/columns/", columns::facilitators);
     route.post("/panel/event/{slug}/facilitators/columns/", columns::store_facilitators);

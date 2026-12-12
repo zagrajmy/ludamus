@@ -259,6 +259,37 @@ mod panel {
         Ok(())
     }
 
+    #[laravel::test(app = panel_app)]
+    async fn an_announcement_of_another_sphere_is_not_changed_or_deleted(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        let foreign = db::query!(
+            "INSERT INTO announcement (title, content, is_published, creation_time, modification_time, sphere_id)
+             VALUES ('Theirs', 'Body', 1, '2030-01-01 00:00:00', '2030-01-01 00:00:00', 2)
+             RETURNING id"
+        )
+        .insert_returning_id()
+        .await?
+        .unwrap_or_default();
+
+        app.post(format!("/multiverse/panel/announcements/{foreign}/edit/"))
+            .cookie("sessionid", SESSION_KEY)
+            .json(serde_json::json!({ "title": "Ours now", "content": "Changed", "is_published": "on" }))
+            .await
+            .assert_redirect_to("/multiverse/panel/announcements/");
+        app.post(format!("/multiverse/panel/announcements/{foreign}/do/delete/"))
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to("/multiverse/panel/announcements/");
+
+        let kept = count(
+            "SELECT COUNT(*) FROM announcement WHERE id = ? AND title = 'Theirs'",
+            foreign,
+        )
+        .await?;
+        assert_eq!(kept, 1, "the other sphere's announcement is still there, unchanged");
+        Ok(())
+    }
+
     async fn insert_facilitator(event_id: i64, slug: &str) -> laravel::Result<i64> {
         let id = db::query!(
             "INSERT INTO facilitator (display_name, slug, event_id, accreditation_type, internal_comment, ident,

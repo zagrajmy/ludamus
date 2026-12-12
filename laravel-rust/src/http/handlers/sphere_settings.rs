@@ -53,7 +53,7 @@ async fn settings(sphere_id: i64) -> laravel::Result<SettingsRow> {
 
 /// Django's `SphereAccessMixin`: a sign-in first, then a role in this sphere; changing
 /// anything takes the manager role.
-fn refusal(context: &Context, request: &Request, writes: bool) -> laravel::Result<Option<Response>> {
+pub(crate) fn refusal(context: &Context, request: &Request, writes: bool) -> laravel::Result<Option<Response>> {
     let Some(viewer) = context.viewer.as_ref() else {
         let login = format!("/crowd/auth0/do/login?next={}", context.path);
         return Ok(Some(Redirect::to(login).into_response()));

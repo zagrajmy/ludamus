@@ -34,5 +34,6 @@ pub(crate) mod handlers {
     pub(crate) mod panel_venues;
     pub(crate) mod propose;
     pub(crate) mod review_queue;
+    pub(crate) mod sphere_announcements;
     pub(crate) mod sphere_settings;
 }
