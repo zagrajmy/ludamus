@@ -34,6 +34,7 @@ pub(crate) mod handlers {
     pub(crate) mod panel_discounts;
     pub(crate) mod panel_enrollment_windows;
     pub(crate) mod panel_event_create;
+    pub(crate) mod panel_event_deletion;
     pub(crate) mod panel_event_settings;
     pub(crate) mod panel_export;
     pub(crate) mod panel_facilitator_fields;

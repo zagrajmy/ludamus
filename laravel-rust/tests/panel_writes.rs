@@ -1433,4 +1433,41 @@ mod panel {
         assert_eq!(count(logged, own).await?, 1, "the edit is in the change log");
         Ok(())
     }
+
+    #[laravel::test(app = panel_app)]
+    async fn a_deletion_approval_names_only_the_panel_event(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let deleted = "SELECT COUNT(*) FROM event WHERE id = ? AND deleted_at IS NOT NULL";
+
+        app.post("/panel/event/theirs/settings/do/approve-deletion")
+            .cookie("sessionid", SESSION_KEY)
+            .form([("event_name", "theirs")])
+            .await
+            .assert_redirect_to("/panel/");
+        app.post("/panel/event/ours/settings/do/approve-deletion")
+            .cookie("sessionid", SESSION_KEY)
+            .from("/panel/event/ours/settings/")
+            .form([("event_name", "sibling")])
+            .await
+            .assert_redirect_back_with_errors(&["event_name"]);
+        assert_eq!(count(deleted, events.foreign).await?, 0, "another sphere's event stays");
+        assert_eq!(count(deleted, events.ours).await?, 0, "a mistyped name deletes nothing");
+
+        app.post("/panel/event/ours/settings/do/approve-deletion")
+            .cookie("sessionid", SESSION_KEY)
+            .form([("event_name", "ours")])
+            .await
+            .assert_redirect_to("/panel/");
+        assert_eq!(
+            count(deleted, events.ours).await?,
+            1,
+            "a solo manager's approval deletes it"
+        );
+        assert_eq!(
+            count(deleted, events.sibling).await?,
+            0,
+            "the sphere's other event stays"
+        );
+        Ok(())
+    }
 }

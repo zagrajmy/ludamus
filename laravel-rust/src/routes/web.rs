@@ -413,4 +413,12 @@ fn organiser_round_routes(route: &mut Router) {
     use crate::http::handlers::session_edit;
     route.get("/event/{slug}/session/{session}/edit/", session_edit::show);
     route.post("/event/{slug}/session/{session}/edit/", session_edit::update);
+    route.post(
+        "/panel/event/{slug}/settings/do/approve-deletion",
+        crate::http::handlers::panel_event_deletion::approve,
+    );
+    route.post(
+        "/panel/event/{slug}/settings/do/withdraw-deletion",
+        crate::http::handlers::panel_event_deletion::withdraw,
+    );
 }
