@@ -13,7 +13,7 @@ use crate::http::context::Locale;
 use crate::http::handlers::accept;
 use crate::http::handlers::event::duration_label;
 use crate::http::panel::{Choice, Named, Panel, panel, query_pairs, query_value, safe_next};
-use crate::http::shell::{encode_next, set_title};
+use crate::http::shell::encode_next;
 
 const STATUSES: [(&str, &str); 4] = [
     ("pending", "Pending"),
@@ -592,11 +592,7 @@ pub(crate) async fn show(
         category: row.category_name,
         scheduled,
     };
-    set_title(
-        &panel.context,
-        &format!("{} • {}", detail.title, panel.t("Proposals")),
-        false,
-    );
+    panel.set_title_text(&format!("{} • {}", detail.title, panel.t("Proposals")));
 
     let chrome = panel.chrome().await?;
     let shell = panel.shell().await?;

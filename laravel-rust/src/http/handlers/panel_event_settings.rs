@@ -17,7 +17,6 @@ use ts_rs::TS;
 
 use crate::http::context::{Context, parse_stored};
 use crate::http::panel::{Choice, Panel, panel};
-use crate::http::shell::set_title;
 use crate::uploads;
 
 const NAME_MAX_LENGTH: usize = 255;
@@ -192,7 +191,7 @@ pub(crate) async fn show(Params(slug): Params<String>, request: Request) -> lara
             label: panel.t(choice.label()),
         })
         .collect();
-    set_title(&panel.context, &panel.t("Event Settings"), false);
+    panel.set_title("Event Settings");
     let chrome = panel.chrome().await?;
     let shell = panel.shell().await?;
     Ok(inertia::render(

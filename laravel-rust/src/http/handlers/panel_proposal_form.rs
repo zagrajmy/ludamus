@@ -20,7 +20,7 @@ use crate::http::handlers::event::duration_label;
 use crate::http::handlers::panel_event_settings::{checked, file_change, media_url};
 use crate::http::handlers::panel_facilitators::slugify;
 use crate::http::panel::{Named, Panel, panel, safe_next};
-use crate::http::shell::{encode_next, set_title};
+use crate::http::shell::encode_next;
 use crate::propose_form::is_email;
 use crate::uploads;
 
@@ -274,7 +274,7 @@ async fn render(panel: &Panel, proposal: Option<(SessionRow, String)>, cancel: S
     } else {
         panel.t("New Proposal")
     };
-    set_title(&panel.context, &title, false);
+    panel.set_title_text(&title);
     let chrome = panel.chrome().await?;
     let shell = panel.shell().await?;
     Ok(inertia::render(

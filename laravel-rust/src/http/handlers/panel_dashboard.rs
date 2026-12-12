@@ -70,7 +70,7 @@ pub(crate) async fn index(Params(slug): Params<String>, request: Request) -> lar
     .select_one_as()
     .await?;
     let stats = stats.ok_or_else(|| laravel::abort(500))?;
-    set_title(&panel.context, &panel.t("Dashboard"), false);
+    panel.set_title("Dashboard");
     let chrome = panel.chrome().await?;
     let shell = panel.shell().await?;
     Ok(inertia::render("Panel/Dashboard", props! { shell, chrome, stats }).into_response())

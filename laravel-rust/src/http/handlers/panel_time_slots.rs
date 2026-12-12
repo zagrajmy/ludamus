@@ -12,7 +12,6 @@ use ts_rs::TS;
 
 use crate::http::context::{parse_stored, stored};
 use crate::http::panel::{Panel, panel};
-use crate::http::shell::set_title;
 
 /// Django's `TimeSlotsPageView.DAYS_PER_PAGE`.
 const DAYS_PER_PAGE: usize = 3;
@@ -177,7 +176,7 @@ async fn render_list(panel: &Panel, query: &ListQuery, open: bool) -> laravel::R
         .unwrap_or_default();
     let create = open || query.create.is_some();
     let pages = Pages { page, total };
-    set_title(&panel.context, &panel.t("Availability windows"), false);
+    panel.set_title("Availability windows");
     let chrome = panel.chrome().await?;
     let shell = panel.shell().await?;
     Ok(inertia::render(
@@ -402,7 +401,7 @@ pub(crate) async fn edit(
         end_time: end.strftime("%H:%M").to_string(),
     };
     let zone = context.zone.iana_name().unwrap_or("UTC").to_owned();
-    set_title(&panel.context, &panel.t("Edit availability window"), false);
+    panel.set_title("Edit availability window");
     let chrome = panel.chrome().await?;
     let shell = panel.shell().await?;
     Ok(inertia::render("Panel/TimeSlotEdit", props! { shell, chrome, form, zone }).into_response())

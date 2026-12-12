@@ -13,7 +13,6 @@ use crate::http::handlers::panel_cfp::limit;
 use crate::http::handlers::panel_facilitators::slugify;
 use crate::http::handlers::propose::unique_slug;
 use crate::http::panel::{Panel, panel};
-use crate::http::shell::set_title;
 
 const NAME_MAX_LENGTH: usize = 255;
 const QUESTION_MAX_LENGTH: usize = 500;
@@ -129,7 +128,7 @@ pub(crate) async fn index(Params(slug): Params<String>, request: Request) -> lar
             answers: row.answers,
         })
         .collect();
-    set_title(&panel.context, &panel.t("Personal data fields"), false);
+    panel.set_title("Personal data fields");
     let chrome = panel.chrome().await?;
     let shell = panel.shell().await?;
     Ok(inertia::render("Panel/PersonalDataFields", props! { shell, chrome, fields }).into_response())
@@ -164,7 +163,7 @@ pub(crate) async fn create(Params(slug): Params<String>, request: Request) -> la
         help_text: String::new(),
         order: 0,
     };
-    set_title(&panel.context, &panel.t("New Personal Data Field"), false);
+    panel.set_title("New Personal Data Field");
     let chrome = panel.chrome().await?;
     let shell = panel.shell().await?;
     Ok(inertia::render("Panel/PersonalDataFieldForm", props! { shell, chrome, field }).into_response())
@@ -373,7 +372,7 @@ pub(crate) async fn edit(
         help_text: row.help_text,
         order: row.order,
     };
-    set_title(&panel.context, &panel.t("Edit Personal Data Field"), false);
+    panel.set_title("Edit Personal Data Field");
     let chrome = panel.chrome().await?;
     let shell = panel.shell().await?;
     Ok(inertia::render("Panel/PersonalDataFieldForm", props! { shell, chrome, field }).into_response())

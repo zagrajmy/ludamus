@@ -183,11 +183,13 @@ impl Panel {
     /// Django's panel `title_suffix`: the event takes the sphere's slot in the title, since
     /// it is what tells two panel tabs apart.
     pub(crate) fn set_title(&self, msgid: &str) {
-        set_title(
-            &self.context,
-            &format!("{} • {}", self.t(msgid), self.event.name),
-            false,
-        );
+        self.set_title_text(&self.t(msgid));
+    }
+
+    /// A title already in the reader's words, with the event after it as Django's panel
+    /// `title_suffix` puts it.
+    pub(crate) fn set_title_text(&self, title: &str) {
+        set_title(&self.context, &format!("{title} • {}", self.event.name), false);
     }
 
     #[must_use]

@@ -12,7 +12,6 @@ use ts_rs::TS;
 
 use crate::http::handlers::panel_category_config as category_config;
 use crate::http::panel::{Panel, panel};
-use crate::http::shell::set_title;
 
 #[derive(db::FromRow)]
 struct CategoryRow {
@@ -90,7 +89,7 @@ pub(crate) async fn index(Params(slug): Params<String>, request: Request) -> lar
             }
         })
         .collect();
-    set_title(&panel.context, &panel.t("Session configuration"), false);
+    panel.set_title("Session configuration");
     let chrome = panel.chrome().await?;
     let shell = panel.shell().await?;
     Ok(inertia::render("Panel/Cfp", props! { shell, chrome, categories }).into_response())
@@ -150,7 +149,7 @@ const NAME_MAX_LENGTH: usize = 255;
 /// Django's `CFPCreatePageView` (GET): a category takes a name, the rest is configured after.
 pub(crate) async fn create(Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
     let panel = panel!(request, slug, true);
-    set_title(&panel.context, &panel.t("New Category"), false);
+    panel.set_title("New Category");
     let chrome = panel.chrome().await?;
     let shell = panel.shell().await?;
     Ok(inertia::render("Panel/CfpCreate", props! { shell, chrome }).into_response())
@@ -260,7 +259,7 @@ pub(crate) async fn edit(
     let config = category_config::load(event_id, &category.slug)
         .await?
         .ok_or_else(|| laravel::abort(404))?;
-    set_title(&panel.context, &panel.t("Configure Category"), false);
+    panel.set_title("Configure Category");
     let chrome = panel.chrome().await?;
     let shell = panel.shell().await?;
     Ok(inertia::render("Panel/CfpEdit", props! { shell, chrome, category, config }).into_response())

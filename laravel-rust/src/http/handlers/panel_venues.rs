@@ -16,7 +16,6 @@ use ts_rs::TS;
 use crate::http::handlers::panel_facilitators::slugify;
 use crate::http::handlers::panel_venue_programme as programme;
 use crate::http::panel::{Choice, Panel, panel, query_pairs, query_value};
-use crate::http::shell::set_title;
 
 const TEXT_MAX_LENGTH: usize = 255;
 const SLUG_MAX_LENGTH: usize = 50;
@@ -178,7 +177,7 @@ pub(crate) async fn index(Params(slug): Params<String>, request: Request) -> lar
         None,
     );
     let no_children_reason = panel.t(NO_CHILDREN_REASON);
-    set_title(&panel.context, &panel.t("Venues"), false);
+    panel.set_title("Venues");
     let chrome = panel.chrome().await?;
     let shell = panel.shell().await?;
     Ok(inertia::render(
@@ -225,7 +224,7 @@ async fn render_form(
     fields: SpaceFields,
 ) -> laravel::Result<Response> {
     let title = panel.t(if editing.is_some() { "Edit space" } else { "New space" });
-    set_title(&panel.context, &title, false);
+    panel.set_title_text(&title);
     let parent_name = parent.map(|parent| parent.name);
     let (space_id, parent_choices) = editing.map_or((None, None), |(id, choices)| (Some(id), Some(choices)));
     let chrome = panel.chrome().await?;
@@ -727,7 +726,7 @@ pub(crate) async fn copy_form(
         inertia::flash("warning", panel.t("No other events available to copy to."))?;
         return Ok(Redirect::to(panel.url("venues/")).into_response());
     }
-    set_title(&panel.context, &panel.t("Copy to event"), false);
+    panel.set_title("Copy to event");
     let chrome = panel.chrome().await?;
     let shell = panel.shell().await?;
     Ok(inertia::render(
