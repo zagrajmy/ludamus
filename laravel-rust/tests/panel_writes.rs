@@ -460,4 +460,33 @@ mod panel {
         assert_eq!(rooms, 1, "an event without a source still has a room");
         Ok(())
     }
+
+    #[laravel::test(app = panel_app)]
+    async fn the_print_page_refuses_another_events_space_as_its_scope(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let ours = insert_space(events.ours, "hall").await?;
+        let sibling = insert_space(events.sibling, "annex").await?;
+        let printed = "SELECT COUNT(*) FROM event WHERE id = ? AND printables_last_printed_at IS NOT NULL";
+
+        app.get(format!("/event/ours/print/?material=timetable&scope={sibling}"))
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_status(404);
+        assert_eq!(
+            count(printed, events.ours).await?,
+            0,
+            "a refused scope marks nothing printed"
+        );
+
+        app.get(format!("/event/ours/print/?material=timetable&scope={ours}"))
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_successful();
+        assert_eq!(
+            count(printed, events.ours).await?,
+            1,
+            "a manager opening the page has printed"
+        );
+        Ok(())
+    }
 }
