@@ -32,6 +32,10 @@
     {{ vite_react_refresh() }} {{ assets | stylesheets }} {{ inertia_head | unkeyed_title }}
   </head>
   <body class="app-shell font-sans antialiased bg-background text-foreground print:bg-white">
-    {{ inertia }} {{ assets | deferred_scripts }}
+    {{ inertia }}
+    {% if page.props.shell.posthog %}
+    <script id="posthog-config" type="application/json">{{ page.props.shell.posthog | tojson }}</script>
+    {% endif %}
+    {{ assets | deferred_scripts }}
   </body>
 </html>

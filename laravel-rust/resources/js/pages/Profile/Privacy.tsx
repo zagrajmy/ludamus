@@ -4,10 +4,12 @@ import type { AgeAnswer } from "../../generated/AgeAnswer";
 import type { ProfileSidebar } from "../../generated/ProfileSidebar";
 import type { ShellProps } from "../../layouts/Shell";
 
+import { ConsentCopy, ConsentReopen } from "../../components/ConsentBanner";
 import { Icon } from "../../components/Icon";
 import { chartBarOutline } from "../../components/icons";
-import { translator } from "../../i18n";
+import { translator, useT } from "../../i18n";
 import { ProfileLayout } from "../../layouts/Profile";
+import { useConsent } from "../../prologue";
 
 /** Django's `prologue.ts` purge: under 16 or unconfirmed, no analytics identity survives. */
 function purgeAnalytics() {
@@ -24,6 +26,16 @@ function purgeAnalytics() {
   } catch {
     // NOTE: private windows refuse storage; there is nothing stored to purge then.
   }
+}
+
+/** The choice lives in this browser, not on the server, so only the browser can name it. */
+function ConsentState() {
+  const { t } = useT();
+  const { state } = useConsent();
+  if (state === undefined) return <strong />;
+  if (state === "accepted") return <strong>{t("analytics allowed")}</strong>;
+  if (state === null) return <strong>{t("not decided yet")}</strong>;
+  return <strong>{t("analytics declined")}</strong>;
 }
 
 /** Django's `user/user/privacy.html`: the age range and what it allows. */
@@ -68,15 +80,32 @@ export default function Privacy({
         <Icon icon={chartBarOutline} className="w-4 h-4" />
         {t("Analytics")}
       </h2>
-      <p className="text-sm text-foreground-muted">
-        {optional
-          ? t(
-              "Analytics are not configured on this server. Nothing is collected, so there is nothing to decide here.",
-            )
-          : t(
-              "Analytics and session recordings are available only to people aged 16 or older who choose to enable them.",
+      {shell.posthog === null ? (
+        <p className="text-sm text-foreground-muted">
+          {optional
+            ? t(
+                "Analytics are not configured on this server. Nothing is collected, so there is nothing to decide here.",
+              )
+            : t(
+                "Analytics and session recordings are available only to people aged 16 or older who choose to enable them.",
+              )}
+        </p>
+      ) : (
+        <>
+          <ConsentCopy />
+          <p className="text-sm mt-3">
+            {t("Your current choice:")} <ConsentState />
+          </p>
+          <p className="text-xs text-foreground-muted mt-1">
+            {t(
+              "The choice is stored only in this browser — on another device or after clearing site data you will be asked again.",
             )}
-      </p>
+          </p>
+          <div className="mt-4">
+            <ConsentReopen className="btn btn-secondary" label={t("Change your choice")} />
+          </div>
+        </>
+      )}
     </ProfileLayout>
   );
 }

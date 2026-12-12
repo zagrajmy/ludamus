@@ -13,6 +13,7 @@ import type { ShellProps } from "../generated/ShellProps";
 
 import { Avatar } from "../components/Avatar";
 import { LogoLockup, LogoMark } from "../components/Brand";
+import { ConsentBanner, ConsentReopen } from "../components/ConsentBanner";
 import { DisclosureMenu } from "../components/DisclosureMenu";
 import { FlashRegion } from "../components/FlashRegion";
 import { Icon } from "../components/Icon";
@@ -507,6 +508,12 @@ function Footer({
             <span dangerouslySetInnerHTML={{ __html: license }} />
           </p>
           <div className="flex flex-col items-start sm:flex-row sm:flex-wrap sm:justify-end gap-x-4 gap-y-2">
+            {shell.posthog !== null && (
+              <ConsentReopen
+                className="hover:underline text-primary"
+                label={t("Cookie settings")}
+              />
+            )}
             <a href={shell.links.about}>{t("About Zagrajmy")}</a>
             <a href="/brand/">{t("Brand")}</a>
             <a href={`mailto:${shell.supportEmail}`}>{t("Contact")}</a>
@@ -605,6 +612,7 @@ export function Shell({
           </main>
         )}
         <Footer shell={shell} theme={theme} setTheme={setTheme} />
+        {shell.posthog !== null && <ConsentBanner />}
         {shell.notifications !== null && <NotificationOverlay />}
       </div>
     </LocaleContext.Provider>

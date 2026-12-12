@@ -99,7 +99,12 @@ export function FlashRegion() {
       const text = flash[level];
       return text ? [{ id: nextId.current++, level, text, mounted: false, closing: false }] : [];
     });
-    if (fresh.length > 0) setToasts((current) => [...fresh, ...current]);
+    // NOTE: Django renders a page's own messages only, so a visit that brings flashes replaces
+    // the toasts of the page before it instead of stacking a second copy of the same message.
+    if (fresh.length === 0) return;
+    for (const timer of timers.current.values()) clearTimeout(timer);
+    timers.current.clear();
+    setToasts(fresh);
   }, [flash]);
 
   const dismiss = useCallback((id: number) => {

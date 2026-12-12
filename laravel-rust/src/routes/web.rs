@@ -126,6 +126,10 @@ fn crowd_routes(route: &mut Router) {
     use crate::http::handlers::crowd_profile as profile;
     route.get("/crowd/profile/", profile::show);
     route.post("/crowd/profile/", profile::update);
+    route.post(
+        "/crowd/profile/email/do/resend",
+        crate::http::handlers::crowd_email::resend,
+    );
     route.post("/language/", profile::set_language);
     route.get("/crowd/profile/privacy/", privacy::show);
     route.get("/crowd/profile/privacy/age/", privacy::age);
@@ -135,6 +139,18 @@ fn crowd_routes(route: &mut Router) {
     route.get("/crowd/profile/notifications/", notifications::show);
     route.get("/notifications/", crate::http::handlers::notifications::index);
     route.get("/dashboard/", crate::http::handlers::crowd_dashboard::show);
+    route.post(
+        "/dashboard/spheres/{sphere}/do/subscribe",
+        crate::http::handlers::crowd_dashboard::subscribe,
+    );
+    route.post(
+        "/dashboard/spheres/{sphere}/do/unsubscribe",
+        crate::http::handlers::crowd_dashboard::unsubscribe,
+    );
+    route.post(
+        "/dashboard/sessions/{session}/do/claim-offer",
+        crate::http::handlers::crowd_dashboard::claim_offer,
+    );
     route.post(
         "/crowd/profile/notifications/do/mention-mail",
         notifications::mention_mail,
