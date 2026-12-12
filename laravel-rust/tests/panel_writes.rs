@@ -1759,6 +1759,22 @@ mod panel {
         Ok(())
     }
 
+    #[laravel::test(app = panel_app)]
+    async fn a_join_link_that_grants_nothing_is_gone(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        // NOTE: the stored hash is SHA-256 of the token "live".
+        db::query!(
+            "INSERT INTO sphere_invitation (role, token_hash, note, creation_time, expires_at, sphere_id)
+             VALUES ('manager', '247610f4dedd4ab7247d07dbda19c81ca9817f85820742cad49d407ffae9e4ed', 'Live', '2030-01-01 00:00:00', '2999-01-01 00:00:00', 1)"
+        )
+        .insert()
+        .await?;
+
+        app.get("/multiverse/join/live/").await.assert_status(200);
+        app.get("/multiverse/join/dead/").await.assert_status(410);
+        Ok(())
+    }
+
     async fn insert_map(event_id: i64, name: &str) -> laravel::Result<i64> {
         let id = db::query!(
             "INSERT INTO event_map (name, creation_time, modification_time, event_id)
