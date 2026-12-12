@@ -26,6 +26,17 @@
             }
           });
         } catch (error) {}
+        // NOTE: the scripts start only once the page has loaded (assets.rs), and a browser
+        // that reports the load may send the next key before they run. A Ctrl+K or Cmd+K
+        // until then is kept here and handed over by command-menu.ts.
+        document.addEventListener("keydown", function (event) {
+          var root = document.documentElement;
+          if (root.hasAttribute("data-command-menu-ready")) return;
+          if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
+          if (event.key.toLowerCase() !== "k") return;
+          event.preventDefault();
+          root.toggleAttribute("data-command-menu-pressed");
+        });
       })();
     </script>
     {% set assets = vite("resources/js/app.tsx", "resources/js/pages/" ~ page.component ~ ".tsx") %}

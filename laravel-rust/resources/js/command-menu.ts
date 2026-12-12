@@ -72,4 +72,11 @@ const onKeyDown = (event: KeyboardEvent): void => {
 /** The ⌘K / Ctrl+K shortcut, from the entry script on: a press may come before hydration. */
 export function installCommandShortcut(): void {
   document.addEventListener("keydown", onKeyDown);
+  // A press the page's head script kept before this script ran (app.html).
+  const root = document.documentElement;
+  root.setAttribute("data-command-menu-ready", "");
+  if (root.hasAttribute("data-command-menu-pressed")) {
+    root.removeAttribute("data-command-menu-pressed");
+    toggleCommandMenu();
+  }
 }
