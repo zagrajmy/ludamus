@@ -243,7 +243,10 @@ function Palette({ close, data }: { close: () => void; data: CommandData }) {
   );
 }
 
-export function mountCommandMenu(read: () => CommandData): { toggle: () => void } {
+export function mountCommandMenu(rows: {
+  read: () => CommandData | undefined;
+  subscribe: (listener: () => void) => () => void;
+}): { toggle: () => void } {
   let open = false;
   const listeners = new Set<() => void>();
   // NOTE: a native modal dialog owns the top layer and makes the rest of the
@@ -274,7 +277,8 @@ export function mountCommandMenu(read: () => CommandData): { toggle: () => void 
 
   function Mounted() {
     const isOpen = useSyncExternalStore(subscribe, () => open);
-    const data = read();
+    const data = useSyncExternalStore(rows.subscribe, rows.read);
+    if (data === undefined) return null;
     return (
       <Command.Dialog
         container={host}

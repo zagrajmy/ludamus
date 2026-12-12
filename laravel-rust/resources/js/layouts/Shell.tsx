@@ -4,7 +4,12 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { CommandData, CommandItem } from "../command-menu/menu";
 import type { ShellProps } from "../generated/ShellProps";
 
-import { loadCommandMenu, setCommandData, toggleCommandMenu } from "../command-menu";
+import {
+  loadCommandMenu,
+  markShellHydrated,
+  setCommandData,
+  toggleCommandMenu,
+} from "../command-menu";
 import { Avatar } from "../components/Avatar";
 import { LogoLockup, LogoMark } from "../components/Brand";
 import { ConsentBanner, ConsentReopen } from "../components/ConsentBanner";
@@ -625,6 +630,7 @@ export function Shell({
   useEffect(() => {
     document.documentElement.lang = shell.locale;
   }, [shell.locale]);
+  useEffect(markShellHydrated, []);
   return (
     <LocaleContext.Provider value={shell.locale}>
       <div

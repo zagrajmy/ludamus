@@ -3,6 +3,7 @@ import { createInertiaApp } from "@inertiajs/react";
 
 import { installCommandShortcut } from "./command-menu";
 import { loadCatalog, type Locale } from "./i18n";
+import { installNavProgress } from "./nav-progress";
 import { initPrologue } from "./prologue";
 
 const initialLocale = (): Locale => {
@@ -14,7 +15,10 @@ const initialLocale = (): Locale => {
   return page.props?.shell?.locale ?? "pl";
 };
 
-if (!import.meta.env.SSR) installCommandShortcut();
+if (!import.meta.env.SSR) {
+  installCommandShortcut();
+  installNavProgress();
+}
 
 // The server bundle renders both languages, so it loads Polish up front; the browser only when it needs it.
 await loadCatalog(import.meta.env.SSR ? "pl" : initialLocale());

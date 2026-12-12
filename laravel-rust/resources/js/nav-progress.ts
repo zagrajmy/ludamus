@@ -3,6 +3,10 @@
 // response lands. Full-page navigations never report "done"; the bar dies with
 // the document the new page replaces.
 
+import { type Locale, translator } from "./i18n";
+
+const pageLocale = (): Locale => (document.documentElement.lang === "en" ? "en" : "pl");
+
 const SHOW_DELAY_MS = 180; // fast responses never see the bar
 const TRICKLE_MS = 250;
 // A cancelled navigation (dialog dismissed, download, htmx error path that
@@ -17,7 +21,6 @@ const reducedMotion = (): boolean =>
 const HX_DRIVEN = "[hx-get],[hx-post],[hx-put],[hx-patch],[hx-delete],[hx-boost]";
 
 let bar: HTMLElement | null = null;
-let label = "Page loading";
 let pending = 0;
 let progress = 0;
 let showTimer: ReturnType<typeof setTimeout> | undefined;
@@ -33,7 +36,7 @@ const show = (): void => {
   // An indeterminate progressbar (no aria-valuenow): assistive tech learns
   // the page is loading instead of the bar hiding as decoration.
   bar.setAttribute("role", "progressbar");
-  bar.setAttribute("aria-label", label);
+  bar.setAttribute("aria-label", translator(pageLocale()).t("Page loading"));
   Object.assign(bar.style, {
     background: "var(--color-primary)",
     height: "3px",
@@ -69,6 +72,8 @@ const reset = (): void => {
 };
 
 const start = (): void => {
+  // The bar is the panel's: its shell is marked from the server render on.
+  if (!document.querySelector(".panel-shell")) return;
   pending += 1;
   if (pending > 1) return;
   showTimer = setTimeout(show, SHOW_DELAY_MS);
@@ -145,20 +150,11 @@ const onAfter = (event: Event): void => {
   done();
 };
 
-/** Django's panel nav-progress.ts; returns the cleanup for the layout's effect. */
-export function installNavProgress(ariaLabel: string): () => void {
-  label = ariaLabel;
+/** Django's panel nav-progress.ts, from the entry script on: a click may come before hydration. */
+export function installNavProgress(): void {
   document.addEventListener("click", onClick);
   document.addEventListener("submit", onSubmit);
   globalThis.addEventListener("pageshow", onPageShow);
   document.addEventListener("htmx:beforeRequest", onBefore);
   document.addEventListener("htmx:afterRequest", onAfter);
-  return () => {
-    document.removeEventListener("click", onClick);
-    document.removeEventListener("submit", onSubmit);
-    globalThis.removeEventListener("pageshow", onPageShow);
-    document.removeEventListener("htmx:beforeRequest", onBefore);
-    document.removeEventListener("htmx:afterRequest", onAfter);
-    reset();
-  };
 }

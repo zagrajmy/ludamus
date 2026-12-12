@@ -5,24 +5,30 @@ import type { CommandData } from "./command-menu/menu";
 
 let menu: Promise<{ toggle: () => void } | undefined> | undefined;
 let latest: CommandData | undefined;
-/** A shortcut pressed before the shell hydrated, kept until it has rows to show. */
-let pendingToggle = false;
+const dataListeners = new Set<() => void>();
 
 /** The shell hands over its rows on every render; the menu reads them as it opens. */
 export const setCommandData = (data: CommandData): void => {
   latest = data;
-  if (!pendingToggle || typeof document === "undefined") return;
-  pendingToggle = false;
-  toggleCommandMenu();
+  // After the shell's render, not inside it: the listeners update another root.
+  if (dataListeners.size > 0) {
+    queueMicrotask(() => {
+      for (const listener of dataListeners) listener();
+    });
+  }
 };
 
+// NOTE: a press before the shell hydrated opens the menu all the same: it
+// shows once the shell hands over its rows.
 export const loadCommandMenu = (): typeof menu => {
-  if (latest === undefined) return undefined;
   menu ??= import("./command-menu/menu")
     .then(({ mountCommandMenu }) =>
-      mountCommandMenu(() => {
-        if (latest === undefined) throw new Error("Command menu opened before the shell rendered");
-        return latest;
+      mountCommandMenu({
+        read: () => latest,
+        subscribe: (listener) => {
+          dataListeners.add(listener);
+          return () => dataListeners.delete(listener);
+        },
       }),
     )
     // A failed download must not be the answer for the rest of the page's
@@ -34,13 +40,27 @@ export const loadCommandMenu = (): typeof menu => {
   return menu;
 };
 
-export function toggleCommandMenu(): void {
-  if (latest === undefined) {
-    pendingToggle = true;
+let hydrated = false;
+let pendingToggle = false;
+
+export const toggleCommandMenu = (): void => {
+  // NOTE: a menu opened mid-hydration closes again when a hydrating effect
+  // moves focus, so a press that early waits for the shell to settle.
+  if (!hydrated) {
+    pendingToggle = !pendingToggle;
     return;
   }
   void loadCommandMenu()?.then((mounted) => mounted?.toggle());
-}
+};
+
+/** The shell's effects have run: a shortcut pressed before now takes effect. */
+export const markShellHydrated = (): void => {
+  if (hydrated) return;
+  hydrated = true;
+  if (!pendingToggle) return;
+  pendingToggle = false;
+  setTimeout(toggleCommandMenu);
+};
 
 const onKeyDown = (event: KeyboardEvent): void => {
   if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
