@@ -11,6 +11,7 @@ pub(crate) mod handlers {
     pub(crate) mod content;
     pub(crate) mod enroll;
     pub(crate) mod event;
+    pub(crate) mod event_setup;
     pub(crate) mod feed;
     pub(crate) mod landing;
     pub(crate) mod media;

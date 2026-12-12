@@ -1,12 +1,14 @@
-//! Panel requests name objects by id or slug, and each handler scopes them to the event in
-//! the URL and the sphere the host serves. Each test names another event's object (one of the
-//! same sphere's events, or another sphere's) and checks that nothing is written.
+//! What the panel's handlers write. Panel requests name objects by id or slug, and each
+//! handler scopes them to the event in the URL and the sphere the host serves: most tests
+//! name another event's object (one of the same sphere's events, or another sphere's) and
+//! check that nothing is written. The last two check what a new event copies from the
+//! event it is based on.
 //!
 //! The database is built from `tests/fixtures/schema.sql` (Django's tables, no rows), which
 //! `scripts/schema-fixture.mjs` regenerates from a seeded Django database.
 
 #[cfg(test)]
-mod scoped {
+mod panel {
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -349,6 +351,113 @@ mod scoped {
         )
         .await?;
         assert_eq!(copied, 0, "no venue left the other sphere");
+        Ok(())
+    }
+
+    #[laravel::test(app = panel_app)]
+    async fn a_new_event_copies_the_setup_of_the_event_it_is_based_on(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let source = events.sibling;
+        let hall = insert_space(source, "hall").await?;
+        db::query!(
+            r#"INSERT INTO space (name, slug, creation_time, modification_time, capacity, "order", event_id,
+                   description, location, programme_order, parent_id)
+               VALUES ('stage', 'stage', '2030-01-01 00:00:00', '2030-01-01 00:00:00', 40, 0, {source},
+                   '', '', 1, {hall})"#
+        )
+        .insert()
+        .await?;
+        let category = insert_category(source, "rpg").await?;
+        let field = db::query!(
+            r#"INSERT INTO session_field (name, slug, field_type, "order", event_id, is_multiple, allow_custom,
+                   help_text, question, max_length, icon, is_public, show_on_cards)
+               VALUES ('Genre', 'genre', 'select', 0, {source}, 0, 0, '', 'Genre?', 0, '', 1, 1)
+               RETURNING id"#
+        )
+        .insert_returning_id()
+        .await?
+        .unwrap_or_default();
+        db::query!(
+            r#"INSERT INTO session_field_option (label, value, "order", field_id) VALUES ('Horror', 'Horror', 0, {field});
+               INSERT INTO session_field_requirement (is_required, category_id, field_id, "order")
+               VALUES (1, {category}, {field}, 0)"#
+        )
+        .statement()
+        .await?;
+        db::query!(
+            "INSERT INTO time_slot (start_time, end_time, event_id)
+             VALUES ('2030-05-01 10:00:00.000000', '2030-05-01 12:00:00.000000', {source})"
+        )
+        .insert()
+        .await?;
+        let source_id = source.to_string();
+
+        app.post("/panel/events/new/")
+            .cookie("sessionid", SESSION_KEY)
+            .form([
+                ("name", "Sequel"),
+                ("start_time", "2030-06-01T10:00"),
+                ("end_time", "2030-06-03T22:00"),
+                ("based_on", source_id.as_str()),
+            ])
+            .await
+            .assert_redirect_to("/panel/event/sequel/");
+
+        let sequel = db::query!("SELECT id FROM event WHERE slug = 'sequel'")
+            .scalar::<i64>()
+            .await?
+            .unwrap_or_default();
+        let nested = count(
+            "SELECT COUNT(*) FROM space c JOIN space p ON p.id = c.parent_id WHERE c.event_id = ?",
+            sequel,
+        )
+        .await?;
+        assert_eq!(nested, 1, "the venue tree keeps its shape");
+        let required = count(
+            "SELECT COUNT(*) FROM session_field_requirement r JOIN proposal_category c ON c.id = r.category_id
+             JOIN session_field f ON f.id = r.field_id AND f.event_id = c.event_id WHERE c.event_id = ?",
+            sequel,
+        )
+        .await?;
+        assert_eq!(required, 1, "the category asks for the copied field");
+        let options = count(
+            "SELECT COUNT(*) FROM session_field_option o JOIN session_field f ON f.id = o.field_id WHERE f.event_id = ?",
+            sequel,
+        )
+        .await?;
+        assert_eq!(options, 1, "the field keeps its option");
+        // NOTE: the source starts on 1 May 08:00 UTC and the sequel at 10:00 in Warsaw on
+        // 1 June, 08:00 UTC, so every date moves by 31 days.
+        let moved = count(
+            "SELECT COUNT(*) FROM time_slot WHERE event_id = ?
+               AND start_time = '2030-06-01 10:00:00.000000' AND end_time = '2030-06-01 12:00:00.000000'",
+            sequel,
+        )
+        .await?;
+        assert_eq!(moved, 1, "the availability window moves with the start");
+        Ok(())
+    }
+
+    #[laravel::test(app = panel_app)]
+    async fn a_new_event_from_scratch_gets_its_main_room(app: Application) -> laravel::Result<()> {
+        seed().await?;
+
+        app.post("/panel/events/new/")
+            .cookie("sessionid", SESSION_KEY)
+            .form([
+                ("name", "Fresh"),
+                ("start_time", "2030-06-01T10:00"),
+                ("end_time", "2030-06-03T22:00"),
+                ("based_on", ""),
+            ])
+            .await
+            .assert_redirect_to("/panel/event/fresh/");
+
+        let rooms = db::query!("SELECT COUNT(*) FROM space s JOIN event e ON e.id = s.event_id WHERE e.slug = 'fresh'")
+            .scalar::<i64>()
+            .await?
+            .unwrap_or_default();
+        assert_eq!(rooms, 1, "an event without a source still has a room");
         Ok(())
     }
 }

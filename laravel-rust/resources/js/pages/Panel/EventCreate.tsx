@@ -135,7 +135,11 @@ export default function EventCreate({
                   name="based_on"
                   defaultValue={chrome.events[0]?.id}
                   aria-invalid={errors.based_on !== undefined}
-                  aria-describedby={errors.based_on !== undefined ? "id_based_on_error" : undefined}
+                  aria-describedby={
+                    errors.based_on !== undefined
+                      ? "id_based_on_help id_based_on_error"
+                      : "id_based_on_help"
+                  }
                   className={INPUT}
                 >
                   <option value="">{t("No event, start empty")}</option>
@@ -145,6 +149,11 @@ export default function EventCreate({
                     </option>
                   ))}
                 </select>
+                <p id="id_based_on_help" className="text-xs text-foreground-muted mt-1">
+                  {t(
+                    "Copies its venues, tracks with their managers, session and personal-data fields, categories, enrollment and discount rules, and settings. Dates move with the new start, proposal windows included. Sessions are not copied.",
+                  )}
+                </p>
                 {errors.based_on !== undefined && (
                   <p id="id_based_on_error" className="text-xs mt-1 text-danger">
                     {errors.based_on}

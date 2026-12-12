@@ -1,5 +1,5 @@
 //! Django's `EventCreatePageView` (POST) and `EventService.create`: a sphere's next event,
-//! optionally based on one of its events, whose venues it copies.
+//! optionally based on one of its events, whose setup it copies in the same transaction.
 
 use laravel::db;
 use laravel::http::Redirect;
@@ -8,9 +8,10 @@ use laravel::prelude::*;
 use laravel::validation::InvalidInput;
 
 use crate::http::context::{Context, parse_stored};
+use crate::http::handlers::event_setup;
 use crate::http::handlers::panel_event_settings::{clean_name, clean_slug};
 use crate::http::handlers::panel_facilitators::slugify;
-use crate::http::handlers::panel_venues::{copy_venues, ensure_default_space};
+use crate::http::handlers::panel_venues::ensure_default_space;
 use crate::http::panel::SpherePanel;
 
 const SLUG_MAX_LENGTH: usize = 50;
@@ -140,7 +141,7 @@ async fn insert(sphere_id: i64, event: &NewEvent) -> laravel::Result<i64> {
 }
 
 /// Django's `EventCreatePageView.post`: creates the event hidden (no publication time),
-/// copies the chosen event's venues and gives an event without spaces its main room.
+/// copies the chosen event's setup and gives an event without spaces its main room.
 pub(crate) async fn store_event(request: Request) -> laravel::Result<Response> {
     let panel = match SpherePanel::load(&request, true).await? {
         Ok(panel) => panel,
@@ -161,11 +162,16 @@ pub(crate) async fn store_event(request: Request) -> laravel::Result<Response> {
         };
         event.slug = slug;
     }
-    let event_id = insert(sphere_id, &event).await?;
-    if let Some(source) = event.based_on {
-        copy_venues(source, event_id).await?;
-    }
-    ensure_default_space(event_id, context.locale.t("Main room")).await?;
+    let main_room = context.locale.t("Main room");
+    let event_id = db::transaction(async |_| {
+        let event_id = insert(sphere_id, &event).await?;
+        if let Some(source) = event.based_on {
+            event_setup::copy(source, event_id, &event.start).await?;
+        }
+        ensure_default_space(event_id, main_room.clone()).await?;
+        Ok(event_id)
+    })
+    .await?;
     tracing::info!(
         event_id,
         sphere_id,
