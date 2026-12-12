@@ -1,7 +1,7 @@
 import { router } from "@inertiajs/react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
-import type { CommandData, CommandItem } from "../command-menu/menu";
+import type { CommandData, CommandItem, EntryGroups } from "../command-menu/menu";
 import type { ShellProps } from "../generated/ShellProps";
 
 import {
@@ -33,6 +33,7 @@ import {
   swatchMini,
   userCircleMini,
   userCircleOutline,
+  userGroupMini,
 } from "../components/icons";
 import { NotificationLink, NotificationOverlay } from "../components/NotificationLink";
 import { LocaleContext, loadCatalog, type Locale, type Translate, translator, useT } from "../i18n";
@@ -165,6 +166,44 @@ function AccountMenu({ shell }: { shell: ShellProps }) {
   );
 }
 
+/** Django's `command-menu-entries.html`: the fetched entries as the menu's groups. */
+const entryGroups =
+  ({ t }: Translate): EntryGroups =>
+  ({ create, events, encounters }) => {
+    const groups: CommandData["groups"] = [];
+    if (create.length > 0) {
+      groups.push({
+        heading: t("Create"),
+        rows: create.map((option) =>
+          option === "event"
+            ? { label: t("Create event"), glyph: calendarDaysMini, href: "/panel/events/new/" }
+            : { label: t("Create encounter"), glyph: userGroupMini, href: "/encounters/create/" },
+        ),
+      });
+    }
+    const dated = (glyph: IconData) => (entry: (typeof events)[number]) => ({
+      label: entry.label,
+      hint: entry.when,
+      glyph,
+      href: entry.href,
+    });
+    if (events.length > 0) {
+      groups.push({
+        heading: t("Events in the panel"),
+        searchOnly: true,
+        rows: events.map(dated(calendarDaysMini)),
+      });
+    }
+    if (encounters.length > 0) {
+      groups.push({
+        heading: t("Your encounters"),
+        searchOnly: true,
+        rows: encounters.map(dated(userGroupMini)),
+      });
+    }
+    return groups;
+  };
+
 /** Django's `command-menu.html`: what the menu offers, as links and the settings it runs. */
 function commandData(
   shell: ShellProps,
@@ -209,7 +248,10 @@ function commandData(
       placeholder: t("Search or jump to…"),
       empty: t("No results found."),
       back: t("Back"),
+      entriesError: t("Your events and encounters did not load. Reload the page to search them."),
     },
+    entriesUrl: shell.viewer === null ? null : "/command-menu/",
+    entryGroups: entryGroups(translate),
     groups: [
       { heading: t("Go to"), rows: goTo },
       {

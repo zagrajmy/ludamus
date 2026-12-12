@@ -188,6 +188,7 @@ fn crowd_routes(route: &mut Router) {
     );
     route.get("/crowd/profile/companions/", parties::companions_index);
     route.post("/crowd/profile/companions/", parties::create_companion);
+    route.get("/command-menu/", crate::http::handlers::command_menu::show);
 }
 
 /// The organiser panel: the sphere's pages, then each event's.
