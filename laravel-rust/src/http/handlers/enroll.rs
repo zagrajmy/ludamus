@@ -1300,6 +1300,59 @@ pub(crate) struct Footer {
     ended: bool,
     viewer_id: i64,
     viewer: Face,
+    // Django's `hosting`: set when the viewer runs the session and holds no seat in it.
+    hosting: Option<Hosting>,
+}
+
+#[derive(Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename = "EnrollHosting")]
+pub(crate) struct Hosting {
+    // Where "Enroll others…" leads; none while enrollment is closed.
+    enroll_url: Option<String>,
+}
+
+#[derive(db::FromRow)]
+struct HostCircle {
+    has_companions: bool,
+    led: Option<i64>,
+    first: Option<i64>,
+}
+
+/// Django's `_host_enroll_url`: the group page when it would list anyone besides the host
+/// (their companions, or the party they would enroll as), else the dialog that founds a party.
+async fn host_enroll_url(viewer_id: i64, slug: &str, session_id: i64) -> laravel::Result<String> {
+    let circle: Option<HostCircle> = db::query!(
+        "SELECT EXISTS (SELECT 1 FROM user WHERE user_type = 'connected' AND manager_id = {viewer_id})
+                  AS has_companions,
+                (SELECT id FROM party WHERE leader_id = {viewer_id} ORDER BY id LIMIT 1) AS led,
+                (SELECT id FROM party WHERE leader_id = {viewer_id} OR id IN
+                   (SELECT party_id FROM party_membership WHERE member_id = {viewer_id} AND status = 'active')
+                  ORDER BY id LIMIT 1) AS first"
+    )
+    .select_one_as()
+    .await?;
+    let Some(circle) = circle else {
+        return Ok("/crowd/profile/parties/?new-party=1".to_owned());
+    };
+    let selected = circle.led.or(circle.first);
+    let mut others = circle.has_companions && (selected.is_none() || circle.led.is_some());
+    if let Some(party_id) = selected
+        && !others
+    {
+        others = db::query!(
+            "SELECT COUNT(*) FROM party_membership WHERE party_id = {party_id} AND member_id <> {viewer_id}"
+        )
+        .scalar::<i64>()
+        .await?
+        .unwrap_or(0)
+            > 0;
+    }
+    Ok(if others {
+        format!("/event/{slug}/session/{session_id}/enrollment/")
+    } else {
+        "/crowd/profile/parties/?new-party=1".to_owned()
+    })
 }
 
 pub(crate) async fn footer(context: &Context, slug: &str, session_id: i64) -> laravel::Result<Option<Footer>> {
@@ -1316,6 +1369,17 @@ pub(crate) async fn footer(context: &Context, slug: &str, session_id: i64) -> la
     let (enrolled, _) = counts(session.id).await?;
     let status = statuses(session.id, &[viewer.id]).await?.remove(&viewer.id);
     let viewer_face = crate::http::handlers::event::viewer_face(viewer);
+    let hosting =
+        host_ids(&session).await?.contains(&viewer.id) && !matches!(status.as_deref(), Some("confirmed" | "waiting"));
+    let hosting = if !hosting {
+        None
+    } else if policy.can_enroll() {
+        Some(Hosting {
+            enroll_url: Some(host_enroll_url(viewer.id, slug, session_id).await?),
+        })
+    } else {
+        Some(Hosting { enroll_url: None })
+    };
     Ok(Some(Footer {
         status,
         available: policy.can_enroll(),
@@ -1323,5 +1387,6 @@ pub(crate) async fn footer(context: &Context, slug: &str, session_id: i64) -> la
         ended: session.end_time.as_deref().is_some_and(|end| end <= now.as_str()),
         viewer_id: viewer.id,
         viewer: viewer_face,
+        hosting,
     }))
 }

@@ -1,11 +1,30 @@
-//! Django's `NotificationOpenActionView`: opening a bell entry marks it read, then forwards
-//! to where it points (or back to the page it was opened from).
+//! Django's `NotificationListPageView` and `NotificationOpenActionView`: opening a bell
+//! entry marks it read, then forwards to where it points (or back to the page it was
+//! opened from).
 
 use laravel::db;
 use laravel::http::Redirect;
+use laravel::inertia::{self, props};
 use laravel::prelude::*;
 
 use crate::http::context::Context;
+use crate::http::handlers::crowd::signed_in;
+use crate::http::shell::{recent_notifications, set_title, shell};
+
+// TODO: Django pages the history; the slice shows the newest page only.
+const LIST_LIMIT: i64 = 50;
+
+pub(crate) async fn index(request: Request) -> laravel::Result<Response> {
+    let context = Context::load(&request).await?;
+    let viewer = match signed_in(&context) {
+        Ok(viewer) => viewer,
+        Err(response) => return Ok(response),
+    };
+    let items = recent_notifications(viewer.id, LIST_LIMIT).await?;
+    set_title(&context, &context.locale.t("Notifications"), false);
+    let shell = shell(&context).await?;
+    Ok(inertia::render("Notifications", props! { shell, items }).into_response())
+}
 
 pub(crate) async fn open(Params(notification_id): Params<i64>, request: Request) -> laravel::Result<Response> {
     let context = Context::load(&request).await?;

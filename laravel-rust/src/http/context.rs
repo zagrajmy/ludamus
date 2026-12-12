@@ -157,6 +157,31 @@ async fn remember_language(viewer: &Viewer, stated: Option<Locale>) -> laravel::
     Ok(())
 }
 
+/// Django's `_subscribe_visit` middleware: a signed-in visit follows the sphere, once.
+async fn subscribe_visit(user_id: i64, sphere_id: i64, now: &str) -> laravel::Result<()> {
+    // NOTE: read first, so a visit that changes nothing takes no write lock.
+    let known = db::query!(
+        "SELECT COUNT(*) FROM notification_subscription WHERE user_id = {user_id} AND sphere_id = {sphere_id}"
+    )
+    .scalar::<i64>()
+    .await?
+    .unwrap_or(0);
+    if known > 0 {
+        return Ok(());
+    }
+    let added = db::query!(
+        "INSERT INTO notification_subscription (muted, source, creation_time, sphere_id, user_id)
+         VALUES (0, 'visit', {now}, {sphere_id}, {user_id})
+         ON CONFLICT (user_id, sphere_id) DO NOTHING"
+    )
+    .update()
+    .await?;
+    if added > 0 {
+        tracing::info!(user_id, sphere_id, "sphere followed on visit");
+    }
+    Ok(())
+}
+
 /// Django stores datetimes as UTC text with microseconds, which sorts and compares as text.
 #[must_use]
 pub(crate) fn stored(timestamp: Timestamp) -> String {
@@ -186,6 +211,7 @@ impl Context {
         let locale = negotiate(language.as_deref(), request.header("accept-language"));
         if let Some(viewer) = viewer.as_ref() {
             remember_language(viewer, stated(language.as_deref(), request.header("accept-language"))).await?;
+            subscribe_visit(viewer.id, sphere.id, &stored(now)).await?;
         }
         let uri = request.uri();
 

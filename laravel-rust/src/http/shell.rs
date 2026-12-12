@@ -43,6 +43,8 @@ pub(crate) struct Notification {
     title: String,
     body: String,
     is_read: bool,
+    // Content notifications have no destination and open in the overlay.
+    has_url: bool,
 }
 
 #[derive(Serialize, TS)]
@@ -106,14 +108,19 @@ fn shell_viewer(viewer: &Viewer) -> ShellViewer {
     }
 }
 
-async fn notifications(user_id: i64) -> laravel::Result<Notifications> {
-    let items = db::query!(
-        "SELECT id, title, body, (read_at IS NOT NULL) AS is_read FROM notification
+/// The viewer's newest notifications, newest first.
+pub(crate) async fn recent_notifications(user_id: i64, limit: i64) -> laravel::Result<Vec<Notification>> {
+    db::query!(
+        "SELECT id, title, body, (read_at IS NOT NULL) AS is_read, url <> '' AS has_url FROM notification
          WHERE recipient_id = {user_id} ORDER BY creation_time DESC, id DESC
-         LIMIT {NAVBAR_NOTIFICATION_LIMIT}"
+         LIMIT {limit}"
     )
     .select_as()
-    .await?;
+    .await
+}
+
+async fn notifications(user_id: i64) -> laravel::Result<Notifications> {
+    let items = recent_notifications(user_id, NAVBAR_NOTIFICATION_LIMIT).await?;
     let unread = db::query!("SELECT COUNT(*) FROM notification WHERE recipient_id = {user_id} AND read_at IS NULL")
         .scalar::<i64>()
         .await?

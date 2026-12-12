@@ -11,6 +11,7 @@ import { Icon } from "../Icon";
 import {
   arrowRightOnRectangleMini,
   checkCircleMini,
+  starMini,
   cog6ToothMini,
   userPlusMini,
   userGroupMini,
@@ -569,6 +570,25 @@ function EnrollFooter({
   const enrolled = live.status === "confirmed";
   const waiting = live.status === "waiting";
   const full = live.limit > 0 && live.enrolled >= live.limit;
+  if (footer.hosting !== null && !(enrolled || waiting)) {
+    return (
+      <div
+        className="modal-footer-lg px-6 pt-4 flex items-center justify-end gap-2 border-t border-border shrink-0 bg-bg-secondary"
+        data-morph="footer"
+        data-session-footer={session.id}
+      >
+        <span className="inline-flex items-center gap-1 text-sm font-medium text-foreground-secondary">
+          <Icon icon={starMini} className="w-4 h-4" /> {t("You're running this")}
+        </span>
+        {footer.hosting.enrollUrl !== null && (
+          <a href={footer.hosting.enrollUrl} className="btn btn-secondary">
+            <Icon icon={userGroupMini} className="w-4 h-4" />
+            <span className="btn-label">{t("Enroll others…")}</span>
+          </a>
+        )}
+      </div>
+    );
+  }
   if (!footer.available && (footer.ended || !(enrolled || waiting))) {
     // Django's `notice`: an action that leaves the viewer holding nothing still says so.
     return notice === "" ? null : (
