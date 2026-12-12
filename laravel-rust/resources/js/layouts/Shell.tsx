@@ -26,6 +26,7 @@ import {
   sunOutline,
   userCircleOutline,
 } from "../components/icons";
+import { NotificationLink, NotificationOverlay } from "../components/NotificationLink";
 import { LocaleContext, type Locale, type Translate, translator, useT } from "../i18n";
 
 export type { ShellProps };
@@ -86,16 +87,11 @@ function Notifications({
         </p>
       )}
       {notifications.items.map((item) => (
-        <a
+        <NotificationLink
           key={item.id}
-          href={`/notifications/${item.id}/do/open`}
+          item={item}
           className={`block px-3.5 py-3 text-sm border-b last:border-b-0 transition-colors duration-150 hover:bg-bg-tertiary border-border ${item.isRead ? "" : "bg-bg-tertiary/40"}`}
-        >
-          <span className="block font-medium text-foreground-primary">{item.title}</span>
-          <span className="block text-xs mt-0.5 text-foreground-secondary line-clamp-2">
-            {item.body}
-          </span>
-        </a>
+        />
       ))}
       <a
         href="/notifications/"
@@ -609,6 +605,7 @@ export function Shell({
           </main>
         )}
         <Footer shell={shell} theme={theme} setTheme={setTheme} />
+        {shell.notifications !== null && <NotificationOverlay />}
       </div>
     </LocaleContext.Provider>
   );

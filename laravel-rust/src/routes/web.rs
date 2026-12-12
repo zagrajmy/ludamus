@@ -101,6 +101,7 @@ fn crowd_routes(route: &mut Router) {
     route.get("/crowd/profile/avatar/", avatar::show);
     route.post("/crowd/profile/avatar/", avatar::update);
     route.get("/crowd/profile/notifications/", notifications::show);
+    route.get("/notifications/", crate::http::handlers::notifications::index);
     route.post(
         "/crowd/profile/notifications/do/mention-mail",
         notifications::mention_mail,
