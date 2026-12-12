@@ -8,6 +8,7 @@ mod http;
 mod i18n;
 mod mail_file;
 mod markdown;
+mod moderation_mail;
 mod ods;
 mod printing;
 mod propose_form;

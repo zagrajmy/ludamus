@@ -525,4 +525,19 @@ fn organiser_back_office_routes(route: &mut Router) {
     route.post("/event/{slug}/maps/{pk}/do/edit", event_maps::edit);
     route.post("/event/{slug}/maps/{pk}/do/attach", event_maps::attach);
     route.post("/event/{slug}/maps/{pk}/do/delete", event_maps::destroy);
+    staff_case_routes(route);
+}
+
+/// Django's `web:staff:*` URLs and the posta Worker's hook, which has no login.
+fn staff_case_routes(route: &mut Router) {
+    use crate::http::handlers::{staff_cases, staff_mail};
+    route
+        .post("/hooks/staff-mail", staff_mail::hook)
+        .without_middleware::<laravel::http::middleware::PreventRequestForgery>();
+    route.get("/staff/cases/", staff_cases::index);
+    route.get("/staff/cases/{pk}/", staff_cases::show);
+    route.post("/staff/cases/{pk}/do/reply", staff_cases::reply);
+    route.post("/staff/cases/{pk}/do/assign", staff_cases::assign);
+    route.post("/staff/cases/{pk}/do/decide", staff_cases::decide);
+    route.post("/staff/cases/{pk}/do/close", staff_cases::close);
 }

@@ -1,6 +1,7 @@
 //! The notice of illegal content anyone can send (Django's `report.py`, DSA Art. 16): the
-//! form, and on a valid one a moderation case with its notice row. Name and email may be
-//! left out only for a report of a danger to a child.
+//! form, and on a valid one a moderation case with its notice row, the staff alert and the
+//! reporter's receipt. Name and email may be left out only for a report of a danger to a
+//! child.
 
 use laravel::db;
 use laravel::http::Redirect;
@@ -12,24 +13,12 @@ use ts_rs::TS;
 
 use crate::http::context::{Context, Locale};
 use crate::http::shell::{set_title, shell};
+use crate::moderation_mail::{self, CATEGORIES, STAFF_EMAIL, StaffAlert, URGENT_CATEGORIES};
 
 const URL_MAX_LENGTH: usize = 2048;
 const EXPLANATION_MAX_LENGTH: usize = 5000;
 const NAME_MAX_LENGTH: usize = 255;
-const STAFF_EMAIL: &str = "staff@zagrajmy.net";
-
-/// Django's `NoticeCategory`, in the form's order, with its label.
-const CATEGORIES: [(&str, &str); 8] = [
-    ("child_sexual_abuse", "Child sexual abuse material"),
-    ("child_safety", "Grooming or other danger to a child"),
-    ("threats_or_hate", "Threats, incitement to violence or hate"),
-    ("harassment", "Harassment, stalking or defamation"),
-    ("privacy", "Someone's personal data or image shared without consent"),
-    ("intellectual_property", "Copyright or trademark infringement"),
-    ("fraud", "Fraud, scam or phishing"),
-    ("other", "Other illegal content"),
-];
-const ANONYMOUS_CATEGORIES: [&str; 2] = ["child_sexual_abuse", "child_safety"];
+const ANONYMOUS_CATEGORIES: [&str; 2] = URGENT_CATEGORIES;
 
 #[derive(Serialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -56,9 +45,9 @@ pub(crate) async fn show(Query(query): Query<ReportQuery>, request: Request) -> 
     let url: String = query.url.unwrap_or_default().chars().take(URL_MAX_LENGTH).collect();
     let categories: Vec<Category> = CATEGORIES
         .iter()
-        .map(|(value, label)| Category {
+        .map(|value| Category {
             value,
-            label: context.locale.t(label),
+            label: moderation_mail::category_label(context.locale, value),
         })
         .collect();
     set_title(&context, &context.locale.t("Report illegal content"), false);
@@ -119,8 +108,8 @@ fn clean(context: &Context, input: ReportInput) -> Result<Cleaned, InvalidInput>
     let category = input
         .category
         .as_deref()
-        .and_then(|value| CATEGORIES.iter().find(|(key, _)| *key == value))
-        .map(|(key, _)| *key);
+        .and_then(|value| CATEGORIES.iter().find(|key| **key == value))
+        .copied();
     if category.is_none() {
         errors.add("category", t("This field is required."));
     }
@@ -187,7 +176,7 @@ pub(crate) async fn store(request: Request) -> laravel::Result<Response> {
         name,
         email,
     } = notice;
-    let case_id = db::transaction(async |tx| {
+    let (case_id, notice_id) = db::transaction(async |tx| {
         let case_id = db::query!(
             tx,
             "INSERT INTO moderation_case (created_at, status) VALUES ({now}, 'open') RETURNING id"
@@ -195,19 +184,35 @@ pub(crate) async fn store(request: Request) -> laravel::Result<Response> {
         .insert_returning_id()
         .await?
         .ok_or_else(|| laravel::abort(500))?;
-        db::query!(
+        let notice_id = db::query!(
             tx,
             "INSERT INTO content_notice (url, category, explanation, reporter_name, reporter_email, language,
                    status, decision, ground, legal_provision, decision_text, created_at, reporter_id,
                    sphere_id, case_id)
              VALUES ({url}, {category}, {explanation}, {name}, {email}, {language}, 'open', '', '', '', '',
-                   {now}, {reporter_id}, {sphere_id}, {case_id})"
+                   {now}, {reporter_id}, {sphere_id}, {case_id})
+             RETURNING id"
         )
-        .insert()
-        .await?;
-        Ok(case_id)
+        .insert_returning_id()
+        .await?
+        .ok_or_else(|| laravel::abort(500))?;
+        Ok((case_id, notice_id))
     })
     .await?;
+    moderation_mail::alert_staff(StaffAlert {
+        case_id,
+        notice_id,
+        category,
+        url: &url,
+        explanation: &explanation,
+        root_domain: &context.root_sphere.domain,
+    })
+    .await;
+    // TODO: Django caps receipts to one address per day (`_may_receipt`), since anyone
+    // may type someone else's address; that counter is not ported.
+    if !email.is_empty() {
+        moderation_mail::send_receipt(case_id, &email, language, category).await;
+    }
     tracing::info!(
         case = %format!("Z-{case_id}"),
         category,

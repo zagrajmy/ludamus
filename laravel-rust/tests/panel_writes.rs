@@ -1818,4 +1818,32 @@ mod panel {
         assert_eq!(attached, 1, "our own venue is attached");
         Ok(())
     }
+
+    #[laravel::test(app = panel_app)]
+    async fn a_case_is_neither_read_nor_closed_by_anyone_off_staff(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        let case = db::query!(
+            "INSERT INTO moderation_case (created_at, status) VALUES ('2030-01-01 00:00:00', 'open') RETURNING id"
+        )
+        .insert_returning_id()
+        .await?
+        .unwrap_or_default();
+
+        app.get(format!("/staff/cases/{case}/"))
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_status(404);
+        app.post(format!("/staff/cases/{case}/do/close"))
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_status(404);
+
+        let open = count(
+            "SELECT COUNT(*) FROM moderation_case WHERE id = ? AND status = 'open'",
+            case,
+        )
+        .await?;
+        assert_eq!(open, 1, "a sphere manager off staff leaves the case open");
+        Ok(())
+    }
 }
