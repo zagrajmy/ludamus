@@ -28,6 +28,7 @@ import {
   userGroupOutline,
 } from "../components/icons";
 import { translator, useT } from "../i18n";
+import { installNavProgress } from "../nav-progress";
 import { Shell, type ShellProps } from "./Shell";
 
 /** The chrome of a page inside one event: the generated one, with the event chosen. */
@@ -425,6 +426,8 @@ export function PanelLayout({
 }) {
   const { t } = translator(shell.locale);
   const [open, setOpen] = useState(false);
+  const pageLoading = t("Page loading");
+  useEffect(() => installNavProgress(pageLoading), [pageLoading]);
   useEffect(() => {
     if (!open) return undefined;
     const close = (event: KeyboardEvent) => {
