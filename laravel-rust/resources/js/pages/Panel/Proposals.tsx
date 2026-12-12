@@ -2,6 +2,7 @@ import { Link, router } from "@inertiajs/react";
 
 import type { Choice } from "../../generated/Choice";
 import type { Named } from "../../generated/Named";
+import type { ProposalFieldFilter } from "../../generated/ProposalFieldFilter";
 import type { ProposalFilters as Filters } from "../../generated/ProposalFilters";
 import type { ProposalListItem as Proposal } from "../../generated/ProposalListItem";
 import type { TrackOption } from "../../generated/TrackOption";
@@ -24,6 +25,7 @@ type Props = {
   statuses: Choice[];
   categories: Named[];
   tracks: TrackOption[];
+  sessionFields: ProposalFieldFilter[];
   fullPath: string;
 };
 
@@ -43,8 +45,11 @@ export function proposalTabs(t: (msgid: string) => string, base: string) {
  * The query a filter change navigates to. A bare proposals URL means the pending backlog
  * and the organizer's own track, so status and track always ride along, empty or not.
  */
-function query(filters: Filters) {
+function query(filters: Filters, fields: Record<string, string>) {
   const params = new URLSearchParams();
+  for (const [name, value] of Object.entries(fields)) {
+    if (value !== "") params.set(name, value);
+  }
   params.set("track", filters.track);
   if (filters.search !== "") {
     params.set("search", filters.search);
@@ -60,15 +65,21 @@ export default function Proposals(props: Props) {
   const { shell, chrome, proposals, deleted, filters } = props;
   const { t } = translator(shell.locale);
   const base = `/panel/event/${chrome.event.slug}/proposals`;
-  const visit = (changed: Partial<Filters>) =>
-    router.visit(`${base}/?${query({ ...filters, ...changed })}`, {
+  const shownFields = Object.fromEntries(
+    props.sessionFields.map((sessionField) => [`field_${sessionField.id}`, sessionField.value]),
+  );
+  const visit = (changed: Partial<Filters>, fields: Record<string, string> = shownFields) =>
+    router.visit(`${base}/?${query({ ...filters, ...changed }, fields)}`, {
       preserveScroll: true,
       preserveState: false,
     });
-  const read = (form: HTMLFormElement): Partial<Filters> => {
+  const submit = (form: HTMLFormElement) => {
     const data = new FormData(form);
     const value = (name: string) => String(data.get(name) ?? "");
-    return { search: value("search").trim(), category: value("category"), status: value("status") };
+    visit(
+      { search: value("search").trim(), category: value("category"), status: value("status") },
+      Object.fromEntries(Object.keys(shownFields).map((name) => [name, value(name)])),
+    );
   };
 
   const create = (
@@ -127,11 +138,11 @@ export default function Proposals(props: Props) {
             className="flex flex-wrap gap-4 items-end"
             onSubmit={(event) => {
               event.preventDefault();
-              visit(read(event.currentTarget));
+              submit(event.currentTarget);
             }}
             onChange={(event) => {
               if ((event.target as HTMLElement).tagName === "SELECT") {
-                visit(read(event.currentTarget));
+                submit(event.currentTarget);
               }
             }}
           >
@@ -199,6 +210,31 @@ export default function Proposals(props: Props) {
                 </optgroup>
               </select>
             </div>
+            {props.sessionFields.map((sessionField) => (
+              <div key={sessionField.id} className="w-full sm:w-48 min-w-0">
+                <label
+                  htmlFor={`filter-field-${sessionField.id}`}
+                  title={sessionField.name}
+                  className={label}
+                >
+                  {sessionField.name}
+                </label>
+                {/* NOTE: only select fields are filterable, so every field here is one. */}
+                <select
+                  id={`filter-field-${sessionField.id}`}
+                  name={`field_${sessionField.id}`}
+                  defaultValue={sessionField.value}
+                  className={field}
+                >
+                  <option value="">—</option>
+                  {sessionField.options.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ))}
             <div className="flex items-center gap-2">
               <button type="submit" className="sr-only">
                 {t("Filter")}
@@ -285,7 +321,7 @@ export default function Proposals(props: Props) {
                 </p>
                 {props.statusFiltered && (
                   <Link
-                    href={`${base}/?${query({ ...filters, status: "all" })}`}
+                    href={`${base}/?${query({ ...filters, status: "all" }, shownFields)}`}
                     className="btn btn-secondary"
                   >
                     {t("Show all statuses")}

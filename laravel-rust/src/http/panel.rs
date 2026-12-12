@@ -212,3 +212,44 @@ pub(crate) fn safe_next(request: &Request, fallback: String) -> String {
     next.filter(|path| path.starts_with('/') && !path.starts_with("//"))
         .unwrap_or(fallback)
 }
+
+/// A query string's pairs in order, repeated keys kept (Django's `QueryDict.getlist`),
+/// `+` and percent escapes decoded.
+pub(crate) fn query_pairs(query: Option<&str>) -> Vec<(String, String)> {
+    query
+        .unwrap_or_default()
+        .split('&')
+        .filter(|pair| !pair.is_empty())
+        .map(|pair| {
+            let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
+            (url_decode(key), url_decode(value))
+        })
+        .collect()
+}
+
+fn url_decode(raw: &str) -> String {
+    let bytes = raw.as_bytes();
+    let mut decoded = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while let Some(&byte) = bytes.get(index) {
+        let escaped = bytes
+            .get(index.saturating_add(1)..index.saturating_add(3))
+            .and_then(|hex| std::str::from_utf8(hex).ok())
+            .and_then(|hex| u8::from_str_radix(hex, 16).ok());
+        match (byte, escaped) {
+            (b'%', Some(value)) => {
+                decoded.push(value);
+                index = index.saturating_add(3);
+            }
+            (b'+', _) => {
+                decoded.push(b' ');
+                index = index.saturating_add(1);
+            }
+            _ => {
+                decoded.push(byte);
+                index = index.saturating_add(1);
+            }
+        }
+    }
+    String::from_utf8_lossy(&decoded).into_owned()
+}

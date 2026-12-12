@@ -12,7 +12,7 @@ use ts_rs::TS;
 use crate::http::context::Locale;
 use crate::http::handlers::accept;
 use crate::http::handlers::event::duration_label;
-use crate::http::panel::{Choice, Named, Panel, panel, safe_next};
+use crate::http::panel::{Choice, Named, Panel, panel, query_pairs, safe_next};
 use crate::http::shell::{encode_next, set_title};
 
 const STATUSES: [(&str, &str); 4] = [
@@ -228,6 +228,84 @@ async fn deleted_rows(event_id: i64) -> laravel::Result<Vec<ListRow>> {
     .await
 }
 
+/// A select session field the list filters on, its options and the chosen one.
+#[derive(Serialize, TS)]
+#[ts(export, rename = "ProposalFieldFilter")]
+struct FieldFilter {
+    id: i64,
+    name: String,
+    options: Vec<Choice>,
+    value: String,
+}
+
+#[derive(db::FromRow)]
+struct OptionRow {
+    field_id: i64,
+    label: String,
+    value: String,
+}
+
+#[derive(db::FromRow)]
+struct Answered {
+    session_id: i64,
+}
+
+/// Django's `field_<pk>` filters: only the event's select fields, each an exact answer, all
+/// of them at once. A key naming another event's field or a free-text one is dropped.
+async fn field_filters(panel: &Panel, mut rows: Vec<ListRow>) -> laravel::Result<(Vec<FieldFilter>, Vec<ListRow>)> {
+    let event_id = panel.event.id;
+    let fields: Vec<Named> = db::query!(
+        "SELECT id, name FROM session_field WHERE event_id = {event_id} AND field_type = 'select'
+         ORDER BY \"order\", name, id"
+    )
+    .select_as()
+    .await?;
+    let options: Vec<OptionRow> = db::query!(
+        "SELECT o.field_id AS field_id, o.label AS label, o.value AS value FROM session_field_option o
+         JOIN session_field f ON f.id = o.field_id
+         WHERE f.event_id = {event_id} ORDER BY o.\"order\", o.id"
+    )
+    .select_as()
+    .await?;
+    let requested = query_pairs(panel.context.query.as_deref());
+    let mut filters = Vec::with_capacity(fields.len());
+    for field in fields {
+        let key = format!("field_{}", field.id);
+        let value = requested
+            .iter()
+            .rev()
+            .find(|(name, _)| *name == key)
+            .map(|(_, value)| value.trim().to_owned())
+            .unwrap_or_default();
+        if !value.is_empty() {
+            let field_id = field.id;
+            // NOTE: Python's `json.dumps` escapes non-ASCII, so the stored text is compared decoded.
+            let answered: Vec<Answered> = db::query!(
+                "SELECT session_id FROM session_field_value
+                 WHERE field_id = {field_id} AND json_valid(value) AND json_type(value) = 'text'
+                   AND json_extract(value, '$') = {value}"
+            )
+            .select_as()
+            .await?;
+            rows.retain(|row| answered.iter().any(|answer| answer.session_id == row.id));
+        }
+        filters.push(FieldFilter {
+            options: options
+                .iter()
+                .filter(|option| option.field_id == field.id)
+                .map(|option| Choice {
+                    value: option.value.clone(),
+                    label: option.label.clone(),
+                })
+                .collect(),
+            id: field.id,
+            name: field.name,
+            value,
+        });
+    }
+    Ok((filters, rows))
+}
+
 /// The list's status filter: absent means the pending backlog, unknown means every status.
 fn status_filter(raw: Option<String>) -> String {
     let raw = raw.unwrap_or_else(|| "pending".to_owned());
@@ -271,6 +349,7 @@ pub(crate) async fn index(
         multi,
     })
     .await?;
+    let (session_fields, rows) = field_filters(&panel, rows).await?;
     let deleted = deleted_rows(event_id).await?;
     let total = db::query!("SELECT COUNT(*) FROM session WHERE event_id = {event_id} AND deleted_at IS NULL")
         .scalar::<i64>()
@@ -314,6 +393,7 @@ pub(crate) async fn index(
             statuses => status_choices(&panel),
             categories,
             tracks,
+            sessionFields => session_fields,
             fullPath => full_path,
         },
     )
@@ -344,6 +424,35 @@ struct AgendaRow {
     space_name: Option<String>,
     start_time: String,
     end_time: String,
+}
+
+#[derive(db::FromRow)]
+struct AnswerRow {
+    name: String,
+    value: String,
+}
+
+/// A session field's answer as the detail page shows it.
+#[derive(Serialize, TS)]
+#[ts(export, rename = "ProposalFieldAnswer")]
+struct FieldAnswer {
+    name: String,
+    value: String,
+}
+
+/// Django's `format_field_value`: a list joined with commas, a flag as Yes or No.
+fn field_value_text(panel: &Panel, stored: &str) -> String {
+    match serde_json::from_str::<serde_json::Value>(stored) {
+        Ok(serde_json::Value::Array(items)) => items
+            .iter()
+            .map(|item| item.as_str().map_or_else(|| item.to_string(), str::to_owned))
+            .collect::<Vec<_>>()
+            .join(", "),
+        Ok(serde_json::Value::Bool(flag)) => panel.t(if flag { "Yes" } else { "No" }),
+        Ok(serde_json::Value::String(text)) => text,
+        Ok(other) => other.to_string(),
+        Err(_) => stored.to_owned(),
+    }
 }
 
 #[derive(Serialize, TS, db::FromRow)]
@@ -436,6 +545,21 @@ pub(crate) async fn show(
     )
     .select_as()
     .await?;
+    let answers: Vec<AnswerRow> = db::query!(
+        "SELECT f.name AS name, v.value AS value
+         FROM session_field_value v JOIN session_field f ON f.id = v.field_id
+         WHERE v.session_id = {proposal_id} AND f.event_id = {event_id}
+         ORDER BY f.\"order\", f.name"
+    )
+    .select_as()
+    .await?;
+    let field_values: Vec<FieldAnswer> = answers
+        .into_iter()
+        .map(|answer| FieldAnswer {
+            value: field_value_text(&panel, &answer.value),
+            name: answer.name,
+        })
+        .collect();
 
     let (date_time, time) = formats(panel.context.locale);
     let scheduled = agenda.map(|item| {
@@ -476,7 +600,7 @@ pub(crate) async fn show(
     let shell = panel.shell().await?;
     Ok(inertia::render(
         "Panel/ProposalDetail",
-        props! { shell, chrome, proposal => detail, facilitators, back },
+        props! { shell, chrome, proposal => detail, facilitators, fieldValues => field_values, back },
     )
     .into_response())
 }
