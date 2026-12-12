@@ -824,6 +824,11 @@ fn query_param<'a>(context: &'a Context, name: &str) -> Option<&'a str> {
 
 /// The event a visitor may see; `None` for a missing or unpublished one, which Django's
 /// `custom_404` answers alike so a miss never tells whether an unannounced event exists.
+/// Django's `read_public_event` for the event's side pages: the open event's id and name.
+pub(crate) async fn public_event(context: &Context, slug: &str) -> laravel::Result<Option<(i64, String)>> {
+    Ok(open_event(context, slug).await?.map(|event| (event.id, event.name)))
+}
+
 async fn open_event(context: &Context, slug: &str) -> laravel::Result<Option<EventRow>> {
     let Some(event) = event_row(context.sphere.id, slug).await? else {
         return Ok(None);

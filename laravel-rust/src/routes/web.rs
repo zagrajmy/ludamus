@@ -473,6 +473,7 @@ fn organiser_side_routes(route: &mut Router) {
         panel_facilitator_guild::assign,
     );
     team_routes(route);
+    route.get("/event/{slug}/maps/", crate::http::handlers::event_maps::show);
 }
 
 /// Django's `multiverse:panel:team*` URLs and the join link.

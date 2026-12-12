@@ -22,6 +22,7 @@ pub(crate) mod handlers {
     pub(crate) mod encounters;
     pub(crate) mod enroll;
     pub(crate) mod event;
+    pub(crate) mod event_maps;
     pub(crate) mod event_setup;
     pub(crate) mod feed;
     pub(crate) mod landing;
