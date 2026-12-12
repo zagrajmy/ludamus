@@ -9,7 +9,9 @@ import {
 } from "@ui-sdk/react/alert-dialog";
 import { useEffect, useRef, useState } from "react";
 
+import type { ProgrammeSpace } from "../../generated/ProgrammeSpace";
 import type { VenueNode as Node } from "../../generated/VenueNode";
+import type { VenueView } from "../../generated/VenueView";
 import type { ShellProps } from "../../layouts/Shell";
 
 import { CsrfField } from "../../components/CsrfField";
@@ -29,6 +31,7 @@ import {
   tagOutline,
   trashOutline,
 } from "../../components/icons";
+import { ProgrammeOrder, VenuePathPreviews } from "../../components/ProgrammeOrder";
 import {
   ROOT_DROP_TARGET,
   type RowHandle,
@@ -252,15 +255,32 @@ function SpaceNode({
                   .replace("%(counter)s", String(node.capacity))}
               </span>
             )}
-            {node.tracks.map((track) => (
-              <span
-                key={track}
-                className="inline-flex items-center gap-1 rounded-full bg-bg-tertiary px-2 py-0.5 text-xs text-foreground-secondary"
-              >
-                <Icon icon={tagOutline} className="w-3 h-3" />
-                {track}
-              </span>
-            ))}
+            {node.tracks.length > 0 && (
+              <ul className="flex min-w-0 flex-wrap items-center gap-1">
+                {node.tracks.slice(0, 3).map((track) => (
+                  <li key={track} className="flex min-w-0">
+                    <span
+                      className="inline-flex min-w-0 items-center gap-1 rounded-full bg-bg-tertiary px-2 py-0.5 text-xs text-foreground-secondary"
+                      title={track}
+                    >
+                      <Icon icon={tagOutline} className="w-3 h-3 shrink-0" />
+                      <span className="truncate">{track}</span>
+                    </span>
+                  </li>
+                ))}
+                {node.tracks.length > 3 && (
+                  <li className="flex">
+                    <span
+                      className="inline-flex items-center rounded-2xl bg-warm-200/80 dark:bg-neutral-700 text-warm-700 dark:text-neutral-300 text-xs px-2 py-0.5 font-medium"
+                      title={node.tracks.slice(3).join(", ")}
+                    >
+                      +{node.tracks.length - 3}
+                      <span className="sr-only">: {node.tracks.slice(3).join(", ")}</span>
+                    </span>
+                  </li>
+                )}
+              </ul>
+            )}
           </div>
         </div>
         <div className="flex shrink-0 items-center">
@@ -329,11 +349,17 @@ export default function Venues({
   chrome,
   tree,
   noChildrenReason,
+  view,
+  programme,
+  preview,
 }: {
   shell: ShellProps;
   chrome: Chrome;
   tree: Node[];
   noChildrenReason: string;
+  view: VenueView;
+  programme: ProgrammeSpace[];
+  preview: string[] | null;
 }) {
   const t = translator(shell.locale);
   const base = `/panel/event/${chrome.event.slug}/venues`;
@@ -345,12 +371,12 @@ export default function Venues({
     </a>
   );
   const tabs = [
-    { key: "layout", href: `${base}/`, label: t.t("Physical layout"), active: true },
+    { key: "layout", href: `${base}/`, label: t.t("Physical layout"), active: view === "layout" },
     {
       key: "programme",
       href: `${base}/?view=programme`,
       label: t.t("Programme order"),
-      active: false,
+      active: view === "programme",
     },
   ];
   const { api, announcement, dropTarget } = useTreeApi(t, base);
@@ -369,11 +395,13 @@ export default function Venues({
       chrome={chrome}
       active="venues"
       title={t.t("Venues")}
-      subtitle={`${chrome.event.name} · ${t.t("Physical layout")}`}
-      actions={create}
+      subtitle={`${chrome.event.name} · ${view === "programme" ? t.t("Programme order") : t.t("Physical layout")}`}
+      actions={view === "layout" ? create : undefined}
     >
       <TabShell tabs={tabs}>
-        {tree.length > 0 ? (
+        {view === "programme" ? (
+          <ProgrammeOrder rows={programme} base={base} t={t.t} />
+        ) : tree.length > 0 ? (
           <>
             {nested && (
               <div
@@ -424,6 +452,9 @@ export default function Venues({
             </p>
             {create}
           </div>
+        )}
+        {view === "layout" && preview !== null && (
+          <VenuePathPreviews path={preview} t={t.t} n={t.n} />
         )}
       </TabShell>
       <AlertDialog

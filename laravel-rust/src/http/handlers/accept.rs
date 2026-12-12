@@ -90,7 +90,7 @@ struct Proposal {
 }
 
 /// Django's `duration_minutes`: `PT1H30M` is 90; anything else the default hour.
-fn duration_minutes(iso: &str) -> i64 {
+pub(crate) fn duration_minutes(iso: &str) -> i64 {
     let Some(rest) = iso.strip_prefix("PT") else {
         return DEFAULT_DURATION_MINUTES;
     };

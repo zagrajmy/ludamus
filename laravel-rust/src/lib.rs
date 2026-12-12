@@ -9,6 +9,7 @@ mod mail_file;
 mod markdown;
 mod printing;
 mod propose_form;
+mod timetable;
 mod uploads;
 mod routes {
     pub(crate) mod web;

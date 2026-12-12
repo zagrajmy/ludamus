@@ -31,6 +31,7 @@ pub(crate) mod handlers {
     pub(crate) mod panel_dashboard;
     pub(crate) mod panel_event_create;
     pub(crate) mod panel_event_settings;
+    pub(crate) mod panel_facilitator_fields;
     pub(crate) mod panel_facilitator_merge;
     pub(crate) mod panel_facilitators;
     pub(crate) mod panel_personal_data;
@@ -39,7 +40,11 @@ pub(crate) mod handlers {
     pub(crate) mod panel_proposals;
     pub(crate) mod panel_session_fields;
     pub(crate) mod panel_time_slots;
+    pub(crate) mod panel_timetable;
+    pub(crate) mod panel_timetable_pages;
+    pub(crate) mod panel_timetable_writes;
     pub(crate) mod panel_tracks;
+    pub(crate) mod panel_venue_programme;
     pub(crate) mod panel_venues;
     pub(crate) mod print;
     pub(crate) mod propose;

@@ -72,6 +72,36 @@ pub(crate) fn routes(route: &mut Router) {
     route.fallback(async || laravel::abort(404));
 }
 
+/// The schedule tab, the parts its script refreshes, its writes and its other tabs, and the
+/// programme room order the schedule lays its columns out in.
+fn timetable_routes(route: &mut Router) {
+    use crate::http::handlers::panel_timetable_writes as writes;
+    use crate::http::handlers::{panel_timetable as timetable, panel_timetable_pages as pages};
+    route.get("/panel/event/{slug}/timetable/", timetable::show);
+    route.get("/panel/event/{slug}/timetable/parts/grid/", timetable::grid);
+    route.get("/panel/event/{slug}/timetable/parts/sessions/", timetable::sessions);
+    route.get("/panel/event/{slug}/timetable/parts/conflicts/", timetable::conflicts);
+    route.get(
+        "/panel/event/{slug}/timetable/parts/facilitators/",
+        timetable::facilitators,
+    );
+    route.get(
+        "/panel/event/{slug}/timetable/parts/session/{session}/",
+        timetable::session,
+    );
+    route.post("/panel/event/{slug}/timetable/do/assign/", writes::assign);
+    route.post("/panel/event/{slug}/timetable/do/unassign/", writes::unassign);
+    route.post("/panel/event/{slug}/timetable/do/confirm/", writes::confirm);
+    route.post("/panel/event/{slug}/timetable/do/revert/", writes::revert_change);
+    route.get("/panel/event/{slug}/timetable/log/", pages::log);
+    route.get("/panel/event/{slug}/timetable/overview/", pages::overview);
+    route.get("/panel/event/{slug}/timetable/problems/", pages::problems);
+    route.post(
+        "/panel/event/{slug}/venues/do/reorder-programme",
+        crate::http::handlers::panel_venue_programme::reorder,
+    );
+}
+
 /// The public pages ported in round 14B.
 fn public_routes(route: &mut Router) {
     route.get("/event/{slug}/print/", print::show);
@@ -150,7 +180,7 @@ fn panel_routes(route: &mut Router) {
     route.get("/panel/events/new/", dashboard::create_event);
     route.post("/panel/events/new/", event_create::store_event);
     route.get("/panel/event/{slug}/", dashboard::index);
-    route.get("/panel/event/{slug}/timetable/", dashboard::timetable);
+    timetable_routes(route);
     route.get("/panel/event/{slug}/facilitators/", facilitators::index);
     route.get("/panel/event/{slug}/facilitators/create/", facilitators::create);
     route.post("/panel/event/{slug}/facilitators/create/", facilitators::store);

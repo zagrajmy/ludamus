@@ -10,7 +10,6 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use crate::http::panel::{Panel, panel};
-use crate::http::shell::set_title;
 
 #[derive(db::FromRow)]
 struct Row {
@@ -49,7 +48,7 @@ pub(crate) async fn show(Params(slug): Params<String>, request: Request) -> lara
         description: row.description.unwrap_or_default(),
         allow_anonymous_proposals: row.allow_anonymous_proposals.unwrap_or(false),
     };
-    set_title(&panel.context, &panel.t("Call for proposals"), false);
+    panel.set_title("Call for proposals");
     let chrome = panel.chrome().await?;
     let shell = panel.shell().await?;
     Ok(inertia::render("Panel/ProposalSettings", props! { shell, chrome, settings }).into_response())

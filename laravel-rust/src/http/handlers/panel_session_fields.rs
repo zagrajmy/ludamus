@@ -15,7 +15,6 @@ use crate::http::handlers::panel_cfp::limit;
 use crate::http::handlers::panel_facilitators::slugify;
 use crate::http::handlers::propose::unique_slug;
 use crate::http::panel::{Named, Panel, panel};
-use crate::http::shell::set_title;
 
 const NAME_MAX_LENGTH: usize = 255;
 const QUESTION_MAX_LENGTH: usize = 500;
@@ -152,7 +151,7 @@ pub(crate) async fn index(Params(slug): Params<String>, request: Request) -> lar
             optional: row.optional,
         })
         .collect();
-    set_title(&panel.context, &panel.t("Session fields"), false);
+    panel.set_title("Session fields");
     let chrome = panel.chrome().await?;
     let shell = panel.shell().await?;
     Ok(inertia::render("Panel/SessionFields", props! { shell, chrome, fields }).into_response())
@@ -215,7 +214,7 @@ async fn render_form(panel: &Panel, field: FieldForm, asked: &[(i64, bool)]) -> 
     } else {
         "New Session Field"
     };
-    set_title(&panel.context, &panel.t(title), false);
+    panel.set_title(title);
     let chrome = panel.chrome().await?;
     let shell = panel.shell().await?;
     Ok(inertia::render("Panel/SessionFieldForm", props! { shell, chrome, field, categories }).into_response())

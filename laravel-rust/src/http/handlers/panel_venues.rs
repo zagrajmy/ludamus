@@ -14,8 +14,8 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use crate::http::handlers::panel_facilitators::slugify;
-use crate::http::panel::{Choice, Panel, panel};
-use crate::http::shell::set_title;
+use crate::http::handlers::panel_venue_programme as programme;
+use crate::http::panel::{Choice, Panel, panel, query_pairs, query_value};
 
 const TEXT_MAX_LENGTH: usize = 255;
 const SLUG_MAX_LENGTH: usize = 50;
@@ -136,9 +136,25 @@ struct TrackName {
     name: String,
 }
 
+/// Which tab of the venues page is shown: the physical tree or the programme order.
+#[derive(Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export, rename = "VenueView")]
+enum View {
+    Layout,
+    Programme,
+}
+
 pub(crate) async fn index(Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
     let panel = panel!(request, slug, false);
     let event_id = panel.event.id;
+    let view = if query_value(&query_pairs(panel.context.query.as_deref()), "view") == "programme" {
+        View::Programme
+    } else {
+        View::Layout
+    };
+    let programme = programme::rows(event_id).await?;
+    let preview = programme::longest(&programme);
     let spaces = event_spaces(event_id).await?;
     let with_sessions = spaces_with_sessions(event_id).await?;
     let names: Vec<TrackName> = db::query!(
@@ -161,12 +177,12 @@ pub(crate) async fn index(Params(slug): Params<String>, request: Request) -> lar
         None,
     );
     let no_children_reason = panel.t(NO_CHILDREN_REASON);
-    set_title(&panel.context, &panel.t("Venues"), false);
+    panel.set_title("Venues");
     let chrome = panel.chrome().await?;
     let shell = panel.shell().await?;
     Ok(inertia::render(
         "Panel/Venues",
-        props! { shell, chrome, tree, noChildrenReason => no_children_reason },
+        props! { shell, chrome, tree, noChildrenReason => no_children_reason, view, programme, preview },
     )
     .into_response())
 }
@@ -208,7 +224,7 @@ async fn render_form(
     fields: SpaceFields,
 ) -> laravel::Result<Response> {
     let title = panel.t(if editing.is_some() { "Edit space" } else { "New space" });
-    set_title(&panel.context, &title, false);
+    panel.set_title_text(&title);
     let parent_name = parent.map(|parent| parent.name);
     let (space_id, parent_choices) = editing.map_or((None, None), |(id, choices)| (Some(id), Some(choices)));
     let chrome = panel.chrome().await?;
@@ -710,7 +726,7 @@ pub(crate) async fn copy_form(
         inertia::flash("warning", panel.t("No other events available to copy to."))?;
         return Ok(Redirect::to(panel.url("venues/")).into_response());
     }
-    set_title(&panel.context, &panel.t("Copy to event"), false);
+    panel.set_title("Copy to event");
     let chrome = panel.chrome().await?;
     let shell = panel.shell().await?;
     Ok(inertia::render(

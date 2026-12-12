@@ -13,7 +13,7 @@ use crate::http::context::Locale;
 use crate::http::handlers::accept;
 use crate::http::handlers::event::duration_label;
 use crate::http::panel::{Choice, Named, Panel, panel, query_pairs, query_value, safe_next};
-use crate::http::shell::{encode_next, set_title};
+use crate::http::shell::encode_next;
 
 const STATUSES: [(&str, &str); 4] = [
     ("pending", "Pending"),
@@ -33,7 +33,7 @@ struct Id {
 #[derive(Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
-struct TrackOption {
+pub(crate) struct TrackOption {
     id: i64,
     name: String,
     managed: bool,
@@ -103,7 +103,7 @@ struct Shown {
 
 /// Django's `TrackPanelService.track_filter`: an organizer who manages exactly one track
 /// lands on it unless the URL names a track; a track of another event is a 404.
-fn selected_track(requested: Option<&str>, tracks: &[TrackOption]) -> laravel::Result<Option<i64>> {
+pub(crate) fn selected_track(requested: Option<&str>, tracks: &[TrackOption]) -> laravel::Result<Option<i64>> {
     let managed: Vec<i64> = tracks
         .iter()
         .filter(|track| track.managed)
@@ -139,7 +139,7 @@ fn status_choices(panel: &Panel) -> Vec<Choice> {
         .collect()
 }
 
-async fn track_options(event_id: i64, user_id: i64) -> laravel::Result<Vec<TrackOption>> {
+pub(crate) async fn track_options(event_id: i64, user_id: i64) -> laravel::Result<Vec<TrackOption>> {
     let mut tracks: Vec<TrackOption> = db::query!(
         "SELECT t.id AS id, t.name AS name FROM track t WHERE t.event_id = {event_id} ORDER BY t.name, t.id"
     )
@@ -592,11 +592,7 @@ pub(crate) async fn show(
         category: row.category_name,
         scheduled,
     };
-    set_title(
-        &panel.context,
-        &format!("{} • {}", detail.title, panel.t("Proposals")),
-        false,
-    );
+    panel.set_title_text(&format!("{} • {}", detail.title, panel.t("Proposals")));
 
     let chrome = panel.chrome().await?;
     let shell = panel.shell().await?;

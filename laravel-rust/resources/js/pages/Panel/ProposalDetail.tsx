@@ -15,6 +15,7 @@ import type { ProposalFieldAnswer } from "../../generated/ProposalFieldAnswer";
 import type { ShellProps } from "../../layouts/Shell";
 
 import { DisclosureMenu } from "../../components/DisclosureMenu";
+import { HeaderCrumbs } from "../../components/HeaderCrumbs";
 import { Icon } from "../../components/Icon";
 import {
   bellAlertOutline,
@@ -82,11 +83,7 @@ export default function ProposalDetail({
     { key: "details", href: `${here}/`, label: t("Details"), active: true },
     { key: "history", href: `${here}/history/`, label: t("History"), active: false },
   ];
-  const subtitle = (
-    <Link href={back} className="hover:text-foreground">
-      {t("Proposals")}
-    </Link>
-  );
+  const subtitle = <HeaderCrumbs event={chrome.event} back={back} backLabel={t("Proposals")} />;
   const labels: Record<Action, string> = {
     pending: t("Move to pending"),
     accept: t("Accept"),

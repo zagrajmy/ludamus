@@ -1,11 +1,13 @@
 import { Form, Link } from "@inertiajs/react";
 
+import type { PersonalField } from "../../generated/PersonalField";
 import type { ShellProps } from "../../layouts/Shell";
 import type { FacilitatorDetail } from "./FacilitatorDetail";
 import type { Choice } from "./Facilitators";
 
 import { Icon } from "../../components/Icon";
 import { checkOutline, plusOutline } from "../../components/icons";
+import { PersonalFields } from "../../components/PersonalFields";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout } from "../../layouts/Panel";
 
@@ -57,11 +59,13 @@ export default function FacilitatorForm({
   chrome,
   facilitator,
   accreditationTypes,
+  personal,
 }: {
   shell: ShellProps;
   chrome: Chrome;
   facilitator: FacilitatorDetail | null;
   accreditationTypes: Choice[];
+  personal: PersonalField[];
 }) {
   const { t } = translator(shell.locale);
   const base = `/panel/event/${chrome.event.slug}/facilitators`;
@@ -194,6 +198,18 @@ export default function FacilitatorForm({
                   )}
                 </div>
               </div>
+              {personal.length > 0 && (
+                <div className="card-body border-t border-border">
+                  <h3 className="text-lg font-semibold text-foreground mb-6">
+                    {t("Personal Information")}
+                  </h3>
+                  <PersonalFields
+                    fields={personal}
+                    errors={errors}
+                    customLabel={(question) => t("Custom value for: %(question)s", { question })}
+                  />
+                </div>
+              )}
             </div>
           )}
         </Form>
