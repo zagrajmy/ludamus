@@ -1758,4 +1758,64 @@ mod panel {
         );
         Ok(())
     }
+
+    async fn insert_map(event_id: i64, name: &str) -> laravel::Result<i64> {
+        let id = db::query!(
+            "INSERT INTO event_map (name, creation_time, modification_time, event_id)
+             VALUES ({name}, '2030-01-01 00:00:00', '2030-01-01 00:00:00', {event_id})
+             RETURNING id"
+        )
+        .insert_returning_id()
+        .await?;
+        Ok(id.unwrap_or_default())
+    }
+
+    #[laravel::test(app = panel_app)]
+    async fn another_events_map_is_not_renamed_given_venues_or_deleted(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let ours = insert_map(events.ours, "Ground floor").await?;
+        let sibling = insert_map(events.sibling, "Annex").await?;
+        let sibling_space = insert_space(events.sibling, "annex").await?;
+        let our_space = insert_space(events.ours, "hall").await?;
+
+        app.post(format!("/event/ours/maps/{sibling}/do/edit"))
+            .cookie("sessionid", SESSION_KEY)
+            .form([("name", "Renamed")])
+            .await
+            .assert_redirect_to("/event/ours/maps/");
+        app.post(format!("/event/ours/maps/{sibling}/do/attach"))
+            .cookie("sessionid", SESSION_KEY)
+            .json(serde_json::json!({ "spaces": [our_space] }))
+            .await
+            .assert_redirect_to("/event/ours/maps/");
+        app.post(format!("/event/ours/maps/{sibling}/do/delete"))
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to("/event/ours/maps/");
+        app.post(format!("/event/ours/maps/{ours}/do/attach"))
+            .cookie("sessionid", SESSION_KEY)
+            .json(serde_json::json!({ "spaces": [sibling_space] }))
+            .await
+            .assert_ok();
+
+        let kept = count(
+            "SELECT COUNT(*) FROM event_map WHERE id = ? AND name = 'Annex'",
+            sibling,
+        )
+        .await?;
+        assert_eq!(kept, 1, "the other event's map is still there, unchanged");
+        let linked = count("SELECT COUNT(*) FROM event_map_spaces WHERE eventmap_id = ?", sibling).await?;
+        assert_eq!(linked, 0, "the other event's map was given no venue");
+        let ours_linked = count("SELECT COUNT(*) FROM event_map_spaces WHERE eventmap_id = ?", ours).await?;
+        assert_eq!(ours_linked, 0, "our map was not given another event's venue");
+
+        app.post(format!("/event/ours/maps/{ours}/do/attach"))
+            .cookie("sessionid", SESSION_KEY)
+            .json(serde_json::json!({ "spaces": [our_space] }))
+            .await
+            .assert_redirect_to("/event/ours/maps/");
+        let attached = count("SELECT COUNT(*) FROM event_map_spaces WHERE eventmap_id = ?", ours).await?;
+        assert_eq!(attached, 1, "our own venue is attached");
+        Ok(())
+    }
 }

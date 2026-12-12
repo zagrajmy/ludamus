@@ -70,6 +70,7 @@ pub(crate) fn routes(route: &mut Router) {
     own_tickets_routes(route);
     organiser_round_routes(route);
     organiser_side_routes(route);
+    organiser_back_office_routes(route);
     // Django's liveness URL, which the e2e harness polls on every target.
     route.get("/healthz/", async || "ok");
 
@@ -514,4 +515,14 @@ fn team_routes(route: &mut Router) {
     route.post("/multiverse/panel/team/invitations/{pk}/do/revoke", sphere_team::revoke);
     route.get("/multiverse/join/{token}/", sphere_team::join);
     route.post("/multiverse/join/{token}/", sphere_team::accept);
+}
+
+/// The organizer's controls on public pages and the back office beyond the panel: the
+/// event maps' writes, moderation, the board, Konwencik and the cover designer.
+fn organiser_back_office_routes(route: &mut Router) {
+    use crate::http::handlers::event_maps;
+    route.post("/event/{slug}/maps/do/add", event_maps::add);
+    route.post("/event/{slug}/maps/{pk}/do/edit", event_maps::edit);
+    route.post("/event/{slug}/maps/{pk}/do/attach", event_maps::attach);
+    route.post("/event/{slug}/maps/{pk}/do/delete", event_maps::destroy);
 }
