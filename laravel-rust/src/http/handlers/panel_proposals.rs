@@ -367,7 +367,7 @@ pub(crate) async fn index(
     };
     let proposals: Vec<ListItem> = rows.into_iter().map(|row| list_item(&panel, row)).collect();
     let deleted: Vec<ListItem> = deleted.into_iter().map(|row| list_item(&panel, row)).collect();
-    set_title(&panel.context, &panel.t("Proposals"), false);
+    panel.set_title("Proposals");
     let full_path = panel.context.query.as_ref().map_or_else(
         || panel.context.path.clone(),
         |query| format!("{}?{query}", panel.context.path),

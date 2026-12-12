@@ -9,7 +9,7 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use crate::http::context::Context;
-use crate::http::shell::{Shell, shell};
+use crate::http::shell::{Shell, set_title, shell};
 
 const MANAGER_ROLE: &str = "manager";
 
@@ -178,6 +178,16 @@ impl Panel {
     #[must_use]
     pub(crate) fn t(&self, msgid: &str) -> String {
         self.context.locale.t(msgid)
+    }
+
+    /// Django's panel `title_suffix`: the event takes the sphere's slot in the title, since
+    /// it is what tells two panel tabs apart.
+    pub(crate) fn set_title(&self, msgid: &str) {
+        set_title(
+            &self.context,
+            &format!("{} • {}", self.t(msgid), self.event.name),
+            false,
+        );
     }
 
     #[must_use]

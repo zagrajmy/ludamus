@@ -11,7 +11,6 @@ use ts_rs::TS;
 use crate::http::handlers::panel_facilitators::ACCREDITATION_TYPES;
 use crate::http::handlers::panel_proposals::value_text;
 use crate::http::panel::{Panel, panel, query_pairs, query_value};
-use crate::http::shell::set_title;
 
 /// Django's `MIN_MERGE_FACILITATORS`.
 const MIN_MERGE: usize = 2;
@@ -329,7 +328,7 @@ pub(crate) async fn show(Params(slug): Params<String>, request: Request) -> lara
             .collect()
     };
     let basket: Vec<Candidate> = basket.iter().map(Candidate::from).collect();
-    set_title(&panel.context, &panel.t("Merge Facilitators"), false);
+    panel.set_title("Merge Facilitators");
     let chrome = panel.chrome().await?;
     let shell = panel.shell().await?;
     Ok(inertia::render(

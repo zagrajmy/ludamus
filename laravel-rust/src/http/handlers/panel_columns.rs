@@ -10,7 +10,6 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use crate::http::panel::{Panel, panel};
-use crate::http::shell::set_title;
 
 /// Django's `FIELD_KEY_PREFIX`: a field column's key is `field_<pk>`.
 const FIELD_PREFIX: &str = "field_";
@@ -144,7 +143,7 @@ pub(crate) async fn shown(panel: &Panel, list: List) -> laravel::Result<Vec<Colu
 
 async fn show(panel: &Panel, list: List) -> laravel::Result<Response> {
     let (chosen, available) = chooser(panel, list).await?;
-    set_title(&panel.context, &panel.t("Columns"), false);
+    panel.set_title("Columns");
     let chrome = panel.chrome().await?;
     let shell = panel.shell().await?;
     Ok(inertia::render("Panel/Columns", props! { shell, chrome, list, chosen, available }).into_response())

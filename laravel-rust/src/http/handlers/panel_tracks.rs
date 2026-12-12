@@ -14,7 +14,6 @@ use ts_rs::TS;
 use crate::http::context::stored;
 use crate::http::handlers::panel_facilitators::slugify;
 use crate::http::panel::{Named, Panel, panel};
-use crate::http::shell::set_title;
 
 const NAME_MAX_LENGTH: usize = 255;
 const SLUG_MAX_LENGTH: usize = 50;
@@ -101,7 +100,7 @@ pub(crate) async fn index(Params(slug): Params<String>, request: Request) -> lar
             is_public: row.is_public,
         })
         .collect();
-    set_title(&panel.context, &panel.t("Tracks"), false);
+    panel.set_title("Tracks");
     let chrome = panel.chrome().await?;
     let shell = panel.shell().await?;
     Ok(inertia::render("Panel/Tracks", props! { shell, chrome, tracks }).into_response())
@@ -173,7 +172,7 @@ async fn form(panel: &Panel, track: Option<TrackRow>) -> laravel::Result<TrackFo
 async fn render_form(panel: &Panel, track: Option<TrackRow>) -> laravel::Result<Response> {
     let title = if track.is_some() { "Edit Track" } else { "New Track" };
     let track = form(panel, track).await?;
-    set_title(&panel.context, &panel.t(title), false);
+    panel.set_title(title);
     let chrome = panel.chrome().await?;
     let shell = panel.shell().await?;
     Ok(inertia::render("Panel/TrackForm", props! { shell, chrome, track }).into_response())
