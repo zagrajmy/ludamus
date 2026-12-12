@@ -66,6 +66,7 @@ pub(crate) fn routes(route: &mut Router) {
     crowd_routes(route);
 
     panel_routes(route);
+    sales_and_tools_routes(route);
     // Django's liveness URL, which the e2e harness polls on every target.
     route.get("/healthz/", async || "ok");
 
@@ -350,4 +351,25 @@ fn organiser_routes(route: &mut Router) {
     route.get("/panel/event/{slug}/discounts/", discounts::index);
     route.post("/panel/event/{slug}/discounts/{facilitator}/assign/", discounts::assign);
     route.post("/panel/event/{slug}/discounts/{discount}/do/delete", discounts::destroy);
+}
+
+/// Round 17A: tickets, exports and tools.
+fn sales_and_tools_routes(route: &mut Router) {
+    use crate::http::handlers::panel_tickets as tickets;
+    use crate::http::handlers::ticket_orders as orders;
+    use crate::http::handlers::ticket_shop as shop;
+    route.get("/event/{slug}/tickets/", shop::show);
+    route.post("/event/{slug}/tickets/do/buy", shop::buy);
+    route.get("/event/{slug}/tickets/orders/{reference}/", orders::show);
+    route
+        .post("/hooks/stripe/connect", orders::webhook)
+        .without_middleware::<laravel::http::middleware::PreventRequestForgery>();
+    route.get("/panel/event/{slug}/tickets/", tickets::index);
+    route.get("/panel/event/{slug}/tickets/create/", tickets::create);
+    route.post("/panel/event/{slug}/tickets/create/", tickets::store);
+    route.get("/panel/event/{slug}/tickets/{ticket_type}/edit/", tickets::edit);
+    route.post("/panel/event/{slug}/tickets/{ticket_type}/edit/", tickets::update);
+    route.post("/panel/event/{slug}/tickets/{ticket_type}/do/archive", tickets::archive);
+    route.post("/panel/event/{slug}/tickets/{ticket_type}/do/restore", tickets::restore);
+    route.post("/panel/event/{slug}/tickets/orders/{order}/do/refund", tickets::refund);
 }

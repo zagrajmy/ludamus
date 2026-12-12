@@ -45,6 +45,8 @@ type NavKey =
   | "tracks"
   | "timetable"
   | "settings"
+  | "tickets"
+  | "export"
   | "event-create";
 
 type Category = "program" | "schedule" | "live" | "sales" | "settings" | "sphere";
@@ -262,7 +264,12 @@ function eventCategories(
           label: t("Schedule"),
           nav: "timetable",
         },
-        { href: `${base}/export/`, icon: arrowUpTrayOutline, label: t("Konwencik export") },
+        {
+          href: `${base}/export/`,
+          icon: arrowUpTrayOutline,
+          label: t("Konwencik export"),
+          nav: "export",
+        },
         {
           href: `/event/${slug}/print/`,
           icon: printerOutline,
@@ -279,7 +286,9 @@ function eventCategories(
     {
       name: "sales",
       label: tc("Sidebar category", "Sales"),
-      links: [{ href: `${base}/tickets/`, icon: ticketOutline, label: t("Tickets") }],
+      links: [
+        { href: `${base}/tickets/`, icon: ticketOutline, label: t("Tickets"), nav: "tickets" },
+      ],
     },
     {
       name: "settings",

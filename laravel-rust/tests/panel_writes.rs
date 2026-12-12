@@ -1056,6 +1056,71 @@ mod panel {
         Ok(())
     }
 
+    #[laravel::test(app = panel_app)]
+    async fn a_ticket_type_or_order_of_another_event_is_not_changed(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let sibling = events.sibling;
+        let ticket_type = db::query!(
+            "INSERT INTO ticket_type (name, description, price, currency, quantity, sales_start, sales_end,
+                 is_archived, \"order\", creation_time, modification_time, event_id)
+             VALUES ('Weekend', '', 5000, 'pln', NULL, NULL, NULL, 0, 0, '2026-01-01 00:00:00',
+                     '2026-01-01 00:00:00', {sibling})
+             RETURNING id"
+        )
+        .insert_returning_id()
+        .await?
+        .unwrap_or_default();
+        let order = db::query!(
+            "INSERT INTO ticket_order (reference, email, guest_client, status, currency, total, platform_fee,
+                 stripe_account_id, stripe_checkout_session_id, stripe_payment_intent_id, hold_until, paid_at,
+                 refunded_at, creation_time, modification_time, event_id, buyer_id, claim_mailed_at)
+             VALUES ('theirs', 'a@b.test', '', 'paid', 'pln', 5000, 175, 'acct', 'cs', 'pi',
+                     '2026-01-01 00:00:00', '2026-01-01 00:00:00', NULL, '2026-01-01 00:00:00',
+                     '2026-01-01 00:00:00', {sibling}, NULL, NULL)
+             RETURNING id"
+        )
+        .insert_returning_id()
+        .await?
+        .unwrap_or_default();
+
+        app.post(format!("/panel/event/ours/tickets/{ticket_type}/edit/"))
+            .cookie("sessionid", SESSION_KEY)
+            .form([
+                ("name", "Renamed"),
+                ("price", "60"),
+                ("description", ""),
+                ("quantity", ""),
+            ])
+            .await
+            .assert_redirect_to("/panel/event/ours/tickets/");
+        app.post(format!("/panel/event/ours/tickets/{ticket_type}/do/archive"))
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to("/panel/event/ours/tickets/");
+        app.post(format!("/panel/event/ours/tickets/orders/{order}/do/refund"))
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to("/panel/event/ours/tickets/");
+
+        let kept = count(
+            "SELECT COUNT(*) FROM ticket_type WHERE id = ? AND name = 'Weekend' AND price = 5000 AND is_archived = 0",
+            ticket_type,
+        )
+        .await?;
+        assert_eq!(
+            kept, 1,
+            "the other event's ticket type is neither renamed nor taken off sale"
+        );
+        let paid = count(
+            "SELECT COUNT(*) FROM ticket_order WHERE id = ? AND status = 'paid'",
+            order,
+        )
+        .await?;
+        assert_eq!(paid, 1, "the other event's order is not refunded");
+        Ok(())
+    }
+
+
     async fn insert_person(id: i64, name: &str, user_type: &str, manager_id: Option<i64>) -> laravel::Result<()> {
         let email = if user_type == "connected" {
             String::new()

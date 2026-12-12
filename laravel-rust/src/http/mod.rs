@@ -42,6 +42,7 @@ pub(crate) mod handlers {
     pub(crate) mod panel_proposal_settings;
     pub(crate) mod panel_proposals;
     pub(crate) mod panel_session_fields;
+    pub(crate) mod panel_tickets;
     pub(crate) mod panel_time_slots;
     pub(crate) mod panel_timetable;
     pub(crate) mod panel_timetable_pages;
@@ -54,4 +55,6 @@ pub(crate) mod handlers {
     pub(crate) mod review_queue;
     pub(crate) mod sphere_announcements;
     pub(crate) mod sphere_settings;
+    pub(crate) mod ticket_orders;
+    pub(crate) mod ticket_shop;
 }

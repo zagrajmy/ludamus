@@ -320,6 +320,16 @@ struct Hero {
     is_proposal_active: bool,
     is_unlisted: bool,
     pills: Vec<StatusPill>,
+    tickets: HeroTickets,
+}
+
+/// What the hero offers of the ticket shop: Django's `ticket_shop` on the event page.
+#[derive(Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+struct HeroTickets {
+    on_sale: bool,
+    has_tickets: bool,
+    viewer_tickets: i64,
 }
 
 /// When the event runs, in the forms the hero shows it.
@@ -1346,7 +1356,7 @@ fn hero_when(locale: Locale, local_start: &ZonedDateTime, local_end: &ZonedDateT
     }
 }
 
-fn hero(context: &Context, event: &EventRow, moment: &EventMoment, access: &Access) -> Hero {
+fn hero(context: &Context, event: &EventRow, moment: &EventMoment, access: &Access, tickets: HeroTickets) -> Hero {
     let local_start = moment.start.to_zoned_datetime(context.zone.clone());
     let local_end = moment.end.to_zoned_datetime(context.zone.clone());
     let address_lines: Vec<String> = event.address.lines().map(str::to_owned).collect();
@@ -1380,6 +1390,7 @@ fn hero(context: &Context, event: &EventRow, moment: &EventMoment, access: &Acce
         ),
         name: event.name.clone(),
         slug: event.slug.clone(),
+        tickets,
     }
 }
 
@@ -1436,7 +1447,14 @@ pub(crate) async fn show(Params(slug): Params<String>, request: Request) -> lara
     let (cards, days) = cards_and_days(&context, rows, &programme, event.use_session_cover_placeholders);
     let compact = programme.compact;
     let tag_fields = tag_fields(event.id, &cards).await?;
-    let hero = hero(&context, &event, &moment, &programme.access);
+    let viewer_id = context.viewer.as_ref().map(|viewer| viewer.id);
+    let shop = crate::tickets::shop(event.id, context.sphere.id, &event.end_time, context.now, viewer_id).await?;
+    let tickets = HeroTickets {
+        on_sale: shop.on_sale(),
+        has_tickets: shop.has_tickets(),
+        viewer_tickets: shop.viewer_tickets,
+    };
+    let hero = hero(&context, &event, &moment, &programme.access, tickets);
     let title = page_title(&context, &event.name, true);
     show_title(title.clone());
     let shared = roster
