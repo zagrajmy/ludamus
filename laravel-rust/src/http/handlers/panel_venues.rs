@@ -809,3 +809,47 @@ pub(crate) async fn reorder(Params(slug): Params<String>, request: Request) -> l
     tracing::info!(event_id, count = ids.len(), user_id = panel.user_id, "spaces reordered");
     Ok(Json(serde_json::json!({ "success": true })).into_response())
 }
+
+#[laravel::input]
+pub(crate) struct MoveToRootInput {
+    space_id: Option<i64>,
+}
+
+fn json_error(status: StatusCode, message: &str) -> Response {
+    (status, Json(serde_json::json!({ "error": message }))).into_response()
+}
+
+/// Django's `SpaceMoveToRootActionView`: one of the event's spaces leaves its parent for the
+/// top level, last among the top-level spaces, its slug made unique there.
+pub(crate) async fn move_to_root(Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
+    let panel = panel!(request, slug, true);
+    let Ok(input) = request.parse::<MoveToRootInput>() else {
+        return Ok(json_error(StatusCode::BAD_REQUEST, "Invalid JSON"));
+    };
+    let Some(space_id) = input.space_id else {
+        return Ok(json_error(StatusCode::BAD_REQUEST, "Invalid space_id"));
+    };
+    let event_id = panel.event.id;
+    let spaces = event_spaces(event_id).await?;
+    let Some(space) = spaces.iter().find(|space| space.id == space_id) else {
+        return Ok(json_error(StatusCode::NOT_FOUND, "Space not found"));
+    };
+    if space.parent_id.is_some() {
+        let new_slug = free_slug(event_id, None, &space.name, Some(space_id)).await?;
+        let order = next_order(children_of(&spaces, None));
+        let now = crate::http::context::stored(laravel::now().timestamp());
+        db::query!(
+            r#"UPDATE space SET parent_id = NULL, slug = {new_slug}, "order" = {order}, modification_time = {now}
+               WHERE id = {space_id} AND event_id = {event_id}"#
+        )
+        .update()
+        .await?;
+        tracing::info!(
+            event_id,
+            space_id,
+            user_id = panel.user_id,
+            "space moved to the top level"
+        );
+    }
+    Ok(Json(serde_json::json!({ "success": true })).into_response())
+}

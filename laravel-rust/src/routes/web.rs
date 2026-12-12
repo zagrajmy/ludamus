@@ -109,6 +109,7 @@ fn panel_routes(route: &mut Router) {
     route.get("/panel/event/{slug}/venues/{space}/do/copy", venues::copy_form);
     route.post("/panel/event/{slug}/venues/{space}/do/copy", venues::copy);
     route.post("/panel/event/{slug}/venues/do/reorder", venues::reorder);
+    route.post("/panel/event/{slug}/venues/do/move-to-root", venues::move_to_root);
     route.get("/panel/event/{slug}/settings/", event_settings::show);
     route.post("/panel/event/{slug}/settings/", event_settings::update);
     route.get("/panel/event/{slug}/settings/availability/", time_slots::index);

@@ -29,6 +29,13 @@ import {
   tagOutline,
   trashOutline,
 } from "../../components/icons";
+import {
+  ROOT_DROP_TARGET,
+  type RowHandle,
+  SiblingList,
+  type TreeApi,
+  useTreeApi,
+} from "../../components/VenueTree";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout, TabShell } from "../../layouts/Panel";
 
@@ -146,6 +153,7 @@ function RowMenu({
 }
 
 type TreeContext = {
+  api: TreeApi;
   base: string;
   canCopy: boolean;
   noChildrenReason: string;
@@ -153,31 +161,62 @@ type TreeContext = {
   t: T;
 };
 
-function SpaceNode({ node, context }: { node: Node; context: TreeContext }) {
+const ROW_CLASS =
+  "block data-[grabbed]:rounded-lg data-[grabbed]:bg-bg-tertiary data-[grabbed]:ring-2 data-[grabbed]:ring-primary data-[dragging]:relative data-[dragging]:z-10 data-[dragging]:opacity-80";
+const HANDLE_CLASS =
+  "icon-btn icon-btn-clear cursor-grab touch-none text-foreground-muted active:cursor-grabbing";
+
+function SpaceNode({
+  node,
+  handle,
+  context,
+}: {
+  node: Node;
+  handle: RowHandle;
+  context: TreeContext;
+}) {
   const { base, t } = context;
   const [expanded, setExpanded] = useState(true);
   const isLeaf = node.children.length === 0;
   const childrenId = `space-children-${node.id}`;
+  const keys = {
+    onKeyDown: handle.onKeyDown,
+    onKeyUp: handle.onKeyUp,
+    onPointerDown: handle.onPointerDown,
+  };
   return (
-    <li role="listitem" className="block" data-space-node data-space-id={node.id}>
+    <li
+      role="listitem"
+      className={ROW_CLASS}
+      data-space-node
+      data-space-id={node.id}
+      data-grabbed={handle.grabbed ? "" : undefined}
+      data-dragging={handle.dragging ? "" : undefined}
+    >
       <div className="group flex items-center justify-between gap-2 rounded-lg px-1.5 py-1 hover:bg-bg-tertiary">
         <div className="flex min-w-0 flex-1 items-center gap-2">
           {isLeaf ? (
             <button
               type="button"
-              className="icon-btn icon-btn-clear cursor-grab touch-none text-foreground-muted"
+              data-drag-handle
+              className={HANDLE_CLASS}
+              aria-describedby="space-reorder-keys"
               aria-label={fill(t.t("Reorder %(name)s"), { name: node.name })}
+              {...keys}
             >
               <Icon icon={bars3Outline} className="w-4 h-4" />
             </button>
           ) : (
             <button
               type="button"
-              className="icon-btn icon-btn-clear cursor-grab touch-none text-foreground-muted"
+              data-drag-handle
+              className={HANDLE_CLASS}
               aria-expanded={expanded}
               aria-controls={childrenId}
+              aria-describedby="space-branch-keys"
               aria-label={fill(t.t("Reorder or toggle %(name)s"), { name: node.name })}
               onClick={() => setExpanded(!expanded)}
+              {...keys}
             >
               <Icon icon={bars3Outline} className="w-4 h-4" />
             </button>
@@ -267,16 +306,18 @@ function SpaceNode({ node, context }: { node: Node; context: TreeContext }) {
         </div>
       </div>
       {!isLeaf && (
-        <ul
+        <SiblingList
+          api={context.api}
+          parent={node.id}
+          nodes={node.children}
           id={childrenId}
-          role="list"
           hidden={!expanded}
-          className="relative ml-5 block pl-1 before:absolute before:inset-y-0 before:left-0 before:w-4 before:border-l before:border-border before:content-['']"
-        >
-          {node.children.map((child) => (
-            <SpaceNode key={child.id} node={child} context={context} />
-          ))}
-        </ul>
+          className="relative ml-5 block pl-1 before:absolute before:inset-y-0 before:left-0 before:w-4 before:cursor-pointer before:border-l before:border-border before:transition-colors before:content-[''] hover:before:border-foreground-muted"
+          onBranchClick={() => setExpanded(false)}
+          render={(child, childHandle) => (
+            <SpaceNode key={child.id} node={child} handle={childHandle} context={context} />
+          )}
+        />
       )}
     </li>
   );
@@ -312,7 +353,10 @@ export default function Venues({
       active: false,
     },
   ];
+  const { api, announcement, dropTarget } = useTreeApi(t, base);
+  const nested = tree.some((node) => node.children.length > 0);
   const context: TreeContext = {
+    api,
     base,
     canCopy: chrome.events.length > 1,
     noChildrenReason,
@@ -330,11 +374,43 @@ export default function Venues({
     >
       <TabShell tabs={tabs}>
         {tree.length > 0 ? (
-          <ul id="space-root-list" role="list" className="block">
-            {tree.map((node) => (
-              <SpaceNode key={node.id} node={node} context={context} />
-            ))}
-          </ul>
+          <>
+            {nested && (
+              <div
+                id={ROOT_DROP_TARGET}
+                data-armed={dropTarget.armed ? "" : undefined}
+                data-over={dropTarget.over ? "" : undefined}
+                className="mb-2 flex min-h-11 items-center justify-center rounded-lg border border-dashed border-transparent px-4 py-2 text-center text-xs text-foreground-muted transition-colors data-[armed]:border-border data-[over]:border-primary data-[over]:bg-primary/5 data-[over]:text-primary"
+              >
+                {t.t(
+                  "Drop a nested space here to move it to the top level. Keyboard: focus its handle and press Left Arrow.",
+                )}
+              </div>
+            )}
+            <p id="space-reorder-keys" hidden>
+              {t.t(
+                "Press Space to pick up, Up and Down Arrow to move, Space to drop, Escape to cancel. Before picking up, Left Arrow moves a nested space to the top level.",
+              )}
+            </p>
+            <p id="space-branch-keys" hidden>
+              {t.t(
+                "Press Enter to show or hide the spaces inside. Press Space to pick up, Up and Down Arrow to move, Space to drop, Escape to cancel. Before picking up, Left Arrow moves a nested space to the top level.",
+              )}
+            </p>
+            <div role="alert" className="sr-only">
+              {announcement}
+            </div>
+            <SiblingList
+              api={api}
+              parent={null}
+              nodes={tree}
+              id="space-root-list"
+              className="block"
+              render={(node, handle) => (
+                <SpaceNode key={node.id} node={node} handle={handle} context={context} />
+              )}
+            />
+          </>
         ) : (
           <div className="py-8 text-center">
             <div className="mb-4">
