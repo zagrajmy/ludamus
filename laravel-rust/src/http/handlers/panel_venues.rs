@@ -14,7 +14,8 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use crate::http::handlers::panel_facilitators::slugify;
-use crate::http::panel::{Choice, Panel, panel};
+use crate::http::handlers::panel_venue_programme as programme;
+use crate::http::panel::{Choice, Panel, panel, query_pairs, query_value};
 use crate::http::shell::set_title;
 
 const TEXT_MAX_LENGTH: usize = 255;
@@ -136,9 +137,25 @@ struct TrackName {
     name: String,
 }
 
+/// Which tab of the venues page is shown: the physical tree or the programme order.
+#[derive(Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export, rename = "VenueView")]
+enum View {
+    Layout,
+    Programme,
+}
+
 pub(crate) async fn index(Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
     let panel = panel!(request, slug, false);
     let event_id = panel.event.id;
+    let view = if query_value(&query_pairs(panel.context.query.as_deref()), "view") == "programme" {
+        View::Programme
+    } else {
+        View::Layout
+    };
+    let programme = programme::rows(event_id).await?;
+    let preview = programme::longest(&programme);
     let spaces = event_spaces(event_id).await?;
     let with_sessions = spaces_with_sessions(event_id).await?;
     let names: Vec<TrackName> = db::query!(
@@ -166,7 +183,7 @@ pub(crate) async fn index(Params(slug): Params<String>, request: Request) -> lar
     let shell = panel.shell().await?;
     Ok(inertia::render(
         "Panel/Venues",
-        props! { shell, chrome, tree, noChildrenReason => no_children_reason },
+        props! { shell, chrome, tree, noChildrenReason => no_children_reason, view, programme, preview },
     )
     .into_response())
 }

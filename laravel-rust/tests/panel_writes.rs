@@ -729,4 +729,36 @@ mod panel {
         assert_eq!(kept, 1, "the other event's placement was not undone");
         Ok(())
     }
+
+    #[laravel::test(app = panel_app)]
+    async fn the_programme_order_takes_only_this_events_scheduled_rooms(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let first = insert_space(events.ours, "first").await?;
+        let second = insert_space(events.ours, "second").await?;
+        place(insert_accepted_session(events.ours, "early").await?, first).await?;
+        place(insert_accepted_session(events.ours, "late").await?, second).await?;
+        let theirs = insert_space(events.sibling, "annex").await?;
+        place(insert_accepted_session(events.sibling, "theirs").await?, theirs).await?;
+
+        app.post("/panel/event/ours/venues/do/reorder-programme")
+            .cookie("sessionid", SESSION_KEY)
+            .json(serde_json::json!({ "space_ids": [theirs, second, first] }))
+            .await
+            .assert_status(400);
+        let untouched = count(
+            "SELECT COUNT(*) FROM space WHERE id = ? AND programme_order = 0",
+            theirs,
+        )
+        .await?;
+        assert_eq!(untouched, 1, "another event's room keeps its programme order");
+
+        app.post("/panel/event/ours/venues/do/reorder-programme")
+            .cookie("sessionid", SESSION_KEY)
+            .json(serde_json::json!({ "space_ids": [second, first] }))
+            .await
+            .assert_status(200);
+        let moved = count("SELECT programme_order FROM space WHERE id = ?", first).await?;
+        assert_eq!(moved, 1, "the first room now comes second");
+        Ok(())
+    }
 }

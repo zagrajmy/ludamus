@@ -68,7 +68,8 @@ pub(crate) fn routes(route: &mut Router) {
     route.fallback(async || laravel::abort(404));
 }
 
-/// The schedule tab, the parts its script refreshes, its writes and its other tabs.
+/// The schedule tab, the parts its script refreshes, its writes and its other tabs, and the
+/// programme room order the schedule lays its columns out in.
 fn timetable_routes(route: &mut Router) {
     use crate::http::handlers::panel_timetable_writes as writes;
     use crate::http::handlers::{panel_timetable as timetable, panel_timetable_pages as pages};
@@ -91,6 +92,10 @@ fn timetable_routes(route: &mut Router) {
     route.get("/panel/event/{slug}/timetable/log/", pages::log);
     route.get("/panel/event/{slug}/timetable/overview/", pages::overview);
     route.get("/panel/event/{slug}/timetable/problems/", pages::problems);
+    route.post(
+        "/panel/event/{slug}/venues/do/reorder-programme",
+        crate::http::handlers::panel_venue_programme::reorder,
+    );
 }
 
 /// The organiser panel: the sphere's pages, then each event's.
