@@ -421,4 +421,16 @@ fn organiser_round_routes(route: &mut Router) {
         "/panel/event/{slug}/settings/do/withdraw-deletion",
         crate::http::handlers::panel_event_deletion::withdraw,
     );
+    encounter_routes(route);
+}
+
+/// Django's `encounter` URLs: the form under `/encounters/`, the shared page under `/e/`.
+fn encounter_routes(route: &mut Router) {
+    use crate::http::handlers::encounters;
+    route.get("/encounters/create/", encounters::create);
+    route.post("/encounters/create/", encounters::store);
+    route.post("/encounters/{code}/do/rsvp", encounters::rsvp);
+    route.post("/encounters/{code}/do/cancel-rsvp", encounters::cancel_rsvp);
+    route.get("/e/{code}/", encounters::show);
+    route.get("/e/{code}/calendar.ics", encounters::ics);
 }

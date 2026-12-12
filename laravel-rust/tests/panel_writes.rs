@@ -1470,4 +1470,38 @@ mod panel {
         );
         Ok(())
     }
+    #[laravel::test(app = panel_app)]
+    async fn an_encounter_of_another_sphere_takes_no_signup(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        db::query!("UPDATE sphere SET encounters_policy = 'everyone'")
+            .update()
+            .await?;
+        let theirs = db::query!(
+            "INSERT INTO encounter (title, description, game, start_time, end_time, place, max_participants,
+                   share_code, header_image, creation_time, creator_id, sphere_id, header_image_original_name,
+                   is_public)
+             VALUES ('Abroad', '', '', '2030-05-01 18:00:00', NULL, '', 0, 'ABROAD', '', '2030-01-01 00:00:00',
+                   1, 2, '', 0)
+             RETURNING id"
+        )
+        .insert_returning_id()
+        .await?
+        .unwrap_or_default();
+
+        app.post("/encounters/ABROAD/do/rsvp")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_status(404);
+        app.get("/e/ABROAD/")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_status(404);
+        let signups = "SELECT COUNT(*) FROM encounter_rsvp WHERE encounter_id = ?";
+        assert_eq!(
+            count(signups, theirs).await?,
+            0,
+            "no signup lands on another sphere's encounter"
+        );
+        Ok(())
+    }
 }

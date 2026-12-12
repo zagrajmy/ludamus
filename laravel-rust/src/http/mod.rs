@@ -19,6 +19,7 @@ pub(crate) mod handlers {
     pub(crate) mod crowd_privacy;
     pub(crate) mod crowd_profile;
     pub(crate) mod design;
+    pub(crate) mod encounters;
     pub(crate) mod enroll;
     pub(crate) mod event;
     pub(crate) mod event_setup;
