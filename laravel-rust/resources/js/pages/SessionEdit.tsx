@@ -2,6 +2,7 @@ import { Link, router, usePage } from "@inertiajs/react";
 import { type FormEvent, useState } from "react";
 
 import {
+  editBody,
   type EditErrors,
   SessionEditFields,
   type SessionEditForm,
@@ -25,10 +26,7 @@ export default function SessionEdit({
   const [busy, setBusy] = useState(false);
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const data = Object.fromEntries(
-      [...new FormData(event.currentTarget)].map(([name, value]) => [name, String(value)]),
-    );
-    router.post(form.action, data, {
+    router.post(form.action, editBody(event.currentTarget), {
       preserveState: true,
       onStart: () => setBusy(true),
       onFinish: () => setBusy(false),

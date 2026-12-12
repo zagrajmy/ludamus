@@ -1,10 +1,23 @@
+import { useState } from "react";
+
 import type { SessionEditForm } from "../../generated/SessionEditForm";
 
 import { useT } from "../../i18n";
+import { Dropzone } from "../Dropzone";
 import { MarkdownTextarea } from "../MarkdownTextarea";
 
 export type { SessionEditForm };
 export type EditErrors = Record<string, string | undefined>;
+
+/** The form's fields to post; an empty file field would read as an upload that failed. */
+export const editBody = (form: HTMLFormElement): FormData => {
+  const body = new FormData(form);
+  const cover = body.get("cover_image");
+  if (cover instanceof File && cover.name === "") body.delete("cover_image");
+  return body;
+};
+
+const COVER_ACCEPT = "image/jpeg,image/png,image/webp,image/avif";
 
 const labelClass = "block text-sm font-medium text-foreground-secondary mb-1";
 const inputClass = (invalid: boolean) =>
@@ -82,6 +95,7 @@ export function SessionEditFields({
   autoFocus: boolean;
 }) {
   const { t } = useT();
+  const [coverCleared, setCoverCleared] = useState(false);
   return (
     <div className="space-y-5">
       <TextField
@@ -91,6 +105,22 @@ export function SessionEditFields({
         errors={errors}
         autoFocus={autoFocus}
       />
+      <div>
+        <span className={labelClass}>{t("Cover image")}</span>
+        <Dropzone
+          id="id_cover_image"
+          name="cover_image"
+          label={t("Cover image")}
+          accept={COVER_ACCEPT}
+          initialUrl={form.coverUrl ?? ""}
+          initialName={form.coverName}
+          error={errors.cover_image}
+          crop="card"
+          onPick={(picked) => setCoverCleared(picked.clear)}
+          t={t}
+        />
+        {coverCleared && <input type="hidden" name="cover_image-clear" value="on" />}
+      </div>
       <TextField
         name="facilitator_name"
         label={t("Presenter name")}

@@ -32,6 +32,7 @@ function paint(session: Session, mark: Mark) {
   for (const listener of listeners) {
     listener();
   }
+  document.dispatchEvent(new CustomEvent("session:bookmark-changed"));
 }
 
 const subscribe = (listener: () => void) => {
