@@ -63,6 +63,15 @@ pub(crate) enum Attendance {
     SpotsLeft { left: i64 },
 }
 
+/// What the feed's create control offers, event first (Django's `create_options`).
+#[derive(Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub(crate) enum CreateOption {
+    Event,
+    Encounter,
+}
+
 #[derive(Serialize, TS)]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 #[ts(export)]
@@ -305,6 +314,18 @@ pub(crate) async fn show(context: Context) -> laravel::Result<Page> {
             || (context.sphere.encounters_policy == "managers" && viewer.sphere_role.as_deref() == Some("manager"))
     });
 
+    let writes = context
+        .viewer
+        .as_ref()
+        .is_some_and(|viewer| viewer.is_superuser || viewer.sphere_role.as_deref() == Some("manager"));
+    let mut create_options = Vec::new();
+    if writes && !context.is_root_sphere() {
+        create_options.push(CreateOption::Event);
+    }
+    if can_create_encounter {
+        create_options.push(CreateOption::Encounter);
+    }
+
     let mut past = event_items(&context, &now, past_events.into_iter().rev().collect());
     past.extend(encounter_items(&context, &now, past_encounters));
     let mut past = merged(past, true);
@@ -328,6 +349,6 @@ pub(crate) async fn show(context: Context) -> laravel::Result<Page> {
 
     Ok(laravel::inertia::render(
         "Feed",
-        props! { shell, announcements, upcoming, past, canCreateEncounter => can_create_encounter, showHidden => panel },
+        props! { shell, announcements, upcoming, past, createOptions => create_options, showHidden => panel },
     ))
 }
