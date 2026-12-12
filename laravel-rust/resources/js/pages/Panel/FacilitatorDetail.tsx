@@ -1,9 +1,10 @@
-import { Link, router } from "@inertiajs/react";
+import { Link } from "@inertiajs/react";
 
 import type { FacilitatorDetail } from "../../generated/FacilitatorDetail";
 import type { FacilitatorSession as Session } from "../../generated/FacilitatorSession";
 import type { ShellProps } from "../../layouts/Shell";
 
+import { CsrfField } from "../../components/CsrfField";
 import { Icon } from "../../components/Icon";
 import { arrowUturnLeftOutline, pencilSquareOutline } from "../../components/icons";
 import { StatusBadge } from "../../components/StatusBadge";
@@ -76,14 +77,15 @@ export default function FacilitatorDetailPage({
             <span className="text-danger">
               {t("This facilitator is deleted — they show up nowhere in the program.")}
             </span>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={() => router.post(`${here}/do/restore`, {})}
-            >
-              <Icon icon={arrowUturnLeftOutline} className="w-4 h-4" />
-              <span className="btn-label">{t("Restore")}</span>
-            </button>
+            {/* NOTE: a native POST, as Django's form is: the restore is a page load, so a
+                navigation right after the click cannot cancel it. */}
+            <form method="post" action={`${here}/do/restore`}>
+              <CsrfField />
+              <button type="submit" className="btn btn-secondary">
+                <Icon icon={arrowUturnLeftOutline} className="w-4 h-4" />
+                <span className="btn-label">{t("Restore")}</span>
+              </button>
+            </form>
           </div>
         )}
         <div className="card mb-6">
