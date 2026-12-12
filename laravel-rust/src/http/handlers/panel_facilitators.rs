@@ -284,7 +284,7 @@ pub(crate) async fn bin(Params(slug): Params<String>, request: Request) -> larav
     let panel = panel!(request, slug, false);
     let event_id = panel.event.id;
     let rows: Vec<ListRow> = db::query!(
-        "SELECT f.slug AS slug, f.display_name AS display_name, f.user_id IS NOT NULL AS linked,
+        "SELECT f.id AS id, f.slug AS slug, f.display_name AS display_name, f.user_id IS NOT NULL AS linked,
                 NULL AS guild, 0 AS sessions, f.accreditation_type AS accreditation_type,
                 f.organizer_id AS organizer_id, NULL AS organizer_name, NULL AS organizer_email,
                 f.deleted_at AS deleted_at
