@@ -742,21 +742,13 @@ fn detail_with_next(panel: &Panel, request: &Request, proposal_id: i64) -> Strin
     }
 }
 
-/// Django's `ProposalStatusService._set_status`: a placed session can only be accepted,
-/// and the first acceptance tells the people behind it.
-pub(crate) async fn status(
-    Params((slug, proposal_id, action)): Params<(String, i64, String)>,
-    request: Request,
-) -> laravel::Result<Response> {
-    let Some(&(_, target, message)) = TRANSITIONS.iter().find(|(name, ..)| *name == action) else {
-        return Err(laravel::abort(404));
-    };
-    let panel = panel!(request, slug, true);
-    let detail = detail_with_next(&panel, &request, proposal_id);
+/// Django's `ProposalStatusService._set_status` for one proposal of this event, with the
+/// acceptance mails it owes; the caller sends them once the transaction is in.
+async fn transition(panel: &Panel, proposal_id: i64, target: &'static str) -> laravel::Result<Transition> {
     let (event_id, event_name) = (panel.event.id, panel.event.name.clone());
     let now = panel.context.now_stored();
     let url = format!("{}/event/{}/", panel.context.sphere_origin(), panel.event.slug);
-    let outcome = db::transaction(async |tx| {
+    db::transaction(async |tx| {
         let row: Option<StatusRow> = db::query!(
             tx,
             "SELECT s.title AS title, s.status AS status, s.contact_email AS contact_email,
@@ -796,7 +788,22 @@ pub(crate) async fn status(
         };
         accept::announce(tx, &accepted, &link, &now).await.map(Transition::Done)
     })
-    .await?;
+    .await
+}
+
+/// Django's `ProposalStatusService._set_status`: a placed session can only be accepted,
+/// and the first acceptance tells the people behind it.
+pub(crate) async fn status(
+    Params((slug, proposal_id, action)): Params<(String, i64, String)>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let Some(&(_, target, message)) = TRANSITIONS.iter().find(|(name, ..)| *name == action) else {
+        return Err(laravel::abort(404));
+    };
+    let panel = panel!(request, slug, true);
+    let detail = detail_with_next(&panel, &request, proposal_id);
+    let event_id = panel.event.id;
+    let outcome = transition(&panel, proposal_id, target).await?;
     match outcome {
         Transition::Missing => not_found(&panel, back_to_list(&panel, &request)),
         Transition::Scheduled => {
@@ -819,4 +826,85 @@ pub(crate) async fn status(
             Ok(Redirect::to(detail).into_response())
         }
     }
+}
+
+#[laravel::input]
+pub(crate) struct BulkStatusInput {
+    #[serde(default)]
+    action: String,
+    #[serde(default)]
+    proposal_ids: Vec<i64>,
+}
+
+/// Django's `ProposalBulkStatusActionView`: one transition for each picked proposal of
+/// this event, then one message for each outcome.
+pub(crate) async fn bulk_status(Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
+    let panel = panel!(request, slug, true);
+    let back = back_to_list(&panel, &request);
+    let input: BulkStatusInput = request.parse()?;
+    let Some(&(_, target, _)) = TRANSITIONS.iter().find(|(name, ..)| *name == input.action) else {
+        inertia::flash("error", panel.t("Unknown bulk action."))?;
+        return Ok(Redirect::to(back).into_response());
+    };
+    let mut ids = input.proposal_ids;
+    ids.sort_unstable();
+    ids.dedup();
+    if ids.is_empty() {
+        inertia::flash("warning", panel.t("No proposals selected."))?;
+        return Ok(Redirect::to(back).into_response());
+    }
+    let (mut applied, mut scheduled, mut missing) = (0_u64, 0_u64, 0_u64);
+    for &proposal_id in &ids {
+        match transition(&panel, proposal_id, target).await? {
+            Transition::Done(mails) => {
+                applied = applied.saturating_add(1);
+                accept::send(mails).await;
+            }
+            Transition::Scheduled => scheduled = scheduled.saturating_add(1),
+            Transition::Missing => missing = missing.saturating_add(1),
+        }
+    }
+    let event_id = panel.event.id;
+    tracing::info!(
+        event_id,
+        status = target,
+        applied,
+        scheduled,
+        missing,
+        user_id = panel.user_id,
+        "proposal statuses set in bulk"
+    );
+    let locale = panel.context.locale;
+    let counted = |singular: &str, plural: &str, count: u64| {
+        locale
+            .n(singular, plural, count)
+            .replace("%(count)d", &count.to_string())
+    };
+    if applied > 0 {
+        inertia::flash(
+            "success",
+            counted("%(count)d proposal updated.", "%(count)d proposals updated.", applied),
+        )?;
+    }
+    if scheduled > 0 {
+        inertia::flash(
+            "warning",
+            counted(
+                "%(count)d scheduled proposal was skipped; remove it from the timetable to change its status.",
+                "%(count)d scheduled proposals were skipped; remove them from the timetable to change their status.",
+                scheduled,
+            ),
+        )?;
+    }
+    if missing > 0 {
+        inertia::flash(
+            "error",
+            counted(
+                "%(count)d proposal could not be found.",
+                "%(count)d proposals could not be found.",
+                missing,
+            ),
+        )?;
+    }
+    Ok(Redirect::to(back).into_response())
 }

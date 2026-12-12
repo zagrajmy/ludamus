@@ -177,6 +177,7 @@ fn list_tool_routes(route: &mut Router) {
     route.post("/panel/event/{slug}/proposals/columns/", columns::store_proposals);
     route.get("/panel/event/{slug}/facilitators/merge/", merge::show);
     route.post("/panel/event/{slug}/facilitators/merge/", merge::store);
+    route.post("/panel/event/{slug}/proposals/do/bulk-status", proposals::bulk_status);
     route.get("/panel/event/{slug}/tracks/", tracks::index);
     route.get("/panel/event/{slug}/tracks/create/", tracks::create);
     route.post("/panel/event/{slug}/tracks/create/", tracks::store);

@@ -1,4 +1,5 @@
 import { Link, router } from "@inertiajs/react";
+import { useState } from "react";
 
 import type { Choice } from "../../generated/Choice";
 import type { Named } from "../../generated/Named";
@@ -65,6 +66,28 @@ export default function Proposals(props: Props) {
   const { shell, chrome, proposals, deleted, filters } = props;
   const { t } = translator(shell.locale);
   const base = `/panel/event/${chrome.event.slug}/proposals`;
+  const [selected, setSelected] = useState<number[]>([]);
+  const [busy, setBusy] = useState(false);
+  const toggle = (id: number, on: boolean) =>
+    setSelected((current) => (on ? [...current, id] : current.filter((other) => other !== id)));
+  // NOTE: Django's `bulk-status.ts` form, sent as one request whatever the selection.
+  const bulk = (action: string) =>
+    router.post(
+      `${base}/do/bulk-status`,
+      { action, proposal_ids: selected, next: props.fullPath },
+      {
+        preserveScroll: true,
+        onStart: () => setBusy(true),
+        onFinish: () => setBusy(false),
+        onSuccess: () => setSelected([]),
+      },
+    );
+  const bulkButtons: [string, string, string][] = [
+    ["accept", t("Accept"), "btn-primary"],
+    ["hold", t("Hold"), "btn-secondary"],
+    ["pending", t("Move to pending"), "btn-secondary"],
+    ["reject", t("Reject"), "btn-danger"],
+  ];
   const shownFields = Object.fromEntries(
     props.sessionFields.map((sessionField) => [`field_${sessionField.id}`, sessionField.value]),
   );
@@ -248,11 +271,42 @@ export default function Proposals(props: Props) {
             </div>
           </form>
         </div>
+        {proposals.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 mb-3">
+            <span className="text-sm text-foreground-muted mr-1">
+              {t("Selected:")} <span>{selected.length}</span>
+            </span>
+            <span className="text-sm text-foreground-muted">{t("Set status:")}</span>
+            {bulkButtons.map(([action, label, variant]) => (
+              <button
+                key={action}
+                type="button"
+                className={`btn ${variant} text-sm`}
+                disabled={selected.length === 0 || busy}
+                onClick={() => bulk(action)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
         {proposals.length > 0 ? (
           <div className="card overflow-x-auto">
             <table className="min-w-full divide-y divide-border">
               <thead className="bg-bg-tertiary">
                 <tr>
+                  <th scope="col" className="px-6 py-3 w-12">
+                    <input
+                      type="checkbox"
+                      aria-label={t("Select all proposals")}
+                      checked={selected.length === proposals.length}
+                      onChange={(event) =>
+                        setSelected(
+                          event.target.checked ? proposals.map((proposal) => proposal.id) : [],
+                        )
+                      }
+                    />
+                  </th>
                   <th scope="col" className={th}>
                     {t("Title")}
                   </th>
@@ -273,6 +327,14 @@ export default function Proposals(props: Props) {
               <tbody className="bg-bg-secondary divide-y divide-border">
                 {proposals.map((proposal) => (
                   <tr key={proposal.id} className="hover:bg-bg-tertiary">
+                    <td className="px-6 py-4">
+                      <input
+                        type="checkbox"
+                        aria-label={t("Select %(title)s", { title: proposal.title })}
+                        checked={selected.includes(proposal.id)}
+                        onChange={(event) => toggle(proposal.id, event.target.checked)}
+                      />
+                    </td>
                     <td
                       className="px-6 py-4 max-w-xs truncate text-sm font-medium text-foreground"
                       title={proposal.title}

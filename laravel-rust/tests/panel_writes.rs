@@ -290,6 +290,37 @@ mod panel {
         Ok(())
     }
 
+    #[laravel::test(app = panel_app)]
+    async fn a_bulk_status_change_skips_a_proposal_of_another_event(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let sibling = events.sibling;
+        let foreign = db::query!(
+            "INSERT INTO session (title, slug, description, creation_time, modification_time, participants_limit,
+                 min_age, status, contact_email, duration, cover_image, event_id, ident, cover_image_original_name,
+                 facilitator_name, schedule_confirmed, contact_language)
+             VALUES ('Theirs', 'theirs', '', '2030-01-01 00:00:00', '2030-01-01 00:00:00', 0, 0, 'pending', '',
+                 '', '', {sibling}, 'theirs', '', '', 0, 'en')
+             RETURNING id"
+        )
+        .insert_returning_id()
+        .await?
+        .unwrap_or_default();
+
+        app.post("/panel/event/ours/proposals/do/bulk-status")
+            .cookie("sessionid", SESSION_KEY)
+            .json(serde_json::json!({ "action": "reject", "proposal_ids": [foreign] }))
+            .await
+            .assert_redirect_to("/panel/event/ours/proposals/");
+
+        let pending = count(
+            "SELECT COUNT(*) FROM session WHERE id = ? AND status = 'pending'",
+            foreign,
+        )
+        .await?;
+        assert_eq!(pending, 1, "the other event's proposal keeps its status");
+        Ok(())
+    }
+
     async fn insert_facilitator(event_id: i64, slug: &str) -> laravel::Result<i64> {
         let id = db::query!(
             "INSERT INTO facilitator (display_name, slug, event_id, accreditation_type, internal_comment, ident,
