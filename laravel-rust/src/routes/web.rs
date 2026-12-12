@@ -67,6 +67,7 @@ pub(crate) fn routes(route: &mut Router) {
 
     panel_routes(route);
     sales_and_tools_routes(route);
+    own_tickets_routes(route);
     // Django's liveness URL, which the e2e harness polls on every target.
     route.get("/healthz/", async || "ok");
 
@@ -405,4 +406,25 @@ fn sales_and_tools_routes(route: &mut Router) {
     route.get("/panel/event/{slug}/proposals/export/", export::proposals);
     route.get("/panel/event/{slug}/facilitators/export/", export::facilitators);
     route.get("/panel/event/{slug}/discounts/export/", export::accreditation);
+}
+
+/// Round 18B: the profile's Tickets and Safety pages, and keeping a guest's order in an account.
+fn own_tickets_routes(route: &mut Router) {
+    use crate::http::handlers::ticket_claims as claims;
+    use crate::http::handlers::{crowd_safety, crowd_tickets};
+    route.get("/crowd/profile/tickets/", crowd_tickets::show);
+    route.get("/crowd/profile/safety/", crowd_safety::show);
+    route.post("/crowd/profile/safety/", crowd_safety::update);
+    route.get("/crowd/profile/shadowbans/", async || {
+        Redirect::to("/crowd/profile/safety/").permanent()
+    });
+    route.post("/event/{slug}/tickets/orders/{reference}/do/claim", claims::store);
+    route.get(
+        "/event/{slug}/tickets/orders/{reference}/claim/{token}/",
+        claims::confirm,
+    );
+    route.post(
+        "/event/{slug}/tickets/orders/{reference}/claim/{token}/",
+        claims::confirm_store,
+    );
 }

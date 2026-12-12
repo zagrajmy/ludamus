@@ -3,4 +3,4 @@
 /**
  * Which sidebar row the page is (Django's `profile_active_tab`).
  */
-export type ProfileTab = "profile" | "parties" | "notifications" | "privacy" | "avatar";
+export type ProfileTab = "profile" | "parties" | "tickets" | "safety" | "notifications" | "privacy" | "avatar";

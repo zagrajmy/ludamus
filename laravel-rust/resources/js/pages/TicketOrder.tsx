@@ -5,6 +5,7 @@ import type { OrderPage } from "../generated/OrderPage";
 
 import { Icon } from "../components/Icon";
 import { ticketMini, userPlusMini } from "../components/icons";
+import { TicketCard } from "../components/TicketCard";
 import { type Translate, translator } from "../i18n";
 import { Shell, type ShellProps } from "../layouts/Shell";
 
@@ -37,23 +38,7 @@ function Explanation({ page, tr }: { page: OrderPage; tr: Translate }) {
           )}
           <ul className="grid gap-3 sm:grid-cols-2">
             {page.tickets.map((ticket) => (
-              <li key={ticket.code} className="card card-body flex items-center gap-4">
-                <img
-                  src={ticket.qr}
-                  alt={t("QR code for ticket %(code)s", { code: ticket.code })}
-                  className="size-24 shrink-0 rounded-lg bg-white p-1.5"
-                  width={96}
-                  height={96}
-                />
-                <div className="min-w-0">
-                  <div className="text-sm text-foreground-muted wrap-anywhere">
-                    {ticket.typeName}
-                  </div>
-                  <div className="font-mono text-lg font-semibold tracking-widest text-foreground">
-                    {ticket.code}
-                  </div>
-                </div>
-              </li>
+              <TicketCard key={ticket.code} {...ticket} />
             ))}
           </ul>
         </>

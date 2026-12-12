@@ -1380,4 +1380,128 @@ mod panel {
             .assert_status(200);
         Ok(())
     }
+
+    async fn insert_guest_order(event_id: i64, reference: &str, buyer_id: Option<i64>) -> laravel::Result<i64> {
+        let id = db::query!(
+            "INSERT INTO ticket_order (reference, email, guest_client, status, currency, total, platform_fee,
+                 stripe_account_id, stripe_checkout_session_id, stripe_payment_intent_id, hold_until, paid_at,
+                 refunded_at, creation_time, modification_time, event_id, buyer_id, claim_mailed_at)
+             VALUES ({reference}, 'guest@other.test', 'client', 'paid', 'pln', 5000, 175, 'acct', {reference}, {reference},
+                     '2026-01-01 00:00:00', '2026-01-01 00:00:00', NULL, '2026-01-01 00:00:00',
+                     '2026-01-01 00:00:00', {event_id}, {buyer_id}, NULL)
+             RETURNING id"
+        )
+        .insert_returning_id()
+        .await?;
+        Ok(id.unwrap_or_default())
+    }
+
+    /// Django's `signing.dumps` of an order claim, at the present second.
+    fn claim_token(order_id: i64, user_id: i64) -> String {
+        const BASE62: &[u8] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+        let mut number = laravel::now().timestamp().as_second().unsigned_abs();
+        let mut digits = Vec::new();
+        while number > 0 {
+            digits.push(char::from(BASE62[usize::try_from(number % 62).unwrap_or_default()]));
+            number /= 62;
+        }
+        let stamp: String = digits.into_iter().rev().collect();
+        let payload = format!(r#"{{"order_pk":{order_id},"user_id":{user_id}}}"#);
+        let value = format!("{}:{stamp}", URL_SAFE_NO_PAD.encode(payload));
+        let signature = URL_SAFE_NO_PAD.encode(salted_hmac("ludamus.ticket-order-claimsigner", value.as_bytes()));
+        format!("{value}:{signature}")
+    }
+
+    /// A claim names the order by its reference: another event's order, another person's, or a
+    /// link signed for another account moves nothing; the link signed for this one does.
+    #[laravel::test(app = panel_app)]
+    async fn a_ticket_claim_moves_only_this_events_guest_order(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        insert_person(2, "holder", "active", None).await?;
+        let sibling = insert_guest_order(events.sibling, "sibling-order", None).await?;
+        let held = insert_guest_order(events.ours, "held-order", Some(2)).await?;
+        let guest = insert_guest_order(events.ours, "guest-order", None).await?;
+
+        app.post("/event/ours/tickets/orders/sibling-order/do/claim")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_status(404);
+        app.post("/event/ours/tickets/orders/held-order/do/claim")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_status(404);
+        let foreign_link = claim_token(sibling, 1);
+        app.post(format!(
+            "/event/ours/tickets/orders/sibling-order/claim/{foreign_link}/"
+        ))
+        .cookie("sessionid", SESSION_KEY)
+        .await
+        .assert_status(404);
+        let others_link = claim_token(guest, 2);
+        app.post(format!("/event/ours/tickets/orders/guest-order/claim/{others_link}/"))
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to("/event/ours/tickets/orders/guest-order/");
+
+        let untouched = count(
+            "SELECT COUNT(*) FROM ticket_order WHERE id = ? AND buyer_id IS NULL",
+            sibling,
+        )
+        .await?;
+        assert_eq!(untouched, 1, "the other event's order is still a guest's");
+        let still_held = count("SELECT COUNT(*) FROM ticket_order WHERE id = ? AND buyer_id = 2", held).await?;
+        assert_eq!(still_held, 1, "another person's order stays theirs");
+        let unclaimed = count(
+            "SELECT COUNT(*) FROM ticket_order WHERE id = ? AND buyer_id IS NULL",
+            guest,
+        )
+        .await?;
+        assert_eq!(unclaimed, 1, "a link signed for another account claims nothing");
+
+        let own_link = claim_token(guest, 1);
+        app.post(format!("/event/ours/tickets/orders/guest-order/claim/{own_link}/"))
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to("/event/ours/tickets/orders/guest-order/");
+        let claimed = count("SELECT COUNT(*) FROM ticket_order WHERE id = ? AND buyer_id = 1", guest).await?;
+        assert_eq!(claimed, 1, "the link signed for this account claims the order");
+        Ok(())
+    }
+
+    /// The Safety page writes only the viewer's own shadowbans and never bans the viewer.
+    #[laravel::test(app = panel_app)]
+    async fn a_shadowban_change_touches_only_the_viewers_own_bans(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_person(2, "owner", "active", None).await?;
+        insert_person(3, "target", "active", None).await?;
+        db::query!("INSERT INTO shadowban (created_at, owner_id, target_id) VALUES ('2030-01-01 00:00:00', 2, 3)")
+            .insert()
+            .await?;
+
+        app.post("/crowd/profile/safety/")
+            .cookie("sessionid", SESSION_KEY)
+            .form([("slug", "target"), ("banned", "false")])
+            .await
+            .assert_redirect_to("/crowd/profile/safety/");
+        app.post("/crowd/profile/safety/")
+            .cookie("sessionid", SESSION_KEY)
+            .form([("slug", "manager"), ("banned", "true")])
+            .await
+            .assert_redirect_to("/crowd/profile/safety/");
+        app.post("/crowd/profile/safety/")
+            .cookie("sessionid", SESSION_KEY)
+            .form([("slug", "nobody"), ("banned", "true")])
+            .await
+            .assert_status(404);
+
+        let kept = count("SELECT COUNT(*) FROM shadowban WHERE owner_id = ? AND target_id = 3", 2).await?;
+        assert_eq!(kept, 1, "another person's shadowban stays");
+        let own = count("SELECT COUNT(*) FROM shadowban WHERE owner_id = ?", 1).await?;
+        assert_eq!(own, 0, "the viewer never shadowbans themself");
+        app.get("/crowd/profile/safety/")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_status(200);
+        Ok(())
+    }
 }

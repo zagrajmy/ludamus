@@ -118,7 +118,13 @@ export default function PartyDetail({
   const title = party.name === "" ? t("Your party") : party.name;
   const companionError = companion?.error ?? null;
   return (
-    <ProfileLayout shell={shell} sidebar={sidebar} title={title} closeUrl="/crowd/profile/parties/">
+    <ProfileLayout
+      shell={shell}
+      sidebar={sidebar}
+      title={title}
+      closeUrl="/crowd/profile/parties/"
+      height="full"
+    >
       <div className="pb-6">
         <div className="flex items-start justify-between gap-3">
           <a

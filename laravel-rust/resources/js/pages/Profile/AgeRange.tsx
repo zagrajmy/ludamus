@@ -31,6 +31,7 @@ export default function AgeRange({
       sidebar={sidebar}
       title={t("Confirm your age range")}
       closeUrl="/crowd/profile/privacy/"
+      height="full"
     >
       <p className="text-sm text-foreground-secondary mt-3">
         {t(

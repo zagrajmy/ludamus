@@ -161,6 +161,29 @@ pub(crate) fn dumps(json: &str, salt: &str, secret: &str, timestamp: i64) -> Str
     format!("{value}:{}", URL_SAFE_NO_PAD.encode(signature))
 }
 
+fn unbase62(text: &str) -> Option<i64> {
+    text.bytes().try_fold(0_i64, |number, digit| {
+        let value = BASE62.iter().position(|known| *known == digit)?;
+        number.checked_mul(62)?.checked_add(i64::try_from(value).ok()?)
+    })
+}
+
+/// Django's `signing.loads(token, salt=salt, max_age=max_age)` of an uncompressed payload:
+/// its JSON, or `None` for a bad signature, a lapsed one or a mangled token.
+#[must_use]
+pub(crate) fn loads(token: &str, salt: &str, secret: &str, now: i64, max_age: i64) -> Option<serde_json::Value> {
+    let (value, provided) = token.rsplit_once(':')?;
+    let key = Sha256::digest(format!("{salt}signer{secret}").as_bytes());
+    let mut mac = keyed(&key)?;
+    mac.update(value.as_bytes());
+    mac.verify_slice(&URL_SAFE_NO_PAD.decode(provided).ok()?).ok()?;
+    let (encoded, stamp) = value.rsplit_once(':')?;
+    if now.saturating_sub(unbase62(stamp)?) > max_age || encoded.starts_with('.') {
+        return None;
+    }
+    serde_json::from_slice(&URL_SAFE_NO_PAD.decode(encoded).ok()?).ok()
+}
+
 #[must_use]
 pub(crate) fn hex(bytes: &[u8]) -> String {
     bytes
@@ -196,6 +219,17 @@ mod tests {
         assert_eq!(base62(0), "0");
         assert_eq!(base62(61), "z");
         assert_eq!(base62(62), "10");
+    }
+
+    #[test]
+    fn a_dumped_token_loads_until_it_lapses() {
+        let token = dumps(r#"{"a":1}"#, "s", "secret", 1_700_000_000);
+        assert_eq!(
+            loads(&token, "s", "secret", 1_700_000_100, 3600),
+            Some(serde_json::json!({"a": 1}))
+        );
+        assert_eq!(loads(&token, "s", "secret", 1_700_003_601, 3600), None);
+        assert_eq!(loads(&token, "other", "secret", 1_700_000_100, 3600), None);
     }
 
     #[test]

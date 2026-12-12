@@ -3,17 +3,23 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 
 import { useT } from "../i18n";
 import { Icon } from "./Icon";
-import { checkCircleOutline, exclamationTriangleOutline, xMarkOutline } from "./icons";
+import {
+  checkCircleOutline,
+  exclamationTriangleOutline,
+  informationCircleOutline,
+  xMarkOutline,
+} from "./icons";
 
-type Level = "error" | "warning" | "success";
+type Level = "error" | "warning" | "success" | "info";
 type Flash = Partial<Record<Level, string>>;
 type Toast = { id: number; level: Level; text: string; mounted: boolean; closing: boolean };
 
-const LEVELS = ["error", "warning", "success"] as const;
+const LEVELS = ["error", "warning", "success", "info"] as const;
 const ALERT_CLASS = {
   error: "alert-danger",
   warning: "alert-warning",
   success: "alert-success",
+  info: "alert-info",
 } as const;
 
 // NOTE: the numbers are Django's flash.ts, so a toast moves the same on both servers.
@@ -22,7 +28,14 @@ const EXIT_MS = 260;
 const STACK_GAP = 8;
 const VISIBLE_TOASTS = 3;
 
-const sticky = (level: Level) => level !== "success";
+const sticky = (level: Level) => level === "error" || level === "warning";
+
+const ICON = {
+  error: exclamationTriangleOutline,
+  warning: exclamationTriangleOutline,
+  success: checkCircleOutline,
+  info: informationCircleOutline,
+} as const;
 
 const reducedMotion = () =>
   globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
@@ -188,10 +201,7 @@ export function FlashRegion() {
           onFocus={() => pause(toast.id)}
           onBlur={() => start(toast)}
         >
-          <Icon
-            icon={toast.level === "success" ? checkCircleOutline : exclamationTriangleOutline}
-            className="w-5 h-5 mr-3 shrink-0"
-          />
+          <Icon icon={ICON[toast.level]} className="w-5 h-5 mr-3 shrink-0" />
           <span className="text-sm" data-flash-text>
             {toast.text}
           </span>
