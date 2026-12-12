@@ -7,7 +7,7 @@ use crate::http::handlers::{
     panel_dashboard as dashboard, panel_event_settings as event_settings, panel_facilitators as facilitators,
     panel_personal_data as personal_data, panel_proposal_form as proposal_form,
     panel_proposal_settings as proposal_settings, panel_proposals as proposals, panel_session_fields as session_fields,
-    panel_venues as venues, propose, sphere_settings,
+    panel_time_slots as time_slots, panel_venues as venues, propose, sphere_settings,
 };
 
 /// Django's legacy-link shim: event URLs lost their `chronology/` segment, query kept.
@@ -110,6 +110,21 @@ fn panel_routes(route: &mut Router) {
     route.post("/panel/event/{slug}/venues/do/reorder", venues::reorder);
     route.get("/panel/event/{slug}/settings/", event_settings::show);
     route.post("/panel/event/{slug}/settings/", event_settings::update);
+    route.get("/panel/event/{slug}/settings/availability/", time_slots::index);
+    route.get("/panel/event/{slug}/settings/availability/create/", time_slots::create);
+    route.post("/panel/event/{slug}/settings/availability/create/", time_slots::store);
+    route.get(
+        "/panel/event/{slug}/settings/availability/{slot}/edit/",
+        time_slots::edit,
+    );
+    route.post(
+        "/panel/event/{slug}/settings/availability/{slot}/edit/",
+        time_slots::update,
+    );
+    route.post(
+        "/panel/event/{slug}/settings/availability/{slot}/do/delete",
+        time_slots::destroy,
+    );
     route.get("/panel/event/{slug}/settings/proposals/", proposal_settings::show);
     route.post("/panel/event/{slug}/settings/proposals/", proposal_settings::update);
     cfp_routes(route);
