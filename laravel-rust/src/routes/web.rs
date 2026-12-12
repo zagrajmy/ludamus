@@ -124,6 +124,7 @@ fn panel_routes(route: &mut Router) {
     route.post("/panel/events/new/", event_create::store_event);
     route.get("/panel/event/{slug}/", dashboard::index);
     timetable_routes(route);
+    organiser_routes(route);
     route.get("/panel/event/{slug}/facilitators/", facilitators::index);
     route.get("/panel/event/{slug}/facilitators/create/", facilitators::create);
     route.post("/panel/event/{slug}/facilitators/create/", facilitators::store);
@@ -270,4 +271,22 @@ fn cfp_routes(route: &mut Router) {
     route.get("/panel/event/{slug}/cfp/{category}/", cfp::edit);
     route.post("/panel/event/{slug}/cfp/{category}/", cfp::update);
     route.post("/panel/event/{slug}/cfp/{category}/do/delete", cfp::destroy);
+}
+
+/// Round 16A: the rest of the organiser's side.
+fn organiser_routes(route: &mut Router) {
+    use crate::http::handlers::panel_confirmations as confirmations;
+    route.get("/panel/event/{slug}/timetable/confirmations/", confirmations::show);
+    route.post(
+        "/panel/event/{slug}/timetable/confirmations/do/confirm",
+        confirmations::confirm,
+    );
+    route.post(
+        "/panel/event/{slug}/facilitators/{facilitator}/do/assign-organizer",
+        confirmations::claim,
+    );
+    route.post(
+        "/panel/event/{slug}/facilitators/{facilitator}/do/unassign-organizer",
+        confirmations::release,
+    );
 }

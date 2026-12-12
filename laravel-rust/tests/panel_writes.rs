@@ -933,4 +933,85 @@ mod panel {
         }
         Ok(())
     }
+
+    /// A placed session of `event_id` facilitated by `facilitator`.
+    async fn insert_placed_session(event_id: i64, facilitator: i64) -> laravel::Result<i64> {
+        let session = db::query!(
+            "INSERT INTO session (title, slug, description, creation_time, modification_time, participants_limit,
+                 min_age, status, contact_email, duration, cover_image, event_id, ident, cover_image_original_name,
+                 facilitator_name, schedule_confirmed, contact_language)
+             VALUES ('Placed', 'placed', '', '2030-01-01 00:00:00', '2030-01-01 00:00:00', 0, 0, 'accepted', '',
+                 '', '', {event_id}, 'placed', '', '', 0, 'en')
+             RETURNING id"
+        )
+        .insert_returning_id()
+        .await?
+        .unwrap_or_default();
+        db::query!("INSERT INTO session_facilitators (session_id, facilitator_id) VALUES ({session}, {facilitator})")
+            .insert()
+            .await?;
+        db::query!(
+            "INSERT INTO agenda_item (session_id, start_time, end_time, space_id)
+             VALUES ({session}, '2030-05-01 10:00:00', '2030-05-01 12:00:00', NULL)"
+        )
+        .insert()
+        .await?;
+        Ok(session)
+    }
+
+    #[laravel::test(app = panel_app)]
+    async fn a_facilitator_of_another_event_is_not_confirmed_claimed_or_released(
+        app: Application,
+    ) -> laravel::Result<()> {
+        let events = seed().await?;
+        let theirs = insert_facilitator(events.sibling, "ash").await?;
+        let session = insert_placed_session(events.sibling, theirs).await?;
+        let our_track = insert_track(events.ours, "lantern").await?.to_string();
+        let their_track = insert_track(events.sibling, "harbour").await?.to_string();
+        let facilitator = theirs.to_string();
+
+        for track in [&our_track, &their_track] {
+            app.post("/panel/event/ours/timetable/confirmations/do/confirm")
+                .cookie("sessionid", SESSION_KEY)
+                .form([
+                    ("scope", "facilitator"),
+                    ("facilitator_pk", facilitator.as_str()),
+                    ("track_pk", track.as_str()),
+                    ("confirmed", "true"),
+                ])
+                .await
+                .assert_status(422);
+        }
+        app.post("/panel/event/ours/facilitators/ash/do/assign-organizer")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to("/panel/event/ours/facilitators/");
+        let unclaimed = count(
+            "SELECT COUNT(*) FROM facilitator WHERE id = ? AND organizer_id IS NULL",
+            theirs,
+        )
+        .await?;
+        assert_eq!(unclaimed, 1, "the other event's facilitator is not claimed");
+        db::query!("UPDATE facilitator SET organizer_id = 1 WHERE id = {theirs}")
+            .update()
+            .await?;
+        app.post("/panel/event/ours/facilitators/ash/do/unassign-organizer")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to("/panel/event/ours/facilitators/");
+
+        let confirmed = count(
+            "SELECT COUNT(*) FROM session WHERE id = ? AND schedule_confirmed",
+            session,
+        )
+        .await?;
+        assert_eq!(confirmed, 0, "the other event's session stays unconfirmed");
+        let held = count(
+            "SELECT COUNT(*) FROM facilitator WHERE id = ? AND organizer_id = 1",
+            theirs,
+        )
+        .await?;
+        assert_eq!(held, 1, "the other event's facilitator is not released");
+        Ok(())
+    }
 }
