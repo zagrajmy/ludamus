@@ -188,7 +188,7 @@ const djangoFilemailCaptureTheSpecsRead = path.join(
 const wizardStateOutgrowsCookieSessions = "file";
 
 const rustEnvironment = () => {
-  const { secretKey } = e2eEnvironment();
+  const { file, secretKey } = e2eEnvironment();
 
   return {
     ...process.env,
@@ -198,10 +198,13 @@ const rustEnvironment = () => {
     APP_URL: BASE_URL,
     DATABASE_URL: `sqlite://${harnessPaths.database}?${panelAndWizardWritesNeedReadWrite}`,
     DJANGO_SECRET_KEY: secretKey,
+    ENV: file.get("ENV"),
     INERTIA_SSR: "true",
     LOG_LEVEL: "warn",
     MAIL_FILE_DIR: djangoFilemailCaptureTheSpecsRead,
     MAIL_MAILER: "file",
+    POSTHOG_API_KEY: file.get("POSTHOG_API_KEY"),
+    POSTHOG_HOST: file.get("POSTHOG_HOST"),
     SERVER_PORT: String(PORT),
     SESSION_DRIVER: wizardStateOutgrowsCookieSessions,
   };

@@ -2,6 +2,7 @@ import "../css/app.css";
 import { createInertiaApp } from "@inertiajs/react";
 
 import { loadCatalog, type Locale } from "./i18n";
+import { initPrologue } from "./prologue";
 
 const initialLocale = (): Locale => {
   if (typeof document === "undefined") {
@@ -14,6 +15,7 @@ const initialLocale = (): Locale => {
 
 // The server bundle renders both languages, so it loads Polish up front; the browser only when it needs it.
 await loadCatalog(import.meta.env.SSR ? "pl" : initialLocale());
+if (!import.meta.env.SSR) initPrologue();
 
 void createInertiaApp({
   serverHead: true,

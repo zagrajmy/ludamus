@@ -30,10 +30,16 @@ pub fn configure() -> ApplicationBuilder {
         })
         .with_middleware(|middleware, _| {
             // Django sets these cookies and reads them back unencrypted.
-            middleware.replace(EncryptCookies::except(["sessionid", "django_language", "csrftoken"]));
+            middleware.replace(EncryptCookies::except([
+                "sessionid",
+                "django_language",
+                "csrftoken",
+                "ludamus.privacy",
+            ]));
             middleware.prepend(crate::http::middleware::DjangoCsrfHeader);
             middleware.web(|web| {
                 web.append(inertia::middleware(HandleInertiaRequests));
+                web.append(crate::analytics::BrowserPrivacy);
             });
         })
 }
