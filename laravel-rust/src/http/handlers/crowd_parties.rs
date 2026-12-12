@@ -13,7 +13,7 @@ use ts_rs::TS;
 
 use crate::dates;
 use crate::http::context::{Context, Viewer};
-use crate::http::handlers::crowd::{AvatarRow, ProfileTab, sidebar, signed_in};
+use crate::http::handlers::crowd::{AvatarRow, ProfileTab, fields, sidebar, signed_in};
 use crate::http::shell::{display_name, set_title, shell};
 
 const PARTIES_URL: &str = "/crowd/profile/parties/";
@@ -435,8 +435,6 @@ fn clean_name(raw: Option<&String>) -> Option<String> {
     (!name.is_empty() && name.chars().count() <= NAME_MAX_LENGTH).then(|| name.to_owned())
 }
 
-type Form = HashMap<String, String>;
-
 macro_rules! viewer_or_login {
     ($context:expr) => {
         match signed_in(&$context) {
@@ -450,7 +448,7 @@ macro_rules! viewer_or_login {
 pub(crate) async fn create(request: Request) -> laravel::Result<Response> {
     let context = Context::load(&request).await?;
     let viewer = viewer_or_login!(context);
-    let form: Form = request.parse()?;
+    let form = fields(&request)?;
     let Some(name) = clean_name(form.get("name")) else {
         inertia::flash(
             "error",
@@ -491,7 +489,7 @@ pub(crate) async fn create(request: Request) -> laravel::Result<Response> {
 pub(crate) async fn rename(Params(party_id): Params<i64>, request: Request) -> laravel::Result<Response> {
     let context = Context::load(&request).await?;
     let viewer = viewer_or_login!(context);
-    let form: Form = request.parse()?;
+    let form = fields(&request)?;
     let leader_id = viewer.id;
     let renamed = match clean_name(form.get("name")) {
         Some(name) => {
@@ -646,7 +644,7 @@ async fn ring_invitee(lead: &ActiveMembership, user: &InvitableRow, url: &str, n
 pub(crate) async fn invite(Params(party_id): Params<i64>, request: Request) -> laravel::Result<Response> {
     let context = Context::load(&request).await?;
     let viewer = viewer_or_login!(context);
-    let form: Form = request.parse()?;
+    let form = fields(&request)?;
     let identifier = form.get("identifier").map_or("", |raw| raw.trim()).to_owned();
     let locale = context.locale;
     if identifier.is_empty() {
@@ -741,7 +739,7 @@ enum CompanionOutcome {
 pub(crate) async fn add_companion(Params(party_id): Params<i64>, request: Request) -> laravel::Result<Response> {
     let context = Context::load(&request).await?;
     let viewer = viewer_or_login!(context);
-    let form: Form = request.parse()?;
+    let form = fields(&request)?;
     let typed = form.get("display_name").cloned().unwrap_or_default();
     let locale = context.locale;
     let name = typed.trim().to_owned();
@@ -899,7 +897,7 @@ pub(crate) async fn remove_member(
 pub(crate) async fn consent(Params(party_id): Params<i64>, request: Request) -> laravel::Result<Response> {
     let context = Context::load(&request).await?;
     let viewer = viewer_or_login!(context);
-    let form: Form = request.parse()?;
+    let form = fields(&request)?;
     let locale = context.locale;
     let Some(mode) = form.get("mode").and_then(|raw| Consent::parse(raw)) else {
         inertia::flash("error", locale.t("Could not change this setting."))?;
@@ -972,7 +970,7 @@ fn clean_companion_name(context: &Context, typed: &str) -> Result<String, String
 pub(crate) async fn create_companion(request: Request) -> laravel::Result<Response> {
     let context = Context::load(&request).await?;
     let viewer = viewer_or_login!(context);
-    let form: Form = request.parse()?;
+    let form = fields(&request)?;
     let typed = form.get("name").cloned().unwrap_or_default();
     let locale = context.locale;
     let name = match clean_companion_name(&context, &typed) {

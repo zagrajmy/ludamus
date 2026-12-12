@@ -214,8 +214,8 @@ export function useUrlDialog(
     }
   };
   // NOTE: each page Inertia lands on (a refused form renders at its own address) says
-  // again whether the dialog is open.
-  const landed = usePage().url;
+  // again whether the dialog is open, even when it lands on the same address.
+  const landed = usePage();
   useEffect(() => {
     const dialog = ref.current;
     if (dialog === null) return;

@@ -1,8 +1,6 @@
 //! The profile's Notifications tab (Django's `ProfileNotificationsPageView`, its mute action
 //! and the chat mention mail switch). A subscription id is only ever the viewer's own.
 
-use std::collections::HashMap;
-
 use laravel::db;
 use laravel::http::Redirect;
 use laravel::inertia::{self, props};
@@ -11,7 +9,7 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use crate::http::context::Context;
-use crate::http::handlers::crowd::{ProfileTab, sidebar, signed_in};
+use crate::http::handlers::crowd::{ProfileTab, fields, sidebar, signed_in};
 use crate::http::shell::{set_title, shell};
 
 const NOTIFICATIONS_URL: &str = "/crowd/profile/notifications/";
@@ -62,7 +60,7 @@ pub(crate) async fn mute(Params(subscription_id): Params<i64>, request: Request)
         Ok(viewer) => viewer,
         Err(response) => return Ok(response),
     };
-    let input: HashMap<String, String> = request.parse()?;
+    let input = fields(&request)?;
     let muted = input.get("muted").map(String::as_str) == Some("true");
     let user_id = viewer.id;
     let updated = db::query!(
@@ -92,7 +90,7 @@ pub(crate) async fn mention_mail(request: Request) -> laravel::Result<Response> 
         Ok(viewer) => viewer,
         Err(response) => return Ok(response),
     };
-    let input: HashMap<String, String> = request.parse()?;
+    let input = fields(&request)?;
     let enabled = input.get("enabled").map(String::as_str) == Some("true");
     let user_id = viewer.id;
     db::query!(

@@ -1,6 +1,8 @@
 //! What every page under `/crowd/profile/` shares (Django's `profile_base.html` and
 //! `_profile_sidebar.html`): the signed-in guard and the sidebar with its section hints.
 
+use std::collections::HashMap;
+
 use laravel::db;
 use laravel::http::Redirect;
 use laravel::prelude::*;
@@ -201,4 +203,14 @@ pub(crate) async fn sidebar(context: &Context, viewer: &Viewer, active: ProfileT
         notifications_hint,
         privacy_hint,
     })
+}
+
+/// The posted form as text. Laravel's middleware turns a blank field into null, so a field
+/// of only spaces reads as empty here instead of failing the parse.
+pub(crate) fn fields(request: &Request) -> laravel::Result<HashMap<String, String>> {
+    let raw: HashMap<String, Option<String>> = request.parse()?;
+    Ok(raw
+        .into_iter()
+        .map(|(key, value)| (key, value.unwrap_or_default()))
+        .collect())
 }

@@ -1,8 +1,6 @@
 //! The signed-in person's Personal Information (Django's `ProfilePageView` with `UserForm`)
 //! and the language switch under it (Django's `set_language`).
 
-use std::collections::HashMap;
-
 use laravel::cookie::Cookie;
 use laravel::db;
 use laravel::http::Redirect;
@@ -12,7 +10,7 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use crate::http::context::{Context, Locale, Viewer, stored};
-use crate::http::handlers::crowd::{ProfileTab, sidebar, signed_in};
+use crate::http::handlers::crowd::{ProfileTab, fields, sidebar, signed_in};
 use crate::http::shell::{set_title, shell};
 
 const PROFILE_URL: &str = "/crowd/profile/";
@@ -221,7 +219,7 @@ pub(crate) async fn update(request: Request) -> laravel::Result<Response> {
         Ok(viewer) => viewer,
         Err(response) => return Ok(response),
     };
-    let input: HashMap<String, String> = request.parse()?;
+    let input = fields(&request)?;
     let field = |key: &str| input.get(key).map_or("", |value| value.trim()).to_owned();
     let locale = context.locale;
     let mut form = ProfileForm {
@@ -278,7 +276,7 @@ pub(crate) async fn update(request: Request) -> laravel::Result<Response> {
 
 /// Django's `set_language`: the language cookie, then back to the page the form was on.
 pub(crate) async fn set_language(request: Request) -> laravel::Result<Response> {
-    let input: HashMap<String, String> = request.parse()?;
+    let input = fields(&request)?;
     let next = input
         .get("next")
         .filter(|next| next.starts_with('/') && !next.starts_with("//"))

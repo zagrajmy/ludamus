@@ -1,8 +1,6 @@
 //! The profile's Privacy tab and its age range page (Django's `ProfilePrivacyPageView` and
 //! `ProfileAgeRangePageView`). Both only read and write the viewer's own row.
 
-use std::collections::HashMap;
-
 use laravel::db;
 use laravel::http::Redirect;
 use laravel::inertia::{self, props};
@@ -11,7 +9,7 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use crate::http::context::Context;
-use crate::http::handlers::crowd::{ProfileTab, sidebar, signed_in};
+use crate::http::handlers::crowd::{ProfileTab, fields, sidebar, signed_in};
 use crate::http::shell::{set_title, shell};
 
 const PRIVACY_URL: &str = "/crowd/profile/privacy/";
@@ -113,7 +111,7 @@ pub(crate) async fn update_age(request: Request) -> laravel::Result<Response> {
         Ok(viewer) => viewer.id,
         Err(response) => return Ok(response),
     };
-    let input: HashMap<String, String> = request.parse()?;
+    let input = fields(&request)?;
     let locale = context.locale;
     let Some(answer) = input.get("age_band").and_then(|raw| AgeAnswer::parse(raw)) else {
         return age_page(&context, None, Some(locale.t("This field is required.")), false).await;
