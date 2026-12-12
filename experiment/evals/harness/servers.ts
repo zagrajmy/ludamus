@@ -188,7 +188,7 @@ const djangoFilemailCaptureTheSpecsRead = path.join(
 const wizardStateOutgrowsCookieSessions = "file";
 
 const rustEnvironment = () => {
-  const { secretKey } = e2eEnvironment();
+  const { file, secretKey } = e2eEnvironment();
 
   return {
     ...process.env,
@@ -204,6 +204,8 @@ const rustEnvironment = () => {
     MAIL_MAILER: "file",
     SERVER_PORT: String(PORT),
     SESSION_DRIVER: wizardStateOutgrowsCookieSessions,
+    STRIPE_CONNECT_WEBHOOK_SECRET: file.get("STRIPE_CONNECT_WEBHOOK_SECRET") ?? "",
+    STRIPE_SECRET_KEY: file.get("STRIPE_SECRET_KEY") ?? "",
   };
 };
 

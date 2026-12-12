@@ -5,6 +5,7 @@ import path from "node:path";
 
 import { Schema } from "effect";
 
+import { readEnvFile } from "./env-file.ts";
 import { harnessPaths } from "./paths.ts";
 import { BASE_URL, HarnessError } from "./servers.ts";
 
@@ -51,7 +52,12 @@ export const runPlaywright = async (
 
   mkdirSync(resultsDirectory, { recursive: true });
 
+  // NOTE: the specs sign Stripe webhooks with this secret. Playwright's own
+  // .env.e2e loader keeps the quotes around a value, so the servers and the
+  // specs would hold different secrets; mise exports the file unquoted.
+  const stripe = readEnvFile(harnessPaths.e2eEnv);
   const environment: NodeJS.ProcessEnv = {
+    STRIPE_CONNECT_WEBHOOK_SECRET: stripe.get("STRIPE_CONNECT_WEBHOOK_SECRET"),
     ...process.env,
     COVERAGE_FILE: path.join(resultsDirectory, "coverage.disabled"),
     E2E_BASE_URL: BASE_URL,
