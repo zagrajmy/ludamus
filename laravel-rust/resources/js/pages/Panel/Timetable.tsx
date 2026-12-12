@@ -236,24 +236,19 @@ function FilterBar({
   filters,
   grid,
   base,
-  slug,
   t,
   chips,
 }: {
   filters: Filters;
   grid: GridData;
   base: string;
-  slug: string;
   t: Translate["t"];
   chips: React.ReactNode;
 }) {
   const search = currentSearch();
   const submit = (event: React.ChangeEvent<HTMLSelectElement>) =>
     event.currentTarget.form?.requestSubmit();
-  const print =
-    grid.date === "all"
-      ? `/event/${slug}/print/`
-      : `/event/${slug}/print/?start=${grid.date}T00%3A00&hours=24`;
+  const print = filters.printUrl;
   return (
     <div id="filter-bar" className="mb-4 flex items-center gap-4 flex-wrap">
       <form
@@ -778,7 +773,6 @@ export default function Timetable({
             filters={filters}
             grid={grid}
             base={base}
-            slug={slug}
             t={t}
             chips={<Chips filters={filters} query={query} setQuery={setQuery} t={t} />}
           />

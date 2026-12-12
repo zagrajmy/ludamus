@@ -977,6 +977,8 @@ struct Filters {
     max_duration: Option<i64>,
     search: String,
     room_page: usize,
+    // Django's `_print_url`: the public print page preset to this view's track and day.
+    print_url: String,
 }
 
 #[derive(db::FromRow)]
@@ -1026,6 +1028,30 @@ async fn categories(event_id: i64) -> laravel::Result<Vec<Named>> {
         .await
 }
 
+/// Django's `_print_url`: an active track prints that track, a picked day prints that day.
+async fn print_url(panel: &Panel, track: Option<i64>, date: &str) -> laravel::Result<String> {
+    let event_id = panel.event.id;
+    let mut params = Vec::new();
+    if let Some(track) = track {
+        let slug: Option<Named> =
+            db::query!("SELECT id, slug AS name FROM track WHERE id = {track} AND event_id = {event_id} LIMIT 1")
+                .select_one_as()
+                .await?;
+        if let Some(slug) = slug {
+            params.push(format!("material=track-timetable&track={}", slug.name));
+        }
+    }
+    if date != "all" {
+        params.push(format!("start={date}T00%3A00&hours=24"));
+    }
+    let base = format!("/event/{}/print/", panel.event.slug);
+    Ok(if params.is_empty() {
+        base
+    } else {
+        format!("{base}?{}", params.join("&"))
+    })
+}
+
 /// The schedule tab.
 pub(crate) async fn show(Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
     let panel = panel!(request, slug, false);
@@ -1058,6 +1084,7 @@ pub(crate) async fn show(Params(slug): Params<String>, request: Request) -> lara
         max_duration: query.max_duration,
         search: query.search.clone(),
         room_page: grid.page,
+        print_url: print_url(&panel, track, &grid.date).await?,
     };
     let conflicts = warnings.conflicts;
     panel.set_title("Schedule");
