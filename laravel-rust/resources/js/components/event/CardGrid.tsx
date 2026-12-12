@@ -67,7 +67,7 @@ function TagsCloud({ session }: { session: Session }) {
   );
 }
 
-function Card({
+export function Card({
   session,
   slug,
   onOpen,
