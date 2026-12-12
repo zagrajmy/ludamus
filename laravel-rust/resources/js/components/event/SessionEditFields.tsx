@@ -135,6 +135,7 @@ export function SessionEditFields({
           id="id_description"
           name="description"
           defaultValue={form.description}
+          published
           rows={5}
           describedBy="id_description_help"
           invalid={errors.description !== undefined}
