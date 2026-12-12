@@ -56,6 +56,7 @@ pub(crate) mod handlers {
     pub(crate) mod print;
     pub(crate) mod propose;
     pub(crate) mod review_queue;
+    pub(crate) mod session_edit;
     pub(crate) mod sphere_announcements;
     pub(crate) mod sphere_settings;
     pub(crate) mod ticket_orders;

@@ -101,7 +101,7 @@ async fn tracks(event_id: i64) -> laravel::Result<Vec<Named>> {
         .await
 }
 
-fn parse_duration(iso: &str) -> (i64, i64) {
+pub(crate) fn parse_duration(iso: &str) -> (i64, i64) {
     let Some(rest) = iso.strip_prefix("PT") else {
         return (0, 0);
     };
@@ -117,7 +117,7 @@ fn parse_duration(iso: &str) -> (i64, i64) {
 }
 
 /// Django's `build_duration`: minutes carry into hours, nothing at all is the empty string.
-fn build_duration(hours: i64, minutes: i64) -> String {
+pub(crate) fn build_duration(hours: i64, minutes: i64) -> String {
     let hours = hours.saturating_add(minutes.div_euclid(MINUTES_PER_HOUR));
     let minutes = minutes.rem_euclid(MINUTES_PER_HOUR);
     if hours == 0 && minutes == 0 {
@@ -678,7 +678,7 @@ pub(crate) async fn store(Params(slug): Params<String>, request: Request) -> lar
     Ok(Redirect::to(panel.url(&format!("proposals/{session_id}/"))).into_response())
 }
 
-fn change(field: &str, old: impl Serialize, new: impl Serialize) -> Value {
+pub(crate) fn change(field: &str, old: impl Serialize, new: impl Serialize) -> Value {
     json!({ "field": field, "field_id": null, "old": old, "new": new })
 }
 
@@ -707,7 +707,7 @@ async fn names(tx: &mut db::AnyTransaction<'_>, session_id: i64, link: Link) -> 
 }
 
 /// Django's `_resize`: a scheduled session keeps its start and ends after its new length.
-async fn resize(tx: &mut db::AnyTransaction<'_>, session_id: i64, duration: &str) -> laravel::Result<()> {
+pub(crate) async fn resize(tx: &mut db::AnyTransaction<'_>, session_id: i64, duration: &str) -> laravel::Result<()> {
     let (hours, minutes) = parse_duration(duration);
     let total = hours.saturating_mul(MINUTES_PER_HOUR).saturating_add(minutes);
     if total == 0 {

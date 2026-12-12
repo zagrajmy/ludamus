@@ -36,7 +36,7 @@ import {
 import { translator, useT } from "../i18n";
 import { Shell, type ShellProps } from "../layouts/Shell";
 import { mountScheduleNow } from "../schedule-now";
-import { openSessionDialog } from "../session-morph";
+import { closeSessionDialog, openSessionDialog } from "../session-morph";
 
 type Props = {
   shell: ShellProps;
@@ -292,6 +292,32 @@ export default function Event({
     replaceParam("session", null);
   }, []);
 
+  // Django's `session-saved` (session-edit.ts): close the saved session's dialog, drop it so
+  // the next open reads it fresh, then refresh the schedule it changed.
+  const [dialogGeneration, setDialogGeneration] = useState(0);
+  useEffect(() => {
+    const saved = (event: Event) => {
+      const id = String((event as CustomEvent<{ id?: number }>).detail?.id ?? "");
+      const dialog = document.getElementById(`session-${id}`);
+      if (!(dialog instanceof HTMLDialogElement)) return;
+      const finish = () => {
+        setDialogGeneration((generation) => generation + 1);
+        router.reload({
+          headers: { "hx-request": "true" },
+          only: ["sessions", "days", "tagFields", "ownProposals", "reviewQueue"],
+        });
+      };
+      if (!dialog.open) {
+        finish();
+        return;
+      }
+      dialog.addEventListener("close", finish, { once: true });
+      closeSessionDialog(dialog);
+    };
+    document.body.addEventListener("session-saved", saved);
+    return () => document.body.removeEventListener("session-saved", saved);
+  }, []);
+
   // A view switch is a new history entry, as Django's boosted tab link is.
   const switchView = (next: View) => {
     setView(next);
@@ -399,6 +425,7 @@ export default function Event({
       {hero.isProposalActive && <ProposeCta slug={hero.slug} />}
       {reviewQueue !== null && <ReviewQueue queue={reviewQueue} />}
       <SessionDialog
+        key={dialogGeneration}
         session={selected}
         roster={roster}
         slug={hero.slug}

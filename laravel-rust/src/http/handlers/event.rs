@@ -360,6 +360,8 @@ struct Roster {
     footer: Option<crate::http::handlers::enroll::Footer>,
     // Whether the visitor's anonymous code holds a seat or a place in the queue here.
     anonymous_seat: bool,
+    // Django's `can_edit`: the presenter's edit form, when facilitators may edit.
+    edit_url: Option<String>,
 }
 
 struct Access {
@@ -1548,5 +1550,6 @@ async fn roster(context: &Context, event: &EventRow, code: Option<&str>) -> lara
         ),
         footer: crate::http::handlers::enroll::footer(context, &event.slug, session_id).await?,
         anonymous_seat,
+        edit_url: crate::http::handlers::session_edit::edit_url(context, &event.slug, session_id).await?,
     }))
 }

@@ -67,6 +67,7 @@ pub(crate) fn routes(route: &mut Router) {
 
     panel_routes(route);
     sales_and_tools_routes(route);
+    organiser_round_routes(route);
     // Django's liveness URL, which the e2e harness polls on every target.
     route.get("/healthz/", async || "ok");
 
@@ -405,4 +406,11 @@ fn sales_and_tools_routes(route: &mut Router) {
     route.get("/panel/event/{slug}/proposals/export/", export::proposals);
     route.get("/panel/event/{slug}/facilitators/export/", export::facilitators);
     route.get("/panel/event/{slug}/discounts/export/", export::accreditation);
+}
+
+/// Round 18A: the presenter's session edit, the event tools, encounters and guilds.
+fn organiser_round_routes(route: &mut Router) {
+    use crate::http::handlers::session_edit;
+    route.get("/event/{slug}/session/{session}/edit/", session_edit::show);
+    route.post("/event/{slug}/session/{session}/edit/", session_edit::update);
 }

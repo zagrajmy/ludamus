@@ -1380,4 +1380,57 @@ mod panel {
             .assert_status(200);
         Ok(())
     }
+    async fn insert_presented_session(event_id: i64, slug: &str, presenter: Option<i64>) -> laravel::Result<i64> {
+        let id = db::query!(
+            "INSERT INTO session (title, slug, description, creation_time, modification_time, participants_limit,
+                 min_age, status, contact_email, duration, cover_image, event_id, ident, cover_image_original_name,
+                 facilitator_name, schedule_confirmed, contact_language, presenter_id)
+             VALUES ({slug}, {slug}, '', '2030-01-01 00:00:00', '2030-01-01 00:00:00', 0, 0, 'pending', '',
+                 '', '', {event_id}, {slug}, '', 'Host', 0, 'en', {presenter})
+             RETURNING id"
+        )
+        .insert_returning_id()
+        .await?;
+        Ok(id.unwrap_or_default())
+    }
+
+    #[laravel::test(app = panel_app)]
+    async fn a_presenter_edits_only_their_own_session_in_the_event_named(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        db::query!("UPDATE event SET allow_facilitator_session_edit = 1")
+            .update()
+            .await?;
+        let own = insert_presented_session(events.ours, "own", Some(1)).await?;
+        let others = insert_presented_session(events.ours, "others", None).await?;
+        let foreign = insert_presented_session(events.foreign, "abroad", Some(1)).await?;
+        let edit = [("title", "Renamed"), ("facilitator_name", "Host")];
+
+        for (slug, session) in [
+            ("ours", others),
+            ("ours", foreign),
+            ("theirs", foreign),
+            ("sibling", own),
+        ] {
+            app.post(format!("/event/{slug}/session/{session}/edit/"))
+                .cookie("sessionid", SESSION_KEY)
+                .header("hx-request", "true")
+                .form(edit)
+                .await
+                .assert_status(404);
+        }
+        let renamed = "SELECT COUNT(*) FROM session WHERE title = 'Renamed' AND id <> ?";
+        assert_eq!(count(renamed, own).await?, 0, "no one else's session was renamed");
+
+        app.post(format!("/event/ours/session/{own}/edit/"))
+            .cookie("sessionid", SESSION_KEY)
+            .header("hx-request", "true")
+            .form(edit)
+            .await
+            .assert_no_content();
+        let changed = "SELECT COUNT(*) FROM session WHERE id = ? AND title = 'Renamed'";
+        assert_eq!(count(changed, own).await?, 1, "the presenter's own session is renamed");
+        let logged = "SELECT COUNT(*) FROM content_change_log WHERE session_id = ?";
+        assert_eq!(count(logged, own).await?, 1, "the edit is in the change log");
+        Ok(())
+    }
 }
