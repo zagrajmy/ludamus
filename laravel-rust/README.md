@@ -28,6 +28,31 @@ CARGO_BUILD_JOBS=2 cargo run --release
 export of Django's catalog. Both the pages and the Rust handlers (for titles)
 read it.
 
+### Faster builds with flint
+
+`scripts/flint-setup.sh` installs [flint](https://github.com/Ataraxy-Labs/flint),
+which runs the same cargo commands through an LLVM-free backend and a
+content-addressed store shared by every checkout on the machine. Use
+`flint build --release`, `flint run --release` and `flint test` in place of
+the cargo commands above; `Cargo.toml` and `Cargo.lock` are untouched.
+
+Measured on this slice, 4 cores, empty caches, 12 December 2026:
+
+| | cargo 1.100.1 | flint 0.1.3 |
+| --- | --- | --- |
+| Cold `build --release` | 223 s | 118 s |
+| One-statement edit, `build --release` (median of 3) | 22.8 s | 8.8 s |
+| Same sources already built on this machine | | 0.4 s |
+| Cold `test --no-run` | 66 s | 64 s |
+
+The flint-built server answered the benchmark pages as fast as the cargo-built
+one (two rounds each, differences inside the run-to-run noise), and the 92
+tests pass under both.
+
+Limits: flint compiles with `nightly-2026-11-13`, not the stable toolchain, so
+the gates (`scripts/lint.sh`, `cargo test --locked`) and any binary that is
+benchmarked for the report or deployed are still built with cargo.
+
 `scripts/lint.sh` is the Rust gate: `cargo fmt --check`, then strict Clippy
 (the `[lints]` table in `Cargo.toml`, thresholds in `clippy.toml`) with
 warnings as errors.
