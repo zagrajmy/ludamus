@@ -1504,4 +1504,176 @@ mod panel {
             .assert_status(200);
         Ok(())
     }
+
+    async fn insert_presented_session(event_id: i64, slug: &str, presenter: Option<i64>) -> laravel::Result<i64> {
+        let id = db::query!(
+            "INSERT INTO session (title, slug, description, creation_time, modification_time, participants_limit,
+                 min_age, status, contact_email, duration, cover_image, event_id, ident, cover_image_original_name,
+                 facilitator_name, schedule_confirmed, contact_language, presenter_id)
+             VALUES ({slug}, {slug}, '', '2030-01-01 00:00:00', '2030-01-01 00:00:00', 0, 0, 'pending', '',
+                 '', '', {event_id}, {slug}, '', 'Host', 0, 'en', {presenter})
+             RETURNING id"
+        )
+        .insert_returning_id()
+        .await?;
+        Ok(id.unwrap_or_default())
+    }
+
+    #[laravel::test(app = panel_app)]
+    async fn a_presenter_edits_only_their_own_session_in_the_event_named(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        db::query!("UPDATE event SET allow_facilitator_session_edit = 1")
+            .update()
+            .await?;
+        let own = insert_presented_session(events.ours, "own", Some(1)).await?;
+        let others = insert_presented_session(events.ours, "others", None).await?;
+        let foreign = insert_presented_session(events.foreign, "abroad", Some(1)).await?;
+        let edit = [("title", "Renamed"), ("facilitator_name", "Host")];
+
+        for (slug, session) in [
+            ("ours", others),
+            ("ours", foreign),
+            ("theirs", foreign),
+            ("sibling", own),
+        ] {
+            app.post(format!("/event/{slug}/session/{session}/edit/"))
+                .cookie("sessionid", SESSION_KEY)
+                .header("hx-request", "true")
+                .form(edit)
+                .await
+                .assert_status(404);
+        }
+        let renamed = "SELECT COUNT(*) FROM session WHERE title = 'Renamed' AND id <> ?";
+        assert_eq!(count(renamed, own).await?, 0, "no one else's session was renamed");
+
+        app.post(format!("/event/ours/session/{own}/edit/"))
+            .cookie("sessionid", SESSION_KEY)
+            .header("hx-request", "true")
+            .form(edit)
+            .await
+            .assert_no_content();
+        let changed = "SELECT COUNT(*) FROM session WHERE id = ? AND title = 'Renamed'";
+        assert_eq!(count(changed, own).await?, 1, "the presenter's own session is renamed");
+        let logged = "SELECT COUNT(*) FROM content_change_log WHERE session_id = ?";
+        assert_eq!(count(logged, own).await?, 1, "the edit is in the change log");
+        Ok(())
+    }
+
+    #[laravel::test(app = panel_app)]
+    async fn a_deletion_approval_names_only_the_panel_event(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let deleted = "SELECT COUNT(*) FROM event WHERE id = ? AND deleted_at IS NOT NULL";
+
+        app.post("/panel/event/theirs/settings/do/approve-deletion")
+            .cookie("sessionid", SESSION_KEY)
+            .form([("event_name", "theirs")])
+            .await
+            .assert_redirect_to("/panel/");
+        app.post("/panel/event/ours/settings/do/approve-deletion")
+            .cookie("sessionid", SESSION_KEY)
+            .from("/panel/event/ours/settings/")
+            .form([("event_name", "sibling")])
+            .await
+            .assert_redirect_back_with_errors(&["event_name"]);
+        assert_eq!(count(deleted, events.foreign).await?, 0, "another sphere's event stays");
+        assert_eq!(count(deleted, events.ours).await?, 0, "a mistyped name deletes nothing");
+
+        app.post("/panel/event/ours/settings/do/approve-deletion")
+            .cookie("sessionid", SESSION_KEY)
+            .form([("event_name", "ours")])
+            .await
+            .assert_redirect_to("/panel/");
+        assert_eq!(
+            count(deleted, events.ours).await?,
+            1,
+            "a solo manager's approval deletes it"
+        );
+        assert_eq!(
+            count(deleted, events.sibling).await?,
+            0,
+            "the sphere's other event stays"
+        );
+        Ok(())
+    }
+    #[laravel::test(app = panel_app)]
+    async fn an_encounter_of_another_sphere_takes_no_signup(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        db::query!("UPDATE sphere SET encounters_policy = 'everyone'")
+            .update()
+            .await?;
+        let theirs = db::query!(
+            "INSERT INTO encounter (title, description, game, start_time, end_time, place, max_participants,
+                   share_code, header_image, creation_time, creator_id, sphere_id, header_image_original_name,
+                   is_public)
+             VALUES ('Abroad', '', '', '2030-05-01 18:00:00', NULL, '', 0, 'ABROAD', '', '2030-01-01 00:00:00',
+                   1, 2, '', 0)
+             RETURNING id"
+        )
+        .insert_returning_id()
+        .await?
+        .unwrap_or_default();
+
+        app.post("/encounters/ABROAD/do/rsvp")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_status(404);
+        app.get("/e/ABROAD/")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_status(404);
+        let signups = "SELECT COUNT(*) FROM encounter_rsvp WHERE encounter_id = ?";
+        assert_eq!(
+            count(signups, theirs).await?,
+            0,
+            "no signup lands on another sphere's encounter"
+        );
+        Ok(())
+    }
+
+    #[laravel::test(app = panel_app)]
+    async fn a_guild_of_another_sphere_is_not_found_and_keeps_its_roster(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        let theirs = db::query!(
+            "INSERT INTO guild (name, slug, logo, creation_time, modification_time, sphere_id, logo_original_name)
+             VALUES ('Abroad', 'abroad', '', '2030-01-01 00:00:00', '2030-01-01 00:00:00', 2, '')
+             RETURNING id"
+        )
+        .insert_returning_id()
+        .await?
+        .unwrap_or_default();
+        let membership = db::query!(
+            "INSERT INTO guild_membership (creation_time, guild_id, member_id, sphere_id)
+             VALUES ('2030-01-01 00:00:00', {theirs}, 1, 2) RETURNING id"
+        )
+        .insert_returning_id()
+        .await?
+        .unwrap_or_default();
+
+        for path in [
+            format!("/multiverse/panel/guilds/{theirs}/do/delete/"),
+            format!("/multiverse/panel/guilds/{theirs}/edit/"),
+            format!("/multiverse/panel/guilds/{theirs}/members/{membership}/do/remove/"),
+        ] {
+            app.post(path)
+                .cookie("sessionid", SESSION_KEY)
+                .form([("name", "Renamed")])
+                .await
+                .assert_redirect_to("/multiverse/panel/guilds/");
+        }
+        app.post(format!("/multiverse/panel/guilds/{theirs}/do/add-member/"))
+            .cookie("sessionid", SESSION_KEY)
+            .form([("identifier", "someone@example.com")])
+            .await
+            .assert_redirect_to("/multiverse/panel/guilds/");
+        assert_eq!(
+            count("SELECT COUNT(*) FROM guild WHERE id = ? AND name = 'Abroad'", theirs).await?,
+            1
+        );
+        assert_eq!(
+            count("SELECT COUNT(*) FROM guild_membership WHERE guild_id = ?", theirs).await?,
+            1,
+            "another sphere's roster is left as it was"
+        );
+        Ok(())
+    }
 }

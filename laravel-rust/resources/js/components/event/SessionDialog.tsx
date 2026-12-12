@@ -1,5 +1,5 @@
 import { Popover, PopoverContent, PopoverTrigger } from "@ui-sdk/react/popover";
-import { useLayoutEffect, useRef, useState } from "react";
+import { type FormEvent, useLayoutEffect, useRef, useState } from "react";
 
 import type { Sync } from "../../generated/Sync";
 import type { EnrollFooterState, Face, Roster, Session } from "./schedule";
@@ -13,6 +13,7 @@ import {
   checkCircleMini,
   starMini,
   cog6ToothMini,
+  pencilSquareMini,
   userPlusMini,
   userGroupMini,
   calendarDaysMini,
@@ -22,6 +23,7 @@ import {
 } from "../icons";
 import { Bookmark } from "./Bookmark";
 import { Location } from "./Location";
+import { type EditErrors, SessionEditFields, type SessionEditForm } from "./SessionEditFields";
 
 /** Faces the roster button stacks before the count. */
 const STACKED_FACES = 4;
@@ -411,6 +413,12 @@ export function SessionDialog({
     setShown(loaded);
     setLive(fromProps());
   }
+  // Django's inline edit form, swapped in for the body and footer while the presenter edits.
+  const [editing, setEditing] = useState<SessionEditForm | null>(null);
+  const [editFailed, setEditFailed] = useState(false);
+  if (editing !== null && (selected === null || editing.sessionId !== selected.id)) {
+    setEditing(null);
+  }
 
   useLayoutEffect(() => {
     const element = dialog.current;
@@ -436,6 +444,21 @@ export function SessionDialog({
   const dialogId = `session-${session.id}`;
   const titleId = `${dialogId}-title`;
   const cover = session.coverUrl;
+  const editUrl = loaded?.editUrl ?? null;
+  const openEditor = async () => {
+    if (editUrl === null) return;
+    setEditFailed(false);
+    try {
+      const response = await fetch(editUrl, {
+        credentials: "same-origin",
+        headers: { Accept: "application/json", "hx-request": "true" },
+      });
+      if (!response.ok) throw new Error(`the editor answered ${response.status}`);
+      setEditing((await response.json()) as SessionEditForm);
+    } catch {
+      setEditFailed(true);
+    }
+  };
   return (
     <dialog
       ref={dialog}
@@ -453,7 +476,20 @@ export function SessionDialog({
         }
       }}
     >
-      {cover === null ? (
+      {editing !== null ? (
+        <>
+          <div className="px-6 py-4 border-b border-border flex items-center justify-between shrink-0">
+            <h3
+              id={titleId}
+              className="min-w-0 wrap-break-word text-lg font-semibold text-foreground"
+            >
+              {session.title}
+            </h3>
+            <CloseButton dialogId={dialogId} onCover={false} />
+          </div>
+          <EditPane form={editing} onCancel={() => setEditing(null)} />
+        </>
+      ) : cover === null ? (
         <>
           <div className="px-6 py-4 border-b border-border flex items-center justify-between shrink-0">
             <h3
@@ -482,7 +518,29 @@ export function SessionDialog({
           <Body session={session} roster={loaded} live={live} slug={slug} covered />
         </div>
       )}
-      {signedIn && loaded?.footer && (
+      {editing === null && editFailed && (
+        <div role="alert" className="mx-6 mt-4 alert alert-danger text-sm shrink-0">
+          {t("Could not open the editor. Please try again.")}
+        </div>
+      )}
+      {editing === null && editUrl !== null && (
+        <div
+          className="modal-footer-lg px-6 pt-4 flex items-center justify-between gap-2 border-t border-border shrink-0 bg-bg-secondary"
+          data-session-edit-footer={session.id}
+        >
+          <div className="btn-strip-compact">
+            <button
+              type="button"
+              className="btn btn-secondary text-sm"
+              onClick={() => void openEditor()}
+            >
+              <Icon icon={pencilSquareMini} className="w-4 h-4" />
+              <span className="btn-label">{t("Edit session")}</span>
+            </button>
+          </div>
+        </div>
+      )}
+      {editing === null && signedIn && loaded?.footer && (
         <EnrollFooter
           session={session}
           slug={slug}
@@ -522,6 +580,85 @@ export function SessionDialog({
         </div>
       )}
     </dialog>
+  );
+}
+
+/** Django's `session-edit-form.html` in the dialog: a save answers `204` with the
+ * `session-saved` trigger, which the event page turns into a closed dialog and fresh cards. */
+function EditPane({ form, onCancel }: { form: SessionEditForm; onCancel: () => void }) {
+  const { t } = useT();
+  const [errors, setErrors] = useState<EditErrors>({});
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const body = new URLSearchParams();
+    for (const [name, value] of new FormData(event.currentTarget)) {
+      body.append(name, String(value));
+    }
+    setBusy(true);
+    setFailed(false);
+    try {
+      const response = await fetch(form.action, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          Accept: "application/json",
+          "Content-Type": "application/x-www-form-urlencoded",
+          "hx-request": "true",
+          "X-XSRF-TOKEN": xsrfToken(),
+        },
+        body,
+      });
+      if (response.status === 422) {
+        const answer = (await response.json()) as { errors?: Record<string, string[]> };
+        setErrors(
+          Object.fromEntries(
+            Object.entries(answer.errors ?? {}).map(([name, messages]) => [name, messages[0]]),
+          ),
+        );
+        return;
+      }
+      if (!response.ok) throw new Error(`the save answered ${response.status}`);
+      const trigger = JSON.parse(response.headers.get("hx-trigger") ?? "{}") as Record<
+        string,
+        unknown
+      >;
+      for (const [name, detail] of Object.entries(trigger)) {
+        document.body.dispatchEvent(new CustomEvent(name, { detail }));
+      }
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <form
+      id={`session-${form.sessionId}-edit-form`}
+      className="flex flex-col min-h-0 flex-auto text-foreground"
+      method="post"
+      action={form.action}
+      onSubmit={(event) => void submit(event)}
+      noValidate
+    >
+      <div className="flex-auto min-h-0 overflow-y-auto px-6 py-5">
+        {failed && (
+          <div role="alert" className="mb-4 alert alert-danger text-sm">
+            {t("Something went wrong. Try again.")}
+          </div>
+        )}
+        <SessionEditFields form={form} errors={errors} autoFocus />
+      </div>
+      <div className="modal-footer-lg px-6 pt-4 flex items-center justify-end gap-2 border-t border-border shrink-0">
+        <button type="button" className="btn btn-secondary" onClick={onCancel}>
+          {t("Cancel")}
+        </button>
+        <button type="submit" className="btn btn-primary" disabled={busy}>
+          {t("Save changes")}
+        </button>
+      </div>
+    </form>
   );
 }
 

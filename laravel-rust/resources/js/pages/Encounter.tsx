@@ -1,0 +1,305 @@
+import { router } from "@inertiajs/react";
+import { useId, useState } from "react";
+
+import type { EncounterDetail } from "../generated/EncounterDetail";
+import type { Translate } from "../i18n";
+
+import { Avatar } from "../components/Avatar";
+import { Icon } from "../components/Icon";
+import {
+  arrowDownTrayMini,
+  calendarDaysMini,
+  calendarMini,
+  checkCircleMini,
+  mapPinMini,
+  puzzlePieceMini,
+  usersMini,
+} from "../components/icons";
+import { translator } from "../i18n";
+import { Shell, type ShellProps } from "../layouts/Shell";
+
+type T = Translate["t"];
+
+/** Django's `encounter/_calendar_inline.html`: Google, Outlook or a file, behind one button. */
+function CalendarMenu({ encounter, t }: { encounter: EncounterDetail; t: T }) {
+  const [open, setOpen] = useState(false);
+  const menuId = useId();
+  // NOTE: a picked entry closes the menu, so it no longer covers the card below it.
+  const close = () => setOpen(false);
+  const item =
+    "flex items-center gap-2 px-3 py-2 text-sm text-foreground rounded-lg hover:bg-bg-tertiary";
+  return (
+    <div className="relative">
+      <button
+        type="button"
+        className="btn btn-secondary w-full"
+        aria-expanded={open}
+        aria-controls={menuId}
+        onClick={() => setOpen((shown) => !shown)}
+      >
+        <Icon icon={calendarMini} className="h-4 w-4" />
+        {t("Add to calendar")}
+      </button>
+      <ul
+        id={menuId}
+        hidden={!open}
+        className="absolute z-20 mt-1 w-full min-w-48 rounded-xl border border-border bg-bg-secondary p-1 shadow-lg"
+      >
+        <li>
+          <a
+            href={encounter.googleUrl}
+            className={item}
+            onClick={close}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <Icon icon={calendarDaysMini} className="h-4 w-4" />
+            Google Calendar
+          </a>
+        </li>
+        <li>
+          <a
+            href={encounter.outlookUrl}
+            className={item}
+            onClick={close}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <Icon icon={calendarDaysMini} className="h-4 w-4" />
+            Outlook
+          </a>
+        </li>
+        <li>
+          <a href={encounter.icsUrl} className={item} onClick={close} download>
+            <Icon icon={arrowDownTrayMini} className="h-4 w-4" />
+            {t("Download .ics")}
+          </a>
+        </li>
+      </ul>
+    </div>
+  );
+}
+
+const post = (url: string) => router.post(url, {}, { preserveScroll: true });
+
+/** Django's `encounter/_rsvp_inline.html`. */
+function Rsvp({ encounter, t }: { encounter: EncounterDetail; t: T }) {
+  if (encounter.standing === "creator") return null;
+  if (encounter.standing === "attendee") {
+    return (
+      <div className="card">
+        <div className="card-body py-4">
+          <div className="flex items-center justify-center gap-2 text-success">
+            <Icon icon={checkCircleMini} className="h-5 w-5" />
+            <span className="font-medium text-sm">{t("You're signed up!")}</span>
+          </div>
+          <div className="mt-3">
+            <p className="text-xs text-foreground-secondary text-center mb-2">
+              {t("Save the date so you don't forget:")}
+            </p>
+            <CalendarMenu encounter={encounter} t={t} />
+          </div>
+          <div className="text-center mt-3 pt-3 border-t border-border">
+            <button
+              type="button"
+              className="text-xs text-foreground-secondary hover:text-danger transition-colors"
+              onClick={() => post(encounter.cancelUrl)}
+            >
+              {t("Cancel signup")}
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+  if (encounter.isFull) {
+    return (
+      <div className="card">
+        <div className="card-body text-center">
+          <p className="text-sm font-medium text-danger">{t("No spots left")}</p>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="card">
+      <div className="card-body p-5">
+        {encounter.standing !== "guest" ? (
+          <button
+            type="button"
+            className="btn btn-primary w-full"
+            onClick={() => post(encounter.rsvpUrl)}
+          >
+            {t("Join")}
+          </button>
+        ) : (
+          <div className="space-y-3">
+            <a href={encounter.loginUrl} className="btn btn-primary w-full text-center">
+              {t("Join with account")}
+            </a>
+            <p className="text-xs text-foreground-secondary text-center">
+              {t("Don't want to log in? Save the date instead:")}
+            </p>
+            <CalendarMenu encounter={encounter} t={t} />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Fact({
+  icon,
+  label,
+  children,
+  tone = "bg-bg-tertiary",
+}: {
+  icon: typeof calendarMini;
+  label: string;
+  children: React.ReactNode;
+  tone?: string;
+}) {
+  return (
+    <div className={`flex items-center gap-2.5 p-3 rounded-lg ${tone}`}>
+      <Icon icon={icon} className="h-5 w-5 text-primary" />
+      <div>
+        <div className="text-xs text-foreground-secondary uppercase tracking-wide">{label}</div>
+        <div className="font-medium text-foreground">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+/** Django's `encounter/detail.html`. */
+export default function Encounter({
+  shell,
+  encounter,
+}: {
+  shell: ShellProps;
+  encounter: EncounterDetail;
+}) {
+  const { t } = translator(shell.locale);
+  const spots =
+    encounter.maxParticipants > 0
+      ? encounter.isFull
+        ? t("No spots left")
+        : encounter.spotsRemaining === 1
+          ? t("1 spot left")
+          : `${encounter.spotsRemaining} ${t("spots left")}`
+      : `${encounter.rsvpCount} ${t("attending")}`;
+  const spotsTone = encounter.isFull
+    ? "bg-danger-bg"
+    : encounter.spotsRemaining === 1
+      ? "bg-warning-bg"
+      : "bg-bg-tertiary";
+  const showCalendar = encounter.standing === "visitor" || encounter.standing === "creator";
+  return (
+    <Shell shell={shell}>
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 max-w-5xl mx-auto">
+        <div className="lg:col-span-2 card card-body flex flex-col gap-4">
+          <div>
+            <p className="text-sm italic text-foreground-secondary">
+              {encounter.standing === "creator" ? (
+                t("Your encounter")
+              ) : encounter.standing === "attendee" ? (
+                t("You're attending this encounter")
+              ) : (
+                <>
+                  <span data-ph-mask>{encounter.creator.name}</span>{" "}
+                  {t("invites you to an encounter")}
+                </>
+              )}
+            </p>
+            <h1 className="text-2xl font-bold text-foreground mt-1">
+              {encounter.title}
+              {encounter.isPublic && (
+                <>
+                  {" "}
+                  <span className="align-middle text-xs uppercase tracking-wider font-semibold text-foreground-muted px-1.5 py-0.5 rounded-full bg-bg-tertiary">
+                    {t("Public")}
+                  </span>
+                </>
+              )}
+            </h1>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {encounter.game !== "" && (
+              <Fact icon={puzzlePieceMini} label={t("Game")}>
+                {encounter.game}
+              </Fact>
+            )}
+            <Fact icon={calendarMini} label={t("When")}>
+              <time dateTime={encounter.startIso}>{encounter.when}</time>
+            </Fact>
+            {encounter.place !== "" && (
+              <Fact icon={mapPinMini} label={t("Where")}>
+                {encounter.place}
+              </Fact>
+            )}
+            <Fact icon={usersMini} label={t("Spots")} tone={spotsTone}>
+              {spots}
+            </Fact>
+          </div>
+          {encounter.descriptionHtml !== "" && (
+            <>
+              <hr className="border-border" />
+              <div
+                className="prose prose-sm dark:prose-invert max-w-none"
+                dangerouslySetInnerHTML={{ __html: encounter.descriptionHtml }}
+              />
+            </>
+          )}
+        </div>
+        <div className="space-y-4">
+          <Rsvp encounter={encounter} t={t} />
+          {showCalendar && <CalendarMenu encounter={encounter} t={t} />}
+          <section className="card" aria-labelledby="encounter-attending">
+            <div className="card-body">
+              <h3
+                id="encounter-attending"
+                className="text-xs text-foreground-secondary uppercase tracking-wide mb-3"
+              >
+                {t("Attending")} ({encounter.rsvpCount})
+              </h3>
+              {encounter.attendees.length > 0 ? (
+                <ul className="space-y-2">
+                  {encounter.attendees.map((attendee, at) => (
+                    <li key={`${attendee.name}-${at}`} className="flex items-center gap-2 text-sm">
+                      <Avatar name={attendee.name} url={attendee.avatar} size="size-6" />
+                      <span className="text-foreground" data-ph-mask>
+                        {attendee.name}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm text-foreground-secondary">
+                  {encounter.standing === "creator"
+                    ? t("No one has signed up yet. Share the encounter with friends!")
+                    : t("No one has signed up yet. Be the first!")}
+                </p>
+              )}
+            </div>
+          </section>
+          <div className="card">
+            <div className="card-body">
+              <h3 className="text-xs text-foreground-secondary uppercase tracking-wide mb-3">
+                {t("Organized by")}
+              </h3>
+              <div className="flex items-center gap-3">
+                <Avatar
+                  name={encounter.creator.name}
+                  url={encounter.creator.avatar}
+                  size="size-10"
+                />
+                <div className="font-medium text-foreground" data-ph-mask>
+                  {encounter.creator.name}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </Shell>
+  );
+}

@@ -6,7 +6,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use laravel::db;
-use laravel::inertia::{Page, props};
+use laravel::inertia::props;
 use laravel::prelude::*;
 use laravel::time::civil::Date;
 use laravel::time::{SignedDuration, Timestamp, ZonedDateTime, tz::TimeZone};
@@ -360,6 +360,8 @@ struct Roster {
     footer: Option<crate::http::handlers::enroll::Footer>,
     // Whether the visitor's anonymous code holds a seat or a place in the queue here.
     anonymous_seat: bool,
+    // Django's `can_edit`: the presenter's edit form, when facilitators may edit.
+    edit_url: Option<String>,
 }
 
 struct Access {
@@ -820,15 +822,16 @@ fn query_param<'a>(context: &'a Context, name: &str) -> Option<&'a str> {
     })
 }
 
-async fn open_event(context: &Context, slug: &str) -> laravel::Result<EventRow> {
-    let event = event_row(context.sphere.id, slug).await?.or_abort(404)?;
+/// The event a visitor may see; `None` for a missing or unpublished one, which Django's
+/// `custom_404` answers alike so a miss never tells whether an unannounced event exists.
+async fn open_event(context: &Context, slug: &str) -> laravel::Result<Option<EventRow>> {
+    let Some(event) = event_row(context.sphere.id, slug).await? else {
+        return Ok(None);
+    };
     let now = context.now_stored();
     let published = event.publication_time.as_deref().is_some_and(|at| at <= now.as_str());
     let is_open = published || event.visibility == "unlisted";
-    if !is_open && !context.has_panel_access() {
-        return Err(laravel::abort(404));
-    }
-    Ok(event)
+    Ok((is_open || context.has_panel_access()).then_some(event))
 }
 
 struct Location {
@@ -1431,14 +1434,17 @@ fn preview_page(context: &Context, event: &EventRow, title: &str, shared: Option
     );
 }
 
-pub(crate) async fn show(Params(slug): Params<String>, request: Request) -> laravel::Result<Page> {
+pub(crate) async fn show(Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
     let context = Context::load(&request).await?;
-    let event = open_event(&context, &slug).await?;
+    let Some(event) = open_event(&context, &slug).await? else {
+        laravel::inertia::flash("warning", context.locale.t("That event isn't available."))?;
+        return Ok(Redirect::to("/".to_owned()).into_response());
+    };
     let wants_roster_only = request.header("x-inertia-partial-data") == Some("roster");
     let anonymous_code = crate::http::handlers::anonymous::code(&context, &request).await?;
     let roster = roster(&context, &event, anonymous_code.as_deref()).await?;
     if wants_roster_only {
-        return Ok(laravel::inertia::render("Event", props! { roster }));
+        return Ok(laravel::inertia::render("Event", props! { roster }).into_response());
     }
 
     let moment = event_moment(&context, &event);
@@ -1500,7 +1506,8 @@ pub(crate) async fn show(Params(slug): Params<String>, request: Request) -> lara
             ownProposals => own_proposals,
             roster,
         },
-    ))
+    )
+    .into_response())
 }
 
 /// The dialog's roster and rendered description for `?session=<id>`, scoped to this event's
@@ -1548,5 +1555,6 @@ async fn roster(context: &Context, event: &EventRow, code: Option<&str>) -> lara
         ),
         footer: crate::http::handlers::enroll::footer(context, &event.slug, session_id).await?,
         anonymous_seat,
+        edit_url: crate::http::handlers::session_edit::edit_url(context, &event.slug, session_id).await?,
     }))
 }

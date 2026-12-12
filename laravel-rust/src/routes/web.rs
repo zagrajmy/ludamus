@@ -68,6 +68,7 @@ pub(crate) fn routes(route: &mut Router) {
     panel_routes(route);
     sales_and_tools_routes(route);
     own_tickets_routes(route);
+    organiser_round_routes(route);
     // Django's liveness URL, which the e2e harness polls on every target.
     route.get("/healthz/", async || "ok");
 
@@ -426,5 +427,60 @@ fn own_tickets_routes(route: &mut Router) {
     route.post(
         "/event/{slug}/tickets/orders/{reference}/claim/{token}/",
         claims::confirm_store,
+    );
+}
+
+/// Round 18A: the presenter's session edit, the event tools, encounters and guilds.
+fn organiser_round_routes(route: &mut Router) {
+    use crate::http::handlers::session_edit;
+    route.get("/event/{slug}/session/{session}/edit/", session_edit::show);
+    route.post("/event/{slug}/session/{session}/edit/", session_edit::update);
+    route.post(
+        "/panel/event/{slug}/settings/do/approve-deletion",
+        crate::http::handlers::panel_event_deletion::approve,
+    );
+    route.post(
+        "/panel/event/{slug}/settings/do/withdraw-deletion",
+        crate::http::handlers::panel_event_deletion::withdraw,
+    );
+    encounter_routes(route);
+    guild_routes(route);
+}
+
+/// Django's `encounter` URLs: the form under `/encounters/`, the shared page under `/e/`.
+fn encounter_routes(route: &mut Router) {
+    use crate::http::handlers::encounters;
+    route.get("/encounters/create/", encounters::create);
+    route.post("/encounters/create/", encounters::store);
+    route.post("/encounters/{code}/do/rsvp", encounters::rsvp);
+    route.post("/encounters/{code}/do/cancel-rsvp", encounters::cancel_rsvp);
+    route.get("/e/{code}/", encounters::show);
+    route.get("/e/{code}/calendar.ics", encounters::ics);
+}
+
+/// Django's `multiverse:panel:guild*` URLs.
+fn guild_routes(route: &mut Router) {
+    use crate::http::handlers::sphere_guilds;
+    route.get("/multiverse/panel/guilds/", sphere_guilds::index);
+    route.get("/multiverse/panel/guilds/create/", sphere_guilds::create);
+    route.post("/multiverse/panel/guilds/create/", sphere_guilds::store);
+    route.get("/multiverse/panel/guilds/{pk}/edit/", sphere_guilds::edit);
+    route.post("/multiverse/panel/guilds/{pk}/edit/", sphere_guilds::update);
+    route.get(
+        "/multiverse/panel/guilds/{pk}/do/delete/",
+        sphere_guilds::confirm_delete,
+    );
+    route.post("/multiverse/panel/guilds/{pk}/do/delete/", sphere_guilds::destroy);
+    route.post(
+        "/multiverse/panel/guilds/{pk}/do/add-member/",
+        sphere_guilds::add_member,
+    );
+    route.post(
+        "/multiverse/panel/guilds/{pk}/members/{member}/do/remove/",
+        sphere_guilds::remove_member,
+    );
+    route.post(
+        "/multiverse/panel/guilds/{pk}/presenters/{facilitator}/do/remove/",
+        sphere_guilds::remove_facilitator,
     );
 }

@@ -192,12 +192,13 @@ pub(crate) async fn show(Params(slug): Params<String>, request: Request) -> lara
         })
         .collect();
     panel.set_title("Event Settings");
+    let deletion = crate::http::handlers::panel_event_deletion::ballot(&panel).await?;
     let chrome = panel.chrome().await?;
     let shell = panel.shell().await?;
     Ok(inertia::render(
         "Panel/EventSettings",
         props! {
-            shell, chrome, settings,
+            shell, chrome, settings, deletion,
             startTime => start_time, endTime => end_time,
             publication, publicationTime => publication_time, publicationChoices => publication_choices,
             coverUrl => cover_url, logoUrl => logo_url,

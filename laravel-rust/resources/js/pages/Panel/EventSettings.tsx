@@ -2,13 +2,14 @@ import { router, usePage } from "@inertiajs/react";
 import { type FormEvent, type ReactNode, useState } from "react";
 
 import type { Choice } from "../../generated/Choice";
+import type { DeletionBallot } from "../../generated/DeletionBallot";
 import type { EventSettings as Settings } from "../../generated/EventSettings";
 import type { Publication } from "../../generated/Publication";
 import type { ShellProps } from "../../layouts/Shell";
 
 import { Dropzone, type Picked } from "../../components/Dropzone";
 import { Icon } from "../../components/Icon";
-import { checkOutline } from "../../components/icons";
+import { checkOutline, trashMini } from "../../components/icons";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout, TabShell, settingsTabs } from "../../layouts/Panel";
 
@@ -27,6 +28,7 @@ type Props = {
   spaceChoices: Choice[];
   coverAccept: string;
   logoAccept: string;
+  deletion: DeletionBallot;
 };
 
 type Errors = Record<string, string | undefined>;
@@ -453,9 +455,153 @@ function Defaults({
 }
 
 /** Django's `panel/settings.html`, the General tab. */
+/** Django's `panel/parts/_event_deletion.html`: the ballot the sphere's managers fill in. */
+function DeletionCard({
+  ballot,
+  eventName,
+  error,
+  t,
+  n,
+}: {
+  ballot: DeletionBallot;
+  eventName: string;
+  error: string | undefined;
+  t: ReturnType<typeof translator>["t"];
+  n: ReturnType<typeof translator>["n"];
+}) {
+  const [busy, setBusy] = useState(false);
+  const post = (url: string, data: Record<string, string>) =>
+    router.post(url, data, {
+      preserveScroll: true,
+      onStart: () => setBusy(true),
+      onFinish: () => setBusy(false),
+    });
+  const missing = ballot.missingAfterViewer;
+  const [button, message] =
+    ballot.nextStep === "delete"
+      ? [t("Delete event"), t("It disappears for everyone at once.")]
+      : ballot.nextStep === "approve"
+        ? [
+            t("Approve deletion"),
+            n(
+              "It is deleted once %(missing)s more manager approves.",
+              "It is deleted once %(missing)s more managers approve.",
+              missing,
+              { missing },
+            ),
+          ]
+        : [
+            t("Request deletion"),
+            n(
+              "The other managers get a notification. It is deleted once %(missing)s more manager approves.",
+              "The other managers get a notification. It is deleted once %(missing)s more managers approve.",
+              missing,
+              { missing },
+            ),
+          ];
+  const label = t("Type the event's name to confirm: %(name)s", { name: eventName });
+  return (
+    <section
+      id="event-deletion"
+      className="card max-w-2xl mt-6"
+      aria-labelledby="event-deletion-title"
+    >
+      <div className="card-body space-y-4">
+        <h3 id="event-deletion-title" className="text-lg font-semibold text-foreground">
+          {t("Delete event")}
+        </h3>
+        <p className="text-sm text-foreground-secondary">
+          {t(
+            "The event, its programme and its enrollments disappear for everyone. Site staff can bring it back on request.",
+          )}
+        </p>
+        {ballot.approvalsNeeded > 1 && (
+          <p className="text-sm text-foreground-secondary">
+            {n(
+              "It takes %(needed)s of the sphere's %(managers)s managers to approve.",
+              "It takes %(needed)s of the sphere's %(managers)s managers to approve.",
+              ballot.approvalsNeeded,
+              { needed: ballot.approvalsNeeded, managers: ballot.managerCount },
+            )}
+          </p>
+        )}
+        {ballot.approvals.length > 0 && (
+          <div>
+            <h4 className="text-sm font-medium text-foreground">
+              {t("Approved %(approved)s of %(needed)s", {
+                approved: ballot.approvals.length,
+                needed: ballot.approvalsNeeded,
+              })}
+            </h4>
+            <ul className="mt-2 space-y-1 text-sm text-foreground-secondary">
+              {ballot.approvals.map((approval) => (
+                <li key={`${approval.name}-${approval.approvedAt}`}>
+                  <span className="text-foreground" data-ph-mask>
+                    {approval.name}
+                  </span>{" "}
+                  · <time dateTime={approval.approvedAt}>{approval.approvedLabel}</time>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {ballot.nextStep === "watch" ? (
+          <p className="text-sm text-foreground-secondary">
+            {t("Only sphere managers can approve deleting an event.")}
+          </p>
+        ) : ballot.nextStep === "withdraw" ? (
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              post(ballot.withdrawUrl, {});
+            }}
+          >
+            <button type="submit" className="btn btn-secondary" disabled={busy}>
+              {t("Withdraw my approval")}
+            </button>
+          </form>
+        ) : (
+          <form
+            className="space-y-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const typed = new FormData(event.currentTarget).get("event_name");
+              post(ballot.approveUrl, { event_name: String(typed ?? "") });
+            }}
+            noValidate
+          >
+            <p className="text-sm text-foreground-secondary">{message}</p>
+            <div>
+              <label htmlFor="id_event_name" className={LABEL}>
+                {label}
+              </label>
+              <input
+                id="id_event_name"
+                name="event_name"
+                type="text"
+                autoComplete="off"
+                spellCheck={false}
+                required
+                className={INPUT}
+                aria-invalid={error !== undefined || undefined}
+                aria-describedby={error === undefined ? undefined : "id_event_name_error"}
+              />
+              <FieldError id="id_event_name" error={error} />
+            </div>
+            <button type="submit" className="btn btn-danger" disabled={busy}>
+              <Icon icon={trashMini} className="w-4 h-4" />
+              <span className="btn-label">{button}</span>
+            </button>
+          </form>
+        )}
+      </div>
+    </section>
+  );
+}
+
 export default function EventSettings(props: Props) {
   const { shell, chrome } = props;
-  const { t } = translator(shell.locale);
+  const { t, n } = translator(shell.locale);
   const errors = (usePage().props.errors ?? {}) as Errors;
   const [cover, setCover] = useState<Picked>(UNPICKED);
   const [logo, setLogo] = useState<Picked>(UNPICKED);
@@ -502,6 +648,13 @@ export default function EventSettings(props: Props) {
           <Dates props={props} errors={errors} t={t} />
           <Defaults props={props} errors={errors} t={t} />
         </form>
+        <DeletionCard
+          ballot={props.deletion}
+          eventName={chrome.event.name}
+          error={errors.event_name}
+          t={t}
+          n={n}
+        />
       </TabShell>
     </PanelLayout>
   );

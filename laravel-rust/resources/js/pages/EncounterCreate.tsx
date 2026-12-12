@@ -1,0 +1,169 @@
+import { router, usePage } from "@inertiajs/react";
+import { type FormEvent, useState } from "react";
+
+import type { EncounterFormValues } from "../generated/EncounterFormValues";
+
+import { MarkdownTextarea } from "../components/MarkdownTextarea";
+import { translator } from "../i18n";
+import { Shell, type ShellProps } from "../layouts/Shell";
+
+type Errors = Record<string, string | undefined>;
+
+const LABEL = "block text-sm font-medium text-foreground-secondary mb-1";
+const INPUT = (invalid: boolean) =>
+  `w-full border ${invalid ? "border-danger" : "border-border"} rounded-lg px-4 py-2 bg-bg-secondary focus:outline-none focus:ring-2 focus:ring-primary`;
+
+function Field({
+  name,
+  label,
+  errors,
+  help,
+  children,
+}: {
+  name: string;
+  label: string;
+  errors: Errors;
+  help?: string;
+  children: (describedBy: string | undefined, invalid: boolean) => React.ReactNode;
+}) {
+  const error = errors[name];
+  const ids = [help ? `id_${name}_help` : "", error ? `id_${name}_errors` : ""].filter(Boolean);
+  return (
+    <div className="mb-4">
+      <label htmlFor={`id_${name}`} className={LABEL}>
+        {label}
+      </label>
+      {children(ids.length > 0 ? ids.join(" ") : undefined, error !== undefined)}
+      {help && (
+        <p id={`id_${name}_help`} className="text-xs mt-1 text-foreground-muted">
+          {help}
+        </p>
+      )}
+      {error && (
+        <p id={`id_${name}_errors`} className="text-xs mt-1 text-danger">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Django's `encounter/create.html` with `_form.html`. */
+export default function EncounterCreate({
+  shell,
+  values,
+}: {
+  shell: ShellProps;
+  values: EncounterFormValues;
+}) {
+  const { t } = translator(shell.locale);
+  const errors = (usePage().props.errors ?? {}) as Errors;
+  const [busy, setBusy] = useState(false);
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const data = Object.fromEntries(
+      [...new FormData(event.currentTarget)].map(([name, value]) => [name, String(value)]),
+    );
+    router.post("/encounters/create/", data, {
+      preserveState: true,
+      onStart: () => setBusy(true),
+      onFinish: () => setBusy(false),
+    });
+  };
+  const input = (name: string, value: string, type = "text") => (
+    <Field
+      name={name}
+      label={
+        {
+          title: t("Title"),
+          game: t("Game"),
+          place: t("Place"),
+          start_time: t("Start time"),
+          end_time: t("End time"),
+          max_participants: t("Max participants"),
+        }[name] ?? name
+      }
+      errors={errors}
+    >
+      {(describedBy, invalid) => (
+        <input
+          id={`id_${name}`}
+          name={name}
+          type={type}
+          defaultValue={value}
+          min={type === "number" ? 0 : undefined}
+          aria-invalid={invalid || undefined}
+          aria-describedby={describedBy}
+          className={INPUT(invalid)}
+        />
+      )}
+    </Field>
+  );
+  return (
+    <Shell shell={shell}>
+      <h1 className="text-2xl sm:text-3xl font-bold text-foreground mb-2">
+        {t("Create encounter")}
+      </h1>
+      <div className="w-full max-w-5xl mx-auto">
+        <div className="card">
+          <div className="card-body">
+            <form method="post" onSubmit={submit} noValidate>
+              <div className="flex max-md:flex-col gap-4 md:gap-x-6">
+                <div className="flex-1">
+                  {input("title", values.title)}
+                  <Field
+                    name="description"
+                    label={t("Description")}
+                    errors={errors}
+                    help={t("Supports Markdown formatting.")}
+                  >
+                    {(describedBy, invalid) => (
+                      <MarkdownTextarea
+                        id="id_description"
+                        name="description"
+                        defaultValue={values.description}
+                        describedBy={describedBy}
+                        invalid={invalid}
+                      />
+                    )}
+                  </Field>
+                </div>
+                <div className="flex flex-col">
+                  {input("game", values.game)}
+                  {input("place", values.place)}
+                  <div className="flex max-md:flex-col gap-2">
+                    {input("start_time", values.startTime, "datetime-local")}
+                    {input("end_time", values.endTime, "datetime-local")}
+                  </div>
+                  {input("max_participants", values.maxParticipants, "number")}
+                  <div className="mb-4">
+                    <label className="flex items-start gap-2 text-sm text-foreground">
+                      <input
+                        type="checkbox"
+                        name="is_public"
+                        defaultChecked={values.isPublic}
+                        aria-describedby="id_is_public_help"
+                        className="mt-0.5 size-4"
+                      />
+                      {t("Public encounter")}
+                    </label>
+                    <p id="id_is_public_help" className="text-xs mt-1 text-foreground-muted">
+                      {t(
+                        "Listed for everyone on the events page. Anyone with the link can always view it.",
+                      )}
+                    </p>
+                  </div>
+                  <div className="mt-2 md:mt-auto md:ml-auto md:pt-4">
+                    <button type="submit" className="btn btn-primary" disabled={busy}>
+                      {t("Create encounter")}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
+    </Shell>
+  );
+}

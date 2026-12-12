@@ -21,6 +21,7 @@ pub(crate) mod handlers {
     pub(crate) mod crowd_safety;
     pub(crate) mod crowd_tickets;
     pub(crate) mod design;
+    pub(crate) mod encounters;
     pub(crate) mod enroll;
     pub(crate) mod event;
     pub(crate) mod event_setup;
@@ -36,6 +37,7 @@ pub(crate) mod handlers {
     pub(crate) mod panel_discounts;
     pub(crate) mod panel_enrollment_windows;
     pub(crate) mod panel_event_create;
+    pub(crate) mod panel_event_deletion;
     pub(crate) mod panel_event_settings;
     pub(crate) mod panel_export;
     pub(crate) mod panel_facilitator_fields;
@@ -58,7 +60,9 @@ pub(crate) mod handlers {
     pub(crate) mod print;
     pub(crate) mod propose;
     pub(crate) mod review_queue;
+    pub(crate) mod session_edit;
     pub(crate) mod sphere_announcements;
+    pub(crate) mod sphere_guilds;
     pub(crate) mod sphere_settings;
     pub(crate) mod ticket_claims;
     pub(crate) mod ticket_orders;
