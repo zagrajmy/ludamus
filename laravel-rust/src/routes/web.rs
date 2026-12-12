@@ -476,6 +476,7 @@ fn organiser_side_routes(route: &mut Router) {
     route.get("/event/{slug}/maps/", crate::http::handlers::event_maps::show);
     route.get("/report/", crate::http::handlers::report::show);
     route.post("/report/", crate::http::handlers::report::store);
+    route.get("/dev/emails/", crate::http::handlers::staging_inbox::show);
 }
 
 /// Django's `multiverse:panel:team*` URLs and the join link.

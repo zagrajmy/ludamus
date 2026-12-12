@@ -66,6 +66,7 @@ pub(crate) mod handlers {
     pub(crate) mod sphere_guilds;
     pub(crate) mod sphere_settings;
     pub(crate) mod sphere_team;
+    pub(crate) mod staging_inbox;
     pub(crate) mod ticket_orders;
     pub(crate) mod ticket_shop;
 }
