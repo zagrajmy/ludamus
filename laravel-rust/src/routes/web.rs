@@ -3,8 +3,8 @@ use laravel::prelude::*;
 
 use crate::http::context::Context;
 use crate::http::handlers::{
-    about, accept, anonymous, bookmark, content, design, enroll, event, feed, landing, media, notifications,
-    panel_cfp as cfp, panel_dashboard as dashboard, panel_event_create as event_create,
+    about, accept, anonymous, anonymous_enroll, bookmark, content, design, enroll, event, feed, landing, media,
+    notifications, panel_cfp as cfp, panel_dashboard as dashboard, panel_event_create as event_create,
     panel_event_settings as event_settings, panel_facilitators as facilitators, panel_personal_data as personal_data,
     panel_proposal_form as proposal_form, panel_proposal_settings as proposal_settings, panel_proposals as proposals,
     panel_session_fields as session_fields, panel_time_slots as time_slots, panel_venues as venues, print, propose,
@@ -72,6 +72,14 @@ pub(crate) fn routes(route: &mut Router) {
 fn public_routes(route: &mut Router) {
     route.get("/event/{slug}/print/", print::show);
     route.get("/design/", design::show);
+    route.get(
+        "/event/{slug}/session/{session}/enrollment/anonymous",
+        anonymous_enroll::show,
+    );
+    route.post(
+        "/event/{slug}/session/{session}/enrollment/anonymous",
+        anonymous_enroll::submit,
+    );
 }
 
 /// The organiser panel: the sphere's pages, then each event's.

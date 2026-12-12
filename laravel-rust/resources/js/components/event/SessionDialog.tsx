@@ -11,6 +11,8 @@ import { Icon } from "../Icon";
 import {
   arrowRightOnRectangleMini,
   checkCircleMini,
+  cog6ToothMini,
+  userPlusMini,
   userGroupMini,
   calendarDaysMini,
   clockMini,
@@ -53,6 +55,9 @@ function SessionRoster({ session, live }: { session: Session; live: Live }) {
     <Popover>
       <PopoverTrigger
         data-roster={session.id}
+        data-roster-enrolled={live.enrolled}
+        data-roster-waiting={live.waiting}
+        data-roster-status={live.status ?? ""}
         className="inline-flex items-center gap-2 min-w-0 rounded-lg cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
       >
         <span className="sr-only">{tc("session roster playing", "Participants")}</span>
@@ -366,12 +371,14 @@ export function SessionDialog({
   roster,
   slug,
   signedIn,
+  anonymous,
   onClose,
 }: {
   session: Session | null;
   roster: Roster | null;
   slug: string;
   signedIn: boolean;
+  anonymous: boolean;
   onClose: () => void;
 }) {
   const { t } = useT();
@@ -487,12 +494,25 @@ export function SessionDialog({
         >
           <div className="btn-strip-compact" />
           <div className="flex items-center gap-2">
-            <a
-              href={`/crowd/auth0/do/login?next=/event/${slug}/%3Fsession%3D${session.id}`}
-              className="btn btn-primary text-sm"
-            >
-              <Icon icon={arrowRightOnRectangleMini} className="w-4 h-4" /> {t("Login to Enroll")}
-            </a>
+            {anonymous ? (
+              <a
+                href={`/event/${slug}/session/${session.id}/enrollment/anonymous`}
+                className={`btn text-sm ${loaded?.anonymousSeat ? "bg-warning text-white" : "btn-primary"}`}
+              >
+                <Icon
+                  icon={loaded?.anonymousSeat ? cog6ToothMini : userPlusMini}
+                  className="w-4 h-4"
+                />{" "}
+                {loaded?.anonymousSeat ? t("Manage Enrollment") : t("Enroll Anonymously")}
+              </a>
+            ) : (
+              <a
+                href={`/crowd/auth0/do/login?next=/event/${slug}/%3Fsession%3D${session.id}`}
+                className="btn btn-primary text-sm"
+              >
+                <Icon icon={arrowRightOnRectangleMini} className="w-4 h-4" /> {t("Login to Enroll")}
+              </a>
+            )}
           </div>
         </div>
       )}

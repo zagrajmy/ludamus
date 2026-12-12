@@ -34,17 +34,17 @@ const LOCK_ATTEMPTS: u32 = 3;
 const UNLIMITED_SLOTS: i64 = 1_000_000_000;
 
 #[derive(Clone, db::FromRow)]
-struct SessionRow {
-    id: i64,
-    title: String,
+pub(crate) struct SessionRow {
+    pub(crate) id: i64,
+    pub(crate) title: String,
     description: String,
-    participants_limit: i64,
+    pub(crate) participants_limit: i64,
     presenter_id: Option<i64>,
-    event_id: i64,
-    event_slug: String,
+    pub(crate) event_id: i64,
+    pub(crate) event_slug: String,
     event_name: String,
-    start_time: Option<String>,
-    end_time: Option<String>,
+    pub(crate) start_time: Option<String>,
+    pub(crate) end_time: Option<String>,
     host: String,
 }
 
@@ -106,7 +106,11 @@ fn ids_json(ids: &[i64]) -> String {
     serde_json::to_string(ids).unwrap_or_else(|_| "[]".to_owned())
 }
 
-async fn read_session(context: &Context, slug: &str, session_id: i64) -> laravel::Result<Option<SessionRow>> {
+pub(crate) async fn read_session(
+    context: &Context,
+    slug: &str,
+    session_id: i64,
+) -> laravel::Result<Option<SessionRow>> {
     let sphere_id = context.sphere.id;
     db::query!(
         "SELECT s.id AS id, s.title AS title, s.description AS description,
@@ -126,7 +130,7 @@ async fn read_session(context: &Context, slug: &str, session_id: i64) -> laravel
 }
 
 /// Django's `get_eligible_enrollment_configs`: the windows open now that can seat this session.
-async fn eligible_windows(session: &SessionRow, now: &str) -> laravel::Result<Vec<Window>> {
+pub(crate) async fn eligible_windows(session: &SessionRow, now: &str) -> laravel::Result<Vec<Window>> {
     let event_id = session.event_id;
     let rows: Vec<WindowRow> = db::query!(
         "SELECT id, percentage_slots, max_waitlist_sessions, restrict_to_configured_users,
@@ -196,7 +200,7 @@ async fn people(viewer_id: i64) -> laravel::Result<Vec<PersonRow>> {
     .await
 }
 
-async fn statuses(session_id: i64, user_ids: &[i64]) -> laravel::Result<HashMap<i64, String>> {
+pub(crate) async fn statuses(session_id: i64, user_ids: &[i64]) -> laravel::Result<HashMap<i64, String>> {
     let ids = ids_json(user_ids);
     let rows: Vec<StatusRow> = db::query!(
         "SELECT user_id, status FROM session_participant
@@ -209,7 +213,11 @@ async fn statuses(session_id: i64, user_ids: &[i64]) -> laravel::Result<HashMap<
 
 /// Django's `conflicted_user_ids` (a seat held in an overlapping session of the event) and,
 /// with `any_status`, `overlapping_user_ids` (any row there, the page's conflict badge).
-async fn overlapping(session: &SessionRow, user_ids: &[i64], any_status: bool) -> laravel::Result<HashSet<i64>> {
+pub(crate) async fn overlapping(
+    session: &SessionRow,
+    user_ids: &[i64],
+    any_status: bool,
+) -> laravel::Result<HashSet<i64>> {
     let (Some(start), Some(end)) = (session.start_time.clone(), session.end_time.clone()) else {
         return Ok(HashSet::new());
     };
@@ -586,7 +594,7 @@ async fn allowance_refusal(page: &Page, submitted: &HashMap<i64, String>) -> lar
 }
 
 /// Take the database's write lock before anything the seat decision reads.
-async fn lock_session(tx: &mut db::AnyTransaction<'_>, session_id: i64) -> laravel::Result<()> {
+pub(crate) async fn lock_session(tx: &mut db::AnyTransaction<'_>, session_id: i64) -> laravel::Result<()> {
     db::query!(
         tx,
         "UPDATE session SET modification_time = modification_time WHERE id = {session_id}"
@@ -597,7 +605,7 @@ async fn lock_session(tx: &mut db::AnyTransaction<'_>, session_id: i64) -> larav
 }
 
 /// Seats held (confirmed or offered) on the session, read inside the transaction.
-async fn seats_taken(tx: &mut db::AnyTransaction<'_>, session_id: i64) -> laravel::Result<i64> {
+pub(crate) async fn seats_taken(tx: &mut db::AnyTransaction<'_>, session_id: i64) -> laravel::Result<i64> {
     Ok(db::query!(
         tx,
         "SELECT COUNT(*) FROM session_participant WHERE session_id = {session_id} AND status IN ('confirmed', 'offered')"
@@ -680,7 +688,7 @@ async fn checked_requests(
 }
 
 /// Writes one person's enroll or waitlist choice: the row they hold changes, or one is made.
-async fn write_status(
+pub(crate) async fn write_status(
     tx: &mut db::AnyTransaction<'_>,
     session_id: i64,
     user_id: i64,
@@ -1037,7 +1045,7 @@ async fn promote_party(
 
 /// Django's `WaitlistPromotionService.fill_freed_seats` in AUTO mode: lock, pick whole
 /// parties FIFO, confirm them, ring their bells in the same transaction; mail after commit.
-async fn fill_freed_seats(session: &SessionRow, domain: &str) -> laravel::Result<usize> {
+pub(crate) async fn fill_freed_seats(session: &SessionRow, domain: &str) -> laravel::Result<usize> {
     let now = stored(laravel::time::Timestamp::now());
     let mails: Vec<Promoted> = db::transaction_with_attempts(LOCK_ATTEMPTS, async |tx| {
         let session_id = session.id;

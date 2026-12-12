@@ -348,6 +348,8 @@ struct Roster {
     report_url: String,
     login_url: String,
     footer: Option<crate::http::handlers::enroll::Footer>,
+    // Whether the visitor's anonymous code holds a seat or a place in the queue here.
+    anonymous_seat: bool,
 }
 
 struct Access {
@@ -1422,7 +1424,8 @@ pub(crate) async fn show(Params(slug): Params<String>, request: Request) -> lara
     let context = Context::load(&request).await?;
     let event = open_event(&context, &slug).await?;
     let wants_roster_only = request.header("x-inertia-partial-data") == Some("roster");
-    let roster = roster(&context, &event).await?;
+    let anonymous_code = crate::http::handlers::anonymous::code(&context, &request).await?;
+    let roster = roster(&context, &event, anonymous_code.as_deref()).await?;
     if wants_roster_only {
         return Ok(laravel::inertia::render("Event", props! { roster }));
     }
@@ -1443,7 +1446,6 @@ pub(crate) async fn show(Params(slug): Params<String>, request: Request) -> lara
     let shell = shell(&context).await?;
     let has_enrollable_sessions = cards.iter().any(|card| card.takes_enrollment);
     let signed_in = context.viewer.is_some();
-    let anonymous_code = crate::http::handlers::anonymous::code(&context, &request).await?;
     let notices = programme.access.banners;
     let queue_event = QueueEvent {
         id: event.id,
@@ -1485,7 +1487,7 @@ pub(crate) async fn show(Params(slug): Params<String>, request: Request) -> lara
 
 /// The dialog's roster and rendered description for `?session=<id>`, scoped to this event's
 /// listed sessions so a foreign or unlisted id reads as nothing.
-async fn roster(context: &Context, event: &EventRow) -> laravel::Result<Option<Roster>> {
+async fn roster(context: &Context, event: &EventRow, code: Option<&str>) -> laravel::Result<Option<Roster>> {
     let Some(session_id) = query_param(context, "session").and_then(|raw| raw.parse::<i64>().ok()) else {
         return Ok(None);
     };
@@ -1497,6 +1499,20 @@ async fn roster(context: &Context, event: &EventRow) -> laravel::Result<Option<R
     let own: Vec<&FieldValueRow> = values.iter().collect();
     let seats = seats(event.id, Some(session_id)).await?;
     let session_url = format!("{}/event/{}/?session={session_id}", context.sphere_origin(), event.slug);
+    let anonymous_seat = match code {
+        Some(code) => {
+            let user_slug = format!("code_{code}");
+            db::query!(
+                "SELECT COUNT(*) FROM session_participant p JOIN user u ON u.id = p.user_id
+                  WHERE p.session_id = {session_id} AND u.slug = {user_slug} AND u.user_type = 'anonymous'"
+            )
+            .scalar::<i64>()
+            .await?
+            .unwrap_or(0)
+                > 0
+        }
+        None => false,
+    };
     Ok(Some(Roster {
         session_id,
         description_html: markdown::to_html(&row.description),
@@ -1513,5 +1529,6 @@ async fn roster(context: &Context, event: &EventRow) -> laravel::Result<Option<R
             event.slug
         ),
         footer: crate::http::handlers::enroll::footer(context, &event.slug, session_id).await?,
+        anonymous_seat,
     }))
 }

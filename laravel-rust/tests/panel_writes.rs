@@ -489,4 +489,61 @@ mod panel {
         );
         Ok(())
     }
+
+    /// An anonymous code may only take a seat in the event it was activated for, and only
+    /// through that event's address.
+    #[laravel::test(app = panel_app)]
+    async fn an_anonymous_code_does_not_enroll_in_another_events_session(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let sibling = events.sibling;
+        db::query!(
+            "INSERT INTO user (id, password, is_superuser, date_joined, email, is_active, is_staff, name, slug,
+                   user_type, username, discord_username, avatar_url, claim_token, email_verified,
+                   pending_email, age_band, privacy_revision, language, avatar_source, uploaded_avatar)
+             VALUES (2, '', 0, '2030-01-01 00:00:00.000000', '', 1, 0, '', 'code_abc123', 'anonymous',
+                   'code_abc123', '', '', '', 0, '', '', '', 'en', 'gravatar', '')"
+        )
+        .insert()
+        .await?;
+        let session = db::query!(
+            "INSERT INTO session (title, slug, description, creation_time, modification_time, participants_limit,
+                   min_age, status, contact_email, duration, cover_image, event_id, ident,
+                   cover_image_original_name, facilitator_name, schedule_confirmed, contact_language)
+             VALUES ('Duel', 'duel', '', '2030-01-01 00:00:00', '2030-01-01 00:00:00', 4, 0, 'scheduled', '',
+                   'PT2H', '', {sibling}, 'duel', '', 'Host', 1, 'en')
+             RETURNING id"
+        )
+        .insert_returning_id()
+        .await?
+        .unwrap_or_default();
+        let state = serde_json::json!({
+            "anonymous_enrollment_active": true,
+            "anonymous_site_id": 1,
+            "anonymous_event_id": events.ours,
+            "anonymous_user_code": "abc123",
+        });
+        let seats = "SELECT COUNT(*) FROM session_participant WHERE session_id = ?";
+        let named = "SELECT COUNT(*) FROM user WHERE id = ? AND name <> ''";
+
+        // NOTE: refused through its own event's address, the code is sent back to the event it
+        // was activated for, which shows the request reached the anonymous state.
+        for (event, back) in [("ours", "/"), ("sibling", "/event/ours/")] {
+            app.post(format!("/event/{event}/session/{session}/enrollment/anonymous"))
+                .with_session(state.clone())
+                .form(serde_json::json!({ "action": "enroll", "name": "Wren" }))
+                .await
+                .assert_redirect_to(back);
+            assert_eq!(
+                count(seats, session).await?,
+                0,
+                "no seat is taken through /event/{event}/"
+            );
+            assert_eq!(
+                count(named, 2).await?,
+                0,
+                "the code is not renamed through /event/{event}/"
+            );
+        }
+        Ok(())
+    }
 }

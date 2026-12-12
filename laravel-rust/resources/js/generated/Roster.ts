@@ -2,4 +2,4 @@
 import type { EnrollFooterState } from "./EnrollFooterState";
 import type { Face } from "./Face";
 
-export type Roster = { sessionId: number, descriptionHtml: string, fields: Array<[string, Array<string>]>, confirmed: Array<Face>, waiting: Array<Face>, reportUrl: string, loginUrl: string, footer: EnrollFooterState | null, };
+export type Roster = { sessionId: number, descriptionHtml: string, fields: Array<[string, Array<string>]>, confirmed: Array<Face>, waiting: Array<Face>, reportUrl: string, loginUrl: string, footer: EnrollFooterState | null, anonymousSeat: boolean, };
