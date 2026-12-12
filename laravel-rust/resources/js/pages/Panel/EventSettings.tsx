@@ -3,6 +3,7 @@ import { type FormEvent, type ReactNode, useState } from "react";
 
 import type { Choice } from "../../generated/Choice";
 import type { EventSettings as Settings } from "../../generated/EventSettings";
+import type { Publication } from "../../generated/Publication";
 import type { ShellProps } from "../../layouts/Shell";
 
 import { Dropzone, type Picked } from "../../components/Dropzone";
@@ -17,6 +18,9 @@ type Props = {
   settings: Settings;
   startTime: string;
   endTime: string;
+  publication: Publication;
+  publicationTime: string;
+  publicationChoices: Choice[];
   coverUrl: string | null;
   logoUrl: string | null;
   editChoices: Choice[];
@@ -209,6 +213,64 @@ function DateField({
       />
       <FieldError id={id} error={error} />
     </div>
+  );
+}
+
+/** Django's Visibility card: the time belongs to "Publish at" alone, so it shows only while
+ * that one is picked. */
+function Visibility({
+  props,
+  errors,
+  t,
+}: {
+  props: Props;
+  errors: Errors;
+  t: (msgid: string) => string;
+}) {
+  const [choice, setChoice] = useState<string>(props.publication);
+  const id = "id_publication_time";
+  return (
+    <Card title={t("Visibility")}>
+      <div className="space-y-6">
+        <fieldset>
+          <legend className={LABEL}>{t("Who can see the event")}</legend>
+          <div className="space-y-2">
+            {props.publicationChoices.map((option) => (
+              <label key={option.value} className="flex items-start gap-2 text-sm text-foreground">
+                <input
+                  type="radio"
+                  name="publication"
+                  value={option.value}
+                  checked={choice === option.value}
+                  onChange={() => setChoice(option.value)}
+                  className="mt-1"
+                />
+                {option.label}
+              </label>
+            ))}
+          </div>
+          <FieldError id="id_publication" error={errors.publication} />
+        </fieldset>
+        {choice === "scheduled" && (
+          <div>
+            <label htmlFor={id} className={LABEL}>
+              {t("Publish at")}
+            </label>
+            <input
+              id={id}
+              name="publication_time"
+              type="datetime-local"
+              defaultValue={props.publicationTime}
+              aria-invalid={errors.publication_time !== undefined}
+              aria-describedby={described(id, true, errors.publication_time)}
+              className={INPUT}
+            />
+            <Help id={id}>{t("Leave empty to keep the event hidden until you pick a time.")}</Help>
+            <FieldError id={id} error={errors.publication_time} />
+          </div>
+        )}
+      </div>
+    </Card>
   );
 }
 
@@ -436,6 +498,7 @@ export default function EventSettings(props: Props) {
       <TabShell tabs={settingsTabs(chrome.event.slug, "general", t)}>
         <form id="settings-form" onSubmit={submit} className="max-w-2xl space-y-6">
           <Basics props={props} errors={errors} onCover={setCover} onLogo={setLogo} t={t} />
+          <Visibility props={props} errors={errors} t={t} />
           <Dates props={props} errors={errors} t={t} />
           <Defaults props={props} errors={errors} t={t} />
         </form>
