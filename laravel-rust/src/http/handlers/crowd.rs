@@ -22,6 +22,8 @@ const LOGIN_URL: &str = "/crowd/login-required/";
 pub(crate) enum ProfileTab {
     Profile,
     Parties,
+    Tickets,
+    Safety,
     Notifications,
     Privacy,
     // The avatar page lights no row.

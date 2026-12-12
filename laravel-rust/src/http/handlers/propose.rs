@@ -10,7 +10,7 @@
 use std::collections::BTreeMap;
 
 use laravel::db;
-use laravel::http::Redirect;
+use laravel::http::{Redirect, UploadedFile};
 use laravel::inertia::{self, props};
 use laravel::prelude::*;
 use laravel::rate_limit::Limit;
@@ -27,6 +27,7 @@ use crate::http::handlers::panel_facilitators::slugify;
 use crate::http::shell::{display_name, set_title, shell};
 use crate::markdown;
 use crate::propose_form::{self as form, Errors, Input, OrgField, answered, check_fields, unfold};
+use crate::uploads;
 
 const STEP_KEYS: [&str; 5] = ["personal", "category", "days", "details", "review"];
 const LOGIN_URL: &str = "/crowd/login-required/";
@@ -55,6 +56,11 @@ struct State {
     session_data: Map<String, Value>,
     #[serde(default)]
     track_pks: Vec<i64>,
+    // Django's `cover_image_temp`: the stashed cover's path under the media root.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    cover_image_temp: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    cover_image_temp_name: Option<String>,
 }
 
 /// What a step POST hands the page it redirects to: which step, and on a refusal what was
@@ -964,6 +970,13 @@ async fn details_props(wizard: &Wizard, shown: &Shown, state: &State) -> laravel
         "publicFields": descriptors.iter().filter(|(public, _)| *public).map(|(_, value)| value).collect::<Vec<_>>(),
         "privateFields": descriptors.iter().filter(|(public, _)| !*public).map(|(_, value)| value).collect::<Vec<_>>(),
         "tracks": tracks,
+        "cover": {
+            "url": state.cover_image_temp.as_ref().filter(|path| uploads::media_root().join(path).is_file())
+                .map(|path| format!("/media/{path}")),
+            "name": state.cover_image_temp_name.clone().unwrap_or_default(),
+            "error": errors.get("cover_image").and_then(|problems| problems.first())
+                .map(|problem| locale.t(problem)),
+        },
         "trackError": errors_of("track_pks").into_iter().next(),
         "reusable": reusable(wizard, &fields, !durations.is_empty()).await?,
     }))
@@ -1075,7 +1088,9 @@ pub(crate) async fn show(Params(slug): Params<String>, request: Request) -> lara
     let (shown, state) = if let Some(shown) = shown {
         (shown, read_state(&request, &slug)?)
     } else {
-        // A fresh visit starts over; one category is picked for the proposer.
+        // A fresh visit starts over, its stashed cover with it; one category is picked for
+        // the proposer.
+        delete_cover(&mut read_state(&request, &slug)?);
         let state = State {
             category_id: wizard.category.as_ref().map(|category| category.id),
             ..State::default()
@@ -1316,7 +1331,21 @@ pub(crate) async fn details(Params(slug): Params<String>, request: Request) -> l
     }
     let fields = wizard.session_fields().await?;
     let tracks = wizard.tracks().await?;
-    let (data, track_ids, errors) = check_details(&wizard, &fields, &tracks, &input);
+    let (data, track_ids, mut errors) = check_details(&wizard, &fields, &tracks, &input);
+    let cover: CoverInput = request.parse()?;
+    match cover.cover_image {
+        Some(file) => match stash_cover(&mut state, &file).await? {
+            Ok(()) => write_state(&request, &slug, &state)?,
+            Err(problem) => {
+                errors.insert("cover_image".to_owned(), vec![problem.to_owned()]);
+            }
+        },
+        None if cover.cover_image_clear.is_some_and(|flag| !flag.is_empty()) => {
+            delete_cover(&mut state);
+            write_state(&request, &slug, &state)?;
+        }
+        None => {}
+    }
     if !errors.is_empty() {
         tracing::info!(event = %slug, fields = ?errors.keys().collect::<Vec<_>>(), "proposal details refused");
         return show_step(&request, &slug, &refused("details", input, errors));
@@ -1331,6 +1360,65 @@ pub(crate) async fn review(Params(slug): Params<String>, request: Request) -> la
     let input: Input = request.parse()?;
     let to = if is_back(&input) { "details" } else { "review" };
     show_step(&request, &slug, &step(to))
+}
+
+// ---- the cover stash -----------------------------------------------------------------------
+
+/// The cover the session step posts beside its fields (Django's `image_form`).
+#[derive(serde::Deserialize, laravel::validation::Validate)]
+#[validate(anyone)]
+pub(crate) struct CoverInput {
+    cover_image: Option<UploadedFile>,
+    #[serde(rename = "cover_image-clear")]
+    cover_image_clear: Option<String>,
+}
+
+/// Django's `_discard_stored_cover`: cleanup only, so a refused delete is a warning.
+fn delete_cover(state: &mut State) {
+    if let Some(path) = state.cover_image_temp.take()
+        && let Err(error) = std::fs::remove_file(uploads::media_root().join(&path))
+    {
+        tracing::warn!(%error, %path, "stashed wizard cover not deleted");
+    }
+    state.cover_image_temp_name = None;
+}
+
+/// Django's `stash_wizard_cover`: the picked cover waits under `propose-wizard/` until the
+/// proposal is sent, so a step back and forth keeps it.
+async fn stash_cover(state: &mut State, file: &UploadedFile) -> laravel::Result<Result<(), &'static str>> {
+    let bytes = file.bytes().await.map_err(|error| {
+        tracing::warn!(%error, "proposal cover unreadable");
+        laravel::abort(400)
+    })?;
+    if let Err(problem) = uploads::check_image(&bytes) {
+        return Ok(Err(problem));
+    }
+    delete_cover(state);
+    let name = file.client_name().chars().take(255).collect::<String>();
+    let name = if name.is_empty() { "cover".to_owned() } else { name };
+    state.cover_image_temp = Some(uploads::store("propose-wizard", &name, &bytes)?);
+    state.cover_image_temp_name = Some(name);
+    Ok(Ok(()))
+}
+
+/// Django's `pop_wizard_cover`: the stashed cover becomes the session's, under `sessions/`.
+fn pop_cover(state: &State) -> laravel::Result<(String, String)> {
+    let Some(path) = state.cover_image_temp.as_deref() else {
+        return Ok((String::new(), String::new()));
+    };
+    let stashed = uploads::media_root().join(path);
+    let Ok(bytes) = std::fs::read(&stashed) else {
+        return Ok((String::new(), String::new()));
+    };
+    let name = state
+        .cover_image_temp_name
+        .clone()
+        .unwrap_or_else(|| "cover".to_owned());
+    let stored = uploads::store("sessions", &name, &bytes)?;
+    if let Err(error) = std::fs::remove_file(&stashed) {
+        tracing::warn!(%error, %path, "stashed wizard cover not deleted");
+    }
+    Ok((stored, name))
 }
 
 // ---- the submit ----------------------------------------------------------------------------
@@ -1404,6 +1492,8 @@ struct Proposal<'a> {
     contact: String,
     language: &'static str,
     now: String,
+    // The stashed cover, moved where Django's `upload_to` puts a session's: (path, name).
+    cover: (String, String),
     offered: Vec<&'a Offer>,
     session_answers: Vec<(String, String)>,
     personal_answers: Vec<(String, String)>,
@@ -1483,6 +1573,7 @@ async fn proposal<'a>(
             Locale::Pl => "pl",
         },
         now: stored(laravel::now().timestamp()),
+        cover: pop_cover(state)?,
         offered: wizard
             .offers
             .iter()
@@ -1542,6 +1633,7 @@ async fn session_row(tx: &mut db::AnyTransaction<'_>, proposal: &Proposal<'_>) -
         category_id,
         contact,
         now,
+        cover: (cover, cover_name),
         ..
     } = proposal;
     let language = proposal.language;
@@ -1551,7 +1643,8 @@ async fn session_row(tx: &mut db::AnyTransaction<'_>, proposal: &Proposal<'_>) -
              category_id, presenter_id, status, contact_email, duration, cover_image, deleted_at, event_id, ident,
              cover_image_original_name, facilitator_name, schedule_confirmed, acceptance_mailed_at, contact_language)
          VALUES ({title}, {session_slug}, {description}, {now}, {now}, {limit}, {min_age}, {category_id}, {user_id},
-             'pending', {contact}, {duration}, '', NULL, {event_id}, '', '', {host}, 0, NULL, {language}) RETURNING id"
+             'pending', {contact}, {duration}, {cover}, NULL, {event_id}, '', {cover_name}, {host}, 0, NULL, {language})
+         RETURNING id"
     )
     .insert_returning_id()
     .await?

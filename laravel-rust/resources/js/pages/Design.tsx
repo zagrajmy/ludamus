@@ -1,10 +1,12 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 
 import type { Pill } from "../generated/Pill";
 import type { Session } from "../generated/Session";
 
 import { Card } from "../components/event/CardGrid";
 import { FormCombobox } from "../components/FormCombobox";
+import { listBulletOutline, mapOutline, squares2x2Outline } from "../components/icons";
+import { Switcher } from "../components/Switcher";
 import { useT } from "../i18n";
 import { Shell, type ShellProps } from "../layouts/Shell";
 
@@ -107,7 +109,8 @@ function Tile({ code, wide, children }: { code: string; wide?: boolean; children
 
 /**
  * Django's `design.html`, the Tessera preview, as far as this slice has its components: the
- * buttons, the multiple-choice combobox in a form, and the session card's tags cloud.
+ * buttons, the segmented switcher, the multiple-choice combobox in a form, and the session
+ * card's tags cloud.
  */
 export default function Design({ shell }: { shell: ShellProps }) {
   return (
@@ -120,6 +123,7 @@ export default function Design({ shell }: { shell: ShellProps }) {
 function DesignBody() {
   const { t } = useT();
   const session = overflowSession();
+  const [view, setView] = useState("b");
   return (
     <>
       <h1 className="text-2xl sm:text-3xl font-bold text-foreground mb-2">Tessera</h1>
@@ -151,6 +155,19 @@ function DesignBody() {
               ]}
             />
           </form>
+        </Tile>
+        <Tile code="switcher">
+          <Switcher
+            name="design-switcher"
+            label="Example switcher"
+            value={view}
+            onChange={setView}
+            segments={[
+              { value: "a", icon: listBulletOutline, title: "List", label: "List view" },
+              { value: "b", icon: squares2x2Outline, title: "Grid", label: "Grid view" },
+              { value: "c", icon: mapOutline, title: "Map", label: "Map view" },
+            ]}
+          />
         </Tile>
         <Tile code="event/_session_card.html" wide>
           <div className="session-grid w-full grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4">

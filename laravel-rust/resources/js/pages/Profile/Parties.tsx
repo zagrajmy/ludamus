@@ -234,7 +234,13 @@ export default function Parties({
   const companionDialog = useUrlDialog("add-companion");
   const canAddCompanion = companions.length < maxCompanions;
   return (
-    <ProfileLayout shell={shell} sidebar={sidebar} title={t("Parties")} closeUrl="/crowd/profile/">
+    <ProfileLayout
+      shell={shell}
+      sidebar={sidebar}
+      title={t("Parties")}
+      closeUrl="/crowd/profile/"
+      height="full"
+    >
       <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 mb-4">
         <div>
           <p className="font-semibold">{t("Your parties")}</p>

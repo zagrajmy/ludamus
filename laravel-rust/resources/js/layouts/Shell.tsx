@@ -1,34 +1,42 @@
 import { router } from "@inertiajs/react";
-import {
-  Dialog,
-  DialogBackdrop,
-  DialogContent,
-  DialogShortcut,
-  DialogTitle,
-  DialogTrigger,
-} from "@ui-sdk/react/dialog";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
+import type { CommandData, CommandItem } from "../command-menu/menu";
 import type { ShellProps } from "../generated/ShellProps";
 
+import {
+  loadCommandMenu,
+  markShellHydrated,
+  setCommandData,
+  toggleCommandMenu,
+} from "../command-menu";
 import { Avatar } from "../components/Avatar";
 import { LogoLockup, LogoMark } from "../components/Brand";
 import { ConsentBanner, ConsentReopen } from "../components/ConsentBanner";
 import { DisclosureMenu } from "../components/DisclosureMenu";
 import { FlashRegion } from "../components/FlashRegion";
-import { Icon } from "../components/Icon";
+import { Icon, type IconData } from "../components/Icon";
 import {
+  arrowRightOnRectangleMini,
   arrowRightOnRectangleOutline,
   bellOutline,
-  calendarDaysOutline,
+  calendarDaysMini,
+  computerDesktopMini,
+  homeMini,
   homeOutline,
+  languageMini,
   magnifyingGlassOutline,
+  moonMini,
+  squares2x2Mini,
   squares2x2Outline,
-  sunOutline,
+  sunMini,
+  swatchMini,
+  userCircleMini,
   userCircleOutline,
 } from "../components/icons";
 import { NotificationLink, NotificationOverlay } from "../components/NotificationLink";
-import { LocaleContext, type Locale, type Translate, translator, useT } from "../i18n";
+import { LocaleContext, loadCatalog, type Locale, type Translate, translator, useT } from "../i18n";
+import { installSound, isEnabled as isSoundEnabled, setEnabled as setSoundEnabled } from "../sound";
 
 export type { ShellProps };
 
@@ -157,88 +165,112 @@ function AccountMenu({ shell }: { shell: ShellProps }) {
   );
 }
 
-const commandItem =
-  "flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm text-foreground-secondary hover:bg-bg-tertiary hover:text-foreground focus-visible:bg-bg-tertiary outline-none";
-
-function CommandMenu({ shell, setTheme }: { shell: ShellProps; setTheme: (theme: Theme) => void }) {
-  const translate = useT();
+/** Django's `command-menu.html`: what the menu offers, as links and the settings it runs. */
+function commandData(
+  shell: ShellProps,
+  translate: Translate,
+  theme: Theme,
+  setTheme: (theme: Theme) => void,
+): CommandData {
   const { t } = translate;
-  const switchLanguage = (language: Locale) => () => {
-    router.post("/language/", { language, next: shell.path });
+  const { links } = shell;
+  const goTo: CommandItem[] = [{ label: t("Events"), glyph: calendarDaysMini, href: links.home }];
+  if (shell.viewer === null) {
+    goTo.push({ label: t("Log in"), glyph: arrowRightOnRectangleMini, href: links.login });
+  } else {
+    goTo.push({ label: t("Your dashboard"), glyph: homeMini, href: links.dashboard });
+    if (links.panel !== null) {
+      goTo.push({ label: t("Panel"), glyph: squares2x2Mini, href: links.panel });
+    }
+    goTo.push(
+      { label: t("Edit profile"), glyph: userCircleMini, href: links.profile },
+      { label: t("Log out"), glyph: arrowRightOnRectangleMini, href: links.logout },
+    );
+  }
+  const language = (code: Locale, name: string, flag: string): CommandItem => ({
+    label: name,
+    glyph: flag,
+    lang: code,
+    checked: shell.locale === code,
+    // The new language's catalog arrives before the page re-renders in it.
+    run: () =>
+      void loadCatalog(code).then(() =>
+        router.post("/language/", { language: code, next: shell.path }),
+      ),
+  });
+  const themeGlyph: Record<Theme, IconData> = {
+    system: computerDesktopMini,
+    light: sunMini,
+    dark: moonMini,
   };
+  return {
+    copy: {
+      title: t("Command menu"),
+      placeholder: t("Search or jump to…"),
+      empty: t("No results found."),
+      back: t("Back"),
+    },
+    groups: [
+      { heading: t("Go to"), rows: goTo },
+      {
+        heading: t("Settings"),
+        rows: [
+          {
+            // Findable by "language" in every language: whoever needs the switch may not read
+            // the one on screen.
+            label: t("Language"),
+            glyph: languageMini,
+            keywords: ["language", "język"],
+            items: [language("pl", "Polski", "🇵🇱"), language("en", "English", "🇬🇧")],
+          },
+          {
+            label: t("Theme"),
+            glyph: swatchMini,
+            items: themes.map((choice) => ({
+              label: themeTitles(translate)[choice],
+              glyph: themeGlyph[choice],
+              checked: theme === choice,
+              run: () => setTheme(choice),
+            })),
+          },
+        ],
+      },
+    ],
+  };
+}
+
+function CommandMenuButton() {
+  const { t } = useT();
+  const [shortcut, setShortcut] = useState("Ctrl K");
+  useEffect(() => {
+    if (/Mac|iPhone|iPad/.test(navigator.userAgent)) setShortcut("⌘K");
+  }, []);
   return (
-    <Dialog>
-      <DialogTrigger
-        shortcut="mod+k"
-        aria-label={t("Open command menu")}
-        className="h-9 px-2 rounded-full flex items-center gap-1.5 cursor-pointer transition-colors duration-150 hover:bg-bg-tertiary focus:outline-none focus-visible:bg-bg-tertiary text-foreground-secondary hover:text-foreground-primary"
+    <button
+      type="button"
+      aria-haspopup="dialog"
+      aria-keyshortcuts="Control+K Meta+K"
+      onClick={toggleCommandMenu}
+      // A pointer or focus on the button is a likely opening: start loading.
+      onPointerEnter={() => void loadCommandMenu()}
+      onFocus={() => void loadCommandMenu()}
+      className="size-9 justify-center rounded-full flex items-center cursor-pointer transition-colors duration-150 hover:bg-bg-tertiary focus:outline-none focus-visible:bg-bg-tertiary text-foreground-secondary hover:text-foreground-primary md:w-42 md:mr-1 md:justify-start md:gap-2 md:ps-2.75 md:pe-2 md:rounded-[10px] md:bg-foreground/6 md:text-foreground-muted md:hover:bg-foreground/10 md:focus-visible:bg-foreground/10"
+    >
+      <Icon icon={magnifyingGlassOutline} className="size-5 md:size-4 shrink-0" />
+      <span className="sr-only md:not-sr-only md:flex-1 md:text-start md:text-sm">
+        {t("Search")}
+      </span>
+      <kbd
+        aria-hidden="true"
+        className="hidden md:inline-flex items-center h-5 px-1.5 rounded-[5px] border border-border bg-bg-secondary font-sans text-[11px] font-medium tracking-wide whitespace-nowrap text-foreground-muted"
       >
-        <Icon icon={magnifyingGlassOutline} className="w-5 h-5" />
-        <DialogShortcut className="hidden md:inline font-sans text-xs text-foreground-muted" />
-      </DialogTrigger>
-      <DialogBackdrop className="fixed inset-0 z-50 bg-black/30" />
-      <DialogContent className="modal fixed left-1/2 top-24 z-50 w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 rounded-xl border border-border bg-bg-secondary p-2 shadow-(--shadow-elevated)">
-        <DialogTitle className="sr-only">{t("Command menu")}</DialogTitle>
-        <p className="px-3 pt-2 pb-1 text-xs font-semibold text-foreground-muted">{t("Go to")}</p>
-        <a href="/" className={commandItem}>
-          <Icon icon={calendarDaysOutline} className="w-4 h-4" />
-          {t("Events")}
-        </a>
-        {shell.viewer === null ? (
-          <a href={shell.links.login} className={commandItem}>
-            <Icon icon={arrowRightOnRectangleOutline} className="w-4 h-4" />
-            {t("Log in")}
-          </a>
-        ) : (
-          <a href={shell.links.dashboard} className={commandItem}>
-            <Icon icon={homeOutline} className="w-4 h-4" />
-            {t("Your dashboard")}
-          </a>
-        )}
-        <p className="px-3 pt-3 pb-1 text-xs font-semibold text-foreground-muted">
-          {t("Settings")}
-        </p>
-        <div className="flex items-center gap-2 px-3 py-1 text-sm text-foreground-secondary">
-          {t("Language")}:
-          <button
-            type="button"
-            lang="pl"
-            aria-pressed={shell.locale === "pl"}
-            onClick={switchLanguage("pl")}
-            className={commandItem}
-          >
-            🇵🇱 Polski
-          </button>
-          <button
-            type="button"
-            lang="en"
-            aria-pressed={shell.locale === "en"}
-            onClick={switchLanguage("en")}
-            className={commandItem}
-          >
-            🇬🇧 English
-          </button>
-        </div>
-        <div className="flex items-center gap-2 px-3 py-1 text-sm text-foreground-secondary">
-          <Icon icon={sunOutline} className="w-4 h-4" />
-          {t("Theme")}:
-          {themes.map((theme) => (
-            <button
-              key={theme}
-              type="button"
-              onClick={() => setTheme(theme)}
-              className={commandItem}
-            >
-              {themeTitles(translate)[theme]}
-            </button>
-          ))}
-        </div>
-      </DialogContent>
-    </Dialog>
+        {shortcut}
+      </kbd>
+    </button>
   );
 }
 
-function Navbar({ shell, setTheme }: { shell: ShellProps; setTheme: (theme: Theme) => void }) {
+function Navbar({ shell }: { shell: ShellProps }) {
   const { t } = useT();
   return (
     <nav className="sticky top-0 z-50 border-b bg-bg-secondary border-border panel:static print:hidden">
@@ -280,7 +312,7 @@ function Navbar({ shell, setTheme }: { shell: ShellProps; setTheme: (theme: Them
             </div>
           </div>
           <div className="flex items-center gap-2 -translate-y-px">
-            <CommandMenu shell={shell} setTheme={setTheme} />
+            <CommandMenuButton />
             {shell.notifications !== null && (
               <Notifications notifications={shell.notifications} path={shell.path} />
             )}
@@ -418,28 +450,27 @@ function ThemeSwitcher({ theme, setTheme }: { theme: Theme; setTheme: (theme: Th
 
 function SoundToggle() {
   const { t } = useT();
-  const [on, setOn] = useState(false);
+  const [on, setOn] = useState(true);
   useEffect(() => {
-    try {
-      setOn(window.localStorage.getItem("sound") === "on");
-    } catch {
-      setOn(false);
-    }
+    setOn(isSoundEnabled());
+    return installSound();
   }, []);
   const toggle = () => {
+    setSoundEnabled(!on);
     setOn(!on);
-    try {
-      window.localStorage.setItem("sound", on ? "off" : "on");
-    } catch {
-      // NOTE: private windows refuse storage; the toggle then lasts for this page only.
-    }
   };
   return (
     <label
       className="group inline-flex items-center justify-center p-1.5 rounded-full cursor-pointer bg-bg-tertiary text-foreground-muted transition-colors hover:text-foreground border border-transparent hover:border-border has-checked:text-foreground has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-primary"
       title={on ? t("Mute interface sounds") : t("Enable interface sounds")}
     >
-      <input type="checkbox" className="peer sr-only" checked={on} onChange={toggle} />
+      <input
+        type="checkbox"
+        className="peer sr-only"
+        data-sound-toggle
+        checked={on}
+        onChange={toggle}
+      />
       <span className="sr-only">{t("Toggle interface sound")}</span>
       <svg
         fill="none"
@@ -595,6 +626,11 @@ export function Shell({
     applyTheme(next);
     setThemeState(next);
   };
+  setCommandData(commandData(shell, translator(shell.locale), theme, setTheme));
+  useEffect(() => {
+    document.documentElement.lang = shell.locale;
+  }, [shell.locale]);
+  useEffect(markShellHydrated, []);
   return (
     <LocaleContext.Provider value={shell.locale}>
       <div
@@ -602,7 +638,7 @@ export function Shell({
         ref={scroller}
         className={`app-scroll relative ${panel ? "panel-shell" : ""}`}
       >
-        <Navbar shell={shell} setTheme={setTheme} />
+        <Navbar shell={shell} />
         {main === null ? (
           children
         ) : (

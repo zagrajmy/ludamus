@@ -18,6 +18,8 @@ pub(crate) mod handlers {
     pub(crate) mod crowd_parties;
     pub(crate) mod crowd_privacy;
     pub(crate) mod crowd_profile;
+    pub(crate) mod crowd_safety;
+    pub(crate) mod crowd_tickets;
     pub(crate) mod design;
     pub(crate) mod encounters;
     pub(crate) mod enroll;
@@ -67,6 +69,7 @@ pub(crate) mod handlers {
     pub(crate) mod sphere_settings;
     pub(crate) mod sphere_team;
     pub(crate) mod staging_inbox;
+    pub(crate) mod ticket_claims;
     pub(crate) mod ticket_orders;
     pub(crate) mod ticket_shop;
 }

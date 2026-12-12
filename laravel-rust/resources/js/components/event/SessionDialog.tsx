@@ -203,16 +203,18 @@ function About({ session, roster }: { session: Session; roster: Roster | null })
         </div>
       )}
       {roster !== null && roster.fields.some(([, values]) => values.length > 0) && (
-        <dl className="mb-6 grid gap-2 text-sm">
-          {roster.fields
-            .filter(([, values]) => values.length > 0)
-            .map(([name, values]) => (
-              <div key={name}>
-                <dt className="font-semibold text-foreground-secondary">{name}</dt>
-                <dd className="text-foreground">{values.join(", ")}</dd>
-              </div>
-            ))}
-        </dl>
+        <div className="mb-6" data-session-fields>
+          <dl className="grid gap-2 text-sm">
+            {roster.fields
+              .filter(([, values]) => values.length > 0)
+              .map(([name, values]) => (
+                <div key={name}>
+                  <dt className="font-semibold text-foreground-secondary">{name}</dt>
+                  <dd className="text-foreground">{values.join(", ")}</dd>
+                </div>
+              ))}
+          </dl>
+        </div>
       )}
     </>
   );
@@ -320,23 +322,25 @@ function Body({
       data-session-body={session.id}
     >
       <div className="scrollview-fade scrollview-fade-y-12 px-6 py-4 text-foreground">
-        <div className="flex items-center justify-between gap-3 mb-4 flex-wrap text-sm">
-          {session.host !== "" && (
-            <div className="flex items-center gap-3 min-w-0">
-              <span className="shrink-0 relative" data-morph="avatar">
-                <Avatar name={session.host} url={session.hostAvatar} size="size-9" />
-              </span>
-              <div className="font-medium text-foreground" data-morph="host">
-                {session.host}
+        <div data-session-info>
+          <div className="flex items-center justify-between gap-3 mb-4 flex-wrap text-sm">
+            {session.host !== "" && (
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="shrink-0 relative" data-morph="avatar">
+                  <Avatar name={session.host} url={session.hostAvatar} size="size-9" />
+                </span>
+                <div className="font-medium text-foreground" data-morph="host">
+                  {session.host}
+                </div>
               </div>
-            </div>
-          )}
-          {(session.takesEnrollment || live.enrolled > 0) && (
-            <SessionRoster session={session} live={live} />
-          )}
+            )}
+            {(session.takesEnrollment || live.enrolled > 0) && (
+              <SessionRoster session={session} live={live} />
+            )}
+          </div>
+          <Facts session={session} slug={slug} />
+          <About session={session} roster={roster} />
         </div>
-        <Facts session={session} slug={slug} />
-        <About session={session} roster={roster} />
         {roster?.footer &&
           !roster.footer.available &&
           roster.footer.ended && (

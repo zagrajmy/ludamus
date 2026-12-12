@@ -5,6 +5,7 @@ import type { ProfileSidebar } from "../generated/ProfileSidebar";
 import type { ProfileTab } from "../generated/ProfileTab";
 import type { ShellProps } from "./Shell";
 
+import { type SheetParts, reopenInvalid, wireBottomSheet } from "../bottom-sheet";
 import { Avatar } from "../components/Avatar";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { Icon, type IconData } from "../components/Icon";
@@ -18,7 +19,7 @@ import {
   usersOutline,
   xMarkOutline,
 } from "../components/icons";
-import { translator, useT } from "../i18n";
+import { useT } from "../i18n";
 import { Shell } from "./Shell";
 
 function NavLink({
@@ -30,8 +31,7 @@ function NavLink({
   hint,
   badge,
 }: {
-  // Tickets and Safety have no page here yet, so they never light up.
-  tab?: ProfileTab;
+  tab: ProfileTab;
   active: ProfileTab;
   href: string;
   icon: IconData;
@@ -105,6 +105,7 @@ function Sidebar({ sidebar }: { sidebar: ProfileSidebar }) {
           badge={sidebar.partiesBadge}
         />
         <NavLink
+          tab="tickets"
           active={active}
           href="/crowd/profile/tickets/"
           icon={ticketOutline}
@@ -112,6 +113,7 @@ function Sidebar({ sidebar }: { sidebar: ProfileSidebar }) {
           hint={t("Entry codes for events")}
         />
         <NavLink
+          tab="safety"
           active={active}
           href="/crowd/profile/safety/"
           icon={shieldExclamationOutline}
@@ -139,47 +141,141 @@ function Sidebar({ sidebar }: { sidebar: ProfileSidebar }) {
   );
 }
 
-/** Django's `profile_base.html` with its `{% bottom_sheet %}`: the sidebar, and the section
- * as a card beside it. */
+/** Django's `{% bottom_sheet %}`: a card from `lg` up, a modal sheet below it with a handle
+ * to drag, a Close link, and a question before a half-filled form is thrown away. */
+function BottomSheet({
+  id,
+  title,
+  closeUrl,
+  height,
+  open,
+  children,
+}: {
+  id: string;
+  title: string;
+  closeUrl: string;
+  height: "full" | "half";
+  open: boolean;
+  children: ReactNode;
+}) {
+  const { t } = useT();
+  const section = useRef<HTMLElement>(null);
+  const backdrop = useRef<HTMLDivElement>(null);
+  const close = useRef<HTMLAnchorElement>(null);
+  const handle = useRef<HTMLButtonElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const [discard, setDiscard] = useState<(() => void) | null>(null);
+  const parts = (): SheetParts | null => {
+    const [el, back, link, grip, name] = [
+      section.current,
+      backdrop.current,
+      close.current,
+      handle.current,
+      heading.current,
+    ];
+    if (el === null || back === null || link === null || grip === null || name === null) {
+      return null;
+    }
+    return {
+      el,
+      backdrop: back,
+      closeLink: link,
+      handle: grip,
+      title: name,
+      confirmDiscard: (then) => setDiscard(() => then),
+    };
+  };
+  useEffect(() => {
+    const found = parts();
+    return found === null ? undefined : wireBottomSheet(found);
+    // NOTE: wired again when the page opens or shuts the sheet, as a fresh Django page would.
+  }, [open]);
+  // NOTE: each page Inertia lands on (a refused form comes back in place) says again whether a
+  // field is invalid.
+  const landed = usePage();
+  useEffect(() => {
+    const found = parts();
+    if (found !== null) reopenInvalid(found);
+  }, [landed]);
+  return (
+    <>
+      <section
+        ref={section}
+        id={id}
+        className="bottom-sheet"
+        data-bottom-sheet=""
+        data-height={height}
+        data-open={open ? "" : undefined}
+        aria-labelledby={`${id}-title`}
+      >
+        <button
+          ref={handle}
+          type="button"
+          className="bottom-sheet-handle"
+          data-label-grow={t("Expand to full height")}
+          data-label-shrink={t("Shrink to half height")}
+          aria-label={t("Expand to full height")}
+        />
+        <div className="bottom-sheet-header">
+          <h1
+            ref={heading}
+            id={`${id}-title`}
+            className="text-lg lg:text-xl font-semibold min-w-0 break-words outline-none"
+            tabIndex={-1}
+          >
+            {title}
+          </h1>
+          <a
+            ref={close}
+            href={closeUrl}
+            className="bottom-sheet-close icon-btn size-11 items-center justify-center"
+          >
+            <Icon icon={xMarkOutline} className="w-5 h-5" />
+            <span className="sr-only">{t("Close")}</span>
+          </a>
+        </div>
+        <div className="bottom-sheet-body">{children}</div>
+      </section>
+      <div ref={backdrop} className="bottom-sheet-backdrop" hidden />
+      <ConfirmDialog
+        open={discard !== null}
+        message={t("Discard your unsaved changes?")}
+        labels={{ title: t("Please confirm"), cancel: t("Cancel"), confirm: t("Discard") }}
+        onClose={() => setDiscard(null)}
+        onConfirm={() => discard?.()}
+      />
+    </>
+  );
+}
+
+/** Django's `profile_base.html`: the sidebar, and the section beside it in a bottom sheet. */
 export function ProfileLayout({
   shell,
   sidebar,
   title,
   closeUrl,
+  height = "half",
+  sheetId = "profile-section",
+  open = true,
   children,
 }: {
   shell: ShellProps;
   sidebar: ProfileSidebar;
   title: string;
   closeUrl: string;
+  height?: "full" | "half";
+  sheetId?: string;
+  open?: boolean;
   children: ReactNode;
 }) {
-  const { t } = translator(shell.locale);
   return (
     <Shell shell={shell}>
       <div className="max-w-5xl mx-auto w-full min-w-0 flex flex-col lg:flex-row lg:items-start gap-6">
         <Sidebar sidebar={sidebar} />
         <div className="flex-1 min-w-0">
-          <section
-            id="profile-section"
-            className="rounded-2xl border border-border bg-bg-secondary p-4 sm:p-6"
-            aria-labelledby="profile-section-title"
-          >
-            <div className="flex items-start justify-between gap-3 mb-4">
-              <h1
-                id="profile-section-title"
-                className="text-lg lg:text-xl font-semibold min-w-0 break-words outline-none"
-                tabIndex={-1}
-              >
-                {title}
-              </h1>
-              <a href={closeUrl} className="lg:hidden icon-btn size-11 items-center justify-center">
-                <Icon icon={xMarkOutline} className="w-5 h-5" />
-                <span className="sr-only">{t("Close")}</span>
-              </a>
-            </div>
+          <BottomSheet id={sheetId} title={title} closeUrl={closeUrl} height={height} open={open}>
             {children}
-          </section>
+          </BottomSheet>
         </div>
       </div>
     </Shell>

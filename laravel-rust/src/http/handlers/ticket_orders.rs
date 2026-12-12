@@ -477,7 +477,7 @@ fn page_state(order: &OrderFound, now: &str) -> OrderPageState {
 }
 
 /// Django's `qr_svg(code, scale=5)` as a data URL.
-fn qr_data_url(code: &str) -> String {
+pub(crate) fn qr_data_url(code: &str) -> String {
     use base64::Engine;
     use qrcode::render::svg;
     qrcode::QrCode::new(code.as_bytes()).map_or_default(|qr| {

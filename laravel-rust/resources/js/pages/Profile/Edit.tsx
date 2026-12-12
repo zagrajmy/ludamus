@@ -187,12 +187,16 @@ function VerifyDialog({
   );
 }
 
+const hasErrors = (form: ProfileForm) =>
+  form.nameError !== null || form.emailError !== null || form.discordUsernameError !== null;
+
 /** Django's `user/user/edit.html`: the display name, email and Discord username. */
 export default function Edit({
   shell,
   sidebar,
   form,
   next,
+  open,
   verification,
 }: {
   shell: ShellProps;
@@ -212,8 +216,11 @@ export default function Edit({
       sidebar={sidebar}
       title={t("Personal Information")}
       closeUrl="/crowd/profile/"
+      sheetId="personal"
+      height={hasErrors(form) ? "full" : "half"}
+      open={open}
     >
-      <form id="personal" action={action} method="post" onSubmit={postForm}>
+      <form action={action} method="post" onSubmit={postForm}>
         <Field
           name="name"
           label={t("Display name")}
