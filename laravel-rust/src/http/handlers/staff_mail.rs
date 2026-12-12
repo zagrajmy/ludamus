@@ -9,6 +9,7 @@ use laravel::db;
 use laravel::prelude::*;
 use sha2::{Digest, Sha256};
 
+use crate::django_session::hex;
 use crate::http::context::Context;
 use crate::moderation_mail::reference;
 
@@ -18,14 +19,6 @@ const SIGNATURE_TOLERANCE_SECONDS: i64 = 300;
 const ADDRESS_MAX_LENGTH: usize = 254;
 /// Django's `CASE_EMAIL_LINE_MAX_LENGTH`: a subject, a name or a Message-ID.
 const LINE_MAX_LENGTH: usize = 255;
-
-fn hex(bytes: &[u8]) -> String {
-    bytes
-        .iter()
-        .flat_map(|byte| [byte >> 4, byte & 0x0f])
-        .filter_map(|nibble| char::from_digit(u32::from(nibble), 16))
-        .collect()
-}
 
 fn hex_bytes(text: &str) -> Option<Vec<u8>> {
     if !text.len().is_multiple_of(2) {
