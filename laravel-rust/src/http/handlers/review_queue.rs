@@ -1,6 +1,7 @@
-//! The event page's review queue (Django's `_proposal_section.html` for an organizer): every
-//! pending proposal not yet on the timetable, as a card that links to its review screen and
-//! states the times its host offered in place of a room.
+//! The event page's proposal sections (Django's `_proposal_section.html`): for an organizer,
+//! every pending proposal not yet on the timetable, as a card that links to its review
+//! screen; for anyone else signed in, their own such proposals. Each card states the times
+//! its host offered in place of a room.
 
 use std::collections::HashMap;
 
@@ -62,19 +63,37 @@ pub(crate) struct ProposalCard {
     cover_url: Option<String>,
     duration: String,
     limit: i64,
-    review_url: String,
+    // The review screen for an organizer; the edit page for an author who may edit.
+    url: Option<String>,
     // The earliest time offered, as the card's meta row prints it; empty for "Any time".
     first_offer: String,
     // The rest, read out to assistive tech after the visible "+N more".
     more_offers: Vec<String>,
 }
 
+/// Whose proposals a section lists: the organizer's review queue or the author's own.
+#[derive(Clone, Copy, Serialize, TS)]
+#[serde(rename_all = "lowercase")]
+#[ts(export)]
+pub(crate) enum QueueKind {
+    Review,
+    Own,
+}
+
 #[derive(Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename = "ReviewQueueProps")]
 pub(crate) struct ReviewQueue {
+    kind: QueueKind,
     wizard: bool,
     cards: Vec<ProposalCard>,
+}
+
+/// Which event a section is for and how its cards look and link.
+pub(crate) struct QueueEvent<'a> {
+    pub(crate) id: i64,
+    pub(crate) slug: &'a str,
+    pub(crate) placeholder_covers: bool,
 }
 
 fn offered_times(context: &Context, parts: Vec<PartRow>, slots: Vec<SlotRow>) -> HashMap<i64, Vec<Offered>> {
@@ -150,20 +169,9 @@ pub(crate) async fn offers_of(
         .collect())
 }
 
-/// The queue for an organizer while the call for proposals runs; `None` for anyone else.
-pub(crate) async fn review_queue(
-    context: &Context,
-    event_id: i64,
-    slug: &str,
-    placeholder_covers: bool,
-) -> laravel::Result<Option<ReviewQueue>> {
-    let Some(viewer) = context.viewer.as_ref() else {
-        return Ok(None);
-    };
-    if !viewer.is_superuser && viewer.sphere_role.is_none() {
-        return Ok(None);
-    }
-    let rows: Vec<ProposalRow> = db::query!(
+/// Django's `review_inbox_proposals`, narrowed to one presenter when `presenter` is set.
+async fn pending_proposals(event_id: i64, presenter: Option<i64>) -> laravel::Result<Vec<ProposalRow>> {
+    db::query!(
         "SELECT s.id AS id, s.title AS title, s.description AS description,
                 s.participants_limit AS participants_limit, s.duration AS duration,
                 s.cover_image AS cover_image,
@@ -173,10 +181,20 @@ pub(crate) async fn review_queue(
            LEFT JOIN user u ON u.id = s.presenter_id
           WHERE s.event_id = {event_id} AND s.status = 'pending' AND s.deleted_at IS NULL
             AND NOT EXISTS (SELECT 1 FROM agenda_item a WHERE a.session_id = s.id)
+            AND ({presenter} IS NULL OR s.presenter_id = {presenter})
           ORDER BY s.creation_time DESC, s.id DESC"
     )
     .select_as()
-    .await?;
+    .await
+}
+
+async fn cards(
+    context: &Context,
+    event: &QueueEvent<'_>,
+    rows: Vec<ProposalRow>,
+    url: impl Fn(i64) -> Option<String>,
+) -> laravel::Result<Vec<ProposalCard>> {
+    let event_id = event.id;
     let parts: Vec<PartRow> = db::query!(
         "SELECT v.session_id AS session_id, v.day AS day, v.part AS part
            FROM session_availability v JOIN session s ON s.id = v.session_id
@@ -194,7 +212,7 @@ pub(crate) async fn review_queue(
     .select_as()
     .await?;
     let mut offers = offered_times(context, parts, slots);
-    let cards = rows
+    Ok(rows
         .into_iter()
         .map(|row| {
             let offered = offers.remove(&row.id).unwrap_or_default();
@@ -205,7 +223,7 @@ pub(crate) async fn review_queue(
             let more_offers = labels.map(|offer| offer_label(context, offer, "l, j E")).collect();
             let cover_url = if !row.cover_image.is_empty() {
                 Some(format!("/media/{}", row.cover_image))
-            } else if placeholder_covers {
+            } else if event.placeholder_covers {
                 Some(placeholder_cover_url(row.id))
             } else {
                 None
@@ -220,15 +238,63 @@ pub(crate) async fn review_queue(
                 cover_url,
                 duration: duration_label(&row.duration),
                 limit: row.participants_limit,
-                review_url: format!("/event/{slug}/session/{}/accept/", row.id),
+                url: url(row.id),
                 first_offer,
                 more_offers,
                 title: row.title,
             }
         })
-        .collect::<Vec<_>>();
+        .collect())
+}
+
+/// The queue for an organizer while the call for proposals runs; `None` for anyone else.
+pub(crate) async fn review_queue(context: &Context, event: &QueueEvent<'_>) -> laravel::Result<Option<ReviewQueue>> {
+    let Some(viewer) = context.viewer.as_ref() else {
+        return Ok(None);
+    };
+    if !viewer.is_superuser && viewer.sphere_role.is_none() {
+        return Ok(None);
+    }
+    let rows = pending_proposals(event.id, None).await?;
+    let slug = event.slug;
+    let cards = cards(context, event, rows, |id| {
+        Some(format!("/event/{slug}/session/{id}/accept/"))
+    })
+    .await?;
     Ok((!cards.is_empty()).then(|| ReviewQueue {
+        kind: QueueKind::Review,
         wizard: viewer.is_superuser && viewer.sphere_role.is_none(),
+        cards,
+    }))
+}
+
+/// Django's `own_pending_proposals` section: a signed-in author's proposals still waiting,
+/// each linked to its edit page where facilitators may edit their sessions.
+pub(crate) async fn own_proposals(context: &Context, event: &QueueEvent<'_>) -> laravel::Result<Option<ReviewQueue>> {
+    let Some(viewer) = context.viewer.as_ref() else {
+        return Ok(None);
+    };
+    let rows = pending_proposals(event.id, Some(viewer.id)).await?;
+    if rows.is_empty() {
+        return Ok(None);
+    }
+    let event_id = event.id;
+    // NOTE: Django's `_edit_allowed`: the event's override, else the sphere's setting.
+    let edit_allowed = db::query!(
+        "SELECT COALESCE(e.allow_facilitator_session_edit, s.allow_facilitator_session_edit)
+           FROM event e JOIN sphere s ON s.id = e.sphere_id WHERE e.id = {event_id}"
+    )
+    .scalar::<bool>()
+    .await?
+    .unwrap_or(false);
+    let slug = event.slug;
+    let cards = cards(context, event, rows, |id| {
+        edit_allowed.then(|| format!("/event/{slug}/session/{id}/edit/"))
+    })
+    .await?;
+    Ok((!cards.is_empty()).then_some(ReviewQueue {
+        kind: QueueKind::Own,
+        wizard: false,
         cards,
     }))
 }

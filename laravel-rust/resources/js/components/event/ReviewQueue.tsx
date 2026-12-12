@@ -4,7 +4,7 @@ import type { ReviewQueueProps } from "../../generated/ReviewQueueProps";
 import { useT } from "../../i18n";
 import { Avatar } from "../Avatar";
 import { Icon } from "../Icon";
-import { calendarDaysMini, clockMini, inboxMini } from "../icons";
+import { calendarDaysMini, clockMini, inboxMini, lightBulbMini } from "../icons";
 import { CoverHeading } from "./SessionDialog";
 
 export type { ProposalCard, ReviewQueueProps };
@@ -29,8 +29,11 @@ function OfferedSlot({ card }: { card: ProposalCard }) {
   );
 }
 
-function Proposal({ card }: { card: ProposalCard }) {
+function Proposal({ card, own }: { card: ProposalCard; own: boolean }) {
   const { t, n } = useT();
+  const label = own
+    ? t("Edit proposal %(title)s", { title: card.title })
+    : t("Review proposal %(title)s", { title: card.title });
   return (
     <article
       className="h-full min-w-0 print:break-inside-avoid"
@@ -43,9 +46,11 @@ function Proposal({ card }: { card: ProposalCard }) {
         data-status="proposal"
         data-takes-enrollment="false"
       >
-        <a href={card.reviewUrl} className="session-link absolute inset-0 z-10 rounded-2xl">
-          <span className="sr-only">{t("Review proposal %(title)s", { title: card.title })}</span>
-        </a>
+        {card.url !== null && (
+          <a href={card.url} className="session-link absolute inset-0 z-10 rounded-2xl">
+            <span className="sr-only">{label}</span>
+          </a>
+        )}
         {card.coverUrl !== null && (
           <CoverHeading url={card.coverUrl} title={card.title} titleInset="ps-3" floor="min-h-40" />
         )}
@@ -98,39 +103,50 @@ function Proposal({ card }: { card: ProposalCard }) {
   );
 }
 
-/** Django's `_proposal_section.html` for an organizer: the proposals waiting for review. */
+/** Django's `_proposal_section.html`: the organizer's review queue, or the author's own
+ * proposals still waiting. */
 export function ReviewQueue({ queue }: { queue: ReviewQueueProps }) {
   const { t, n } = useT();
+  const own = queue.kind === "own";
   const wizard = t("Superuser magic: you see this without being an organizer of this event.");
+  const headingId = own ? "own-proposals-heading" : "pending-proposals-heading";
+  const count = queue.cards.length;
   return (
-    <section
-      className="mt-12 time-slot-section print:hidden"
-      aria-labelledby="pending-proposals-heading"
-    >
+    <section className="mt-12 time-slot-section print:hidden" aria-labelledby={headingId}>
       <div className="flex items-center gap-4 mb-4">
-        <h2
-          id="pending-proposals-heading"
-          className="inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold bg-warm-200 dark:bg-warm-800/30 text-warm-700 dark:text-warm-400"
-        >
-          <Icon icon={inboxMini} className="w-4 h-4" />
-          {t("Proposals to review")}
-          {queue.wizard && (
-            <span title={wizard} className="cursor-help" aria-hidden="true">
-              🧙
-            </span>
-          )}
-        </h2>
+        {own ? (
+          <h2
+            id={headingId}
+            className="inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold bg-amber-100 dark:bg-amber-900/10 text-amber-700 dark:text-amber-400"
+          >
+            <Icon icon={lightBulbMini} className="w-4 h-4" />
+            {t("Your pending proposals")}
+          </h2>
+        ) : (
+          <h2
+            id={headingId}
+            className="inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold bg-warm-200 dark:bg-warm-800/30 text-warm-700 dark:text-warm-400"
+          >
+            <Icon icon={inboxMini} className="w-4 h-4" />
+            {t("Proposals to review")}
+            {queue.wizard && (
+              <span title={wizard} className="cursor-help" aria-hidden="true">
+                🧙
+              </span>
+            )}
+          </h2>
+        )}
         {queue.wizard && <span className="sr-only">{wizard}</span>}
         <div className="h-px grow bg-border" />
         <span className="text-xs text-foreground-muted">
-          {n("%(counter)s waiting", "%(counter)s waiting", queue.cards.length, {
-            counter: queue.cards.length,
-          })}
+          {own
+            ? n("%(counter)s proposal", "%(counter)s proposals", count, { counter: count })
+            : n("%(counter)s waiting", "%(counter)s waiting", count, { counter: count })}
         </span>
       </div>
       <div className="session-grid grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4">
         {queue.cards.map((card) => (
-          <Proposal key={card.id} card={card} />
+          <Proposal key={card.id} card={card} own={own} />
         ))}
       </div>
     </section>

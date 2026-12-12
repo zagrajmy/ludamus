@@ -51,6 +51,7 @@ type Props = {
   sessions: Session[];
   roster: Roster | null;
   reviewQueue: ReviewQueueProps | null;
+  ownProposals: ReviewQueueProps | null;
 };
 
 /** Django's "You're signed up for N sessions!" box, each title opening its dialog. */
@@ -161,6 +162,7 @@ export default function Event({
   sessions,
   roster,
   reviewQueue,
+  ownProposals,
 }: Props) {
   const { t } = translator(shell.locale);
   const page = usePage<Props>();
@@ -393,6 +395,7 @@ export default function Event({
         )}
         {visible.size > 0 && layout}
       </div>
+      {ownProposals !== null && <ReviewQueue queue={ownProposals} />}
       {hero.isProposalActive && <ProposeCta slug={hero.slug} />}
       {reviewQueue !== null && <ReviewQueue queue={reviewQueue} />}
       <SessionDialog

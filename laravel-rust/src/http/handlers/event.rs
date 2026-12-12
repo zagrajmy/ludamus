@@ -16,7 +16,7 @@ use ts_rs::TS;
 use crate::dates;
 use crate::http::context::{Context, Locale, parse_stored};
 use crate::http::handlers::feed::placeholder_cover_url;
-use crate::http::handlers::review_queue::review_queue;
+use crate::http::handlers::review_queue::{QueueEvent, own_proposals, review_queue};
 use crate::http::shell::{Preview, display_name, gravatar, page_title, set_preview, shell, show_title, summary};
 use crate::markdown;
 
@@ -1445,10 +1445,22 @@ pub(crate) async fn show(Params(slug): Params<String>, request: Request) -> lara
     let signed_in = context.viewer.is_some();
     let anonymous_code = crate::http::handlers::anonymous::code(&context, &request).await?;
     let notices = programme.access.banners;
-    let review_queue = if proposal_window_open(&context, &event) {
-        review_queue(&context, event.id, &event.slug, event.use_session_cover_placeholders).await?
+    let queue_event = QueueEvent {
+        id: event.id,
+        slug: &event.slug,
+        placeholder_covers: event.use_session_cover_placeholders,
+    };
+    // NOTE: as Django's `_get_pending_sessions_context`, an organizer sees the review queue
+    // only while the call for proposals runs, and never their own section.
+    let (review_queue, own_proposals) = if context.has_panel_access() {
+        let queue = if proposal_window_open(&context, &event) {
+            review_queue(&context, &queue_event).await?
+        } else {
+            None
+        };
+        (queue, None)
     } else {
-        None
+        (None, own_proposals(&context, &queue_event).await?)
     };
 
     Ok(laravel::inertia::render(
@@ -1465,6 +1477,7 @@ pub(crate) async fn show(Params(slug): Params<String>, request: Request) -> lara
             anonymousCode => anonymous_code,
             sessions => cards,
             reviewQueue => review_queue,
+            ownProposals => own_proposals,
             roster,
         },
     ))
