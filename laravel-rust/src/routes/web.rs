@@ -355,6 +355,7 @@ fn organiser_routes(route: &mut Router) {
 
 /// Round 17A: tickets, exports and tools.
 fn sales_and_tools_routes(route: &mut Router) {
+    use crate::http::handlers::panel_enrollment_windows as windows;
     use crate::http::handlers::panel_tickets as tickets;
     use crate::http::handlers::ticket_orders as orders;
     use crate::http::handlers::ticket_shop as shop;
@@ -372,4 +373,16 @@ fn sales_and_tools_routes(route: &mut Router) {
     route.post("/panel/event/{slug}/tickets/{ticket_type}/do/archive", tickets::archive);
     route.post("/panel/event/{slug}/tickets/{ticket_type}/do/restore", tickets::restore);
     route.post("/panel/event/{slug}/tickets/orders/{order}/do/refund", tickets::refund);
+    route.get("/panel/event/{slug}/settings/enrollment/", windows::index);
+    route.get("/panel/event/{slug}/settings/enrollment/create/", windows::create);
+    route.post("/panel/event/{slug}/settings/enrollment/create/", windows::store);
+    route.get("/panel/event/{slug}/settings/enrollment/{window}/edit/", windows::edit);
+    route.post(
+        "/panel/event/{slug}/settings/enrollment/{window}/edit/",
+        windows::update,
+    );
+    route.post(
+        "/panel/event/{slug}/settings/enrollment/{window}/do/delete",
+        windows::destroy,
+    );
 }

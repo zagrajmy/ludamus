@@ -1120,6 +1120,44 @@ mod panel {
         Ok(())
     }
 
+    #[laravel::test(app = panel_app)]
+    async fn an_enrollment_window_of_another_event_is_not_changed(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let sibling = events.sibling;
+        let window = db::query!(
+            "INSERT INTO enrollment_config (start_time, end_time, percentage_slots, event_id, limit_to_end_time,
+                 banner_text, max_waitlist_sessions, restrict_to_configured_users, allow_anonymous_enrollment)
+             VALUES ('2026-01-01 00:00:00', '2026-02-01 00:00:00', 100, {sibling}, 0, 'theirs', 10, 0, 0)
+             RETURNING id"
+        )
+        .insert_returning_id()
+        .await?
+        .unwrap_or_default();
+
+        app.post(format!("/panel/event/ours/settings/enrollment/{window}/edit/"))
+            .cookie("sessionid", SESSION_KEY)
+            .form([
+                ("start_time", "2026-03-01T10:00"),
+                ("end_time", "2026-03-02T10:00"),
+                ("percentage_slots", "50"),
+                ("max_waitlist_sessions", "1"),
+                ("banner_text", "ours"),
+            ])
+            .await
+            .assert_redirect_to("/panel/event/ours/settings/enrollment/");
+        app.post(format!("/panel/event/ours/settings/enrollment/{window}/do/delete"))
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to("/panel/event/ours/settings/enrollment/");
+
+        let kept = count(
+            "SELECT COUNT(*) FROM enrollment_config WHERE id = ? AND banner_text = 'theirs' AND percentage_slots = 100",
+            window,
+        )
+        .await?;
+        assert_eq!(kept, 1, "the other event's window is neither changed nor deleted");
+        Ok(())
+    }
 
     async fn insert_person(id: i64, name: &str, user_type: &str, manager_id: Option<i64>) -> laravel::Result<()> {
         let email = if user_type == "connected" {
