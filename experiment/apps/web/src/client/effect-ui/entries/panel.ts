@@ -133,20 +133,6 @@ const pageIslands = Layer.mergeAll(
       )
     )
   ),
-  hydrateIsland("space-tree", (container, state) =>
-    Layer.unwrap(
-      loaded(() => import("../pages/panel-venues.js")).pipe(
-        Effect.map(({ SpaceTreeIsland }) =>
-          HtmlHydrate.hydrate(
-            SpaceTreeIsland,
-            HtmlHydrate.decodeProps(SpaceTreeIsland, state),
-            container,
-            state
-          )
-        )
-      )
-    )
-  ),
   hydrateIsland("sphere-settings", (container, state) =>
     Layer.unwrap(
       loaded(() => import("../pages/panel-sphere-settings.js")).pipe(

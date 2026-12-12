@@ -12,8 +12,6 @@ export const encounterCards = <M>(
   model.encounters.map((card) =>
     EncounterCard(h, {
       card,
-      copied: false,
-      onCopyShareLink: undefined,
       translator: context.translator,
     })
   );

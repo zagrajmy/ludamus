@@ -32,7 +32,6 @@ import { proposalsView } from "./panel-proposals.js";
 import { sphereSettingsView } from "./panel-sphere-settings.js";
 import { timetableView } from "./panel-timetable.js";
 import { trackFormView, tracksView } from "./panel-tracks.js";
-import { spaceCopyView, spaceFormView, venuesView } from "./panel-venues.js";
 import type { PanelPageView } from "./panel-view.js";
 
 const portedTags = new Set<PanelPageFlags["_tag"]>([
@@ -49,13 +48,10 @@ const portedTags = new Set<PanelPageFlags["_tag"]>([
   "ProposalForm",
   "ProposalSettings",
   "Proposals",
-  "SpaceCopy",
-  "SpaceForm",
   "SphereSettings",
   "Timetable",
   "TrackForm",
   "Tracks",
-  "Venues",
 ]);
 
 export const isPortedPanelPage = (page: PanelPageFlags) =>
@@ -109,13 +105,10 @@ const viewOf = <M>(
     ProposalForm: ({ flags }) => proposalFormView(h, { event, flags, t }),
     ProposalSettings: () => proposalSettingsView(h, { event, t }),
     Proposals: ({ flags }) => proposalsView(h, { event, flags, t }),
-    SpaceCopy: ({ flags }) => spaceCopyView(h, { event, flags, t }),
-    SpaceForm: ({ flags }) => spaceFormView(h, { event, flags, t }),
     SphereSettings: ({ flags }) => sphereSettingsView(h, { flags, t }),
     Timetable: () => timetableView(h, { event, t }),
     TrackForm: ({ flags }) => trackFormView(h, { event, flags, t }),
     Tracks: ({ flags }) => tracksView(h, { event, flags, t }),
-    Venues: ({ flags }) => venuesView(h, { event, flags, t }),
   });
 };
 
@@ -167,15 +160,11 @@ const pageTitleOf = (page: PanelPageFlags, t: Translator) =>
         : t.t("New Proposal"),
     ProposalSettings: () => t.t("Call for proposals"),
     Proposals: () => t.t("Proposals"),
-    SpaceCopy: () => t.t("Copy space"),
-    SpaceForm: ({ flags }) =>
-      flags.editing ? t.t("Edit space") : t.t("New space"),
     SphereSettings: () => t.t("Sphere settings"),
     Timetable: () => t.t("Schedule"),
     TrackForm: ({ flags }) =>
       Option.isSome(flags.trackSlug) ? t.t("Edit Track") : t.t("New Track"),
     Tracks: () => t.t("Tracks"),
-    Venues: () => t.t("Venues"),
   });
 
 export const panelTitle = (

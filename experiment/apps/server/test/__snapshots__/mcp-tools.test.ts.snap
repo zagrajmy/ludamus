@@ -1,0 +1,1404 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`the MCP projection > lists every capability with its name, description and input schema 1`] = `
+[
+  {
+    "description": "Accept a pending proposal of a managed event and place it on the agenda at a start time (the event's wall clock) and, where the event asks for one, in one of its bookable spaces; the end follows the session's length and the event's dates widen to fit",
+    "input": {
+      "additionalProperties": true,
+      "properties": {
+        "eventSlug": {
+          "type": "string",
+        },
+        "proposalId": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer",
+        },
+        "spaceId": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": -9007199254740991,
+              "type": "integer",
+            },
+            {
+              "type": "null",
+            },
+          ],
+        },
+        "startTime": {
+          "type": "string",
+        },
+      },
+      "required": [
+        "eventSlug",
+        "proposalId",
+        "spaceId",
+        "startTime",
+      ],
+      "type": "object",
+    },
+    "name": "acceptProposal",
+  },
+  {
+    "description": "Move several proposals of a managed event to one status; scheduled ones stay as they are and are counted, as are ids that name no proposal of the event",
+    "input": {
+      "additionalProperties": true,
+      "properties": {
+        "eventSlug": {
+          "type": "string",
+        },
+        "proposalIds": {
+          "items": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer",
+          },
+          "type": "array",
+        },
+        "status": {
+          "enum": [
+            "pending",
+            "accepted",
+            "on_hold",
+            "rejected",
+          ],
+          "type": "string",
+        },
+      },
+      "required": [
+        "eventSlug",
+        "proposalIds",
+        "status",
+      ],
+      "type": "object",
+    },
+    "name": "bulkChangeProposalStatus",
+  },
+  {
+    "description": "Move a proposal of a managed event to pending, accepted, on hold or rejected; a scheduled one can only stay accepted",
+    "input": {
+      "additionalProperties": true,
+      "properties": {
+        "eventSlug": {
+          "type": "string",
+        },
+        "proposalId": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer",
+        },
+        "status": {
+          "enum": [
+            "pending",
+            "accepted",
+            "on_hold",
+            "rejected",
+          ],
+          "type": "string",
+        },
+      },
+      "required": [
+        "eventSlug",
+        "proposalId",
+        "status",
+      ],
+      "type": "object",
+    },
+    "name": "changeProposalStatus",
+  },
+  {
+    "description": "Validate one step of the proposal wizard (category, personal details, time slots or session details) as the submit will, returning the cleaned answers or the field errors",
+    "input": {
+      "additionalProperties": true,
+      "properties": {
+        "categoryId": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": -9007199254740991,
+              "type": "integer",
+            },
+            {
+              "type": "null",
+            },
+          ],
+        },
+        "data": {
+          "additionalProperties": {
+            "items": {
+              "type": "string",
+            },
+            "type": "array",
+          },
+          "type": "object",
+        },
+        "eventSlug": {
+          "type": "string",
+        },
+        "step": {
+          "enum": [
+            "personal",
+            "category",
+            "days",
+            "details",
+          ],
+          "type": "string",
+        },
+      },
+      "required": [
+        "categoryId",
+        "data",
+        "eventSlug",
+        "step",
+      ],
+      "type": "object",
+    },
+    "name": "checkProposalStep",
+  },
+  {
+    "description": "Confirm an offered or held seat with its claim token; the token is the credential",
+    "input": {
+      "additionalProperties": true,
+      "properties": {
+        "token": {
+          "type": "string",
+        },
+      },
+      "required": [
+        "token",
+      ],
+      "type": "object",
+    },
+    "name": "claimOffer",
+  },
+  {
+    "description": "Copy a space and everything inside it into another event of the same sphere, as a top-level space there",
+    "input": {
+      "additionalProperties": true,
+      "properties": {
+        "eventSlug": {
+          "type": "string",
+        },
+        "spaceId": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer",
+        },
+        "targetEventId": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer",
+        },
+      },
+      "required": [
+        "eventSlug",
+        "spaceId",
+        "targetEventId",
+      ],
+      "type": "object",
+    },
+    "name": "copySpaceToEvent",
+  },
+  {
+    "description": "Add a proposal category to a managed event's call for proposals; answers with its slug",
+    "input": {
+      "additionalProperties": true,
+      "properties": {
+        "eventSlug": {
+          "type": "string",
+        },
+        "name": {
+          "type": "string",
+        },
+      },
+      "required": [
+        "eventSlug",
+        "name",
+      ],
+      "type": "object",
+    },
+    "name": "createCategory",
+  },
+  {
+    "description": "Add a facilitator to an event the viewer manages",
+    "input": {
+      "additionalProperties": true,
+      "properties": {
+        "accreditationType": {
+          "type": "string",
+        },
+        "assignMe": {
+          "type": "boolean",
+        },
+        "displayName": {
+          "type": "string",
+        },
+        "eventSlug": {
+          "type": "string",
+        },
+        "isCollective": {
+          "type": "boolean",
+        },
+      },
+      "required": [
+        "eventSlug",
+        "accreditationType",
+        "assignMe",
+        "displayName",
+        "isCollective",
+      ],
+      "type": "object",
+    },
+    "name": "createFacilitator",
+  },
+  {
+    "description": "Add a space to a managed event's venue tree, at the top level or inside parentId; capacity is a whole number of seats or empty for a space that only groups others",
+    "input": {
+      "additionalProperties": true,
+      "properties": {
+        "capacity": {
+          "type": "string",
+        },
+        "description": {
+          "type": "string",
+        },
+        "eventSlug": {
+          "type": "string",
+        },
+        "location": {
+          "type": "string",
+        },
+        "name": {
+          "type": "string",
+        },
+        "parentId": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": -9007199254740991,
+              "type": "integer",
+            },
+            {
+              "type": "null",
+            },
+          ],
+        },
+      },
+      "required": [
+        "eventSlug",
+        "capacity",
+        "description",
+        "location",
+        "name",
+        "parentId",
+      ],
+      "type": "object",
+    },
+    "name": "createSpace",
+  },
+  {
+    "description": "Create a track in an event the viewer manages, with its spaces and sphere managers",
+    "input": {
+      "additionalProperties": true,
+      "properties": {
+        "eventSlug": {
+          "type": "string",
+        },
+        "isPublic": {
+          "type": "boolean",
+        },
+        "managerIds": {
+          "items": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer",
+          },
+          "type": "array",
+        },
+        "name": {
+          "type": "string",
+        },
+        "spaceIds": {
+          "items": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer",
+          },
+          "type": "array",
+        },
+      },
+      "required": [
+        "eventSlug",
+        "isPublic",
+        "managerIds",
+        "name",
+        "spaceIds",
+      ],
+      "type": "object",
+    },
+    "name": "createTrack",
+  },
+  {
+    "description": "Turn down an offered or held seat with its claim token; the seat goes to the next person waiting",
+    "input": {
+      "additionalProperties": true,
+      "properties": {
+        "token": {
+          "type": "string",
+        },
+      },
+      "required": [
+        "token",
+      ],
+      "type": "object",
+    },
+    "name": "declineOffer",
+  },
+  {
+    "description": "Delete a proposal category of a managed event; refused while any proposal uses it",
+    "input": {
+      "additionalProperties": true,
+      "properties": {
+        "categorySlug": {
+          "type": "string",
+        },
+        "eventSlug": {
+          "type": "string",
+        },
+      },
+      "required": [
+        "eventSlug",
+        "categorySlug",
+      ],
+      "type": "object",
+    },
+    "name": "deleteCategory",
+  },
+  {
+    "description": "Soft-delete a facilitator who is named on no session; refuses with the session counts otherwise",
+    "input": {
+      "additionalProperties": true,
+      "properties": {
+        "eventSlug": {
+          "type": "string",
+        },
+        "facilitatorSlug": {
+          "type": "string",
+        },
+      },
+      "required": [
+        "eventSlug",
+        "facilitatorSlug",
+      ],
+      "type": "object",
+    },
+    "name": "deleteFacilitator",
+  },
+  {
+    "description": "Soft-delete a proposal of a managed event into the proposal bin",
+    "input": {
+      "additionalProperties": true,
+      "properties": {
+        "eventSlug": {
+          "type": "string",
+        },
+        "proposalId": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer",
+        },
+      },
+      "required": [
+        "eventSlug",
+        "proposalId",
+      ],
+      "type": "object",
+    },
+    "name": "deleteProposal",
+  },
+  {
+    "description": "Delete a space of a managed event and everything inside it; refused while any of them holds a scheduled session",
+    "input": {
+      "additionalProperties": true,
+      "properties": {
+        "eventSlug": {
+          "type": "string",
+        },
+        "spaceId": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer",
+        },
+      },
+      "required": [
+        "eventSlug",
+        "spaceId",
+      ],
+      "type": "object",
+    },
+    "name": "deleteSpace",
+  },
+  {
+    "description": "Delete a track of a managed event; its sessions stay",
+    "input": {
+      "additionalProperties": true,
+      "properties": {
+        "eventSlug": {
+          "type": "string",
+        },
+        "trackSlug": {
+          "type": "string",
+        },
+      },
+      "required": [
+        "eventSlug",
+        "trackSlug",
+      ],
+      "type": "object",
+    },
+    "name": "deleteTrack",
+  },
+  {
+    "description": "Copy a space and everything inside it next to itself, named with a (Copy) suffix",
+    "input": {
+      "additionalProperties": true,
+      "properties": {
+        "eventSlug": {
+          "type": "string",
+        },
+        "spaceId": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer",
+        },
+      },
+      "required": [
+        "eventSlug",
+        "spaceId",
+      ],
+      "type": "object",
+    },
+    "name": "duplicateSpace",
+  },
+  {
+    "description": "Release every offer in the current sphere whose claim deadline has passed and promote the next people waiting; safe to repeat",
+    "input": {
+      "additionalProperties": false,
+      "properties": {},
+      "type": "object",
+    },
+    "name": "expireOffers",
+  },
+  {
+    "description": "Published events of the current sphere, soonest first",
+    "input": {
+      "additionalProperties": false,
+      "properties": {},
+      "type": "object",
+    },
+    "name": "listEvents",
+  },
+  {
+    "description": "The seat control the session modal offers the signed-in viewer: enroll, join the waiting list, cancel, leave, or when enrollment opens",
+    "input": {
+      "additionalProperties": true,
+      "properties": {
+        "sessionIds": {
+          "items": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer",
+          },
+          "type": "array",
+        },
+      },
+      "required": [
+        "sessionIds",
+      ],
+      "type": "object",
+    },
+    "name": "readEnrollFooter",
+  },
+  {
+    "description": "Who the signed-in viewer can seat in one session of the current sphere: themselves, their companions and party members, with each person's state",
+    "input": {
+      "additionalProperties": true,
+      "properties": {
+        "party": {
+          "anyOf": [
+            {
+              "type": "string",
+            },
+            {
+              "type": "null",
+            },
+          ],
+        },
+        "sessionId": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer",
+        },
+      },
+      "required": [
+        "party",
+        "sessionId",
+      ],
+      "type": "object",
+    },
+    "name": "readEnrollmentForm",
+  },
+  {
+    "description": "An open event of the current sphere with its public schedule, filterable fields and enrollment windows",
+    "input": {
+      "additionalProperties": true,
+      "properties": {
+        "slug": {
+          "maxLength": 255,
+          "minLength": 1,
+          "type": "string",
+        },
+      },
+      "required": [
+        "slug",
+      ],
+      "type": "object",
+    },
+    "name": "readEventPage",
+  },
+  {
+    "description": "One publicly scheduled session of an open event, with its roster",
+    "input": {
+      "additionalProperties": true,
+      "properties": {
+        "sessionId": {
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991,
+          "type": "integer",
+        },
+        "slug": {
+          "maxLength": 255,
+          "minLength": 1,
+          "type": "string",
+        },
+      },
+      "required": [
+        "sessionId",
+        "slug",
+      ],
+      "type": "object",
+    },
+    "name": "readEventSession",
+  },
+  {
+    "description": "A seat offered or held for someone, read by its claim token",
+    "input": {
+      "additionalProperties": true,
+      "properties": {
+        "token": {
+          "type": "string",
+        },
+      },
+      "required": [
+        "token",
+      ],
+      "type": "object",
+    },
+    "name": "readOffer",
+  },
+  {
+    "description": "What the proposal wizard of an event asks: its categories with their questions, durations and time slots, the proposer's questions, public tracks, and what the viewer's account and earlier sessions already answer",
+    "input": {
+      "additionalProperties": true,
+      "properties": {
+        "eventSlug": {
+          "type": "string",
+        },
+      },
+      "required": [
+        "eventSlug",
+      ],
+      "type": "object",
+    },
+    "name": "readProposalForm",
+  },
+  {
+    "description": "Set the order of the spaces directly inside parentId (or at the top level when it is null) of a managed event; ids outside that list are left alone",
+    "input": {
+      "additionalProperties": true,
+      "properties": {
+        "eventSlug": {
+          "type": "string",
+        },
+        "parentId": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": -9007199254740991,
+              "type": "integer",
+            },
+            {
+              "type": "null",
+            },
+          ],
+        },
+        "spaceIds": {
+          "items": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer",
+          },
+          "type": "array",
+        },
+      },
+      "required": [
+        "eventSlug",
+        "parentId",
+        "spaceIds",
+      ],
+      "type": "object",
+    },
+    "name": "reorderSpaces",
+  },
+  {
+    "description": "Bring a soft-deleted facilitator back into the program",
+    "input": {
+      "additionalProperties": true,
+      "properties": {
+        "eventSlug": {
+          "type": "string",
+        },
+        "facilitatorSlug": {
+          "type": "string",
+        },
+      },
+      "required": [
+        "eventSlug",
+        "facilitatorSlug",
+      ],
+      "type": "object",
+    },
+    "name": "restoreFacilitator",
+  },
+  {
+    "description": "Restore a soft-deleted proposal of a managed event",
+    "input": {
+      "additionalProperties": true,
+      "properties": {
+        "eventSlug": {
+          "type": "string",
+        },
+        "proposalId": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer",
+        },
+      },
+      "required": [
+        "eventSlug",
+        "proposalId",
+      ],
+      "type": "object",
+    },
+    "name": "restoreProposal",
+  },
+  {
+    "description": "Create (proposalId null) or edit a proposal of a managed event: content, category, facilitators, tracks, time slots and cover image",
+    "input": {
+      "additionalProperties": true,
+      "properties": {
+        "categoryId": {
+          "type": "string",
+        },
+        "contactEmail": {
+          "type": "string",
+        },
+        "coverImage": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "properties": {
+                "dataUrl": {
+                  "type": "string",
+                },
+                "name": {
+                  "type": "string",
+                },
+              },
+              "required": [
+                "dataUrl",
+                "name",
+              ],
+              "type": "object",
+            },
+            {
+              "type": "null",
+            },
+          ],
+        },
+        "coverImageClear": {
+          "type": "boolean",
+        },
+        "description": {
+          "type": "string",
+        },
+        "duration": {
+          "type": "string",
+        },
+        "durationHours": {
+          "type": "string",
+        },
+        "durationMinutes": {
+          "type": "string",
+        },
+        "eventSlug": {
+          "type": "string",
+        },
+        "facilitatorIds": {
+          "items": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer",
+          },
+          "type": "array",
+        },
+        "facilitatorName": {
+          "type": "string",
+        },
+        "minAge": {
+          "type": "string",
+        },
+        "participantsLimit": {
+          "type": "string",
+        },
+        "proposalId": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": -9007199254740991,
+              "type": "integer",
+            },
+            {
+              "type": "null",
+            },
+          ],
+        },
+        "timeSlotIds": {
+          "items": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer",
+          },
+          "type": "array",
+        },
+        "title": {
+          "type": "string",
+        },
+        "trackIds": {
+          "items": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer",
+          },
+          "type": "array",
+        },
+      },
+      "required": [
+        "eventSlug",
+        "categoryId",
+        "contactEmail",
+        "coverImage",
+        "coverImageClear",
+        "description",
+        "duration",
+        "durationHours",
+        "durationMinutes",
+        "facilitatorIds",
+        "facilitatorName",
+        "minAge",
+        "participantsLimit",
+        "proposalId",
+        "timeSlotIds",
+        "title",
+        "trackIds",
+      ],
+      "type": "object",
+    },
+    "name": "saveProposal",
+  },
+  {
+    "description": "Enroll, waitlist or cancel the viewer, their companions, party members and guests in one session; a freed seat promotes the waiting list",
+    "input": {
+      "additionalProperties": true,
+      "properties": {
+        "choices": {
+          "items": {
+            "additionalProperties": true,
+            "properties": {
+              "userId": {
+                "maximum": 9007199254740991,
+                "minimum": -9007199254740991,
+                "type": "integer",
+              },
+              "value": {
+                "type": "string",
+              },
+            },
+            "required": [
+              "userId",
+              "value",
+            ],
+            "type": "object",
+          },
+          "type": "array",
+        },
+        "guests": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": -9007199254740991,
+              "type": "integer",
+            },
+            {
+              "type": "null",
+            },
+          ],
+        },
+        "mode": {
+          "enum": [
+            "desired",
+            "explicit",
+          ],
+          "type": "string",
+        },
+        "party": {
+          "anyOf": [
+            {
+              "type": "string",
+            },
+            {
+              "type": "null",
+            },
+          ],
+        },
+        "sessionId": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer",
+        },
+      },
+      "required": [
+        "choices",
+        "guests",
+        "mode",
+        "party",
+        "sessionId",
+      ],
+      "type": "object",
+    },
+    "name": "submitEnrollments",
+  },
+  {
+    "description": "Propose a session to an event: validates every step again, finds or creates the proposer's facilitator and creates the session as pending with its answers, time slot preferences and tracks; anonymous proposers are limited per IP",
+    "input": {
+      "additionalProperties": true,
+      "properties": {
+        "availability": {
+          "items": {
+            "type": "string",
+          },
+          "type": "array",
+        },
+        "categoryId": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": -9007199254740991,
+              "type": "integer",
+            },
+            {
+              "type": "null",
+            },
+          ],
+        },
+        "details": {
+          "additionalProperties": {
+            "items": {
+              "type": "string",
+            },
+            "type": "array",
+          },
+          "type": "object",
+        },
+        "eventSlug": {
+          "type": "string",
+        },
+        "personal": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "items": {
+                  "type": "string",
+                },
+                "type": "array",
+              },
+              "type": "object",
+            },
+            {
+              "type": "null",
+            },
+          ],
+        },
+      },
+      "required": [
+        "availability",
+        "categoryId",
+        "details",
+        "eventSlug",
+        "personal",
+      ],
+      "type": "object",
+    },
+    "name": "submitProposal",
+  },
+  {
+    "description": "Bookmark or unbookmark a public session for the viewer",
+    "input": {
+      "additionalProperties": true,
+      "properties": {
+        "sessionId": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer",
+        },
+      },
+      "required": [
+        "sessionId",
+      ],
+      "type": "object",
+    },
+    "name": "toggleBookmark",
+  },
+  {
+    "description": "Save a proposal category's name, description, submission window (event wall-clock times, empty for none), participant limits (0 for none) and whether proposers are asked for their availability",
+    "input": {
+      "additionalProperties": true,
+      "properties": {
+        "asksAvailability": {
+          "type": "boolean",
+        },
+        "categorySlug": {
+          "type": "string",
+        },
+        "description": {
+          "type": "string",
+        },
+        "endTime": {
+          "type": "string",
+        },
+        "eventSlug": {
+          "type": "string",
+        },
+        "maxParticipantsLimit": {
+          "type": "string",
+        },
+        "minParticipantsLimit": {
+          "type": "string",
+        },
+        "name": {
+          "type": "string",
+        },
+        "startTime": {
+          "type": "string",
+        },
+      },
+      "required": [
+        "eventSlug",
+        "categorySlug",
+        "asksAvailability",
+        "description",
+        "endTime",
+        "maxParticipantsLimit",
+        "minParticipantsLimit",
+        "name",
+        "startTime",
+      ],
+      "type": "object",
+    },
+    "name": "updateCategory",
+  },
+  {
+    "description": "Save the general settings of a managed event: name, slug, description, address, cover image and logo, dates, who can see it, and the sphere defaults it overrides; wall-clock times are in the event's time zone",
+    "input": {
+      "additionalProperties": true,
+      "properties": {
+        "address": {
+          "type": "string",
+        },
+        "allowFacilitatorSessionEdit": {
+          "enum": [
+            "",
+            "true",
+            "false",
+          ],
+          "type": "string",
+        },
+        "autoConfirmSessions": {
+          "type": "boolean",
+        },
+        "coverImage": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "properties": {
+                "dataUrl": {
+                  "type": "string",
+                },
+                "name": {
+                  "type": "string",
+                },
+              },
+              "required": [
+                "dataUrl",
+                "name",
+              ],
+              "type": "object",
+            },
+            {
+              "type": "null",
+            },
+          ],
+        },
+        "coverImageClear": {
+          "type": "boolean",
+        },
+        "description": {
+          "type": "string",
+        },
+        "endTime": {
+          "type": "string",
+        },
+        "eventSlug": {
+          "type": "string",
+        },
+        "logo": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "properties": {
+                "dataUrl": {
+                  "type": "string",
+                },
+                "name": {
+                  "type": "string",
+                },
+              },
+              "required": [
+                "dataUrl",
+                "name",
+              ],
+              "type": "object",
+            },
+            {
+              "type": "null",
+            },
+          ],
+        },
+        "logoClear": {
+          "type": "boolean",
+        },
+        "name": {
+          "type": "string",
+        },
+        "parleyEnabled": {
+          "enum": [
+            "",
+            "true",
+            "false",
+          ],
+          "type": "string",
+        },
+        "publication": {
+          "type": "string",
+        },
+        "publicationTime": {
+          "type": "string",
+        },
+        "requireSessionSpace": {
+          "enum": [
+            "",
+            "true",
+            "false",
+          ],
+          "type": "string",
+        },
+        "slug": {
+          "type": "string",
+        },
+        "startTime": {
+          "type": "string",
+        },
+        "useParticipantsLabel": {
+          "type": "boolean",
+        },
+        "useSessionCoverPlaceholders": {
+          "type": "boolean",
+        },
+      },
+      "required": [
+        "eventSlug",
+        "address",
+        "allowFacilitatorSessionEdit",
+        "autoConfirmSessions",
+        "coverImage",
+        "coverImageClear",
+        "description",
+        "endTime",
+        "logo",
+        "logoClear",
+        "name",
+        "parleyEnabled",
+        "publication",
+        "publicationTime",
+        "requireSessionSpace",
+        "slug",
+        "startTime",
+        "useParticipantsLabel",
+        "useSessionCoverPlaceholders",
+      ],
+      "type": "object",
+    },
+    "name": "updateEventSettings",
+  },
+  {
+    "description": "Change a facilitator's accreditation, internal comment and parallel-run flag; the change is logged",
+    "input": {
+      "additionalProperties": true,
+      "properties": {
+        "accreditationType": {
+          "type": "string",
+        },
+        "eventSlug": {
+          "type": "string",
+        },
+        "facilitatorSlug": {
+          "type": "string",
+        },
+        "internalComment": {
+          "type": "string",
+        },
+        "isCollective": {
+          "type": "boolean",
+        },
+      },
+      "required": [
+        "eventSlug",
+        "accreditationType",
+        "facilitatorSlug",
+        "internalComment",
+        "isCollective",
+      ],
+      "type": "object",
+    },
+    "name": "updateFacilitator",
+  },
+  {
+    "description": "Save the call for proposals settings of a managed event: the Markdown description shown above the proposal form, when proposals open and close (wall-clock times in the event's time zone, both empty to disable proposals), optionally copied to every proposal category, and whether people may propose without an account",
+    "input": {
+      "additionalProperties": true,
+      "properties": {
+        "allowAnonymousProposals": {
+          "type": "boolean",
+        },
+        "applyDatesToCategories": {
+          "type": "boolean",
+        },
+        "description": {
+          "type": "string",
+        },
+        "eventSlug": {
+          "type": "string",
+        },
+        "proposalEndTime": {
+          "type": "string",
+        },
+        "proposalStartTime": {
+          "type": "string",
+        },
+      },
+      "required": [
+        "eventSlug",
+        "allowAnonymousProposals",
+        "applyDatesToCategories",
+        "description",
+        "proposalEndTime",
+        "proposalStartTime",
+      ],
+      "type": "object",
+    },
+    "name": "updateProposalSettings",
+  },
+  {
+    "description": "Edit a space of a managed event; parent is the id of its new parent, or empty for the top level",
+    "input": {
+      "additionalProperties": true,
+      "properties": {
+        "capacity": {
+          "type": "string",
+        },
+        "description": {
+          "type": "string",
+        },
+        "eventSlug": {
+          "type": "string",
+        },
+        "location": {
+          "type": "string",
+        },
+        "name": {
+          "type": "string",
+        },
+        "parent": {
+          "type": "string",
+        },
+        "spaceId": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer",
+        },
+      },
+      "required": [
+        "eventSlug",
+        "capacity",
+        "description",
+        "location",
+        "name",
+        "parent",
+        "spaceId",
+      ],
+      "type": "object",
+    },
+    "name": "updateSpace",
+  },
+  {
+    "description": "Save the current sphere's settings: the defaults its events inherit, chat, event cover buttons, encounters and its logo; turning encounters off over existing ones needs confirmedEncountersDisable",
+    "input": {
+      "additionalProperties": true,
+      "properties": {
+        "allowFacilitatorSessionEdit": {
+          "type": "boolean",
+        },
+        "confirmedEncountersDisable": {
+          "type": "boolean",
+        },
+        "encountersPolicy": {
+          "type": "string",
+        },
+        "eventCoverButtonsAtBottom": {
+          "type": "boolean",
+        },
+        "logo": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "properties": {
+                "dataUrl": {
+                  "type": "string",
+                },
+                "name": {
+                  "type": "string",
+                },
+              },
+              "required": [
+                "dataUrl",
+                "name",
+              ],
+              "type": "object",
+            },
+            {
+              "type": "null",
+            },
+          ],
+        },
+        "logoClear": {
+          "type": "boolean",
+        },
+        "parleyEnabled": {
+          "type": "boolean",
+        },
+        "parleyEventsEnabled": {
+          "type": "boolean",
+        },
+        "parleyOrganizersEnabled": {
+          "type": "boolean",
+        },
+        "requireSessionSpace": {
+          "type": "boolean",
+        },
+      },
+      "required": [
+        "allowFacilitatorSessionEdit",
+        "confirmedEncountersDisable",
+        "encountersPolicy",
+        "eventCoverButtonsAtBottom",
+        "logo",
+        "logoClear",
+        "parleyEnabled",
+        "parleyEventsEnabled",
+        "parleyOrganizersEnabled",
+        "requireSessionSpace",
+      ],
+      "type": "object",
+    },
+    "name": "updateSphereSettings",
+  },
+  {
+    "description": "Rename a track of a managed event and reassign its spaces and managers",
+    "input": {
+      "additionalProperties": true,
+      "properties": {
+        "eventSlug": {
+          "type": "string",
+        },
+        "isPublic": {
+          "type": "boolean",
+        },
+        "managerIds": {
+          "items": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer",
+          },
+          "type": "array",
+        },
+        "name": {
+          "type": "string",
+        },
+        "spaceIds": {
+          "items": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer",
+          },
+          "type": "array",
+        },
+        "trackSlug": {
+          "type": "string",
+        },
+      },
+      "required": [
+        "eventSlug",
+        "isPublic",
+        "managerIds",
+        "name",
+        "spaceIds",
+        "trackSlug",
+      ],
+      "type": "object",
+    },
+    "name": "updateTrack",
+  },
+]
+`;

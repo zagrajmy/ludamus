@@ -1,9 +1,19 @@
+import { LandingStore } from "@zagrajmy/core/ports/landing-store";
+import { Effect } from "effect";
 import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 
-import type { Translator } from "../../../ui/i18n.js";
-import type { AboutFlags } from "../../about/flags.js";
-import { LinkedText } from "../kit/text.js";
+import { LinkedText } from "../client/effect-ui/kit/text.js";
+import { contactEmail, loadConventions } from "../server/pages/landing.js";
+import { rootOrigin } from "../server/request-context.js";
+import type { Translator } from "../ui/i18n.js";
+import { redirect, route, show } from "./page.js";
+
+type AboutFlags = Readonly<{
+  conventions: readonly Readonly<{ domain: string; name: string }>[];
+  eventCount: number;
+  sessionCount: number;
+}>;
 
 const lead =
   "Zagrajmy is an event programme platform that runs proposals, the schedule, enrollment, and print for organizers of conventions, conferences, and meetups.";
@@ -263,7 +273,7 @@ const HowItWorks = <M>(h: Html.H<M>, flags: AboutFlags, { t }: Translator) =>
             .class("btn btn-primary max-sm:grow max-sm:min-h-12")
             .attr(
               "href",
-              `mailto:${flags.contactEmail}?subject=${encodeURIComponent(t("My event in Zagrajmy"))}`
+              `mailto:${contactEmail}?subject=${encodeURIComponent(t("My event in Zagrajmy"))}`
             )
             .children(
               h.span
@@ -271,9 +281,7 @@ const HowItWorks = <M>(h: Html.H<M>, flags: AboutFlags, { t }: Translator) =>
                 .children(t("Run your event with Zagrajmy")),
               h.span.class("sm:hidden").children(t("Run your event"))
             ),
-          h.code
-            .class("self-center text-[0.9375rem]")
-            .children(flags.contactEmail)
+          h.code.class("self-center text-[0.9375rem]").children(contactEmail)
         )
       ),
     ],
@@ -340,7 +348,7 @@ const KeyFacts = <M>(
               h,
               t(
                 'Email at <a href="mailto:%(email)s">%(email)s</a> and a call during setup',
-                { email: flags.contactEmail }
+                { email: contactEmail }
               )
             )
           ),
@@ -425,7 +433,7 @@ const Faq = <M>(h: Html.H<M>, { t }: Translator) =>
     id: "about-faq",
   });
 
-export const AboutContent = <M>(
+const AboutContent = <M>(
   h: Html.H<M>,
   flags: AboutFlags,
   translator: Translator
@@ -455,3 +463,37 @@ export const AboutContent = <M>(
       Faq(h, translator)
     );
 };
+
+export const aboutRoutes = [
+  route({
+    method: "GET",
+    path: "/about/",
+    respond: (context) =>
+      Effect.gen(function* about() {
+        if (!context.isRootSphere) {
+          return redirect(`${rootOrigin(context)}/about/`, [], 301);
+        }
+
+        const stats = yield* (yield* LandingStore).stats;
+
+        const flags: AboutFlags = {
+          conventions: yield* loadConventions(context),
+          eventCount: stats.events,
+          sessionCount: stats.sessions,
+        };
+
+        return show({
+          _tag: "Site",
+          head: {
+            description: context.translator.t(lead),
+            title: {
+              name: context.translator.t("About Zagrajmy"),
+              sphereSuffix: false,
+            },
+          },
+          layout: "contained",
+          view: (h, { t }) => AboutContent(h, flags, t),
+        });
+      }),
+  }),
+];

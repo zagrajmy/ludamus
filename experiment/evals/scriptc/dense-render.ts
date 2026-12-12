@@ -40,9 +40,8 @@ const EntryAssetsSchema = Schema.Struct({
 });
 
 const AssetsSchema = Schema.Struct({
-  about: EntryAssetsSchema,
+  app: EntryAssetsSchema,
   "event-page": EntryAssetsSchema,
-  "events-feed": EntryAssetsSchema,
   landing: EntryAssetsSchema,
   panel: EntryAssetsSchema,
   propose: EntryAssetsSchema,

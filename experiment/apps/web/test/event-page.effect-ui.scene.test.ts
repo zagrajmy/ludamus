@@ -33,9 +33,8 @@ const entry = (name: string) => ({
 });
 
 const assets: EffectUiAssets = {
-  about: entry("about"),
+  app: entry("app"),
   "event-page": entry("event-page"),
-  "events-feed": entry("events-feed"),
   landing: entry("landing"),
   panel: entry("panel"),
   task: entry("task"),

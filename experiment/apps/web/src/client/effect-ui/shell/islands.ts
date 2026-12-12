@@ -21,7 +21,6 @@ export const islandNames = [
   "panel-form",
   "event-settings",
   "proposal-settings",
-  "space-tree",
   "sphere-settings",
   "facilitator-form",
   "proposal-form",

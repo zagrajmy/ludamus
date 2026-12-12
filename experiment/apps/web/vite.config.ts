@@ -25,9 +25,8 @@ export default defineConfig({
     }),
     effectUiEntries({
       entries: {
-        about: "/src/client/effect-ui/entries/about.ts",
+        app: "/src/app/client.ts",
         "event-page": "/src/client/effect-ui/entries/event-page.ts",
-        "events-feed": "/src/client/effect-ui/entries/events-feed.ts",
         panel: "/src/client/effect-ui/entries/panel.ts",
         landing: "/src/client/effect-ui/entries/landing.ts",
         static: "/src/client/effect-ui/entries/static.ts",

@@ -22,14 +22,7 @@ import { EffectUiPage } from "../src/server/effect-ui/page.js";
 import { PageDocument } from "../src/server/effect-ui/render.js";
 import { manager, player, shellFlags } from "./fixtures.js";
 
-const about = EffectUiPage.About({
-  flags: {
-    contactEmail: "kontakt@zagrajmy.net",
-    conventions: [],
-    eventCount: 3,
-    sessionCount: 12,
-  },
-});
+const about = EffectUiPage.NotFound({ flags: { path: "/missing/" } });
 
 const pageDocument = (shell: ShellFlags) =>
   HtmlScene.make(PageDocument, { page: about, shell });

@@ -100,12 +100,12 @@ const confirmClicks = Subscription.make("PanelConfirmClicks", "click", () =>
   )
 );
 
-const ConfirmDialog = <M>(
+export const ConfirmDialog = <M>(
   h: Html.H<M>,
   options: Readonly<{
     cancel: M;
     confirm: M;
-    pending: typeof Pending.Type;
+    pending: Pick<typeof Pending.Type, "confirmLabel" | "icon" | "message">;
     t: Translator;
   }>
 ) =>

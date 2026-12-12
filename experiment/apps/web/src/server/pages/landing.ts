@@ -2,11 +2,11 @@ import { FeedStore } from "@zagrajmy/core/ports/feed-store";
 import { LandingStore } from "@zagrajmy/core/ports/landing-store";
 import { Effect, Option } from "effect";
 
+import { encounterCardOf } from "../../app/feed.js";
 import type { LandingFlags } from "../../client/landing/flags.js";
 import { storedTimestamp } from "../format/instant.js";
 import { mediaUrl } from "../request-context.js";
 import type { RequestContext } from "../request-context.js";
-import { encounterCardOf } from "./events-feed.js";
 
 const landingEncounters = 4;
 

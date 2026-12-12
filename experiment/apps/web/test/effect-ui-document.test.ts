@@ -6,7 +6,7 @@ import type { IslandName } from "../src/client/effect-ui/shell/islands.js";
 import { EffectUiPage } from "../src/server/effect-ui/page.js";
 import { renderEffectUiDocument } from "../src/server/effect-ui/render.js";
 import type { EffectUiAssets } from "../src/server/effect-ui/render.js";
-import { feedFlags, player, shellFlags } from "./fixtures.js";
+import { player, shellFlags } from "./fixtures.js";
 
 const entry = (name: string) => ({
   entryScript: `/assets/eui-${name}.js`,
@@ -15,9 +15,8 @@ const entry = (name: string) => ({
 });
 
 const assets: EffectUiAssets = {
-  about: entry("about"),
+  app: entry("app"),
   "event-page": entry("event-page"),
-  "events-feed": entry("events-feed"),
   panel: entry("panel"),
   task: entry("task"),
   landing: entry("landing"),
@@ -25,14 +24,7 @@ const assets: EffectUiAssets = {
   propose: entry("propose"),
 };
 
-const about = EffectUiPage.About({
-  flags: {
-    contactEmail: "kontakt@zagrajmy.net",
-    conventions: [],
-    eventCount: 3,
-    sessionCount: 12,
-  },
-});
+const about = EffectUiPage.NotFound({ flags: { path: "/missing/" } });
 
 const filledSlot = (html: string, island: IslandName) =>
   new RegExp(`data-island="${island}"><!--\\[`, "u").test(html);
@@ -42,7 +34,7 @@ const hasState = (html: string, island: IslandName) =>
 
 describe("Effect UI document", () => {
   it.effect(
-    "the about page ships only the theme island to a signed-out visitor",
+    "a static page ships only the theme island to a signed-out visitor",
     () =>
       Effect.gen(function* aboutForVisitor() {
         const html = yield* renderEffectUiDocument({
@@ -57,7 +49,7 @@ describe("Effect UI document", () => {
         expect(hasState(html, "flashes")).toBe(false);
         expect(hasState(html, "consent")).toBe(false);
         expect(hasState(html, "page")).toBe(false);
-        expect(html).toContain('data-entry="/assets/eui-about.js"');
+        expect(html).toContain('data-entry="/assets/eui-static.js"');
       })
   );
 
@@ -127,7 +119,7 @@ describe("Effect UI document", () => {
       Effect.gen(function* feedForPlayer() {
         const html = yield* renderEffectUiDocument({
           assets,
-          page: EffectUiPage.EventsFeed({ flags: feedFlags() }),
+          page: about,
           shell: shellFlags({
             analyticsEnabled: true,
             flashes: [{ id: "saved", level: "success", text: "Saved." }],
@@ -138,7 +130,6 @@ describe("Effect UI document", () => {
         for (const island of [
           "consent",
           "flashes",
-          "page",
           "theme",
           "viewer-menus",
         ] as const) {
@@ -146,7 +137,7 @@ describe("Effect UI document", () => {
           expect(hasState(html, island)).toBe(true);
         }
 
-        expect(html).toContain('data-entry="/assets/eui-events-feed.js"');
+        expect(html).toContain('data-entry="/assets/eui-static.js"');
       })
   );
 });

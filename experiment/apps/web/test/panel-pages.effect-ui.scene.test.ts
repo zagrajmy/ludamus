@@ -3,7 +3,6 @@ import { Effect, Option } from "effect";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Locator, Story } from "effect/ui/testing";
 
-import { RestoreTextareaValue } from "../src/client/effect-ui/kit/textarea.js";
 import {
   BulkChange,
   LoadProposalList,
@@ -322,53 +321,5 @@ describe("panel proposals on effect/ui", () => {
         )
         .resolve(SyncProposalSelection, ProposalToolsMessage.SyncedSelection());
     })
-  );
-});
-
-describe("space form on effect/ui", () => {
-  it.effect(
-    "a refused space keeps what was typed and names the problem beside its field",
-    () =>
-      Effect.gen(function* refusedSpace() {
-        const scene = yield* panelPage(
-          PanelPageFlags.SpaceForm({
-            flags: {
-              action: "/panel/event/autumn-open/venues/create",
-              csrfToken: "token",
-              editing: false,
-              errors: [
-                {
-                  field: "capacity",
-                  msgid: "Capacity must be at least 1.",
-                  vars: {},
-                },
-                { field: "", msgid: "Space not found.", vars: {} },
-              ],
-              parentChoices: [],
-              parentName: "",
-              values: {
-                capacity: "0",
-                description: "Bring dice",
-                location: "Floor 2",
-                name: "Library",
-                parent: "",
-              },
-            },
-          })
-        );
-
-        scene
-          .mounted(RestoreTextareaValue)
-          .expect(HtmlLocator.label("Name"))
-          .toHaveValue("Library")
-          .expect(HtmlLocator.label("Description"))
-          .toHaveValue("Bring dice")
-          .expect(HtmlLocator.label("Capacity"))
-          .toHaveAttribute("aria-invalid", "true")
-          .expect(Locator.text("Capacity must be at least 1."))
-          .toExist()
-          .expect(Locator.text("Space not found."))
-          .toExist();
-      })
   );
 });

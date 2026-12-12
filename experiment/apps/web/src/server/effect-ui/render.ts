@@ -5,7 +5,6 @@ import {
   rawHtmlOffset,
   spliceRawHtml,
 } from "../../client/effect-ui/kit/raw-html.js";
-import { AboutContent } from "../../client/effect-ui/pages/about.js";
 import {
   ACCEPT_DESCRIPTION,
   AcceptContent,
@@ -31,7 +30,6 @@ import {
   ROOM_LANES_STYLE,
   roomGridStyle,
 } from "../../client/effect-ui/pages/event-page/schedule.js";
-import { EventsFeed } from "../../client/effect-ui/pages/events-feed.js";
 import { Landing } from "../../client/effect-ui/pages/landing/behaviour.js";
 import { LandingContent } from "../../client/effect-ui/pages/landing/landing.js";
 import {
@@ -62,7 +60,6 @@ import {
 import { SphereSettingsIsland } from "../../client/effect-ui/pages/panel-sphere-settings.js";
 import { TimetableBoard } from "../../client/effect-ui/pages/panel-timetable.js";
 import { TrackFormIsland } from "../../client/effect-ui/pages/panel-tracks.js";
-import { SpaceTreeIsland } from "../../client/effect-ui/pages/panel-venues.js";
 import { PanelPage } from "../../client/effect-ui/pages/panel.js";
 import {
   ProposeContent,
@@ -72,7 +69,6 @@ import { ConsentBanner } from "../../client/effect-ui/shell/consent-banner.js";
 import { Flashes } from "../../client/effect-ui/shell/flashes.js";
 import { Frame } from "../../client/effect-ui/shell/frame.js";
 import {
-  IslandSlot,
   islandSlotMarkup,
   islandStateId,
   shellIslandsOf,
@@ -83,6 +79,7 @@ import { PanelOpener } from "../../client/effect-ui/shell/panel-opener.js";
 import { PanelSidebar } from "../../client/effect-ui/shell/panel-sidebar.js";
 import { ThemeSwitcher } from "../../client/effect-ui/shell/theme-switcher.js";
 import { ViewerMenus } from "../../client/effect-ui/shell/viewer-menus.js";
+import type { PanelChromeFlags } from "../../client/panel/chrome.js";
 import type { FacilitatorsFlags } from "../../client/panel/facilitators/flags.js";
 import { PanelPageFlags } from "../../client/panel/flags.js";
 import type { ProposalsFlags } from "../../client/panel/proposals/flags.js";
@@ -95,9 +92,8 @@ import type { RenderedPage } from "./page.js";
 import { proposeRawFragments } from "./propose-fragments.js";
 
 export type EffectUiEntry =
-  | "about"
+  | "app"
   | "event-page"
-  | "events-feed"
   | "landing"
   | "panel"
   | "propose"
@@ -142,11 +138,9 @@ export const PageDocument = Html.component({
       layout: Predicate.isTagged(page, "Landing") ? "bleed" : "contained",
       content: [
         EffectUiPage.match(page, {
-          About: ({ flags }) => AboutContent(h, flags, t),
           ContentPage: () => ContentPageContent(h, t),
           EnrollPage: ({ flags }) => EnrollContent(h, { flags, t }),
           EventPage: ({ flags }) => EventPageContent(h, { flags, t }),
-          EventsFeed: () => IslandSlot(h, "page"),
           OfferPage: ({ flags }) => OfferContent(h, { flags, t }),
           Panel: () => h.text(""),
           Landing: ({ flags }) => LandingContent(h, flags, t),
@@ -163,13 +157,13 @@ export const PageDocument = Html.component({
   },
 });
 
-type RenderedIsland = Readonly<{
+export type RenderedIsland = Readonly<{
   html: string;
   name: IslandName;
   state: string;
 }>;
 
-const island = <Model>(
+export const island = <Model>(
   name: IslandName,
   render: Effect.Effect<HtmlServer.Rendered<Model>>,
   transform: (html: string) => string = (html) => html
@@ -191,7 +185,7 @@ const island = <Model>(
     )
   );
 
-const islandOptions = { budget: 0, includeProps: true } as const;
+export const islandOptions = { budget: 0, includeProps: true } as const;
 
 const facilitatorsIslands = (
   flags: FacilitatorsFlags,
@@ -383,104 +377,92 @@ const panelPageIslands = (page: PanelPageFlags, locale: ShellFlags["locale"]) =>
       ),
     ],
     Tracks: () => [confirmIsland(locale)],
-    Venues: ({ flags }) => [
-      island(
-        "space-tree",
-        HtmlServer.renderToHtml(
-          SpaceTreeIsland,
-          { ...flags, locale },
-          islandOptions
-        )
-      ),
-      confirmIsland(locale),
-    ],
   });
 
-const panelIslands = (
-  page: Extract<RenderedPage, { _tag: "Panel" }>,
-  shell: ShellFlags
+export const chromeIslands = (
+  shell: ShellFlags,
+  panel: Option.Option<PanelChromeFlags>
 ) => {
-  const { chrome } = page;
+  const shown = shellIslandsOf(shell);
   const { locale } = shell;
 
   return [
-    island(
-      "panel-sidebar",
-      HtmlServer.renderToHtml(PanelSidebar, { chrome }, islandOptions)
-    ),
-    island(
-      "panel-opener",
-      HtmlServer.renderToHtml(PanelOpener, { locale }, islandOptions)
-    ),
-    ...panelPageIslands(page.page, locale),
-  ];
+    Option.match(shell.viewer, {
+      onNone: () => [],
+      onSome: (viewer) => [
+        island(
+          "viewer-menus",
+          HtmlServer.renderToHtml(
+            ViewerMenus,
+            {
+              links: shell.links,
+              locale,
+              notifications: shell.notifications,
+              viewer,
+            },
+            islandOptions
+          )
+        ),
+      ],
+    }),
+    shown.flashes
+      ? [
+          island(
+            "flashes",
+            HtmlServer.renderToHtml(
+              Flashes,
+              { flashes: shell.flashes, locale },
+              islandOptions
+            )
+          ),
+        ]
+      : [],
+    [
+      island(
+        "theme",
+        HtmlServer.renderToHtml(ThemeSwitcher, { locale }, islandOptions)
+      ),
+    ],
+    shown.consent
+      ? [
+          island(
+            "consent",
+            HtmlServer.renderToHtml(ConsentBanner, { locale }, islandOptions)
+          ),
+        ]
+      : [],
+    Option.match(panel, {
+      onNone: () => [],
+      onSome: (chrome) => [
+        island(
+          "panel-sidebar",
+          HtmlServer.renderToHtml(PanelSidebar, { chrome }, islandOptions)
+        ),
+        island(
+          "panel-opener",
+          HtmlServer.renderToHtml(PanelOpener, { locale }, islandOptions)
+        ),
+      ],
+    }),
+  ].flat();
 };
 
 const renderIslands = (page: RenderedPage, shell: ShellFlags) => {
-  const shown = shellIslandsOf(shell);
   const { locale } = shell;
 
   return Effect.all(
     [
-      Option.match(shell.viewer, {
-        onNone: () => [],
-        onSome: (viewer) => [
-          island(
-            "viewer-menus",
-            HtmlServer.renderToHtml(
-              ViewerMenus,
-              {
-                links: shell.links,
-                locale,
-                notifications: shell.notifications,
-                viewer,
-              },
-              islandOptions
-            )
-          ),
-        ],
-      }),
-      shown.flashes
-        ? [
-            island(
-              "flashes",
-              HtmlServer.renderToHtml(
-                Flashes,
-                { flashes: shell.flashes, locale },
-                islandOptions
-              )
-            ),
-          ]
+      chromeIslands(
+        shell,
+        Predicate.isTagged(page, "Panel")
+          ? Option.some(page.chrome)
+          : Option.none()
+      ),
+      Predicate.isTagged(page, "Panel")
+        ? panelPageIslands(page.page, locale)
         : [],
-      [
-        island(
-          "theme",
-          HtmlServer.renderToHtml(ThemeSwitcher, { locale }, islandOptions)
-        ),
-      ],
-      shown.consent
-        ? [
-            island(
-              "consent",
-              HtmlServer.renderToHtml(ConsentBanner, { locale }, islandOptions)
-            ),
-          ]
-        : [],
-      Predicate.isTagged(page, "Panel") ? panelIslands(page, shell) : [],
       Predicate.isTagged(page, "Landing")
         ? [island("page", HtmlServer.renderToHtml(Landing, {}, islandOptions))]
-        : [],
-      Predicate.isTagged(page, "EventsFeed")
-        ? [
-            island(
-              "page",
-              HtmlServer.renderToHtml(
-                EventsFeed,
-                { feed: page.flags, locale },
-                islandOptions
-              )
-            ),
-          ]
         : [],
       Predicate.isTagged(page, "EventPage")
         ? [
@@ -586,9 +568,9 @@ const renderIslands = (page: RenderedPage, shell: ShellFlags) => {
   );
 };
 
-type Insertion = Readonly<{ at: number; html: string }>;
+export type Insertion = Readonly<{ at: number; html: string }>;
 
-const islandOffset = (html: string, rendered: RenderedIsland) => {
+export const islandOffset = (html: string, rendered: RenderedIsland) => {
   const slot = islandSlotMarkup(rendered.name);
   const at = html.indexOf(slot);
 
@@ -610,7 +592,7 @@ const rawInsertions = (
     return at === -1 ? [] : [{ at, html: fragment }];
   });
 
-const insertAll = (html: string, insertions: readonly Insertion[]) => {
+export const insertAll = (html: string, insertions: readonly Insertion[]) => {
   const ordered = insertions.toSorted((left, right) => left.at - right.at);
   const pieces: string[] = [];
   let from = 0;
@@ -662,7 +644,7 @@ const preloadList = (preloads: readonly string[]) =>
 const startAfterStyles =
   '(()=>{const d=document.currentScript.dataset;for(const h of JSON.parse(d.preloads)){const l=document.createElement("link");l.rel="modulepreload";l.crossOrigin="";l.href=h;document.head.append(l)}import(d.entry)})()';
 
-const documentOf = (
+export const documentOf = (
   options: Readonly<{
     assets: EntryAssets;
     body: readonly string[];
@@ -687,11 +669,9 @@ const documentOf = (
 
 export const entryOf = (page: RenderedPage): EffectUiEntry =>
   EffectUiPage.match(page, {
-    About: (): EffectUiEntry => "about",
     ContentPage: (): EffectUiEntry => "static",
     EnrollPage: (): EffectUiEntry => "task",
     EventPage: (): EffectUiEntry => "event-page",
-    EventsFeed: (): EffectUiEntry => "events-feed",
     OfferPage: (): EffectUiEntry => "task",
     Panel: (): EffectUiEntry => "panel",
     Landing: (): EffectUiEntry => "landing",
