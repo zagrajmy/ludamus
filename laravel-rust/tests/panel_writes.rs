@@ -601,4 +601,132 @@ mod panel {
         assert_eq!(rooms, 1, "an event without a source still has a room");
         Ok(())
     }
+
+    async fn insert_accepted_session(event_id: i64, slug: &str) -> laravel::Result<i64> {
+        let id = db::query!(
+            "INSERT INTO session (title, slug, description, creation_time, modification_time, participants_limit,
+                 min_age, status, contact_email, duration, cover_image, event_id, ident, cover_image_original_name,
+                 facilitator_name, schedule_confirmed, contact_language)
+             VALUES ({slug}, {slug}, '', '2030-01-01 00:00:00', '2030-01-01 00:00:00', 0, 0, 'accepted', '',
+                 '', '', {event_id}, {slug}, '', '', 0, 'en')
+             RETURNING id"
+        )
+        .insert_returning_id()
+        .await?;
+        Ok(id.unwrap_or_default())
+    }
+
+    async fn place(session_id: i64, space_id: i64) -> laravel::Result<()> {
+        db::query!(
+            "INSERT INTO agenda_item (session_id, space_id, start_time, end_time)
+             VALUES ({session_id}, {space_id}, '2030-05-01 10:00:00.000000', '2030-05-01 11:00:00.000000')"
+        )
+        .insert()
+        .await?;
+        Ok(())
+    }
+
+    fn placement(session: i64, space: i64) -> [(&'static str, String); 4] {
+        [
+            ("session_pk", session.to_string()),
+            ("space_pk", space.to_string()),
+            ("start_time", "2030-05-01T12:00:00Z".to_owned()),
+            ("end_time", "2030-05-01T13:00:00Z".to_owned()),
+        ]
+    }
+
+    #[laravel::test(app = panel_app)]
+    async fn the_timetable_places_only_this_events_sessions_in_its_rooms(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let ours = insert_accepted_session(events.ours, "ours").await?;
+        let room = insert_space(events.ours, "hall").await?;
+        let theirs = insert_accepted_session(events.sibling, "theirs").await?;
+        let their_room = insert_space(events.sibling, "annex").await?;
+
+        for (session, space) in [(theirs, room), (ours, their_room)] {
+            app.post("/panel/event/ours/timetable/do/assign/")
+                .cookie("sessionid", SESSION_KEY)
+                .form(placement(session, space))
+                .await
+                .assert_status(422);
+        }
+        let stray_session = count("SELECT COUNT(*) FROM agenda_item WHERE session_id = ?", theirs).await?;
+        assert_eq!(stray_session, 0, "another event's session was not placed");
+        let stray_room = count("SELECT COUNT(*) FROM agenda_item WHERE space_id = ?", their_room).await?;
+        assert_eq!(stray_room, 0, "nothing was placed in another event's room");
+
+        app.post("/panel/event/ours/timetable/do/assign/")
+            .cookie("sessionid", SESSION_KEY)
+            .form(placement(ours, room))
+            .await
+            .assert_status(204);
+        let placed = count("SELECT COUNT(*) FROM agenda_item WHERE session_id = ?", ours).await?;
+        assert_eq!(placed, 1, "this event's session lands in this event's room");
+        Ok(())
+    }
+
+    #[laravel::test(app = panel_app)]
+    async fn the_timetable_leaves_another_events_placement_alone(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let theirs = insert_accepted_session(events.sibling, "theirs").await?;
+        let their_room = insert_space(events.sibling, "annex").await?;
+        place(theirs, their_room).await?;
+        let session = theirs.to_string();
+
+        app.post("/panel/event/ours/timetable/do/confirm/")
+            .cookie("sessionid", SESSION_KEY)
+            .form([("session_pk", session.as_str()), ("confirmed", "true")])
+            .await
+            .assert_status(422);
+        app.post("/panel/event/ours/timetable/do/unassign/")
+            .cookie("sessionid", SESSION_KEY)
+            .form([("session_pk", session.as_str())])
+            .await
+            .assert_status(422);
+        app.get(format!("/panel/event/ours/timetable/parts/session/{theirs}/"))
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_status(404);
+
+        let kept = count(
+            "SELECT COUNT(*) FROM agenda_item a JOIN session s ON s.id = a.session_id
+              WHERE a.session_id = ? AND s.schedule_confirmed = 0",
+            theirs,
+        )
+        .await?;
+        assert_eq!(kept, 1, "the other event's session stays placed and unconfirmed");
+        let logged = count("SELECT COUNT(*) FROM schedule_change_log WHERE session_id = ?", theirs).await?;
+        assert_eq!(logged, 0, "no change was logged against it");
+        Ok(())
+    }
+
+    #[laravel::test(app = panel_app)]
+    async fn the_activity_log_reverts_only_this_events_changes(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let theirs = insert_accepted_session(events.sibling, "theirs").await?;
+        let their_room = insert_space(events.sibling, "annex").await?;
+        place(theirs, their_room).await?;
+        let sibling = events.sibling;
+        let log = db::query!(
+            "INSERT INTO schedule_change_log (action, new_start_time, new_end_time, creation_time, event_id,
+                 new_space_id, session_id, important)
+             VALUES ('assign', '2030-05-01 10:00:00.000000', '2030-05-01 11:00:00.000000', '2030-01-01 00:00:00',
+                 {sibling}, {their_room}, {theirs}, 0)
+             RETURNING id"
+        )
+        .insert_returning_id()
+        .await?
+        .unwrap_or_default()
+        .to_string();
+
+        app.post("/panel/event/ours/timetable/do/revert/")
+            .cookie("sessionid", SESSION_KEY)
+            .form([("log_pk", log.as_str())])
+            .await
+            .assert_status(422);
+
+        let kept = count("SELECT COUNT(*) FROM agenda_item WHERE session_id = ?", theirs).await?;
+        assert_eq!(kept, 1, "the other event's placement was not undone");
+        Ok(())
+    }
 }

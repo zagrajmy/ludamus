@@ -1,6 +1,5 @@
 //! The panel's entry points: `/panel/` (Django's `PanelIndexRedirectView`), the event
-//! dashboard (`EventIndexPageView`), the new-event page a sphere without events lands on,
-//! and the schedule tab's list of placed sessions.
+//! dashboard (`EventIndexPageView`) and the new-event page a sphere without events lands on.
 
 use laravel::db;
 use laravel::http::Redirect;
@@ -75,76 +74,4 @@ pub(crate) async fn index(Params(slug): Params<String>, request: Request) -> lar
     let chrome = panel.chrome().await?;
     let shell = panel.shell().await?;
     Ok(inertia::render("Panel/Dashboard", props! { shell, chrome, stats }).into_response())
-}
-
-#[derive(db::FromRow)]
-struct PlacedRow {
-    id: i64,
-    title: String,
-    start_time: String,
-    end_time: String,
-    room: Option<String>,
-}
-
-#[derive(Serialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export, rename = "TimetablePlaced")]
-struct Placed {
-    id: i64,
-    title: String,
-    time: String,
-    room: Option<String>,
-}
-
-#[derive(Serialize, TS)]
-#[ts(export, rename = "TimetableDay")]
-struct Day {
-    label: String,
-    sessions: Vec<Placed>,
-}
-
-/// The schedule tab: the event's placed sessions, day by day.
-pub(crate) async fn timetable(Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
-    let panel = panel!(request, slug, false);
-    let event_id = panel.event.id;
-    let rows: Vec<PlacedRow> = db::query!(
-        "SELECT s.id AS id, s.title AS title, a.start_time AS start_time, a.end_time AS end_time,
-                sp.name AS room
-         FROM session s JOIN agenda_item a ON a.session_id = s.id
-         LEFT JOIN space sp ON sp.id = a.space_id
-         WHERE s.event_id = {event_id} AND s.deleted_at IS NULL
-         ORDER BY a.start_time, sp.name, s.title"
-    )
-    .select_as()
-    .await?;
-    let locale = panel.context.locale;
-    let mut days: Vec<Day> = Vec::new();
-    for row in rows {
-        let (Some(start), Some(end)) = (panel.context.local(&row.start_time), panel.context.local(&row.end_time))
-        else {
-            continue;
-        };
-        let label = crate::dates::render(locale, &start, "l, j b");
-        let placed = Placed {
-            id: row.id,
-            title: row.title,
-            time: format!(
-                "{}–{}",
-                crate::dates::render(locale, &start, "H:i"),
-                crate::dates::render(locale, &end, "H:i")
-            ),
-            room: row.room,
-        };
-        match days.last_mut() {
-            Some(day) if day.label == label => day.sessions.push(placed),
-            _ => days.push(Day {
-                label,
-                sessions: vec![placed],
-            }),
-        }
-    }
-    set_title(&panel.context, &panel.t("Schedule"), false);
-    let chrome = panel.chrome().await?;
-    let shell = panel.shell().await?;
-    Ok(inertia::render("Panel/Timetable", props! { shell, chrome, days }).into_response())
 }

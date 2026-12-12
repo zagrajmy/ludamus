@@ -33,7 +33,7 @@ struct Id {
 #[derive(Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
-struct TrackOption {
+pub(crate) struct TrackOption {
     id: i64,
     name: String,
     managed: bool,
@@ -103,7 +103,7 @@ struct Shown {
 
 /// Django's `TrackPanelService.track_filter`: an organizer who manages exactly one track
 /// lands on it unless the URL names a track; a track of another event is a 404.
-fn selected_track(requested: Option<&str>, tracks: &[TrackOption]) -> laravel::Result<Option<i64>> {
+pub(crate) fn selected_track(requested: Option<&str>, tracks: &[TrackOption]) -> laravel::Result<Option<i64>> {
     let managed: Vec<i64> = tracks
         .iter()
         .filter(|track| track.managed)
@@ -139,7 +139,7 @@ fn status_choices(panel: &Panel) -> Vec<Choice> {
         .collect()
 }
 
-async fn track_options(event_id: i64, user_id: i64) -> laravel::Result<Vec<TrackOption>> {
+pub(crate) async fn track_options(event_id: i64, user_id: i64) -> laravel::Result<Vec<TrackOption>> {
     let mut tracks: Vec<TrackOption> = db::query!(
         "SELECT t.id AS id, t.name AS name FROM track t WHERE t.event_id = {event_id} ORDER BY t.name, t.id"
     )
