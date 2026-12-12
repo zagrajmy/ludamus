@@ -78,7 +78,7 @@ a configuration change.
 | 2. One sphere, reads | One low-traffic sphere's hostname goes to Rust. `SERVE_ROUTES` holds read-only public pages; every POST is proxied. | Stage 1. Blocker 6 for reads. | Seven days at the same thresholds, and a manual pass over the sphere's pages by an organiser. |
 | 3. One sphere, plain writes | Add the panel and bookmark routes. | Differential tests for every write family; foreign-id tests; blocker 6 for uploads. | Seven days; change-log rows match Django's shape on a sample. |
 | 4. One sphere, reacting writes | Add enrolment, proposals, accept. | The outbox and its Django consumer, with a test per reaction (mail sent, bell row, timer fires, chat push). | Fourteen days including one real event's enrolment opening. |
-| 5. More spheres | Add hostnames in batches; the root domain last, because login, the landing page and every unknown host land there. | Stage 4. | Each batch holds for three days. |
+| 5. More spheres | Add hostnames in batches. | Stage 4. | Each batch holds for three days. |
 | 6. Django retires per route | A route leaves Django only when no sphere reaches it through Django for thirty days. | Stage 5 complete. | |
 
 ## Rollback and safety
@@ -108,6 +108,12 @@ p50 and p95 duration. The exit gates above are read from it.
 - How production's wildcard sphere hostnames are set up in Coolify, and
   whether a more specific hostname router can sit beside the wildcard. The
   repo does not say.
-- Whether the first sphere should be an internal one or a real convention's.
+- The first sphere. The owner's lean is the root, `zagrajmy.net`. Server
+  request logs for the week to 12 December 2026 show seven spheres with
+  traffic: sphere 3 with 32,847 requests, the root (sphere 1) with 10,863,
+  then 9,922, 8,544, 3,848, 3,403 and 2,047. The root works as the first
+  hostname only because `/crowd/` and every unported route are proxied to
+  Django; it is also where unknown hosts land, so stage 1 (shadow) should
+  run on it for the full seven days before it serves anything.
 - Whether the Django maintainer MCP endpoint (`/mcp/`) is in scope for Rust
   at all, or stays Django's until the end.
