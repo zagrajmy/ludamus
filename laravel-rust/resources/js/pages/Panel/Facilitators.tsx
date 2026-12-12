@@ -169,10 +169,10 @@ export default function Facilitators(props: Props) {
   const [selected, setSelected] = useState<string[]>([]);
   const toggle = (slug: string, on: boolean) =>
     setSelected((current) => (on ? [...current, slug] : current.filter((other) => other !== slug)));
-  const restoreSelected = () =>
+  const bulk = (action: "restore" | "delete" | "mark-guest") =>
     router.post(
       `${base}/do/bulk-action`,
-      { action: "restore", facilitator_slugs: selected, next: here },
+      { action, facilitator_slugs: selected, next: here },
       { preserveScroll: true, onSuccess: () => setSelected([]) },
     );
   // NOTE: Django's bulk form posts `merge` only to be sent on to the merge page's basket.
@@ -234,7 +234,7 @@ export default function Facilitators(props: Props) {
               type="button"
               className="btn btn-secondary text-sm"
               disabled={selected.length === 0}
-              onClick={restoreSelected}
+              onClick={() => bulk("restore")}
             >
               {t("Restore")}
             </button>
@@ -245,6 +245,22 @@ export default function Facilitators(props: Props) {
             <span className="text-sm text-foreground-muted mr-1">
               {t("Selected:")} <span>{selected.length}</span>
             </span>
+            <button
+              type="button"
+              className="btn btn-danger text-sm"
+              disabled={selected.length === 0}
+              onClick={() => bulk("delete")}
+            >
+              {t("Delete")}
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary text-sm"
+              disabled={selected.length === 0}
+              onClick={() => bulk("mark-guest")}
+            >
+              {t("Mark as guest")}
+            </button>
             <button
               type="button"
               className="btn btn-secondary text-sm"

@@ -8,12 +8,15 @@ use laravel::inertia::{self, props};
 use laravel::prelude::*;
 use laravel::validation::InvalidInput;
 use serde::Serialize;
+use serde_json::Map;
 use ts_rs::TS;
 
 use crate::http::context::{Context, stored};
 use crate::http::handlers::panel_columns as columns;
+use crate::http::handlers::panel_facilitator_fields::{self as personal, Shown};
 use crate::http::panel::{Choice, Panel, panel, safe_next};
-use crate::http::shell::{display_name, set_title};
+use crate::http::shell::display_name;
+use crate::propose_form::{Errors, Input};
 
 pub(crate) const ACCREDITATION_TYPES: [(&str, &str); 5] = [
     ("none", "None"),
@@ -209,11 +212,7 @@ pub(crate) async fn index(
     .await?;
     let filters_active = !(search.is_empty() && accreditation.is_empty() && organizer.is_empty());
     let facilitators: Vec<ListItem> = rows.into_iter().map(|row| list_item(&panel, row)).collect();
-    set_title(
-        &panel.context,
-        &format!("{} • {}", panel.t("Facilitators"), panel.event.name),
-        false,
-    );
+    panel.set_title("Facilitators");
 
     let columns = columns::shown(&panel, columns::List::Facilitators).await?;
     let chrome = panel.chrome().await?;
@@ -254,11 +253,7 @@ pub(crate) async fn bin(Params(slug): Params<String>, request: Request) -> larav
     .select_as()
     .await?;
     let facilitators: Vec<ListItem> = rows.into_iter().map(|row| list_item(&panel, row)).collect();
-    set_title(
-        &panel.context,
-        &format!("{} • {}", panel.t("Bin"), panel.t("Facilitators")),
-        false,
-    );
+    panel.set_title_text(&format!("{} • {}", panel.t("Bin"), panel.t("Facilitators")));
 
     let chrome = panel.chrome().await?;
     let shell = panel.shell().await?;
@@ -388,11 +383,7 @@ pub(crate) async fn show(
     .select_as()
     .await?;
     let facilitator = detail(&panel.context, row);
-    set_title(
-        &panel.context,
-        &format!("{} • {}", facilitator.display_name, panel.t("Facilitators")),
-        false,
-    );
+    panel.set_title_text(&format!("{} • {}", facilitator.display_name, panel.t("Facilitators")));
 
     let chrome = panel.chrome().await?;
     let shell = panel.shell().await?;
@@ -436,7 +427,9 @@ fn form_page(component_props: inertia::Props) -> Response {
 
 pub(crate) async fn create(Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
     let panel = panel!(request, slug, false);
-    set_title(&panel.context, &panel.t("New Facilitator"), false);
+    panel.set_title("New Facilitator");
+    let fields = personal::fields(panel.event.id).await?;
+    let personal = personal::descriptors(panel.context.locale, &fields, &Shown::Stored(&Map::new()));
     let chrome = panel.chrome().await?;
     let shell = panel.shell().await?;
     Ok(form_page(props! {
@@ -444,13 +437,18 @@ pub(crate) async fn create(Params(slug): Params<String>, request: Request) -> la
         chrome,
         facilitator => None::<Detail>,
         accreditationTypes => accreditation_choices(&panel.context),
+        personal,
     }))
 }
 
 pub(crate) async fn store(Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
     let panel = panel!(request, slug, true);
     let input: FacilitatorInput = request.parse()?;
-    let mut errors = InvalidInput::new();
+    let fields = personal::fields(panel.event.id).await?;
+    let typed: Input = request.parse()?;
+    let mut refused = Errors::new();
+    let answers = personal::check(&fields, &typed, &mut refused);
+    let mut errors = personal_errors(&panel, &fields, &typed, &refused);
     let display_name = input.display_name.unwrap_or_default();
     if display_name.is_empty() {
         errors.add("display_name", panel.t("Display name is required."));
@@ -468,6 +466,7 @@ pub(crate) async fn store(Params(slug): Params<String>, request: Request) -> lar
     let event_id = panel.event.id;
     let organizer_id = input.assign_me.then_some(panel.user_id);
     let is_collective = input.is_collective;
+    let now = stored(laravel::now().timestamp());
     let facilitator_id = db::transaction(async |tx| {
         let fresh_slug = unique_slug(event_id, &display_name).await?;
         let id = db::query!(
@@ -475,10 +474,15 @@ pub(crate) async fn store(Params(slug): Params<String>, request: Request) -> lar
             "INSERT INTO facilitator (display_name, slug, event_id, user_id, accreditation_type,
                  internal_comment, organizer_id, ident, guild_id, is_collective, deleted_at)
              VALUES ({display_name}, {fresh_slug}, {event_id}, NULL, {accreditation}, '', {organizer_id}, '',
-                 NULL, {is_collective}, NULL)"
+                 NULL, {is_collective}, NULL)
+             RETURNING id"
         )
         .insert_returning_id()
         .await?;
+        if let Some(id) = id {
+            let changes = personal::save(tx, (event_id, id), &answers, &now).await?;
+            log_changes_in(tx, (&panel, id), &changes, &now).await?;
+        }
         Ok(id)
     })
     .await?;
@@ -501,7 +505,10 @@ pub(crate) async fn edit(
     let Some(row) = facilitator(panel.event.id, &facilitator_slug, false).await? else {
         return not_found(&panel);
     };
-    set_title(&panel.context, &panel.t("Edit Facilitator"), false);
+    panel.set_title("Edit Facilitator");
+    let fields = personal::fields(panel.event.id).await?;
+    let answers = personal::stored(panel.event.id, row.id).await?;
+    let personal = personal::descriptors(panel.context.locale, &fields, &Shown::Stored(&answers));
     let chrome = panel.chrome().await?;
     let shell = panel.shell().await?;
     Ok(form_page(props! {
@@ -509,6 +516,7 @@ pub(crate) async fn edit(
         chrome,
         facilitator => Some(detail(&panel.context, row)),
         accreditationTypes => accreditation_choices(&panel.context),
+        personal,
     }))
 }
 
@@ -529,6 +537,39 @@ async fn log_changes(panel: &Panel, facilitator_id: i64, changes: &[serde_json::
     Ok(())
 }
 
+/// [`log_changes`] inside the transaction that makes the changes.
+async fn log_changes_in(
+    tx: &mut db::AnyTransaction<'_>,
+    (panel, facilitator_id): (&Panel, i64),
+    changes: &[serde_json::Value],
+    now: &str,
+) -> laravel::Result<()> {
+    if changes.is_empty() {
+        return Ok(());
+    }
+    let changes = serde_json::Value::Array(changes.to_vec()).to_string();
+    let (event_id, user_id) = (panel.event.id, panel.user_id);
+    db::query!(
+        tx,
+        "INSERT INTO facilitator_change_log (changes, creation_time, event_id, facilitator_id, user_id)
+         VALUES ({changes}, {now}, {event_id}, {facilitator_id}, {user_id})"
+    )
+    .insert()
+    .await?;
+    Ok(())
+}
+
+/// The personal-data refusals as the form's errors, the first message per field.
+fn personal_errors(panel: &Panel, fields: &[personal::Field], typed: &Input, refused: &Errors) -> InvalidInput {
+    let mut errors = InvalidInput::new();
+    for field in personal::descriptors(panel.context.locale, fields, &Shown::Typed(typed, refused)) {
+        if let Some(message) = field.first_error() {
+            errors.add(field.key(), message.to_owned());
+        }
+    }
+    errors
+}
+
 fn change(field: &str, old: impl Serialize, new: impl Serialize) -> serde_json::Value {
     serde_json::json!({ "field": field, "field_id": null, "old": old, "new": new })
 }
@@ -539,7 +580,11 @@ pub(crate) async fn update(
 ) -> laravel::Result<Response> {
     let panel = panel!(request, slug, true);
     let input: FacilitatorInput = request.parse()?;
-    let mut errors = InvalidInput::new();
+    let fields = personal::fields(panel.event.id).await?;
+    let typed: Input = request.parse()?;
+    let mut refused = Errors::new();
+    let answers = personal::check(&fields, &typed, &mut refused);
+    let mut errors = personal_errors(&panel, &fields, &typed, &refused);
     let accreditation = clean_accreditation(&panel.context, input.accreditation_type.as_deref(), &mut errors);
     if !errors.is_empty() {
         return Err(errors.into());
@@ -571,7 +616,9 @@ pub(crate) async fn update(
         )
         .update()
         .await?;
-        log_changes(&panel, id, &changes).await?;
+        let now = stored(laravel::now().timestamp());
+        changes.extend(personal::save(tx, (event_id, id), &answers, &now).await?);
+        log_changes_in(tx, (&panel, id), &changes, &now).await?;
         Ok(true)
     })
     .await?;
@@ -629,19 +676,16 @@ fn named_on_message(panel: &Panel, counts: &SessionCounts) -> String {
         .replace("{bin_link}", &locale.t("proposal bin"))
 }
 
-pub(crate) async fn destroy(
-    Params((slug, facilitator_slug)): Params<(String, String)>,
-    request: Request,
-) -> laravel::Result<Response> {
-    let panel = panel!(request, slug, true);
-    let back = back(&panel, &request);
+/// Django's `FacilitatorPanelService.delete`: refused while the facilitator is named on any
+/// session, deleted ones included.
+async fn delete_one(panel: &Panel, facilitator_slug: &str) -> laravel::Result<Deletion> {
     let event_id = panel.event.id;
     let now = panel.context.now_stored();
 
     // NOTE: SQLite takes the write lock at the first write, so the count and the update
     // see the same rows only because Django's writers queue on that lock too.
     let outcome = db::transaction(async |tx| {
-        let Some(row) = facilitator(event_id, &facilitator_slug, false).await? else {
+        let Some(row) = facilitator(event_id, facilitator_slug, false).await? else {
             return Ok(Deletion::Missing);
         };
         let id = row.id;
@@ -664,20 +708,35 @@ pub(crate) async fn destroy(
         )
         .update()
         .await?;
-        log_changes(&panel, id, &[change("deleted", "", DELETED_LOG_VALUE)]).await?;
+        log_changes(panel, id, &[change("deleted", "", DELETED_LOG_VALUE)]).await?;
         Ok(Deletion::Deleted)
     })
     .await?;
-
-    match outcome {
-        Deletion::Missing => not_found(&panel),
+    match &outcome {
         Deletion::NamedOn(counts) => {
             tracing::info!(event_id, facilitator = %facilitator_slug, live = counts.live, deleted = counts.deleted, "facilitator delete refused");
+        }
+        Deletion::Deleted => {
+            tracing::info!(event_id, facilitator = %facilitator_slug, user_id = panel.user_id, "facilitator deleted");
+        }
+        Deletion::Missing => {}
+    }
+    Ok(outcome)
+}
+
+pub(crate) async fn destroy(
+    Params((slug, facilitator_slug)): Params<(String, String)>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let panel = panel!(request, slug, true);
+    let back = back(&panel, &request);
+    match delete_one(&panel, &facilitator_slug).await? {
+        Deletion::Missing => not_found(&panel),
+        Deletion::NamedOn(counts) => {
             inertia::flash("error", named_on_message(&panel, &counts))?;
             Ok(Redirect::to(back).into_response())
         }
         Deletion::Deleted => {
-            tracing::info!(event_id, facilitator = %facilitator_slug, user_id = panel.user_id, "facilitator deleted");
             inertia::flash("success", panel.t("Facilitator deleted."))?;
             Ok(Redirect::to(back).into_response())
         }
@@ -718,6 +777,81 @@ pub(crate) async fn restore(
     Ok(Redirect::to(back).into_response())
 }
 
+/// Django's `FacilitatorPanelService.set_accreditation` to guest: logged only when it changes.
+async fn mark_guest_one(panel: &Panel, facilitator_slug: &str) -> laravel::Result<bool> {
+    let event_id = panel.event.id;
+    let found = db::transaction(async |tx| {
+        let Some(row) = facilitator(event_id, facilitator_slug, false).await? else {
+            return Ok(false);
+        };
+        if row.accreditation_type == GUEST {
+            return Ok(true);
+        }
+        let id = row.id;
+        db::query!(
+            tx,
+            "UPDATE facilitator SET accreditation_type = {GUEST} WHERE id = {id} AND event_id = {event_id}"
+        )
+        .update()
+        .await?;
+        log_changes(
+            panel,
+            id,
+            &[change("accreditation_type", &row.accreditation_type, GUEST)],
+        )
+        .await?;
+        Ok(true)
+    })
+    .await?;
+    if found {
+        tracing::info!(event_id, facilitator = %facilitator_slug, user_id = panel.user_id, "facilitator marked as guest");
+    }
+    Ok(found)
+}
+
+const GUEST: &str = "guest";
+const HAS_SESSIONS: &str =
+    "This facilitator is named on sessions, deleted ones included. Remove them from those sessions first.";
+
+/// What one bulk action did to one facilitator.
+enum Outcome {
+    Applied,
+    Missing,
+    Refused,
+}
+
+async fn apply(panel: &Panel, action: BulkAction, facilitator_slug: &str) -> laravel::Result<Outcome> {
+    let found = match action {
+        BulkAction::Restore => restore_one(panel, facilitator_slug).await?,
+        BulkAction::MarkGuest => mark_guest_one(panel, facilitator_slug).await?,
+        BulkAction::Delete => match delete_one(panel, facilitator_slug).await? {
+            Deletion::Deleted => true,
+            Deletion::Missing => false,
+            Deletion::NamedOn(_) => return Ok(Outcome::Refused),
+        },
+    };
+    Ok(if found { Outcome::Applied } else { Outcome::Missing })
+}
+
+/// Django's `BULK_FACILITATOR_ACTIONS` that change rows; `merge` only forwards the selection.
+#[derive(Clone, Copy)]
+enum BulkAction {
+    Delete,
+    MarkGuest,
+    Restore,
+}
+
+impl BulkAction {
+    fn parse(value: Option<&str>) -> Option<Self> {
+        match value? {
+            "delete" => Some(Self::Delete),
+            "mark-guest" => Some(Self::MarkGuest),
+            "restore" => Some(Self::Restore),
+            _ => None,
+        }
+    }
+}
+
 #[laravel::input]
 pub(crate) struct BulkInput {
     action: Option<String>,
@@ -725,26 +859,28 @@ pub(crate) struct BulkInput {
     facilitator_slugs: Vec<String>,
 }
 
-/// Django's `FacilitatorBulkActionView`, for the one action the bin offers: restore.
+/// Django's `FacilitatorBulkActionView`: one triage action over the selection, where one
+/// refusal skips that row only.
 pub(crate) async fn bulk(Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
     let panel = panel!(request, slug, true);
     let back = back(&panel, &request);
     let input: BulkInput = request.parse()?;
-    if input.action.as_deref() != Some("restore") {
+    let Some(action) = BulkAction::parse(input.action.as_deref()) else {
         inertia::flash("error", panel.t("Unknown bulk action."))?;
         return Ok(Redirect::to(back).into_response());
-    }
+    };
     if input.facilitator_slugs.is_empty() {
         inertia::flash("error", panel.t("No facilitators selected."))?;
         return Ok(Redirect::to(back).into_response());
     }
-    let (mut applied, mut missing) = (0_u64, 0_u64);
+    let (mut applied, mut missing, mut refused) = (0_u64, 0_u64, 0_u64);
     for facilitator_slug in &input.facilitator_slugs {
-        if restore_one(&panel, facilitator_slug).await? {
-            applied = applied.saturating_add(1);
-        } else {
-            missing = missing.saturating_add(1);
-        }
+        let tally = match apply(&panel, action, facilitator_slug).await? {
+            Outcome::Applied => &mut applied,
+            Outcome::Missing => &mut missing,
+            Outcome::Refused => &mut refused,
+        };
+        *tally = tally.saturating_add(1);
     }
     let locale = panel.context.locale;
     if applied > 0 {
@@ -755,13 +891,29 @@ pub(crate) async fn bulk(Params(slug): Params<String>, request: Request) -> lara
         );
         inertia::flash("success", message.replace("%(count)d", &applied.to_string()))?;
     }
+    let mut problems = Vec::new();
     if missing > 0 {
         let message = locale.n(
             "%(count)d facilitator could not be found.",
             "%(count)d facilitators could not be found.",
             missing,
         );
-        inertia::flash("error", message.replace("%(count)d", &missing.to_string()))?;
+        problems.push(message.replace("%(count)d", &missing.to_string()));
+    }
+    if refused > 0 {
+        let message = locale.n(
+            "%(count)d facilitator was skipped: %(reason)s",
+            "%(count)d facilitators were skipped: %(reason)s",
+            refused,
+        );
+        problems.push(
+            message
+                .replace("%(count)d", &refused.to_string())
+                .replace("%(reason)s", &locale.t(HAS_SESSIONS)),
+        );
+    }
+    if !problems.is_empty() {
+        inertia::flash("error", problems.join(" "))?;
     }
     Ok(Redirect::to(back).into_response())
 }

@@ -761,4 +761,90 @@ mod panel {
         assert_eq!(moved, 1, "the first room now comes second");
         Ok(())
     }
+
+    #[laravel::test(app = panel_app)]
+    async fn a_bulk_facilitator_action_skips_another_events_facilitator(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let ours = insert_facilitator(events.ours, "rowan").await?;
+        let theirs = insert_facilitator(events.sibling, "ash").await?;
+
+        for action in ["mark-guest", "delete"] {
+            app.post("/panel/event/ours/facilitators/do/bulk-action")
+                .cookie("sessionid", SESSION_KEY)
+                .json(serde_json::json!({ "action": action, "facilitator_slugs": ["rowan", "ash"] }))
+                .await
+                .assert_redirect_to("/panel/event/ours/facilitators/");
+        }
+
+        let untouched = count(
+            "SELECT COUNT(*) FROM facilitator WHERE id = ? AND accreditation_type = 'none' AND deleted_at IS NULL",
+            theirs,
+        )
+        .await?;
+        assert_eq!(
+            untouched, 1,
+            "the other event's facilitator is neither a guest nor deleted"
+        );
+        let handled = count(
+            "SELECT COUNT(*) FROM facilitator WHERE id = ? AND accreditation_type = 'guest' AND deleted_at IS NOT NULL",
+            ours,
+        )
+        .await?;
+        assert_eq!(
+            handled, 1,
+            "this event's facilitator became a guest, then went to the bin"
+        );
+        Ok(())
+    }
+
+    #[laravel::test(app = panel_app)]
+    async fn a_new_facilitator_answers_only_this_events_personal_questions(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        for (event_id, name) in [(events.ours, "Shirt"), (events.sibling, "Diet")] {
+            db::query!(
+                "INSERT INTO personal_data_field (name, slug, \"order\", event_id, field_type, is_multiple, allow_custom,
+                     help_text, question, max_length, is_public, is_required)
+                 VALUES ({name}, {name}, 0, {event_id}, 'text', 0, 0, '', {name}, 10, 0, 0)"
+            )
+            .insert()
+            .await?;
+        }
+
+        app.post("/panel/event/ours/facilitators/create/")
+            .cookie("sessionid", SESSION_KEY)
+            .json(serde_json::json!({
+                "display_name": "Rowan", "accreditation_type": "none",
+                "personal_Shirt": "L", "personal_Diet": "vegan",
+            }))
+            .await
+            .assert_redirect_to("/panel/event/ours/facilitators/");
+        app.post("/panel/event/ours/facilitators/create/")
+            .cookie("sessionid", SESSION_KEY)
+            .json(serde_json::json!({
+                "display_name": "Ash", "accreditation_type": "none", "personal_Shirt": "far too long for it",
+            }))
+            .await
+            .assert_status(422);
+
+        let answers = count(
+            "SELECT COUNT(*) FROM personal_data_field_value v JOIN personal_data_field f ON f.id = v.field_id
+              WHERE v.event_id = ? AND f.slug = 'Shirt' AND v.value = '\"L\"'",
+            events.ours,
+        )
+        .await?;
+        assert_eq!(answers, 1, "the answer to this event's question is stored");
+        let stray = count(
+            "SELECT COUNT(*) FROM personal_data_field_value WHERE event_id = ?",
+            events.sibling,
+        )
+        .await?;
+        assert_eq!(stray, 0, "nothing answers the other event's question");
+        let refused = count(
+            "SELECT COUNT(*) FROM facilitator WHERE event_id = ? AND display_name = 'Ash'",
+            events.ours,
+        )
+        .await?;
+        assert_eq!(refused, 0, "an over-long answer refuses the whole form");
+        Ok(())
+    }
 }
