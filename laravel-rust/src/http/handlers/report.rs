@@ -3,6 +3,7 @@
 //! reporter's receipt. Name and email may be left out only for a report of a danger to a
 //! child.
 
+use crate::write;
 use laravel::db;
 use laravel::http::Redirect;
 use laravel::inertia::{self, props};
@@ -176,7 +177,7 @@ pub(crate) async fn store(request: Request) -> laravel::Result<Response> {
         name,
         email,
     } = notice;
-    let case_id = db::transaction(async |tx| {
+    let case_id = write::transaction(async |tx| {
         let case_id = db::query!(
             tx,
             "INSERT INTO moderation_case (created_at, status) VALUES ({now}, 'open') RETURNING id"

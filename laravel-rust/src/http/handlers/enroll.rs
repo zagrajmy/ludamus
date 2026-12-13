@@ -3,16 +3,15 @@
 //! companions, the desired-state submit it posts, the one-click footer post from the session
 //! modal, and the refill of a freed seat from the waiting list.
 //!
-//! Every seat decision runs in one transaction that takes SQLite's write lock before it reads
-//! the seats (`lock_session`): the framework begins SQLite transactions DEFERRED and has no
-//! `BEGIN IMMEDIATE` option, so the first statement is a no-op UPDATE of the session row, which
-//! takes the database's RESERVED lock. A second writer waits on `busy_timeout`, or fails BUSY
-//! and `transaction_with_attempts` runs it again from the start. On Postgres the same spot
-//! would read the row `FOR UPDATE` (`lock_for_update()` on the query builder).
+//! Every seat decision runs in one transaction that holds SQLite's write lock before it reads
+//! the seats (`crate::write`). A second writer waits on `busy_timeout`, or fails BUSY and
+//! `transaction_with_attempts` runs it again from the start. `lock_session` marks the spot
+//! where Postgres would read the row `FOR UPDATE` (`lock_for_update()` on the query builder).
 //!
 //! Not ported: led-party members and held seats, +N guests, the ticketing API behind passes,
 //! offers under the `OFFER_CLAIM` promotion mode, presenter sign-up notices.
 
+use crate::write;
 use std::collections::{HashMap, HashSet};
 
 use laravel::db;
@@ -780,7 +779,7 @@ async fn take(
         .iter()
         .map(|person| (person.id, display_name(&person.name, &person.email)))
         .collect();
-    db::transaction_with_attempts(LOCK_ATTEMPTS, async |tx| {
+    write::transaction_with_attempts(LOCK_ATTEMPTS, async |tx| {
         let session = &page.session;
         let session_id = session.id;
         lock_session(tx, session_id).await?;
@@ -1090,7 +1089,7 @@ async fn promote_party(
 pub(crate) async fn fill_freed_seats(session: &SessionRow, domain: &str) -> laravel::Result<usize> {
     let clock = laravel::time::Timestamp::now();
     let now = stored(clock);
-    let sent = db::transaction_with_attempts(LOCK_ATTEMPTS, async |tx| {
+    let sent = write::transaction_with_attempts(LOCK_ATTEMPTS, async |tx| {
         let session_id = session.id;
         lock_session(tx, session_id).await?;
         let Some(promotion) = promotion(tx, session_id, &now).await? else {

@@ -1,6 +1,7 @@
 //! The session configuration's session tab (Django's `session_fields` views): the questions
 //! each proposal answers, which categories ask them, and their create, edit and delete.
 
+use crate::write;
 use std::collections::HashMap;
 
 use laravel::db;
@@ -431,7 +432,7 @@ pub(crate) async fn store(Params(slug): Params<String>, request: Request) -> lar
     let asked = asked_categories(event_id, &request).await?;
     let field_slug = unique_slug(event_id, &field.name, "session_field", "field").await?;
     let kind = field.field_type.stored();
-    let field_id = db::transaction(async |tx| {
+    let field_id = write::transaction(async |tx| {
         let field_id = db::query!(
             tx,
             "INSERT INTO session_field (name, slug, field_type, \"order\", event_id, is_multiple,
@@ -531,7 +532,7 @@ pub(crate) async fn update(
         unique_slug(event_id, &field.name, "session_field", "field").await?
     };
     let field_id = row.id;
-    db::transaction(async |tx| {
+    write::transaction(async |tx| {
         db::query!(
             tx,
             "UPDATE session_field SET name = {field.name}, slug = {new_slug},
@@ -573,7 +574,7 @@ pub(crate) async fn destroy(
         return Ok(Redirect::to(panel.url("cfp/session-fields/")).into_response());
     }
     let (field_id, event_id) = (row.id, panel.event.id);
-    db::transaction(async |tx| {
+    write::transaction(async |tx| {
         db::query!(tx, "DELETE FROM session_field_value WHERE field_id = {field_id}")
             .delete()
             .await?;

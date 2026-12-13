@@ -2,6 +2,7 @@
 //! holding an anonymous code enrolls in one session (or waits for it), and later gives the
 //! seat back from any browser that holds the same code.
 
+use crate::write;
 use std::collections::HashMap;
 
 use laravel::db;
@@ -303,7 +304,7 @@ async fn enroll(context: &Context, target: &Target, name: &str) -> laravel::Resu
     let windows = eligible_windows(session, &now).await?;
     let conflicted = overlapping(session, &[user_id], false).await?;
     let session_id = session.id;
-    db::transaction_with_attempts(LOCK_ATTEMPTS, async |tx| {
+    write::transaction_with_attempts(LOCK_ATTEMPTS, async |tx| {
         lock_session(tx, session_id).await?;
         rename(tx, user_id, name).await?;
         if conflicted.contains(&user_id) {
@@ -339,7 +340,7 @@ async fn cancel(context: &Context, target: &Target, name: &str) -> laravel::Resu
     let session = &target.session;
     let user_id = target.user.id;
     let session_id = session.id;
-    let released: Option<String> = db::transaction_with_attempts(LOCK_ATTEMPTS, async |tx| {
+    let released: Option<String> = write::transaction_with_attempts(LOCK_ATTEMPTS, async |tx| {
         lock_session(tx, session_id).await?;
         rename(tx, user_id, name).await?;
         let status = db::query!(

@@ -3,6 +3,7 @@
 //! names is read back against the sphere the host serves, so another sphere's guild reads
 //! as "Guild not found." and nothing is written.
 
+use crate::write;
 use laravel::db;
 use laravel::http::{Redirect, UploadedFile};
 use laravel::inertia::{self, props};
@@ -343,7 +344,7 @@ pub(crate) async fn destroy(Params(id): Params<i64>, request: Request) -> larave
     };
     let context = &panel.context;
     let sphere_id = context.sphere.id;
-    let deleted = db::transaction(async |_| {
+    let deleted = write::transaction(async |_| {
         let found = db::query!("SELECT COUNT(*) FROM guild WHERE id = {id} AND sphere_id = {sphere_id}")
             .scalar::<i64>()
             .await?
@@ -508,7 +509,7 @@ pub(crate) async fn add_member(Params(id): Params<i64>, request: Request) -> lar
         return Ok(Redirect::to(back).into_response());
     }
     let now = context.now_stored();
-    let placed = db::transaction(async |_| assign(sphere_id, id, &identifier, &now).await).await?;
+    let placed = write::transaction(async |_| assign(sphere_id, id, &identifier, &now).await).await?;
     let (level, message) = match placed {
         Placed::Assigned => ("success", "Presenter added."),
         Placed::Moved => ("success", "Presenter moved to this guild from another one."),

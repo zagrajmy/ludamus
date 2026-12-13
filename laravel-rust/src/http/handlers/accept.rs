@@ -2,6 +2,7 @@
 //! the timetable at a time (and, where the event has rooms, a space) they pick. Accepting
 //! places it, logs the placement, widens the event's dates to fit and tells its people.
 
+use crate::write;
 use std::collections::BTreeMap;
 
 use laravel::db;
@@ -497,7 +498,7 @@ async fn place(context: &Context, slug: &str, row: &SessionRow, placement: &Plac
     let space_id = placement.space_id;
     let confirmed = row.auto_confirm;
     let url = format!("{}/event/{slug}/?session={session_id}", context.sphere_origin());
-    db::transaction(async |tx| {
+    write::transaction(async |tx| {
         let status = db::query!(tx, "SELECT status FROM session WHERE id = {session_id} AND deleted_at IS NULL")
             .scalar::<String>()
             .await?;

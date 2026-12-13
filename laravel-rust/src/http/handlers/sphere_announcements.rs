@@ -1,6 +1,7 @@
 //! The sphere panel's organization announcements (Django's `AnnouncementsPageView` and its
 //! create, edit and delete pages). Every id is looked up within the current sphere.
 
+use crate::write;
 use laravel::db;
 use laravel::http::Redirect;
 use laravel::inertia::{self, props};
@@ -151,7 +152,7 @@ async fn fan_out(announcement_id: i64) -> laravel::Result<()> {
 /// Django's `AnnouncementRepository.create`: a new announcement of the sphere.
 pub(crate) async fn insert(sphere_id: i64, title: &str, text: &str, published: bool) -> laravel::Result<i64> {
     let now = stored(laravel::now().timestamp());
-    let id = db::transaction(async |_| {
+    let id = write::transaction(async |_| {
         let id = db::query!(
             "INSERT INTO announcement (title, content, is_published, creation_time, modification_time, sphere_id)
              VALUES ({title}, {text}, {published}, {now}, {now}, {sphere_id})
@@ -171,7 +172,7 @@ pub(crate) async fn insert(sphere_id: i64, title: &str, text: &str, published: b
 /// Django's `AnnouncementRepository.update`, scoped to the sphere: how many rows it changed.
 pub(crate) async fn rewrite(sphere_id: i64, id: i64, title: &str, text: &str, published: bool) -> laravel::Result<u64> {
     let now = stored(laravel::now().timestamp());
-    db::transaction(async |_| {
+    write::transaction(async |_| {
         let changed = db::query!(
             "UPDATE announcement SET title = {title}, content = {text}, is_published = {published},
                  modification_time = {now}

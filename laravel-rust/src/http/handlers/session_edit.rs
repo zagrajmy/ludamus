@@ -4,6 +4,7 @@
 //! save goes back to the event. Only the session's presenter reaches it, in this sphere, while
 //! the event (or else its sphere) lets facilitators edit.
 
+use crate::write;
 use laravel::db;
 use laravel::http::{Redirect, StatusCode, UploadedFile};
 use laravel::inertia::{self, props};
@@ -370,7 +371,7 @@ pub(crate) async fn update(
     let (cleaned, cover) = submitted(context.locale, &request).await?;
     let event_id = old.event_id;
     let now = context.now_stored();
-    db::transaction(async |tx| {
+    write::transaction(async |tx| {
         let Cleaned {
             title,
             facilitator_name,

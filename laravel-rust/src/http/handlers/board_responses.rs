@@ -6,6 +6,7 @@
 //! Every write reads the listing back against the root sphere and, for the author's
 //! writes, the signed-in author, and the response against that listing.
 
+use crate::write;
 use laravel::db;
 use laravel::http::Redirect;
 use laravel::inertia::{self, props};
@@ -690,7 +691,7 @@ async fn join_party(
 ) -> laravel::Result<(i64, String, bool)> {
     let author_id = listing.author_id;
     let title = listing.title.clone();
-    db::transaction(async |tx| {
+    write::transaction(async |tx| {
         let (party_id, party_name) = if let Some(party) = party {
             (party.id, party.name)
         } else {

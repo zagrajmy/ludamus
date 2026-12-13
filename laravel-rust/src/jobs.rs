@@ -13,6 +13,7 @@
 //!
 //! The clock is a parameter everywhere, so tests run delayed and periodic jobs without sleeping.
 
+use crate::write;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -379,7 +380,7 @@ pub async fn run_due(worker: &str, now: Timestamp) -> laravel::Result<usize> {
             }
         };
         let kind = job.kind();
-        let outcome = db::transaction(async |_| {
+        let outcome = write::transaction(async |_| {
             perform(&job, now).await?;
             settle(id, worker, job.periodic(), now).await
         })

@@ -3,6 +3,7 @@
 //! the pages were not there. Deciding closes the case's open notices as the admin does:
 //! the reporter hears the outcome and the person affected gets a statement of reasons.
 
+use crate::write;
 use std::collections::HashMap;
 
 use laravel::db;
@@ -758,7 +759,7 @@ pub(crate) async fn reply(Params(case_id): Params<i64>, request: Request) -> lar
     let subject = moderation_mail::reply_subject(case_id);
     let now = context.now_stored();
     let staff_id = staff.id;
-    db::transaction(async |tx| {
+    write::transaction(async |tx| {
         db::query!(
             tx,
             "INSERT INTO case_email (direction, message_id, address, name, subject, body, attachments,
@@ -946,7 +947,7 @@ async fn record(case_id: i64, staff_id: i64, ids: &[i64], ruling: &Ruling) -> la
     let status = ruling.status;
     let (decision, ground, provision, until) = (&ruling.decision, &ruling.ground, &ruling.provision, &ruling.until);
     let (text, now) = (&ruling.text, &ruling.now);
-    db::transaction(async |tx| {
+    write::transaction(async |tx| {
         let mut decided = Vec::new();
         for id in ids {
             let changed = db::query!(
@@ -1029,7 +1030,7 @@ async fn decide_and_tell(
     form: &DecisionEcho,
 ) -> laravel::Result<Vec<i64>> {
     let ids: Vec<i64> = notices.iter().map(|notice| notice.id).collect();
-    db::transaction(async |_| {
+    write::transaction(async |_| {
         let decided = record(case_id, staff_id, &ids, ruling).await?;
         for notice in notices.iter().filter(|notice| decided.contains(&notice.id)) {
             if !notice.reporter_email.is_empty() {

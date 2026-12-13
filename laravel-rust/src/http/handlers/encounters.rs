@@ -3,6 +3,7 @@
 //! encounter is read by share code within the sphere the host serves, and a sphere whose
 //! policy turns encounters off answers 404 on every route.
 
+use crate::write;
 use laravel::db;
 use laravel::http::Redirect;
 use laravel::inertia::{self, props};
@@ -252,7 +253,7 @@ pub(crate) async fn store(request: Request) -> laravel::Result<Response> {
         if taken > 0 {
             continue;
         }
-        let id = db::transaction(async |tx| {
+        let id = write::transaction(async |tx| {
             let id = db::query!(
                 tx,
                 "INSERT INTO encounter (title, description, game, start_time, end_time, place, max_participants,
@@ -800,7 +801,7 @@ pub(crate) async fn rsvp(Params(code): Params<String>, request: Request) -> lara
     let encounter_id = row.id;
     let now = context.now_stored();
     let max = row.max_participants;
-    let outcome = db::transaction(async |tx| {
+    let outcome = write::transaction(async |tx| {
         let already = db::query!(
             tx,
             "SELECT COUNT(*) FROM encounter_rsvp WHERE encounter_id = {encounter_id} AND user_id = {user_id}"
@@ -858,7 +859,7 @@ pub(crate) async fn cancel_rsvp(Params(code): Params<String>, request: Request) 
         Err(response) => return Ok(response),
     };
     let encounter_id = row.id;
-    db::transaction(async |tx| {
+    write::transaction(async |tx| {
         let removed = db::query!(
             tx,
             "DELETE FROM encounter_rsvp WHERE encounter_id = {encounter_id} AND user_id = {user_id}"

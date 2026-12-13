@@ -1,6 +1,7 @@
 //! The event's tracks (Django's `tracks` views): thematic lanes with their spaces and the
 //! sphere managers who run them, listed, created, edited and deleted.
 
+use crate::write;
 use std::collections::BTreeSet;
 
 use laravel::db;
@@ -337,7 +338,7 @@ fn to_list(panel: &Panel) -> Response {
 pub(crate) async fn insert_track(event_id: i64, cleaned: &Cleaned) -> laravel::Result<(i64, String)> {
     let track_slug = free_slug(event_id, &cleaned.name, None).await?;
     let now = stored(laravel::now().timestamp());
-    let track_id = db::transaction(async |tx| {
+    let track_id = write::transaction(async |tx| {
         let track_id = db::query!(
             tx,
             "INSERT INTO track (name, slug, is_public, creation_time, modification_time, event_id)
@@ -400,7 +401,7 @@ pub(crate) async fn update(
     };
     let now = stored(laravel::now().timestamp());
     let track_id = track.id;
-    db::transaction(async |tx| {
+    write::transaction(async |tx| {
         db::query!(
             tx,
             "UPDATE track SET name = {cleaned.name}, slug = {new_slug}, is_public = {cleaned.is_public},
@@ -427,7 +428,7 @@ pub(crate) async fn destroy(
         return not_found(&panel);
     };
     let (track_id, event_id) = (track.id, panel.event.id);
-    db::transaction(async |tx| {
+    write::transaction(async |tx| {
         db::query!(tx, "DELETE FROM track_spaces WHERE track_id = {track_id}")
             .delete()
             .await?;

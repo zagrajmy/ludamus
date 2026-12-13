@@ -4,6 +4,7 @@
 //! route leaves out the CSRF check. A `[Z-n]` in the subject files the mail under that
 //! case and reopens it; anything else opens a new one.
 
+use crate::write;
 use hmac::{Hmac, KeyInit, Mac};
 use laravel::db;
 use laravel::prelude::*;
@@ -308,7 +309,7 @@ async fn receive(mail: &InboundEmail, now: &str) -> laravel::Result<(&'static st
     }
     let named = subject_reference(&mail.subject);
     let attachments = serde_json::to_string(&mail.attachments).unwrap_or_else(|_| "[]".to_owned());
-    let (outcome, case_id) = db::transaction(async |tx| {
+    let (outcome, case_id) = write::transaction(async |tx| {
         let existing = match named {
             Some(number) => db::query!(tx, "SELECT COUNT(*) FROM moderation_case WHERE id = {number}")
                 .scalar::<i64>()

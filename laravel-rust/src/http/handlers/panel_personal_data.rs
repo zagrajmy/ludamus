@@ -1,6 +1,7 @@
 //! The session configuration's host tab (Django's `personal_data_fields` views): the
 //! questions every proposer at the event answers once, with their create, edit and delete.
 
+use crate::write;
 use laravel::db;
 use laravel::http::Redirect;
 use laravel::inertia::{self, props};
@@ -351,7 +352,7 @@ pub(crate) async fn store(Params(slug): Params<String>, request: Request) -> lar
     let event_id = panel.event.id;
     let field_slug = unique_slug(event_id, &field.name, "personal_data_field", "field").await?;
     let flags = field.flags.0;
-    let field_id = db::transaction(async |tx| {
+    let field_id = write::transaction(async |tx| {
         let field_id = db::query!(
             tx,
             "INSERT INTO personal_data_field (name, slug, \"order\", event_id, field_type, is_multiple,
@@ -446,7 +447,7 @@ pub(crate) async fn update(
     let select = row.field_type == "select";
     let field_id = row.id;
     let flags = field.flags.0;
-    db::transaction(async |tx| {
+    write::transaction(async |tx| {
         db::query!(
             tx,
             "UPDATE personal_data_field SET name = {field.name}, slug = {new_slug},
@@ -494,7 +495,7 @@ pub(crate) async fn destroy(
         return Ok(Redirect::to(panel.url("cfp/personal-data/")).into_response());
     }
     let (field_id, event_id) = (row.id, panel.event.id);
-    db::transaction(async |tx| {
+    write::transaction(async |tx| {
         db::query!(tx, "DELETE FROM personal_data_field_option WHERE field_id = {field_id}")
             .delete()
             .await?;

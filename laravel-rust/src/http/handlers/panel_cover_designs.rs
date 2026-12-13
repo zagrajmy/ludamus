@@ -4,6 +4,7 @@
 //! designer's canvas can read them back and still save a cover. Event settings keep the
 //! designs (`keep`, called beside a new cover).
 
+use crate::write;
 use laravel::db;
 use laravel::http::header;
 use laravel::prelude::*;
@@ -137,7 +138,7 @@ pub(crate) async fn keep(event_id: i64, draft: Draft, now: &str) -> laravel::Res
     }
     let raw = draft.raw;
     let stored = written.clone();
-    let saved = db::transaction(async |tx| {
+    let saved = write::transaction(async |tx| {
         let (preview, images) = stored.split_first().ok_or_else(|| laravel::abort(500))?;
         let design_id = db::query!(
             tx,

@@ -9,6 +9,7 @@
 //! Not ported yet: the tag facets, the header image, the party picker, editing and
 //! "My listings".
 
+use crate::write;
 use std::collections::BTreeMap;
 
 use laravel::db;
@@ -653,7 +654,7 @@ pub(crate) async fn store(request: Request) -> laravel::Result<Response> {
         ("draft", None)
     };
     let sphere_id = context.sphere.id;
-    let id = db::transaction(async |tx| {
+    let id = write::transaction(async |tx| {
         let id = db::query!(
             tx,
             "INSERT INTO listing (seeking, title, what, description, seats, medium, place, starts_at, when_text,

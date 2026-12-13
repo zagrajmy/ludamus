@@ -2,6 +2,7 @@
 //! `ProfileCompanionsPageView`, `PartyService` and `PartyRepository`). Every id in a request
 //! is looked up through the viewer's own memberships, leadership or companions.
 
+use crate::write;
 use std::collections::HashMap;
 
 use laravel::db;
@@ -471,7 +472,7 @@ pub(crate) async fn create(request: Request) -> laravel::Result<Response> {
     let leader_id = viewer.id;
     let now = context.now_stored();
     let token = laravel::str::random(INVITE_TOKEN_LENGTH);
-    let party_id = db::transaction(async |tx| {
+    let party_id = write::transaction(async |tx| {
         let party_id = db::query!(
             tx,
             "INSERT INTO party (name, created_at, leader_id, invite_token)
@@ -525,7 +526,7 @@ pub(crate) async fn destroy(Params(party_id): Params<i64>, request: Request) -> 
     let context = Context::load(&request).await?;
     let viewer = viewer_or_login!(context);
     let leader_id = viewer.id;
-    let deleted = db::transaction(async |tx| {
+    let deleted = write::transaction(async |tx| {
         let owned = db::query!(
             tx,
             "SELECT COUNT(*) FROM party WHERE id = {party_id} AND leader_id = {leader_id}"
@@ -665,7 +666,7 @@ pub(crate) async fn invite(Params(party_id): Params<i64>, request: Request) -> l
     let now = context.now_stored();
     let url = format!("{}{PARTIES_URL}", context.root_origin());
     // The membership, its bell and its mail job commit together.
-    let outcome = db::transaction(async |_| {
+    let outcome = write::transaction(async |_| {
         let Some(lead) = active_membership(viewer_id, party_id).await? else {
             return Ok(InviteOutcome::NoSuchUser);
         };
@@ -873,7 +874,7 @@ pub(crate) async fn remove_member(
     let context = Context::load(&request).await?;
     let viewer = viewer_or_login!(context);
     let leader_id = viewer.id;
-    let status: Option<String> = db::transaction(async |tx| {
+    let status: Option<String> = write::transaction(async |tx| {
         let status = db::query!(
             tx,
             "SELECT m.status FROM party_membership m JOIN party p ON p.id = m.party_id

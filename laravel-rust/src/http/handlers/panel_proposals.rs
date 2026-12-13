@@ -2,6 +2,7 @@
 //! list and its "Recently deleted" section), `ProposalDetailPageView`, and the delete and
 //! restore actions. Every id in a URL is read inside the event the URL names.
 
+use crate::write;
 use laravel::db;
 use laravel::http::Redirect;
 use laravel::inertia::{self, props};
@@ -694,7 +695,7 @@ pub(crate) async fn destroy(
     let back = back_to_list(&panel, &request);
     let (event_id, user_id) = (panel.event.id, panel.user_id);
     let now = panel.context.now_stored();
-    let deleted = db::transaction(async |tx| {
+    let deleted = write::transaction(async |tx| {
         let alive = db::query!(
             tx,
             "SELECT id FROM session WHERE id = {proposal_id} AND event_id = {event_id} AND deleted_at IS NULL"
@@ -817,7 +818,7 @@ async fn transition(panel: &Panel, proposal_id: i64, target: &'static str) -> la
     let (event_id, event_name) = (panel.event.id, panel.event.name.clone());
     let now = panel.context.now_stored();
     let url = format!("{}/event/{}/", panel.context.sphere_origin(), panel.event.slug);
-    db::transaction(async |tx| {
+    write::transaction(async |tx| {
         let row: Option<StatusRow> = db::query!(
             tx,
             "SELECT s.title AS title, s.status AS status, s.contact_email AS contact_email,

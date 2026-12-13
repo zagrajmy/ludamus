@@ -2,6 +2,7 @@
 //! the detail page, create and edit, and the delete and restore actions. Every write
 //! runs in one transaction on Django's tables and leaves the change-log row Django writes.
 
+use crate::write;
 use laravel::db;
 use laravel::http::Redirect;
 use laravel::inertia::{self, props};
@@ -526,7 +527,7 @@ pub(crate) async fn store(Params(slug): Params<String>, request: Request) -> lar
     let organizer_id = input.assign_me.then_some(panel.user_id);
     let is_collective = input.is_collective;
     let now = stored(laravel::now().timestamp());
-    let facilitator_id = db::transaction_with_attempts(WRITE_ATTEMPTS, async |tx| {
+    let facilitator_id = write::transaction_with_attempts(WRITE_ATTEMPTS, async |tx| {
         let id = insert_facilitator(
             tx,
             NewFacilitator {
@@ -654,7 +655,7 @@ pub(crate) async fn update(
     let is_collective = input.is_collective;
     let event_id = panel.event.id;
 
-    let updated = db::transaction_with_attempts(WRITE_ATTEMPTS, async |tx| {
+    let updated = write::transaction_with_attempts(WRITE_ATTEMPTS, async |tx| {
         let Some(row) = facilitator(event_id, &facilitator_slug, false).await? else {
             return Ok(false);
         };
@@ -743,9 +744,9 @@ async fn delete_one(panel: &Panel, facilitator_slug: &str) -> laravel::Result<De
     let event_id = panel.event.id;
     let now = panel.context.now_stored();
 
-    // NOTE: SQLite takes the write lock at the first write, so the count and the update
-    // see the same rows only because Django's writers queue on that lock too.
-    let outcome = db::transaction(async |tx| {
+    // NOTE: the transaction holds SQLite's write lock from its first statement, so the count
+    // and the update see the same rows only because Django's writers queue on that lock too.
+    let outcome = write::transaction(async |tx| {
         let Some(row) = facilitator(event_id, facilitator_slug, false).await? else {
             return Ok(Deletion::Missing);
         };
@@ -807,7 +808,7 @@ pub(crate) async fn destroy(
 /// Django's `FacilitatorPanelService.restore`: the dead row back, and who did it logged.
 async fn restore_one(panel: &Panel, facilitator_slug: &str) -> laravel::Result<bool> {
     let event_id = panel.event.id;
-    let restored = db::transaction(async |tx| {
+    let restored = write::transaction(async |tx| {
         let Some(row) = facilitator(event_id, facilitator_slug, true).await? else {
             return Ok(false);
         };
@@ -841,7 +842,7 @@ pub(crate) async fn restore(
 /// Django's `FacilitatorPanelService.set_accreditation` to guest: logged only when it changes.
 async fn mark_guest_one(panel: &Panel, facilitator_slug: &str) -> laravel::Result<bool> {
     let event_id = panel.event.id;
-    let found = db::transaction(async |tx| {
+    let found = write::transaction(async |tx| {
         let Some(row) = facilitator(event_id, facilitator_slug, false).await? else {
             return Ok(false);
         };

@@ -1,6 +1,7 @@
 //! Django's `EventCreatePageView` (POST) and `EventService.create`: a sphere's next event,
 //! optionally based on one of its events, whose setup it copies in the same transaction.
 
+use crate::write;
 use laravel::db;
 use laravel::http::Redirect;
 use laravel::inertia;
@@ -163,7 +164,7 @@ pub(crate) async fn store_event(request: Request) -> laravel::Result<Response> {
         event.slug = slug;
     }
     let main_room = context.locale.t("Main room");
-    let event_id = db::transaction(async |_| {
+    let event_id = write::transaction(async |_| {
         let event_id = insert(sphere_id, &event).await?;
         if let Some(source) = event.based_on {
             event_setup::copy(source, event_id, &event.start).await?;
