@@ -87,7 +87,11 @@ pub(crate) async fn create(request: Request) -> laravel::Result<Response> {
     };
     let editing: Option<crate::http::handlers::encounter_edit::EncounterEditing> = None;
     let can_publish = true;
-    Ok(inertia::render("EncounterCreate", props! { shell, values, editing, can_publish }).into_response())
+    Ok(inertia::render(
+        "EncounterCreate",
+        props! { shell, values, editing, canPublish => can_publish },
+    )
+    .into_response())
 }
 
 pub(super) struct Cleaned {

@@ -100,7 +100,11 @@ pub(crate) async fn edit(Params(encounter_id): Params<i64>, request: Request) ->
     let can_publish = can_create(&context);
     set_title(&context, &context.locale.t("Edit Encounter"), false);
     let shell = shell(&context).await?;
-    Ok(inertia::render("EncounterCreate", props! { shell, values, editing, can_publish }).into_response())
+    Ok(inertia::render(
+        "EncounterCreate",
+        props! { shell, values, editing, canPublish => can_publish },
+    )
+    .into_response())
 }
 
 /// Django's `_calendar_view`: only what a guest's calendar shows; a capacity or visibility
