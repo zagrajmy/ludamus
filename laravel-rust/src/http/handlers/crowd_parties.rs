@@ -158,6 +158,14 @@ pub(crate) struct FieldEcho {
     error: Option<String>,
 }
 
+/// A refused companion edit, echoed back so its row reopens in edit mode.
+#[derive(Serialize, TS)]
+#[ts(export)]
+pub(crate) struct CompanionEcho {
+    slug: String,
+    field: FieldEcho,
+}
+
 fn user_name(name: &str, email: &str) -> String {
     let shown = display_name(name, email);
     if shown.is_empty() { "Andrzej".to_owned() } else { shown }
@@ -348,7 +356,7 @@ async fn companions(viewer_id: i64) -> laravel::Result<Vec<Companion>> {
 async fn parties_page(
     context: &Context,
     viewer: &Viewer,
-    companion: Option<FieldEcho>,
+    (companion, editing): (Option<FieldEcho>, Option<CompanionEcho>),
     flash: Option<(&str, String)>,
 ) -> laravel::Result<Response> {
     let viewer_id = viewer.id;
@@ -363,7 +371,7 @@ async fn parties_page(
     let mut page = inertia::render(
         "Profile/Parties",
         props! { shell, sidebar, parties, invites, companions, maxCompanions => max_companions,
-        stackLimit => stack_limit, companion },
+        stackLimit => stack_limit, companion, editing },
     );
     if let Some((level, message)) = flash {
         page = page.flash(level, message);
@@ -377,7 +385,7 @@ pub(crate) async fn index(request: Request) -> laravel::Result<Response> {
         Ok(viewer) => viewer,
         Err(response) => return Ok(response),
     };
-    parties_page(&context, viewer, None, None).await
+    parties_page(&context, viewer, (None, None), None).await
 }
 
 async fn detail_page(
@@ -983,7 +991,7 @@ pub(crate) async fn create_companion(request: Request) -> laravel::Result<Respon
                 error: Some(error),
             };
             let flash = Some(("warning", locale.t("Please correct the errors below.")));
-            return parties_page(&context, viewer, Some(echo), flash).await;
+            return parties_page(&context, viewer, (Some(echo), None), flash).await;
         }
     };
     let manager_id = viewer.id;
@@ -999,7 +1007,7 @@ pub(crate) async fn create_companion(request: Request) -> laravel::Result<Respon
         let message = locale
             .t("You can only have up to %(max)s companions.")
             .replace("%(max)s", &MAX_COMPANIONS.to_string());
-        return parties_page(&context, viewer, Some(echo), Some(("error", message))).await;
+        return parties_page(&context, viewer, (Some(echo), None), Some(("error", message))).await;
     }
     let username = format!("connected|{}", laravel::str::random(67));
     let slug = username
@@ -1022,5 +1030,47 @@ pub(crate) async fn create_companion(request: Request) -> laravel::Result<Respon
     .await?;
     tracing::info!(manager_id, "companion created");
     inertia::flash("success", locale.t("Companion added successfully!"))?;
+    Ok(go(PARTIES_URL.to_owned()))
+}
+
+/// Django's `ProfileCompanionUpdateActionView`: renames a companion the viewer manages; any
+/// other slug is a 404.
+pub(crate) async fn update_companion(Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
+    let context = Context::load(&request).await?;
+    let viewer = viewer_or_login!(context);
+    let manager_id = viewer.id;
+    let managed =
+        db::query!("SELECT 1 FROM user WHERE slug = {slug} AND manager_id = {manager_id} AND user_type = 'connected'")
+            .scalar::<i64>()
+            .await?
+            .is_some();
+    if !managed {
+        return Err(laravel::abort(404));
+    }
+    let form = fields(&request)?;
+    let typed = form.get("name").cloned().unwrap_or_default();
+    let locale = context.locale;
+    let name = match clean_companion_name(&context, &typed) {
+        Ok(name) => name,
+        Err(error) => {
+            let editing = CompanionEcho {
+                slug,
+                field: FieldEcho {
+                    value: typed,
+                    error: Some(error),
+                },
+            };
+            let flash = Some(("warning", locale.t("Please correct the errors below.")));
+            return parties_page(&context, viewer, (None, Some(editing)), flash).await;
+        }
+    };
+    db::query!(
+        "UPDATE user SET name = {name}
+          WHERE slug = {slug} AND manager_id = {manager_id} AND user_type = 'connected'"
+    )
+    .update()
+    .await?;
+    tracing::info!(manager_id, "companion updated");
+    inertia::flash("success", locale.t("Companion updated successfully!"))?;
     Ok(go(PARTIES_URL.to_owned()))
 }

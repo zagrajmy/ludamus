@@ -2144,6 +2144,32 @@ mod panel {
         Ok(())
     }
 
+    /// A companion is named by its slug; only its own manager renames it.
+    #[laravel::test(app = panel_app)]
+    async fn another_persons_companion_is_not_renamed(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_person(2, "rook", "active", None).await?;
+        insert_person(3, "pip", "connected", Some(2)).await?;
+        insert_person(4, "kit", "connected", Some(1)).await?;
+
+        app.post("/crowd/profile/companions/pip/do/update")
+            .cookie("sessionid", SESSION_KEY)
+            .form([("name", "Mine now")])
+            .await
+            .assert_status(404);
+        app.post("/crowd/profile/companions/kit/do/update")
+            .cookie("sessionid", SESSION_KEY)
+            .form([("name", "Kitty")])
+            .await
+            .assert_redirect_to("/crowd/profile/parties/");
+
+        let kept = count("SELECT COUNT(*) FROM user WHERE id = ? AND name = 'pip'", 3).await?;
+        assert_eq!(kept, 1, "another person's companion keeps its name");
+        let renamed = count("SELECT COUNT(*) FROM user WHERE id = ? AND name = 'Kitty'", 4).await?;
+        assert_eq!(renamed, 1, "the manager's own companion is renamed");
+        Ok(())
+    }
+
     /// A listing's tags come from the shared vocabulary; an id outside it saves nothing.
     #[laravel::test(app = panel_app)]
     async fn a_listing_with_an_unknown_tag_is_not_saved(app: Application) -> laravel::Result<()> {

@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import type { Companion } from "../../generated/Companion";
+import type { CompanionEcho } from "../../generated/CompanionEcho";
 import type { FieldEcho } from "../../generated/FieldEcho";
 import type { PartyInvite } from "../../generated/PartyInvite";
 import type { PartySummary } from "../../generated/PartySummary";
@@ -19,6 +20,7 @@ import {
   trashOutline,
   userPlusOutline,
   usersOutline,
+  xMarkOutline,
 } from "../../components/icons";
 import { translator } from "../../i18n";
 import {
@@ -210,6 +212,92 @@ function PartyCard({
 }
 
 /** Django's `user/user/parties.html`: invitations, the viewer's parties and companions. */
+/** One companion of Django's `parties.html`: its card, or the inline form that renames it. */
+function CompanionCard({
+  row,
+  echo,
+  t,
+}: {
+  row: Companion;
+  echo: FieldEcho | null;
+  t: (msgid: string) => string;
+}) {
+  const [editing, setEditing] = useState(echo !== null);
+  const field = `companion_${row.slug}_name`;
+  const error = echo?.error ?? null;
+  return (
+    <div className="rounded-lg bg-bg-tertiary/60 p-3">
+      {editing ? (
+        <form
+          method="post"
+          action={`/crowd/profile/companions/${row.slug}/do/update`}
+          onSubmit={postForm}
+        >
+          <div className="mb-4">
+            <label
+              htmlFor={field}
+              className="block text-sm font-medium text-foreground-secondary mb-1"
+            >
+              {t("Display name")}
+            </label>
+            <input
+              id={field}
+              name="name"
+              required
+              defaultValue={echo?.value ?? row.name}
+              aria-invalid={error !== null}
+              aria-describedby={`${field}_helptext`}
+              className={INPUT}
+            />
+            {error !== null && <p className="mt-1 text-sm text-danger">{error}</p>}
+            <p id={`${field}_helptext`} className="mt-1 text-xs text-foreground-muted">
+              {t(
+                "Your public display name that others will see. This can be a nickname and does not need to be your legal name.",
+              )}
+            </p>
+          </div>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <button type="submit" className="btn btn-primary">
+              {t("Save changes")}
+            </button>
+            <button type="button" className="btn btn-secondary" onClick={() => setEditing(false)}>
+              <Icon icon={xMarkOutline} className="w-4 h-4" />
+              {t("Cancel")}
+            </button>
+          </div>
+        </form>
+      ) : (
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <Avatar name={row.name} url={row.avatarUrl} size="size-10" />
+            <p className="min-w-0 text-sm font-medium leading-tight">
+              <span className="block truncate" data-ph-mask="">
+                {row.name}
+              </span>
+            </p>
+          </div>
+          <div className="flex gap-1 shrink-0 -mr-1 -mt-1">
+            <button type="button" className="icon-btn" onClick={() => setEditing(true)}>
+              <Icon icon={pencilOutline} className="w-3.5 h-3.5" />
+              <span className="sr-only">{t("Edit")}</span>
+            </button>
+            {row.claimToken !== "" && (
+              <a
+                href={`/crowd/claim/${row.claimToken}/`}
+                className="icon-btn"
+                title={t("Copy claim link")}
+              >
+                <Icon icon={linkOutline} className="w-3.5 h-3.5" />
+                <span className="sr-only">{t("Copy claim link")}</span>
+              </a>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function Parties({
   shell,
   sidebar,
@@ -219,6 +307,7 @@ export default function Parties({
   maxCompanions,
   stackLimit,
   companion,
+  editing,
 }: {
   shell: ShellProps;
   sidebar: ProfileSidebar;
@@ -228,6 +317,7 @@ export default function Parties({
   maxCompanions: number;
   stackLimit: number;
   companion: FieldEcho | null;
+  editing: CompanionEcho | null;
 }) {
   const { t, n } = translator(shell.locale);
   const confirm = useConfirm();
@@ -432,28 +522,12 @@ export default function Parties({
             <p className="text-sm text-foreground-muted sm:col-span-2">{t("No companions yet.")}</p>
           ) : (
             companions.map((row) => (
-              <div key={row.slug} className="rounded-lg bg-bg-tertiary/60 p-3">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex min-w-0 items-center gap-3">
-                    <Avatar name={row.name} url={row.avatarUrl} size="size-10" />
-                    <p className="min-w-0 text-sm font-medium leading-tight">
-                      <span className="block truncate" data-ph-mask="">
-                        {row.name}
-                      </span>
-                    </p>
-                  </div>
-                  {row.claimToken !== "" && (
-                    <a
-                      href={`/crowd/claim/${row.claimToken}/`}
-                      className="icon-btn"
-                      title={t("Copy claim link")}
-                    >
-                      <Icon icon={linkOutline} className="w-3.5 h-3.5" />
-                      <span className="sr-only">{t("Copy claim link")}</span>
-                    </a>
-                  )}
-                </div>
-              </div>
+              <CompanionCard
+                key={row.slug}
+                row={row}
+                echo={editing?.slug === row.slug ? editing.field : null}
+                t={t}
+              />
             ))
           )}
         </div>

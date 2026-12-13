@@ -191,6 +191,7 @@ fn crowd_routes(route: &mut Router) {
     );
     route.get("/crowd/profile/companions/", parties::companions_index);
     route.post("/crowd/profile/companions/", parties::create_companion);
+    route.post("/crowd/profile/companions/{slug}/do/update", parties::update_companion);
     route.get("/command-menu/", crate::http::handlers::command_menu::show);
     route.get("/tools/{slug}/", crate::http::handlers::tools::show);
 }
