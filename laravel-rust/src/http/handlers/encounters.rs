@@ -372,7 +372,7 @@ async fn over_invite_limit(context: &Context, creator_id: i64, wanted: &[&String
             .saturating_sub(SignedDuration::from_hours(NEW_CREATOR_AGE_HOURS))
             .unwrap_or(context.now),
     );
-    let joined: Option<String> = db::query!("SELECT date_joined FROM \"user\" WHERE id = {creator_id}")
+    let joined: Option<Stamp> = db::query!("SELECT date_joined FROM \"user\" WHERE id = {creator_id}")
         .scalar()
         .await?;
     let limit = if joined.is_some_and(|joined| joined >= week_ago) {

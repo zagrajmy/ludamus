@@ -70,7 +70,8 @@ SQL_KINDS = {
 RUST_KINDS = {
     "time parameter as text (now: &str)": re.compile(r"\b(?:now|\w+_after|\w+_before): (?:Option<)?&str\b"),
     "time column read as a String scalar": re.compile(
-        rf'"SELECT (?:MAX\(|MIN\()?(?:\w+\.)?{TIME_NAME}\b[^"]*"\s*\)\s*\.scalar::<String>'
+        rf'"SELECT (?:MAX\(|MIN\()?(?:\w+\.)?{TIME_NAME}\b(?:[^"\\]|\\.)*"\s*\)\s*\.scalar::<String>'
+        rf'|: (?:Option<)?String>? = db::query!\(\s*(?:\w+,\s*)?"SELECT (?:MAX\(|MIN\()?(?:\w+\.)?{TIME_NAME}\b(?:[^"\\]|\\.)*"\s*\)\s*\.scalar\(\)'
     ),
 }
 FROM_ROW_FIELD = re.compile(rf"^\s+(?:pub(?:\((?:crate|super)\))?\s+)?({TIME_NAME}): (?:Option<)?String\b", re.M)
@@ -137,7 +138,10 @@ def json_reads(literal):
     aliases = {}
     for table, alias in re.findall(r'\b(?:FROM|JOIN)\s+\\?"?(\w+)\\?"?\s+(?:AS\s+)?(\w+)', literal):
         aliases[alias] = table
-    for found in re.finditer(r"(?<!CAST\()(?<!COALESCE\()\b(\w+)\.(\w+)\s+AS\b|\bCOALESCE\((\w+)\.(\w+)\s*,", literal):
+    for found in re.finditer(
+        r"(?<!CAST\()(?<!COALESCE\()\b(\w+)\.(\w+)\s+AS\b|\b(?:COALESCE|LOWER|UPPER|TRIM|LENGTH)\((\w+)\.(\w+)\s*[,)]",
+        literal,
+    ):
         table_alias, column = (found.group(1), found.group(2)) if found.group(1) else (found.group(3), found.group(4))
         if (aliases.get(table_alias), column) in JSON_COLUMNS:
             yield found
