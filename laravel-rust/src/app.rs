@@ -37,6 +37,7 @@ pub fn configure() -> ApplicationBuilder {
                 "ludamus.privacy",
             ]));
             middleware.prepend(crate::http::middleware::DjangoCsrfHeader);
+            middleware.prepend(crate::http::middleware::ImmutableBuildAssets);
             middleware.web(|web| {
                 web.append(inertia::middleware(HandleInertiaRequests));
                 web.append(crate::analytics::BrowserPrivacy);

@@ -1,6 +1,6 @@
 mod handle_inertia_requests;
 
-use laravel::http::{Middleware, Next};
+use laravel::http::{HeaderValue, Middleware, Next};
 use laravel::prelude::*;
 
 pub(crate) use handle_inertia_requests::HandleInertiaRequests;
@@ -19,5 +19,24 @@ impl Middleware for DjangoCsrfHeader {
             request.headers_mut().insert("x-csrf-token", token);
         }
         Ok(next.run(request).await)
+    }
+}
+
+/// Vite names every file under `/build/assets/` after a hash of its contents, so a browser can
+/// keep one for a year without asking again; a new build links new names.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct ImmutableBuildAssets;
+
+impl Middleware for ImmutableBuildAssets {
+    async fn handle(&self, request: Request, next: Next) -> laravel::Result<Response> {
+        let hashed = request.uri().path().starts_with("/build/assets/");
+        let mut response = next.run(request).await;
+        if hashed && response.status().is_success() {
+            response.headers_mut().insert(
+                "cache-control",
+                HeaderValue::from_static("public, max-age=31536000, immutable"),
+            );
+        }
+        Ok(response)
     }
 }
