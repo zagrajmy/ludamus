@@ -35,6 +35,21 @@ jobs:
   gates:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    # Production's database, for the tests that run on both (README, Postgres).
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: rust_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -82,6 +97,13 @@ jobs:
       - name: Tests
         working-directory: laravel-rust
         run: cargo test --locked
+      # NOTE: only the tests that build their database on either one; the
+      # rest of the app still speaks SQLite only.
+      - name: Tests on Postgres
+        working-directory: laravel-rust
+        env:
+          TEST_POSTGRES_URL: postgres://postgres:postgres@localhost:5432/rust_test
+        run: cargo test --locked --test seats
 
   server:
     runs-on: ubuntu-latest
