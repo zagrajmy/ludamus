@@ -9,6 +9,7 @@ mod tests {
 
     use crate::encounter_mail::{Encounter, Guest, Reason, Sender, guest_for, message};
     use crate::http::context::Locale;
+    use crate::http::handlers::accept::{Accepted, acceptance_copy};
     use crate::http::handlers::sphere_mail::{Unsubscribe, announcement, subscription_mail};
     use crate::jobs::Mail;
     use crate::shadowban_notice::{Names, copy};
@@ -163,6 +164,32 @@ mod tests {
             ("jobs.test", now),
         );
         out.push(entry("announcement-en", &announced));
+        out.extend(acceptances());
+        out
+    }
+
+    /// The anonymous proposer's acceptance mail, placed or not, with a title past the bell's limit.
+    fn acceptances() -> Vec<serde_json::Value> {
+        let long = "Sesja ".repeat(60);
+        let mut out = Vec::new();
+        for language in ["en", "pl"] {
+            for placed in [true, false] {
+                for title in ["Dungeon, part 1", long.as_str()] {
+                    let accepted = Accepted {
+                        session_id: 999,
+                        title,
+                        event_name: "Summer Con",
+                        contact_email: "p@example.com",
+                        contact_language: language,
+                        placed,
+                    };
+                    let (subject, body) = acceptance_copy(language, &accepted);
+                    let mail = Mail::new("p@example.com".to_owned(), subject, format!("{body}\n\nURL"));
+                    let kind = format!("acceptance-{language}-{}", if placed { "True" } else { "False" });
+                    out.push(entry(&kind, &mail));
+                }
+            }
+        }
         out
     }
 

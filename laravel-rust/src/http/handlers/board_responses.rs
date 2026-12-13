@@ -267,7 +267,8 @@ fn locale_of(language: &str) -> Locale {
     if language == "en" { Locale::En } else { Locale::Pl }
 }
 
-fn truncate(title: &str) -> String {
+/// Django's `Truncator(title).chars(NOTIFICATION_TITLE_MAX_LENGTH)`.
+pub(crate) fn truncate(title: &str) -> String {
     if title.chars().count() <= NOTIFICATION_TITLE_MAX_LENGTH {
         return title.to_owned();
     }

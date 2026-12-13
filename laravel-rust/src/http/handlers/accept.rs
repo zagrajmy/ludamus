@@ -24,7 +24,6 @@ use crate::jobs::{self, Mail};
 const DEFAULT_DURATION_MINUTES: i64 = 60;
 const MANAGER_ROLE: &str = "manager";
 const WALL_CLOCK: &str = "%Y-%m-%dT%H:%M";
-const TITLE_MAX_CHARS: usize = 255;
 
 #[derive(db::FromRow)]
 struct SessionRow {
@@ -388,15 +387,13 @@ pub(crate) struct Accepted<'a> {
     pub(crate) placed: bool,
 }
 
-/// Django's `_acceptance_copy`, in the recipient's language.
-fn acceptance_copy(language: &str, accepted: &Accepted<'_>) -> (String, String) {
+/// Django's `_acceptance_copy`, in the recipient's language: the title cut as `Truncator.chars`
+/// cuts it, ending in an ellipsis.
+pub(crate) fn acceptance_copy(language: &str, accepted: &Accepted<'_>) -> (String, String) {
     let locale = if language == "en" { Locale::En } else { Locale::Pl };
-    let title: String = locale
-        .t("Accepted: %(session)s")
-        .replace("%(session)s", accepted.title)
-        .chars()
-        .take(TITLE_MAX_CHARS)
-        .collect();
+    let title = crate::http::handlers::board_responses::truncate(
+        &locale.t("Accepted: %(session)s").replace("%(session)s", accepted.title),
+    );
     let body = if accepted.placed {
         locale.t("Your proposal for %(event)s was accepted and added to the agenda.")
     } else {
