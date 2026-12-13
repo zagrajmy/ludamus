@@ -20,7 +20,7 @@ something was not checked, it says so.
 | --- | --- | --- | --- |
 | 1 | Runs on Postgres 16, as production does. | Not done. `Cargo.toml` enables `database-sqlite` only, and `src/` holds 66 SQLite-only calls (`strftime(`, `json_each(`, `json_extract(`, `group_concat(`). Another worktree is porting to Postgres; that work is not on this branch. | `Cargo.toml`, `src/**/*.rs` |
 | 2 | Every page and action users reach has a Rust route. | Not checked as a whole. Ported in this round: event bans, party join by link, encounter delete. Known missing: encounter edit (`/encounters/<pk>/edit/`), the calendar-reply hook (`/hooks/calendar-replies`), the discounts edit, sync, rules and export pages, session-field answers on the presenter's session edit. A route-by-route comparison against Django's URL list is still to be done. | `src/routes/web.rs` |
-| 3 | Every reaction Django runs after a write, and every periodic sweep, runs here. | Partly done. A jobs table (`rust_job`) is written in the write's transaction and drained by an in-process worker. Not ported: event announcements to subscribers, email-verification reminders, the Konwencik export run, PostHog server-side capture, encounter invite and cancellation mails (with ICS), email-change mails, the shadowban signup notice, party-enrolled and seat-held mails, listing-changed notices. | `src/jobs.rs` |
+| 3 | Every reaction Django runs after a write, and every periodic sweep, runs here. | Partly done. A jobs table (`rust_job`) is written in the write's transaction and drained by an in-process worker. Event announcements to subscribers (with the unsubscribe page), email-verification reminders, the email-change mails and PostHog fault reports (from a 5xx, not log shipping) run here. Not ported: the Konwencik export run, encounter invite and cancellation mails (with ICS), the shadowban signup notice, party-enrolled and seat-held mails, listing-changed notices. | `src/jobs.rs` |
 | 4 | Sign-in works without Django. | Done for Auth0: login, callback with ID token verification, logout. Sessions are read from and written to Django's `django_session` table, signed with `DJANGO_SECRET_KEY`, so existing sessions survive the switch. | `src/auth0.rs`, `src/id_token.rs`, `src/django_session.rs` |
 | 5 | Behind Cloudflare and the reverse proxy: right client IP, right scheme. | Done. `client_ip` reads `CF-Connecting-IP`; production trusts `X-Forwarded-Proto`. | `src/http/context.rs`, `src/app.rs` |
 | 6 | Uploaded media in production storage. | Not done. Uploads are read and written under `MEDIA_ROOT` on local disk; production keeps media in a GCS bucket. | `src/uploads.rs`, `src/http/handlers/media.rs` |
@@ -29,7 +29,7 @@ something was not checked, it says so.
 | 9 | Builds without the Django tree. | Not done. `vite.config.ts` imports the chat, combobox and cover designer from `../src/ludamus/client/src` and icons from its `node_modules`; `scripts/catalog.mjs` reads the Polish catalog from `../src/ludamus/locale/pl/LC_MESSAGES/django.po`. | `vite.config.ts`, `scripts/catalog.mjs` |
 | 10 | Wizard state survives more than one instance. | Not checked on this branch. The e2e harness sets `SESSION_DRIVER` because the proposal wizard's state outgrows cookie sessions. | `experiment/evals/harness/servers.ts` |
 | 11 | The Playwright suite passes against this server alone. | Not done. In this round `panel.spec.ts` passed 57 of 57. The whole suite has not been run against this branch. | `tests/e2e/tests` |
-| 12 | Admin work has a home. | Partly done. Maintainer MCP tools are ported. Staff status changes through `user:staff`. Other admin-only edits (users' age band or active flag, notifications sent by hand) have no tool yet. | `src/mcp/`, `src/console.rs` |
+| 12 | Admin work has a home. | Partly done. Maintainer MCP tools set staff, superuser and active flags, sphere team roles, restore a deleted event and send a notification by hand (`user:staff` calls the same code). No tool yet: an account's age band, statements of reasons outside a report, and plain edits of the models the admin listed (tickets, plans, payout accounts, external tools, enrollment configs). | `src/admin.rs`, `src/mcp/tools/admin.rs`, `src/console.rs` |
 
 ## Data and schema ownership
 
@@ -97,7 +97,9 @@ None of steps 1 to 5 is done.
 ## Dropped on purpose
 
 - **The Django admin.** Its user-save hooks are kept where they matter:
-  staff status through `user:staff` brings the staff case threads in step.
+  staff and active changes (`set_user_staff`, `set_user_active`, or
+  `user:staff`) bring the staff case threads in step, and switching an
+  account off takes back its chat passes.
 - **Django's management commands** (`gates/cli`). Their periodic work is a
   sweep in `src/jobs.rs`; the ones not yet there are listed in row 3.
 - **`SERVE_ROUTES`, the proxy to Django, and the shadow stage** of the
