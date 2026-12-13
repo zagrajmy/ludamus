@@ -268,3 +268,223 @@ pub(crate) async fn resend(request: Request) -> laravel::Result<Response> {
     inertia::flash(level, locale.t(message))?;
     Ok(Redirect::to(PROFILE_URL.to_owned()).into_response())
 }
+
+/// Django's `EmailTokenPayload`: what a mailed link does, for whom, to which address.
+struct EmailLink {
+    act: String,
+    user_id: i64,
+    address: String,
+}
+
+fn link_token(act: &str, user_id: i64, address: &str, now: Timestamp) -> String {
+    let payload = serde_json::json!({ "act": act, "uid": user_id, "addr": address }).to_string();
+    let secret = laravel::config().section::<Django>().secret_key.clone();
+    django_session::dumps(&payload, SALT, &secret, now.as_second())
+}
+
+/// Django's `DjangoEmailTokenCodec.loads`: a sound token no older than the link's lifetime.
+fn read_link(token: &str, now: Timestamp) -> Option<EmailLink> {
+    let secret = laravel::config().section::<Django>().secret_key.clone();
+    let max_age = i64::try_from(LINK_HOURS).unwrap_or(0).saturating_mul(3600);
+    let payload = django_session::loads(token, SALT, &secret, now.as_second(), max_age)?;
+    Some(EmailLink {
+        act: payload.get("act")?.as_str()?.to_owned(),
+        user_id: payload.get("uid")?.as_i64()?,
+        address: payload.get("addr")?.as_str()?.to_owned(),
+    })
+}
+
+/// A bell for the account and, where `mail_to` is given, the same words by mail, in the
+/// surrounding transaction (Django's `_deliver` with `speaking_to(…, mail_to=…)`).
+async fn notify(
+    user_id: i64,
+    (kind, title, body, url, payload): (&str, &str, &str, &str, &str),
+    mail_to: Option<String>,
+    now: Timestamp,
+) -> laravel::Result<()> {
+    let at = stored(now);
+    db::query!(
+        "INSERT INTO notification (kind, title, body, url, payload, creation_time, read_at, recipient_id)
+         VALUES ({kind}, {title}, {body}, {url}, {payload}, {at}, NULL, {user_id})"
+    )
+    .insert()
+    .await?;
+    if let Some(to) = mail_to {
+        let mail = Mail::new(to, title.to_owned(), format!("{body}\n\n{url}"));
+        jobs::dispatch(&Job::Mail(mail)).await?;
+    }
+    Ok(())
+}
+
+/// Django's `notify_email_change_requested`: the address that is being replaced, if anyone
+/// proved it, hears about the change with a link that cancels it.
+pub(crate) async fn notify_change_requested(
+    root_domain: &str,
+    now: Timestamp,
+    user_id: i64,
+    new_address: &str,
+) -> laravel::Result<()> {
+    let Some(row) = email_row(user_id).await? else {
+        return Ok(());
+    };
+    if !row.email_verified || row.email.is_empty() {
+        return Ok(());
+    }
+    let token = link_token("cancel", user_id, new_address, now);
+    let url = format!(
+        "{}/crowd/email/link/{token}/",
+        crate::deployment::link_origin(root_domain)
+    );
+    let locale = locale_of(&row.language);
+    let title = locale.t("Your email address is being changed");
+    let body = locale
+        .n(
+            "Someone asked to change your account's email address to %(new_address)s. If that was not you, cancel the change with the link below within %(hours)d hour.",
+            "Someone asked to change your account's email address to %(new_address)s. If that was not you, cancel the change with the link below within %(hours)d hours.",
+            LINK_HOURS,
+        )
+        .replace("%(new_address)s", new_address)
+        .replace("%(hours)d", &LINK_HOURS.to_string());
+    notify(
+        user_id,
+        ("email_change_requested", &title, &body, &url, "{}"),
+        Some(row.email),
+        now,
+    )
+    .await
+}
+
+/// What the mailed link's page shows (Django's `user/email/*.html`).
+#[derive(Serialize, TS, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub(crate) enum EmailLinkPage {
+    Confirm,
+    Cancel,
+    Invalid,
+    AddressTaken,
+}
+
+async fn link_page(context: &Context, page: EmailLinkPage, address: &str) -> laravel::Result<Response> {
+    let title = match page {
+        EmailLinkPage::Confirm => "Confirm email address",
+        EmailLinkPage::Cancel => "Cancel email change",
+        EmailLinkPage::Invalid | EmailLinkPage::AddressTaken => "This link no longer works",
+    };
+    crate::http::shell::set_title(context, &context.locale.t(title), false);
+    let shell = crate::http::shell::shell(context).await?;
+    Ok(inertia::render(
+        "Profile/EmailLink",
+        inertia::props! { shell, page, address => address.to_owned() },
+    )
+    .into_response())
+}
+
+/// Django's `EmailLinkPageView.get`: shows what the link would do and changes nothing, since
+/// mail scanners prefetch links.
+pub(crate) async fn link(Params(token): Params<String>, request: Request) -> laravel::Result<Response> {
+    let context = Context::load(&request).await?;
+    match read_link(&token, context.now) {
+        Some(link) if link.act == "confirm" => link_page(&context, EmailLinkPage::Confirm, &link.address).await,
+        Some(link) if link.act == "cancel" => link_page(&context, EmailLinkPage::Cancel, &link.address).await,
+        _ => link_page(&context, EmailLinkPage::Invalid, "").await,
+    }
+}
+
+enum Redeemed {
+    Expired,
+    AlreadyUsed,
+    Cancelled,
+    Verified,
+    ChangeApplied,
+    AddressTaken,
+}
+
+/// Django's `EmailVerificationService.redeem`: the token's action against the account as it is
+/// now, so a spent link lands where an expired one does.
+async fn redeem(link: &EmailLink, root_domain: &str, now: Timestamp) -> laravel::Result<Redeemed> {
+    let user_id = link.user_id;
+    let Some(row) = email_row(user_id).await? else {
+        return Ok(Redeemed::Expired);
+    };
+    if link.address.is_empty() {
+        return Ok(Redeemed::AlreadyUsed);
+    }
+    if link.address == row.pending_email && link.act == "cancel" {
+        db::query!("UPDATE user SET pending_email = '' WHERE id = {user_id}")
+            .update()
+            .await?;
+        return Ok(Redeemed::Cancelled);
+    }
+    if link.address == row.pending_email {
+        let address = row.pending_email.clone();
+        let promoted = write::transaction(async |_| {
+            db::query!("UPDATE user SET email = {address}, email_verified = 1, pending_email = '' WHERE id = {user_id}")
+                .update()
+                .await?;
+            if row.email_verified && !row.email.is_empty() {
+                let locale = locale_of(&row.language);
+                let title = locale.t("Your email address was changed");
+                let body = locale
+                    .t("Your account's email address is now %(new_address)s. Sign-in and notifications use the new address from now on.")
+                    .replace("%(new_address)s", &address);
+                let url = format!("{}{PROFILE_URL}", crate::deployment::link_origin(root_domain));
+                let payload = serde_json::json!({ "new_address": address }).to_string();
+                notify(
+                    user_id,
+                    ("email_change_completed", &title, &body, &url, &payload),
+                    Some(row.email.clone()),
+                    now,
+                )
+                .await?;
+            }
+            Ok(())
+        })
+        .await;
+        if promoted.is_err() {
+            // NOTE: two accounts reserved the same address and the other promoted first; the
+            // unique index refuses this one, and the reservation is dead.
+            db::query!("UPDATE user SET pending_email = '' WHERE id = {user_id}")
+                .update()
+                .await?;
+            return Ok(Redeemed::AddressTaken);
+        }
+        return Ok(if row.email.is_empty() {
+            Redeemed::Verified
+        } else {
+            Redeemed::ChangeApplied
+        });
+    }
+    if link.act == "confirm" && link.address == row.email && !row.email_verified {
+        db::query!("UPDATE user SET email_verified = 1 WHERE id = {user_id}")
+            .update()
+            .await?;
+        return Ok(Redeemed::Verified);
+    }
+    Ok(Redeemed::AlreadyUsed)
+}
+
+/// Django's `EmailLinkPageView.post`: redeems the link, then home with what happened.
+pub(crate) async fn redeem_link(Params(token): Params<String>, request: Request) -> laravel::Result<Response> {
+    let context = Context::load(&request).await?;
+    let outcome = match read_link(&token, context.now) {
+        Some(link) => redeem(&link, &context.root_sphere.domain, context.now).await?,
+        None => Redeemed::Expired,
+    };
+    let message = match outcome {
+        Redeemed::Expired | Redeemed::AlreadyUsed => {
+            tracing::info!(outcome = "expired_or_used", "Email link redeemed");
+            return link_page(&context, EmailLinkPage::Invalid, "").await;
+        }
+        Redeemed::AddressTaken => {
+            tracing::info!(outcome = "address_taken", "Email link redeemed");
+            return link_page(&context, EmailLinkPage::AddressTaken, "").await;
+        }
+        Redeemed::Verified => "Your email address is verified.",
+        Redeemed::ChangeApplied => "Your new email address is now active.",
+        Redeemed::Cancelled => "The email change has been cancelled.",
+    };
+    tracing::info!(message, "Email link redeemed");
+    inertia::flash("success", context.locale.t(message))?;
+    Ok(Redirect::to("/".to_owned()).into_response())
+}

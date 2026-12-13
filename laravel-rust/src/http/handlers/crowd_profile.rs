@@ -275,6 +275,7 @@ pub(crate) async fn update(request: Request) -> laravel::Result<Response> {
                 (&address, &viewer.language),
             )
             .await?;
+            crowd_email::notify_change_requested(&context.root_sphere.domain, context.now, user_id, &address).await?;
             locale
                 .t("Profile updated. We sent a confirmation link to %(email)s — the address changes once you confirm it.")
                 .replace("%(email)s", &address)

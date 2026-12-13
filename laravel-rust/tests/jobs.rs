@@ -540,6 +540,69 @@ mod runner {
         Ok(())
     }
 
+    /// Django's `EmailLinkPageView`: the mailed link shows what it would do and changes nothing
+    /// on GET; the POST promotes the pending address and tells the replaced, proven one; a spent
+    /// or forged link changes nothing.
+    #[laravel::test(app = jobs_app)]
+    async fn a_confirm_link_promotes_the_pending_address_and_tells_the_old_one(
+        app: Application,
+    ) -> laravel::Result<()> {
+        seed().await?;
+        insert_sphere().await?;
+        insert_user(1, "en").await?;
+        db::query!("UPDATE user SET pending_email = 'new1@example.com' WHERE id = 1")
+            .update()
+            .await?;
+        run_sweep(Sweep::VerificationReminders, 0).await?;
+        let link = mails()
+            .await?
+            .iter()
+            .find_map(|mail| {
+                mail.lines()
+                    .find_map(|line| line.strip_prefix("https://jobs.test").map(str::to_owned))
+            })
+            .unwrap_or_default();
+        assert!(link.starts_with("/crowd/email/link/"), "{link}");
+
+        app.get(&link).await.assert_status(200);
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM user WHERE email = 'user1@example.com'").await?,
+            1,
+            "opening the link changes nothing"
+        );
+        app.post("/crowd/email/link/forged:token:sig/").await.assert_status(200);
+        app.post(&link).await.assert_redirect_to("http://jobs.test/");
+        assert_eq!(
+            rows(
+                "SELECT COUNT(*) FROM user WHERE email = 'new1@example.com' AND email_verified AND pending_email = ''"
+            )
+            .await?,
+            1,
+            "the pending address is the account's now"
+        );
+        assert_eq!(
+            rows(
+                "SELECT COUNT(*) FROM notification WHERE kind = 'email_change_completed'
+                   AND title = 'Your email address was changed' AND url = 'https://jobs.test/crowd/profile/'"
+            )
+            .await?,
+            1,
+            "with a bell"
+        );
+        jobs::run_due("worker", at(2)).await?;
+        assert!(
+            mails().await?.iter().any(|mail| mail.contains("To: user1@example.com")),
+            "and a mail to the address it replaced"
+        );
+        app.post(&link).await.assert_status(200);
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM notification WHERE kind = 'email_change_completed'").await?,
+            1,
+            "a spent link does nothing again"
+        );
+        Ok(())
+    }
+
     async fn rows_where_sent_at(at: &str) -> laravel::Result<i64> {
         Ok(
             db::query!("SELECT COUNT(*) FROM user WHERE email_verification_sent_at = {at} AND id IN (1, 3)")

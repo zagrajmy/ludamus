@@ -143,7 +143,9 @@ impl Mail {
 
 impl Mailable for Mail {
     fn build(&self) -> laravel::Result<Message> {
-        let mut message = Message::new().subject(self.subject.clone()).text(self.body.clone());
+        // Django's `_subject_line`: a title carries user text, and a header takes no line break.
+        let subject = self.subject.split_whitespace().collect::<Vec<_>>().join(" ");
+        let mut message = Message::new().subject(subject).text(self.body.clone());
         if let Some(reply_to) = &self.reply_to {
             message = message.reply_to(reply_to.as_str());
         }
