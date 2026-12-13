@@ -18,9 +18,11 @@ use crate::http::context::{Context, Locale};
 use crate::http::handlers::crowd::{fields, signed_in};
 use crate::http::handlers::enroll;
 use crate::http::handlers::panel_event_settings::{checked, media_url};
+use crate::http::handlers::panel_facilitator_fields::PersonalField;
+use crate::http::handlers::panel_proposal_answers as answers;
 use crate::http::handlers::panel_proposal_form::{build_duration, change, parse_duration, resize};
 use crate::http::shell::{set_title, shell};
-use crate::propose_form::is_email;
+use crate::propose_form::{Errors, Input, is_email};
 use crate::uploads;
 
 const TEXT_MAX_LENGTH: usize = 255;
@@ -63,6 +65,8 @@ pub(crate) struct SessionEditForm {
     max_minutes: i64,
     cover_url: Option<String>,
     cover_name: String,
+    /// Every session field of the event, none required, with the session's answers.
+    fields: Vec<PersonalField>,
 }
 
 /// Django's `SessionSelfEditService._gate`: the viewer's own session in this sphere's event,
@@ -100,7 +104,7 @@ fn blank_zero(value: i64) -> String {
     if value == 0 { String::new() } else { value.to_string() }
 }
 
-fn form(slug: &str, session_id: i64, row: EditRow) -> SessionEditForm {
+fn form(slug: &str, session_id: i64, row: EditRow, fields: Vec<PersonalField>) -> SessionEditForm {
     let (hours, minutes) = parse_duration(&row.duration);
     SessionEditForm {
         session_id,
@@ -118,6 +122,7 @@ fn form(slug: &str, session_id: i64, row: EditRow) -> SessionEditForm {
         max_minutes: MAX_DURATION_MINUTES,
         cover_url: media_url(&row.cover_image),
         cover_name: row.cover_image_original_name,
+        fields,
     }
 }
 
@@ -139,7 +144,8 @@ pub(crate) async fn show(
     };
     let event_name = row.event_name.clone();
     let title = row.title.clone();
-    let form = form(&slug, session_id, row);
+    let fields = answers::presenter_shown(context.locale, row.event_id, session_id).await?;
+    let form = form(&slug, session_id, row, fields);
     if wants_part(&request) {
         return Ok(Json(form).into_response());
     }
@@ -314,18 +320,50 @@ fn cover_diff(old: &EditRow, cover: Option<&(String, String)>) -> Option<Value> 
     Some(change("cover_image", &old_url, "(updated)"))
 }
 
-/// The posted form, cleaned, with the cover to store; a refusal answers with every field's errors.
-async fn submitted(locale: Locale, request: &Request) -> laravel::Result<(Cleaned, Option<(String, String)>)> {
+/// The posted form: its columns, the cover to store, and the session-field answers when the
+/// form carried them.
+struct Submitted {
+    cleaned: Cleaned,
+    cover: Option<(String, String)>,
+    answers: Option<Vec<(i64, Value)>>,
+}
+
+/// The posted form, cleaned; a refusal answers with every field's errors, the session
+/// fields' among them. NOTE: Django's `session_fields_submitted` marker: without it the
+/// stored answers are left alone rather than blanked.
+async fn submitted(locale: Locale, event_id: i64, request: &Request) -> laravel::Result<Submitted> {
     let upload: CoverInput = request.validate().await?;
     let input = fields(request)?;
+    let carried = input.get("session_fields_submitted").map(String::as_str) == Some("1");
+    let asked = if carried {
+        answers::every(event_id).await?
+    } else {
+        Vec::new()
+    };
+    let typed: Input = request.parse()?;
+    let mut refused = Errors::new();
+    let given = answers::check(&asked, &typed, &mut refused);
+    let (cleaned, mut errors) = match clean(locale, &input) {
+        Ok(cleaned) => (Some(cleaned), InvalidInput::new()),
+        Err(errors) => (None, errors),
+    };
+    for (key, message) in answers::refusals(locale, &asked, &typed, &refused) {
+        errors.add(&key, message);
+    }
     // NOTE: the text fields first, so a refused form leaves no stored upload behind.
-    let cleaned = clean(locale, &input).map_err(laravel::Error::from)?;
+    let Some(cleaned) = cleaned.filter(|_| errors.is_empty()) else {
+        return Err(errors.into());
+    };
     let mut cover_errors = InvalidInput::new();
     let cover = cover_change(locale, &mut cover_errors, &upload).await?;
     if !cover_errors.is_empty() {
         return Err(cover_errors.into());
     }
-    Ok((cleaned, cover))
+    Ok(Submitted {
+        cleaned,
+        cover,
+        answers: carried.then_some(given),
+    })
 }
 
 /// Django's `diff_session_content` over the columns this form edits.
@@ -368,8 +406,12 @@ pub(crate) async fn update(
     let Some(old) = editable(&context, &slug, session_id, viewer_id).await? else {
         return Err(laravel::abort(404));
     };
-    let (cleaned, cover) = submitted(context.locale, &request).await?;
     let event_id = old.event_id;
+    let Submitted {
+        cleaned,
+        cover,
+        answers: given,
+    } = submitted(context.locale, event_id, &request).await?;
     let now = context.now_stored();
     write::transaction(async |tx| {
         let Cleaned {
@@ -403,6 +445,9 @@ pub(crate) async fn update(
         }
         let mut changes = changes(&old, &cleaned);
         changes.extend(cover_diff(&old, cover.as_ref()));
+        if let Some(given) = &given {
+            changes.extend(answers::save(tx, session_id, given, &[]).await?);
+        }
         if !changes.is_empty() {
             let changes = Value::Array(changes).to_string();
             db::query!(

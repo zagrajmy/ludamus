@@ -2047,6 +2047,90 @@ mod panel {
         Ok(())
     }
 
+    async fn insert_genre(event_id: i64, max_length: i64) -> laravel::Result<i64> {
+        let id = db::query!(
+            r#"INSERT INTO session_field (name, slug, field_type, "order", event_id, is_multiple, allow_custom,
+                   help_text, question, max_length, icon, is_public, show_on_cards)
+               VALUES ('Genre', 'genre', 'text', 0, {event_id}, FALSE, FALSE, '', 'Genre?', {max_length}, '',
+                   TRUE, TRUE)
+               RETURNING id"#
+        )
+        .insert_returning_id()
+        .await?;
+        Ok(id.unwrap_or_default())
+    }
+
+    #[laravel::test(app = panel_app)]
+    async fn a_presenter_answers_the_events_session_fields_only_when_the_form_carries_them(
+        app: Application,
+    ) -> laravel::Result<()> {
+        let events = seed().await?;
+        db::query!("UPDATE event SET allow_facilitator_session_edit = 1")
+            .update()
+            .await?;
+        let own = insert_presented_session(events.ours, "own", Some(1)).await?;
+        let ours = insert_genre(events.ours, 6).await?;
+        let siblings = insert_genre(events.sibling, 0).await?;
+        let stored = "SELECT COUNT(*) FROM session_field_value WHERE session_id = ? AND value = '\"Horror\"'";
+        let logged = "SELECT COUNT(*) FROM content_change_log WHERE session_id = ?";
+
+        app.post(format!("/event/ours/session/{own}/edit/"))
+            .cookie("sessionid", SESSION_KEY)
+            .header("hx-request", "true")
+            .header("accept", "application/json")
+            .form([
+                ("title", "own"),
+                ("facilitator_name", "Host"),
+                ("session_fields_submitted", "1"),
+                ("session_genre", "Horror and more"),
+            ])
+            .await
+            .assert_status(422)
+            .assert_json_path(
+                "errors.session_genre.0",
+                "Ensure this value has at most 6 characters (it has 15).",
+            );
+        assert_eq!(count(logged, own).await?, 0, "a refused answer saves nothing");
+
+        app.post(format!("/event/ours/session/{own}/edit/"))
+            .cookie("sessionid", SESSION_KEY)
+            .header("hx-request", "true")
+            .form([
+                ("title", "own"),
+                ("facilitator_name", "Host"),
+                ("session_fields_submitted", "1"),
+                ("session_genre", "Horror"),
+            ])
+            .await
+            .assert_no_content();
+        assert_eq!(count(stored, own).await?, 1, "the answer is stored");
+        let under = "SELECT COUNT(*) FROM session_field_value WHERE field_id = ?";
+        assert_eq!(count(under, ours).await?, 1, "under this event's field");
+        assert_eq!(
+            count(under, siblings).await?,
+            0,
+            "never the sibling's field of that slug"
+        );
+        let answer_logged = "SELECT COUNT(*) FROM content_change_log WHERE session_id = ? AND changes LIKE '%Horror%'";
+        assert_eq!(count(answer_logged, own).await?, 1, "the answer is in the change log");
+
+        app.post(format!("/event/ours/session/{own}/edit/"))
+            .cookie("sessionid", SESSION_KEY)
+            .header("hx-request", "true")
+            .form([("title", "Renamed"), ("facilitator_name", "Host")])
+            .await
+            .assert_no_content();
+        assert_eq!(count(stored, own).await?, 1, "without the marker the answer stays");
+
+        app.get(format!("/event/ours/session/{own}/edit/"))
+            .cookie("sessionid", SESSION_KEY)
+            .header("hx-request", "true")
+            .await
+            .assert_json_path("fields.0.key", "session_genre")
+            .assert_json_path("fields.0.value", "Horror");
+        Ok(())
+    }
+
     #[laravel::test(app = panel_app)]
     async fn a_deletion_approval_names_only_the_panel_event(app: Application) -> laravel::Result<()> {
         let events = seed().await?;

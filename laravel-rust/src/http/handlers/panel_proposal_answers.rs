@@ -154,6 +154,37 @@ pub(crate) async fn asked_by(event_id: i64, category_id: Option<i64>) -> laravel
         .collect())
 }
 
+/// Every session field of the event, none required: Django's presenter edit asks them all,
+/// since it edits a session rather than answering a category's call.
+pub(crate) async fn every(event_id: i64) -> laravel::Result<Vec<Field>> {
+    Ok(catalogue(event_id)
+        .await?
+        .all
+        .into_iter()
+        .map(|(id, field)| Field::new(id, field))
+        .collect())
+}
+
+/// [`every`] field as the presenter's form draws it, with the session's answers.
+pub(crate) async fn presenter_shown(
+    locale: Locale,
+    event_id: i64,
+    session_id: i64,
+) -> laravel::Result<Vec<PersonalField>> {
+    let fields = every(event_id).await?;
+    let answers = stored(session_id).await?;
+    let by_slug: Map<String, Value> = fields
+        .iter()
+        .filter_map(|field| {
+            answers
+                .iter()
+                .find(|(id, _)| *id == field.id())
+                .map(|(_, value)| (field.field().slug.clone(), value.clone()))
+        })
+        .collect();
+    Ok(descriptors_for(PREFIX, locale, &fields, &Shown::Stored(&by_slug)))
+}
+
 /// The session's stored answers, by field id.
 async fn stored(session_id: i64) -> laravel::Result<Vec<(i64, Value)>> {
     let rows: Vec<ValueRow> =
