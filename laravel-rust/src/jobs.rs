@@ -1,0 +1,721 @@
+//! What happens after a write, durably: Django's DBOS workflows and `on_commit` hooks.
+//!
+//! A write that causes follow-up work inserts a [`Job`] row into `rust_job` inside its own
+//! transaction (plain queries join the ambient transaction), so a rolled-back write leaves no
+//! job and a committed one cannot lose it. Each server process claims due rows with one atomic
+//! `UPDATE … RETURNING` (two processes never take the same row), runs them, and deletes them;
+//! a failure goes back to `pending` with a doubling backoff and its error kept, and after
+//! [`MAX_ATTEMPTS`] the row is `dead`. A claim is a lease: a process that dies mid-job leaves a
+//! `running` row that any worker takes again once [`LEASE`] has passed, so a job runs at least
+//! once (a mail can go twice after a crash between the send and the delete; database effects
+//! commit with the delete and run once). Periodic sweeps are rows keyed by `dedupe_key` that
+//! reschedule themselves after each run.
+//!
+//! The clock is a parameter everywhere, so tests run delayed and periodic jobs without sleeping.
+
+use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use laravel::db;
+use laravel::mail::{self, Mailable, Message};
+use laravel::time::{SignedDuration, Timestamp};
+use serde::{Deserialize, Serialize};
+
+use crate::http::context::{Locale, stored};
+
+/// The table, owned by this crate until Django's migrations learn about it (or are replaced):
+/// created at boot with `IF NOT EXISTS`, so an existing database needs no migration step.
+pub const TABLE: &str = "CREATE TABLE IF NOT EXISTS rust_job (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL,
+    payload TEXT NOT NULL,
+    state TEXT NOT NULL DEFAULT 'pending' CHECK (state IN ('pending', 'running', 'dead')),
+    attempts INTEGER NOT NULL DEFAULT 0,
+    run_at TEXT NOT NULL,
+    locked_by TEXT NULL,
+    locked_until TEXT NULL,
+    last_error TEXT NULL,
+    created_at TEXT NOT NULL,
+    dedupe_key TEXT NULL UNIQUE
+);
+CREATE INDEX IF NOT EXISTS rust_job_due ON rust_job (state, run_at);";
+
+/// Attempts before a job is `dead`: doubling from [`FIRST_BACKOFF_SECONDS`], about an hour.
+pub const MAX_ATTEMPTS: i64 = 12;
+const FIRST_BACKOFF_SECONDS: i64 = 2;
+const MAX_BACKOFF_SECONDS: i64 = 3600;
+/// How long a claim holds a job before another worker may take it again.
+pub const LEASE: SignedDuration = SignedDuration::from_mins(5);
+/// Django's `LISTING_OPEN_FOR`.
+const LISTING_OPEN_DAYS: i64 = 30;
+/// Django's `INVITEE_WINDOW` and `INVITEE_RETENTION_AFTER_END`.
+const INVITEE_WINDOW_HOURS: i64 = 24;
+const INVITEE_RETENTION_DAYS: i64 = 30;
+/// Django's `PARLEY_MESSAGE_LIFETIME`.
+const PARLEY_MESSAGE_LIFETIME_DAYS: i64 = 365;
+/// Django's `STAFF_CASE_RETENTION`.
+const STAFF_CASE_RETENTION_DAYS: i64 = 3 * 365;
+const NOTIFICATION_TITLE_MAX_LENGTH: usize = 255;
+const HOUR_MINUTES: i64 = 60;
+const DAY_MINUTES: i64 = 24 * 60;
+
+/// One kind of follow-up work, serialised whole into the row's `payload`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Job {
+    /// A composed email, sent once the write that wrote it has committed.
+    Mail(Mail),
+    /// Django's `AnnouncementFanoutService.fanout`: a published announcement rings every
+    /// unmuted subscriber of its sphere, once.
+    AnnouncementFanout { announcement_id: i64 },
+    /// One of Django's periodic sweeps (`inits/sweeps.py`).
+    Sweep { sweep: Sweep },
+}
+
+/// A plain-text email, composed (in the recipient's language) inside the write's transaction.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Mail {
+    pub to: String,
+    pub subject: String,
+    pub body: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reply_to: Option<String>,
+}
+
+impl Mail {
+    #[must_use]
+    pub const fn new(to: String, subject: String, body: String) -> Self {
+        Self {
+            to,
+            subject,
+            body,
+            from: None,
+            reply_to: None,
+        }
+    }
+}
+
+impl Mailable for Mail {
+    fn build(&self) -> laravel::Result<Message> {
+        let mut message = Message::new().subject(self.subject.clone()).text(self.body.clone());
+        if let Some(reply_to) = &self.reply_to {
+            message = message.reply_to(reply_to.as_str());
+        }
+        if let Some(from) = &self.from {
+            message = message.from(from.as_str());
+        }
+        Ok(message)
+    }
+}
+
+/// Django's periodic sweeps that this crate runs, each a self-rescheduling row.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Sweep {
+    /// `announcement_fanout_sweep`, every five minutes: the floor under lost fanout jobs.
+    AnnouncementFanout,
+    /// `listing_close_tick`, daily at 03:50 UTC.
+    CloseStaleListings,
+    /// `encounter_invitee_purge_tick`, daily at 03:40 UTC.
+    PurgeEncounterInvitees,
+    /// `parley_report_copy_forget_tick`, daily at 03:45 UTC.
+    ForgetParleyReportCopies,
+    /// `case_mail_forget_tick`, daily at 03:47 UTC.
+    ForgetCaseMail,
+}
+
+impl Sweep {
+    pub const ALL: [Self; 5] = [
+        Self::AnnouncementFanout,
+        Self::CloseStaleListings,
+        Self::PurgeEncounterInvitees,
+        Self::ForgetParleyReportCopies,
+        Self::ForgetCaseMail,
+    ];
+
+    const fn name(self) -> &'static str {
+        match self {
+            Self::AnnouncementFanout => "announcement_fanout_sweep",
+            Self::CloseStaleListings => "listing_close_tick",
+            Self::PurgeEncounterInvitees => "encounter_invitee_purge_tick",
+            Self::ForgetParleyReportCopies => "parley_report_copy_forget_tick",
+            Self::ForgetCaseMail => "case_mail_forget_tick",
+        }
+    }
+
+    /// Django's cron line for the sweep, as (period, offset) in minutes: due whenever the minutes
+    /// since the Unix epoch, less the offset, are a multiple of the period.
+    const fn cadence(self) -> (i64, i64) {
+        match self {
+            Self::AnnouncementFanout => (5, 0),
+            Self::CloseStaleListings => (DAY_MINUTES, 3 * HOUR_MINUTES + 50),
+            Self::PurgeEncounterInvitees => (DAY_MINUTES, 3 * HOUR_MINUTES + 40),
+            Self::ForgetParleyReportCopies => (DAY_MINUTES, 3 * HOUR_MINUTES + 45),
+            Self::ForgetCaseMail => (DAY_MINUTES, 3 * HOUR_MINUTES + 47),
+        }
+    }
+
+    /// The first tick strictly after `after`.
+    #[must_use]
+    pub fn next_after(self, after: Timestamp) -> Timestamp {
+        let (period, offset) = self.cadence();
+        let minute = after.as_second().div_euclid(60);
+        let since = minute.saturating_sub(offset).rem_euclid(period);
+        let next = minute.saturating_add(period.saturating_sub(since));
+        Timestamp::from_second(next.saturating_mul(60)).unwrap_or(after)
+    }
+
+    fn dedupe_key(self) -> String {
+        format!("sweep:{}", self.name())
+    }
+}
+
+impl Job {
+    /// The row's `kind` column, for reading the table; dispatch goes through the payload.
+    const fn kind(&self) -> &'static str {
+        match self {
+            Self::Mail(_) => "mail",
+            Self::AnnouncementFanout { .. } => "announcement_fanout",
+            Self::Sweep { sweep } => sweep.name(),
+        }
+    }
+
+    const fn periodic(&self) -> Option<Sweep> {
+        match self {
+            Self::Sweep { sweep } => Some(*sweep),
+            Self::Mail(_) | Self::AnnouncementFanout { .. } => None,
+        }
+    }
+}
+
+/// Creates the table when it is missing.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub async fn create_table() -> laravel::Result<()> {
+    db::default_connection()?.query(TABLE).unprepared().await?;
+    Ok(())
+}
+
+/// Adds a job, due now, to the transaction this runs in.
+///
+/// # Errors
+///
+/// Returns the database's error, which rolls the surrounding write back.
+pub async fn enqueue(job: &Job, now: Timestamp) -> laravel::Result<()> {
+    enqueue_at(job, now, now).await
+}
+
+/// Adds a job, due at `run_at`, to the transaction this runs in, and wakes this process's worker
+/// once that transaction commits.
+///
+/// # Errors
+///
+/// Returns the database's error, which rolls the surrounding write back.
+pub async fn enqueue_at(job: &Job, run_at: Timestamp, now: Timestamp) -> laravel::Result<()> {
+    let (kind, payload) = (job.kind(), serde_json::to_string(job)?);
+    let (run_at, created_at) = (stored(run_at), stored(now));
+    db::query!(
+        "INSERT INTO rust_job (kind, payload, state, attempts, run_at, created_at)
+         VALUES ({kind}, {payload}, 'pending', 0, {run_at}, {created_at})"
+    )
+    .insert()
+    .await?;
+    tracing::info!(kind, run_at, "job enqueued");
+    db::after_commit(async move || {
+        wake();
+        Ok(())
+    })
+    .await
+}
+
+/// Adds a job due now, at the application's clock; see [`enqueue`].
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub async fn dispatch(job: &Job) -> laravel::Result<()> {
+    enqueue(job, laravel::now().timestamp()).await
+}
+
+/// Adds a mail for each, due now, at the application's clock; see [`enqueue`].
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub async fn dispatch_mails(mails: Vec<Mail>) -> laravel::Result<()> {
+    enqueue_mails(mails, laravel::now().timestamp()).await
+}
+
+/// Django's `_deliver` after the bell: the account's mail goes to its proven address only, in
+/// the surrounding transaction; an unproven or missing address costs the mail, not the bell.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn mail_account(recipient_id: i64, title: &str, body: &str, url: &str) -> laravel::Result<()> {
+    #[derive(db::FromRow)]
+    struct Address {
+        email: String,
+        email_verified: bool,
+    }
+    let address: Option<Address> = db::query!("SELECT email, email_verified FROM user WHERE id = {recipient_id}")
+        .select_one_as()
+        .await?;
+    match address {
+        Some(address) if address.email_verified && !address.email.is_empty() => {
+            let mail = Mail::new(address.email, title.to_owned(), format!("{body}\n\n{url}"));
+            dispatch(&Job::Mail(mail)).await
+        }
+        _ => {
+            tracing::info!(recipient_id, "No deliverable address for notification");
+            Ok(())
+        }
+    }
+}
+
+/// Enqueues each mail; see [`enqueue`].
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub async fn enqueue_mails(mails: Vec<Mail>, now: Timestamp) -> laravel::Result<()> {
+    for mail in mails {
+        enqueue(&Job::Mail(mail), now).await?;
+    }
+    Ok(())
+}
+
+/// Puts each sweep's row in place once (a restart keeps the row and its schedule).
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub async fn schedule_sweeps(now: Timestamp) -> laravel::Result<()> {
+    for sweep in Sweep::ALL {
+        let job = Job::Sweep { sweep };
+        let (kind, payload, key) = (job.kind(), serde_json::to_string(&job)?, sweep.dedupe_key());
+        let (run_at, created_at) = (stored(sweep.next_after(now)), stored(now));
+        db::query!(
+            "INSERT INTO rust_job (kind, payload, state, attempts, run_at, created_at, dedupe_key)
+             VALUES ({kind}, {payload}, 'pending', 0, {run_at}, {created_at}, {key})
+             ON CONFLICT (dedupe_key) DO NOTHING"
+        )
+        .insert()
+        .await?;
+    }
+    Ok(())
+}
+
+#[derive(db::FromRow)]
+struct Claimed {
+    id: i64,
+    payload: String,
+    attempts: i64,
+}
+
+/// Takes the next due job for `worker`: a pending one whose time has come, or a running one
+/// whose lease has lapsed. The `WHERE` re-checks the row's state, so of two workers racing for
+/// it, one updates and the other gets nothing.
+async fn claim(worker: &str, now: Timestamp) -> laravel::Result<Option<Claimed>> {
+    let at = stored(now);
+    let until = stored(now.checked_add(LEASE).unwrap_or(now));
+    db::query!(
+        "UPDATE rust_job SET state = 'running', attempts = attempts + 1, locked_by = {worker}, locked_until = {until}
+          WHERE id = (SELECT id FROM rust_job
+                       WHERE (state = 'pending' AND run_at <= {at}) OR (state = 'running' AND locked_until <= {at})
+                       ORDER BY run_at, id LIMIT 1)
+            AND ((state = 'pending' AND run_at <= {at}) OR (state = 'running' AND locked_until <= {at}))
+          RETURNING id, payload, attempts"
+    )
+    .update_returning_as::<Claimed>()
+    .await
+}
+
+/// Runs every job due at `now`, one at a time, and returns how many it finished.
+///
+/// # Errors
+///
+/// Returns a database error from claiming or settling a job; a job's own failure is recorded on
+/// its row instead.
+pub async fn run_due(worker: &str, now: Timestamp) -> laravel::Result<usize> {
+    let mut finished: usize = 0;
+    while let Some(claimed) = claim(worker, now).await? {
+        let id = claimed.id;
+        let job: Job = match serde_json::from_str(&claimed.payload) {
+            Ok(job) => job,
+            Err(error) => {
+                bury(id, worker, &format!("unreadable payload: {error}")).await?;
+                continue;
+            }
+        };
+        let kind = job.kind();
+        let outcome = db::transaction(async |_| {
+            perform(&job, now).await?;
+            settle(id, worker, job.periodic(), now).await
+        })
+        .await;
+        match outcome {
+            Ok(()) => {
+                tracing::info!(job = id, kind, "job done");
+                finished = finished.saturating_add(1);
+            }
+            Err(error) => {
+                let error = error.to_string();
+                tracing::warn!(job = id, kind, attempts = claimed.attempts, %error, "job failed");
+                retry(&claimed, worker, &job, &error, now).await?;
+            }
+        }
+    }
+    Ok(finished)
+}
+
+/// A finished one-off job goes; a sweep waits for its next tick.
+async fn settle(id: i64, worker: &str, periodic: Option<Sweep>, now: Timestamp) -> laravel::Result<()> {
+    match periodic {
+        Some(sweep) => {
+            let next = stored(sweep.next_after(now));
+            db::query!(
+                "UPDATE rust_job SET state = 'pending', attempts = 0, run_at = {next}, locked_by = NULL,
+                        locked_until = NULL, last_error = NULL
+                  WHERE id = {id} AND locked_by = {worker}"
+            )
+            .update()
+            .await?;
+        }
+        None => {
+            db::query!("DELETE FROM rust_job WHERE id = {id} AND locked_by = {worker}")
+                .update()
+                .await?;
+        }
+    }
+    Ok(())
+}
+
+/// Seconds before the next attempt: doubling from two, at most an hour.
+#[must_use]
+pub fn backoff_seconds(attempts: i64) -> i64 {
+    let exponent = u32::try_from(attempts.saturating_sub(1).clamp(0, 20)).unwrap_or(0);
+    FIRST_BACKOFF_SECONDS
+        .saturating_mul(2_i64.saturating_pow(exponent))
+        .min(MAX_BACKOFF_SECONDS)
+}
+
+async fn retry(claimed: &Claimed, worker: &str, job: &Job, error: &str, now: Timestamp) -> laravel::Result<()> {
+    let (id, attempts) = (claimed.id, claimed.attempts);
+    if let Some(sweep) = job.periodic() {
+        // A sweep is never buried: it waits for its next tick with the error kept.
+        let next = stored(sweep.next_after(now));
+        db::query!(
+            "UPDATE rust_job SET state = 'pending', run_at = {next}, locked_by = NULL, locked_until = NULL,
+                    last_error = {error}
+              WHERE id = {id} AND locked_by = {worker}"
+        )
+        .update()
+        .await?;
+        return Ok(());
+    }
+    if attempts >= MAX_ATTEMPTS {
+        tracing::error!(job = id, kind = job.kind(), attempts, error, "job is dead");
+        return bury(id, worker, error).await;
+    }
+    let delay = SignedDuration::from_secs(backoff_seconds(attempts));
+    let next = stored(now.checked_add(delay).unwrap_or(now));
+    db::query!(
+        "UPDATE rust_job SET state = 'pending', run_at = {next}, locked_by = NULL, locked_until = NULL,
+                last_error = {error}
+          WHERE id = {id} AND locked_by = {worker}"
+    )
+    .update()
+    .await?;
+    Ok(())
+}
+
+async fn bury(id: i64, worker: &str, error: &str) -> laravel::Result<()> {
+    db::query!(
+        "UPDATE rust_job SET state = 'dead', locked_by = NULL, locked_until = NULL, last_error = {error}
+          WHERE id = {id} AND locked_by = {worker}"
+    )
+    .update()
+    .await?;
+    Ok(())
+}
+
+async fn perform(job: &Job, now: Timestamp) -> laravel::Result<()> {
+    match job {
+        Job::Mail(message) => {
+            mail::to(message.to.as_str()).send(message.clone()).await?;
+            tracing::info!(subject = %message.subject, "mail sent");
+        }
+        Job::AnnouncementFanout { announcement_id } => {
+            let notified = fanout(*announcement_id, now).await?;
+            tracing::info!(announcement_id, notified, "announcement fanout");
+        }
+        Job::Sweep { sweep } => {
+            let handled = run_sweep(*sweep, now).await?;
+            tracing::info!(sweep = sweep.name(), handled, "sweep ran");
+        }
+    }
+    Ok(())
+}
+
+/// Django's `AnnouncementFanoutService.fanout`: the `notified_at` stamp is the
+/// notify-at-most-once gate, and it commits with the bells.
+async fn fanout(announcement_id: i64, now: Timestamp) -> laravel::Result<u64> {
+    #[derive(db::FromRow)]
+    struct Claimed {
+        sphere_id: i64,
+        title: String,
+        content: String,
+    }
+    let at = stored(now);
+    let Some(claimed) = db::query!(
+        "UPDATE announcement SET notified_at = {at}
+          WHERE id = {announcement_id} AND is_published AND notified_at IS NULL
+          RETURNING sphere_id, title, content"
+    )
+    .update_returning_as::<Claimed>()
+    .await?
+    else {
+        return Ok(0);
+    };
+    let sphere_id = claimed.sphere_id;
+    let title: String = claimed.title.chars().take(NOTIFICATION_TITLE_MAX_LENGTH).collect();
+    let payload = serde_json::json!({ "announcement_id": announcement_id }).to_string();
+    let body = claimed.content;
+    // An empty url opens the bell's overlay: an announcement is read where you are.
+    let rung = db::query!(
+        "INSERT INTO notification (kind, title, body, url, payload, creation_time, read_at, recipient_id)
+         SELECT 'announcement', {title}, {body}, '', {payload}, {at}, NULL, user_id
+           FROM notification_subscription WHERE sphere_id = {sphere_id} AND NOT muted"
+    )
+    .insert()
+    .await?;
+    Ok(rung.rows_affected())
+}
+
+fn days_before(now: Timestamp, days: i64) -> String {
+    stored(
+        now.saturating_sub(SignedDuration::from_hours(days.saturating_mul(24)))
+            .unwrap_or(now),
+    )
+}
+
+async fn run_sweep(sweep: Sweep, now: Timestamp) -> laravel::Result<u64> {
+    match sweep {
+        Sweep::AnnouncementFanout => {
+            let due: Vec<i64> =
+                db::query!("SELECT id FROM announcement WHERE is_published AND notified_at IS NULL ORDER BY id")
+                    .select_as::<Id>()
+                    .await?
+                    .into_iter()
+                    .map(|row| row.id)
+                    .collect();
+            let mut notified: u64 = 0;
+            for announcement_id in due {
+                notified = notified.saturating_add(fanout(announcement_id, now).await?);
+            }
+            Ok(notified)
+        }
+        Sweep::CloseStaleListings => close_stale_listings(now).await,
+        Sweep::PurgeEncounterInvitees => {
+            let created_before = stored(
+                now.saturating_sub(SignedDuration::from_hours(INVITEE_WINDOW_HOURS))
+                    .unwrap_or(now),
+            );
+            let ended_before = days_before(now, INVITEE_RETENTION_DAYS);
+            let invitees = db::query!(
+                "DELETE FROM encounter_invitee
+                  WHERE (creation_time < {created_before} AND (encounter_id IS NULL OR status = 'removed'))
+                     OR encounter_id IN (SELECT id FROM encounter WHERE COALESCE(end_time, start_time) < {ended_before})"
+            )
+            .update()
+            .await?;
+            let mailings = db::query!("DELETE FROM encounter_invite_mailing WHERE creation_time < {created_before}")
+                .update()
+                .await?;
+            Ok(invitees.saturating_add(mailings))
+        }
+        Sweep::ForgetParleyReportCopies => {
+            let cutoff = days_before(now, PARLEY_MESSAGE_LIFETIME_DAYS);
+            db::query!(
+                "UPDATE parley_report SET body = '', author_name = ''
+                  WHERE written_at <= {cutoff} AND NOT (body = '' AND author_name = '')"
+            )
+            .update()
+            .await
+        }
+        Sweep::ForgetCaseMail => {
+            let cutoff = days_before(now, STAFF_CASE_RETENTION_DAYS);
+            db::query!("DELETE FROM case_email WHERE created_at < {cutoff}")
+                .update()
+                .await
+        }
+    }
+}
+
+#[derive(db::FromRow)]
+struct Id {
+    id: i64,
+}
+
+#[derive(db::FromRow)]
+struct Waiting {
+    user_id: i64,
+    listing_id: i64,
+    title: String,
+    language: String,
+}
+
+/// Django's `ListingService.close_stale`: open listings past their 30 days close, and everyone
+/// still waiting on one hears they weren't chosen (in the bell only, as Django's `_ring_board`).
+async fn close_stale_listings(now: Timestamp) -> laravel::Result<u64> {
+    let cutoff = days_before(now, LISTING_OPEN_DAYS);
+    let at = stored(now);
+    let closed: Vec<i64> =
+        db::query!("SELECT id FROM listing WHERE status = 'open' AND opened_at < {cutoff} ORDER BY id")
+            .select_as::<Id>()
+            .await?
+            .into_iter()
+            .map(|row| row.id)
+            .collect();
+    if closed.is_empty() {
+        return Ok(0);
+    }
+    let ids = serde_json::to_string(&closed)?;
+    db::query!("UPDATE listing SET status = 'closed' WHERE id IN (SELECT value FROM json_each({ids}))")
+        .update()
+        .await?;
+    let waiting: Vec<Waiting> = db::query!(
+        "SELECT r.user_id AS user_id, r.listing_id AS listing_id, l.title AS title, u.language AS language
+           FROM listing_response r JOIN listing l ON l.id = r.listing_id JOIN user u ON u.id = r.user_id
+          WHERE r.listing_id IN (SELECT value FROM json_each({ids})) AND r.status = 'waiting'
+          ORDER BY r.listing_id, r.id"
+    )
+    .select_as()
+    .await?;
+    db::query!(
+        "UPDATE listing_response SET status = 'not_chosen'
+          WHERE listing_id IN (SELECT value FROM json_each({ids})) AND status = 'waiting'"
+    )
+    .update()
+    .await?;
+    let root = root_origin().await?;
+    for row in waiting {
+        let locale = if row.language == "en" { Locale::En } else { Locale::Pl };
+        let title: String = locale
+            .t("%(listing)s has closed")
+            .replace("%(listing)s", &row.title)
+            .chars()
+            .take(NOTIFICATION_TITLE_MAX_LENGTH)
+            .collect();
+        let body = locale.t("You weren't chosen this time. Thanks for responding.");
+        let (listing_id, user_id) = (row.listing_id, row.user_id);
+        let url = format!("{root}/board/{listing_id}/");
+        let payload = serde_json::json!({ "listing_id": listing_id }).to_string();
+        db::query!(
+            "INSERT INTO notification (kind, title, body, url, payload, creation_time, read_at, recipient_id)
+             VALUES ('listing_not_chosen', {title}, {body}, {url}, {payload}, {at}, NULL, {user_id})"
+        )
+        .insert()
+        .await?;
+    }
+    Ok(u64::try_from(closed.len()).unwrap_or(u64::MAX))
+}
+
+/// Django's `absolute_url(…, domain=ROOT_DOMAIN)`: the first site's domain.
+async fn root_origin() -> laravel::Result<String> {
+    let domain = db::query!("SELECT domain FROM django_site WHERE id = 1")
+        .scalar::<String>()
+        .await?
+        .unwrap_or_default();
+    let scheme = if domain.contains("localhost") { "http" } else { "https" };
+    Ok(format!("{scheme}://{domain}"))
+}
+
+/// This process's name on the rows it claims.
+fn worker_name() -> &'static str {
+    static NAME: OnceLock<String> = OnceLock::new();
+    NAME.get_or_init(|| format!("{}-{}", std::process::id(), Timestamp::now().as_microsecond()))
+}
+
+/// The worker loop's body, run by a server tick and after each commit that enqueued work.
+///
+/// # Errors
+///
+/// Returns a database error from claiming or settling a job.
+pub async fn tick() -> laravel::Result<()> {
+    static SWEEPS_PLACED: AtomicBool = AtomicBool::new(false);
+    let now = Timestamp::now();
+    if !SWEEPS_PLACED.load(Ordering::Relaxed) {
+        schedule_sweeps(now).await?;
+        SWEEPS_PLACED.store(true, Ordering::Relaxed);
+    }
+    run_due(worker_name(), now).await?;
+    Ok(())
+}
+
+/// After a commit that enqueued work, runs it now rather than at the next tick; only in a
+/// serving process, so tests and console commands drive the worker themselves.
+fn wake() {
+    if !laravel::foundation::host().is_some_and(|host| host.is_server()) {
+        return;
+    }
+    if let Err(error) = laravel::task::background(tick()) {
+        tracing::warn!(%error, "job worker not woken");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::http::context::parse_stored;
+
+    fn at(text: &str) -> Timestamp {
+        parse_stored(text).unwrap_or_default()
+    }
+
+    #[test]
+    fn backoff_doubles_from_two_seconds_to_an_hour() {
+        assert_eq!(
+            (1..=4).map(backoff_seconds).collect::<Vec<_>>(),
+            [2, 4, 8, 16],
+            "the first retries come quickly"
+        );
+        assert_eq!(backoff_seconds(MAX_ATTEMPTS), MAX_BACKOFF_SECONDS, "the wait is capped");
+    }
+
+    #[test]
+    fn a_five_minute_sweep_runs_on_the_next_multiple_of_five() {
+        let next = Sweep::AnnouncementFanout.next_after(at("2026-12-13 10:02:30"));
+        assert_eq!(stored(next), "2026-12-13 10:05:00.000000", "the next five-minute mark");
+        let on_the_mark = Sweep::AnnouncementFanout.next_after(at("2026-12-13 10:05:00"));
+        assert_eq!(stored(on_the_mark), "2026-12-13 10:10:00.000000", "strictly after");
+    }
+
+    #[test]
+    fn a_daily_sweep_runs_at_its_minute_of_the_day() {
+        let before = Sweep::CloseStaleListings.next_after(at("2026-12-13 01:00:00"));
+        assert_eq!(stored(before), "2026-12-13 03:50:00.000000", "later the same day");
+        let after = Sweep::CloseStaleListings.next_after(at("2026-12-13 04:00:00"));
+        assert_eq!(stored(after), "2026-12-14 03:50:00.000000", "the next day");
+    }
+
+    #[test]
+    fn a_job_survives_its_row() {
+        let job = Job::Mail(Mail::new(
+            "a@example.com".to_owned(),
+            "Hi".to_owned(),
+            "Body".to_owned(),
+        ));
+        let row = serde_json::to_string(&job).unwrap_or_default();
+        assert_eq!(
+            serde_json::from_str::<Job>(&row).ok(),
+            Some(job),
+            "the payload round-trips"
+        );
+    }
+}

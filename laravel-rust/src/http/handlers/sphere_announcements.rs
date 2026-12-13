@@ -12,6 +12,7 @@ use ts_rs::TS;
 use crate::http::context::{Context, stored};
 use crate::http::handlers::sphere_settings::refusal;
 use crate::http::shell::{set_title, shell};
+use crate::jobs::{self, Job};
 
 const LIST_URL: &str = "/multiverse/panel/announcements/";
 const TITLE_MAX_LENGTH: usize = 255;
@@ -140,6 +141,13 @@ fn clean(context: &Context, input: AnnouncementInput) -> laravel::Result<(String
     Ok((title, text, matches!(input.is_published.as_str(), "on" | "1" | "true")))
 }
 
+/// Django's `AnnouncementService._schedule_fanout`: published and never announced, whether
+/// just created that way or a draft flipped by an edit. The job re-checks and stamps
+/// `notified_at`, so a second one is harmless.
+async fn fan_out(announcement_id: i64) -> laravel::Result<()> {
+    jobs::dispatch(&Job::AnnouncementFanout { announcement_id }).await
+}
+
 pub(crate) async fn store(request: Request) -> laravel::Result<Response> {
     let context = Context::load(&request).await?;
     if let Some(response) = refusal(&context, &request, true)? {
@@ -148,12 +156,19 @@ pub(crate) async fn store(request: Request) -> laravel::Result<Response> {
     let (title, text, published) = clean(&context, request.parse()?)?;
     let sphere_id = context.sphere.id;
     let now = stored(laravel::now().timestamp());
-    let id = db::query!(
-        "INSERT INTO announcement (title, content, is_published, creation_time, modification_time, sphere_id)
-         VALUES ({title}, {text}, {published}, {now}, {now}, {sphere_id})
-         RETURNING id"
-    )
-    .insert_returning_id()
+    let id = db::transaction(async |_| {
+        let id = db::query!(
+            "INSERT INTO announcement (title, content, is_published, creation_time, modification_time, sphere_id)
+             VALUES ({title}, {text}, {published}, {now}, {now}, {sphere_id})
+             RETURNING id"
+        )
+        .insert_returning_id()
+        .await?;
+        if let Some(announcement_id) = id.filter(|_| published) {
+            fan_out(announcement_id).await?;
+        }
+        Ok(id)
+    })
     .await?;
     tracing::info!(sphere_id, announcement_id = ?id, published, "announcement created");
     inertia::flash("success", context.locale.t("Announcement created successfully."))?;
@@ -171,12 +186,24 @@ pub(crate) async fn update(Params(id): Params<i64>, request: Request) -> laravel
     }
     let (title, text, published) = clean(&context, request.parse()?)?;
     let now = stored(laravel::now().timestamp());
-    db::query!(
-        "UPDATE announcement SET title = {title}, content = {text}, is_published = {published},
-             modification_time = {now}
-         WHERE id = {id} AND sphere_id = {sphere_id}"
-    )
-    .update()
+    db::transaction(async |_| {
+        db::query!(
+            "UPDATE announcement SET title = {title}, content = {text}, is_published = {published},
+                 modification_time = {now}
+             WHERE id = {id} AND sphere_id = {sphere_id}"
+        )
+        .update()
+        .await?;
+        let unannounced =
+            db::query!("SELECT COUNT(*) FROM announcement WHERE id = {id} AND is_published AND notified_at IS NULL")
+                .scalar::<i64>()
+                .await?
+                .unwrap_or(0);
+        if unannounced > 0 {
+            fan_out(id).await?;
+        }
+        Ok(())
+    })
     .await?;
     tracing::info!(sphere_id, announcement_id = id, published, "announcement updated");
     inertia::flash("success", context.locale.t("Announcement updated successfully."))?;

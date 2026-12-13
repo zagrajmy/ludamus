@@ -18,7 +18,6 @@ use std::collections::{HashMap, HashSet};
 use laravel::db;
 use laravel::http::{Json, Redirect};
 use laravel::inertia::{self, props};
-use laravel::mail::{self, Mailable, Message};
 use laravel::prelude::*;
 use serde::Serialize;
 use ts_rs::TS;
@@ -27,6 +26,7 @@ use crate::enrollment::{self as rules, Choice, Policy, Skip, Window};
 use crate::http::context::{Context, Locale, stored};
 use crate::http::handlers::event::{Face, face, seats};
 use crate::http::shell::{display_name, set_title, shell};
+use crate::jobs::{self, Mail};
 
 const INCLUDE: &str = "include";
 const LOCK_ATTEMPTS: u32 = 3;
@@ -872,12 +872,6 @@ struct PromotionRow {
     promotion_mode: Option<String>,
 }
 
-struct Promoted {
-    to: String,
-    subject: String,
-    body: String,
-}
-
 /// Whether the session promotes now: on the timetable, not started, and in AUTO mode.
 async fn promotes_now(tx: &mut db::AnyTransaction<'_>, session_id: i64, now: &str) -> laravel::Result<bool> {
     let Some(state): Option<PromotionRow> = db::query!(
@@ -1022,7 +1016,7 @@ async fn promote_party(
     party: &[&rules::Waiter],
     url: &str,
     now: &str,
-) -> laravel::Result<Vec<Promoted>> {
+) -> laravel::Result<Vec<Mail>> {
     let ids = ids_json(&party.iter().map(|waiter| waiter.participation_id).collect::<Vec<_>>());
     db::query!(
         tx,
@@ -1064,29 +1058,25 @@ async fn promote_party(
         .insert()
         .await?;
         if owner.email_verified && !owner.email.is_empty() {
-            mails.push(Promoted {
-                to: owner.email,
-                subject: title,
-                body: format!("{body}\n\n{url}"),
-            });
+            mails.push(Mail::new(owner.email, title, format!("{body}\n\n{url}")));
         }
     }
     Ok(mails)
 }
 
 /// Django's `WaitlistPromotionService.fill_freed_seats` in AUTO mode: lock, pick whole
-/// parties FIFO, confirm them, ring their bells in the same transaction; mail after commit.
+/// parties FIFO, confirm them, ring their bells and queue their mail in the same transaction.
 pub(crate) async fn fill_freed_seats(session: &SessionRow, domain: &str) -> laravel::Result<usize> {
     let now = stored(laravel::time::Timestamp::now());
-    let mails: Vec<Promoted> = db::transaction_with_attempts(LOCK_ATTEMPTS, async |tx| {
+    let sent = db::transaction_with_attempts(LOCK_ATTEMPTS, async |tx| {
         let session_id = session.id;
         lock_session(tx, session_id).await?;
         if !promotes_now(tx, session_id, &now).await? {
-            return Ok(Vec::new());
+            return Ok(0);
         }
         let waiting = waiters(tx, session, &now).await?;
         if waiting.is_empty() {
-            return Ok(Vec::new());
+            return Ok(0);
         }
         let windows = eligible_windows(session, &now).await?;
         let seats_left = seat_limit(session, &windows)
@@ -1097,7 +1087,7 @@ pub(crate) async fn fill_freed_seats(session: &SessionRow, domain: &str) -> lara
         let parties = rules::select_promotable_parties(seats_left, &waiting, &hosts, &shadowbanned);
         if parties.is_empty() {
             tracing::info!(session_id, seats_left, waiting = waiting.len(), "promotes nobody");
-            return Ok(Vec::new());
+            return Ok(0);
         }
         let url = format!("http://{domain}/event/{}/?session={session_id}", session.event_slug);
         let mut mails = Vec::new();
@@ -1105,16 +1095,12 @@ pub(crate) async fn fill_freed_seats(session: &SessionRow, domain: &str) -> lara
             mails.extend(promote_party(tx, session, &party, &url, &now).await?);
         }
         tracing::info!(session_id, promoted = mails.len(), "waiting list promoted");
-        Ok(mails)
+        let sent = mails.len();
+        // SMTP cannot be un-sent, so the mail is a job that runs once this commits.
+        jobs::dispatch_mails(mails).await?;
+        Ok(sent)
     })
     .await?;
-    let sent = mails.len();
-    for promoted in mails {
-        // SMTP cannot be un-sent, so mail waits for the commit; a failed send keeps the seat.
-        if let Err(error) = mail::to(promoted.to.as_str()).send(PromotedMail(promoted)).await {
-            tracing::error!(%error, "promotion mail failed");
-        }
-    }
     Ok(sent)
 }
 
@@ -1124,14 +1110,6 @@ pub(crate) async fn refill(context: &Context, slug: &str, session_id: i64) -> la
         return Ok(0);
     };
     fill_freed_seats(&session, &context.sphere.domain).await
-}
-
-struct PromotedMail(Promoted);
-
-impl Mailable for PromotedMail {
-    fn build(&self) -> laravel::Result<Message> {
-        Ok(Message::new().subject(self.0.subject.clone()).text(self.0.body.clone()))
-    }
 }
 
 fn enroll_url(session: &SessionRow) -> String {

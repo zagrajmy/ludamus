@@ -226,6 +226,7 @@ async fn ask(
         )
         .insert()
         .await?;
+        crate::jobs::mail_account(id, &title, &body, &url).await?;
     }
     Ok(())
 }

@@ -7,7 +7,6 @@ use std::collections::BTreeMap;
 use laravel::db;
 use laravel::http::Redirect;
 use laravel::inertia::{self, props};
-use laravel::mail::{self, Mailable, Message};
 use laravel::prelude::*;
 use laravel::time::civil::DateTime;
 use laravel::time::{SignedDuration, Timestamp};
@@ -19,6 +18,7 @@ use crate::http::context::{Context, Locale, parse_stored, stored};
 use crate::http::handlers::event::duration_label;
 use crate::http::handlers::review_queue::offers_of;
 use crate::http::shell::{display_name, gravatar, set_title, shell};
+use crate::jobs::{self, Mail};
 
 const DEFAULT_DURATION_MINUTES: i64 = 60;
 const MANAGER_ROLE: &str = "manager";
@@ -377,20 +377,6 @@ struct Recipient {
     language: String,
 }
 
-pub(crate) struct Mail {
-    to: String,
-    subject: String,
-    body: String,
-}
-
-struct AcceptedMail(Mail);
-
-impl Mailable for AcceptedMail {
-    fn build(&self) -> laravel::Result<Message> {
-        Ok(Message::new().subject(self.0.subject.clone()).text(self.0.body.clone()))
-    }
-}
-
 /// What Django's `announce_acceptance` needs to know about the accepted session.
 pub(crate) struct Accepted<'a> {
     pub(crate) session_id: i64,
@@ -421,8 +407,19 @@ fn acceptance_copy(language: &str, accepted: &Accepted<'_>) -> (String, String) 
 }
 
 /// Django's `announce_acceptance`: each account behind the session hears once; a proposal
-/// sent without one is answered at the address it came from, once.
+/// sent without one is answered at the address it came from, once. The bells and the mail
+/// jobs are written in the caller's transaction, so the mail goes only once it commits.
 pub(crate) async fn announce(
+    tx: &mut db::AnyTransaction<'_>,
+    row: &Accepted<'_>,
+    url: &str,
+    now: &str,
+) -> laravel::Result<()> {
+    let mails = announcements(tx, row, url, now).await?;
+    jobs::dispatch_mails(mails).await
+}
+
+async fn announcements(
     tx: &mut db::AnyTransaction<'_>,
     row: &Accepted<'_>,
     url: &str,
@@ -453,11 +450,11 @@ pub(crate) async fn announce(
         .await?;
         if marked > 0 {
             let (subject, body) = acceptance_copy(row.contact_language, row);
-            mails.push(Mail {
-                to: row.contact_email.to_owned(),
+            mails.push(Mail::new(
+                row.contact_email.to_owned(),
                 subject,
-                body: format!("{body}\n\n{url}"),
-            });
+                format!("{body}\n\n{url}"),
+            ));
         }
         return Ok(mails);
     }
@@ -484,11 +481,7 @@ pub(crate) async fn announce(
         .insert()
         .await?;
         if recipient.email_verified && !recipient.email.is_empty() {
-            mails.push(Mail {
-                to: recipient.email,
-                subject: title,
-                body: format!("{body}\n\n{url}"),
-            });
+            mails.push(Mail::new(recipient.email, title, format!("{body}\n\n{url}")));
         }
     }
     Ok(mails)
@@ -496,12 +489,7 @@ pub(crate) async fn announce(
 
 /// Django's `accept_session` for a pending proposal: status, placement, its log, the
 /// event's dates widened to fit, and the people behind it told, in one transaction.
-async fn place(
-    context: &Context,
-    slug: &str,
-    row: &SessionRow,
-    placement: &Placement,
-) -> laravel::Result<Option<Vec<Mail>>> {
+async fn place(context: &Context, slug: &str, row: &SessionRow, placement: &Placement) -> laravel::Result<Option<()>> {
     let (session_id, event_id) = (row.id, row.event_id);
     let user_id = context.viewer.as_ref().map(|viewer| viewer.id);
     let now = context.now_stored();
@@ -563,16 +551,6 @@ async fn place(
     .await
 }
 
-/// Sends the acceptance mails, after the commit: SMTP cannot be un-sent, and a failed send
-/// keeps the acceptance.
-pub(crate) async fn send(mails: Vec<Mail>) {
-    for accepted in mails {
-        if let Err(error) = mail::to(accepted.to.as_str()).send(AcceptedMail(accepted)).await {
-            tracing::error!(%error, "acceptance mail failed");
-        }
-    }
-}
-
 pub(crate) async fn store(
     Params((slug, session_id)): Params<(String, i64)>,
     request: Request,
@@ -581,7 +559,7 @@ pub(crate) async fn store(
     let input: AcceptInput = request.parse()?;
     let placement = validated(&context, &row, &input).await?;
     let event_url = format!("/event/{slug}/");
-    let Some(mails) = place(&context, &slug, &row, &placement).await? else {
+    let Some(()) = place(&context, &slug, &row, &placement).await? else {
         inertia::flash("error", context.locale.t("This proposal has already been accepted."))?;
         return Ok(Redirect::to(event_url).into_response());
     };
@@ -591,7 +569,6 @@ pub(crate) async fn store(
         space_id = placement.space_id,
         "proposal accepted"
     );
-    send(mails).await;
     let message = context
         .locale
         .t("Proposal '{}' has been accepted and added to the agenda.")

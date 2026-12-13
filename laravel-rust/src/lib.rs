@@ -9,6 +9,7 @@ mod django_session;
 mod enrollment;
 mod http;
 mod i18n;
+pub mod jobs;
 mod mail_file;
 mod markdown;
 mod moderation_mail;

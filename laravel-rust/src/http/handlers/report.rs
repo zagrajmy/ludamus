@@ -176,7 +176,7 @@ pub(crate) async fn store(request: Request) -> laravel::Result<Response> {
         name,
         email,
     } = notice;
-    let (case_id, notice_id) = db::transaction(async |tx| {
+    let case_id = db::transaction(async |tx| {
         let case_id = db::query!(
             tx,
             "INSERT INTO moderation_case (created_at, status) VALUES ({now}, 'open') RETURNING id"
@@ -196,23 +196,23 @@ pub(crate) async fn store(request: Request) -> laravel::Result<Response> {
         .insert_returning_id()
         .await?
         .ok_or_else(|| laravel::abort(500))?;
-        Ok((case_id, notice_id))
+        moderation_mail::alert_staff(StaffAlert {
+            case_id,
+            notice_id,
+            category,
+            url: &url,
+            explanation: &explanation,
+            root_domain: &context.root_sphere.domain,
+        })
+        .await?;
+        // TODO: Django caps receipts to one address per day (`_may_receipt`), since anyone
+        // may type someone else's address; that counter is not ported.
+        if !email.is_empty() {
+            moderation_mail::send_receipt(case_id, &email, language, category).await?;
+        }
+        Ok(case_id)
     })
     .await?;
-    moderation_mail::alert_staff(StaffAlert {
-        case_id,
-        notice_id,
-        category,
-        url: &url,
-        explanation: &explanation,
-        root_domain: &context.root_sphere.domain,
-    })
-    .await;
-    // TODO: Django caps receipts to one address per day (`_may_receipt`), since anyone
-    // may type someone else's address; that counter is not ported.
-    if !email.is_empty() {
-        moderation_mail::send_receipt(case_id, &email, language, category).await;
-    }
     tracing::info!(
         case = %format!("Z-{case_id}"),
         category,

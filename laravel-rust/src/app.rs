@@ -7,20 +7,37 @@ use crate::assets;
 use crate::http::middleware::HandleInertiaRequests;
 use crate::routes;
 
+/// Where the `file` mailer writes, from `MAIL_FILE_DIR`.
+#[derive(Debug)]
+struct MailDirectory(std::path::PathBuf);
+
 pub fn configure() -> ApplicationBuilder {
     Application::configure()
-        .with_config(|config, _| {
-            config
-                .mail
-                .add_mailer("file", laravel::config::mail::MailerConfig::custom("file"));
+        .with_config(|config, env| {
+            let directory = env
+                .get::<String>("MAIL_FILE_DIR")
+                .unwrap_or_else(|| "storage/mail".to_owned());
+            config.mail.add_mailer(
+                "file",
+                laravel::config::mail::MailerConfig::custom("file").settings(MailDirectory(directory.into())),
+            );
         })
         .with_services(|app| {
-            app.mail().extend("file", async |_app, _definition| {
-                let directory = std::env::var("MAIL_FILE_DIR").unwrap_or_else(|_| "storage/mail".to_owned());
+            app.mail().extend("file", async |_app, definition| {
                 Ok(crate::mail_file::FileTransport {
-                    directory: directory.into(),
+                    directory: definition.settings::<MailDirectory>()?.0.clone(),
                 })
             });
+        })
+        .booted(|_app| async { crate::jobs::create_table().await })
+        .with_ticks(|ticks, _| {
+            // The job worker: every serving process claims due jobs (a commit that enqueues one
+            // also wakes it at once); claims are atomic, so several processes are safe.
+            ticks
+                .every(laravel::time::SignedDuration::from_secs(1), crate::jobs::tick)
+                .name("jobs")
+                .immediately()
+                .when(laravel::foundation::Host::is_server);
         })
         .with_routing(|routing, _| {
             routing.web(routes::web::routes).health("/up");

@@ -797,7 +797,7 @@ struct StatusRow {
 enum Transition {
     Missing,
     Scheduled,
-    Done(Vec<accept::Mail>),
+    Done,
 }
 
 /// Django's `proposal_detail_url`: the detail page, still carrying the list's `next`.
@@ -840,7 +840,7 @@ async fn transition(panel: &Panel, proposal_id: i64, target: &'static str) -> la
         .update()
         .await?;
         if target != "accepted" || row.status == "accepted" {
-            return Ok(Transition::Done(Vec::new()));
+            return Ok(Transition::Done);
         }
         let accepted = accept::Accepted {
             session_id: proposal_id,
@@ -855,7 +855,8 @@ async fn transition(panel: &Panel, proposal_id: i64, target: &'static str) -> la
         } else {
             url.clone()
         };
-        accept::announce(tx, &accepted, &link, &now).await.map(Transition::Done)
+        accept::announce(tx, &accepted, &link, &now).await?;
+        Ok(Transition::Done)
     })
     .await
 }
@@ -882,7 +883,7 @@ pub(crate) async fn status(
             )?;
             Ok(Redirect::to(detail).into_response())
         }
-        Transition::Done(mails) => {
+        Transition::Done => {
             tracing::info!(
                 event_id,
                 session_id = proposal_id,
@@ -890,7 +891,6 @@ pub(crate) async fn status(
                 user_id = panel.user_id,
                 "proposal status set"
             );
-            accept::send(mails).await;
             inertia::flash("success", panel.t(message))?;
             Ok(Redirect::to(detail).into_response())
         }
@@ -925,10 +925,7 @@ pub(crate) async fn bulk_status(Params(slug): Params<String>, request: Request) 
     let (mut applied, mut scheduled, mut missing) = (0_u64, 0_u64, 0_u64);
     for &proposal_id in &ids {
         match transition(&panel, proposal_id, target).await? {
-            Transition::Done(mails) => {
-                applied = applied.saturating_add(1);
-                accept::send(mails).await;
-            }
+            Transition::Done => applied = applied.saturating_add(1),
             Transition::Scheduled => scheduled = scheduled.saturating_add(1),
             Transition::Missing => missing = missing.saturating_add(1),
         }
