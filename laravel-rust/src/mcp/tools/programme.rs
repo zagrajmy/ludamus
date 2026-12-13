@@ -539,13 +539,15 @@ struct MapItem {
     space_pks: Vec<i64>,
 }
 
-/// Django's `OrganizerListMapsTool`: the event's plans, their pages in reading order.
-pub(super) async fn list_maps(actor: &Actor, args: Args) -> Outcome {
-    let event_id = refuse!(scoped(actor, args).await?);
-    let maps: Vec<MapRow> =
-        db::query!("SELECT id AS pk, event_id, name FROM event_map WHERE event_id = {event_id} ORDER BY name, id")
-            .select_as()
-            .await?;
+/// Django's `EventMapRecordDTO`s of the event (or of its one map), by name, their pages
+/// in reading order.
+async fn map_items(event_id: i64, only: Option<i64>) -> laravel::Result<Vec<MapItem>> {
+    let maps: Vec<MapRow> = db::query!(
+        "SELECT id AS pk, event_id, name FROM event_map
+          WHERE event_id = {event_id} AND ({only} IS NULL OR id = {only}) ORDER BY name, id"
+    )
+    .select_as()
+    .await?;
     let pages: Vec<PageRow> = db::query!(
         r#"SELECT p.event_map_id AS map_id, p.id AS pk, p.image AS image, p.image_original_name AS image_original_name
              FROM event_map_page p JOIN event_map m ON m.id = p.event_map_id
@@ -559,7 +561,7 @@ pub(super) async fn list_maps(actor: &Actor, args: Args) -> Outcome {
     )
     .select_as()
     .await?;
-    let items: Vec<MapItem> = maps
+    Ok(maps
         .into_iter()
         .map(|map| MapItem {
             pages: pages
@@ -580,8 +582,39 @@ pub(super) async fn list_maps(actor: &Actor, args: Args) -> Outcome {
             event_id: map.event_id,
             name: map.name,
         })
-        .collect();
-    Ok(Ok(pretty(&items)))
+        .collect())
+}
+
+/// Django's `OrganizerListMapsTool`: the event's plans.
+pub(super) async fn list_maps(actor: &Actor, args: Args) -> Outcome {
+    let event_id = refuse!(scoped(actor, args).await?);
+    Ok(Ok(pretty(&map_items(event_id, None).await?)))
+}
+
+fn no_map(map_id: i64) -> ToolError {
+    ToolError::Message(format!("No map {map_id} in this token's event"))
+}
+
+/// Django's `OrganizerSetMapSpacesTool`: the whole set of spaces a map of the token's event
+/// draws, each one of the event's.
+pub(super) async fn set_map_spaces(actor: &Actor, mut args: Args) -> Outcome {
+    let map_id = args.int("map_id");
+    let mut space_ids = args.ints("space_ids");
+    refuse!(args.finish());
+    let event = refuse!(token_event(actor).await?);
+    if !event_maps::owned(event.pk, map_id).await? {
+        return Ok(Err(no_map(map_id)));
+    }
+    if event_maps::attach_spaces(event.pk, map_id, &mut space_ids)
+        .await?
+        .is_err()
+    {
+        return Ok(Err(ToolError::Message(
+            "A space id does not belong to this event".to_owned(),
+        )));
+    }
+    let item = map_items(event.pk, Some(map_id)).await?.into_iter().next();
+    Ok(item.map(|item| pretty(&item)).ok_or_else(|| no_map(map_id)))
 }
 
 /// Django's `OrganizerDeleteMapTool`: a map of the token's event, pictures and all, as
@@ -591,9 +624,7 @@ pub(super) async fn delete_map(actor: &Actor, mut args: Args) -> Outcome {
     refuse!(args.finish());
     let event = refuse!(token_event(actor).await?);
     let Some(name) = event_maps::delete(event.pk, map_id).await? else {
-        return Ok(Err(ToolError::Message(format!(
-            "No map {map_id} in this token's event"
-        ))));
+        return Ok(Err(no_map(map_id)));
     };
     tracing::info!(map_id, event_id = event.pk, "event map deleted over MCP");
     Ok(Ok(format!(

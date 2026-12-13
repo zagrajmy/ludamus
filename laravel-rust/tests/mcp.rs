@@ -188,6 +188,19 @@ mod mcp {
             .await
     }
 
+    async fn insert_space(event_id: i64, name: &str) -> laravel::Result<i64> {
+        let id = db::query!(
+            r#"INSERT INTO space (name, slug, creation_time, modification_time, capacity, "order", event_id,
+                   description, location, programme_order, parent_id)
+               VALUES ({name}, {name}, '2030-01-01 00:00:00', '2030-01-01 00:00:00', NULL, 0, {event_id},
+                   '', '', 0, NULL)
+               RETURNING id"#
+        )
+        .insert_returning_id()
+        .await?;
+        Ok(id.unwrap_or_default())
+    }
+
     #[laravel::test(app = mcp_app)]
     async fn an_organizer_token_reaches_only_its_own_sphere(app: Application) -> laravel::Result<()> {
         let events = seed().await?;
@@ -362,6 +375,47 @@ mod mcp {
                 format!("{{\n  \"deleted\": {ours},\n  \"name\": \"Hall plan\"\n}}"),
             );
         assert_eq!(maps_with_id(ours).await?, Some(0), "its own map is gone");
+        Ok(())
+    }
+
+    #[laravel::test(app = mcp_app)]
+    async fn a_map_draws_only_its_own_events_spaces(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let map = insert_map(events.ours, "Hall plan").await?;
+        let hall = insert_space(events.ours, "hall").await?;
+        let annex = insert_space(events.foreign, "annex").await?;
+        let bearer = format!("Bearer {}", organizer_token(MANAGER, 1, events.ours));
+
+        app.post("/mcp/organizer/")
+            .header("Authorization", &bearer)
+            .json(call(
+                "set_map_spaces",
+                &json!({ "map_id": map, "space_ids": [hall, annex] }),
+            ))
+            .await
+            .assert_json_path("result.isError", true)
+            .assert_json_path("result.content.0.text", "A space id does not belong to this event");
+        let drawn = || async {
+            let conn = db::default_connection()?;
+            conn.query("SELECT COUNT(*) FROM event_map_spaces WHERE eventmap_id = ?")
+                .bind(map)
+                .scalar::<i64>()
+                .await
+        };
+        assert_eq!(drawn().await?, Some(0), "a refused set writes nothing");
+
+        app.post("/mcp/organizer/")
+            .header("Authorization", &bearer)
+            .json(call(
+                "set_map_spaces",
+                &json!({ "map_id": map, "space_ids": [hall, hall] }),
+            ))
+            .await
+            .assert_json_path("result.isError", false)
+            .assert_json_path_where("result.content.0.text", |text: String| {
+                serde_json::from_str::<Value>(&text).is_ok_and(|item| item["space_pks"] == json!([hall]))
+            });
+        assert_eq!(drawn().await?, Some(1));
         Ok(())
     }
 }

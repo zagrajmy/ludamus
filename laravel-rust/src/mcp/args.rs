@@ -117,6 +117,26 @@ impl Args {
         self.required(field, |value| value.as_str().map(str::to_owned).ok_or(NOT_STRING))
     }
 
+    /// A required `list[int]`: each item that fails is noted under `field.index`.
+    pub(crate) fn ints(&mut self, field: &str) -> Vec<i64> {
+        let Some(value) = self.map.get(field).cloned() else {
+            self.note(field, REQUIRED);
+            return Vec::new();
+        };
+        let Value::Array(items) = value else {
+            self.note(field, "Input should be a valid list");
+            return Vec::new();
+        };
+        let mut read = Vec::with_capacity(items.len());
+        for (index, item) in items.iter().enumerate() {
+            match int(item) {
+                Ok(number) => read.push(number),
+                Err(message) => self.note(&format!("{field}.{index}"), message),
+            }
+        }
+        read
+    }
+
     /// A string pydantic caps with `max_length`.
     pub(crate) fn text(&mut self, field: &str, max_length: usize) -> String {
         let value = self.string(field);
