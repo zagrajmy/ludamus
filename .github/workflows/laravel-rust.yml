@@ -1,0 +1,185 @@
+---
+# The Laravel Rust slice (laravel-rust/): its own gates, then the repo's
+# unmodified Playwright suite against the release server, the way
+# `node experiment/evals/harness/e2e.ts --rust` runs it on a workstation.
+name: Laravel Rust
+
+on:
+  push:
+    branches: ["laravel-rust", "claude/laravel-rust-*"]
+  pull_request:
+    paths:
+      - "laravel-rust/**"
+      - "experiment/evals/**"
+      - "tests/e2e/**"
+      - ".github/workflows/laravel-rust.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # README's measured toolchain; Cargo.toml's rust-version is only the floor.
+  RUSTUP_TOOLCHAIN: "1.100.1"
+  CARGO_TERM_COLOR: always
+  # NOTE: .cargo/config.toml puts build-dir under ~/.cargo, outside the target
+  # directory rust-cache saves and prunes. Back in target/, a cache hit holds
+  # the dependencies again.
+  CARGO_BUILD_BUILD_DIR: ${{ github.workspace }}/laravel-rust/target
+
+jobs:
+  gates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.local/share/aube/store
+          key: aube-${{ runner.os }}-${{ hashFiles('aube-lock.yaml') }}
+          restore-keys: |
+            aube-${{ runner.os }}-
+      - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal \
+            --component clippy --component rustfmt
+          rustc --version
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: laravel-rust
+          key: gates
+      # tests/jobs.rs makes a throwaway RSA key with it.
+      - name: openssl is on the runner
+        run: openssl version
+      - name: Lint (rustfmt, Clippy, generated types)
+        working-directory: laravel-rust
+        run: bash scripts/lint.sh
+      - name: Tests
+        working-directory: laravel-rust
+        run: cargo test --locked
+      # The pages import Django's client scripts from src/ludamus/client/src
+      # and resolve their packages from its node_modules.
+      - name: Django client packages
+        run: aube install
+      # scripts/catalog.mjs reads Django's catalog with the Node rewrite's
+      # parser, which imports effect from experiment/.
+      - name: Catalog parser packages
+        working-directory: experiment
+        run: npx --yes pnpm@11.3.0 install --frozen-lockfile
+          --filter zagrajmy-experiment --filter @zagrajmy/i18n
+      - working-directory: laravel-rust
+        run: npm ci
+      - name: Build (catalog, client, SSR)
+        working-directory: laravel-rust
+        run: npm run build:ssr
+      - name: Type-check the pages
+        working-directory: laravel-rust
+        run: npm run types:check
+
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          rustc --version
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: laravel-rust
+          key: release
+      - name: Release build
+        working-directory: laravel-rust
+        run: cargo build --release --locked
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: laravel-rust-server
+          path: laravel-rust/target/release/zagrajmy-rust
+          if-no-files-found: error
+          retention-days: 3
+
+  e2e:
+    needs: server
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      # NOTE: --shard=i/N must count up to N, or a slice of the suite silently
+      # never runs.
+      matrix:
+        shard: ["1/4", "2/4", "3/4", "4/4"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.local/share/aube/store
+          key: aube-${{ runner.os }}-${{ hashFiles('aube-lock.yaml') }}
+          restore-keys: |
+            aube-${{ runner.os }}-
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ hashFiles(
+            'tests/e2e/package.json') }}
+      # Python and Poetry: Django's own prep makes the seed.
+      - uses: ./.github/actions/toolchain
+      - name: Node packages
+        run: mise run test:e2e:install:node
+      # The harness runs the chromium and chromium-auth projects only.
+      - name: Chromium and its system deps
+        timeout-minutes: 12
+        run: aube exec --no-install -C tests/e2e playwright install
+          --with-deps chromium
+      - name: Seed (Django's migrations and bootstrap scripts)
+        timeout-minutes: 10
+        run: mise run test:e2e:prep
+      - name: Harness packages
+        working-directory: experiment
+        run: npx --yes pnpm@11.3.0 install --frozen-lockfile
+          --filter zagrajmy-experiment --filter @zagrajmy/i18n
+      - name: Build the pages and the SSR bundle
+        working-directory: laravel-rust
+        run: |
+          npm ci
+          npm run build:ssr
+          ln -s ../../src/ludamus/static public/static
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: laravel-rust-server
+          path: laravel-rust/target/release
+      - run: chmod +x laravel-rust/target/release/zagrajmy-rust
+      # Browsers map *.localhost to loopback themselves; requests a spec makes
+      # from Node go through the system resolver.
+      - name: Sphere hostnames
+        run: |
+          names=""
+          for host in council ludamus another foreign feed crew another.ludamus; do
+            names="$names $host.localhost"
+          done
+          echo "127.0.0.1$names" | sudo tee -a /etc/hosts
+          getent hosts another.ludamus.localhost
+      - name: Playwright against the Rust server
+        working-directory: experiment
+        env:
+          E2E_PRIVACY_SERVER_COMMAND: bash laravel-rust/scripts/e2e-privacy-server.sh
+        run: node evals/harness/e2e.ts --rust --shard=${{ matrix.shard }}
+      - name: Name the results
+        if: failure()
+        id: results
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: echo "name=e2e-rust-${SHARD/\//-of-}" >> "$GITHUB_OUTPUT"
+      # The JSON report, each failure's trace, screenshot and video, and the
+      # server's log (rust-server.log).
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: ${{ steps.results.outputs.name }}
+          path: experiment/evals/results/e2e/
+          retention-days: 14
