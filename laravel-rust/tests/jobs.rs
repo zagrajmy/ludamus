@@ -587,7 +587,11 @@ mod runner {
         assert_eq!(claims["aud"], "parley-revocation");
         assert_eq!(claims["sphere"], "7");
         assert_eq!(claims["sub"], "*");
-        assert_eq!(claims["revoked_before"], at(1).as_second());
+        assert_eq!(
+            claims["revokedBefore"],
+            at(1).as_second(),
+            "by Django's alias, as the Worker reads it"
+        );
         assert_eq!(claims["exp"], at(1).as_second().saturating_add(12 * 60 * 60));
         Ok(())
     }

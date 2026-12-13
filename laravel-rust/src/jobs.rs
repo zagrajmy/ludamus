@@ -74,6 +74,9 @@ pub enum Job {
     /// Django's `deliver_revocations` for one sphere: the chat Worker takes back the passes of
     /// `subject` (a user id, or `*` for everyone) issued before now.
     ParleyRevocation { sphere_id: i64, subject: String },
+    /// Django's `deliver_membership`: the chat Worker hears who is in a conversation now,
+    /// signed when it is sent.
+    ParleyMembership { conversation_id: i64 },
     /// One of Django's periodic sweeps (`inits/sweeps.py`).
     Sweep { sweep: Sweep },
 }
@@ -190,6 +193,7 @@ impl Job {
             Self::AnnouncementFanout { .. } => "announcement_fanout",
             Self::ExpireOffer { .. } => "expire_offer",
             Self::ParleyRevocation { .. } => "parley_revocation",
+            Self::ParleyMembership { .. } => "parley_membership",
             Self::Sweep { sweep } => sweep.name(),
         }
     }
@@ -200,7 +204,8 @@ impl Job {
             Self::Mail(_)
             | Self::AnnouncementFanout { .. }
             | Self::ExpireOffer { .. }
-            | Self::ParleyRevocation { .. } => None,
+            | Self::ParleyRevocation { .. }
+            | Self::ParleyMembership { .. } => None,
         }
     }
 }
@@ -487,6 +492,11 @@ async fn perform(job: &Job, now: Timestamp) -> laravel::Result<()> {
         Job::ParleyRevocation { sphere_id, subject } => {
             if crate::parley_push::revoke(*sphere_id, subject, now).await? {
                 tracing::info!(sphere_id, subject, "parley revocation sent");
+            }
+        }
+        Job::ParleyMembership { conversation_id } => {
+            if crate::parley_push::sync_conversation(*conversation_id, now).await? {
+                tracing::info!(conversation_id, "parley membership sent");
             }
         }
         Job::Sweep { sweep } => {

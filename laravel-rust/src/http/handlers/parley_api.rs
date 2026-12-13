@@ -987,3 +987,85 @@ fn copy(locale: Locale) -> Map<String, Value> {
     }
     copy
 }
+
+/// Django's `_Someone`: the JSON body's `userId`, a positive whole number.
+fn someone(request: &Request) -> Option<i64> {
+    let body: Value = request.parse().ok()?;
+    let field = body.get("userId")?;
+    let user_id = field
+        .as_i64()
+        .or_else(|| field.as_str().and_then(|text| text.trim().parse().ok()))?;
+    (user_id > 0).then_some(user_id)
+}
+
+/// Django's `conversations_with`: every conversation the two share, so each hears its member
+/// list again.
+async fn shared_conversations(first_id: i64, second_id: i64) -> laravel::Result<Vec<i64>> {
+    Ok(db::query!(
+        "SELECT DISTINCT conversation_id FROM parley_conversation_member
+          WHERE user_id = {first_id}
+            AND conversation_id IN (SELECT conversation_id FROM parley_conversation_member WHERE user_id = {second_id})
+          ORDER BY conversation_id"
+    )
+    .select_as::<(i64,)>()
+    .await?
+    .into_iter()
+    .map(|(conversation_id,)| conversation_id)
+    .collect())
+}
+
+/// Django's `ParleyConversationService.block`: anyone at all may be blocked, so a minor's
+/// messages in a sphere's room can be hidden too; every conversation the two share hears its
+/// member list again, queued in the same transaction.
+pub(crate) async fn block(request: Request) -> laravel::Result<Response> {
+    let context = Context::load(&request).await?;
+    let user_id = match signed_in(&context) {
+        Ok(user_id) => user_id,
+        Err(response) => return Ok(response),
+    };
+    let Some(blocked_id) = someone(&request) else {
+        return Ok(refused(StatusCode::UNPROCESSABLE_ENTITY, "invalid"));
+    };
+    if blocked_id == user_id {
+        return Ok(refused(StatusCode::UNPROCESSABLE_ENTITY, "invalid"));
+    }
+    let exists = db::query!("SELECT EXISTS (SELECT 1 FROM user WHERE id = {blocked_id})")
+        .scalar::<bool>()
+        .await?
+        .unwrap_or(false);
+    if !exists {
+        return Ok(refused(StatusCode::NOT_FOUND, "not_found"));
+    }
+    let now = context.now_stored();
+    db::transaction(async |_| {
+        db::query!(
+            "INSERT INTO parley_block (created_at, blocker_id, blocked_id)
+             SELECT {now}, {user_id}, {blocked_id}
+              WHERE NOT EXISTS (SELECT 1 FROM parley_block WHERE blocker_id = {user_id} AND blocked_id = {blocked_id})"
+        )
+        .update()
+        .await?;
+        crate::parley_push::sync_conversations(&shared_conversations(user_id, blocked_id).await?).await
+    })
+    .await?;
+    tracing::info!(user_id, "parley person blocked");
+    Ok(StatusCode::NO_CONTENT.into_response())
+}
+
+/// Django's `ParleyConversationService.unblock`: only one's own block goes.
+pub(crate) async fn unblock(Params(blocked_id): Params<i64>, request: Request) -> laravel::Result<Response> {
+    let context = Context::load(&request).await?;
+    let user_id = match signed_in(&context) {
+        Ok(user_id) => user_id,
+        Err(response) => return Ok(response),
+    };
+    db::transaction(async |_| {
+        db::query!("DELETE FROM parley_block WHERE blocker_id = {user_id} AND blocked_id = {blocked_id}")
+            .update()
+            .await?;
+        crate::parley_push::sync_conversations(&shared_conversations(user_id, blocked_id).await?).await
+    })
+    .await?;
+    tracing::info!(user_id, "parley person unblocked");
+    Ok(StatusCode::NO_CONTENT.into_response())
+}

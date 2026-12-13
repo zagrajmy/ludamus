@@ -145,9 +145,13 @@ pub(crate) async fn update_age(request: Request) -> laravel::Result<Response> {
     let band = answer.as_str();
     if previous != answer {
         let revision = laravel::str::uuid().simple().to_string();
-        db::query!("UPDATE user SET age_band = {band}, privacy_revision = {revision} WHERE id = {user_id}")
-            .update()
-            .await?;
+        db::transaction(async |_tx| {
+            db::query!("UPDATE user SET age_band = {band}, privacy_revision = {revision} WHERE id = {user_id}")
+                .update()
+                .await?;
+            crate::parley_push::age_changed(user_id).await
+        })
+        .await?;
     }
     let keeps = previous == AgeAnswer::SixteenPlus && answer == AgeAnswer::SixteenPlus;
     let dropped = if keeps {

@@ -2,9 +2,8 @@
 //! its account, takes over a claimed profile, or gets a new account; an under-13 answer leaves
 //! a disabled one; each later sign-in copies what the provider proves.
 //!
-//! A disabled account's chat passes are revoked (`ParleyRevocationService.revoke_user`) by a
-//! job queued with the write. Django's `age_changed` membership resync is not ported: Rust
-//! serves no conversations yet.
+//! A disabled account's chat passes are revoked (`ParleyRevocationService.revoke_user`), and
+//! its conversations hear their member lists again, by jobs queued with the write.
 
 use laravel::db;
 

@@ -282,4 +282,94 @@ mod chat {
         assert_eq!(listed["conversations"][0]["canWrite"], true);
         Ok(())
     }
+
+    async fn rows(sql: &'static str) -> laravel::Result<i64> {
+        Ok(db::default_connection()?
+            .query(sql)
+            .scalar::<i64>()
+            .await?
+            .unwrap_or_default())
+    }
+
+    #[laravel::test(app = parley_app)]
+    async fn a_block_names_someone_real_and_resyncs_only_shared_conversations(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        let block = |user_id: serde_json::Value| {
+            app.post("/parley/blocks/")
+                .cookie("sessionid", SESSION_KEY)
+                .json(serde_json::json!({ "userId": user_id }))
+        };
+        block(serde_json::json!(999)).await.assert_status(404);
+        block(serde_json::json!(1)).await.assert_status(422);
+        block(serde_json::json!("nobody")).await.assert_status(422);
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM parley_block WHERE blocker_id = 1").await?,
+            0,
+            "a refused block writes nothing"
+        );
+        assert_eq!(rows("SELECT COUNT(*) FROM rust_job").await?, 0, "and queues nothing");
+
+        block(serde_json::json!(2)).await.assert_status(204);
+        block(serde_json::json!(2)).await.assert_status(204);
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM parley_block WHERE blocker_id = 1 AND blocked_id = 2").await?,
+            1
+        );
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM rust_job WHERE kind = 'parley_membership' AND payload LIKE '%\"conversation_id\":7%'")
+                .await?,
+            2,
+            "the conversation they share hears its member list, once per change"
+        );
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM rust_job WHERE payload LIKE '%\"conversation_id\":8%'").await?,
+            0,
+            "a conversation of others is not touched"
+        );
+
+        app.post("/parley/blocks/3/remove/")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_status(204);
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM parley_block WHERE blocker_id = 3 AND blocked_id = 1").await?,
+            1,
+            "someone else's block of them stays"
+        );
+        app.post("/parley/blocks/2/remove/")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_status(204);
+        assert_eq!(rows("SELECT COUNT(*) FROM parley_block WHERE blocker_id = 1").await?, 0);
+        Ok(())
+    }
+
+    #[laravel::test(app = parley_app)]
+    async fn a_member_list_leaves_out_who_may_not_be_there(_app: Application) -> laravel::Result<()> {
+        seed().await?;
+        let http = laravel::http::client::fake().with("parley.test/*", laravel::http::client::response());
+        db::query!(
+            "INSERT INTO parley_conversation_member (state, is_admin, joined_at, updated_at, conversation_id, user_id)
+             VALUES ('active', 0, '2030-01-03 00:00:00', '2030-01-03 00:00:00', 7, 4)"
+        )
+        .insert()
+        .await?;
+        let now = laravel::time::Timestamp::from_second(1_900_000_000).unwrap_or_default();
+        assert!(app::parley_push::sync_conversation(7, now).await?, "the Worker is told");
+        let sent = http.sent();
+        let last = sent.last().ok_or_else(|| laravel::Error::msg("nothing sent"))?;
+        assert_eq!(last.url(), "https://parley.test/conversations");
+        let body: serde_json::Value = last.json().map_err(|error| laravel::Error::msg(error.to_string()))?;
+        let claims = claims_of(body["token"].as_str().unwrap_or_default())?;
+        assert_eq!(claims["aud"], "parley-membership");
+        assert_eq!(
+            claims["members"],
+            serde_json::json!([
+                { "user": "1", "state": "active", "writable": true },
+                { "user": "2", "state": "active", "writable": true },
+            ]),
+            "someone under 16 stays out of a direct conversation"
+        );
+        Ok(())
+    }
 }

@@ -2,7 +2,8 @@
 //! `JwtSigner` (`links/encryption.py`) that signs what it sends.
 //!
 //! Revocations are pushed: a sphere's chat switched off, or an account disabled, takes back the
-//! passes already issued. The same key signs the pass `/parley/bootstrap/` hands out.
+//! passes already issued. A conversation's member list goes when it changes. The same key signs
+//! the pass `/parley/bootstrap/` hands out.
 
 use base64::Engine;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
@@ -34,8 +35,9 @@ pub(crate) struct ParleyWorker {
     pub(crate) signing_private_key: String,
 }
 
-/// Django's `ParleyRevocationClaims`, in its field order.
+/// Django's `ParleyRevocationClaims`, in its field order and by its aliases.
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct RevocationClaims<'a> {
     iss: &'a str,
     aud: &'a str,
@@ -250,6 +252,208 @@ pub(crate) async fn revoke_user(user_id: i64) -> laravel::Result<()> {
             subject: user_id.to_string(),
         })
         .await?;
+    }
+    age_changed(user_id).await
+}
+
+/// Django's `_MEMBERSHIP_TTL_SECONDS`.
+const MEMBERSHIP_TTL_SECONDS: i64 = 600;
+/// Django's `PARLEY_MESSAGE_LIFETIME`, and `PARLEY_KEPT_LONGER` for a staff case's thread.
+const MESSAGE_LIFETIME_SECONDS: i64 = 365 * 24 * 60 * 60;
+const STAFF_LIFETIME_SECONDS: i64 = 3 * MESSAGE_LIFETIME_SECONDS;
+
+/// Django's `ParleyMembershipClaims`, in its field order.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct MembershipClaims<'a> {
+    iss: &'a str,
+    aud: &'a str,
+    conversation: String,
+    kind: &'a str,
+    needs_direct: bool,
+    retain_for: i64,
+    members: Vec<serde_json::Value>,
+    iat: i64,
+    exp: i64,
+    jti: String,
+}
+
+#[derive(db::FromRow)]
+struct SnapshotRow {
+    kind: String,
+    member_id: i64,
+    user_id: i64,
+    state: String,
+    age_band: String,
+    signs_in: bool,
+    is_staff: bool,
+}
+
+/// Django's `_writable` for one member, given everyone else in the conversation (departed
+/// included) and the pairs blocked between them.
+fn writable(kind: &str, own: &SnapshotRow, everyone: &[SnapshotRow], blocks: &[(i64, i64)]) -> bool {
+    let blocked = |other: i64| {
+        blocks
+            .iter()
+            .any(|&(left, right)| (left, right) == (own.user_id, other) || (right, left) == (own.user_id, other))
+    };
+    if own.state != "active" {
+        return false;
+    }
+    let others = everyone.iter().filter(|other| other.member_id != own.member_id);
+    if kind == "direct" {
+        return others
+            .clone()
+            .all(|other| other.state != "left" && !blocked(other.user_id));
+    }
+    let present: Vec<&SnapshotRow> = others.filter(|other| other.state != "left").collect();
+    match present.as_slice() {
+        [only] if matches!(kind, "party" | "encounter") => !blocked(only.user_id),
+        _ => true,
+    }
+}
+
+/// Django's `sign_membership` claims: the members the Worker may let in. A conversation open
+/// only from 16 keeps out the younger, a staff thread everyone but staff, and two people in a
+/// party's or encounter's chat talk only when both could message each other directly.
+async fn membership(conversation_id: i64, now: Timestamp) -> laravel::Result<Option<MembershipClaims<'static>>> {
+    let everyone: Vec<SnapshotRow> = db::query!(
+        "SELECT c.kind, m.id AS member_id, m.user_id, m.state, u.age_band, u.is_staff,
+                u.is_active AND u.user_type = 'active' AS signs_in
+           FROM parley_conversation c
+           JOIN parley_conversation_member m ON m.conversation_id = c.id
+           JOIN user u ON u.id = m.user_id
+          WHERE c.id = {conversation_id}
+          ORDER BY m.id"
+    )
+    .select_as()
+    .await?;
+    let Some(kind) = everyone.first().map(|row| row.kind.clone()) else {
+        return Ok(None);
+    };
+    let blocks: Vec<(i64, i64)> = db::query!(
+        "SELECT blocker_id, blocked_id FROM parley_block
+          WHERE blocker_id IN (SELECT user_id FROM parley_conversation_member WHERE conversation_id = {conversation_id})
+            AND blocked_id IN (SELECT user_id FROM parley_conversation_member WHERE conversation_id = {conversation_id})"
+    )
+    .select_as()
+    .await?;
+    let needs_direct = matches!(kind.as_str(), "direct" | "group");
+    let mut members: Vec<&SnapshotRow> = everyone
+        .iter()
+        .filter(|member| matches!(member.state.as_str(), "active" | "request"))
+        .filter(|member| member.signs_in)
+        .filter(|member| !needs_direct || member.age_band == "16_plus")
+        .filter(|member| kind != "staff" || member.is_staff)
+        .collect();
+    if matches!(kind.as_str(), "party" | "encounter")
+        && members.len() == 2
+        && members.iter().any(|member| member.age_band != "16_plus")
+    {
+        members.clear();
+    }
+    let issued = now.as_second();
+    let static_kind: &'static str = match kind.as_str() {
+        "direct" => "direct",
+        "group" => "group",
+        "party" => "party",
+        "encounter" => "encounter",
+        _ => "staff",
+    };
+    Ok(Some(MembershipClaims {
+        iss: "ludamus",
+        aud: "parley-membership",
+        conversation: conversation_id.to_string(),
+        kind: static_kind,
+        needs_direct,
+        retain_for: if static_kind == "staff" {
+            STAFF_LIFETIME_SECONDS
+        } else {
+            MESSAGE_LIFETIME_SECONDS
+        },
+        members: members
+            .iter()
+            .map(|member| {
+                serde_json::json!({
+                    "user": member.user_id.to_string(),
+                    "state": member.state,
+                    "writable": writable(static_kind, member, &everyone, &blocks),
+                })
+            })
+            .collect(),
+        iat: issued,
+        exp: issued.saturating_add(MEMBERSHIP_TTL_SECONDS),
+        jti: jti()?,
+    }))
+}
+
+/// Django's `deliver_membership`: who is in the conversation now, posted to `/conversations`.
+/// Unconfigured, it is skipped, as Django's `DisabledParleyMembershipOutbox` drops it.
+///
+/// # Errors
+///
+/// Returns why the Worker could not be told, so the job runner retries.
+pub async fn sync_conversation(conversation_id: i64, now: Timestamp) -> laravel::Result<bool> {
+    let settings = match configured() {
+        Ok(settings) => settings,
+        Err(missing) => {
+            tracing::info!(
+                conversation_id,
+                reason = missing.reason(),
+                "parley membership sync skipped"
+            );
+            return Ok(false);
+        }
+    };
+    let Some(claims) = membership(conversation_id, now).await? else {
+        return Ok(false);
+    };
+    let token = sign(&load_key(&settings.signing_private_key)?, &claims)?;
+    let answer = client::post(format!("{}/conversations", base_url(settings.agent_host.trim())))
+        .timeout(TIMEOUT_SECONDS.seconds())
+        .json(serde_json::json!({ "token": token }))
+        .await?;
+    if !answer.successful() {
+        return Err(laravel::Error::msg(format!(
+            "the chat Worker refused the member list: {}",
+            answer.status().as_u16()
+        )));
+    }
+    Ok(true)
+}
+
+/// Django's `ParleyRevocationService.age_changed`: who may be in someone's conversations can
+/// hang on their age, so each hears its member list again, queued in the caller's transaction.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn age_changed(user_id: i64) -> laravel::Result<()> {
+    let conversation_ids: Vec<i64> = db::query!(
+        "SELECT conversation_id FROM parley_conversation_member
+          WHERE user_id = {user_id} AND state IN ('active', 'request') ORDER BY conversation_id"
+    )
+    .select_as::<(i64,)>()
+    .await?
+    .into_iter()
+    .map(|(conversation_id,)| conversation_id)
+    .collect();
+    tracing::info!(
+        user_id,
+        conversations = conversation_ids.len(),
+        "parley age change: membership queued"
+    );
+    sync_conversations(&conversation_ids).await
+}
+
+/// Django's `ParleyMembershipOutbox.schedule`, queued in the caller's transaction.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn sync_conversations(conversation_ids: &[i64]) -> laravel::Result<()> {
+    for &conversation_id in conversation_ids {
+        jobs::dispatch(&Job::ParleyMembership { conversation_id }).await?;
     }
     Ok(())
 }
