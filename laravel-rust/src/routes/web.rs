@@ -363,6 +363,7 @@ fn cfp_routes(route: &mut Router) {
 
 /// Round 16A: the rest of the organiser's side.
 fn organiser_routes(route: &mut Router) {
+    use crate::http::handlers::panel_bans as bans;
     use crate::http::handlers::panel_confirmations as confirmations;
     use crate::http::handlers::panel_discounts as discounts;
     route.get("/panel/event/{slug}/timetable/confirmations/", confirmations::show);
@@ -381,6 +382,9 @@ fn organiser_routes(route: &mut Router) {
     route.get("/panel/event/{slug}/discounts/", discounts::index);
     route.post("/panel/event/{slug}/discounts/{facilitator}/assign/", discounts::assign);
     route.post("/panel/event/{slug}/discounts/{discount}/do/delete", discounts::destroy);
+    route.get("/panel/event/{slug}/bans/", bans::index);
+    route.post("/panel/event/{slug}/bans/", bans::store);
+    route.post("/panel/event/{slug}/bans/{ban}/do/delete", bans::destroy);
 }
 
 /// Round 17A: tickets, exports and tools.

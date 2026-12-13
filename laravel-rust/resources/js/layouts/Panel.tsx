@@ -42,6 +42,7 @@ type NavKey =
   | "proposals"
   | "facilitators"
   | "discounts"
+  | "bans"
   | "venues"
   | "tracks"
   | "timetable"
@@ -305,7 +306,7 @@ function eventCategories(
           label: t("Event Settings"),
           nav: "settings",
         },
-        { href: `${base}/bans/`, icon: noSymbolOutline, label: t("Bans") },
+        { href: `${base}/bans/`, icon: noSymbolOutline, label: t("Bans"), nav: "bans" },
       ],
     },
   ];
@@ -438,6 +439,7 @@ export function PanelLayout({
   title,
   subtitle,
   actions,
+  titleAdornment,
   parleyRoom,
   children,
 }: {
@@ -447,6 +449,8 @@ export function PanelLayout({
   title: string;
   subtitle: ReactNode;
   actions?: ReactNode;
+  // Django's `page_title_adornment` block: what sits beside the title, such as an info popover.
+  titleAdornment?: ReactNode;
   // Django's `parley_room` block: the chat this page belongs to.
   parleyRoom?: string;
   children: ReactNode;
@@ -487,9 +491,12 @@ export function PanelLayout({
                 <SidebarGlyph className="size-6" />
               </button>
               <div className="min-w-0 grow basis-48">
-                <h2 className="text-[1.0625rem]/tight sm:text-xl font-bold text-foreground line-clamp-2 wrap-anywhere">
-                  {title}
-                </h2>
+                <div className="flex items-center gap-2 min-w-0">
+                  <h2 className="text-[1.0625rem]/tight sm:text-xl font-bold text-foreground line-clamp-2 wrap-anywhere">
+                    {title}
+                  </h2>
+                  {titleAdornment}
+                </div>
                 <p className="mt-1 text-foreground-muted text-sm lg:text-base text-pretty">
                   {subtitle}
                 </p>

@@ -234,6 +234,30 @@ pub(crate) async fn revoke_sphere(sphere_id: i64) -> laravel::Result<()> {
     .await
 }
 
+/// Django's `ParleyRevocationService.revoke_event_user`: a person banned from an event takes
+/// back their pass on the event's sphere, when the sphere has a chat.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn revoke_event_user(event_id: i64, user_id: i64) -> laravel::Result<()> {
+    let sphere = db::query!(
+        "SELECT s.id FROM event e JOIN sphere s ON s.id = e.sphere_id
+          WHERE e.id = {event_id} AND s.parley_enabled"
+    )
+    .scalar::<i64>()
+    .await?;
+    let Some(sphere_id) = sphere else {
+        return Ok(());
+    };
+    tracing::info!(sphere_id, event_id, user_id, "parley event ban: revocation queued");
+    jobs::dispatch(&Job::ParleyRevocation {
+        sphere_id,
+        subject: user_id.to_string(),
+    })
+    .await
+}
+
 #[derive(db::FromRow)]
 struct SphereId {
     id: i64,

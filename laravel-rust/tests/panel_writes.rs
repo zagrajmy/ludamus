@@ -1224,6 +1224,118 @@ mod panel {
         Ok(())
     }
 
+    /// Django's `BansPageView.post`: a person named by username or email is banned from this
+    /// event only, and their chat pass on the sphere is taken back.
+    #[laravel::test(app = panel_app)]
+    async fn a_ban_names_a_person_by_email_and_revokes_their_chat_pass(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        db::query!("UPDATE sphere SET parley_enabled = 1 WHERE id = 1")
+            .update()
+            .await?;
+        insert_person(7, "rowdy", "active", None).await?;
+
+        app.post("/panel/event/ours/bans/")
+            .cookie("sessionid", SESSION_KEY)
+            .form([("identifier", "  ROWDY@other.test "), ("reason", " shouted ")])
+            .await
+            .assert_redirect_to("/panel/event/ours/bans/");
+        app.post("/panel/event/ours/bans/")
+            .cookie("sessionid", SESSION_KEY)
+            .form([("identifier", "nobody@other.test"), ("reason", "")])
+            .await
+            .assert_redirect_to("/panel/event/ours/bans/");
+
+        let banned = count(
+            "SELECT COUNT(*) FROM event_ban WHERE user_id = 7 AND reason = 'shouted' AND event_id = ?",
+            events.ours,
+        )
+        .await?;
+        assert_eq!(banned, 1, "the person is banned from this event");
+        assert_eq!(
+            count("SELECT COUNT(*) FROM event_ban WHERE ? = 1", 1).await?,
+            1,
+            "an unknown identifier bans nobody, and no other event gets the ban"
+        );
+        let payload = db::query!("SELECT payload FROM rust_job WHERE kind = 'parley_revocation'")
+            .scalar::<String>()
+            .await?
+            .unwrap_or_default();
+        let job: app::jobs::Job =
+            serde_json::from_str(&payload).map_err(|error| laravel::Error::msg(error.to_string()))?;
+        assert_eq!(
+            job,
+            app::jobs::Job::ParleyRevocation {
+                sphere_id: 1,
+                subject: "7".to_owned()
+            },
+            "the banned person's pass still lists the event's sessions, so it is taken back"
+        );
+        Ok(())
+    }
+
+    /// Django's `MemberEnrollErrorCode.BANNED`: the enrollment page and its form send a banned
+    /// person back to the event page, and nothing is written.
+    #[laravel::test(app = panel_app)]
+    async fn a_person_banned_from_the_event_cannot_enroll(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let ours = events.ours;
+        let session = db::query!(
+            "INSERT INTO session (title, slug, description, creation_time, modification_time, participants_limit,
+                 min_age, status, contact_email, duration, cover_image, event_id, ident, cover_image_original_name,
+                 facilitator_name, schedule_confirmed, contact_language)
+             VALUES ('Ours', 'ours', '', '2030-01-01 00:00:00', '2030-01-01 00:00:00', 6, 0, 'accepted', '',
+                 '', '', {ours}, 'ours', '', '', 0, 'en')
+             RETURNING id"
+        )
+        .insert_returning_id()
+        .await?
+        .unwrap_or_default();
+        db::query!(
+            "INSERT INTO event_ban (reason, created_at, event_id, user_id)
+             VALUES ('', '2030-01-01 00:00:00', {ours}, 1)"
+        )
+        .insert()
+        .await?;
+
+        app.get(format!("/event/ours/session/{session}/enrollment/"))
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to("/event/ours/");
+        app.post(format!("/event/ours/session/{session}/enrollment/"))
+            .cookie("sessionid", SESSION_KEY)
+            .form([("user_1", "enroll")])
+            .await
+            .assert_redirect_to("/event/ours/");
+
+        let written = count("SELECT COUNT(*) FROM session_participant WHERE session_id = ?", session).await?;
+        assert_eq!(written, 0, "the banned person is not seated");
+        Ok(())
+    }
+
+    #[laravel::test(app = panel_app)]
+    async fn a_ban_of_another_event_is_not_removed(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        insert_person(7, "rowdy", "active", None).await?;
+        let sibling = events.sibling;
+        let ban = db::query!(
+            "INSERT INTO event_ban (reason, created_at, event_id, user_id)
+             VALUES ('', '2030-01-01 00:00:00', {sibling}, 7)
+             RETURNING id"
+        )
+        .insert_returning_id()
+        .await?
+        .unwrap_or_default();
+
+        app.post(format!("/panel/event/ours/bans/{ban}/do/delete"))
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to("/panel/event/ours/bans/");
+
+        let kept = count("SELECT COUNT(*) FROM event_ban WHERE id = ?", ban).await?;
+        assert_eq!(kept, 1, "the other event's ban stays");
+        Ok(())
+    }
+
     #[laravel::test(app = panel_app)]
     async fn a_ticket_type_or_order_of_another_event_is_not_changed(app: Application) -> laravel::Result<()> {
         let events = seed().await?;
