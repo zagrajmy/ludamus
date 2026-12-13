@@ -79,6 +79,12 @@ pub enum Job {
     /// Django's `deliver_membership`: the chat Worker hears who is in a conversation now,
     /// signed when it is sent.
     ParleyMembership { conversation_id: i64 },
+    /// Django's `_refund_late`: a payment Stripe took for an order already given up on goes
+    /// back in full.
+    StripeRefund {
+        account_id: String,
+        payment_intent_id: String,
+    },
     /// One of Django's periodic sweeps (`inits/sweeps.py`).
     Sweep { sweep: Sweep },
 }
@@ -196,6 +202,7 @@ impl Job {
             Self::ExpireOffer { .. } => "expire_offer",
             Self::ParleyRevocation { .. } => "parley_revocation",
             Self::ParleyMembership { .. } => "parley_membership",
+            Self::StripeRefund { .. } => "stripe_refund",
             Self::Sweep { sweep } => sweep.name(),
         }
     }
@@ -204,7 +211,10 @@ impl Job {
     /// no transaction open, and only its own row changes once the call has answered.
     const fn leaves_the_database(&self) -> bool {
         match self {
-            Self::Mail(_) | Self::ParleyRevocation { .. } | Self::ParleyMembership { .. } => true,
+            Self::Mail(_)
+            | Self::ParleyRevocation { .. }
+            | Self::ParleyMembership { .. }
+            | Self::StripeRefund { .. } => true,
             Self::AnnouncementFanout { .. } | Self::ExpireOffer { .. } | Self::Sweep { .. } => false,
         }
     }
@@ -216,7 +226,8 @@ impl Job {
             | Self::AnnouncementFanout { .. }
             | Self::ExpireOffer { .. }
             | Self::ParleyRevocation { .. }
-            | Self::ParleyMembership { .. } => None,
+            | Self::ParleyMembership { .. }
+            | Self::StripeRefund { .. } => None,
         }
     }
 }
@@ -518,6 +529,13 @@ async fn perform(job: &Job, now: Timestamp) -> laravel::Result<()> {
             if crate::parley_push::sync_conversation(*conversation_id, now).await? {
                 tracing::info!(conversation_id, "parley membership sent");
             }
+        }
+        Job::StripeRefund {
+            account_id,
+            payment_intent_id,
+        } => {
+            crate::tickets::refund_once(account_id, payment_intent_id).await?;
+            tracing::info!(payment_intent_id, "late payment refunded");
         }
         Job::Sweep { sweep } => {
             let handled = run_sweep(*sweep, now).await?;

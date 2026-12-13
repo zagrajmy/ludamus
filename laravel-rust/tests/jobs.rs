@@ -685,4 +685,115 @@ mod runner {
         assert_eq!(rows("SELECT COUNT(*) FROM rust_job").await?, 0, "and is not retried");
         Ok(())
     }
+
+    const WEBHOOK_SECRET: &str = "whsec_jobs_test";
+
+    fn stripe_app() -> Application {
+        jobs_app_with(vec![
+            ("STRIPE_SECRET_KEY", "sk_test_jobs".to_owned()),
+            ("STRIPE_CONNECT_WEBHOOK_SECRET", WEBHOOK_SECRET.to_owned()),
+            ("ROOT_DOMAIN", "jobs.test".to_owned()),
+        ])
+    }
+
+    /// Stripe's `Stripe-Signature` for `payload`, signed now with the webhook secret.
+    fn stripe_signature(payload: &str) -> String {
+        use hmac::{KeyInit, Mac};
+        let at = laravel::now().timestamp().as_second();
+        let mut mac =
+            hmac::Hmac::<sha2::Sha256>::new_from_slice(WEBHOOK_SECRET.as_bytes()).expect("HMAC takes any key");
+        mac.update(format!("{at}.{payload}").as_bytes());
+        let signature: String = mac
+            .finalize()
+            .into_bytes()
+            .iter()
+            .flat_map(|byte| [byte >> 4, byte & 0x0f])
+            .filter_map(|nibble| char::from_digit(u32::from(nibble), 16))
+            .collect();
+        format!("t={at},v1={signature}")
+    }
+
+    /// Django's `_refund_late`: a payment for an order already expired issues nothing, answers
+    /// Stripe at once, and sends the money back from a job outside the write; Stripe's refusal
+    /// retries the job under the same idempotency key.
+    #[laravel::test(app = stripe_app)]
+    async fn a_payment_for_an_expired_order_is_refunded_from_a_job(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_sphere().await?;
+        insert_offering_session().await?;
+        db::query!(
+            "INSERT INTO ticket_type (id, name, description, price, currency, quantity, sales_start, sales_end,
+                   is_archived, \"order\", creation_time, modification_time, event_id)
+             VALUES (1, 'Weekend', '', 5000, 'pln', NULL, NULL, NULL, 0, 0, '2030-01-01 00:00:00',
+                   '2030-01-01 00:00:00', 1);
+             INSERT INTO ticket_order (id, reference, email, guest_client, status, currency, total, platform_fee,
+                   stripe_account_id, stripe_checkout_session_id, stripe_payment_intent_id, hold_until, paid_at,
+                   refunded_at, creation_time, modification_time, event_id, buyer_id, claim_mailed_at)
+             VALUES (3, 'late', 'a@b.test', '', 'expired', 'pln', 5000, 175, 'acct_organiser', 'cs_late', '',
+                   '2030-01-01 00:00:00', NULL, NULL, '2030-01-01 00:00:00', '2030-01-01 00:00:00', 1, NULL, NULL);
+             INSERT INTO ticket_order_line (order_id, ticket_type_id, quantity, unit_price)
+             VALUES (3, 1, 2, 5000);"
+        )
+        .unprepared()
+        .await?;
+        let http = laravel::http::client::fake().with(
+            "api.stripe.com/*",
+            laravel::http::client::sequence()
+                .push(laravel::http::client::response().status(500))
+                .when_empty(laravel::http::client::response().json(serde_json::json!({"id": "re_1"}))),
+        );
+        let payload = serde_json::json!({
+            "type": "checkout.session.completed",
+            "account": "acct_organiser",
+            "data": {"object": {
+                "id": "cs_late", "mode": "payment", "payment_status": "paid",
+                "payment_intent": "pi_late", "customer_details": {"email": "a@b.test"},
+            }},
+        })
+        .to_string();
+
+        app.post("/hooks/stripe/connect")
+            .header("host", "jobs.test")
+            .header("stripe-signature", stripe_signature(&payload))
+            .header("content-type", "application/json")
+            .body(payload)
+            .await
+            .assert_status(200)
+            .assert_json_path("outcome", "refunded");
+        assert_eq!(rows("SELECT COUNT(*) FROM ticket").await?, 0, "no ticket is issued");
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM ticket_order WHERE id = 3 AND status = 'expired'").await?,
+            1,
+            "the order stays given up on"
+        );
+        assert!(
+            http.sent().is_empty(),
+            "Stripe is not called inside the webhook's write"
+        );
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM rust_job WHERE kind = 'stripe_refund'").await?,
+            1,
+            "the refund is a job"
+        );
+
+        let now = laravel::now().timestamp();
+        assert_eq!(
+            jobs::run_due("worker", now).await?,
+            0,
+            "Stripe's 500 leaves the job to retry"
+        );
+        let later = now.checked_add(SignedDuration::from_mins(5)).unwrap_or(now);
+        assert_eq!(jobs::run_due("worker", later).await?, 1, "the retry goes through");
+        let sent = http.sent();
+        assert_eq!(sent.len(), 2, "two attempts reached Stripe");
+        for request in &sent {
+            assert_eq!(request.url(), "https://api.stripe.com/v1/refunds");
+            assert_eq!(request.header("stripe-account"), Some("acct_organiser"));
+            assert_eq!(request.header("idempotency-key"), Some("jobs.test-refund-pi_late"));
+            let body = String::from_utf8_lossy(request.body()).into_owned();
+            assert!(body.contains("payment_intent=pi_late"), "{body}");
+            assert!(body.contains("refund_application_fee=true"), "{body}");
+        }
+        Ok(())
+    }
 }

@@ -124,6 +124,7 @@ struct WebhookOrder {
     event_id: i64,
     buyer_id: Option<i64>,
     status: String,
+    stripe_account_id: String,
 }
 
 /// Django's `_move`: from the statuses `ORDER_TRANSITIONS` allows into `to`, and not at all if
@@ -211,9 +212,21 @@ async fn paid(
     };
     if !move_order(tx, order.id, "paid", &changes).await? {
         if matches!(order.status.as_str(), "expired" | "failed") {
-            // NOTE: Django refunds a payment for an order it gave up on through Stripe; that
-            // call is the payment seam this slice stops at, so Stripe is told to retry.
-            return Err(laravel::abort(503));
+            // NOTE: Django's `_refund_late`: Stripe took money for an order given up on, whose
+            // seats may be gone, so nothing is issued and the money goes straight back. The call
+            // is a job that runs once this commits, never inside the write.
+            jobs::dispatch(&Job::StripeRefund {
+                account_id: order.stripe_account_id.clone(),
+                payment_intent_id: event.payment_intent.clone(),
+            })
+            .await?;
+            tracing::warn!(
+                event_id = order.event_id,
+                order_id = order.id,
+                status = order.status,
+                "ticket order paid after it was given up on, refund queued"
+            );
+            return Ok(Outcome::Refunded);
         }
         return Ok(Outcome::Stale);
     }
@@ -354,7 +367,8 @@ async fn checkout(tx: &mut db::AnyTransaction<'_>, event: &CheckoutEvent) -> lar
     }
     let order: Option<WebhookOrder> = db::query!(
         tx,
-        "SELECT id, event_id, buyer_id, status FROM ticket_order WHERE stripe_checkout_session_id = {session_id}"
+        "SELECT id, event_id, buyer_id, status, stripe_account_id FROM ticket_order
+          WHERE stripe_checkout_session_id = {session_id}"
     )
     .select_one_as()
     .await?;
@@ -464,7 +478,7 @@ fn refused() -> Response {
 pub(crate) async fn webhook(request: Request) -> laravel::Result<Response> {
     let payload = request.content().map_or_default(|bytes| bytes.to_vec());
     let header = request.header("stripe-signature").unwrap_or_default();
-    let secret = std::env::var("STRIPE_CONNECT_WEBHOOK_SECRET").unwrap_or_default();
+    let secret = crate::tickets::Stripe::from_config().connect_webhook_secret;
     if !signed(&payload, header, &secret, laravel::now().timestamp().as_second()) {
         tracing::warn!("Stripe connect webhook refused: bad signature");
         return Ok(refused());
