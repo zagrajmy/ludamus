@@ -44,6 +44,8 @@ pub(crate) struct EventOption {
 pub(crate) struct Chrome {
     events: Vec<EventOption>,
     event: Option<EventOption>,
+    // Django's `PARLEY_MODERATES`: the sidebar links the chat moderation page.
+    parley_moderates: bool,
 }
 
 /// The sphere's live events, newest first, for the sidebar's picker.
@@ -75,6 +77,7 @@ impl SpherePanel {
         Ok(Chrome {
             events: self.events().await?,
             event: None,
+            parley_moderates: crate::http::handlers::parley::moderates(&self.context).await?,
         })
     }
 
@@ -172,6 +175,7 @@ impl Panel {
         Ok(Chrome {
             events: sphere_events(self.context.sphere.id).await?,
             event: Some(self.event.clone()),
+            parley_moderates: crate::http::handlers::parley::moderates(&self.context).await?,
         })
     }
 

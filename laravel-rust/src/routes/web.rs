@@ -521,7 +521,7 @@ fn team_routes(route: &mut Router) {
     route.post("/multiverse/join/{token}/", sphere_team::accept);
 }
 
-/// Round 20B: Django's `parley_mention_unsubscribe*` URLs.
+/// Django's `parley_mention_unsubscribe*` URLs and the sphere's chat moderation page.
 fn parley_routes(route: &mut Router) {
     use crate::http::handlers::parley;
     route.get("/parley/mentions/unsubscribe/{token}/", parley::mention_unsubscribe);
@@ -529,6 +529,8 @@ fn parley_routes(route: &mut Router) {
         "/parley/mentions/unsubscribe/{token}/do/unsubscribe",
         parley::mention_unsubscribe_confirm,
     );
+    route.get("/multiverse/panel/chats/", parley::chats);
+    route.get("/multiverse/panel/chats/{kind}/{pk}/", parley::chat);
 }
 
 /// The organizer's controls on public pages and the back office beyond the panel: the

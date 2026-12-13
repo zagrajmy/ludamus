@@ -23,6 +23,7 @@ import {
   plusOutline,
   printerOutline,
   rectangleStackOutline,
+  shieldCheckOutline,
   tagOutline,
   ticketOutline,
   userGroupOutline,
@@ -50,6 +51,7 @@ type NavKey =
   | "event-create"
   | "team"
   | "guilds"
+  | "chats"
   | "sphere-settings";
 
 type Category = "program" | "schedule" | "live" | "sales" | "settings" | "sphere";
@@ -344,6 +346,16 @@ function Sidebar({
       label: t("Guilds"),
       nav: "guilds",
     },
+    ...(chrome.parleyModerates
+      ? [
+          {
+            href: "/multiverse/panel/chats/",
+            icon: shieldCheckOutline,
+            label: t("Chat moderation"),
+            nav: "chats" as const,
+          },
+        ]
+      : []),
     {
       href: "/multiverse/panel/",
       icon: cog6ToothOutline,
@@ -426,6 +438,7 @@ export function PanelLayout({
   title,
   subtitle,
   actions,
+  parleyRoom,
   children,
 }: {
   shell: ShellProps;
@@ -434,6 +447,8 @@ export function PanelLayout({
   title: string;
   subtitle: ReactNode;
   actions?: ReactNode;
+  // Django's `parley_room` block: the chat this page belongs to.
+  parleyRoom?: string;
   children: ReactNode;
 }) {
   const { t } = translator(shell.locale);
@@ -447,7 +462,7 @@ export function PanelLayout({
     return () => document.removeEventListener("keydown", close);
   }, [open]);
   return (
-    <Shell shell={shell} main={null} panel>
+    <Shell shell={shell} main={null} panel parleyRoom={parleyRoom}>
       <div className="flex flex-1">
         <button
           type="button"
