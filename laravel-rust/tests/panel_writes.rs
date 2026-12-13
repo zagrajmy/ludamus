@@ -2840,6 +2840,83 @@ mod panel {
         Ok(())
     }
 
+    const LISTING_FORM: [(&str, &str); 5] = [
+        ("seeking", "players"),
+        ("title", "Table"),
+        ("what", "Dungeon"),
+        ("when_text", "Fridays"),
+        ("contact", "email"),
+    ];
+
+    /// Django's `ListingService.update`: an edit that changes nothing rings nobody; one that
+    /// does rings each responder still waiting, in the bell only.
+    #[laravel::test(app = panel_app)]
+    async fn a_listing_edit_rings_its_waiting_responders_only_when_it_changes(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_person(3, "waiting", "active", None).await?;
+        insert_person(4, "declined", "active", None).await?;
+        let own = insert_listing(1).await?;
+        insert_response(own, 3).await?;
+        let declined = insert_response(own, 4).await?;
+        db::query!("UPDATE listing_response SET status = 'declined' WHERE id = {declined}")
+            .update()
+            .await?;
+        let page = app
+            .get(format!("/board/{own}/edit/"))
+            .cookie("sessionid", SESSION_KEY)
+            .await;
+        assert_eq!(
+            page.assert_inertia()
+                .prop("values.whenText")
+                .and_then(serde_json::Value::as_str),
+            Some("Fridays"),
+            "the form opens with the listing's values"
+        );
+        let rung = "SELECT COUNT(*) FROM notification WHERE kind = 'listing_changed' AND recipient_id = $1";
+
+        app.post(format!("/board/{own}/edit/"))
+            .cookie("sessionid", SESSION_KEY)
+            .form(LISTING_FORM)
+            .await
+            .assert_redirect_to(format!("/board/{own}/"));
+        assert_eq!(count(rung, 3).await?, 0, "an edit that changes nothing rings nobody");
+
+        let mut renamed = LISTING_FORM;
+        renamed[1] = ("title", "Table for four");
+        app.post(format!("/board/{own}/edit/"))
+            .cookie("sessionid", SESSION_KEY)
+            .form(renamed)
+            .await
+            .assert_redirect_to(format!("/board/{own}/"));
+        assert_eq!(count(rung, 3).await?, 1, "the waiting responder hears");
+        assert_eq!(count(rung, 4).await?, 0, "a declined responder does not");
+        let title = "SELECT COUNT(*) FROM notification WHERE title = 'Table for four has changed' AND $1 = 1";
+        assert_eq!(count(title, 1).await?, 1);
+        Ok(())
+    }
+
+    /// Django's `read_authored`: someone else's listing is neither shown for editing nor changed.
+    #[laravel::test(app = panel_app)]
+    async fn another_authors_listing_is_not_edited(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_person(2, "author", "active", None).await?;
+        let foreign = insert_listing(2).await?;
+        app.get(format!("/board/{foreign}/edit/"))
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_status(404);
+        let mut taken = LISTING_FORM;
+        taken[1] = ("title", "Taken");
+        app.post(format!("/board/{foreign}/edit/"))
+            .cookie("sessionid", SESSION_KEY)
+            .form(taken)
+            .await
+            .assert_status(404);
+        let kept = "SELECT COUNT(*) FROM listing WHERE title = 'Table' AND id = $1";
+        assert_eq!(count(kept, foreign).await?, 1, "the listing keeps its title");
+        Ok(())
+    }
+
     async fn insert_response(listing: i64, user: i64) -> laravel::Result<i64> {
         Ok(db::query!(
             "INSERT INTO listing_response (message, contact, status, decline_message, creation_time, listing_id,

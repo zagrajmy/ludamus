@@ -43,7 +43,7 @@ const PARLEY_MESSAGE_LIFETIME_DAYS: i64 = 365;
 const STAFF_CASE_RETENTION_DAYS: i64 = 3 * 365;
 /// Django's `PRINTABLES_REMINDER_LEAD_TIME`: two days.
 const PRINTABLES_REMINDER_LEAD_HOURS: i64 = 2 * 24;
-const NOTIFICATION_TITLE_MAX_LENGTH: usize = 255;
+pub(crate) const NOTIFICATION_TITLE_MAX_LENGTH: usize = 255;
 const HOUR_MINUTES: i64 = 60;
 const DAY_MINUTES: i64 = 24 * 60;
 
@@ -899,7 +899,7 @@ async fn close_stale_listings(now: Timestamp) -> laravel::Result<u64> {
 }
 
 /// Django's `absolute_url(…, domain=ROOT_DOMAIN)`: the first site's domain.
-async fn root_origin() -> laravel::Result<String> {
+pub(crate) async fn root_origin() -> laravel::Result<String> {
     let domain = db::query!("SELECT domain FROM django_site WHERE id = 1")
         .scalar::<String>()
         .await?

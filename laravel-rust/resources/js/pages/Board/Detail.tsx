@@ -264,6 +264,14 @@ export default function Detail({
               </>
             )}
             {card.status === "closed" && <div>{button("reopen", t("Reopen listing"))}</div>}
+            <div>
+              <Link
+                href={`/board/${card.id}/edit/`}
+                className="btn btn-secondary px-4 py-2 text-sm"
+              >
+                {t("Edit listing")}
+              </Link>
+            </div>
             {card.status !== "draft" && (
               <div>
                 <Link

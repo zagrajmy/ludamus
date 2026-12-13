@@ -664,6 +664,8 @@ fn board_routes(route: &mut Router) {
     route.get("/board/create/", board::create);
     route.post("/board/create/", board::store);
     route.get("/board/{pk}/", board::show);
+    route.get("/board/{pk}/edit/", crate::http::handlers::board_edit::edit);
+    route.post("/board/{pk}/edit/", crate::http::handlers::board_edit::update);
     route.post("/board/{pk}/do/publish", board::publish);
     route.post("/board/{pk}/do/close", board::close);
     route.post("/board/{pk}/do/reopen", board::reopen);

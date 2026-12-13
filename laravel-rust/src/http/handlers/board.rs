@@ -26,11 +26,11 @@ use crate::http::panel::Choice;
 use crate::http::shell::{set_title, shell};
 use crate::stamp::Stamp;
 
-const BOARD_URL: &str = "/board/";
+pub(crate) const BOARD_URL: &str = "/board/";
 const TITLE_MAX_LENGTH: usize = 255;
 const TEXT_MAX_LENGTH: usize = 255;
 const SEARCH_MAX_LENGTH: usize = 100;
-const OPEN_FOR_DAYS: i64 = 30;
+pub(crate) const OPEN_FOR_DAYS: i64 = 30;
 const PAGE_SIZE: i64 = 20;
 
 /// Django's `ListingSeeking`.
@@ -144,20 +144,20 @@ pub(crate) struct BoardFilters {
 
 #[derive(db::FromRow)]
 pub(crate) struct ListingRow {
-    id: i64,
-    seeking: String,
+    pub(crate) id: i64,
+    pub(crate) seeking: String,
     pub(crate) status: String,
-    party_formed: bool,
+    pub(crate) party_formed: bool,
     pub(crate) title: String,
-    what: String,
-    description: String,
-    seats: Option<i64>,
-    medium: String,
-    place: String,
-    starts_at: Option<Stamp>,
-    when_text: String,
-    contact: String,
-    party_id: Option<i64>,
+    pub(crate) what: String,
+    pub(crate) description: String,
+    pub(crate) seats: Option<i64>,
+    pub(crate) medium: String,
+    pub(crate) place: String,
+    pub(crate) starts_at: Option<Stamp>,
+    pub(crate) when_text: String,
+    pub(crate) contact: String,
+    pub(crate) party_id: Option<i64>,
     pub(crate) author_id: i64,
     pub(crate) author_name: String,
 }
@@ -245,7 +245,7 @@ struct TagRow {
 }
 
 /// Django's `TagService.picker`: every category with tags, by name, each tag by its path.
-async fn tag_categories() -> laravel::Result<Vec<TagCategory>> {
+pub(crate) async fn tag_categories() -> laravel::Result<Vec<TagCategory>> {
     let rows: Vec<TagRow> = db::query!(
         "SELECT t.id AS id, t.name AS name, t.parent_id AS parent_id, c.slug AS category_slug,
                 c.name AS category_name
@@ -297,7 +297,7 @@ struct TagId {
     id: i64,
 }
 
-async fn tag_ids() -> laravel::Result<Vec<i64>> {
+pub(crate) async fn tag_ids() -> laravel::Result<Vec<i64>> {
     let rows: Vec<TagId> = db::query!("SELECT id FROM tag").select_as().await?;
     Ok(rows.into_iter().map(|row| row.id).collect())
 }
@@ -474,7 +474,7 @@ pub(crate) async fn create(request: Request) -> laravel::Result<Response> {
     let shell = shell(&context).await?;
     Ok(inertia::render(
         "Board/Create",
-        props! { shell, contacts, tagCategories => tag_categories, hasContact => !channels.is_empty(), openForDays => OPEN_FOR_DAYS },
+        props! { shell, contacts, tagCategories => tag_categories, hasContact => !channels.is_empty(), openForDays => OPEN_FOR_DAYS, values => None::<crate::http::handlers::board_edit::ListingFormValues> },
     )
     .into_response())
 }
@@ -496,18 +496,18 @@ pub(crate) struct ListingInput {
     publish: Option<String>,
 }
 
-struct Cleaned {
-    seeking: &'static str,
-    title: String,
-    what: String,
-    description: String,
-    starts_at: Option<Stamp>,
-    when_text: String,
-    medium: String,
-    place: String,
-    seats: Option<i64>,
-    contact: &'static str,
-    tags: Vec<i64>,
+pub(crate) struct Cleaned {
+    pub(crate) seeking: &'static str,
+    pub(crate) title: String,
+    pub(crate) what: String,
+    pub(crate) description: String,
+    pub(crate) starts_at: Option<Stamp>,
+    pub(crate) when_text: String,
+    pub(crate) medium: String,
+    pub(crate) place: String,
+    pub(crate) seats: Option<i64>,
+    pub(crate) contact: &'static str,
+    pub(crate) tags: Vec<i64>,
 }
 
 fn text(value: Option<&String>) -> String {
@@ -531,7 +531,7 @@ fn seats(context: &Context, value: Option<&String>, errors: &mut InvalidInput) -
 }
 
 /// Django's `ListingForm`, with its rule that a listing says when, drafts too.
-fn clean(context: &Context, input: &ListingInput, known_tags: &[i64]) -> Result<Cleaned, InvalidInput> {
+pub(crate) fn clean(context: &Context, input: &ListingInput, known_tags: &[i64]) -> Result<Cleaned, InvalidInput> {
     let t = |msgid: &str| context.locale.t(msgid);
     let mut errors = InvalidInput::new();
     let required = t("This field is required.");

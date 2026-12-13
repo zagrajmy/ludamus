@@ -122,6 +122,30 @@ macro_rules! stage_sql {
     };
 }
 
+/// Django's `waiting_user_ids`: who still waits on the listing, by their response's order.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn waiting_user_ids(listing_id: i64) -> laravel::Result<Vec<i64>> {
+    let rows: Vec<WaitingRow> = db::default_connection()?
+        .query(concat!(
+            "SELECT user_id FROM (SELECT r.id AS id, r.user_id AS user_id, ",
+            stage_sql!(),
+            " AS stage FROM listing_response r JOIN listing l ON l.id = r.listing_id WHERE r.listing_id = $1) AS staged
+             WHERE stage = 'waiting' ORDER BY id"
+        ))
+        .bind(listing_id)
+        .select_as()
+        .await?;
+    Ok(rows.into_iter().map(|row| row.user_id).collect())
+}
+
+#[derive(db::FromRow)]
+struct WaitingRow {
+    user_id: i64,
+}
+
 macro_rules! response_select {
     ($where:literal) => {
         concat!(

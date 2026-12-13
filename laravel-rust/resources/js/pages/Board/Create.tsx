@@ -2,6 +2,7 @@ import { Link, router, usePage } from "@inertiajs/react";
 import { type FormEvent, useState } from "react";
 
 import type { Choice } from "../../generated/Choice";
+import type { ListingFormValues } from "../../generated/ListingFormValues";
 import type { ListingTagCategory } from "../../generated/ListingTagCategory";
 
 import { Icon } from "../../components/Icon";
@@ -15,18 +16,20 @@ import { Shell, type ShellProps } from "../../layouts/Shell";
 const LABEL = "block mb-1 text-sm font-medium text-foreground";
 const RADIO = "flex items-center gap-2 text-sm text-foreground";
 
-/** Django's `board/create.html`, without the header image. */
+/** Django's `board/create.html` and `board/edit.html`, without the header image. */
 export default function Create({
   shell,
   contacts,
   tagCategories,
   hasContact,
+  values,
 }: {
   shell: ShellProps;
   contacts: Choice[];
   tagCategories: ListingTagCategory[];
   hasContact: boolean;
   openForDays: number;
+  values: ListingFormValues | null;
 }) {
   const { t } = translator(shell.locale);
   const errors = (usePage().props.errors ?? {}) as Record<string, string>;
@@ -39,7 +42,7 @@ export default function Create({
     if (submitter?.name) data.set(submitter.name, submitter.value);
     // The picked tags post as one repeated field.
     router.post(
-      "/board/create/",
+      values?.action ?? "/board/create/",
       { ...Object.fromEntries(data), tags: data.getAll("tags") },
       {
         preserveState: true,
@@ -56,45 +59,61 @@ export default function Create({
       </p>
     ) : null;
   const described = (key: string) => (errors[key] ? `id_${key}_error` : undefined);
-  const text = (key: string, label: string, maxLength = 255) => (
+  const field = (key: string) => (key === "whenText" ? "when_text" : key);
+  const initial = (key: keyof ListingFormValues) => {
+    const value = values?.[key];
+    return typeof value === "string" ? value : "";
+  };
+  const text = (key: keyof ListingFormValues, label: string, maxLength = 255) => (
     <div>
-      <label htmlFor={`id_${key}`} className={LABEL}>
+      <label htmlFor={`id_${field(key)}`} className={LABEL}>
         {label}
       </label>
       <input
-        id={`id_${key}`}
-        name={key}
+        id={`id_${field(key)}`}
+        name={field(key)}
+        defaultValue={initial(key)}
         maxLength={maxLength}
-        aria-invalid={errors[key] ? true : undefined}
-        aria-describedby={described(key)}
+        aria-invalid={errors[field(key)] ? true : undefined}
+        aria-describedby={described(field(key))}
         className={INPUT}
       />
-      {error(key)}
+      {error(field(key))}
     </div>
   );
   return (
     <Shell shell={shell}>
       <div className="max-w-2xl w-full mx-auto">
         <Link
-          href="/board/"
+          href={values?.cancelUrl ?? "/board/"}
           className="inline-flex items-center gap-1 text-sm text-foreground-secondary hover:text-foreground"
         >
           <Icon icon={arrowLeftMini} className="size-4" />
           {t("Board")}
         </Link>
         <h1 className="mt-2 mb-6 text-2xl sm:text-3xl font-bold text-foreground">
-          {t("Add listing")}
+          {values ? t("Edit listing") : t("Add listing")}
         </h1>
         <form onSubmit={submit} className="flex flex-col gap-5">
           <fieldset>
             <legend className={LABEL}>{t("Looking for")}</legend>
             <div className="flex flex-wrap gap-4">
               <label className={RADIO}>
-                <input type="radio" name="seeking" value="players" />
+                <input
+                  type="radio"
+                  name="seeking"
+                  value="players"
+                  defaultChecked={values?.seeking === "players"}
+                />
                 {t("Players")}
               </label>
               <label className={RADIO}>
-                <input type="radio" name="seeking" value="gm" />
+                <input
+                  type="radio"
+                  name="seeking"
+                  value="gm"
+                  defaultChecked={values?.seeking === "gm"}
+                />
                 {t("GM")}
               </label>
             </div>
@@ -115,13 +134,14 @@ export default function Create({
                 id="id_starts_at"
                 name="starts_at"
                 type="datetime-local"
+                defaultValue={values?.startsAt ?? ""}
                 aria-invalid={errors.starts_at ? true : undefined}
                 aria-describedby={described("starts_at")}
                 className={INPUT}
               />
               {error("starts_at")}
             </div>
-            {text("when_text", t("When, in your words"))}
+            {text("whenText", t("When, in your words"))}
           </fieldset>
           {text("medium", t("Format"))}
           {text("place", t("Where"))}
@@ -133,6 +153,7 @@ export default function Create({
               id="id_seats"
               name="seats"
               type="number"
+              defaultValue={values?.seats ?? ""}
               min={1}
               aria-invalid={errors.seats ? true : undefined}
               aria-describedby={described("seats")}
@@ -149,7 +170,11 @@ export default function Create({
                     type="radio"
                     name="contact"
                     value={choice.value}
-                    defaultChecked={contacts.length === 1 || choice.value === "email"}
+                    defaultChecked={
+                      values
+                        ? values.contact === choice.value
+                        : contacts.length === 1 || choice.value === "email"
+                    }
                   />
                   {choice.label}
                 </label>
@@ -172,7 +197,10 @@ export default function Create({
                 <TesseraCombobox
                   id={`listing-tags-${category.slug}`}
                   name="tags"
-                  options={category.options}
+                  options={category.options.map((option) => ({
+                    ...option,
+                    selected: values?.tags.includes(option.value) ?? false,
+                  }))}
                   multiple
                   chips
                 />
@@ -186,7 +214,7 @@ export default function Create({
             <MarkdownTextarea
               id="id_description"
               name="description"
-              defaultValue=""
+              defaultValue={values?.description ?? ""}
               rows={5}
               invalid={Boolean(errors.description)}
               describedBy={[described("description"), "id_description_help"]
@@ -199,27 +227,35 @@ export default function Create({
             {error("description")}
           </div>
           <div className="flex flex-wrap justify-end gap-2">
-            <Link href="/board/" className="btn btn-ghost px-4 py-2 text-sm">
+            <Link href={values?.cancelUrl ?? "/board/"} className="btn btn-ghost px-4 py-2 text-sm">
               {t("Cancel")}
             </Link>
-            <button
-              type="submit"
-              name="draft"
-              value="1"
-              disabled={busy}
-              className="btn btn-secondary px-4 py-2 text-sm"
-            >
-              {t("Save draft")}
-            </button>
-            <button
-              type="submit"
-              name="publish"
-              value="1"
-              disabled={busy}
-              className="btn btn-primary px-4 py-2 text-sm"
-            >
-              {t("Publish listing")}
-            </button>
+            {values ? (
+              <button type="submit" disabled={busy} className="btn btn-primary px-4 py-2 text-sm">
+                {t("Save changes")}
+              </button>
+            ) : (
+              <>
+                <button
+                  type="submit"
+                  name="draft"
+                  value="1"
+                  disabled={busy}
+                  className="btn btn-secondary px-4 py-2 text-sm"
+                >
+                  {t("Save draft")}
+                </button>
+                <button
+                  type="submit"
+                  name="publish"
+                  value="1"
+                  disabled={busy}
+                  className="btn btn-primary px-4 py-2 text-sm"
+                >
+                  {t("Publish listing")}
+                </button>
+              </>
+            )}
           </div>
         </form>
       </div>
