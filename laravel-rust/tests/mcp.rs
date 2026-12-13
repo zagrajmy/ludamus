@@ -6,10 +6,10 @@
 //! The database is built from `tests/fixtures/schema.sql`, as in `tests/panel_writes.rs`.
 //! Tokens are signed here exactly as Django's `signing.dumps` signs them.
 
+mod support;
+
 #[cfg(test)]
 mod mcp {
-    use std::path::PathBuf;
-    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::{SystemTime, UNIX_EPOCH};
 
     use base64::Engine;
@@ -28,21 +28,10 @@ mod mcp {
     const MAINTAINER: i64 = 2;
     const STRANGER: i64 = 3;
 
-    static DATABASES: AtomicUsize = AtomicUsize::new(0);
-
-    fn database_path() -> PathBuf {
-        let number = DATABASES.fetch_add(1, Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!("zagrajmy-rust-mcp-{}-{number}.sqlite3", std::process::id()));
-        // NOTE: a file left by an earlier run with the same process id would carry its rows.
-        drop(std::fs::remove_file(&path));
-        path
-    }
-
     fn mcp_app() -> Application {
-        let url = format!("sqlite://{}?mode=rwc", database_path().display());
-        app::configure()
-            .for_testing(env!("CARGO_MANIFEST_DIR"))
-            .with_envs([
+        crate::support::scratch_app("rust-mcp", |database| {
+            let url = format!("sqlite://{}?mode=rwc", database.display());
+            app::configure().for_testing(env!("CARGO_MANIFEST_DIR")).with_envs([
                 ("APP_URL", format!("http://{HOST}")),
                 ("DB_CONNECTION", "sqlite".to_owned()),
                 ("DATABASE_URL", url),
@@ -51,7 +40,7 @@ mod mcp {
                 ("LOG_LEVEL", "error".to_owned()),
                 ("SESSION_COOKIE", APP_SESSION.to_owned()),
             ])
-            .create()
+        })
     }
 
     fn base62(mut number: u64) -> String {

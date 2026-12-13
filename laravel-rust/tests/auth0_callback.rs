@@ -6,11 +6,11 @@
 //!
 //! The database is built from `tests/fixtures/schema.sql` (Django's tables, no rows).
 
+mod support;
+
 #[cfg(test)]
 mod auth0 {
     use std::collections::{HashMap, HashSet};
-    use std::path::PathBuf;
-    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{Arc, Mutex};
 
     use base64::Engine;
@@ -28,21 +28,10 @@ mod auth0 {
     const OTHER_KEY: &[u8] = include_bytes!("fixtures/id-token-other-key.der");
     const KID: &str = "tenant-key-1";
 
-    static DATABASES: AtomicUsize = AtomicUsize::new(0);
-
-    fn database_path() -> PathBuf {
-        let number = DATABASES.fetch_add(1, Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!("zagrajmy-auth0-{}-{number}.sqlite3", std::process::id()));
-        // NOTE: a file left by an earlier run with the same process id would carry its rows.
-        drop(std::fs::remove_file(&path));
-        path
-    }
-
     fn auth_app() -> Application {
-        let url = format!("sqlite://{}?mode=rwc", database_path().display());
-        app::configure()
-            .for_testing(env!("CARGO_MANIFEST_DIR"))
-            .with_envs([
+        crate::support::scratch_app("auth0", |database| {
+            let url = format!("sqlite://{}?mode=rwc", database.display());
+            app::configure().for_testing(env!("CARGO_MANIFEST_DIR")).with_envs([
                 ("APP_URL", format!("http://{HOST}")),
                 ("DB_CONNECTION", "sqlite".to_owned()),
                 ("DATABASE_URL", url),
@@ -53,7 +42,7 @@ mod auth0 {
                 ("INERTIA_SSR", "false".to_owned()),
                 ("LOG_LEVEL", "error".to_owned()),
             ])
-            .create()
+        })
     }
 
     async fn seed() -> laravel::Result<()> {

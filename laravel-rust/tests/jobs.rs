@@ -2,10 +2,11 @@
 //! causes it, runs once, retries and then goes dead with its error, is never run by two
 //! workers, and waits for its time. The clock is passed in; nothing sleeps.
 
+mod support;
+
 #[cfg(test)]
 mod runner {
     use std::path::PathBuf;
-    use std::sync::atomic::{AtomicUsize, Ordering};
 
     use app::jobs::{self, Job, MAX_ATTEMPTS, Mail, Sweep};
     use laravel::db;
@@ -13,17 +14,6 @@ mod runner {
     use laravel::time::{SignedDuration, Timestamp};
 
     const SCHEMA: &str = include_str!("fixtures/schema.sql");
-
-    static DATABASES: AtomicUsize = AtomicUsize::new(0);
-
-    fn scratch(kind: &str) -> PathBuf {
-        let number = DATABASES.fetch_add(1, Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!("zagrajmy-jobs-{}-{number}{kind}", std::process::id()));
-        // NOTE: a path left by an earlier run with the same process id would carry its rows or mail.
-        drop(std::fs::remove_file(&path));
-        drop(std::fs::remove_dir_all(&path));
-        path
-    }
 
     /// Each test's mail lands beside its database, so the test finds it from the database it uses.
     fn mail_dir_of(database: &str) -> PathBuf {
@@ -59,24 +49,23 @@ mod runner {
     }
 
     fn jobs_app_with(extra: Vec<(&'static str, String)>) -> Application {
-        let database = scratch(".sqlite3");
-        let mail_dir = mail_dir_of(&database.display().to_string());
-        drop(std::fs::remove_dir_all(&mail_dir));
-        let url = format!("sqlite://{}?mode=rwc", database.display());
-        app::configure()
-            .for_testing(env!("CARGO_MANIFEST_DIR"))
-            .with_envs([
-                ("APP_URL", "http://jobs.test".to_owned()),
-                ("DB_CONNECTION", "sqlite".to_owned()),
-                ("DATABASE_URL", url),
-                ("DJANGO_SECRET_KEY", "jobs-test-secret".to_owned()),
-                ("INERTIA_SSR", "false".to_owned()),
-                ("LOG_LEVEL", "error".to_owned()),
-                ("MAIL_MAILER", "file".to_owned()),
-                ("MAIL_FILE_DIR", mail_dir.display().to_string()),
-            ])
-            .with_envs(extra)
-            .create()
+        crate::support::scratch_app("jobs", |database| {
+            let mail_dir = mail_dir_of(&database.display().to_string());
+            let url = format!("sqlite://{}?mode=rwc", database.display());
+            app::configure()
+                .for_testing(env!("CARGO_MANIFEST_DIR"))
+                .with_envs([
+                    ("APP_URL", "http://jobs.test".to_owned()),
+                    ("DB_CONNECTION", "sqlite".to_owned()),
+                    ("DATABASE_URL", url),
+                    ("DJANGO_SECRET_KEY", "jobs-test-secret".to_owned()),
+                    ("INERTIA_SSR", "false".to_owned()),
+                    ("LOG_LEVEL", "error".to_owned()),
+                    ("MAIL_MAILER", "file".to_owned()),
+                    ("MAIL_FILE_DIR", mail_dir.display().to_string()),
+                ])
+                .with_envs(extra)
+        })
     }
 
     async fn seed() -> laravel::Result<()> {
@@ -131,29 +120,29 @@ mod runner {
     }
 
     fn slow_mail_app() -> Application {
-        let database = scratch(".sqlite3");
-        let url = format!("sqlite://{}?mode=rwc&journal_mode=wal", database.display());
-        app::configure()
-            .with_config(|config, _| {
-                config
-                    .mail
-                    .add_mailer("slow", laravel::config::mail::MailerConfig::custom("slow"));
-            })
-            .with_services(|app| {
-                app.mail()
-                    .extend("slow", async |_app, _definition| Ok(WritesWhileSending));
-            })
-            .for_testing(env!("CARGO_MANIFEST_DIR"))
-            .with_envs([
-                ("APP_URL", "http://jobs.test".to_owned()),
-                ("DB_CONNECTION", "sqlite".to_owned()),
-                ("DATABASE_URL", url),
-                ("DJANGO_SECRET_KEY", "jobs-test-secret".to_owned()),
-                ("INERTIA_SSR", "false".to_owned()),
-                ("LOG_LEVEL", "error".to_owned()),
-                ("MAIL_MAILER", "slow".to_owned()),
-            ])
-            .create()
+        crate::support::scratch_app("jobs", |database| {
+            let url = format!("sqlite://{}?mode=rwc&journal_mode=wal", database.display());
+            app::configure()
+                .with_config(|config, _| {
+                    config
+                        .mail
+                        .add_mailer("slow", laravel::config::mail::MailerConfig::custom("slow"));
+                })
+                .with_services(|app| {
+                    app.mail()
+                        .extend("slow", async |_app, _definition| Ok(WritesWhileSending));
+                })
+                .for_testing(env!("CARGO_MANIFEST_DIR"))
+                .with_envs([
+                    ("APP_URL", "http://jobs.test".to_owned()),
+                    ("DB_CONNECTION", "sqlite".to_owned()),
+                    ("DATABASE_URL", url),
+                    ("DJANGO_SECRET_KEY", "jobs-test-secret".to_owned()),
+                    ("INERTIA_SSR", "false".to_owned()),
+                    ("LOG_LEVEL", "error".to_owned()),
+                    ("MAIL_MAILER", "slow".to_owned()),
+                ])
+        })
     }
 
     #[laravel::test(app = slow_mail_app)]

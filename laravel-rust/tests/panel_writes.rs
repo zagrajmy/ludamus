@@ -7,10 +7,10 @@
 //! The database is built from `tests/fixtures/schema.sql` (Django's tables, no rows), which
 //! `scripts/schema-fixture.mjs` regenerates from a seeded Django database.
 
+mod support;
+
 #[cfg(test)]
 mod panel {
-    use std::path::PathBuf;
-    use std::sync::atomic::{AtomicUsize, Ordering};
 
     use base64::Engine;
     use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -25,24 +25,11 @@ mod panel {
     const SESSION_KEY: &str = "manager-session-key";
     const PASSWORD: &str = "pbkdf2_sha256$1$salt$hash";
 
-    static DATABASES: AtomicUsize = AtomicUsize::new(0);
-
-    fn database_path() -> PathBuf {
-        let number = DATABASES.fetch_add(1, Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!("zagrajmy-rust-{}-{number}.sqlite3", std::process::id()));
-        // NOTE: a file left by an earlier run with the same process id would carry its rows.
-        drop(std::fs::remove_file(&path));
-        path
-    }
-
     fn panel_app() -> Application {
-        let database = database_path();
-        let mail_dir = format!("{}-mail", database.display());
-        drop(std::fs::remove_dir_all(&mail_dir));
-        let url = format!("sqlite://{}?mode=rwc", database.display());
-        app::configure()
-            .for_testing(env!("CARGO_MANIFEST_DIR"))
-            .with_envs([
+        crate::support::scratch_app("rust", |database| {
+            let mail_dir = format!("{}-mail", database.display());
+            let url = format!("sqlite://{}?mode=rwc", database.display());
+            app::configure().for_testing(env!("CARGO_MANIFEST_DIR")).with_envs([
                 ("APP_URL", format!("http://{HOST}")),
                 ("DB_CONNECTION", "sqlite".to_owned()),
                 ("DATABASE_URL", url),
@@ -52,15 +39,14 @@ mod panel {
                 ("MAIL_MAILER", "file".to_owned()),
                 ("MAIL_FILE_DIR", mail_dir),
             ])
-            .create()
+        })
     }
 
     /// The panel on a file database in WAL mode, as the seeded one is, for requests that race.
     fn panel_wal_app() -> Application {
-        let url = format!("sqlite://{}?mode=rwc&journal_mode=wal", database_path().display());
-        app::configure()
-            .for_testing(env!("CARGO_MANIFEST_DIR"))
-            .with_envs([
+        crate::support::scratch_app("rust", |database| {
+            let url = format!("sqlite://{}?mode=rwc&journal_mode=wal", database.display());
+            app::configure().for_testing(env!("CARGO_MANIFEST_DIR")).with_envs([
                 ("APP_URL", format!("http://{HOST}")),
                 ("DB_CONNECTION", "sqlite".to_owned()),
                 ("DATABASE_URL", url),
@@ -68,7 +54,7 @@ mod panel {
                 ("INERTIA_SSR", "false".to_owned()),
                 ("LOG_LEVEL", "error".to_owned()),
             ])
-            .create()
+        })
     }
 
     /// The mail the test's app wrote, beside its database.

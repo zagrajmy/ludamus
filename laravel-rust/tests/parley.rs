@@ -2,10 +2,10 @@
 //! on the schema fixture: what the pass and the lists hold is the caller's own, and a sphere,
 //! event or conversation of someone else's stays out.
 
+mod support;
+
 #[cfg(test)]
 mod chat {
-    use std::path::PathBuf;
-    use std::sync::atomic::{AtomicUsize, Ordering};
 
     use base64::Engine;
     use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -20,16 +20,6 @@ mod chat {
     const SESSION_KEY: &str = "chatter-session-key";
     const MENTIONS_SECRET: &str = "mentions-test-secret";
     const PASSWORD: &str = "pbkdf2_sha256$1$salt$hash";
-
-    static DATABASES: AtomicUsize = AtomicUsize::new(0);
-
-    fn database_path() -> PathBuf {
-        let number = DATABASES.fetch_add(1, Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!("zagrajmy-parley-{}-{number}.sqlite3", std::process::id()));
-        // NOTE: a file left by an earlier run with the same process id would carry its rows.
-        drop(std::fs::remove_file(&path));
-        path
-    }
 
     /// Django's `MAIL_POSTAL_ADDRESS`, which a bulk mail's footer ends with.
     const POSTAL_ADDRESS: &str = "Zagrajmy, ul. Kostki 6, 00-001 Warszawa";
@@ -49,13 +39,10 @@ mod chat {
     }
 
     fn chat_app(agent_host: &str, signing_key: &str) -> Application {
-        let database = database_path();
-        let mail_dir = format!("{}-mail", database.display());
-        drop(std::fs::remove_dir_all(&mail_dir));
-        let url = format!("sqlite://{}?mode=rwc", database.display());
-        app::configure()
-            .for_testing(env!("CARGO_MANIFEST_DIR"))
-            .with_envs([
+        crate::support::scratch_app("parley", |database| {
+            let mail_dir = format!("{}-mail", database.display());
+            let url = format!("sqlite://{}?mode=rwc", database.display());
+            app::configure().for_testing(env!("CARGO_MANIFEST_DIR")).with_envs([
                 ("APP_URL", format!("http://{HOST}")),
                 ("DB_CONNECTION", "sqlite".to_owned()),
                 ("DATABASE_URL", url),
@@ -69,7 +56,7 @@ mod chat {
                 ("PARLEY_MENTIONS_SECRET", MENTIONS_SECRET.to_owned()),
                 ("PARLEY_SIGNING_PRIVATE_KEY", signing_key.to_owned()),
             ])
-            .create()
+        })
     }
 
     /// The mail the test's app wrote, beside its database.

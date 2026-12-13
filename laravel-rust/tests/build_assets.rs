@@ -1,6 +1,8 @@
 //! `ImmutableBuildAssets`: a hashed Vite file under `/build/assets/` may be kept for a year;
 //! nothing else is, a missing asset included.
 
+mod support;
+
 #[cfg(test)]
 mod build_assets {
     use std::path::PathBuf;
@@ -38,11 +40,8 @@ mod build_assets {
     }
 
     fn assets_app() -> Application {
-        let database = std::env::temp_dir().join(format!("zagrajmy-build-assets-{}.sqlite3", std::process::id()));
-        drop(std::fs::remove_file(&database));
-        app::configure()
-            .for_testing(env!("CARGO_MANIFEST_DIR"))
-            .with_envs([
+        crate::support::scratch_app("build-assets", |database| {
+            app::configure().for_testing(env!("CARGO_MANIFEST_DIR")).with_envs([
                 ("APP_URL", "http://assets.test".to_owned()),
                 ("DB_CONNECTION", "sqlite".to_owned()),
                 ("DATABASE_URL", format!("sqlite://{}?mode=rwc", database.display())),
@@ -50,7 +49,7 @@ mod build_assets {
                 ("INERTIA_SSR", "false".to_owned()),
                 ("LOG_LEVEL", "error".to_owned()),
             ])
-            .create()
+        })
     }
 
     #[laravel::test(app = assets_app)]

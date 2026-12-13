@@ -2,9 +2,10 @@
 //! mode as the seeded one is: the second waits for the first instead of failing with
 //! `database is locked`.
 
+mod support;
+
 #[cfg(test)]
 mod write {
-    use std::path::PathBuf;
     use std::time::Duration;
 
     use laravel::db;
@@ -14,14 +15,8 @@ mod write {
     const SCHEMA: &str = include_str!("fixtures/schema.sql");
 
     fn transactions_app() -> Application {
-        let database: PathBuf =
-            std::env::temp_dir().join(format!("zagrajmy-transactions-{}.sqlite3", std::process::id()));
-        for suffix in ["", "-wal", "-shm"] {
-            drop(std::fs::remove_file(format!("{}{suffix}", database.display())));
-        }
-        app::configure()
-            .for_testing(env!("CARGO_MANIFEST_DIR"))
-            .with_envs([
+        crate::support::scratch_app("transactions", |database| {
+            app::configure().for_testing(env!("CARGO_MANIFEST_DIR")).with_envs([
                 ("APP_URL", "http://transactions.test".to_owned()),
                 ("DB_CONNECTION", "sqlite".to_owned()),
                 (
@@ -32,7 +27,7 @@ mod write {
                 ("INERTIA_SSR", "false".to_owned()),
                 ("LOG_LEVEL", "error".to_owned()),
             ])
-            .create()
+        })
     }
 
     async fn count() -> laravel::Result<i64> {
