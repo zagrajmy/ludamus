@@ -372,4 +372,64 @@ mod chat {
         );
         Ok(())
     }
+
+    #[laravel::test(app = parley_app)]
+    async fn a_conversation_of_others_is_neither_answered_left_nor_renamed(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        db::query!(
+            "INSERT INTO parley_conversation (id, kind, title, created_at, pair_key, created_by_id, party_id, encounter_id)
+             VALUES (9, 'group', '', '2030-01-03 00:00:00', NULL, 2, NULL, NULL);
+             INSERT INTO parley_conversation_member (state, is_admin, joined_at, updated_at, conversation_id, user_id)
+             VALUES ('active', 1, '2030-01-03 00:00:00', '2030-01-03 00:00:00', 9, 2),
+                    ('request', 0, '2030-01-03 00:00:00', '2030-01-03 00:00:00', 9, 1);"
+        )
+        .unprepared()
+        .await?;
+        let post = |path: String| app.post(path).cookie("sessionid", SESSION_KEY);
+        for action in ["accept", "decline", "leave"] {
+            post(format!("/parley/conversations/8/{action}/"))
+                .await
+                .assert_status(404);
+        }
+        post("/parley/conversations/8/name/".to_owned())
+            .json(serde_json::json!({ "name": "Ours now" }))
+            .await
+            .assert_status(404);
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM parley_conversation WHERE id = 8 AND title = ''").await?,
+            1,
+            "another pair's conversation keeps its name"
+        );
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM parley_conversation_member WHERE conversation_id = 8 AND state = 'active'")
+                .await?,
+            2
+        );
+        assert_eq!(rows("SELECT COUNT(*) FROM rust_job").await?, 0, "nothing is queued");
+
+        post("/parley/conversations/9/name/".to_owned())
+            .json(serde_json::json!({ "name": "Table" }))
+            .await
+            .assert_status(403);
+        let accepted = post("/parley/conversations/9/accept/".to_owned()).await;
+        accepted.assert_ok();
+        assert_eq!(accepted.json()["state"], "active");
+        post("/parley/conversations/9/accept/".to_owned())
+            .await
+            .assert_status(404);
+        let renamed = post("/parley/conversations/9/name/".to_owned())
+            .json(serde_json::json!({ "name": "  Table  " }))
+            .await;
+        renamed.assert_ok();
+        assert_eq!(renamed.json()["title"], "Table");
+        post("/parley/conversations/9/leave/".to_owned())
+            .await
+            .assert_status(204);
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM rust_job WHERE kind = 'parley_membership'").await?,
+            2,
+            "the accept and the leave each resync the group"
+        );
+        Ok(())
+    }
 }

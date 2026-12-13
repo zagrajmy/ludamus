@@ -1069,3 +1069,160 @@ pub(crate) async fn unblock(Params(blocked_id): Params<i64>, request: Request) -
     tracing::info!(user_id, "parley person unblocked");
     Ok(StatusCode::NO_CONTENT.into_response())
 }
+
+/// Django's `PARLEY_GROUP_TITLE_MAX_LENGTH`.
+const TITLE_MAX_LENGTH: usize = 80;
+
+#[derive(db::FromRow)]
+struct Membership {
+    kind: String,
+    state: String,
+}
+
+/// Django's `read_member`: one's place in a conversation, where one has any.
+async fn membership(conversation_id: i64, user_id: i64) -> laravel::Result<Option<Membership>> {
+    db::query!(
+        "SELECT c.kind, m.state FROM parley_conversation_member m
+           JOIN parley_conversation c ON c.id = m.conversation_id
+          WHERE m.conversation_id = {conversation_id} AND m.user_id = {user_id}"
+    )
+    .select_one_as()
+    .await
+}
+
+/// Django's `CONVERSATION_POLICIES[kind].self_managed`.
+fn self_managed(kind: &str) -> bool {
+    matches!(kind, "direct" | "group")
+}
+
+async fn set_state(conversation_id: i64, user_id: i64, state: &str, now: &str) -> laravel::Result<()> {
+    db::query!(
+        "UPDATE parley_conversation_member SET state = {state}, is_admin = 0, updated_at = {now}
+          WHERE conversation_id = {conversation_id} AND user_id = {user_id}"
+    )
+    .update()
+    .await?;
+    Ok(())
+}
+
+/// The conversation as the caller now sees it, or Django's `not_found`.
+async fn conversation_answer(conversation_id: i64, user_id: i64) -> laravel::Result<Response> {
+    let id = format!("conversation:{conversation_id}");
+    Ok(conversations_of(user_id, true)
+        .await?
+        .into_iter()
+        .find(|conversation| conversation.id == id)
+        .map_or_else(
+            || refused(StatusCode::NOT_FOUND, "not_found"),
+            |conversation| Json(conversation).into_response(),
+        ))
+}
+
+/// Django's `_answer`: a request one was sent, answered; anything else is `not_found`.
+async fn answer(request: &Request, conversation_id: i64, state: &str) -> laravel::Result<Result<i64, Response>> {
+    let context = Context::load(request).await?;
+    let user_id = match signed_in(&context) {
+        Ok(user_id) => user_id,
+        Err(response) => return Ok(Err(response)),
+    };
+    let now = context.now_stored();
+    let answered = db::transaction(async |_| {
+        let asked = membership(conversation_id, user_id)
+            .await?
+            .is_some_and(|member| member.state == "request");
+        if asked {
+            set_state(conversation_id, user_id, state, &now).await?;
+            crate::parley_push::sync_conversations(&[conversation_id]).await?;
+        }
+        Ok(asked)
+    })
+    .await?;
+    if !answered {
+        return Ok(Err(refused(StatusCode::NOT_FOUND, "not_found")));
+    }
+    tracing::info!(conversation_id, user_id, state, "parley request answered");
+    Ok(Ok(user_id))
+}
+
+/// Django's `accept`.
+pub(crate) async fn accept(Params(conversation_id): Params<i64>, request: Request) -> laravel::Result<Response> {
+    match answer(&request, conversation_id, "active").await? {
+        Ok(user_id) => conversation_answer(conversation_id, user_id).await,
+        Err(response) => Ok(response),
+    }
+}
+
+/// Django's `decline`.
+pub(crate) async fn decline(Params(conversation_id): Params<i64>, request: Request) -> laravel::Result<Response> {
+    Ok(match answer(&request, conversation_id, "left").await? {
+        Ok(_) => StatusCode::NO_CONTENT.into_response(),
+        Err(response) => response,
+    })
+}
+
+/// Django's `leave`: only a conversation people manage themselves; a party's chat is left by
+/// leaving the party.
+pub(crate) async fn leave(Params(conversation_id): Params<i64>, request: Request) -> laravel::Result<Response> {
+    let context = Context::load(&request).await?;
+    let user_id = match signed_in(&context) {
+        Ok(user_id) => user_id,
+        Err(response) => return Ok(response),
+    };
+    let now = context.now_stored();
+    let refusal = db::transaction(async |_| {
+        let refusal = match membership(conversation_id, user_id).await? {
+            Some(member) if matches!(member.state.as_str(), "active" | "request") => {
+                (!self_managed(&member.kind)).then_some((StatusCode::FORBIDDEN, "forbidden"))
+            }
+            _ => Some((StatusCode::NOT_FOUND, "not_found")),
+        };
+        if refusal.is_none() {
+            set_state(conversation_id, user_id, "left", &now).await?;
+            crate::parley_push::sync_conversations(&[conversation_id]).await?;
+        }
+        Ok(refusal)
+    })
+    .await?;
+    if let Some((status, error)) = refusal {
+        return Ok(refused(status, error));
+    }
+    tracing::info!(conversation_id, user_id, "parley conversation left");
+    Ok(StatusCode::NO_CONTENT.into_response())
+}
+
+/// Django's `rename`: anyone in a conversation they manage themselves names it for everyone;
+/// no name clears it.
+pub(crate) async fn rename(Params(conversation_id): Params<i64>, request: Request) -> laravel::Result<Response> {
+    let context = Context::load(&request).await?;
+    let user_id = match signed_in(&context) {
+        Ok(user_id) => user_id,
+        Err(response) => return Ok(response),
+    };
+    let body: Option<Value> = request.parse().ok();
+    let name = match body.as_ref().map(|body| body.get("name")) {
+        Some(None) => String::new(),
+        Some(Some(Value::String(name))) => name.trim().to_owned(),
+        Some(Some(_)) | None => return Ok(refused(StatusCode::UNPROCESSABLE_ENTITY, "invalid")),
+    };
+    if name.chars().count() > TITLE_MAX_LENGTH {
+        return Ok(refused(StatusCode::UNPROCESSABLE_ENTITY, "invalid_title"));
+    }
+    match membership(conversation_id, user_id).await? {
+        Some(member) if matches!(member.state.as_str(), "active" | "request") => {
+            if member.state != "active" || !self_managed(&member.kind) {
+                return Ok(refused(StatusCode::FORBIDDEN, "forbidden"));
+            }
+        }
+        _ => return Ok(refused(StatusCode::NOT_FOUND, "not_found")),
+    }
+    db::query!("UPDATE parley_conversation SET title = {name} WHERE id = {conversation_id}")
+        .update()
+        .await?;
+    tracing::info!(
+        conversation_id,
+        user_id,
+        named = !name.is_empty(),
+        "parley conversation renamed"
+    );
+    conversation_answer(conversation_id, user_id).await
+}
