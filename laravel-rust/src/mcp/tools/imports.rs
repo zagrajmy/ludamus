@@ -269,7 +269,7 @@ async fn assign_one(actor: &Actor, event_id: i64, placement: &Placement) -> lara
         start,
         end,
     };
-    match panel_timetable_writes::refusal(event_id, &target).await? {
+    match panel_timetable_writes::place(event_id, actor.user_id, &target).await? {
         Some(Refusal::NotFound) => return Ok(Err(ToolError::NotFound)),
         Some(Refusal::Rejected(Rejection::SpaceRequired)) => {
             return rejected("This event places every session in a space.");
@@ -286,7 +286,6 @@ async fn assign_one(actor: &Actor, event_id: i64, placement: &Placement) -> lara
         Some(Refusal::Rejected(Rejection::Invalid)) => return rejected("end_time must be after start_time"),
         None => {}
     }
-    panel_timetable_writes::place(event_id, actor.user_id, &target).await?;
     tracing::info!(
         event_id,
         session_id = placement.session_id,

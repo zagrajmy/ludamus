@@ -55,6 +55,22 @@ mod panel {
             .create()
     }
 
+    /// The panel on a file database in WAL mode, as the seeded one is, for requests that race.
+    fn panel_wal_app() -> Application {
+        let url = format!("sqlite://{}?mode=rwc&journal_mode=wal", database_path().display());
+        app::configure()
+            .for_testing(env!("CARGO_MANIFEST_DIR"))
+            .with_envs([
+                ("APP_URL", format!("http://{HOST}")),
+                ("DB_CONNECTION", "sqlite".to_owned()),
+                ("DATABASE_URL", url),
+                ("DJANGO_SECRET_KEY", SECRET.to_owned()),
+                ("INERTIA_SSR", "false".to_owned()),
+                ("LOG_LEVEL", "error".to_owned()),
+            ])
+            .create()
+    }
+
     /// The mail the test's app wrote, beside its database.
     async fn mailed() -> laravel::Result<Vec<String>> {
         let database = db::default_connection()?
@@ -2452,6 +2468,53 @@ mod panel {
             .header("host", HOST)
             .await
             .assert_redirect_to("/crowd/auth0/do/login?next=/panel/event/ours/venues/%3Ftab%3Da%26b%3Dc");
+        Ok(())
+    }
+
+    /// Organisers undo the same removal at once: the check runs inside the write, so one puts
+    /// the session back and the others are told there is nothing left to undo.
+    #[laravel::test(app = panel_wal_app)]
+    async fn organisers_reverting_one_change_at_once_get_one_success_and_clean_refusals(
+        app: Application,
+    ) -> laravel::Result<()> {
+        let events = seed().await?;
+        let session = insert_accepted_session(events.ours, "dragons").await?;
+        let room = insert_space(events.ours, "hall").await?;
+        let ours = events.ours;
+        let log = db::query!(
+            "INSERT INTO schedule_change_log (action, old_start_time, old_end_time, creation_time, event_id,
+                 old_space_id, session_id, important)
+             VALUES ('unassign', '2030-05-01 10:00:00.000000', '2030-05-01 11:00:00.000000', '2030-01-01 00:00:00',
+                 {ours}, {room}, {session}, 0)
+             RETURNING id"
+        )
+        .insert_returning_id()
+        .await?
+        .unwrap_or_default()
+        .to_string();
+
+        let requests: Vec<_> = (0..8)
+            .map(|_| {
+                let request = app
+                    .post("/panel/event/ours/timetable/do/revert/")
+                    .cookie("sessionid", SESSION_KEY)
+                    .form([("log_pk", log.as_str())]);
+                tokio::spawn(request.into_future())
+            })
+            .collect();
+        let mut statuses = Vec::new();
+        for request in requests {
+            let response = request.await.map_err(|error| laravel::Error::msg(error.to_string()))?;
+            statuses.push(response.status().as_u16());
+        }
+        statuses.sort_unstable();
+        assert_eq!(
+            statuses,
+            [302, 422, 422, 422, 422, 422, 422, 422],
+            "one revert wins, the others are refused cleanly"
+        );
+        let placed = count("SELECT COUNT(*) FROM agenda_item WHERE session_id = ?", session).await?;
+        assert_eq!(placed, 1, "the session is back once");
         Ok(())
     }
 }

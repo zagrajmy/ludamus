@@ -102,8 +102,8 @@ async fn session_status(event_id: i64, session_id: i64) -> laravel::Result<Optio
 
 /// Django's checks before a placement writes anything: the session and room belong to the
 /// event, a room where the event requires one, an accepted session, and no start before
-/// the event is published.
-pub(crate) async fn refusal(event_id: i64, target: &Target) -> laravel::Result<Option<Refusal>> {
+/// the event is published. [`place`] runs them inside its write.
+async fn refusal(event_id: i64, target: &Target) -> laravel::Result<Option<Refusal>> {
     let Some(status) = session_status(event_id, target.session_id).await? else {
         return Ok(Some(Refusal::NotFound));
     };
@@ -184,12 +184,16 @@ async fn take_off(
     .await
 }
 
-/// Writes a placement `refusal` let through, in one transaction.
-pub(crate) async fn place(event_id: i64, user_id: i64, target: &Target) -> laravel::Result<()> {
-    let auto_confirm = event_row(event_id).await?.is_some_and(|event| event.auto_confirm);
+/// Writes a placement, or the refusal that stops it, in one transaction: the checks read under
+/// the write lock, so a session rejected or a room removed meanwhile refuses rather than fails.
+pub(crate) async fn place(event_id: i64, user_id: i64, target: &Target) -> laravel::Result<Option<Refusal>> {
     let (session_id, space_id) = (target.session_id, target.space_id);
     let (start, end) = (stored(target.start), stored(target.end));
     write::transaction(async |tx| {
+        if let Some(refused) = refusal(event_id, target).await? {
+            return Ok(Some(refused));
+        }
+        let auto_confirm = event_row(event_id).await?.is_some_and(|event| event.auto_confirm);
         let existing: Option<Placed> = db::query!(
             tx,
             "SELECT space_id, start_time, end_time FROM agenda_item WHERE session_id = {session_id}"
@@ -200,7 +204,7 @@ pub(crate) async fn place(event_id: i64, user_id: i64, target: &Target) -> larav
             .as_ref()
             .is_some_and(|placed| placed.space_id == space_id && placed.start_time == start && placed.end_time == end)
         {
-            return Ok(());
+            return Ok(None);
         }
         let moved_from = take_off(tx, event_id, session_id, user_id).await?;
         // NOTE: programme placed past the event's edges moves the edges.
@@ -233,7 +237,7 @@ pub(crate) async fn place(event_id: i64, user_id: i64, target: &Target) -> larav
         )
         .insert()
         .await?;
-        Ok(())
+        Ok(None)
     })
     .await
 }
@@ -247,7 +251,7 @@ pub(crate) async fn assign(Params(slug): Params<String>, request: Request) -> la
         Some(Err(rejection)) => return Ok(rejected(&panel, &rejection)),
         Some(Ok(target)) => target,
     };
-    if let Some(refused) = refusal(panel.event.id, &target).await? {
+    if let Some(refused) = place(panel.event.id, panel.user_id, &target).await? {
         tracing::info!(
             event_id = panel.event.id,
             session_id = target.session_id,
@@ -258,7 +262,6 @@ pub(crate) async fn assign(Params(slug): Params<String>, request: Request) -> la
             Refusal::Rejected(rejection) => rejected(&panel, &rejection),
         });
     }
-    place(panel.event.id, panel.user_id, &target).await?;
     tracing::info!(
         event_id = panel.event.id,
         session_id = target.session_id,
@@ -336,12 +339,17 @@ async fn latest_log(event_id: i64, session_id: i64) -> laravel::Result<Option<i6
         .await
 }
 
-/// Writes the revert of `log`: an assignment comes off, a removal goes back.
-async fn revert(panel: &Panel, log: &LogRow) -> laravel::Result<()> {
+/// Writes the revert of `log`: an assignment comes off, a removal goes back. Whether it can be
+/// undone is read under the write lock, so of two organisers undoing it at once one wins and
+/// the other is refused; `false` when it is not undone.
+async fn revert(panel: &Panel, log: &LogRow) -> laravel::Result<bool> {
     let (event_id, user_id, session_id) = (panel.event.id, panel.user_id, log.session_id);
     let now = stored(laravel::now().timestamp());
     let undo_assign = log.action == "assign";
     write::transaction(async |tx| {
+        if !revertible(panel, log).await? {
+            return Ok(false);
+        }
         if undo_assign {
             db::query!(tx, "DELETE FROM agenda_item WHERE session_id = {session_id}")
                 .update()
@@ -388,7 +396,7 @@ async fn revert(panel: &Panel, log: &LogRow) -> laravel::Result<()> {
         )
         .insert()
         .await?;
-        Ok(())
+        Ok(true)
     })
     .await
 }
@@ -438,10 +446,9 @@ pub(crate) async fn revert_change(Params(slug): Params<String>, request: Request
     let Some(log) = log else {
         return Ok(unprocessable());
     };
-    if !revertible(&panel, &log).await? {
+    if !revert(&panel, &log).await? {
         return Ok(unprocessable());
     }
-    revert(&panel, &log).await?;
     tracing::info!(
         event_id,
         log_id,
