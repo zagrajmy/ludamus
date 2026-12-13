@@ -254,7 +254,7 @@ struct ValueRow {
 /// The facilitator's stored answers for the event, keyed by field slug.
 pub(crate) async fn stored(event_id: i64, facilitator_id: i64) -> laravel::Result<Map<String, Value>> {
     let rows: Vec<ValueRow> = db::query!(
-        "SELECT f.slug AS slug, v.field_id AS field_id, v.value AS value
+        "SELECT f.slug AS slug, v.field_id AS field_id, CAST(v.value AS TEXT) AS value
            FROM personal_data_field_value v JOIN personal_data_field f ON f.id = v.field_id
           WHERE v.facilitator_id = {facilitator_id} AND v.event_id = {event_id} AND f.event_id = {event_id}"
     )

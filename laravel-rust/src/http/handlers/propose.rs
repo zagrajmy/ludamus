@@ -760,7 +760,7 @@ async fn saved_personal_data(wizard: &Wizard) -> laravel::Result<Map<String, Val
     };
     let (user_id, event_id) = (viewer.id, wizard.event.id);
     let rows: Vec<Saved> = db::query!(
-        "SELECT f.slug AS slug, v.value AS value FROM personal_data_field_value v
+        "SELECT f.slug AS slug, CAST(v.value AS TEXT) AS value FROM personal_data_field_value v
          JOIN personal_data_field f ON f.id = v.field_id
          JOIN facilitator h ON h.id = v.facilitator_id
          WHERE h.user_id = {user_id} AND h.event_id = {event_id} AND v.event_id = {event_id} AND h.deleted_at IS NULL"
@@ -800,7 +800,7 @@ async fn reusable(wizard: &Wizard, fields: &[OrgField], with_duration: bool) -> 
     }
     let ids: Vec<i64> = earlier.iter().map(|session| session.id).collect();
     let answers: Vec<EarlierAnswer> = db::query!(
-        "SELECT v.session_id AS session_id, f.slug AS slug, f.is_public AS is_public, v.value AS value
+        "SELECT v.session_id AS session_id, f.slug AS slug, f.is_public AS is_public, CAST(v.value AS TEXT) AS value
          FROM session_field_value v JOIN session_field f ON f.id = v.field_id
          WHERE v.session_id IN ({...ids})"
     )

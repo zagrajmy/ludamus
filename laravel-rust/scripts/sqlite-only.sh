@@ -33,6 +33,15 @@ def time_columns():
     return found
 
 
+def json_columns():
+    """(table, column) pairs Postgres keeps as `jsonb`, which reads into no String."""
+    found = set()
+    for table in re.finditer(r"CREATE TABLE (\S+) \((.*?)\n\);", SCHEMA, re.S):
+        for column in re.finditer(r'^\s+"?(\w+)"? jsonb\b', table.group(2), re.M):
+            found.add((table.group(1), column.group(1)))
+    return found
+
+
 BOOLEANS = "|".join(sorted(boolean_columns()))
 SQLISH = re.compile(r"\b(SELECT|INSERT|UPDATE|DELETE|FROM|WHERE|JOIN|VALUES|SET)\b")
 TIME_NAME = "(?:" + "|".join(
@@ -120,6 +129,19 @@ TIME_COLUMNS = "|".join(sorted(time_columns(), key=len, reverse=True))
 TIME_ALIAS = re.compile(rf'(?:\b(?:MIN|MAX|COALESCE)\()?(?:\w+\.)?\b(?:{TIME_COLUMNS})\b\)?\s+AS\s+\\?"?(\w+)')
 ANY_STRING_FIELD = re.compile(r"^\s+(?:pub(?:\((?:crate|super)\))?\s+)?(\w+): (?:Option<)?String\b", re.M)
 
+JSON_COLUMNS = json_columns()
+
+
+def json_reads(literal):
+    """A `jsonb` column selected as it is (`v.value AS value`), not through `CAST(... AS TEXT)`."""
+    aliases = {}
+    for table, alias in re.findall(r'\b(?:FROM|JOIN)\s+\\?"?(\w+)\\?"?\s+(?:AS\s+)?(\w+)', literal):
+        aliases[alias] = table
+    for found in re.finditer(r"(?<!CAST\()\b(\w+)\.(\w+)\s+AS\b", literal):
+        if (aliases.get(found.group(1)), found.group(2)) in JSON_COLUMNS:
+            yield found
+
+
 counts = collections.Counter()
 hits = []
 files = sorted(pathlib.Path("src").rglob("*.rs")) + sorted(pathlib.Path("tests").rglob("*.rs"))
@@ -137,6 +159,9 @@ for path in files:
             for found in re.finditer(pattern, literal):
                 counts[kind] += 1
                 hits.append(f"{path}:{line_of(start + found.start())}: {kind}")
+        for found in json_reads(literal):
+            counts["jsonb column read without CAST AS TEXT"] += 1
+            hits.append(f"{path}:{line_of(start + found.start())}: jsonb column read without CAST AS TEXT")
     for kind, pattern in RUST_KINDS.items():
         for found in pattern.finditer(text):
             counts[kind] += 1
@@ -152,7 +177,7 @@ for path in files:
                 hits.append(f"{path}:{line_of(start + found.start(1))}: time column read as String through an alias ({found.group(1)})")
 
 if "--count" in sys.argv:
-    for kind in [*SQL_KINDS, *RUST_KINDS, "time field read as String"]:
+    for kind in [*SQL_KINDS, "jsonb column read without CAST AS TEXT", *RUST_KINDS, "time field read as String"]:
         print(f"{counts[kind]:5}  {kind}")
     print(f"{sum(counts.values()):5}  in all")
 else:

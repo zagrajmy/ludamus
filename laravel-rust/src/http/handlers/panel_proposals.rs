@@ -535,7 +535,7 @@ pub(crate) fn value_text(panel: &Panel, value: &serde_json::Value) -> String {
 async fn field_answers(panel: &Panel, proposal_id: i64) -> laravel::Result<Vec<FieldAnswer>> {
     let event_id = panel.event.id;
     let answers: Vec<AnswerRow> = db::query!(
-        "SELECT f.name AS name, v.value AS value
+        "SELECT f.name AS name, CAST(v.value AS TEXT) AS value
          FROM session_field_value v JOIN session_field f ON f.id = v.field_id
          WHERE v.session_id = {proposal_id} AND f.event_id = {event_id}
          ORDER BY f.\"order\", f.name"

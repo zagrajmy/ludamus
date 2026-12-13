@@ -550,7 +550,7 @@ async fn staff_choices() -> laravel::Result<Vec<Choice>> {
 async fn thread_of(case_id: i64) -> laravel::Result<Vec<CaseEmailRow>> {
     let emails: Vec<EmailRow> = db::query!(
         "SELECT e.direction AS direction, e.address AS address, e.name AS name, e.subject AS subject,
-                e.body AS body, e.attachments AS attachments, u.name AS sent_by_name, e.created_at AS created_at
+                e.body AS body, CAST(e.attachments AS TEXT) AS attachments, u.name AS sent_by_name, e.created_at AS created_at
            FROM case_email e LEFT JOIN \"user\" u ON u.id = e.sent_by_id
           WHERE e.case_id = {case_id} ORDER BY e.created_at, e.id"
     )

@@ -612,7 +612,7 @@ async fn field_values(event_id: i64, only: Option<i64>) -> laravel::Result<Vec<F
     db::query!(
         "SELECT v.session_id AS session_id, f.slug AS field_slug, f.name AS field_name,
                 f.field_type AS field_type, f.icon AS field_icon, f.show_on_cards AS show_on_cards,
-                v.value AS value
+                CAST(v.value AS TEXT) AS value
            FROM session_field_value v
            JOIN session_field f ON f.id = v.field_id
            JOIN session s ON s.id = v.session_id
