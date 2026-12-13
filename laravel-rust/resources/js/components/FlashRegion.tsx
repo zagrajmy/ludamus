@@ -37,6 +37,16 @@ const ICON = {
   info: informationCircleOutline,
 } as const;
 
+const PUSH_EVENT = "flash:push";
+
+/**
+ * Django's `pushFlash` (flash.ts): a toast raised by script, not by a visit. It goes to the
+ * front of the stack, in front of the toasts already up, instead of replacing them.
+ */
+export const pushFlash = (level: "error" | "success", text: string): void => {
+  document.dispatchEvent(new CustomEvent(PUSH_EVENT, { detail: { level, text } }));
+};
+
 const reducedMotion = () =>
   globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 
@@ -119,6 +129,16 @@ export function FlashRegion() {
     timers.current.clear();
     setToasts(fresh);
   }, [flash]);
+
+  useEffect(() => {
+    const push = (event: Event) => {
+      const { level, text } = (event as CustomEvent<{ level: Level; text: string }>).detail;
+      const toast = { id: nextId.current++, level, text, mounted: false, closing: false };
+      setToasts((current) => [toast, ...current]);
+    };
+    document.addEventListener(PUSH_EVENT, push);
+    return () => document.removeEventListener(PUSH_EVENT, push);
+  }, []);
 
   const dismiss = useCallback((id: number) => {
     setToasts((current) =>

@@ -5,6 +5,7 @@ import type { Session } from "../generated/Session";
 
 import { LogoMark } from "../components/Brand";
 import { Card } from "../components/event/CardGrid";
+import { pushFlash } from "../components/FlashRegion";
 import { listBulletOutline, mapOutline, squares2x2Outline } from "../components/icons";
 import { Switcher } from "../components/Switcher";
 import { TesseraCombobox } from "../components/TesseraCombobox";
@@ -131,6 +132,53 @@ export default function Design({ shell }: { shell: ShellProps }) {
     <Shell shell={shell}>
       <DesignBody />
     </Shell>
+  );
+}
+
+/** Django's toast playground (design-page.ts): raises toasts to watch them stack and leave. */
+function ToastPlayground() {
+  const { t } = useT();
+  const dismissAll = () => {
+    for (const button of document.querySelectorAll<HTMLButtonElement>(
+      ".flash-region [data-flash] [data-flash-dismiss]",
+    )) {
+      button.click();
+    }
+  };
+  return (
+    <div
+      role="group"
+      aria-labelledby="toast-playground-title"
+      className="flex flex-col gap-3 rounded-lg border border-dashed border-border p-4 w-full max-w-2xl"
+    >
+      <div>
+        <h3 id="toast-playground-title" className="font-semibold text-foreground">
+          {t("Toast playground")}
+        </h3>
+        <p className="mt-1 text-sm text-foreground-muted">
+          {t("Trigger fixed alerts here to test stacking, entry, and dismissal.")}
+        </p>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          className="btn btn-secondary text-sm"
+          onClick={() => pushFlash("success", t("Saved successfully."))}
+        >
+          {t("Show success")}
+        </button>
+        <button
+          type="button"
+          className="btn btn-secondary text-sm"
+          onClick={() => pushFlash("error", t("Something went wrong."))}
+        >
+          {t("Show sticky error")}
+        </button>
+        <button type="button" className="btn btn-secondary text-sm" onClick={dismissAll}>
+          {t("Dismiss all")}
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -286,6 +334,9 @@ function DesignBody() {
               className="w-full rounded-lg border border-border transition-colors hover:border-primary"
             />
           </a>
+        </Tile>
+        <Tile code=".alert" wide>
+          <ToastPlayground />
         </Tile>
       </div>
     </>
