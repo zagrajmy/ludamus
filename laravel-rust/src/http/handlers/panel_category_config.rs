@@ -89,7 +89,7 @@ pub(crate) async fn load(event_id: i64, category_slug: &str) -> laravel::Result<
     let row: Option<ConfigRow> = db::query!(
         "SELECT c.id AS id, c.promotion_mode AS promotion_mode,
                 CAST(c.offer_claim_window AS TEXT) AS offer_claim_window,
-                COALESCE(c.durations, '[]') AS durations,
+                COALESCE(CAST(c.durations AS TEXT), '[]') AS durations,
                 (SELECT COUNT(*) FROM session s WHERE s.category_id = c.id AND s.deleted_at IS NULL) AS proposals
          FROM proposal_category c WHERE c.event_id = {event_id} AND c.slug = {category_slug}"
     )

@@ -137,8 +137,9 @@ def json_reads(literal):
     aliases = {}
     for table, alias in re.findall(r'\b(?:FROM|JOIN)\s+\\?"?(\w+)\\?"?\s+(?:AS\s+)?(\w+)', literal):
         aliases[alias] = table
-    for found in re.finditer(r"(?<!CAST\()\b(\w+)\.(\w+)\s+AS\b", literal):
-        if (aliases.get(found.group(1)), found.group(2)) in JSON_COLUMNS:
+    for found in re.finditer(r"(?<!CAST\()(?<!COALESCE\()\b(\w+)\.(\w+)\s+AS\b|\bCOALESCE\((\w+)\.(\w+)\s*,", literal):
+        table_alias, column = (found.group(1), found.group(2)) if found.group(1) else (found.group(3), found.group(4))
+        if (aliases.get(table_alias), column) in JSON_COLUMNS:
             yield found
 
 
