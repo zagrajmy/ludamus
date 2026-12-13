@@ -5,6 +5,7 @@
 //! What each tool tells a client about itself (description and input schema) is Django's
 //! own `tools/list`, kept in `resources/mcp/`.
 
+mod admin;
 mod events;
 mod imports;
 mod konwencik;
@@ -114,10 +115,18 @@ const TOOLS: &[(&str, Kind)] = &[
     ("get_konwencik_settings", organizer(true)),
     ("update_konwencik_styles", organizer(true)),
     ("list_announcements", organizer(false)),
+    // NOTE: not Django's: the admin's work, which is not ported (see `admin.rs`).
+    ("set_user_staff", Kind::Maintainer),
+    ("set_user_superuser", Kind::Maintainer),
+    ("set_user_active", Kind::Maintainer),
+    ("set_sphere_role", Kind::Maintainer),
+    ("restore_event", Kind::Maintainer),
 ];
 
 const MAINTAINER_CATALOG: &str = include_str!("../../../resources/mcp/maintainer.jsonl");
 const ORGANIZER_CATALOG: &str = include_str!("../../../resources/mcp/organizer.jsonl");
+/// The maintainer tools Django does not have, listed after its own.
+const ADMIN_CATALOG: &str = include_str!("../../../resources/mcp/maintainer-admin.jsonl");
 
 fn kind(name: &str) -> Option<Kind> {
     TOOLS.iter().find(|(known, _)| *known == name).map(|(_, kind)| *kind)
@@ -134,8 +143,8 @@ fn serves(scope: Scope, name: &str) -> bool {
 /// Django's `ToolRegistry.describe()` for the tier: the ported tools, as Django lists them.
 pub(crate) fn describe(scope: Scope) -> Vec<Value> {
     let catalog = match scope {
-        Scope::Maintainer => MAINTAINER_CATALOG,
-        Scope::Organizer => ORGANIZER_CATALOG,
+        Scope::Maintainer => format!("{MAINTAINER_CATALOG}{ADMIN_CATALOG}"),
+        Scope::Organizer => ORGANIZER_CATALOG.to_owned(),
     };
     catalog
         .lines()
@@ -172,6 +181,11 @@ pub(crate) async fn call(actor: &Actor, name: &str, arguments: &Map<String, Valu
 async fn run(actor: &Actor, name: &str, args: Args) -> Outcome {
     match name {
         "list_spheres" => sphere::list_spheres(args).await,
+        "set_user_staff" => admin::set_user_staff(args).await,
+        "set_user_superuser" => admin::set_user_superuser(args).await,
+        "set_user_active" => admin::set_user_active(args).await,
+        "set_sphere_role" => admin::set_sphere_role(args).await,
+        "restore_event" => admin::restore_event(args).await,
         "create_announcement" => sphere::create_announcement(args).await,
         "update_announcement" => sphere::update_announcement(args).await,
         "delete_announcement" => sphere::delete_announcement(args).await,
@@ -231,7 +245,7 @@ mod tests {
     use super::*;
 
     /// Django's `test_tools_list`: the maintainer tier lists its own tools first, then every
-    /// organizer tool in the organizer tier's order.
+    /// organizer tool in the organizer tier's order, then the admin tools Django does not have.
     #[test]
     fn lists_tools_in_djangos_order() {
         let names = |scope| {
@@ -248,9 +262,22 @@ mod tests {
             "update_announcement",
             "delete_announcement",
         ];
+        let admin: Vec<String> = ADMIN_CATALOG
+            .lines()
+            .filter_map(|line| line.split('"').nth(3).map(str::to_owned))
+            .collect();
+        let django_end = maintainer.len().saturating_sub(admin.len());
         assert_eq!(maintainer.get(..own.len()), Some(own.map(str::to_owned).as_slice()));
-        assert_eq!(maintainer.get(own.len()..), Some(organizer.as_slice()));
-        assert_eq!(organizer.len().saturating_add(own.len()), TOOLS.len());
+        assert_eq!(maintainer.get(own.len()..django_end), Some(organizer.as_slice()));
+        assert_eq!(
+            maintainer.get(django_end..),
+            Some(admin.as_slice()),
+            "the tools Django lacks come after its own"
+        );
+        assert_eq!(
+            organizer.len().saturating_add(own.len()).saturating_add(admin.len()),
+            TOOLS.len()
+        );
         let django_order: Vec<&str> = ORGANIZER_CATALOG
             .lines()
             .filter_map(|line| line.split('"').nth(3))

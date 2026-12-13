@@ -1,4 +1,5 @@
 mod accounts;
+mod admin;
 mod analytics;
 mod app;
 mod assets;
