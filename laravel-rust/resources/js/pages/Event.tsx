@@ -326,16 +326,16 @@ export default function Event({
     replaceParam("session", null);
   }, []);
 
-  // Django's `session-saved` (session-edit.ts): close the saved session's dialog, drop it so
-  // the next open reads it fresh, then refresh the schedule it changed.
-  const [dialogGeneration, setDialogGeneration] = useState(0);
+  // Django's `session-saved` (session-edit.ts): close the saved session's dialog, take it out of
+  // the page so the next open reads it fresh, then refresh the schedule it changed.
   useEffect(() => {
     const saved = (event: Event) => {
       const id = String((event as CustomEvent<{ id?: number }>).detail?.id ?? "");
       const dialog = document.getElementById(`session-${id}`);
       if (!(dialog instanceof HTMLDialogElement)) return;
       const finish = () => {
-        setDialogGeneration((generation) => generation + 1);
+        dialogNodes.current.delete(Number(id));
+        setDialogs((current) => current.filter((entry) => String(entry.session.id) !== id));
         router.reload({
           headers: { "hx-request": "true" },
           only: ["sessions", "days", "tagFields", "ownProposals", "reviewQueue"],
@@ -460,7 +460,7 @@ export default function Event({
       {reviewQueue !== null && <ReviewQueue queue={reviewQueue} />}
       {dialogs.map(({ session, generation }) => (
         // A wrapper of its own, so a dialog a script replaced is dropped with it.
-        <div key={`${session.id}-${generation}-${dialogGeneration}`} className="contents">
+        <div key={`${session.id}-${generation}`} className="contents">
           <SessionDialog
             session={session}
             open={selected?.id === session.id}
