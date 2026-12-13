@@ -13,6 +13,7 @@ use crate::mcp::args::Args;
 use crate::mcp::json::pretty;
 use crate::mcp::tools::events::token_event;
 use crate::mcp::tools::{Actor, Outcome, ToolError, refuse};
+use crate::stamp::Stamp;
 
 /// Django's `LANGUAGE_CODE`, the language a tool call's refusals are in.
 const TOOL_LOCALE: Locale = Locale::Pl;
@@ -187,7 +188,7 @@ pub(super) async fn create_time_slot(actor: &Actor, mut args: Args) -> Outcome {
 #[derive(db::FromRow)]
 struct FacilitatorRecord {
     accreditation_type: String,
-    deleted_at: Option<String>,
+    deleted_at: Option<Stamp>,
     display_name: String,
     event_id: i64,
     guild_id: Option<i64>,
@@ -272,10 +273,10 @@ pub(super) async fn find_or_create_facilitator(actor: &Actor, mut args: Args) ->
 
 #[derive(db::FromRow)]
 struct TrackRecord {
-    creation_time: String,
+    creation_time: Stamp,
     event_id: i64,
     is_public: bool,
-    modification_time: String,
+    modification_time: Stamp,
     name: String,
     pk: i64,
     slug: String,

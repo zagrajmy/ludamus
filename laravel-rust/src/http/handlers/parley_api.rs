@@ -122,7 +122,7 @@ pub(crate) async fn people(Query(search): Query<Search>, request: Request) -> la
                          THEN '/media/' || u.uploaded_avatar ELSE u.avatar_url END AS avatar_url
                FROM \"user\" u
               WHERE u.is_active AND u.user_type = 'active' AND u.age_band = '16_plus'
-                AND (u.name LIKE {pattern} ESCAPE {ESCAPE} OR LOWER(u.username) = LOWER({query}))
+                AND (LOWER(u.name) LIKE LOWER({pattern}) ESCAPE {ESCAPE} OR LOWER(u.username) = LOWER({query}))
                 AND u.id <> {user_id}
                 AND u.id NOT IN (SELECT blocked_id FROM parley_block WHERE blocker_id = {user_id})
                 AND u.id NOT IN (SELECT blocker_id FROM parley_block WHERE blocked_id = {user_id})
@@ -143,7 +143,7 @@ struct MemberRow {
     conversation_id: i64,
     kind: String,
     given_name: String,
-    created_at: String,
+    created_at: Stamp,
     member_id: i64,
     user_id: i64,
     state: String,
@@ -326,9 +326,9 @@ struct RoomRow {
     title: String,
     can_write: bool,
     own: bool,
-    starts_at: String,
-    ends_at: String,
-    created_at: Option<String>,
+    starts_at: Stamp,
+    ends_at: Stamp,
+    created_at: Option<Stamp>,
 }
 
 /// Django's `ParleyRoomDTO`, with what stays out of the browser's copy.
@@ -425,7 +425,7 @@ async fn rooms_of(
 ) -> laravel::Result<Vec<Room>> {
     let retained_after = ago(now, RETENTION_HOURS);
     let writable_after = ago(now, READ_ONLY_HOURS);
-    let watched = serde_json::to_string(watched)?;
+    let watched = crate::dialect::id_list(watched);
     let mut rooms = organizers_rooms(user_id).await?;
     let rows: Vec<RoomRow> = db::query!(
         "WITH retained AS (
@@ -449,19 +449,19 @@ async fn rooms_of(
             WHERE p.id IS NOT NULL OR f.id IS NOT NULL
          )
          SELECT 'event' AS kind, e.sphere_id, e.id AS pk, e.id AS event_pk, e.name AS title,
-                e.end_time > {writable_after} AS can_write, e.id IN own_events AS own,
+                e.end_time > {writable_after} AS can_write, e.id IN (SELECT event_id FROM own_events) AS own,
                 e.start_time AS starts_at, e.end_time AS ends_at, e.publication_time AS created_at,
                 0 AS place, e.start_time AS sort_time, e.name AS sort_title
            FROM retained e JOIN sphere s ON s.id = e.sphere_id
           WHERE COALESCE(e.parley_enabled, s.parley_events_enabled)
-            AND (e.sphere_id IN (SELECT value FROM json_each({watched})) OR e.id IN own_events)
+            AND (e.sphere_id IN ({...watched}) OR e.id IN (SELECT event_id FROM own_events))
          UNION ALL
          SELECT 'session', e.sphere_id, ses.id, e.id, ses.title,
-                ses.status = 'accepted' AND e.end_time > {writable_after}, ses.id IN own_sessions,
+                ses.status = 'accepted' AND e.end_time > {writable_after}, ses.id IN (SELECT id FROM own_sessions),
                 e.start_time, e.end_time, ses.creation_time, 1, e.start_time, ses.title
            FROM session ses JOIN retained e ON e.id = ses.event_id
           WHERE ses.deleted_at IS NULL
-            AND (e.sphere_id IN (SELECT value FROM json_each({watched})) OR ses.id IN own_sessions)
+            AND (e.sphere_id IN ({...watched}) OR ses.id IN (SELECT id FROM own_sessions))
           ORDER BY place, sort_time, sort_title, pk"
     )
     .select_as()
@@ -1106,9 +1106,9 @@ fn self_managed(kind: &str) -> bool {
     matches!(kind, "direct" | "group")
 }
 
-async fn set_state(conversation_id: i64, user_id: i64, state: &str, now: &str) -> laravel::Result<()> {
+async fn set_state(conversation_id: i64, user_id: i64, state: &str, now: &Stamp) -> laravel::Result<()> {
     db::query!(
-        "UPDATE parley_conversation_member SET state = {state}, is_admin = 0, updated_at = {now}
+        "UPDATE parley_conversation_member SET state = {state}, is_admin = FALSE, updated_at = {now}
           WHERE conversation_id = {conversation_id} AND user_id = {user_id}"
     )
     .update()
@@ -1343,7 +1343,13 @@ fn present(member: Option<&Membership>) -> bool {
 }
 
 /// Django's `set_member`: `update_or_create` on the conversation and person.
-async fn set_member(conversation_id: i64, user_id: i64, state: &str, is_admin: bool, now: &str) -> laravel::Result<()> {
+async fn set_member(
+    conversation_id: i64,
+    user_id: i64,
+    state: &str,
+    is_admin: bool,
+    now: &Stamp,
+) -> laravel::Result<()> {
     db::query!(
         "INSERT INTO parley_conversation_member (state, is_admin, joined_at, updated_at, conversation_id, user_id)
          VALUES ({state}, {is_admin}, {now}, {now}, {conversation_id}, {user_id})
@@ -1369,7 +1375,7 @@ fn pair_key(first_id: i64, second_id: i64) -> String {
 
 /// Django's `ParleyConversationService.start_direct` up to its read: the pair's one direct
 /// conversation, made or reopened. The starter is back in, the other asked (again).
-async fn open_direct(user_id: i64, recipient_id: i64, now: &str) -> laravel::Result<Result<i64, &'static str>> {
+async fn open_direct(user_id: i64, recipient_id: i64, now: &Stamp) -> laravel::Result<Result<i64, &'static str>> {
     if !is_eligible(user_id).await? {
         return Ok(Err("forbidden"));
     }
@@ -1469,7 +1475,7 @@ async fn open_group(
     user_id: i64,
     title: &str,
     wanted: &[i64],
-    now: &str,
+    now: &Stamp,
 ) -> laravel::Result<Result<i64, &'static str>> {
     if !is_eligible(user_id).await? {
         return Ok(Err("forbidden"));
@@ -1752,7 +1758,7 @@ fn moment(milliseconds: i64) -> Option<String> {
 async fn save_report(
     report: &Report<'_>,
     message: Option<&crate::parley_push::ReportedMessage>,
-    now: &str,
+    now: &Stamp,
 ) -> laravel::Result<()> {
     let Report {
         reporter_id,
@@ -1790,7 +1796,7 @@ async fn take_report(
     reporter_id: i64,
     room_id: &str,
     message_id: i64,
-    now: &str,
+    now: &Stamp,
     root_domain: &str,
 ) -> laravel::Result<()> {
     let report: Option<(i64, Option<i64>, String)> = db::query!(

@@ -439,7 +439,7 @@ pub(crate) async fn store(Params(slug): Params<String>, request: Request) -> lar
                  allow_custom, help_text, question, max_length, icon, is_public, show_on_cards)
              VALUES ({field.name}, {field_slug}, {kind}, 0, {event_id}, {field.is_multiple},
                  {field.allow_custom}, {field.help_text}, {field.question}, {field.max_length},
-                 {field.icon}, {field.is_public}, 1)
+                 {field.icon}, {field.is_public}, TRUE)
              RETURNING id"
         )
         .insert_returning_id()

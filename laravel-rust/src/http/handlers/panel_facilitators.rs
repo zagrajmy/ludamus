@@ -19,6 +19,7 @@ use crate::http::handlers::panel_facilitator_guild::{self as guilds, GuildMark};
 use crate::http::panel::{Choice, Panel, panel, safe_next};
 use crate::http::shell::display_name;
 use crate::propose_form::{Errors, Input};
+use crate::stamp::Stamp;
 
 pub(crate) const ACCREDITATION_TYPES: [(&str, &str); 5] = [
     ("none", "None"),
@@ -118,7 +119,7 @@ struct ListRow {
     organizer_id: Option<i64>,
     organizer_name: Option<String>,
     organizer_email: Option<String>,
-    deleted_at: Option<String>,
+    deleted_at: Option<Stamp>,
 }
 
 #[derive(Serialize, TS)]
@@ -218,7 +219,7 @@ async fn filtered(panel: &Panel, filters: &Filters) -> laravel::Result<(Vec<List
          LEFT JOIN guild ON guild.sphere_id = fe.sphere_id
                 AND guild.id = CASE WHEN f.user_id IS NULL THEN f.guild_id ELSE gm.guild_id END
          WHERE f.event_id = {event_id} AND f.deleted_at IS NULL
-           AND ({search} = '' OR f.display_name LIKE {pattern} OR linked.name LIKE {pattern} OR linked.email LIKE {pattern})
+           AND ({search} = '' OR LOWER(f.display_name) LIKE LOWER({pattern}) OR LOWER(linked.name) LIKE LOWER({pattern}) OR LOWER(linked.email) LIKE LOWER({pattern}))
            AND ({accreditation} = '' OR f.accreditation_type = {accreditation})
            AND ({organizer} = '' OR ({organizer} = 'mine' AND f.organizer_id = {user_id})
                 OR ({organizer} = 'unassigned' AND f.organizer_id IS NULL))
@@ -334,7 +335,7 @@ struct FacilitatorRow {
     accreditation_type: String,
     is_collective: bool,
     internal_comment: String,
-    deleted_at: Option<String>,
+    deleted_at: Option<Stamp>,
     linked_name: Option<String>,
     linked_email: Option<String>,
     organizer_name: Option<String>,
@@ -353,7 +354,7 @@ async fn facilitator(event_id: i64, slug: &str, include_deleted: bool) -> larave
                 organizer.name AS organizer_name, organizer.email AS organizer_email,
                 guild.id AS guild_id, guild.name AS guild_name, guild.logo AS guild_logo
          FROM facilitator f
-         LEFT JOIN \"user\" linked ON linked.id = f.user_id AND linked.is_active = 1
+         LEFT JOIN \"user\" linked ON linked.id = f.user_id AND linked.is_active = TRUE
          LEFT JOIN \"user\" organizer ON organizer.id = f.organizer_id
          LEFT JOIN event fe ON fe.id = f.event_id
          LEFT JOIN guild_membership gm
@@ -604,7 +605,7 @@ async fn log_changes_in(
     tx: &mut db::AnyTransaction<'_>,
     (panel, facilitator_id): (&Panel, i64),
     changes: &[serde_json::Value],
-    now: &str,
+    now: &Stamp,
 ) -> laravel::Result<()> {
     if changes.is_empty() {
         return Ok(());

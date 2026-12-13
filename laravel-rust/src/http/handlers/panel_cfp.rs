@@ -13,13 +13,14 @@ use ts_rs::TS;
 
 use crate::http::handlers::panel_category_config as category_config;
 use crate::http::panel::{Panel, panel};
+use crate::stamp::Stamp;
 
 #[derive(db::FromRow)]
 struct CategoryRow {
     name: String,
     slug: String,
-    start_time: Option<String>,
-    end_time: Option<String>,
+    start_time: Option<Stamp>,
+    end_time: Option<Stamp>,
     proposals: i64,
     accepted: i64,
 }
@@ -40,7 +41,7 @@ struct Category {
 }
 
 /// Django's `cfp_status`: the submission window's state now.
-fn status(start: Option<&str>, end: Option<&str>, now: &str) -> (&'static str, &'static str) {
+fn status(start: Option<&str>, end: Option<&str>, now: &Stamp) -> (&'static str, &'static str) {
     match (start, end) {
         (None, None) => ("muted", "Not set"),
         (_, Some(end)) if now > end => ("muted", "Closed"),
@@ -182,7 +183,7 @@ pub(crate) async fn create_category(event_id: i64, name: &str) -> laravel::Resul
              min_participants_limit, event_id, durations, description, offer_claim_window,
              promotion_mode, asks_availability)
          VALUES ({name}, {category_slug}, NULL, NULL, 0, 0, {event_id}, '[]', '', {DEFAULT_CLAIM_WINDOW},
-             'auto', 0)
+             'auto', FALSE)
          RETURNING id"
     )
     .insert_returning_id()
@@ -215,8 +216,8 @@ pub(crate) async fn store(Params(slug): Params<String>, request: Request) -> lar
 struct SettingsRow {
     name: String,
     description: String,
-    start_time: Option<String>,
-    end_time: Option<String>,
+    start_time: Option<Stamp>,
+    end_time: Option<Stamp>,
     min_participants_limit: i64,
     max_participants_limit: i64,
     asks_availability: bool,

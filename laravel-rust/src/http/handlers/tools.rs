@@ -36,7 +36,7 @@ fn frame_hosts(tool: &Tool) -> FrameHosts {
 pub(crate) async fn show(Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
     let context = Context::load(&request).await?;
     let tool: Option<Tool> =
-        db::query!("SELECT name, url, allowed_domains FROM external_tool WHERE slug = {slug} AND is_active = 1")
+        db::query!("SELECT name, url, allowed_domains FROM external_tool WHERE slug = {slug} AND is_active = TRUE")
             .select_one_as()
             .await?;
     let Some(tool) = tool else {

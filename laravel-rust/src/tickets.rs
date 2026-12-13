@@ -54,12 +54,12 @@ struct PlanRow {
     ticket_fee_bps: Option<i64>,
     yearly_price: Option<i64>,
     source: String,
-    paid_until: Option<String>,
+    paid_until: Option<Stamp>,
 }
 
 /// Django's `current_terms(...).ticket_fee_bps`: the sphere's deal while it holds, else
 /// the standard fee.
-pub(crate) async fn fee_bps(sphere_id: i64, now: &str) -> laravel::Result<i64> {
+pub(crate) async fn fee_bps(sphere_id: i64, now: &Stamp) -> laravel::Result<i64> {
     let plan: Option<PlanRow> = db::query!(
         "SELECT technical_partner, ticket_fee_bps, yearly_price, source, paid_until
            FROM sphere_plan WHERE sphere_id = {sphere_id}"
@@ -189,7 +189,7 @@ pub(crate) async fn counted_types(
                              AND (o.status = 'awaiting_payment'
                                   OR (o.status = 'pending' AND o.hold_until > {holds_after}))), 0) AS held
            FROM ticket_type t
-          WHERE t.event_id = {event_id} AND ({with_archived} OR t.is_archived = 0)
+          WHERE t.event_id = {event_id} AND ({with_archived} OR t.is_archived = FALSE)
           ORDER BY t.\"order\", t.id"
     )
     .select_as()
@@ -215,7 +215,7 @@ pub(crate) struct Offer {
 }
 
 /// Django's `offer_for`: `closes_at` is the event's end, for a type without its own.
-pub(crate) fn offer_for(ticket_type: &CountedType, now: &str, closes_at: &str) -> Offer {
+pub(crate) fn offer_for(ticket_type: &CountedType, now: &Stamp, closes_at: &str) -> Offer {
     let remaining = ticket_type.quantity.map(|quantity| {
         quantity
             .saturating_sub(ticket_type.sold)

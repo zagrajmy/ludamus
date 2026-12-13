@@ -833,21 +833,21 @@ async fn close_stale_listings(now: Timestamp) -> laravel::Result<u64> {
     if closed.is_empty() {
         return Ok(0);
     }
-    let ids = serde_json::to_string(&closed)?;
-    db::query!("UPDATE listing SET status = 'closed' WHERE id IN (SELECT value FROM json_each({ids}))")
+    let ids = &closed;
+    db::query!("UPDATE listing SET status = 'closed' WHERE id IN ({...ids})")
         .update()
         .await?;
     let waiting: Vec<Waiting> = db::query!(
         "SELECT r.user_id AS user_id, r.listing_id AS listing_id, l.title AS title, u.language AS language
            FROM listing_response r JOIN listing l ON l.id = r.listing_id JOIN \"user\" u ON u.id = r.user_id
-          WHERE r.listing_id IN (SELECT value FROM json_each({ids})) AND r.status = 'waiting'
+          WHERE r.listing_id IN ({...ids}) AND r.status = 'waiting'
           ORDER BY r.listing_id, r.id"
     )
     .select_as()
     .await?;
     db::query!(
         "UPDATE listing_response SET status = 'not_chosen'
-          WHERE listing_id IN (SELECT value FROM json_each({ids})) AND status = 'waiting'"
+          WHERE listing_id IN ({...ids}) AND status = 'waiting'"
     )
     .update()
     .await?;

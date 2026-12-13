@@ -4,9 +4,10 @@
 //! The database is built from `tests/fixtures/schema.sql` (Django's tables, no rows).
 
 #[cfg(test)]
+mod support;
+
+#[cfg(test)]
 mod production {
-    use std::path::PathBuf;
-    use std::sync::atomic::{AtomicUsize, Ordering};
 
     use base64::Engine;
     use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -14,27 +15,17 @@ mod production {
     use laravel::testing::prelude::*;
     use serde_json::Value;
 
-    const SCHEMA: &str = include_str!("fixtures/schema.sql");
     const HOST: &str = "root.test";
 
-    static DATABASES: AtomicUsize = AtomicUsize::new(0);
-
-    fn database_path() -> PathBuf {
-        let number = DATABASES.fetch_add(1, Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!("zagrajmy-production-{}-{number}.sqlite3", std::process::id()));
-        // NOTE: a file left by an earlier run with the same process id would carry its rows.
-        drop(std::fs::remove_file(&path));
-        path
-    }
-
     fn production_app() -> Application {
-        let url = format!("sqlite://{}?mode=rwc", database_path().display());
+        let database = crate::support::database("production", "");
         app::configure()
             .for_testing(env!("CARGO_MANIFEST_DIR"))
             .with_envs([
                 ("APP_URL", format!("https://{HOST}")),
-                ("DB_CONNECTION", "sqlite".to_owned()),
-                ("DATABASE_URL", url),
+                ("DB_CONNECTION", database.connection),
+                ("DATABASE_URL", database.url),
+                ("MAIL_FILE_DIR", database.mail_dir),
                 ("DJANGO_SECRET_KEY", "production-test-secret".to_owned()),
                 ("ENV", "production".to_owned()),
                 ("ROOT_DOMAIN", HOST.to_owned()),
@@ -48,13 +39,13 @@ mod production {
     }
 
     async fn seed() -> laravel::Result<()> {
-        db::default_connection()?.query(SCHEMA).unprepared().await?;
+        crate::support::build_schema().await?;
         db::query!(
             "INSERT INTO django_site (id, name, domain) VALUES (1, 'Root', 'root.test');
              INSERT INTO sphere (id, name, site_id, allow_facilitator_session_edit, logo, logo_original_name,
                    encounters_policy, event_cover_buttons_at_bottom, visibility, parley_enabled,
                    parley_events_enabled, parley_organizers_enabled, require_session_space)
-             VALUES (1, 'Root', 1, 0, '', '', 'disabled', 0, 'public', 0, 0, 0, 0);"
+             VALUES (1, 'Root', 1, FALSE, '', '', 'disabled', FALSE, 'public', FALSE, FALSE, FALSE, FALSE);"
         )
         .unprepared()
         .await?;
@@ -64,7 +55,7 @@ mod production {
     /// The `redirect_to` a sign-in keeps in the browser's Django session for after Auth0.
     async fn kept_return_address(session_key: &str) -> laravel::Result<Option<String>> {
         let data = db::default_connection()?
-            .query("SELECT session_data FROM django_session WHERE session_key = ?")
+            .query("SELECT session_data FROM django_session WHERE session_key = $1")
             .bind(session_key.to_owned())
             .scalar::<String>()
             .await?
@@ -209,7 +200,7 @@ mod production {
         seed().await?;
         db::query!(
             "INSERT INTO external_tool (name, slug, url, allowed_domains, is_active, creation_time, modification_time)
-             VALUES ('Tables', 'tables', 'https://tables.example.test:8443/start', 'login.example.test', 1,
+             VALUES ('Tables', 'tables', 'https://tables.example.test:8443/start', 'login.example.test', TRUE,
                    '2030-01-01 00:00:00', '2030-01-01 00:00:00')"
         )
         .insert()

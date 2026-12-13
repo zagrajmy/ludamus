@@ -15,6 +15,7 @@ use ts_rs::TS;
 use crate::dates;
 use crate::http::context::Context;
 use crate::http::shell::{set_title, shell};
+use crate::stamp::Stamp;
 use crate::tickets::{MAX_TICKETS_PER_ORDER, OfferState, money, shop};
 
 #[derive(db::FromRow)]
@@ -22,9 +23,9 @@ struct ShopEvent {
     id: i64,
     name: String,
     slug: String,
-    start_time: String,
-    end_time: String,
-    publication_time: Option<String>,
+    start_time: Stamp,
+    end_time: Stamp,
+    publication_time: Option<Stamp>,
     visibility: String,
 }
 

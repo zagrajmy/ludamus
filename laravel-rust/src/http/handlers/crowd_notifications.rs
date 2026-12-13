@@ -38,7 +38,7 @@ pub(crate) async fn show(request: Request) -> laravel::Result<Response> {
     .select_as()
     .await?;
     let mention_mail_enabled =
-        db::query!("SELECT COUNT(*) FROM parley_mention_mail WHERE user_id = {user_id} AND enabled = 0")
+        db::query!("SELECT COUNT(*) FROM parley_mention_mail WHERE user_id = {user_id} AND enabled = FALSE")
             .scalar::<i64>()
             .await?
             .unwrap_or(0)

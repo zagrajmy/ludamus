@@ -12,6 +12,7 @@ use ts_rs::TS;
 
 use crate::http::context::{Locale, parse_stored, stored};
 use crate::http::panel::{Panel, panel};
+use crate::stamp::Stamp;
 
 /// Django's `TimeSlotsPageView.DAYS_PER_PAGE`.
 const DAYS_PER_PAGE: usize = 3;
@@ -21,8 +22,8 @@ const FORM_ERRORS: &str = "__all__";
 #[derive(Clone, db::FromRow)]
 struct SlotRow {
     id: i64,
-    start_time: String,
-    end_time: String,
+    start_time: Stamp,
+    end_time: Stamp,
     used: bool,
 }
 

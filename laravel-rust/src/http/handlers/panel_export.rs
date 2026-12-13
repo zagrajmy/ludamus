@@ -1,7 +1,7 @@
 //! One spreadsheet download per organizer list (Django's `PanelExportPageView`): every row
 //! the list's filters match, in the columns ticked on the Export tab.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use laravel::db;
 use laravel::http::header;
@@ -13,6 +13,7 @@ use ts_rs::TS;
 use crate::http::handlers::panel_columns::{self as columns, Column};
 use crate::http::handlers::{panel_facilitators as facilitators, panel_proposals as proposals};
 use crate::http::panel::{Panel, panel, query_pairs};
+use crate::stamp::Stamp;
 
 const ODS_CONTENT_TYPE: &str = "application/vnd.oasis.opendocument.spreadsheet";
 const FIELD_PREFIX: &str = "field_";
@@ -101,8 +102,9 @@ struct DiscountRow {
 #[derive(db::FromRow)]
 struct ScheduleRow {
     facilitator_id: i64,
-    sessions: i64,
-    minutes: f64,
+    session_id: i64,
+    start_time: Stamp,
+    end_time: Stamp,
 }
 
 type Cells = HashMap<i64, HashMap<String, String>>;
@@ -177,19 +179,26 @@ async fn facilitator_cells(panel: &Panel, picked: &[Column], cells: &mut Cells) 
     }
     if ticked(&SCHEDULE_KEYS) {
         let schedule: Vec<ScheduleRow> = db::query!(
-            "SELECT sf.facilitator_id AS facilitator_id, COUNT(DISTINCT s.id) AS sessions,
-                    COALESCE(SUM((julianday(a.end_time) - julianday(a.start_time)) * 1440.0), 0.0) AS minutes
+            "SELECT sf.facilitator_id AS facilitator_id, s.id AS session_id,
+                    a.start_time AS start_time, a.end_time AS end_time
                FROM session_facilitators sf
                JOIN session s ON s.id = sf.session_id AND s.deleted_at IS NULL AND s.event_id = {event_id}
-               JOIN agenda_item a ON a.session_id = s.id
-              GROUP BY sf.facilitator_id"
+               JOIN agenda_item a ON a.session_id = s.id"
         )
         .select_as()
         .await?;
+        let mut scheduled: HashMap<i64, (HashSet<i64>, f64)> = HashMap::new();
         for row in schedule {
-            let hours = (row.minutes.round() / 60.0).to_string();
-            let cells = cells.entry(row.facilitator_id).or_default();
-            cells.insert("scheduled_sessions".to_owned(), row.sessions.to_string());
+            let (sessions, minutes) = scheduled.entry(row.facilitator_id).or_default();
+            sessions.insert(row.session_id);
+            if let (Some(start), Some(end)) = (row.start_time.timestamp(), row.end_time.timestamp()) {
+                *minutes += end.duration_since(start).as_secs_f64() / 60.0;
+            }
+        }
+        for (facilitator_id, (sessions, minutes)) in scheduled {
+            let hours = (minutes.round() / 60.0).to_string();
+            let cells = cells.entry(facilitator_id).or_default();
+            cells.insert("scheduled_sessions".to_owned(), sessions.len().to_string());
             cells.insert("scheduled_hours".to_owned(), hours);
         }
     }

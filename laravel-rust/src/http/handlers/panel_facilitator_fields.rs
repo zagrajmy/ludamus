@@ -11,6 +11,7 @@ use ts_rs::TS;
 
 use crate::http::context::Locale;
 use crate::propose_form::{self as form, Answers, Errors, Input, OrgField, answered, check_fields, unfold};
+use crate::stamp::Stamp;
 
 /// The form names of personal-data answers, as Django's `PERSONAL_PREFIX` makes them.
 pub(crate) const PREFIX: &str = "personal";
@@ -271,7 +272,7 @@ pub(crate) async fn save(
     tx: &mut db::AnyTransaction<'_>,
     keys: (i64, i64),
     answers: &[(i64, Value)],
-    now: &str,
+    now: &Stamp,
 ) -> laravel::Result<Vec<Value>> {
     let (event_id, facilitator_id) = keys;
     let before: Vec<ValueRow> = db::query!(

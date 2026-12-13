@@ -11,13 +11,14 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use crate::http::panel::{Panel, panel};
+use crate::stamp::Stamp;
 
 #[derive(db::FromRow)]
 struct Row {
     description: Option<String>,
     allow_anonymous_proposals: Option<bool>,
-    proposal_start_time: Option<String>,
-    proposal_end_time: Option<String>,
+    proposal_start_time: Option<Stamp>,
+    proposal_end_time: Option<Stamp>,
 }
 
 #[derive(Serialize, TS)]

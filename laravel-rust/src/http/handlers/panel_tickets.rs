@@ -17,6 +17,7 @@ use ts_rs::TS;
 use crate::dates;
 use crate::http::context::Locale;
 use crate::http::panel::{Panel, panel};
+use crate::stamp::Stamp;
 use crate::tickets::{
     counted_types, estimated_net, estimated_stripe_fees, fee_bps, fee_percent, holds_after, money, payout_status,
 };
@@ -118,7 +119,7 @@ struct OrderFound {
     status: String,
     currency: String,
     total: i64,
-    creation_time: String,
+    creation_time: Stamp,
 }
 
 #[derive(db::FromRow)]

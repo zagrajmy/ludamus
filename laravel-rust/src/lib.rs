@@ -7,6 +7,7 @@ mod console;
 mod cover_design;
 mod dates;
 mod deployment;
+mod dialect;
 mod django_session;
 mod enrollment;
 mod http;

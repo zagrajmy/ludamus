@@ -8,9 +8,10 @@
 //! `scripts/schema-fixture.mjs` regenerates from a seeded Django database.
 
 #[cfg(test)]
+mod support;
+
+#[cfg(test)]
 mod panel {
-    use std::path::PathBuf;
-    use std::sync::atomic::{AtomicUsize, Ordering};
 
     use base64::Engine;
     use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -19,51 +20,38 @@ mod panel {
     use laravel::testing::prelude::*;
     use sha2::{Digest, Sha256};
 
-    const SCHEMA: &str = include_str!("fixtures/schema.sql");
     const SECRET: &str = "foreign-ids-test-secret";
     const HOST: &str = "panel.test";
     const SESSION_KEY: &str = "manager-session-key";
     const PASSWORD: &str = "pbkdf2_sha256$1$salt$hash";
 
-    static DATABASES: AtomicUsize = AtomicUsize::new(0);
-
-    fn database_path() -> PathBuf {
-        let number = DATABASES.fetch_add(1, Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!("zagrajmy-rust-{}-{number}.sqlite3", std::process::id()));
-        // NOTE: a file left by an earlier run with the same process id would carry its rows.
-        drop(std::fs::remove_file(&path));
-        path
-    }
-
     fn panel_app() -> Application {
-        let database = database_path();
-        let mail_dir = format!("{}-mail", database.display());
-        drop(std::fs::remove_dir_all(&mail_dir));
-        let url = format!("sqlite://{}?mode=rwc", database.display());
+        let database = crate::support::database("panel", "");
         app::configure()
             .for_testing(env!("CARGO_MANIFEST_DIR"))
             .with_envs([
                 ("APP_URL", format!("http://{HOST}")),
-                ("DB_CONNECTION", "sqlite".to_owned()),
-                ("DATABASE_URL", url),
+                ("DB_CONNECTION", database.connection),
+                ("DATABASE_URL", database.url),
+                ("MAIL_FILE_DIR", database.mail_dir),
                 ("DJANGO_SECRET_KEY", SECRET.to_owned()),
                 ("INERTIA_SSR", "false".to_owned()),
                 ("LOG_LEVEL", "error".to_owned()),
                 ("MAIL_MAILER", "file".to_owned()),
-                ("MAIL_FILE_DIR", mail_dir),
             ])
             .create()
     }
 
     /// The panel on a file database in WAL mode, as the seeded one is, for requests that race.
     fn panel_wal_app() -> Application {
-        let url = format!("sqlite://{}?mode=rwc&journal_mode=wal", database_path().display());
+        let database = crate::support::database("panel", "&journal_mode=wal");
         app::configure()
             .for_testing(env!("CARGO_MANIFEST_DIR"))
             .with_envs([
                 ("APP_URL", format!("http://{HOST}")),
-                ("DB_CONNECTION", "sqlite".to_owned()),
-                ("DATABASE_URL", url),
+                ("DB_CONNECTION", database.connection),
+                ("DATABASE_URL", database.url),
+                ("MAIL_FILE_DIR", database.mail_dir),
                 ("DJANGO_SECRET_KEY", SECRET.to_owned()),
                 ("INERTIA_SSR", "false".to_owned()),
                 ("LOG_LEVEL", "error".to_owned()),
@@ -73,12 +61,7 @@ mod panel {
 
     /// The mail the test's app wrote, beside its database.
     async fn mailed() -> laravel::Result<Vec<String>> {
-        let database = db::default_connection()?
-            .query("SELECT file FROM pragma_database_list WHERE name = 'main'")
-            .scalar::<String>()
-            .await?
-            .unwrap_or_default();
-        Ok(std::fs::read_dir(format!("{database}-mail")).map_or_else(
+        Ok(std::fs::read_dir(crate::support::mail_dir().await?).map_or_else(
             |_| Vec::new(),
             |entries| {
                 entries
@@ -130,7 +113,7 @@ mod panel {
                    auto_confirm_sessions, use_session_cover_placeholders, use_participants_label,
                    cover_image_original_name, logo_original_name, address, visibility)
              VALUES ({slug}, {slug}, '', '2030-05-01 08:00:00.000000', '2030-05-03 20:00:00.000000', {sphere_id},
-                   '', '', 0, 0, 0, '', '', '', 'public')
+                   '', '', FALSE, FALSE, FALSE, '', '', '', 'public')
              RETURNING id"
         )
         .insert_returning_id()
@@ -141,24 +124,23 @@ mod panel {
     /// Two spheres, a manager of the first signed in, and three events: two in the manager's
     /// sphere and one in the other.
     async fn seed() -> laravel::Result<Events> {
-        db::default_connection()?.query(SCHEMA).unprepared().await?;
-        app::jobs::create_table().await?;
+        crate::support::build_schema().await?;
         db::query!(
             "INSERT INTO django_site (id, name, domain) VALUES (1, 'Panel', 'panel.test'), (2, 'Other', 'other.test');
              INSERT INTO sphere (id, name, site_id, allow_facilitator_session_edit, logo, logo_original_name,
                    encounters_policy, event_cover_buttons_at_bottom, visibility, parley_enabled,
                    parley_events_enabled, parley_organizers_enabled, require_session_space)
-             VALUES (1, 'Panel', 1, 0, '', '', 'disabled', 0, 'public', 0, 0, 0, 0),
-                    (2, 'Other', 2, 0, '', '', 'disabled', 0, 'public', 0, 0, 0, 0);"
+             VALUES (1, 'Panel', 1, FALSE, '', '', 'disabled', FALSE, 'public', FALSE, FALSE, FALSE, FALSE),
+                    (2, 'Other', 2, FALSE, '', '', 'disabled', FALSE, 'public', FALSE, FALSE, FALSE, FALSE);"
         )
         .unprepared()
         .await?;
         db::query!(
-            "INSERT INTO user (id, password, is_superuser, date_joined, email, is_active, is_staff, name, slug,
+            "INSERT INTO \"user\" (id, password, is_superuser, date_joined, email, is_active, is_staff, name, slug,
                    user_type, username, discord_username, avatar_url, claim_token, email_verified,
                    pending_email, age_band, privacy_revision, language, avatar_source, uploaded_avatar)
-             VALUES (1, {PASSWORD}, 0, '2030-01-01 00:00:00.000000', 'manager@panel.test', 1, 0, 'Manager',
-                   'manager', 'active', 'manager', '', '', '', 1, '', '', '', 'en', 'gravatar', '')"
+             VALUES (1, {PASSWORD}, FALSE, '2030-01-01 00:00:00.000000', 'manager@panel.test', TRUE, FALSE, 'Manager',
+                   'manager', 'active', 'manager', '', '', '', TRUE, '', '', '00000000000000000000000000000000', 'en', 'gravatar', '')"
         )
         .insert()
         .await?;
@@ -201,7 +183,7 @@ mod panel {
         let id = db::query!(
             "INSERT INTO proposal_category (name, slug, max_participants_limit, min_participants_limit, event_id,
                    durations, description, offer_claim_window, promotion_mode, asks_availability)
-             VALUES ({slug}, {slug}, 6, 1, {event_id}, '[]', '', 86400000000, 'off', 0)
+             VALUES ({slug}, {slug}, 6, 1, {event_id}, '[]', '', 86400000000, 'off', FALSE)
              RETURNING id"
         )
         .insert_returning_id()
@@ -234,11 +216,11 @@ mod panel {
             .await
             .assert_redirect_to("/panel/event/ours/venues/");
 
-        let kept = count("SELECT COUNT(*) FROM space WHERE id = ?", sibling).await?;
+        let kept = count("SELECT COUNT(*) FROM space WHERE id = $1", sibling).await?;
         assert_eq!(kept, 1, "the other event's space is still there");
-        let copied = count("SELECT COUNT(*) FROM space WHERE event_id = ?", events.foreign).await?;
+        let copied = count("SELECT COUNT(*) FROM space WHERE event_id = $1", events.foreign).await?;
         assert_eq!(copied, 0, "nothing was copied into another sphere's event");
-        let allowed = count("SELECT COUNT(*) FROM space WHERE event_id = ?", events.sibling).await?;
+        let allowed = count("SELECT COUNT(*) FROM space WHERE event_id = $1", events.sibling).await?;
         assert_eq!(allowed, 2, "the same sphere's event takes the copy");
         Ok(())
     }
@@ -253,7 +235,7 @@ mod panel {
             .await
             .assert_redirect_to("/panel/event/ours/cfp/");
 
-        let kept = count("SELECT COUNT(*) FROM proposal_category WHERE id = ?", sibling).await?;
+        let kept = count("SELECT COUNT(*) FROM proposal_category WHERE id = $1", sibling).await?;
         assert_eq!(kept, 1, "the other event's category is still there");
         Ok(())
     }
@@ -261,7 +243,7 @@ mod panel {
     async fn insert_track(event_id: i64, slug: &str) -> laravel::Result<i64> {
         let id = db::query!(
             "INSERT INTO track (name, slug, is_public, creation_time, modification_time, event_id)
-             VALUES ({slug}, {slug}, 1, '2030-01-01 00:00:00', '2030-01-01 00:00:00', {event_id})
+             VALUES ({slug}, {slug}, TRUE, '2030-01-01 00:00:00', '2030-01-01 00:00:00', {event_id})
              RETURNING id"
         )
         .insert_returning_id()
@@ -291,9 +273,9 @@ mod panel {
             .assert_status(422)
             .assert_json_missing_path("errors.name");
 
-        let kept = count("SELECT COUNT(*) FROM track WHERE id = ? AND name = 'lantern'", sibling).await?;
+        let kept = count("SELECT COUNT(*) FROM track WHERE id = $1 AND name = 'lantern'", sibling).await?;
         assert_eq!(kept, 1, "the other event's track is still there, unchanged");
-        let created = count("SELECT COUNT(*) FROM track WHERE event_id = ?", events.ours).await?;
+        let created = count("SELECT COUNT(*) FROM track WHERE event_id = $1", events.ours).await?;
         assert_eq!(created, 0, "no track was made with another event's space");
         Ok(())
     }
@@ -303,7 +285,7 @@ mod panel {
         seed().await?;
         let foreign = db::query!(
             "INSERT INTO announcement (title, content, is_published, creation_time, modification_time, sphere_id)
-             VALUES ('Theirs', 'Body', 1, '2030-01-01 00:00:00', '2030-01-01 00:00:00', 2)
+             VALUES ('Theirs', 'Body', TRUE, '2030-01-01 00:00:00', '2030-01-01 00:00:00', 2)
              RETURNING id"
         )
         .insert_returning_id()
@@ -321,7 +303,7 @@ mod panel {
             .assert_redirect_to("/multiverse/panel/announcements/");
 
         let kept = count(
-            "SELECT COUNT(*) FROM announcement WHERE id = ? AND title = 'Theirs'",
+            "SELECT COUNT(*) FROM announcement WHERE id = $1 AND title = 'Theirs'",
             foreign,
         )
         .await?;
@@ -338,7 +320,7 @@ mod panel {
                  min_age, status, contact_email, duration, cover_image, event_id, ident, cover_image_original_name,
                  facilitator_name, schedule_confirmed, contact_language)
              VALUES ('Theirs', 'theirs', '', '2030-01-01 00:00:00', '2030-01-01 00:00:00', 0, 0, 'pending', '',
-                 '', '', {sibling}, 'theirs', '', '', 0, 'en')
+                 '', '', {sibling}, 'theirs', '', '', FALSE, 'en')
              RETURNING id"
         )
         .insert_returning_id()
@@ -352,7 +334,7 @@ mod panel {
             .assert_redirect_to("/panel/event/ours/proposals/");
 
         let pending = count(
-            "SELECT COUNT(*) FROM session WHERE id = ? AND status = 'pending'",
+            "SELECT COUNT(*) FROM session WHERE id = $1 AND status = 'pending'",
             foreign,
         )
         .await?;
@@ -367,7 +349,7 @@ mod panel {
         seed().await?;
         db::query!(
             "INSERT INTO notification_subscription (muted, source, creation_time, sphere_id, user_id)
-             VALUES (0, 'visit', '2030-01-01 00:00:00', 1, 1)"
+             VALUES (FALSE, 'visit', '2030-01-01 00:00:00', 1, 1)"
         )
         .insert()
         .await?;
@@ -378,13 +360,13 @@ mod panel {
             .await
             .assert_redirect_to("/multiverse/panel/announcements/");
         let queued = count(
-            "SELECT COUNT(*) FROM rust_job WHERE kind = 'announcement_fanout' AND ? = 1",
+            "SELECT COUNT(*) FROM rust_job WHERE kind = 'announcement_fanout' AND $1 = 1",
             1,
         )
         .await?;
         assert_eq!(queued, 1, "the write queued its fanout");
         assert_eq!(
-            count("SELECT COUNT(*) FROM notification WHERE recipient_id = ?", 1).await?,
+            count("SELECT COUNT(*) FROM notification WHERE recipient_id = $1", 1).await?,
             0,
             "nobody is rung yet"
         );
@@ -392,7 +374,7 @@ mod panel {
         app::jobs::run_due("test", laravel::now().timestamp()).await?;
 
         let rung = count(
-            "SELECT COUNT(*) FROM notification WHERE recipient_id = ? AND kind = 'announcement' AND title = 'Doors open at nine'",
+            "SELECT COUNT(*) FROM notification WHERE recipient_id = $1 AND kind = 'announcement' AND title = 'Doors open at nine'",
             1,
         )
         .await?;
@@ -405,7 +387,7 @@ mod panel {
         app: Application,
     ) -> laravel::Result<()> {
         seed().await?;
-        db::query!("UPDATE sphere SET parley_enabled = 1, parley_events_enabled = 1 WHERE id = 1")
+        db::query!("UPDATE sphere SET parley_enabled = TRUE, parley_events_enabled = TRUE WHERE id = 1")
             .update()
             .await?;
         let keeps_events_only = serde_json::json!({ "encounters_policy": "managers", "parley_enabled": "on" });
@@ -438,7 +420,7 @@ mod panel {
             .assert_redirect_to("/multiverse/panel/");
         assert_eq!(
             count(
-                "SELECT COUNT(*) FROM rust_job WHERE kind = 'parley_revocation' AND ? = 1",
+                "SELECT COUNT(*) FROM rust_job WHERE kind = 'parley_revocation' AND $1 = 1",
                 1
             )
             .await?,
@@ -457,7 +439,7 @@ mod panel {
                  min_age, status, contact_email, duration, cover_image, event_id, ident, cover_image_original_name,
                  facilitator_name, schedule_confirmed, contact_language, presenter_id)
              VALUES ('Dragon hunt', 'dragon-hunt', '', '2030-01-01 00:00:00', '2030-01-01 00:00:00', 0, 0, 'pending',
-                 '', '', '', {ours}, 'dragon-hunt', '', '', 0, 'en', 1)
+                 '', '', '', {ours}, 'dragon-hunt', '', '', FALSE, 'en', 1)
              RETURNING id"
         )
         .insert_returning_id()
@@ -470,7 +452,7 @@ mod panel {
             .await
             .assert_redirect_to("/panel/event/ours/proposals/");
         assert_eq!(
-            count("SELECT COUNT(*) FROM rust_job WHERE kind = 'mail' AND ? = 1", 1).await?,
+            count("SELECT COUNT(*) FROM rust_job WHERE kind = 'mail' AND $1 = 1", 1).await?,
             1,
             "the acceptance queued one mail"
         );
@@ -493,7 +475,7 @@ mod panel {
         let id = db::query!(
             "INSERT INTO facilitator (display_name, slug, event_id, accreditation_type, internal_comment, ident,
                  is_collective)
-             VALUES ({slug}, {slug}, {event_id}, 'none', '', {slug}, 0)
+             VALUES ({slug}, {slug}, {event_id}, 'none', '', {slug}, FALSE)
              RETURNING id"
         )
         .insert_returning_id()
@@ -520,7 +502,7 @@ mod panel {
             .assert_status(404);
 
         let left = count(
-            "SELECT COUNT(*) FROM facilitator WHERE id > ? AND slug IN ('ada', 'bea')",
+            "SELECT COUNT(*) FROM facilitator WHERE id > $1 AND slug IN ('ada', 'bea')",
             0,
         )
         .await?;
@@ -535,7 +517,7 @@ mod panel {
         let field = db::query!(
             r#"INSERT INTO personal_data_field (name, slug, "order", event_id, field_type, is_multiple, allow_custom,
                    help_text, question, max_length, is_public, is_required)
-               VALUES ('Pronouns', 'pronouns', 0, {sibling}, 'text', 0, 0, '', 'Pronouns?', 0, 0, 0)
+               VALUES ('Pronouns', 'pronouns', 0, {sibling}, 'text', FALSE, FALSE, '', 'Pronouns?', 0, FALSE, FALSE)
                RETURNING id"#
         )
         .insert_returning_id()
@@ -547,7 +529,7 @@ mod panel {
             .await
             .assert_redirect_to("/panel/event/ours/cfp/personal-data/");
 
-        let kept = count("SELECT COUNT(*) FROM personal_data_field WHERE id = ?", field).await?;
+        let kept = count("SELECT COUNT(*) FROM personal_data_field WHERE id = $1", field).await?;
         assert_eq!(kept, 1, "the other event's field is still there");
         Ok(())
     }
@@ -569,10 +551,10 @@ mod panel {
             .await
             .assert_redirect_to("/panel/event/ours/cfp/session-fields/");
 
-        let created = count("SELECT COUNT(*) FROM session_field WHERE event_id = ?", events.ours).await?;
+        let created = count("SELECT COUNT(*) FROM session_field WHERE event_id = $1", events.ours).await?;
         assert_eq!(created, 1, "the field was created in the event the URL names");
         let required = count(
-            "SELECT COUNT(*) FROM session_field_requirement WHERE category_id = ?",
+            "SELECT COUNT(*) FROM session_field_requirement WHERE category_id = $1",
             sibling,
         )
         .await?;
@@ -604,7 +586,7 @@ mod panel {
             .assert_redirect_to("/panel/event/ours/settings/availability/");
 
         let kept = count(
-            "SELECT COUNT(*) FROM time_slot WHERE id = ? AND start_time = '2030-05-01 08:00:00.000000'",
+            "SELECT COUNT(*) FROM time_slot WHERE id = $1 AND start_time = '2030-05-01 08:00:00.000000'",
             slot,
         )
         .await?;
@@ -626,7 +608,7 @@ mod panel {
             .assert_redirect_to("/panel/");
 
         let saved = count(
-            "SELECT COUNT(*) FROM event_proposal_settings WHERE event_id = ?",
+            "SELECT COUNT(*) FROM event_proposal_settings WHERE event_id = $1",
             events.foreign,
         )
         .await?;
@@ -652,10 +634,10 @@ mod panel {
             .await
             .assert_redirect_back_with_errors(&["based_on"]);
 
-        let created = count("SELECT COUNT(*) FROM event WHERE sphere_id = ?", 1).await?;
+        let created = count("SELECT COUNT(*) FROM event WHERE sphere_id = $1", 1).await?;
         assert_eq!(created, 2, "no event was created");
         let copied = count(
-            "SELECT COUNT(*) FROM space WHERE name = 'secret' AND event_id <> ?",
+            "SELECT COUNT(*) FROM space WHERE name = 'secret' AND event_id <> $1",
             events.foreign,
         )
         .await?;
@@ -680,7 +662,7 @@ mod panel {
         let field = db::query!(
             r#"INSERT INTO session_field (name, slug, field_type, "order", event_id, is_multiple, allow_custom,
                    help_text, question, max_length, icon, is_public, show_on_cards)
-               VALUES ('Genre', 'genre', 'select', 0, {source}, 0, 0, '', 'Genre?', 0, '', 1, 1)
+               VALUES ('Genre', 'genre', 'select', 0, {source}, FALSE, FALSE, '', 'Genre?', 0, '', TRUE, TRUE)
                RETURNING id"#
         )
         .insert_returning_id()
@@ -689,7 +671,7 @@ mod panel {
         db::query!(
             r#"INSERT INTO session_field_option (label, value, "order", field_id) VALUES ('Horror', 'Horror', 0, {field});
                INSERT INTO session_field_requirement (is_required, category_id, field_id, "order")
-               VALUES (1, {category}, {field}, 0)"#
+               VALUES (TRUE, {category}, {field}, 0)"#
         )
         .statement()
         .await?;
@@ -717,20 +699,20 @@ mod panel {
             .await?
             .unwrap_or_default();
         let nested = count(
-            "SELECT COUNT(*) FROM space c JOIN space p ON p.id = c.parent_id WHERE c.event_id = ?",
+            "SELECT COUNT(*) FROM space c JOIN space p ON p.id = c.parent_id WHERE c.event_id = $1",
             sequel,
         )
         .await?;
         assert_eq!(nested, 1, "the venue tree keeps its shape");
         let required = count(
             "SELECT COUNT(*) FROM session_field_requirement r JOIN proposal_category c ON c.id = r.category_id
-             JOIN session_field f ON f.id = r.field_id AND f.event_id = c.event_id WHERE c.event_id = ?",
+             JOIN session_field f ON f.id = r.field_id AND f.event_id = c.event_id WHERE c.event_id = $1",
             sequel,
         )
         .await?;
         assert_eq!(required, 1, "the category asks for the copied field");
         let options = count(
-            "SELECT COUNT(*) FROM session_field_option o JOIN session_field f ON f.id = o.field_id WHERE f.event_id = ?",
+            "SELECT COUNT(*) FROM session_field_option o JOIN session_field f ON f.id = o.field_id WHERE f.event_id = $1",
             sequel,
         )
         .await?;
@@ -738,7 +720,7 @@ mod panel {
         // NOTE: the source starts on 1 May 08:00 UTC and the sequel at 10:00 in Warsaw on
         // 1 June, 08:00 UTC, so every date moves by 31 days.
         let moved = count(
-            "SELECT COUNT(*) FROM time_slot WHERE event_id = ?
+            "SELECT COUNT(*) FROM time_slot WHERE event_id = $1
                AND start_time = '2030-06-01 10:00:00.000000' AND end_time = '2030-06-01 12:00:00.000000'",
             sequel,
         )
@@ -776,7 +758,7 @@ mod panel {
                  min_age, status, contact_email, duration, cover_image, event_id, ident, cover_image_original_name,
                  facilitator_name, schedule_confirmed, contact_language)
              VALUES ({slug}, {slug}, '', '2030-01-01 00:00:00', '2030-01-01 00:00:00', 0, 0, 'accepted', '',
-                 '', '', {event_id}, {slug}, '', '', 0, 'en')
+                 '', '', {event_id}, {slug}, '', '', FALSE, 'en')
              RETURNING id"
         )
         .insert_returning_id()
@@ -818,9 +800,9 @@ mod panel {
                 .await
                 .assert_status(422);
         }
-        let stray_session = count("SELECT COUNT(*) FROM agenda_item WHERE session_id = ?", theirs).await?;
+        let stray_session = count("SELECT COUNT(*) FROM agenda_item WHERE session_id = $1", theirs).await?;
         assert_eq!(stray_session, 0, "another event's session was not placed");
-        let stray_room = count("SELECT COUNT(*) FROM agenda_item WHERE space_id = ?", their_room).await?;
+        let stray_room = count("SELECT COUNT(*) FROM agenda_item WHERE space_id = $1", their_room).await?;
         assert_eq!(stray_room, 0, "nothing was placed in another event's room");
 
         app.post("/panel/event/ours/timetable/do/assign/")
@@ -828,7 +810,7 @@ mod panel {
             .form(placement(ours, room))
             .await
             .assert_status(204);
-        let placed = count("SELECT COUNT(*) FROM agenda_item WHERE session_id = ?", ours).await?;
+        let placed = count("SELECT COUNT(*) FROM agenda_item WHERE session_id = $1", ours).await?;
         assert_eq!(placed, 1, "this event's session lands in this event's room");
         Ok(())
     }
@@ -858,12 +840,12 @@ mod panel {
 
         let kept = count(
             "SELECT COUNT(*) FROM agenda_item a JOIN session s ON s.id = a.session_id
-              WHERE a.session_id = ? AND s.schedule_confirmed = 0",
+              WHERE a.session_id = $1 AND s.schedule_confirmed = FALSE",
             theirs,
         )
         .await?;
         assert_eq!(kept, 1, "the other event's session stays placed and unconfirmed");
-        let logged = count("SELECT COUNT(*) FROM schedule_change_log WHERE session_id = ?", theirs).await?;
+        let logged = count("SELECT COUNT(*) FROM schedule_change_log WHERE session_id = $1", theirs).await?;
         assert_eq!(logged, 0, "no change was logged against it");
         Ok(())
     }
@@ -879,7 +861,7 @@ mod panel {
             "INSERT INTO schedule_change_log (action, new_start_time, new_end_time, creation_time, event_id,
                  new_space_id, session_id, important)
              VALUES ('assign', '2030-05-01 10:00:00.000000', '2030-05-01 11:00:00.000000', '2030-01-01 00:00:00',
-                 {sibling}, {their_room}, {theirs}, 0)
+                 {sibling}, {their_room}, {theirs}, FALSE)
              RETURNING id"
         )
         .insert_returning_id()
@@ -893,7 +875,7 @@ mod panel {
             .await
             .assert_status(422);
 
-        let kept = count("SELECT COUNT(*) FROM agenda_item WHERE session_id = ?", theirs).await?;
+        let kept = count("SELECT COUNT(*) FROM agenda_item WHERE session_id = $1", theirs).await?;
         assert_eq!(kept, 1, "the other event's placement was not undone");
         Ok(())
     }
@@ -914,7 +896,7 @@ mod panel {
             .await
             .assert_status(400);
         let untouched = count(
-            "SELECT COUNT(*) FROM space WHERE id = ? AND programme_order = 0",
+            "SELECT COUNT(*) FROM space WHERE id = $1 AND programme_order = 0",
             theirs,
         )
         .await?;
@@ -925,7 +907,7 @@ mod panel {
             .json(serde_json::json!({ "space_ids": [second, first] }))
             .await
             .assert_status(200);
-        let moved = count("SELECT programme_order FROM space WHERE id = ?", first).await?;
+        let moved = count("SELECT programme_order FROM space WHERE id = $1", first).await?;
         assert_eq!(moved, 1, "the first room now comes second");
         Ok(())
     }
@@ -945,7 +927,7 @@ mod panel {
         }
 
         let untouched = count(
-            "SELECT COUNT(*) FROM facilitator WHERE id = ? AND accreditation_type = 'none' AND deleted_at IS NULL",
+            "SELECT COUNT(*) FROM facilitator WHERE id = $1 AND accreditation_type = 'none' AND deleted_at IS NULL",
             theirs,
         )
         .await?;
@@ -954,7 +936,7 @@ mod panel {
             "the other event's facilitator is neither a guest nor deleted"
         );
         let handled = count(
-            "SELECT COUNT(*) FROM facilitator WHERE id = ? AND accreditation_type = 'guest' AND deleted_at IS NOT NULL",
+            "SELECT COUNT(*) FROM facilitator WHERE id = $1 AND accreditation_type = 'guest' AND deleted_at IS NOT NULL",
             ours,
         )
         .await?;
@@ -972,7 +954,7 @@ mod panel {
             db::query!(
                 "INSERT INTO personal_data_field (name, slug, \"order\", event_id, field_type, is_multiple, allow_custom,
                      help_text, question, max_length, is_public, is_required)
-                 VALUES ({name}, {name}, 0, {event_id}, 'text', 0, 0, '', {name}, 10, 0, 0)"
+                 VALUES ({name}, {name}, 0, {event_id}, 'text', FALSE, FALSE, '', {name}, 10, FALSE, FALSE)"
             )
             .insert()
             .await?;
@@ -996,19 +978,19 @@ mod panel {
 
         let answers = count(
             "SELECT COUNT(*) FROM personal_data_field_value v JOIN personal_data_field f ON f.id = v.field_id
-              WHERE v.event_id = ? AND f.slug = 'Shirt' AND v.value = '\"L\"'",
+              WHERE v.event_id = $1 AND f.slug = 'Shirt' AND v.value = '\"L\"'",
             events.ours,
         )
         .await?;
         assert_eq!(answers, 1, "the answer to this event's question is stored");
         let stray = count(
-            "SELECT COUNT(*) FROM personal_data_field_value WHERE event_id = ?",
+            "SELECT COUNT(*) FROM personal_data_field_value WHERE event_id = $1",
             events.sibling,
         )
         .await?;
         assert_eq!(stray, 0, "nothing answers the other event's question");
         let refused = count(
-            "SELECT COUNT(*) FROM facilitator WHERE event_id = ? AND display_name = 'Ash'",
+            "SELECT COUNT(*) FROM facilitator WHERE event_id = $1 AND display_name = 'Ash'",
             events.ours,
         )
         .await?;
@@ -1021,7 +1003,7 @@ mod panel {
         let events = seed().await?;
         let ours = insert_space(events.ours, "hall").await?;
         let sibling = insert_space(events.sibling, "annex").await?;
-        let printed = "SELECT COUNT(*) FROM event WHERE id = ? AND printables_last_printed_at IS NOT NULL";
+        let printed = "SELECT COUNT(*) FROM event WHERE id = $1 AND printables_last_printed_at IS NOT NULL";
 
         app.get(format!("/event/ours/print/?material=timetable&scope={sibling}"))
             .cookie("sessionid", SESSION_KEY)
@@ -1052,11 +1034,11 @@ mod panel {
         let events = seed().await?;
         let sibling = events.sibling;
         db::query!(
-            "INSERT INTO user (id, password, is_superuser, date_joined, email, is_active, is_staff, name, slug,
+            "INSERT INTO \"user\" (id, password, is_superuser, date_joined, email, is_active, is_staff, name, slug,
                    user_type, username, discord_username, avatar_url, claim_token, email_verified,
                    pending_email, age_band, privacy_revision, language, avatar_source, uploaded_avatar)
-             VALUES (2, '', 0, '2030-01-01 00:00:00.000000', '', 1, 0, '', 'code_abc123', 'anonymous',
-                   'code_abc123', '', '', '', 0, '', '', '', 'en', 'gravatar', '')"
+             VALUES (2, '', FALSE, '2030-01-01 00:00:00.000000', '', TRUE, FALSE, '', 'code_abc123', 'anonymous',
+                   'code_abc123', '', '', '', FALSE, '', '', '00000000000000000000000000000000', 'en', 'gravatar', '')"
         )
         .insert()
         .await?;
@@ -1065,7 +1047,7 @@ mod panel {
                    min_age, status, contact_email, duration, cover_image, event_id, ident,
                    cover_image_original_name, facilitator_name, schedule_confirmed, contact_language)
              VALUES ('Duel', 'duel', '', '2030-01-01 00:00:00', '2030-01-01 00:00:00', 4, 0, 'scheduled', '',
-                   'PT2H', '', {sibling}, 'duel', '', 'Host', 1, 'en')
+                   'PT2H', '', {sibling}, 'duel', '', 'Host', TRUE, 'en')
              RETURNING id"
         )
         .insert_returning_id()
@@ -1077,8 +1059,8 @@ mod panel {
             "anonymous_event_id": events.ours,
             "anonymous_user_code": "abc123",
         });
-        let seats = "SELECT COUNT(*) FROM session_participant WHERE session_id = ?";
-        let named = "SELECT COUNT(*) FROM user WHERE id = ? AND name <> ''";
+        let seats = "SELECT COUNT(*) FROM session_participant WHERE session_id = $1";
+        let named = "SELECT COUNT(*) FROM \"user\" WHERE id = $1 AND name <> ''";
 
         // NOTE: refused through its own event's address, the code is sent back to the event it
         // was activated for, which shows the request reached the anonymous state.
@@ -1109,7 +1091,7 @@ mod panel {
                  min_age, status, contact_email, duration, cover_image, event_id, ident, cover_image_original_name,
                  facilitator_name, schedule_confirmed, contact_language)
              VALUES ('Placed', 'placed', '', '2030-01-01 00:00:00', '2030-01-01 00:00:00', 0, 0, 'accepted', '',
-                 '', '', {event_id}, 'placed', '', '', 0, 'en')
+                 '', '', {event_id}, 'placed', '', '', FALSE, 'en')
              RETURNING id"
         )
         .insert_returning_id()
@@ -1155,7 +1137,7 @@ mod panel {
             .await
             .assert_redirect_to("/panel/event/ours/facilitators/");
         let unclaimed = count(
-            "SELECT COUNT(*) FROM facilitator WHERE id = ? AND organizer_id IS NULL",
+            "SELECT COUNT(*) FROM facilitator WHERE id = $1 AND organizer_id IS NULL",
             theirs,
         )
         .await?;
@@ -1169,13 +1151,13 @@ mod panel {
             .assert_redirect_to("/panel/event/ours/facilitators/");
 
         let confirmed = count(
-            "SELECT COUNT(*) FROM session WHERE id = ? AND schedule_confirmed",
+            "SELECT COUNT(*) FROM session WHERE id = $1 AND schedule_confirmed",
             session,
         )
         .await?;
         assert_eq!(confirmed, 0, "the other event's session stays unconfirmed");
         let held = count(
-            "SELECT COUNT(*) FROM facilitator WHERE id = ? AND organizer_id = 1",
+            "SELECT COUNT(*) FROM facilitator WHERE id = $1 AND organizer_id = 1",
             theirs,
         )
         .await?;
@@ -1192,7 +1174,7 @@ mod panel {
             "INSERT INTO discount (deleted_at, kind, value, note, creation_time, modification_time, event_id,
                  facilitator_id, from_rules)
              VALUES (NULL, 'percentage', '10.00', '', '2026-01-01 00:00:00', '2026-01-01 00:00:00',
-                     {sibling}, {theirs}, 0)
+                     {sibling}, {theirs}, FALSE)
              RETURNING id"
         )
         .insert_returning_id()
@@ -1210,13 +1192,13 @@ mod panel {
             .assert_redirect_to("/panel/event/ours/discounts/");
 
         let live = count(
-            "SELECT COUNT(*) FROM discount WHERE facilitator_id = ? AND deleted_at IS NULL",
+            "SELECT COUNT(*) FROM discount WHERE facilitator_id = $1 AND deleted_at IS NULL",
             theirs,
         )
         .await?;
         assert_eq!(live, 1, "no second discount is added for the other event's facilitator");
         let kept = count(
-            "SELECT COUNT(*) FROM discount WHERE id = ? AND deleted_at IS NULL",
+            "SELECT COUNT(*) FROM discount WHERE id = $1 AND deleted_at IS NULL",
             discount,
         )
         .await?;
@@ -1229,7 +1211,7 @@ mod panel {
     #[laravel::test(app = panel_app)]
     async fn a_ban_names_a_person_by_email_and_revokes_their_chat_pass(app: Application) -> laravel::Result<()> {
         let events = seed().await?;
-        db::query!("UPDATE sphere SET parley_enabled = 1 WHERE id = 1")
+        db::query!("UPDATE sphere SET parley_enabled = TRUE WHERE id = 1")
             .update()
             .await?;
         insert_person(7, "rowdy", "active", None).await?;
@@ -1246,13 +1228,13 @@ mod panel {
             .assert_redirect_to("/panel/event/ours/bans/");
 
         let banned = count(
-            "SELECT COUNT(*) FROM event_ban WHERE user_id = 7 AND reason = 'shouted' AND event_id = ?",
+            "SELECT COUNT(*) FROM event_ban WHERE user_id = 7 AND reason = 'shouted' AND event_id = $1",
             events.ours,
         )
         .await?;
         assert_eq!(banned, 1, "the person is banned from this event");
         assert_eq!(
-            count("SELECT COUNT(*) FROM event_ban WHERE ? = 1", 1).await?,
+            count("SELECT COUNT(*) FROM event_ban WHERE $1 = 1", 1).await?,
             1,
             "an unknown identifier bans nobody, and no other event gets the ban"
         );
@@ -1284,7 +1266,7 @@ mod panel {
                  min_age, status, contact_email, duration, cover_image, event_id, ident, cover_image_original_name,
                  facilitator_name, schedule_confirmed, contact_language)
              VALUES ('Ours', 'ours', '', '2030-01-01 00:00:00', '2030-01-01 00:00:00', 6, 0, 'accepted', '',
-                 '', '', {ours}, 'ours', '', '', 0, 'en')
+                 '', '', {ours}, 'ours', '', '', FALSE, 'en')
              RETURNING id"
         )
         .insert_returning_id()
@@ -1307,7 +1289,11 @@ mod panel {
             .await
             .assert_redirect_to("/event/ours/");
 
-        let written = count("SELECT COUNT(*) FROM session_participant WHERE session_id = ?", session).await?;
+        let written = count(
+            "SELECT COUNT(*) FROM session_participant WHERE session_id = $1",
+            session,
+        )
+        .await?;
         assert_eq!(written, 0, "the banned person is not seated");
         Ok(())
     }
@@ -1331,7 +1317,7 @@ mod panel {
             .await
             .assert_redirect_to("/panel/event/ours/bans/");
 
-        let kept = count("SELECT COUNT(*) FROM event_ban WHERE id = ?", ban).await?;
+        let kept = count("SELECT COUNT(*) FROM event_ban WHERE id = $1", ban).await?;
         assert_eq!(kept, 1, "the other event's ban stays");
         Ok(())
     }
@@ -1343,7 +1329,7 @@ mod panel {
         let ticket_type = db::query!(
             "INSERT INTO ticket_type (name, description, price, currency, quantity, sales_start, sales_end,
                  is_archived, \"order\", creation_time, modification_time, event_id)
-             VALUES ('Weekend', '', 5000, 'pln', NULL, NULL, NULL, 0, 0, '2026-01-01 00:00:00',
+             VALUES ('Weekend', '', 5000, 'pln', NULL, NULL, NULL, FALSE, 0, '2026-01-01 00:00:00',
                      '2026-01-01 00:00:00', {sibling})
              RETURNING id"
         )
@@ -1383,7 +1369,7 @@ mod panel {
             .assert_redirect_to("/panel/event/ours/tickets/");
 
         let kept = count(
-            "SELECT COUNT(*) FROM ticket_type WHERE id = ? AND name = 'Weekend' AND price = 5000 AND is_archived = 0",
+            "SELECT COUNT(*) FROM ticket_type WHERE id = $1 AND name = 'Weekend' AND price = 5000 AND is_archived = FALSE",
             ticket_type,
         )
         .await?;
@@ -1392,7 +1378,7 @@ mod panel {
             "the other event's ticket type is neither renamed nor taken off sale"
         );
         let paid = count(
-            "SELECT COUNT(*) FROM ticket_order WHERE id = ? AND status = 'paid'",
+            "SELECT COUNT(*) FROM ticket_order WHERE id = $1 AND status = 'paid'",
             order,
         )
         .await?;
@@ -1407,7 +1393,7 @@ mod panel {
         let window = db::query!(
             "INSERT INTO enrollment_config (start_time, end_time, percentage_slots, event_id, limit_to_end_time,
                  banner_text, max_waitlist_sessions, restrict_to_configured_users, allow_anonymous_enrollment)
-             VALUES ('2026-01-01 00:00:00', '2026-02-01 00:00:00', 100, {sibling}, 0, 'theirs', 10, 0, 0)
+             VALUES ('2026-01-01 00:00:00', '2026-02-01 00:00:00', 100, {sibling}, FALSE, 'theirs', 10, FALSE, FALSE)
              RETURNING id"
         )
         .insert_returning_id()
@@ -1431,7 +1417,7 @@ mod panel {
             .assert_redirect_to("/panel/event/ours/settings/enrollment/");
 
         let kept = count(
-            "SELECT COUNT(*) FROM enrollment_config WHERE id = ? AND banner_text = 'theirs' AND percentage_slots = 100",
+            "SELECT COUNT(*) FROM enrollment_config WHERE id = $1 AND banner_text = 'theirs' AND percentage_slots = 100",
             window,
         )
         .await?;
@@ -1446,7 +1432,7 @@ mod panel {
         let field = db::query!(
             r#"INSERT INTO session_field (name, slug, field_type, "order", event_id, is_multiple, allow_custom,
                    help_text, question, max_length, icon, is_public, show_on_cards)
-               VALUES ('Secret', 'secret', 'text', 0, {sibling}, 0, 0, '', 'Secret?', 0, '', 1, 1)
+               VALUES ('Secret', 'secret', 'text', 0, {sibling}, FALSE, FALSE, '', 'Secret?', 0, '', TRUE, TRUE)
                RETURNING id"#
         )
         .insert_returning_id()
@@ -1472,11 +1458,11 @@ mod panel {
             format!("{name}@other.test")
         };
         db::query!(
-            "INSERT INTO user (id, password, is_superuser, date_joined, email, is_active, is_staff, name, slug,
+            "INSERT INTO \"user\" (id, password, is_superuser, date_joined, email, is_active, is_staff, name, slug,
                    user_type, username, discord_username, avatar_url, claim_token, email_verified,
                    pending_email, age_band, privacy_revision, language, avatar_source, uploaded_avatar, manager_id)
-             VALUES ({id}, '', 0, '2030-01-01 00:00:00.000000', {email}, 1, 0, {name}, {name}, {user_type},
-                   {name}, '', '', '', 1, '', '16_plus', '', 'en', 'gravatar', '', {manager_id})"
+             VALUES ({id}, '', FALSE, '2030-01-01 00:00:00.000000', {email}, TRUE, FALSE, {name}, {name}, {user_type},
+                   {name}, '', '', '', TRUE, '', '16_plus', '00000000000000000000000000000000', 'en', 'gravatar', '', {manager_id})"
         )
         .insert()
         .await?;
@@ -1503,7 +1489,7 @@ mod panel {
     async fn a_party_link_joins_its_party_and_its_chat(app: Application) -> laravel::Result<()> {
         seed().await?;
         insert_person(7, "leader", "active", None).await?;
-        db::query!("UPDATE user SET age_band = '16_plus' WHERE id = 1")
+        db::query!("UPDATE \"user\" SET age_band = '16_plus' WHERE id = 1")
             .update()
             .await?;
         let party = db::query!(
@@ -1524,7 +1510,7 @@ mod panel {
             .await
             .assert_redirect_to("/crowd/profile/parties/");
         assert_eq!(
-            count("SELECT COUNT(*) FROM party_membership WHERE member_id = ?", 1).await?,
+            count("SELECT COUNT(*) FROM party_membership WHERE member_id = $1", 1).await?,
             0,
             "a token naming no party joins nothing"
         );
@@ -1534,21 +1520,21 @@ mod panel {
             .assert_redirect_to(format!("/crowd/profile/parties/{party}/"));
 
         let joined = count(
-            "SELECT COUNT(*) FROM party_membership WHERE member_id = 1 AND status = 'active' AND party_id = ?",
+            "SELECT COUNT(*) FROM party_membership WHERE member_id = 1 AND status = 'active' AND party_id = $1",
             party,
         )
         .await?;
         assert_eq!(joined, 1, "the person is an active member");
         let chat = count(
             "SELECT COUNT(*) FROM parley_conversation_member m JOIN parley_conversation c ON c.id = m.conversation_id
-              WHERE c.party_id = ?",
+              WHERE c.party_id = $1",
             party,
         )
         .await?;
         assert_eq!(chat, 2, "the party's chat holds both members");
         assert_eq!(
             count(
-                "SELECT COUNT(*) FROM rust_job WHERE kind = 'parley_membership' AND ? = 1",
+                "SELECT COUNT(*) FROM rust_job WHERE kind = 'parley_membership' AND $1 = 1",
                 1
             )
             .await?,
@@ -1581,7 +1567,7 @@ mod panel {
         let invited = insert_membership(10, 4, "invited").await?;
         let subscription = db::query!(
             "INSERT INTO notification_subscription (muted, source, creation_time, sphere_id, user_id)
-             VALUES (0, 'visit', '2030-01-01 00:00:00.000000', 1, 2)
+             VALUES (FALSE, 'visit', '2030-01-01 00:00:00.000000', 1, 2)
              RETURNING id"
         )
         .insert_returning_id()
@@ -1617,25 +1603,25 @@ mod panel {
             .await
             .assert_status(404);
 
-        let party_kept = "SELECT COUNT(*) FROM party WHERE id = ? AND name = 'Rooks' AND invite_token = 'rook-token'";
+        let party_kept = "SELECT COUNT(*) FROM party WHERE id = $1 AND name = 'Rooks' AND invite_token = 'rook-token'";
         assert_eq!(
             count(party_kept, 10).await?,
             1,
             "the party keeps its name and invite link"
         );
-        let members = "SELECT COUNT(*) FROM party_membership WHERE party_id = ?";
+        let members = "SELECT COUNT(*) FROM party_membership WHERE party_id = $1";
         assert_eq!(count(members, 10).await?, 3, "nobody joined or was removed");
-        let pending = "SELECT COUNT(*) FROM party_membership WHERE id = ? AND status = 'invited'";
+        let pending = "SELECT COUNT(*) FROM party_membership WHERE id = $1 AND status = 'invited'";
         assert_eq!(
             count(pending, invited).await?,
             1,
             "another person's invite stays pending"
         );
-        let consent = "SELECT COUNT(*) FROM party_membership WHERE consent_mode <> 'accept_invites' AND party_id = ?";
+        let consent = "SELECT COUNT(*) FROM party_membership WHERE consent_mode <> 'accept_invites' AND party_id = $1";
         assert_eq!(count(consent, 10).await?, 0, "no consent changed");
-        let bells = "SELECT COUNT(*) FROM notification WHERE recipient_id = ?";
+        let bells = "SELECT COUNT(*) FROM notification WHERE recipient_id = $1";
         assert_eq!(count(bells, 1).await?, 0, "no invite was sent");
-        let muted = "SELECT COUNT(*) FROM notification_subscription WHERE id = ? AND muted = 1";
+        let muted = "SELECT COUNT(*) FROM notification_subscription WHERE id = $1 AND muted = TRUE";
         assert_eq!(
             count(muted, subscription).await?,
             0,
@@ -1650,7 +1636,7 @@ mod panel {
     #[laravel::test(app = panel_app)]
     async fn dashboard_actions_reach_only_the_members_own_rows(app: Application) -> laravel::Result<()> {
         let events = seed().await?;
-        db::query!("UPDATE user SET age_band = '16_plus' WHERE id = 1")
+        db::query!("UPDATE \"user\" SET age_band = '16_plus' WHERE id = 1")
             .update()
             .await?;
         insert_person(2, "rook", "active", None).await?;
@@ -1659,7 +1645,7 @@ mod panel {
              INSERT INTO sphere (id, name, site_id, allow_facilitator_session_edit, logo, logo_original_name,
                    encounters_policy, event_cover_buttons_at_bottom, visibility, parley_enabled,
                    parley_events_enabled, parley_organizers_enabled, require_session_space)
-             VALUES (3, 'Hidden', 3, 0, '', '', 'disabled', 0, 'private', 0, 0, 0, 0);
+             VALUES (3, 'Hidden', 3, FALSE, '', '', 'disabled', FALSE, 'private', FALSE, FALSE, FALSE, FALSE);
              INSERT INTO sphere_subscription (creation_time, sphere_id, user_id)
              VALUES ('2030-01-01 00:00:00.000000', 2, 2);"
         )
@@ -1671,7 +1657,7 @@ mod panel {
                  min_age, status, contact_email, duration, cover_image, event_id, ident, cover_image_original_name,
                  facilitator_name, schedule_confirmed, contact_language)
              VALUES ('Duel', 'duel', '', '2030-01-01 00:00:00', '2030-01-01 00:00:00', 2, 0, 'accepted', '',
-                 '', '', {foreign}, 'duel', '', '', 0, 'en')
+                 '', '', {foreign}, 'duel', '', '', FALSE, 'en')
              RETURNING id"
         )
         .insert_returning_id()
@@ -1701,14 +1687,14 @@ mod panel {
             .await
             .assert_redirect_to("/dashboard/");
 
-        let mine = "SELECT COUNT(*) FROM sphere_subscription WHERE user_id = ?";
+        let mine = "SELECT COUNT(*) FROM sphere_subscription WHERE user_id = $1";
         assert_eq!(
             count(mine, 1).await?,
             0,
             "no subscription to the root, a private or a missing sphere"
         );
         assert_eq!(count(mine, 2).await?, 1, "another person's subscription stays");
-        let offered = "SELECT COUNT(*) FROM session_participant WHERE session_id = ? AND status = 'offered'";
+        let offered = "SELECT COUNT(*) FROM session_participant WHERE session_id = $1 AND status = 'offered'";
         assert_eq!(
             count(offered, session).await?,
             1,
@@ -1790,15 +1776,15 @@ mod panel {
             .assert_redirect_to("/event/ours/tickets/orders/guest-order/");
 
         let untouched = count(
-            "SELECT COUNT(*) FROM ticket_order WHERE id = ? AND buyer_id IS NULL",
+            "SELECT COUNT(*) FROM ticket_order WHERE id = $1 AND buyer_id IS NULL",
             sibling,
         )
         .await?;
         assert_eq!(untouched, 1, "the other event's order is still a guest's");
-        let still_held = count("SELECT COUNT(*) FROM ticket_order WHERE id = ? AND buyer_id = 2", held).await?;
+        let still_held = count("SELECT COUNT(*) FROM ticket_order WHERE id = $1 AND buyer_id = 2", held).await?;
         assert_eq!(still_held, 1, "another person's order stays theirs");
         let unclaimed = count(
-            "SELECT COUNT(*) FROM ticket_order WHERE id = ? AND buyer_id IS NULL",
+            "SELECT COUNT(*) FROM ticket_order WHERE id = $1 AND buyer_id IS NULL",
             guest,
         )
         .await?;
@@ -1809,7 +1795,11 @@ mod panel {
             .cookie("sessionid", SESSION_KEY)
             .await
             .assert_redirect_to("/event/ours/tickets/orders/guest-order/");
-        let claimed = count("SELECT COUNT(*) FROM ticket_order WHERE id = ? AND buyer_id = 1", guest).await?;
+        let claimed = count(
+            "SELECT COUNT(*) FROM ticket_order WHERE id = $1 AND buyer_id = 1",
+            guest,
+        )
+        .await?;
         assert_eq!(claimed, 1, "the link signed for this account claims the order");
         Ok(())
     }
@@ -1840,9 +1830,13 @@ mod panel {
             .await
             .assert_status(404);
 
-        let kept = count("SELECT COUNT(*) FROM shadowban WHERE owner_id = ? AND target_id = 3", 2).await?;
+        let kept = count(
+            "SELECT COUNT(*) FROM shadowban WHERE owner_id = $1 AND target_id = 3",
+            2,
+        )
+        .await?;
         assert_eq!(kept, 1, "another person's shadowban stays");
-        let own = count("SELECT COUNT(*) FROM shadowban WHERE owner_id = ?", 1).await?;
+        let own = count("SELECT COUNT(*) FROM shadowban WHERE owner_id = $1", 1).await?;
         assert_eq!(own, 0, "the viewer never shadowbans themself");
         app.get("/crowd/profile/safety/")
             .cookie("sessionid", SESSION_KEY)
@@ -1857,7 +1851,7 @@ mod panel {
                  min_age, status, contact_email, duration, cover_image, event_id, ident, cover_image_original_name,
                  facilitator_name, schedule_confirmed, contact_language, presenter_id)
              VALUES ({slug}, {slug}, '', '2030-01-01 00:00:00', '2030-01-01 00:00:00', 0, 0, 'pending', '',
-                 '', '', {event_id}, {slug}, '', 'Host', 0, 'en', {presenter})
+                 '', '', {event_id}, {slug}, '', 'Host', FALSE, 'en', {presenter})
              RETURNING id"
         )
         .insert_returning_id()
@@ -1868,7 +1862,7 @@ mod panel {
     #[laravel::test(app = panel_app)]
     async fn a_presenter_edits_only_their_own_session_in_the_event_named(app: Application) -> laravel::Result<()> {
         let events = seed().await?;
-        db::query!("UPDATE event SET allow_facilitator_session_edit = 1")
+        db::query!("UPDATE event SET allow_facilitator_session_edit = TRUE")
             .update()
             .await?;
         let own = insert_presented_session(events.ours, "own", Some(1)).await?;
@@ -1889,7 +1883,7 @@ mod panel {
                 .await
                 .assert_status(404);
         }
-        let renamed = "SELECT COUNT(*) FROM session WHERE title = 'Renamed' AND id <> ?";
+        let renamed = "SELECT COUNT(*) FROM session WHERE title = 'Renamed' AND id <> $1";
         assert_eq!(count(renamed, own).await?, 0, "no one else's session was renamed");
 
         app.post(format!("/event/ours/session/{own}/edit/"))
@@ -1898,9 +1892,9 @@ mod panel {
             .form(edit)
             .await
             .assert_no_content();
-        let changed = "SELECT COUNT(*) FROM session WHERE id = ? AND title = 'Renamed'";
+        let changed = "SELECT COUNT(*) FROM session WHERE id = $1 AND title = 'Renamed'";
         assert_eq!(count(changed, own).await?, 1, "the presenter's own session is renamed");
-        let logged = "SELECT COUNT(*) FROM content_change_log WHERE session_id = ?";
+        let logged = "SELECT COUNT(*) FROM content_change_log WHERE session_id = $1";
         assert_eq!(count(logged, own).await?, 1, "the edit is in the change log");
         Ok(())
     }
@@ -1908,7 +1902,7 @@ mod panel {
     #[laravel::test(app = panel_app)]
     async fn a_deletion_approval_names_only_the_panel_event(app: Application) -> laravel::Result<()> {
         let events = seed().await?;
-        let deleted = "SELECT COUNT(*) FROM event WHERE id = ? AND deleted_at IS NOT NULL";
+        let deleted = "SELECT COUNT(*) FROM event WHERE id = $1 AND deleted_at IS NOT NULL";
 
         app.post("/panel/event/theirs/settings/do/approve-deletion")
             .cookie("sessionid", SESSION_KEY)
@@ -1952,7 +1946,7 @@ mod panel {
                    share_code, header_image, creation_time, creator_id, sphere_id, header_image_original_name,
                    is_public)
              VALUES ('Abroad', '', '', '2030-05-01 18:00:00', NULL, '', 0, 'ABROAD', '', '2030-01-01 00:00:00',
-                   1, 2, '', 0)
+                   1, 2, '', FALSE)
              RETURNING id"
         )
         .insert_returning_id()
@@ -1971,7 +1965,7 @@ mod panel {
             .cookie("sessionid", SESSION_KEY)
             .await
             .assert_status(404);
-        let signups = "SELECT COUNT(*) FROM encounter_rsvp WHERE encounter_id = ?";
+        let signups = "SELECT COUNT(*) FROM encounter_rsvp WHERE encounter_id = $1";
         assert_eq!(
             count(signups, theirs).await?,
             0,
@@ -2016,11 +2010,11 @@ mod panel {
             .await
             .assert_redirect_to("/multiverse/panel/guilds/");
         assert_eq!(
-            count("SELECT COUNT(*) FROM guild WHERE id = ? AND name = 'Abroad'", theirs).await?,
+            count("SELECT COUNT(*) FROM guild WHERE id = $1 AND name = 'Abroad'", theirs).await?,
             1
         );
         assert_eq!(
-            count("SELECT COUNT(*) FROM guild_membership WHERE guild_id = ?", theirs).await?,
+            count("SELECT COUNT(*) FROM guild_membership WHERE guild_id = $1", theirs).await?,
             1,
             "another sphere's roster is left as it was"
         );
@@ -2058,7 +2052,7 @@ mod panel {
             .form([("guild_pk", home.to_string())])
             .await
             .assert_redirect_to("/panel/event/ours/facilitators/");
-        let marked = "SELECT COUNT(*) FROM facilitator WHERE id = ? AND guild_id IS NOT NULL";
+        let marked = "SELECT COUNT(*) FROM facilitator WHERE id = $1 AND guild_id IS NOT NULL";
         assert_eq!(count(marked, ours).await?, 0, "another sphere's guild is not attached");
         assert_eq!(
             count(marked, sibling).await?,
@@ -2095,7 +2089,7 @@ mod panel {
         }
         assert_eq!(
             count(
-                "SELECT COUNT(*) FROM sphere_invitation WHERE id = ? AND token_hash = 'abroad-hash'",
+                "SELECT COUNT(*) FROM sphere_invitation WHERE id = $1 AND token_hash = 'abroad-hash'",
                 theirs
             )
             .await?,
@@ -2124,7 +2118,7 @@ mod panel {
             .await
             .assert_status(404);
         assert_eq!(
-            count("SELECT COUNT(*) FROM parley_mention_mail WHERE user_id = ?", 1).await?,
+            count("SELECT COUNT(*) FROM parley_mention_mail WHERE user_id = $1", 1).await?,
             0,
             "a link signed under another salt turns nobody's mail off"
         );
@@ -2136,7 +2130,7 @@ mod panel {
             .assert_status(200);
         assert_eq!(
             count(
-                "SELECT COUNT(*) FROM parley_mention_mail WHERE user_id = ? AND enabled = 0",
+                "SELECT COUNT(*) FROM parley_mention_mail WHERE user_id = $1 AND enabled = FALSE",
                 1
             )
             .await?,
@@ -2202,14 +2196,14 @@ mod panel {
             .assert_ok();
 
         let kept = count(
-            "SELECT COUNT(*) FROM event_map WHERE id = ? AND name = 'Annex'",
+            "SELECT COUNT(*) FROM event_map WHERE id = $1 AND name = 'Annex'",
             sibling,
         )
         .await?;
         assert_eq!(kept, 1, "the other event's map is still there, unchanged");
-        let linked = count("SELECT COUNT(*) FROM event_map_spaces WHERE eventmap_id = ?", sibling).await?;
+        let linked = count("SELECT COUNT(*) FROM event_map_spaces WHERE eventmap_id = $1", sibling).await?;
         assert_eq!(linked, 0, "the other event's map was given no venue");
-        let ours_linked = count("SELECT COUNT(*) FROM event_map_spaces WHERE eventmap_id = ?", ours).await?;
+        let ours_linked = count("SELECT COUNT(*) FROM event_map_spaces WHERE eventmap_id = $1", ours).await?;
         assert_eq!(ours_linked, 0, "our map was not given another event's venue");
 
         app.post(format!("/event/ours/maps/{ours}/do/attach"))
@@ -2217,7 +2211,7 @@ mod panel {
             .json(serde_json::json!({ "spaces": [our_space] }))
             .await
             .assert_redirect_to("/event/ours/maps/");
-        let attached = count("SELECT COUNT(*) FROM event_map_spaces WHERE eventmap_id = ?", ours).await?;
+        let attached = count("SELECT COUNT(*) FROM event_map_spaces WHERE eventmap_id = $1", ours).await?;
         assert_eq!(attached, 1, "our own venue is attached");
         Ok(())
     }
@@ -2242,7 +2236,7 @@ mod panel {
             .assert_status(404);
 
         let open = count(
-            "SELECT COUNT(*) FROM moderation_case WHERE id = ? AND status = 'open'",
+            "SELECT COUNT(*) FROM moderation_case WHERE id = $1 AND status = 'open'",
             case,
         )
         .await?;
@@ -2268,11 +2262,11 @@ mod panel {
     async fn only_its_author_closes_a_listing(app: Application) -> laravel::Result<()> {
         seed().await?;
         db::query!(
-            "INSERT INTO user (id, password, is_superuser, date_joined, email, is_active, is_staff, name, slug,
+            "INSERT INTO \"user\" (id, password, is_superuser, date_joined, email, is_active, is_staff, name, slug,
                    user_type, username, discord_username, avatar_url, claim_token, email_verified,
                    pending_email, age_band, privacy_revision, language, avatar_source, uploaded_avatar)
-             VALUES (2, '', 0, '2030-01-01 00:00:00.000000', 'author@panel.test', 1, 0, 'Author',
-                   'author', 'active', 'author', '', '', '', 1, '', '', '', 'en', 'gravatar', '')"
+             VALUES (2, '', FALSE, '2030-01-01 00:00:00.000000', 'author@panel.test', TRUE, FALSE, 'Author',
+                   'author', 'active', 'author', '', '', '', TRUE, '', '', '00000000000000000000000000000000', 'en', 'gravatar', '')"
         )
         .insert()
         .await?;
@@ -2288,9 +2282,13 @@ mod panel {
             .await
             .assert_redirect_to(format!("/board/{own}/"));
 
-        let open = count("SELECT COUNT(*) FROM listing WHERE id = ? AND status = 'open'", foreign).await?;
+        let open = count(
+            "SELECT COUNT(*) FROM listing WHERE id = $1 AND status = 'open'",
+            foreign,
+        )
+        .await?;
         assert_eq!(open, 1, "someone else's listing stays open");
-        let closed = count("SELECT COUNT(*) FROM listing WHERE id = ? AND status = 'closed'", own).await?;
+        let closed = count("SELECT COUNT(*) FROM listing WHERE id = $1 AND status = 'closed'", own).await?;
         assert_eq!(closed, 1, "the author's own listing closes");
         Ok(())
     }
@@ -2315,11 +2313,11 @@ mod panel {
         for (id, slug) in [(2, "author"), (3, "player")] {
             let email = format!("{slug}@panel.test");
             db::query!(
-                "INSERT INTO user (id, password, is_superuser, date_joined, email, is_active, is_staff, name, slug,
+                "INSERT INTO \"user\" (id, password, is_superuser, date_joined, email, is_active, is_staff, name, slug,
                        user_type, username, discord_username, avatar_url, claim_token, email_verified,
                        pending_email, age_band, privacy_revision, language, avatar_source, uploaded_avatar)
-                 VALUES ({id}, '', 0, '2030-01-01 00:00:00.000000', {email}, 1, 0, {slug},
-                       {slug}, 'active', {slug}, '', '', '', 1, '', '', '', 'en', 'gravatar', '')"
+                 VALUES ({id}, '', FALSE, '2030-01-01 00:00:00.000000', {email}, TRUE, FALSE, {slug},
+                       {slug}, 'active', {slug}, '', '', '', TRUE, '', '', '00000000000000000000000000000000', 'en', 'gravatar', '')"
             )
             .insert()
             .await?;
@@ -2357,18 +2355,18 @@ mod panel {
             .assert_redirect_to(format!("/board/{own}/responses/"));
 
         let waiting = count(
-            "SELECT COUNT(*) FROM listing_response WHERE listing_id = ? AND status = 'waiting'",
+            "SELECT COUNT(*) FROM listing_response WHERE listing_id = $1 AND status = 'waiting'",
             foreign,
         )
         .await?;
         assert_eq!(waiting, 1, "a response to someone else's listing stays waiting");
         let joined = count(
-            "SELECT COUNT(*) FROM party_membership WHERE party_id = ?",
+            "SELECT COUNT(*) FROM party_membership WHERE party_id = $1",
             foreign_party,
         )
         .await?;
         assert_eq!(joined, 0, "nobody is invited into a party the author does not lead");
-        let parties = count("SELECT COUNT(*) FROM party WHERE leader_id = ?", 1).await?;
+        let parties = count("SELECT COUNT(*) FROM party WHERE leader_id = $1", 1).await?;
         assert_eq!(parties, 0, "no party is formed from a foreign response");
 
         app.post(format!("/board/{own}/responses/{to_own}/do/decline"))
@@ -2377,7 +2375,7 @@ mod panel {
             .await
             .assert_redirect_to(format!("/board/{own}/responses/"));
         let declined = count(
-            "SELECT COUNT(*) FROM listing_response WHERE id = ? AND status = 'declined'",
+            "SELECT COUNT(*) FROM listing_response WHERE id = $1 AND status = 'declined'",
             to_own,
         )
         .await?;
@@ -2423,9 +2421,12 @@ mod panel {
         Ok(())
     }
 
+    const SECRET_BYTES: &[u8] = &[0];
+
     async fn insert_export(event_id: i64) -> laravel::Result<i64> {
         db::query!(
-            "INSERT OR IGNORE INTO connection (id, display_name, sphere_id, secret) VALUES (1, 'Sheets', 1, x'00')"
+            "INSERT INTO connection (id, display_name, sphere_id, secret) VALUES (1, 'Sheets', 1, {SECRET_BYTES})
+             ON CONFLICT DO NOTHING"
         )
         .insert()
         .await?;
@@ -2464,7 +2465,7 @@ mod panel {
             .await
             .assert_redirect_to("/panel/event/ours/export/");
         let untouched = count(
-            "SELECT COUNT(*) FROM event_integration WHERE id = ? AND settings_json = '{}'",
+            "SELECT COUNT(*) FROM event_integration WHERE id = $1 AND settings_json = '{}'",
             sibling,
         )
         .await?;
@@ -2509,9 +2510,9 @@ mod panel {
             .await
             .assert_redirect_to("/crowd/profile/parties/");
 
-        let kept = count("SELECT COUNT(*) FROM user WHERE id = ? AND name = 'pip'", 3).await?;
+        let kept = count("SELECT COUNT(*) FROM \"user\" WHERE id = $1 AND name = 'pip'", 3).await?;
         assert_eq!(kept, 1, "another person's companion keeps its name");
-        let renamed = count("SELECT COUNT(*) FROM user WHERE id = ? AND name = 'Kitty'", 4).await?;
+        let renamed = count("SELECT COUNT(*) FROM \"user\" WHERE id = $1 AND name = 'Kitty'", 4).await?;
         assert_eq!(renamed, 1, "the manager's own companion is renamed");
         Ok(())
     }
@@ -2539,14 +2540,14 @@ mod panel {
             .json(listing(serde_json::json!(["7", "999"])))
             .await
             .assert_invalid(&["tags"]);
-        assert_eq!(count("SELECT COUNT(*) FROM listing WHERE author_id = ?", 1).await?, 0);
+        assert_eq!(count("SELECT COUNT(*) FROM listing WHERE author_id = $1", 1).await?, 0);
 
         app.post("/board/create/")
             .cookie("sessionid", SESSION_KEY)
             .json(listing(serde_json::json!(["7"])))
             .await
             .assert_status(302);
-        let tagged = count("SELECT COUNT(*) FROM listing_picked_tags WHERE tag_id = ?", 7).await?;
+        let tagged = count("SELECT COUNT(*) FROM listing_picked_tags WHERE tag_id = $1", 7).await?;
         assert_eq!(tagged, 1, "a known tag is saved with the listing");
         Ok(())
     }
@@ -2578,7 +2579,7 @@ mod panel {
             .json(notice("reporter5@panel.test"))
             .await
             .assert_invalid(&["form"]);
-        let cases = count("SELECT COUNT(*) FROM moderation_case WHERE id > ?", 0).await?;
+        let cases = count("SELECT COUNT(*) FROM moderation_case WHERE id > $1", 0).await?;
         assert_eq!(cases, 5, "the sixth notice in the hour opens no case");
         app.post("/report/")
             .header("host", HOST)
@@ -2610,7 +2611,7 @@ mod panel {
             .await?
             .unwrap_or_default();
         assert_eq!(receipts, 3, "the fourth notice naming the address sends it nothing");
-        let cases = count("SELECT COUNT(*) FROM moderation_case WHERE id > ?", 0).await?;
+        let cases = count("SELECT COUNT(*) FROM moderation_case WHERE id > $1", 0).await?;
         assert_eq!(cases, 4, "every notice still opens its case");
         Ok(())
     }
@@ -2639,7 +2640,7 @@ mod panel {
             .header("referer", "http://panel.test/panel/event/ours/venues/")
             .await
             .assert_redirect_to("http://panel.test/panel/event/ours/venues/");
-        let kept = count("SELECT COUNT(*) FROM space WHERE id = ?", hall).await?;
+        let kept = count("SELECT COUNT(*) FROM space WHERE id = $1", hall).await?;
         assert_eq!(kept, 1, "a reader's delete changes nothing");
 
         app.get("/panel/event/ours/venues/?tab=a&b=c")
@@ -2663,7 +2664,7 @@ mod panel {
             "INSERT INTO schedule_change_log (action, old_start_time, old_end_time, creation_time, event_id,
                  old_space_id, session_id, important)
              VALUES ('unassign', '2030-05-01 10:00:00.000000', '2030-05-01 11:00:00.000000', '2030-01-01 00:00:00',
-                 {ours}, {room}, {session}, 0)
+                 {ours}, {room}, {session}, FALSE)
              RETURNING id"
         )
         .insert_returning_id()
@@ -2691,7 +2692,7 @@ mod panel {
             [302, 422, 422, 422, 422, 422, 422, 422],
             "one revert wins, the others are refused cleanly"
         );
-        let placed = count("SELECT COUNT(*) FROM agenda_item WHERE session_id = ?", session).await?;
+        let placed = count("SELECT COUNT(*) FROM agenda_item WHERE session_id = $1", session).await?;
         assert_eq!(placed, 1, "the session is back once");
         Ok(())
     }

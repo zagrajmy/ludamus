@@ -19,6 +19,7 @@ use ts_rs::TS;
 use crate::http::context::{Context, Locale, stored};
 use crate::http::shell::{set_title, shell};
 use crate::jobs::{self, Job, Mail};
+use crate::stamp::Stamp;
 use crate::tickets::money;
 
 /// Django's `_SIGNATURE_TOLERANCE_SECONDS`.
@@ -547,7 +548,7 @@ struct OrderFound {
     status: String,
     currency: String,
     total: i64,
-    hold_until: String,
+    hold_until: Stamp,
 }
 
 #[derive(Serialize, TS)]
@@ -589,7 +590,7 @@ struct OrderPage {
     sign_up_url: String,
 }
 
-fn page_state(order: &OrderFound, now: &str) -> OrderPageState {
+fn page_state(order: &OrderFound, now: &Stamp) -> OrderPageState {
     match order.status.as_str() {
         "paid" => OrderPageState::Paid,
         "pending" if order.hold_until.as_str() > now => OrderPageState::Confirming,
@@ -642,7 +643,7 @@ struct OrderEvent {
     id: i64,
     name: String,
     slug: String,
-    publication_time: Option<String>,
+    publication_time: Option<Stamp>,
     visibility: String,
 }
 

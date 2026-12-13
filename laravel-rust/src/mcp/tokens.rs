@@ -78,7 +78,7 @@ pub(crate) async fn maintainer(header: Option<&str>) -> laravel::Result<Option<A
         return Ok(refuse("maintainer token without a user id"));
     };
     let user: Option<Found> =
-        db::query!("SELECT id FROM \"user\" WHERE id = {user_id} AND is_active = 1 AND is_superuser = 1")
+        db::query!("SELECT id FROM \"user\" WHERE id = {user_id} AND is_active = TRUE AND is_superuser = TRUE")
             .select_one_as()
             .await?;
     if user.is_none_or(|found| found.id != user_id) {
@@ -107,8 +107,8 @@ pub(crate) async fn organizer(header: Option<&str>) -> laravel::Result<Option<Ac
     };
     let writer: Option<Found> = db::query!(
         "SELECT \"user\".id AS id FROM \"user\"
-          WHERE \"user\".id = {user_id} AND \"user\".is_active = 1
-            AND (\"user\".is_superuser = 1 OR EXISTS (
+          WHERE \"user\".id = {user_id} AND \"user\".is_active = TRUE
+            AND (\"user\".is_superuser = TRUE OR EXISTS (
                  SELECT 1 FROM sphere_managers m
                   WHERE m.user_id = \"user\".id AND m.sphere_id = {sphere_id} AND m.role = 'manager'))"
     )

@@ -8,9 +8,10 @@
 //! its own built from `tests/fixtures/schema.pg.sql`, where only row locks keep the laws.
 
 #[cfg(test)]
-mod seats {
-    use std::sync::atomic::{AtomicUsize, Ordering};
+mod support;
 
+#[cfg(test)]
+mod seats {
     use base64::Engine;
     use base64::engine::general_purpose::URL_SAFE_NO_PAD;
     use hmac::{Hmac, KeyInit, Mac};
@@ -19,8 +20,6 @@ mod seats {
     use laravel::testing::prelude::*;
     use sha2::{Digest, Sha256};
 
-    const SQLITE_SCHEMA: &str = include_str!("fixtures/schema.sql");
-    const POSTGRES_SCHEMA: &str = include_str!("fixtures/schema.pg.sql");
     const SECRET: &str = "seats-test-secret";
     const HOST: &str = "seats.test";
     const PASSWORD: &str = "pbkdf2_sha256$1$salt$hash";
@@ -28,45 +27,15 @@ mod seats {
     /// joins six requests.
     const RACERS: i64 = 6;
 
-    static DATABASES: AtomicUsize = AtomicUsize::new(0);
-
-    fn postgres_url() -> Option<String> {
-        std::env::var("TEST_POSTGRES_URL").ok().filter(|url| !url.is_empty())
-    }
-
-    fn schema_name() -> String {
-        format!(
-            "seats_{}_{}",
-            std::process::id(),
-            DATABASES.fetch_add(1, Ordering::Relaxed)
-        )
-    }
-
     fn seats_app() -> Application {
-        let schema = schema_name();
-        let (connection, url) = postgres_url().map_or_else(
-            || {
-                let path = std::env::temp_dir().join(format!("zagrajmy-{schema}.sqlite3"));
-                for suffix in ["", "-wal", "-shm"] {
-                    drop(std::fs::remove_file(format!("{}{suffix}", path.display())));
-                }
-                (
-                    "sqlite",
-                    format!("sqlite://{}?mode=rwc&journal_mode=wal", path.display()),
-                )
-            },
-            |base| {
-                let separator = if base.contains('?') { '&' } else { '?' };
-                create_schema(&base, &schema);
-                ("pgsql", format!("{base}{separator}options=-c%20search_path%3D{schema}"))
-            },
-        );
+        let database = crate::support::database("seats", "&journal_mode=wal");
         app::configure()
             .for_testing(env!("CARGO_MANIFEST_DIR"))
             .with_envs([
                 ("APP_URL", format!("http://{HOST}")),
-                ("DB_CONNECTION", connection.to_owned()),
-                ("DATABASE_URL", url),
+                ("DB_CONNECTION", database.connection),
+                ("DATABASE_URL", database.url),
+                ("MAIL_FILE_DIR", database.mail_dir),
                 ("DJANGO_SECRET_KEY", SECRET.to_owned()),
                 ("INERTIA_SSR", "false".to_owned()),
                 ("LOG_LEVEL", "error".to_owned()),
@@ -74,32 +43,10 @@ mod seats {
             .create()
     }
 
-    /// The test's own schema, made before its app boots and makes the job table in it.
-    fn create_schema(base: &str, schema: &str) {
-        use db::sqlx::{Connection, Executor};
-        // NOTE: the name comes from `schema_name`.
-        let sql = format!("CREATE SCHEMA {schema}");
-        let base = base.to_owned();
-        std::thread::spawn(move || {
-            tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-                .expect("a runtime for the schema")
-                .block_on(async {
-                    let mut connection = db::sqlx::PgConnection::connect(&base).await?;
-                    connection.execute(db::sqlx::AssertSqlSafe(sql)).await?;
-                    connection.close().await
-                })
-        })
-        .join()
-        .expect("the schema thread finishes")
-        .expect("the test's schema is made");
-    }
-
     async fn build_schema() -> laravel::Result<()> {
+        crate::support::build_schema().await?;
         let connection = db::default_connection()?;
-        if postgres_url().is_some() {
-            connection.query(POSTGRES_SCHEMA).unprepared().await?;
+        if connection.driver() == db::Driver::Postgres {
             // NOTE: a seat's write waits before it lands, so every racer reads the seats while
             // the first holder's write is still open: only a lock decides who gets in then.
             connection
@@ -111,10 +58,7 @@ mod seats {
                 )
                 .unprepared()
                 .await?;
-        } else {
-            connection.query(SQLITE_SCHEMA).unprepared().await?;
         }
-        app::jobs::create_table().await?;
         Ok(())
     }
 

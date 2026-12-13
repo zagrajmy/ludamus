@@ -7,6 +7,7 @@ use laravel::db;
 use laravel::time::Timestamp;
 
 use crate::http::context::stored;
+use crate::stamp::Stamp;
 
 /// Django's `PARLEY_PAIR`.
 const PAIR: usize = 2;
@@ -69,7 +70,7 @@ fn chat_members(candidates: &[(i64, String)]) -> Vec<i64> {
 }
 
 /// The owner's chat, made where people are to be in it and the owner still exists.
-async fn chat_for(owner: Owner, owner_id: i64, wanted: &[i64], now: &str) -> laravel::Result<Option<i64>> {
+async fn chat_for(owner: Owner, owner_id: i64, wanted: &[i64], now: &Stamp) -> laravel::Result<Option<i64>> {
     let found = match owner {
         Owner::Party => {
             db::query!("SELECT id FROM parley_conversation WHERE party_id = {owner_id}")
@@ -109,7 +110,7 @@ async fn chat_for(owner: Owner, owner_id: i64, wanted: &[i64], now: &str) -> lar
 }
 
 /// Django's `_replace_members`: the chat's id when who is in it changed.
-async fn replace_members(conversation_id: i64, wanted: &[i64], now: &str) -> laravel::Result<bool> {
+async fn replace_members(conversation_id: i64, wanted: &[i64], now: &Stamp) -> laravel::Result<bool> {
     let present: Vec<i64> = db::query!(
         "SELECT user_id FROM parley_conversation_member
           WHERE conversation_id = {conversation_id} AND state IN ('active', 'request') ORDER BY user_id"
@@ -135,9 +136,9 @@ async fn replace_members(conversation_id: i64, wanted: &[i64], now: &str) -> lar
     for joined in sorted.iter().filter(|user_id| !present.contains(user_id)) {
         db::query!(
             "INSERT INTO parley_conversation_member (state, is_admin, joined_at, updated_at, conversation_id, user_id)
-             VALUES ('active', 0, {now}, {now}, {conversation_id}, {joined})
+             VALUES ('active', FALSE, {now}, {now}, {conversation_id}, {joined})
              ON CONFLICT (conversation_id, user_id)
-             DO UPDATE SET state = 'active', is_admin = 0, updated_at = excluded.updated_at"
+             DO UPDATE SET state = 'active', is_admin = FALSE, updated_at = excluded.updated_at"
         )
         .update()
         .await?;

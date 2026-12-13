@@ -289,10 +289,10 @@ async fn search(event_id: i64, query: &str) -> laravel::Result<Vec<Row>> {
                 f.accreditation_type AS accreditation_type, f.organizer_id AS organizer_id
          FROM facilitator f LEFT JOIN \"user\" u ON u.id = f.user_id
          WHERE f.event_id = {event_id} AND f.deleted_at IS NULL
-           AND (f.display_name LIKE {pattern} OR u.name LIKE {pattern}
+           AND (LOWER(f.display_name) LIKE LOWER({pattern}) OR LOWER(u.name) LIKE LOWER({pattern})
                 OR EXISTS (SELECT 1 FROM personal_data_field_value v JOIN personal_data_field pf ON pf.id = v.field_id
                            WHERE v.facilitator_id = f.id AND pf.field_type IN ('text', 'discord')
-                             AND (v.value LIKE {pattern} OR v.value LIKE {encoded})))
+                             AND (LOWER(v.value) LIKE LOWER({pattern}) OR LOWER(v.value) LIKE LOWER({encoded}))))
          ORDER BY f.display_name, f.id"
     )
     .select_as()

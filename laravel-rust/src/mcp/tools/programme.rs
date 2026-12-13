@@ -15,6 +15,7 @@ use crate::mcp::tools::settings::{TOOL_LOCALE, read_upload};
 use crate::mcp::tools::sphere::media;
 use crate::mcp::tools::{Actor, Outcome, ToolError, refuse};
 use crate::mcp::upload;
+use crate::stamp::Stamp;
 use crate::uploads;
 
 /// Django's `EventIdInput` and `require_event`: an event of the actor's sphere, by id.
@@ -85,9 +86,9 @@ pub(super) async fn list_spaces(actor: &Actor, mut args: Args) -> Outcome {
 
 #[derive(db::FromRow)]
 struct SlotRow {
-    end_time: String,
+    end_time: Stamp,
     pk: i64,
-    start_time: String,
+    start_time: Stamp,
 }
 
 /// Django's `TimeSlotDTO`.
@@ -202,7 +203,7 @@ struct CategoryRow {
     asks_availability: bool,
     description: String,
     durations: String,
-    end_time: Option<String>,
+    end_time: Option<Stamp>,
     max_participants_limit: i64,
     min_participants_limit: i64,
     name: String,
@@ -210,7 +211,7 @@ struct CategoryRow {
     pk: i64,
     promotion_mode: String,
     slug: String,
-    start_time: Option<String>,
+    start_time: Option<Stamp>,
 }
 
 /// Django's `ProposalCategoryDTO`.
@@ -393,7 +394,7 @@ pub(super) async fn list_personal_data_fields(actor: &Actor, args: Args) -> Outc
 #[derive(db::FromRow)]
 struct SessionRow {
     category_name: String,
-    creation_time: String,
+    creation_time: Stamp,
     facilitator_name: String,
     is_scheduled: bool,
     pk: i64,
@@ -447,7 +448,7 @@ pub(super) async fn list_sessions(actor: &Actor, args: Args) -> Outcome {
 #[derive(db::FromRow)]
 struct FacilitatorRow {
     accreditation_type: String,
-    deleted_at: Option<String>,
+    deleted_at: Option<Stamp>,
     display_name: String,
     guild_id: Option<i64>,
     guild_name: Option<String>,

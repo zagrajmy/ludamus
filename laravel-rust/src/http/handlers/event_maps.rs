@@ -18,6 +18,7 @@ use ts_rs::TS;
 use crate::http::context::Context;
 use crate::http::handlers::event::public_event;
 use crate::http::shell::{set_title, shell};
+use crate::stamp::Stamp;
 use crate::uploads;
 
 const IMAGE_ACCEPT: &str = "image/jpeg,image/png,image/webp,image/avif";
@@ -396,7 +397,7 @@ fn remove_files(paths: &[String]) {
 }
 
 /// Django's `EventMapRepository.create`: the plan, and its pages in reading order.
-pub(crate) async fn create_map(event_id: i64, name: &str, now: &str, pages: &[Page]) -> laravel::Result<i64> {
+pub(crate) async fn create_map(event_id: i64, name: &str, now: &Stamp, pages: &[Page]) -> laravel::Result<i64> {
     let map_id = db::query!(
         "INSERT INTO event_map (name, creation_time, modification_time, event_id)
          VALUES ({name}, {now}, {now}, {event_id}) RETURNING id"
@@ -414,7 +415,7 @@ pub(crate) async fn update_map(
     event_id: i64,
     map_id: i64,
     name: &str,
-    now: &str,
+    now: &Stamp,
     pages: Option<&[Page]>,
 ) -> laravel::Result<()> {
     db::query!(

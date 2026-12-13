@@ -17,6 +17,7 @@ use crate::django_session::hex;
 use crate::http::context::{Context, parse_stored, stored};
 use crate::http::panel::{Refusal, SpherePanel};
 use crate::http::shell::{encode_next, set_title, shell};
+use crate::stamp::Stamp;
 
 const TEAM_URL: &str = "/multiverse/panel/team/";
 const ISSUED_COOKIE: &str = "sphere_invitation_issued";
@@ -107,7 +108,7 @@ struct InvitationRow {
     role: String,
     note: String,
     invited_by: String,
-    expires_at: String,
+    expires_at: Stamp,
 }
 
 fn token_hash(token: &str) -> String {

@@ -122,10 +122,10 @@ pub(crate) async fn update_age(request: Request) -> laravel::Result<Response> {
         if input.get("confirm").map(String::as_str) != Some("disable") {
             return age_page(&context, Some(answer), None, true).await;
         }
-        let revision = laravel::str::uuid().simple().to_string();
+        let revision = crate::dialect::DjangoUuid::random();
         write::transaction(async |_tx| {
             db::query!(
-                "UPDATE \"user\" SET age_band = 'unknown', privacy_revision = {revision}, is_active = 0 WHERE id = {user_id}"
+                "UPDATE \"user\" SET age_band = 'unknown', privacy_revision = {revision}, is_active = FALSE WHERE id = {user_id}"
             )
             .update()
             .await?;
@@ -145,7 +145,7 @@ pub(crate) async fn update_age(request: Request) -> laravel::Result<Response> {
     }
     let band = answer.as_str();
     if previous != answer {
-        let revision = laravel::str::uuid().simple().to_string();
+        let revision = crate::dialect::DjangoUuid::random();
         write::transaction(async |_tx| {
             db::query!("UPDATE \"user\" SET age_band = {band}, privacy_revision = {revision} WHERE id = {user_id}")
                 .update()

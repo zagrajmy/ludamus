@@ -7,10 +7,11 @@
 //! The database is built from `tests/fixtures/schema.sql` (Django's tables, no rows).
 
 #[cfg(test)]
+mod support;
+
+#[cfg(test)]
 mod auth0 {
     use std::collections::{HashMap, HashSet};
-    use std::path::PathBuf;
-    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{Arc, Mutex};
 
     use base64::Engine;
@@ -20,7 +21,6 @@ mod auth0 {
     use laravel::testing::prelude::*;
     use serde_json::{Value, json};
 
-    const SCHEMA: &str = include_str!("fixtures/schema.sql");
     const HOST: &str = "root.test";
     const TENANT: &str = "tenant.test";
     const CLIENT_ID: &str = "client-id";
@@ -28,24 +28,15 @@ mod auth0 {
     const OTHER_KEY: &[u8] = include_bytes!("fixtures/id-token-other-key.der");
     const KID: &str = "tenant-key-1";
 
-    static DATABASES: AtomicUsize = AtomicUsize::new(0);
-
-    fn database_path() -> PathBuf {
-        let number = DATABASES.fetch_add(1, Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!("zagrajmy-auth0-{}-{number}.sqlite3", std::process::id()));
-        // NOTE: a file left by an earlier run with the same process id would carry its rows.
-        drop(std::fs::remove_file(&path));
-        path
-    }
-
     fn auth_app() -> Application {
-        let url = format!("sqlite://{}?mode=rwc", database_path().display());
+        let database = crate::support::database("auth0", "");
         app::configure()
             .for_testing(env!("CARGO_MANIFEST_DIR"))
             .with_envs([
                 ("APP_URL", format!("http://{HOST}")),
-                ("DB_CONNECTION", "sqlite".to_owned()),
-                ("DATABASE_URL", url),
+                ("DB_CONNECTION", database.connection),
+                ("DATABASE_URL", database.url),
+                ("MAIL_FILE_DIR", database.mail_dir),
                 ("DJANGO_SECRET_KEY", "auth0-test-secret".to_owned()),
                 ("AUTH0_DOMAIN", TENANT.to_owned()),
                 ("AUTH0_CLIENT_ID", CLIENT_ID.to_owned()),
@@ -57,13 +48,13 @@ mod auth0 {
     }
 
     async fn seed() -> laravel::Result<()> {
-        db::default_connection()?.query(SCHEMA).unprepared().await?;
+        crate::support::build_schema().await?;
         db::query!(
             "INSERT INTO django_site (id, name, domain) VALUES (1, 'Root', 'root.test');
              INSERT INTO sphere (id, name, site_id, allow_facilitator_session_edit, logo, logo_original_name,
                    encounters_policy, event_cover_buttons_at_bottom, visibility, parley_enabled,
                    parley_events_enabled, parley_organizers_enabled, require_session_space)
-             VALUES (1, 'Root', 1, 0, '', '', 'disabled', 0, 'public', 0, 0, 0, 0);"
+             VALUES (1, 'Root', 1, FALSE, '', '', 'disabled', FALSE, 'public', FALSE, FALSE, FALSE, FALSE);"
         )
         .unprepared()
         .await?;
@@ -73,11 +64,11 @@ mod auth0 {
     async fn insert_returning_user(sub: &str) -> laravel::Result<()> {
         let username = format!("auth0|{sub}");
         db::query!(
-            "INSERT INTO user (password, is_superuser, date_joined, email, is_active, is_staff, name, slug,
+            "INSERT INTO \"user\" (password, is_superuser, date_joined, email, is_active, is_staff, name, slug,
                    user_type, username, discord_username, avatar_url, claim_token, email_verified,
                    pending_email, age_band, privacy_revision, language, avatar_source, uploaded_avatar)
-             VALUES ('!unusable', 0, '2030-01-01 00:00:00.000000', '', 1, 0, 'Returning', 'returning',
-                   'active', {username}, '', '', '', 0, '', '16_plus', 'r', 'en', 'provider', '')"
+             VALUES ('!unusable', FALSE, '2030-01-01 00:00:00.000000', '', TRUE, FALSE, 'Returning', 'returning',
+                   'active', {username}, '', '', '', FALSE, '', '16_plus', '00000000000000000000000000000000', 'en', 'provider', '')"
         )
         .insert()
         .await?;
@@ -96,7 +87,7 @@ mod auth0 {
     /// The payload of the `django_session` row a key names (saved unsigned-compressed, as JSON).
     async fn session(key: &str) -> laravel::Result<Option<Value>> {
         let data = db::default_connection()?
-            .query("SELECT session_data FROM django_session WHERE session_key = ?")
+            .query("SELECT session_data FROM django_session WHERE session_key = $1")
             .bind(key.to_owned())
             .scalar::<String>()
             .await?;
@@ -266,7 +257,7 @@ mod auth0 {
 
         http.assert_nothing_sent();
         assert_eq!(
-            scalar("SELECT COUNT(*) FROM user WHERE username <> ?", "").await?,
+            scalar("SELECT COUNT(*) FROM \"user\" WHERE username <> $1", "").await?,
             0,
             "no account"
         );
@@ -298,7 +289,7 @@ mod auth0 {
         );
         assert!(pending.get("_auth_user_id").is_none(), "nobody is signed in yet");
         assert_eq!(
-            scalar("SELECT COUNT(*) FROM user WHERE username = ?", "auth0|new-person").await?,
+            scalar("SELECT COUNT(*) FROM \"user\" WHERE username = $1", "auth0|new-person").await?,
             0
         );
 
@@ -320,7 +311,7 @@ mod auth0 {
         let signed_in = answered.cookie("sessionid").unwrap_or_default();
         assert_ne!(signed_in, started.session, "the session key cycles at sign-in");
         assert!(session(&started.session).await?.is_none(), "the old row is gone");
-        let user_id = scalar("SELECT id FROM user WHERE username = ?", "auth0|new-person").await?;
+        let user_id = scalar("SELECT id FROM \"user\" WHERE username = $1", "auth0|new-person").await?;
         let row = session(&signed_in).await?.unwrap_or_default();
         assert_eq!(
             row["_auth_user_id"],
@@ -331,7 +322,7 @@ mod auth0 {
         assert!(row.get("pending_signup").is_none(), "the pending signup is spent");
         assert_eq!(
             scalar(
-                "SELECT COUNT(*) FROM user WHERE age_band = '16_plus' AND name = ?",
+                "SELECT COUNT(*) FROM \"user\" WHERE age_band = '16_plus' AND name = $1",
                 "Newcomer"
             )
             .await?,
@@ -346,7 +337,7 @@ mod auth0 {
             .await
             .assert_redirect_to(format!("http://{HOST}/"));
         assert_eq!(
-            scalar("SELECT COUNT(*) FROM user WHERE username = ?", "auth0|new-person").await?,
+            scalar("SELECT COUNT(*) FROM \"user\" WHERE username = $1", "auth0|new-person").await?,
             1,
             "the second sign-in finds the account instead of making another"
         );
@@ -425,7 +416,7 @@ mod auth0 {
         response.assert_redirect_to(format!("http://{HOST}/"));
         let key = response.cookie("sessionid").unwrap_or_default();
         let row = session(&key).await?.unwrap_or_default();
-        let user_id = scalar("SELECT id FROM user WHERE username = ?", "auth0|returning").await?;
+        let user_id = scalar("SELECT id FROM \"user\" WHERE username = $1", "auth0|returning").await?;
         assert_eq!(
             row["_auth_user_id"],
             user_id.to_string(),
@@ -437,7 +428,7 @@ mod auth0 {
         );
         assert_eq!(
             scalar(
-                "SELECT COUNT(*) FROM user WHERE last_login IS NOT NULL AND username = ?",
+                "SELECT COUNT(*) FROM \"user\" WHERE last_login IS NOT NULL AND username = $1",
                 "auth0|returning"
             )
             .await?,
@@ -445,12 +436,12 @@ mod auth0 {
             "last_login stamped"
         );
         assert_eq!(
-            scalar("SELECT COUNT(*) FROM user WHERE name = ?", "Returning").await?,
+            scalar("SELECT COUNT(*) FROM \"user\" WHERE name = $1", "Returning").await?,
             1,
             "a chosen name stays"
         );
         assert_eq!(
-            scalar("SELECT COUNT(*) FROM user WHERE email = ?", "back@example.com").await?,
+            scalar("SELECT COUNT(*) FROM \"user\" WHERE email = $1", "back@example.com").await?,
             1,
             "the proven address is copied"
         );

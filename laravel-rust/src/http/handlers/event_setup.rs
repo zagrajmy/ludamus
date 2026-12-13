@@ -11,6 +11,7 @@ use laravel::db;
 use laravel::time::Timestamp;
 
 use crate::http::context::{parse_stored, stored};
+use crate::stamp::Stamp;
 
 /// Old row id to the id of its copy.
 type Copied = HashMap<i64, i64>;
@@ -35,8 +36,8 @@ impl Mover {
 #[derive(db::FromRow)]
 struct Moments {
     id: i64,
-    start_time: Option<String>,
-    end_time: Option<String>,
+    start_time: Option<Stamp>,
+    end_time: Option<Stamp>,
 }
 
 #[derive(db::FromRow)]

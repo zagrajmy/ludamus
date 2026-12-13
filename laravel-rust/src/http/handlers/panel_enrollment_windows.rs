@@ -14,6 +14,7 @@ use ts_rs::TS;
 use crate::dates;
 use crate::http::context::Locale;
 use crate::http::panel::{Panel, panel};
+use crate::stamp::Stamp;
 
 /// Where the period error goes: Django's non-field errors.
 const NON_FIELD: &str = "__all__";
@@ -21,8 +22,8 @@ const NON_FIELD: &str = "__all__";
 #[derive(db::FromRow)]
 struct WindowRow {
     id: i64,
-    start_time: String,
-    end_time: String,
+    start_time: Stamp,
+    end_time: Stamp,
     percentage_slots: i64,
     max_waitlist_sessions: i64,
     limit_to_end_time: bool,

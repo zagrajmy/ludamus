@@ -71,18 +71,30 @@ database with `npm run schema:fixture -- path/to/dev.sqlite3`.
 
 ## Postgres
 
-Production runs Postgres; the app has grown up on SQLite and runs on Postgres
-only where a test proves it. `tests/seats.rs` runs on both: set
-`TEST_POSTGRES_URL=postgres://user:password@host/database` and each test builds
-`tests/fixtures/schema.pg.sql` in a schema of its own. Regenerate that fixture
-after a Django migration: run `django-admin migrate` with `USE_POSTGRES=1`
-against an empty database, then `bash scripts/schema-fixture-pg.sh <its URL>`.
+Production runs Postgres; the app grew up on SQLite. Every test in `tests/`
+runs on SQLite, and on Postgres when
+`TEST_POSTGRES_URL=postgres://user:password@host/database` is set: each test
+then builds `tests/fixtures/schema.pg.sql` in a schema of its own
+(`tests/support/mod.rs`). Regenerate that fixture after a Django migration: run
+`django-admin migrate` with `USE_POSTGRES=1` against an empty database, then
+`bash scripts/schema-fixture-pg.sh <its URL>`.
+
+Write SQL both databases run. `scripts/sqlite-only.sh` (part of
+`scripts/lint.sh`) fails on what only SQLite runs: `json_each` (spread ids with
+`IN ({...ids})`, through `dialect::id_list` when the list may be empty),
+SQLite's JSON functions, two-argument `MIN`/`MAX` (write a `CASE`),
+`datetime()`, booleans compared with `0`/`1` (write `TRUE`/`FALSE`),
+`INSERT OR` (`ON CONFLICT DO NOTHING`), `COLLATE NOCASE` and a `LIKE` on input
+without `LOWER` on both sides (SQLite's `LIKE` ignores case, Postgres's does
+not), `GROUP_CONCAT` (`string_agg`), `?` placeholders (`$1`), an unquoted
+`user` table, a time parameter as text (`now: &str`) and a time column read as
+`String`. What has to differ lives in `src/dialect.rs` and, for the tests, in
+`tests/support/mod.rs`; the scan skips those two.
 
 A time column is `timestamptz` there, which takes and gives no text: bind and
-read times as `crate::stamp::Stamp` (`stored()` makes one), not `String`. Quote
-the `"user"` table, write booleans as `TRUE`/`FALSE`, and expand id lists with
-`IN ({...ids})` rather than `json_each`. Seat decisions lock the session row and
-then the people (`enroll::lock_session`, `enroll::lock_people`), as Django's
+read times as `crate::stamp::Stamp` (`stored()` makes one), not `String`. A
+`UUIDField` takes a `dialect::DjangoUuid`. Seat decisions lock the session row
+and then the people (`enroll::lock_session`, `enroll::lock_people`), as Django's
 `SeatDesk` does; on SQLite the write lock (`crate::write`) does that job.
 
 ## Page types come from the Rust structs

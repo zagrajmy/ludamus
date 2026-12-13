@@ -18,6 +18,7 @@ use crate::http::context::{Context, parse_stored, stored};
 use crate::http::handlers::crowd::{fields, signed_in};
 use crate::http::shell::{display_name, encode_next, gravatar, set_title, shell};
 use crate::markdown;
+use crate::stamp::Stamp;
 
 const SHARE_CODE_LENGTH: usize = 6;
 const SHARE_CODE_ATTEMPTS: usize = 8;
@@ -388,8 +389,8 @@ struct EncounterRow {
     title: String,
     description: String,
     game: String,
-    start_time: String,
-    end_time: Option<String>,
+    start_time: Stamp,
+    end_time: Option<Stamp>,
     place: String,
     max_participants: i64,
     share_code: String,

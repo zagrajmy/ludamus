@@ -24,6 +24,7 @@ use crate::http::handlers::panel_proposal_answers as answers;
 use crate::http::panel::{Named, Panel, panel, safe_next};
 use crate::http::shell::encode_next;
 use crate::propose_form::{Errors, Input, is_email};
+use crate::stamp::Stamp;
 use crate::uploads;
 
 const CUSTOM_DURATION: &str = "custom";
@@ -661,7 +662,7 @@ pub(crate) struct NewSession<'a> {
 pub(crate) async fn insert_session(
     tx: &mut db::AnyTransaction<'_>,
     event_id: i64,
-    now: &str,
+    now: &Stamp,
     row: &NewSession<'_>,
 ) -> laravel::Result<i64> {
     let session_slug = unique_slug(event_id, row.title).await?;
@@ -688,7 +689,7 @@ pub(crate) async fn insert_session(
              acceptance_mailed_at, contact_language)
          VALUES ({title}, {session_slug}, {description}, {now}, {now}, {participants_limit}, {min_age},
              {category_id}, NULL, {status}, {contact_email}, {duration}, {cover_image}, NULL, {event_id}, {ident},
-             {cover_name}, {facilitator_name}, 0, NULL, '') RETURNING id"
+             {cover_name}, {facilitator_name}, FALSE, NULL, '') RETURNING id"
     )
     .insert_returning_id()
     .await?

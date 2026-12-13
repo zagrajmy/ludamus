@@ -24,6 +24,7 @@ use crate::http::context::Context;
 use crate::http::handlers::board_responses;
 use crate::http::panel::Choice;
 use crate::http::shell::{set_title, shell};
+use crate::stamp::Stamp;
 
 const BOARD_URL: &str = "/board/";
 const TITLE_MAX_LENGTH: usize = 255;
@@ -153,7 +154,7 @@ pub(crate) struct ListingRow {
     seats: Option<i64>,
     medium: String,
     place: String,
-    starts_at: Option<String>,
+    starts_at: Option<Stamp>,
     when_text: String,
     contact: String,
     party_id: Option<i64>,
@@ -370,8 +371,8 @@ pub(crate) async fn index(Query(query): Query<BoardQuery>, request: Request) -> 
     let sphere_id = context.sphere.id;
     let rows: Vec<ListingRow> = db::default_connection()?
         .query(listing_select!(
-            "WHERE l.sphere_id = ? AND (l.status = 'open' OR (? AND l.status = 'closed'))
-               AND (? IS NULL OR l.seeking = ?)
+            "WHERE l.sphere_id = $1 AND (l.status = 'open' OR ($2 AND l.status = 'closed'))
+               AND ($3 IS NULL OR l.seeking = $4)
              ORDER BY CASE WHEN l.status = 'open' THEN 0 ELSE 1 END, l.opened_at DESC, l.id DESC"
         ))
         .bind(sphere_id)
@@ -691,7 +692,7 @@ pub(crate) async fn store(request: Request) -> laravel::Result<Response> {
 
 pub(crate) async fn read(sphere_id: i64, id: i64) -> laravel::Result<Option<ListingRow>> {
     db::default_connection()?
-        .query(listing_select!("WHERE l.id = ? AND l.sphere_id = ?"))
+        .query(listing_select!("WHERE l.id = $1 AND l.sphere_id = $2"))
         .bind(id)
         .bind(sphere_id)
         .select_one_as()

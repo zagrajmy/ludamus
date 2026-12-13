@@ -13,6 +13,7 @@ use ts_rs::TS;
 
 use crate::cover_design::CoverDesign;
 use crate::http::panel::panel;
+use crate::stamp::Stamp;
 use crate::uploads;
 
 /// Django's `LISTED_DESIGNS`: the latest design of each event, newest first.
@@ -41,7 +42,7 @@ pub(crate) struct ListedDesigns {
 struct DesignRow {
     id: i64,
     event: String,
-    created_at: String,
+    created_at: Stamp,
     preview: String,
     data: String,
     asset_count: i64,
@@ -125,7 +126,7 @@ pub(crate) struct Draft {
 
 /// Django's `CoverDesignRepository.create`: the files first, then the rows; a failed
 /// row write removes the files it would have pointed to.
-pub(crate) async fn keep(event_id: i64, draft: Draft, now: &str) -> laravel::Result<i64> {
+pub(crate) async fn keep(event_id: i64, draft: Draft, now: &Stamp) -> laravel::Result<i64> {
     let mut written = vec![uploads::store("coverdesigns", &draft.preview_name, &draft.preview)?];
     for (bytes, name) in &draft.assets {
         match uploads::store("coverdesignassets", name, bytes) {

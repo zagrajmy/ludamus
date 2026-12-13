@@ -19,6 +19,7 @@ use ts_rs::TS;
 use crate::django_session::{self, Django};
 use crate::http::context::{Context, Locale, Viewer, stored};
 use crate::http::shell::{display_name, encode_next, set_title, shell};
+use crate::stamp::Stamp;
 
 /// Django's `SIGNING_SALT` in `links/order_claim_tokens.py`.
 const SALT: &str = "ludamus.ticket-order-claim";
@@ -34,7 +35,7 @@ struct ClaimEvent {
     id: i64,
     name: String,
     slug: String,
-    publication_time: Option<String>,
+    publication_time: Option<Stamp>,
     visibility: String,
 }
 
@@ -94,7 +95,7 @@ fn to_login(next: &str) -> Response {
 
 /// Django's `OrderTicketRepository.claim`: the order and its tickets move to the account,
 /// and only while the order is still a guest's.
-async fn claim(order_id: i64, user_id: i64, now: &str) -> laravel::Result<()> {
+async fn claim(order_id: i64, user_id: i64, now: &Stamp) -> laravel::Result<()> {
     write::transaction(async |tx| {
         let moved = db::query!(
             tx,

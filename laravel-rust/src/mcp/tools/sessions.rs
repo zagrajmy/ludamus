@@ -11,17 +11,18 @@ use crate::mcp::tools::events::token_event;
 use crate::mcp::tools::programme::personal_data_fields;
 use crate::mcp::tools::sphere::media;
 use crate::mcp::tools::{Actor, Outcome, ToolError, refuse};
+use crate::stamp::Stamp;
 
 #[derive(db::FromRow)]
 struct SessionRow {
     category_id: Option<i64>,
     contact_email: String,
     contact_language: String,
-    creation_time: String,
+    creation_time: Stamp,
     description: String,
     duration: String,
     min_age: i64,
-    modification_time: String,
+    modification_time: Stamp,
     participants_limit: i64,
     pk: i64,
     presenter_id: Option<i64>,

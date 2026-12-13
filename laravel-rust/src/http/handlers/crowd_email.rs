@@ -16,6 +16,7 @@ use crate::django_session::{self, Django};
 use crate::http::context::{Context, Locale};
 use crate::http::handlers::crowd::signed_in;
 use crate::jobs::{self, Job, Mail};
+use crate::stamp::Stamp;
 
 const SALT: &str = "ludamus.email-verification";
 const SENDER: &str = "noreply@zagrajmy.net";
@@ -42,7 +43,7 @@ struct EmailRow {
     email: String,
     email_verified: bool,
     pending_email: String,
-    email_verification_sent_at: Option<String>,
+    email_verification_sent_at: Option<Stamp>,
     language: String,
 }
 

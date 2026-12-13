@@ -17,6 +17,7 @@ use crate::http::handlers::event::duration_label;
 use crate::http::handlers::feed::placeholder_cover_url;
 use crate::http::handlers::propose::{DAY_PARTS, part_window, programme_day};
 use crate::http::shell::{display_name, gravatar};
+use crate::stamp::Stamp;
 
 #[derive(db::FromRow)]
 struct ProposalRow {
@@ -40,8 +41,8 @@ struct PartRow {
 #[derive(db::FromRow)]
 struct SlotRow {
     session_id: i64,
-    start_time: String,
-    end_time: String,
+    start_time: Stamp,
+    end_time: Stamp,
 }
 
 /// One offered time: when it opens (for reading order), its day, and its part or hours.

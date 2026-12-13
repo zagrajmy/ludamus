@@ -148,7 +148,7 @@ async fn insert(sphere_id: i64, event: &NewEvent) -> laravel::Result<i64> {
                logo, auto_confirm_sessions, use_session_cover_placeholders, use_participants_label,
                cover_image_original_name, logo_original_name, address, visibility)
            VALUES ({name}, {slug}, {description}, {start}, {end}, {publication}, {sphere_id}, '', '', {auto_confirm},
-               0, 0, '', '', '', 'public')
+               FALSE, FALSE, '', '', '', 'public')
            RETURNING id"
     )
     .insert_returning_id()

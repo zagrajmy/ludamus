@@ -19,6 +19,7 @@ use ts_rs::TS;
 use crate::http::context::{Context, parse_stored};
 use crate::http::handlers::panel_cover_designs;
 use crate::http::panel::{Choice, Panel, panel};
+use crate::stamp::Stamp;
 use crate::uploads;
 
 const NAME_MAX_LENGTH: usize = 255;
@@ -46,13 +47,13 @@ struct SettingsRow {
     use_session_cover_placeholders: bool,
     use_participants_label: bool,
     #[serde(skip)]
-    start_time: String,
+    start_time: Stamp,
     #[serde(skip)]
-    end_time: String,
+    end_time: Stamp,
     #[serde(skip)]
     visibility: String,
     #[serde(skip)]
-    publication_time: Option<String>,
+    publication_time: Option<Stamp>,
 }
 
 #[derive(db::FromRow)]
@@ -116,7 +117,7 @@ impl Publication {
     }
 
     /// Django's `EventDTO.publication_choice`: the choice that describes the event now.
-    fn of(visibility: &str, publication_time: Option<&str>, now: &str) -> Self {
+    fn of(visibility: &str, publication_time: Option<&str>, now: &Stamp) -> Self {
         if visibility == UNLISTED {
             return Self::LinkOnly;
         }
@@ -256,7 +257,7 @@ async fn keep_design(
     event_id: i64,
     design: Option<PostedDesign>,
     cover: Option<&UploadedFile>,
-    (cover_name, now): (&str, &str),
+    (cover_name, now): (&str, &Stamp),
 ) -> laravel::Result<()> {
     let (Some(PostedDesign { raw, assets }), Some(file)) = (design, cover) else {
         return Ok(());
@@ -482,7 +483,7 @@ fn clean(panel: &Panel, input: &SettingsInput, errors: &mut InvalidInput) -> Cle
 #[derive(db::FromRow)]
 struct StoredPublication {
     visibility: String,
-    publication_time: Option<String>,
+    publication_time: Option<Stamp>,
 }
 
 /// Django's `resolve_publication`: the visibility and publication time to store. Only
@@ -506,7 +507,10 @@ fn resolve_publication(
     let kept = stored.publication_time.as_deref().map(|time| earlier(time, start_time));
     let Some(choice) = input.publication.as_deref().and_then(Publication::parse) else {
         errors.add("publication", panel.t("Select a valid choice."));
-        return (stored.visibility.clone(), stored.publication_time.clone());
+        return (
+            stored.visibility.clone(),
+            stored.publication_time.clone().map(Stamp::into_string),
+        );
     };
     match choice {
         Publication::LinkOnly => (UNLISTED.to_owned(), kept),
@@ -599,9 +603,9 @@ pub(crate) enum EventRefusal {
 
 #[derive(db::FromRow)]
 struct PatchedRow {
-    start_time: String,
-    end_time: String,
-    publication_time: Option<String>,
+    start_time: Stamp,
+    end_time: Stamp,
+    publication_time: Option<Stamp>,
     parley_enabled: Option<bool>,
     slug: String,
 }
@@ -638,7 +642,9 @@ async fn patch_refusal(
 ) -> laravel::Result<Option<EventRefusal>> {
     let start = patch.start_time.as_deref().unwrap_or(&current.start_time);
     let end = patch.end_time.as_deref().unwrap_or(&current.end_time);
-    let publication = patch.publication_time.or(current.publication_time.clone());
+    let publication = patch
+        .publication_time
+        .or(current.publication_time.clone().map(Stamp::into_string));
     if let Some(refused) = dates_refusal(start, end, publication.as_deref()) {
         return Ok(Some(refused));
     }

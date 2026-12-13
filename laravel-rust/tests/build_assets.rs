@@ -2,13 +2,14 @@
 //! nothing else is, a missing asset included.
 
 #[cfg(test)]
+mod support;
+
+#[cfg(test)]
 mod build_assets {
     use std::path::PathBuf;
 
-    use laravel::db;
     use laravel::testing::prelude::*;
 
-    const SCHEMA: &str = include_str!("fixtures/schema.sql");
     const IMMUTABLE: &str = "public, max-age=31536000, immutable";
 
     /// A hashed asset written into `public/build/assets/` (ignored by git) for one test, and
@@ -38,14 +39,14 @@ mod build_assets {
     }
 
     fn assets_app() -> Application {
-        let database = std::env::temp_dir().join(format!("zagrajmy-build-assets-{}.sqlite3", std::process::id()));
-        drop(std::fs::remove_file(&database));
+        let database = crate::support::database("build_assets", "");
         app::configure()
             .for_testing(env!("CARGO_MANIFEST_DIR"))
             .with_envs([
                 ("APP_URL", "http://assets.test".to_owned()),
-                ("DB_CONNECTION", "sqlite".to_owned()),
-                ("DATABASE_URL", format!("sqlite://{}?mode=rwc", database.display())),
+                ("DB_CONNECTION", database.connection),
+                ("DATABASE_URL", database.url),
+                ("MAIL_FILE_DIR", database.mail_dir),
                 ("DJANGO_SECRET_KEY", "build-assets-test-secret".to_owned()),
                 ("INERTIA_SSR", "false".to_owned()),
                 ("LOG_LEVEL", "error".to_owned()),
@@ -55,7 +56,7 @@ mod build_assets {
 
     #[laravel::test(app = assets_app)]
     async fn only_a_served_build_asset_is_immutable(app: Application) -> laravel::Result<()> {
-        db::default_connection()?.query(SCHEMA).unprepared().await?;
+        crate::support::build_schema().await?;
         let asset = Asset::new();
 
         app.get(asset.url())

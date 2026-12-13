@@ -10,7 +10,9 @@ use std::borrow::Cow;
 use std::fmt;
 use std::ops::Deref;
 
-use laravel::db::{self, AnyRow, Decode, Driver, Value};
+use laravel::db::{self, AnyRow, Decode, Value};
+
+use crate::dialect::on_postgres;
 use laravel::time::Timestamp;
 use serde::Serialize;
 
@@ -61,10 +63,6 @@ impl fmt::Display for Stamp {
     }
 }
 
-fn on_postgres() -> bool {
-    db::default_connection().is_ok_and(|connection| connection.driver() == Driver::Postgres)
-}
-
 impl<'a> From<&'a Stamp> for Value<'a> {
     fn from(stamp: &'a Stamp) -> Self {
         if on_postgres()
@@ -113,6 +111,30 @@ impl PartialEq<&str> for Stamp {
 impl PartialEq<Stamp> for String {
     fn eq(&self, other: &Stamp) -> bool {
         self == &other.0
+    }
+}
+
+impl PartialEq<str> for Stamp {
+    fn eq(&self, other: &str) -> bool {
+        self.0 == other
+    }
+}
+
+impl PartialEq<Stamp> for str {
+    fn eq(&self, other: &Stamp) -> bool {
+        self == other.0
+    }
+}
+
+impl PartialOrd<str> for Stamp {
+    fn partial_cmp(&self, other: &str) -> Option<std::cmp::Ordering> {
+        self.0.as_str().partial_cmp(other)
+    }
+}
+
+impl PartialOrd<Stamp> for str {
+    fn partial_cmp(&self, other: &Stamp) -> Option<std::cmp::Ordering> {
+        self.partial_cmp(other.0.as_str())
     }
 }
 

@@ -3,31 +3,25 @@
 //! `database is locked`.
 
 #[cfg(test)]
+mod support;
+
+#[cfg(test)]
 mod write {
-    use std::path::PathBuf;
     use std::time::Duration;
 
     use laravel::db;
     use laravel::testing::prelude::*;
     use tokio::sync::Notify;
 
-    const SCHEMA: &str = include_str!("fixtures/schema.sql");
-
     fn transactions_app() -> Application {
-        let database: PathBuf =
-            std::env::temp_dir().join(format!("zagrajmy-transactions-{}.sqlite3", std::process::id()));
-        for suffix in ["", "-wal", "-shm"] {
-            drop(std::fs::remove_file(format!("{}{suffix}", database.display())));
-        }
+        let database = crate::support::database("transactions", "&journal_mode=wal");
         app::configure()
             .for_testing(env!("CARGO_MANIFEST_DIR"))
             .with_envs([
                 ("APP_URL", "http://transactions.test".to_owned()),
-                ("DB_CONNECTION", "sqlite".to_owned()),
-                (
-                    "DATABASE_URL",
-                    format!("sqlite://{}?mode=rwc&journal_mode=wal", database.display()),
-                ),
+                ("DB_CONNECTION", database.connection),
+                ("DATABASE_URL", database.url),
+                ("MAIL_FILE_DIR", database.mail_dir),
                 ("DJANGO_SECRET_KEY", "transactions-test-secret".to_owned()),
                 ("INERTIA_SSR", "false".to_owned()),
                 ("LOG_LEVEL", "error".to_owned()),
@@ -61,7 +55,7 @@ mod write {
 
     #[laravel::test(app = transactions_app)]
     async fn a_second_read_then_write_waits_for_the_first(_app: Application) -> laravel::Result<()> {
-        db::default_connection()?.query(SCHEMA).unprepared().await?;
+        crate::support::build_schema().await?;
         let first_read = Notify::new();
         let first = app::write::transaction(async |tx| {
             let read = insert_after_reading(tx, "first");

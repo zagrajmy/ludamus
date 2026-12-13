@@ -9,6 +9,7 @@ use crate::http::handlers::sphere_announcements as announcements;
 use crate::mcp::args::Args;
 use crate::mcp::json::{dumps, iso, pretty};
 use crate::mcp::tools::{Actor, Outcome, ToolError, refuse};
+use crate::stamp::Stamp;
 
 /// Django's `media_url`: an uploaded file's URL, empty when there is none.
 pub(super) fn media(stored: &str) -> String {
@@ -126,9 +127,9 @@ struct AnnouncementRow {
     title: String,
     content: String,
     is_published: bool,
-    notified_at: Option<String>,
-    creation_time: String,
-    modification_time: String,
+    notified_at: Option<Stamp>,
+    creation_time: Stamp,
+    modification_time: Stamp,
 }
 
 /// Django's `AnnouncementDTO`.

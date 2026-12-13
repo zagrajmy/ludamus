@@ -7,9 +7,10 @@
 //! Tokens are signed here exactly as Django's `signing.dumps` signs them.
 
 #[cfg(test)]
+mod support;
+
+#[cfg(test)]
 mod mcp {
-    use std::path::PathBuf;
-    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::{SystemTime, UNIX_EPOCH};
 
     use base64::Engine;
@@ -21,31 +22,21 @@ mod mcp {
     use serde_json::{Value, json};
     use sha2::{Digest, Sha256};
 
-    const SCHEMA: &str = include_str!("fixtures/schema.sql");
     const SECRET: &str = "mcp-scope-test-secret";
     const HOST: &str = "panel.test";
     const MANAGER: i64 = 1;
     const MAINTAINER: i64 = 2;
     const STRANGER: i64 = 3;
 
-    static DATABASES: AtomicUsize = AtomicUsize::new(0);
-
-    fn database_path() -> PathBuf {
-        let number = DATABASES.fetch_add(1, Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!("zagrajmy-rust-mcp-{}-{number}.sqlite3", std::process::id()));
-        // NOTE: a file left by an earlier run with the same process id would carry its rows.
-        drop(std::fs::remove_file(&path));
-        path
-    }
-
     fn mcp_app() -> Application {
-        let url = format!("sqlite://{}?mode=rwc", database_path().display());
+        let database = crate::support::database("mcp", "");
         app::configure()
             .for_testing(env!("CARGO_MANIFEST_DIR"))
             .with_envs([
                 ("APP_URL", format!("http://{HOST}")),
-                ("DB_CONNECTION", "sqlite".to_owned()),
-                ("DATABASE_URL", url),
+                ("DB_CONNECTION", database.connection),
+                ("DATABASE_URL", database.url),
+                ("MAIL_FILE_DIR", database.mail_dir),
                 ("DJANGO_SECRET_KEY", SECRET.to_owned()),
                 ("INERTIA_SSR", "false".to_owned()),
                 ("LOG_LEVEL", "error".to_owned()),
@@ -104,7 +95,7 @@ mod mcp {
                    auto_confirm_sessions, use_session_cover_placeholders, use_participants_label,
                    cover_image_original_name, logo_original_name, address, visibility)
              VALUES ({slug}, {slug}, '', '2030-05-01 08:00:00.000000', '2030-05-03 20:00:00.000000', {sphere_id},
-                   '', '', 0, 0, 0, '', '', '', 'public')
+                   '', '', FALSE, FALSE, FALSE, '', '', '', 'public')
              RETURNING id"
         )
         .insert_returning_id()
@@ -115,11 +106,11 @@ mod mcp {
     async fn insert_user(id: i64, superuser: bool) -> laravel::Result<()> {
         let name = format!("user{id}");
         db::query!(
-            "INSERT INTO user (id, password, is_superuser, date_joined, email, is_active, is_staff, name, slug,
+            "INSERT INTO \"user\" (id, password, is_superuser, date_joined, email, is_active, is_staff, name, slug,
                    user_type, username, discord_username, avatar_url, claim_token, email_verified,
                    pending_email, age_band, privacy_revision, language, avatar_source, uploaded_avatar)
-             VALUES ({id}, '', {superuser}, '2030-01-01 00:00:00.000000', '', 1, 0, {name},
-                   {name}, 'active', {name}, '', '', '', 1, '', '', '', 'en', 'gravatar', '')"
+             VALUES ({id}, '', {superuser}, '2030-01-01 00:00:00.000000', '', TRUE, FALSE, {name},
+                   {name}, 'active', {name}, '', '', '', TRUE, '', '', '00000000000000000000000000000000', 'en', 'gravatar', '')"
         )
         .insert()
         .await?;
@@ -129,14 +120,14 @@ mod mcp {
     /// Two spheres with an event each, a manager of the first, a superuser and a user who
     /// manages nothing.
     async fn seed() -> laravel::Result<Events> {
-        db::default_connection()?.query(SCHEMA).unprepared().await?;
+        crate::support::build_schema().await?;
         db::query!(
             "INSERT INTO django_site (id, name, domain) VALUES (1, 'Panel', 'panel.test'), (2, 'Other', 'other.test');
              INSERT INTO sphere (id, name, site_id, allow_facilitator_session_edit, logo, logo_original_name,
                    encounters_policy, event_cover_buttons_at_bottom, visibility, parley_enabled,
                    parley_events_enabled, parley_organizers_enabled, require_session_space)
-             VALUES (1, 'Panel', 1, 0, '', '', 'disabled', 0, 'public', 0, 0, 0, 0),
-                    (2, 'Other', 2, 0, '', '', 'disabled', 0, 'public', 0, 0, 0, 0);"
+             VALUES (1, 'Panel', 1, FALSE, '', '', 'disabled', FALSE, 'public', FALSE, FALSE, FALSE, FALSE),
+                    (2, 'Other', 2, FALSE, '', '', 'disabled', FALSE, 'public', FALSE, FALSE, FALSE, FALSE);"
         )
         .unprepared()
         .await?;
@@ -155,7 +146,7 @@ mod mcp {
     async fn insert_announcement(sphere_id: i64, title: &str) -> laravel::Result<i64> {
         let id = db::query!(
             "INSERT INTO announcement (title, content, is_published, creation_time, modification_time, sphere_id)
-             VALUES ({title}, '', 0, '2030-01-01 00:00:00', '2030-01-01 00:00:00', {sphere_id})
+             VALUES ({title}, '', FALSE, '2030-01-01 00:00:00', '2030-01-01 00:00:00', {sphere_id})
              RETURNING id"
         )
         .insert_returning_id()
@@ -165,7 +156,7 @@ mod mcp {
 
     async fn title_of(id: i64) -> laravel::Result<Option<String>> {
         let conn = db::default_connection()?;
-        conn.query("SELECT title FROM announcement WHERE id = ?")
+        conn.query("SELECT title FROM announcement WHERE id = $1")
             .bind(id)
             .scalar::<String>()
             .await
@@ -184,7 +175,7 @@ mod mcp {
 
     async fn maps_with_id(id: i64) -> laravel::Result<Option<i64>> {
         let conn = db::default_connection()?;
-        conn.query("SELECT COUNT(*) FROM event_map WHERE id = ?")
+        conn.query("SELECT COUNT(*) FROM event_map WHERE id = $1")
             .bind(id)
             .scalar::<i64>()
             .await
@@ -399,7 +390,7 @@ mod mcp {
             .assert_json_path("result.content.0.text", "A space id does not belong to this event");
         let drawn = || async {
             let conn = db::default_connection()?;
-            conn.query("SELECT COUNT(*) FROM event_map_spaces WHERE eventmap_id = ?")
+            conn.query("SELECT COUNT(*) FROM event_map_spaces WHERE eventmap_id = $1")
                 .bind(map)
                 .scalar::<i64>()
                 .await
@@ -488,7 +479,7 @@ mod mcp {
 
     async fn space_count(event_id: i64) -> laravel::Result<Option<i64>> {
         let conn = db::default_connection()?;
-        conn.query("SELECT COUNT(*) FROM space WHERE event_id = ?")
+        conn.query("SELECT COUNT(*) FROM space WHERE event_id = $1")
             .bind(event_id)
             .scalar::<i64>()
             .await
@@ -527,7 +518,7 @@ mod mcp {
         );
         let conn = db::default_connection()?;
         let name = conn
-            .query("SELECT name FROM space WHERE id = ?")
+            .query("SELECT name FROM space WHERE id = $1")
             .bind(annex)
             .scalar::<String>()
             .await?;
@@ -1121,7 +1112,7 @@ mod mcp {
                    min_age, status, contact_email, duration, cover_image, event_id, ident,
                    cover_image_original_name, facilitator_name, schedule_confirmed, contact_language)
              VALUES ({slug}, {slug}, '', '2030-01-01 00:00:00.000000', '2030-01-01 00:00:00.000000', 0, 0,
-                   'accepted', '', '', '', {event_id}, '', '', 'Host', 0, 'pl')
+                   'accepted', '', '', '', {event_id}, '', '', 'Host', FALSE, 'pl')
              RETURNING id"
         )
         .insert_returning_id()
@@ -1131,7 +1122,7 @@ mod mcp {
 
     async fn host_line(id: i64) -> laravel::Result<Option<String>> {
         db::default_connection()?
-            .query("SELECT facilitator_name FROM session WHERE id = ?")
+            .query("SELECT facilitator_name FROM session WHERE id = $1")
             .bind(id)
             .scalar::<String>()
             .await
@@ -1190,7 +1181,7 @@ mod mcp {
         db::query!(
             r#"INSERT INTO personal_data_field (name, slug, "order", event_id, field_type, is_multiple, allow_custom,
                    help_text, question, max_length, is_public, is_required)
-               VALUES ({slug}, {slug}, 0, {event_id}, {field_type}, 0, 0, '', '', 0, 0, 0)"#
+               VALUES ({slug}, {slug}, 0, {event_id}, {field_type}, FALSE, FALSE, '', '', 0, FALSE, FALSE)"#
         )
         .insert()
         .await?;
@@ -1199,7 +1190,7 @@ mod mcp {
 
     async fn field_type(event_id: i64, slug: &str) -> laravel::Result<Option<String>> {
         db::default_connection()?
-            .query("SELECT field_type FROM personal_data_field WHERE event_id = ? AND slug = ?")
+            .query("SELECT field_type FROM personal_data_field WHERE event_id = $1 AND slug = $2")
             .bind(event_id)
             .bind(slug.to_owned())
             .scalar::<String>()
@@ -1268,7 +1259,7 @@ mod mcp {
         let id = db::query!(
             "INSERT INTO proposal_category (name, slug, max_participants_limit, min_participants_limit, event_id,
                    durations, description, offer_claim_window, promotion_mode, asks_availability)
-             VALUES ({slug}, {slug}, 0, 0, {event_id}, '[]', '', 0, 'auto', 0)
+             VALUES ({slug}, {slug}, 0, 0, {event_id}, '[]', '', 0, 'auto', FALSE)
              RETURNING id"
         )
         .insert_returning_id()
@@ -1292,7 +1283,7 @@ mod mcp {
                 &json!({ "source_row_id": row, "title": "Smoki", "category_id": category }),
             )
         };
-        let rows = "SELECT COUNT(*) FROM session WHERE ? > 0";
+        let rows = "SELECT COUNT(*) FROM session WHERE $1 > 0";
 
         app.post("/mcp/organizer/")
             .header("Authorization", &bearer)
@@ -1320,7 +1311,7 @@ mod mcp {
         assert_eq!(count(rows, 1).await?, 1, "the source row makes one session");
         assert_eq!(
             count(
-                "SELECT COUNT(*) FROM session WHERE event_id = ? AND ident = 'row-1' AND status = 'accepted'",
+                "SELECT COUNT(*) FROM session WHERE event_id = $1 AND ident = 'row-1' AND status = 'accepted'",
                 events.ours
             )
             .await?,
@@ -1341,7 +1332,7 @@ mod mcp {
             json!({ "session_id": session, "space_id": space,
                     "start_time": "2030-05-01T10:00:00Z", "end_time": "2030-05-01T11:00:00Z" })
         };
-        let placed = "SELECT COUNT(*) FROM agenda_item WHERE ? > 0";
+        let placed = "SELECT COUNT(*) FROM agenda_item WHERE $1 > 0";
 
         app.post("/mcp/organizer/")
             .header("Authorization", &bearer)
@@ -1369,7 +1360,7 @@ mod mcp {
             .await
             .assert_json_path("result.isError", false);
         assert_eq!(
-            count("SELECT COUNT(*) FROM agenda_item WHERE session_id = ?", ours).await?,
+            count("SELECT COUNT(*) FROM agenda_item WHERE session_id = $1", ours).await?,
             1
         );
         Ok(())
@@ -1377,7 +1368,7 @@ mod mcp {
 
     async fn event_name(id: i64) -> laravel::Result<Option<String>> {
         db::default_connection()?
-            .query("SELECT name || '|' || cover_image FROM event WHERE id = ?")
+            .query("SELECT name || '|' || cover_image FROM event WHERE id = $1")
             .bind(id)
             .scalar::<String>()
             .await
@@ -1418,7 +1409,7 @@ mod mcp {
         assert_eq!(event_name(events.ours).await?.as_deref(), Some("Nowa|"));
         assert_eq!(
             count(
-                "SELECT COUNT(*) FROM rust_job WHERE kind = 'parley_revocation' AND ? = 1",
+                "SELECT COUNT(*) FROM rust_job WHERE kind = 'parley_revocation' AND $1 = 1",
                 1
             )
             .await?,
@@ -1437,13 +1428,13 @@ mod mcp {
                 "result.content.0.text",
                 "Invalid arguments: sphere_id: Extra inputs are not permitted",
             );
-        assert_eq!(count("SELECT COUNT(*) FROM event WHERE sphere_id = ?", 2).await?, 1);
+        assert_eq!(count("SELECT COUNT(*) FROM event WHERE sphere_id = $1", 2).await?, 1);
         Ok(())
     }
 
     async fn sphere_state(id: i64) -> laravel::Result<Option<String>> {
         db::default_connection()?
-            .query("SELECT visibility || '|' || logo || '|' || parley_organizers_enabled FROM sphere WHERE id = ?")
+            .query("SELECT visibility || '|' || logo || '|' || parley_organizers_enabled FROM sphere WHERE id = $1")
             .bind(id)
             .scalar::<String>()
             .await
@@ -1453,7 +1444,7 @@ mod mcp {
     async fn sphere_settings_change_only_the_tokens_sphere(app: Application) -> laravel::Result<()> {
         seed().await?;
         app::jobs::create_table().await?;
-        db::query!("UPDATE sphere SET parley_enabled = 1, parley_organizers_enabled = 1")
+        db::query!("UPDATE sphere SET parley_enabled = TRUE, parley_organizers_enabled = TRUE")
             .update()
             .await?;
         let bearer = format!("Bearer {}", organizer_token(MANAGER, 1, 1));
@@ -1486,7 +1477,7 @@ mod mcp {
         );
         assert_eq!(
             count(
-                "SELECT COUNT(*) FROM rust_job WHERE kind = 'parley_revocation' AND ? = 1",
+                "SELECT COUNT(*) FROM rust_job WHERE kind = 'parley_revocation' AND $1 = 1",
                 1
             )
             .await?,
@@ -1523,12 +1514,12 @@ mod mcp {
             .await
             .assert_json_path("result.content.0.text", "Resource not found");
         assert_eq!(
-            count("SELECT COUNT(*) FROM event_map WHERE event_id = ?", events.foreign).await?,
+            count("SELECT COUNT(*) FROM event_map WHERE event_id = $1", events.foreign).await?,
             1
         );
         assert_eq!(
             count(
-                "SELECT COUNT(*) FROM event_map WHERE id = ? AND name = 'Theirs'",
+                "SELECT COUNT(*) FROM event_map WHERE id = $1 AND name = 'Theirs'",
                 foreign
             )
             .await?,
@@ -1544,15 +1535,18 @@ mod mcp {
             .await
             .assert_json_path("result.isError", false);
         assert_eq!(
-            count("SELECT COUNT(*) FROM event_map WHERE event_id = ?", events.ours).await?,
+            count("SELECT COUNT(*) FROM event_map WHERE event_id = $1", events.ours).await?,
             1
         );
         Ok(())
     }
 
+    const SECRET_BYTES: &[u8] = &[0];
+
     async fn insert_export(event_id: i64, settings: &str) -> laravel::Result<i64> {
         db::query!(
-            "INSERT OR IGNORE INTO connection (id, display_name, sphere_id, secret) VALUES (1, 'Sheets', 1, x'00')"
+            "INSERT INTO connection (id, display_name, sphere_id, secret) VALUES (1, 'Sheets', 1, {SECRET_BYTES})
+             ON CONFLICT DO NOTHING"
         )
         .insert()
         .await?;
@@ -1593,7 +1587,7 @@ mod mcp {
             .await
             .assert_json_path("result.content.0.text", "Resource not found");
         let stored = db::default_connection()?
-            .query("SELECT settings_json FROM event_integration WHERE id = ?")
+            .query("SELECT settings_json FROM event_integration WHERE id = $1")
             .bind(foreign)
             .scalar::<String>()
             .await?;

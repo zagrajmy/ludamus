@@ -19,6 +19,7 @@ use crate::http::handlers::feed::placeholder_cover_url;
 use crate::http::handlers::review_queue::{QueueEvent, own_proposals, review_queue};
 use crate::http::shell::{Preview, display_name, gravatar, page_title, set_preview, shell, show_title, summary};
 use crate::markdown;
+use crate::stamp::Stamp;
 
 /// Django's `COMPACT_SCHEDULE_MIN_SESSIONS`: from this many sessions the schedule is a ledger.
 const COMPACT_MIN_SESSIONS: usize = 20;
@@ -37,11 +38,11 @@ struct EventRow {
     name: String,
     slug: String,
     description: String,
-    start_time: String,
-    end_time: String,
-    publication_time: Option<String>,
-    proposal_start_time: Option<String>,
-    proposal_end_time: Option<String>,
+    start_time: Stamp,
+    end_time: Stamp,
+    publication_time: Option<Stamp>,
+    proposal_start_time: Option<Stamp>,
+    proposal_end_time: Option<Stamp>,
     visibility: String,
     cover_image: String,
     address: String,
@@ -53,8 +54,8 @@ struct EventRow {
 #[derive(db::FromRow)]
 struct Window {
     id: i64,
-    start_time: String,
-    end_time: String,
+    start_time: Stamp,
+    end_time: Stamp,
     limit_to_end_time: bool,
     banner_text: String,
     restrict_to_configured_users: bool,
@@ -73,8 +74,8 @@ struct SessionRow {
     host_email: String,
     category_name: Option<String>,
     space_id: Option<i64>,
-    start_time: String,
-    end_time: String,
+    start_time: Stamp,
+    end_time: Stamp,
     enrolled: i64,
     waiting: i64,
     max_percentage: Option<i64>,
@@ -90,7 +91,7 @@ struct LocationRow {
     space_name: String,
     parent_name: String,
     programme_order: i64,
-    sort_path: String,
+    sort_path: Option<String>,
 }
 
 #[derive(db::FromRow)]
@@ -538,7 +539,7 @@ async fn windows(event_id: i64) -> laravel::Result<Vec<Window>> {
 
 /// The sessions the schedule lists, as the Node port's `listScheduledCards` reads them: one
 /// statement for the rows and their seat counts, the rest keyed by event.
-async fn session_rows(event_id: i64, now: &str, only: Option<i64>) -> laravel::Result<Vec<SessionRow>> {
+async fn session_rows(event_id: i64, now: &Stamp, only: Option<i64>) -> laravel::Result<Vec<SessionRow>> {
     let every_session = only.is_none();
     let only = only.unwrap_or(0);
     db::query!(
@@ -556,15 +557,15 @@ async fn session_rows(event_id: i64, now: &str, only: Option<i64>) -> laravel::R
                 (SELECT MAX(ec.percentage_slots) FROM enrollment_config ec
                   WHERE ec.event_id = s.event_id AND ec.start_time < {now} AND {now} < ec.end_time
                     AND s.participants_limit <> 0
-                    AND (ec.limit_to_end_time = 0 OR a.start_time < ec.end_time)) AS max_percentage,
-                (SELECT COALESCE(group_concat(ec.id), '') FROM enrollment_config ec
+                    AND (ec.limit_to_end_time = FALSE OR a.start_time < ec.end_time)) AS max_percentage,
+                (SELECT COALESCE(string_agg(CAST(ec.id AS TEXT), ','), '') FROM enrollment_config ec
                   WHERE ec.event_id = s.event_id AND ec.start_time < {now} AND {now} < ec.end_time
                     AND s.participants_limit <> 0
-                    AND (ec.limit_to_end_time = 0 OR a.start_time < ec.end_time)) AS eligible_windows,
+                    AND (ec.limit_to_end_time = FALSE OR a.start_time < ec.end_time)) AS eligible_windows,
                 (SELECT COUNT(*) FROM session_bookmark b WHERE b.session_id = s.id) AS bookmarks,
-                (SELECT group_concat(name, char(31)) FROM (
-                   SELECT t.name AS name FROM session_tracks st JOIN track t ON t.id = st.track_id
-                    WHERE st.session_id = s.id ORDER BY t.name, t.id)) AS tracks
+                (SELECT string_agg(t.name, {UNIT} ORDER BY t.name, t.id)
+                   FROM session_tracks st JOIN track t ON t.id = st.track_id
+                  WHERE st.session_id = s.id) AS tracks
            FROM session s
            JOIN agenda_item a ON a.session_id = s.id
            LEFT JOIN proposal_category c ON c.id = s.category_id
@@ -573,7 +574,7 @@ async fn session_rows(event_id: i64, now: &str, only: Option<i64>) -> laravel::R
             AND ({every_session} OR s.id = {only})
             AND NOT EXISTS (
               SELECT 1 FROM session_tracks pst JOIN track pt ON pt.id = pst.track_id
-               WHERE pst.session_id = s.id AND pt.is_public = 0)
+               WHERE pst.session_id = s.id AND pt.is_public = FALSE)
           ORDER BY a.start_time, s.id
           LIMIT 2000"
     )
@@ -593,9 +594,9 @@ async fn locations(event_id: i64) -> laravel::Result<Vec<LocationRow>> {
          SELECT leaf.id AS space_id, COALESCE(leaf.parent_id, 0) AS parent_id,
                 leaf.name AS space_name, COALESCE(parent.name, '') AS parent_name,
                 leaf.programme_order AS programme_order,
-                (SELECT json_group_array(json_array(chain.ord, chain.name, chain.id))
-                   FROM (SELECT * FROM chain WHERE chain.leaf_id = leaf.id ORDER BY chain.depth DESC) chain
-                ) AS sort_path
+                (SELECT string_agg(CAST(chain.ord AS TEXT) || {UNIT} || chain.name || {UNIT} || CAST(chain.id AS TEXT),
+                          {RECORD} ORDER BY chain.depth DESC)
+                   FROM chain WHERE chain.leaf_id = leaf.id) AS sort_path
            FROM space leaf
            LEFT JOIN space parent ON parent.id = leaf.parent_id AND parent.event_id = leaf.event_id
           WHERE leaf.event_id = {event_id}
@@ -615,7 +616,7 @@ async fn field_values(event_id: i64, only: Option<i64>) -> laravel::Result<Vec<F
            FROM session_field_value v
            JOIN session_field f ON f.id = v.field_id
            JOIN session s ON s.id = v.session_id
-          WHERE s.event_id = {event_id} AND f.is_public = 1 AND ({every_session} OR s.id = {only})
+          WHERE s.event_id = {event_id} AND f.is_public = TRUE AND ({every_session} OR s.id = {only})
           ORDER BY f.\"order\", f.name, v.id
           LIMIT 20000"
     )
@@ -627,7 +628,7 @@ async fn field_options(event_id: i64) -> laravel::Result<Vec<FieldOptionRow>> {
     db::query!(
         "SELECT f.slug AS field_slug, f.name AS field_name, o.value AS value
            FROM session_field f JOIN session_field_option o ON o.field_id = f.id
-          WHERE f.event_id = {event_id} AND f.field_type = 'select' AND f.is_public = 1
+          WHERE f.event_id = {event_id} AND f.field_type = 'select' AND f.is_public = TRUE
           ORDER BY f.\"order\", f.name, o.\"order\", o.label
           LIMIT 5000"
     )
@@ -896,10 +897,29 @@ impl SessionData<'_> {
     }
 }
 
+/// Separates the fields of an aggregated row (ASCII unit separator).
+const UNIT: &str = "\u{1f}";
+/// Separates the rows of an aggregate (ASCII record separator).
+const RECORD: &str = "\u{1e}";
+
+/// A space's chain from its root, each step `order UNIT name UNIT id`, steps apart by `RECORD`.
+fn sort_path(aggregated: &str) -> Vec<(i64, String, i64)> {
+    aggregated
+        .split(RECORD)
+        .filter_map(|step| {
+            let mut fields = step.splitn(3, UNIT);
+            let order = fields.next()?.parse().ok()?;
+            let name = fields.next()?.to_owned();
+            let id = fields.next()?.parse().ok()?;
+            Some((order, name, id))
+        })
+        .collect()
+}
+
 fn location_map(rows: Vec<LocationRow>) -> HashMap<i64, Location> {
     rows.into_iter()
         .map(|row| {
-            let path: Vec<(i64, String, i64)> = serde_json::from_str(&row.sort_path).unwrap_or_default();
+            let path = sort_path(row.sort_path.as_deref().unwrap_or_default());
             (
                 row.space_id,
                 Location {
@@ -1068,7 +1088,7 @@ const fn effective_limit(row: &SessionRow) -> i64 {
 fn track_names(row: &SessionRow) -> Vec<String> {
     row.tracks
         .as_deref()
-        .map_or_default(|tracks| tracks.split('\u{1f}').map(str::to_owned).collect())
+        .map_or_default(|tracks| tracks.split(UNIT).map(str::to_owned).collect())
 }
 
 /// Where a session sits, as the card shows it and the rooms grid orders it.
