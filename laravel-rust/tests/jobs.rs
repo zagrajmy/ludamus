@@ -399,16 +399,20 @@ mod runner {
         db::query!("INSERT INTO sphere_managers (sphere_id, user_id, role) VALUES (1, 1, 'manager'), (1, 2, 'comms')")
             .insert()
             .await?;
-        db::query!(
+        // NOTE: literals, which either database reads as a time; a text parameter is no time to Postgres.
+        let sql = format!(
             "INSERT INTO event (id, name, slug, description, start_time, end_time, sphere_id, cover_image, logo,
                    auto_confirm_sessions, use_session_cover_placeholders, use_participants_label,
                    cover_image_original_name, logo_original_name, address, visibility, printables_last_printed_at)
-             VALUES (1, 'Soon', 'soon', '', {soon}, {later}, 1, '', '', FALSE, FALSE, FALSE, '', '', '', 'public', NULL),
-                    (2, 'Later', 'later', '', {later}, {end}, 1, '', '', FALSE, FALSE, FALSE, '', '', '', 'public', NULL),
-                    (3, 'Printed', 'printed', '', {soon}, {later}, 1, '', '', FALSE, FALSE, FALSE, '', '', '', 'public', {soon})"
-        )
-        .insert()
-        .await?;
+             VALUES (1, 'Soon', 'soon', '', '{soon}', '{later}', 1, '', '', FALSE, FALSE, FALSE, '', '', '', 'public', NULL),
+                    (2, 'Later', 'later', '', '{later}', '{end}', 1, '', '', FALSE, FALSE, FALSE, '', '', '', 'public', NULL),
+                    (3, 'Printed', 'printed', '', '{soon}', '{later}', 1, '', '', FALSE, FALSE, FALSE, '', '', '', 'public',
+                     '{soon}')"
+        );
+        db::default_connection()?
+            .query(db::sqlx::AssertSqlSafe(sql))
+            .insert()
+            .await?;
 
         for _ in 0..2 {
             jobs::enqueue(
@@ -500,7 +504,7 @@ mod runner {
                    '', 'public');
              INSERT INTO proposal_category (id, name, slug, max_participants_limit, min_participants_limit, event_id,
                    durations, description, offer_claim_window, promotion_mode, asks_availability)
-             VALUES (1, 'RPG', 'rpg', 6, 1, 1, '[]', '', 3600000000, 'offer_claim', FALSE);
+             VALUES (1, 'RPG', 'rpg', 6, 1, 1, '[]', '', CAST('3600000000 microseconds' AS INTERVAL), 'offer_claim', FALSE);
              INSERT INTO session (id, title, slug, description, creation_time, modification_time, participants_limit,
                    min_age, status, contact_email, duration, cover_image, event_id, ident, cover_image_original_name,
                    facilitator_name, schedule_confirmed, contact_language, category_id)

@@ -501,7 +501,7 @@ struct Cleaned {
     title: String,
     what: String,
     description: String,
-    starts_at: Option<String>,
+    starts_at: Option<Stamp>,
     when_text: String,
     medium: String,
     place: String,

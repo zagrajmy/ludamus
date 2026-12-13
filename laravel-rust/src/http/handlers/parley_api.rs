@@ -1747,10 +1747,8 @@ struct Report<'a> {
     reason: &'a str,
 }
 
-fn moment(milliseconds: i64) -> Option<String> {
-    Timestamp::from_millisecond(milliseconds)
-        .ok()
-        .map(|at| stored(at).into_string())
+fn moment(milliseconds: i64) -> Option<Stamp> {
+    Timestamp::from_millisecond(milliseconds).ok().map(stored)
 }
 
 /// Django's `ParleyRepository.save_report`: reporting the same message again keeps the first

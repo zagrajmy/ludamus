@@ -290,6 +290,7 @@ pub(crate) async fn save(
         }
         let text = value.to_string();
         if previous.is_some() {
+            let text = crate::dialect::JsonText(&text);
             db::query!(
                 tx,
                 "UPDATE session_field_value SET value = {text}, modification_time = {now}

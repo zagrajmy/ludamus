@@ -341,6 +341,7 @@ async fn receive(mail: &InboundEmail, now: &Stamp) -> laravel::Result<(&'static 
         db::query!(tx, "UPDATE moderation_case SET status = 'open' WHERE id = {case_id}")
             .update()
             .await?;
+        let attachments = crate::dialect::JsonText(&attachments);
         db::query!(
             tx,
             "INSERT INTO case_email (direction, message_id, address, name, subject, body, attachments,

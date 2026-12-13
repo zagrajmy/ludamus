@@ -282,10 +282,10 @@ impl Context {
     /// Django's `DateTimeField` with the `%Y-%m-%dT%H:%M` input format: a `datetime-local`
     /// value read in the event's zone, stored as UTC text.
     #[must_use]
-    pub(crate) fn stored_from_input(&self, value: &str) -> Option<String> {
+    pub(crate) fn stored_from_input(&self, value: &str) -> Option<Stamp> {
         let civil: laravel::time::civil::DateTime = value.trim().parse().ok()?;
         let zoned = civil.to_zoned_datetime(self.zone.clone()).ok()?;
-        Some(stored(zoned.timestamp()).into_string())
+        Some(stored(zoned.timestamp()))
     }
 }
 

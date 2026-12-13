@@ -19,7 +19,7 @@ use serde::Serialize;
 /// Django's datetime text: UTC, a space between date and time, microseconds.
 const FORMAT: &str = "%Y-%m-%d %H:%M:%S%.6f";
 
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 #[serde(transparent)]
 pub(crate) struct Stamp(String);
 

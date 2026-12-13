@@ -901,7 +901,7 @@ struct OwnerRow {
 struct PromotionRow {
     start_time: Option<Stamp>,
     promotion_mode: Option<String>,
-    offer_claim_window: Option<i64>,
+    offer_claim_window: Option<String>,
 }
 
 /// How a session promotes now: Django's `PromotionMode` with what an offer needs.
@@ -924,7 +924,7 @@ async fn promotion(
     let Some(state): Option<PromotionRow> = db::query!(
         tx,
         "SELECT a.start_time AS start_time, c.promotion_mode AS promotion_mode,
-                c.offer_claim_window AS offer_claim_window
+                CAST(c.offer_claim_window AS TEXT) AS offer_claim_window
            FROM session s
            LEFT JOIN agenda_item a ON a.session_id = s.id
            LEFT JOIN proposal_category c ON c.id = s.category_id
@@ -947,7 +947,13 @@ async fn promotion(
         None | Some("auto") => Ok(Some(Promotion::Auto)),
         Some("offer_claim") => Ok(Some(Promotion::Offer {
             // Django's `DurationField`, stored in microseconds.
-            window: SignedDuration::from_micros(state.offer_claim_window.unwrap_or_default()),
+            window: SignedDuration::from_micros(
+                state
+                    .offer_claim_window
+                    .as_deref()
+                    .and_then(crate::dialect::micros_from_text)
+                    .unwrap_or_default(),
+            ),
             start,
         })),
         Some(mode) => {
@@ -1109,6 +1115,7 @@ async fn promote_party(
         let body = locale.t("A confirmed spot opened up and you have been enrolled automatically.");
         let payload = serde_json::json!({ "session_id": session_id }).to_string();
         let owner_id = owner.id;
+        let payload = crate::dialect::JsonText(&payload);
         db::query!(
             tx,
             "INSERT INTO notification (kind, title, body, url, payload, creation_time, read_at, recipient_id)

@@ -475,6 +475,7 @@ async fn announcements(
         }
         let (title, body) = acceptance_copy(&recipient.language, row);
         let payload = serde_json::json!({ "session_id": session_id }).to_string();
+        let payload = crate::dialect::JsonText(&payload);
         db::query!(
             tx,
             "INSERT INTO notification (kind, title, body, url, payload, creation_time, read_at, recipient_id)

@@ -350,7 +350,7 @@ async fn free_slug(event_id: i64, parent: Option<i64>, name: &str, except: Optio
     let mut candidate = base.clone();
     for attempt in 2_u32.. {
         let taken = db::query!(
-            "SELECT COUNT(*) FROM space WHERE event_id = {event_id} AND parent_id IS {parent}
+            "SELECT COUNT(*) FROM space WHERE event_id = {event_id} AND parent_id IS NOT DISTINCT FROM {parent}
                AND slug = {candidate} AND id != {except}"
         )
         .scalar::<i64>()

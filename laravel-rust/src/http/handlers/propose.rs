@@ -378,7 +378,7 @@ impl Wizard {
         }
         let event_id = event.id;
         let categories: Vec<Category> = db::query!(
-            "SELECT id, name, description, min_participants_limit, max_participants_limit, durations, asks_availability
+            "SELECT id, name, description, min_participants_limit, max_participants_limit, CAST(durations AS TEXT) AS durations, asks_availability
              FROM proposal_category WHERE event_id = {event_id} ORDER BY name, id"
         )
         .select_as()
@@ -784,7 +784,7 @@ async fn reusable(wizard: &Wizard, fields: &[OrgField], with_duration: bool) -> 
         "SELECT id, title, event_name, description, participants_limit, min_age, duration, presented FROM (
            SELECT s.id AS id, s.title AS title, e.name AS event_name, s.description AS description,
                   s.participants_limit AS participants_limit, s.min_age AS min_age, s.duration AS duration,
-                  COALESCE(s.presenter_id = {user_id}, 0) AS presented, e.start_time AS starts, s.creation_time AS created,
+                  COALESCE(s.presenter_id = {user_id}, FALSE) AS presented, e.start_time AS starts, s.creation_time AS created,
                   ROW_NUMBER() OVER (PARTITION BY LOWER(TRIM(s.title)) ORDER BY e.start_time DESC, s.creation_time DESC) AS title_rank
            FROM session s JOIN event e ON e.id = s.event_id
            WHERE e.sphere_id = {sphere_id} AND s.event_id <> {event_id} AND s.deleted_at IS NULL
@@ -1683,6 +1683,7 @@ async fn session_links(
         }
     }
     for (field_slug, value) in &proposal.session_answers {
+        let value = crate::dialect::JsonText(&value);
         db::query!(
             tx,
             "INSERT INTO session_field_value (creation_time, modification_time, field_id, session_id, value)
@@ -1718,6 +1719,7 @@ async fn host_answers(
         )
         .delete()
         .await?;
+        let value = crate::dialect::JsonText(&value);
         db::query!(
             tx,
             "INSERT INTO personal_data_field_value (value, creation_time, modification_time, event_id, field_id, facilitator_id)

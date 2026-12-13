@@ -484,6 +484,7 @@ async fn apply(panel: &Panel, merge: &Merge) -> laravel::Result<()> {
         .delete()
         .await?;
         for (field_id, _, value) in &merge.kept {
+            let value = crate::dialect::JsonText(&value);
             db::query!(
                 tx,
                 "INSERT INTO personal_data_field_value (value, creation_time, modification_time, event_id, field_id,

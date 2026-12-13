@@ -66,7 +66,7 @@ pub(crate) struct ProposalSettingsInput {
 }
 
 /// Django's optional `DateTimeField`: empty is `None`, anything else must parse.
-fn optional_time(panel: &Panel, value: Option<&str>) -> Result<Option<String>, String> {
+fn optional_time(panel: &Panel, value: Option<&str>) -> Result<Option<Stamp>, String> {
     let value = value.unwrap_or_default().trim();
     if value.is_empty() {
         return Ok(None);

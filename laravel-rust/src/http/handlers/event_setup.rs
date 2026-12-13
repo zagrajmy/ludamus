@@ -10,7 +10,7 @@ use std::collections::{HashMap, VecDeque};
 use laravel::db;
 use laravel::time::Timestamp;
 
-use crate::http::context::{parse_stored, stored};
+use crate::http::context::stored;
 use crate::stamp::Stamp;
 
 /// Old row id to the id of its copy.
@@ -22,13 +22,14 @@ struct Mover {
 }
 
 impl Mover {
-    fn at(&self, moment: &str) -> String {
-        parse_stored(moment)
+    fn at(&self, moment: &Stamp) -> Stamp {
+        moment
+            .timestamp()
             .and_then(|at| Timestamp::from_microsecond(at.as_microsecond().saturating_add(self.shift)).ok())
-            .map_or_else(|| moment.to_owned(), |at| stored(at).into_string())
+            .map_or_else(|| moment.clone(), stored)
     }
 
-    fn optional(&self, moment: Option<&str>) -> Option<String> {
+    fn optional(&self, moment: Option<&Stamp>) -> Option<Stamp> {
         moment.map(|at| self.at(at))
     }
 }
@@ -58,12 +59,12 @@ struct Columns {
 }
 
 /// Copies the setup of `source` onto the freshly created `target`, which starts at `start`.
-pub(crate) async fn copy(source: i64, target: i64, start: &str) -> laravel::Result<()> {
+pub(crate) async fn copy(source: i64, target: i64, start: &Stamp) -> laravel::Result<()> {
     let source_start = db::query!("SELECT start_time FROM event WHERE id = {source}")
-        .scalar::<String>()
+        .scalar::<Stamp>()
         .await?
         .unwrap_or_default();
-    let shift = match (parse_stored(start), parse_stored(&source_start)) {
+    let shift = match (start.timestamp(), source_start.timestamp()) {
         (Some(to), Some(from)) => to.as_microsecond().saturating_sub(from.as_microsecond()),
         _ => 0,
     };
@@ -97,8 +98,8 @@ async fn copy_event_fields(source: i64, target: i64, mover: &Mover) -> laravel::
     .await?;
     let (opens, closes) = window.map_or((None, None), |window| {
         (
-            mover.optional(window.start_time.as_deref()),
-            mover.optional(window.end_time.as_deref()),
+            mover.optional(window.start_time.as_ref()),
+            mover.optional(window.end_time.as_ref()),
         )
     });
     db::query!(
@@ -192,8 +193,8 @@ async fn copy_time_slots(source: i64, target: i64, mover: &Mover) -> laravel::Re
             .select_as()
             .await?;
     for slot in slots {
-        let start = mover.optional(slot.start_time.as_deref());
-        let end = mover.optional(slot.end_time.as_deref());
+        let start = mover.optional(slot.start_time.as_ref());
+        let end = mover.optional(slot.end_time.as_ref());
         db::query!("INSERT INTO time_slot (start_time, end_time, event_id) VALUES ({start}, {end}, {target})")
             .insert()
             .await?;
@@ -281,8 +282,8 @@ async fn copy_categories(source: i64, target: i64, mover: &Mover) -> laravel::Re
     let mut copied = Copied::new();
     for category in categories {
         let old = category.id;
-        let start = mover.optional(category.start_time.as_deref());
-        let end = mover.optional(category.end_time.as_deref());
+        let start = mover.optional(category.start_time.as_ref());
+        let end = mover.optional(category.end_time.as_ref());
         let new = db::query!(
             "INSERT INTO proposal_category (name, slug, start_time, end_time, max_participants_limit,
                  min_participants_limit, event_id, durations, description, offer_claim_window, promotion_mode,
@@ -364,12 +365,14 @@ async fn copy_settings(
     .insert()
     .await?;
     let panel: Option<Columns> =
-        db::query!("SELECT facilitator_columns, proposal_columns FROM event_panel_settings WHERE event_id = {source}")
+        db::query!("SELECT CAST(facilitator_columns AS TEXT) AS facilitator_columns, CAST(proposal_columns AS TEXT) AS proposal_columns FROM event_panel_settings WHERE event_id = {source}")
             .select_one_as()
             .await?;
     if let Some(panel) = panel {
         let facilitators = remap_columns(&panel.facilitator_columns, personal_fields);
         let proposals = remap_columns(&panel.proposal_columns, session_fields);
+        let facilitators = crate::dialect::JsonText(&facilitators);
+        let proposals = crate::dialect::JsonText(&proposals);
         db::query!(
             "INSERT INTO event_panel_settings (event_id, facilitator_columns, proposal_columns)
              VALUES ({target}, {facilitators}, {proposals})"
@@ -388,8 +391,8 @@ async fn copy_enrollment(source: i64, target: i64, mover: &Mover) -> laravel::Re
             .await?;
     for window in windows {
         let old = window.id;
-        let start = mover.optional(window.start_time.as_deref());
-        let end = mover.optional(window.end_time.as_deref());
+        let start = mover.optional(window.start_time.as_ref());
+        let end = mover.optional(window.end_time.as_ref());
         let new = db::query!(
             "INSERT INTO enrollment_config (start_time, end_time, percentage_slots, event_id, limit_to_end_time,
                  banner_text, max_waitlist_sessions, restrict_to_configured_users, allow_anonymous_enrollment)

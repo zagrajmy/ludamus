@@ -145,7 +145,7 @@ pub(crate) async fn destroy(
 }
 
 /// Django's `ProposalCategory.offer_claim_window` default, 24 hours, as its microseconds.
-const DEFAULT_CLAIM_WINDOW: i64 = 86_400_000_000;
+const DEFAULT_CLAIM_WINDOW: crate::dialect::DjangoDuration = crate::dialect::DjangoDuration(86_400_000_000);
 const NAME_MAX_LENGTH: usize = 255;
 
 /// Django's `CFPCreatePageView` (GET): a category takes a name, the rest is configured after.
@@ -182,7 +182,7 @@ pub(crate) async fn create_category(event_id: i64, name: &str) -> laravel::Resul
         "INSERT INTO proposal_category (name, slug, start_time, end_time, max_participants_limit,
              min_participants_limit, event_id, durations, description, offer_claim_window,
              promotion_mode, asks_availability)
-         VALUES ({name}, {category_slug}, NULL, NULL, 0, 0, {event_id}, '[]', '', {DEFAULT_CLAIM_WINDOW},
+         VALUES ({name}, {category_slug}, NULL, NULL, 0, 0, {event_id}, '[]', '', CAST({DEFAULT_CLAIM_WINDOW} AS INTERVAL),
              'auto', FALSE)
          RETURNING id"
     )
@@ -308,7 +308,7 @@ pub(crate) fn limit(panel: &Panel, errors: &mut InvalidInput, field: &str, value
     }
 }
 
-fn window_time(panel: &Panel, errors: &mut InvalidInput, field: &str, value: Option<&str>) -> Option<String> {
+fn window_time(panel: &Panel, errors: &mut InvalidInput, field: &str, value: Option<&str>) -> Option<Stamp> {
     let raw = value.unwrap_or_default().trim();
     if raw.is_empty() {
         return None;

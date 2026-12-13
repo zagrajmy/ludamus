@@ -106,7 +106,7 @@ fn offered(durations: &str) -> Vec<DurationChoice> {
 
 async fn categories(event_id: i64) -> laravel::Result<Vec<CategoryOption>> {
     let rows: Vec<CategoryRow> =
-        db::query!("SELECT id, name, durations FROM proposal_category WHERE event_id = {event_id} ORDER BY name, id")
+        db::query!("SELECT id, name, CAST(durations AS TEXT) AS durations FROM proposal_category WHERE event_id = {event_id} ORDER BY name, id")
             .select_as()
             .await?;
     Ok(rows
@@ -957,7 +957,7 @@ pub(crate) async fn update(
         changes.extend(relink(tx, proposal_id, &cleaned.track_ids, Link::Tracks).await?);
         changes.extend(answers::save(tx, proposal_id, &cleaned.answers, &cleaned.removed).await?);
         if !changes.is_empty() {
-            let changes = Value::Array(changes).to_string();
+            let changes = crate::dialect::JsonText(Value::Array(changes).to_string());
             db::query!(
                 tx,
                 "INSERT INTO content_change_log (changes, creation_time, event_id, session_id, user_id)

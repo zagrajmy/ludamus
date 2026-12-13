@@ -433,11 +433,16 @@ mod mcp {
         .to_string();
         db::query!(
             r#"CREATE TABLE IF NOT EXISTS "cache_table" ("cache_key" varchar(255) NOT NULL PRIMARY KEY,
-                   "value" text NOT NULL, "expires" datetime NOT NULL)"#
+                   "value" text NOT NULL, "expires" timestamp with time zone NOT NULL)"#
         )
         .unprepared()
         .await?;
-        db::query!("INSERT INTO cache_table (cache_key, value, expires) VALUES ({key}, {value}, {expires})")
+        // NOTE: a literal, which either database reads as a time; a text parameter is no time to Postgres.
+        let sql = format!("INSERT INTO cache_table (cache_key, value, expires) VALUES ($1, $2, '{expires}')");
+        db::default_connection()?
+            .query(db::sqlx::AssertSqlSafe(sql))
+            .bind(key)
+            .bind(value)
             .insert()
             .await?;
         Ok(())
@@ -843,7 +848,7 @@ mod mcp {
     async fn stored_codes() -> laravel::Result<Option<i64>> {
         db::query!(
             r#"CREATE TABLE IF NOT EXISTS "cache_table" ("cache_key" varchar(255) NOT NULL PRIMARY KEY,
-                   "value" text NOT NULL, "expires" datetime NOT NULL)"#
+                   "value" text NOT NULL, "expires" timestamp with time zone NOT NULL)"#
         )
         .unprepared()
         .await?;
@@ -1259,7 +1264,7 @@ mod mcp {
         let id = db::query!(
             "INSERT INTO proposal_category (name, slug, max_participants_limit, min_participants_limit, event_id,
                    durations, description, offer_claim_window, promotion_mode, asks_availability)
-             VALUES ({slug}, {slug}, 0, 0, {event_id}, '[]', '', 0, 'auto', FALSE)
+             VALUES ({slug}, {slug}, 0, 0, {event_id}, '[]', '', CAST('0 microseconds' AS INTERVAL), 'auto', FALSE)
              RETURNING id"
         )
         .insert_returning_id()
@@ -1434,7 +1439,7 @@ mod mcp {
 
     async fn sphere_state(id: i64) -> laravel::Result<Option<String>> {
         db::default_connection()?
-            .query("SELECT visibility || '|' || logo || '|' || parley_organizers_enabled FROM sphere WHERE id = $1")
+            .query("SELECT visibility || '|' || logo || '|' || CASE WHEN parley_organizers_enabled THEN '1' ELSE '0' END FROM sphere WHERE id = $1")
             .bind(id)
             .scalar::<String>()
             .await

@@ -1,6 +1,7 @@
 //! Django's `EventCreatePageView` (POST) and `EventService.create`: a sphere's next event,
 //! optionally based on one of its events, whose setup it copies in the same transaction.
 
+use crate::stamp::Stamp;
 use crate::write;
 use laravel::db;
 use laravel::http::Redirect;
@@ -32,9 +33,9 @@ pub(crate) struct NewEvent {
     pub(crate) name: String,
     pub(crate) slug: String,
     pub(crate) description: String,
-    pub(crate) start: String,
-    pub(crate) end: String,
-    pub(crate) publication: Option<String>,
+    pub(crate) start: Stamp,
+    pub(crate) end: Stamp,
+    pub(crate) publication: Option<Stamp>,
     pub(crate) auto_confirm: bool,
     pub(crate) based_on: Option<i64>,
 }
@@ -64,7 +65,7 @@ async fn derived_slug(sphere_id: i64, name: &str) -> laravel::Result<Option<Stri
     Ok(None)
 }
 
-fn read_time(context: &Context, errors: &mut InvalidInput, field: &str, value: Option<&str>) -> Option<String> {
+fn read_time(context: &Context, errors: &mut InvalidInput, field: &str, value: Option<&str>) -> Option<Stamp> {
     let value = value.unwrap_or_default();
     let stored = context.stored_from_input(value);
     if stored.is_none() {

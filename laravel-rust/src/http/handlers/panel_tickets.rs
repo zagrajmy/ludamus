@@ -349,8 +349,8 @@ struct Cleaned {
     description: String,
     price: i64,
     quantity: Option<i64>,
-    sales_start: Option<String>,
-    sales_end: Option<String>,
+    sales_start: Option<Stamp>,
+    sales_end: Option<Stamp>,
 }
 
 /// Django's `MoneyField`: złoty with two places at most, kept in grosze.

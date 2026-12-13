@@ -104,7 +104,8 @@ async fn all_columns(panel: &Panel, list: List) -> laravel::Result<Vec<Column>> 
 
 async fn stored_keys(event_id: i64, list: List) -> laravel::Result<Vec<String>> {
     let row: Option<SettingsRow> = db::query!(
-        "SELECT facilitator_columns, proposal_columns FROM event_panel_settings WHERE event_id = {event_id}"
+        "SELECT CAST(facilitator_columns AS TEXT) AS facilitator_columns, CAST(proposal_columns AS TEXT) AS proposal_columns
+           FROM event_panel_settings WHERE event_id = {event_id}"
     )
     .select_one_as()
     .await?;
@@ -175,6 +176,8 @@ async fn store(panel: &Panel, list: List, input: ColumnsInput) -> laravel::Resul
         List::Facilitators => (Some(stored), None),
         List::Proposals => (None, Some(stored)),
     };
+    let facilitators = facilitators.as_ref().map(crate::dialect::JsonText);
+    let proposals = proposals.as_ref().map(crate::dialect::JsonText);
     db::query!(
         "INSERT INTO event_panel_settings (event_id, facilitator_columns, proposal_columns)
          VALUES ({event_id}, COALESCE({facilitators}, '[]'), COALESCE({proposals}, '[]'))

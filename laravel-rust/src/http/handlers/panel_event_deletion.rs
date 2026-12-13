@@ -221,6 +221,7 @@ async fn ask(
             )
             .replace("%(count)d", &missing.to_string());
         let id = recipient.id;
+        let payload = crate::dialect::JsonText(&payload);
         db::query!(
             tx,
             "INSERT INTO notification (kind, title, body, url, payload, creation_time, read_at, recipient_id)

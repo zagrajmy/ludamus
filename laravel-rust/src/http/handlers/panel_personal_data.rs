@@ -96,7 +96,8 @@ async fn event_fields(event_id: i64) -> laravel::Result<Vec<FieldRow>> {
     db::query!(
         "SELECT f.id AS id, f.name AS name, f.slug AS slug, f.field_type AS field_type,
                 f.help_text AS help_text, f.question AS question, f.max_length AS max_length,
-                (f.is_multiple * 1 + f.allow_custom * 2 + f.is_public * 4 + f.is_required * 8) AS flags,
+                (CASE WHEN f.is_multiple THEN 1 ELSE 0 END + CASE WHEN f.allow_custom THEN 2 ELSE 0 END
+                 + CASE WHEN f.is_public THEN 4 ELSE 0 END + CASE WHEN f.is_required THEN 8 ELSE 0 END) AS flags,
                 f.\"order\" AS \"order\",
                 (SELECT COUNT(*) FROM personal_data_field_value v WHERE v.field_id = f.id) AS answers,
                 (SELECT COUNT(*) FROM personal_data_field_option o WHERE o.field_id = f.id) AS options

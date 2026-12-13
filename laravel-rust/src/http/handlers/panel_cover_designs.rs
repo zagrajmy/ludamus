@@ -53,7 +53,7 @@ pub(crate) async fn index(Params(slug): Params<String>, request: Request) -> lar
     let panel = panel!(request, slug, false);
     let sphere_id = panel.context.sphere.id;
     let rows: Vec<DesignRow> = db::query!(
-        "SELECT d.id AS id, e.name AS event, d.created_at AS created_at, d.preview AS preview, d.data AS data,
+        "SELECT d.id AS id, e.name AS event, d.created_at AS created_at, d.preview AS preview, CAST(d.data AS TEXT) AS data,
                 (SELECT COUNT(*) FROM cover_design_asset a WHERE a.design_id = d.id) AS asset_count
            FROM cover_design d JOIN event e ON e.id = d.event_id
           WHERE e.sphere_id = {sphere_id} AND e.deleted_at IS NULL
@@ -141,6 +141,7 @@ pub(crate) async fn keep(event_id: i64, draft: Draft, now: &Stamp) -> laravel::R
     let stored = written.clone();
     let saved = write::transaction(async |tx| {
         let (preview, images) = stored.split_first().ok_or_else(|| laravel::abort(500))?;
+        let raw = crate::dialect::JsonText(&raw);
         let design_id = db::query!(
             tx,
             "INSERT INTO cover_design (data, preview, created_at, event_id)

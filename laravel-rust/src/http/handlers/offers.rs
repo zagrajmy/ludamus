@@ -57,6 +57,7 @@ async fn deliver(recipient_id: i64, kind: &str, copy: (&str, &str), url: &str, p
     let (title, body) = copy;
     let title: String = title.chars().take(NOTIFICATION_TITLE_MAX_LENGTH).collect();
     let now = stored(laravel::now().timestamp());
+    let payload = crate::dialect::JsonText(&payload);
     db::query!(
         "INSERT INTO notification (kind, title, body, url, payload, creation_time, read_at, recipient_id)
          VALUES ({kind}, {title}, {body}, {url}, {payload}, {now}, NULL, {recipient_id})"

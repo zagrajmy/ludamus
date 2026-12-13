@@ -294,6 +294,7 @@ pub(crate) async fn save(
         }
         let stored = value.to_string();
         let field_id = *field_id;
+        let stored = crate::dialect::JsonText(&stored);
         let updated = db::query!(
             tx,
             "UPDATE personal_data_field_value SET value = {stored}, modification_time = {now}

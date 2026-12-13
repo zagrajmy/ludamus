@@ -62,7 +62,7 @@ fn boolean(value: &Value) -> Result<bool, &'static str> {
 /// pydantic writes the input back (in its own offset, `Z` for UTC).
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Aware {
-    pub(crate) stored: String,
+    pub(crate) stored: crate::stamp::Stamp,
     pub(crate) echoed: String,
 }
 
@@ -154,7 +154,7 @@ fn aware_datetime(value: &Value) -> Result<Aware, &'static str> {
         Value::Null | Value::Bool(_) | Value::Array(_) | Value::Object(_) => return Err(INVALID),
     };
     Ok(Aware {
-        stored: crate::http::context::stored(instant).into_string(),
+        stored: crate::http::context::stored(instant),
         echoed: echo(instant, offset),
     })
 }

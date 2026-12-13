@@ -308,6 +308,7 @@ async fn ring(bell: Bell<'_>, now: &Stamp) -> laravel::Result<()> {
         payload,
     } = bell;
     let title = truncate(&title);
+    let payload = crate::dialect::JsonText(&payload);
     db::query!(
         "INSERT INTO notification (kind, title, body, url, payload, creation_time, read_at, recipient_id)
          VALUES ({kind}, {title}, {body}, {url}, {payload}, {now}, NULL, {recipient_id})"

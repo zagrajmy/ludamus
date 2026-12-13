@@ -195,7 +195,7 @@ async fn parties_of(context: &Context, viewer_id: i64, only: Option<i64>) -> lar
                 u.email AS email, u.slug AS slug, u.user_type = 'connected' AS is_login_less,
                 m.consent_mode AS consent_mode, m.status AS status,
                 CASE WHEN u.manager_id = {viewer_id} THEN u.claim_token ELSE '' END AS claim_token,
-                COALESCE(u.manager_id = {viewer_id}, 0) AS is_managed_by_viewer,
+                COALESCE(u.manager_id = {viewer_id}, FALSE) AS is_managed_by_viewer,
                 CASE
                   WHEN u.avatar_source = 'uploaded' AND u.uploaded_avatar <> '' THEN '/media/' || u.uploaded_avatar
                   WHEN u.avatar_source = 'provider' AND u.avatar_url <> '' THEN u.avatar_url

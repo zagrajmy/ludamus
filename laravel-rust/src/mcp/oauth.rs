@@ -260,7 +260,7 @@ pub(crate) struct Issued {
 /// Django's `createcachetable` DDL for the `DatabaseCache` it runs in production. Django's
 /// own entries are pickled under `:1:` keys; this server's are JSON under its own prefix.
 const CACHE_TABLE: &str = r#"CREATE TABLE IF NOT EXISTS "cache_table" (
-    "cache_key" varchar(255) NOT NULL PRIMARY KEY, "value" text NOT NULL, "expires" datetime NOT NULL);
+    "cache_key" varchar(255) NOT NULL PRIMARY KEY, "value" text NOT NULL, "expires" timestamp with time zone NOT NULL);
 CREATE INDEX IF NOT EXISTS "cache_table_expires" ON "cache_table" ("expires");"#;
 
 /// Django's `_code_key`: the table never holds a redeemable code, only its digest.
@@ -273,9 +273,9 @@ fn code_key(code: &str) -> String {
     format!("laravel-rust:mcp-oauth-code:{digest}")
 }
 
-fn stored(seconds: i64) -> laravel::Result<String> {
+fn stored(seconds: i64) -> laravel::Result<crate::stamp::Stamp> {
     let timestamp = laravel::time::Timestamp::from_second(seconds).map_err(|_unrepresentable| laravel::abort(500))?;
-    Ok(crate::http::context::stored(timestamp).into_string())
+    Ok(crate::http::context::stored(timestamp))
 }
 
 /// Django's `CacheAuthorizationCodeStore.put`: in the database, so every server instance

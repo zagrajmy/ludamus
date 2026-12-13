@@ -279,7 +279,8 @@ async fn sphere_feed(user_id: i64, now: &Stamp) -> laravel::Result<Vec<CardRow>>
 /// published ahead, busiest first, followed ones included so the toggle can undo.
 async fn discover(user_id: i64, now: &Stamp) -> laravel::Result<Vec<DashboardSphere>> {
     let rows: Vec<SphereRow> = db::query!(
-        "SELECT sphere.id AS id, sphere.name AS name, site.domain AS domain, sphere.logo AS logo,
+        "SELECT * FROM (
+         SELECT sphere.id AS id, sphere.name AS name, site.domain AS domain, sphere.logo AS logo,
                 (SELECT COUNT(*) FROM event e
                   WHERE e.sphere_id = sphere.id AND e.deleted_at IS NULL AND e.publication_time IS NOT NULL
                     AND e.publication_time <= {now} AND e.visibility = 'public' AND e.end_time >= {now})
@@ -289,8 +290,9 @@ async fn discover(user_id: i64, now: &Stamp) -> laravel::Result<Vec<DashboardSph
            FROM sphere
            JOIN django_site site ON site.id = sphere.site_id
           WHERE sphere.visibility = 'public' AND sphere.site_id <> 1
-            AND upcoming > 0
-          ORDER BY upcoming DESC, sphere.name
+         ) AS discoverable
+          WHERE upcoming > 0
+          ORDER BY upcoming DESC, name
           LIMIT {SPHERES_TO_DISCOVER}"
     )
     .select_as()

@@ -72,7 +72,7 @@ pub(crate) struct Config {
 struct ConfigRow {
     id: i64,
     promotion_mode: String,
-    offer_claim_window: i64,
+    offer_claim_window: String,
     durations: String,
     proposals: i64,
 }
@@ -87,7 +87,8 @@ struct FieldRow {
 
 pub(crate) async fn load(event_id: i64, category_slug: &str) -> laravel::Result<Option<Config>> {
     let row: Option<ConfigRow> = db::query!(
-        "SELECT c.id AS id, c.promotion_mode AS promotion_mode, c.offer_claim_window AS offer_claim_window,
+        "SELECT c.id AS id, c.promotion_mode AS promotion_mode,
+                CAST(c.offer_claim_window AS TEXT) AS offer_claim_window,
                 COALESCE(c.durations, '[]') AS durations,
                 (SELECT COUNT(*) FROM session s WHERE s.category_id = c.id AND s.deleted_at IS NULL) AS proposals
          FROM proposal_category c WHERE c.event_id = {event_id} AND c.slug = {category_slug}"
@@ -113,7 +114,8 @@ pub(crate) async fn load(event_id: i64, category_slug: &str) -> laravel::Result<
     });
     Ok(Some(Config {
         promotion_mode: PromotionMode::parse(&row.promotion_mode).unwrap_or(PromotionMode::Auto),
-        offer_claim_window_minutes: row.offer_claim_window / MICROSECONDS_PER_MINUTE,
+        offer_claim_window_minutes: crate::dialect::micros_from_text(&row.offer_claim_window).unwrap_or_default()
+            / MICROSECONDS_PER_MINUTE,
         durations: durations.into_iter().filter(|iso| parse_iso(iso).is_some()).collect(),
         session_fields: fields
             .into_iter()
@@ -281,13 +283,14 @@ async fn session_requirements(
 /// Writes the cleaned extras for the category, in the caller's transaction.
 pub(crate) async fn save(tx: &mut db::AnyTransaction<'_>, category_id: i64, cleaned: &Cleaned) -> laravel::Result<()> {
     let mode = cleaned.promotion_mode.map(PromotionMode::stored);
-    let window = cleaned.offer_claim_window;
+    let window = cleaned.offer_claim_window.map(crate::dialect::DjangoDuration);
     let durations = &cleaned.durations;
+    let durations = crate::dialect::JsonText(&durations);
     db::query!(
         tx,
         "UPDATE proposal_category SET durations = {durations},
              promotion_mode = COALESCE({mode}, promotion_mode),
-             offer_claim_window = COALESCE({window}, offer_claim_window)
+             offer_claim_window = COALESCE(CAST({window} AS INTERVAL), offer_claim_window)
          WHERE id = {category_id}"
     )
     .update()

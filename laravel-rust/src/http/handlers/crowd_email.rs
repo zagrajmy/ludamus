@@ -142,6 +142,7 @@ pub(crate) async fn send_confirm_link(
     let mail = Mail::new(address.to_owned(), title.clone(), format!("{body}\n\n{url}"));
     // The bell and the mail job commit together; the mail goes once they have.
     write::transaction(async |_| {
+        let empty = crate::dialect::JsonText(&empty);
         db::query!(
             "INSERT INTO notification (kind, title, body, url, payload, creation_time, read_at, recipient_id)
              VALUES ('email_verification', {title}, {body}, {url}, {empty}, {now}, NULL, {user_id})"

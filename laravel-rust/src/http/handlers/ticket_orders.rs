@@ -170,8 +170,8 @@ async fn move_order(
 struct Changes {
     payment_intent: Option<String>,
     email: Option<String>,
-    paid_at: Option<String>,
-    refunded_at: Option<String>,
+    paid_at: Option<Stamp>,
+    refunded_at: Option<Stamp>,
 }
 
 struct CheckoutEvent {
@@ -209,7 +209,7 @@ async fn paid(
     let changes = Changes {
         payment_intent: Some(event.payment_intent.clone()),
         email: (!event.email.is_empty()).then(|| event.email.clone()),
-        paid_at: Some(now.clone().into_string()),
+        paid_at: Some(now.clone()),
         refunded_at: None,
     };
     if !move_order(tx, order.id, "paid", &changes).await? {
@@ -428,7 +428,7 @@ async fn refunded(tx: &mut db::AnyTransaction<'_>, charge: &serde_json::Value) -
         return Ok(Outcome::PartlyRefunded);
     }
     let changes = Changes {
-        refunded_at: Some(stored(laravel::now().timestamp()).into_string()),
+        refunded_at: Some(stored(laravel::now().timestamp())),
         ..Changes::default()
     };
     Ok(if move_order(tx, order_id, "refunded", &changes).await? {

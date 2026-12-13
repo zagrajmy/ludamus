@@ -642,6 +642,7 @@ async fn fanout(announcement_id: i64, now: Timestamp) -> laravel::Result<u64> {
     let payload = serde_json::json!({ "announcement_id": announcement_id }).to_string();
     let body = claimed.content;
     // An empty url opens the bell's overlay: an announcement is read where you are.
+    let payload = crate::dialect::JsonText(&payload);
     let rung = db::query!(
         "INSERT INTO notification (kind, title, body, url, payload, creation_time, read_at, recipient_id)
          SELECT 'announcement', {title}, {body}, '', {payload}, {at}, NULL, user_id
@@ -788,6 +789,7 @@ async fn printables_reminders(now: Timestamp) -> laravel::Result<u64> {
                     .t("%(event)s starts in two days. Print the timetable and door cards for your event using the link below before it begins.")
                     .replace("%(event)s", &event.name);
                 let user_id = manager.user_id;
+                let payload = crate::dialect::JsonText(&payload);
                 db::query!(
                     "INSERT INTO notification (kind, title, body, url, payload, creation_time, read_at, recipient_id)
                      VALUES ('printables_ready', {title}, {body}, {url}, {payload}, {at}, NULL, {user_id})"
@@ -864,6 +866,7 @@ async fn close_stale_listings(now: Timestamp) -> laravel::Result<u64> {
         let (listing_id, user_id) = (row.listing_id, row.user_id);
         let url = format!("{root}/board/{listing_id}/");
         let payload = serde_json::json!({ "listing_id": listing_id }).to_string();
+        let payload = crate::dialect::JsonText(&payload);
         db::query!(
             "INSERT INTO notification (kind, title, body, url, payload, creation_time, read_at, recipient_id)
              VALUES ('listing_not_chosen', {title}, {body}, {url}, {payload}, {at}, NULL, {user_id})"

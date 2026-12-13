@@ -193,8 +193,8 @@ pub(crate) struct WindowInput {
 }
 
 struct Cleaned {
-    start_time: String,
-    end_time: String,
+    start_time: Stamp,
+    end_time: Stamp,
     percentage_slots: i64,
     max_waitlist_sessions: i64,
     limit_to_end_time: bool,

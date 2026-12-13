@@ -38,6 +38,7 @@ SQL_KINDS = {
     "COLLATE NOCASE": r"\bNOCASE\b",
     "GROUP_CONCAT": r"\b(?:GROUP_CONCAT|group_concat)\(",
     "IFNULL": r"\b(?:IFNULL|ifnull)\(",
+    "comparison COALESCEd to 0/1": r"\bCOALESCE\([^()]*(?:=|<|>|\bIS\b)[^()]*,\s*[01]\s*\)",
     "typeof()": r"\btypeof\(",
     "pragma/sqlite_ tables": r"\bpragma_\w+|\bsqlite_(?:master|schema|sequence)\b",
     "unquoted user table": r'\b(?:FROM|JOIN|UPDATE|INTO)\s+user\b(?!_)',
@@ -49,7 +50,7 @@ SQL_KINDS = {
 RUST_KINDS = {
     "time parameter as text (now: &str)": re.compile(r"\bnow: &str\b"),
 }
-FROM_ROW_FIELD = re.compile(rf"^\s+(?:pub(?:\(crate\))?\s+)?({TIME_NAME}): (?:Option<)?String\b", re.M)
+FROM_ROW_FIELD = re.compile(rf"^\s+(?:pub(?:\((?:crate|super)\))?\s+)?({TIME_NAME}): (?:Option<)?String\b", re.M)
 
 
 def literal_spans(text):

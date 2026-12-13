@@ -183,7 +183,7 @@ mod panel {
         let id = db::query!(
             "INSERT INTO proposal_category (name, slug, max_participants_limit, min_participants_limit, event_id,
                    durations, description, offer_claim_window, promotion_mode, asks_availability)
-             VALUES ({slug}, {slug}, 6, 1, {event_id}, '[]', '', 86400000000, 'off', FALSE)
+             VALUES ({slug}, {slug}, 6, 1, {event_id}, '[]', '', CAST('86400000000 microseconds' AS INTERVAL), 'off', FALSE)
              RETURNING id"
         )
         .insert_returning_id()
@@ -645,6 +645,31 @@ mod panel {
         Ok(())
     }
 
+    /// A required select field with one option, asked by `category` of `event`.
+    async fn insert_required_select(event: i64, category: i64) -> laravel::Result<()> {
+        let field = db::query!(
+            r#"INSERT INTO session_field (name, slug, field_type, "order", event_id, is_multiple, allow_custom,
+                   help_text, question, max_length, icon, is_public, show_on_cards)
+               VALUES ('Genre', 'genre', 'select', 0, {event}, FALSE, FALSE, '', 'Genre?', 0, '', TRUE, TRUE)
+               RETURNING id"#
+        )
+        .insert_returning_id()
+        .await?
+        .unwrap_or_default();
+        db::query!(
+            r#"INSERT INTO session_field_option (label, value, "order", field_id) VALUES ('Horror', 'Horror', 0, {field})"#
+        )
+        .statement()
+        .await?;
+        db::query!(
+            r#"INSERT INTO session_field_requirement (is_required, category_id, field_id, "order")
+               VALUES (TRUE, {category}, {field}, 0)"#
+        )
+        .statement()
+        .await?;
+        Ok(())
+    }
+
     #[laravel::test(app = panel_app)]
     async fn a_new_event_copies_the_setup_of_the_event_it_is_based_on(app: Application) -> laravel::Result<()> {
         let events = seed().await?;
@@ -659,22 +684,7 @@ mod panel {
         .insert()
         .await?;
         let category = insert_category(source, "rpg").await?;
-        let field = db::query!(
-            r#"INSERT INTO session_field (name, slug, field_type, "order", event_id, is_multiple, allow_custom,
-                   help_text, question, max_length, icon, is_public, show_on_cards)
-               VALUES ('Genre', 'genre', 'select', 0, {source}, FALSE, FALSE, '', 'Genre?', 0, '', TRUE, TRUE)
-               RETURNING id"#
-        )
-        .insert_returning_id()
-        .await?
-        .unwrap_or_default();
-        db::query!(
-            r#"INSERT INTO session_field_option (label, value, "order", field_id) VALUES ('Horror', 'Horror', 0, {field});
-               INSERT INTO session_field_requirement (is_required, category_id, field_id, "order")
-               VALUES (TRUE, {category}, {field}, 0)"#
-        )
-        .statement()
-        .await?;
+        insert_required_select(source, category).await?;
         db::query!(
             "INSERT INTO time_slot (start_time, end_time, event_id)
              VALUES ('2030-05-01 10:00:00.000000', '2030-05-01 12:00:00.000000', {source})"

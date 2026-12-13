@@ -591,6 +591,7 @@ async fn log_changes(panel: &Panel, facilitator_id: i64, changes: &[serde_json::
     let changes = serde_json::Value::Array(changes.to_vec()).to_string();
     let now = stored(laravel::now().timestamp());
     let (event_id, user_id) = (panel.event.id, panel.user_id);
+    let changes = crate::dialect::JsonText(&changes);
     db::query!(
         "INSERT INTO facilitator_change_log (changes, creation_time, event_id, facilitator_id, user_id)
          VALUES ({changes}, {now}, {event_id}, {facilitator_id}, {user_id})"
@@ -612,6 +613,7 @@ async fn log_changes_in(
     }
     let changes = serde_json::Value::Array(changes.to_vec()).to_string();
     let (event_id, user_id) = (panel.event.id, panel.user_id);
+    let changes = crate::dialect::JsonText(&changes);
     db::query!(
         tx,
         "INSERT INTO facilitator_change_log (changes, creation_time, event_id, facilitator_id, user_id)

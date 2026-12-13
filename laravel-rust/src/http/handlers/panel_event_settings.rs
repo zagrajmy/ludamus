@@ -430,11 +430,11 @@ struct Cleaned {
     address: String,
     allow_edit: Option<bool>,
     require_space: Option<bool>,
-    dates: Option<(String, String)>,
+    dates: Option<(Stamp, Stamp)>,
 }
 
 /// Django's required `DateTimeField` pair, then `EventDatesInvalidError`: the end after the start.
-fn clean_dates(panel: &Panel, errors: &mut InvalidInput, input: &SettingsInput) -> Option<(String, String)> {
+fn clean_dates(panel: &Panel, errors: &mut InvalidInput, input: &SettingsInput) -> Option<(Stamp, Stamp)> {
     let mut read = |field: &str, value: Option<&str>| {
         let value = value.unwrap_or_default();
         let stored = panel.context.stored_from_input(value);
@@ -539,7 +539,7 @@ fn resolve_publication(
                     panel.t("Publication time must not be after start time."),
                 );
             }
-            (PUBLIC.to_owned(), Some(chosen))
+            (PUBLIC.to_owned(), Some(chosen.into_string()))
         }
     }
 }
@@ -576,15 +576,15 @@ pub(crate) struct EventPatch {
     pub(crate) slug: Option<String>,
     pub(crate) description: Option<String>,
     pub(crate) address: Option<String>,
-    pub(crate) start_time: Option<String>,
-    pub(crate) end_time: Option<String>,
+    pub(crate) start_time: Option<Stamp>,
+    pub(crate) end_time: Option<Stamp>,
     pub(crate) visibility: Option<String>,
     pub(crate) auto_confirm_sessions: Option<bool>,
     pub(crate) use_session_cover_placeholders: Option<bool>,
     pub(crate) use_participants_label: Option<bool>,
-    pub(crate) publication_time: Change<String>,
-    pub(crate) proposal_start_time: Change<String>,
-    pub(crate) proposal_end_time: Change<String>,
+    pub(crate) publication_time: Change<Stamp>,
+    pub(crate) proposal_start_time: Change<Stamp>,
+    pub(crate) proposal_end_time: Change<Stamp>,
     pub(crate) allow_facilitator_session_edit: Change<bool>,
     pub(crate) require_session_space: Change<bool>,
     pub(crate) parley_enabled: Change<bool>,
@@ -642,9 +642,7 @@ async fn patch_refusal(
 ) -> laravel::Result<Option<EventRefusal>> {
     let start = patch.start_time.as_deref().unwrap_or(&current.start_time);
     let end = patch.end_time.as_deref().unwrap_or(&current.end_time);
-    let publication = patch
-        .publication_time
-        .or(current.publication_time.clone().map(Stamp::into_string));
+    let publication = patch.publication_time.or(current.publication_time.clone());
     if let Some(refused) = dates_refusal(start, end, publication.as_deref()) {
         return Ok(Some(refused));
     }

@@ -207,7 +207,7 @@ struct CategoryRow {
     max_participants_limit: i64,
     min_participants_limit: i64,
     name: String,
-    offer_claim_window: i64,
+    offer_claim_window: String,
     pk: i64,
     promotion_mode: String,
     slug: String,
@@ -265,8 +265,8 @@ fn duration(microseconds: i64) -> String {
 /// Django's `ProposalCategoryDTO`s of the event (or of its one category), by name.
 async fn categories(event_id: i64, only: Option<i64>) -> laravel::Result<Vec<Category>> {
     let rows: Vec<CategoryRow> = db::query!(
-        "SELECT asks_availability, description, durations, end_time, max_participants_limit,
-                min_participants_limit, name, offer_claim_window, id AS pk, promotion_mode, slug, start_time
+        "SELECT asks_availability, description, CAST(durations AS TEXT) AS durations, end_time, max_participants_limit,
+                min_participants_limit, name, CAST(offer_claim_window AS TEXT) AS offer_claim_window, id AS pk, promotion_mode, slug, start_time
            FROM proposal_category WHERE event_id = {event_id} AND ({only} IS NULL OR id = {only})
           ORDER BY name, id"
     )
@@ -282,7 +282,7 @@ async fn categories(event_id: i64, only: Option<i64>) -> laravel::Result<Vec<Cat
             max_participants_limit: row.max_participants_limit,
             min_participants_limit: row.min_participants_limit,
             name: row.name,
-            offer_claim_window: duration(row.offer_claim_window),
+            offer_claim_window: duration(crate::dialect::micros_from_text(&row.offer_claim_window).unwrap_or_default()),
             pk: row.pk,
             promotion_mode: row.promotion_mode,
             slug: row.slug,

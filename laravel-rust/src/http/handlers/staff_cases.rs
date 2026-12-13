@@ -945,7 +945,7 @@ struct Ruling {
     decision: String,
     ground: String,
     provision: String,
-    until: Option<String>,
+    until: Option<laravel::time::civil::Date>,
     text: String,
     // The account a statement of reasons goes to; "no action" explains nothing.
     explained: Option<i64>,
@@ -966,7 +966,11 @@ impl Ruling {
             },
             ground: kept(&form.ground),
             provision: kept(&form.legal_provision),
-            until: (!rejected && !form.suspended_until.is_empty()).then(|| form.suspended_until.clone()),
+            until: if rejected {
+                None
+            } else {
+                form.suspended_until.parse().ok()
+            },
             text: form.decision_text.clone(),
             explained: affected.filter(|_| !rejected),
             now,

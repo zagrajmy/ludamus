@@ -91,8 +91,8 @@ struct Cleaned {
     title: String,
     description: String,
     game: String,
-    start: String,
-    end: Option<String>,
+    start: Stamp,
+    end: Option<Stamp>,
     place: String,
     max_participants: i64,
     is_public: bool,
@@ -145,7 +145,7 @@ fn text(context: &Context, errors: &mut InvalidInput, field: &str, value: &str, 
     value
 }
 
-fn moment(context: &Context, errors: &mut InvalidInput, field: &str, value: &str, required: bool) -> Option<String> {
+fn moment(context: &Context, errors: &mut InvalidInput, field: &str, value: &str, required: bool) -> Option<Stamp> {
     let value = value.trim();
     if value.is_empty() {
         if required {
