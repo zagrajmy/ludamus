@@ -165,9 +165,22 @@ struct Parsed {
     plain: Option<String>,
     html: Option<String>,
     attachments: Vec<String>,
+    calendars: Vec<String>,
 }
 
-/// Walks a MIME tree for its first plain and HTML bodies and its attachments' names.
+impl Parsed {
+    const fn new() -> Self {
+        Self {
+            plain: None,
+            html: None,
+            attachments: Vec::new(),
+            calendars: Vec::new(),
+        }
+    }
+}
+
+/// Walks a MIME tree for its first plain and HTML bodies, its calendar parts and its
+/// attachments' names.
 fn walk(found: &[(String, String)], body: &str, parsed: &mut Parsed, depth: usize) {
     let content_type = header(found, "content-type");
     let kind = content_type
@@ -191,6 +204,9 @@ fn walk(found: &[(String, String)], body: &str, parsed: &mut Parsed, depth: usiz
             walk(&headers(head), inner, parsed, depth.saturating_add(1));
         }
         return;
+    }
+    if matches!(kind.as_str(), "text/calendar" | "application/ics") {
+        parsed.calendars.push(decoded_body(found, body));
     }
     let kind_label = if kind.is_empty() {
         "text/plain".to_owned()
@@ -254,11 +270,7 @@ pub(crate) fn parse_mail(raw: &[u8]) -> InboundEmail {
         // NOTE: a mail without a usable one is still filed once, by its bytes.
         message_id = format!("<{}@posta>", hex(&Sha256::digest(raw)));
     }
-    let mut parsed = Parsed {
-        plain: None,
-        html: None,
-        attachments: Vec::new(),
-    };
+    let mut parsed = Parsed::new();
     walk(&found, body, &mut parsed, 0);
     let content = parsed
         .plain
@@ -277,6 +289,16 @@ pub(crate) fn parse_mail(raw: &[u8]) -> InboundEmail {
         body: content.replace("\r\n", "\n").trim().to_owned(),
         attachments: parsed.attachments,
     }
+}
+
+/// Every `text/calendar` or `application/ics` part of a raw message, decoded, in order.
+#[must_use]
+pub(crate) fn calendar_parts(raw: &[u8]) -> Vec<String> {
+    let text = String::from_utf8_lossy(raw);
+    let (head, body) = split_message(&text);
+    let mut parsed = Parsed::new();
+    walk(&headers(head), body, &mut parsed, 0);
+    parsed.calendars
 }
 
 /// The case a subject names in "[Z-1234]", if there is one.

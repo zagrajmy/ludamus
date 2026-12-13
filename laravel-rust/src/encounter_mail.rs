@@ -33,13 +33,14 @@ pub(crate) enum Reason {
     Left,
     Uninvited,
     Deleted,
+    Full,
 }
 
 impl Reason {
     const fn method(self) -> &'static str {
         match self {
             Self::Created | Self::Invited | Self::Joined | Self::Changed => "REQUEST",
-            Self::Left | Self::Uninvited | Self::Deleted => "CANCEL",
+            Self::Left | Self::Uninvited | Self::Deleted | Self::Full => "CANCEL",
         }
     }
 
@@ -57,6 +58,7 @@ impl Reason {
             Self::Left => "left",
             Self::Uninvited => "uninvited",
             Self::Deleted => "deleted",
+            Self::Full => "full",
         }
     }
 }
@@ -226,11 +228,18 @@ fn organizer_email(sender: &Sender, share_code: &str, attendee_email: &str) -> S
     let Some((local, domain)) = sender.reply_email.split_once('@') else {
         return sender.from_email.clone();
     };
+    format!(
+        "{local}+{}@{domain}",
+        reply_token(share_code, attendee_email, &sender.secret)
+    )
+}
+
+/// Django's `_token`: the per-guest part of the organizer address.
+#[must_use]
+pub(crate) fn reply_token(share_code: &str, attendee_email: &str, secret: &str) -> String {
     let value = format!("{share_code}@ludamus\n{}", attendee_email.to_lowercase());
-    let digest =
-        crate::django_session::salted_hmac(REPLY_HMAC_NAMESPACE, value.as_bytes(), &sender.secret).unwrap_or_default();
-    let token = base32_lower(digest.get(..TOKEN_BYTES).unwrap_or_default());
-    format!("{local}+{token}@{domain}")
+    let digest = crate::django_session::salted_hmac(REPLY_HMAC_NAMESPACE, value.as_bytes(), secret).unwrap_or_default();
+    base32_lower(digest.get(..TOKEN_BYTES).unwrap_or_default())
 }
 
 struct Invite<'a> {
@@ -250,7 +259,7 @@ fn copy(locale: Locale, encounter: &Encounter, invite: &Invite<'_>, url: &str) -
     let subject = named(match invite.reason {
         Reason::Created | Reason::Invited | Reason::Joined => locale.t("Invitation: %(title)s"),
         Reason::Changed => locale.t("Updated: %(title)s"),
-        Reason::Left | Reason::Uninvited | Reason::Deleted => locale.t("Cancelled: %(title)s"),
+        Reason::Left | Reason::Uninvited | Reason::Deleted | Reason::Full => locale.t("Cancelled: %(title)s"),
     });
     let lead = named(match invite.reason {
         Reason::Created => locale.t("Your encounter %(title)s is in your calendar."),
@@ -261,6 +270,7 @@ fn copy(locale: Locale, encounter: &Encounter, invite: &Invite<'_>, url: &str) -
         Reason::Left => locale.t("You are no longer signed up for %(title)s."),
         Reason::Uninvited => locale.t("You are no longer invited to %(title)s."),
         Reason::Deleted => locale.t("%(organizer)s cancelled %(title)s."),
+        Reason::Full => locale.t("%(title)s is full, so your acceptance could not be saved."),
     });
     let mut lines = vec![
         lead,

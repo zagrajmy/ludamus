@@ -43,6 +43,27 @@ mod panel {
         crate::support::remember(app)
     }
 
+    /// The panel with calendar replies switched on (`ENCOUNTER_REPLY_EMAIL` and its webhook secret).
+    fn reply_app() -> Application {
+        let database = crate::support::database("panel", "");
+        let app = app::configure()
+            .for_testing(env!("CARGO_MANIFEST_DIR"))
+            .with_envs([
+                ("APP_URL", format!("http://{HOST}")),
+                ("DB_CONNECTION", database.connection),
+                ("DATABASE_URL", database.url),
+                ("MAIL_FILE_DIR", database.mail_dir),
+                ("DJANGO_SECRET_KEY", SECRET.to_owned()),
+                ("INERTIA_SSR", "false".to_owned()),
+                ("LOG_LEVEL", "error".to_owned()),
+                ("MAIL_MAILER", "file".to_owned()),
+                ("ENCOUNTER_REPLY_EMAIL", "rsvp@reply.test".to_owned()),
+                ("ENCOUNTER_REPLY_WEBHOOK_SECRET", REPLY_HOOK_SECRET.to_owned()),
+            ])
+            .create();
+        crate::support::remember(app)
+    }
+
     /// The panel on a file database in WAL mode, as the seeded one is, for requests that race.
     fn panel_wal_app() -> Application {
         let database = crate::support::database("panel", "&journal_mode=wal");
@@ -2439,6 +2460,149 @@ mod panel {
             0,
             "a capacity change is no reason to mail anyone"
         );
+        Ok(())
+    }
+
+    const REPLY_HOOK_SECRET: &str = "hook-secret";
+
+    /// Django's `SignedReplyAddress.address_for`: the guest's own organizer address.
+    fn reply_address(code: &str, email: &str) -> String {
+        const ALPHABET: &[u8; 32] = b"abcdefghijklmnopqrstuvwxyz234567";
+        let digest = salted_hmac("ludamus.encounter-reply", format!("{code}@ludamus\n{email}").as_bytes());
+        let (mut buffer, mut bits, mut token) = (0_u32, 0_u32, String::new());
+        for byte in digest.iter().take(10) {
+            buffer = (buffer << 8) | u32::from(*byte);
+            bits = bits.saturating_add(8);
+            while bits >= 5 {
+                bits = bits.saturating_sub(5);
+                let index = usize::try_from((buffer >> bits) & 31).unwrap_or_default();
+                token.extend(ALPHABET.get(index).map(|letter| char::from(*letter)));
+            }
+        }
+        format!("rsvp+{token}@reply.test")
+    }
+
+    fn calendar_reply(code: &str, email: &str, partstat: &str) -> String {
+        format!(
+            "From: {email}\r\nSubject: Accepted\r\nContent-Type: multipart/mixed; boundary=\"XX\"\r\n\r\n\
+             --XX\r\nContent-Type: text/plain\r\n\r\nSee you\r\n\
+             --XX\r\nContent-Type: text/calendar; method=REPLY; charset=utf-8\r\n\r\n\
+             BEGIN:VCALENDAR\r\nMETHOD:REPLY\r\nBEGIN:VEVENT\r\nUID:{code}@ludamus\r\n\
+             ATTENDEE;CN=\"Guest: one\";PARTSTAT={partstat}:mailto:{email}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n\
+             --XX--\r\n"
+        )
+    }
+
+    /// An encounter of one seat with two invitees, its first mails sent and forgotten.
+    async fn one_seat_night(app: &Application) -> laravel::Result<String> {
+        seed().await?;
+        db::query!("UPDATE sphere SET encounters_policy = 'everyone' WHERE id = 1")
+            .update()
+            .await?;
+        app.post("/encounters/create/")
+            .cookie("sessionid", SESSION_KEY)
+            .form([
+                ("title", "Board night"),
+                ("start_time", "2030-06-01T18:30"),
+                ("max_participants", "1"),
+                ("invitees", "first@example.com second@example.com"),
+            ])
+            .await
+            .assert_status(302);
+        app::jobs::run_due("test", laravel::now().timestamp()).await?;
+        forget_mail().await?;
+        let code: Option<String> = db::query!("SELECT share_code FROM encounter WHERE creator_id = 1")
+            .scalar()
+            .await?;
+        Ok(code.unwrap_or_default())
+    }
+
+    async fn invitee_status(email: &str) -> laravel::Result<Option<String>> {
+        db::query!("SELECT status FROM encounter_invitee WHERE email = {email}")
+            .scalar()
+            .await
+    }
+
+    /// Django's `EncounterCalendarReplyView`: a wrong secret, a reply signed for another guest
+    /// and a mail with no calendar reply change nothing.
+    #[laravel::test(app = reply_app)]
+    async fn a_calendar_reply_not_signed_for_its_guest_changes_nothing(app: Application) -> laravel::Result<()> {
+        let code = one_seat_night(&app).await?;
+        let first = calendar_reply(&code, "first@example.com", "ACCEPTED");
+        let reply = |to: String, body: String, bearer: &str| {
+            app.post("/hooks/calendar-replies")
+                .header("authorization", format!("Bearer {bearer}"))
+                .header("x-envelope-to", to)
+                .body(body)
+        };
+
+        reply(reply_address(&code, "first@example.com"), first.clone(), "wrong")
+            .await
+            .assert_status(401);
+        reply(reply_address(&code, "second@example.com"), first, REPLY_HOOK_SECRET)
+            .await
+            .assert_status(403)
+            .assert_json_path("outcome", "forged");
+        reply(
+            reply_address(&code, "first@example.com"),
+            "Subject: hi\r\n\r\nhello".to_owned(),
+            REPLY_HOOK_SECRET,
+        )
+        .await
+        .assert_status(422);
+        assert_eq!(
+            invitee_status("first@example.com").await?.as_deref(),
+            Some("invited"),
+            "a refused reply changes nothing"
+        );
+        Ok(())
+    }
+
+    /// Django's `EncounterReplyService`: an acceptance takes a spot while there is one, else
+    /// the guest hears the encounter is full; a decline gives the spot up.
+    #[laravel::test(app = reply_app)]
+    async fn a_calendar_reply_takes_a_spot_or_hears_the_encounter_is_full(app: Application) -> laravel::Result<()> {
+        let code = one_seat_night(&app).await?;
+        let reply = |email: &str, partstat: &str| {
+            app.post("/hooks/calendar-replies")
+                .header("authorization", format!("Bearer {REPLY_HOOK_SECRET}"))
+                .header("x-envelope-to", reply_address(&code, email))
+                .body(calendar_reply(&code, email, partstat))
+        };
+
+        reply("first@example.com", "ACCEPTED")
+            .await
+            .assert_json_path("outcome", "accepted");
+        reply("second@example.com", "ACCEPTED")
+            .await
+            .assert_json_path("outcome", "full");
+        assert_eq!(invitee_status("first@example.com").await?.as_deref(), Some("accepted"));
+        assert_eq!(
+            invitee_status("second@example.com").await?.as_deref(),
+            Some("invited"),
+            "no spot is taken"
+        );
+        app::jobs::run_due("test", laravel::now().timestamp()).await?;
+        let mails = mailed().await?;
+        assert_eq!(
+            subjects_to(&mails, "second@example.com"),
+            ["Subject: Cancelled: Board night"]
+        );
+        assert!(
+            mails
+                .iter()
+                .any(|mail| mail.contains("Board night is full, so your acceptance could not be saved.")),
+            "{mails:?}"
+        );
+        assert!(
+            subjects_to(&mails, "first@example.com").is_empty(),
+            "the calendar already shows an acceptance"
+        );
+
+        reply("first@example.com", "DECLINED")
+            .await
+            .assert_json_path("outcome", "declined");
+        assert_eq!(invitee_status("first@example.com").await?.as_deref(), Some("declined"));
         Ok(())
     }
 

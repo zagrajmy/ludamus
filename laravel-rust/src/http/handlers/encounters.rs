@@ -456,7 +456,11 @@ pub(super) async fn encounter(context: &Context, code: &str) -> laravel::Result<
     if !enabled(context) {
         return Ok(None);
     }
-    let sphere_id = context.sphere.id;
+    encounter_in(context.sphere.id, code).await
+}
+
+/// The encounter `code` names in sphere `sphere_id`.
+pub(super) async fn encounter_in(sphere_id: i64, code: &str) -> laravel::Result<Option<EncounterRow>> {
     db::query!(
         "SELECT e.id AS id, e.title AS title, e.description AS description, e.game AS game,
                 e.start_time AS start_time, e.end_time AS end_time, e.place AS place,
@@ -470,7 +474,7 @@ pub(super) async fn encounter(context: &Context, code: &str) -> laravel::Result<
 }
 
 /// Signups plus accepted invitees who hold a spot without one (Django's `has_room` count).
-async fn taken(encounter_id: i64) -> laravel::Result<i64> {
+pub(super) async fn taken(encounter_id: i64) -> laravel::Result<i64> {
     Ok(db::query!(
         "SELECT (SELECT COUNT(*) FROM encounter_rsvp WHERE encounter_id = {encounter_id})
               + (SELECT COUNT(*) FROM encounter_invitee i

@@ -121,6 +121,7 @@ mod tests {
                 Reason::Left,
                 Reason::Uninvited,
                 Reason::Deleted,
+                Reason::Full,
             ] {
                 let mail = message(locale, (&encounter(), reason, &guest), &sender(""), now);
                 out.push(entry(&format!("encounter-{reason:?}-{language}").to_lowercase(), &mail));

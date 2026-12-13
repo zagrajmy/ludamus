@@ -691,6 +691,12 @@ fn staff_case_routes(route: &mut Router) {
     route
         .post("/hooks/staff-mail", staff_mail::hook)
         .without_middleware::<laravel::http::middleware::PreventRequestForgery>();
+    route
+        .post(
+            "/hooks/calendar-replies",
+            crate::http::handlers::encounter_replies::hook,
+        )
+        .without_middleware::<laravel::http::middleware::PreventRequestForgery>();
     route.get("/staff/cases/", staff_cases::index);
     route.get("/staff/cases/{pk}/", staff_cases::show);
     route.post("/staff/cases/{pk}/do/reply", staff_cases::reply);

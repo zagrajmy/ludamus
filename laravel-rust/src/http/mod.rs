@@ -27,6 +27,7 @@ pub(crate) mod handlers {
     pub(crate) mod crowd_tickets;
     pub(crate) mod design;
     pub(crate) mod encounter_edit;
+    pub(crate) mod encounter_replies;
     pub(crate) mod encounters;
     pub(crate) mod enroll;
     pub(crate) mod event;

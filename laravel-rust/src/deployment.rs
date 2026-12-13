@@ -25,6 +25,8 @@ pub(crate) struct Deployment {
     pub(crate) mail_postal_address: String,
     #[env("ENCOUNTER_REPLY_EMAIL")]
     pub(crate) encounter_reply_email: String,
+    #[env("ENCOUNTER_REPLY_WEBHOOK_SECRET")]
+    pub(crate) encounter_reply_webhook_secret: String,
 }
 
 #[must_use]
