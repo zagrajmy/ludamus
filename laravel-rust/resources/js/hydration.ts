@@ -2,7 +2,8 @@
 // the server-rendered page before they hydrate it: one that adds a node would make React
 // discard the whole page and draw it again, losing what that script added, the scroll position
 // and any focus. The page's head script (app.html) notes such nodes; they leave the page for
-// the hydration and come back, with the scroll positions they held, once it is done.
+// the hydration and come back, with the scroll positions they held, once it is done. The
+// hydration runs in one task (app.tsx), so no script can add a node while it is under way.
 
 type Noted = { observer: MutationObserver; added: Node[] };
 type Aside = { node: Node; parent: Node; next: Node | null };
