@@ -151,7 +151,8 @@ pub(crate) async fn shell(context: &Context) -> laravel::Result<Shell> {
     Ok(Shell {
         locale: context.locale,
         path: context.path.clone(),
-        request_url: context.absolute_url(),
+        // NOTE: Django's `report_url`: the page without its query string, which may carry a token.
+        request_url: format!("{}{}", context.sphere_origin(), context.path),
         sphere_name: context.sphere.name.clone(),
         sphere_logo: (!context.sphere.logo.is_empty()).then(|| format!("/media/{}", context.sphere.logo)),
         is_root_sphere: context.is_root_sphere(),

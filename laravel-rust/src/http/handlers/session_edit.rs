@@ -5,7 +5,7 @@
 //! the event (or else its sphere) lets facilitators edit.
 
 use laravel::db;
-use laravel::http::{Redirect, StatusCode};
+use laravel::http::{Redirect, StatusCode, UploadedFile};
 use laravel::inertia::{self, props};
 use laravel::prelude::*;
 use laravel::validation::InvalidInput;
@@ -16,9 +16,11 @@ use ts_rs::TS;
 use crate::http::context::{Context, Locale};
 use crate::http::handlers::crowd::{fields, signed_in};
 use crate::http::handlers::enroll;
+use crate::http::handlers::panel_event_settings::{checked, media_url};
 use crate::http::handlers::panel_proposal_form::{build_duration, change, parse_duration, resize};
 use crate::http::shell::{set_title, shell};
 use crate::propose_form::is_email;
+use crate::uploads;
 
 const TEXT_MAX_LENGTH: usize = 255;
 const MAX_DURATION_HOURS: i64 = 23;
@@ -34,6 +36,8 @@ struct EditRow {
     participants_limit: i64,
     min_age: i64,
     duration: String,
+    cover_image: String,
+    cover_image_original_name: String,
     event_id: i64,
     event_name: String,
 }
@@ -56,6 +60,8 @@ pub(crate) struct SessionEditForm {
     duration_minutes: String,
     max_hours: i64,
     max_minutes: i64,
+    cover_url: Option<String>,
+    cover_name: String,
 }
 
 /// Django's `SessionSelfEditService._gate`: the viewer's own session in this sphere's event,
@@ -65,7 +71,9 @@ async fn editable(context: &Context, slug: &str, session_id: i64, viewer_id: i64
     db::query!(
         "SELECT s.title AS title, s.facilitator_name AS facilitator_name, s.description AS description,
                 s.contact_email AS contact_email, s.participants_limit AS participants_limit,
-                s.min_age AS min_age, s.duration AS duration, e.id AS event_id, e.name AS event_name
+                s.min_age AS min_age, s.duration AS duration, s.cover_image AS cover_image,
+                s.cover_image_original_name AS cover_image_original_name,
+                e.id AS event_id, e.name AS event_name
            FROM session s
            JOIN event e ON e.id = s.event_id
            JOIN sphere sp ON sp.id = e.sphere_id
@@ -107,6 +115,8 @@ fn form(slug: &str, session_id: i64, row: EditRow) -> SessionEditForm {
         duration_minutes: blank_zero(minutes),
         max_hours: MAX_DURATION_HOURS,
         max_minutes: MAX_DURATION_MINUTES,
+        cover_url: media_url(&row.cover_image),
+        cover_name: row.cover_image_original_name,
     }
 }
 
@@ -261,6 +271,62 @@ fn clean(locale: Locale, input: &std::collections::HashMap<String, String>) -> R
     })
 }
 
+/// The cover field. NOTE: read through `request.validate()`, the only reader that carries
+/// uploaded files; `editable` has already checked who may submit it.
+#[derive(serde::Deserialize, laravel::validation::Validate)]
+#[validate(anyone)]
+struct CoverInput {
+    cover_image: Option<UploadedFile>,
+    #[serde(rename = "cover_image-clear")]
+    cover_image_clear: Option<String>,
+}
+
+/// Django's `cover_image` field: a checked upload stored under `sessions/`, `Some(("", ""))`
+/// to remove the stored one, or `None` to keep it.
+async fn cover_change(
+    locale: Locale,
+    errors: &mut InvalidInput,
+    input: &CoverInput,
+) -> laravel::Result<Option<(String, String)>> {
+    let Some(file) = input.cover_image.as_ref() else {
+        return Ok(checked(input.cover_image_clear.as_deref()).then(|| (String::new(), String::new())));
+    };
+    let bytes = file.bytes().await.map_err(|error| {
+        tracing::warn!(%error, "session cover upload unreadable");
+        laravel::abort(400)
+    })?;
+    if let Err(problem) = uploads::check_image(&bytes) {
+        errors.add("cover_image", locale.t(problem));
+        return Ok(None);
+    }
+    let name = file.client_name().chars().take(255).collect::<String>();
+    Ok(Some((uploads::store("sessions", &name, &bytes)?, name)))
+}
+
+/// Django's `_diff_cover_image`: a removal names the old address, an upload says so.
+fn cover_diff(old: &EditRow, cover: Option<&(String, String)>) -> Option<Value> {
+    let (path, _) = cover?;
+    let old_url = media_url(&old.cover_image).unwrap_or_default();
+    if path.is_empty() {
+        return (!old_url.is_empty()).then(|| change("cover_image", &old_url, ""));
+    }
+    Some(change("cover_image", &old_url, "(updated)"))
+}
+
+/// The posted form, cleaned, with the cover to store; a refusal answers with every field's errors.
+async fn submitted(locale: Locale, request: &Request) -> laravel::Result<(Cleaned, Option<(String, String)>)> {
+    let upload: CoverInput = request.validate().await?;
+    let input = fields(request)?;
+    // NOTE: the text fields first, so a refused form leaves no stored upload behind.
+    let cleaned = clean(locale, &input).map_err(laravel::Error::from)?;
+    let mut cover_errors = InvalidInput::new();
+    let cover = cover_change(locale, &mut cover_errors, &upload).await?;
+    if !cover_errors.is_empty() {
+        return Err(cover_errors.into());
+    }
+    Ok((cleaned, cover))
+}
+
 /// Django's `diff_session_content` over the columns this form edits.
 fn changes(old: &EditRow, new: &Cleaned) -> Vec<Value> {
     let mut changes = Vec::new();
@@ -301,11 +367,7 @@ pub(crate) async fn update(
     let Some(old) = editable(&context, &slug, session_id, viewer_id).await? else {
         return Err(laravel::abort(404));
     };
-    let input = fields(&request)?;
-    let cleaned = match clean(context.locale, &input) {
-        Ok(cleaned) => cleaned,
-        Err(errors) => return Err(errors.into()),
-    };
+    let (cleaned, cover) = submitted(context.locale, &request).await?;
     let event_id = old.event_id;
     let now = context.now_stored();
     db::transaction(async |tx| {
@@ -320,12 +382,16 @@ pub(crate) async fn update(
         } = &cleaned;
         // NOTE: Django's `_drop_stale_contact_language`: the language vouched for the old address.
         let keeps_language = old.contact_email == *contact_email;
+        let replaces_cover = cover.is_some();
+        let (cover_path, cover_name) = cover.clone().unwrap_or_default();
         db::query!(
             tx,
             "UPDATE session SET title = {title}, facilitator_name = {facilitator_name},
                  description = {description}, contact_email = {contact_email},
                  participants_limit = {participants_limit}, min_age = {min_age}, duration = {duration},
                  contact_language = CASE WHEN {keeps_language} THEN contact_language ELSE '' END,
+                 cover_image = CASE WHEN {replaces_cover} THEN {cover_path} ELSE cover_image END,
+                 cover_image_original_name = CASE WHEN {replaces_cover} THEN {cover_name} ELSE cover_image_original_name END,
                  modification_time = {now}
              WHERE id = {session_id} AND event_id = {event_id} AND presenter_id = {viewer_id}"
         )
@@ -334,7 +400,8 @@ pub(crate) async fn update(
         if old.duration != cleaned.duration {
             resize(tx, session_id, &cleaned.duration).await?;
         }
-        let changes = changes(&old, &cleaned);
+        let mut changes = changes(&old, &cleaned);
+        changes.extend(cover_diff(&old, cover.as_ref()));
         if !changes.is_empty() {
             let changes = Value::Array(changes).to_string();
             db::query!(

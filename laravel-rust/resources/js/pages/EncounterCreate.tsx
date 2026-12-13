@@ -124,6 +124,7 @@ export default function EncounterCreate({
                         defaultValue={values.description}
                         describedBy={describedBy}
                         invalid={invalid}
+                        published
                       />
                     )}
                   </Field>

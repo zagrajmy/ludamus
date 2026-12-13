@@ -23,7 +23,12 @@ import {
 } from "../icons";
 import { Bookmark } from "./Bookmark";
 import { Location } from "./Location";
-import { type EditErrors, SessionEditFields, type SessionEditForm } from "./SessionEditFields";
+import {
+  editBody,
+  type EditErrors,
+  SessionEditFields,
+  type SessionEditForm,
+} from "./SessionEditFields";
 
 /** Faces the roster button stacks before the count. */
 const STACKED_FACES = 4;
@@ -135,7 +140,7 @@ function SessionRoster({ session, live }: { session: Session; live: Live }) {
 function Facts({ session, slug }: { session: Session; slug: string }) {
   const { t } = useT();
   return (
-    <div className="flex items-end gap-3 mb-6">
+    <div className="flex items-end gap-3 mb-6" data-session-facts="">
       <div className="flex flex-1 min-w-0 flex-wrap items-end gap-x-5 gap-y-2 text-sm text-foreground-secondary">
         <span className="inline-flex items-center gap-1.5 min-w-0">
           <Icon icon={calendarDaysMini} className="size-4 text-foreground-muted/80" />
@@ -592,10 +597,7 @@ function EditPane({ form, onCancel }: { form: SessionEditForm; onCancel: () => v
   const [failed, setFailed] = useState(false);
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const body = new URLSearchParams();
-    for (const [name, value] of new FormData(event.currentTarget)) {
-      body.append(name, String(value));
-    }
+    const body = editBody(event.currentTarget);
     setBusy(true);
     setFailed(false);
     try {
@@ -604,7 +606,6 @@ function EditPane({ form, onCancel }: { form: SessionEditForm; onCancel: () => v
         credentials: "same-origin",
         headers: {
           Accept: "application/json",
-          "Content-Type": "application/x-www-form-urlencoded",
           "hx-request": "true",
           "X-XSRF-TOKEN": xsrfToken(),
         },

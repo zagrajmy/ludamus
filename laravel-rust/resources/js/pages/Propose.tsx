@@ -12,6 +12,7 @@ import {
   lockClosedMini,
   usersMini,
 } from "../components/icons";
+import { MarkdownTextarea } from "../components/MarkdownTextarea";
 import { translator, type Translate } from "../i18n";
 import { Shell, type ShellProps } from "../layouts/Shell";
 import { readControls, writeControls, type CopyValues } from "../propose-copy";
@@ -754,7 +755,7 @@ function DetailsStep({
               <label htmlFor="id_description">{t.t("About this session")}</label>
             </h3>
             <div className="text-sm leading-5 text-foreground">
-              <textarea
+              <MarkdownTextarea
                 id="id_description"
                 name="description"
                 required
@@ -762,9 +763,10 @@ function DetailsStep({
                 placeholder={t.t(
                   "What awaits participants: what it is about, how it goes, what to expect.",
                 )}
-                aria-invalid={invalid("description")}
-                aria-describedby={describedBy(errorId("description"))}
-                className={INPLACE_TEXTAREA}
+                invalid={invalid("description") === true}
+                describedBy={describedBy(errorId("description"))}
+                look={INPLACE_TEXTAREA}
+                published
               />
             </div>
             <Errors id={errorId("description")} errors={errors.description} />

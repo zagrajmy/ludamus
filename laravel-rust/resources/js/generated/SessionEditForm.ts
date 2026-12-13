@@ -3,4 +3,4 @@
 /**
  * The form's values and where it posts, for the page and for the dialog.
  */
-export type SessionEditForm = { sessionId: number, action: string, eventUrl: string, title: string, facilitatorName: string, description: string, contactEmail: string, participantsLimit: string, minAge: string, durationHours: string, durationMinutes: string, maxHours: number, maxMinutes: number, };
+export type SessionEditForm = { sessionId: number, action: string, eventUrl: string, title: string, facilitatorName: string, description: string, contactEmail: string, participantsLimit: string, minAge: string, durationHours: string, durationMinutes: string, maxHours: number, maxMinutes: number, coverUrl: string | null, coverName: string, };

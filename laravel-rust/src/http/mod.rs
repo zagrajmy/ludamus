@@ -10,6 +10,7 @@ pub(crate) mod handlers {
     pub(crate) mod anonymous_enroll;
     pub(crate) mod board;
     pub(crate) mod bookmark;
+    pub(crate) mod command_menu;
     pub(crate) mod content;
     pub(crate) mod crowd;
     pub(crate) mod crowd_avatar;
@@ -75,4 +76,5 @@ pub(crate) mod handlers {
     pub(crate) mod ticket_claims;
     pub(crate) mod ticket_orders;
     pub(crate) mod ticket_shop;
+    pub(crate) mod tools;
 }

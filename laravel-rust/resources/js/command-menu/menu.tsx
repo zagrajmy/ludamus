@@ -6,6 +6,8 @@ import { Command, defaultFilter } from "cmdk";
 import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 
+import type { CommandEntries } from "../generated/CommandEntries";
+
 import { normalizeText } from "../components/event/schedule";
 import { Icon, type IconData } from "../components/Icon";
 import {
@@ -27,16 +29,41 @@ export type CommandItem = Entry & {
 /** One row that opens a list of its own. */
 export type CommandSubmenu = Entry & { items: CommandItem[] };
 
-export type CommandGroup = { heading: string; rows: (CommandItem | CommandSubmenu)[] };
+export type CommandGroup = {
+  heading: string;
+  rows: (CommandItem | CommandSubmenu)[];
+  /** Stays out of the menu until something is typed: it can hold every event of a sphere. */
+  searchOnly?: boolean;
+};
 
 export type CommandCopy = {
   title: string;
   placeholder: string;
   empty: string;
   back: string;
+  entriesError: string;
 };
 
-export type CommandData = { copy: CommandCopy; groups: CommandGroup[] };
+/** The groups made from what `/command-menu/` answered, built by the shell in its language. */
+export type EntryGroups = (entries: CommandEntries) => CommandGroup[];
+
+export type CommandData = {
+  copy: CommandCopy;
+  /** The fixed groups; the fetched entries go after the first one, above the settings. */
+  groups: CommandGroup[];
+  /** Where a signed-in person's own entries come from; `null` for a visitor. */
+  entriesUrl: string | null;
+  entryGroups: EntryGroups;
+};
+
+/** What the menu fetched beside its fixed groups: entries, nothing to fetch, or a failure. */
+export type Fetched = CommandEntries | "none" | "failed";
+
+const withEntries = (data: CommandData, fetched: Fetched): CommandGroup[] => {
+  if (fetched === "none" || fetched === "failed") return data.groups;
+  const [first, ...rest] = data.groups;
+  return [...(first ? [first] : []), ...data.entryGroups(fetched), ...rest];
+};
 
 const run = (item: CommandItem): void => {
   if (item.run) item.run();
@@ -66,8 +93,17 @@ const GROUP =
 const hintOf = (submenu: CommandSubmenu): string =>
   submenu.items.find((item) => item.checked)?.label ?? "";
 
-function Palette({ close, data }: { close: () => void; data: CommandData }) {
-  const { copy, groups } = data;
+function Palette({
+  close,
+  data,
+  fetched,
+}: {
+  close: () => void;
+  data: CommandData;
+  fetched: Fetched;
+}) {
+  const { copy } = data;
+  const groups = withEntries(data, fetched);
   const [page, setPage] = useState<CommandSubmenu | null>(null);
   const [search, setSearch] = useState("");
   const input = useRef<HTMLInputElement>(null);
@@ -212,7 +248,7 @@ function Palette({ close, data }: { close: () => void; data: CommandData }) {
         label={page ? page.label : copy.title}
       >
         <Command.Empty className="px-4 py-6 text-center text-sm text-foreground-muted">
-          {copy.empty}
+          {fetched === "failed" && !page ? copy.entriesError : copy.empty}
         </Command.Empty>
         {page ? (
           // No heading: the field above already names this list.
@@ -220,33 +256,38 @@ function Palette({ close, data }: { close: () => void; data: CommandData }) {
             {page.items.map((item) => itemRow(item, []))}
           </Command.Group>
         ) : (
-          groups.map((group) => (
-            <Command.Group className={GROUP} heading={group.heading} key={group.heading}>
-              {group.rows.flatMap((row) =>
-                "items" in row
-                  ? [
-                      submenuRow(row, group.heading),
-                      // Typing reaches into a submenu without opening it.
-                      ...(search === ""
-                        ? []
-                        : row.items.map((item) =>
-                            itemRow(item, [row.label, ...(row.keywords ?? [])]),
-                          )),
-                    ]
-                  : [itemRow(row, [group.heading])],
-              )}
-            </Command.Group>
-          ))
+          groups
+            .filter((group) => search !== "" || !group.searchOnly)
+            .map((group) => (
+              <Command.Group className={GROUP} heading={group.heading} key={group.heading}>
+                {group.rows.flatMap((row) =>
+                  "items" in row
+                    ? [
+                        submenuRow(row, group.heading),
+                        // Typing reaches into a submenu without opening it.
+                        ...(search === ""
+                          ? []
+                          : row.items.map((item) =>
+                              itemRow(item, [row.label, ...(row.keywords ?? [])]),
+                            )),
+                      ]
+                    : [itemRow(row, [group.heading])],
+                )}
+              </Command.Group>
+            ))
         )}
       </Command.List>
     </>
   );
 }
 
-export function mountCommandMenu(rows: {
-  read: () => CommandData | undefined;
-  subscribe: (listener: () => void) => () => void;
-}): { toggle: () => void } {
+export function mountCommandMenu(
+  rows: {
+    read: () => CommandData | undefined;
+    subscribe: (listener: () => void) => () => void;
+  },
+  fetched: Fetched,
+): { toggle: () => void } {
   let open = false;
   const listeners = new Set<() => void>();
   // NOTE: a native modal dialog owns the top layer and makes the rest of the
@@ -291,7 +332,7 @@ export function mountCommandMenu(rows: {
         overlayClassName="fixed inset-0 z-60 bg-neutral-950/40 transition-opacity duration-150 ease-out motion-reduce:transition-none starting:opacity-0"
       >
         {/* Unmounted with the dialog, so each opening starts at the top level. */}
-        <Palette close={() => setOpen(false)} data={data} />
+        <Palette close={() => setOpen(false)} data={data} fetched={fetched} />
       </Command.Dialog>
     );
   }
