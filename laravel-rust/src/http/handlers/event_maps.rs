@@ -509,17 +509,15 @@ pub(crate) async fn attach(
     done(&context, &slug, "Venues on the map updated.")
 }
 
-pub(crate) async fn destroy(
-    Params((slug, map_id)): Params<(String, i64)>,
-    request: Request,
-) -> laravel::Result<Response> {
-    let (context, event) = match writable(&request, &slug).await? {
-        Ok(found) => found,
-        Err(response) => return Ok(response),
-    };
-    let event_id = event.0;
-    if !owned(event_id, map_id).await? {
-        return not_found(&context, &slug);
+/// Django's `EventMapService.delete`, scoped to the event: the map's pages, its spaces and
+/// the map itself, then the page pictures. The deleted map's name, or `None` when the event
+/// has no such map.
+pub(crate) async fn delete(event_id: i64, map_id: i64) -> laravel::Result<Option<String>> {
+    let name = db::query!("SELECT name FROM event_map WHERE id = {map_id} AND event_id = {event_id}")
+        .scalar::<String>()
+        .await?;
+    if name.is_none() {
+        return Ok(None);
     }
     let stranded: Vec<PageRow> =
         db::query!("SELECT event_map_id AS map_id, image FROM event_map_page WHERE event_map_id = {map_id}")
@@ -543,5 +541,20 @@ pub(crate) async fn destroy(
     .await?;
     remove_files(&stranded.into_iter().map(|row| row.image).collect::<Vec<_>>());
     tracing::info!(map = map_id, event = event_id, "event map deleted");
+    Ok(name)
+}
+
+pub(crate) async fn destroy(
+    Params((slug, map_id)): Params<(String, i64)>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let (context, event) = match writable(&request, &slug).await? {
+        Ok(found) => found,
+        Err(response) => return Ok(response),
+    };
+    let event_id = event.0;
+    if delete(event_id, map_id).await?.is_none() {
+        return not_found(&context, &slug);
+    }
     done(&context, &slug, "Map deleted.")
 }

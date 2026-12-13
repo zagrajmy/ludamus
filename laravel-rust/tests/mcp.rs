@@ -169,6 +169,25 @@ mod mcp {
             .await
     }
 
+    async fn insert_map(event_id: i64, name: &str) -> laravel::Result<i64> {
+        let id = db::query!(
+            "INSERT INTO event_map (name, creation_time, modification_time, event_id)
+             VALUES ({name}, '2030-01-01 00:00:00', '2030-01-01 00:00:00', {event_id})
+             RETURNING id"
+        )
+        .insert_returning_id()
+        .await?;
+        Ok(id.unwrap_or_default())
+    }
+
+    async fn maps_with_id(id: i64) -> laravel::Result<Option<i64>> {
+        let conn = db::default_connection()?;
+        conn.query("SELECT COUNT(*) FROM event_map WHERE id = ?")
+            .bind(id)
+            .scalar::<i64>()
+            .await
+    }
+
     #[laravel::test(app = mcp_app)]
     async fn an_organizer_token_reaches_only_its_own_sphere(app: Application) -> laravel::Result<()> {
         let events = seed().await?;
@@ -308,6 +327,41 @@ mod mcp {
             ))
             .await
             .assert_json_path("result.isError", false);
+        Ok(())
+    }
+
+    #[laravel::test(app = mcp_app)]
+    async fn an_organizer_deletes_only_its_own_events_map(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let ours = insert_map(events.ours, "Hall plan").await?;
+        let theirs = insert_map(events.foreign, "Their plan").await?;
+        let bearer = format!("Bearer {}", organizer_token(MANAGER, 1, events.ours));
+
+        app.post("/mcp/organizer/")
+            .header("Authorization", &bearer)
+            .json(call("delete_map", &json!({ "map_id": theirs })))
+            .await
+            .assert_json_path("result.isError", true)
+            .assert_json_path(
+                "result.content.0.text",
+                format!("No map {theirs} in this token's event"),
+            );
+        assert_eq!(
+            maps_with_id(theirs).await?,
+            Some(1),
+            "the other sphere's map is still there"
+        );
+
+        app.post("/mcp/organizer/")
+            .header("Authorization", &bearer)
+            .json(call("delete_map", &json!({ "map_id": ours })))
+            .await
+            .assert_json_path("result.isError", false)
+            .assert_json_path(
+                "result.content.0.text",
+                format!("{{\n  \"deleted\": {ours},\n  \"name\": \"Hall plan\"\n}}"),
+            );
+        assert_eq!(maps_with_id(ours).await?, Some(0), "its own map is gone");
         Ok(())
     }
 }

@@ -7,14 +7,15 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use std::fmt::Write as _;
 
+use crate::http::handlers::event_maps;
 use crate::mcp::args::Args;
-use crate::mcp::json::{iso, pretty};
-use crate::mcp::tools::events::require_event;
+use crate::mcp::json::{dumps, iso, pretty};
+use crate::mcp::tools::events::{require_event, token_event};
 use crate::mcp::tools::sphere::media;
-use crate::mcp::tools::{Actor, Outcome, refuse};
+use crate::mcp::tools::{Actor, Outcome, ToolError, refuse};
 
 /// Django's `EventIdInput` and `require_event`: an event of the actor's sphere, by id.
-async fn scoped(actor: &Actor, mut args: Args) -> laravel::Result<Result<i64, crate::mcp::tools::ToolError>> {
+async fn scoped(actor: &Actor, mut args: Args) -> laravel::Result<Result<i64, ToolError>> {
     let event_id = args.int("event_id");
     if let Err(error) = args.finish() {
         return Ok(Err(error));
@@ -581,4 +582,22 @@ pub(super) async fn list_maps(actor: &Actor, args: Args) -> Outcome {
         })
         .collect();
     Ok(Ok(pretty(&items)))
+}
+
+/// Django's `OrganizerDeleteMapTool`: a map of the token's event, pictures and all, as
+/// `json.dumps({"deleted": pk, "name": name}, indent=2)`.
+pub(super) async fn delete_map(actor: &Actor, mut args: Args) -> Outcome {
+    let map_id = args.int("map_id");
+    refuse!(args.finish());
+    let event = refuse!(token_event(actor).await?);
+    let Some(name) = event_maps::delete(event.pk, map_id).await? else {
+        return Ok(Err(ToolError::Message(format!(
+            "No map {map_id} in this token's event"
+        ))));
+    };
+    tracing::info!(map_id, event_id = event.pk, "event map deleted over MCP");
+    Ok(Ok(format!(
+        "{{\n  \"deleted\": {map_id},\n  \"name\": {}\n}}",
+        dumps(&name)
+    )))
 }

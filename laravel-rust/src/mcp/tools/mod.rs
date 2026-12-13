@@ -85,6 +85,7 @@ const TOOLS: &[(&str, Kind)] = &[
     ("list_sessions", organizer(false)),
     ("list_facilitators", organizer(false)),
     ("list_maps", organizer(false)),
+    ("delete_map", organizer(true)),
     ("list_announcements", organizer(false)),
 ];
 
@@ -160,6 +161,7 @@ async fn run(actor: &Actor, name: &str, args: Args) -> Outcome {
         "list_sessions" => programme::list_sessions(actor, args).await,
         "list_facilitators" => programme::list_facilitators(actor, args).await,
         "list_maps" => programme::list_maps(actor, args).await,
+        "delete_map" => programme::delete_map(actor, args).await,
         _ => Ok(Err(ToolError::NotFound)),
     }
 }
