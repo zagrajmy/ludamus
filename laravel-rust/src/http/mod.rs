@@ -37,6 +37,7 @@ pub(crate) mod handlers {
     pub(crate) mod panel_cfp;
     pub(crate) mod panel_columns;
     pub(crate) mod panel_confirmations;
+    pub(crate) mod panel_cover_designs;
     pub(crate) mod panel_dashboard;
     pub(crate) mod panel_discounts;
     pub(crate) mod panel_enrollment_windows;

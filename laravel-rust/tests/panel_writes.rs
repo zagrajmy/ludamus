@@ -1997,4 +1997,42 @@ mod panel {
         assert_eq!(declined, 1, "the author answers a response to their own listing");
         Ok(())
     }
+
+    async fn insert_design(event_id: i64) -> laravel::Result<i64> {
+        let design = db::query!(
+            "INSERT INTO cover_design (data, preview, created_at, event_id)
+             VALUES ('{{}}', 'coverdesigns/preview.png', '2030-01-01 00:00:00', {event_id}) RETURNING id"
+        )
+        .insert_returning_id()
+        .await?
+        .unwrap_or_default();
+        db::query!(
+            "INSERT INTO cover_design_asset (position, image, design_id)
+             VALUES (0, 'coverdesignassets/missing.png', {design})"
+        )
+        .insert()
+        .await?;
+        Ok(design)
+    }
+
+    /// The cover designer lists and serves only the designs of the panel's own sphere: a
+    /// design id from another sphere is a 404 however the URL names it.
+    #[laravel::test(app = panel_app)]
+    async fn cover_designs_stay_inside_their_sphere(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let ours = insert_design(events.sibling).await?;
+        let theirs = insert_design(events.foreign).await?;
+
+        app.get("/panel/event/ours/settings/cover-designs/")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_ok()
+            .assert_json_count_at("designs", 1)
+            .assert_json_path("designs.0.id", ours);
+        app.get(format!("/panel/event/ours/settings/cover-designs/{theirs}/images/0"))
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_status(404);
+        Ok(())
+    }
 }

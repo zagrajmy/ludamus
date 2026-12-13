@@ -7,6 +7,7 @@ import type { EventSettings as Settings } from "../../generated/EventSettings";
 import type { Publication } from "../../generated/Publication";
 import type { ShellProps } from "../../layouts/Shell";
 
+import { CoverDesignerLink } from "../../components/CoverDesignerLink";
 import { Dropzone, type Picked } from "../../components/Dropzone";
 import { Icon } from "../../components/Icon";
 import { checkOutline, trashMini } from "../../components/icons";
@@ -340,8 +341,17 @@ function Basics({
           <Help id="id_cover_image">
             {t(
               "1920×1080 (16:9) works best. We crop the top and bottom, so keep the subject in the middle and leave text out. Max 8 MB. JPG, PNG, WebP, or AVIF.",
-            )}
+            )}{" "}
+            <CoverDesignerLink
+              inputId="id_cover_image"
+              locale={props.shell.locale}
+              designsUrl={`/panel/event/${props.chrome.event.slug}/settings/cover-designs/`}
+              t={t}
+            />
           </Help>
+          {/* How the designer made the cover, posted beside it; kept for the next edition. */}
+          <input type="hidden" name="cover_design" />
+          <input type="file" name="cover_design_assets" multiple hidden tabIndex={-1} />
         </div>
         <TextField
           name="slug"
@@ -609,14 +619,18 @@ export default function EventSettings(props: Props) {
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const data: Record<string, string | File> = {};
-    for (const [key, value] of new FormData(event.currentTarget)) {
-      if (typeof value === "string") data[key] = value;
+    const form = new FormData(event.currentTarget);
+    const data = new FormData();
+    for (const [key, value] of form) {
+      if (typeof value === "string") data.set(key, value);
     }
-    if (cover.file) data.cover_image = cover.file;
-    else if (cover.clear) data["cover_image-clear"] = "on";
-    if (logo.file) data.logo = logo.file;
-    else if (logo.clear) data["logo-clear"] = "on";
+    for (const image of form.getAll("cover_design_assets")) {
+      if (image instanceof File && image.size > 0) data.append("cover_design_assets[]", image);
+    }
+    if (cover.file) data.set("cover_image", cover.file);
+    else if (cover.clear) data.set("cover_image-clear", "on");
+    if (logo.file) data.set("logo", logo.file);
+    else if (logo.clear) data.set("logo-clear", "on");
     router.post(`/panel/event/${chrome.event.slug}/settings/`, data, {
       forceFormData: true,
       preserveState: true,

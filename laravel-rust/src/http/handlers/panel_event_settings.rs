@@ -16,6 +16,7 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use crate::http::context::{Context, parse_stored};
+use crate::http::handlers::panel_cover_designs;
 use crate::http::panel::{Choice, Panel, panel};
 use crate::uploads;
 
@@ -233,6 +234,88 @@ pub(crate) struct SettingsInput {
     logo: Option<UploadedFile>,
     #[serde(rename = "logo-clear")]
     logo_clear: Option<String>,
+    cover_design: Option<String>,
+    cover_design_assets: Option<Vec<UploadedFile>>,
+}
+
+/// Django's `MAX_DESIGN_LENGTH` and `MAX_DESIGN_IMAGES`.
+const MAX_DESIGN_LENGTH: usize = 20_000;
+const MAX_DESIGN_IMAGES: usize = 7;
+const UNREADABLE_DESIGN: &str = "The cover design could not be read. Open the designer and use the cover again.";
+
+/// A design as posted and checked: its JSON and its images, in order.
+struct PostedDesign {
+    raw: String,
+    assets: Vec<(Vec<u8>, String)>,
+}
+
+/// Django's `_design_draft` and `CoverDesignRepository.create`: a design is kept only
+/// beside the new cover it made.
+async fn keep_design(
+    event_id: i64,
+    design: Option<PostedDesign>,
+    cover: Option<&UploadedFile>,
+    (cover_name, now): (&str, &str),
+) -> laravel::Result<()> {
+    let (Some(PostedDesign { raw, assets }), Some(file)) = (design, cover) else {
+        return Ok(());
+    };
+    let preview = file.bytes().await.map_err(|error| {
+        tracing::warn!(%error, "cover upload unreadable for its design");
+        laravel::abort(400)
+    })?;
+    let draft = panel_cover_designs::Draft {
+        raw,
+        preview,
+        preview_name: cover_name.to_owned(),
+        assets,
+    };
+    let design_id = panel_cover_designs::keep(event_id, draft, now).await?;
+    tracing::info!(event_id, design_id, "cover design kept with the event");
+    Ok(())
+}
+
+/// Django's `clean_cover_design` and `clean_cover_design_assets`: the design posted beside
+/// the cover, its images checked, every image it names present when a new cover came with
+/// it. Errors land on the cover, where the fix (making it again) happens.
+async fn clean_design(
+    panel: &Panel,
+    input: &SettingsInput,
+    errors: &mut InvalidInput,
+) -> laravel::Result<Option<PostedDesign>> {
+    let raw = input.cover_design.as_deref().unwrap_or_default().trim().to_owned();
+    if raw.is_empty() {
+        return Ok(None);
+    }
+    let Some(design) = (raw.chars().count() <= MAX_DESIGN_LENGTH)
+        .then(|| panel_cover_designs::readable(&raw))
+        .flatten()
+    else {
+        errors.add("cover_image", panel.t(UNREADABLE_DESIGN));
+        return Ok(None);
+    };
+    let uploads_in = input.cover_design_assets.as_deref().unwrap_or_default();
+    if uploads_in.len() > MAX_DESIGN_IMAGES {
+        errors.add("cover_image", panel.t(UNREADABLE_DESIGN));
+        return Ok(None);
+    }
+    let mut images = Vec::with_capacity(uploads_in.len());
+    for file in uploads_in {
+        let bytes = file.bytes().await.map_err(|error| {
+            tracing::warn!(%error, "cover design image unreadable");
+            laravel::abort(400)
+        })?;
+        if let Err(problem) = uploads::check_image(&bytes) {
+            errors.add("cover_image", panel.t(problem));
+            return Ok(None);
+        }
+        images.push((bytes, file.client_name().chars().take(255).collect()));
+    }
+    if input.cover_image.is_some() && images.len() != design.asset_positions().len() {
+        errors.add("cover_image", panel.t(UNREADABLE_DESIGN));
+        return Ok(None);
+    }
+    Ok(Some(PostedDesign { raw, assets: images }))
 }
 
 pub(crate) fn checked(value: Option<&str>) -> bool {
@@ -479,6 +562,7 @@ pub(crate) async fn update(Params(slug): Params<String>, request: Request) -> la
     let cover = file_change(&panel, &mut errors, COVER, cover_upload, uploads::check_image).await?;
     let logo_upload = (input.logo.as_ref(), checked(input.logo_clear.as_deref()));
     let logo = file_change(&panel, &mut errors, LOGO, logo_upload, uploads::check_logo).await?;
+    let design = clean_design(&panel, &input, &mut errors).await?;
     if !errors.is_empty() {
         return Err(errors.into());
     }
@@ -522,6 +606,8 @@ pub(crate) async fn update(Params(slug): Params<String>, request: Request) -> la
     )
     .update()
     .await?;
+    let new_cover = input.cover_image.as_ref().filter(|_| replaces_cover);
+    keep_design(event_id, design, new_cover, (&cover_name, &panel.context.now_stored())).await?;
     tracing::info!(
         event_id,
         user_id = panel.user_id,

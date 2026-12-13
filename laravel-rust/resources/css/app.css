@@ -78,6 +78,8 @@
 @plugin "@hasparus/tailwind/scrollview-fade";
 
 @source "../js/**/*.{ts,tsx}";
+@source "../js/cover-designer/*.html";
+@source "../../../src/ludamus/client/src/cover-designer/*.ts";
 
 @custom-variant dark (&:where(.dark, .dark *));
 /* The panel sidebar folded to its icon rail: panel/base.html sets `data-folded`

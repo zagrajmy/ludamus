@@ -2,7 +2,24 @@ import inertia from "@inertiajs/vite";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import laravel from "laravel-vite-plugin";
+import { fileURLToPath } from "node:url";
 import { defineConfig, lazyPlugins } from "vite-plus";
+
+/**
+ * Django's cover designer is imported as it is; its `../modal` is Django's page-wide modal
+ * module (URL sync, history, session-card morphs), which this app's shell does not run.
+ * The designer gets the four names it uses from `resources/js/cover-designer/modal.ts`.
+ */
+const coverDesignerModal = {
+  name: "cover-designer-modal",
+  enforce: "pre" as const,
+  resolveId(source: string, importer: string | undefined) {
+    if (source === "../modal" && importer?.includes("/client/src/cover-designer/")) {
+      return fileURLToPath(new URL("./resources/js/cover-designer/modal.ts", import.meta.url));
+    }
+    return null;
+  },
+};
 
 export default defineConfig({
   lint: {
@@ -22,6 +39,7 @@ export default defineConfig({
     ignorePatterns: ["resources/js/generated/**", "**/*.md", "resources/views/**"],
   },
   plugins: lazyPlugins(() => [
+    coverDesignerModal,
     laravel({
       input: "resources/js/app.tsx",
       refresh: ["resources/views/**"],

@@ -7,7 +7,7 @@ use laravel::prelude::*;
 
 use crate::uploads::media_root;
 
-fn content_type(path: &Path) -> &'static str {
+pub(crate) fn content_type(path: &Path) -> &'static str {
     match path
         .extension()
         .and_then(|extension| extension.to_str())

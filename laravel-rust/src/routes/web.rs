@@ -529,6 +529,20 @@ fn organiser_back_office_routes(route: &mut Router) {
     route.post("/event/{slug}/maps/{pk}/do/delete", event_maps::destroy);
     staff_case_routes(route);
     board_routes(route);
+    cover_design_routes(route);
+}
+
+/// Django's `panel:event-cover-designs` and `panel:event-cover-design-asset`.
+fn cover_design_routes(route: &mut Router) {
+    use crate::http::handlers::panel_cover_designs;
+    route.get(
+        "/panel/event/{slug}/settings/cover-designs/",
+        panel_cover_designs::index,
+    );
+    route.get(
+        "/panel/event/{slug}/settings/cover-designs/{design}/images/{position}",
+        panel_cover_designs::asset,
+    );
 }
 
 /// Django's `web:board:*` URLs that are ported.

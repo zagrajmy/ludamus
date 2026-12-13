@@ -1,6 +1,7 @@
 import { router } from "@inertiajs/react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
+import { CoverDesignerLink } from "../components/CoverDesignerLink";
 import { Dropzone } from "../components/Dropzone";
 import { FIELD_ICONS } from "../components/field-icons";
 import { Icon, type IconData } from "../components/Icon";
@@ -745,6 +746,12 @@ function DetailsStep({
                 t={t.t}
               />
               {coverCleared && <input type="hidden" name="cover_image-clear" value="on" />}
+              <p id="id_cover_image_help" className="mt-1 text-xs text-foreground-muted">
+                {t.t(
+                  "1280×720 (16:9) works best. Cards and shared links show roughly the middle 60% of its height, so keep what matters inside the dashed frame. Max 8 MB. JPG, PNG, WebP, or AVIF.",
+                )}{" "}
+                <CoverDesignerLink inputId="id_cover_image" locale={t.locale} crop="card" t={t.t} />
+              </p>
             </div>
           </div>
           <div className="mb-6">
