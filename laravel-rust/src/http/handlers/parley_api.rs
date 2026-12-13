@@ -664,9 +664,6 @@ pub(crate) async fn bootstrap(request: Request) -> laravel::Result<Response> {
         Err(response) => return Ok(response),
     };
     let unavailable = || Ok(refused(StatusCode::NOT_FOUND, "parley_unavailable"));
-    let Some(signer) = Signer::configured()? else {
-        return unavailable();
-    };
     let Some(row) = holder_row(user_id).await? else {
         return unavailable();
     };
@@ -679,6 +676,7 @@ pub(crate) async fn bootstrap(request: Request) -> laravel::Result<Response> {
     if !direct && all_rooms.is_empty() && conversations.is_empty() {
         return unavailable();
     }
+    let signer = Signer::load()?;
     let holder = Holder {
         id: user_id,
         name: full_name(&row.name, &row.email),

@@ -127,19 +127,18 @@ pub(crate) struct Signer {
 }
 
 impl Signer {
-    /// The configured signer, or nothing where the chat has no Worker or no key.
+    /// Django's `JwtSigner(settings.PARLEY_SIGNING_PRIVATE_KEY)` beside `PARLEY_AGENT_HOST`. No
+    /// Worker is an empty host, as Django hands it out.
     ///
     /// # Errors
     ///
-    /// Returns why a configured key does not load.
-    pub(crate) fn configured() -> laravel::Result<Option<Self>> {
-        let Ok(settings) = configured() else {
-            return Ok(None);
-        };
-        Ok(Some(Self {
+    /// Returns why the key does not load, a missing one included, as Django's signer raises.
+    pub(crate) fn load() -> laravel::Result<Self> {
+        let settings = laravel::config().section::<ParleyWorker>().clone();
+        Ok(Self {
             key: load_key(&settings.signing_private_key)?,
             agent_host: settings.agent_host.trim().to_owned(),
-        }))
+        })
     }
 
     /// # Errors

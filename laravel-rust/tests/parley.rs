@@ -32,6 +32,20 @@ mod chat {
     }
 
     fn parley_app() -> Application {
+        chat_app("parley.test", &parley_key().replace('\n', "\\n"))
+    }
+
+    /// Django with `PARLEY_AGENT_HOST` and `PARLEY_SIGNING_PRIVATE_KEY` both unset.
+    fn unconfigured_app() -> Application {
+        chat_app("", "")
+    }
+
+    /// Django with a signing key but no Worker address.
+    fn hostless_app() -> Application {
+        chat_app("", &parley_key().replace('\n', "\\n"))
+    }
+
+    fn chat_app(agent_host: &str, signing_key: &str) -> Application {
         let database = database_path();
         let mail_dir = format!("{}-mail", database.display());
         drop(std::fs::remove_dir_all(&mail_dir));
@@ -47,9 +61,9 @@ mod chat {
                 ("LOG_LEVEL", "error".to_owned()),
                 ("MAIL_MAILER", "file".to_owned()),
                 ("MAIL_FILE_DIR", mail_dir),
-                ("PARLEY_AGENT_HOST", "parley.test".to_owned()),
+                ("PARLEY_AGENT_HOST", agent_host.to_owned()),
                 ("PARLEY_MENTIONS_SECRET", MENTIONS_SECRET.to_owned()),
-                ("PARLEY_SIGNING_PRIVATE_KEY", parley_key().replace('\n', "\\n")),
+                ("PARLEY_SIGNING_PRIVATE_KEY", signing_key.to_owned()),
             ])
             .create()
     }
@@ -195,6 +209,26 @@ mod chat {
             .flatten()
             .map(|item| item["id"].as_str().unwrap_or_default().to_owned())
             .collect()
+    }
+
+    #[laravel::test(app = unconfigured_app)]
+    async fn with_no_signing_key_a_pass_fails_as_djangos_signer_does(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        app.get("/parley/bootstrap/").await.assert_status(401);
+        app.get("/parley/bootstrap/")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_status(500);
+        Ok(())
+    }
+
+    #[laravel::test(app = hostless_app)]
+    async fn with_no_worker_a_pass_names_no_host(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        let answer = app.get("/parley/bootstrap/").cookie("sessionid", SESSION_KEY).await;
+        answer.assert_ok();
+        assert_eq!(answer.json()["agentHost"], "");
+        Ok(())
     }
 
     #[laravel::test(app = parley_app)]
