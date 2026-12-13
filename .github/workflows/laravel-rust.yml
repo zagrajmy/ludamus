@@ -166,8 +166,8 @@ jobs:
           getent hosts another.ludamus.localhost
       - name: Playwright against the Rust server
         working-directory: experiment
-        env:
-          E2E_PRIVACY_SERVER_COMMAND: bash laravel-rust/scripts/e2e-privacy-server.sh
+        # NOTE: the harness hands the privacy spec its :8001 server command
+        # (evals/harness/privacy-server.ts).
         run: node evals/harness/e2e.ts --rust --shard=${{ matrix.shard }}
       - name: Name the results
         if: failure()

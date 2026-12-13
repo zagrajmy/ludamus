@@ -328,9 +328,13 @@ export const reopenConsent = (): void => {
   });
 };
 
-/** Runs once per page load, on every page, as Django's `base.html` loads `prologue.ts`. */
-export const initPrologue = (): void => {
-  if (privacy) return;
+/**
+ * Runs once per page load, on every page, as Django's `base.html` loads `prologue.ts`. Returns
+ * whether the controller reloads this document as it starts (a consent newer than the page's
+ * privacy revision); the caller then leaves the app unbooted, so nothing else navigates first.
+ */
+export const initPrologue = (): boolean => {
+  if (privacy) return false;
   const config = readServerConfig();
   const controller = new PrivacyController({
     clear: clearTrackingStorage,
@@ -342,5 +346,12 @@ export const initPrologue = (): void => {
     stop: stopCapture,
   });
   privacy = controller;
+  let reloading = false;
+  const noteReload = (event: NavigateEvent) => {
+    if (event.navigationType === "reload") reloading = true;
+  };
+  globalThis.navigation?.addEventListener("navigate", noteReload);
   controller.init();
+  globalThis.navigation?.removeEventListener("navigate", noteReload);
+  return reloading;
 };

@@ -29,23 +29,25 @@ if (!import.meta.env.SSR) {
 
 // The server bundle renders both languages, so it loads Polish up front; the browser only when it needs it.
 await loadCatalog(import.meta.env.SSR ? "pl" : initialLocale());
-if (!import.meta.env.SSR) initPrologue();
+const reloading = !import.meta.env.SSR && initPrologue();
 
-void createInertiaApp({
-  serverHead: true,
-  progress: {
-    color: "#F53003",
-  },
-  // Inertia's own setup, with what other scripts added to the page set aside (hydration.ts).
-  setup({ el, App, props }) {
-    const app = createElement(App, props);
-    if (el === null) return app;
-    if (el.hasAttribute("data-server-rendered")) {
-      setAsideAddedNodes();
-      hydrateRoot(el, app);
-    } else {
-      createRoot(el).render(app);
-    }
-    return app;
-  },
-});
+if (!reloading) {
+  void createInertiaApp({
+    serverHead: true,
+    progress: {
+      color: "#F53003",
+    },
+    // Inertia's own setup, with what other scripts added to the page set aside (hydration.ts).
+    setup({ el, App, props }) {
+      const app = createElement(App, props);
+      if (el === null) return app;
+      if (el.hasAttribute("data-server-rendered")) {
+        setAsideAddedNodes();
+        hydrateRoot(el, app);
+      } else {
+        createRoot(el).render(app);
+      }
+      return app;
+    },
+  });
+}
