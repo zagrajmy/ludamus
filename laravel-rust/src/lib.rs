@@ -15,6 +15,7 @@ mod i18n;
 mod id_token;
 pub mod jobs;
 mod mail_file;
+pub mod mail_url;
 mod markdown;
 mod mcp;
 mod moderation_mail;

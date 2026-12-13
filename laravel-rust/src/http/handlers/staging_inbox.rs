@@ -152,7 +152,10 @@ fn read_all(context: &Context, directory: &Path) -> Vec<CapturedEmail> {
         entries
             .filter_map(Result::ok)
             .map(|entry| entry.path())
-            .filter(|path| path.extension().is_some_and(|extension| extension == "log"))
+            .filter(|path| {
+                path.extension()
+                    .is_some_and(|extension| extension == "log" || extension == "eml")
+            })
             .collect()
     });
     files.sort();
@@ -219,7 +222,7 @@ fn by_day(context: &Context, emails: &[CapturedEmail]) -> Vec<InboxDay> {
 
 pub(crate) async fn show(Query(query): Query<InboxQuery>, request: Request) -> laravel::Result<Response> {
     let context = Context::load(&request).await?;
-    let Ok(directory) = std::env::var("MAIL_FILE_DIR") else {
+    let Some(directory) = crate::mail_url::file_directory() else {
         return Err(laravel::abort(404));
     };
     let Some(viewer_id) = context.viewer.as_ref().map(|viewer| viewer.id) else {

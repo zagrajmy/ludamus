@@ -7,6 +7,8 @@
 //! (`postgres://user:password@host/database`) the same tests run on Postgres, each in a schema of
 //! its own built from `tests/fixtures/schema.pg.sql`, where only row locks keep the laws.
 
+mod support;
+
 #[cfg(test)]
 mod seats {
     use std::sync::atomic::{AtomicUsize, Ordering};
@@ -43,35 +45,29 @@ mod seats {
     }
 
     fn seats_app() -> Application {
-        let schema = schema_name();
-        let (connection, url) = postgres_url().map_or_else(
-            || {
-                let path = std::env::temp_dir().join(format!("zagrajmy-{schema}.sqlite3"));
-                for suffix in ["", "-wal", "-shm"] {
-                    drop(std::fs::remove_file(format!("{}{suffix}", path.display())));
-                }
-                (
+        let Some(base) = postgres_url() else {
+            return crate::support::scratch_app("seats", |path| {
+                configured(
                     "sqlite",
                     format!("sqlite://{}?mode=rwc&journal_mode=wal", path.display()),
                 )
-            },
-            |base| {
-                let separator = if base.contains('?') { '&' } else { '?' };
-                create_schema(&base, &schema);
-                ("pgsql", format!("{base}{separator}options=-c%20search_path%3D{schema}"))
-            },
-        );
-        app::configure()
-            .for_testing(env!("CARGO_MANIFEST_DIR"))
-            .with_envs([
-                ("APP_URL", format!("http://{HOST}")),
-                ("DB_CONNECTION", connection.to_owned()),
-                ("DATABASE_URL", url),
-                ("DJANGO_SECRET_KEY", SECRET.to_owned()),
-                ("INERTIA_SSR", "false".to_owned()),
-                ("LOG_LEVEL", "error".to_owned()),
-            ])
-            .create()
+            });
+        };
+        let schema = schema_name();
+        let separator = if base.contains('?') { '&' } else { '?' };
+        create_schema(&base, &schema);
+        configured("pgsql", format!("{base}{separator}options=-c%20search_path%3D{schema}")).create()
+    }
+
+    fn configured(connection: &str, url: String) -> laravel::foundation::ApplicationBuilder {
+        app::configure().for_testing(env!("CARGO_MANIFEST_DIR")).with_envs([
+            ("APP_URL", format!("http://{HOST}")),
+            ("DB_CONNECTION", connection.to_owned()),
+            ("DATABASE_URL", url),
+            ("DJANGO_SECRET_KEY", SECRET.to_owned()),
+            ("INERTIA_SSR", "false".to_owned()),
+            ("LOG_LEVEL", "error".to_owned()),
+        ])
     }
 
     /// The test's own schema, made before its app boots and makes the job table in it.
