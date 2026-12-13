@@ -1141,16 +1141,22 @@ pub(crate) async fn fill_freed_seats(session: &SessionRow, domain: &str) -> lara
         let Some(promotion) = promotion(tx, session_id, &now).await? else {
             return Ok(0);
         };
-        let waiting_ids: Vec<i64> = db::query!(
+        // NOTE: a waiter's seat spends their sponsor's passes, so the sponsor is locked too.
+        let holders: Vec<i64> = db::query!(
             tx,
-            "SELECT user_id AS id FROM session_participant WHERE session_id = {session_id} AND status = 'waiting'"
+            "SELECT p.user_id AS id FROM session_participant p
+              WHERE p.session_id = {session_id} AND p.status = 'waiting'
+             UNION
+             SELECT u.manager_id AS id FROM session_participant p JOIN \"user\" u ON u.id = p.user_id
+              WHERE p.session_id = {session_id} AND p.status = 'waiting'
+                AND u.user_type = 'connected' AND u.manager_id IS NOT NULL"
         )
         .select_as::<Id>()
         .await?
         .into_iter()
         .map(|row| row.id)
         .collect();
-        lock_people(tx, &waiting_ids).await?;
+        lock_people(tx, &holders).await?;
         let waiting = waiters(tx, session, &now).await?;
         if waiting.is_empty() {
             return Ok(0);

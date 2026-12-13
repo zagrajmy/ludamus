@@ -35,7 +35,7 @@ jobs:
   gates:
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    # Production's database, for the tests that run on both (README, Postgres).
+    # Production's database: every integration test runs on it as well (README, Postgres).
     services:
       postgres:
         image: postgres:16
@@ -97,13 +97,12 @@ jobs:
       - name: Tests
         working-directory: laravel-rust
         run: cargo test --locked
-      # NOTE: only the tests that build their database on either one; the
-      # rest of the app still speaks SQLite only.
+      # Every integration test again, each in a schema of its own.
       - name: Tests on Postgres
         working-directory: laravel-rust
         env:
           TEST_POSTGRES_URL: postgres://postgres:postgres@localhost:5432/rust_test
-        run: cargo test --locked --test seats
+        run: cargo test --locked --tests
 
   server:
     runs-on: ubuntu-latest

@@ -344,6 +344,76 @@ mod auth0 {
         Ok(())
     }
 
+    /// On Postgres an account's insert waits before it lands, so the second sign-in reads the
+    /// accounts while the first one's write is still open: only the identity lock orders them.
+    async fn slow_account_writes() -> laravel::Result<()> {
+        let connection = db::default_connection()?;
+        if connection.driver() == db::Driver::Postgres {
+            connection
+                .query(
+                    "CREATE FUNCTION slow_account() RETURNS trigger LANGUAGE plpgsql AS
+                       $$ BEGIN PERFORM pg_sleep(0.3); RETURN NEW; END $$;
+                     CREATE TRIGGER slow_account BEFORE INSERT ON \"user\"
+                       FOR EACH ROW EXECUTE FUNCTION slow_account();",
+                )
+                .unprepared()
+                .await?;
+        }
+        Ok(())
+    }
+
+    /// A browser held at the age question for `person`, and the token that question carries.
+    async fn held_at_age_question(app: &Application, tenant: &Tenant, code: &str, person: &Value) -> (String, String) {
+        let started = start(app).await;
+        tenant.issue_for(code, &started, person);
+        app.get(format!(
+            "/crowd/auth0/do/login/callback?state={}&code={code}",
+            started.state
+        ))
+        .cookie("sessionid", &started.session)
+        .await
+        .assert_redirect_to(format!("http://{HOST}/crowd/auth0/signup/age"));
+        app.get("/crowd/auth0/signup/age")
+            .cookie("sessionid", &started.session)
+            .await
+            .assert_successful();
+        let token = confirmation_token(&started.session).await.unwrap_or_default();
+        (started.session, token)
+    }
+
+    /// Two first sign-ins of one identity at once (two tabs, say) hold the identity's advisory
+    /// lock in turn on Postgres, and the write lock on SQLite: the second finds the account the
+    /// first made, and neither fails.
+    #[laravel::test(app = auth_app)]
+    async fn one_identity_signing_up_twice_at_once_gets_one_account(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        slow_account_writes().await?;
+        let tenant = Tenant::default();
+        let _http = tenant.fake();
+        let person =
+            json!({"sub": "twin", "name": "twin@example.com", "email": "twin@example.com", "email_verified": true});
+        let (first, first_token) = held_at_age_question(&app, &tenant, "c1", &person).await;
+        let (second, second_token) = held_at_age_question(&app, &tenant, "c2", &person).await;
+
+        let answer = |session: &str, token: &str| {
+            app.post("/crowd/auth0/signup/age").cookie("sessionid", session).form([
+                ("name", "Twin"),
+                ("age_band", "16_plus"),
+                ("confirmation_token", token),
+            ])
+        };
+        let (one, other) = tokio::join!(answer(&first, &first_token), answer(&second, &second_token));
+
+        one.assert_redirect_to(format!("http://{HOST}/"));
+        other.assert_redirect_to(format!("http://{HOST}/"));
+        assert_eq!(
+            scalar("SELECT COUNT(*) FROM \"user\" WHERE username = $1", "auth0|twin").await?,
+            1,
+            "one account for the identity"
+        );
+        Ok(())
+    }
+
     #[laravel::test(app = auth_app)]
     async fn a_replayed_code_or_state_signs_nobody_in(app: Application) -> laravel::Result<()> {
         seed().await?;

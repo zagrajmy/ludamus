@@ -222,7 +222,7 @@ pub(crate) async fn counts(listing_id: i64) -> laravel::Result<ResponseCounts> {
         .query(concat!(
             "SELECT stage, COUNT(*) AS count FROM (SELECT ",
             stage_sql!(),
-            " AS stage FROM listing_response r JOIN listing l ON l.id = r.listing_id WHERE r.listing_id = $1)
+            " AS stage FROM listing_response r JOIN listing l ON l.id = r.listing_id WHERE r.listing_id = $1) AS staged
              GROUP BY stage"
         ))
         .bind(listing_id)
