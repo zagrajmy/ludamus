@@ -1,6 +1,7 @@
 import { router, usePage } from "@inertiajs/react";
 import { type FormEvent, useState } from "react";
 
+import type { SphereChatSettings } from "../generated/SphereChatSettings";
 import type { SphereSettings as Settings } from "../generated/SphereSettings";
 import type { ShellProps } from "../layouts/Shell";
 
@@ -14,6 +15,7 @@ type Props = {
   shell: ShellProps;
   chrome: SphereChrome;
   settings: Settings;
+  chat: SphereChatSettings;
   logoUrl: string | null;
   policies: { value: string; label: string }[];
   logoAccept: string;
@@ -58,7 +60,7 @@ function Heading({ children }: { children: string }) {
   return <h2 className="text-sm font-semibold text-foreground mt-8">{children}</h2>;
 }
 
-function Toggles({ settings, t }: { settings: Settings; t: T }) {
+function Toggles({ settings, chat, t }: { settings: Settings; chat: SphereChatSettings; t: T }) {
   return (
     <>
       <Toggle
@@ -67,6 +69,35 @@ function Toggles({ settings, t }: { settings: Settings; t: T }) {
         help={t("Default for the whole sphere. Events can override this setting.")}
         checked={settings.allowFacilitatorSessionEdit}
       />
+      <Heading>{t("Chat")}</Heading>
+      <div className="mt-4">
+        <Toggle
+          name="parley_enabled"
+          label={t("Enable chat")}
+          help={t(
+            "Signed-in people can talk in the rooms of the programme points they take part in. Turning it off closes every chat of the sphere.",
+          )}
+          checked={chat.parleyEnabled}
+        />
+      </div>
+      <div className="mt-4">
+        <Toggle
+          name="parley_organizers_enabled"
+          label={t("Organizers' room")}
+          help={t("A room only the sphere's team can read and write in.")}
+          checked={chat.parleyOrganizersEnabled}
+        />
+      </div>
+      <div className="mt-4">
+        <Toggle
+          name="parley_events_enabled"
+          label={t("Event chats")}
+          help={t(
+            "Default for the whole sphere: one chat per event for everyone with a place or on a waitlist, the hosts and the team. Events can override this setting.",
+          )}
+          checked={chat.parleyEventsEnabled}
+        />
+      </div>
       <Heading>{t("Scheduling")}</Heading>
       <div className="mt-4">
         <Toggle
@@ -98,6 +129,7 @@ export default function SphereSettings({
   shell,
   chrome,
   settings,
+  chat,
   logoUrl,
   policies,
   logoAccept,
@@ -145,7 +177,7 @@ export default function SphereSettings({
         </div>
         <form onSubmit={submit} className="card overflow-hidden max-w-2xl mt-6">
           <div className="card-body">
-            <Toggles settings={settings} t={t} />
+            <Toggles settings={settings} chat={chat} t={t} />
             <div className="mt-6">
               <p className="block text-sm font-medium text-foreground-secondary mb-1">
                 {t("Logo")}

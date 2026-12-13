@@ -2,9 +2,9 @@
 //! defaults, the event-cover button placement, who may organize encounters, and the logo,
 //! which is checked as Django's `validate_uploaded_logo` checks it.
 //!
-//! NOTE: the three chat switches are left out. Turning a chat off in Django revokes the
-//! passes already issued and resyncs encounter chats, which this slice cannot do, so they
-//! stay as stored and are changed in Django.
+//! NOTE: the three chat switches are saved, but not what Django schedules when one turns a
+//! chat off (revoking the passes already issued) or flips the sphere's chat (resyncing
+//! encounter chats): those run in Django's background worker.
 
 use laravel::db;
 use laravel::http::{Redirect, UploadedFile};
@@ -38,6 +38,25 @@ struct SettingsRow {
     encounters_policy: String,
     logo: String,
     logo_original_name: String,
+}
+
+/// The sphere's three chat switches (Django's `SphereChatSettings`).
+#[derive(Serialize, TS, db::FromRow)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename = "SphereChatSettings")]
+struct ChatSettings {
+    parley_enabled: bool,
+    parley_organizers_enabled: bool,
+    parley_events_enabled: bool,
+}
+
+async fn chat_settings(sphere_id: i64) -> laravel::Result<ChatSettings> {
+    let row: Option<ChatSettings> = db::query!(
+        "SELECT parley_enabled, parley_organizers_enabled, parley_events_enabled FROM sphere WHERE id = {sphere_id}"
+    )
+    .select_one_as()
+    .await?;
+    row.ok_or_else(|| laravel::abort(404))
 }
 
 async fn settings(sphere_id: i64) -> laravel::Result<SettingsRow> {
@@ -86,6 +105,7 @@ pub(crate) async fn show(request: Request) -> laravel::Result<Response> {
         return Ok(response);
     }
     let settings = settings(context.sphere.id).await?;
+    let chat = chat_settings(context.sphere.id).await?;
     let logo_url = (!settings.logo.is_empty()).then(|| format!("/media/{}", settings.logo));
     let policies: Vec<Choice> = POLICIES
         .iter()
@@ -99,7 +119,7 @@ pub(crate) async fn show(request: Request) -> laravel::Result<Response> {
     let chrome = SpherePanel { context }.chrome().await?;
     Ok(inertia::render(
         "SphereSettings",
-        props! { shell, chrome, settings, logoUrl => logo_url, policies, logoAccept => LOGO_ACCEPT },
+        props! { shell, chrome, settings, chat, logoUrl => logo_url, policies, logoAccept => LOGO_ACCEPT },
     )
     .into_response())
 }
@@ -111,6 +131,9 @@ pub(crate) async fn show(request: Request) -> laravel::Result<Response> {
 pub(crate) struct SettingsInput {
     allow_facilitator_session_edit: Option<String>,
     require_session_space: Option<String>,
+    parley_enabled: Option<String>,
+    parley_organizers_enabled: Option<String>,
+    parley_events_enabled: Option<String>,
     event_cover_buttons_at_bottom: Option<String>,
     encounters_policy: Option<String>,
     confirmed_encounters_disable: Option<String>,
@@ -165,6 +188,7 @@ pub(crate) async fn update(request: Request) -> laravel::Result<Response> {
     }
     let sphere_id = context.sphere.id;
     let current = settings(sphere_id).await?;
+    let was_chat = chat_settings(sphere_id).await?.parley_enabled;
     if errors.is_empty()
         && policy == "none"
         && current.encounters_policy != "none"
@@ -193,11 +217,15 @@ pub(crate) async fn update(request: Request) -> laravel::Result<Response> {
     let allow_edit = checked(input.allow_facilitator_session_edit.as_deref());
     let require_space = checked(input.require_session_space.as_deref());
     let at_bottom = checked(input.event_cover_buttons_at_bottom.as_deref());
+    let chat = checked(input.parley_enabled.as_deref());
+    let organizers_room = checked(input.parley_organizers_enabled.as_deref());
+    let event_chats = checked(input.parley_events_enabled.as_deref());
     let (logo_path, logo_name) = logo.clone().unwrap_or_default();
     let replaces_logo = logo.is_some();
     db::query!(
         "UPDATE sphere SET allow_facilitator_session_edit = {allow_edit}, require_session_space = {require_space},
-             event_cover_buttons_at_bottom = {at_bottom}, encounters_policy = {policy},
+             parley_enabled = {chat}, parley_organizers_enabled = {organizers_room},
+             parley_events_enabled = {event_chats}, event_cover_buttons_at_bottom = {at_bottom}, encounters_policy = {policy},
              logo = CASE WHEN {replaces_logo} THEN {logo_path} ELSE logo END,
              logo_original_name = CASE WHEN {replaces_logo} THEN {logo_name} ELSE logo_original_name END
          WHERE id = {sphere_id}"
@@ -208,6 +236,8 @@ pub(crate) async fn update(request: Request) -> laravel::Result<Response> {
         sphere_id,
         user_id = context.viewer.as_ref().map(|viewer| viewer.id),
         replaces_logo,
+        chat,
+        chat_switched = chat != was_chat,
         "sphere settings saved"
     );
     inertia::flash("success", context.locale.t("Sphere settings saved successfully."))?;
