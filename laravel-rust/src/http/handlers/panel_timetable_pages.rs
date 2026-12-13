@@ -18,6 +18,7 @@ use crate::http::handlers::panel_timetable::{
     Conflict, ItemScope, day_label, day_range, event_row, hours_of, load_items, load_spaces, warnings,
 };
 use crate::http::panel::{Named, panel, query_pairs, query_value};
+use crate::stamp::Stamp;
 use crate::timetable::{self, Hours, Item, SLOT_MINUTES, Space};
 
 /// Django's `ScheduleChangeAction`.
@@ -35,13 +36,13 @@ enum Action {
 struct LogRow {
     id: i64,
     action: String,
-    creation_time: String,
+    creation_time: Stamp,
     user_name: Option<String>,
     session_title: String,
     old_space: Option<String>,
     new_space: Option<String>,
-    old_start_time: Option<String>,
-    new_start_time: Option<String>,
+    old_start_time: Option<Stamp>,
+    new_start_time: Option<Stamp>,
 }
 
 #[derive(Serialize, TS)]
@@ -58,7 +59,7 @@ struct Entry {
 }
 
 fn change(context: &crate::http::context::Context, row: &LogRow) -> String {
-    let at = |stored: Option<&String>| {
+    let at = |stored: Option<&Stamp>| {
         stored
             .and_then(|stored| context.local(stored))
             .map_or_default(|at| format!(" ({})", dates::render(context.locale, &at, "H:i")))

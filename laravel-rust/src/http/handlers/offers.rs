@@ -19,6 +19,7 @@ use crate::http::handlers::crowd_dashboard::{self, Claim};
 use crate::http::handlers::enroll::{self, SessionRow};
 use crate::http::shell::{set_title, shell};
 use crate::jobs::{self, Job};
+use crate::stamp::Stamp;
 
 /// Django's `mint_claim_token` length: `token_urlsafe(48)` is 64 characters.
 const TOKEN_LENGTH: usize = 64;
@@ -62,6 +63,7 @@ pub(crate) async fn deliver(
     let (title, body) = copy;
     let title: String = title.chars().take(NOTIFICATION_TITLE_MAX_LENGTH).collect();
     let now = stored(laravel::now().timestamp());
+    let payload = crate::dialect::JsonText(&payload);
     db::query!(
         "INSERT INTO notification (kind, title, body, url, payload, creation_time, read_at, recipient_id)
          VALUES ({kind}, {title}, {body}, {url}, {payload}, {now}, NULL, {recipient_id})"
@@ -86,12 +88,12 @@ pub(crate) async fn offer_party(
     };
     let token = laravel::str::random(TOKEN_LENGTH);
     let (now, until) = (stored(laravel::now().timestamp()), stored(expires));
-    let rows = serde_json::to_string(&ids)?;
+    let rows = &ids;
     db::query!(
         tx,
         "UPDATE session_participant SET status = 'offered', offered_at = {now}, offer_expires_at = {until},
                 claim_token = {token}, modification_time = {now}
-          WHERE id IN (SELECT value FROM json_each({rows}))"
+          WHERE id IN ({...rows})"
     )
     .update()
     .await?;
@@ -141,7 +143,7 @@ pub(crate) async fn offer_party(
 struct OfferedRow {
     id: i64,
     session_id: i64,
-    offer_expires_at: Option<String>,
+    offer_expires_at: Option<Stamp>,
     user_id: i64,
     user_type: String,
     manager_id: Option<i64>,
@@ -162,12 +164,10 @@ async fn offered_party(token: &str) -> laravel::Result<Vec<OfferedRow>> {
 }
 
 async fn drop_rows(rows: &[OfferedRow]) -> laravel::Result<()> {
-    let ids = serde_json::to_string(&rows.iter().map(|row| row.id).collect::<Vec<_>>())?;
-    db::query!(
-        "DELETE FROM session_participant WHERE id IN (SELECT value FROM json_each({ids})) AND status = 'offered'"
-    )
-    .delete()
-    .await?;
+    let ids = crate::dialect::id_list(rows.iter().map(|row| &row.id));
+    db::query!("DELETE FROM session_participant WHERE id IN ({...ids}) AND status = 'offered'")
+        .delete()
+        .await?;
     Ok(())
 }
 

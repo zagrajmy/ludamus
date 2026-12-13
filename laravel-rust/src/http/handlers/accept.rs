@@ -20,6 +20,7 @@ use crate::http::handlers::event::duration_label;
 use crate::http::handlers::review_queue::offers_of;
 use crate::http::shell::{display_name, gravatar, set_title, shell};
 use crate::jobs::{self, Mail};
+use crate::stamp::Stamp;
 
 const DEFAULT_DURATION_MINUTES: i64 = 60;
 const MANAGER_ROLE: &str = "manager";
@@ -34,7 +35,7 @@ struct SessionRow {
     duration: String,
     participants_limit: i64,
     min_age: i64,
-    creation_time: String,
+    creation_time: Stamp,
     cover_image: String,
     contact_email: String,
     contact_language: String,
@@ -42,8 +43,8 @@ struct SessionRow {
     presenter_email: Option<String>,
     event_id: i64,
     event_name: String,
-    event_start: String,
-    publication_time: Option<String>,
+    event_start: Stamp,
+    publication_time: Option<Stamp>,
     auto_confirm: bool,
     space_required: bool,
 }
@@ -58,8 +59,8 @@ struct SpaceRow {
 #[derive(db::FromRow)]
 struct BusyRow {
     space_id: i64,
-    start_time: String,
-    end_time: String,
+    start_time: Stamp,
+    end_time: Stamp,
 }
 
 #[derive(Serialize, TS)]
@@ -411,7 +412,7 @@ pub(crate) async fn announce(
     tx: &mut db::AnyTransaction<'_>,
     row: &Accepted<'_>,
     url: &str,
-    now: &str,
+    now: &Stamp,
 ) -> laravel::Result<()> {
     let mails = announcements(tx, row, url, now).await?;
     jobs::dispatch_mails(mails).await
@@ -421,7 +422,7 @@ async fn announcements(
     tx: &mut db::AnyTransaction<'_>,
     row: &Accepted<'_>,
     url: &str,
-    now: &str,
+    now: &Stamp,
 ) -> laravel::Result<Vec<Mail>> {
     let session_id = row.session_id;
     let recipients: Vec<Recipient> = db::query!(
@@ -461,7 +462,7 @@ async fn announcements(
         let told = db::query!(
             tx,
             "SELECT COUNT(*) FROM notification WHERE recipient_id = {recipient_id} AND kind = 'proposal_accepted'
-               AND json_extract(payload, '$.session_id') = {session_id}"
+               AND CAST(payload ->> 'session_id' AS INTEGER) = {session_id}"
         )
         .scalar::<i64>()
         .await?
@@ -471,6 +472,7 @@ async fn announcements(
         }
         let (title, body) = acceptance_copy(&recipient.language, row);
         let payload = serde_json::json!({ "session_id": session_id }).to_string();
+        let payload = crate::dialect::JsonText(&payload);
         db::query!(
             tx,
             "INSERT INTO notification (kind, title, body, url, payload, creation_time, read_at, recipient_id)
@@ -496,9 +498,12 @@ async fn place(context: &Context, slug: &str, row: &SessionRow, placement: &Plac
     let confirmed = row.auto_confirm;
     let url = format!("{}/event/{slug}/?session={session_id}", context.sphere_origin());
     write::transaction(async |tx| {
-        let status = db::query!(tx, "SELECT status FROM session WHERE id = {session_id} AND deleted_at IS NULL")
-            .scalar::<String>()
-            .await?;
+        let status = db::query!(
+            tx,
+            "SELECT status FROM session WHERE id = {session_id} AND deleted_at IS NULL"
+        )
+        .scalar::<String>()
+        .await?;
         let placed = db::query!(tx, "SELECT COUNT(*) FROM agenda_item WHERE session_id = {session_id}")
             .scalar::<i64>()
             .await?
@@ -508,7 +513,8 @@ async fn place(context: &Context, slug: &str, row: &SessionRow, placement: &Plac
         }
         db::query!(
             tx,
-            "UPDATE event SET start_time = MIN(start_time, {start}), end_time = MAX(end_time, {end}) WHERE id = {event_id}"
+            "UPDATE event SET start_time = CASE WHEN {start} < start_time THEN {start} ELSE start_time END,
+                 end_time = CASE WHEN {end} > end_time THEN {end} ELSE end_time END WHERE id = {event_id}"
         )
         .update()
         .await?;
@@ -532,7 +538,7 @@ async fn place(context: &Context, slug: &str, row: &SessionRow, placement: &Plac
                  creation_time, event_id, new_space_id, old_space_id, session_id, user_id, acknowledged_by_id,
                  acknowledgement_time, important, moved_from_id)
              VALUES ('assign', NULL, NULL, {start}, {end}, {now}, {event_id}, {space_id}, NULL, {session_id},
-                 {user_id}, NULL, NULL, 0, NULL)"
+                 {user_id}, NULL, NULL, FALSE, NULL)"
         )
         .insert()
         .await?;

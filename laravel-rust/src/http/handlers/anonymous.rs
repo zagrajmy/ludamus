@@ -10,6 +10,7 @@ use laravel::prelude::*;
 
 use crate::enrollment::{Policy, Window};
 use crate::http::context::Context;
+use crate::stamp::Stamp;
 
 const CODE_LENGTH: usize = 6;
 const CODE_PREFIX: &str = "code_";
@@ -67,7 +68,7 @@ fn clear(request: &Request) -> laravel::Result<()> {
     Ok(())
 }
 
-async fn open_windows(event_id: i64, now: &str) -> laravel::Result<Vec<Window>> {
+async fn open_windows(event_id: i64, now: &Stamp) -> laravel::Result<Vec<Window>> {
     let rows: Vec<WindowRow> = db::query!(
         "SELECT id, percentage_slots, max_waitlist_sessions, restrict_to_configured_users,
                 allow_anonymous_enrollment
@@ -117,13 +118,13 @@ pub(crate) async fn activate(Params(slug): Params<String>, request: Request) -> 
     let user_slug = format!("{CODE_PREFIX}{code}");
     let username = format!("anon_{}", laravel::str::random(11).to_lowercase());
     let now = context.now_stored();
-    let revision = laravel::str::uuid().simple().to_string();
+    let revision = crate::dialect::DjangoUuid::random();
     db::query!(
         "INSERT INTO \"user\" (password, last_login, is_superuser, date_joined, email, is_active, is_staff, name,
              slug, user_type, username, discord_username, avatar_url, claim_token, email_verified,
              email_verification_sent_at, pending_email, age_band, privacy_revision, language, avatar_source,
              uploaded_avatar, manager_id)
-         VALUES ('', NULL, 0, {now}, '', 0, 0, '', {user_slug}, 'anonymous', {username}, '', '', '', 0, NULL, '',
+         VALUES ('', NULL, FALSE, {now}, '', FALSE, FALSE, '', {user_slug}, 'anonymous', {username}, '', '', '', FALSE, NULL, '',
              'unknown', {revision}, '', 'provider', '', NULL)"
     )
     .update()

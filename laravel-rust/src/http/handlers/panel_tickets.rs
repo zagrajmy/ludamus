@@ -17,6 +17,7 @@ use ts_rs::TS;
 use crate::dates;
 use crate::http::context::Locale;
 use crate::http::panel::{Panel, panel};
+use crate::stamp::Stamp;
 use crate::tickets::{
     counted_types, estimated_net, estimated_stripe_fees, fee_bps, fee_percent, holds_after, money, payout_status,
 };
@@ -118,7 +119,7 @@ struct OrderFound {
     status: String,
     currency: String,
     total: i64,
-    creation_time: String,
+    creation_time: Stamp,
 }
 
 #[derive(db::FromRow)]
@@ -348,8 +349,8 @@ struct Cleaned {
     description: String,
     price: i64,
     quantity: Option<i64>,
-    sales_start: Option<String>,
-    sales_end: Option<String>,
+    sales_start: Option<Stamp>,
+    sales_end: Option<Stamp>,
 }
 
 /// Django's `MoneyField`: złoty with two places at most, kept in grosze.
@@ -487,7 +488,7 @@ pub(crate) async fn store(Params(slug): Params<String>, request: Request) -> lar
     let id = db::query!(
         "INSERT INTO ticket_type (name, description, price, currency, quantity, sales_start, sales_end,
              is_archived, \"order\", creation_time, modification_time, event_id)
-         SELECT {name}, {description}, {price}, 'pln', {quantity}, {sales_start}, {sales_end}, 0,
+         SELECT {name}, {description}, {price}, 'pln', {quantity}, {sales_start}, {sales_end}, FALSE,
                 COALESCE((SELECT MAX(\"order\") + 1 FROM ticket_type WHERE event_id = {event_id}), 0),
                 {now}, {now}, {event_id}
          RETURNING id"

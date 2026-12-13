@@ -24,6 +24,7 @@ use crate::http::handlers::panel_proposal_answers as answers;
 use crate::http::panel::{Named, Panel, panel, safe_next};
 use crate::http::shell::encode_next;
 use crate::propose_form::{Errors, Input, is_email};
+use crate::stamp::Stamp;
 use crate::uploads;
 
 const CUSTOM_DURATION: &str = "custom";
@@ -105,7 +106,7 @@ fn offered(durations: &str) -> Vec<DurationChoice> {
 
 async fn categories(event_id: i64) -> laravel::Result<Vec<CategoryOption>> {
     let rows: Vec<CategoryRow> =
-        db::query!("SELECT id, name, durations FROM proposal_category WHERE event_id = {event_id} ORDER BY name, id")
+        db::query!("SELECT id, name, CAST(durations AS TEXT) AS durations FROM proposal_category WHERE event_id = {event_id} ORDER BY name, id")
             .select_as()
             .await?;
     Ok(rows
@@ -661,7 +662,7 @@ pub(crate) struct NewSession<'a> {
 pub(crate) async fn insert_session(
     tx: &mut db::AnyTransaction<'_>,
     event_id: i64,
-    now: &str,
+    now: &Stamp,
     row: &NewSession<'_>,
 ) -> laravel::Result<i64> {
     let session_slug = unique_slug(event_id, row.title).await?;
@@ -688,7 +689,7 @@ pub(crate) async fn insert_session(
              acceptance_mailed_at, contact_language)
          VALUES ({title}, {session_slug}, {description}, {now}, {now}, {participants_limit}, {min_age},
              {category_id}, NULL, {status}, {contact_email}, {duration}, {cover_image}, NULL, {event_id}, {ident},
-             {cover_name}, {facilitator_name}, 0, NULL, '') RETURNING id"
+             {cover_name}, {facilitator_name}, FALSE, NULL, '') RETURNING id"
     )
     .insert_returning_id()
     .await?
@@ -795,8 +796,8 @@ pub(crate) async fn resize(tx: &mut db::AnyTransaction<'_>, session_id: i64, dur
     if total == 0 {
         return Ok(());
     }
-    let start: Option<String> = db::query!(tx, "SELECT start_time FROM agenda_item WHERE session_id = {session_id}")
-        .scalar::<String>()
+    let start: Option<Stamp> = db::query!(tx, "SELECT start_time FROM agenda_item WHERE session_id = {session_id}")
+        .scalar::<Stamp>()
         .await?;
     let Some(start) = start.as_deref().and_then(parse_stored) else {
         return Ok(());
@@ -956,7 +957,7 @@ pub(crate) async fn update(
         changes.extend(relink(tx, proposal_id, &cleaned.track_ids, Link::Tracks).await?);
         changes.extend(answers::save(tx, proposal_id, &cleaned.answers, &cleaned.removed).await?);
         if !changes.is_empty() {
-            let changes = Value::Array(changes).to_string();
+            let changes = crate::dialect::JsonText(Value::Array(changes).to_string());
             db::query!(
                 tx,
                 "INSERT INTO content_change_log (changes, creation_time, event_id, session_id, user_id)

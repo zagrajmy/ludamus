@@ -14,6 +14,7 @@ use ts_rs::TS;
 use crate::http::context::Locale;
 use crate::http::panel::{Panel, panel};
 use crate::http::shell::display_name;
+use crate::stamp::Stamp;
 
 /// Past this many approvals a large team is not made to chase everyone.
 const MAX_APPROVALS_NEEDED: usize = 4;
@@ -94,7 +95,7 @@ struct ApprovalRow {
     user_id: i64,
     name: String,
     email: String,
-    creation_time: String,
+    creation_time: Stamp,
 }
 
 #[derive(Serialize, TS)]
@@ -220,6 +221,7 @@ async fn ask(
             )
             .replace("%(count)d", &missing.to_string());
         let id = recipient.id;
+        let payload = crate::dialect::JsonText(&payload);
         db::query!(
             tx,
             "INSERT INTO notification (kind, title, body, url, payload, creation_time, read_at, recipient_id)
@@ -251,8 +253,8 @@ async fn record(panel: &Panel) -> laravel::Result<Decision> {
         }
         db::query!(
             tx,
-            "INSERT OR IGNORE INTO event_deletion_approval (creation_time, event_id, user_id)
-             VALUES ({now}, {event_id}, {user_id})"
+            "INSERT INTO event_deletion_approval (creation_time, event_id, user_id)
+             VALUES ({now}, {event_id}, {user_id}) ON CONFLICT DO NOTHING"
         )
         .insert()
         .await?;

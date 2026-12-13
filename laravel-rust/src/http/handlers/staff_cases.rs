@@ -18,6 +18,7 @@ use crate::http::handlers::staff_thread::{self, Post};
 use crate::http::panel::Choice;
 use crate::http::shell::{set_title, shell};
 use crate::moderation_mail::{self, Statement, reference};
+use crate::stamp::Stamp;
 
 const PAGE_SIZE: i64 = 20;
 const REPLY_MAX_LENGTH: usize = 10_000;
@@ -202,7 +203,7 @@ struct StaffRow {
 struct CaseRow {
     id: i64,
     status: String,
-    created_at: String,
+    created_at: Stamp,
     assignee_id: Option<i64>,
     assignee_name: Option<String>,
     decided_by_name: Option<String>,
@@ -220,7 +221,7 @@ struct EmailRow {
     body: String,
     attachments: String,
     sent_by_name: Option<String>,
-    created_at: String,
+    created_at: Stamp,
 }
 
 #[derive(db::FromRow)]
@@ -345,7 +346,7 @@ async fn staff_member(context: &Context) -> laravel::Result<StaffRow> {
     };
     let user_id = viewer.id;
     let found: Option<StaffRow> =
-        db::query!("SELECT id, name FROM \"user\" WHERE id = {user_id} AND is_staff = 1 AND is_active = 1")
+        db::query!("SELECT id, name FROM \"user\" WHERE id = {user_id} AND is_staff = TRUE AND is_active = TRUE")
             .select_one_as()
             .await?;
     found.ok_or_else(|| laravel::abort(404))
@@ -353,7 +354,7 @@ async fn staff_member(context: &Context) -> laravel::Result<StaffRow> {
 
 async fn read_case(case_id: i64) -> laravel::Result<CaseRow> {
     let row: Option<CaseRow> = db::default_connection()?
-        .query(case_select!("WHERE c.id = ?"))
+        .query(case_select!("WHERE c.id = $1"))
         .bind(case_id)
         .select_one_as()
         .await?;
@@ -535,7 +536,7 @@ fn statement_of<'a>(context: &'a Context, form: &'a DecisionEcho) -> Statement<'
 
 async fn staff_choices() -> laravel::Result<Vec<Choice>> {
     let staff: Vec<StaffRow> =
-        db::query!("SELECT id, name FROM \"user\" WHERE is_staff = 1 AND is_active = 1 ORDER BY name, id")
+        db::query!("SELECT id, name FROM \"user\" WHERE is_staff = TRUE AND is_active = TRUE ORDER BY name, id")
             .select_as()
             .await?;
     Ok(staff
@@ -550,7 +551,7 @@ async fn staff_choices() -> laravel::Result<Vec<Choice>> {
 async fn thread_of(case_id: i64) -> laravel::Result<Vec<CaseEmailRow>> {
     let emails: Vec<EmailRow> = db::query!(
         "SELECT e.direction AS direction, e.address AS address, e.name AS name, e.subject AS subject,
-                e.body AS body, e.attachments AS attachments, u.name AS sent_by_name, e.created_at AS created_at
+                e.body AS body, CAST(e.attachments AS TEXT) AS attachments, u.name AS sent_by_name, e.created_at AS created_at
            FROM case_email e LEFT JOIN \"user\" u ON u.id = e.sent_by_id
           WHERE e.case_id = {case_id} ORDER BY e.created_at, e.id"
     )
@@ -671,7 +672,7 @@ async fn render(
     let wanted = status.as_str();
     let rows: Vec<CaseRow> = db::default_connection()?
         .query(case_select!(
-            "WHERE c.status = ? ORDER BY child_safety DESC, c.created_at DESC, c.id DESC LIMIT ? OFFSET ?"
+            "WHERE c.status = $1 ORDER BY child_safety DESC, c.created_at DESC, c.id DESC LIMIT $2 OFFSET $3"
         ))
         .bind(wanted)
         .bind(PAGE_SIZE)
@@ -825,10 +826,11 @@ pub(crate) async fn assign(Params(case_id): Params<i64>, request: Request) -> la
             inertia::flash("error", context.locale.t("Pick someone on staff."))?;
             return Ok(to_case(case_id));
         };
-        let staff = db::query!("SELECT COUNT(*) FROM \"user\" WHERE id = {user_id} AND is_staff = 1 AND is_active = 1")
-            .scalar::<i64>()
-            .await?
-            .unwrap_or(0);
+        let staff =
+            db::query!("SELECT COUNT(*) FROM \"user\" WHERE id = {user_id} AND is_staff = TRUE AND is_active = TRUE")
+                .scalar::<i64>()
+                .await?
+                .unwrap_or(0);
         if staff == 0 {
             inertia::flash("error", context.locale.t("Pick someone on staff."))?;
             return Ok(to_case(case_id));
@@ -944,15 +946,15 @@ struct Ruling {
     decision: String,
     ground: String,
     provision: String,
-    until: Option<String>,
+    until: Option<laravel::time::civil::Date>,
     text: String,
     // The account a statement of reasons goes to; "no action" explains nothing.
     explained: Option<i64>,
-    now: String,
+    now: Stamp,
 }
 
 impl Ruling {
-    fn of(form: &DecisionEcho, affected: Option<i64>, now: String) -> Self {
+    fn of(form: &DecisionEcho, affected: Option<i64>, now: Stamp) -> Self {
         let rejected = form.decision == "no_action";
         let kept = |value: &String| if rejected { String::new() } else { value.clone() };
         Self {
@@ -965,7 +967,11 @@ impl Ruling {
             },
             ground: kept(&form.ground),
             provision: kept(&form.legal_provision),
-            until: (!rejected && !form.suspended_until.is_empty()).then(|| form.suspended_until.clone()),
+            until: if rejected {
+                None
+            } else {
+                form.suspended_until.parse().ok()
+            },
             text: form.decision_text.clone(),
             explained: affected.filter(|_| !rejected),
             now,
@@ -1068,7 +1074,7 @@ async fn record(
                 tx,
                 "INSERT INTO statement_of_reasons (decision, ground, legal_provision, suspended_until, facts,
                        from_report, automated, created_at, case_id, user_id)
-                 VALUES ({decision}, {ground}, {provision}, {until}, {text}, 1, 0, {now}, {case_id}, {user_id})"
+                 VALUES ({decision}, {ground}, {provision}, {until}, {text}, TRUE, FALSE, {now}, {case_id}, {user_id})"
             )
             .insert()
             .await?;
@@ -1110,7 +1116,7 @@ async fn explain_reported(
         db::query!(
             "INSERT INTO statement_of_reasons (decision, ground, legal_provision, suspended_until, facts,
                    from_report, automated, created_at, case_id, user_id)
-             VALUES ({decision}, {ground}, {provision}, {until}, {text}, 1, 0, {now}, {case_id}, {user_id})"
+             VALUES ({decision}, {ground}, {provision}, {until}, {text}, TRUE, FALSE, {now}, {case_id}, {user_id})"
         )
         .insert()
         .await?;
@@ -1231,7 +1237,7 @@ pub(crate) async fn decide(Params(case_id): Params<i64>, request: Request) -> la
         }
         Some(user_id)
     };
-    let ruling = Ruling::of(&form, affected, context.now_stored().into_string());
+    let ruling = Ruling::of(&form, affected, context.now_stored());
     // NOTE: deleted before the decision commits; a miss leaves it open.
     if !reports.is_empty() && form.decision == "content_removed" && delete_reported(&reports, context.now).await? > 0 {
         inertia::flash(

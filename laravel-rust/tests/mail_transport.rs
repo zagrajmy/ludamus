@@ -23,8 +23,6 @@ mod transport {
     use laravel::time::{SignedDuration, Timestamp};
     use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
-    const SCHEMA: &str = include_str!("fixtures/schema.sql");
-
     thread_local! {
         /// The relay's socket, bound before the application reads `EMAIL_URL`.
         static RELAY: RefCell<Option<std::net::TcpListener>> = const { RefCell::new(None) };
@@ -36,20 +34,23 @@ mod transport {
 
     /// The application with `EMAIL_URL` and one sender variable.
     fn app_from(url: impl FnOnce(&std::path::Path) -> String, sender: (&str, &str)) -> Application {
-        crate::support::scratch_app("mail", |database| {
-            let sqlite = format!("sqlite://{}?mode=rwc", database.display());
-            app::configure().for_testing(env!("CARGO_MANIFEST_DIR")).with_envs([
+        let database = crate::support::database("mail", "");
+        let scratch = std::path::PathBuf::from(database.mail_dir.trim_end_matches("-mail"));
+        let app = app::configure()
+            .for_testing(env!("CARGO_MANIFEST_DIR"))
+            .with_envs([
                 ("APP_URL", "http://mail.test".to_owned()),
-                ("DB_CONNECTION", "sqlite".to_owned()),
-                ("DATABASE_URL", sqlite),
+                ("DB_CONNECTION", database.connection),
+                ("DATABASE_URL", database.url),
                 ("DJANGO_SECRET_KEY", "mail-test-secret".to_owned()),
                 ("INERTIA_SSR", "false".to_owned()),
                 ("LOG_LEVEL", "error".to_owned()),
                 ("MAIL_FROM_NAME", "Zagrajmy".to_owned()),
                 (sender.0, sender.1.to_owned()),
-                ("EMAIL_URL", url(database)),
+                ("EMAIL_URL", url(&scratch)),
             ])
-        })
+            .create();
+        crate::support::remember(app)
     }
 
     fn bind_relay() -> u16 {
@@ -135,8 +136,7 @@ mod transport {
     }
 
     async fn seed() -> laravel::Result<()> {
-        db::default_connection()?.query(SCHEMA).unprepared().await?;
-        jobs::create_table().await
+        crate::support::build_schema().await
     }
 
     fn at(minutes: i64) -> Timestamp {
@@ -241,12 +241,8 @@ mod transport {
         jobs::enqueue(&mail(), at(0)).await?;
 
         assert_eq!(jobs::run_due("worker", at(0)).await?, 2, "both are written");
-        let database = db::default_connection()?
-            .query("SELECT file FROM pragma_database_list WHERE name = 'main'")
-            .scalar::<String>()
-            .await?
-            .unwrap_or_default();
-        let files: Vec<_> = std::fs::read_dir(format!("{database}-mail"))?
+        let folder = crate::support::mail_dir().await?;
+        let files: Vec<_> = std::fs::read_dir(folder)?
             .filter_map(Result::ok)
             .map(|entry| entry.path())
             .collect();

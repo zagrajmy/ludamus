@@ -9,6 +9,7 @@ use laravel::db;
 use laravel::time::Timestamp;
 
 use crate::http::context::parse_stored;
+use crate::stamp::Stamp;
 use crate::write;
 
 const NONE: &str = "none";
@@ -125,8 +126,8 @@ fn tally(changes: &[Change]) -> Synced {
 struct Placed {
     session_id: i64,
     facilitator_id: i64,
-    start_time: String,
-    end_time: String,
+    start_time: Stamp,
+    end_time: Stamp,
 }
 
 /// Django's `list_facilitator_schedule`: a co-run session's length splits between everyone on

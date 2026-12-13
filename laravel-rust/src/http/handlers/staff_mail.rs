@@ -14,6 +14,7 @@ use crate::django_session::hex;
 use crate::http::context::Context;
 use crate::http::handlers::staff_thread::{self, Post};
 use crate::moderation_mail::reference;
+use crate::stamp::Stamp;
 
 const SIGNATURE_HEADER: &str = "x-posta-signature";
 const SIGNATURE_TOLERANCE_SECONDS: i64 = 300;
@@ -305,7 +306,7 @@ fn email_nonce(message_id: &str) -> String {
     format!("email-{}", digest.chars().take(40).collect::<String>())
 }
 
-async fn receive(mail: &InboundEmail, now: &str) -> laravel::Result<(&'static str, i64)> {
+async fn receive(mail: &InboundEmail, now: &Stamp) -> laravel::Result<(&'static str, i64)> {
     let message_id = mail.message_id.as_str();
     let seen: Option<CaseRow> = db::query!("SELECT case_id FROM case_email WHERE message_id = {message_id}")
         .select_one_as()
@@ -340,6 +341,7 @@ async fn receive(mail: &InboundEmail, now: &str) -> laravel::Result<(&'static st
         db::query!(tx, "UPDATE moderation_case SET status = 'open' WHERE id = {case_id}")
             .update()
             .await?;
+        let attachments = crate::dialect::JsonText(&attachments);
         db::query!(
             tx,
             "INSERT INTO case_email (direction, message_id, address, name, subject, body, attachments,

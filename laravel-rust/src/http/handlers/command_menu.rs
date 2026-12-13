@@ -11,6 +11,7 @@ use ts_rs::TS;
 use crate::dates;
 use crate::http::context::Context;
 use crate::http::handlers::feed::CreateOption;
+use crate::stamp::Stamp;
 
 /// Django's `ORGANIZED_ENCOUNTERS_LIMIT`.
 const ORGANIZED_ENCOUNTERS_LIMIT: i64 = 200;
@@ -40,7 +41,7 @@ pub(crate) struct CommandEntries {
 struct Row {
     label: String,
     code: String,
-    start_time: Option<String>,
+    start_time: Option<Stamp>,
 }
 
 fn entry(context: &Context, row: Row, href: String) -> CommandEntry {

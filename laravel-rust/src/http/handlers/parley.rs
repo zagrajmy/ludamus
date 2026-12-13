@@ -138,7 +138,7 @@ pub(crate) async fn mention_unsubscribe_confirm(
         return mention_page(&context, &token, MentionUnsubscribe::Broken).await;
     };
     db::query!(
-        "INSERT INTO parley_mention_mail (user_id, enabled, last_sent_at) VALUES ({user_id}, 0, NULL)
+        "INSERT INTO parley_mention_mail (user_id, enabled, last_sent_at) VALUES ({user_id}, FALSE, NULL)
          ON CONFLICT (user_id) DO UPDATE SET enabled = excluded.enabled"
     )
     .update()

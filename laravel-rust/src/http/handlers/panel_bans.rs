@@ -12,6 +12,7 @@ use ts_rs::TS;
 
 use crate::http::handlers::parley_api::full_name;
 use crate::http::panel::{Panel, panel};
+use crate::stamp::Stamp;
 use crate::write;
 
 /// Django's `EventBan.reason` column width.
@@ -23,7 +24,7 @@ struct BanRecord {
     name: String,
     email: String,
     reason: String,
-    created_at: String,
+    created_at: Stamp,
 }
 
 /// Django's `EventBanDTO`, as `panel/bans.html` prints it.

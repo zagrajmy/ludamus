@@ -15,6 +15,7 @@ use ts_rs::TS;
 use crate::http::context::Context;
 use crate::http::handlers::crowd::{AvatarRow, ProfileTab, fields, sidebar, signed_in};
 use crate::http::shell::{display_name, set_title, shell};
+use crate::stamp::Stamp;
 
 const SAFETY_URL: &str = "/crowd/profile/safety/";
 /// Django's `DEFAULT_NAME`: the label of a person with no public name.
@@ -201,7 +202,7 @@ pub(crate) async fn update(request: Request) -> laravel::Result<Response> {
 }
 
 /// Django's `get_or_create`: a second ban of the same person changes nothing.
-async fn ban(owner_id: i64, target_id: i64, now: &str) -> laravel::Result<()> {
+async fn ban(owner_id: i64, target_id: i64, now: &Stamp) -> laravel::Result<()> {
     db::query!(
         "INSERT INTO shadowban (created_at, owner_id, target_id) VALUES ({now}, {owner_id}, {target_id})
          ON CONFLICT (owner_id, target_id) DO NOTHING"

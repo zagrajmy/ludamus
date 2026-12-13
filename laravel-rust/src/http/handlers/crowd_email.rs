@@ -19,6 +19,7 @@ use crate::http::context::stored;
 use crate::http::context::{Context, Locale};
 use crate::http::handlers::crowd::signed_in;
 use crate::jobs::{self, Job, Mail};
+use crate::stamp::Stamp;
 
 const SALT: &str = "ludamus.email-verification";
 const SENDER: &str = "noreply@zagrajmy.net";
@@ -47,7 +48,7 @@ struct EmailRow {
     email: String,
     email_verified: bool,
     pending_email: String,
-    email_verification_sent_at: Option<String>,
+    email_verification_sent_at: Option<Stamp>,
     language: String,
 }
 
@@ -147,6 +148,7 @@ pub(crate) async fn send_confirm_link(
     let mail = Mail::new(address.to_owned(), title.clone(), format!("{body}\n\n{url}"));
     // The bell and the mail job commit together; the mail goes once they have.
     write::transaction(async |_| {
+        let empty = crate::dialect::JsonText(&empty);
         db::query!(
             "INSERT INTO notification (kind, title, body, url, payload, creation_time, read_at, recipient_id)
              VALUES ('email_verification', {title}, {body}, {url}, {empty}, {now}, NULL, {user_id})"
@@ -302,7 +304,7 @@ async fn notify(
     mail_to: Option<String>,
     now: Timestamp,
 ) -> laravel::Result<()> {
-    let at = stored(now);
+    let (at, payload) = (stored(now), crate::dialect::JsonText(payload));
     db::query!(
         "INSERT INTO notification (kind, title, body, url, payload, creation_time, read_at, recipient_id)
          VALUES ({kind}, {title}, {body}, {url}, {payload}, {at}, NULL, {user_id})"
@@ -419,7 +421,7 @@ async fn redeem(link: &EmailLink, root_domain: &str, now: Timestamp) -> laravel:
     if link.address == row.pending_email {
         let address = row.pending_email.clone();
         let promoted = write::transaction(async |_| {
-            db::query!("UPDATE \"user\" SET email = {address}, email_verified = 1, pending_email = '' WHERE id = {user_id}")
+            db::query!("UPDATE \"user\" SET email = {address}, email_verified = TRUE, pending_email = '' WHERE id = {user_id}")
                 .update()
                 .await?;
             if row.email_verified && !row.email.is_empty() {
@@ -456,7 +458,7 @@ async fn redeem(link: &EmailLink, root_domain: &str, now: Timestamp) -> laravel:
         });
     }
     if link.act == "confirm" && link.address == row.email && !row.email_verified {
-        db::query!("UPDATE \"user\" SET email_verified = 1 WHERE id = {user_id}")
+        db::query!("UPDATE \"user\" SET email_verified = TRUE WHERE id = {user_id}")
             .update()
             .await?;
         return Ok(Redeemed::Verified);

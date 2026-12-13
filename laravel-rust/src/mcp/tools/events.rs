@@ -7,6 +7,7 @@ use crate::mcp::args::Args;
 use crate::mcp::json::{iso, pretty};
 use crate::mcp::tools::sphere::{media, sphere_row};
 use crate::mcp::tools::{Actor, Outcome, ToolError, refuse};
+use crate::stamp::Stamp;
 
 #[derive(db::FromRow)]
 pub(super) struct EventRow {
@@ -15,15 +16,15 @@ pub(super) struct EventRow {
     require_session_space: Option<bool>,
     auto_confirm_sessions: bool,
     description: String,
-    pub(super) end_time: String,
+    pub(super) end_time: Stamp,
     name: String,
     pub(super) pk: i64,
-    proposal_end_time: Option<String>,
-    proposal_start_time: Option<String>,
-    pub(super) publication_time: Option<String>,
+    proposal_end_time: Option<Stamp>,
+    proposal_start_time: Option<Stamp>,
+    pub(super) publication_time: Option<Stamp>,
     pub(super) slug: String,
     sphere_id: i64,
-    pub(super) start_time: String,
+    pub(super) start_time: Stamp,
     use_session_cover_placeholders: bool,
     use_participants_label: bool,
     pub(super) parley_enabled: Option<bool>,
@@ -135,14 +136,14 @@ pub(super) async fn get_current_event(actor: &Actor, args: Args) -> Outcome {
 struct ListRow {
     cover_image: String,
     description: String,
-    end_time: String,
-    publication_time: Option<String>,
-    proposal_start_time: Option<String>,
-    proposal_end_time: Option<String>,
+    end_time: Stamp,
+    publication_time: Option<Stamp>,
+    proposal_start_time: Option<Stamp>,
+    proposal_end_time: Option<Stamp>,
     name: String,
     session_count: i64,
     slug: String,
-    start_time: String,
+    start_time: Stamp,
     visibility: String,
 }
 
@@ -162,7 +163,7 @@ pub(super) async fn list_events(actor: &Actor, mut args: Args) -> Outcome {
                    WHERE s.event_id = e.id AND s.deleted_at IS NULL
                      AND EXISTS (SELECT 1 FROM agenda_item a WHERE a.session_id = s.id)
                      AND NOT EXISTS (SELECT 1 FROM session_tracks st JOIN track t ON t.id = st.track_id
-                                      WHERE st.session_id = s.id AND t.is_public = 0)) AS session_count
+                                      WHERE st.session_id = s.id AND t.is_public = FALSE)) AS session_count
            FROM event e
           WHERE e.sphere_id = {sphere_id} AND e.deleted_at IS NULL
             AND ({include_hidden} OR (e.publication_time IS NOT NULL AND e.publication_time <= {now}

@@ -11,12 +11,12 @@ use laravel::http::{Redirect, StatusCode};
 use laravel::inertia::{self, props};
 use laravel::prelude::*;
 use serde::Serialize;
-use serde_json::json;
 use ts_rs::TS;
 
 use crate::dates;
 use crate::http::handlers::panel_proposals::{TrackOption, selected_track, track_options};
 use crate::http::panel::{Panel, panel, query_pairs, safe_next};
+use crate::stamp::Stamp;
 
 /// Django's `SessionStatus`.
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, TS)]
@@ -194,8 +194,8 @@ struct SessionRow {
     category_name: String,
     schedule_confirmed: bool,
     agenda_id: Option<i64>,
-    start_time: Option<String>,
-    end_time: Option<String>,
+    start_time: Option<Stamp>,
+    end_time: Option<Stamp>,
     room_name: String,
 }
 
@@ -362,7 +362,7 @@ async fn dashboard(event_id: i64) -> laravel::Result<Dashboard> {
 /// One facilitator's sessions in the event, one row per (facilitator, session); placed ones
 /// first, by time, the rest by title.
 async fn session_rows(event_id: i64, facilitator_ids: &[i64]) -> laravel::Result<Vec<SessionRow>> {
-    let ids = json!(facilitator_ids).to_string();
+    let ids = crate::dialect::id_list(facilitator_ids);
     db::query!(
         "SELECT sf.facilitator_id AS facilitator_id, s.id AS session_id, s.title AS title,
                 s.status AS status, s.contact_email AS contact_email,
@@ -375,7 +375,7 @@ async fn session_rows(event_id: i64, facilitator_ids: &[i64]) -> laravel::Result
            LEFT JOIN agenda_item a ON a.session_id = s.id
            LEFT JOIN space sp ON sp.id = a.space_id
           WHERE s.event_id = {event_id} AND s.deleted_at IS NULL
-            AND sf.facilitator_id IN (SELECT value FROM json_each({ids}))
+            AND sf.facilitator_id IN ({...ids})
           ORDER BY a.start_time IS NULL, a.start_time, s.title, s.id"
     )
     .select_as()
@@ -391,18 +391,18 @@ struct Names {
 
 impl Names {
     async fn load(rows: &[SessionRow], track: i64) -> laravel::Result<Self> {
-        let ids = json!(rows.iter().map(|row| row.session_id).collect::<Vec<_>>()).to_string();
+        let ids = crate::dialect::id_list(rows.iter().map(|row| &row.session_id));
         let track_rows: Vec<NameRow> = db::query!(
             "SELECT st.session_id AS session_id, t.id AS id, t.name AS name
                FROM session_tracks st JOIN track t ON t.id = st.track_id
-              WHERE st.session_id IN (SELECT value FROM json_each({ids}))"
+              WHERE st.session_id IN ({...ids})"
         )
         .select_as()
         .await?;
         let facilitator_rows: Vec<NameRow> = db::query!(
             "SELECT sf.session_id AS session_id, f.id AS id, f.display_name AS name
                FROM session_facilitators sf JOIN facilitator f ON f.id = sf.facilitator_id
-              WHERE sf.session_id IN (SELECT value FROM json_each({ids})) AND f.deleted_at IS NULL
+              WHERE sf.session_id IN ({...ids}) AND f.deleted_at IS NULL
               ORDER BY f.display_name"
         )
         .select_as()
@@ -451,7 +451,7 @@ impl Names {
 
 fn when(panel: &Panel, row: &SessionRow) -> String {
     let locale = panel.context.locale;
-    let local = |stored: Option<&String>| stored.and_then(|stored| panel.context.local(stored));
+    let local = |stored: Option<&Stamp>| stored.and_then(|stored| panel.context.local(stored));
     match (local(row.start_time.as_ref()), local(row.end_time.as_ref())) {
         (Some(start), Some(end)) => format!(
             "{}–{}",

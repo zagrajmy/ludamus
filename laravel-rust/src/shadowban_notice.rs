@@ -89,8 +89,8 @@ pub(crate) async fn notify_signups(session_id: i64, signed_up: &[(i64, String)],
     // Presenters of a scheduled session in the event, then anyone holding a place in this one
     // (waiting included); a pair in both counts as in the session.
     let hits: Vec<Hit> = db::query!(
-        "SELECT recipient_id, banned_id, MAX(in_session) = 1 AS in_session FROM (
-            SELECT b.owner_id AS recipient_id, b.target_id AS banned_id, 0 AS in_session
+        "SELECT recipient_id, banned_id, 1 = MAX(place) AS in_session FROM (
+            SELECT b.owner_id AS recipient_id, b.target_id AS banned_id, 0 AS place
               FROM shadowban b
              WHERE b.target_id IN ({...ids})
                AND EXISTS (SELECT 1 FROM session p JOIN agenda_item pa ON pa.session_id = p.id

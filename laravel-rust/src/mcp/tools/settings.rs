@@ -72,7 +72,7 @@ fn slug(args: &mut Args, required: bool) -> Option<String> {
 }
 
 /// A nullable datetime setting: left out keeps it, null clears it.
-fn clearable_time(args: &mut Args, field: &str) -> Change<String> {
+fn clearable_time(args: &mut Args, field: &str) -> Change<crate::stamp::Stamp> {
     if args.sent(field) {
         Change::To(args.optional_datetime(field).map(|at| at.stored))
     } else {

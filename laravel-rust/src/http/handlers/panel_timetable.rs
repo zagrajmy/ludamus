@@ -22,6 +22,7 @@ use crate::http::handlers::accept::duration_minutes;
 use crate::http::handlers::panel_proposals::{TrackOption, selected_track, track_options};
 use crate::http::handlers::propose::{DAY_PARTS, part_window, programme_day};
 use crate::http::panel::{Named, Panel, panel, query_pairs, query_value};
+use crate::stamp::Stamp;
 use crate::timetable::{self, Clash, ClashKind, Facilitator, Hours, Item, Moment, Offer, ROOM_PAGE_SIZE, Scene, Space};
 
 /// Django's `UNSCHEDULED_LIST_LIMIT`.
@@ -33,9 +34,9 @@ const ISO_WITH_OFFSET: &str = "%Y-%m-%dT%H:%M:%S%:z";
 
 #[derive(db::FromRow)]
 pub(crate) struct EventRow {
-    pub(crate) start_time: String,
-    pub(crate) end_time: String,
-    pub(crate) publication_time: Option<String>,
+    pub(crate) start_time: Stamp,
+    pub(crate) end_time: Stamp,
+    pub(crate) publication_time: Option<Stamp>,
     pub(crate) require_space: bool,
     pub(crate) auto_confirm: bool,
 }
@@ -90,8 +91,8 @@ struct ItemRow {
     participants_limit: i64,
     confirmed: bool,
     space_id: Option<i64>,
-    start_time: String,
-    end_time: String,
+    start_time: Stamp,
+    end_time: Stamp,
 }
 
 /// Which placed sessions `load_items` reads: a track's, or some facilitators'.
@@ -105,7 +106,7 @@ pub(crate) struct ItemScope<'a> {
 pub(crate) async fn load_items(event_id: i64, scope: &ItemScope<'_>) -> laravel::Result<Vec<Item>> {
     let track = scope.track;
     let by_facilitator = !scope.facilitators.is_empty();
-    let facilitators = serde_json::to_string(scope.facilitators).unwrap_or_default();
+    let facilitators = crate::dialect::id_list(scope.facilitators);
     let rows: Vec<ItemRow> = db::query!(
         "SELECT a.session_id AS session_id, s.title AS title, s.facilitator_name AS presenter,
                 s.duration AS duration, s.participants_limit AS participants_limit,
@@ -117,7 +118,7 @@ pub(crate) async fn load_items(event_id: i64, scope: &ItemScope<'_>) -> laravel:
                   WHERE st.session_id = s.id AND st.track_id = {track}))
             AND (NOT {by_facilitator} OR EXISTS (SELECT 1 FROM session_facilitators sf
                   WHERE sf.session_id = s.id
-                    AND sf.facilitator_id IN (SELECT value FROM json_each({facilitators}))))
+                    AND sf.facilitator_id IN ({...facilitators})))
           ORDER BY a.start_time, a.id"
     )
     .select_as()
@@ -181,19 +182,19 @@ pub(crate) struct Offered {
 #[derive(db::FromRow)]
 struct PartRow {
     session_id: i64,
-    day: String,
+    day: Date,
     part: String,
 }
 
 #[derive(db::FromRow)]
 struct SlotRow {
     session_id: i64,
-    start_time: String,
-    end_time: String,
+    start_time: Stamp,
+    end_time: Stamp,
 }
 
 fn offered_part(context: &Context, row: &PartRow) -> Option<Offered> {
-    let day = row.day.parse::<Date>().ok()?;
+    let day = row.day;
     let (part, _, opens, closes) = DAY_PARTS.iter().find(|(part, ..)| *part == row.part)?;
     let (opens, closes) = part_window(day, *opens, *closes, &context.zone)?;
     Some(Offered {
@@ -994,14 +995,14 @@ async fn facilitator_options(
     search: &str,
     pinned: &[i64],
 ) -> laravel::Result<(Vec<MultiselectOption>, bool)> {
-    let pinned_json = serde_json::to_string(pinned).unwrap_or_default();
+    let pinned_json = crate::dialect::id_list(pinned);
     let pattern = format!("%{search}%");
     let searched = !search.is_empty();
     let rows: Vec<FacilitatorOptionRow> = db::query!(
         "SELECT id, display_name FROM facilitator
           WHERE event_id = {event_id} AND deleted_at IS NULL
-            AND (id IN (SELECT value FROM json_each({pinned_json}))
-                 OR ({searched} AND display_name LIKE {pattern}))
+            AND (id IN ({...pinned_json})
+                 OR ({searched} AND LOWER(display_name) LIKE LOWER({pattern})))
           ORDER BY display_name, id"
     )
     .select_as()
@@ -1149,9 +1150,9 @@ struct SessionList {
 /// the track, the day offered, the category, the facilitators and the search.
 async fn unscheduled(event_id: i64, query: &Query, track: Option<i64>) -> laravel::Result<SessionList> {
     let category = query.category;
-    let day = query.date.parse::<Date>().ok().map(|day| day.to_string());
+    let day = query.date.parse::<Date>().ok();
     let by_facilitator = !query.facilitators.is_empty();
-    let facilitators = serde_json::to_string(&query.facilitators).unwrap_or_default();
+    let facilitators = crate::dialect::id_list(&query.facilitators);
     let searched = !query.search.is_empty();
     let pattern = format!("%{}%", query.search);
     let rows: Vec<UnscheduledRow> = db::query!(
@@ -1168,8 +1169,8 @@ async fn unscheduled(event_id: i64, query: &Query, track: Option<i64>) -> larave
             AND ({category} IS NULL OR s.category_id = {category})
             AND (NOT {by_facilitator} OR EXISTS (SELECT 1 FROM session_facilitators sf
                   WHERE sf.session_id = s.id
-                    AND sf.facilitator_id IN (SELECT value FROM json_each({facilitators}))))
-            AND (NOT {searched} OR s.title LIKE {pattern} OR s.facilitator_name LIKE {pattern})
+                    AND sf.facilitator_id IN ({...facilitators})))
+            AND (NOT {searched} OR LOWER(s.title) LIKE LOWER({pattern}) OR LOWER(s.facilitator_name) LIKE LOWER({pattern}))
           ORDER BY s.title, s.id"
     )
     .select_as()
@@ -1232,8 +1233,8 @@ struct DetailRow {
     participants_limit: i64,
     min_age: i64,
     confirmed: bool,
-    start_time: Option<String>,
-    end_time: Option<String>,
+    start_time: Option<Stamp>,
+    end_time: Option<Stamp>,
     space_name: Option<String>,
 }
 

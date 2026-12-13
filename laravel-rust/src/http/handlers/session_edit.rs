@@ -84,7 +84,7 @@ async fn editable(context: &Context, slug: &str, session_id: i64, viewer_id: i64
            JOIN sphere sp ON sp.id = e.sphere_id
           WHERE s.id = {session_id} AND e.slug = {slug} AND e.sphere_id = {sphere_id}
             AND s.deleted_at IS NULL AND s.presenter_id = {viewer_id}
-            AND COALESCE(e.allow_facilitator_session_edit, sp.allow_facilitator_session_edit) = 1"
+            AND COALESCE(e.allow_facilitator_session_edit, sp.allow_facilitator_session_edit)"
     )
     .select_one_as()
     .await
@@ -450,6 +450,7 @@ pub(crate) async fn update(
         }
         if !changes.is_empty() {
             let changes = Value::Array(changes).to_string();
+            let changes = crate::dialect::JsonText(&changes);
             db::query!(
                 tx,
                 "INSERT INTO content_change_log (changes, creation_time, event_id, session_id, user_id)
@@ -467,8 +468,7 @@ pub(crate) async fn update(
         user_id = viewer_id,
         "session edited by its presenter"
     );
-    let frees_seats = cleaned.participants_limit == 0 || cleaned.participants_limit > old.participants_limit;
-    if frees_seats {
+    if cleaned.participants_limit == 0 || cleaned.participants_limit > old.participants_limit {
         enroll::refill(&context, &slug, session_id).await?;
     }
     if wants_part(&request) {

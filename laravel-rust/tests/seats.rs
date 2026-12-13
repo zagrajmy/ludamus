@@ -7,12 +7,11 @@
 //! (`postgres://user:password@host/database`) the same tests run on Postgres, each in a schema of
 //! its own built from `tests/fixtures/schema.pg.sql`, where only row locks keep the laws.
 
+#[cfg(test)]
 mod support;
 
 #[cfg(test)]
 mod seats {
-    use std::sync::atomic::{AtomicUsize, Ordering};
-
     use base64::Engine;
     use base64::engine::general_purpose::URL_SAFE_NO_PAD;
     use hmac::{Hmac, KeyInit, Mac};
@@ -21,8 +20,6 @@ mod seats {
     use laravel::testing::prelude::*;
     use sha2::{Digest, Sha256};
 
-    const SQLITE_SCHEMA: &str = include_str!("fixtures/schema.sql");
-    const POSTGRES_SCHEMA: &str = include_str!("fixtures/schema.pg.sql");
     const SECRET: &str = "seats-test-secret";
     const HOST: &str = "seats.test";
     const PASSWORD: &str = "pbkdf2_sha256$1$salt$hash";
@@ -30,72 +27,27 @@ mod seats {
     /// joins six requests.
     const RACERS: i64 = 6;
 
-    static DATABASES: AtomicUsize = AtomicUsize::new(0);
-
-    fn postgres_url() -> Option<String> {
-        std::env::var("TEST_POSTGRES_URL").ok().filter(|url| !url.is_empty())
-    }
-
-    fn schema_name() -> String {
-        format!(
-            "seats_{}_{}",
-            std::process::id(),
-            DATABASES.fetch_add(1, Ordering::Relaxed)
-        )
-    }
-
     fn seats_app() -> Application {
-        let Some(base) = postgres_url() else {
-            return crate::support::scratch_app("seats", |path| {
-                configured(
-                    "sqlite",
-                    format!("sqlite://{}?mode=rwc&journal_mode=wal", path.display()),
-                )
-            });
-        };
-        let schema = schema_name();
-        let separator = if base.contains('?') { '&' } else { '?' };
-        create_schema(&base, &schema);
-        configured("pgsql", format!("{base}{separator}options=-c%20search_path%3D{schema}")).create()
-    }
-
-    fn configured(connection: &str, url: String) -> laravel::foundation::ApplicationBuilder {
-        app::configure().for_testing(env!("CARGO_MANIFEST_DIR")).with_envs([
-            ("APP_URL", format!("http://{HOST}")),
-            ("DB_CONNECTION", connection.to_owned()),
-            ("DATABASE_URL", url),
-            ("DJANGO_SECRET_KEY", SECRET.to_owned()),
-            ("INERTIA_SSR", "false".to_owned()),
-            ("LOG_LEVEL", "error".to_owned()),
-        ])
-    }
-
-    /// The test's own schema, made before its app boots and makes the job table in it.
-    fn create_schema(base: &str, schema: &str) {
-        use db::sqlx::{Connection, Executor};
-        // NOTE: the name comes from `schema_name`.
-        let sql = format!("CREATE SCHEMA {schema}");
-        let base = base.to_owned();
-        std::thread::spawn(move || {
-            tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-                .expect("a runtime for the schema")
-                .block_on(async {
-                    let mut connection = db::sqlx::PgConnection::connect(&base).await?;
-                    connection.execute(db::sqlx::AssertSqlSafe(sql)).await?;
-                    connection.close().await
-                })
-        })
-        .join()
-        .expect("the schema thread finishes")
-        .expect("the test's schema is made");
+        let database = crate::support::database("seats", "&journal_mode=wal");
+        let app = app::configure()
+            .for_testing(env!("CARGO_MANIFEST_DIR"))
+            .with_envs([
+                ("APP_URL", format!("http://{HOST}")),
+                ("DB_CONNECTION", database.connection),
+                ("DATABASE_URL", database.url),
+                ("MAIL_FILE_DIR", database.mail_dir),
+                ("DJANGO_SECRET_KEY", SECRET.to_owned()),
+                ("INERTIA_SSR", "false".to_owned()),
+                ("LOG_LEVEL", "error".to_owned()),
+            ])
+            .create();
+        crate::support::remember(app)
     }
 
     async fn build_schema() -> laravel::Result<()> {
+        crate::support::build_schema().await?;
         let connection = db::default_connection()?;
-        if postgres_url().is_some() {
-            connection.query(POSTGRES_SCHEMA).unprepared().await?;
+        if connection.driver() == db::Driver::Postgres {
             // NOTE: a seat's write waits before it lands, so every racer reads the seats while
             // the first holder's write is still open: only a lock decides who gets in then.
             connection
@@ -107,10 +59,7 @@ mod seats {
                 )
                 .unprepared()
                 .await?;
-        } else {
-            connection.query(SQLITE_SCHEMA).unprepared().await?;
         }
-        app::jobs::create_table().await?;
         Ok(())
     }
 
@@ -297,6 +246,31 @@ mod seats {
         Ok(())
     }
 
+    /// `owner`'s two login-less companions, 11 and 12, and one pass for the whole household.
+    async fn insert_companions_with_one_pass(owner: i64) -> laravel::Result<()> {
+        for id in [11, 12] {
+            let username = format!("companion{id}");
+            db::query!(
+                "INSERT INTO \"user\" (id, password, is_superuser, date_joined, email, is_active, is_staff, name, slug,
+                       user_type, username, discord_username, avatar_url, claim_token, email_verified,
+                       pending_email, age_band, privacy_revision, language, avatar_source, uploaded_avatar, manager_id)
+                 VALUES ({id}, {PASSWORD}, FALSE, '2000-01-01 00:00:00', '', TRUE, FALSE, {username},
+                       {username}, 'connected', {username}, '', '', '', FALSE, '', '',
+                       '00000000-0000-0000-0000-000000000000', 'en', 'gravatar', '', {owner})"
+            )
+            .insert()
+            .await?;
+        }
+        let email = format!("racer{owner}@seats.test");
+        db::query!(
+            "INSERT INTO user_enrollment_config (id, user_email, allowed_slots, fetched_from_api, enrollment_config_id)
+             VALUES (1, {email}, 1, FALSE, 1)"
+        )
+        .insert()
+        .await?;
+        Ok(())
+    }
+
     async fn told(recipient: i64) -> laravel::Result<Vec<String>> {
         let rows: Vec<(String,)> = db::default_connection()?
             .query(
@@ -337,6 +311,73 @@ mod seats {
         assert!(told(2).await?.is_empty(), "nor the player who signed up");
         let mails = confirmed("SELECT COUNT(*) FROM rust_job WHERE kind = 'mail' AND $1 = 1", 1).await?;
         assert_eq!(mails, 2, "a mail each to a proven address");
+        Ok(())
+    }
+
+    /// A `status` row for `user_id` in `session_id`.
+    async fn insert_participant(session_id: i64, user_id: i64, status: &str) -> laravel::Result<()> {
+        db::query!(
+            "INSERT INTO session_participant (creation_time, modification_time, status, session_id, user_id, claim_token)
+             VALUES ('2000-01-01 00:00:00', '2000-01-01 00:00:00', {status}, {session_id}, {user_id}, '')"
+        )
+        .insert()
+        .await?;
+        Ok(())
+    }
+
+    /// On Postgres a promotion waits before it lands, so the other refill reads the household's
+    /// seats while this one's write is still open: only a lock on the pass owner orders them.
+    async fn slow_promotions() -> laravel::Result<()> {
+        let connection = db::default_connection()?;
+        if connection.driver() == db::Driver::Postgres {
+            connection
+                .query(
+                    "CREATE FUNCTION slow_promotion() RETURNS trigger LANGUAGE plpgsql AS
+                       $$ BEGIN PERFORM pg_sleep(0.3); RETURN NEW; END $$;
+                     CREATE TRIGGER slow_promotion BEFORE UPDATE ON session_participant
+                       FOR EACH ROW WHEN (OLD.status = 'waiting' AND NEW.status = 'confirmed')
+                       EXECUTE FUNCTION slow_promotion();",
+                )
+                .unprepared()
+                .await?;
+        }
+        Ok(())
+    }
+
+    /// The one-click footer: `user_id` gives up their seat in `session_id`.
+    async fn cancel(app: &Application, session_id: i64, user_id: i64) -> TestResponse {
+        app.post(format!("/event/con/session/{session_id}/enrollment/"))
+            .cookie("sessionid", session_key(user_id))
+            .header("x-enroll-footer", "1")
+            .form([(format!("user_{user_id}"), "cancel")])
+            .await
+    }
+
+    /// Two seats freed at once in two sessions each go to a waiting companion of one owner who
+    /// holds one pass: the refills spend that pass once, since each locks the pass owner as well
+    /// as the waiter.
+    #[laravel::test(app = seats_app)]
+    async fn two_freed_seats_do_not_spend_one_pass_twice(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_companions_with_one_pass(1).await?;
+        insert_session(1, 1, "2998-05-01 10:00:00", "2998-05-01 11:00:00").await?;
+        insert_session(2, 1, "2998-05-02 10:00:00", "2998-05-02 11:00:00").await?;
+        insert_participant(1, 2, "confirmed").await?;
+        insert_participant(2, 3, "confirmed").await?;
+        insert_participant(1, 11, "waiting").await?;
+        insert_participant(2, 12, "waiting").await?;
+        slow_promotions().await?;
+
+        let (first, second) = tokio::join!(cancel(&app, 1, 2), cancel(&app, 2, 3));
+
+        first.assert_status(200);
+        second.assert_status(200);
+        let promoted = confirmed(
+            "SELECT COUNT(*) FROM session_participant WHERE user_id IN (11, 12) AND status = 'confirmed' AND $1 = 1",
+            1,
+        )
+        .await?;
+        assert_eq!(promoted, 1, "the owner's one pass seats one companion");
         Ok(())
     }
 }

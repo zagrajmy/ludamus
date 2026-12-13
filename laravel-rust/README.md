@@ -21,6 +21,7 @@ ln -s ../../src/ludamus/static public/static
 npm install
 npm run build:ssr             # Polish catalog, client bundle, SSR bundle
 node bootstrap/ssr/app.js &   # SSR sidecar; Laravel Rust expects it on 127.0.0.1:13714
+CARGO_BUILD_JOBS=2 cargo run --release -- migrate --force   # the server's own tables
 CARGO_BUILD_JOBS=2 cargo run --release
 ```
 
@@ -63,26 +64,58 @@ the same diagnostics as Microsoft's compiler but exits 2 where `tsc` exits 1.
 `npm run types:check:tsc` runs the reference `tsc` (TypeScript 7.0.2) to
 compare when `tsrs` reports something surprising.
 
+## Schema and migrations
+
+The server's migrations (`database/migrations/`, the framework's `migrate`)
+own the schema: the first is the baseline, Django's schema as its migrations
+leave it (`database/schema/django-baseline.{sqlite,pgsql}.sql`), which an
+empty database gets and a database Django built only records; the second
+makes the job queue, `rust_job`. Run `zagrajmy-rust migrate --force` before a
+server starts; the e2e harness does.
+
 ## Integration tests
 
-`tests/` builds each test's database from `tests/fixtures/schema.sql`, Django's
-tables without rows. After a Django migration, regenerate it from a seeded
-database with `npm run schema:fixture -- path/to/dev.sqlite3`.
+`tests/` builds each test's database from empty with those migrations.
+`tests/schema.rs` checks the result against `tests/fixtures/schema.sql`,
+Django's tables without rows as Django's migrations make them. After a Django
+migration, regenerate the fixture from a seeded database with
+`npm run schema:fixture -- path/to/dev.sqlite3`, and copy it over the baseline
+until Django's migrations freeze (`RELEASE.md`).
 
 ## Postgres
 
-Production runs Postgres; the app has grown up on SQLite and runs on Postgres
-only where a test proves it. `tests/seats.rs` runs on both: set
-`TEST_POSTGRES_URL=postgres://user:password@host/database` and each test builds
-`tests/fixtures/schema.pg.sql` in a schema of its own. Regenerate that fixture
-after a Django migration: run `django-admin migrate` with `USE_POSTGRES=1`
-against an empty database, then `bash scripts/schema-fixture-pg.sh <its URL>`.
+Production runs Postgres; the app grew up on SQLite. Every test in `tests/`
+runs on SQLite, and on Postgres when
+`TEST_POSTGRES_URL=postgres://user:password@host/database` is set: each test
+then migrates a schema of its own (`tests/support/mod.rs`), and
+`tests/schema.rs` compares it with `tests/fixtures/schema.pg.sql`. Regenerate
+that fixture after a Django migration: run
+`django-admin migrate` with `USE_POSTGRES=1` against an empty database, then
+`bash scripts/schema-fixture-pg.sh <its URL>`.
+
+Write SQL both databases run. `scripts/sqlite-only.sh` (part of
+`scripts/lint.sh`) fails on what only SQLite runs: `json_each` (spread ids with
+`IN ({...ids})`, through `dialect::id_list` when the list may be empty),
+SQLite's JSON functions, two-argument `MIN`/`MAX` (write a `CASE`),
+`datetime()`, booleans compared with `0`/`1` (write `TRUE`/`FALSE`),
+`INSERT OR` (`ON CONFLICT DO NOTHING`), `COLLATE NOCASE` and a `LIKE` on input
+without `LOWER` on both sides (SQLite's `LIKE` ignores case, Postgres's does
+not), `GROUP_CONCAT` (`string_agg`), `?` placeholders (`$1`), an unquoted
+`user` table, a time parameter as text (`now: &str`) and a time column read as
+`String`. What has to differ lives in `src/dialect.rs` and, for the tests, in
+`tests/support/mod.rs`; the scan skips those two.
 
 A time column is `timestamptz` there, which takes and gives no text: bind and
-read times as `crate::stamp::Stamp` (`stored()` makes one), not `String`. Quote
-the `"user"` table, write booleans as `TRUE`/`FALSE`, and expand id lists with
-`IN ({...ids})` rather than `json_each`. Seat decisions lock the session row and
-then the people (`enroll::lock_session`, `enroll::lock_people`), as Django's
+read times as `crate::stamp::Stamp` (`stored()` makes one), not `String`. A
+`UUIDField` takes a `dialect::DjangoUuid`. A `date` column takes and gives
+`laravel::time::civil::Date`. A `jsonb` column takes a `dialect::JsonText` and
+is read through `CAST(x AS TEXT)`, also before `LOWER` or `COALESCE` (the scan
+flags it). A `numeric` column takes `CAST({value} AS NUMERIC)` and is read as
+`CAST(x AS DOUBLE PRECISION)` into an `f64`. A literal for a boolean column or a
+`bool` field is `TRUE`/`FALSE`, never `0`/`1`. In `ON CONFLICT DO UPDATE`,
+name the stored value through its table (`event_panel_settings.column`), since
+a bare column is ambiguous on Postgres. Seat decisions lock the session row
+and then the people (`enroll::lock_session`, `enroll::lock_people`), as Django's
 `SeatDesk` does; on SQLite the write lock (`crate::write`) does that job.
 
 ## Page types come from the Rust structs

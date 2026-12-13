@@ -100,7 +100,7 @@ async fn viewer(user_id: i64, sphere_id: i64) -> laravel::Result<Option<Viewer>>
            (SELECT role FROM sphere_managers
               WHERE sphere_managers.sphere_id = {sphere_id} AND sphere_managers.user_id = \"user\".id
               LIMIT 1) AS sphere_role,
-           \"user\".language AS language, \"user\".age_band AS age_band, \"user\".privacy_revision AS privacy_revision
+           \"user\".language AS language, \"user\".age_band AS age_band, CAST(\"user\".privacy_revision AS TEXT) AS privacy_revision
          FROM \"user\" WHERE \"user\".id = {user_id} AND \"user\".is_active = TRUE LIMIT 1"
     )
     .select_one_as()
@@ -291,10 +291,10 @@ impl Context {
     /// Django's `DateTimeField` with the `%Y-%m-%dT%H:%M` input format: a `datetime-local`
     /// value read in the event's zone, stored as UTC text.
     #[must_use]
-    pub(crate) fn stored_from_input(&self, value: &str) -> Option<String> {
+    pub(crate) fn stored_from_input(&self, value: &str) -> Option<Stamp> {
         let civil: laravel::time::civil::DateTime = value.trim().parse().ok()?;
         let zoned = civil.to_zoned_datetime(self.zone.clone()).ok()?;
-        Some(stored(zoned.timestamp()).into_string())
+        Some(stored(zoned.timestamp()))
     }
 }
 

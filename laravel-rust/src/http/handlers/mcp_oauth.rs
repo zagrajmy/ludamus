@@ -26,6 +26,7 @@ use crate::mcp::oauth::{
 };
 use crate::mcp::tokens::{self, TOKEN_MAX_AGE_DAYS};
 use crate::mcp::tools::Scope;
+use crate::stamp::Stamp;
 
 const PENDING_SESSION_KEY: &str = "mcp_oauth_pending_v2";
 const RESOURCE_METADATA_PREFIX: &str = "/.well-known/oauth-protected-resource";
@@ -291,8 +292,8 @@ fn scope_for_resource(request: &Request, resource: &str) -> Option<Scope> {
 struct EventChoice {
     id: i64,
     name: String,
-    start_time: String,
-    end_time: String,
+    start_time: Stamp,
+    end_time: Stamp,
 }
 
 /// Django's `consent`: whether this user may grant the tier, and for an organizer the

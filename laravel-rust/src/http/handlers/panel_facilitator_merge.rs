@@ -128,7 +128,7 @@ async fn answers(event_id: i64, rows: &[Row]) -> laravel::Result<(Vec<FieldRow>,
             .select_as()
             .await?;
     let values: Vec<ValueRow> = db::query!(
-        "SELECT facilitator_id, field_id, value FROM personal_data_field_value
+        "SELECT facilitator_id, field_id, CAST(value AS TEXT) AS value FROM personal_data_field_value
          WHERE event_id = {event_id} AND facilitator_id IS NOT NULL ORDER BY id"
     )
     .select_as()
@@ -289,10 +289,11 @@ async fn search(event_id: i64, query: &str) -> laravel::Result<Vec<Row>> {
                 f.accreditation_type AS accreditation_type, f.organizer_id AS organizer_id
          FROM facilitator f LEFT JOIN \"user\" u ON u.id = f.user_id
          WHERE f.event_id = {event_id} AND f.deleted_at IS NULL
-           AND (f.display_name LIKE {pattern} OR u.name LIKE {pattern}
+           AND (LOWER(f.display_name) LIKE LOWER({pattern}) OR LOWER(u.name) LIKE LOWER({pattern})
                 OR EXISTS (SELECT 1 FROM personal_data_field_value v JOIN personal_data_field pf ON pf.id = v.field_id
                            WHERE v.facilitator_id = f.id AND pf.field_type IN ('text', 'discord')
-                             AND (v.value LIKE {pattern} OR v.value LIKE {encoded})))
+                             AND (LOWER(CAST(v.value AS TEXT)) LIKE LOWER({pattern})
+                                  OR LOWER(CAST(v.value AS TEXT)) LIKE LOWER({encoded}))))
          ORDER BY f.display_name, f.id"
     )
     .select_as()
@@ -484,6 +485,7 @@ async fn apply(panel: &Panel, merge: &Merge) -> laravel::Result<()> {
         .delete()
         .await?;
         for (field_id, _, value) in &merge.kept {
+            let value = crate::dialect::JsonText(&value);
             db::query!(
                 tx,
                 "INSERT INTO personal_data_field_value (value, creation_time, modification_time, event_id, field_id,

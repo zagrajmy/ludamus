@@ -10,20 +10,22 @@ use std::borrow::Cow;
 use std::fmt;
 use std::ops::Deref;
 
-use laravel::db::{self, AnyRow, Decode, Driver, Value};
+use laravel::db::{self, AnyRow, Decode, Value};
+
+use crate::dialect::on_postgres;
 use laravel::time::Timestamp;
 use serde::Serialize;
 
 /// Django's datetime text: UTC, a space between date and time, microseconds.
 const FORMAT: &str = "%Y-%m-%d %H:%M:%S%.6f";
 
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 #[serde(transparent)]
-pub(crate) struct Stamp(String);
+pub struct Stamp(String);
 
 impl Stamp {
     #[must_use]
-    pub(crate) fn at(timestamp: Timestamp) -> Self {
+    pub fn at(timestamp: Timestamp) -> Self {
         Self(timestamp.strftime(FORMAT).to_string())
     }
 
@@ -59,10 +61,6 @@ impl fmt::Display for Stamp {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.0)
     }
-}
-
-fn on_postgres() -> bool {
-    db::default_connection().is_ok_and(|connection| connection.driver() == Driver::Postgres)
 }
 
 impl<'a> From<&'a Stamp> for Value<'a> {
@@ -113,6 +111,30 @@ impl PartialEq<&str> for Stamp {
 impl PartialEq<Stamp> for String {
     fn eq(&self, other: &Stamp) -> bool {
         self == &other.0
+    }
+}
+
+impl PartialEq<str> for Stamp {
+    fn eq(&self, other: &str) -> bool {
+        self.0 == other
+    }
+}
+
+impl PartialEq<Stamp> for str {
+    fn eq(&self, other: &Stamp) -> bool {
+        self == other.0
+    }
+}
+
+impl PartialOrd<str> for Stamp {
+    fn partial_cmp(&self, other: &str) -> Option<std::cmp::Ordering> {
+        self.0.as_str().partial_cmp(other)
+    }
+}
+
+impl PartialOrd<Stamp> for str {
+    fn partial_cmp(&self, other: &Stamp) -> Option<std::cmp::Ordering> {
+        self.partial_cmp(other.0.as_str())
     }
 }
 

@@ -12,6 +12,7 @@ use ts_rs::TS;
 
 use crate::http::context::{Locale, parse_stored, stored};
 use crate::http::panel::{Panel, panel};
+use crate::stamp::Stamp;
 
 /// Django's `TimeSlotsPageView.DAYS_PER_PAGE`.
 const DAYS_PER_PAGE: usize = 3;
@@ -21,8 +22,8 @@ const FORM_ERRORS: &str = "__all__";
 #[derive(Clone, db::FromRow)]
 struct SlotRow {
     id: i64,
-    start_time: String,
-    end_time: String,
+    start_time: Stamp,
+    end_time: Stamp,
     used: bool,
 }
 
@@ -38,9 +39,9 @@ async fn event_slots(event_id: i64) -> laravel::Result<Vec<SlotRow>> {
 
 #[derive(db::FromRow)]
 struct EventTimes {
-    start: String,
-    end: String,
-    published: Option<String>,
+    start: Stamp,
+    end: Stamp,
+    published: Option<Stamp>,
 }
 
 async fn event_times(event_id: i64) -> laravel::Result<EventTimes> {
@@ -234,7 +235,7 @@ fn part<T: std::str::FromStr>(
 
 /// Django's `TimeSlotForm` and `_slot_times`: the window as stored UTC text; an end time
 /// before the start on the same date ends the next day.
-fn clean(panel: &Panel, input: &SlotInput) -> Result<(String, String), InvalidInput> {
+fn clean(panel: &Panel, input: &SlotInput) -> Result<(Stamp, Stamp), InvalidInput> {
     let mut errors = InvalidInput::new();
     let date: Option<Date> = part(
         panel,
@@ -276,7 +277,7 @@ fn clean(panel: &Panel, input: &SlotInput) -> Result<(String, String), InvalidIn
         errors.add(FORM_ERRORS, panel.t("Enter a valid time."));
         return Err(errors);
     };
-    Ok((start.into_string(), end.into_string()))
+    Ok((start, end))
 }
 
 /// Django's `TimeSlotValidationError`: why a window is refused.
@@ -314,7 +315,7 @@ impl SlotRefusal {
 pub(crate) async fn check_and_widen_slot(
     event_id: i64,
     except: Option<i64>,
-    (start, end): (&str, &str),
+    (start, end): (&Stamp, &Stamp),
 ) -> laravel::Result<Result<bool, Vec<SlotRefusal>>> {
     let mut refusals = Vec::new();
     let (start_at, end_at) = (parse_stored(start), parse_stored(end));
@@ -358,8 +359,8 @@ pub(crate) async fn check_and_widen_slot(
 /// the event's dates were widened.
 pub(crate) async fn create_slot(
     event_id: i64,
-    start: &str,
-    end: &str,
+    start: &Stamp,
+    end: &Stamp,
 ) -> laravel::Result<Result<(i64, bool), Vec<SlotRefusal>>> {
     let widened = match check_and_widen_slot(event_id, None, (start, end)).await? {
         Ok(widened) => widened,
@@ -374,7 +375,7 @@ pub(crate) async fn create_slot(
     Ok(Ok((slot_id, widened)))
 }
 
-async fn check_and_widen(panel: &Panel, except: Option<i64>, window: (&str, &str)) -> laravel::Result<bool> {
+async fn check_and_widen(panel: &Panel, except: Option<i64>, window: (&Stamp, &Stamp)) -> laravel::Result<bool> {
     match check_and_widen_slot(panel.event.id, except, window).await? {
         Ok(widened) => Ok(widened),
         Err(refusals) => {

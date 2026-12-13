@@ -19,6 +19,7 @@ use ts_rs::TS;
 use crate::http::context::{Context, Locale, stored};
 use crate::http::shell::{set_title, shell};
 use crate::jobs::{self, Job, Mail};
+use crate::stamp::Stamp;
 use crate::tickets::money;
 
 /// Django's `_SIGNATURE_TOLERANCE_SECONDS`.
@@ -169,8 +170,8 @@ async fn move_order(
 struct Changes {
     payment_intent: Option<String>,
     email: Option<String>,
-    paid_at: Option<String>,
-    refunded_at: Option<String>,
+    paid_at: Option<Stamp>,
+    refunded_at: Option<Stamp>,
 }
 
 struct CheckoutEvent {
@@ -208,7 +209,7 @@ async fn paid(
     let changes = Changes {
         payment_intent: Some(event.payment_intent.clone()),
         email: (!event.email.is_empty()).then(|| event.email.clone()),
-        paid_at: Some(now.clone().into_string()),
+        paid_at: Some(now.clone()),
         refunded_at: None,
     };
     if !move_order(tx, order.id, "paid", &changes).await? {
@@ -427,7 +428,7 @@ async fn refunded(tx: &mut db::AnyTransaction<'_>, charge: &serde_json::Value) -
         return Ok(Outcome::PartlyRefunded);
     }
     let changes = Changes {
-        refunded_at: Some(stored(laravel::now().timestamp()).into_string()),
+        refunded_at: Some(stored(laravel::now().timestamp())),
         ..Changes::default()
     };
     Ok(if move_order(tx, order_id, "refunded", &changes).await? {
@@ -547,7 +548,7 @@ struct OrderFound {
     status: String,
     currency: String,
     total: i64,
-    hold_until: String,
+    hold_until: Stamp,
 }
 
 #[derive(Serialize, TS)]
@@ -589,7 +590,7 @@ struct OrderPage {
     sign_up_url: String,
 }
 
-fn page_state(order: &OrderFound, now: &str) -> OrderPageState {
+fn page_state(order: &OrderFound, now: &Stamp) -> OrderPageState {
     match order.status.as_str() {
         "paid" => OrderPageState::Paid,
         "pending" if order.hold_until.as_str() > now => OrderPageState::Confirming,
@@ -642,7 +643,7 @@ struct OrderEvent {
     id: i64,
     name: String,
     slug: String,
-    publication_time: Option<String>,
+    publication_time: Option<Stamp>,
     visibility: String,
 }
 

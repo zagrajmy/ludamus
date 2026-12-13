@@ -15,6 +15,7 @@ use crate::http::context::Context;
 use crate::http::handlers::crowd::signed_in;
 use crate::http::handlers::enroll;
 use crate::http::shell::{set_title, shell};
+use crate::stamp::Stamp;
 
 /// Django's `DASHBOARD_*` limits: how much of each section is a glance.
 const AGENDA_GLANCE: usize = 5;
@@ -94,13 +95,13 @@ struct CardRow {
     session_id: i64,
     title: String,
     url: String,
-    start_time: String,
+    start_time: Stamp,
     origin_name: String,
     place: String,
     cover: String,
     attending: i64,
     capacity: i64,
-    offer_expires_at: Option<String>,
+    offer_expires_at: Option<Stamp>,
 }
 
 #[derive(db::FromRow)]
@@ -149,7 +150,7 @@ impl CardRow {
 
 /// Django's `list_agenda`: what the member runs, holds a place at or starred, then the encounters
 /// they organise or answered, soonest first. A session shows once, in the first role that fits.
-async fn agenda(user_id: i64, now: &str) -> laravel::Result<Vec<CardRow>> {
+async fn agenda(user_id: i64, now: &Stamp) -> laravel::Result<Vec<CardRow>> {
     let mut rows: Vec<CardRow> = db::query!(
         "WITH run AS (
            SELECT s.id FROM session s
@@ -196,7 +197,7 @@ async fn agenda(user_id: i64, now: &str) -> laravel::Result<Vec<CardRow>> {
 }
 
 /// The encounters the member organises or answered.
-async fn held_encounters(user_id: i64, now: &str) -> laravel::Result<Vec<CardRow>> {
+async fn held_encounters(user_id: i64, now: &Stamp) -> laravel::Result<Vec<CardRow>> {
     db::query!(
         "SELECT CASE WHEN en.creator_id = {user_id} THEN 'organizing' ELSE 'confirmed' END AS role,
                 0 AS session_id, en.title AS title,
@@ -219,7 +220,7 @@ async fn held_encounters(user_id: i64, now: &str) -> laravel::Result<Vec<CardRow
 }
 
 /// Django's `list_open_encounters`: listed encounters in public spheres, minus the member's own.
-async fn open_encounters(user_id: i64, now: &str) -> laravel::Result<Vec<CardRow>> {
+async fn open_encounters(user_id: i64, now: &Stamp) -> laravel::Result<Vec<CardRow>> {
     db::query!(
         "SELECT 'open' AS role, 0 AS session_id, en.title AS title,
                 'http' || CASE WHEN site.domain LIKE '%localhost%' THEN '' ELSE 's' END || '://' || site.domain
@@ -244,7 +245,7 @@ async fn open_encounters(user_id: i64, now: &str) -> laravel::Result<Vec<CardRow
 
 /// Django's `list_sphere_feed`: listed events ahead in the spheres the member has ties to: ones
 /// they manage, and (unless private) ones they follow or hold something in.
-async fn sphere_feed(user_id: i64, now: &str) -> laravel::Result<Vec<CardRow>> {
+async fn sphere_feed(user_id: i64, now: &Stamp) -> laravel::Result<Vec<CardRow>> {
     db::query!(
         "SELECT 'open' AS role, 0 AS session_id, e.name AS title,
                 'http' || CASE WHEN site.domain LIKE '%localhost%' THEN '' ELSE 's' END || '://' || site.domain
@@ -276,9 +277,10 @@ async fn sphere_feed(user_id: i64, now: &str) -> laravel::Result<Vec<CardRow>> {
 
 /// Django's `list_spheres_to_discover`: public spheres other than the root with something
 /// published ahead, busiest first, followed ones included so the toggle can undo.
-async fn discover(user_id: i64, now: &str) -> laravel::Result<Vec<DashboardSphere>> {
+async fn discover(user_id: i64, now: &Stamp) -> laravel::Result<Vec<DashboardSphere>> {
     let rows: Vec<SphereRow> = db::query!(
-        "SELECT sphere.id AS id, sphere.name AS name, site.domain AS domain, sphere.logo AS logo,
+        "SELECT * FROM (
+         SELECT sphere.id AS id, sphere.name AS name, site.domain AS domain, sphere.logo AS logo,
                 (SELECT COUNT(*) FROM event e
                   WHERE e.sphere_id = sphere.id AND e.deleted_at IS NULL AND e.publication_time IS NOT NULL
                     AND e.publication_time <= {now} AND e.visibility = 'public' AND e.end_time >= {now})
@@ -288,8 +290,9 @@ async fn discover(user_id: i64, now: &str) -> laravel::Result<Vec<DashboardSpher
            FROM sphere
            JOIN django_site site ON site.id = sphere.site_id
           WHERE sphere.visibility = 'public' AND sphere.site_id <> 1
-            AND upcoming > 0
-          ORDER BY upcoming DESC, sphere.name
+         ) AS discoverable
+          WHERE upcoming > 0
+          ORDER BY upcoming DESC, name
           LIMIT {SPHERES_TO_DISCOVER}"
     )
     .select_as()
@@ -309,7 +312,7 @@ async fn discover(user_id: i64, now: &str) -> laravel::Result<Vec<DashboardSpher
 
 /// Django's `list_past_events`: ended events where the member held a confirmed seat, starred
 /// a programme item or ran one, most recent first.
-async fn past_events(user_id: i64, now: &str) -> laravel::Result<Vec<CardRow>> {
+async fn past_events(user_id: i64, now: &Stamp) -> laravel::Result<Vec<CardRow>> {
     db::query!(
         "SELECT 'attended' AS role, 0 AS session_id, e.name AS title,
                 'http' || CASE WHEN site.domain LIKE '%localhost%' THEN '' ELSE 's' END || '://' || site.domain
@@ -480,7 +483,7 @@ pub(crate) async fn unsubscribe(Params(sphere_id): Params<i64>, request: Request
 struct OfferRow {
     id: i64,
     user_id: i64,
-    offer_expires_at: Option<String>,
+    offer_expires_at: Option<Stamp>,
 }
 
 pub(crate) enum Claim {
@@ -523,7 +526,7 @@ async fn claim_in(
     tx: &mut db::AnyTransaction<'_>,
     session: &enroll::SessionRow,
     user_id: i64,
-    now: &str,
+    now: &Stamp,
 ) -> laravel::Result<Claim> {
     let session_id = session.id;
     enroll::lock_session(tx, session_id).await?;
@@ -548,7 +551,7 @@ pub(crate) async fn claim_party(
     tx: &mut db::AnyTransaction<'_>,
     session: &enroll::SessionRow,
     token: &str,
-    now: &str,
+    now: &Stamp,
 ) -> laravel::Result<Claim> {
     let session_id = session.id;
     let party: Vec<OfferRow> = db::query!(
@@ -567,7 +570,7 @@ pub(crate) async fn claim_party(
     }
     let ids: Vec<i64> = party.iter().map(|row| row.id).collect();
     let people: Vec<i64> = party.iter().map(|row| row.user_id).collect();
-    let rows = serde_json::to_string(&ids).unwrap_or_else(|_| "[]".to_owned());
+    let rows = crate::dialect::id_list(&ids);
     let hosts = enroll::host_ids(session).await?;
     let outcome = if people.iter().any(|person| hosts.contains(person)) {
         Claim::Host
@@ -577,7 +580,7 @@ pub(crate) async fn claim_party(
         db::query!(
             tx,
             "UPDATE session_participant SET status = 'confirmed', claimed_at = {now}, modification_time = {now}
-              WHERE id IN (SELECT value FROM json_each({rows})) AND status = 'offered'"
+              WHERE id IN ({...rows}) AND status = 'offered'"
         )
         .update()
         .await?;
@@ -585,7 +588,7 @@ pub(crate) async fn claim_party(
     };
     db::query!(
         tx,
-        "DELETE FROM session_participant WHERE id IN (SELECT value FROM json_each({rows})) AND status = 'offered'"
+        "DELETE FROM session_participant WHERE id IN ({...rows}) AND status = 'offered'"
     )
     .delete()
     .await?;

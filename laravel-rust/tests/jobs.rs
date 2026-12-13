@@ -2,23 +2,17 @@
 //! causes it, runs once, retries and then goes dead with its error, is never run by two
 //! workers, and waits for its time. The clock is passed in; nothing sleeps.
 
+#[cfg(test)]
 mod support;
 
 #[cfg(test)]
 mod runner {
-    use std::path::PathBuf;
 
     use app::jobs::{self, Job, MAX_ATTEMPTS, Mail, Sweep};
+    use app::stamp::Stamp;
     use laravel::db;
     use laravel::testing::prelude::*;
     use laravel::time::{SignedDuration, Timestamp};
-
-    const SCHEMA: &str = include_str!("fixtures/schema.sql");
-
-    /// Each test's mail lands beside its database, so the test finds it from the database it uses.
-    fn mail_dir_of(database: &str) -> PathBuf {
-        PathBuf::from(format!("{database}-mail"))
-    }
 
     fn jobs_app() -> Application {
         jobs_app_with(Vec::new())
@@ -49,28 +43,26 @@ mod runner {
     }
 
     fn jobs_app_with(extra: Vec<(&'static str, String)>) -> Application {
-        crate::support::scratch_app("jobs", |database| {
-            let mail_dir = mail_dir_of(&database.display().to_string());
-            let url = format!("sqlite://{}?mode=rwc", database.display());
-            app::configure()
-                .for_testing(env!("CARGO_MANIFEST_DIR"))
-                .with_envs([
-                    ("APP_URL", "http://jobs.test".to_owned()),
-                    ("DB_CONNECTION", "sqlite".to_owned()),
-                    ("DATABASE_URL", url),
-                    ("DJANGO_SECRET_KEY", "jobs-test-secret".to_owned()),
-                    ("INERTIA_SSR", "false".to_owned()),
-                    ("LOG_LEVEL", "error".to_owned()),
-                    ("MAIL_MAILER", "file".to_owned()),
-                    ("MAIL_FILE_DIR", mail_dir.display().to_string()),
-                ])
-                .with_envs(extra)
-        })
+        let database = crate::support::database("jobs", "");
+        let app = app::configure()
+            .for_testing(env!("CARGO_MANIFEST_DIR"))
+            .with_envs([
+                ("APP_URL", "http://jobs.test".to_owned()),
+                ("DB_CONNECTION", database.connection),
+                ("DATABASE_URL", database.url),
+                ("MAIL_FILE_DIR", database.mail_dir),
+                ("DJANGO_SECRET_KEY", "jobs-test-secret".to_owned()),
+                ("INERTIA_SSR", "false".to_owned()),
+                ("LOG_LEVEL", "error".to_owned()),
+                ("MAIL_MAILER", "file".to_owned()),
+            ])
+            .with_envs(extra)
+            .create();
+        crate::support::remember(app)
     }
 
     async fn seed() -> laravel::Result<()> {
-        db::default_connection()?.query(SCHEMA).unprepared().await?;
-        jobs::create_table().await
+        crate::support::build_schema().await
     }
 
     fn at(minutes: i64) -> Timestamp {
@@ -83,12 +75,7 @@ mod runner {
     }
 
     async fn sent() -> laravel::Result<usize> {
-        let database = db::default_connection()?
-            .query("SELECT file FROM pragma_database_list WHERE name = 'main'")
-            .scalar::<String>()
-            .await?
-            .unwrap_or_default();
-        Ok(std::fs::read_dir(mail_dir_of(&database)).map_or(0, Iterator::count))
+        Ok(std::fs::read_dir(crate::support::mail_dir().await?).map_or(0, Iterator::count))
     }
 
     async fn rows(sql: &'static str) -> laravel::Result<i64> {
@@ -120,29 +107,30 @@ mod runner {
     }
 
     fn slow_mail_app() -> Application {
-        crate::support::scratch_app("jobs", |database| {
-            let url = format!("sqlite://{}?mode=rwc&journal_mode=wal", database.display());
-            app::configure()
-                .with_config(|config, _| {
-                    config
-                        .mail
-                        .add_mailer("slow", laravel::config::mail::MailerConfig::custom("slow"));
-                })
-                .with_services(|app| {
-                    app.mail()
-                        .extend("slow", async |_app, _definition| Ok(WritesWhileSending));
-                })
-                .for_testing(env!("CARGO_MANIFEST_DIR"))
-                .with_envs([
-                    ("APP_URL", "http://jobs.test".to_owned()),
-                    ("DB_CONNECTION", "sqlite".to_owned()),
-                    ("DATABASE_URL", url),
-                    ("DJANGO_SECRET_KEY", "jobs-test-secret".to_owned()),
-                    ("INERTIA_SSR", "false".to_owned()),
-                    ("LOG_LEVEL", "error".to_owned()),
-                    ("MAIL_MAILER", "slow".to_owned()),
-                ])
-        })
+        let database = crate::support::database("jobs", "&journal_mode=wal");
+        let app = app::configure()
+            .with_config(|config, _| {
+                config
+                    .mail
+                    .add_mailer("slow", laravel::config::mail::MailerConfig::custom("slow"));
+            })
+            .with_services(|app| {
+                app.mail()
+                    .extend("slow", async |_app, _definition| Ok(WritesWhileSending));
+            })
+            .for_testing(env!("CARGO_MANIFEST_DIR"))
+            .with_envs([
+                ("APP_URL", "http://jobs.test".to_owned()),
+                ("DB_CONNECTION", database.connection),
+                ("DATABASE_URL", database.url),
+                ("MAIL_FILE_DIR", database.mail_dir),
+                ("DJANGO_SECRET_KEY", "jobs-test-secret".to_owned()),
+                ("INERTIA_SSR", "false".to_owned()),
+                ("LOG_LEVEL", "error".to_owned()),
+                ("MAIL_MAILER", "slow".to_owned()),
+            ])
+            .create();
+        crate::support::remember(app)
     }
 
     #[laravel::test(app = slow_mail_app)]
@@ -341,11 +329,11 @@ mod runner {
     async fn insert_user(id: i64, language: &str) -> laravel::Result<()> {
         let (email, slug) = (format!("user{id}@example.com"), format!("user{id}"));
         db::query!(
-            "INSERT INTO user (id, password, is_superuser, date_joined, email, is_active, is_staff, name, slug,
+            "INSERT INTO \"user\" (id, password, is_superuser, date_joined, email, is_active, is_staff, name, slug,
                    user_type, username, discord_username, avatar_url, claim_token, email_verified,
                    pending_email, age_band, privacy_revision, language, avatar_source, uploaded_avatar)
-             VALUES ({id}, '', 0, '2030-01-01 00:00:00', {email}, 1, 0, {slug}, {slug}, 'active', {slug}, '', '',
-                   '', 1, '', '', '', {language}, 'gravatar', '')"
+             VALUES ({id}, '', FALSE, '2030-01-01 00:00:00', {email}, TRUE, FALSE, {slug}, {slug}, 'active', {slug}, '', '',
+                   '', TRUE, '', '', '00000000000000000000000000000000', {language}, 'gravatar', '')"
         )
         .insert()
         .await?;
@@ -358,7 +346,7 @@ mod runner {
              INSERT INTO sphere (id, name, site_id, allow_facilitator_session_edit, logo, logo_original_name,
                    encounters_policy, event_cover_buttons_at_bottom, visibility, parley_enabled,
                    parley_events_enabled, parley_organizers_enabled, require_session_space)
-             VALUES (1, 'Root', 1, 0, '', '', 'disabled', 0, 'public', 0, 0, 0, 0);"
+             VALUES (1, 'Root', 1, FALSE, '', '', 'disabled', FALSE, 'public', FALSE, FALSE, FALSE, FALSE);"
         )
         .unprepared()
         .await?;
@@ -374,9 +362,9 @@ mod runner {
         }
         db::query!(
             "INSERT INTO notification_subscription (muted, source, creation_time, sphere_id, user_id)
-             VALUES (0, 'visit', '2030-01-01 00:00:00', 1, 1), (1, 'visit', '2030-01-01 00:00:00', 1, 2);
+             VALUES (FALSE, 'visit', '2030-01-01 00:00:00', 1, 1), (TRUE, 'visit', '2030-01-01 00:00:00', 1, 2);
              INSERT INTO announcement (id, title, content, is_published, creation_time, modification_time, sphere_id)
-             VALUES (7, 'Doors open at nine', 'Bring dice.', 1, '2030-01-01 00:00:00', '2030-01-01 00:00:00', 1);"
+             VALUES (7, 'Doors open at nine', 'Bring dice.', TRUE, '2030-01-01 00:00:00', '2030-01-01 00:00:00', 1);"
         )
         .unprepared()
         .await?;
@@ -414,16 +402,20 @@ mod runner {
         db::query!("INSERT INTO sphere_managers (sphere_id, user_id, role) VALUES (1, 1, 'manager'), (1, 2, 'comms')")
             .insert()
             .await?;
-        db::query!(
+        // NOTE: literals, which either database reads as a time; a text parameter is no time to Postgres.
+        let sql = format!(
             "INSERT INTO event (id, name, slug, description, start_time, end_time, sphere_id, cover_image, logo,
                    auto_confirm_sessions, use_session_cover_placeholders, use_participants_label,
                    cover_image_original_name, logo_original_name, address, visibility, printables_last_printed_at)
-             VALUES (1, 'Soon', 'soon', '', {soon}, {later}, 1, '', '', 0, 0, 0, '', '', '', 'public', NULL),
-                    (2, 'Later', 'later', '', {later}, {end}, 1, '', '', 0, 0, 0, '', '', '', 'public', NULL),
-                    (3, 'Printed', 'printed', '', {soon}, {later}, 1, '', '', 0, 0, 0, '', '', '', 'public', {soon})"
-        )
-        .insert()
-        .await?;
+             VALUES (1, 'Soon', 'soon', '', '{soon}', '{later}', 1, '', '', FALSE, FALSE, FALSE, '', '', '', 'public', NULL),
+                    (2, 'Later', 'later', '', '{later}', '{end}', 1, '', '', FALSE, FALSE, FALSE, '', '', '', 'public', NULL),
+                    (3, 'Printed', 'printed', '', '{soon}', '{later}', 1, '', '', FALSE, FALSE, FALSE, '', '', '', 'public',
+                     '{soon}')"
+        );
+        db::default_connection()?
+            .query(db::sqlx::AssertSqlSafe(sql))
+            .insert()
+            .await?;
 
         for _ in 0..2 {
             jobs::enqueue(
@@ -457,12 +449,7 @@ mod runner {
     }
 
     async fn mails() -> laravel::Result<Vec<String>> {
-        let database = db::default_connection()?
-            .query("SELECT file FROM pragma_database_list WHERE name = 'main'")
-            .scalar::<String>()
-            .await?
-            .unwrap_or_default();
-        Ok(std::fs::read_dir(mail_dir_of(&database)).map_or_else(
+        Ok(std::fs::read_dir(crate::support::mail_dir().await?).map_or_else(
             |_| Vec::new(),
             |entries| {
                 entries
@@ -478,8 +465,8 @@ mod runner {
         Ok(())
     }
 
-    fn stamp(minutes: i64) -> String {
-        at(minutes).strftime("%Y-%m-%d %H:%M:%S%.6f").to_string()
+    fn stamp(minutes: i64) -> Stamp {
+        Stamp::at(at(minutes))
     }
 
     /// Django's `verification_reminders_tick`: an unproven address last sent a link over a week
@@ -494,15 +481,15 @@ mod runner {
             insert_user(id, "en").await?;
         }
         let (week_ago, two_days_ago) = (stamp(-8 * 24 * 60), stamp(-2 * 24 * 60));
-        db::query!("UPDATE user SET email_verified = 0 WHERE id IN (1, 4)")
+        db::query!("UPDATE \"user\" SET email_verified = FALSE WHERE id IN (1, 4)")
             .update()
             .await?;
         db::query!(
-            "UPDATE user SET pending_email = 'new3@example.com', email_verification_sent_at = {week_ago} WHERE id = 3"
+            "UPDATE \"user\" SET pending_email = 'new3@example.com', email_verification_sent_at = {week_ago} WHERE id = 3"
         )
         .update()
         .await?;
-        db::query!("UPDATE user SET email_verification_sent_at = {two_days_ago} WHERE id = 4")
+        db::query!("UPDATE \"user\" SET email_verification_sent_at = {two_days_ago} WHERE id = 4")
             .update()
             .await?;
 
@@ -550,7 +537,7 @@ mod runner {
         seed().await?;
         insert_sphere().await?;
         insert_user(1, "en").await?;
-        db::query!("UPDATE user SET pending_email = 'new1@example.com' WHERE id = 1")
+        db::query!("UPDATE \"user\" SET pending_email = 'new1@example.com' WHERE id = 1")
             .update()
             .await?;
         run_sweep(Sweep::VerificationReminders, 0).await?;
@@ -566,7 +553,7 @@ mod runner {
 
         app.get(&link).await.assert_status(200);
         assert_eq!(
-            rows("SELECT COUNT(*) FROM user WHERE email = 'user1@example.com'").await?,
+            rows("SELECT COUNT(*) FROM \"user\" WHERE email = 'user1@example.com'").await?,
             1,
             "opening the link changes nothing"
         );
@@ -574,7 +561,7 @@ mod runner {
         app.post(&link).await.assert_redirect_to("http://jobs.test/");
         assert_eq!(
             rows(
-                "SELECT COUNT(*) FROM user WHERE email = 'new1@example.com' AND email_verified AND pending_email = ''"
+                "SELECT COUNT(*) FROM \"user\" WHERE email = 'new1@example.com' AND email_verified AND pending_email = ''"
             )
             .await?,
             1,
@@ -603,9 +590,9 @@ mod runner {
         Ok(())
     }
 
-    async fn rows_where_sent_at(at: &str) -> laravel::Result<i64> {
+    async fn rows_where_sent_at(at: &Stamp) -> laravel::Result<i64> {
         Ok(
-            db::query!("SELECT COUNT(*) FROM user WHERE email_verification_sent_at = {at} AND id IN (1, 3)")
+            db::query!("SELECT COUNT(*) FROM \"user\" WHERE email_verification_sent_at = {at} AND id IN (1, 3)")
                 .scalar::<i64>()
                 .await?
                 .unwrap_or_default(),
@@ -619,7 +606,7 @@ mod runner {
             "INSERT INTO event (id, name, slug, description, start_time, end_time, sphere_id, cover_image, logo,
                    auto_confirm_sessions, use_session_cover_placeholders, use_participants_label,
                    cover_image_original_name, logo_original_name, address, visibility, publication_time)
-             VALUES ({id}, 'Summer Con', {slug}, '', {start}, {end}, 1, '', '', 0, 0, 0, '', '', '', {visibility}, {published})"
+             VALUES ({id}, 'Summer Con', {slug}, '', {start}, {end}, 1, '', '', FALSE, FALSE, FALSE, '', '', '', {visibility}, {published})"
         )
         .insert()
         .await?;
@@ -638,8 +625,8 @@ mod runner {
             insert_user(id, "en").await?;
         }
         db::query!(
-            "UPDATE user SET age_band = '16_plus' WHERE id IN (1, 2);
-             UPDATE user SET email_verified = 0 WHERE id = 2;
+            "UPDATE \"user\" SET age_band = '16_plus' WHERE id IN (1, 2);
+             UPDATE \"user\" SET email_verified = FALSE WHERE id = 2;
              INSERT INTO sphere_subscription (creation_time, sphere_id, user_id)
              VALUES ('2030-01-01 00:00:00', 1, 1), ('2030-01-01 00:00:00', 1, 2), ('2030-01-01 00:00:00', 1, 3);"
         )
@@ -823,16 +810,16 @@ mod runner {
             "INSERT INTO event (id, name, slug, description, start_time, end_time, sphere_id, cover_image, logo,
                    auto_confirm_sessions, use_session_cover_placeholders, use_participants_label,
                    cover_image_original_name, logo_original_name, address, visibility)
-             VALUES (1, 'Con', 'con', '', '2031-05-01 08:00:00', '2031-05-03 20:00:00', 1, '', '', 0, 0, 0, '', '',
+             VALUES (1, 'Con', 'con', '', '2031-05-01 08:00:00', '2031-05-03 20:00:00', 1, '', '', FALSE, FALSE, FALSE, '', '',
                    '', 'public');
              INSERT INTO proposal_category (id, name, slug, max_participants_limit, min_participants_limit, event_id,
                    durations, description, offer_claim_window, promotion_mode, asks_availability)
-             VALUES (1, 'RPG', 'rpg', 6, 1, 1, '[]', '', 3600000000, 'offer_claim', 0);
+             VALUES (1, 'RPG', 'rpg', 6, 1, 1, '[]', '', CAST('3600000000 microseconds' AS INTERVAL), 'offer_claim', FALSE);
              INSERT INTO session (id, title, slug, description, creation_time, modification_time, participants_limit,
                    min_age, status, contact_email, duration, cover_image, event_id, ident, cover_image_original_name,
                    facilitator_name, schedule_confirmed, contact_language, category_id)
              VALUES (5, 'Dragon hunt', 'dragon-hunt', '', '2030-01-01 00:00:00', '2030-01-01 00:00:00', 1, 0,
-                   'accepted', '', '', '', 1, 'dragon-hunt', '', '', 1, 'en', 1);
+                   'accepted', '', '', '', 1, 'dragon-hunt', '', '', TRUE, 'en', 1);
              INSERT INTO agenda_item (session_id, start_time, end_time, space_id)
              VALUES (5, '2031-05-01 10:00:00', '2031-05-01 14:00:00', NULL);"
         )
@@ -1084,7 +1071,7 @@ mod runner {
         db::query!(
             "INSERT INTO ticket_type (id, name, description, price, currency, quantity, sales_start, sales_end,
                    is_archived, \"order\", creation_time, modification_time, event_id)
-             VALUES (1, 'Weekend', '', 5000, 'pln', NULL, NULL, NULL, 0, 0, '2030-01-01 00:00:00',
+             VALUES (1, 'Weekend', '', 5000, 'pln', NULL, NULL, NULL, FALSE, 0, '2030-01-01 00:00:00',
                    '2030-01-01 00:00:00', 1);
              INSERT INTO ticket_order (id, reference, email, guest_client, status, currency, total, platform_fee,
                    stripe_account_id, stripe_checkout_session_id, stripe_payment_intent_id, hold_until, paid_at,

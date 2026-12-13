@@ -19,6 +19,7 @@ use crate::http::context::{Context, parse_stored, stored};
 use crate::http::handlers::crowd::{fields, signed_in};
 use crate::http::shell::{display_name, encode_next, gravatar, set_title, shell};
 use crate::markdown;
+use crate::stamp::Stamp;
 
 const SHARE_CODE_LENGTH: usize = 6;
 const SHARE_CODE_ATTEMPTS: usize = 8;
@@ -91,8 +92,8 @@ struct Cleaned {
     title: String,
     description: String,
     game: String,
-    start: String,
-    end: Option<String>,
+    start: Stamp,
+    end: Option<Stamp>,
     place: String,
     max_participants: i64,
     is_public: bool,
@@ -145,7 +146,7 @@ fn text(context: &Context, errors: &mut InvalidInput, field: &str, value: &str, 
     value
 }
 
-fn moment(context: &Context, errors: &mut InvalidInput, field: &str, value: &str, required: bool) -> Option<String> {
+fn moment(context: &Context, errors: &mut InvalidInput, field: &str, value: &str, required: bool) -> Option<Stamp> {
     let value = value.trim();
     if value.is_empty() {
         if required {
@@ -415,7 +416,7 @@ async fn over_invite_limit(context: &Context, creator_id: i64, wanted: &[&String
             .saturating_sub(SignedDuration::from_hours(NEW_CREATOR_AGE_HOURS))
             .unwrap_or(context.now),
     );
-    let joined: Option<String> = db::query!("SELECT date_joined FROM \"user\" WHERE id = {creator_id}")
+    let joined: Option<Stamp> = db::query!("SELECT date_joined FROM \"user\" WHERE id = {creator_id}")
         .scalar()
         .await?;
     let limit = if joined.is_some_and(|joined| joined >= week_ago) {
@@ -432,8 +433,8 @@ struct EncounterRow {
     title: String,
     description: String,
     game: String,
-    start_time: String,
-    end_time: Option<String>,
+    start_time: Stamp,
+    end_time: Option<Stamp>,
     place: String,
     max_participants: i64,
     share_code: String,

@@ -19,6 +19,7 @@ use ts_rs::TS;
 use crate::http::context::{Context, parse_stored};
 use crate::http::handlers::panel_cover_designs;
 use crate::http::panel::{Choice, Panel, panel};
+use crate::stamp::Stamp;
 use crate::uploads;
 
 const NAME_MAX_LENGTH: usize = 255;
@@ -46,13 +47,13 @@ struct SettingsRow {
     use_session_cover_placeholders: bool,
     use_participants_label: bool,
     #[serde(skip)]
-    start_time: String,
+    start_time: Stamp,
     #[serde(skip)]
-    end_time: String,
+    end_time: Stamp,
     #[serde(skip)]
     visibility: String,
     #[serde(skip)]
-    publication_time: Option<String>,
+    publication_time: Option<Stamp>,
 }
 
 #[derive(db::FromRow)]
@@ -116,7 +117,7 @@ impl Publication {
     }
 
     /// Django's `EventDTO.publication_choice`: the choice that describes the event now.
-    fn of(visibility: &str, publication_time: Option<&str>, now: &str) -> Self {
+    fn of(visibility: &str, publication_time: Option<&str>, now: &Stamp) -> Self {
         if visibility == UNLISTED {
             return Self::LinkOnly;
         }
@@ -256,7 +257,7 @@ async fn keep_design(
     event_id: i64,
     design: Option<PostedDesign>,
     cover: Option<&UploadedFile>,
-    (cover_name, now): (&str, &str),
+    (cover_name, now): (&str, &Stamp),
 ) -> laravel::Result<()> {
     let (Some(PostedDesign { raw, assets }), Some(file)) = (design, cover) else {
         return Ok(());
@@ -429,11 +430,11 @@ struct Cleaned {
     address: String,
     allow_edit: Option<bool>,
     require_space: Option<bool>,
-    dates: Option<(String, String)>,
+    dates: Option<(Stamp, Stamp)>,
 }
 
 /// Django's required `DateTimeField` pair, then `EventDatesInvalidError`: the end after the start.
-fn clean_dates(panel: &Panel, errors: &mut InvalidInput, input: &SettingsInput) -> Option<(String, String)> {
+fn clean_dates(panel: &Panel, errors: &mut InvalidInput, input: &SettingsInput) -> Option<(Stamp, Stamp)> {
     let mut read = |field: &str, value: Option<&str>| {
         let value = value.unwrap_or_default();
         let stored = panel.context.stored_from_input(value);
@@ -482,7 +483,7 @@ fn clean(panel: &Panel, input: &SettingsInput, errors: &mut InvalidInput) -> Cle
 #[derive(db::FromRow)]
 struct StoredPublication {
     visibility: String,
-    publication_time: Option<String>,
+    publication_time: Option<Stamp>,
 }
 
 /// Django's `resolve_publication`: the visibility and publication time to store. Only
@@ -506,7 +507,10 @@ fn resolve_publication(
     let kept = stored.publication_time.as_deref().map(|time| earlier(time, start_time));
     let Some(choice) = input.publication.as_deref().and_then(Publication::parse) else {
         errors.add("publication", panel.t("Select a valid choice."));
-        return (stored.visibility.clone(), stored.publication_time.clone());
+        return (
+            stored.visibility.clone(),
+            stored.publication_time.clone().map(Stamp::into_string),
+        );
     };
     match choice {
         Publication::LinkOnly => (UNLISTED.to_owned(), kept),
@@ -535,7 +539,7 @@ fn resolve_publication(
                     panel.t("Publication time must not be after start time."),
                 );
             }
-            (PUBLIC.to_owned(), Some(chosen))
+            (PUBLIC.to_owned(), Some(chosen.into_string()))
         }
     }
 }
@@ -572,15 +576,15 @@ pub(crate) struct EventPatch {
     pub(crate) slug: Option<String>,
     pub(crate) description: Option<String>,
     pub(crate) address: Option<String>,
-    pub(crate) start_time: Option<String>,
-    pub(crate) end_time: Option<String>,
+    pub(crate) start_time: Option<Stamp>,
+    pub(crate) end_time: Option<Stamp>,
     pub(crate) visibility: Option<String>,
     pub(crate) auto_confirm_sessions: Option<bool>,
     pub(crate) use_session_cover_placeholders: Option<bool>,
     pub(crate) use_participants_label: Option<bool>,
-    pub(crate) publication_time: Change<String>,
-    pub(crate) proposal_start_time: Change<String>,
-    pub(crate) proposal_end_time: Change<String>,
+    pub(crate) publication_time: Change<Stamp>,
+    pub(crate) proposal_start_time: Change<Stamp>,
+    pub(crate) proposal_end_time: Change<Stamp>,
     pub(crate) allow_facilitator_session_edit: Change<bool>,
     pub(crate) require_session_space: Change<bool>,
     pub(crate) parley_enabled: Change<bool>,
@@ -599,9 +603,9 @@ pub(crate) enum EventRefusal {
 
 #[derive(db::FromRow)]
 struct PatchedRow {
-    start_time: String,
-    end_time: String,
-    publication_time: Option<String>,
+    start_time: Stamp,
+    end_time: Stamp,
+    publication_time: Option<Stamp>,
     parley_enabled: Option<bool>,
     slug: String,
 }
@@ -774,6 +778,7 @@ pub(crate) async fn update(Params(slug): Params<String>, request: Request) -> la
             .await?;
     let stored = stored.ok_or_else(|| laravel::abort(404))?;
     let (visibility, publication_time) = resolve_publication(&panel, &input, &stored, &start_time, &mut errors);
+    let publication_time = publication_time.as_deref().and_then(parse_stored).map(Stamp::at);
     if !errors.is_empty() {
         return Err(errors.into());
     }

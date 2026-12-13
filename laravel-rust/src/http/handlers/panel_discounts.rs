@@ -114,7 +114,7 @@ pub(crate) async fn index(Params(slug): Params<String>, request: Request) -> lar
     let every = accreditation.is_empty();
     let found: Vec<RosterRow> = db::query!(
         "SELECT f.id AS id, f.display_name AS display_name, f.accreditation_type AS accreditation_type,
-                d.id AS discount_id, d.kind AS kind, CAST(d.value AS REAL) AS value, d.note AS note,
+                d.id AS discount_id, d.kind AS kind, CAST(d.value AS DOUBLE PRECISION) AS value, d.note AS note,
                 d.from_rules AS from_rules
            FROM facilitator f
            LEFT JOIN discount d ON d.facilitator_id = f.id AND d.event_id = {event_id} AND d.deleted_at IS NULL
@@ -224,7 +224,7 @@ pub(crate) async fn assign(
     let created = db::query!(
         "INSERT INTO discount (deleted_at, kind, value, note, creation_time, modification_time, event_id,
              facilitator_id, from_rules)
-         SELECT NULL, {kind}, {value}, {note}, {now}, {now}, {event_id}, {facilitator_id}, FALSE
+         SELECT NULL, {kind}, CAST({value} AS NUMERIC), {note}, {now}, {now}, {event_id}, {facilitator_id}, FALSE
           WHERE NOT EXISTS (SELECT 1 FROM discount WHERE event_id = {event_id}
                               AND facilitator_id = {facilitator_id} AND deleted_at IS NULL)"
     )

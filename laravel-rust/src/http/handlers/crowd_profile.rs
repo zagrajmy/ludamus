@@ -208,8 +208,8 @@ async fn email_taken(context: &Context, user_id: i64, address: &str) -> laravel:
     );
     let taken = db::query!(
         "SELECT COUNT(*) FROM \"user\" WHERE id <> {user_id}
-           AND (email = {address} COLLATE NOCASE
-                OR (pending_email = {address} COLLATE NOCASE AND email_verification_sent_at >= {since}))"
+           AND (LOWER(email) = LOWER({address})
+                OR (LOWER(pending_email) = LOWER({address}) AND email_verification_sent_at >= {since}))"
     )
     .scalar::<i64>()
     .await?
@@ -255,7 +255,7 @@ pub(crate) async fn update(request: Request) -> laravel::Result<Response> {
         EmailChange::Unchanged => locale.t("Profile updated successfully!"),
         EmailChange::Cleared => {
             db::query!(
-                "UPDATE \"user\" SET email = '', email_verified = 0, pending_email = '', email_verification_sent_at = NULL
+                "UPDATE \"user\" SET email = '', email_verified = FALSE, pending_email = '', email_verification_sent_at = NULL
                   WHERE id = {user_id}"
             )
             .update()

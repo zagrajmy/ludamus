@@ -14,6 +14,7 @@ use crate::http::context::{parse_stored, stored};
 use crate::http::handlers::enroll;
 use crate::http::handlers::panel_timetable::{event_row, load_spaces};
 use crate::http::panel::{Panel, panel};
+use crate::stamp::Stamp;
 use crate::timetable;
 
 #[laravel::input]
@@ -75,8 +76,8 @@ fn id_of(raw: Option<&str>) -> Option<i64> {
 #[derive(db::FromRow)]
 struct Placed {
     space_id: Option<i64>,
-    start_time: String,
-    end_time: String,
+    start_time: Stamp,
+    end_time: Stamp,
 }
 
 /// A placement to write: the session, its room (none for "No space") and its hours.
@@ -167,9 +168,12 @@ async fn take_off(
     db::query!(tx, "DELETE FROM agenda_item WHERE session_id = {session_id}")
         .update()
         .await?;
-    db::query!(tx, "UPDATE session SET schedule_confirmed = 0 WHERE id = {session_id}")
-        .update()
-        .await?;
+    db::query!(
+        tx,
+        "UPDATE session SET schedule_confirmed = FALSE WHERE id = {session_id}"
+    )
+    .update()
+    .await?;
     let (space_id, start, end) = (placed.space_id, placed.start_time, placed.end_time);
     db::query!(
         tx,
@@ -177,7 +181,7 @@ async fn take_off(
              creation_time, event_id, new_space_id, old_space_id, session_id, user_id, acknowledged_by_id,
              acknowledgement_time, important, moved_from_id)
          VALUES ('unassign', {start}, {end}, NULL, NULL, {now}, {event_id}, NULL, {space_id}, {session_id},
-             {user_id}, NULL, NULL, 0, NULL)
+             {user_id}, NULL, NULL, FALSE, NULL)
          RETURNING id"
     )
     .insert_returning_id()
@@ -210,15 +214,19 @@ pub(crate) async fn place(event_id: i64, user_id: i64, target: &Target) -> larav
         // NOTE: programme placed past the event's edges moves the edges.
         db::query!(
             tx,
-            "UPDATE event SET start_time = MIN(start_time, {start}), end_time = MAX(end_time, {end}) WHERE id = {event_id}"
+            "UPDATE event SET start_time = CASE WHEN {start} < start_time THEN {start} ELSE start_time END,
+                 end_time = CASE WHEN {end} > end_time THEN {end} ELSE end_time END WHERE id = {event_id}"
         )
         .update()
         .await?;
         // A move needs the facilitator's fresh agreement to the new time.
         let confirmed = auto_confirm && moved_from.is_none();
-        db::query!(tx, "UPDATE session SET schedule_confirmed = {confirmed} WHERE id = {session_id}")
-            .update()
-            .await?;
+        db::query!(
+            tx,
+            "UPDATE session SET schedule_confirmed = {confirmed} WHERE id = {session_id}"
+        )
+        .update()
+        .await?;
         db::query!(
             tx,
             "INSERT INTO agenda_item (session_id, start_time, end_time, space_id)
@@ -233,7 +241,7 @@ pub(crate) async fn place(event_id: i64, user_id: i64, target: &Target) -> larav
                  creation_time, event_id, new_space_id, old_space_id, session_id, user_id, acknowledged_by_id,
                  acknowledgement_time, important, moved_from_id)
              VALUES ('assign', NULL, NULL, {start}, {end}, {now}, {event_id}, {space_id}, NULL, {session_id},
-                 {user_id}, NULL, NULL, 0, {moved_from})"
+                 {user_id}, NULL, NULL, FALSE, {moved_from})"
         )
         .insert()
         .await?;
@@ -326,11 +334,11 @@ struct LogRow {
     action: String,
     session_id: i64,
     old_space_id: Option<i64>,
-    old_start_time: Option<String>,
-    old_end_time: Option<String>,
+    old_start_time: Option<Stamp>,
+    old_end_time: Option<Stamp>,
     new_space_id: Option<i64>,
-    new_start_time: Option<String>,
-    new_end_time: Option<String>,
+    new_start_time: Option<Stamp>,
+    new_end_time: Option<Stamp>,
 }
 
 async fn latest_log(event_id: i64, session_id: i64) -> laravel::Result<Option<i64>> {
@@ -364,9 +372,12 @@ async fn revert(panel: &Panel, log: &LogRow) -> laravel::Result<bool> {
             .insert()
             .await?;
         }
-        db::query!(tx, "UPDATE session SET schedule_confirmed = 0 WHERE id = {session_id}")
-            .update()
-            .await?;
+        db::query!(
+            tx,
+            "UPDATE session SET schedule_confirmed = FALSE WHERE id = {session_id}"
+        )
+        .update()
+        .await?;
         let (old_space, old_start, old_end, new_space, new_start, new_end) = if undo_assign {
             (
                 log.new_space_id,
@@ -392,7 +403,7 @@ async fn revert(panel: &Panel, log: &LogRow) -> laravel::Result<bool> {
                  creation_time, event_id, new_space_id, old_space_id, session_id, user_id, acknowledged_by_id,
                  acknowledgement_time, important, moved_from_id)
              VALUES ('revert', {old_start}, {old_end}, {new_start}, {new_end}, {now}, {event_id}, {new_space},
-                 {old_space}, {session_id}, {user_id}, NULL, NULL, 0, NULL)"
+                 {old_space}, {session_id}, {user_id}, NULL, NULL, FALSE, NULL)"
         )
         .insert()
         .await?;

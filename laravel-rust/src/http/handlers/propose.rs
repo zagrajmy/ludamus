@@ -28,6 +28,7 @@ use crate::http::handlers::panel_facilitators::slugify;
 use crate::http::shell::{display_name, set_title, shell};
 use crate::markdown;
 use crate::propose_form::{self as form, Errors, Input, OrgField, answered, check_fields, unfold};
+use crate::stamp::Stamp;
 use crate::uploads;
 
 const STEP_KEYS: [&str; 5] = ["personal", "category", "days", "details", "review"];
@@ -80,8 +81,8 @@ struct EventRow {
     id: i64,
     name: String,
     slug: String,
-    start_time: String,
-    end_time: String,
+    start_time: Stamp,
+    end_time: Stamp,
     is_open: bool,
     is_window_open: bool,
 }
@@ -259,8 +260,8 @@ async fn offers(event: &EventRow, context: &Context) -> laravel::Result<Vec<Offe
     #[derive(db::FromRow)]
     struct Slot {
         id: i64,
-        start_time: String,
-        end_time: String,
+        start_time: Stamp,
+        end_time: Stamp,
     }
     let event_id = event.id;
     let slots: Vec<Slot> = db::query!(
@@ -377,7 +378,7 @@ impl Wizard {
         }
         let event_id = event.id;
         let categories: Vec<Category> = db::query!(
-            "SELECT id, name, description, min_participants_limit, max_participants_limit, durations, asks_availability
+            "SELECT id, name, description, min_participants_limit, max_participants_limit, CAST(durations AS TEXT) AS durations, asks_availability
              FROM proposal_category WHERE event_id = {event_id} ORDER BY name, id"
         )
         .select_as()
@@ -520,7 +521,7 @@ impl Wizard {
 
     async fn tracks(&self) -> laravel::Result<Vec<Track>> {
         let event_id = self.event.id;
-        db::query!("SELECT id, name FROM track WHERE event_id = {event_id} AND is_public = 1 ORDER BY name, id")
+        db::query!("SELECT id, name FROM track WHERE event_id = {event_id} AND is_public = TRUE ORDER BY name, id")
             .select_as()
             .await
     }
@@ -551,7 +552,7 @@ async fn settings(event_id: i64) -> laravel::Result<(String, bool)> {
         db::query!(
             tx,
             "INSERT INTO event_proposal_settings (description, event_id, allow_anonymous_proposals)
-             VALUES ('', {event_id}, 0)"
+             VALUES ('', {event_id}, FALSE)"
         )
         .insert()
         .await?;
@@ -759,7 +760,7 @@ async fn saved_personal_data(wizard: &Wizard) -> laravel::Result<Map<String, Val
     };
     let (user_id, event_id) = (viewer.id, wizard.event.id);
     let rows: Vec<Saved> = db::query!(
-        "SELECT f.slug AS slug, v.value AS value FROM personal_data_field_value v
+        "SELECT f.slug AS slug, CAST(v.value AS TEXT) AS value FROM personal_data_field_value v
          JOIN personal_data_field f ON f.id = v.field_id
          JOIN facilitator h ON h.id = v.facilitator_id
          WHERE h.user_id = {user_id} AND h.event_id = {event_id} AND v.event_id = {event_id} AND h.deleted_at IS NULL"
@@ -783,7 +784,7 @@ async fn reusable(wizard: &Wizard, fields: &[OrgField], with_duration: bool) -> 
         "SELECT id, title, event_name, description, participants_limit, min_age, duration, presented FROM (
            SELECT s.id AS id, s.title AS title, e.name AS event_name, s.description AS description,
                   s.participants_limit AS participants_limit, s.min_age AS min_age, s.duration AS duration,
-                  COALESCE(s.presenter_id = {user_id}, 0) AS presented, e.start_time AS starts, s.creation_time AS created,
+                  COALESCE(s.presenter_id = {user_id}, FALSE) AS presented, e.start_time AS starts, s.creation_time AS created,
                   ROW_NUMBER() OVER (PARTITION BY LOWER(TRIM(s.title)) ORDER BY e.start_time DESC, s.creation_time DESC) AS title_rank
            FROM session s JOIN event e ON e.id = s.event_id
            WHERE e.sphere_id = {sphere_id} AND s.event_id <> {event_id} AND s.deleted_at IS NULL
@@ -797,11 +798,11 @@ async fn reusable(wizard: &Wizard, fields: &[OrgField], with_duration: bool) -> 
     if earlier.is_empty() {
         return Ok(Vec::new());
     }
-    let ids = json!(earlier.iter().map(|session| session.id).collect::<Vec<_>>()).to_string();
+    let ids: Vec<i64> = earlier.iter().map(|session| session.id).collect();
     let answers: Vec<EarlierAnswer> = db::query!(
-        "SELECT v.session_id AS session_id, f.slug AS slug, f.is_public AS is_public, v.value AS value
+        "SELECT v.session_id AS session_id, f.slug AS slug, f.is_public AS is_public, CAST(v.value AS TEXT) AS value
          FROM session_field_value v JOIN session_field f ON f.id = v.field_id
-         WHERE v.session_id IN (SELECT value FROM json_each({ids}))"
+         WHERE v.session_id IN ({...ids})"
     )
     .select_as()
     .await?;
@@ -1492,7 +1493,7 @@ struct Proposal<'a> {
     category_id: Option<i64>,
     contact: String,
     language: &'static str,
-    now: String,
+    now: Stamp,
     // The stashed cover, moved where Django's `upload_to` puts a session's: (path, name).
     cover: (String, String),
     offered: Vec<&'a Offer>,
@@ -1573,7 +1574,7 @@ async fn proposal<'a>(
             Locale::En => "en",
             Locale::Pl => "pl",
         },
-        now: stored(laravel::now().timestamp()).into_string(),
+        now: stored(laravel::now().timestamp()),
         cover: pop_cover(state)?,
         offered: wizard
             .offers
@@ -1613,7 +1614,7 @@ async fn host_row(tx: &mut db::AnyTransaction<'_>, proposal: &Proposal<'_>) -> l
         tx,
         "INSERT INTO facilitator (display_name, slug, event_id, user_id, accreditation_type, internal_comment,
              organizer_id, ident, guild_id, is_collective, deleted_at)
-         VALUES ({host}, {host_slug}, {event_id}, {user_id}, 'none', '', NULL, '', NULL, 0, NULL) RETURNING id"
+         VALUES ({host}, {host_slug}, {event_id}, {user_id}, 'none', '', NULL, '', NULL, FALSE, NULL) RETURNING id"
     )
     .insert_returning_id()
     .await?
@@ -1644,7 +1645,7 @@ async fn session_row(tx: &mut db::AnyTransaction<'_>, proposal: &Proposal<'_>) -
              category_id, presenter_id, status, contact_email, duration, cover_image, deleted_at, event_id, ident,
              cover_image_original_name, facilitator_name, schedule_confirmed, acceptance_mailed_at, contact_language)
          VALUES ({title}, {session_slug}, {description}, {now}, {now}, {limit}, {min_age}, {category_id}, {user_id},
-             'pending', {contact}, {duration}, {cover}, NULL, {event_id}, '', {cover_name}, {host}, 0, NULL, {language})
+             'pending', {contact}, {duration}, {cover}, NULL, {event_id}, '', {cover_name}, {host}, FALSE, NULL, {language})
          RETURNING id"
     )
     .insert_returning_id()
@@ -1670,7 +1671,7 @@ async fn session_links(
                 .await?;
             }
             (None, Some(part)) => {
-                let day = offer.day.to_string();
+                let day = offer.day;
                 db::query!(
                     tx,
                     "INSERT INTO session_availability (day, part, session_id) VALUES ({day}, {part}, {session_id})"
@@ -1682,6 +1683,7 @@ async fn session_links(
         }
     }
     for (field_slug, value) in &proposal.session_answers {
+        let value = crate::dialect::JsonText(&value);
         db::query!(
             tx,
             "INSERT INTO session_field_value (creation_time, modification_time, field_id, session_id, value)
@@ -1717,6 +1719,7 @@ async fn host_answers(
         )
         .delete()
         .await?;
+        let value = crate::dialect::JsonText(&value);
         db::query!(
             tx,
             "INSERT INTO personal_data_field_value (value, creation_time, modification_time, event_id, field_id, facilitator_id)

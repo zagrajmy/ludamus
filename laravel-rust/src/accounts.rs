@@ -152,7 +152,7 @@ async fn set_age_band(tx: &mut db::AnyTransaction<'_>, user_id: i64, band: &str)
         .await?
         .unwrap_or_default();
     if previous != band {
-        let revision = laravel::str::uuid().simple().to_string();
+        let revision = crate::dialect::DjangoUuid::random();
         db::query!(
             tx,
             "UPDATE \"user\" SET age_band = {band}, privacy_revision = {revision} WHERE id = {user_id}"
@@ -261,7 +261,7 @@ pub(crate) async fn provision(new: &NewAccount<'_>, claim_token: &str, now: i64)
         let picture = new.info.picture.as_str();
         let band = new.age_band;
         let active = new.active;
-        let revision = laravel::str::uuid().simple().to_string();
+        let revision = crate::dialect::DjangoUuid::random();
         // NOTE: a concurrent callback for the same identity may insert first; adopt its row.
         db::query!(
             tx,
@@ -269,7 +269,7 @@ pub(crate) async fn provision(new: &NewAccount<'_>, claim_token: &str, now: i64)
                  slug, user_type, username, discord_username, avatar_url, claim_token, email_verified,
                  email_verification_sent_at, pending_email, age_band, privacy_revision, language, avatar_source,
                  uploaded_avatar, manager_id)
-             VALUES ({password}, NULL, 0, {joined}, {email}, {active}, 0, {name}, {slug}, 'active', {username}, '',
+             VALUES ({password}, NULL, FALSE, {joined}, {email}, {active}, FALSE, {name}, {slug}, 'active', {username}, '',
                  {picture}, '', {verified}, NULL, '', {band}, {revision}, '', 'provider', '', NULL)
              ON CONFLICT (username) DO NOTHING"
         )
@@ -303,7 +303,7 @@ pub(crate) async fn reject(info: &UserInfo, now: i64) -> laravel::Result<()> {
     let user_id = provisioned.account.id;
     write::transaction_with_attempts(WRITE_ATTEMPTS, async |tx| {
         set_age_band(tx, user_id, UNKNOWN).await?;
-        db::query!(tx, "UPDATE \"user\" SET is_active = 0 WHERE id = {user_id}")
+        db::query!(tx, "UPDATE \"user\" SET is_active = FALSE WHERE id = {user_id}")
             .update()
             .await?;
         crate::parley_push::revoke_user(user_id).await
@@ -342,7 +342,7 @@ pub(crate) async fn sync_identity(account: &Account, info: &UserInfo, now: i64) 
         }
         if claim == account.email {
             if info.email_verified && !account.email_verified {
-                db::query!(tx, "UPDATE \"user\" SET email_verified = 1 WHERE id = {user_id}")
+                db::query!(tx, "UPDATE \"user\" SET email_verified = TRUE WHERE id = {user_id}")
                     .update()
                     .await?;
             }

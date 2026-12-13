@@ -2,6 +2,7 @@
 //! on the schema fixture: what the pass and the lists hold is the caller's own, and a sphere,
 //! event or conversation of someone else's stays out.
 
+#[cfg(test)]
 mod support;
 
 #[cfg(test)]
@@ -14,7 +15,6 @@ mod chat {
     use laravel::testing::prelude::*;
     use sha2::{Digest, Sha256};
 
-    const SCHEMA: &str = include_str!("fixtures/schema.sql");
     const SECRET: &str = "parley-test-secret";
     const HOST: &str = "chat.test";
     const SESSION_KEY: &str = "chatter-session-key";
@@ -39,24 +39,25 @@ mod chat {
     }
 
     fn chat_app(agent_host: &str, signing_key: &str) -> Application {
-        crate::support::scratch_app("parley", |database| {
-            let mail_dir = format!("{}-mail", database.display());
-            let url = format!("sqlite://{}?mode=rwc", database.display());
-            app::configure().for_testing(env!("CARGO_MANIFEST_DIR")).with_envs([
+        let database = crate::support::database("parley", "");
+        let app = app::configure()
+            .for_testing(env!("CARGO_MANIFEST_DIR"))
+            .with_envs([
                 ("APP_URL", format!("http://{HOST}")),
-                ("DB_CONNECTION", "sqlite".to_owned()),
-                ("DATABASE_URL", url),
+                ("DB_CONNECTION", database.connection),
+                ("DATABASE_URL", database.url),
+                ("MAIL_FILE_DIR", database.mail_dir),
                 ("DJANGO_SECRET_KEY", SECRET.to_owned()),
                 ("INERTIA_SSR", "false".to_owned()),
                 ("LOG_LEVEL", "error".to_owned()),
                 ("MAIL_MAILER", "file".to_owned()),
-                ("MAIL_FILE_DIR", mail_dir),
                 ("MAIL_POSTAL_ADDRESS", format!("  {POSTAL_ADDRESS} ")),
                 ("PARLEY_AGENT_HOST", agent_host.to_owned()),
                 ("PARLEY_MENTIONS_SECRET", MENTIONS_SECRET.to_owned()),
                 ("PARLEY_SIGNING_PRIVATE_KEY", signing_key.to_owned()),
             ])
-        })
+            .create();
+        crate::support::remember(app)
     }
 
     /// The mail the test's app wrote, beside its database.
@@ -139,26 +140,25 @@ mod chat {
     /// Two spheres with their chats on, a manager of the first signed in, an event in each, and
     /// a conversation the manager is in beside one they are not.
     async fn seed() -> laravel::Result<()> {
-        db::default_connection()?.query(SCHEMA).unprepared().await?;
-        app::jobs::create_table().await?;
+        crate::support::build_schema().await?;
         db::query!(
             "INSERT INTO django_site (id, name, domain) VALUES (1, 'Chat', 'chat.test'), (2, 'Other', 'other.test');
              INSERT INTO sphere (id, name, site_id, allow_facilitator_session_edit, logo, logo_original_name,
                    encounters_policy, event_cover_buttons_at_bottom, visibility, parley_enabled,
                    parley_events_enabled, parley_organizers_enabled, require_session_space)
-             VALUES (1, 'Chat', 1, 0, '', '', 'disabled', 0, 'public', 1, 1, 1, 0),
-                    (2, 'Other', 2, 0, '', '', 'disabled', 0, 'public', 1, 1, 1, 0);"
+             VALUES (1, 'Chat', 1, FALSE, '', '', 'disabled', FALSE, 'public', TRUE, TRUE, TRUE, FALSE),
+                    (2, 'Other', 2, FALSE, '', '', 'disabled', FALSE, 'public', TRUE, TRUE, TRUE, FALSE);"
         )
         .unprepared()
         .await?;
         for &(id, name, age_band) in PEOPLE {
             let (email, slug) = (format!("user{id}@chat.test"), format!("user{id}"));
             db::query!(
-                "INSERT INTO user (id, password, is_superuser, date_joined, email, is_active, is_staff, name, slug,
+                "INSERT INTO \"user\" (id, password, is_superuser, date_joined, email, is_active, is_staff, name, slug,
                        user_type, username, discord_username, avatar_url, claim_token, email_verified,
                        pending_email, age_band, privacy_revision, language, avatar_source, uploaded_avatar)
-                 VALUES ({id}, {PASSWORD}, 0, '2030-01-01 00:00:00.000000', {email}, 1, 0, {name}, {slug},
-                       'active', {slug}, '', '', '', 1, '', {age_band}, '', 'en', 'gravatar', '')"
+                 VALUES ({id}, {PASSWORD}, FALSE, '2030-01-01 00:00:00.000000', {email}, TRUE, FALSE, {name}, {slug},
+                       'active', {slug}, '', '', '', TRUE, '', {age_band}, '00000000000000000000000000000000', 'en', 'gravatar', '')"
             )
             .insert()
             .await?;
@@ -169,18 +169,18 @@ mod chat {
                    auto_confirm_sessions, use_session_cover_placeholders, use_participants_label,
                    cover_image_original_name, logo_original_name, address, visibility)
              VALUES (10, 'Ours', 'ours', '', '2999-05-01 08:00:00.000000', '2999-05-03 20:00:00.000000', 1,
-                   '', '', 0, 0, 0, '', '', '', 'public'),
+                   '', '', FALSE, FALSE, FALSE, '', '', '', 'public'),
                     (20, 'Theirs', 'theirs', '', '2999-05-01 08:00:00.000000', '2999-05-03 20:00:00.000000', 2,
-                   '', '', 0, 0, 0, '', '', '', 'public');
+                   '', '', FALSE, FALSE, FALSE, '', '', '', 'public');
              INSERT INTO parley_block (created_at, blocker_id, blocked_id) VALUES ('2030-01-01 00:00:00', 3, 1);
              INSERT INTO parley_conversation (id, kind, title, created_at, pair_key, created_by_id, party_id, encounter_id)
              VALUES (7, 'direct', '', '2030-01-01 00:00:00', '1:2', 1, NULL, NULL),
                     (8, 'direct', '', '2030-01-02 00:00:00', '2:5', 2, NULL, NULL);
              INSERT INTO parley_conversation_member (state, is_admin, joined_at, updated_at, conversation_id, user_id)
-             VALUES ('active', 0, '2030-01-01 00:00:00', '2030-01-01 00:00:00', 7, 1),
-                    ('active', 0, '2030-01-01 00:00:00', '2030-01-01 00:00:00', 7, 2),
-                    ('active', 0, '2030-01-02 00:00:00', '2030-01-02 00:00:00', 8, 2),
-                    ('active', 0, '2030-01-02 00:00:00', '2030-01-02 00:00:00', 8, 5);"
+             VALUES ('active', FALSE, '2030-01-01 00:00:00', '2030-01-01 00:00:00', 7, 1),
+                    ('active', FALSE, '2030-01-01 00:00:00', '2030-01-01 00:00:00', 7, 2),
+                    ('active', FALSE, '2030-01-02 00:00:00', '2030-01-02 00:00:00', 8, 2),
+                    ('active', FALSE, '2030-01-02 00:00:00', '2030-01-02 00:00:00', 8, 5);"
         )
         .unprepared()
         .await?;
@@ -377,7 +377,7 @@ mod chat {
         let http = laravel::http::client::fake().with("parley.test/*", laravel::http::client::response());
         db::query!(
             "INSERT INTO parley_conversation_member (state, is_admin, joined_at, updated_at, conversation_id, user_id)
-             VALUES ('active', 0, '2030-01-03 00:00:00', '2030-01-03 00:00:00', 7, 4)"
+             VALUES ('active', FALSE, '2030-01-03 00:00:00', '2030-01-03 00:00:00', 7, 4)"
         )
         .insert()
         .await?;
@@ -407,8 +407,8 @@ mod chat {
             "INSERT INTO parley_conversation (id, kind, title, created_at, pair_key, created_by_id, party_id, encounter_id)
              VALUES (9, 'group', '', '2030-01-03 00:00:00', NULL, 2, NULL, NULL);
              INSERT INTO parley_conversation_member (state, is_admin, joined_at, updated_at, conversation_id, user_id)
-             VALUES ('active', 1, '2030-01-03 00:00:00', '2030-01-03 00:00:00', 9, 2),
-                    ('request', 0, '2030-01-03 00:00:00', '2030-01-03 00:00:00', 9, 1);"
+             VALUES ('active', TRUE, '2030-01-03 00:00:00', '2030-01-03 00:00:00', 9, 2),
+                    ('request', FALSE, '2030-01-03 00:00:00', '2030-01-03 00:00:00', 9, 1);"
         )
         .unprepared()
         .await?;
@@ -544,10 +544,10 @@ mod chat {
              VALUES (9, 'group', '', '2030-01-03 00:00:00', NULL, 2, NULL, NULL),
                     (11, 'group', '', '2030-01-03 00:00:00', NULL, 2, NULL, NULL);
              INSERT INTO parley_conversation_member (state, is_admin, joined_at, updated_at, conversation_id, user_id)
-             VALUES ('active', 1, '2030-01-03 00:00:00', '2030-01-03 00:00:00', 9, 2),
-                    ('active', 0, '2030-01-03 00:00:00', '2030-01-03 00:00:00', 9, 1),
-                    ('active', 1, '2030-01-03 00:00:00', '2030-01-03 00:00:00', 11, 2),
-                    ('active', 0, '2030-01-03 00:00:00', '2030-01-03 00:00:00', 11, 5);"
+             VALUES ('active', TRUE, '2030-01-03 00:00:00', '2030-01-03 00:00:00', 9, 2),
+                    ('active', FALSE, '2030-01-03 00:00:00', '2030-01-03 00:00:00', 9, 1),
+                    ('active', TRUE, '2030-01-03 00:00:00', '2030-01-03 00:00:00', 11, 2),
+                    ('active', FALSE, '2030-01-03 00:00:00', '2030-01-03 00:00:00', 11, 5);"
         )
         .unprepared()
         .await?;
@@ -828,8 +828,8 @@ mod chat {
                     ('accept_by_default', 'active', 2, 31), ('accept_invites', 'invited', 5, 31);
              INSERT INTO encounter (id, title, description, game, start_time, end_time, place, max_participants,
                    share_code, header_image, creation_time, creator_id, sphere_id, header_image_original_name, is_public)
-             VALUES (40, 'Ours', '', '', '2999-01-01 10:00:00', NULL, '', 0, 'AAAAAA', '', '2030-01-01 00:00:00', 1, 1, '', 1),
-                    (41, 'Theirs', '', '', '2999-01-01 10:00:00', NULL, '', 0, 'BBBBBB', '', '2030-01-01 00:00:00', 2, 2, '', 1);
+             VALUES (40, 'Ours', '', '', '2999-01-01 10:00:00', NULL, '', 0, 'AAAAAA', '', '2030-01-01 00:00:00', 1, 1, '', TRUE),
+                    (41, 'Theirs', '', '', '2999-01-01 10:00:00', NULL, '', 0, 'BBBBBB', '', '2030-01-01 00:00:00', 2, 2, '', TRUE);
              INSERT INTO encounter_rsvp (creation_time, encounter_id, user_id)
              VALUES ('2030-01-01 00:00:00', 40, 5), ('2030-01-01 00:00:00', 41, 3), ('2030-01-01 00:00:00', 41, 5);"
         )
@@ -850,7 +850,7 @@ mod chat {
         let synced = rows("SELECT COUNT(*) FROM rust_job WHERE kind = 'parley_membership'").await?;
         assert_eq!(synced, 4, "an unchanged chat is not sent again");
 
-        db::query!("UPDATE user SET age_band = '13_15' WHERE id = 2")
+        db::query!("UPDATE \"user\" SET age_band = '13_15' WHERE id = 2")
             .update()
             .await?;
         app::parley_push::age_changed(2).await?;
@@ -861,7 +861,7 @@ mod chat {
         );
         assert_eq!(chat_people(true, 30).await?, [1, 4, 5], "a party they are not in stays");
 
-        db::query!("UPDATE sphere SET parley_enabled = 0 WHERE id = 1")
+        db::query!("UPDATE sphere SET parley_enabled = FALSE WHERE id = 1")
             .update()
             .await?;
         sphere_chat_switched(1).await?;
@@ -888,9 +888,9 @@ mod chat {
             "UPDATE sphere SET encounters_policy = 'everyone';
              INSERT INTO encounter (id, title, description, game, start_time, end_time, place, max_participants,
                    share_code, header_image, creation_time, creator_id, sphere_id, header_image_original_name, is_public)
-             VALUES (40, 'Ours', '', '', '2999-01-01 10:00:00', NULL, '', 0, 'AAAAAA', '', '2030-01-01 00:00:00', 1, 1, '', 1),
-                    (41, 'Theirs', '', '', '2999-01-01 10:00:00', NULL, '', 0, 'BBBBBB', '', '2030-01-01 00:00:00', 5, 1, '', 1),
-                    (42, 'Abroad', '', '', '2999-01-01 10:00:00', NULL, '', 0, 'CCCCCC', '', '2030-01-01 00:00:00', 1, 2, '', 1);
+             VALUES (40, 'Ours', '', '', '2999-01-01 10:00:00', NULL, '', 0, 'AAAAAA', '', '2030-01-01 00:00:00', 1, 1, '', TRUE),
+                    (41, 'Theirs', '', '', '2999-01-01 10:00:00', NULL, '', 0, 'BBBBBB', '', '2030-01-01 00:00:00', 5, 1, '', TRUE),
+                    (42, 'Abroad', '', '', '2999-01-01 10:00:00', NULL, '', 0, 'CCCCCC', '', '2030-01-01 00:00:00', 1, 2, '', TRUE);
              INSERT INTO encounter_rsvp (creation_time, encounter_id, user_id)
              VALUES ('2030-01-01 00:00:00', 40, 5), ('2030-01-01 00:00:00', 41, 1);"
         )
@@ -944,7 +944,7 @@ mod chat {
     async fn a_removal_decides_a_chat_report_only_once_its_message_is_gone(app: Application) -> laravel::Result<()> {
         seed().await?;
         db::query!(
-            "UPDATE user SET is_staff = 1 WHERE id = 1;
+            "UPDATE \"user\" SET is_staff = TRUE WHERE id = 1;
              INSERT INTO moderation_case (id, created_at, status) VALUES (50, '2030-01-01 00:00:00', 'open'),
                     (51, '2030-01-01 00:00:00', 'open');
              INSERT INTO parley_report (room_id, message_id, reason, created_at, reporter_id, sphere_id, author_name,
@@ -1016,7 +1016,7 @@ mod chat {
             rows(
                 "SELECT COUNT(*) FROM rust_job j JOIN moderation_case c ON c.id = 50
                   WHERE j.kind = 'staff_thread_post'
-                    AND json_extract(j.payload, '$.thread_id') = c.thread_id"
+                    AND j.payload LIKE '%\"thread_id\":' || CAST(c.thread_id AS TEXT) || '%'"
             )
             .await?,
             2,
@@ -1029,9 +1029,9 @@ mod chat {
     async fn a_case_opens_one_thread_for_the_active_staff(app: Application) -> laravel::Result<()> {
         seed().await?;
         db::query!(
-            "UPDATE user SET is_staff = 1 WHERE id IN (1, 2);
-             UPDATE user SET is_active = 0 WHERE id = 2;
-             UPDATE user SET is_staff = 1 WHERE id = 5;
+            "UPDATE \"user\" SET is_staff = TRUE WHERE id IN (1, 2);
+             UPDATE \"user\" SET is_active = FALSE WHERE id = 2;
+             UPDATE \"user\" SET is_staff = TRUE WHERE id = 5;
              INSERT INTO moderation_case (id, created_at, status) VALUES (60, '2030-01-01 00:00:00', 'open');"
         )
         .unprepared()
@@ -1090,7 +1090,7 @@ mod chat {
         use laravel::http::client::response;
         seed().await?;
         db::query!(
-            "UPDATE user SET is_staff = 1 WHERE id = 1;
+            "UPDATE \"user\" SET is_staff = TRUE WHERE id = 1;
              INSERT INTO moderation_case (id, created_at, status) VALUES (60, '2030-01-01 00:00:00', 'open');"
         )
         .unprepared()
@@ -1128,7 +1128,7 @@ mod chat {
     async fn making_someone_staff_brings_the_case_threads_in_step(app: Application) -> laravel::Result<()> {
         seed().await?;
         db::query!(
-            "UPDATE user SET is_staff = 1 WHERE id = 1;
+            "UPDATE \"user\" SET is_staff = TRUE WHERE id = 1;
              INSERT INTO moderation_case (id, created_at, status) VALUES (60, '2030-01-01 00:00:00', 'open');"
         )
         .unprepared()
@@ -1149,7 +1149,10 @@ mod chat {
         );
 
         app.command("user:staff USER5@chat.test").await.assert_successful();
-        assert_eq!(rows("SELECT COUNT(*) FROM user WHERE is_staff AND id = 5").await?, 1);
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM \"user\" WHERE is_staff AND id = 5").await?,
+            1
+        );
         assert_eq!(rows(members).await?, 2, "the new staff member is in the thread");
         assert_eq!(
             rows("SELECT COUNT(*) FROM rust_job WHERE kind = 'parley_membership'").await?,
@@ -1157,7 +1160,10 @@ mod chat {
         );
 
         app.command("user:staff user5 --revoke").await.assert_successful();
-        assert_eq!(rows("SELECT COUNT(*) FROM user WHERE is_staff AND id = 5").await?, 0);
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM \"user\" WHERE is_staff AND id = 5").await?,
+            0
+        );
         assert_eq!(rows(members).await?, 1, "and out again");
         Ok(())
     }

@@ -16,6 +16,7 @@ use crate::http::context::Context;
 use crate::http::handlers::panel_facilitators::slugify;
 use crate::http::panel::{Refusal, SpherePanel, safe_next};
 use crate::http::shell::{set_title, shell};
+use crate::stamp::Stamp;
 use crate::uploads;
 
 const LIST_URL: &str = "/multiverse/panel/guilds/";
@@ -101,11 +102,11 @@ async fn admitted(request: &Request, writes: bool) -> laravel::Result<Result<Sph
 
 async fn roster(sphere_id: i64, guild_id: i64) -> laravel::Result<Vec<RosterRow>> {
     let records: Vec<RosterRecord> = db::query!(
-        "SELECT gm.id AS id, 0 AS imported, u.name AS name, COALESCE(u.email, '') AS subtitle
+        "SELECT gm.id AS id, FALSE AS imported, u.name AS name, COALESCE(u.email, '') AS subtitle
            FROM guild_membership gm JOIN \"user\" u ON u.id = gm.member_id
           WHERE gm.guild_id = {guild_id} AND gm.sphere_id = {sphere_id}
          UNION ALL
-         SELECT f.id, 1, f.display_name, e.name
+         SELECT f.id, TRUE, f.display_name, e.name
            FROM facilitator f JOIN event e ON e.id = f.event_id
           WHERE f.guild_id = {guild_id} AND f.user_id IS NULL AND f.deleted_at IS NULL
             AND e.sphere_id = {sphere_id}
@@ -393,7 +394,7 @@ struct PresenterRow {
     guild_id: Option<i64>,
 }
 
-pub(crate) async fn place_user(sphere_id: i64, guild_id: i64, user_id: i64, now: &str) -> laravel::Result<Placed> {
+pub(crate) async fn place_user(sphere_id: i64, guild_id: i64, user_id: i64, now: &Stamp) -> laravel::Result<Placed> {
     let current: Option<i64> = db::query!(
         "SELECT gm.guild_id FROM guild_membership gm JOIN guild g ON g.id = gm.guild_id
           WHERE gm.sphere_id = {sphere_id} AND g.sphere_id = {sphere_id} AND gm.member_id = {user_id}"
@@ -445,7 +446,7 @@ async fn place_imported(guild_id: i64, rows: &[PresenterRow]) -> laravel::Result
 
 /// Django's `GuildService.assign_member`: a presenter name on the sphere's programme first,
 /// then an account by exact email, then by Discord username.
-async fn assign(sphere_id: i64, guild_id: i64, identifier: &str, now: &str) -> laravel::Result<Placed> {
+async fn assign(sphere_id: i64, guild_id: i64, identifier: &str, now: &Stamp) -> laravel::Result<Placed> {
     let name = identifier.trim().to_owned();
     if name.is_empty() {
         return Ok(Placed::NoSuchUser);

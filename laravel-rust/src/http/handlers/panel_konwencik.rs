@@ -21,6 +21,7 @@ use ts_rs::TS;
 use crate::http::context::parse_stored;
 use crate::http::handlers::crowd::fields;
 use crate::http::panel::{Choice, Panel, panel};
+use crate::stamp::Stamp;
 
 const ICON_MAX_LENGTH: usize = 64;
 pub(crate) const KONWENCIK: &str = "konwencik-sheet-pusher";
@@ -137,8 +138,8 @@ pub(crate) async fn combinations(event_id: i64, zone: &TimeZone) -> laravel::Res
     #[derive(db::FromRow)]
     struct Item {
         category_id: i64,
-        start_time: String,
-        end_time: String,
+        start_time: Stamp,
+        end_time: Stamp,
         track_id: Option<i64>,
         tracks: i64,
     }

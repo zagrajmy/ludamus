@@ -168,7 +168,7 @@ pub(crate) async fn set_sphere_role(
 pub(crate) async fn restore_event(event_id: i64) -> laravel::Result<bool> {
     let restored = write::transaction(async |_| {
         let Some(stamp) = db::query!("SELECT deleted_at FROM event WHERE id = {event_id} AND deleted_at IS NOT NULL")
-            .scalar::<String>()
+            .scalar::<crate::stamp::Stamp>()
             .await?
         else {
             return Ok(false);
@@ -220,13 +220,13 @@ pub(crate) async fn ring_as_written(
     user_ids: &[i64],
     (kind, title, body, url): (&str, &str, &str, &str),
 ) -> laravel::Result<u64> {
-    let ids = serde_json::to_string(user_ids)?;
-    let (at, payload) = (stored(laravel::now().timestamp()), "{}");
+    let ids = crate::dialect::id_list(user_ids);
+    let (at, payload) = (stored(laravel::now().timestamp()), crate::dialect::JsonText("{}"));
     let rung = write::transaction(async |_| {
         db::query!(
             "INSERT INTO notification (kind, title, body, url, payload, creation_time, read_at, recipient_id)
              SELECT {kind}, {title}, {body}, {url}, {payload}, {at}, NULL, id
-               FROM \"user\" WHERE id IN (SELECT value FROM json_each({ids})) ORDER BY id"
+               FROM \"user\" WHERE id IN ({...ids}) ORDER BY id"
         )
         .insert()
         .await

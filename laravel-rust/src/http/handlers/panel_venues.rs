@@ -350,7 +350,7 @@ async fn free_slug(event_id: i64, parent: Option<i64>, name: &str, except: Optio
     let mut candidate = base.clone();
     for attempt in 2_u32.. {
         let taken = db::query!(
-            "SELECT COUNT(*) FROM space WHERE event_id = {event_id} AND parent_id IS {parent}
+            "SELECT COUNT(*) FROM space WHERE event_id = {event_id} AND parent_id IS NOT DISTINCT FROM {parent}
                AND slug = {candidate} AND id != {except}"
         )
         .scalar::<i64>()
@@ -588,41 +588,35 @@ pub(crate) async fn destroy(
         inertia::flash("error", panel.t(DELETE_REFUSED))?;
         return Ok(Redirect::to(panel.url("venues/")).into_response());
     }
-    let ids = serde_json::to_string(&doomed).map_err(|error| {
-        tracing::error!(%error, "space ids not encoded");
-        laravel::abort(500)
-    })?;
+    let ids = crate::dialect::id_list(&doomed);
     write::transaction(async |tx| {
-        db::query!(tx, "DELETE FROM track_spaces WHERE space_id IN (SELECT value FROM json_each({ids}))")
+        db::query!(tx, "DELETE FROM track_spaces WHERE space_id IN ({...ids})")
             .delete()
             .await?;
-        db::query!(tx, "DELETE FROM event_map_spaces WHERE space_id IN (SELECT value FROM json_each({ids}))")
+        db::query!(tx, "DELETE FROM event_map_spaces WHERE space_id IN ({...ids})")
             .delete()
             .await?;
         db::query!(
             tx,
-            "UPDATE schedule_change_log SET old_space_id = NULL WHERE old_space_id IN (SELECT value FROM json_each({ids}))"
+            "UPDATE schedule_change_log SET old_space_id = NULL WHERE old_space_id IN ({...ids})"
         )
         .update()
         .await?;
         db::query!(
             tx,
-            "UPDATE schedule_change_log SET new_space_id = NULL WHERE new_space_id IN (SELECT value FROM json_each({ids}))"
+            "UPDATE schedule_change_log SET new_space_id = NULL WHERE new_space_id IN ({...ids})"
         )
         .update()
         .await?;
         db::query!(
             tx,
-            "UPDATE agenda_item SET space_id = NULL WHERE space_id IN (SELECT value FROM json_each({ids}))"
+            "UPDATE agenda_item SET space_id = NULL WHERE space_id IN ({...ids})"
         )
         .update()
         .await?;
-        db::query!(
-            tx,
-            "DELETE FROM space WHERE event_id = {event_id} AND id IN (SELECT value FROM json_each({ids}))"
-        )
-        .delete()
-        .await?;
+        db::query!(tx, "DELETE FROM space WHERE event_id = {event_id} AND id IN ({...ids})")
+            .delete()
+            .await?;
         Ok(())
     })
     .await?;

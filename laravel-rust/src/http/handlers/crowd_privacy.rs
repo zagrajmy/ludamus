@@ -122,7 +122,7 @@ pub(crate) enum AgeSet {
 /// Returns the database's error, or the chat Worker's.
 pub(crate) async fn set_age(user_id: i64, answer: AgeAnswer) -> laravel::Result<AgeSet> {
     let previous = age_band(user_id).await?;
-    let revision = laravel::str::uuid().simple().to_string();
+    let revision = crate::dialect::DjangoUuid::random();
     if answer == AgeAnswer::UnderThirteen {
         write::transaction(async |_tx| {
             db::query!(

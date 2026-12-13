@@ -35,7 +35,7 @@ jobs:
   gates:
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    # Production's database, for the tests that run on both (README, Postgres).
+    # Production's database: every integration test runs on it as well (README, Postgres).
     services:
       postgres:
         image: postgres:16
@@ -97,13 +97,12 @@ jobs:
       - name: Tests
         working-directory: laravel-rust
         run: cargo test --locked
-      # NOTE: only the tests that build their database on either one; the
-      # rest of the app still speaks SQLite only.
+      # Every integration test again, each in a schema of its own.
       - name: Tests on Postgres
         working-directory: laravel-rust
         env:
           TEST_POSTGRES_URL: postgres://postgres:postgres@localhost:5432/rust_test
-        run: cargo test --locked --test seats
+        run: cargo test --locked --tests
 
   server:
     runs-on: ubuntu-latest
@@ -138,6 +137,28 @@ jobs:
       # never runs.
       matrix:
         shard: ["1/4", "2/4", "3/4", "4/4"]
+        # Production's database, and the SQLite seed the suite was built on.
+        database: ["sqlite", "postgres"]
+    # Unused on the SQLite leg; a matrix cannot add a service to one leg only.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      # The harness's Postgres mode (evals/harness/servers.ts): Django's prep
+      # seeds this database and the Rust server runs on it.
+      E2E_DATABASE_URL: ${{ matrix.database == 'postgres'
+        && 'postgres://postgres:postgres@localhost:5432/e2e' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -163,6 +184,11 @@ jobs:
       - name: Seed (Django's migrations and bootstrap scripts)
         timeout-minutes: 10
         run: mise run test:e2e:prep
+      # The same prep again on Postgres, with the packages the first installed.
+      - name: Seed on Postgres
+        if: matrix.database == 'postgres'
+        timeout-minutes: 10
+        run: mise exec -- bash experiment/scripts/reseed.sh
       - name: Harness packages
         working-directory: experiment
         run: npx --yes pnpm@11.3.0 install --frozen-lockfile
@@ -198,7 +224,8 @@ jobs:
         id: results
         env:
           SHARD: ${{ matrix.shard }}
-        run: echo "name=e2e-rust-${SHARD/\//-of-}" >> "$GITHUB_OUTPUT"
+          DATABASE: ${{ matrix.database }}
+        run: echo "name=e2e-rust-${DATABASE}-${SHARD/\//-of-}" >> "$GITHUB_OUTPUT"
       # The JSON report, each failure's trace, screenshot and video, and the
       # server's log (rust-server.log).
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

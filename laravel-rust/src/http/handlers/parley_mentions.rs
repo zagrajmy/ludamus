@@ -24,6 +24,7 @@ use crate::http::handlers::parley_api::full_name;
 use crate::jobs::{self, Job, Mail};
 use crate::moderation_mail::{locale_of, site_url};
 use crate::parley_push::ParleyWorker;
+use crate::stamp::Stamp;
 use crate::write;
 
 /// Django's `PARLEY_MENTIONS_ISSUER`, `PARLEY_MENTIONS_AUDIENCE` and `PARLEY_MENTIONS_MAX`.
@@ -130,7 +131,7 @@ struct Recipient {
     email_verified: bool,
     language: String,
     enabled: Option<bool>,
-    last_sent_at: Option<String>,
+    last_sent_at: Option<Stamp>,
 }
 
 /// Django's `_mentioned_ids`: the people a message names as `<@id>`.
@@ -280,14 +281,13 @@ async fn chats_for(user_id: i64, mentions: &[Mention]) -> laravel::Result<(Vec<C
         .filter_map(|mention| mention.author.parse::<i64>().ok())
         .chain(kept.iter().flat_map(|mention| mentioned_ids(&mention.body)))
         .collect();
-    let wanted = serde_json::to_string(&wanted)?;
-    let names: BTreeMap<String, String> =
-        db::query!("SELECT id, name, email FROM \"user\" WHERE id IN (SELECT value FROM json_each({wanted}))")
-            .select_as::<(i64, String, String)>()
-            .await?
-            .into_iter()
-            .map(|(id, name, email)| (id.to_string(), full_name(&name, &email)))
-            .collect();
+    let wanted = crate::dialect::id_list(&wanted);
+    let names: BTreeMap<String, String> = db::query!("SELECT id, name, email FROM \"user\" WHERE id IN ({...wanted})")
+        .select_as::<(i64, String, String)>()
+        .await?
+        .into_iter()
+        .map(|(id, name, email)| (id.to_string(), full_name(&name, &email)))
+        .collect();
     let mut chats: Vec<Chat> = Vec::new();
     let mut titles: BTreeMap<String, Option<String>> = BTreeMap::new();
     for mention in kept {
@@ -366,7 +366,7 @@ async fn deliver(user_id: i64, mentions: &[Mention], root_domain: &str, now: Tim
     write::transaction(async |_| {
         jobs::dispatch(&Job::Mail(mail)).await?;
         db::query!(
-            "INSERT INTO parley_mention_mail (user_id, enabled, last_sent_at) VALUES ({user_id}, 1, {at})
+            "INSERT INTO parley_mention_mail (user_id, enabled, last_sent_at) VALUES ({user_id}, TRUE, {at})
              ON CONFLICT (user_id) DO UPDATE SET last_sent_at = excluded.last_sent_at"
         )
         .update()

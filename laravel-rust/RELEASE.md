@@ -34,12 +34,18 @@ something was not checked, it says so.
 
 ## Data and schema ownership
 
-Today Django's migrations are the source of truth. This server reads and
-writes Django's tables. Its test fixture, `tests/fixtures/schema.sql`, is
-generated from a seeded Django database (`scripts/schema-fixture.mjs`). It
-creates one table of its own, `rust_job`, at boot (`jobs::create_table` in
-`src/jobs.rs`). The write lock in `src/write.rs` touches
-`django_migrations`.
+Today Django's migrations are still the source of truth, and this server reads
+and writes Django's tables. It has migrations of its own
+(`database/migrations/`, run by `zagrajmy-rust migrate --force`): the first is
+a baseline, Django's schema as its migrations leave it on each database
+(`database/schema/django-baseline.{sqlite,pgsql}.sql`), which builds an empty
+database and only records itself on one Django built; the second makes
+`rust_job`. The test fixtures (`tests/fixtures/schema.sql`,
+`schema.pg.sql`) are still generated from Django
+(`scripts/schema-fixture.mjs`, `scripts/schema-fixture-pg.sh`), and
+`tests/schema.rs` fails when the baseline differs from them, so a Django
+migration that lands before the freeze is copied into the baseline. The write
+lock in `src/write.rs` touches `django_migrations`.
 
 What replaces them:
 
@@ -49,10 +55,15 @@ What replaces them:
    --schema-only`) at that migration and commit it under
    `laravel-rust/database/schema/` as the baseline. The test fixture is
    generated from the baseline from then on, not from a Django database.
+   Done for the schema of today's `main` on both databases; the dump from
+   production at the frozen migration is still to replace it.
 3. **Migrations here.** Every later change is a numbered, reversible SQL
    migration in `laravel-rust/database/migrations/`, run by the framework's
    migrator (`migrate`), recorded in its own table. `rust_job` becomes the
    first migration instead of a boot-time `CREATE TABLE IF NOT EXISTS`.
+   Done: `rust_job` is the migration after the baseline. The framework's
+   migrations run only forward, so "reversible" means a later migration
+   that undoes one, written before the change ships.
 4. **`django_migrations` and Django's other bookkeeping tables**
    (`django_content_type`, `auth_permission`, `django_admin_log`) stay
    untouched until nothing reads them. Then one migration drops them, and
@@ -61,7 +72,7 @@ What replaces them:
    keep their sessions through the switch. Renaming it is a later migration
    with a code change in `src/django_session.rs`.
 
-None of steps 1 to 5 is done.
+Steps 2 and 3 are done as far as they can be before the freeze; 1, 4 and 5 are not.
 
 ## Cut-over
 
@@ -85,8 +96,9 @@ None of steps 1 to 5 is done.
   at Django and start Django and its DBOS worker. Jobs left pending in
   `rust_job` are not run by Django: list them, and send their mails or
   pushes by hand or drop them.
-- **After a migration here changed a table Django reads:** run that
-  migration's down step first, then switch back as above. A migration that
+- **After a migration here changed a table Django reads:** run the migration
+  that undoes it (written and tested with it, since the framework's
+  migrations only run forward) first, then switch back as above. A migration that
   cannot be reversed without losing data is not allowed inside the rollback
   window.
 - **Data written by this server** is in Django's tables and shape, so Django

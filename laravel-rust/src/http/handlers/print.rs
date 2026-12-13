@@ -21,6 +21,7 @@ use crate::printing::{
     AreaSpace, Clock, DoorCard, Item, ScopeOption, Selection, SessionListSheet, Space, TimetableSheet, area_schedule,
     door_cards, resolve_scope, scope_options, session_list, timetable,
 };
+use crate::stamp::Stamp;
 
 /// Django's `DEFAULT_RANGE_HOURS`: a start past the event's end still prints this long.
 const DEFAULT_RANGE_HOURS: i64 = 6;
@@ -203,9 +204,9 @@ pub(crate) struct PrintQuery {
 struct EventRow {
     id: i64,
     name: String,
-    start_time: String,
-    end_time: String,
-    publication_time: Option<String>,
+    start_time: Stamp,
+    end_time: Stamp,
+    publication_time: Option<Stamp>,
     visibility: String,
     logo: String,
 }
@@ -223,8 +224,8 @@ struct SpaceRow {
 #[derive(db::FromRow)]
 struct ItemRow {
     id: i64,
-    start_time: String,
-    end_time: String,
+    start_time: Stamp,
+    end_time: Stamp,
     space_id: Option<i64>,
     space_name: String,
     title: String,
@@ -290,7 +291,7 @@ async fn items(event_id: i64, track: Option<i64>) -> laravel::Result<Vec<Item>> 
           WHERE s.event_id = {event_id} AND s.deleted_at IS NULL
             AND NOT EXISTS (
               SELECT 1 FROM session_tracks pst JOIN track pt ON pt.id = pst.track_id
-               WHERE pst.session_id = s.id AND pt.is_public = 0)
+               WHERE pst.session_id = s.id AND pt.is_public = FALSE)
             AND ({every_track} OR EXISTS (
               SELECT 1 FROM session_tracks st WHERE st.session_id = s.id AND st.track_id = {track}))
           ORDER BY a.id
@@ -318,7 +319,7 @@ async fn items(event_id: i64, track: Option<i64>) -> laravel::Result<Vec<Item>> 
 async fn public_tracks(event_id: i64) -> laravel::Result<Vec<TrackRow>> {
     db::query!(
         "SELECT id, name, slug FROM track
-          WHERE event_id = {event_id} AND is_public = 1
+          WHERE event_id = {event_id} AND is_public = TRUE
           ORDER BY name LIMIT 500"
     )
     .select_as()

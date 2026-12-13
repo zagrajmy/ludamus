@@ -15,6 +15,7 @@ use crate::http::handlers::accept;
 use crate::http::handlers::event::duration_label;
 use crate::http::panel::{Choice, Named, Panel, panel, query_pairs, query_value, safe_next};
 use crate::http::shell::encode_next;
+use crate::stamp::Stamp;
 
 const STATUSES: [(&str, &str); 4] = [
     ("pending", "Pending"),
@@ -47,7 +48,7 @@ struct ListRow {
     facilitator_name: String,
     category_name: String,
     status: String,
-    creation_time: String,
+    creation_time: Stamp,
     is_scheduled: bool,
 }
 
@@ -202,10 +203,10 @@ async fn list_rows(query: &ListQuery<'_>) -> laravel::Result<Vec<ListRow>> {
            AND ({category_id} IS NULL OR s.category_id = {category_id})
            AND ({status} = '' OR ({status} = 'scheduled' AND EXISTS (SELECT 1 FROM agenda_item a WHERE a.session_id = s.id))
                 OR (s.status = {status} AND NOT EXISTS (SELECT 1 FROM agenda_item a WHERE a.session_id = s.id)))
-           AND ({search} = '' OR s.title LIKE {pattern} OR s.facilitator_name LIKE {pattern}
-                OR EXISTS (SELECT 1 FROM \"user\" u WHERE u.id = s.presenter_id AND u.name LIKE {pattern})
+           AND ({search} = '' OR LOWER(s.title) LIKE LOWER({pattern}) OR LOWER(s.facilitator_name) LIKE LOWER({pattern})
+                OR EXISTS (SELECT 1 FROM \"user\" u WHERE u.id = s.presenter_id AND LOWER(u.name) LIKE LOWER({pattern}))
                 OR EXISTS (SELECT 1 FROM session_field_value v WHERE v.session_id = s.id
-                           AND (v.value LIKE {pattern} OR v.value LIKE {encoded})))
+                           AND (LOWER(CAST(v.value AS TEXT)) LIKE LOWER({pattern}) OR LOWER(CAST(v.value AS TEXT)) LIKE LOWER({encoded}))))
            AND ({track_id} IS NULL OR EXISTS (SELECT 1 FROM session_tracks st
                                                WHERE st.session_id = s.id AND st.track_id = {track_id}))
            AND (NOT {multi} OR (SELECT COUNT(DISTINCT mt.track_id) FROM session_tracks mt
@@ -249,6 +250,7 @@ struct OptionRow {
 #[derive(db::FromRow)]
 struct Answered {
     session_id: i64,
+    value: String,
 }
 
 /// Django's `field_<pk>` filters: only the event's select fields, each an exact answer, all
@@ -277,13 +279,17 @@ async fn field_filters(panel: &Panel, mut rows: Vec<ListRow>) -> laravel::Result
             let field_id = field.id;
             // NOTE: Python's `json.dumps` escapes non-ASCII, so the stored text is compared decoded.
             let answered: Vec<Answered> = db::query!(
-                "SELECT session_id FROM session_field_value
-                 WHERE field_id = {field_id} AND json_valid(value) AND json_type(value) = 'text'
-                   AND json_extract(value, '$') = {value}"
+                "SELECT session_id, CAST(value AS TEXT) AS value FROM session_field_value WHERE field_id = {field_id}"
             )
             .select_as()
             .await?;
-            rows.retain(|row| answered.iter().any(|answer| answer.session_id == row.id));
+            let wanted = serde_json::Value::String(value.clone());
+            rows.retain(|row| {
+                answered.iter().any(|answer| {
+                    answer.session_id == row.id
+                        && serde_json::from_str::<serde_json::Value>(&answer.value).ok().as_ref() == Some(&wanted)
+                })
+            });
         }
         filters.push(FieldFilter {
             options: options
@@ -476,8 +482,8 @@ struct DetailRow {
     slug: String,
     description: String,
     status: String,
-    creation_time: String,
-    modification_time: String,
+    creation_time: Stamp,
+    modification_time: Stamp,
     participants_limit: i64,
     min_age: i64,
     duration: String,
@@ -491,8 +497,8 @@ struct DetailRow {
 #[derive(db::FromRow)]
 struct AgendaRow {
     space_name: Option<String>,
-    start_time: String,
-    end_time: String,
+    start_time: Stamp,
+    end_time: Stamp,
 }
 
 #[derive(db::FromRow)]
@@ -529,7 +535,7 @@ pub(crate) fn value_text(panel: &Panel, value: &serde_json::Value) -> String {
 async fn field_answers(panel: &Panel, proposal_id: i64) -> laravel::Result<Vec<FieldAnswer>> {
     let event_id = panel.event.id;
     let answers: Vec<AnswerRow> = db::query!(
-        "SELECT f.name AS name, v.value AS value
+        "SELECT f.name AS name, CAST(v.value AS TEXT) AS value
          FROM session_field_value v JOIN session_field f ON f.id = v.field_id
          WHERE v.session_id = {proposal_id} AND f.event_id = {event_id}
          ORDER BY f.\"order\", f.name"
@@ -681,8 +687,8 @@ pub(crate) async fn show(
 struct Placed {
     id: i64,
     space_id: Option<i64>,
-    start_time: String,
-    end_time: String,
+    start_time: Stamp,
+    end_time: Stamp,
 }
 
 /// Django's `SessionDeletionService.soft_delete`: a placed session leaves the timetable
@@ -723,7 +729,7 @@ pub(crate) async fn destroy(
                 .await?;
             db::query!(
                 tx,
-                "UPDATE session SET status = 'pending', schedule_confirmed = 0 WHERE id = {proposal_id}"
+                "UPDATE session SET status = 'pending', schedule_confirmed = FALSE WHERE id = {proposal_id}"
             )
             .update()
             .await?;
@@ -733,7 +739,7 @@ pub(crate) async fn destroy(
                      creation_time, event_id, new_space_id, old_space_id, session_id, user_id, acknowledged_by_id,
                      acknowledgement_time, important, moved_from_id)
                  VALUES ('unassign', {start}, {end}, NULL, NULL, {now}, {event_id}, NULL, {space_id}, {proposal_id},
-                     {user_id}, NULL, NULL, 0, NULL)"
+                     {user_id}, NULL, NULL, FALSE, NULL)"
             )
             .insert()
             .await?;

@@ -17,6 +17,7 @@ use crate::http::handlers::event::duration_label;
 use crate::http::handlers::feed::placeholder_cover_url;
 use crate::http::handlers::propose::{DAY_PARTS, part_window, programme_day};
 use crate::http::shell::{display_name, gravatar};
+use crate::stamp::Stamp;
 
 #[derive(db::FromRow)]
 struct ProposalRow {
@@ -33,15 +34,15 @@ struct ProposalRow {
 #[derive(db::FromRow)]
 struct PartRow {
     session_id: i64,
-    day: String,
+    day: Date,
     part: String,
 }
 
 #[derive(db::FromRow)]
 struct SlotRow {
     session_id: i64,
-    start_time: String,
-    end_time: String,
+    start_time: Stamp,
+    end_time: Stamp,
 }
 
 /// One offered time: when it opens (for reading order), its day, and its part or hours.
@@ -100,7 +101,7 @@ fn offered_times(context: &Context, parts: Vec<PartRow>, slots: Vec<SlotRow>) ->
     let zone = &context.zone;
     let mut by_session: HashMap<i64, Vec<Offered>> = HashMap::new();
     for row in parts {
-        let Ok(day) = row.day.parse::<Date>() else { continue };
+        let day = row.day;
         let Some((part, _, opens, closes)) = DAY_PARTS.iter().find(|(part, ..)| *part == row.part) else {
             continue;
         };

@@ -18,6 +18,7 @@ use crate::http::context::{Context, Viewer};
 use crate::http::handlers::board_responses;
 use crate::http::handlers::crowd::{AvatarRow, ProfileTab, fields, sidebar, signed_in};
 use crate::http::shell::{display_name, set_title, shell};
+use crate::stamp::Stamp;
 
 const PARTIES_URL: &str = "/crowd/profile/parties/";
 /// Django's `MAX_COMPANIONS`.
@@ -72,7 +73,7 @@ impl Consent {
 struct PartyRow {
     id: i64,
     name: String,
-    created_at: String,
+    created_at: Stamp,
     leader_id: i64,
     leader_name: String,
     leader_email: String,
@@ -188,13 +189,13 @@ async fn parties_of(context: &Context, viewer_id: i64, only: Option<i64>) -> lar
     )
     .select_as()
     .await?;
-    let ids = serde_json::to_string(&parties.iter().map(|party| party.id).collect::<Vec<_>>()).unwrap_or_default();
+    let ids = crate::dialect::id_list(parties.iter().map(|party| &party.id));
     let rows: Vec<MemberRow> = db::query!(
         "SELECT m.party_id AS party_id, m.id AS membership_id, m.member_id AS user_id, u.name AS name,
                 u.email AS email, u.slug AS slug, u.user_type = 'connected' AS is_login_less,
                 m.consent_mode AS consent_mode, m.status AS status,
                 CASE WHEN u.manager_id = {viewer_id} THEN u.claim_token ELSE '' END AS claim_token,
-                COALESCE(u.manager_id = {viewer_id}, 0) AS is_managed_by_viewer,
+                COALESCE(u.manager_id = {viewer_id}, FALSE) AS is_managed_by_viewer,
                 CASE
                   WHEN u.avatar_source = 'uploaded' AND u.uploaded_avatar <> '' THEN '/media/' || u.uploaded_avatar
                   WHEN u.avatar_source = 'provider' AND u.avatar_url <> '' THEN u.avatar_url
@@ -205,7 +206,7 @@ async fn parties_of(context: &Context, viewer_id: i64, only: Option<i64>) -> lar
                 (u.avatar_url = '' OR u.avatar_source = 'gravatar') AND u.email <> ''
                   AND NOT (u.avatar_source = 'uploaded' AND u.uploaded_avatar <> '') AS use_gravatar
            FROM party_membership m JOIN \"user\" u ON u.id = m.member_id
-          WHERE m.party_id IN (SELECT value FROM json_each({ids}))
+          WHERE m.party_id IN ({...ids})
           ORDER BY m.id"
     )
     .select_as()
@@ -583,7 +584,7 @@ async fn invitable(identifier: &str) -> laravel::Result<Vec<InvitableRow>> {
         return Ok(Vec::new());
     }
     let by_email: Vec<InvitableRow> = db::query!(
-        "SELECT id, language FROM \"user\" WHERE user_type = 'active' AND email = {identifier} COLLATE NOCASE
+        "SELECT id, language FROM \"user\" WHERE user_type = 'active' AND LOWER(email) = LOWER({identifier})
           ORDER BY id LIMIT 1"
     )
     .select_as()
@@ -592,7 +593,7 @@ async fn invitable(identifier: &str) -> laravel::Result<Vec<InvitableRow>> {
         return Ok(by_email);
     }
     db::query!(
-        "SELECT id, language FROM \"user\" WHERE user_type = 'active' AND discord_username = {identifier} COLLATE NOCASE
+        "SELECT id, language FROM \"user\" WHERE user_type = 'active' AND LOWER(discord_username) = LOWER({identifier})
           ORDER BY id LIMIT 2"
     )
     .select_as()
@@ -625,7 +626,7 @@ enum InviteOutcome {
 }
 
 /// Django's `notify_party_invite`: the invitee's bell and mail, in the invitee's language.
-async fn ring_invitee(lead: &ActiveMembership, user: &InvitableRow, url: &str, now: &str) -> laravel::Result<()> {
+async fn ring_invitee(lead: &ActiveMembership, user: &InvitableRow, url: &str, now: &Stamp) -> laravel::Result<()> {
     let speaks = if user.language == "en" {
         crate::http::context::Locale::En
     } else {
@@ -1133,13 +1134,13 @@ pub(crate) async fn create_companion(request: Request) -> laravel::Result<Respon
         .collect::<String>()
         .to_lowercase();
     let now = context.now_stored();
-    let revision = laravel::str::uuid().simple().to_string();
+    let revision = crate::dialect::DjangoUuid::random();
     db::query!(
         "INSERT INTO \"user\" (password, last_login, is_superuser, date_joined, email, is_active, is_staff, name,
              slug, user_type, username, discord_username, avatar_url, claim_token, email_verified,
              email_verification_sent_at, pending_email, age_band, privacy_revision, language, avatar_source,
              uploaded_avatar, manager_id)
-         VALUES ('', NULL, 0, {now}, '', 1, 0, {name}, {slug}, 'connected', {username}, '', '', '', 0, NULL, '',
+         VALUES ('', NULL, FALSE, {now}, '', TRUE, FALSE, {name}, {slug}, 'connected', {username}, '', '', '', FALSE, NULL, '',
              'unknown', {revision}, '', 'provider', '', {manager_id})"
     )
     .update()

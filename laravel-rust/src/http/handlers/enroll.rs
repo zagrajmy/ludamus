@@ -906,7 +906,7 @@ struct OwnerRow {
 struct PromotionRow {
     start_time: Option<Stamp>,
     promotion_mode: Option<String>,
-    offer_claim_window: Option<i64>,
+    offer_claim_window: Option<String>,
 }
 
 /// How a session promotes now: Django's `PromotionMode` with what an offer needs.
@@ -929,7 +929,7 @@ async fn promotion(
     let Some(state): Option<PromotionRow> = db::query!(
         tx,
         "SELECT a.start_time AS start_time, c.promotion_mode AS promotion_mode,
-                c.offer_claim_window AS offer_claim_window
+                CAST(c.offer_claim_window AS TEXT) AS offer_claim_window
            FROM session s
            LEFT JOIN agenda_item a ON a.session_id = s.id
            LEFT JOIN proposal_category c ON c.id = s.category_id
@@ -952,7 +952,13 @@ async fn promotion(
         None | Some("auto") => Ok(Some(Promotion::Auto)),
         Some("offer_claim") => Ok(Some(Promotion::Offer {
             // Django's `DurationField`, stored in microseconds.
-            window: SignedDuration::from_micros(state.offer_claim_window.unwrap_or_default()),
+            window: SignedDuration::from_micros(
+                state
+                    .offer_claim_window
+                    .as_deref()
+                    .and_then(crate::dialect::micros_from_text)
+                    .unwrap_or_default(),
+            ),
             start,
         })),
         Some(mode) => {
@@ -1114,6 +1120,7 @@ async fn promote_party(
         let body = locale.t("A confirmed spot opened up and you have been enrolled automatically.");
         let payload = serde_json::json!({ "session_id": session_id }).to_string();
         let owner_id = owner.id;
+        let payload = crate::dialect::JsonText(&payload);
         db::query!(
             tx,
             "INSERT INTO notification (kind, title, body, url, payload, creation_time, read_at, recipient_id)
@@ -1139,16 +1146,22 @@ pub(crate) async fn fill_freed_seats(session: &SessionRow, domain: &str) -> lara
         let Some(promotion) = promotion(tx, session_id, &now).await? else {
             return Ok(0);
         };
-        let waiting_ids: Vec<i64> = db::query!(
+        // NOTE: a waiter's seat spends their sponsor's passes, so the sponsor is locked too.
+        let holders: Vec<i64> = db::query!(
             tx,
-            "SELECT user_id AS id FROM session_participant WHERE session_id = {session_id} AND status = 'waiting'"
+            "SELECT p.user_id AS id FROM session_participant p
+              WHERE p.session_id = {session_id} AND p.status = 'waiting'
+             UNION
+             SELECT u.manager_id AS id FROM session_participant p JOIN \"user\" u ON u.id = p.user_id
+              WHERE p.session_id = {session_id} AND p.status = 'waiting'
+                AND u.user_type = 'connected' AND u.manager_id IS NOT NULL"
         )
         .select_as::<Id>()
         .await?
         .into_iter()
         .map(|row| row.id)
         .collect();
-        lock_people(tx, &waiting_ids).await?;
+        lock_people(tx, &holders).await?;
         let waiting = waiters(tx, session, &now).await?;
         if waiting.is_empty() {
             return Ok(0);

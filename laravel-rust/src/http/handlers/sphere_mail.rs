@@ -179,7 +179,7 @@ async fn tell(event: &Pending, recipient: Recipient, (root_domain, now): (&str, 
         crate::deployment::link_origin(&event.domain),
         event.slug
     );
-    let payload = serde_json::json!({ "event_slug": event.slug }).to_string();
+    let payload = crate::dialect::JsonText(serde_json::json!({ "event_slug": event.slug }).to_string());
     let locale = if recipient.language == "en" {
         Locale::En
     } else {

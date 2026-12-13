@@ -11,6 +11,7 @@ use serde::Serialize;
 use crate::http::context::Locale;
 use crate::jobs::{self, Job};
 use crate::moderation_mail::reference;
+use crate::stamp::Stamp;
 
 /// Django's `STAFF_THREAD_POST_MAX_LENGTH`.
 const POST_MAX_LENGTH: usize = 4_000;
@@ -85,18 +86,18 @@ fn worded(post: &Post<'_>, case_reference: &str) -> (String, String) {
 /// # Errors
 ///
 /// Returns the database's error.
-pub(crate) async fn sync_staff(thread_ids: Option<&[i64]>, now: &str) -> laravel::Result<()> {
+pub(crate) async fn sync_staff(thread_ids: Option<&[i64]>, now: &Stamp) -> laravel::Result<()> {
     let staff: Vec<i64> = db::query!("SELECT id FROM \"user\" WHERE is_staff AND is_active ORDER BY id")
         .select_as::<(i64,)>()
         .await?
         .into_iter()
         .map(|(user_id,)| user_id)
         .collect();
-    let named = serde_json::to_string(&thread_ids.unwrap_or_default())?;
+    let named = crate::dialect::id_list(thread_ids.unwrap_or_default());
     let every = thread_ids.is_none();
     let threads: Vec<i64> = db::query!(
         "SELECT id FROM parley_conversation
-          WHERE kind = 'staff' AND ({every} OR id IN (SELECT value FROM json_each({named})))
+          WHERE kind = 'staff' AND ({every} OR id IN ({...named}))
           ORDER BY id"
     )
     .select_as::<(i64,)>()
@@ -129,9 +130,9 @@ pub(crate) async fn sync_staff(thread_ids: Option<&[i64]>, now: &str) -> laravel
         for joined in staff.iter().filter(|user_id| !present.contains(user_id)) {
             db::query!(
                 "INSERT INTO parley_conversation_member (state, is_admin, joined_at, updated_at, conversation_id, user_id)
-                 VALUES ('active', 0, {now}, {now}, {thread_id}, {joined})
+                 VALUES ('active', FALSE, {now}, {now}, {thread_id}, {joined})
                  ON CONFLICT (conversation_id, user_id)
-                 DO UPDATE SET state = 'active', is_admin = 0, updated_at = excluded.updated_at"
+                 DO UPDATE SET state = 'active', is_admin = FALSE, updated_at = excluded.updated_at"
             )
             .update()
             .await?;
@@ -147,7 +148,7 @@ pub(crate) async fn sync_staff(thread_ids: Option<&[i64]>, now: &str) -> laravel
 /// # Errors
 ///
 /// Returns the database's error, or a 404 for a case that does not exist.
-pub(crate) async fn thread_of(case_id: i64, now: &str) -> laravel::Result<i64> {
+pub(crate) async fn thread_of(case_id: i64, now: &Stamp) -> laravel::Result<i64> {
     let heading = super::staff_cases::heading(case_id).await?;
     if let Some(thread_id) = heading.0 {
         return Ok(thread_id);
@@ -208,7 +209,7 @@ async fn queue(thread_id: i64, post: &Post<'_>, case_reference: &str, nonce: &st
 /// # Errors
 ///
 /// Returns the database's error.
-pub(crate) async fn post(case_id: i64, post: &Post<'_>, nonce: &str, now: &str) -> laravel::Result<()> {
+pub(crate) async fn post(case_id: i64, post: &Post<'_>, nonce: &str, now: &Stamp) -> laravel::Result<()> {
     let thread_id = thread_of(case_id, now).await?;
     queue(thread_id, post, &reference(case_id), nonce).await
 }

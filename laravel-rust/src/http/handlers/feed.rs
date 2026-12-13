@@ -10,6 +10,7 @@ use crate::dates::{self, DateLeaf};
 use crate::http::context::Context;
 use crate::http::shell::{Preview, page_title, set_preview, shell, show_title};
 use crate::markdown;
+use crate::stamp::Stamp;
 
 const PAST_LIMIT: usize = 24;
 
@@ -18,11 +19,11 @@ struct EventRow {
     name: String,
     slug: String,
     description: String,
-    start_time: String,
-    end_time: String,
-    publication_time: Option<String>,
-    proposal_start_time: Option<String>,
-    proposal_end_time: Option<String>,
+    start_time: Stamp,
+    end_time: Stamp,
+    publication_time: Option<Stamp>,
+    proposal_start_time: Option<Stamp>,
+    proposal_end_time: Option<Stamp>,
     visibility: String,
     cover_image: String,
     session_count: i64,
@@ -34,8 +35,8 @@ pub(crate) struct EncounterRow {
     title: String,
     game: String,
     place: String,
-    start_time: String,
-    end_time: Option<String>,
+    start_time: Stamp,
+    end_time: Option<Stamp>,
     max_participants: i64,
     share_code: String,
     header_image: String,
@@ -229,7 +230,7 @@ async fn events(sphere_id: i64) -> laravel::Result<Vec<EventRow>> {
                   WHERE session.event_id = event.id AND session.deleted_at IS NULL
                     AND NOT EXISTS (
                       SELECT 1 FROM session_tracks JOIN track ON track.id = session_tracks.track_id
-                       WHERE session_tracks.session_id = session.id AND track.is_public = 0)
+                       WHERE session_tracks.session_id = session.id AND track.is_public = FALSE)
                 ) AS session_count
            FROM event WHERE event.sphere_id = {sphere_id}
           ORDER BY event.start_time ASC LIMIT 500"
@@ -253,7 +254,7 @@ pub(crate) async fn encounters(context: &Context, upcoming: bool) -> laravel::Re
                 (SELECT COUNT(*) FROM encounter_rsvp rsvp WHERE rsvp.encounter_id = encounter.id) AS rsvp_count
            FROM encounter JOIN \"user\" creator ON creator.id = encounter.creator_id
           WHERE encounter.sphere_id = {sphere_id}
-            AND (encounter.is_public = 1 OR encounter.creator_id = {viewer_id}
+            AND (encounter.is_public = TRUE OR encounter.creator_id = {viewer_id}
                  OR EXISTS (SELECT 1 FROM encounter_rsvp mine
                              WHERE mine.encounter_id = encounter.id AND mine.user_id = {viewer_id}))
             AND (encounter.end_time < {now} OR (encounter.end_time IS NULL AND encounter.start_time < {now})) = {past}
@@ -268,7 +269,7 @@ pub(crate) async fn encounters(context: &Context, upcoming: bool) -> laravel::Re
 async fn announcements(sphere_id: i64) -> laravel::Result<Vec<Announcement>> {
     db::query!(
         "SELECT id, title, content FROM announcement
-          WHERE sphere_id = {sphere_id} AND is_published = 1
+          WHERE sphere_id = {sphere_id} AND is_published = TRUE
           ORDER BY creation_time DESC LIMIT 50"
     )
     .select_as()

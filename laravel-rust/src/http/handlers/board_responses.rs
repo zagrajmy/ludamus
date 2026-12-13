@@ -20,6 +20,7 @@ use crate::http::context::{Context, Locale};
 use crate::http::handlers::crowd::fields;
 use crate::http::panel::Choice;
 use crate::http::shell::{set_title, shell};
+use crate::stamp::Stamp;
 
 const MESSAGE_MAX_LENGTH: usize = 1000;
 const NOTIFICATION_TITLE_MAX_LENGTH: usize = 255;
@@ -148,7 +149,7 @@ struct ResponseRow {
     user_name: String,
     message: String,
     decline_message: String,
-    creation_time: String,
+    creation_time: Stamp,
     party_name: String,
     contact: String,
     discord: String,
@@ -175,7 +176,7 @@ fn party_contact(contact: &str, discord: &str, email: &str) -> PartyContact {
 
 async fn own(listing_id: i64, user_id: i64) -> laravel::Result<Option<ResponseRow>> {
     db::default_connection()?
-        .query(response_select!("WHERE r.listing_id = ? AND r.user_id = ?"))
+        .query(response_select!("WHERE r.listing_id = $1 AND r.user_id = $2"))
         .bind(listing_id)
         .bind(user_id)
         .select_one_as()
@@ -184,7 +185,7 @@ async fn own(listing_id: i64, user_id: i64) -> laravel::Result<Option<ResponseRo
 
 async fn one(listing_id: i64, response_id: i64) -> laravel::Result<Option<ResponseRow>> {
     db::default_connection()?
-        .query(response_select!("WHERE r.listing_id = ? AND r.id = ?"))
+        .query(response_select!("WHERE r.listing_id = $1 AND r.id = $2"))
         .bind(listing_id)
         .bind(response_id)
         .select_one_as()
@@ -221,7 +222,7 @@ pub(crate) async fn counts(listing_id: i64) -> laravel::Result<ResponseCounts> {
         .query(concat!(
             "SELECT stage, COUNT(*) AS count FROM (SELECT ",
             stage_sql!(),
-            " AS stage FROM listing_response r JOIN listing l ON l.id = r.listing_id WHERE r.listing_id = ?)
+            " AS stage FROM listing_response r JOIN listing l ON l.id = r.listing_id WHERE r.listing_id = $1) AS staged
              GROUP BY stage"
         ))
         .bind(listing_id)
@@ -298,7 +299,7 @@ async fn language(user_id: i64) -> laravel::Result<Locale> {
 }
 
 /// Django's `_ring_board`: board notices land in the bell only, no mail.
-async fn ring(bell: Bell<'_>, now: &str) -> laravel::Result<()> {
+async fn ring(bell: Bell<'_>, now: &Stamp) -> laravel::Result<()> {
     let Bell {
         recipient_id,
         kind,
@@ -308,6 +309,7 @@ async fn ring(bell: Bell<'_>, now: &str) -> laravel::Result<()> {
         payload,
     } = bell;
     let title = truncate(&title);
+    let payload = crate::dialect::JsonText(&payload);
     db::query!(
         "INSERT INTO notification (kind, title, body, url, payload, creation_time, read_at, recipient_id)
          VALUES ({kind}, {title}, {body}, {url}, {payload}, {now}, NULL, {recipient_id})"
@@ -506,8 +508,8 @@ pub(crate) async fn index(
     let rows: Vec<ResponseRow> = db::default_connection()?
         .query(concat!(
             "SELECT * FROM (",
-            response_select!("WHERE r.listing_id = ?"),
-            ") WHERE stage = ? ORDER BY id"
+            response_select!("WHERE r.listing_id = $1"),
+            ") WHERE stage = $2 ORDER BY id"
         ))
         .bind(id)
         .bind(tab.as_str())
@@ -688,7 +690,7 @@ async fn join_party(
     listing: &board::ListingRow,
     party: Option<LedParty>,
     (id, response_id, member_id): (i64, i64, i64),
-    now: &str,
+    now: &Stamp,
 ) -> laravel::Result<(i64, String, bool)> {
     let author_id = listing.author_id;
     let title = listing.title.clone();
@@ -747,7 +749,7 @@ async fn ring_invited(
     listing: &board::ListingRow,
     member_id: i64,
     party_name: String,
-    now: &str,
+    now: &Stamp,
 ) -> laravel::Result<()> {
     let speaks = language(member_id).await?;
     let shown_party = if party_name.is_empty() {
@@ -830,7 +832,7 @@ pub(crate) async fn party_listings(
             let joined: Vec<ResponseRow> = db::default_connection()?
                 .query(concat!(
                     "SELECT * FROM (",
-                    response_select!("WHERE r.listing_id = ?"),
+                    response_select!("WHERE r.listing_id = $1"),
                     ") WHERE stage = 'joined' ORDER BY id"
                 ))
                 .bind(row.id)
