@@ -119,7 +119,7 @@ pub(crate) async fn activate(Params(slug): Params<String>, request: Request) -> 
     let now = context.now_stored();
     let revision = laravel::str::uuid().simple().to_string();
     db::query!(
-        "INSERT INTO user (password, last_login, is_superuser, date_joined, email, is_active, is_staff, name,
+        "INSERT INTO \"user\" (password, last_login, is_superuser, date_joined, email, is_active, is_staff, name,
              slug, user_type, username, discord_username, avatar_url, claim_token, email_verified,
              email_verification_sent_at, pending_email, age_band, privacy_revision, language, avatar_source,
              uploaded_avatar, manager_id)
@@ -163,7 +163,7 @@ pub(crate) async fn load(request: Request) -> laravel::Result<Response> {
         return Ok(go(referer_path(&request)));
     }
     let user_slug = format!("{CODE_PREFIX}{code}");
-    let user_id = db::query!("SELECT id FROM user WHERE slug = {user_slug} AND user_type = 'anonymous' LIMIT 1")
+    let user_id = db::query!("SELECT id FROM \"user\" WHERE slug = {user_slug} AND user_type = 'anonymous' LIMIT 1")
         .scalar::<i64>()
         .await?;
     let Some(user_id) = user_id else {
@@ -231,7 +231,7 @@ pub(crate) async fn code(context: &Context, request: &Request) -> laravel::Resul
         return Ok(None);
     };
     let user_slug = format!("{CODE_PREFIX}{code}");
-    let exists = db::query!("SELECT id FROM user WHERE slug = {user_slug} AND user_type = 'anonymous' LIMIT 1")
+    let exists = db::query!("SELECT id FROM \"user\" WHERE slug = {user_slug} AND user_type = 'anonymous' LIMIT 1")
         .scalar::<i64>()
         .await?
         .is_some();

@@ -347,7 +347,7 @@ impl Attribution {
         .await?;
         let managers: Vec<ManagerRow> = db::query!(
             "SELECT tm.track_id AS track_id, u.name AS name
-               FROM track_managers tm JOIN track t ON t.id = tm.track_id JOIN user u ON u.id = tm.user_id
+               FROM track_managers tm JOIN track t ON t.id = tm.track_id JOIN \"user\" u ON u.id = tm.user_id
               WHERE t.event_id = {event_id} ORDER BY u.name, u.id"
         )
         .select_as()

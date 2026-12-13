@@ -8,6 +8,7 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use crate::django_session;
+use crate::stamp::Stamp;
 
 #[derive(Debug, Clone, Serialize, db::FromRow)]
 #[serde(rename_all = "camelCase")]
@@ -76,22 +77,22 @@ async fn sphere_by_site(site_id: i64) -> laravel::Result<Option<Sphere>> {
 
 async fn viewer(user_id: i64, sphere_id: i64) -> laravel::Result<Option<Viewer>> {
     db::query!(
-        "SELECT user.id AS id, user.name AS name, user.username AS username, user.email AS email,
+        "SELECT \"user\".id AS id, \"user\".name AS name, \"user\".username AS username, \"user\".email AS email,
            CASE
-             WHEN user.avatar_source = 'uploaded' AND user.uploaded_avatar <> '' THEN '/media/' || user.uploaded_avatar
-             WHEN user.avatar_source = 'provider' AND user.avatar_url <> '' THEN user.avatar_url
-             WHEN user.avatar_source = 'gravatar' AND user.email <> '' THEN ''
-             WHEN user.avatar_url <> '' THEN user.avatar_url
+             WHEN \"user\".avatar_source = 'uploaded' AND \"user\".uploaded_avatar <> '' THEN '/media/' || \"user\".uploaded_avatar
+             WHEN \"user\".avatar_source = 'provider' AND \"user\".avatar_url <> '' THEN \"user\".avatar_url
+             WHEN \"user\".avatar_source = 'gravatar' AND \"user\".email <> '' THEN ''
+             WHEN \"user\".avatar_url <> '' THEN \"user\".avatar_url
              ELSE ''
            END AS avatar_url,
-           (user.avatar_url = '' OR user.avatar_source = 'gravatar') AND user.email <> ''
-             AND NOT (user.avatar_source = 'uploaded' AND user.uploaded_avatar <> '') AS use_gravatar,
-           user.is_superuser AS is_superuser,
+           (\"user\".avatar_url = '' OR \"user\".avatar_source = 'gravatar') AND \"user\".email <> ''
+             AND NOT (\"user\".avatar_source = 'uploaded' AND \"user\".uploaded_avatar <> '') AS use_gravatar,
+           \"user\".is_superuser AS is_superuser,
            (SELECT role FROM sphere_managers
-              WHERE sphere_managers.sphere_id = {sphere_id} AND sphere_managers.user_id = user.id
+              WHERE sphere_managers.sphere_id = {sphere_id} AND sphere_managers.user_id = \"user\".id
               LIMIT 1) AS sphere_role,
-           user.language AS language, user.age_band AS age_band, user.privacy_revision AS privacy_revision
-         FROM user WHERE user.id = {user_id} AND user.is_active = 1 LIMIT 1"
+           \"user\".language AS language, \"user\".age_band AS age_band, \"user\".privacy_revision AS privacy_revision
+         FROM \"user\" WHERE \"user\".id = {user_id} AND \"user\".is_active = TRUE LIMIT 1"
     )
     .select_one_as()
     .await
@@ -153,7 +154,7 @@ async fn remember_language(viewer: &Viewer, stated: Option<Locale>) -> laravel::
         return Ok(());
     }
     let user_id = viewer.id;
-    db::query!("UPDATE user SET language = {code} WHERE id = {user_id}")
+    db::query!("UPDATE \"user\" SET language = {code} WHERE id = {user_id}")
         .update()
         .await?;
     tracing::debug!(user_id, language = code, "user now browses in a new language");
@@ -161,7 +162,7 @@ async fn remember_language(viewer: &Viewer, stated: Option<Locale>) -> laravel::
 }
 
 /// Django's `_subscribe_visit` middleware: a signed-in visit follows the sphere, once.
-async fn subscribe_visit(user_id: i64, sphere_id: i64, now: &str) -> laravel::Result<()> {
+async fn subscribe_visit(user_id: i64, sphere_id: i64, now: &Stamp) -> laravel::Result<()> {
     // NOTE: read first, so a visit that changes nothing takes no write lock.
     let known = db::query!(
         "SELECT COUNT(*) FROM notification_subscription WHERE user_id = {user_id} AND sphere_id = {sphere_id}"
@@ -174,7 +175,7 @@ async fn subscribe_visit(user_id: i64, sphere_id: i64, now: &str) -> laravel::Re
     }
     let added = db::query!(
         "INSERT INTO notification_subscription (muted, source, creation_time, sphere_id, user_id)
-         VALUES (0, 'visit', {now}, {sphere_id}, {user_id})
+         VALUES (FALSE, 'visit', {now}, {sphere_id}, {user_id})
          ON CONFLICT (user_id, sphere_id) DO NOTHING"
     )
     .update()
@@ -185,10 +186,10 @@ async fn subscribe_visit(user_id: i64, sphere_id: i64, now: &str) -> laravel::Re
     Ok(())
 }
 
-/// Django stores datetimes as UTC text with microseconds, which sorts and compares as text.
+/// The time as Django keeps it (`crate::stamp`).
 #[must_use]
-pub(crate) fn stored(timestamp: Timestamp) -> String {
-    timestamp.strftime("%Y-%m-%d %H:%M:%S%.6f").to_string()
+pub(crate) fn stored(timestamp: Timestamp) -> Stamp {
+    Stamp::at(timestamp)
 }
 
 impl Context {
@@ -232,7 +233,7 @@ impl Context {
     }
 
     #[must_use]
-    pub(crate) fn now_stored(&self) -> String {
+    pub(crate) fn now_stored(&self) -> Stamp {
         stored(self.now)
     }
 
@@ -284,7 +285,7 @@ impl Context {
     pub(crate) fn stored_from_input(&self, value: &str) -> Option<String> {
         let civil: laravel::time::civil::DateTime = value.trim().parse().ok()?;
         let zoned = civil.to_zoned_datetime(self.zone.clone()).ok()?;
-        Some(stored(zoned.timestamp()))
+        Some(stored(zoned.timestamp()).into_string())
     }
 }
 

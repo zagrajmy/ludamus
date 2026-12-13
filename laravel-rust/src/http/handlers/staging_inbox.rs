@@ -225,7 +225,7 @@ pub(crate) async fn show(Query(query): Query<InboxQuery>, request: Request) -> l
     let Some(viewer_id) = context.viewer.as_ref().map(|viewer| viewer.id) else {
         return Err(laravel::abort(404));
     };
-    let is_staff = db::query!("SELECT is_staff FROM user WHERE id = {viewer_id}")
+    let is_staff = db::query!("SELECT is_staff FROM \"user\" WHERE id = {viewer_id}")
         .scalar::<bool>()
         .await?
         .unwrap_or(false);

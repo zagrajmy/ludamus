@@ -32,7 +32,7 @@ async fn candidates(owner: Owner, owner_id: i64) -> laravel::Result<Vec<(i64, St
     let rows = match owner {
         Owner::Party => {
             db::query!(
-                "SELECT u.id, u.age_band FROM user u
+                "SELECT u.id, u.age_band FROM \"user\" u
                   WHERE u.is_active AND u.user_type = 'active'
                     AND u.id IN (SELECT member_id FROM party_membership
                                   WHERE party_id = {owner_id} AND status = 'active')
@@ -43,7 +43,7 @@ async fn candidates(owner: Owner, owner_id: i64) -> laravel::Result<Vec<(i64, St
         }
         Owner::Encounter => {
             db::query!(
-                "SELECT u.id, u.age_band FROM user u
+                "SELECT u.id, u.age_band FROM \"user\" u
                   WHERE u.is_active AND u.user_type = 'active'
                     AND EXISTS (SELECT 1 FROM encounter e JOIN sphere s ON s.id = e.sphere_id
                                  WHERE e.id = {owner_id} AND s.parley_enabled)

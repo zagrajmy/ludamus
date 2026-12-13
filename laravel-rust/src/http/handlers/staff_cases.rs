@@ -269,8 +269,8 @@ macro_rules! case_select {
                          ELSE 'email' END AS kind,
                     (EXISTS (SELECT 1 FROM content_notice n WHERE n.case_id = c.id
                                AND n.category IN ('child_sexual_abuse', 'child_safety'))
-                     OR EXISTS (SELECT 1 FROM parley_report r JOIN user ru ON ru.id = r.reporter_id
-                                 LEFT JOIN user au ON au.id = r.reported_user_id
+                     OR EXISTS (SELECT 1 FROM parley_report r JOIN \"user\" ru ON ru.id = r.reporter_id
+                                 LEFT JOIN \"user\" au ON au.id = r.reported_user_id
                                  WHERE r.case_id = c.id AND (ru.age_band = '13_15' OR au.age_band = '13_15'))
                     ) AS child_safety,
                     SUBSTR(COALESCE(
@@ -280,8 +280,8 @@ macro_rules! case_select {
                                  ORDER BY e.created_at, e.id LIMIT 1), ''),
                         ''), 1, 200) AS title
                FROM moderation_case c
-               LEFT JOIN user a ON a.id = c.assignee_id
-               LEFT JOIN user d ON d.id = c.decided_by_id ",
+               LEFT JOIN \"user\" a ON a.id = c.assignee_id
+               LEFT JOIN \"user\" d ON d.id = c.decided_by_id ",
             $where
         )
     };
@@ -345,7 +345,7 @@ async fn staff_member(context: &Context) -> laravel::Result<StaffRow> {
     };
     let user_id = viewer.id;
     let found: Option<StaffRow> =
-        db::query!("SELECT id, name FROM user WHERE id = {user_id} AND is_staff = 1 AND is_active = 1")
+        db::query!("SELECT id, name FROM \"user\" WHERE id = {user_id} AND is_staff = 1 AND is_active = 1")
             .select_one_as()
             .await?;
     found.ok_or_else(|| laravel::abort(404))
@@ -400,8 +400,8 @@ async fn reports_of(case_id: i64) -> laravel::Result<Vec<ReportRow>> {
         "SELECT r.room_id AS room_id, r.body AS body, COALESCE(NULLIF(r.author_name, ''), au.name, '') AS author_name,
                 ru.name AS reporter_name, ru.email AS reporter_email, r.reason AS reason, r.status AS status,
                 r.decision AS decision, r.ground AS ground, r.decision_text AS decision_text
-           FROM parley_report r JOIN user ru ON ru.id = r.reporter_id
-           LEFT JOIN user au ON au.id = r.reported_user_id
+           FROM parley_report r JOIN \"user\" ru ON ru.id = r.reporter_id
+           LEFT JOIN \"user\" au ON au.id = r.reported_user_id
           WHERE r.case_id = {case_id} ORDER BY r.id"
     )
     .select_as()
@@ -423,7 +423,7 @@ async fn reply_target(
     .select_as()
     .await?;
     let statements: Vec<PersonRow> = db::query!(
-        "SELECT u.email AS address, u.name AS name FROM statement_of_reasons s JOIN user u ON u.id = s.user_id
+        "SELECT u.email AS address, u.name AS name FROM statement_of_reasons s JOIN \"user\" u ON u.id = s.user_id
           WHERE s.case_id = {case_id}"
     )
     .select_as()
@@ -534,7 +534,7 @@ fn statement_of<'a>(context: &'a Context, form: &'a DecisionEcho) -> Statement<'
 
 async fn staff_choices() -> laravel::Result<Vec<Choice>> {
     let staff: Vec<StaffRow> =
-        db::query!("SELECT id, name FROM user WHERE is_staff = 1 AND is_active = 1 ORDER BY name, id")
+        db::query!("SELECT id, name FROM \"user\" WHERE is_staff = 1 AND is_active = 1 ORDER BY name, id")
             .select_as()
             .await?;
     Ok(staff
@@ -550,7 +550,7 @@ async fn thread_of(case_id: i64) -> laravel::Result<Vec<CaseEmailRow>> {
     let emails: Vec<EmailRow> = db::query!(
         "SELECT e.direction AS direction, e.address AS address, e.name AS name, e.subject AS subject,
                 e.body AS body, e.attachments AS attachments, u.name AS sent_by_name, e.created_at AS created_at
-           FROM case_email e LEFT JOIN user u ON u.id = e.sent_by_id
+           FROM case_email e LEFT JOIN \"user\" u ON u.id = e.sent_by_id
           WHERE e.case_id = {case_id} ORDER BY e.created_at, e.id"
     )
     .select_as()
@@ -824,7 +824,7 @@ pub(crate) async fn assign(Params(case_id): Params<i64>, request: Request) -> la
             inertia::flash("error", context.locale.t("Pick someone on staff."))?;
             return Ok(to_case(case_id));
         };
-        let staff = db::query!("SELECT COUNT(*) FROM user WHERE id = {user_id} AND is_staff = 1 AND is_active = 1")
+        let staff = db::query!("SELECT COUNT(*) FROM \"user\" WHERE id = {user_id} AND is_staff = 1 AND is_active = 1")
             .scalar::<i64>()
             .await?
             .unwrap_or(0);
@@ -919,7 +919,7 @@ async fn find_account(identifier: &str) -> laravel::Result<Option<i64>> {
         id: i64,
     }
     let found: Vec<Found> = db::query!(
-        "SELECT id FROM user WHERE username = {identifier} OR LOWER(email) = LOWER({identifier}) OR slug = {identifier}
+        "SELECT id FROM \"user\" WHERE username = {identifier} OR LOWER(email) = LOWER({identifier}) OR slug = {identifier}
           LIMIT 2"
     )
     .select_as()
@@ -987,7 +987,7 @@ async fn open_reports(case_id: i64) -> laravel::Result<Vec<OpenReport>> {
     db::query!(
         "SELECT r.id, r.room_id, r.message_id, r.reported_user_id, ru.email AS reporter_email,
                 ru.language AS reporter_language
-           FROM parley_report r JOIN user ru ON ru.id = r.reporter_id
+           FROM parley_report r JOIN \"user\" ru ON ru.id = r.reporter_id
           WHERE r.case_id = {case_id} AND r.status = 'open' ORDER BY r.id"
     )
     .select_as()
@@ -1138,7 +1138,7 @@ async fn explain_reported(
 
 /// Mails the affected account its statement of reasons.
 async fn explain(context: &Context, case_id: i64, user_id: i64, form: &DecisionEcho) -> laravel::Result<()> {
-    let account: Option<AccountRow> = db::query!("SELECT email, language FROM user WHERE id = {user_id}")
+    let account: Option<AccountRow> = db::query!("SELECT email, language FROM \"user\" WHERE id = {user_id}")
         .select_one_as()
         .await?;
     if let Some(account) = account.filter(|account| !account.email.is_empty()) {
@@ -1248,7 +1248,7 @@ pub(crate) async fn decide(Params(case_id): Params<i64>, request: Request) -> la
         }
         Some(user_id)
     };
-    let ruling = Ruling::of(&form, affected, context.now_stored());
+    let ruling = Ruling::of(&form, affected, context.now_stored().into_string());
     // NOTE: deleted before the decision commits; a miss leaves it open.
     if !reports.is_empty() && form.decision == "content_removed" && delete_reported(&reports, context.now).await? > 0 {
         inertia::flash(

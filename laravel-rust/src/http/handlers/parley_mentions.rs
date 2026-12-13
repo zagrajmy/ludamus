@@ -282,7 +282,7 @@ async fn chats_for(user_id: i64, mentions: &[Mention]) -> laravel::Result<(Vec<C
         .collect();
     let wanted = serde_json::to_string(&wanted)?;
     let names: BTreeMap<String, String> =
-        db::query!("SELECT id, name, email FROM user WHERE id IN (SELECT value FROM json_each({wanted}))")
+        db::query!("SELECT id, name, email FROM \"user\" WHERE id IN (SELECT value FROM json_each({wanted}))")
             .select_as::<(i64, String, String)>()
             .await?
             .into_iter()
@@ -320,7 +320,7 @@ async fn deliver(user_id: i64, mentions: &[Mention], root_domain: &str, now: Tim
     let recipient: Option<Recipient> = db::query!(
         "SELECT u.is_active AND u.user_type = 'active' AS active, u.email, u.email_verified, u.language,
                 m.enabled, m.last_sent_at
-           FROM user u LEFT JOIN parley_mention_mail m ON m.user_id = u.id
+           FROM \"user\" u LEFT JOIN parley_mention_mail m ON m.user_id = u.id
           WHERE u.id = {user_id}"
     )
     .select_one_as()

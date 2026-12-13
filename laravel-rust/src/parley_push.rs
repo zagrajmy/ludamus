@@ -348,7 +348,7 @@ async fn membership(conversation_id: i64, now: Timestamp) -> laravel::Result<Opt
                 u.is_active AND u.user_type = 'active' AS signs_in
            FROM parley_conversation c
            JOIN parley_conversation_member m ON m.conversation_id = c.id
-           JOIN user u ON u.id = m.user_id
+           JOIN \"user\" u ON u.id = m.user_id
           WHERE c.id = {conversation_id}
           ORDER BY m.id"
     )

@@ -32,7 +32,7 @@ pub(crate) async fn find_user(identifier: &str) -> laravel::Result<Option<i64>> 
         return Ok(None);
     }
     db::query!(
-        "SELECT id FROM user
+        "SELECT id FROM \"user\"
           WHERE LOWER(username) = LOWER({identifier}) OR LOWER(email) = LOWER({identifier})
           ORDER BY id LIMIT 1"
     )
@@ -51,13 +51,15 @@ pub(crate) async fn set_flag(identifier: &str, flag: Flag, value: bool) -> larav
         };
         let updated = match flag {
             Flag::Staff => {
-                db::query!("UPDATE user SET is_staff = {value} WHERE id = {user_id} AND is_staff <> {value}")
+                db::query!("UPDATE \"user\" SET is_staff = {value} WHERE id = {user_id} AND is_staff <> {value}")
             }
             Flag::Superuser => {
-                db::query!("UPDATE user SET is_superuser = {value} WHERE id = {user_id} AND is_superuser <> {value}")
+                db::query!(
+                    "UPDATE \"user\" SET is_superuser = {value} WHERE id = {user_id} AND is_superuser <> {value}"
+                )
             }
             Flag::Active => {
-                db::query!("UPDATE user SET is_active = {value} WHERE id = {user_id} AND is_active <> {value}")
+                db::query!("UPDATE \"user\" SET is_active = {value} WHERE id = {user_id} AND is_active <> {value}")
             }
         }
         .update()
@@ -216,7 +218,7 @@ pub(crate) async fn ring_as_written(
         db::query!(
             "INSERT INTO notification (kind, title, body, url, payload, creation_time, read_at, recipient_id)
              SELECT {kind}, {title}, {body}, {url}, {payload}, {at}, NULL, id
-               FROM user WHERE id IN (SELECT value FROM json_each({ids})) ORDER BY id"
+               FROM \"user\" WHERE id IN (SELECT value FROM json_each({ids})) ORDER BY id"
         )
         .insert()
         .await

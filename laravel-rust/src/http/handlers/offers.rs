@@ -44,7 +44,7 @@ struct Reader {
 }
 
 async fn language(user_id: i64) -> laravel::Result<Locale> {
-    let reader: Option<Reader> = db::query!("SELECT language FROM user WHERE id = {user_id}")
+    let reader: Option<Reader> = db::query!("SELECT language FROM \"user\" WHERE id = {user_id}")
         .select_one_as()
         .await?;
     Ok(reader.map_or(Locale::Pl, |reader| locale_of(&reader.language)))
@@ -125,7 +125,7 @@ pub(crate) async fn offer_party(
     tracing::info!(
         session_id = session.id,
         participation_id = first,
-        until,
+        until = %until,
         "waiting party offered a seat"
     );
     Ok(ids.len())
@@ -147,7 +147,7 @@ async fn offered_party(token: &str) -> laravel::Result<Vec<OfferedRow>> {
         "SELECT p.id AS id, p.session_id AS session_id,
                 p.offer_expires_at AS offer_expires_at, p.user_id AS user_id, u.user_type AS user_type,
                 u.manager_id AS manager_id
-           FROM session_participant p JOIN user u ON u.id = p.user_id
+           FROM session_participant p JOIN \"user\" u ON u.id = p.user_id
           WHERE p.claim_token = {token} AND p.status = 'offered' AND p.claim_token <> ''
           ORDER BY p.id"
     )

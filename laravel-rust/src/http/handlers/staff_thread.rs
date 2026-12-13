@@ -86,7 +86,7 @@ fn worded(post: &Post<'_>, case_reference: &str) -> (String, String) {
 ///
 /// Returns the database's error.
 pub(crate) async fn sync_staff(thread_ids: Option<&[i64]>, now: &str) -> laravel::Result<()> {
-    let staff: Vec<i64> = db::query!("SELECT id FROM user WHERE is_staff AND is_active ORDER BY id")
+    let staff: Vec<i64> = db::query!("SELECT id FROM \"user\" WHERE is_staff AND is_active ORDER BY id")
         .select_as::<(i64,)>()
         .await?
         .into_iter()

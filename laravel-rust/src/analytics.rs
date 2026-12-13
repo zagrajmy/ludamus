@@ -142,7 +142,7 @@ async fn revision(session_key: Option<String>) -> laravel::Result<String> {
         return Ok("off".to_owned());
     };
     let row: Option<Standing> =
-        db::query!("SELECT is_active, age_band, privacy_revision FROM user WHERE id = {user_id}")
+        db::query!("SELECT is_active, age_band, privacy_revision FROM \"user\" WHERE id = {user_id}")
             .select_one_as()
             .await?;
     Ok(match row {

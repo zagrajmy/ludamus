@@ -84,7 +84,7 @@ pub(crate) async fn log(Params(slug): Params<String>, request: Request) -> larav
                 l.old_start_time AS old_start_time, l.new_start_time AS new_start_time
            FROM schedule_change_log l
            JOIN session s ON s.id = l.session_id
-           LEFT JOIN user u ON u.id = l.user_id
+           LEFT JOIN \"user\" u ON u.id = l.user_id
            LEFT JOIN space os ON os.id = l.old_space_id
            LEFT JOIN space ns ON ns.id = l.new_space_id
           WHERE l.event_id = {event_id}
@@ -233,7 +233,7 @@ async fn track_progress(event_id: i64) -> laravel::Result<Vec<TrackProgress>> {
     .await?;
     let managers: Vec<(i64, String)> = db::query!(
         "SELECT tm.track_id AS id, u.name AS name FROM track_managers tm
-           JOIN track t ON t.id = tm.track_id JOIN user u ON u.id = tm.user_id
+           JOIN track t ON t.id = tm.track_id JOIN \"user\" u ON u.id = tm.user_id
           WHERE t.event_id = {event_id} ORDER BY u.name, u.id"
     )
     .select_as::<Named>()

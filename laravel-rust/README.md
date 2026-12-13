@@ -69,6 +69,22 @@ compare when `tsrs` reports something surprising.
 tables without rows. After a Django migration, regenerate it from a seeded
 database with `npm run schema:fixture -- path/to/dev.sqlite3`.
 
+## Postgres
+
+Production runs Postgres; the app has grown up on SQLite and runs on Postgres
+only where a test proves it. `tests/seats.rs` runs on both: set
+`TEST_POSTGRES_URL=postgres://user:password@host/database` and each test builds
+`tests/fixtures/schema.pg.sql` in a schema of its own. Regenerate that fixture
+after a Django migration: run `django-admin migrate` with `USE_POSTGRES=1`
+against an empty database, then `bash scripts/schema-fixture-pg.sh <its URL>`.
+
+A time column is `timestamptz` there, which takes and gives no text: bind and
+read times as `crate::stamp::Stamp` (`stored()` makes one), not `String`. Quote
+the `"user"` table, write booleans as `TRUE`/`FALSE`, and expand id lists with
+`IN ({...ids})` rather than `json_each`. Seat decisions lock the session row and
+then the people (`enroll::lock_session`, `enroll::lock_people`), as Django's
+`SeatDesk` does; on SQLite the write lock (`crate::write`) does that job.
+
 ## Page types come from the Rust structs
 
 A struct sent to a page as props, or returned as JSON, derives `ts_rs::TS` next

@@ -1,0 +1,294 @@
+//! Signups that race for seats. Django proves these laws for its own lock order
+//! (`.claude/skills/verify-enrollment-seats`): no session seats more people than its limit, and
+//! nobody holds seats in two sessions whose agenda items overlap. Here the requests go to the
+//! enroll page's one-click footer at the same time.
+//!
+//! On SQLite the write lock lets one seat decision run at a time. With `TEST_POSTGRES_URL` set
+//! (`postgres://user:password@host/database`) the same tests run on Postgres, each in a schema of
+//! its own built from `tests/fixtures/schema.pg.sql`, where only row locks keep the laws.
+
+#[cfg(test)]
+mod seats {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use base64::Engine;
+    use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+    use hmac::{Hmac, KeyInit, Mac};
+    use laravel::db;
+    use laravel::testing::TestResponse;
+    use laravel::testing::prelude::*;
+    use sha2::{Digest, Sha256};
+
+    const SQLITE_SCHEMA: &str = include_str!("fixtures/schema.sql");
+    const POSTGRES_SCHEMA: &str = include_str!("fixtures/schema.pg.sql");
+    const SECRET: &str = "seats-test-secret";
+    const HOST: &str = "seats.test";
+    const PASSWORD: &str = "pbkdf2_sha256$1$salt$hash";
+    /// People who race; each signs in with a session of their own. Six, as the last-seat race
+    /// joins six requests.
+    const RACERS: i64 = 6;
+
+    static DATABASES: AtomicUsize = AtomicUsize::new(0);
+
+    fn postgres_url() -> Option<String> {
+        std::env::var("TEST_POSTGRES_URL").ok().filter(|url| !url.is_empty())
+    }
+
+    fn schema_name() -> String {
+        format!(
+            "seats_{}_{}",
+            std::process::id(),
+            DATABASES.fetch_add(1, Ordering::Relaxed)
+        )
+    }
+
+    fn seats_app() -> Application {
+        let schema = schema_name();
+        let (connection, url) = postgres_url().map_or_else(
+            || {
+                let path = std::env::temp_dir().join(format!("zagrajmy-{schema}.sqlite3"));
+                for suffix in ["", "-wal", "-shm"] {
+                    drop(std::fs::remove_file(format!("{}{suffix}", path.display())));
+                }
+                (
+                    "sqlite",
+                    format!("sqlite://{}?mode=rwc&journal_mode=wal", path.display()),
+                )
+            },
+            |base| {
+                let separator = if base.contains('?') { '&' } else { '?' };
+                create_schema(&base, &schema);
+                ("pgsql", format!("{base}{separator}options=-c%20search_path%3D{schema}"))
+            },
+        );
+        app::configure()
+            .for_testing(env!("CARGO_MANIFEST_DIR"))
+            .with_envs([
+                ("APP_URL", format!("http://{HOST}")),
+                ("DB_CONNECTION", connection.to_owned()),
+                ("DATABASE_URL", url),
+                ("DJANGO_SECRET_KEY", SECRET.to_owned()),
+                ("INERTIA_SSR", "false".to_owned()),
+                ("LOG_LEVEL", "error".to_owned()),
+            ])
+            .create()
+    }
+
+    /// The test's own schema, made before its app boots and makes the job table in it.
+    fn create_schema(base: &str, schema: &str) {
+        use db::sqlx::{Connection, Executor};
+        // NOTE: the name comes from `schema_name`.
+        let sql = format!("CREATE SCHEMA {schema}");
+        let base = base.to_owned();
+        std::thread::spawn(move || {
+            tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .expect("a runtime for the schema")
+                .block_on(async {
+                    let mut connection = db::sqlx::PgConnection::connect(&base).await?;
+                    connection.execute(db::sqlx::AssertSqlSafe(sql)).await?;
+                    connection.close().await
+                })
+        })
+        .join()
+        .expect("the schema thread finishes")
+        .expect("the test's schema is made");
+    }
+
+    async fn build_schema() -> laravel::Result<()> {
+        let connection = db::default_connection()?;
+        if postgres_url().is_some() {
+            connection.query(POSTGRES_SCHEMA).unprepared().await?;
+            // NOTE: a seat's write waits before it lands, so every racer reads the seats while
+            // the first holder's write is still open: only a lock decides who gets in then.
+            connection
+                .query(
+                    "CREATE FUNCTION slow_seat() RETURNS trigger LANGUAGE plpgsql AS
+                       $$ BEGIN PERFORM pg_sleep(0.3); RETURN NEW; END $$;
+                     CREATE TRIGGER slow_seat BEFORE INSERT ON session_participant
+                       FOR EACH ROW EXECUTE FUNCTION slow_seat();",
+                )
+                .unprepared()
+                .await?;
+        } else {
+            connection.query(SQLITE_SCHEMA).unprepared().await?;
+        }
+        app::jobs::create_table().await?;
+        Ok(())
+    }
+
+    fn salted_hmac(salt: &str, value: &[u8]) -> Vec<u8> {
+        let key = Sha256::digest(format!("{salt}{SECRET}").as_bytes());
+        let mut mac = Hmac::<Sha256>::new_from_slice(&key).expect("HMAC takes a key of any length");
+        mac.update(value);
+        mac.finalize().into_bytes().to_vec()
+    }
+
+    fn hex(bytes: &[u8]) -> String {
+        bytes
+            .iter()
+            .flat_map(|byte| [byte >> 4, byte & 0x0f])
+            .filter_map(|nibble| char::from_digit(u32::from(nibble), 16))
+            .collect()
+    }
+
+    /// What `django.contrib.sessions` stores for a signed-in user, signed as Django signs it.
+    fn session_data(user_id: i64) -> String {
+        let auth_hash = hex(&salted_hmac(
+            "django.contrib.auth.models.AbstractBaseUser.get_session_auth_hash",
+            PASSWORD.as_bytes(),
+        ));
+        let payload = format!(r#"{{"_auth_user_id":"{user_id}","_auth_user_hash":"{auth_hash}"}}"#);
+        let value = format!("{}:1tUZ7a", URL_SAFE_NO_PAD.encode(payload));
+        let signature = URL_SAFE_NO_PAD.encode(salted_hmac(
+            "django.contrib.sessions.SessionStoresigner",
+            value.as_bytes(),
+        ));
+        format!("{value}:{signature}")
+    }
+
+    fn session_key(user_id: i64) -> String {
+        format!("racer-{user_id}-session-key")
+    }
+
+    /// A sphere with one event whose enrollment is open, and the people who race.
+    async fn seed() -> laravel::Result<()> {
+        build_schema().await?;
+        db::query!(
+            "INSERT INTO django_site (id, name, domain) VALUES (1, 'Seats', 'seats.test');
+             INSERT INTO sphere (id, name, site_id, allow_facilitator_session_edit, logo, logo_original_name,
+                   encounters_policy, event_cover_buttons_at_bottom, visibility, parley_enabled,
+                   parley_events_enabled, parley_organizers_enabled, require_session_space)
+             VALUES (1, 'Seats', 1, FALSE, '', '', 'disabled', FALSE, 'public', FALSE, FALSE, FALSE, FALSE);
+             INSERT INTO event (id, name, slug, description, start_time, end_time, sphere_id, cover_image, logo,
+                   auto_confirm_sessions, use_session_cover_placeholders, use_participants_label,
+                   cover_image_original_name, logo_original_name, address, visibility)
+             VALUES (1, 'Con', 'con', '', '2998-05-01 08:00:00', '2998-05-03 20:00:00', 1, '', '',
+                   FALSE, FALSE, FALSE, '', '', '', 'public');
+             INSERT INTO enrollment_config (id, start_time, end_time, percentage_slots, event_id, limit_to_end_time,
+                   banner_text, max_waitlist_sessions, restrict_to_configured_users, allow_anonymous_enrollment)
+             VALUES (1, '2000-01-01 00:00:00', '2998-04-30 00:00:00', 100, 1, FALSE, '', 0, FALSE, FALSE);"
+        )
+        .unprepared()
+        .await?;
+        for id in 1..=RACERS {
+            let (email, username, key, data) = (
+                format!("racer{id}@seats.test"),
+                format!("racer{id}"),
+                session_key(id),
+                session_data(id),
+            );
+            db::query!(
+                "INSERT INTO \"user\" (id, password, is_superuser, date_joined, email, is_active, is_staff, name, slug,
+                       user_type, username, discord_username, avatar_url, claim_token, email_verified,
+                       pending_email, age_band, privacy_revision, language, avatar_source, uploaded_avatar)
+                 VALUES ({id}, {PASSWORD}, FALSE, '2000-01-01 00:00:00', {email}, TRUE, FALSE, {username},
+                       {username}, 'active', {username}, '', '', '', TRUE, '', '',
+                       '00000000-0000-0000-0000-000000000000', 'en', 'gravatar', '')"
+            )
+            .insert()
+            .await?;
+            db::query!(
+                "INSERT INTO django_session (session_key, session_data, expire_date)
+                 VALUES ({key}, {data}, '2999-01-01 00:00:00')"
+            )
+            .insert()
+            .await?;
+        }
+        Ok(())
+    }
+
+    /// An accepted session of the event with `limit` seats, on the agenda from `start` to `end`.
+    async fn insert_session(id: i64, limit: i64, start: &str, end: &str) -> laravel::Result<()> {
+        let slug = format!("session-{id}");
+        db::query!(
+            "INSERT INTO session (id, title, slug, description, creation_time, modification_time, participants_limit,
+                 min_age, status, contact_email, duration, cover_image, event_id, ident, cover_image_original_name,
+                 facilitator_name, schedule_confirmed, contact_language)
+             VALUES ({id}, {slug}, {slug}, '', '2000-01-01 00:00:00', '2000-01-01 00:00:00', {limit}, 0,
+                 'accepted', '', '', '', 1, {slug}, '', '', TRUE, 'en')"
+        )
+        .insert()
+        .await?;
+        // NOTE: literals, which either database reads as a time; a text parameter is no time to Postgres.
+        let sql = format!(
+            "INSERT INTO agenda_item (id, session_id, start_time, end_time) VALUES ({id}, {id}, '{start}', '{end}')"
+        );
+        db::default_connection()?
+            .query(db::sqlx::AssertSqlSafe(sql))
+            .insert()
+            .await?;
+        Ok(())
+    }
+
+    /// The enroll page's one-click footer: `user_id` asks for a seat in `session_id`.
+    async fn enroll(app: &Application, session_id: i64, user_id: i64) -> TestResponse {
+        app.post(format!("/event/con/session/{session_id}/enrollment/"))
+            .cookie("sessionid", session_key(user_id))
+            .header("x-enroll-footer", "1")
+            .form([(format!("user_{user_id}"), "enroll")])
+            .await
+    }
+
+    async fn confirmed(sql: &'static str, id: i64) -> laravel::Result<i64> {
+        let found = db::default_connection()?.query(sql).bind(id).scalar::<i64>().await?;
+        Ok(found.unwrap_or_default())
+    }
+
+    #[laravel::test(app = seats_app)]
+    async fn the_last_seat_goes_to_one_of_many_at_once(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_session(1, 1, "2998-05-01 10:00:00", "2998-05-01 11:00:00").await?;
+
+        let responses = tokio::join!(
+            enroll(&app, 1, 1),
+            enroll(&app, 1, 2),
+            enroll(&app, 1, 3),
+            enroll(&app, 1, 4),
+            enroll(&app, 1, 5),
+            enroll(&app, 1, 6),
+        );
+        for response in [
+            responses.0,
+            responses.1,
+            responses.2,
+            responses.3,
+            responses.4,
+            responses.5,
+        ] {
+            response.assert_status(200);
+        }
+
+        let seated = confirmed(
+            "SELECT COUNT(*) FROM session_participant WHERE session_id = $1 AND status = 'confirmed'",
+            1,
+        )
+        .await?;
+        assert_eq!(seated, 1, "one seat, one person in it");
+        Ok(())
+    }
+
+    #[laravel::test(app = seats_app)]
+    async fn one_person_racing_into_two_overlapping_sessions_gets_one_seat(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_session(1, 5, "2998-05-01 10:00:00", "2998-05-01 12:00:00").await?;
+        insert_session(2, 5, "2998-05-01 11:00:00", "2998-05-01 13:00:00").await?;
+
+        for user_id in 1..=RACERS {
+            let (first, second) = tokio::join!(enroll(&app, 1, user_id), enroll(&app, 2, user_id));
+            first.assert_status(200);
+            second.assert_status(200);
+        }
+
+        for user_id in 1..=RACERS {
+            let seats = confirmed(
+                "SELECT COUNT(*) FROM session_participant WHERE user_id = $1 AND status = 'confirmed'",
+                user_id,
+            )
+            .await?;
+            assert_eq!(seats, 1, "racer {user_id} holds one of the two overlapping seats");
+        }
+        Ok(())
+    }
+}

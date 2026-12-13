@@ -129,7 +129,7 @@ async fn target(
     };
     let user_slug = format!("{CODE_PREFIX}{code}");
     let user: Option<CodeUser> =
-        db::query!("SELECT id, name FROM user WHERE slug = {user_slug} AND user_type = 'anonymous' LIMIT 1")
+        db::query!("SELECT id, name FROM \"user\" WHERE slug = {user_slug} AND user_type = 'anonymous' LIMIT 1")
             .select_one_as()
             .await?;
     let Some(user) = user else {
@@ -281,7 +281,7 @@ pub(crate) async fn show(
 /// Django's `_update_name`: under the seat lock, the name the visitor typed becomes the code's.
 async fn rename(tx: &mut db::AnyTransaction<'_>, user_id: i64, name: &str) -> laravel::Result<()> {
     if !name.is_empty() {
-        db::query!(tx, "UPDATE user SET name = {name} WHERE id = {user_id}")
+        db::query!(tx, "UPDATE \"user\" SET name = {name} WHERE id = {user_id}")
             .update()
             .await?;
     }

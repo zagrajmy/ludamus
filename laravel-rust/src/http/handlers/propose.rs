@@ -328,7 +328,7 @@ async fn account_answers(context: &Context, personal: &[OrgField]) -> laravel::R
         return Ok((String::new(), Map::new()));
     };
     let user_id = viewer.id;
-    let handle = db::query!("SELECT discord_username FROM user WHERE id = {user_id}")
+    let handle = db::query!("SELECT discord_username FROM \"user\" WHERE id = {user_id}")
         .scalar::<String>()
         .await?
         .unwrap_or_default();
@@ -1573,7 +1573,7 @@ async fn proposal<'a>(
             Locale::En => "en",
             Locale::Pl => "pl",
         },
-        now: stored(laravel::now().timestamp()),
+        now: stored(laravel::now().timestamp()).into_string(),
         cover: pop_cover(state)?,
         offered: wizard
             .offers
@@ -1729,7 +1729,7 @@ async fn host_answers(
     if let (Some(user_id), Some(handle)) = (proposal.user_id, &proposal.discord) {
         let filled = db::query!(
             tx,
-            "UPDATE user SET discord_username = {handle} WHERE id = {user_id} AND discord_username = ''"
+            "UPDATE \"user\" SET discord_username = {handle} WHERE id = {user_id} AND discord_username = ''"
         )
         .update()
         .await?;

@@ -52,7 +52,7 @@ impl AgeAnswer {
 }
 
 async fn age_band(user_id: i64) -> laravel::Result<AgeAnswer> {
-    let raw = db::query!("SELECT age_band FROM user WHERE id = {user_id}")
+    let raw = db::query!("SELECT age_band FROM \"user\" WHERE id = {user_id}")
         .scalar::<String>()
         .await?
         .unwrap_or_default();
@@ -125,7 +125,7 @@ pub(crate) async fn update_age(request: Request) -> laravel::Result<Response> {
         let revision = laravel::str::uuid().simple().to_string();
         write::transaction(async |_tx| {
             db::query!(
-                "UPDATE user SET age_band = 'unknown', privacy_revision = {revision}, is_active = 0 WHERE id = {user_id}"
+                "UPDATE \"user\" SET age_band = 'unknown', privacy_revision = {revision}, is_active = 0 WHERE id = {user_id}"
             )
             .update()
             .await?;
@@ -147,7 +147,7 @@ pub(crate) async fn update_age(request: Request) -> laravel::Result<Response> {
     if previous != answer {
         let revision = laravel::str::uuid().simple().to_string();
         write::transaction(async |_tx| {
-            db::query!("UPDATE user SET age_band = {band}, privacy_revision = {revision} WHERE id = {user_id}")
+            db::query!("UPDATE \"user\" SET age_band = {band}, privacy_revision = {revision} WHERE id = {user_id}")
                 .update()
                 .await?;
             crate::parley_push::age_changed(user_id).await

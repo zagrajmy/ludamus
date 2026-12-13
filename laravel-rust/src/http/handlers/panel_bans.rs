@@ -54,7 +54,7 @@ pub(crate) async fn index(Params(slug): Params<String>, request: Request) -> lar
     let found: Vec<BanRecord> = db::query!(
         "SELECT b.id AS id, u.name AS name, u.email AS email, b.reason AS reason,
                 CAST(b.created_at AS TEXT) AS created_at
-           FROM event_ban b JOIN user u ON u.id = b.user_id
+           FROM event_ban b JOIN \"user\" u ON u.id = b.user_id
           WHERE b.event_id = {event_id}
           ORDER BY u.name, b.id"
     )
@@ -84,7 +84,7 @@ pub(crate) struct BanInput {
 /// Django's `_resolve_user`: the oldest account whose username or email matches, ignoring case.
 async fn resolve_user(identifier: &str) -> laravel::Result<Option<i64>> {
     db::query!(
-        "SELECT id FROM user
+        "SELECT id FROM \"user\"
           WHERE LOWER(username) = LOWER({identifier}) OR LOWER(email) = LOWER({identifier})
           ORDER BY id LIMIT 1"
     )

@@ -102,7 +102,7 @@ async fn admitted(request: &Request, writes: bool) -> laravel::Result<Result<Sph
 async fn roster(sphere_id: i64, guild_id: i64) -> laravel::Result<Vec<RosterRow>> {
     let records: Vec<RosterRecord> = db::query!(
         "SELECT gm.id AS id, 0 AS imported, u.name AS name, COALESCE(u.email, '') AS subtitle
-           FROM guild_membership gm JOIN user u ON u.id = gm.member_id
+           FROM guild_membership gm JOIN \"user\" u ON u.id = gm.member_id
           WHERE gm.guild_id = {guild_id} AND gm.sphere_id = {sphere_id}
          UNION ALL
          SELECT f.id, 1, f.display_name, e.name
@@ -470,7 +470,7 @@ async fn assign(sphere_id: i64, guild_id: i64, identifier: &str, now: &str) -> l
     }
     let handle = name.trim_start_matches('@').to_owned();
     let by_email: Option<i64> = db::query!(
-        "SELECT id FROM user WHERE LOWER(email) = LOWER({handle}) AND user_type = 'active' ORDER BY id LIMIT 1"
+        "SELECT id FROM \"user\" WHERE LOWER(email) = LOWER({handle}) AND user_type = 'active' ORDER BY id LIMIT 1"
     )
     .scalar()
     .await?;
@@ -478,7 +478,7 @@ async fn assign(sphere_id: i64, guild_id: i64, identifier: &str, now: &str) -> l
         return place_user(sphere_id, guild_id, user_id, now).await;
     }
     let by_discord: Vec<Id> = db::query!(
-        "SELECT id FROM user WHERE LOWER(discord_username) = LOWER({handle}) AND user_type = 'active'
+        "SELECT id FROM \"user\" WHERE LOWER(discord_username) = LOWER({handle}) AND user_type = 'active'
           ORDER BY id LIMIT 2"
     )
     .select_as()

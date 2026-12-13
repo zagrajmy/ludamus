@@ -149,7 +149,7 @@ async fn orders(panel: &Panel) -> laravel::Result<(Vec<OrderRow>, bool)> {
     let found: Vec<OrderFound> = db::query!(
         "SELECT o.id AS id, u.name AS buyer_name, o.email AS email, o.status AS status,
                 o.currency AS currency, o.total AS total, o.creation_time AS creation_time
-           FROM ticket_order o LEFT JOIN user u ON u.id = o.buyer_id
+           FROM ticket_order o LEFT JOIN \"user\" u ON u.id = o.buyer_id
           WHERE o.event_id = {event_id} AND o.status IN ('paid', 'refunded', 'awaiting_payment')
           ORDER BY o.creation_time DESC, o.id DESC
           LIMIT {limit}"

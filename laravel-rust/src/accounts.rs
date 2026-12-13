@@ -58,24 +58,30 @@ pub(crate) async fn has_account(username: &str) -> laravel::Result<bool> {
 }
 
 async fn by_username(username: &str) -> laravel::Result<Option<Account>> {
-    db::query!("SELECT id, slug, password, is_active, name, email, email_verified, avatar_url FROM user WHERE username = {username} AND user_type = 'active'")
+    db::query!("SELECT id, slug, password, is_active, name, email, email_verified, avatar_url FROM \"user\" WHERE username = {username} AND user_type = 'active'")
         .select_one_as()
         .await
 }
 
 async fn by_username_in(tx: &mut db::AnyTransaction<'_>, username: &str) -> laravel::Result<Option<Account>> {
-    db::query!(tx, "SELECT id, slug, password, is_active, name, email, email_verified, avatar_url FROM user WHERE username = {username} AND user_type = 'active'")
+    db::query!(tx, "SELECT id, slug, password, is_active, name, email, email_verified, avatar_url FROM \"user\" WHERE username = {username} AND user_type = 'active'")
         .select_one_as()
         .await
 }
 
-/// Django's `lock_username` (an advisory lock on Postgres). On SQLite the transaction already
-/// holds the write lock (`crate::write`), so two callbacks for one identity run one after the
-/// other; this marks the spot a row lock takes on Postgres.
+/// Django's `lock_username`: on Postgres the same advisory lock, since a row lock cannot hold an
+/// identity whose row the first sign-in has yet to make. On SQLite the transaction already holds
+/// the write lock (`crate::write`), so two callbacks for one identity run one after the other.
 async fn lock_identity(tx: &mut db::AnyTransaction<'_>, username: &str) -> laravel::Result<()> {
-    db::query!(tx, "UPDATE user SET username = username WHERE username = {username}")
-        .update()
+    if tx.driver() == db::Driver::Postgres {
+        db::query!(
+            tx,
+            "SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtext('ludamus.signup-identity'), hashtext({username})))
+               AS locked"
+        )
+        .scalar::<i64>()
         .await?;
+    }
     Ok(())
 }
 
@@ -102,7 +108,7 @@ async fn email_unavailable(
     let exclude = exclude.unwrap_or_default();
     let found = db::query!(
         tx,
-        "SELECT COUNT(*) FROM user
+        "SELECT COUNT(*) FROM \"user\"
           WHERE (lower(email) = lower({email})
                  OR (lower(pending_email) = lower({email}) AND email_verification_sent_at >= {provable}))
             AND slug <> {exclude}"
@@ -120,7 +126,7 @@ async fn unique_slug(tx: &mut db::AnyTransaction<'_>, text: &str) -> laravel::Re
         .unwrap_or_else(|| "user".to_owned());
     let mut slug = base.clone();
     for _ in 0..SLUG_ATTEMPTS {
-        let taken = db::query!(tx, "SELECT COUNT(*) FROM user WHERE slug = {slug}")
+        let taken = db::query!(tx, "SELECT COUNT(*) FROM \"user\" WHERE slug = {slug}")
             .scalar::<i64>()
             .await?
             .unwrap_or(0);
@@ -141,7 +147,7 @@ async fn unique_slug(tx: &mut db::AnyTransaction<'_>, text: &str) -> laravel::Re
 /// Django's `_set_age_band`: a changed range gets a new privacy revision, and a subscription
 /// made under one range is no consent under another, so only 16+ kept as 16+ keeps them.
 async fn set_age_band(tx: &mut db::AnyTransaction<'_>, user_id: i64, band: &str) -> laravel::Result<()> {
-    let previous = db::query!(tx, "SELECT age_band FROM user WHERE id = {user_id}")
+    let previous = db::query!(tx, "SELECT age_band FROM \"user\" WHERE id = {user_id}")
         .scalar::<String>()
         .await?
         .unwrap_or_default();
@@ -149,7 +155,7 @@ async fn set_age_band(tx: &mut db::AnyTransaction<'_>, user_id: i64, band: &str)
         let revision = laravel::str::uuid().simple().to_string();
         db::query!(
             tx,
-            "UPDATE user SET age_band = {band}, privacy_revision = {revision} WHERE id = {user_id}"
+            "UPDATE \"user\" SET age_band = {band}, privacy_revision = {revision} WHERE id = {user_id}"
         )
         .update()
         .await?;
@@ -170,7 +176,7 @@ async fn redeem(
     username: &str,
     band: &str,
 ) -> laravel::Result<(Claim, Option<Account>)> {
-    let existing = db::query!(tx, "SELECT COUNT(*) FROM user WHERE username = {username}")
+    let existing = db::query!(tx, "SELECT COUNT(*) FROM \"user\" WHERE username = {username}")
         .scalar::<i64>()
         .await?
         .unwrap_or(0);
@@ -180,7 +186,7 @@ async fn redeem(
     let password = unusable_password();
     let converted = db::query!(
         tx,
-        "UPDATE user SET username = {username}, user_type = 'active', manager_id = NULL,
+        "UPDATE \"user\" SET username = {username}, user_type = 'active', manager_id = NULL,
                 password = {password}, claim_token = ''
           WHERE claim_token = {token} AND user_type = 'connected' AND {token} <> ''"
     )
@@ -259,7 +265,7 @@ pub(crate) async fn provision(new: &NewAccount<'_>, claim_token: &str, now: i64)
         // NOTE: a concurrent callback for the same identity may insert first; adopt its row.
         db::query!(
             tx,
-            "INSERT INTO user (password, last_login, is_superuser, date_joined, email, is_active, is_staff, name,
+            "INSERT INTO \"user\" (password, last_login, is_superuser, date_joined, email, is_active, is_staff, name,
                  slug, user_type, username, discord_username, avatar_url, claim_token, email_verified,
                  email_verification_sent_at, pending_email, age_band, privacy_revision, language, avatar_source,
                  uploaded_avatar, manager_id)
@@ -297,7 +303,7 @@ pub(crate) async fn reject(info: &UserInfo, now: i64) -> laravel::Result<()> {
     let user_id = provisioned.account.id;
     write::transaction_with_attempts(WRITE_ATTEMPTS, async |tx| {
         set_age_band(tx, user_id, UNKNOWN).await?;
-        db::query!(tx, "UPDATE user SET is_active = 0 WHERE id = {user_id}")
+        db::query!(tx, "UPDATE \"user\" SET is_active = 0 WHERE id = {user_id}")
             .update()
             .await?;
         crate::parley_push::revoke_user(user_id).await
@@ -318,7 +324,7 @@ pub(crate) async fn sync_identity(account: &Account, info: &UserInfo, now: i64) 
         lock_identity(tx, &info.username()).await?;
         if !info.picture.is_empty() && info.picture != account.avatar_url {
             let picture = info.picture.as_str();
-            db::query!(tx, "UPDATE user SET avatar_url = {picture} WHERE id = {user_id}")
+            db::query!(tx, "UPDATE \"user\" SET avatar_url = {picture} WHERE id = {user_id}")
                 .update()
                 .await?;
         }
@@ -326,7 +332,7 @@ pub(crate) async fn sync_identity(account: &Account, info: &UserInfo, now: i64) 
         if let Some(name) = info.display_name()
             && (stored_name.is_empty() || looks_like_email(stored_name))
         {
-            db::query!(tx, "UPDATE user SET name = {name} WHERE id = {user_id}")
+            db::query!(tx, "UPDATE \"user\" SET name = {name} WHERE id = {user_id}")
                 .update()
                 .await?;
         }
@@ -336,7 +342,7 @@ pub(crate) async fn sync_identity(account: &Account, info: &UserInfo, now: i64) 
         }
         if claim == account.email {
             if info.email_verified && !account.email_verified {
-                db::query!(tx, "UPDATE user SET email_verified = 1 WHERE id = {user_id}")
+                db::query!(tx, "UPDATE \"user\" SET email_verified = 1 WHERE id = {user_id}")
                     .update()
                     .await?;
             }
@@ -349,7 +355,7 @@ pub(crate) async fn sync_identity(account: &Account, info: &UserInfo, now: i64) 
         let verified = info.email_verified;
         db::query!(
             tx,
-            "UPDATE user SET email = {claim}, email_verified = {verified}, pending_email = '' WHERE id = {user_id}"
+            "UPDATE \"user\" SET email = {claim}, email_verified = {verified}, pending_email = '' WHERE id = {user_id}"
         )
         .update()
         .await?;
@@ -360,7 +366,7 @@ pub(crate) async fn sync_identity(account: &Account, info: &UserInfo, now: i64) 
 
 /// The account's name after `sync_identity`, which decides whether the profile asks for one.
 pub(crate) async fn name(user_id: i64) -> laravel::Result<String> {
-    Ok(db::query!("SELECT name FROM user WHERE id = {user_id}")
+    Ok(db::query!("SELECT name FROM \"user\" WHERE id = {user_id}")
         .scalar::<String>()
         .await?
         .unwrap_or_default())

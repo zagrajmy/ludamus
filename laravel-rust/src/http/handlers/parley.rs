@@ -41,7 +41,7 @@ pub(crate) async fn is_open(context: &Context) -> laravel::Result<bool> {
     // in the sphere a moderator opens it on) whose chat is on.
     let open = db::query!(
         "SELECT EXISTS (
-           SELECT 1 FROM user u WHERE u.id = {user_id} AND u.is_active AND u.user_type = 'active'
+           SELECT 1 FROM \"user\" u WHERE u.id = {user_id} AND u.is_active AND u.user_type = 'active'
              AND (u.age_band = '16_plus'
                OR EXISTS (SELECT 1 FROM parley_conversation_member m
                             JOIN parley_conversation c ON c.id = m.conversation_id
@@ -202,7 +202,7 @@ pub(crate) async fn moderates(context: &Context) -> laravel::Result<bool> {
         "SELECT EXISTS (
            SELECT 1 FROM sphere_managers sm
              JOIN sphere s ON s.id = sm.sphere_id
-             JOIN user u ON u.id = sm.user_id
+             JOIN \"user\" u ON u.id = sm.user_id
             WHERE sm.user_id = {user_id} AND sm.sphere_id = {sphere_id} AND sm.role = 'manager'
               AND s.parley_enabled AND u.is_active AND u.user_type = 'active')"
     )

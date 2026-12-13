@@ -69,7 +69,7 @@ impl EmailRow {
 async fn email_row(user_id: i64) -> laravel::Result<Option<EmailRow>> {
     db::query!(
         "SELECT email, email_verified, pending_email, email_verification_sent_at, language
-           FROM user WHERE id = {user_id}"
+           FROM \"user\" WHERE id = {user_id}"
     )
     .select_one_as()
     .await
@@ -167,7 +167,7 @@ async fn claim_send(user_id: i64, now: Timestamp) -> laravel::Result<bool> {
     );
     let at = stored(now);
     Ok(db::query!(
-        "UPDATE user SET email_verification_sent_at = {at}
+        "UPDATE \"user\" SET email_verification_sent_at = {at}
           WHERE id = {user_id} AND (email_verification_sent_at IS NULL OR email_verification_sent_at <= {cutoff})"
     )
     .update()
@@ -193,7 +193,7 @@ pub(crate) async fn send_due_reminders(now: Timestamp) -> laravel::Result<u64> {
             .unwrap_or(now),
     );
     let due: Vec<DueReminder> = db::query!(
-        "SELECT id, email, pending_email, language FROM user
+        "SELECT id, email, pending_email, language FROM \"user\"
           WHERE user_type = 'active' AND ((NOT email_verified AND email <> '') OR pending_email <> '')
             AND (email_verification_sent_at IS NULL OR email_verification_sent_at < {cutoff})
           ORDER BY id"
@@ -411,7 +411,7 @@ async fn redeem(link: &EmailLink, root_domain: &str, now: Timestamp) -> laravel:
         return Ok(Redeemed::AlreadyUsed);
     }
     if link.address == row.pending_email && link.act == "cancel" {
-        db::query!("UPDATE user SET pending_email = '' WHERE id = {user_id}")
+        db::query!("UPDATE \"user\" SET pending_email = '' WHERE id = {user_id}")
             .update()
             .await?;
         return Ok(Redeemed::Cancelled);
@@ -419,7 +419,7 @@ async fn redeem(link: &EmailLink, root_domain: &str, now: Timestamp) -> laravel:
     if link.address == row.pending_email {
         let address = row.pending_email.clone();
         let promoted = write::transaction(async |_| {
-            db::query!("UPDATE user SET email = {address}, email_verified = 1, pending_email = '' WHERE id = {user_id}")
+            db::query!("UPDATE \"user\" SET email = {address}, email_verified = 1, pending_email = '' WHERE id = {user_id}")
                 .update()
                 .await?;
             if row.email_verified && !row.email.is_empty() {
@@ -444,7 +444,7 @@ async fn redeem(link: &EmailLink, root_domain: &str, now: Timestamp) -> laravel:
         if promoted.is_err() {
             // NOTE: two accounts reserved the same address and the other promoted first; the
             // unique index refuses this one, and the reservation is dead.
-            db::query!("UPDATE user SET pending_email = '' WHERE id = {user_id}")
+            db::query!("UPDATE \"user\" SET pending_email = '' WHERE id = {user_id}")
                 .update()
                 .await?;
             return Ok(Redeemed::AddressTaken);
@@ -456,7 +456,7 @@ async fn redeem(link: &EmailLink, root_domain: &str, now: Timestamp) -> laravel:
         });
     }
     if link.act == "confirm" && link.address == row.email && !row.email_verified {
-        db::query!("UPDATE user SET email_verified = 1 WHERE id = {user_id}")
+        db::query!("UPDATE \"user\" SET email_verified = 1 WHERE id = {user_id}")
             .update()
             .await?;
         return Ok(Redeemed::Verified);

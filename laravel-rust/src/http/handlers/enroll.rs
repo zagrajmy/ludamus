@@ -28,6 +28,7 @@ use crate::http::handlers::event::{Face, face, seats};
 use crate::http::handlers::offers;
 use crate::http::shell::{display_name, set_title, shell};
 use crate::jobs::{self, Mail};
+use crate::stamp::Stamp;
 
 const INCLUDE: &str = "include";
 const LOCK_ATTEMPTS: u32 = 3;
@@ -44,8 +45,8 @@ pub(crate) struct SessionRow {
     pub(crate) event_id: i64,
     pub(crate) event_slug: String,
     event_name: String,
-    pub(crate) start_time: Option<String>,
-    pub(crate) end_time: Option<String>,
+    pub(crate) start_time: Option<Stamp>,
+    pub(crate) end_time: Option<Stamp>,
     host: String,
 }
 
@@ -57,7 +58,7 @@ struct WindowRow {
     restrict_to_configured_users: bool,
     allow_anonymous_enrollment: bool,
     limit_to_end_time: bool,
-    end_time: String,
+    end_time: Stamp,
 }
 
 #[derive(Clone, db::FromRow)]
@@ -103,10 +104,6 @@ struct Page {
     waiting: i64,
 }
 
-fn ids_json(ids: &[i64]) -> String {
-    serde_json::to_string(ids).unwrap_or_else(|_| "[]".to_owned())
-}
-
 pub(crate) async fn read_session(
     context: &Context,
     slug: &str,
@@ -122,7 +119,7 @@ pub(crate) async fn read_session(
            FROM session s
            JOIN event e ON e.id = s.event_id
            LEFT JOIN agenda_item a ON a.session_id = s.id
-           LEFT JOIN user u ON u.id = s.presenter_id
+           LEFT JOIN \"user\" u ON u.id = s.presenter_id
           WHERE s.id = {session_id} AND e.slug = {slug} AND e.sphere_id = {sphere_id}
             AND s.deleted_at IS NULL AND e.deleted_at IS NULL"
     )
@@ -142,7 +139,7 @@ pub(crate) async fn read_session_anywhere(session_id: i64) -> laravel::Result<Op
            FROM session s
            JOIN event e ON e.id = s.event_id
            LEFT JOIN agenda_item a ON a.session_id = s.id
-           LEFT JOIN user u ON u.id = s.presenter_id
+           LEFT JOIN \"user\" u ON u.id = s.presenter_id
           WHERE s.id = {session_id} AND s.deleted_at IS NULL AND e.deleted_at IS NULL"
     )
     .select_one_as()
@@ -162,7 +159,7 @@ pub(crate) async fn read_session_anywhere(session_id: i64) -> laravel::Result<Op
 }
 
 /// Django's `get_eligible_enrollment_configs`: the windows open now that can seat this session.
-pub(crate) async fn eligible_windows(session: &SessionRow, now: &str) -> laravel::Result<Vec<Window>> {
+pub(crate) async fn eligible_windows(session: &SessionRow, now: &Stamp) -> laravel::Result<Vec<Window>> {
     let event_id = session.event_id;
     let rows: Vec<WindowRow> = db::query!(
         "SELECT id, percentage_slots, max_waitlist_sessions, restrict_to_configured_users,
@@ -194,7 +191,7 @@ pub(crate) async fn eligible_windows(session: &SessionRow, now: &str) -> laravel
 }
 
 /// Django's `virtual_config(...).allowed_slots`: the passes the open windows grant this address.
-async fn passes(event_id: i64, email: &str, now: &str) -> laravel::Result<i64> {
+async fn passes(event_id: i64, email: &str, now: &Stamp) -> laravel::Result<i64> {
     if email.is_empty() {
         return Ok(0);
     }
@@ -224,7 +221,7 @@ async fn passes(event_id: i64, email: &str, now: &str) -> laravel::Result<i64> {
 
 async fn people(viewer_id: i64) -> laravel::Result<Vec<PersonRow>> {
     db::query!(
-        "SELECT id, COALESCE(NULLIF(name, ''), username, '') AS name, email, is_active FROM user
+        "SELECT id, COALESCE(NULLIF(name, ''), username, '') AS name, email, is_active FROM \"user\"
           WHERE id = {viewer_id} OR (user_type = 'connected' AND manager_id = {viewer_id})
           ORDER BY id = {viewer_id} DESC, id"
     )
@@ -233,10 +230,12 @@ async fn people(viewer_id: i64) -> laravel::Result<Vec<PersonRow>> {
 }
 
 pub(crate) async fn statuses(session_id: i64, user_ids: &[i64]) -> laravel::Result<HashMap<i64, String>> {
-    let ids = ids_json(user_ids);
+    if user_ids.is_empty() {
+        return Ok(HashMap::new());
+    }
     let rows: Vec<StatusRow> = db::query!(
         "SELECT user_id, status FROM session_participant
-          WHERE session_id = {session_id} AND user_id IN (SELECT value FROM json_each({ids}))"
+          WHERE session_id = {session_id} AND user_id IN ({...user_ids})"
     )
     .select_as()
     .await?;
@@ -253,7 +252,10 @@ pub(crate) async fn overlapping(
     let (Some(start), Some(end)) = (session.start_time.clone(), session.end_time.clone()) else {
         return Ok(HashSet::new());
     };
-    let (event_id, session_id, ids) = (session.event_id, session.id, ids_json(user_ids));
+    if user_ids.is_empty() {
+        return Ok(HashSet::new());
+    }
+    let (event_id, session_id) = (session.event_id, session.id);
     let rows: Vec<i64> = db::query!(
         "SELECT DISTINCT p.user_id AS id FROM session_participant p
            JOIN session s ON s.id = p.session_id
@@ -261,7 +263,7 @@ pub(crate) async fn overlapping(
           WHERE s.event_id = {event_id} AND p.session_id <> {session_id}
             AND a.start_time < {end} AND a.end_time > {start}
             AND ({any_status} OR p.status IN ('confirmed', 'offered'))
-            AND p.user_id IN (SELECT value FROM json_each({ids}))"
+            AND p.user_id IN ({...user_ids})"
     )
     .select_as::<Id>()
     .await?
@@ -332,12 +334,13 @@ async fn read_page(context: &Context, session: SessionRow) -> laravel::Result<Pa
     let host_ids = host_ids(&session).await?;
     let passes = passes(session.event_id, &viewer.email, &now).await?;
     let policy = Policy::for_actor(&windows, passes > 0);
-    let (event_id, json) = (session.event_id, ids_json(&ids));
+    let event_id = session.event_id;
+    // NOTE: the household always holds the viewer, so the list is never empty.
     let waitlisted: Vec<CountRow> = db::query!(
         "SELECT p.user_id AS user_id, COUNT(*) AS count FROM session_participant p
            JOIN session s ON s.id = p.session_id JOIN agenda_item a ON a.session_id = s.id
           WHERE p.status = 'waiting' AND s.event_id = {event_id}
-            AND p.user_id IN (SELECT value FROM json_each({json})) GROUP BY p.user_id"
+            AND p.user_id IN ({...ids}) GROUP BY p.user_id"
     )
     .select_as()
     .await?;
@@ -598,12 +601,12 @@ async fn allowance_refusal(page: &Page, submitted: &HashMap<i64, String>) -> lar
     };
     let (event_id, payers) = (
         page.session.event_id,
-        ids_json(&page.household.iter().map(|p| p.id).collect::<Vec<_>>()),
+        page.household.iter().map(|p| p.id).collect::<Vec<_>>(),
     );
     let seated: Vec<i64> = db::query!(
         "SELECT DISTINCT p.user_id AS id FROM session_participant p JOIN session s ON s.id = p.session_id
           WHERE s.event_id = {event_id} AND p.status IN ('confirmed', 'offered')
-            AND p.user_id IN (SELECT value FROM json_each({payers}))"
+            AND p.user_id IN ({...payers})"
     )
     .select_as::<Id>()
     .await?
@@ -625,13 +628,38 @@ async fn allowance_refusal(page: &Page, submitted: &HashMap<i64, String>) -> lar
     }))
 }
 
-/// Take the database's write lock before anything the seat decision reads.
+/// Django's `SeatDesk.lock_session`, before anything the seat decision reads: on Postgres the
+/// session's row; on SQLite the transaction holds the write lock already (`crate::write`), and the
+/// write here only marks the spot.
 pub(crate) async fn lock_session(tx: &mut db::AnyTransaction<'_>, session_id: i64) -> laravel::Result<()> {
+    if tx.driver() == db::Driver::Postgres {
+        db::query!(tx, "SELECT id FROM session WHERE id = {session_id} FOR UPDATE")
+            .select_as::<Id>()
+            .await?;
+    } else {
+        db::query!(
+            tx,
+            "UPDATE session SET modification_time = modification_time WHERE id = {session_id}"
+        )
+        .update()
+        .await?;
+    }
+    Ok(())
+}
+
+/// Django's `lock_seat_holders`, after the session: the people whose seats this decides and
+/// whose passes it spends, in id order, so two decisions about one person (in two sessions, or
+/// spending one owner's passes) run one after the other and cannot deadlock. SQLite's write lock
+/// already does this.
+pub(crate) async fn lock_people(tx: &mut db::AnyTransaction<'_>, user_ids: &[i64]) -> laravel::Result<()> {
+    if tx.driver() != db::Driver::Postgres || user_ids.is_empty() {
+        return Ok(());
+    }
     db::query!(
         tx,
-        "UPDATE session SET modification_time = modification_time WHERE id = {session_id}"
+        "SELECT id FROM \"user\" WHERE id IN ({...user_ids}) ORDER BY id FOR NO KEY UPDATE"
     )
-    .update()
+    .select_as::<Id>()
     .await?;
     Ok(())
 }
@@ -783,6 +811,8 @@ async fn take(
         let session = &page.session;
         let session_id = session.id;
         lock_session(tx, session_id).await?;
+        let household: Vec<i64> = page.household.iter().map(|person| person.id).collect();
+        lock_people(tx, &household).await?;
         let Requests { changes, current } = match checked_requests(tx, page, submitted, asked).await? {
             Ok(requests) => requests,
             Err(refusal) => return Ok(Err(refusal)),
@@ -869,7 +899,7 @@ struct OwnerRow {
 
 #[derive(db::FromRow)]
 struct PromotionRow {
-    start_time: Option<String>,
+    start_time: Option<Stamp>,
     promotion_mode: Option<String>,
     offer_claim_window: Option<i64>,
 }
@@ -880,13 +910,17 @@ enum Promotion {
     /// `OFFER_CLAIM`: an offer that would outlive the start seats the party instead.
     Offer {
         window: SignedDuration,
-        start: String,
+        start: Stamp,
     },
 }
 
 /// Whether and how the session promotes now: on the timetable, not started, and in AUTO or
 /// `OFFER_CLAIM` mode.
-async fn promotion(tx: &mut db::AnyTransaction<'_>, session_id: i64, now: &str) -> laravel::Result<Option<Promotion>> {
+async fn promotion(
+    tx: &mut db::AnyTransaction<'_>,
+    session_id: i64,
+    now: &Stamp,
+) -> laravel::Result<Option<Promotion>> {
     let Some(state): Option<PromotionRow> = db::query!(
         tx,
         "SELECT a.start_time AS start_time, c.promotion_mode AS promotion_mode,
@@ -905,7 +939,7 @@ async fn promotion(tx: &mut db::AnyTransaction<'_>, session_id: i64, now: &str) 
         tracing::info!(session_id, "promotes nobody: not on the timetable");
         return Ok(None);
     };
-    if now >= start.as_str() {
+    if *now >= start {
         tracing::info!(session_id, "promotes nobody: already started");
         return Ok(None);
     }
@@ -925,14 +959,16 @@ async fn promotion(tx: &mut db::AnyTransaction<'_>, session_id: i64, now: &str) 
 
 /// Everyone in the event holding a seat among these people and those they manage.
 async fn seated_among(tx: &mut db::AnyTransaction<'_>, event_id: i64, people: &[i64]) -> laravel::Result<HashSet<i64>> {
-    let seated_ids = ids_json(people);
+    if people.is_empty() {
+        return Ok(HashSet::new());
+    }
     Ok(db::query!(
         tx,
         "SELECT DISTINCT p.user_id AS id FROM session_participant p JOIN session s ON s.id = p.session_id
           WHERE s.event_id = {event_id} AND p.status IN ('confirmed', 'offered')
-            AND (p.user_id IN (SELECT value FROM json_each({seated_ids}))
-                 OR p.user_id IN (SELECT id FROM user WHERE user_type = 'connected'
-                                   AND manager_id IN (SELECT value FROM json_each({seated_ids}))))"
+            AND (p.user_id IN ({...people})
+                 OR p.user_id IN (SELECT id FROM \"user\" WHERE user_type = 'connected'
+                                   AND manager_id IN ({...people})))"
     )
     .select_as::<Id>()
     .await?
@@ -948,11 +984,11 @@ async fn owner_slots(
     owner: i64,
     event_id: i64,
     seated: &HashSet<i64>,
-    now: &str,
+    now: &Stamp,
 ) -> laravel::Result<i64> {
     let row: Option<OwnerRow> = db::query!(
         tx,
-        "SELECT id, email, email_verified, language FROM user WHERE id = {owner}"
+        "SELECT id, email, email_verified, language FROM \"user\" WHERE id = {owner}"
     )
     .select_one_as()
     .await?;
@@ -974,7 +1010,7 @@ async fn owner_slots(
     let allowed = passes(event_id, &email, now).await?;
     let household: Vec<Id> = db::query!(
         tx,
-        "SELECT id FROM user WHERE id = {owner} OR (user_type = 'connected' AND manager_id = {owner})"
+        "SELECT id FROM \"user\" WHERE id = {owner} OR (user_type = 'connected' AND manager_id = {owner})"
     )
     .select_as::<Id>()
     .await?;
@@ -986,13 +1022,13 @@ async fn owner_slots(
 async fn waiters(
     tx: &mut db::AnyTransaction<'_>,
     session: &SessionRow,
-    now: &str,
+    now: &Stamp,
 ) -> laravel::Result<Vec<rules::Waiter>> {
     let session_id = session.id;
     let rows: Vec<WaiterRow> = db::query!(
         tx,
         "SELECT p.id AS id, p.user_id AS user_id, p.party_id AS party_id, u.user_type AS user_type, u.manager_id AS manager_id
-           FROM session_participant p JOIN user u ON u.id = p.user_id
+           FROM session_participant p JOIN \"user\" u ON u.id = p.user_id
           WHERE p.session_id = {session_id} AND p.status = 'waiting' ORDER BY p.creation_time, p.id"
     )
     .select_as()
@@ -1035,13 +1071,16 @@ async fn promote_party(
     session: &SessionRow,
     party: &[&rules::Waiter],
     url: &str,
-    now: &str,
+    now: &Stamp,
 ) -> laravel::Result<Vec<Mail>> {
-    let ids = ids_json(&party.iter().map(|waiter| waiter.participation_id).collect::<Vec<_>>());
+    let ids: Vec<i64> = party.iter().map(|waiter| waiter.participation_id).collect();
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
     db::query!(
         tx,
         "UPDATE session_participant SET status = 'confirmed', modification_time = {now}
-          WHERE id IN (SELECT value FROM json_each({ids}))"
+          WHERE id IN ({...ids})"
     )
     .update()
     .await?;
@@ -1056,7 +1095,7 @@ async fn promote_party(
         told.push(recipient);
         let Some(owner): Option<OwnerRow> = db::query!(
             tx,
-            "SELECT id, email, email_verified, language FROM user WHERE id = {recipient}"
+            "SELECT id, email, email_verified, language FROM \"user\" WHERE id = {recipient}"
         )
         .select_one_as()
         .await?
@@ -1095,6 +1134,16 @@ pub(crate) async fn fill_freed_seats(session: &SessionRow, domain: &str) -> lara
         let Some(promotion) = promotion(tx, session_id, &now).await? else {
             return Ok(0);
         };
+        let waiting_ids: Vec<i64> = db::query!(
+            tx,
+            "SELECT user_id AS id FROM session_participant WHERE session_id = {session_id} AND status = 'waiting'"
+        )
+        .select_as::<Id>()
+        .await?
+        .into_iter()
+        .map(|row| row.id)
+        .collect();
+        lock_people(tx, &waiting_ids).await?;
         let waiting = waiters(tx, session, &now).await?;
         if waiting.is_empty() {
             return Ok(0);
@@ -1238,7 +1287,7 @@ pub(crate) struct Sync {
     notice: String,
 }
 
-async fn sync(session: &SessionRow, viewer_id: i64, now: &str, error: String) -> laravel::Result<Sync> {
+async fn sync(session: &SessionRow, viewer_id: i64, now: &Stamp, error: String) -> laravel::Result<Sync> {
     let windows = eligible_windows(session, now).await?;
     let (enrolled, waiting) = counts(session.id).await?;
     let status = statuses(session.id, &[viewer_id]).await?.remove(&viewer_id);
@@ -1397,7 +1446,7 @@ struct HostCircle {
 /// (their companions, or the party they would enroll as), else the dialog that founds a party.
 async fn host_enroll_url(viewer_id: i64, slug: &str, session_id: i64) -> laravel::Result<String> {
     let circle: Option<HostCircle> = db::query!(
-        "SELECT EXISTS (SELECT 1 FROM user WHERE user_type = 'connected' AND manager_id = {viewer_id})
+        "SELECT EXISTS (SELECT 1 FROM \"user\" WHERE user_type = 'connected' AND manager_id = {viewer_id})
                   AS has_companions,
                 (SELECT id FROM party WHERE leader_id = {viewer_id} ORDER BY id LIMIT 1) AS led,
                 (SELECT id FROM party WHERE leader_id = {viewer_id} OR id IN

@@ -11,6 +11,7 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use crate::http::context::{Locale, stored};
+use crate::stamp::Stamp;
 
 const BPS: i64 = 10_000;
 /// Django's `STANDARD_TICKET_FEE_BPS`: the fee of a sphere without a deal.
@@ -146,7 +147,7 @@ pub(crate) fn money(amount: i64, currency: &str, locale: Locale) -> String {
 }
 
 /// Django's `_holds_after`: a checkout holds its seats until its hold and the grace pass.
-pub(crate) fn holds_after(now: Timestamp) -> String {
+pub(crate) fn holds_after(now: Timestamp) -> Stamp {
     stored(
         now.saturating_sub(SignedDuration::from_hours(WEBHOOK_GRACE_HOURS))
             .unwrap_or(now),

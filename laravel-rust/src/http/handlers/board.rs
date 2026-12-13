@@ -174,7 +174,7 @@ macro_rules! listing_select {
         l.title AS title, l.what AS what, l.description AS description, l.seats AS seats, l.medium AS medium,
         l.place AS place, l.starts_at AS starts_at, l.when_text AS when_text, l.contact AS contact,
         l.party_id AS party_id, l.author_id AS author_id, u.name AS author_name
-   FROM listing l JOIN user u ON u.id = l.author_id ",
+   FROM listing l JOIN \"user\" u ON u.id = l.author_id ",
             $where
         )
     };
@@ -426,7 +426,7 @@ pub(crate) async fn contact_channels(user_id: i64) -> laravel::Result<Vec<Contac
         discord_username: String,
         email: String,
     }
-    let reach: Option<Reach> = db::query!("SELECT discord_username, email FROM user WHERE id = {user_id}")
+    let reach: Option<Reach> = db::query!("SELECT discord_username, email FROM \"user\" WHERE id = {user_id}")
         .select_one_as()
         .await?;
     Ok(reach.map_or_default(|reach| {

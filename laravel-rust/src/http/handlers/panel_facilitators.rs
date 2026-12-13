@@ -210,8 +210,8 @@ async fn filtered(panel: &Panel, filters: &Filters) -> laravel::Result<(Vec<List
                 f.organizer_id AS organizer_id, organizer.name AS organizer_name,
                 organizer.email AS organizer_email, f.deleted_at AS deleted_at
          FROM facilitator f
-         LEFT JOIN user organizer ON organizer.id = f.organizer_id
-         LEFT JOIN user linked ON linked.id = f.user_id
+         LEFT JOIN \"user\" organizer ON organizer.id = f.organizer_id
+         LEFT JOIN \"user\" linked ON linked.id = f.user_id
          LEFT JOIN event fe ON fe.id = f.event_id
          LEFT JOIN guild_membership gm
                 ON f.user_id IS NOT NULL AND gm.member_id = f.user_id AND gm.sphere_id = fe.sphere_id
@@ -353,8 +353,8 @@ async fn facilitator(event_id: i64, slug: &str, include_deleted: bool) -> larave
                 organizer.name AS organizer_name, organizer.email AS organizer_email,
                 guild.id AS guild_id, guild.name AS guild_name, guild.logo AS guild_logo
          FROM facilitator f
-         LEFT JOIN user linked ON linked.id = f.user_id AND linked.is_active = 1
-         LEFT JOIN user organizer ON organizer.id = f.organizer_id
+         LEFT JOIN \"user\" linked ON linked.id = f.user_id AND linked.is_active = 1
+         LEFT JOIN \"user\" organizer ON organizer.id = f.organizer_id
          LEFT JOIN event fe ON fe.id = f.event_id
          LEFT JOIN guild_membership gm
                 ON f.user_id IS NOT NULL AND gm.member_id = f.user_id AND gm.sphere_id = fe.sphere_id

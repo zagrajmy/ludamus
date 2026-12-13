@@ -136,7 +136,7 @@ pub(crate) async fn announce_published_events(now: Timestamp) -> laravel::Result
             let recipients: Vec<Recipient> = db::query!(
                 "SELECT ss.id AS subscription_id, u.id AS user_id, u.email AS email,
                         u.email_verified AS email_verified, u.language AS language
-                   FROM sphere_subscription ss JOIN user u ON u.id = ss.user_id
+                   FROM sphere_subscription ss JOIN \"user\" u ON u.id = ss.user_id
                   WHERE ss.sphere_id = {sphere_id} AND u.age_band = '16_plus'
                   ORDER BY ss.id"
             )
@@ -214,7 +214,7 @@ async fn tell(event: &Pending, recipient: Recipient, (root_domain, now): (&str, 
 /// subscription deleted since, or an account no longer 16 or older, stops it.
 pub(crate) async fn still_authorized(subscription_id: i64, user_id: i64) -> laravel::Result<bool> {
     Ok(db::query!(
-        "SELECT COUNT(*) FROM sphere_subscription ss JOIN user u ON u.id = ss.user_id
+        "SELECT COUNT(*) FROM sphere_subscription ss JOIN \"user\" u ON u.id = ss.user_id
           WHERE ss.id = {subscription_id} AND ss.user_id = {user_id} AND u.age_band = '16_plus'"
     )
     .scalar::<i64>()
