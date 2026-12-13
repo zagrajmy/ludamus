@@ -74,6 +74,7 @@ RUST_KINDS = {
         rf'|: (?:Option<)?String>? = db::query!\(\s*(?:\w+,\s*)?"SELECT (?:MAX\(|MIN\()?(?:\w+\.)?{TIME_NAME}\b(?:[^"\\]|\\.)*"\s*\)\s*\.scalar\(\)'
     ),
 }
+BOOL_FIELD = re.compile(r"^\s+(?:pub(?:\((?:crate|super)\))?\s+)?(\w+): bool\b", re.M)
 FROM_ROW_FIELD = re.compile(rf"^\s+(?:pub(?:\((?:crate|super)\))?\s+)?({TIME_NAME}): (?:Option<)?String\b", re.M)
 
 
@@ -178,6 +179,12 @@ for path in files:
             counts[kind] += 1
             hits.append(f"{path}:{line_of(found.start())}: {kind}")
     aliases = set(TIME_ALIAS.findall(text))
+    flags = {name for _, body in from_row_bodies(text) for name in BOOL_FIELD.findall(body)}
+    for start, end in literal_spans(text):
+        for found in re.finditer(r"\b[01] AS (\w+)", text[start:end]):
+            if found.group(1) in flags:
+                counts["integer read into a bool field"] += 1
+                hits.append(f"{path}:{line_of(start + found.start())}: integer read into a bool field ({found.group(1)})")
     for start, body in from_row_bodies(text):
         for found in FROM_ROW_FIELD.finditer(body):
             counts["time field read as String"] += 1
@@ -188,7 +195,13 @@ for path in files:
                 hits.append(f"{path}:{line_of(start + found.start(1))}: time column read as String through an alias ({found.group(1)})")
 
 if "--count" in sys.argv:
-    for kind in [*SQL_KINDS, "jsonb column read without CAST AS TEXT", *RUST_KINDS, "time field read as String"]:
+    for kind in [
+        *SQL_KINDS,
+        "jsonb column read without CAST AS TEXT",
+        *RUST_KINDS,
+        "time field read as String",
+        "integer read into a bool field",
+    ]:
         print(f"{counts[kind]:5}  {kind}")
     print(f"{sum(counts.values()):5}  in all")
 else:

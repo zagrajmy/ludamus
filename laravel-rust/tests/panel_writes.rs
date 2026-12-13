@@ -1178,6 +1178,30 @@ mod panel {
     }
 
     #[laravel::test(app = panel_app)]
+    async fn a_discount_is_assigned_to_the_events_facilitator_at_its_typed_value(
+        app: Application,
+    ) -> laravel::Result<()> {
+        let events = seed().await?;
+        let ours = insert_facilitator(events.ours, "ash").await?;
+
+        app.post(format!("/panel/event/ours/discounts/{ours}/assign/"))
+            .cookie("sessionid", SESSION_KEY)
+            .form([("kind", "percent"), ("value", "12.5"), ("note", "helper")])
+            .await
+            .assert_redirect_to("/panel/event/ours/discounts/");
+
+        let assigned = count(
+            "SELECT COUNT(*) FROM discount WHERE facilitator_id = $1 AND deleted_at IS NULL
+               AND kind = 'percent' AND CAST(value AS DOUBLE PRECISION) = 12.5 AND note = 'helper'
+               AND from_rules = FALSE",
+            ours,
+        )
+        .await?;
+        assert_eq!(assigned, 1, "one hand-set discount at the typed value");
+        Ok(())
+    }
+
+    #[laravel::test(app = panel_app)]
     async fn a_discount_is_not_assigned_to_or_removed_from_another_event(app: Application) -> laravel::Result<()> {
         let events = seed().await?;
         let theirs = insert_facilitator(events.sibling, "ash").await?;

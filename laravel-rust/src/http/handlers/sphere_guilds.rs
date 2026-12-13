@@ -102,11 +102,11 @@ async fn admitted(request: &Request, writes: bool) -> laravel::Result<Result<Sph
 
 async fn roster(sphere_id: i64, guild_id: i64) -> laravel::Result<Vec<RosterRow>> {
     let records: Vec<RosterRecord> = db::query!(
-        "SELECT gm.id AS id, 0 AS imported, u.name AS name, COALESCE(u.email, '') AS subtitle
+        "SELECT gm.id AS id, FALSE AS imported, u.name AS name, COALESCE(u.email, '') AS subtitle
            FROM guild_membership gm JOIN \"user\" u ON u.id = gm.member_id
           WHERE gm.guild_id = {guild_id} AND gm.sphere_id = {sphere_id}
          UNION ALL
-         SELECT f.id, 1, f.display_name, e.name
+         SELECT f.id, TRUE, f.display_name, e.name
            FROM facilitator f JOIN event e ON e.id = f.event_id
           WHERE f.guild_id = {guild_id} AND f.user_id IS NULL AND f.deleted_at IS NULL
             AND e.sphere_id = {sphere_id}
