@@ -408,6 +408,65 @@ mod runner {
         Ok(())
     }
 
+    /// Django's `printables_reminders_tick`: an event starting within two days that nobody has
+    /// printed for yet, and nobody was reminded about, rings its sphere's managers once, in
+    /// their language, with a mail; comms members and other events are left alone.
+    #[laravel::test(app = jobs_app)]
+    async fn a_printables_reminder_rings_the_managers_of_an_event_two_days_out(
+        _app: Application,
+    ) -> laravel::Result<()> {
+        seed().await?;
+        insert_sphere().await?;
+        insert_user(1, "en").await?;
+        insert_user(2, "pl").await?;
+        let soon = at(24 * 60).strftime("%Y-%m-%d %H:%M:%S%.6f").to_string();
+        let later = at(3 * 24 * 60).strftime("%Y-%m-%d %H:%M:%S%.6f").to_string();
+        let end = at(4 * 24 * 60).strftime("%Y-%m-%d %H:%M:%S%.6f").to_string();
+        db::query!("INSERT INTO sphere_managers (sphere_id, user_id, role) VALUES (1, 1, 'manager'), (1, 2, 'comms')")
+            .insert()
+            .await?;
+        db::query!(
+            "INSERT INTO event (id, name, slug, description, start_time, end_time, sphere_id, cover_image, logo,
+                   auto_confirm_sessions, use_session_cover_placeholders, use_participants_label,
+                   cover_image_original_name, logo_original_name, address, visibility, printables_last_printed_at)
+             VALUES (1, 'Soon', 'soon', '', {soon}, {later}, 1, '', '', 0, 0, 0, '', '', '', 'public', NULL),
+                    (2, 'Later', 'later', '', {later}, {end}, 1, '', '', 0, 0, 0, '', '', '', 'public', NULL),
+                    (3, 'Printed', 'printed', '', {soon}, {later}, 1, '', '', 0, 0, 0, '', '', '', 'public', {soon})"
+        )
+        .insert()
+        .await?;
+
+        for _ in 0..2 {
+            jobs::enqueue(
+                &Job::Sweep {
+                    sweep: Sweep::PrintablesReminders,
+                },
+                at(0),
+            )
+            .await?;
+            jobs::run_due("worker", at(0)).await?;
+        }
+        jobs::run_due("worker", at(1)).await?;
+
+        assert_eq!(
+            rows(
+                "SELECT COUNT(*) FROM notification WHERE kind = 'printables_ready' AND recipient_id = 1
+                   AND title = 'Print your materials for Soon' AND url = 'https://jobs.test/event/soon/print/'"
+            )
+            .await?,
+            1,
+            "the manager hears once, in English"
+        );
+        assert_eq!(rows("SELECT COUNT(*) FROM notification").await?, 1, "nobody else does");
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM event WHERE printables_reminder_sent_at IS NOT NULL").await?,
+            1,
+            "the event is marked"
+        );
+        assert_eq!(sent().await?, 1, "and mailed");
+        Ok(())
+    }
+
     #[laravel::test(app = jobs_app)]
     async fn a_stale_listing_closes_and_its_waiters_hear_so(_app: Application) -> laravel::Result<()> {
         seed().await?;
