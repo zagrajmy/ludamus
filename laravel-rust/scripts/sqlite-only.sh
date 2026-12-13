@@ -49,6 +49,9 @@ SQL_KINDS = {
 }
 RUST_KINDS = {
     "time parameter as text (now: &str)": re.compile(r"\bnow: &str\b"),
+    "time column read as a String scalar": re.compile(
+        rf'"SELECT (?:MAX\(|MIN\()?(?:\w+\.)?{TIME_NAME}\b[^"]*"\s*\)\s*\.scalar::<String>'
+    ),
 }
 FROM_ROW_FIELD = re.compile(rf"^\s+(?:pub(?:\((?:crate|super)\))?\s+)?({TIME_NAME}): (?:Option<)?String\b", re.M)
 

@@ -21,11 +21,11 @@ const FORMAT: &str = "%Y-%m-%d %H:%M:%S%.6f";
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 #[serde(transparent)]
-pub(crate) struct Stamp(String);
+pub struct Stamp(String);
 
 impl Stamp {
     #[must_use]
-    pub(crate) fn at(timestamp: Timestamp) -> Self {
+    pub fn at(timestamp: Timestamp) -> Self {
         Self(timestamp.strftime(FORMAT).to_string())
     }
 

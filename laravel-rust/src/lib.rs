@@ -1,4 +1,5 @@
 mod accounts;
+mod admin;
 mod analytics;
 mod app;
 mod assets;
@@ -23,7 +24,7 @@ pub mod parley_owned;
 pub mod parley_push;
 mod printing;
 mod propose_form;
-mod stamp;
+pub mod stamp;
 mod tickets;
 mod timetable;
 mod uploads;

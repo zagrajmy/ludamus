@@ -796,8 +796,8 @@ pub(crate) async fn resize(tx: &mut db::AnyTransaction<'_>, session_id: i64, dur
     if total == 0 {
         return Ok(());
     }
-    let start: Option<String> = db::query!(tx, "SELECT start_time FROM agenda_item WHERE session_id = {session_id}")
-        .scalar::<String>()
+    let start: Option<Stamp> = db::query!(tx, "SELECT start_time FROM agenda_item WHERE session_id = {session_id}")
+        .scalar::<Stamp>()
         .await?;
     let Some(start) = start.as_deref().and_then(parse_stored) else {
         return Ok(());

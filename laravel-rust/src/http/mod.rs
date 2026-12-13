@@ -79,6 +79,7 @@ pub(crate) mod handlers {
     pub(crate) mod session_edit;
     pub(crate) mod sphere_announcements;
     pub(crate) mod sphere_guilds;
+    pub(crate) mod sphere_mail;
     pub(crate) mod sphere_settings;
     pub(crate) mod sphere_team;
     pub(crate) mod staff_cases;

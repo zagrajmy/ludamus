@@ -68,6 +68,7 @@ pub fn configure() -> ApplicationBuilder {
             middleware.prepend(crate::http::middleware::DjangoCsrfHeader);
             middleware.prepend(crate::http::middleware::ImmutableBuildAssets);
             middleware.prepend(crate::http::middleware::SecurityHeaders);
+            middleware.prepend(crate::analytics::ReportFaults);
             middleware.web(|web| {
                 web.append(inertia::middleware(HandleInertiaRequests));
                 web.append(crate::analytics::BrowserPrivacy);

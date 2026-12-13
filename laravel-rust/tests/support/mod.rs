@@ -6,6 +6,7 @@
 //!
 //! This is the tests' one place that branches per database (`scripts/sqlite-only.sh`).
 
+use std::cell::RefCell;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -15,6 +16,40 @@ const SQLITE_SCHEMA: &str = include_str!("../fixtures/schema.sql");
 const POSTGRES_SCHEMA: &str = include_str!("../fixtures/schema.pg.sql");
 
 static DATABASES: AtomicUsize = AtomicUsize::new(0);
+
+thread_local! {
+    /// The databases made on this thread. libtest runs each test on its own thread, so they go
+    /// when the test's thread ends.
+    // NOTE: the framework keeps an application's container alive after the test drops it, so a
+    // guard bound there is never dropped.
+    static SCRATCH: RefCell<Vec<Scratch>> = const { RefCell::new(Vec::new()) };
+}
+
+/// What one test database leaves behind: its SQLite files or Postgres schema, and its mail.
+struct Scratch {
+    path: PathBuf,
+    postgres: Option<(String, String)>,
+}
+
+impl Scratch {
+    fn remove_files(&self) {
+        let path = self.path.display();
+        for suffix in ["", "-wal", "-shm", "-journal"] {
+            drop(std::fs::remove_file(format!("{path}{suffix}")));
+        }
+        drop(std::fs::remove_dir_all(mail_dir_of(&self.path)));
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        self.remove_files();
+        if let Some((base, schema)) = self.postgres.take() {
+            run_on_postgres(base, format!("DROP SCHEMA IF EXISTS {schema} CASCADE"))
+                .unwrap_or_else(|error| tracing::warn!(schema, error, "the test schema stays"));
+        }
+    }
+}
 
 /// Where a test's app finds its database, and the folder its mail lands in (`MAIL_FILE_DIR`).
 pub(crate) struct Database {
@@ -44,16 +79,24 @@ pub(crate) fn database(name: &str, options: &str) -> Database {
         DATABASES.fetch_add(1, Ordering::Relaxed)
     )
     .replace('-', "_");
-    let scratch = scratch_of(&name);
+    let scratch = Scratch {
+        path: scratch_of(&name),
+        postgres: postgres_url().map(|base| (base, name.clone())),
+    };
     // NOTE: files left by an earlier run with the same process id would carry its rows or mail.
-    for suffix in ["", "-wal", "-shm"] {
-        drop(std::fs::remove_file(format!("{}{suffix}", scratch.display())));
-    }
-    let mail_dir = mail_dir_of(&scratch);
-    drop(std::fs::remove_dir_all(&mail_dir));
-    match postgres_url() {
-        Some(base) => {
-            create_schema(&base, &name);
+    scratch.remove_files();
+    let mail_dir = mail_dir_of(&scratch.path);
+    let path = scratch.path.clone();
+    let postgres = scratch.postgres.clone();
+    SCRATCH.with_borrow_mut(|databases| databases.push(scratch));
+    match postgres {
+        Some((base, _)) => {
+            // NOTE: the name comes from above: letters, digits and underscores.
+            run_on_postgres(
+                base.clone(),
+                format!("DROP SCHEMA IF EXISTS {name} CASCADE; CREATE SCHEMA {name}"),
+            )
+            .expect("the test's schema is made");
             let separator = if base.contains('?') { '&' } else { '?' };
             Database {
                 connection: "pgsql".to_owned(),
@@ -63,32 +106,31 @@ pub(crate) fn database(name: &str, options: &str) -> Database {
         }
         None => Database {
             connection: "sqlite".to_owned(),
-            url: format!("sqlite://{}?mode=rwc{options}", scratch.display()),
+            url: format!("sqlite://{}?mode=rwc{options}", path.display()),
             mail_dir,
         },
     }
 }
 
-/// The test's own schema, made before its app boots.
-fn create_schema(base: &str, schema: &str) {
+/// Runs `sql` on the Postgres database at `base`, from a thread of its own so that it works both
+/// before a test's runtime starts and after it ends.
+fn run_on_postgres(base: String, sql: String) -> Result<(), String> {
     use db::sqlx::{Connection, Executor};
-    // NOTE: the name comes from `database`: letters, digits and underscores.
-    let sql = format!("DROP SCHEMA IF EXISTS {schema} CASCADE; CREATE SCHEMA {schema}");
-    let base = base.to_owned();
     std::thread::spawn(move || {
-        tokio::runtime::Builder::new_current_thread()
+        let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
-            .expect("a runtime for the schema")
+            .map_err(|error| error.to_string())?;
+        runtime
             .block_on(async {
                 let mut connection = db::sqlx::PgConnection::connect(&base).await?;
                 connection.execute(db::sqlx::AssertSqlSafe(sql)).await?;
                 connection.close().await
             })
+            .map_err(|error| error.to_string())
     })
     .join()
-    .expect("the schema thread finishes")
-    .expect("the test's schema is made");
+    .map_err(|panic| format!("the schema thread panicked: {panic:?}"))?
 }
 
 /// The running test's mail folder, as [`database`] named it.

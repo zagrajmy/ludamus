@@ -1445,6 +1445,166 @@ mod mcp {
             .await
     }
 
+    async fn user_flags(id: i64) -> laravel::Result<String> {
+        Ok(db::query!(
+            "SELECT CASE WHEN is_staff THEN '1' ELSE '0' END || CASE WHEN is_superuser THEN '1' ELSE '0' END
+                    || CASE WHEN is_active THEN '1' ELSE '0' END FROM \"user\" WHERE id = {id}"
+        )
+        .scalar::<String>()
+        .await?
+        .unwrap_or_default())
+    }
+
+    /// The admin's account flags through the maintainer endpoint: each tool changes only the
+    /// account it names, an unknown account changes nothing, and an organizer token is not
+    /// served the tools at all.
+    #[laravel::test(app = mcp_app)]
+    async fn an_account_flag_changes_only_through_the_maintainer_tier(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        app::jobs::create_table().await?;
+        let maintainer = format!("Bearer {}", token(&json!({ "user_id": MAINTAINER })));
+        let organizer = format!("Bearer {}", organizer_token(MANAGER, 1, 1));
+        let tool = |bearer: &str, endpoint: &'static str, name: &str, arguments: Value| {
+            app.post(endpoint)
+                .header("Authorization", bearer)
+                .json(call(name, &arguments))
+        };
+        tool(
+            &organizer,
+            "/mcp/organizer/",
+            "set_user_staff",
+            json!({ "user": "user1" }),
+        )
+        .await
+        .assert_json_path("error.code", -32602);
+        assert_eq!(user_flags(MANAGER).await?, "001", "an organizer cannot reach it");
+
+        tool(&maintainer, "/mcp/", "set_user_staff", json!({ "user": "USER3" }))
+            .await
+            .assert_json_path("result.isError", false);
+        tool(&maintainer, "/mcp/", "set_user_superuser", json!({ "user": "user3" }))
+            .await
+            .assert_json_path("result.isError", false);
+        assert_eq!(user_flags(STRANGER).await?, "111", "named by username, in any case");
+        assert_eq!(user_flags(MANAGER).await?, "001", "nobody else changes");
+        tool(
+            &maintainer,
+            "/mcp/",
+            "set_user_active",
+            json!({ "user": "user3", "is_active": false }),
+        )
+        .await
+        .assert_json_path("result.isError", false);
+        assert_eq!(user_flags(STRANGER).await?, "110", "deactivated");
+        tool(&maintainer, "/mcp/", "set_user_staff", json!({ "user": "nobody" }))
+            .await
+            .assert_json_path("result.isError", true);
+        tool(
+            &maintainer,
+            "/mcp/",
+            "send_notification",
+            json!({ "user_ids": [STRANGER, 999], "kind": "announcement", "title": "Dziękujemy" }),
+        )
+        .await
+        .assert_json_path("result.isError", false);
+        tool(
+            &maintainer,
+            "/mcp/",
+            "send_notification",
+            json!({ "user_ids": [MANAGER], "kind": "nonsense", "title": "x" }),
+        )
+        .await
+        .assert_json_path("result.isError", true);
+        assert_eq!(
+            count(
+                "SELECT COUNT(*) FROM notification WHERE title = 'Dziękujemy' AND recipient_id = $1",
+                STRANGER
+            )
+            .await?,
+            1,
+            "the named account's bell rings as written"
+        );
+        assert_eq!(
+            count("SELECT COUNT(*) FROM notification WHERE $1 = 1", 1).await?,
+            1,
+            "an unknown account and a refused kind ring nobody"
+        );
+        Ok(())
+    }
+
+    /// The admin's sphere membership inline and its "restore deleted events" action, through
+    /// the maintainer endpoint: a foreign or unknown sphere, account or event changes nothing.
+    #[laravel::test(app = mcp_app)]
+    async fn a_membership_and_a_restore_touch_only_what_they_name(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let maintainer = format!("Bearer {}", token(&json!({ "user_id": MAINTAINER })));
+        let tool = |name: &str, arguments: Value| {
+            app.post("/mcp/")
+                .header("Authorization", &maintainer)
+                .json(call(name, &arguments))
+        };
+        tool(
+            "set_sphere_role",
+            json!({ "sphere_id": 2, "user": "user3", "role": "comms" }),
+        )
+        .await
+        .assert_json_path("result.isError", false);
+        tool(
+            "set_sphere_role",
+            json!({ "sphere_id": 1, "user": "user1", "role": "none" }),
+        )
+        .await
+        .assert_json_path("result.isError", false);
+        tool(
+            "set_sphere_role",
+            json!({ "sphere_id": 99, "user": "user3", "role": "manager" }),
+        )
+        .await
+        .assert_json_path("result.isError", true);
+        tool(
+            "set_sphere_role",
+            json!({ "sphere_id": 1, "user": "user3", "role": "owner" }),
+        )
+        .await
+        .assert_json_path("result.isError", true);
+        assert_eq!(
+            count(
+                "SELECT COUNT(*) FROM sphere_managers WHERE user_id = $1 AND sphere_id = 2 AND role = 'comms'",
+                STRANGER
+            )
+            .await?,
+            1,
+            "the named sphere gains the member"
+        );
+        assert_eq!(
+            count("SELECT COUNT(*) FROM sphere_managers WHERE user_id = $1", MANAGER).await?,
+            0,
+            "none removes the membership"
+        );
+        assert_eq!(
+            count("SELECT COUNT(*) FROM sphere_managers WHERE user_id = $1", STRANGER).await?,
+            1,
+            "a refused call adds nothing"
+        );
+
+        let ours = events.ours;
+        db::query!("UPDATE event SET deleted_at = '2030-02-01 00:00:00.000000' WHERE id = {ours}")
+            .update()
+            .await?;
+        tool("restore_event", json!({ "event_id": events.foreign }))
+            .await
+            .assert_json_path("result.isError", true);
+        tool("restore_event", json!({ "event_id": ours }))
+            .await
+            .assert_json_path("result.isError", false);
+        assert_eq!(
+            count("SELECT COUNT(*) FROM event WHERE deleted_at IS NULL AND id = $1", ours).await?,
+            1,
+            "the deleted event is back"
+        );
+        Ok(())
+    }
+
     #[laravel::test(app = mcp_app)]
     async fn sphere_settings_change_only_the_tokens_sphere(app: Application) -> laravel::Result<()> {
         seed().await?;

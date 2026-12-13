@@ -64,6 +64,7 @@ pub(crate) fn routes(route: &mut Router) {
     route.post("/event/{slug}/session/{session}/enrollment/", enroll::submit);
     public_routes(route);
     crowd_routes(route);
+    sphere_mail_routes(route);
     auth0_routes(route);
 
     panel_routes(route);
@@ -125,6 +126,26 @@ fn public_routes(route: &mut Router) {
 }
 
 /// The signed-in person's own pages under `/crowd/` (round 15B).
+/// The pages a mailed, signed link opens: Django's `crowd:email-link` and `email-unsubscribe`.
+fn sphere_mail_routes(route: &mut Router) {
+    route.get("/crowd/email/link/{token}/", crate::http::handlers::crowd_email::link);
+    route.post(
+        "/crowd/email/link/{token}/",
+        crate::http::handlers::crowd_email::redeem_link,
+    );
+    route.get(
+        "/dashboard/unsubscribe/{token}/",
+        crate::http::handlers::sphere_mail::show,
+    );
+    // NOTE: RFC 8058 one-click POSTs carry no CSRF token; the signed URL vouches.
+    route
+        .post(
+            "/dashboard/unsubscribe/{token}/do/unsubscribe",
+            crate::http::handlers::sphere_mail::confirm,
+        )
+        .without_middleware::<laravel::http::middleware::PreventRequestForgery>();
+}
+
 fn crowd_routes(route: &mut Router) {
     use crate::http::handlers::crowd_avatar as avatar;
     use crate::http::handlers::crowd_notifications as notifications;
