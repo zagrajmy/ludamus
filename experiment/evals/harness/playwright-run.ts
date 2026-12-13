@@ -42,7 +42,8 @@ export interface PlaywrightRun {
 
 export const runPlaywright = async (
   args: readonly string[],
-  resultsDirectory: string
+  resultsDirectory: string,
+  serverEnvironment: NodeJS.ProcessEnv = {}
 ): Promise<PlaywrightRun> => {
   if (!existsSync(harnessPaths.playwright)) {
     throw new HarnessError({
@@ -59,6 +60,7 @@ export const runPlaywright = async (
   const environment: NodeJS.ProcessEnv = {
     STRIPE_CONNECT_WEBHOOK_SECRET: stripe.get("STRIPE_CONNECT_WEBHOOK_SECRET"),
     ...process.env,
+    ...serverEnvironment,
     COVERAGE_FILE: path.join(resultsDirectory, "coverage.disabled"),
     E2E_BASE_URL: BASE_URL,
     E2E_RESULTS_DIR: resultsDirectory,

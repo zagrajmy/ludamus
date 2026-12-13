@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs";
+import path from "node:path";
 
 import { runPlaywright } from "./playwright-run.ts";
 import type { PlaywrightRun } from "./playwright-run.ts";
@@ -16,6 +17,12 @@ export interface SessionResult {
   readonly report: ReadReport | undefined;
   readonly run: PlaywrightRun;
 }
+
+// NOTE: the privacy spec starts this itself on :8001 and stops it with SIGTERM to its
+// process group (tests/e2e/tests/helpers/privacy-server.ts).
+const rustPrivacyServer = {
+  E2E_PRIVACY_SERVER_COMMAND: `exec "${process.execPath}" "${path.join(import.meta.dirname, "privacy-server.ts")}"`,
+};
 
 const SIGNAL_EXIT_CODES = { SIGINT: 130, SIGTERM: 143 } as const;
 
@@ -48,7 +55,11 @@ export const runAgainst = async (
   process.once("SIGTERM", onTerminate);
 
   try {
-    const run = await runPlaywright(args, resultsDirectory);
+    const run = await runPlaywright(
+      args,
+      resultsDirectory,
+      target === "rust" ? rustPrivacyServer : {}
+    );
 
     const report = existsSync(run.reportFile)
       ? readReport(run.reportFile)

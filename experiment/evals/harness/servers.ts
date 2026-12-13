@@ -187,7 +187,17 @@ const djangoFilemailCaptureTheSpecsRead = path.join(
 
 const wizardStateOutgrowsCookieSessions = "file";
 
-const rustEnvironment = () => {
+interface RustOrigin {
+  readonly appUrl: string;
+  readonly port: number;
+  readonly posthogHost?: string;
+  readonly rootDomain?: string;
+  readonly sessionCookieDomain?: string;
+}
+
+const rustEnvironment = (
+  origin: RustOrigin = { appUrl: BASE_URL, port: PORT }
+) => {
   const { file, secretKey } = e2eEnvironment();
 
   return {
@@ -195,7 +205,7 @@ const rustEnvironment = () => {
     APP_DEBUG: "false",
     APP_ENV: "production",
     APP_KEY: `base64:${randomBytes(32).toString("base64")}`,
-    APP_URL: BASE_URL,
+    APP_URL: origin.appUrl,
     AUTH0_CLIENT_ID: file.get("AUTH0_CLIENT_ID") ?? "",
     AUTH0_CLIENT_SECRET: file.get("AUTH0_CLIENT_SECRET") ?? "",
     AUTH0_DOMAIN: file.get("AUTH0_DOMAIN") ?? "",
@@ -208,16 +218,32 @@ const rustEnvironment = () => {
     MAIL_MAILER: "file",
     PARLEY_AGENT_HOST: file.get("PARLEY_AGENT_HOST"),
     POSTHOG_API_KEY: file.get("POSTHOG_API_KEY"),
-    POSTHOG_HOST: file.get("POSTHOG_HOST"),
-    ROOT_DOMAIN: file.get("ROOT_DOMAIN") ?? "",
-    SERVER_PORT: String(PORT),
-    SESSION_COOKIE_DOMAIN: file.get("SESSION_COOKIE_DOMAIN") ?? "",
+    POSTHOG_HOST: origin.posthogHost ?? file.get("POSTHOG_HOST"),
+    ROOT_DOMAIN: origin.rootDomain ?? file.get("ROOT_DOMAIN") ?? "",
+    SERVER_PORT: String(origin.port),
+    SESSION_COOKIE_DOMAIN:
+      origin.sessionCookieDomain ?? file.get("SESSION_COOKIE_DOMAIN") ?? "",
     SESSION_DRIVER: wizardStateOutgrowsCookieSessions,
     STAFF_MAIL_WEBHOOK_SECRET: file.get("STAFF_MAIL_WEBHOOK_SECRET") ?? "",
     STRIPE_CONNECT_WEBHOOK_SECRET: file.get("STRIPE_CONNECT_WEBHOOK_SECRET") ?? "",
     STRIPE_SECRET_KEY: file.get("STRIPE_SECRET_KEY") ?? "",
   };
 };
+
+export const PRIVACY_PORT = 8001;
+
+// NOTE: mise.toml's test:e2e:serve:privacy gives Django's copy the same overrides:
+// a registrable parent domain the shared-parent cookie tests need, and PostHog's EU host.
+export const rustPrivacyEnvironment = () =>
+  rustEnvironment({
+    // NOTE: localhost, not ludamus.localhost: TrustHosts trusts APP_URL's host and its
+    // subdomains, and the spec checks health at localhost:8001.
+    appUrl: `http://localhost:${PRIVACY_PORT}`,
+    port: PRIVACY_PORT,
+    posthogHost: "https://eu.i.posthog.com",
+    rootDomain: `ludamus.localhost:${PRIVACY_PORT}`,
+    sessionCookieDomain: ".ludamus.localhost",
+  });
 
 const commandFor = (target: Target) => {
   if (target === "new") {
