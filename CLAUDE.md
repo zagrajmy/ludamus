@@ -38,10 +38,10 @@ Django event management. Python 3.14, Poetry, mise.
 
 - For user-facing changes, use [product-design](.claude/skills/product-design/SKILL.md).
   Respect the user's time: eliminate redundant information, needless choices
-  and clicks. Keep view switchers, filters and sorting semantically distinct; preserve the
-  shape of the data (e.g. tag clouds versus definition lists).
-- Use tessera (`gates/web/django/templatetags/tessera/`), shared component
-  partials and Tailwind. `extra_class` is for layout; don't duplicate
+  and clicks. Keep view switchers, filters and sorting semantically distinct;
+  preserve the shape of the data (e.g. tag clouds versus definition lists).
+- Use tessera (`src/ludamus/gates/web/django/templatetags/tessera/`), shared
+  component partials and Tailwind. `extra_class` is for layout; don't duplicate
   utilities in CSS.
 - Visual changes include screenshots in the PR:
   `mise run shots -- / /events` (local server on :8000); in sandboxes,
