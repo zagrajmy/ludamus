@@ -6,6 +6,7 @@ use laravel::db;
 use serde_json::json;
 
 use crate::http::context::Locale;
+use crate::http::handlers::panel_time_slots;
 use crate::http::handlers::panel_venues::{self, Cleaned};
 use crate::mcp::args::Args;
 use crate::mcp::json::pretty;
@@ -155,4 +156,29 @@ pub(super) async fn update_space(actor: &Actor, mut args: Args) -> Outcome {
         description: description.unwrap_or(current.description),
     };
     write(event_id, Some(pk), parent, &fields).await
+}
+
+/// Django's `OrganizerCreateTimeSlotTool`: `TimeSlotSavedDTO`, or the refusals' codes.
+pub(super) async fn create_time_slot(actor: &Actor, mut args: Args) -> Outcome {
+    let start = args.datetime("start_time");
+    let end = args.datetime("end_time");
+    refuse!(args.finish());
+    let event = refuse!(token_event(actor).await?);
+    let (slot_id, widened) = match panel_time_slots::create_slot(event.pk, &start.stored, &end.stored).await? {
+        Ok(created) => created,
+        Err(refusals) => {
+            let codes: Vec<&str> = refusals.iter().map(|refusal| refusal.code()).collect();
+            return Ok(Err(ToolError::Message(codes.join(", "))));
+        }
+    };
+    tracing::info!(
+        event_id = event.pk,
+        slot_id,
+        widened,
+        "availability window created over MCP"
+    );
+    Ok(Ok(pretty(&json!({
+        "slot": { "end_time": end.echoed, "pk": slot_id, "start_time": start.echoed },
+        "event_dates_widened": widened,
+    }))))
 }

@@ -539,4 +539,66 @@ mod mcp {
             });
         Ok(())
     }
+
+    #[laravel::test(app = mcp_app)]
+    async fn a_time_slot_lands_only_in_the_named_event(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let bearer = format!("Bearer {}", token(&json!({ "user_id": MAINTAINER })));
+        let window = |event_id: i64| {
+            json!({
+                "sphere_id": 1, "event_id": event_id,
+                "start_time": "2030-05-01T10:00:00Z", "end_time": "2030-05-01T12:00:00+02:00",
+            })
+        };
+
+        app.post("/mcp/")
+            .header("Authorization", &bearer)
+            .json(call("create_time_slot", &window(events.foreign)))
+            .await
+            .assert_json_path("result.content.0.text", "Resource not found");
+        let conn = db::default_connection()?;
+        let slots = conn.query("SELECT COUNT(*) FROM time_slot").scalar::<i64>().await?;
+        assert_eq!(slots, Some(0), "another sphere's event gets no window");
+
+        app.post("/mcp/")
+            .header("Authorization", &bearer)
+            .json(call("create_time_slot", &window(events.ours)))
+            .await
+            .assert_json_path("result.isError", true)
+            .assert_json_path("result.content.0.text", "start_not_before_end");
+        Ok(())
+    }
+
+    #[laravel::test(app = mcp_app)]
+    async fn a_category_lands_only_in_the_named_event(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let bearer = format!("Bearer {}", token(&json!({ "user_id": MAINTAINER })));
+
+        app.post("/mcp/")
+            .header("Authorization", &bearer)
+            .json(call(
+                "create_proposal_category",
+                &json!({ "sphere_id": 1, "event_id": events.foreign, "name": "RPG" }),
+            ))
+            .await
+            .assert_json_path("result.content.0.text", "Resource not found");
+        let conn = db::default_connection()?;
+        let made = conn
+            .query("SELECT COUNT(*) FROM proposal_category")
+            .scalar::<i64>()
+            .await?;
+        assert_eq!(made, Some(0), "another sphere's event gets no category");
+
+        app.post("/mcp/")
+            .header("Authorization", &bearer)
+            .json(call(
+                "create_proposal_category",
+                &json!({ "sphere_id": 2, "event_id": events.foreign, "name": " RPG " }),
+            ))
+            .await
+            .assert_json_path_where("result.content.0.text", |text: String| {
+                serde_json::from_str::<Value>(&text).is_ok_and(|category| category["slug"] == json!("rpg"))
+            });
+        Ok(())
+    }
 }

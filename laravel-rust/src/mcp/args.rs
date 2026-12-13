@@ -58,6 +58,77 @@ fn boolean(value: &Value) -> Result<bool, &'static str> {
     }
 }
 
+/// A timezone-aware datetime as a tool read it: Django's stored UTC form, and the value as
+/// pydantic writes the input back (in its own offset, `Z` for UTC).
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Aware {
+    pub(crate) stored: String,
+    pub(crate) echoed: String,
+}
+
+/// The offset an ISO-8601 string ends with, in seconds east of UTC.
+fn offset_seconds(text: &str) -> Option<i64> {
+    if text.ends_with(['Z', 'z']) {
+        return Some(0);
+    }
+    let sign_at = text.rfind(['+', '-']).filter(|at| *at > 10)?;
+    let (_, tail) = text.split_at_checked(sign_at)?;
+    let digits: String = tail.chars().filter(char::is_ascii_digit).collect();
+    let hours: i64 = digits.get(..2)?.parse().ok()?;
+    let minutes: i64 = digits.get(2..4).map_or(Some(0), |minutes| minutes.parse().ok())?;
+    let seconds = hours.checked_mul(3600)?.checked_add(minutes.checked_mul(60)?)?;
+    if tail.starts_with('-') {
+        seconds.checked_neg()
+    } else {
+        Some(seconds)
+    }
+}
+
+fn echo(instant: laravel::time::Timestamp, offset: i64) -> String {
+    let shifted = instant
+        .checked_add(laravel::time::SignedDuration::from_secs(offset))
+        .unwrap_or(instant);
+    let utc = crate::mcp::json::iso(&crate::http::context::stored(shifted));
+    if offset == 0 {
+        return utc;
+    }
+    let sign = if offset < 0 { '-' } else { '+' };
+    let magnitude = offset.unsigned_abs();
+    let hours = magnitude.checked_div(3600).unwrap_or_default();
+    let minutes = magnitude
+        .checked_rem(3600)
+        .and_then(|rest| rest.checked_div(60))
+        .unwrap_or_default();
+    format!("{}{sign}{hours:02}:{minutes:02}", utc.trim_end_matches('Z'))
+}
+
+/// Pydantic's `datetime` with Django's `require_aware_datetime`: an ISO-8601 instant with an
+/// offset, or Unix seconds.
+fn aware_datetime(value: &Value) -> Result<Aware, &'static str> {
+    const INVALID: &str = "Input should be a valid datetime";
+    let (instant, offset) = match value {
+        Value::Number(number) => (
+            number
+                .as_i64()
+                .and_then(|seconds| laravel::time::Timestamp::from_second(seconds).ok())
+                .ok_or(INVALID)?,
+            0,
+        ),
+        Value::String(text) => match text.trim().parse::<laravel::time::Timestamp>() {
+            Ok(instant) => (instant, offset_seconds(text.trim()).unwrap_or(0)),
+            Err(_unparsed) if text.trim().parse::<laravel::time::civil::DateTime>().is_ok() => {
+                return Err("Value error, must be timezone-aware");
+            }
+            Err(_unparsed) => return Err(INVALID),
+        },
+        Value::Null | Value::Bool(_) | Value::Array(_) | Value::Object(_) => return Err(INVALID),
+    };
+    Ok(Aware {
+        stored: crate::http::context::stored(instant),
+        echoed: echo(instant, offset),
+    })
+}
+
 impl Args {
     pub(crate) const fn new(map: Map<String, Value>) -> Self {
         Self {
@@ -140,6 +211,11 @@ impl Args {
     /// Whether the field holds exactly this string (a `Literal` member of a union).
     pub(crate) fn is(&self, field: &str, literal: &str) -> bool {
         self.map.get(field).and_then(Value::as_str) == Some(literal)
+    }
+
+    /// A required timezone-aware datetime, in Django's stored form.
+    pub(crate) fn datetime(&mut self, field: &str) -> Aware {
+        self.required(field, aware_datetime)
     }
 
     /// An optional field: absent or null is `None`.

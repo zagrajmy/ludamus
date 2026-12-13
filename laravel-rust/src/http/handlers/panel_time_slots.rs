@@ -10,7 +10,7 @@ use laravel::validation::InvalidInput;
 use serde::Serialize;
 use ts_rs::TS;
 
-use crate::http::context::{parse_stored, stored};
+use crate::http::context::{Locale, parse_stored, stored};
 use crate::http::panel::{Panel, panel};
 
 /// Django's `TimeSlotsPageView.DAYS_PER_PAGE`.
@@ -279,24 +279,56 @@ fn clean(panel: &Panel, input: &SlotInput) -> Result<(String, String), InvalidIn
     Ok((start, end))
 }
 
-/// Django's `PanelTimeSlotsService` checks: the order, no overlap with the event's other
-/// windows, and widening the event's dates without starting before its publication.
-/// Returns whether the event's dates were widened.
-async fn check_and_widen(panel: &Panel, except: Option<i64>, (start, end): (&str, &str)) -> laravel::Result<bool> {
-    let mut errors = InvalidInput::new();
+/// Django's `TimeSlotValidationError`: why a window is refused.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SlotRefusal {
+    StartNotBeforeEnd,
+    OverlapsExistingSlot,
+    StartsBeforePublication,
+}
+
+impl SlotRefusal {
+    /// Django's enum value, which the MCP tool reports.
+    pub(crate) const fn code(self) -> &'static str {
+        match self {
+            Self::StartNotBeforeEnd => "start_not_before_end",
+            Self::OverlapsExistingSlot => "overlaps_existing_slot",
+            Self::StartsBeforePublication => "starts_before_publication",
+        }
+    }
+
+    fn message(self, locale: Locale) -> String {
+        match self {
+            Self::StartNotBeforeEnd => locale.t("Start must be before end."),
+            Self::OverlapsExistingSlot => locale.t("Availability window overlaps with an existing one."),
+            Self::StartsBeforePublication => locale.t(
+                "The availability window starts before the event is published. Move the publication time in the event settings first.",
+            ),
+        }
+    }
+}
+
+/// Django's `PanelTimeSlotsService` checks, then its `widen_event_dates`: the order and no
+/// overlap with the event's other windows first, then that a widened start does not come
+/// before the publication. Whether the event's dates were widened, or the refusals.
+pub(crate) async fn check_and_widen_slot(
+    event_id: i64,
+    except: Option<i64>,
+    (start, end): (&str, &str),
+) -> laravel::Result<Result<bool, Vec<SlotRefusal>>> {
+    let mut refusals = Vec::new();
     let (start_at, end_at) = (parse_stored(start), parse_stored(end));
     if start_at >= end_at {
-        errors.add(FORM_ERRORS, panel.t("Start must be before end."));
+        refusals.push(SlotRefusal::StartNotBeforeEnd);
     }
-    let event_id = panel.event.id;
     let overlaps = event_slots(event_id).await?.iter().any(|slot| {
         Some(slot.id) != except && parse_stored(&slot.start_time) < end_at && parse_stored(&slot.end_time) > start_at
     });
     if overlaps {
-        errors.add(
-            FORM_ERRORS,
-            panel.t("Availability window overlaps with an existing one."),
-        );
+        refusals.push(SlotRefusal::OverlapsExistingSlot);
+    }
+    if !refusals.is_empty() {
+        return Ok(Err(refusals));
     }
     let times = event_times(event_id).await?;
     let widens_start = start_at < parse_stored(&times.start);
@@ -307,44 +339,72 @@ async fn check_and_widen(panel: &Panel, except: Option<i64>, (start, end): (&str
             .as_deref()
             .is_some_and(|published| parse_stored(published) > start_at)
     {
-        errors.add(
-            FORM_ERRORS,
-            panel.t(
-                "The availability window starts before the event is published. Move the publication time in the event settings first.",
-            ),
-        );
-    }
-    if !errors.is_empty() {
-        return Err(errors.into());
+        return Ok(Err(vec![SlotRefusal::StartsBeforePublication]));
     }
     if widens_start || widens_end {
-        let sphere_id = panel.context.sphere.id;
         db::query!(
             "UPDATE event SET
                  start_time = CASE WHEN {widens_start} THEN {start} ELSE start_time END,
                  end_time = CASE WHEN {widens_end} THEN {end} ELSE end_time END
-             WHERE id = {event_id} AND sphere_id = {sphere_id}"
+             WHERE id = {event_id}"
         )
         .update()
         .await?;
     }
-    Ok(widens_start || widens_end)
+    Ok(Ok(widens_start || widens_end))
+}
+
+/// Django's `PanelTimeSlotsService.create`: the checks, then the window. Its id and whether
+/// the event's dates were widened.
+pub(crate) async fn create_slot(
+    event_id: i64,
+    start: &str,
+    end: &str,
+) -> laravel::Result<Result<(i64, bool), Vec<SlotRefusal>>> {
+    let widened = match check_and_widen_slot(event_id, None, (start, end)).await? {
+        Ok(widened) => widened,
+        Err(refusals) => return Ok(Err(refusals)),
+    };
+    let slot_id = db::query!(
+        "INSERT INTO time_slot (start_time, end_time, event_id) VALUES ({start}, {end}, {event_id}) RETURNING id"
+    )
+    .insert_returning_id()
+    .await?
+    .unwrap_or_default();
+    Ok(Ok((slot_id, widened)))
+}
+
+async fn check_and_widen(panel: &Panel, except: Option<i64>, window: (&str, &str)) -> laravel::Result<bool> {
+    match check_and_widen_slot(panel.event.id, except, window).await? {
+        Ok(widened) => Ok(widened),
+        Err(refusals) => {
+            let mut errors = InvalidInput::new();
+            for refusal in refusals {
+                errors.add(FORM_ERRORS, refusal.message(panel.context.locale));
+            }
+            Err(errors.into())
+        }
+    }
 }
 
 pub(crate) async fn store(Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
     let panel = panel!(request, slug, true);
     let input: SlotInput = request.parse()?;
     let (start, end) = clean(&panel, &input)?;
-    let widened = check_and_widen(&panel, None, (&start, &end)).await?;
     let event_id = panel.event.id;
-    let slot_id = db::query!(
-        "INSERT INTO time_slot (start_time, end_time, event_id) VALUES ({start}, {end}, {event_id}) RETURNING id"
-    )
-    .insert_returning_id()
-    .await?;
+    let (slot_id, widened) = match create_slot(event_id, &start, &end).await? {
+        Ok(created) => created,
+        Err(refusals) => {
+            let mut errors = InvalidInput::new();
+            for refusal in refusals {
+                errors.add(FORM_ERRORS, refusal.message(panel.context.locale));
+            }
+            return Err(errors.into());
+        }
+    };
     tracing::info!(
         event_id,
-        ?slot_id,
+        slot_id,
         widened,
         user_id = panel.user_id,
         "availability window created"

@@ -258,17 +258,17 @@ fn duration(microseconds: i64) -> String {
     if out == "P" { "PT0S".to_owned() } else { out }
 }
 
-/// Django's `OrganizerListProposalCategoriesTool`: the event's categories by name.
-pub(super) async fn list_proposal_categories(actor: &Actor, args: Args) -> Outcome {
-    let event_id = refuse!(scoped(actor, args).await?);
+/// Django's `ProposalCategoryDTO`s of the event (or of its one category), by name.
+async fn categories(event_id: i64, only: Option<i64>) -> laravel::Result<Vec<Category>> {
     let rows: Vec<CategoryRow> = db::query!(
         "SELECT asks_availability, description, durations, end_time, max_participants_limit,
                 min_participants_limit, name, offer_claim_window, id AS pk, promotion_mode, slug, start_time
-           FROM proposal_category WHERE event_id = {event_id} ORDER BY name, id"
+           FROM proposal_category WHERE event_id = {event_id} AND ({only} IS NULL OR id = {only})
+          ORDER BY name, id"
     )
     .select_as()
     .await?;
-    let items: Vec<Category> = rows
+    Ok(rows
         .into_iter()
         .map(|row| Category {
             asks_availability: row.asks_availability,
@@ -284,8 +284,24 @@ pub(super) async fn list_proposal_categories(actor: &Actor, args: Args) -> Outco
             slug: row.slug,
             start_time: row.start_time.as_deref().map(iso),
         })
-        .collect();
-    Ok(Ok(pretty(&items)))
+        .collect())
+}
+
+/// Django's `OrganizerListProposalCategoriesTool`: the event's categories by name.
+pub(super) async fn list_proposal_categories(actor: &Actor, args: Args) -> Outcome {
+    let event_id = refuse!(scoped(actor, args).await?);
+    Ok(Ok(pretty(&categories(event_id, None).await?)))
+}
+
+/// Django's `OrganizerCreateProposalCategoryTool`: a new category of the token's event.
+pub(super) async fn create_proposal_category(actor: &Actor, mut args: Args) -> Outcome {
+    let name = args.name("name", true).unwrap_or_default();
+    refuse!(args.finish());
+    let event = refuse!(token_event(actor).await?);
+    let (id, slug) = crate::http::handlers::panel_cfp::create_category(event.pk, &name).await?;
+    tracing::info!(event_id = event.pk, category = %slug, "category created over MCP");
+    let created = categories(event.pk, Some(id)).await?.into_iter().next();
+    Ok(created.map(|category| pretty(&category)).ok_or(ToolError::NotFound))
 }
 
 #[derive(db::FromRow)]

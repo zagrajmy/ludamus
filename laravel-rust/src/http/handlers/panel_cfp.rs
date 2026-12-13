@@ -171,6 +171,25 @@ pub(crate) struct CreateInput {
     action: Option<String>,
 }
 
+/// Django's `ProposalCategoryRepository.create`: a category with the model's defaults and a
+/// slug free in the event. Its id and slug.
+pub(crate) async fn create_category(event_id: i64, name: &str) -> laravel::Result<(i64, String)> {
+    let category_slug =
+        crate::http::handlers::propose::unique_slug(event_id, name, "proposal_category", "category").await?;
+    let id = db::query!(
+        "INSERT INTO proposal_category (name, slug, start_time, end_time, max_participants_limit,
+             min_participants_limit, event_id, durations, description, offer_claim_window,
+             promotion_mode, asks_availability)
+         VALUES ({name}, {category_slug}, NULL, NULL, 0, 0, {event_id}, '[]', '', {DEFAULT_CLAIM_WINDOW},
+             'auto', 0)
+         RETURNING id"
+    )
+    .insert_returning_id()
+    .await?
+    .unwrap_or_default();
+    Ok((id, category_slug))
+}
+
 pub(crate) async fn store(Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
     let panel = panel!(request, slug, true);
     let input: CreateInput = request.parse()?;
@@ -180,17 +199,7 @@ pub(crate) async fn store(Params(slug): Params<String>, request: Request) -> lar
         return Err(errors.into());
     }
     let event_id = panel.event.id;
-    let category_slug =
-        crate::http::handlers::propose::unique_slug(event_id, &name, "proposal_category", "category").await?;
-    db::query!(
-        "INSERT INTO proposal_category (name, slug, start_time, end_time, max_participants_limit,
-             min_participants_limit, event_id, durations, description, offer_claim_window,
-             promotion_mode, asks_availability)
-         VALUES ({name}, {category_slug}, NULL, NULL, 0, 0, {event_id}, '[]', '', {DEFAULT_CLAIM_WINDOW},
-             'auto', 0)"
-    )
-    .insert()
-    .await?;
+    let (_, category_slug) = create_category(event_id, &name).await?;
     tracing::info!(event_id, category = %category_slug, user_id = panel.user_id, "category created");
     inertia::flash("success", panel.t("Category created successfully."))?;
     let target = if input.action.as_deref() == Some("create_and_configure") {
