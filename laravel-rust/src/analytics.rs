@@ -183,3 +183,176 @@ impl Middleware for BrowserPrivacy {
         Ok(response)
     }
 }
+
+/// Django's `redaction.safe_path` for this `URLconf`: a path whose segments are credentials (a
+/// claim, offer, order or unsubscribe token) keeps its shape with the token named, never shown.
+#[must_use]
+pub(crate) fn safe_path(path: &str) -> String {
+    const TOKEN_SEGMENTS: [(&[&str], usize, &str); 8] = [
+        (&["dashboard", "unsubscribe"], 2, ":token"),
+        (&["offer"], 1, ":token"),
+        (&["crowd", "parties", "join"], 3, ":token"),
+        (&["crowd", "claim"], 2, ":token"),
+        (&["crowd", "email", "link"], 3, ":token"),
+        (&["multiverse", "join"], 2, ":token"),
+        (&["parley", "mentions", "unsubscribe"], 3, ":token"),
+        (&["event", "*", "tickets", "orders"], 4, ":reference"),
+    ];
+    let mut segments: Vec<String> = path.split('/').map(str::to_owned).collect();
+    // The leading slash makes an empty first segment; the route's own start at index one.
+    let route: Vec<&str> = path.split('/').skip(1).collect();
+    for (prefix, index, name) in TOKEN_SEGMENTS {
+        let matches = prefix
+            .iter()
+            .zip(&route)
+            .all(|(expected, actual)| *expected == "*" || expected == actual);
+        if matches && route.len() > index {
+            if let Some(segment) = segments.get_mut(index.saturating_add(1)) {
+                name.clone_into(segment);
+            }
+            if prefix.first() == Some(&"event")
+                && route.get(5) == Some(&"claim")
+                && let Some(segment) = segments.get_mut(7)
+            {
+                ":token".clone_into(segment);
+            }
+        }
+    }
+    for segment in &mut segments {
+        let long = segment.len() >= 56
+            && segment
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_');
+        let digest = segment.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'));
+        if long && !digest {
+            ":token".clone_into(segment);
+        }
+    }
+    segments.join("/")
+}
+
+/// Django's `reporting.report_exception` on `got_request_exception`: a request that ended in a
+/// server error is reported to `PostHog` from a job, tagged with the account (or `anonymous`), the
+/// redacted path and the environment, never building a person profile.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct ReportFaults;
+
+impl Middleware for ReportFaults {
+    async fn handle(&self, request: Request, next: Next) -> laravel::Result<Response> {
+        let path = request.uri().path().to_owned();
+        let session_key = django_session::session_key(&request);
+        let response = next.run(request).await;
+        if response.status().is_server_error() && !crate::deployment::settings().posthog_api_key.is_empty() {
+            let status = response.status().as_u16();
+            // NOTE: the database may be what failed; the report is best-effort and never
+            // replaces the error page.
+            if let Err(error) = enqueue_fault(session_key, path, status).await {
+                tracing::warn!(%error, "Could not report an exception to PostHog");
+            }
+        }
+        Ok(response)
+    }
+}
+
+async fn enqueue_fault(session_key: Option<String>, path: String, status: u16) -> laravel::Result<()> {
+    let now = laravel::now().timestamp();
+    let user_id = match session_key {
+        Some(key) => {
+            let secret = laravel::config().section::<django_session::Django>().secret_key.clone();
+            django_session::user_id(&key, &secret, &stored(now)).await?
+        }
+        None => None,
+    };
+    let environment = environment();
+    let distinct_id = match user_id {
+        Some(user_id) if environment == "production" => user_id.to_string(),
+        Some(user_id) => format!("{environment}:{user_id}"),
+        None => "anonymous".to_owned(),
+    };
+    let job = crate::jobs::Job::FaultReport {
+        distinct_id,
+        path: safe_path(&path),
+        status,
+    };
+    crate::write::transaction(async |_| crate::jobs::dispatch(&job).await).await
+}
+
+/// The `$exception` event Django's `capture_exception` sends, with what this server knows of the
+/// fault: the status it answered.
+///
+/// # Errors
+///
+/// Returns the HTTP client's error, or `PostHog`'s refusal, so the job retries.
+pub(crate) async fn capture_fault(distinct_id: &str, path: &str, status: u16) -> laravel::Result<bool> {
+    let settings = crate::deployment::settings();
+    let (api_key, host) = (settings.posthog_api_key, settings.posthog_host);
+    if api_key.is_empty() {
+        return Ok(false);
+    }
+    let body = serde_json::json!({
+        "api_key": api_key,
+        "event": "$exception",
+        "distinct_id": distinct_id,
+        "properties": {
+            "$process_person_profile": false,
+            "$geoip_disable": true,
+            "path": path,
+            "environment": environment(),
+            "$exception_list": [{ "type": "ServerError", "value": format!("HTTP {status}") }],
+        },
+    });
+    let answer = laravel::http::client::post(format!("{}/i/v0/e/", host.trim_end_matches('/')))
+        .timeout(laravel::time::SignedDuration::from_secs(10))
+        .json(body)
+        .await?;
+    if !answer.successful() {
+        return Err(laravel::Error::msg(format!(
+            "PostHog refused the fault report: {}",
+            answer.status().as_u16()
+        )));
+    }
+    Ok(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_token_in_a_path_is_named_not_shown() {
+        for (path, safe) in [
+            ("/offer/abc123/claim/", "/offer/:token/claim/"),
+            (
+                "/dashboard/unsubscribe/eyJ1c2VyX2lkIjoxfQ:1t:sig/",
+                "/dashboard/unsubscribe/:token/",
+            ),
+            ("/crowd/email/link/token/", "/crowd/email/link/:token/"),
+            (
+                "/event/con/tickets/orders/R-1/claim/secret/",
+                "/event/con/tickets/orders/:reference/claim/:token/",
+            ),
+            (
+                "/event/con/tickets/orders/R-1/",
+                "/event/con/tickets/orders/:reference/",
+            ),
+            (
+                "/event/ogolnopolski-konwent-fantastyki-i-gier-bachanalia/",
+                "/event/ogolnopolski-konwent-fantastyki-i-gier-bachanalia/",
+            ),
+        ] {
+            assert_eq!(safe_path(path), safe, "{path}");
+        }
+    }
+
+    #[test]
+    fn a_long_opaque_segment_is_a_token_but_a_digest_is_not() {
+        let token = "A".repeat(64);
+        let digest = "a".repeat(64);
+        assert_eq!(safe_path(&format!("/x/{token}/")), "/x/:token/", "a bearer token");
+        assert_eq!(
+            safe_path(&format!("/x/{digest}")),
+            format!("/x/{digest}"),
+            "a sha256 digest stays"
+        );
+    }
+}

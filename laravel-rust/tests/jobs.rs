@@ -456,6 +456,255 @@ mod runner {
         Ok(())
     }
 
+    async fn mails() -> laravel::Result<Vec<String>> {
+        let database = db::default_connection()?
+            .query("SELECT file FROM pragma_database_list WHERE name = 'main'")
+            .scalar::<String>()
+            .await?
+            .unwrap_or_default();
+        Ok(std::fs::read_dir(mail_dir_of(&database)).map_or_else(
+            |_| Vec::new(),
+            |entries| {
+                entries
+                    .filter_map(|entry| std::fs::read_to_string(entry.ok()?.path()).ok())
+                    .collect()
+            },
+        ))
+    }
+
+    async fn run_sweep(sweep: Sweep, minutes: i64) -> laravel::Result<()> {
+        jobs::enqueue(&Job::Sweep { sweep }, at(minutes)).await?;
+        jobs::run_due("worker", at(minutes)).await?;
+        Ok(())
+    }
+
+    fn stamp(minutes: i64) -> String {
+        at(minutes).strftime("%Y-%m-%d %H:%M:%S%.6f").to_string()
+    }
+
+    /// Django's `verification_reminders_tick`: an unproven address last sent a link over a week
+    /// ago, or never, gets a fresh one (a pending address before the old one); a proven
+    /// address, or one sent a link two days ago, does not; a second run the same day sends
+    /// nothing.
+    #[laravel::test(app = jobs_app)]
+    async fn a_week_old_unproven_address_gets_a_fresh_link_once(_app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_sphere().await?;
+        for id in 1..=4 {
+            insert_user(id, "en").await?;
+        }
+        let (week_ago, two_days_ago) = (stamp(-8 * 24 * 60), stamp(-2 * 24 * 60));
+        db::query!("UPDATE user SET email_verified = 0 WHERE id IN (1, 4)")
+            .update()
+            .await?;
+        db::query!(
+            "UPDATE user SET pending_email = 'new3@example.com', email_verification_sent_at = {week_ago} WHERE id = 3"
+        )
+        .update()
+        .await?;
+        db::query!("UPDATE user SET email_verification_sent_at = {two_days_ago} WHERE id = 4")
+            .update()
+            .await?;
+
+        run_sweep(Sweep::VerificationReminders, 0).await?;
+        run_sweep(Sweep::VerificationReminders, 1).await?;
+
+        let mails = mails().await?;
+        let to: Vec<&str> = mails
+            .iter()
+            .filter_map(|mail| mail.lines().find_map(|line| line.strip_prefix("To: ")))
+            .collect();
+        assert_eq!(to.len(), 2, "two reminders, once each: {to:?}");
+        assert!(to.contains(&"user1@example.com"), "the never-sent address");
+        assert!(
+            to.contains(&"new3@example.com"),
+            "the pending address, not the proven one"
+        );
+        assert!(
+            mails
+                .iter()
+                .all(|mail| mail.contains("https://jobs.test/crowd/email/link/")),
+            "each carries a confirm link on the root domain"
+        );
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM notification WHERE kind = 'email_verification'").await?,
+            2,
+            "with a bell each"
+        );
+        let now = stamp(0);
+        assert_eq!(
+            rows_where_sent_at(&now).await?,
+            2,
+            "both sends claimed the throttle at the sweep's time"
+        );
+        Ok(())
+    }
+
+    async fn rows_where_sent_at(at: &str) -> laravel::Result<i64> {
+        Ok(
+            db::query!("SELECT COUNT(*) FROM user WHERE email_verification_sent_at = {at} AND id IN (1, 3)")
+                .scalar::<i64>()
+                .await?
+                .unwrap_or_default(),
+        )
+    }
+
+    async fn insert_published_event(id: i64, visibility: &str) -> laravel::Result<()> {
+        let (published, start, end) = (stamp(-60), stamp(60), stamp(24 * 60));
+        let slug = format!("event{id}");
+        db::query!(
+            "INSERT INTO event (id, name, slug, description, start_time, end_time, sphere_id, cover_image, logo,
+                   auto_confirm_sessions, use_session_cover_placeholders, use_participants_label,
+                   cover_image_original_name, logo_original_name, address, visibility, publication_time)
+             VALUES ({id}, 'Summer Con', {slug}, '', {start}, {end}, 1, '', '', 0, 0, 0, '', '', '', {visibility}, {published})"
+        )
+        .insert()
+        .await?;
+        Ok(())
+    }
+
+    /// Django's `sphere_announcements_tick`: a published public event rings each subscriber who
+    /// confirmed they are 16 or older and mails those with a proven address, with the
+    /// subscription footer and RFC 8058's one-click unsubscribe; an unlisted event is not
+    /// announced, and a second run announces nothing again.
+    #[laravel::test(app = jobs_app)]
+    async fn a_published_event_is_announced_to_adult_subscribers_once(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_sphere().await?;
+        for id in 1..=3 {
+            insert_user(id, "en").await?;
+        }
+        db::query!(
+            "UPDATE user SET age_band = '16_plus' WHERE id IN (1, 2);
+             UPDATE user SET email_verified = 0 WHERE id = 2;
+             INSERT INTO sphere_subscription (creation_time, sphere_id, user_id)
+             VALUES ('2030-01-01 00:00:00', 1, 1), ('2030-01-01 00:00:00', 1, 2), ('2030-01-01 00:00:00', 1, 3);"
+        )
+        .unprepared()
+        .await?;
+        insert_published_event(1, "public").await?;
+        insert_published_event(2, "unlisted").await?;
+
+        run_sweep(Sweep::SphereAnnouncements, 0).await?;
+        run_sweep(Sweep::SphereAnnouncements, 1).await?;
+
+        assert_eq!(
+            rows(
+                "SELECT COUNT(*) FROM notification WHERE kind = 'sphere_event_published'
+                   AND title = 'Root announced Summer Con' AND url = 'https://jobs.test/event/event1/'"
+            )
+            .await?,
+            2,
+            "both adults hear once; the unconfirmed account does not"
+        );
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM event WHERE subscribers_announced_at IS NOT NULL").await?,
+            1,
+            "only the public event is stamped"
+        );
+        let mails = mails().await?;
+        assert_eq!(mails.len(), 1, "only the proven address is mailed");
+        let mail = mails.first().map_or("", String::as_str);
+        assert!(mail.contains("To: user1@example.com"), "{mail}");
+        assert!(
+            mail.contains("List-Unsubscribe-Post: List-Unsubscribe=One-Click"),
+            "{mail}"
+        );
+        let confirm = mail
+            .lines()
+            .find_map(|line| line.strip_prefix("List-Unsubscribe: <https://jobs.test"))
+            .and_then(|rest| rest.strip_suffix('>'))
+            .unwrap_or_default()
+            .to_owned();
+        assert!(confirm.ends_with("/do/unsubscribe"), "{confirm}");
+        let page = confirm.trim_end_matches("do/unsubscribe").to_owned();
+
+        app.get(&page).await.assert_status(200);
+        app.get("/dashboard/unsubscribe/forged:token:sig/")
+            .await
+            .assert_status(404);
+        app.post("/dashboard/unsubscribe/forged:token:sig/do/unsubscribe")
+            .form([("List-Unsubscribe", "One-Click")])
+            .await
+            .assert_status(404);
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM sphere_subscription").await?,
+            3,
+            "a forged link stops nothing"
+        );
+        app.post(&confirm)
+            .form([("List-Unsubscribe", "One-Click")])
+            .await
+            .assert_status(200);
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM sphere_subscription WHERE user_id = 1").await?,
+            0,
+            "the one-click POST stops this sphere's mail"
+        );
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM sphere_subscription").await?,
+            2,
+            "and nobody else's"
+        );
+        Ok(())
+    }
+
+    /// Django's `_SphereSubscriptionMail._authorized` at send time: a mail queued for a
+    /// subscription deleted since is dropped, not sent and not retried.
+    #[laravel::test(app = jobs_app)]
+    async fn a_promotional_mail_for_a_withdrawn_subscription_is_not_sent(_app: Application) -> laravel::Result<()> {
+        seed().await?;
+        let job = Job::PromotionalMail {
+            subscription_id: 404,
+            user_id: 1,
+            mail: Mail::new("user1@example.com".to_owned(), "Hi".to_owned(), "Body".to_owned()),
+        };
+        jobs::enqueue(&job, at(0)).await?;
+        assert_eq!(jobs::run_due("worker", at(0)).await?, 1, "the job finishes");
+        assert_eq!(sent().await?, 0, "without a mail");
+        Ok(())
+    }
+
+    fn posthog_app() -> Application {
+        jobs_app_with(vec![
+            ("POSTHOG_API_KEY", "phc_jobs".to_owned()),
+            ("POSTHOG_HOST", "https://posthog.test".to_owned()),
+        ])
+    }
+
+    /// Django's `report_exception`: the fault goes to `PostHog`'s capture endpoint as a
+    /// `$exception` with no person profile, the path redacted; a refusal retries.
+    #[laravel::test(app = posthog_app)]
+    async fn a_fault_report_reaches_posthog_redacted_and_a_refusal_retries(_app: Application) -> laravel::Result<()> {
+        seed().await?;
+        let http = laravel::http::client::fake().with(
+            "posthog.test/*",
+            laravel::http::client::sequence()
+                .push(laravel::http::client::response().status(503))
+                .when_empty(laravel::http::client::response()),
+        );
+        let job = Job::FaultReport {
+            distinct_id: "anonymous".to_owned(),
+            path: "/offer/:token/claim/".to_owned(),
+            status: 500,
+        };
+        jobs::enqueue(&job, at(0)).await?;
+
+        let first = jobs::run_due("worker", at(0)).await?;
+        assert_eq!(http.sent().len(), 1, "one attempt reached PostHog");
+        assert_eq!(first, 0, "the refusal leaves it pending");
+        assert_eq!(jobs::run_due("worker", at(1)).await?, 1, "the retry is delivered");
+        let sent = http.sent();
+        let last = sent.last().ok_or_else(|| laravel::Error::msg("nothing sent"))?;
+        assert_eq!(last.url(), "https://posthog.test/i/v0/e/");
+        let body: serde_json::Value = last.json().map_err(|error| laravel::Error::msg(error.to_string()))?;
+        assert_eq!(body["event"], "$exception");
+        assert_eq!(body["api_key"], "phc_jobs");
+        assert_eq!(body["properties"]["$process_person_profile"], false);
+        assert_eq!(body["properties"]["path"], "/offer/:token/claim/");
+        Ok(())
+    }
+
     #[laravel::test(app = jobs_app)]
     async fn a_stale_listing_closes_and_its_waiters_hear_so(_app: Application) -> laravel::Result<()> {
         seed().await?;

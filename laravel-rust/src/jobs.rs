@@ -95,6 +95,19 @@ pub enum Job {
         account_id: String,
         payment_intent_id: String,
     },
+    /// Django's `_SphereSubscriptionMail`: a promotional mail that goes only while the
+    /// subscription that asked for it stands and its account is still 16 or older.
+    PromotionalMail {
+        subscription_id: i64,
+        user_id: i64,
+        mail: Mail,
+    },
+    /// Django's `reporting.report_exception`: a server error reported to `PostHog`.
+    FaultReport {
+        distinct_id: String,
+        path: String,
+        status: u16,
+    },
     /// One of Django's periodic sweeps (`inits/sweeps.py`).
     Sweep { sweep: Sweep },
 }
@@ -162,10 +175,14 @@ pub enum Sweep {
     ForgetCaseMail,
     /// `printables_reminders_tick`, daily at 07:00 UTC.
     PrintablesReminders,
+    /// `verification_reminders_tick`, daily at 07:30 UTC.
+    VerificationReminders,
+    /// `sphere_announcements_tick`, hourly at ten past.
+    SphereAnnouncements,
 }
 
 impl Sweep {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 9] = [
         Self::ExpireOffers,
         Self::AnnouncementFanout,
         Self::CloseStaleListings,
@@ -173,6 +190,8 @@ impl Sweep {
         Self::ForgetParleyReportCopies,
         Self::ForgetCaseMail,
         Self::PrintablesReminders,
+        Self::VerificationReminders,
+        Self::SphereAnnouncements,
     ];
 
     const fn name(self) -> &'static str {
@@ -184,6 +203,8 @@ impl Sweep {
             Self::ForgetParleyReportCopies => "parley_report_copy_forget_tick",
             Self::ForgetCaseMail => "case_mail_forget_tick",
             Self::PrintablesReminders => "printables_reminders_tick",
+            Self::VerificationReminders => "verification_reminders_tick",
+            Self::SphereAnnouncements => "sphere_announcements_tick",
         }
     }
 
@@ -197,6 +218,8 @@ impl Sweep {
             Self::ForgetParleyReportCopies => (DAY_MINUTES, 3 * HOUR_MINUTES + 45),
             Self::ForgetCaseMail => (DAY_MINUTES, 3 * HOUR_MINUTES + 47),
             Self::PrintablesReminders => (DAY_MINUTES, 7 * HOUR_MINUTES),
+            Self::VerificationReminders => (DAY_MINUTES, 7 * HOUR_MINUTES + 30),
+            Self::SphereAnnouncements => (HOUR_MINUTES, 10),
         }
     }
 
@@ -226,6 +249,8 @@ impl Job {
             Self::ParleyMembership { .. } => "parley_membership",
             Self::StaffThreadPost { .. } => "staff_thread_post",
             Self::StripeRefund { .. } => "stripe_refund",
+            Self::PromotionalMail { .. } => "promotional_mail",
+            Self::FaultReport { .. } => "fault_report",
             Self::Sweep { sweep } => sweep.name(),
         }
     }
@@ -238,7 +263,9 @@ impl Job {
             | Self::ParleyRevocation { .. }
             | Self::ParleyMembership { .. }
             | Self::StaffThreadPost { .. }
-            | Self::StripeRefund { .. } => true,
+            | Self::StripeRefund { .. }
+            | Self::PromotionalMail { .. }
+            | Self::FaultReport { .. } => true,
             Self::AnnouncementFanout { .. } | Self::ExpireOffer { .. } | Self::Sweep { .. } => false,
         }
     }
@@ -252,7 +279,9 @@ impl Job {
             | Self::ParleyRevocation { .. }
             | Self::ParleyMembership { .. }
             | Self::StaffThreadPost { .. }
-            | Self::StripeRefund { .. } => None,
+            | Self::StripeRefund { .. }
+            | Self::PromotionalMail { .. }
+            | Self::FaultReport { .. } => None,
         }
     }
 }
@@ -572,6 +601,27 @@ async fn perform(job: &Job, now: Timestamp) -> laravel::Result<()> {
             crate::tickets::refund_once(account_id, payment_intent_id).await?;
             tracing::info!(payment_intent_id, "late payment refunded");
         }
+        Job::PromotionalMail {
+            subscription_id,
+            user_id,
+            mail: message,
+        } => {
+            if crate::http::handlers::sphere_mail::still_authorized(*subscription_id, *user_id).await? {
+                mail::to(message.to.as_str()).send(message.clone()).await?;
+                tracing::info!(subject = %message.subject, "promotional mail sent");
+            } else {
+                tracing::info!(user_id, "Queued promotional email skipped: consent is no longer valid");
+            }
+        }
+        Job::FaultReport {
+            distinct_id,
+            path,
+            status,
+        } => {
+            if crate::analytics::capture_fault(distinct_id, path, *status).await? {
+                tracing::info!(path, status, "fault reported to PostHog");
+            }
+        }
         Job::Sweep { sweep } => {
             let handled = run_sweep(*sweep, now).await?;
             tracing::info!(sweep = sweep.name(), handled, "sweep ran");
@@ -674,6 +724,8 @@ async fn run_sweep(sweep: Sweep, now: Timestamp) -> laravel::Result<u64> {
                 .await
         }
         Sweep::PrintablesReminders => printables_reminders(now).await,
+        Sweep::VerificationReminders => crate::http::handlers::crowd_email::send_due_reminders(now).await,
+        Sweep::SphereAnnouncements => crate::http::handlers::sphere_mail::announce_published_events(now).await,
     }
 }
 
