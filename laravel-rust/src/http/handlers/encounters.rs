@@ -678,7 +678,19 @@ pub(crate) async fn show(Params(code): Params<String>, request: Request) -> lara
         game: row.game,
         place: row.place,
     };
-    Ok(inertia::render("Encounter", props! { shell, encounter }).into_response())
+    let parley_room = chat_room(encounter_id, &standing).await?;
+    Ok(inertia::render("Encounter", props! { shell, encounter, parleyRoom => parley_room }).into_response())
+}
+
+/// Django's `chat_id`: the encounter's chat, for its creator and those signed up.
+async fn chat_room(encounter_id: i64, standing: &Standing) -> laravel::Result<String> {
+    if !matches!(standing, Standing::Creator | Standing::Attendee) {
+        return Ok(String::new());
+    }
+    let chat = db::query!("SELECT id FROM parley_conversation WHERE encounter_id = {encounter_id}")
+        .scalar::<i64>()
+        .await?;
+    Ok(chat.map_or_else(String::new, |chat| format!("conversation:{chat}")))
 }
 
 fn ics_escape(text: &str) -> String {

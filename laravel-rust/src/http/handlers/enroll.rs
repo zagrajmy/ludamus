@@ -1197,6 +1197,7 @@ pub(crate) async fn show(
                 "left": limit.saturating_sub(page.enrolled).max(0),
             }),
             rows,
+            parleyRoom => format!("session:{}:{}", context.sphere.id, page.session.id),
         },
     )
     .into_response())

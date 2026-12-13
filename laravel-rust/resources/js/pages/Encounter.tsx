@@ -278,9 +278,11 @@ function Fact({
 export default function Encounter({
   shell,
   encounter,
+  parleyRoom,
 }: {
   shell: ShellProps;
   encounter: EncounterDetail;
+  parleyRoom: string;
 }) {
   const { t } = translator(shell.locale);
   const spots =
@@ -298,7 +300,7 @@ export default function Encounter({
       : "bg-bg-tertiary";
   const showCalendar = encounter.standing === "visitor" || encounter.standing === "creator";
   return (
-    <Shell shell={shell}>
+    <Shell shell={shell} parleyRoom={parleyRoom}>
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 max-w-5xl mx-auto">
         <div className="lg:col-span-2 card card-body flex flex-col gap-4">
           <div>

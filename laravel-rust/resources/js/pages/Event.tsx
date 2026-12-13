@@ -53,6 +53,7 @@ type Props = {
   roster: Roster | null;
   reviewQueue: ReviewQueueProps | null;
   ownProposals: ReviewQueueProps | null;
+  parleyRoom: string;
 };
 
 /** Django's "You're signed up for N sessions!" box, each title opening its dialog. */
@@ -164,6 +165,7 @@ export default function Event({
   roster,
   reviewQueue,
   ownProposals,
+  parleyRoom,
 }: Props) {
   const { t } = translator(shell.locale);
   const page = usePage<Props>();
@@ -393,6 +395,7 @@ export default function Event({
   return (
     <Shell
       shell={shell}
+      parleyRoom={parleyRoom}
       main="grow flex flex-col max-w-7xl mx-auto px-4 md:px-6 lg:px-8 py-6 w-full mb-8 max-sm:pt-0"
     >
       <EventHero

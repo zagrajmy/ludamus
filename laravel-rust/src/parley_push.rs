@@ -553,6 +553,63 @@ pub(crate) async fn read_message(room: &str, message: i64, now: Timestamp) -> la
         .map_or(Lookup::Unavailable, Lookup::Found))
 }
 
+/// Django's `ParleyWorkerClient.moderate`: the message deleted for everyone, as staff. A message
+/// the room no longer has is as deleted as it gets; `false` is Django's
+/// `ParleyWorkerUnavailableError`.
+///
+/// # Errors
+///
+/// Returns why the lookup could not be signed.
+pub(crate) async fn moderate(room: &str, message: i64, now: Timestamp) -> laravel::Result<bool> {
+    let token = lookup(room, message, "parley-moderation", now)?;
+    let agent_host = laravel::config().section::<ParleyWorker>().agent_host.trim().to_owned();
+    if agent_host.is_empty() {
+        return Ok(false);
+    }
+    let Ok(answer) = client::post(format!("{}/moderation", base_url(&agent_host)))
+        .timeout(TIMEOUT_SECONDS.seconds())
+        .json(serde_json::json!({ "token": token }))
+        .await
+    else {
+        return Ok(false);
+    };
+    Ok(answer.successful() || answer.status().as_u16() == 404)
+}
+
+/// Django's `ParleyWorkerClient.post_to_conversation`: a server-written message, signed when it
+/// is sent. Unconfigured, it is skipped as Django's `DisabledStaffThread` drops it.
+///
+/// # Errors
+///
+/// Returns why the Worker could not be told, so the job runner retries.
+pub(crate) async fn post_to_conversation(
+    conversation_id: i64,
+    claims: &(impl Serialize + Sync),
+) -> laravel::Result<bool> {
+    let settings = match configured() {
+        Ok(settings) => settings,
+        Err(missing) => {
+            tracing::info!(conversation_id, reason = missing.reason(), "staff thread post skipped");
+            return Ok(false);
+        }
+    };
+    let token = sign(&load_key(&settings.signing_private_key)?, claims)?;
+    let answer = client::post(format!(
+        "{}/conversations/messages",
+        base_url(settings.agent_host.trim())
+    ))
+    .timeout(TIMEOUT_SECONDS.seconds())
+    .json(serde_json::json!({ "token": token }))
+    .await?;
+    if !answer.successful() {
+        return Err(laravel::Error::msg(format!(
+            "the chat Worker refused the staff thread post: {}",
+            answer.status().as_u16()
+        )));
+    }
+    Ok(true)
+}
+
 #[cfg(test)]
 mod tests {
     use super::{base_url, is_local};

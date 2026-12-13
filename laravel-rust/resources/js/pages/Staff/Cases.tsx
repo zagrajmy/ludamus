@@ -536,6 +536,7 @@ export default function Cases({
   pages,
   faq,
   detail,
+  parleyRoom,
 }: {
   shell: ShellProps;
   tabs: CaseTab[];
@@ -545,10 +546,11 @@ export default function Cases({
   pages: number;
   faq: string;
   detail: CaseDetail | null;
+  parleyRoom: string;
 }) {
   const { t } = translator(shell.locale);
   return (
-    <Shell shell={shell}>
+    <Shell shell={shell} parleyRoom={parleyRoom}>
       <div className="grid gap-6 lg:grid-cols-[20rem_minmax(0,1fr)]">
         <div className={detail ? "max-lg:hidden" : undefined}>
           <CaseList

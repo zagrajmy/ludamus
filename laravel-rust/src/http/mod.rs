@@ -82,6 +82,7 @@ pub(crate) mod handlers {
     pub(crate) mod sphere_team;
     pub(crate) mod staff_cases;
     pub(crate) mod staff_mail;
+    pub(crate) mod staff_thread;
     pub(crate) mod staging_inbox;
     pub(crate) mod ticket_claims;
     pub(crate) mod ticket_orders;

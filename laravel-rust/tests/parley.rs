@@ -799,4 +799,147 @@ mod chat {
         );
         Ok(())
     }
+
+    #[laravel::test(app = parley_app)]
+    async fn a_removal_decides_a_chat_report_only_once_its_message_is_gone(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        db::query!(
+            "UPDATE user SET is_staff = 1 WHERE id = 1;
+             INSERT INTO moderation_case (id, created_at, status) VALUES (50, '2030-01-01 00:00:00', 'open'),
+                    (51, '2030-01-01 00:00:00', 'open');
+             INSERT INTO parley_report (room_id, message_id, reason, created_at, reporter_id, sphere_id, author_name,
+                   body, conversation_id, reported_user_id, decision, decision_text, ground, legal_provision,
+                   status, case_id)
+             VALUES ('conversation:8', 9, '', '2030-01-01 00:00:00', 5, NULL, 'Kuba', 'rude', 8, 2, '', '', '',
+                   '', 'open', 50),
+                    ('conversation:8', 10, '', '2030-01-01 00:00:00', 5, NULL, 'Kuba', 'ruder', 8, 2, '', '', '',
+                   '', 'open', 51);"
+        )
+        .unprepared()
+        .await?;
+        let decide = |case: i64| {
+            app.post(format!("/staff/cases/{case}/do/decide"))
+                .cookie("sessionid", SESSION_KEY)
+                .form([
+                    ("decision", "content_removed"),
+                    ("ground", "terms_unlawful_content"),
+                    ("decision_text", "Insults."),
+                ])
+        };
+        let down = laravel::http::client::fake().with("parley.test/*", laravel::http::client::response().status(503));
+        decide(50).await.assert_redirect_to("/staff/cases/50/");
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM parley_report WHERE status = 'open' AND resolved_at IS NULL").await?,
+            2,
+            "a room that does not answer leaves the report open"
+        );
+        assert_eq!(rows("SELECT COUNT(*) FROM rust_job").await?, 0);
+        drop(down);
+
+        let up = laravel::http::client::fake().with("parley.test/*", laravel::http::client::response());
+        decide(50).await.assert_redirect_to("/staff/cases/50/");
+        let deleted = up
+            .sent()
+            .iter()
+            .filter(|request| request.url() == "https://parley.test/moderation")
+            .count();
+        assert_eq!(deleted, 1, "only the decided case's message is deleted");
+        assert_eq!(
+            rows(
+                "SELECT COUNT(*) FROM parley_report WHERE case_id = 50 AND status = 'actioned'
+                   AND decision = 'content_removed' AND resolved_at IS NOT NULL"
+            )
+            .await?,
+            1
+        );
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM parley_report WHERE case_id = 51 AND status = 'open'").await?,
+            1,
+            "another case's report stays open"
+        );
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM statement_of_reasons WHERE user_id = 2 AND case_id = 50").await?,
+            1,
+            "the author is told why"
+        );
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM moderation_case WHERE id = 50 AND status = 'closed' AND decided_by_id = 1")
+                .await?,
+            1
+        );
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM rust_job WHERE kind = 'mail'").await?,
+            2,
+            "the reporter's outcome and the author's statement"
+        );
+        assert_eq!(
+            rows(
+                "SELECT COUNT(*) FROM rust_job j JOIN moderation_case c ON c.id = 50
+                  WHERE j.kind = 'staff_thread_post'
+                    AND json_extract(j.payload, '$.thread_id') = c.thread_id"
+            )
+            .await?,
+            2,
+            "the case's thread hears it opened and decided"
+        );
+        Ok(())
+    }
+
+    #[laravel::test(app = parley_app)]
+    async fn a_case_opens_one_thread_for_the_active_staff(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        db::query!(
+            "UPDATE user SET is_staff = 1 WHERE id IN (1, 2);
+             UPDATE user SET is_active = 0 WHERE id = 2;
+             UPDATE user SET is_staff = 1 WHERE id = 5;
+             INSERT INTO moderation_case (id, created_at, status) VALUES (60, '2030-01-01 00:00:00', 'open');"
+        )
+        .unprepared()
+        .await?;
+        app.get("/staff/cases/61/")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_status(404);
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM parley_conversation WHERE kind = 'staff'").await?,
+            0,
+            "a case that does not exist opens nothing"
+        );
+        assert_eq!(rows("SELECT COUNT(*) FROM rust_job").await?, 0);
+
+        for _ in 0..2 {
+            app.get("/staff/cases/60/")
+                .cookie("sessionid", SESSION_KEY)
+                .await
+                .assert_ok();
+        }
+        assert_eq!(
+            rows(
+                "SELECT COUNT(*) FROM parley_conversation p JOIN moderation_case c ON c.thread_id = p.id
+                  WHERE c.id = 60 AND p.kind = 'staff' AND p.title = 'Z-60'"
+            )
+            .await?,
+            1,
+            "a second look reuses the thread"
+        );
+        assert_eq!(
+            rows(
+                "SELECT SUM(CASE WHEN m.user_id IN (1, 5) THEN 1 ELSE 10 END) FROM parley_conversation_member m
+                  JOIN moderation_case c ON c.thread_id = m.conversation_id
+                  WHERE c.id = 60 AND m.state = 'active'"
+            )
+            .await?,
+            2,
+            "the active staff, and nobody else"
+        );
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM rust_job WHERE kind = 'staff_thread_post'").await?,
+            1
+        );
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM rust_job WHERE kind = 'parley_membership'").await?,
+            1
+        );
+        Ok(())
+    }
 }

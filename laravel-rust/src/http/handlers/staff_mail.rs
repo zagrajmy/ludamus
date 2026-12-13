@@ -12,6 +12,7 @@ use sha2::{Digest, Sha256};
 
 use crate::django_session::hex;
 use crate::http::context::Context;
+use crate::http::handlers::staff_thread::{self, Post};
 use crate::moderation_mail::reference;
 
 const SIGNATURE_HEADER: &str = "x-posta-signature";
@@ -298,6 +299,12 @@ struct CaseRow {
 }
 
 /// Django's `StaffCaseService.receive_email`: filed once by its Message-ID.
+/// Django's `_email_nonce`: a mail delivered twice is posted once.
+fn email_nonce(message_id: &str) -> String {
+    let digest = hex(&Sha256::digest(message_id.as_bytes()));
+    format!("email-{}", digest.chars().take(40).collect::<String>())
+}
+
 async fn receive(mail: &InboundEmail, now: &str) -> laravel::Result<(&'static str, i64)> {
     let message_id = mail.message_id.as_str();
     let seen: Option<CaseRow> = db::query!("SELECT case_id FROM case_email WHERE message_id = {message_id}")
@@ -342,6 +349,16 @@ async fn receive(mail: &InboundEmail, now: &str) -> laravel::Result<(&'static st
         )
         .insert()
         .await?;
+        let sender = if mail.from_name.is_empty() {
+            &mail.from_address
+        } else {
+            &mail.from_name
+        };
+        let arrived = Post::Arrived {
+            sender,
+            subject: &mail.subject,
+        };
+        staff_thread::post(case_id, &arrived, &email_nonce(message_id), now).await?;
         Ok((outcome, case_id))
     })
     .await?;

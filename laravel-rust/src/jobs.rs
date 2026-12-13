@@ -79,6 +79,14 @@ pub enum Job {
     /// Django's `deliver_membership`: the chat Worker hears who is in a conversation now,
     /// signed when it is sent.
     ParleyMembership { conversation_id: i64 },
+    /// Django's `deliver_thread_post`: a line the server writes into a staff case's thread,
+    /// signed when it is sent.
+    StaffThreadPost {
+        thread_id: i64,
+        name: String,
+        body: String,
+        nonce: String,
+    },
     /// One of Django's periodic sweeps (`inits/sweeps.py`).
     Sweep { sweep: Sweep },
 }
@@ -203,6 +211,7 @@ impl Job {
             Self::ExpireOffer { .. } => "expire_offer",
             Self::ParleyRevocation { .. } => "parley_revocation",
             Self::ParleyMembership { .. } => "parley_membership",
+            Self::StaffThreadPost { .. } => "staff_thread_post",
             Self::Sweep { sweep } => sweep.name(),
         }
     }
@@ -211,7 +220,10 @@ impl Job {
     /// no transaction open, and only its own row changes once the call has answered.
     const fn leaves_the_database(&self) -> bool {
         match self {
-            Self::Mail(_) | Self::ParleyRevocation { .. } | Self::ParleyMembership { .. } => true,
+            Self::Mail(_)
+            | Self::ParleyRevocation { .. }
+            | Self::ParleyMembership { .. }
+            | Self::StaffThreadPost { .. } => true,
             Self::AnnouncementFanout { .. } | Self::ExpireOffer { .. } | Self::Sweep { .. } => false,
         }
     }
@@ -223,7 +235,8 @@ impl Job {
             | Self::AnnouncementFanout { .. }
             | Self::ExpireOffer { .. }
             | Self::ParleyRevocation { .. }
-            | Self::ParleyMembership { .. } => None,
+            | Self::ParleyMembership { .. }
+            | Self::StaffThreadPost { .. } => None,
         }
     }
 }
@@ -524,6 +537,16 @@ async fn perform(job: &Job, now: Timestamp) -> laravel::Result<()> {
         Job::ParleyMembership { conversation_id } => {
             if crate::parley_push::sync_conversation(*conversation_id, now).await? {
                 tracing::info!(conversation_id, "parley membership sent");
+            }
+        }
+        Job::StaffThreadPost {
+            thread_id,
+            name,
+            body,
+            nonce,
+        } => {
+            if crate::http::handlers::staff_thread::deliver(*thread_id, (name, body, nonce), now).await? {
+                tracing::info!(thread_id, "staff thread post sent");
             }
         }
         Job::Sweep { sweep } => {
