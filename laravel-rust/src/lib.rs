@@ -1,6 +1,8 @@
+mod accounts;
 mod analytics;
 mod app;
 mod assets;
+mod auth0;
 mod cover_design;
 mod dates;
 mod django_session;

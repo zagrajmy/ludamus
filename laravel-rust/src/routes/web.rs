@@ -64,6 +64,7 @@ pub(crate) fn routes(route: &mut Router) {
     route.post("/event/{slug}/session/{session}/enrollment/", enroll::submit);
     public_routes(route);
     crowd_routes(route);
+    auth0_routes(route);
 
     panel_routes(route);
     sales_and_tools_routes(route);
@@ -606,4 +607,17 @@ fn staff_case_routes(route: &mut Router) {
     route.post("/staff/cases/{pk}/do/assign", staff_cases::assign);
     route.post("/staff/cases/{pk}/do/decide", staff_cases::decide);
     route.post("/staff/cases/{pk}/do/close", staff_cases::close);
+}
+
+/// Django's `web:crowd:auth0:*` URLs: sign-in, its callback, the first sign-in's age
+/// question, and sign-out.
+fn auth0_routes(route: &mut Router) {
+    use crate::http::handlers::auth0;
+    route.get("/crowd/auth0/do/login", auth0::login);
+    route.get("/crowd/auth0/do/login/callback", auth0::callback);
+    route.get("/crowd/auth0/signup/age", auth0::signup_age);
+    route.post("/crowd/auth0/signup/age", auth0::submit_signup_age);
+    route.get("/crowd/auth0/do/logout", auth0::logout);
+    route.post("/crowd/auth0/do/logout", auth0::logout);
+    route.get("/crowd/auth0/do/logout/redirect", auth0::logout_redirect);
 }

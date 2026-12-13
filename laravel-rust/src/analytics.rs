@@ -159,7 +159,7 @@ pub(crate) struct BrowserPrivacy;
 impl Middleware for BrowserPrivacy {
     async fn handle(&self, request: Request, next: Next) -> laravel::Result<Response> {
         let current = request.cookie(COOKIE);
-        let session_key = request.cookie("sessionid");
+        let session_key = django_session::session_key(&request);
         let mut response = next.run(request).await;
         let revision = revision(session_key).await?;
         if current.as_deref() == Some(revision.as_str()) {

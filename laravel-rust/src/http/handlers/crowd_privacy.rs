@@ -31,7 +31,7 @@ pub(crate) enum AgeAnswer {
 }
 
 impl AgeAnswer {
-    fn parse(raw: &str) -> Option<Self> {
+    pub(crate) fn parse(raw: &str) -> Option<Self> {
         match raw {
             "16_plus" => Some(Self::SixteenPlus),
             "13_15" => Some(Self::ThirteenToFifteen),
@@ -40,7 +40,7 @@ impl AgeAnswer {
         }
     }
 
-    const fn as_str(self) -> &'static str {
+    pub(crate) const fn as_str(self) -> &'static str {
         match self {
             Self::SixteenPlus => "16_plus",
             Self::ThirteenToFifteen => "13_15",
@@ -130,7 +130,7 @@ pub(crate) async fn update_age(request: Request) -> laravel::Result<Response> {
         db::query!("DELETE FROM sphere_subscription WHERE user_id = {user_id}")
             .delete()
             .await?;
-        if let Some(key) = request.cookie("sessionid") {
+        if let Some(key) = crate::django_session::session_key(&request) {
             db::query!("DELETE FROM django_session WHERE session_key = {key}")
                 .delete()
                 .await?;

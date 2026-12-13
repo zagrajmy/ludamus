@@ -338,7 +338,7 @@ fn override_value(panel: &Panel, errors: &mut InvalidInput, field: &str, value: 
     }
 }
 
-fn too_long(context: &Context, limit: usize, length: usize) -> String {
+pub(crate) fn too_long(context: &Context, limit: usize, length: usize) -> String {
     context
         .locale
         .t("Ensure this value has at most %(limit_value)d characters (it has %(show_value)d).")
