@@ -140,13 +140,8 @@ fn clean(context: &Context, input: AnnouncementInput) -> laravel::Result<(String
     Ok((title, text, matches!(input.is_published.as_str(), "on" | "1" | "true")))
 }
 
-pub(crate) async fn store(request: Request) -> laravel::Result<Response> {
-    let context = Context::load(&request).await?;
-    if let Some(response) = refusal(&context, &request, true)? {
-        return Ok(response);
-    }
-    let (title, text, published) = clean(&context, request.parse()?)?;
-    let sphere_id = context.sphere.id;
+/// Django's `AnnouncementRepository.create`: a new announcement of the sphere.
+pub(crate) async fn insert(sphere_id: i64, title: &str, text: &str, published: bool) -> laravel::Result<i64> {
     let now = stored(laravel::now().timestamp());
     let id = db::query!(
         "INSERT INTO announcement (title, content, is_published, creation_time, modification_time, sphere_id)
@@ -155,7 +150,37 @@ pub(crate) async fn store(request: Request) -> laravel::Result<Response> {
     )
     .insert_returning_id()
     .await?;
-    tracing::info!(sphere_id, announcement_id = ?id, published, "announcement created");
+    Ok(id.unwrap_or_default())
+}
+
+/// Django's `AnnouncementRepository.update`, scoped to the sphere: how many rows it changed.
+pub(crate) async fn rewrite(sphere_id: i64, id: i64, title: &str, text: &str, published: bool) -> laravel::Result<u64> {
+    let now = stored(laravel::now().timestamp());
+    db::query!(
+        "UPDATE announcement SET title = {title}, content = {text}, is_published = {published},
+             modification_time = {now}
+         WHERE id = {id} AND sphere_id = {sphere_id}"
+    )
+    .update()
+    .await
+}
+
+/// Django's `AnnouncementRepository.delete`, scoped to the sphere: how many rows it removed.
+pub(crate) async fn remove(sphere_id: i64, id: i64) -> laravel::Result<u64> {
+    db::query!("DELETE FROM announcement WHERE id = {id} AND sphere_id = {sphere_id}")
+        .delete()
+        .await
+}
+
+pub(crate) async fn store(request: Request) -> laravel::Result<Response> {
+    let context = Context::load(&request).await?;
+    if let Some(response) = refusal(&context, &request, true)? {
+        return Ok(response);
+    }
+    let (title, text, published) = clean(&context, request.parse()?)?;
+    let sphere_id = context.sphere.id;
+    let id = insert(sphere_id, &title, &text, published).await?;
+    tracing::info!(sphere_id, announcement_id = id, published, "announcement created");
     inertia::flash("success", context.locale.t("Announcement created successfully."))?;
     Ok(Redirect::to(LIST_URL.to_owned()).into_response())
 }
@@ -170,14 +195,7 @@ pub(crate) async fn update(Params(id): Params<i64>, request: Request) -> laravel
         return not_found(&context);
     }
     let (title, text, published) = clean(&context, request.parse()?)?;
-    let now = stored(laravel::now().timestamp());
-    db::query!(
-        "UPDATE announcement SET title = {title}, content = {text}, is_published = {published},
-             modification_time = {now}
-         WHERE id = {id} AND sphere_id = {sphere_id}"
-    )
-    .update()
-    .await?;
+    rewrite(sphere_id, id, &title, &text, published).await?;
     tracing::info!(sphere_id, announcement_id = id, published, "announcement updated");
     inertia::flash("success", context.locale.t("Announcement updated successfully."))?;
     Ok(Redirect::to(LIST_URL.to_owned()).into_response())
@@ -189,10 +207,7 @@ pub(crate) async fn destroy(Params(id): Params<i64>, request: Request) -> larave
         return Ok(response);
     }
     let sphere_id = context.sphere.id;
-    let deleted = db::query!("DELETE FROM announcement WHERE id = {id} AND sphere_id = {sphere_id}")
-        .delete()
-        .await?;
-    if deleted == 0 {
+    if remove(sphere_id, id).await? == 0 {
         return not_found(&context);
     }
     tracing::info!(sphere_id, announcement_id = id, "announcement deleted");

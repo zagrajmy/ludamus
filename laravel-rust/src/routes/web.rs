@@ -72,6 +72,7 @@ pub(crate) fn routes(route: &mut Router) {
     organiser_side_routes(route);
     parley_routes(route);
     organiser_back_office_routes(route);
+    mcp_routes(route);
     // Django's liveness URL, which the e2e harness polls on every target.
     route.get("/healthz/", async || "ok");
 
@@ -606,4 +607,23 @@ fn staff_case_routes(route: &mut Router) {
     route.post("/staff/cases/{pk}/do/assign", staff_cases::assign);
     route.post("/staff/cases/{pk}/do/decide", staff_cases::decide);
     route.post("/staff/cases/{pk}/do/close", staff_cases::close);
+}
+
+/// Django's `mcp:*` URLs: the two JSON-RPC endpoints (answering without the slash too, since
+/// MCP clients do not follow a redirect on a POST), the token pages, and the OAuth discovery
+/// documents. A Bearer token, not a cookie, authenticates the endpoints, so CSRF does not apply.
+fn mcp_routes(route: &mut Router) {
+    use crate::http::handlers::mcp;
+    use laravel::http::middleware::PreventRequestForgery;
+    // NOTE: the router treats a path with and without its trailing slash as one route.
+    route
+        .post("/mcp/", mcp::maintainer_endpoint)
+        .without_middleware::<PreventRequestForgery>();
+    route
+        .post("/mcp/organizer/", mcp::organizer_endpoint)
+        .without_middleware::<PreventRequestForgery>();
+    route.get("/mcp/token/", mcp::maintainer_token);
+    route.post("/mcp/token/", mcp::maintainer_token_mint);
+    route.get("/panel/event/{slug}/settings/mcp/", mcp::event_token);
+    route.post("/panel/event/{slug}/settings/mcp/", mcp::event_token_mint);
 }

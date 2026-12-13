@@ -9,6 +9,7 @@ mod http;
 mod i18n;
 mod mail_file;
 mod markdown;
+mod mcp;
 mod moderation_mail;
 mod ods;
 mod printing;
