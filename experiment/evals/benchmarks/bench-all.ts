@@ -382,7 +382,8 @@ const benchRustVariant = async (label: string, variant: RustVariant) => {
     APP_ENV: "production",
     APP_KEY: `base64:${randomBytes(32).toString("base64")}`,
     APP_URL: `http://localhost:${port}`,
-    DATABASE_URL: `sqlite://${database}?mode=ro`,
+    // A signed-in visit follows the sphere on its first request, so read-only answers 500.
+    DATABASE_URL: `sqlite://${database}?mode=rw`,
     DJANGO_SECRET_KEY: e2eEnv().SECRET_KEY ?? "e2e-secret-key",
     INERTIA_SSR: String(variant.ssr),
     LOG_LEVEL: "warn",
