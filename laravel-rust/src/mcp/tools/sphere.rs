@@ -82,12 +82,16 @@ pub(super) async fn sphere_row(sphere_id: i64) -> laravel::Result<Option<SphereR
 pub(super) struct SphereRowView(SphereRow);
 
 impl SphereRowView {
+    pub(super) fn encounters_policy(&self) -> &str {
+        &self.0.encounters_policy
+    }
+
     pub(super) const fn chat(&self) -> (bool, bool) {
         (self.0.parley_enabled, self.0.parley_events_enabled)
     }
 
     /// Django's `SphereDTO`, fields in its order.
-    fn view(self) -> Value {
+    pub(super) fn view(self) -> Value {
         let row = self.0;
         json!({
             "allow_facilitator_session_edit": row.allow_facilitator_session_edit,

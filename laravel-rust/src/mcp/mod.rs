@@ -7,3 +7,4 @@ pub(crate) mod oauth;
 pub(crate) mod protocol;
 pub(crate) mod tokens;
 pub(crate) mod tools;
+pub(crate) mod upload;

@@ -26,16 +26,20 @@ pub(crate) struct EventCreateInput {
     based_on: Option<String>,
 }
 
-struct NewEvent {
-    name: String,
-    slug: String,
-    start: String,
-    end: String,
-    based_on: Option<i64>,
+/// Django's `EventCreateData`: an event to create, its dates in stored form.
+pub(crate) struct NewEvent {
+    pub(crate) name: String,
+    pub(crate) slug: String,
+    pub(crate) description: String,
+    pub(crate) start: String,
+    pub(crate) end: String,
+    pub(crate) publication: Option<String>,
+    pub(crate) auto_confirm: bool,
+    pub(crate) based_on: Option<i64>,
 }
 
 /// Django's `slug_exists`: a deleted event keeps its slug, so it still counts.
-async fn slug_taken(sphere_id: i64, slug: &str) -> laravel::Result<bool> {
+pub(crate) async fn slug_taken(sphere_id: i64, slug: &str) -> laravel::Result<bool> {
     let found = db::query!("SELECT COUNT(*) FROM event WHERE sphere_id = {sphere_id} AND slug = {slug}")
         .scalar::<i64>()
         .await?;
@@ -118,26 +122,58 @@ async fn clean(context: &Context, input: &EventCreateInput) -> laravel::Result<R
     Ok(Ok(NewEvent {
         name,
         slug,
+        description: String::new(),
         start,
         end,
+        publication: None,
+        auto_confirm: false,
         based_on,
     }))
 }
 
 async fn insert(sphere_id: i64, event: &NewEvent) -> laravel::Result<i64> {
     let NewEvent {
-        name, slug, start, end, ..
+        name,
+        slug,
+        description,
+        start,
+        end,
+        publication,
+        auto_confirm,
+        ..
     } = event;
     db::query!(
-        "INSERT INTO event (name, slug, description, start_time, end_time, sphere_id, cover_image, logo,
-               auto_confirm_sessions, use_session_cover_placeholders, use_participants_label,
+        "INSERT INTO event (name, slug, description, start_time, end_time, publication_time, sphere_id, cover_image,
+               logo, auto_confirm_sessions, use_session_cover_placeholders, use_participants_label,
                cover_image_original_name, logo_original_name, address, visibility)
-           VALUES ({name}, {slug}, '', {start}, {end}, {sphere_id}, '', '', 0, 0, 0, '', '', '', 'public')
+           VALUES ({name}, {slug}, {description}, {start}, {end}, {publication}, {sphere_id}, '', '', {auto_confirm},
+               0, 0, '', '', '', 'public')
            RETURNING id"
     )
     .insert_returning_id()
     .await?
     .or_abort(500)
+}
+
+/// Django's `EventService.create` once the checks have passed: the event, the setup of the
+/// one it is based on, and a main room when it has no space, in one transaction.
+pub(crate) async fn create(sphere_id: i64, event: &NewEvent, main_room: String) -> laravel::Result<i64> {
+    let event_id = db::transaction(async |_| {
+        let event_id = insert(sphere_id, event).await?;
+        if let Some(source) = event.based_on {
+            event_setup::copy(source, event_id, &event.start).await?;
+        }
+        ensure_default_space(event_id, main_room.clone()).await?;
+        Ok(event_id)
+    })
+    .await?;
+    tracing::info!(
+        event_id,
+        sphere_id,
+        based_on = ?event.based_on,
+        "event created"
+    );
+    Ok(event_id)
 }
 
 /// Django's `EventCreatePageView.post`: creates the event hidden (no publication time),
@@ -162,22 +198,7 @@ pub(crate) async fn store_event(request: Request) -> laravel::Result<Response> {
         };
         event.slug = slug;
     }
-    let main_room = context.locale.t("Main room");
-    let event_id = db::transaction(async |_| {
-        let event_id = insert(sphere_id, &event).await?;
-        if let Some(source) = event.based_on {
-            event_setup::copy(source, event_id, &event.start).await?;
-        }
-        ensure_default_space(event_id, main_room.clone()).await?;
-        Ok(event_id)
-    })
-    .await?;
-    tracing::info!(
-        event_id,
-        sphere_id,
-        based_on = ?event.based_on,
-        "event created"
-    );
+    create(sphere_id, &event, context.locale.t("Main room")).await?;
     let message = context
         .locale
         .t("Created %(name)s. It stays hidden until you publish it.")

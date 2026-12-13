@@ -15,18 +15,18 @@ pub(super) struct EventRow {
     require_session_space: Option<bool>,
     auto_confirm_sessions: bool,
     description: String,
-    end_time: String,
+    pub(super) end_time: String,
     name: String,
     pub(super) pk: i64,
     proposal_end_time: Option<String>,
     proposal_start_time: Option<String>,
-    publication_time: Option<String>,
-    slug: String,
+    pub(super) publication_time: Option<String>,
+    pub(super) slug: String,
     sphere_id: i64,
-    start_time: String,
+    pub(super) start_time: String,
     use_session_cover_placeholders: bool,
     use_participants_label: bool,
-    parley_enabled: Option<bool>,
+    pub(super) parley_enabled: Option<bool>,
     visibility: String,
     cover_image: String,
     cover_image_original_name: String,
@@ -52,11 +52,21 @@ pub(super) async fn event_in_sphere(sphere_id: i64, id: Option<i64>, slug: &str)
 /// Django's `event_json`: the event, and whether its chat is on in the end (Django's
 /// `event_chat_on`: the event's own choice, else the sphere's, and never while the sphere's
 /// chat is off).
-async fn event_json(sphere_id: i64, row: EventRow) -> laravel::Result<String> {
+pub(super) async fn event_json(sphere_id: i64, row: EventRow) -> laravel::Result<String> {
     let (sphere_chat, sphere_default) = sphere_row(sphere_id)
         .await?
         .map_or((false, false), |sphere| sphere.chat());
-    let view = json!({
+    let effective = sphere_chat && row.parley_enabled.unwrap_or(sphere_default);
+    let mut view = event_view(&row);
+    if let Some(fields) = view.as_object_mut() {
+        fields.insert("parley_enabled_effective".to_owned(), Value::Bool(effective));
+    }
+    Ok(pretty(&view))
+}
+
+/// Django's `EventDTO`, fields in its order.
+pub(super) fn event_view(row: &EventRow) -> Value {
+    json!({
         "address": row.address,
         "allow_facilitator_session_edit": row.allow_facilitator_session_edit,
         "require_session_space": row.require_session_space,
@@ -79,9 +89,7 @@ async fn event_json(sphere_id: i64, row: EventRow) -> laravel::Result<String> {
         "cover_image_original_name": row.cover_image_original_name,
         "logo_url": media(&row.logo),
         "logo_original_name": row.logo_original_name,
-        "parley_enabled_effective": sphere_chat && row.parley_enabled.unwrap_or(sphere_default),
-    });
-    Ok(pretty(&view))
+    })
 }
 
 /// Django's `require_event`: an event of the actor's sphere, or "Resource not found".

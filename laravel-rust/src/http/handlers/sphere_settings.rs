@@ -66,6 +66,87 @@ async fn chat_settings(sphere_id: i64) -> laravel::Result<ChatSettings> {
     row.ok_or_else(|| laravel::abort(404))
 }
 
+/// Django's `SphereSettingsPatch`: each setting to change, `None` keeping it.
+#[derive(Default)]
+pub(crate) struct SpherePatch {
+    pub(crate) allow_facilitator_session_edit: Option<bool>,
+    pub(crate) require_session_space: Option<bool>,
+    pub(crate) event_cover_buttons_at_bottom: Option<bool>,
+    pub(crate) visibility: Option<String>,
+    pub(crate) encounters_policy: Option<String>,
+    pub(crate) parley_enabled: Option<bool>,
+    pub(crate) parley_organizers_enabled: Option<bool>,
+    pub(crate) parley_events_enabled: Option<bool>,
+    // NOTE: the stored path and original name of a new logo; empty strings clear it.
+    pub(crate) logo: Option<(String, String)>,
+}
+
+/// Django's `NEEDS_CONFIRMATION`: turning encounters off in a sphere that has some hides them,
+/// so it takes a second, confirmed save.
+pub(crate) async fn needs_confirmation(
+    sphere_id: i64,
+    current_policy: &str,
+    policy: Option<&str>,
+    confirmed: bool,
+) -> laravel::Result<bool> {
+    if confirmed || policy != Some("none") || current_policy == "none" {
+        return Ok(false);
+    }
+    let encounters = db::query!("SELECT COUNT(*) FROM encounter WHERE sphere_id = {sphere_id}")
+        .scalar::<i64>()
+        .await?
+        .unwrap_or(0);
+    Ok(encounters > 0)
+}
+
+/// Django's `SpherePanelService._save`: the patch, and the passes a chat switched off takes
+/// back, queued in the same transaction.
+pub(crate) async fn save(sphere_id: i64, patch: &SpherePatch) -> laravel::Result<()> {
+    let was = chat_settings(sphere_id).await?;
+    let SpherePatch {
+        allow_facilitator_session_edit: allow_edit,
+        require_session_space: require_space,
+        event_cover_buttons_at_bottom: at_bottom,
+        visibility,
+        encounters_policy: policy,
+        parley_enabled: chat,
+        parley_organizers_enabled: organizers_room,
+        parley_events_enabled: event_chats,
+        logo,
+    } = patch;
+    let replaces_logo = logo.is_some();
+    let (logo_path, logo_name) = logo.clone().unwrap_or_default();
+    let closes = closes_chat(
+        &was,
+        chat.unwrap_or(was.parley_enabled),
+        organizers_room.unwrap_or(was.parley_organizers_enabled),
+        event_chats.unwrap_or(was.parley_events_enabled),
+    );
+    db::transaction(async |_tx| {
+        db::query!(
+            "UPDATE sphere SET
+                 allow_facilitator_session_edit = COALESCE({allow_edit}, allow_facilitator_session_edit),
+                 require_session_space = COALESCE({require_space}, require_session_space),
+                 event_cover_buttons_at_bottom = COALESCE({at_bottom}, event_cover_buttons_at_bottom),
+                 visibility = COALESCE({visibility}, visibility),
+                 encounters_policy = COALESCE({policy}, encounters_policy),
+                 parley_enabled = COALESCE({chat}, parley_enabled),
+                 parley_organizers_enabled = COALESCE({organizers_room}, parley_organizers_enabled),
+                 parley_events_enabled = COALESCE({event_chats}, parley_events_enabled),
+                 logo = CASE WHEN {replaces_logo} THEN {logo_path} ELSE logo END,
+                 logo_original_name = CASE WHEN {replaces_logo} THEN {logo_name} ELSE logo_original_name END
+             WHERE id = {sphere_id}"
+        )
+        .update()
+        .await?;
+        if closes {
+            crate::parley_push::revoke_sphere(sphere_id).await?;
+        }
+        Ok(())
+    })
+    .await
+}
+
 async fn settings(sphere_id: i64) -> laravel::Result<SettingsRow> {
     let row: Option<SettingsRow> = db::query!(
         "SELECT name, allow_facilitator_session_edit, require_session_space, event_cover_buttons_at_bottom,
@@ -165,7 +246,7 @@ async fn logo_change(
             laravel::abort(400)
         })?;
         if let Err(problem) = uploads::check_logo(&bytes) {
-            errors.add("logo", context.locale.t(problem));
+            errors.add("logo", uploads::problem(context.locale, problem));
             return Ok(None);
         }
         let name = file.client_name().chars().take(255).collect::<String>();
@@ -195,24 +276,15 @@ pub(crate) async fn update(request: Request) -> laravel::Result<Response> {
     }
     let sphere_id = context.sphere.id;
     let current = settings(sphere_id).await?;
-    let was = chat_settings(sphere_id).await?;
-    if errors.is_empty()
-        && policy == "none"
-        && current.encounters_policy != "none"
-        && !checked(input.confirmed_encounters_disable.as_deref())
-    {
-        let encounters = db::query!("SELECT COUNT(*) FROM encounter WHERE sphere_id = {sphere_id}")
-            .scalar::<i64>()
-            .await?
-            .unwrap_or(0);
-        if encounters > 0 {
-            errors.add(
-                "confirm_encounters",
-                context
-                    .locale
-                    .t("Turning them off hides them from everyone. Save again to confirm."),
-            );
-        }
+    let was = chat_settings(sphere_id).await?.parley_enabled;
+    let confirmed = checked(input.confirmed_encounters_disable.as_deref());
+    if errors.is_empty() && needs_confirmation(sphere_id, &current.encounters_policy, Some(&policy), confirmed).await? {
+        errors.add(
+            "confirm_encounters",
+            context
+                .locale
+                .t("Turning them off hides them from everyone. Save again to confirm."),
+        );
     }
     if !errors.is_empty() {
         return Err(errors.into());
@@ -221,37 +293,29 @@ pub(crate) async fn update(request: Request) -> laravel::Result<Response> {
     if !errors.is_empty() {
         return Err(errors.into());
     }
-    let allow_edit = checked(input.allow_facilitator_session_edit.as_deref());
-    let require_space = checked(input.require_session_space.as_deref());
-    let at_bottom = checked(input.event_cover_buttons_at_bottom.as_deref());
     let chat = checked(input.parley_enabled.as_deref());
-    let organizers_room = checked(input.parley_organizers_enabled.as_deref());
-    let event_chats = checked(input.parley_events_enabled.as_deref());
-    let (logo_path, logo_name) = logo.clone().unwrap_or_default();
     let replaces_logo = logo.is_some();
-    db::transaction(async |_tx| {
-        db::query!(
-        "UPDATE sphere SET allow_facilitator_session_edit = {allow_edit}, require_session_space = {require_space},
-             parley_enabled = {chat}, parley_organizers_enabled = {organizers_room},
-             parley_events_enabled = {event_chats}, event_cover_buttons_at_bottom = {at_bottom}, encounters_policy = {policy},
-             logo = CASE WHEN {replaces_logo} THEN {logo_path} ELSE logo END,
-             logo_original_name = CASE WHEN {replaces_logo} THEN {logo_name} ELSE logo_original_name END
-         WHERE id = {sphere_id}"
-        )
-        .update()
-        .await?;
-        if closes_chat(&was, chat, organizers_room, event_chats) {
-            crate::parley_push::revoke_sphere(sphere_id).await?;
-        }
-        Ok(())
-    })
+    save(
+        sphere_id,
+        &SpherePatch {
+            allow_facilitator_session_edit: Some(checked(input.allow_facilitator_session_edit.as_deref())),
+            require_session_space: Some(checked(input.require_session_space.as_deref())),
+            event_cover_buttons_at_bottom: Some(checked(input.event_cover_buttons_at_bottom.as_deref())),
+            visibility: None,
+            encounters_policy: Some(policy),
+            parley_enabled: Some(chat),
+            parley_organizers_enabled: Some(checked(input.parley_organizers_enabled.as_deref())),
+            parley_events_enabled: Some(checked(input.parley_events_enabled.as_deref())),
+            logo,
+        },
+    )
     .await?;
     tracing::info!(
         sphere_id,
         user_id = context.viewer.as_ref().map(|viewer| viewer.id),
         replaces_logo,
         chat,
-        chat_switched = chat != was.parley_enabled,
+        chat_switched = chat != was,
         "sphere settings saved"
     );
     inertia::flash("success", context.locale.t("Sphere settings saved successfully."))?;

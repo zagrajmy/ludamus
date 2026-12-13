@@ -6,8 +6,11 @@
 //! own `tools/list`, kept in `resources/mcp/`.
 
 mod events;
+mod imports;
+mod konwencik;
 mod programme;
 mod sessions;
+mod settings;
 mod sphere;
 mod writes;
 
@@ -91,12 +94,25 @@ const TOOLS: &[(&str, Kind)] = &[
     ("create_track", organizer(true)),
     ("create_proposal_category", organizer(true)),
     ("find_or_create_facilitator", organizer(true)),
+    ("create_session", organizer(true)),
+    ("create_sessions", organizer(true)),
+    ("assign_session", organizer(true)),
+    ("assign_sessions", organizer(true)),
     ("update_session", organizer(true)),
     ("update_space", organizer(true)),
     ("set_personal_data_field_type", organizer(true)),
+    ("update_event", organizer(true)),
+    ("set_event_image", organizer(true)),
+    ("update_sphere_settings", organizer(false)),
+    ("set_sphere_logo", organizer(false)),
     ("list_maps", organizer(false)),
+    ("create_map", organizer(true)),
+    ("update_map", organizer(true)),
     ("set_map_spaces", organizer(true)),
     ("delete_map", organizer(true)),
+    ("create_event", organizer(false)),
+    ("get_konwencik_settings", organizer(true)),
+    ("update_konwencik_styles", organizer(true)),
     ("list_announcements", organizer(false)),
 ];
 
@@ -173,13 +189,26 @@ async fn run(actor: &Actor, name: &str, args: Args) -> Outcome {
         "list_facilitators" => programme::list_facilitators(actor, args).await,
         "create_space" => writes::create_space(actor, args).await,
         "update_space" => writes::update_space(actor, args).await,
+        "create_session" => imports::create_session(actor, args).await,
+        "create_sessions" => imports::create_sessions(actor, args).await,
+        "assign_session" => imports::assign_session(actor, args).await,
+        "assign_sessions" => imports::assign_sessions(actor, args).await,
         "update_session" => sessions::update_session(actor, args).await,
         "set_personal_data_field_type" => sessions::set_personal_data_field_type(actor, args).await,
         "create_time_slot" => writes::create_time_slot(actor, args).await,
         "create_track" => writes::create_track(actor, args).await,
         "create_proposal_category" => programme::create_proposal_category(actor, args).await,
         "find_or_create_facilitator" => writes::find_or_create_facilitator(actor, args).await,
+        "update_event" => settings::update_event(actor, args).await,
+        "set_event_image" => settings::set_event_image(actor, args).await,
+        "update_sphere_settings" => settings::update_sphere_settings(actor, args).await,
+        "set_sphere_logo" => settings::set_sphere_logo(actor, args).await,
+        "create_event" => settings::create_event(actor, args).await,
+        "get_konwencik_settings" => konwencik::get_konwencik_settings(actor, args).await,
+        "update_konwencik_styles" => konwencik::update_konwencik_styles(actor, args).await,
         "list_maps" => programme::list_maps(actor, args).await,
+        "create_map" => programme::create_map(actor, args).await,
+        "update_map" => programme::update_map(actor, args).await,
         "set_map_spaces" => programme::set_map_spaces(actor, args).await,
         "delete_map" => programme::delete_map(actor, args).await,
         _ => Ok(Err(ToolError::NotFound)),

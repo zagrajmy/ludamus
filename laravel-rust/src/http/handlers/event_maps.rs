@@ -310,9 +310,9 @@ pub(crate) struct MapInput {
 }
 
 /// A checked page: its bytes and the name the person's device gave it.
-struct Page {
-    bytes: Vec<u8>,
-    original: String,
+pub(crate) struct Page {
+    pub(crate) bytes: Vec<u8>,
+    pub(crate) original: String,
 }
 
 /// Django's `create_event_map_form`: a name, and the pages (required unless the map has
@@ -338,7 +338,7 @@ async fn clean(
             laravel::abort(400)
         })?;
         if let Err(problem) = uploads::check_image(&bytes) {
-            echo.image_error = Some(context.locale.t(problem));
+            echo.image_error = Some(uploads::problem(context.locale, problem));
             break;
         }
         let original = file.client_name().chars().take(NAME_MAX_LENGTH).collect();
@@ -394,6 +394,40 @@ fn remove_files(paths: &[String]) {
     }
 }
 
+/// Django's `EventMapRepository.create`: the plan, and its pages in reading order.
+pub(crate) async fn create_map(event_id: i64, name: &str, now: &str, pages: &[Page]) -> laravel::Result<i64> {
+    let map_id = db::query!(
+        "INSERT INTO event_map (name, creation_time, modification_time, event_id)
+         VALUES ({name}, {now}, {now}, {event_id}) RETURNING id"
+    )
+    .insert_returning_id()
+    .await?
+    .or_abort(500)?;
+    write_pages(map_id, pages).await?;
+    Ok(map_id)
+}
+
+/// Django's `EventMapRepository.update` on a plan `owned` has scoped to the event: the new
+/// name, and the pages replaced when a new set comes (an empty set leaves none).
+pub(crate) async fn update_map(
+    event_id: i64,
+    map_id: i64,
+    name: &str,
+    now: &str,
+    pages: Option<&[Page]>,
+) -> laravel::Result<()> {
+    db::query!(
+        "UPDATE event_map SET name = {name}, modification_time = {now} WHERE id = {map_id} AND event_id = {event_id}"
+    )
+    .update()
+    .await?;
+    if let Some(pages) = pages {
+        let replaced = write_pages(map_id, pages).await?;
+        remove_files(&replaced);
+    }
+    Ok(())
+}
+
 pub(crate) async fn add(Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
     let (context, event) = match writable(&request, &slug).await? {
         Ok(found) => found,
@@ -405,15 +439,7 @@ pub(crate) async fn add(Params(slug): Params<String>, request: Request) -> larav
         Err(echo) => return render_page(&context, event, slug, Some(echo)).await,
     };
     let event_id = event.0;
-    let now = context.now_stored();
-    let map_id = db::query!(
-        "INSERT INTO event_map (name, creation_time, modification_time, event_id)
-         VALUES ({name}, {now}, {now}, {event_id}) RETURNING id"
-    )
-    .insert_returning_id()
-    .await?
-    .or_abort(500)?;
-    write_pages(map_id, &pages).await?;
+    let map_id = create_map(event_id, &name, &context.now_stored(), &pages).await?;
     tracing::info!(map = map_id, event = event_id, pages = pages.len(), "event map added");
     done(&context, &slug, "Map added.")
 }
@@ -432,16 +458,8 @@ pub(crate) async fn edit(Params((slug, map_id)): Params<(String, i64)>, request:
         Ok(clean) => clean,
         Err(echo) => return render_page(&context, event, slug, Some(echo)).await,
     };
-    let now = context.now_stored();
-    db::query!(
-        "UPDATE event_map SET name = {name}, modification_time = {now} WHERE id = {map_id} AND event_id = {event_id}"
-    )
-    .update()
-    .await?;
-    if !pages.is_empty() {
-        let replaced = write_pages(map_id, &pages).await?;
-        remove_files(&replaced);
-    }
+    let replacement = (!pages.is_empty()).then_some(pages.as_slice());
+    update_map(event_id, map_id, &name, &context.now_stored(), replacement).await?;
     tracing::info!(map = map_id, event = event_id, "event map saved");
     done(&context, &slug, "Map saved.")
 }

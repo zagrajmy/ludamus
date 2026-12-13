@@ -306,7 +306,7 @@ async fn clean_design(
             laravel::abort(400)
         })?;
         if let Err(problem) = uploads::check_image(&bytes) {
-            errors.add("cover_image", panel.t(problem));
+            errors.add("cover_image", uploads::problem(panel.context.locale, problem));
             return Ok(None);
         }
         images.push((bytes, file.client_name().chars().take(255).collect()));
@@ -412,7 +412,7 @@ pub(crate) async fn file_change(
             laravel::abort(400)
         })?;
         if let Err(problem) = check(&bytes) {
-            errors.add(field, panel.t(problem));
+            errors.add(field, uploads::problem(panel.context.locale, problem));
             return Ok(None);
         }
         let name = file.client_name().chars().take(255).collect::<String>();
@@ -537,6 +537,197 @@ fn resolve_publication(
             (PUBLIC.to_owned(), Some(chosen))
         }
     }
+}
+
+/// A nullable setting in a patch: left as it is, or set (`None` clears it).
+#[derive(Clone, Default)]
+pub(crate) enum Change<T> {
+    #[default]
+    Keep,
+    To(Option<T>),
+}
+
+impl<T: Clone> Change<T> {
+    /// Whether the patch sets it, and what to (`None` when it does not).
+    fn split(&self) -> (bool, Option<T>) {
+        match self {
+            Self::Keep => (false, None),
+            Self::To(value) => (true, value.clone()),
+        }
+    }
+
+    fn or(&self, current: Option<T>) -> Option<T> {
+        match self {
+            Self::Keep => current,
+            Self::To(value) => value.clone(),
+        }
+    }
+}
+
+/// Django's `EventUpdateData` as a patch: `None` and `Change::Keep` keep a setting.
+#[derive(Default)]
+pub(crate) struct EventPatch {
+    pub(crate) name: Option<String>,
+    pub(crate) slug: Option<String>,
+    pub(crate) description: Option<String>,
+    pub(crate) address: Option<String>,
+    pub(crate) start_time: Option<String>,
+    pub(crate) end_time: Option<String>,
+    pub(crate) visibility: Option<String>,
+    pub(crate) auto_confirm_sessions: Option<bool>,
+    pub(crate) use_session_cover_placeholders: Option<bool>,
+    pub(crate) use_participants_label: Option<bool>,
+    pub(crate) publication_time: Change<String>,
+    pub(crate) proposal_start_time: Change<String>,
+    pub(crate) proposal_end_time: Change<String>,
+    pub(crate) allow_facilitator_session_edit: Change<bool>,
+    pub(crate) require_session_space: Change<bool>,
+    pub(crate) parley_enabled: Change<bool>,
+    // NOTE: a new image's stored path and original name.
+    pub(crate) cover_image: Option<(String, String)>,
+    pub(crate) logo: Option<(String, String)>,
+}
+
+/// Django's `EventDatesInvalidError`, `EventPublicationInvalidError` and
+/// `EventSlugConflictError`.
+pub(crate) enum EventRefusal {
+    Dates,
+    Publication,
+    SlugTaken,
+}
+
+#[derive(db::FromRow)]
+struct PatchedRow {
+    start_time: String,
+    end_time: String,
+    publication_time: Option<String>,
+    parley_enabled: Option<bool>,
+    slug: String,
+}
+
+/// Django's `event_chat_may_close`: following the sphere (`None`) can go either way; turning
+/// a chat on needs no revocation.
+const fn event_chat_may_close(was: Option<bool>, becomes: Option<bool>) -> bool {
+    let changed = !matches!(
+        (was, becomes),
+        (None, None) | (Some(true), Some(true)) | (Some(false), Some(false))
+    );
+    changed && !matches!(becomes, Some(true)) && !matches!(was, Some(false))
+}
+
+/// Django's `check_event_dates`: the end after the start, publication not after the start.
+pub(crate) fn dates_refusal(start: &str, end: &str, publication: Option<&str>) -> Option<EventRefusal> {
+    let (opens, closes) = (parse_stored(start), parse_stored(end));
+    if closes <= opens {
+        return Some(EventRefusal::Dates);
+    }
+    publication
+        .and_then(parse_stored)
+        .is_some_and(|published| opens.is_some_and(|opening| published > opening))
+        .then_some(EventRefusal::Publication)
+}
+
+/// What `patch_event` refuses before writing: dates the table would refuse, a slug another
+/// of the sphere's events holds.
+async fn patch_refusal(
+    sphere_id: i64,
+    event_id: i64,
+    current: &PatchedRow,
+    patch: &EventPatch,
+) -> laravel::Result<Option<EventRefusal>> {
+    let start = patch.start_time.as_deref().unwrap_or(&current.start_time);
+    let end = patch.end_time.as_deref().unwrap_or(&current.end_time);
+    let publication = patch.publication_time.or(current.publication_time.clone());
+    if let Some(refused) = dates_refusal(start, end, publication.as_deref()) {
+        return Ok(Some(refused));
+    }
+    let Some(slug) = patch.slug.as_deref().filter(|slug| *slug != current.slug) else {
+        return Ok(None);
+    };
+    let taken =
+        db::query!("SELECT COUNT(*) FROM event WHERE sphere_id = {sphere_id} AND slug = {slug} AND id != {event_id}")
+            .scalar::<i64>()
+            .await?
+            .unwrap_or(0);
+    Ok((taken > 0).then_some(EventRefusal::SlugTaken))
+}
+
+/// Django's `EventSettingsService.update_general`: the dates checked as the table's
+/// constraints would, the slug against the sphere's other events, the patch written, and the
+/// passes a closed event chat takes back queued in the same transaction.
+pub(crate) async fn patch_event(
+    sphere_id: i64,
+    event_id: i64,
+    patch: &EventPatch,
+) -> laravel::Result<Result<(), EventRefusal>> {
+    let current: PatchedRow = db::query!(
+        "SELECT start_time, end_time, publication_time, parley_enabled, slug FROM event
+          WHERE id = {event_id} AND sphere_id = {sphere_id} AND deleted_at IS NULL"
+    )
+    .select_one_as()
+    .await?
+    .or_abort(404)?;
+    if let Some(refused) = patch_refusal(sphere_id, event_id, &current, patch).await? {
+        return Ok(Err(refused));
+    }
+    let EventPatch {
+        name,
+        slug,
+        description,
+        address,
+        start_time,
+        end_time,
+        visibility,
+        auto_confirm_sessions: auto_confirm,
+        use_session_cover_placeholders: placeholders,
+        use_participants_label: participants,
+        ..
+    } = patch;
+    let (sets_publication, publication_time) = patch.publication_time.split();
+    let (sets_opens, opens) = patch.proposal_start_time.split();
+    let (sets_closes, closes) = patch.proposal_end_time.split();
+    let (sets_edit, allow_edit) = patch.allow_facilitator_session_edit.split();
+    let (sets_space, require_space) = patch.require_session_space.split();
+    let (sets_chat, chat) = patch.parley_enabled.split();
+    let (replaces_cover, (cover_path, cover_name)) = (
+        patch.cover_image.is_some(),
+        patch.cover_image.clone().unwrap_or_default(),
+    );
+    let (replaces_logo, (logo_path, logo_name)) = (patch.logo.is_some(), patch.logo.clone().unwrap_or_default());
+    let closes_chat = sets_chat && event_chat_may_close(current.parley_enabled, chat);
+    db::transaction(async |_tx| {
+        db::query!(
+            "UPDATE event SET name = COALESCE({name}, name), slug = COALESCE({slug}, slug),
+                 description = COALESCE({description}, description), address = COALESCE({address}, address),
+                 start_time = COALESCE({start_time}, start_time), end_time = COALESCE({end_time}, end_time),
+                 visibility = COALESCE({visibility}, visibility),
+                 auto_confirm_sessions = COALESCE({auto_confirm}, auto_confirm_sessions),
+                 use_session_cover_placeholders = COALESCE({placeholders}, use_session_cover_placeholders),
+                 use_participants_label = COALESCE({participants}, use_participants_label),
+                 publication_time = CASE WHEN {sets_publication} THEN {publication_time} ELSE publication_time END,
+                 proposal_start_time = CASE WHEN {sets_opens} THEN {opens} ELSE proposal_start_time END,
+                 proposal_end_time = CASE WHEN {sets_closes} THEN {closes} ELSE proposal_end_time END,
+                 allow_facilitator_session_edit =
+                     CASE WHEN {sets_edit} THEN {allow_edit} ELSE allow_facilitator_session_edit END,
+                 require_session_space = CASE WHEN {sets_space} THEN {require_space} ELSE require_session_space END,
+                 parley_enabled = CASE WHEN {sets_chat} THEN {chat} ELSE parley_enabled END,
+                 cover_image = CASE WHEN {replaces_cover} THEN {cover_path} ELSE cover_image END,
+                 cover_image_original_name =
+                     CASE WHEN {replaces_cover} THEN {cover_name} ELSE cover_image_original_name END,
+                 logo = CASE WHEN {replaces_logo} THEN {logo_path} ELSE logo END,
+                 logo_original_name = CASE WHEN {replaces_logo} THEN {logo_name} ELSE logo_original_name END
+             WHERE id = {event_id} AND sphere_id = {sphere_id}"
+        )
+        .update()
+        .await?;
+        if closes_chat {
+            tracing::info!(event_id, to = ?chat, "parley event chat changed");
+            crate::parley_push::revoke_sphere(sphere_id).await?;
+        }
+        Ok(())
+    })
+    .await?;
+    Ok(Ok(()))
 }
 
 pub(crate) async fn update(Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {

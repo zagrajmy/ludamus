@@ -1254,4 +1254,375 @@ mod mcp {
         assert_eq!(field_type(events.ours, "nick").await?.as_deref(), Some("discord"));
         Ok(())
     }
+
+    async fn count(sql: &'static str, id: i64) -> laravel::Result<i64> {
+        Ok(db::default_connection()?
+            .query(sql)
+            .bind(id)
+            .scalar::<i64>()
+            .await?
+            .unwrap_or_default())
+    }
+
+    async fn insert_category(event_id: i64, slug: &str) -> laravel::Result<i64> {
+        let id = db::query!(
+            "INSERT INTO proposal_category (name, slug, max_participants_limit, min_participants_limit, event_id,
+                   durations, description, offer_claim_window, promotion_mode, asks_availability)
+             VALUES ({slug}, {slug}, 0, 0, {event_id}, '[]', '', 0, 'auto', 0)
+             RETURNING id"
+        )
+        .insert_returning_id()
+        .await?;
+        Ok(id.unwrap_or_default())
+    }
+
+    fn maintainer() -> String {
+        format!("Bearer {}", token(&json!({ "user_id": MAINTAINER })))
+    }
+
+    #[laravel::test(app = mcp_app)]
+    async fn a_session_is_imported_only_with_the_token_events_references(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let ours = insert_category(events.ours, "rpg").await?;
+        let foreign = insert_category(events.foreign, "theirs").await?;
+        let bearer = format!("Bearer {}", organizer_token(MANAGER, 1, events.ours));
+        let create = |category: i64, row: &str| {
+            call(
+                "create_session",
+                &json!({ "source_row_id": row, "title": "Smoki", "category_id": category }),
+            )
+        };
+        let rows = "SELECT COUNT(*) FROM session WHERE ? > 0";
+
+        app.post("/mcp/organizer/")
+            .header("Authorization", &bearer)
+            .json(create(foreign, "row-1"))
+            .await
+            .assert_json_path("result.content.0.text", "Resource not found");
+        app.post("/mcp/")
+            .header("Authorization", maintainer())
+            .json(call(
+                "create_session",
+                &json!({ "sphere_id": 1, "event_id": events.foreign, "source_row_id": "row-1",
+                         "title": "Smoki", "category_id": foreign }),
+            ))
+            .await
+            .assert_json_path("result.content.0.text", "Resource not found");
+        assert_eq!(count(rows, 1).await?, 0, "nothing is written for another event");
+
+        for _ in 0..2 {
+            app.post("/mcp/organizer/")
+                .header("Authorization", &bearer)
+                .json(create(ours, " row-1 "))
+                .await
+                .assert_json_path("result.isError", false);
+        }
+        assert_eq!(count(rows, 1).await?, 1, "the source row makes one session");
+        assert_eq!(
+            count(
+                "SELECT COUNT(*) FROM session WHERE event_id = ? AND ident = 'row-1' AND status = 'accepted'",
+                events.ours
+            )
+            .await?,
+            1
+        );
+        Ok(())
+    }
+
+    #[laravel::test(app = mcp_app)]
+    async fn a_placement_names_only_the_token_events_session_and_room(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let ours = insert_session(events.ours, "ours").await?;
+        let foreign = insert_session(events.foreign, "theirs").await?;
+        let room = insert_space(events.ours, "hall").await?;
+        let foreign_room = insert_space(events.foreign, "attic").await?;
+        let bearer = format!("Bearer {}", organizer_token(MANAGER, 1, events.ours));
+        let place = |session: i64, space: i64| {
+            json!({ "session_id": session, "space_id": space,
+                    "start_time": "2030-05-01T10:00:00Z", "end_time": "2030-05-01T11:00:00Z" })
+        };
+        let placed = "SELECT COUNT(*) FROM agenda_item WHERE ? > 0";
+
+        app.post("/mcp/organizer/")
+            .header("Authorization", &bearer)
+            .json(call("assign_session", &place(foreign, room)))
+            .await
+            .assert_json_path("result.content.0.text", "Resource not found");
+        app.post("/mcp/organizer/")
+            .header("Authorization", &bearer)
+            .json(call("assign_session", &place(ours, foreign_room)))
+            .await
+            .assert_json_path("result.content.0.text", "Resource not found");
+        app.post("/mcp/organizer/")
+            .header("Authorization", &bearer)
+            .json(call(
+                "assign_sessions",
+                &json!({ "assignments": [place(foreign, room)] }),
+            ))
+            .await
+            .assert_json_path("result.isError", true);
+        assert_eq!(count(placed, 1).await?, 0, "nothing is placed");
+
+        app.post("/mcp/organizer/")
+            .header("Authorization", &bearer)
+            .json(call("assign_session", &place(ours, room)))
+            .await
+            .assert_json_path("result.isError", false);
+        assert_eq!(
+            count("SELECT COUNT(*) FROM agenda_item WHERE session_id = ?", ours).await?,
+            1
+        );
+        Ok(())
+    }
+
+    async fn event_name(id: i64) -> laravel::Result<Option<String>> {
+        db::default_connection()?
+            .query("SELECT name || '|' || cover_image FROM event WHERE id = ?")
+            .bind(id)
+            .scalar::<String>()
+            .await
+    }
+
+    #[laravel::test(app = mcp_app)]
+    async fn event_settings_change_only_the_named_event(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        app::jobs::create_table().await?;
+        let png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC";
+        for (tool, arguments) in [
+            ("update_event", json!({ "name": "Taken" })),
+            (
+                "set_event_image",
+                json!({ "filename": "c.png", "content_base64": png, "kind": "cover" }),
+            ),
+        ] {
+            let mut named = arguments.clone();
+            named["sphere_id"] = json!(1);
+            named["event_id"] = json!(events.foreign);
+            app.post("/mcp/")
+                .header("Authorization", maintainer())
+                .json(call(tool, &named))
+                .await
+                .assert_json_path("result.content.0.text", "Resource not found");
+        }
+        assert_eq!(event_name(events.foreign).await?.as_deref(), Some("theirs|"));
+
+        let bearer = format!("Bearer {}", organizer_token(MANAGER, 1, events.ours));
+        app.post("/mcp/organizer/")
+            .header("Authorization", &bearer)
+            .json(call(
+                "update_event",
+                &json!({ "name": "Nowa", "parley_enabled": false }),
+            ))
+            .await
+            .assert_json_path("result.isError", false);
+        assert_eq!(event_name(events.ours).await?.as_deref(), Some("Nowa|"));
+        assert_eq!(
+            count(
+                "SELECT COUNT(*) FROM rust_job WHERE kind = 'parley_revocation' AND ? = 1",
+                1
+            )
+            .await?,
+            1,
+            "closing the event's chat takes its passes back"
+        );
+        app.post("/mcp/organizer/")
+            .header("Authorization", &bearer)
+            .json(call(
+                "create_event",
+                &json!({ "name": "X", "slug": "x", "sphere_id": 2,
+                "start_time": "2030-06-01T10:00:00Z", "end_time": "2030-06-02T10:00:00Z" }),
+            ))
+            .await
+            .assert_json_path(
+                "result.content.0.text",
+                "Invalid arguments: sphere_id: Extra inputs are not permitted",
+            );
+        assert_eq!(count("SELECT COUNT(*) FROM event WHERE sphere_id = ?", 2).await?, 1);
+        Ok(())
+    }
+
+    async fn sphere_state(id: i64) -> laravel::Result<Option<String>> {
+        db::default_connection()?
+            .query("SELECT visibility || '|' || logo || '|' || parley_organizers_enabled FROM sphere WHERE id = ?")
+            .bind(id)
+            .scalar::<String>()
+            .await
+    }
+
+    #[laravel::test(app = mcp_app)]
+    async fn sphere_settings_change_only_the_tokens_sphere(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        app::jobs::create_table().await?;
+        db::query!("UPDATE sphere SET parley_enabled = 1, parley_organizers_enabled = 1")
+            .update()
+            .await?;
+        let bearer = format!("Bearer {}", organizer_token(MANAGER, 1, 1));
+        app.post("/mcp/organizer/")
+            .header("Authorization", &bearer)
+            .json(call(
+                "update_sphere_settings",
+                &json!({ "visibility": "unlisted", "parley_organizers_enabled": false }),
+            ))
+            .await
+            .assert_json_path("result.isError", false);
+        let svg = "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciLz4=";
+        app.post("/mcp/organizer/")
+            .header("Authorization", &bearer)
+            .json(call(
+                "set_sphere_logo",
+                &json!({ "filename": "l.svg", "content_base64": svg }),
+            ))
+            .await
+            .assert_json_path("result.isError", false);
+        assert_eq!(
+            sphere_state(2).await?.as_deref(),
+            Some("public||1"),
+            "the other sphere stays"
+        );
+        assert!(
+            sphere_state(1)
+                .await?
+                .is_some_and(|state| state.starts_with("unlisted|spheres/") && state.ends_with("|0"))
+        );
+        assert_eq!(
+            count(
+                "SELECT COUNT(*) FROM rust_job WHERE kind = 'parley_revocation' AND ? = 1",
+                1
+            )
+            .await?,
+            1,
+            "closing the team's room takes its passes back"
+        );
+        Ok(())
+    }
+
+    #[laravel::test(app = mcp_app)]
+    async fn a_map_is_made_and_renamed_only_in_the_token_event(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let foreign = insert_map(events.foreign, "Theirs").await?;
+        let bearer = format!("Bearer {}", organizer_token(MANAGER, 1, events.ours));
+        app.post("/mcp/organizer/")
+            .header("Authorization", &bearer)
+            .json(call(
+                "update_map",
+                &json!({ "map_id": foreign, "name": "Stolen", "pages": [] }),
+            ))
+            .await
+            .assert_json_path(
+                "result.content.0.text",
+                format!("No map {foreign} in this token's event"),
+            );
+        let png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC";
+        app.post("/mcp/")
+            .header("Authorization", maintainer())
+            .json(call(
+                "create_map",
+                &json!({ "sphere_id": 1, "event_id": events.foreign, "name": "X",
+                "pages": [{ "filename": "a.png", "content_base64": png }] }),
+            ))
+            .await
+            .assert_json_path("result.content.0.text", "Resource not found");
+        assert_eq!(
+            count("SELECT COUNT(*) FROM event_map WHERE event_id = ?", events.foreign).await?,
+            1
+        );
+        assert_eq!(
+            count(
+                "SELECT COUNT(*) FROM event_map WHERE id = ? AND name = 'Theirs'",
+                foreign
+            )
+            .await?,
+            1
+        );
+        app.post("/mcp/organizer/")
+            .header("Authorization", &bearer)
+            .json(call(
+                "create_map",
+                &json!({ "name": "Parter",
+                "pages": [{ "filename": "a.png", "content_base64": png }] }),
+            ))
+            .await
+            .assert_json_path("result.isError", false);
+        assert_eq!(
+            count("SELECT COUNT(*) FROM event_map WHERE event_id = ?", events.ours).await?,
+            1
+        );
+        Ok(())
+    }
+
+    async fn insert_export(event_id: i64, settings: &str) -> laravel::Result<i64> {
+        db::query!(
+            "INSERT OR IGNORE INTO connection (id, display_name, sphere_id, secret) VALUES (1, 'Sheets', 1, x'00')"
+        )
+        .insert()
+        .await?;
+        let id = db::query!(
+            "INSERT INTO event_integration (kind, implementation, display_name, config_json, connection_id, event_id,
+                   settings_json, questions_snapshot_json, last_run_json)
+             VALUES ('export', 'konwencik-sheet-pusher', 'Konwencik', '{{}}', 1, {event_id}, {settings}, '[]', '')
+             RETURNING id"
+        )
+        .insert_returning_id()
+        .await?;
+        Ok(id.unwrap_or_default())
+    }
+
+    #[laravel::test(app = mcp_app)]
+    async fn konwencik_styles_change_only_the_token_events_export(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let category = insert_category(events.ours, "rpg").await?;
+        let ours = insert_export(events.ours, "{}").await?;
+        let foreign = insert_export(events.foreign, r#"{"category_icons":{"9":"fa.x"}}"#).await?;
+        let session = insert_session(events.ours, "trackless").await?;
+        db::query!("UPDATE session SET category_id = {category} WHERE id = {session}")
+            .update()
+            .await?;
+        db::query!(
+            "INSERT INTO agenda_item (session_id, start_time, end_time, space_id)
+             VALUES ({session}, '2030-05-01 10:00:00', '2030-05-01 11:00:00', NULL)"
+        )
+        .insert()
+        .await?;
+        let bearer = format!("Bearer {}", organizer_token(MANAGER, 1, events.ours));
+        app.post("/mcp/organizer/")
+            .header("Authorization", &bearer)
+            .json(call(
+                "update_konwencik_styles",
+                &json!({ "integration_id": foreign, "category_icons": {} }),
+            ))
+            .await
+            .assert_json_path("result.content.0.text", "Resource not found");
+        let stored = db::default_connection()?
+            .query("SELECT settings_json FROM event_integration WHERE id = ?")
+            .bind(foreign)
+            .scalar::<String>()
+            .await?;
+        assert_eq!(stored.as_deref(), Some(r#"{"category_icons":{"9":"fa.x"}}"#));
+
+        app.post("/mcp/organizer/")
+            .header("Authorization", &bearer)
+            .json(call(
+                "update_konwencik_styles",
+                &json!({ "integration_id": ours, "category_icons": { category.to_string(): " fa.dice " } }),
+            ))
+            .await
+            .assert_json_path("result.isError", false);
+        let listed = app
+            .post("/mcp/organizer/")
+            .header("Authorization", &bearer)
+            .json(call("get_konwencik_settings", &json!({})))
+            .await;
+        let body = listed.json();
+        let settings: Value = serde_json::from_str(body["result"]["content"][0]["text"].as_str().unwrap_or_default())?;
+        assert_eq!(
+            settings[0]["context"]["programme_combinations"],
+            json!([[category, null]]),
+            "a session in no track is still programme"
+        );
+        assert_eq!(
+            settings[0]["context"]["settings"]["category_icons"][category.to_string()],
+            "fa.dice"
+        );
+        Ok(())
+    }
 }

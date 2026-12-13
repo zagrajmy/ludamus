@@ -34,8 +34,8 @@ pub(crate) struct RevertInput {
     log_pk: Option<String>,
 }
 
-/// Django's `PlacementRejection`, as the message the page script shows.
-enum Rejection {
+/// Django's `PlacementRejection`.
+pub(crate) enum Rejection {
     Invalid,
     NotAccepted,
     SpaceRequired,
@@ -79,11 +79,18 @@ struct Placed {
 }
 
 /// A placement to write: the session, its room (none for "No space") and its hours.
-struct Target {
-    session_id: i64,
-    space_id: Option<i64>,
-    start: Timestamp,
-    end: Timestamp,
+pub(crate) struct Target {
+    pub(crate) session_id: i64,
+    pub(crate) space_id: Option<i64>,
+    pub(crate) start: Timestamp,
+    pub(crate) end: Timestamp,
+}
+
+/// Why a placement writes nothing: a session or room outside the event (Django's
+/// `NotFoundError`), or one of Django's placement rejections.
+pub(crate) enum Refusal {
+    NotFound,
+    Rejected(Rejection),
 }
 
 async fn session_status(event_id: i64, session_id: i64) -> laravel::Result<Option<String>> {
@@ -95,28 +102,27 @@ async fn session_status(event_id: i64, session_id: i64) -> laravel::Result<Optio
 /// Django's checks before a placement writes anything: the session and room belong to the
 /// event, a room where the event requires one, an accepted session, and no start before
 /// the event is published.
-async fn refusal(panel: &Panel, target: &Target) -> laravel::Result<Option<Response>> {
-    let event_id = panel.event.id;
+pub(crate) async fn refusal(event_id: i64, target: &Target) -> laravel::Result<Option<Refusal>> {
     let Some(status) = session_status(event_id, target.session_id).await? else {
-        return Ok(Some(unprocessable()));
+        return Ok(Some(Refusal::NotFound));
     };
     let event = event_row(event_id).await?.or_abort(404)?;
     if let Some(space_id) = target.space_id {
         let spaces = load_spaces(event_id).await?;
         let walked = timetable::walk(&spaces);
         if !timetable::leaves(&walked).iter().any(|room| room.id == space_id) {
-            return Ok(Some(unprocessable()));
+            return Ok(Some(Refusal::NotFound));
         }
     } else if event.require_space {
-        return Ok(Some(rejected(panel, &Rejection::SpaceRequired)));
+        return Ok(Some(Refusal::Rejected(Rejection::SpaceRequired)));
     }
     if status != "accepted" {
-        return Ok(Some(rejected(panel, &Rejection::NotAccepted)));
+        return Ok(Some(Refusal::Rejected(Rejection::NotAccepted)));
     }
     let opens = parse_stored(&event.start_time);
     let published = event.publication_time.as_deref().and_then(parse_stored);
     if opens.is_some_and(|opens| target.start < opens) && published.is_some_and(|published| target.start < published) {
-        return Ok(Some(rejected(panel, &Rejection::BeforePublication)));
+        return Ok(Some(Refusal::Rejected(Rejection::BeforePublication)));
     }
     Ok(None)
 }
@@ -177,8 +183,9 @@ async fn take_off(
     .await
 }
 
-async fn place(panel: &Panel, target: &Target, auto_confirm: bool) -> laravel::Result<()> {
-    let (event_id, user_id) = (panel.event.id, panel.user_id);
+/// Writes a placement `refusal` let through, in one transaction.
+pub(crate) async fn place(event_id: i64, user_id: i64, target: &Target) -> laravel::Result<()> {
+    let auto_confirm = event_row(event_id).await?.is_some_and(|event| event.auto_confirm);
     let (session_id, space_id) = (target.session_id, target.space_id);
     let (start, end) = (stored(target.start), stored(target.end));
     db::transaction(async |tx| {
@@ -239,16 +246,18 @@ pub(crate) async fn assign(Params(slug): Params<String>, request: Request) -> la
         Some(Err(rejection)) => return Ok(rejected(&panel, &rejection)),
         Some(Ok(target)) => target,
     };
-    if let Some(response) = refusal(&panel, &target).await? {
+    if let Some(refused) = refusal(panel.event.id, &target).await? {
         tracing::info!(
             event_id = panel.event.id,
             session_id = target.session_id,
             "placement refused"
         );
-        return Ok(response);
+        return Ok(match refused {
+            Refusal::NotFound => unprocessable(),
+            Refusal::Rejected(rejection) => rejected(&panel, &rejection),
+        });
     }
-    let auto_confirm = event_row(panel.event.id).await?.is_some_and(|event| event.auto_confirm);
-    place(&panel, &target, auto_confirm).await?;
+    place(panel.event.id, panel.user_id, &target).await?;
     tracing::info!(
         event_id = panel.event.id,
         session_id = target.session_id,

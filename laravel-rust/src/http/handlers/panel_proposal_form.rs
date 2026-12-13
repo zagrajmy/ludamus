@@ -36,6 +36,37 @@ const SLUG_ATTEMPTS: usize = 8;
 const SLUG_SUFFIX_LENGTH: usize = 5;
 const NON_FIELD: &str = "form";
 
+/// Reads `digits` (one to four) and then `unit` with one of its spellings.
+fn duration_part<'a>(text: &'a str, unit: char, suffixes: &[&str]) -> Option<(i64, &'a str)> {
+    let digits = text.chars().take_while(char::is_ascii_digit).count();
+    if !(1..=4).contains(&digits) {
+        return None;
+    }
+    let (number, rest) = text.split_at_checked(digits)?;
+    let rest = rest.trim_start().strip_prefix(unit)?;
+    let rest = suffixes
+        .iter()
+        .find_map(|suffix| rest.strip_prefix(suffix))
+        .unwrap_or(rest);
+    Some((number.parse().ok()?, rest))
+}
+
+/// Django's `normalize_duration`: `PT1H30M`, `1h 30min`, `90 minutes` and the like as the
+/// canonical ISO form, or the empty string for anything else.
+pub(crate) fn normalize_duration(text: &str) -> String {
+    let lowered = text.trim().to_lowercase();
+    let mut rest = lowered.as_str();
+    rest = rest.strip_prefix('p').unwrap_or(rest);
+    rest = rest.strip_prefix('t').unwrap_or(rest).trim_start();
+    let (hours, after) = duration_part(rest, 'h', &["ours", "our", "rs", "r"]).unwrap_or((0, rest));
+    let after = after.trim_start();
+    let (minutes, after) = duration_part(after, 'm', &["inutes", "inute", "ins", "in"]).unwrap_or((0, after));
+    if !after.is_empty() {
+        return String::new();
+    }
+    build_duration(hours, minutes)
+}
+
 #[derive(Serialize, TS)]
 #[ts(export)]
 struct DurationChoice {
@@ -606,6 +637,80 @@ async fn unique_slug(event_id: i64, title: &str) -> laravel::Result<String> {
     Err(laravel::abort(500))
 }
 
+/// A session row to write, with its hosts and tracks (Django's `SessionRepository.create`).
+pub(crate) struct NewSession<'a> {
+    pub(crate) title: &'a str,
+    pub(crate) category_id: Option<i64>,
+    pub(crate) facilitator_name: &'a str,
+    pub(crate) contact_email: &'a str,
+    pub(crate) description: &'a str,
+    pub(crate) min_age: i64,
+    pub(crate) participants_limit: i64,
+    pub(crate) duration: &'a str,
+    pub(crate) cover_image: &'a str,
+    pub(crate) cover_name: &'a str,
+    pub(crate) facilitator_ids: &'a [i64],
+    pub(crate) track_ids: &'a [i64],
+    pub(crate) status: &'a str,
+    // NOTE: Django's idempotency key for imports; empty for a hand-made session.
+    pub(crate) ident: &'a str,
+}
+
+/// Inserts the session under a fresh slug in the event, inside `tx`; its id.
+pub(crate) async fn insert_session(
+    tx: &mut db::AnyTransaction<'_>,
+    event_id: i64,
+    now: &str,
+    row: &NewSession<'_>,
+) -> laravel::Result<i64> {
+    let session_slug = unique_slug(event_id, row.title).await?;
+    let NewSession {
+        title,
+        category_id,
+        facilitator_name,
+        contact_email,
+        description,
+        min_age,
+        participants_limit,
+        duration,
+        cover_image,
+        cover_name,
+        status,
+        ident,
+        ..
+    } = *row;
+    let id = db::query!(
+        tx,
+        "INSERT INTO session (title, slug, description, creation_time, modification_time, participants_limit,
+             min_age, category_id, presenter_id, status, contact_email, duration, cover_image, deleted_at,
+             event_id, ident, cover_image_original_name, facilitator_name, schedule_confirmed,
+             acceptance_mailed_at, contact_language)
+         VALUES ({title}, {session_slug}, {description}, {now}, {now}, {participants_limit}, {min_age},
+             {category_id}, NULL, {status}, {contact_email}, {duration}, {cover_image}, NULL, {event_id}, {ident},
+             {cover_name}, {facilitator_name}, 0, NULL, '') RETURNING id"
+    )
+    .insert_returning_id()
+    .await?
+    .ok_or_else(|| laravel::abort(500))?;
+    for facilitator_id in row.facilitator_ids {
+        db::query!(
+            tx,
+            "INSERT INTO session_facilitators (session_id, facilitator_id) VALUES ({id}, {facilitator_id})"
+        )
+        .insert()
+        .await?;
+    }
+    for track_id in row.track_ids {
+        db::query!(
+            tx,
+            "INSERT INTO session_tracks (session_id, track_id) VALUES ({id}, {track_id})"
+        )
+        .insert()
+        .await?;
+    }
+    Ok(id)
+}
+
 pub(crate) async fn store(Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
     let panel = panel!(request, slug, true);
     let input: ProposalInput = request.validate().await?;
@@ -621,49 +726,25 @@ pub(crate) async fn store(Params(slug): Params<String>, request: Request) -> lar
     };
     let event_id = panel.event.id;
     let now = panel.context.now_stored();
+    let (cover_image, cover_name) = cleaned.cover.clone().unwrap_or_default();
+    let row = NewSession {
+        title: &cleaned.title,
+        category_id: cleaned.category_id,
+        facilitator_name: &cleaned.facilitator_name,
+        contact_email: &cleaned.contact_email,
+        description: &cleaned.description,
+        min_age: cleaned.min_age,
+        participants_limit: cleaned.participants_limit,
+        duration: &cleaned.duration,
+        cover_image: &cover_image,
+        cover_name: &cover_name,
+        facilitator_ids: &cleaned.facilitator_ids,
+        track_ids: &cleaned.track_ids,
+        status: "pending",
+        ident: "",
+    };
     let session_id = db::transaction(async |tx| {
-        let session_slug = unique_slug(event_id, &cleaned.title).await?;
-        let Cleaned {
-            title,
-            category_id,
-            facilitator_name,
-            contact_email,
-            description,
-            min_age,
-            participants_limit,
-            duration,
-            ..
-        } = &cleaned;
-        let (cover_path, cover_name) = cleaned.cover.clone().unwrap_or_default();
-        let id = db::query!(
-            tx,
-            "INSERT INTO session (title, slug, description, creation_time, modification_time, participants_limit,
-                 min_age, category_id, presenter_id, status, contact_email, duration, cover_image, deleted_at,
-                 event_id, ident, cover_image_original_name, facilitator_name, schedule_confirmed,
-                 acceptance_mailed_at, contact_language)
-             VALUES ({title}, {session_slug}, {description}, {now}, {now}, {participants_limit}, {min_age},
-                 {category_id}, NULL, 'pending', {contact_email}, {duration}, {cover_path}, NULL, {event_id}, '', {cover_name},
-                 {facilitator_name}, 0, NULL, '') RETURNING id"
-        )
-        .insert_returning_id()
-        .await?
-        .ok_or_else(|| laravel::abort(500))?;
-        for facilitator_id in &cleaned.facilitator_ids {
-            db::query!(
-                tx,
-                "INSERT INTO session_facilitators (session_id, facilitator_id) VALUES ({id}, {facilitator_id})"
-            )
-            .insert()
-            .await?;
-        }
-        for track_id in &cleaned.track_ids {
-            db::query!(
-                tx,
-                "INSERT INTO session_tracks (session_id, track_id) VALUES ({id}, {track_id})"
-            )
-            .insert()
-            .await?;
-        }
+        let id = insert_session(tx, event_id, &now, &row).await?;
         answers::save(tx, id, &cleaned.answers, &[]).await?;
         Ok(id)
     })

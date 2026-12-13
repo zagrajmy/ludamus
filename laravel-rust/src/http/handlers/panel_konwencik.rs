@@ -13,15 +13,17 @@ use laravel::db;
 use laravel::http::Redirect;
 use laravel::inertia::{self, props};
 use laravel::prelude::*;
+use laravel::time::tz::TimeZone;
 use laravel::validation::InvalidInput;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use crate::http::context::parse_stored;
 use crate::http::handlers::crowd::fields;
 use crate::http::panel::{Choice, Panel, panel};
 
 const ICON_MAX_LENGTH: usize = 64;
-const KONWENCIK: &str = "konwencik-sheet-pusher";
+pub(crate) const KONWENCIK: &str = "konwencik-sheet-pusher";
 
 /// Django's `KonwencikExportSettings`, keyed on pk throughout.
 #[derive(Deserialize, Serialize, Default)]
@@ -84,22 +86,22 @@ pub(crate) struct KonwencikPreview {
 }
 
 #[derive(db::FromRow)]
-struct IntegrationRow {
-    id: i64,
+pub(crate) struct IntegrationRow {
+    pub(crate) id: i64,
     display_name: String,
-    settings_json: String,
-    last_run_json: String,
+    pub(crate) settings_json: String,
+    pub(crate) last_run_json: String,
 }
 
 #[derive(db::FromRow)]
-struct Named {
-    id: i64,
-    name: String,
+pub(crate) struct Named {
+    pub(crate) id: i64,
+    pub(crate) name: String,
 }
 
 /// Django's `_konwencik_integrations`: the event's Konwencik exports, the one named or the
 /// first.
-async fn integration(event_id: i64, pk: Option<i64>) -> laravel::Result<Option<IntegrationRow>> {
+pub(crate) async fn integration(event_id: i64, pk: Option<i64>) -> laravel::Result<Option<IntegrationRow>> {
     db::query!(
         "SELECT id, display_name, settings_json, last_run_json FROM event_integration
           WHERE event_id = {event_id} AND kind = 'export' AND implementation = {KONWENCIK}
@@ -110,58 +112,59 @@ async fn integration(event_id: i64, pk: Option<i64>) -> laravel::Result<Option<I
     .await
 }
 
-async fn categories(event_id: i64) -> laravel::Result<Vec<Named>> {
+pub(crate) async fn categories(event_id: i64) -> laravel::Result<Vec<Named>> {
     db::query!("SELECT id, name FROM proposal_category WHERE event_id = {event_id} ORDER BY name, id")
         .select_as()
         .await
 }
 
-async fn public_tracks(event_id: i64) -> laravel::Result<Vec<Named>> {
+pub(crate) async fn public_tracks(event_id: i64) -> laravel::Result<Vec<Named>> {
     db::query!("SELECT id, name FROM track WHERE event_id = {event_id} AND is_public ORDER BY name, id")
         .select_as()
         .await
 }
 
-async fn session_fields(event_id: i64) -> laravel::Result<Vec<Named>> {
+pub(crate) async fn session_fields(event_id: i64) -> laravel::Result<Vec<Named>> {
     db::query!(r#"SELECT id, name FROM session_field WHERE event_id = {event_id} ORDER BY "order", name"#)
         .select_as()
         .await
 }
 
-/// Django's `_programme_combinations`, for public tracks: each scheduled, alive session
-/// that fits Konwencik's one midnight, as its category and its first public track by
-/// name. A session whose every track is internal is not programme.
-async fn combinations(panel: &Panel) -> laravel::Result<Vec<(i64, i64)>> {
+/// Django's `_programme_combinations`: each scheduled, alive session that fits Konwencik's
+/// one midnight, as its category and its first public track by name, or no track for a
+/// session in none. A session whose every track is internal is not programme.
+pub(crate) async fn combinations(event_id: i64, zone: &TimeZone) -> laravel::Result<Vec<(i64, Option<i64>)>> {
     #[derive(db::FromRow)]
     struct Item {
         category_id: i64,
         start_time: String,
         end_time: String,
         track_id: Option<i64>,
+        tracks: i64,
     }
-    let event_id = panel.event.id;
     let items: Vec<Item> = db::query!(
         "SELECT s.category_id AS category_id, a.start_time AS start_time, a.end_time AS end_time,
                 (SELECT t.id FROM session_tracks st JOIN track t ON t.id = st.track_id
-                  WHERE st.session_id = s.id AND t.is_public ORDER BY t.name, t.id LIMIT 1) AS track_id
+                  WHERE st.session_id = s.id AND t.is_public ORDER BY t.name, t.id LIMIT 1) AS track_id,
+                (SELECT COUNT(*) FROM session_tracks st WHERE st.session_id = s.id) AS tracks
            FROM agenda_item a JOIN session s ON s.id = a.session_id
           WHERE s.event_id = {event_id} AND s.deleted_at IS NULL AND s.category_id IS NOT NULL
           ORDER BY a.start_time, a.id"
     )
     .select_as()
     .await?;
+    let local = |stored: &str| parse_stored(stored).map(|at| at.to_zoned_datetime(zone.clone()));
     let mut found = Vec::new();
     for item in items {
-        let (Some(start), Some(end), Some(track)) = (
-            panel.context.local(&item.start_time),
-            panel.context.local(&item.end_time),
-            item.track_id,
-        ) else {
+        let (Some(start), Some(end)) = (local(&item.start_time), local(&item.end_time)) else {
             continue;
         };
+        if item.tracks > 0 && item.track_id.is_none() {
+            continue;
+        }
         let (start_day, end_day) = (start.date(), end.date());
         let fits = end_day == start_day || (start_day.tomorrow().ok() == Some(end_day) && end.time() < start.time());
-        let pair = (item.category_id, track);
+        let pair = (item.category_id, item.track_id);
         if fits && !found.contains(&pair) {
             found.push(pair);
         }
@@ -209,11 +212,11 @@ async fn render(panel: &Panel, pk: Option<i64>) -> laravel::Result<Response> {
     let settings: Settings = serde_json::from_str(&row.settings_json).unwrap_or_default();
     let categories = categories(event_id).await?;
     let tracks = public_tracks(event_id).await?;
-    let pairs = combinations(panel).await?;
+    let pairs = combinations(event_id, &panel.context.zone).await?;
     let mut previews = Vec::new();
     for (category_index, category) in categories.iter().enumerate() {
         for (track_index, track) in tracks.iter().enumerate() {
-            if pairs.contains(&(category.id, track.id)) {
+            if pairs.contains(&(category.id, Some(track.id))) {
                 previews.push(KonwencikPreview {
                     category_index,
                     track_index,

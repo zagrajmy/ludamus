@@ -102,24 +102,54 @@ fn echo(instant: laravel::time::Timestamp, offset: i64) -> String {
     format!("{}{sign}{hours:02}:{minutes:02}", utc.trim_end_matches('Z'))
 }
 
+/// The first problem pydantic's date parser (speedate) reports for a string that is no
+/// datetime, as far as the date part goes.
+fn unparsed_datetime(text: &str) -> &'static str {
+    let bytes = text.as_bytes();
+    let digits =
+        |range: std::ops::Range<usize>| bytes.get(range).is_some_and(|part| part.iter().all(u8::is_ascii_digit));
+    if bytes.len() < 10 {
+        "Input should be a valid datetime or date, input is too short"
+    } else if !digits(0..4) {
+        "Input should be a valid datetime or date, invalid character in year"
+    } else if bytes.get(4) != Some(&b'-') || bytes.get(7) != Some(&b'-') && digits(5..7) {
+        "Input should be a valid datetime or date, invalid date separator, expected `-`"
+    } else if !digits(5..7) {
+        "Input should be a valid datetime or date, invalid character in month"
+    } else if !digits(8..10) {
+        "Input should be a valid datetime or date, invalid character in day"
+    } else {
+        "Input should be a valid datetime"
+    }
+}
+
+/// Unix time as pydantic reads a number: seconds, or milliseconds past `2e10`.
+fn unix(number: Option<i64>) -> Option<laravel::time::Timestamp> {
+    const MILLISECONDS_FROM: i64 = 20_000_000_000;
+    let number = number?;
+    if number.abs() > MILLISECONDS_FROM {
+        laravel::time::Timestamp::from_millisecond(number).ok()
+    } else {
+        laravel::time::Timestamp::from_second(number).ok()
+    }
+}
+
 /// Pydantic's `datetime` with Django's `require_aware_datetime`: an ISO-8601 instant with an
 /// offset, or Unix seconds.
 fn aware_datetime(value: &Value) -> Result<Aware, &'static str> {
     const INVALID: &str = "Input should be a valid datetime";
     let (instant, offset) = match value {
-        Value::Number(number) => (
-            number
-                .as_i64()
-                .and_then(|seconds| laravel::time::Timestamp::from_second(seconds).ok())
-                .ok_or(INVALID)?,
-            0,
-        ),
+        Value::Number(number) => (unix(number.as_i64()).ok_or(INVALID)?, 0),
+        // NOTE: pydantic reads a string of digits as Unix time too.
+        Value::String(text) if !text.trim().is_empty() && text.trim().chars().all(|digit| digit.is_ascii_digit()) => {
+            (unix(text.trim().parse().ok()).ok_or(INVALID)?, 0)
+        }
         Value::String(text) => match text.trim().parse::<laravel::time::Timestamp>() {
             Ok(instant) => (instant, offset_seconds(text.trim()).unwrap_or(0)),
             Err(_unparsed) if text.trim().parse::<laravel::time::civil::DateTime>().is_ok() => {
                 return Err("Value error, must be timezone-aware");
             }
-            Err(_unparsed) => return Err(INVALID),
+            Err(_unparsed) => return Err(unparsed_datetime(text.trim())),
         },
         Value::Null | Value::Bool(_) | Value::Array(_) | Value::Object(_) => return Err(INVALID),
     };
@@ -226,6 +256,11 @@ impl Args {
         String::new()
     }
 
+    /// Whether the field holds a string at all.
+    pub(crate) fn is_string(&self, field: &str) -> bool {
+        self.map.get(field).is_some_and(Value::is_string)
+    }
+
     /// Whether the field holds exactly this string (a `Literal` member of a union).
     pub(crate) fn is(&self, field: &str, literal: &str) -> bool {
         self.map.get(field).and_then(Value::as_str) == Some(literal)
@@ -304,6 +339,132 @@ impl Args {
             self.note(field, &message);
         }
         value
+    }
+
+    /// The field's value as sent.
+    pub(crate) fn raw(&self, field: &str) -> Option<Value> {
+        self.map.get(field).cloned()
+    }
+
+    /// A problem a tool's own reader found, worded already.
+    pub(crate) fn problem(&mut self, field: &str, message: &str) {
+        self.note(field, message);
+    }
+
+    /// Whether the call sent the field as null.
+    pub(crate) fn is_null(&self, field: &str) -> bool {
+        self.map.get(field).is_some_and(Value::is_null)
+    }
+
+    /// Whether the call sent the field at all, null included (pydantic's `model_fields_set`).
+    pub(crate) fn sent(&self, field: &str) -> bool {
+        self.map.contains_key(field)
+    }
+
+    /// An optional `bool`: absent or null is `None`.
+    pub(crate) fn optional_flag(&mut self, field: &str) -> Option<bool> {
+        self.optional(field, boolean)
+    }
+
+    /// An optional timezone-aware datetime: absent or null is `None`.
+    pub(crate) fn optional_datetime(&mut self, field: &str) -> Option<Aware> {
+        self.optional(field, aware_datetime)
+    }
+
+    /// An optional string enum: absent or null is `None`, anything else as `choice` reads it.
+    pub(crate) fn optional_choice(&mut self, field: &str, choices: &[&str]) -> Option<String> {
+        if self.map.get(field).is_none_or(Value::is_null) {
+            return None;
+        }
+        Some(self.choice(field, choices))
+    }
+
+    /// Pydantic's `extra="forbid"`: every argument the model does not name is refused.
+    pub(crate) fn forbid_extra(&mut self, known: &[&str]) {
+        let extra: Vec<String> = self
+            .map
+            .keys()
+            .filter(|key| !known.contains(&key.as_str()))
+            .cloned()
+            .collect();
+        for key in extra {
+            self.note(&key, "Extra inputs are not permitted");
+        }
+    }
+
+    /// An `int` field with a default.
+    pub(crate) fn int_or(&mut self, field: &str, default: i64) -> i64 {
+        match self.read(field, int) {
+            Read::Valid(value) => value,
+            Read::Missing | Read::Invalid => default,
+        }
+    }
+
+    /// Pydantic's `max_length` on a string read without one.
+    pub(crate) fn invalid_length(&mut self, field: &str, max_length: usize) {
+        self.note(field, &format!("String should have at most {max_length} characters"));
+    }
+
+    /// A field validator's refusal, as pydantic words a `ValueError`.
+    pub(crate) fn invalid(&mut self, field: &str, message: &str) {
+        self.note(field, &format!("Value error, {message}"));
+    }
+
+    /// A required `list` of one input model with pydantic's `min_length` and `max_length`:
+    /// each item is read by `item` from its own arguments, its problems noted under
+    /// `field.index`. `None` when anything in the list was refused.
+    pub(crate) fn models<T>(
+        &mut self,
+        field: &str,
+        model: &str,
+        (min_length, max_length): (usize, usize),
+        item: impl Fn(&mut Self) -> T,
+    ) -> Option<Vec<T>> {
+        let Some(value) = self.map.get(field).cloned() else {
+            self.note(field, REQUIRED);
+            return None;
+        };
+        let Value::Array(items) = value else {
+            self.note(field, "Input should be a valid list");
+            return None;
+        };
+        let before = self.errors.len();
+        let mut read = Vec::with_capacity(items.len());
+        for (index, raw) in items.into_iter().enumerate() {
+            let Value::Object(map) = raw else {
+                let message = format!("Input should be a valid dictionary or instance of {model}");
+                self.note(&format!("{field}.{index}"), &message);
+                continue;
+            };
+            let mut nested = Self::new(map);
+            read.push(item(&mut nested));
+            self.errors.extend(
+                nested
+                    .errors
+                    .into_iter()
+                    .map(|error| format!("{field}.{index}.{error}")),
+            );
+        }
+        if self.errors.len() > before {
+            return None;
+        }
+        if read.len() < min_length {
+            let message = format!(
+                "List should have at least {min_length} item after validation, not {}",
+                read.len()
+            );
+            self.note(field, &message);
+            return None;
+        }
+        if read.len() > max_length {
+            let message = format!(
+                "List should have at most {max_length} items after validation, not {}",
+                read.len()
+            );
+            self.note(field, &message);
+            return None;
+        }
+        Some(read)
     }
 
     /// Refuses the call with every problem noted, as Django's `validate_arguments` words it.

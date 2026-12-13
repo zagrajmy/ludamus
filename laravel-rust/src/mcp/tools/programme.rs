@@ -11,8 +11,11 @@ use crate::http::handlers::event_maps;
 use crate::mcp::args::Args;
 use crate::mcp::json::{dumps, iso, pretty};
 use crate::mcp::tools::events::{require_event, token_event};
+use crate::mcp::tools::settings::{TOOL_LOCALE, read_upload};
 use crate::mcp::tools::sphere::media;
 use crate::mcp::tools::{Actor, Outcome, ToolError, refuse};
+use crate::mcp::upload;
+use crate::uploads;
 
 /// Django's `EventIdInput` and `require_event`: an event of the actor's sphere, by id.
 async fn scoped(actor: &Actor, mut args: Args) -> laravel::Result<Result<i64, ToolError>> {
@@ -610,10 +613,160 @@ async fn map_items(event_id: i64, only: Option<i64>) -> laravel::Result<Vec<MapI
         .collect())
 }
 
-/// Django's `OrganizerListMapsTool`: the event's plans.
+/// Django's `_validated_pages`: each page decoded and checked as the panel checks a plan's
+/// picture, the first refusal ending the call.
+fn validated_pages(pages: Vec<(String, String)>) -> Result<Vec<event_maps::Page>, ToolError> {
+    pages
+        .into_iter()
+        .map(|(original, content)| {
+            let bytes = upload::decode(&content, uploads::check_image, TOOL_LOCALE)?;
+            Ok(event_maps::Page { bytes, original })
+        })
+        .collect()
+}
+
+/// The one plan as Django's `EventMapRecordDTO`.
+async fn map_json(event_id: i64, map_id: i64) -> Outcome {
+    let items = map_items(event_id, Some(map_id)).await?;
+    Ok(items.first().map(pretty).ok_or_else(|| no_map(map_id)))
+}
+
+/// Django's `OrganizerCreateMapTool`.
+pub(super) async fn create_map(actor: &Actor, mut args: Args) -> Outcome {
+    let name = args.name("name", true).unwrap_or_default();
+    let pages = args.models("pages", "ImageUploadInput", (1, usize::MAX), read_upload);
+    refuse!(args.finish());
+    let event = refuse!(token_event(actor).await?);
+    let pages = refuse!(validated_pages(pages.unwrap_or_default()));
+    let now = crate::http::context::stored(laravel::now().timestamp());
+    let map_id = event_maps::create_map(event.pk, &name, &now, &pages).await?;
+    tracing::info!(
+        map_id,
+        event_id = event.pk,
+        pages = pages.len(),
+        "event map added over MCP"
+    );
+    map_json(event.pk, map_id).await
+}
+
+/// Django's `OrganizerUpdateMapTool`.
+pub(super) async fn update_map(actor: &Actor, mut args: Args) -> Outcome {
+    let map_id = args.int("map_id");
+    let name = args.name("name", true).unwrap_or_default();
+    let pages = if args.sent("pages") && !args.is_null("pages") {
+        args.models("pages", "ImageUploadInput", (0, usize::MAX), read_upload)
+    } else {
+        None
+    };
+    refuse!(args.finish());
+    let event = refuse!(token_event(actor).await?);
+    if !event_maps::owned(event.pk, map_id).await? {
+        return Ok(Err(no_map(map_id)));
+    }
+    let pages = match pages {
+        Some(pages) => Some(refuse!(validated_pages(pages))),
+        None => None,
+    };
+    let now = crate::http::context::stored(laravel::now().timestamp());
+    event_maps::update_map(event.pk, map_id, &name, &now, pages.as_deref()).await?;
+    tracing::info!(map_id, event_id = event.pk, "event map saved over MCP");
+    map_json(event.pk, map_id).await
+}
+
+#[derive(db::FromRow)]
+struct TreeSpace {
+    id: i64,
+    name: String,
+    parent_id: Option<i64>,
+}
+
+/// Django's `_SpaceTree`: the event's venue tree, read for each plan's view of it.
+struct SpaceTree {
+    spaces: Vec<TreeSpace>,
+}
+
+impl SpaceTree {
+    fn children(&self, parent: Option<i64>) -> impl Iterator<Item = &TreeSpace> {
+        self.spaces.iter().filter(move |space| space.parent_id == parent)
+    }
+
+    fn has_children(&self, id: i64) -> bool {
+        self.children(Some(id)).next().is_some()
+    }
+
+    /// The schedule's `?space=` value for a node: a room, a venue of rooms, else none.
+    fn schedule_filter(&self, id: i64) -> Option<String> {
+        if !self.has_children(id) {
+            return Some(id.to_string());
+        }
+        self.children(Some(id))
+            .all(|child| !self.has_children(child.id))
+            .then(|| format!("venue:{id}"))
+    }
+
+    fn node(&self, space: &TreeSpace, attached: &[i64], visible: &[i64]) -> Value {
+        let children: Vec<Value> = self
+            .children(Some(space.id))
+            .filter(|child| visible.contains(&child.id))
+            .map(|child| self.node(child, attached, visible))
+            .collect();
+        json!({
+            "pk": space.id,
+            "name": space.name,
+            "attached": attached.contains(&space.id),
+            "has_children": self.has_children(space.id),
+            "schedule_filter": self.schedule_filter(space.id),
+            "children": children,
+        })
+    }
+
+    /// Django's `for_map`: attached nodes and their ancestors, in the tree's own order.
+    fn for_map(&self, space_pks: &[i64]) -> Vec<Value> {
+        let attached: Vec<i64> = space_pks
+            .iter()
+            .copied()
+            .filter(|id| self.spaces.iter().any(|space| space.id == *id))
+            .collect();
+        let mut visible = Vec::new();
+        for id in &attached {
+            let mut current = Some(*id);
+            while let Some(space) = current.and_then(|step| self.spaces.iter().find(|space| space.id == step)) {
+                if !visible.contains(&space.id) {
+                    visible.push(space.id);
+                }
+                current = space.parent_id;
+            }
+        }
+        self.children(None)
+            .filter(|space| visible.contains(&space.id))
+            .map(|space| self.node(space, &attached, &visible))
+            .collect()
+    }
+}
+
+/// Django's `OrganizerListMapsTool`: the event's plans (`EventMapDTO`, each with its tree).
 pub(super) async fn list_maps(actor: &Actor, args: Args) -> Outcome {
     let event_id = refuse!(scoped(actor, args).await?);
-    Ok(Ok(pretty(&map_items(event_id, None).await?)))
+    let items = map_items(event_id, None).await?;
+    if items.is_empty() {
+        return Ok(Ok(pretty(&items)));
+    }
+    let spaces: Vec<TreeSpace> =
+        db::query!(r#"SELECT id, name, parent_id FROM space WHERE event_id = {event_id} ORDER BY "order", name, id"#)
+            .select_as()
+            .await?;
+    let tree = SpaceTree { spaces };
+    let maps: Vec<Value> = items
+        .iter()
+        .map(|item| {
+            let mut view = serde_json::to_value(item).unwrap_or(Value::Null);
+            if let Some(fields) = view.as_object_mut() {
+                fields.insert("tree".to_owned(), Value::Array(tree.for_map(&item.space_pks)));
+            }
+            view
+        })
+        .collect();
+    Ok(Ok(pretty(&maps)))
 }
 
 fn no_map(map_id: i64) -> ToolError {
