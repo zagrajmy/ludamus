@@ -50,6 +50,11 @@ struct Record {
     text: String,
 }
 
+/// The `YYYY-MM-DD` a verdict carries, as the `date` column takes it.
+fn column_day(until: Option<&String>) -> Option<laravel::time::civil::Date> {
+    until.and_then(|day| day.parse().ok())
+}
+
 /// Django's `_check_terms`.
 fn check_terms(decision: &str, ground: &str, provision: &str, until: Option<&String>) -> Result<(), String> {
     if ground == "illegal_content" && provision.trim().is_empty() {
@@ -238,7 +243,8 @@ pub(crate) async fn issue(
             .await?
             .ok_or_else(|| laravel::abort(500))?,
         };
-        let (decision, ground, until) = (statement.decision, statement.ground, statement.suspended_until);
+        let (decision, ground) = (statement.decision, statement.ground);
+        let until = column_day(statement.suspended_until);
         let provision = statement.legal_provision.trim();
         let facts = statement.facts.trim();
         let from_report = statement.from_report;
@@ -342,6 +348,7 @@ pub(crate) async fn decide_notices(
         text,
     } = &record;
     let status = *status_text;
+    let until = column_day(until.as_ref());
     let decisions = write::transaction(async |tx| {
         let mut decisions = Decisions::default();
         for id in notice_ids {
@@ -426,6 +433,7 @@ pub(crate) async fn decide_chat_reports(
         text,
     } = &record;
     let status = *status_text;
+    let until = column_day(until.as_ref());
     let decisions = write::transaction(async |tx| {
         let mut decisions = Decisions::default();
         let mut explained: Vec<(i64, String, i64)> = Vec::new();

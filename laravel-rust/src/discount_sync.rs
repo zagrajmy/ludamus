@@ -221,7 +221,7 @@ fn gcd(left: i128, right: i128) -> i128 {
 /// Returns the database's error.
 pub(crate) async fn rules(event_id: i64) -> laravel::Result<Vec<Rule>> {
     db::query!(
-        "SELECT id, method, quantity, CAST(percent AS REAL) AS percent, \"order\" AS \"order\"
+        "SELECT id, method, quantity, CAST(percent AS DOUBLE PRECISION) AS percent, \"order\" AS \"order\"
            FROM discount_rule WHERE event_id = {event_id} ORDER BY \"order\", id"
     )
     .select_as()
@@ -246,7 +246,7 @@ pub(crate) async fn apply_from_agenda(event_id: i64, user_id: i64, now: Timestam
     write::transaction(async |tx| {
         let rules: Vec<Rule> = db::query!(
             tx,
-            "SELECT id, method, quantity, CAST(percent AS REAL) AS percent, \"order\" AS \"order\"
+            "SELECT id, method, quantity, CAST(percent AS DOUBLE PRECISION) AS percent, \"order\" AS \"order\"
                FROM discount_rule WHERE event_id = {event_id} ORDER BY \"order\", id"
         )
         .select_as()
@@ -313,7 +313,7 @@ async fn record(
     change: &Change,
     event_id: i64,
     user_id: i64,
-    at: &str,
+    at: &Stamp,
 ) -> laravel::Result<()> {
     if change.moved() {
         let (facilitator_id, to) = (change.facilitator_id, change.accreditation_to.as_str());
@@ -330,6 +330,7 @@ async fn record(
             "new": to,
         }])
         .to_string();
+        let log = crate::dialect::JsonText(&log);
         db::query!(
             tx,
             "INSERT INTO facilitator_change_log (changes, creation_time, event_id, facilitator_id, user_id)
@@ -345,7 +346,7 @@ async fn record(
                 tx,
                 "INSERT INTO discount (deleted_at, kind, value, note, creation_time, modification_time,
                      event_id, facilitator_id, from_rules)
-                 VALUES (NULL, 'percent', {percent}, '', {at}, {at}, {event_id}, {facilitator_id}, TRUE)"
+                 VALUES (NULL, 'percent', CAST({percent} AS NUMERIC), '', {at}, {at}, {event_id}, {facilitator_id}, TRUE)"
             )
             .insert()
             .await?;
@@ -353,7 +354,7 @@ async fn record(
         (Some((Some(discount_id), percent)), _) => {
             db::query!(
                 tx,
-                "UPDATE discount SET kind = 'percent', value = {percent}, note = '', from_rules = TRUE,
+                "UPDATE discount SET kind = 'percent', value = CAST({percent} AS NUMERIC), note = '', from_rules = TRUE,
                         modification_time = {at}
                   WHERE id = {discount_id} AND event_id = {event_id} AND deleted_at IS NULL"
             )
