@@ -7,7 +7,12 @@ import type { ShellProps } from "../../layouts/Shell";
 
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Icon } from "../../components/Icon";
-import { arrowDownTrayOutline } from "../../components/icons";
+import {
+  adjustmentsHorizontalOutline,
+  arrowDownTrayOutline,
+  arrowPathOutline,
+  pencilSquareOutline,
+} from "../../components/icons";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout } from "../../layouts/Panel";
 
@@ -147,6 +152,7 @@ export default function Discounts({
   const base = `/panel/event/${chrome.event.slug}/discounts`;
   const [assigning, setAssigning] = useState<DiscountRow | null>(null);
   const [removing, setRemoving] = useState<number | null>(null);
+  const [syncing, setSyncing] = useState(false);
   const filtered = accreditation !== "";
   const query = filtered ? `&accreditation=${encodeURIComponent(accreditation)}` : "";
   return (
@@ -179,13 +185,30 @@ export default function Discounts({
                 ))}
               </select>
             </form>
-            <a
-              href={`${base}/export/${filtered ? `?accreditation=${encodeURIComponent(accreditation)}` : ""}`}
-              className={`${secondary} max-sm:w-full`}
-            >
-              <Icon icon={arrowDownTrayOutline} className="w-4 h-4" />
-              <span className="btn-label">{t("Export accreditation sheet")}</span>
-            </a>
+            <div className="flex flex-wrap items-center gap-2 max-sm:w-full">
+              <button
+                type="button"
+                className={`${secondary} max-sm:w-full`}
+                onClick={() => setSyncing(true)}
+              >
+                <Icon icon={arrowPathOutline} className="w-4 h-4" />
+                <span className="btn-label">{t("Apply agenda")}</span>
+              </button>
+              <a
+                href={`/panel/event/${chrome.event.slug}/settings/discounts/`}
+                className={`${secondary} max-sm:w-full`}
+              >
+                <Icon icon={adjustmentsHorizontalOutline} className="w-4 h-4" />
+                <span className="btn-label">{t("Discount rules")}</span>
+              </a>
+              <a
+                href={`${base}/export/${filtered ? `?accreditation=${encodeURIComponent(accreditation)}` : ""}`}
+                className={`${secondary} max-sm:w-full`}
+              >
+                <Icon icon={arrowDownTrayOutline} className="w-4 h-4" />
+                <span className="btn-label">{t("Export accreditation sheet")}</span>
+              </a>
+            </div>
           </div>
         </div>
       )}
@@ -239,13 +262,22 @@ export default function Discounts({
                   <td className="px-6 py-4 text-sm text-foreground-muted">{row.discount?.note}</td>
                   <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
                     {row.discount ? (
-                      <button
-                        type="button"
-                        className={`${button} bg-danger text-white hover:opacity-90`}
-                        onClick={() => setRemoving(row.discount?.id ?? null)}
-                      >
-                        {t("Remove")}
-                      </button>
+                      <div className="flex items-center justify-end gap-2">
+                        <a
+                          href={`${base}/${row.discount.id}/edit/?next=${encodeURIComponent(back)}`}
+                          className={secondary}
+                        >
+                          <Icon icon={pencilSquareOutline} className="w-4 h-4" />
+                          <span className="btn-label">{t("Edit")}</span>
+                        </a>
+                        <button
+                          type="button"
+                          className={`${button} bg-danger text-white hover:opacity-90`}
+                          onClick={() => setRemoving(row.discount?.id ?? null)}
+                        >
+                          {t("Remove")}
+                        </button>
+                      </div>
                     ) : (
                       <a
                         href={`?assign=${row.facilitatorId}${query}`}
@@ -295,6 +327,21 @@ export default function Discounts({
           t={t}
         />
       )}
+      <ConfirmDialog
+        open={syncing}
+        message={t(
+          "Apply the agenda? Creators with scheduled program get their rule discount, creators left without it lose the creator mark and the discount the rules gave them, and discounts assigned by hand stay untouched.",
+        )}
+        labels={{
+          title: t("Please confirm"),
+          cancel: t("Cancel"),
+          confirm: t("Apply agenda"),
+        }}
+        onClose={() => setSyncing(false)}
+        onConfirm={() =>
+          router.post(`${base}/do/sync`, { next: back }, { onFinish: () => setSyncing(false) })
+        }
+      />
       <ConfirmDialog
         open={removing !== null}
         message={t("Are you sure you want to remove this discount?")}

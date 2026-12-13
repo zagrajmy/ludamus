@@ -8,6 +8,7 @@ mod console;
 mod cover_design;
 mod dates;
 mod deployment;
+mod discount_sync;
 mod django_session;
 mod encounter_mail;
 mod enrollment;

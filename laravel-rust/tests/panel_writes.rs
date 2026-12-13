@@ -1210,6 +1210,162 @@ mod panel {
         Ok(())
     }
 
+    /// Django's `apply_from_agenda`: a facilitator with placed program becomes a program creator
+    /// and gets the first rule they reach; a creator without program goes back to none and loses
+    /// the rule discount; a chosen accreditation and a hand-set discount stay. A co-run session
+    /// splits its length, and another event's rules count for nothing here.
+    #[laravel::test(app = panel_app)]
+    async fn applying_the_agenda_marks_creators_and_gives_the_first_rule_reached(
+        app: Application,
+    ) -> laravel::Result<()> {
+        let events = seed().await?;
+        let (ours, sibling) = (events.ours, events.sibling);
+        let ada = insert_facilitator(ours, "ada").await?;
+        let bea = insert_facilitator(ours, "bea").await?;
+        let cid = insert_facilitator(ours, "cid").await?;
+        db::query!(
+            "UPDATE facilitator SET accreditation_type = CASE id WHEN {bea} THEN 'creator' ELSE 'guest' END
+              WHERE id IN ({bea}, {cid})"
+        )
+        .update()
+        .await?;
+        let session = insert_placed_session(ours, ada).await?;
+        db::query!("INSERT INTO session_facilitators (session_id, facilitator_id) VALUES ({session}, {cid})")
+            .insert()
+            .await?;
+        db::query!(
+            "INSERT INTO discount (deleted_at, kind, value, note, creation_time, modification_time, event_id,
+                 facilitator_id, from_rules)
+             VALUES (NULL, 'percent', 20, '', '2026-01-01 00:00:00', '2026-01-01 00:00:00', {ours}, {bea}, TRUE),
+                    (NULL, 'amount', 5, 'friend', '2026-01-01 00:00:00', '2026-01-01 00:00:00', {ours}, {cid}, FALSE)"
+        )
+        .insert()
+        .await?;
+        db::query!(
+            "INSERT INTO discount_rule (method, quantity, percent, \"order\", event_id)
+             VALUES ('started_hours', 2, 50, 0, {ours}), ('started_hours', 1, 30, 1, {ours}),
+                    ('session_count', 1, 90, 0, {sibling})"
+        )
+        .insert()
+        .await?;
+
+        app.post("/panel/event/ours/discounts/do/sync")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to("/panel/event/ours/discounts/");
+
+        let accreditation = |id: i64, wanted: &'static str| async move {
+            db::query!("SELECT COUNT(*) FROM facilitator WHERE id = {id} AND accreditation_type = {wanted}")
+                .scalar::<i64>()
+                .await
+                .map(Option::unwrap_or_default)
+        };
+        assert_eq!(
+            accreditation(ada, "creator").await?,
+            1,
+            "placed program makes a creator"
+        );
+        assert_eq!(
+            accreditation(bea, "none").await?,
+            1,
+            "a creator without program is unmarked"
+        );
+        assert_eq!(accreditation(cid, "guest").await?, 1, "a chosen accreditation stays");
+        let rule_discount = count(
+            "SELECT COUNT(*) FROM discount WHERE facilitator_id = ? AND deleted_at IS NULL AND from_rules
+               AND kind = 'percent' AND CAST(value AS REAL) = 30",
+            ada,
+        )
+        .await?;
+        assert_eq!(
+            rule_discount, 1,
+            "half of a two-hour co-run session reaches the one-hour rule"
+        );
+        let withdrawn = count(
+            "SELECT COUNT(*) FROM discount WHERE facilitator_id = ? AND deleted_at IS NULL",
+            bea,
+        )
+        .await?;
+        assert_eq!(withdrawn, 0, "the rule discount goes with the program");
+        let hand = count(
+            "SELECT COUNT(*) FROM discount WHERE facilitator_id = ? AND deleted_at IS NULL AND NOT from_rules
+               AND kind = 'amount' AND note = 'friend'",
+            cid,
+        )
+        .await?;
+        assert_eq!(hand, 1, "a hand-set discount is left alone");
+        let logged = count("SELECT COUNT(*) FROM facilitator_change_log WHERE event_id = ?", ours).await?;
+        assert_eq!(logged, 2, "each moved accreditation is logged");
+        Ok(())
+    }
+
+    #[laravel::test(app = panel_app)]
+    async fn a_discount_rule_or_discount_of_another_event_is_not_edited_or_deleted(
+        app: Application,
+    ) -> laravel::Result<()> {
+        let events = seed().await?;
+        let (ours, sibling) = (events.ours, events.sibling);
+        let theirs = db::query!(
+            "INSERT INTO discount_rule (method, quantity, percent, \"order\", event_id)
+             VALUES ('started_hours', 4, 40, 0, {sibling}) RETURNING id"
+        )
+        .insert_returning_id()
+        .await?
+        .unwrap_or_default();
+        let ash = insert_facilitator(sibling, "ash").await?;
+        let their_discount = db::query!(
+            "INSERT INTO discount (deleted_at, kind, value, note, creation_time, modification_time, event_id,
+                 facilitator_id, from_rules)
+             VALUES (NULL, 'percent', 10, '', '2026-01-01 00:00:00', '2026-01-01 00:00:00', {sibling}, {ash}, TRUE)
+             RETURNING id"
+        )
+        .insert_returning_id()
+        .await?
+        .unwrap_or_default();
+        let rule_form = [
+            ("method", "session_count"),
+            ("quantity", "2"),
+            ("percent", "10"),
+            ("order", "0"),
+        ];
+
+        app.post(format!("/panel/event/ours/settings/discounts/{theirs}/edit/"))
+            .cookie("sessionid", SESSION_KEY)
+            .form(rule_form)
+            .await
+            .assert_redirect_to("/panel/event/ours/settings/discounts/");
+        app.post(format!("/panel/event/ours/settings/discounts/{theirs}/do/delete"))
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to("/panel/event/ours/settings/discounts/");
+        app.post(format!("/panel/event/ours/discounts/{their_discount}/edit/"))
+            .cookie("sessionid", SESSION_KEY)
+            .form([("kind", "amount"), ("value", "99"), ("note", "")])
+            .await
+            .assert_redirect_to("/panel/event/ours/discounts/");
+        app.post("/panel/event/ours/settings/discounts/create/")
+            .cookie("sessionid", SESSION_KEY)
+            .form(rule_form)
+            .await
+            .assert_redirect_to("/panel/event/ours/settings/discounts/");
+
+        let kept = count(
+            "SELECT COUNT(*) FROM discount_rule WHERE id = ? AND method = 'started_hours' AND quantity = 4",
+            theirs,
+        )
+        .await?;
+        assert_eq!(kept, 1, "the other event's rule is neither changed nor deleted");
+        let untouched = count(
+            "SELECT COUNT(*) FROM discount WHERE id = ? AND kind = 'percent' AND from_rules",
+            their_discount,
+        )
+        .await?;
+        assert_eq!(untouched, 1, "the other event's discount is not edited");
+        let created = count("SELECT COUNT(*) FROM discount_rule WHERE event_id = ?", ours).await?;
+        assert_eq!(created, 1, "a new rule lands in the event the URL names");
+        Ok(())
+    }
+
     /// Django's `BansPageView.post`: a person named by username or email is banned from this
     /// event only, and their chat pass on the sphere is taken back.
     #[laravel::test(app = panel_app)]
