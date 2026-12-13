@@ -162,7 +162,7 @@ pub(crate) async fn update(request: Request) -> laravel::Result<Response> {
         if let Err(problem) = uploads::check_image(&bytes) {
             let problem = if opens_as_image(&bytes) { problem } else { NOT_AN_IMAGE };
             tracing::info!(user_id, problem, "avatar change rejected");
-            return page(&context, user_id, Some(locale.t(problem))).await;
+            return page(&context, user_id, Some(uploads::problem(locale, problem))).await;
         }
         let name = file.client_name().chars().take(255).collect::<String>();
         let stored = uploads::store("users", &name, &bytes)?;

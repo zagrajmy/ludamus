@@ -227,7 +227,7 @@ async fn clean(context: &Context, input: &GuildInput) -> laravel::Result<(String
         })?;
         match uploads::check_logo(&bytes) {
             Err(problem) => {
-                errors.add("logo", context.locale.t(problem));
+                errors.add("logo", uploads::problem(context.locale, problem));
             }
             Ok(()) if errors.is_empty() => {
                 let original = file.client_name().chars().take(NAME_MAX_LENGTH).collect::<String>();

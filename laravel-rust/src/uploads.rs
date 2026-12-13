@@ -175,6 +175,21 @@ pub(crate) fn check_logo(bytes: &[u8]) -> Result<(), &'static str> {
     check_raster(bytes, LOGO_FORMAT_ERROR)
 }
 
+/// A check's refusal in the reader's language. Spelled out so the catalog picks each one up.
+pub(crate) fn problem(locale: crate::http::context::Locale, problem: &str) -> String {
+    match problem {
+        RASTER_FORMAT_ERROR => locale.t("Unsupported image format. Use JPG, PNG, WebP, or AVIF."),
+        LOGO_FORMAT_ERROR => locale.t("Unsupported image format. Use JPG, PNG, WebP, AVIF, or SVG."),
+        SVG_ERROR => locale.t("Invalid or unsafe SVG file."),
+        "Image dimensions are too large." => locale.t("Image dimensions are too large."),
+        "Image too large. Maximum size is 8 MB." => locale.t("Image too large. Maximum size is 8 MB."),
+        "Upload a valid image. The file you uploaded was either not an image or a corrupted image." => {
+            locale.t("Upload a valid image. The file you uploaded was either not an image or a corrupted image.")
+        }
+        other => locale.t(other),
+    }
+}
+
 pub(crate) fn media_root() -> PathBuf {
     std::env::var_os("MEDIA_ROOT").map_or_else(|| PathBuf::from("../src/ludamus/media"), PathBuf::from)
 }

@@ -296,7 +296,7 @@ async fn cover_change(
         laravel::abort(400)
     })?;
     if let Err(problem) = uploads::check_image(&bytes) {
-        errors.add("cover_image", locale.t(problem));
+        errors.add("cover_image", uploads::problem(locale, problem));
         return Ok(None);
     }
     let name = file.client_name().chars().take(255).collect::<String>();
