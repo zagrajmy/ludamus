@@ -2317,6 +2317,173 @@ mod panel {
         Ok(())
     }
 
+    async fn forget_mail() -> laravel::Result<()> {
+        drop(std::fs::remove_dir_all(crate::support::mail_dir().await?));
+        Ok(())
+    }
+
+    fn subjects_to(mails: &[String], address: &str) -> Vec<String> {
+        mails
+            .iter()
+            .filter(|mail| mail.contains(&format!("To: {address}")))
+            .filter_map(|mail| {
+                mail.lines()
+                    .find(|line| line.starts_with("Subject: "))
+                    .map(str::to_owned)
+            })
+            .collect()
+    }
+
+    /// An encounter with two invitees, its first mails already sent and forgotten.
+    async fn board_night(app: &Application) -> laravel::Result<(i64, String)> {
+        seed().await?;
+        db::query!("UPDATE sphere SET encounters_policy = 'everyone' WHERE id = 1")
+            .update()
+            .await?;
+        app.post("/encounters/create/")
+            .cookie("sessionid", SESSION_KEY)
+            .form([
+                ("title", "Board night"),
+                ("start_time", "2030-06-01T18:30"),
+                ("place", "Club"),
+                ("invitees", "guest@example.com\nfriend@example.com"),
+            ])
+            .await
+            .assert_status(302);
+        app::jobs::run_due("test", laravel::now().timestamp()).await?;
+        forget_mail().await?;
+        let id = count("SELECT id FROM encounter WHERE creator_id = $1", 1).await?;
+        let code: String = db::query!("SELECT share_code FROM encounter WHERE id = {id}")
+            .scalar()
+            .await?
+            .unwrap_or_default();
+        Ok((id, code))
+    }
+
+    /// Django's `update_owned`: a change a calendar shows mails every guest an update, an
+    /// address taken off the list hears it is no longer invited, and a new one is invited.
+    #[laravel::test(app = panel_app)]
+    async fn an_encounter_edit_mails_its_guests_the_change_the_dropped_and_the_new(
+        app: Application,
+    ) -> laravel::Result<()> {
+        let (id, code) = board_night(&app).await?;
+
+        let page = app
+            .get(format!("/encounters/{id}/edit/"))
+            .cookie("sessionid", SESSION_KEY)
+            .await;
+        assert_eq!(
+            page.assert_inertia()
+                .prop("values.invitees")
+                .and_then(serde_json::Value::as_str),
+            Some("friend@example.com\nguest@example.com"),
+            "the edit form offers the addresses still asked"
+        );
+        app.post(format!("/encounters/{id}/edit/"))
+            .cookie("sessionid", SESSION_KEY)
+            .form([
+                ("title", "Board night"),
+                ("start_time", "2030-06-01T19:00"),
+                ("place", "Club"),
+                ("invitees", "friend@example.com, new@example.com"),
+            ])
+            .await
+            .assert_redirect_to(format!("/e/{code}/"));
+        app::jobs::run_due("test", laravel::now().timestamp()).await?;
+        let mails = mailed().await?;
+        assert_eq!(mails.len(), 4, "{mails:?}");
+        assert_eq!(
+            subjects_to(&mails, "guest@example.com"),
+            ["Subject: Cancelled: Board night"]
+        );
+        assert_eq!(
+            subjects_to(&mails, "friend@example.com"),
+            ["Subject: Updated: Board night"]
+        );
+        assert_eq!(
+            subjects_to(&mails, "new@example.com"),
+            ["Subject: Invitation: Board night"]
+        );
+        assert!(
+            mails
+                .iter()
+                .any(|mail| mail.contains("You are no longer invited to Board night.")
+                    && mail.contains("method=\"CANCEL\"")),
+            "the dropped address hears why"
+        );
+        let invited = "SELECT COUNT(*) FROM encounter_invitee WHERE encounter_id = $1 AND status = 'invited'";
+        assert_eq!(count(invited, id).await?, 2, "the list is the one the form sent");
+
+        Ok(())
+    }
+
+    /// Django's `_calendar_view`: a change no calendar shows mails nobody.
+    #[laravel::test(app = panel_app)]
+    async fn an_encounter_edit_no_calendar_shows_mails_nobody(app: Application) -> laravel::Result<()> {
+        let (id, _) = board_night(&app).await?;
+
+        app.post(format!("/encounters/{id}/edit/"))
+            .cookie("sessionid", SESSION_KEY)
+            .form([
+                ("title", "Board night"),
+                ("start_time", "2030-06-01T18:30"),
+                ("place", "Club"),
+                ("max_participants", "6"),
+                ("invitees", "guest@example.com, friend@example.com"),
+            ])
+            .await
+            .assert_status(302);
+        app::jobs::run_due("test", laravel::now().timestamp()).await?;
+        assert_eq!(
+            mailed().await?.len(),
+            0,
+            "a capacity change is no reason to mail anyone"
+        );
+        Ok(())
+    }
+
+    /// Django's `read_owned`: only the creator edits, and another sphere's encounter is not found.
+    #[laravel::test(app = panel_app)]
+    async fn an_encounter_is_edited_only_by_its_creator_in_its_sphere(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        db::query!("UPDATE sphere SET encounters_policy = 'everyone'")
+            .update()
+            .await?;
+        insert_person(2, "other", "active", None).await?;
+        let mut ids = Vec::new();
+        for (code, creator, sphere) in [("OTHERS", 2, 1), ("ABROAD", 1, 2)] {
+            let id = db::query!(
+                "INSERT INTO encounter (title, description, game, start_time, end_time, place, max_participants,
+                       share_code, header_image, creation_time, creator_id, sphere_id, header_image_original_name,
+                       is_public)
+                 VALUES ('Kept', '', '', '2030-05-01 18:00:00', NULL, '', 0, {code}, '', '2030-01-01 00:00:00',
+                       {creator}, {sphere}, '', FALSE)
+                 RETURNING id"
+            )
+            .insert_returning_id()
+            .await?
+            .unwrap_or_default();
+            ids.push(id);
+        }
+        for id in ids {
+            app.get(format!("/encounters/{id}/edit/"))
+                .cookie("sessionid", SESSION_KEY)
+                .await
+                .assert_status(404);
+            app.post(format!("/encounters/{id}/edit/"))
+                .cookie("sessionid", SESSION_KEY)
+                .form([("title", "Taken"), ("start_time", "2030-06-01T19:00")])
+                .await
+                .assert_status(404);
+        }
+        assert_eq!(
+            count("SELECT COUNT(*) FROM encounter WHERE title = 'Kept' AND $1 = 1", 1).await?,
+            2,
+            "neither changes"
+        );
+        Ok(())
+    }
+
     #[laravel::test(app = panel_app)]
     async fn an_encounter_of_another_sphere_is_not_deleted_and_its_guests_hear_nothing(
         app: Application,

@@ -29,21 +29,23 @@ pub(crate) enum Reason {
     Created,
     Invited,
     Joined,
+    Changed,
     Left,
+    Uninvited,
     Deleted,
 }
 
 impl Reason {
     const fn method(self) -> &'static str {
         match self {
-            Self::Created | Self::Invited | Self::Joined => "REQUEST",
-            Self::Left | Self::Deleted => "CANCEL",
+            Self::Created | Self::Invited | Self::Joined | Self::Changed => "REQUEST",
+            Self::Left | Self::Uninvited | Self::Deleted => "CANCEL",
         }
     }
 
     /// What a creator mails invitees on their own initiative counts against their day.
     const fn charged(self) -> bool {
-        matches!(self, Self::Invited)
+        matches!(self, Self::Invited | Self::Changed)
     }
 
     const fn name(self) -> &'static str {
@@ -51,7 +53,9 @@ impl Reason {
             Self::Created => "created",
             Self::Invited => "invited",
             Self::Joined => "joined",
+            Self::Changed => "changed",
             Self::Left => "left",
+            Self::Uninvited => "uninvited",
             Self::Deleted => "deleted",
         }
     }
@@ -245,14 +249,17 @@ fn copy(locale: Locale, encounter: &Encounter, invite: &Invite<'_>, url: &str) -
     };
     let subject = named(match invite.reason {
         Reason::Created | Reason::Invited | Reason::Joined => locale.t("Invitation: %(title)s"),
-        Reason::Left | Reason::Deleted => locale.t("Cancelled: %(title)s"),
+        Reason::Changed => locale.t("Updated: %(title)s"),
+        Reason::Left | Reason::Uninvited | Reason::Deleted => locale.t("Cancelled: %(title)s"),
     });
     let lead = named(match invite.reason {
         Reason::Created => locale.t("Your encounter %(title)s is in your calendar."),
         Reason::Invited => locale
             .t("%(organizer)s invites you to %(title)s. Accept in your calendar or sign up on the encounter page."),
         Reason::Joined => locale.t("You signed up for %(title)s."),
+        Reason::Changed => locale.t("%(organizer)s changed %(title)s."),
         Reason::Left => locale.t("You are no longer signed up for %(title)s."),
+        Reason::Uninvited => locale.t("You are no longer invited to %(title)s."),
         Reason::Deleted => locale.t("%(organizer)s cancelled %(title)s."),
     });
     let mut lines = vec![

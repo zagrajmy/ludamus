@@ -39,12 +39,12 @@ const INVITEES_PER_NEW_CREATOR_PER_DAY: usize = 10;
 const NEW_CREATOR_AGE_HOURS: i64 = 7 * 24;
 
 /// Django's `_EncounterGate`: whether the sphere runs encounters at all.
-fn enabled(context: &Context) -> bool {
+pub(super) fn enabled(context: &Context) -> bool {
     context.sphere.encounters_policy != "none"
 }
 
 /// Django's `EncounterService.can_create`.
-fn can_create(context: &Context) -> bool {
+pub(super) fn can_create(context: &Context) -> bool {
     let Some(viewer) = context.viewer.as_ref() else {
         return false;
     };
@@ -60,15 +60,15 @@ fn can_create(context: &Context) -> bool {
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub(crate) struct EncounterFormValues {
-    title: String,
-    description: String,
-    game: String,
-    start_time: String,
-    end_time: String,
-    place: String,
-    max_participants: String,
-    is_public: bool,
-    invitees: String,
+    pub(super) title: String,
+    pub(super) description: String,
+    pub(super) game: String,
+    pub(super) start_time: String,
+    pub(super) end_time: String,
+    pub(super) place: String,
+    pub(super) max_participants: String,
+    pub(super) is_public: bool,
+    pub(super) invitees: String,
 }
 
 pub(crate) async fn create(request: Request) -> laravel::Result<Response> {
@@ -85,19 +85,21 @@ pub(crate) async fn create(request: Request) -> laravel::Result<Response> {
         max_participants: "0".to_owned(),
         ..EncounterFormValues::default()
     };
-    Ok(inertia::render("EncounterCreate", props! { shell, values }).into_response())
+    let editing: Option<crate::http::handlers::encounter_edit::EncounterEditing> = None;
+    let can_publish = true;
+    Ok(inertia::render("EncounterCreate", props! { shell, values, editing, can_publish }).into_response())
 }
 
-struct Cleaned {
-    title: String,
-    description: String,
-    game: String,
-    start: Stamp,
-    end: Option<Stamp>,
-    place: String,
-    max_participants: i64,
-    is_public: bool,
-    invitees: Vec<String>,
+pub(super) struct Cleaned {
+    pub(super) title: String,
+    pub(super) description: String,
+    pub(super) game: String,
+    pub(super) start: Stamp,
+    pub(super) end: Option<Stamp>,
+    pub(super) place: String,
+    pub(super) max_participants: i64,
+    pub(super) is_public: bool,
+    pub(super) invitees: Vec<String>,
 }
 
 /// Django's `EncounterForm.clean_invitees`: split on commas, semicolons and whitespace,
@@ -162,7 +164,10 @@ fn moment(context: &Context, errors: &mut InvalidInput, field: &str, value: &str
 }
 
 /// Django's `EncounterForm` for the fields this form carries.
-fn clean(context: &Context, input: &std::collections::HashMap<String, String>) -> Result<Cleaned, InvalidInput> {
+pub(super) fn clean(
+    context: &Context,
+    input: &std::collections::HashMap<String, String>,
+) -> Result<Cleaned, InvalidInput> {
     let get = |name: &str| input.get(name).map_or("", String::as_str);
     let mut errors = InvalidInput::new();
     let title = text(context, &mut errors, "title", get("title"), true);
@@ -244,7 +249,8 @@ pub(crate) async fn store(request: Request) -> laravel::Result<Response> {
         is_public,
         invitees,
     } = &cleaned;
-    let wanted: Vec<&String> = invitees.iter().filter(|email| **email != creator_email).collect();
+    let mut wanted: Vec<&String> = invitees.iter().filter(|email| **email != creator_email).collect();
+    wanted.sort();
     check_invite_limit(&context, creator_id, &wanted).await?;
     for _ in 0..SHARE_CODE_ATTEMPTS {
         let code = share_code();
@@ -334,7 +340,7 @@ async fn invite_all(context: &Context, code: &str, creator_email: &str) -> larav
 }
 
 /// Refuses the form when the new addresses would pass the creator's daily allowance.
-async fn check_invite_limit(context: &Context, creator_id: i64, wanted: &[&String]) -> laravel::Result<()> {
+pub(super) async fn check_invite_limit(context: &Context, creator_id: i64, wanted: &[&String]) -> laravel::Result<()> {
     if wanted.is_empty() || !over_invite_limit(context, creator_id, wanted).await? {
         return Ok(());
     }
@@ -344,7 +350,7 @@ async fn check_invite_limit(context: &Context, creator_id: i64, wanted: &[&Strin
 
 /// Django's `InviteLimitError` on the form: the invitees, or the mails they cost, would take
 /// the creator past the day's allowance.
-fn limit_error(context: &Context) -> laravel::Error {
+pub(super) fn limit_error(context: &Context) -> laravel::Error {
     let mut errors = InvalidInput::new();
     errors.add(
         "invitees",
@@ -360,10 +366,12 @@ async fn invitees_for(standing: Standing, encounter_id: i64) -> laravel::Result<
     if !matches!(standing, Standing::Creator) {
         return Ok(Vec::new());
     }
-    let rows: Vec<InviteeRow> =
-        db::query!("SELECT email, status FROM encounter_invitee WHERE encounter_id = {encounter_id} ORDER BY email")
-            .select_as()
-            .await?;
+    let rows: Vec<InviteeRow> = db::query!(
+        "SELECT email, status FROM encounter_invitee
+              WHERE encounter_id = {encounter_id} AND status <> 'removed' ORDER BY email"
+    )
+    .select_as()
+    .await?;
     Ok(rows
         .into_iter()
         .map(|invitee| EncounterInvitee {
@@ -428,23 +436,23 @@ async fn over_invite_limit(context: &Context, creator_id: i64, wanted: &[&String
 }
 
 #[derive(db::FromRow)]
-struct EncounterRow {
-    id: i64,
-    title: String,
-    description: String,
-    game: String,
-    start_time: Stamp,
-    end_time: Option<Stamp>,
-    place: String,
-    max_participants: i64,
-    share_code: String,
-    is_public: bool,
-    creator_id: i64,
-    creator_name: String,
-    creator_email: String,
+pub(super) struct EncounterRow {
+    pub(super) id: i64,
+    pub(super) title: String,
+    pub(super) description: String,
+    pub(super) game: String,
+    pub(super) start_time: Stamp,
+    pub(super) end_time: Option<Stamp>,
+    pub(super) place: String,
+    pub(super) max_participants: i64,
+    pub(super) share_code: String,
+    pub(super) is_public: bool,
+    pub(super) creator_id: i64,
+    pub(super) creator_name: String,
+    pub(super) creator_email: String,
 }
 
-async fn encounter(context: &Context, code: &str) -> laravel::Result<Option<EncounterRow>> {
+pub(super) async fn encounter(context: &Context, code: &str) -> laravel::Result<Option<EncounterRow>> {
     if !enabled(context) {
         return Ok(None);
     }
@@ -541,6 +549,8 @@ pub(crate) struct EncounterDetail {
     // The organizer's "Copy info": title, game, start, place and link, one per line.
     share_info: String,
     qr_url: String,
+    edit_url: String,
+    delete_url: String,
     invitees: Vec<EncounterInvitee>,
     rsvp_url: String,
     cancel_url: String,
@@ -561,7 +571,7 @@ fn end_of(row: &EncounterRow) -> Option<Timestamp> {
 }
 
 /// The encounter as its calendar mails describe it.
-fn calendar_encounter(row: &EncounterRow, sphere_id: i64) -> encounter_mail::Encounter {
+pub(super) fn calendar_encounter(row: &EncounterRow, sphere_id: i64) -> encounter_mail::Encounter {
     let start = parse_stored(&row.start_time).unwrap_or(Timestamp::UNIX_EPOCH);
     encounter_mail::Encounter {
         id: row.id,
@@ -684,6 +694,27 @@ fn when(context: &Context, row: &EncounterRow) -> String {
     }
 }
 
+/// Where the viewer stands with the encounter: its organizer outranks a signup.
+async fn standing_of(context: &Context, row: &EncounterRow) -> laravel::Result<Standing> {
+    let Some(user_id) = context.viewer.as_ref().map(|viewer| viewer.id) else {
+        return Ok(Standing::Guest);
+    };
+    if user_id == row.creator_id {
+        return Ok(Standing::Creator);
+    }
+    let encounter_id = row.id;
+    let signed_up =
+        db::query!("SELECT COUNT(*) FROM encounter_rsvp WHERE encounter_id = {encounter_id} AND user_id = {user_id}")
+            .scalar::<i64>()
+            .await?
+            .unwrap_or(0);
+    Ok(if signed_up > 0 {
+        Standing::Attendee
+    } else {
+        Standing::Visitor
+    })
+}
+
 pub(crate) async fn show(Params(code): Params<String>, request: Request) -> laravel::Result<Response> {
     let context = Context::load(&request).await?;
     let Some(row) = encounter(&context, &code).await? else {
@@ -696,25 +727,7 @@ pub(crate) async fn show(Params(code): Params<String>, request: Request) -> lara
     )
     .select_as()
     .await?;
-    let viewer_id = context.viewer.as_ref().map(|viewer| viewer.id);
-    let has_rsvpd = match viewer_id {
-        Some(user_id) => {
-            db::query!(
-                "SELECT COUNT(*) FROM encounter_rsvp WHERE encounter_id = {encounter_id} AND user_id = {user_id}"
-            )
-            .scalar::<i64>()
-            .await?
-            .unwrap_or(0)
-                > 0
-        }
-        None => false,
-    };
-    let standing = match viewer_id {
-        None => Standing::Guest,
-        Some(id) if id == row.creator_id => Standing::Creator,
-        Some(_) if has_rsvpd => Standing::Attendee,
-        Some(_) => Standing::Visitor,
-    };
+    let standing = standing_of(&context, &row).await?;
     let taken = taken(encounter_id).await?;
     let spots_remaining = if row.max_participants > 0 {
         row.max_participants.saturating_sub(taken).max(0)
@@ -723,14 +736,14 @@ pub(crate) async fn show(Params(code): Params<String>, request: Request) -> lara
     };
     let share_url = format!("{}/e/{}/", context.sphere_origin(), row.share_code);
     let (google_url, outlook_url) = calendar_links(&row, &share_url);
-    let local_start = context.local(&row.start_time);
     let when = when(&context, &row);
     set_title(&context, &row.title, false);
     let shell = shell(&context).await?;
-    let path = format!("/e/{}/", row.share_code);
     let encounter = EncounterDetail {
         share_info: share_info(&row, &when, &share_url),
         qr_url: format!("/e/{}/qr.svg", row.share_code),
+        edit_url: format!("/encounters/{}/edit/", row.id),
+        delete_url: format!("/encounters/{}/do/delete", row.id),
         invitees: invitees_for(standing, encounter_id).await?,
         description_html: if row.description.is_empty() {
             String::new()
@@ -752,9 +765,12 @@ pub(crate) async fn show(Params(code): Params<String>, request: Request) -> lara
         ics_url: format!("/e/{}/calendar.ics", row.share_code),
         google_url,
         outlook_url,
-        login_url: format!("/crowd/auth0/do/login?next={}", encode_next(&path)),
+        login_url: format!(
+            "/crowd/auth0/do/login?next={}",
+            encode_next(&format!("/e/{}/", row.share_code))
+        ),
         share_url,
-        start_iso: local_start.map_or_default(|start| start.to_string()),
+        start_iso: context.local(&row.start_time).map_or_default(|start| start.to_string()),
         when,
         is_public: row.is_public,
         title: row.title,
@@ -960,7 +976,7 @@ pub(crate) async fn rsvp(Params(code): Params<String>, request: Request) -> lara
         db::query!(
             tx,
             "UPDATE encounter_invitee SET status = 'accepted'
-              WHERE encounter_id = {encounter_id} AND lower(email) = lower({email})"
+              WHERE encounter_id = {encounter_id} AND lower(email) = lower({email}) AND status <> 'removed'"
         )
         .update()
         .await?;
@@ -1001,7 +1017,7 @@ pub(crate) async fn cancel_rsvp(Params(code): Params<String>, request: Request) 
             db::query!(
                 tx,
                 "UPDATE encounter_invitee SET status = 'declined'
-                  WHERE encounter_id = {encounter_id} AND lower(email) = lower({email})"
+                  WHERE encounter_id = {encounter_id} AND lower(email) = lower({email}) AND status <> 'removed'"
             )
             .update()
             .await?;

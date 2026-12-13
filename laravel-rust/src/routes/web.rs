@@ -514,6 +514,14 @@ fn encounter_routes(route: &mut Router) {
     use crate::http::handlers::encounters;
     route.get("/encounters/create/", encounters::create);
     route.post("/encounters/create/", encounters::store);
+    route.get(
+        "/encounters/{encounter}/edit/",
+        crate::http::handlers::encounter_edit::edit,
+    );
+    route.post(
+        "/encounters/{encounter}/edit/",
+        crate::http::handlers::encounter_edit::update,
+    );
     route.post("/encounters/{encounter}/do/delete", encounters::destroy);
     route.post("/encounters/{code}/do/rsvp", encounters::rsvp);
     route.post("/encounters/{code}/do/cancel-rsvp", encounters::cancel_rsvp);

@@ -117,7 +117,9 @@ mod tests {
                 Reason::Created,
                 Reason::Invited,
                 Reason::Joined,
+                Reason::Changed,
                 Reason::Left,
+                Reason::Uninvited,
                 Reason::Deleted,
             ] {
                 let mail = message(locale, (&encounter(), reason, &guest), &sender(""), now);
