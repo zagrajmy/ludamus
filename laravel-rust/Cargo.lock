@@ -4567,10 +4567,12 @@ dependencies = [
  "laravel-rust",
  "mimalloc",
  "qrcode",
+ "reqwest",
  "roxmltree",
  "serde",
  "serde_json",
  "sha2",
+ "tokio",
  "tracing",
  "ts-rs",
 ]

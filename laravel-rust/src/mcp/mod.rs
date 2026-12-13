@@ -3,6 +3,7 @@
 
 pub(crate) mod args;
 pub(crate) mod json;
+pub(crate) mod oauth;
 pub(crate) mod protocol;
 pub(crate) mod tokens;
 pub(crate) mod tools;

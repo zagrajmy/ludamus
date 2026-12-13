@@ -613,7 +613,7 @@ fn staff_case_routes(route: &mut Router) {
 /// MCP clients do not follow a redirect on a POST), the token pages, and the OAuth discovery
 /// documents. A Bearer token, not a cookie, authenticates the endpoints, so CSRF does not apply.
 fn mcp_routes(route: &mut Router) {
-    use crate::http::handlers::mcp;
+    use crate::http::handlers::{mcp, mcp_oauth};
     use laravel::http::middleware::PreventRequestForgery;
     // NOTE: the router treats a path with and without its trailing slash as one route.
     route
@@ -624,6 +624,24 @@ fn mcp_routes(route: &mut Router) {
         .without_middleware::<PreventRequestForgery>();
     route.get("/mcp/token/", mcp::maintainer_token);
     route.post("/mcp/token/", mcp::maintainer_token_mint);
+    route.get("/mcp/oauth/authorize/", mcp_oauth::authorize);
+    route.post("/mcp/oauth/authorize/", mcp_oauth::decide);
+    route
+        .post("/mcp/oauth/token/", mcp_oauth::token)
+        .without_middleware::<PreventRequestForgery>();
+    // RFC 9728 and RFC 8414 fix these paths; MCP clients probe them verbatim.
+    route.get(
+        "/.well-known/oauth-protected-resource/mcp/",
+        mcp_oauth::protected_resource,
+    );
+    route.get(
+        "/.well-known/oauth-protected-resource/mcp/organizer/",
+        mcp_oauth::protected_resource,
+    );
+    route.get(
+        "/.well-known/oauth-authorization-server",
+        mcp_oauth::authorization_server,
+    );
     route.get("/panel/event/{slug}/settings/mcp/", mcp::event_token);
     route.post("/panel/event/{slug}/settings/mcp/", mcp::event_token_mint);
 }
