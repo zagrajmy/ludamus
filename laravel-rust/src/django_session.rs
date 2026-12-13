@@ -283,7 +283,7 @@ pub(crate) fn auth_hash(password: &str, secret: &str) -> String {
     salted_hmac(AUTH_HASH_SALT, password.as_bytes(), secret).map_or_default(|mac| hex(&mac))
 }
 
-/// Django's session cookie for `session_key`, with `SESSION_COOKIE_*` from the environment.
+/// Django's session cookie for `session_key`: `SESSION_COOKIE_DOMAIN`, and Secure in production.
 #[must_use]
 pub(crate) fn cookie(session_key: &str, now: i64) -> String {
     let age = cookie_age();
@@ -310,7 +310,8 @@ fn cookie_flags() -> String {
     } else {
         format!("; Domain={domain}")
     };
-    let secure = if std::env::var("SESSION_COOKIE_SECURE").is_ok_and(|value| value.eq_ignore_ascii_case("true")) {
+    // NOTE: Django's settings set `SESSION_COOKIE_SECURE` from `ENV`, not from a variable of its own.
+    let secure = if std::env::var("ENV").is_ok_and(|env| env == "production") {
         "; Secure"
     } else {
         ""
