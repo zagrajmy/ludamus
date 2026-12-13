@@ -13,6 +13,19 @@ const splitValues = (raw: string): string[] => [
   ),
 ];
 
+// NOTE: this file loads after the page has hydrated, so a reader may already be typing in the
+// input; taking it out of the page to wrap it drops its focus, and what they type next is lost.
+const keepFocusWhileMoving = (input: HTMLInputElement, move: () => void): void => {
+  if (document.activeElement !== input) {
+    move();
+    return;
+  }
+  const { selectionStart, selectionEnd, selectionDirection } = input;
+  move();
+  input.focus({ preventScroll: true });
+  input.setSelectionRange(selectionStart, selectionEnd, selectionDirection ?? undefined);
+};
+
 const initChipsInput = (draft: HTMLInputElement): void => {
   if (draft.dataset.chipsReady) return;
   draft.dataset.chipsReady = "1";
@@ -51,7 +64,7 @@ const initChipsInput = (draft: HTMLInputElement): void => {
     "cursor-text",
   );
   draft.before(mirror, shell);
-  shell.append(draft);
+  keepFocusWhileMoving(draft, () => shell.append(draft));
   draft.className =
     "flex-1 min-w-48 max-w-full w-48 border-0 bg-transparent p-0 text-base sm:text-sm text-foreground placeholder:text-foreground-muted focus:outline-none";
 
