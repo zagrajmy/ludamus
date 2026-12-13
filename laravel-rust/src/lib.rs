@@ -16,6 +16,7 @@ mod markdown;
 mod mcp;
 mod moderation_mail;
 mod ods;
+pub mod parley_owned;
 pub mod parley_push;
 mod printing;
 mod propose_form;

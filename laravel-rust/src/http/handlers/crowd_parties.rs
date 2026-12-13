@@ -2,6 +2,7 @@
 //! `ProfileCompanionsPageView`, `PartyService` and `PartyRepository`). Every id in a request
 //! is looked up through the viewer's own memberships, leadership or companions.
 
+use crate::parley_owned::Owner;
 use crate::write;
 use std::collections::HashMap;
 
@@ -555,6 +556,7 @@ pub(crate) async fn destroy(Params(party_id): Params<i64>, request: Request) -> 
         )
         .delete()
         .await?;
+        crate::parley_owned::sync(Owner::Party, party_id).await?;
         Ok(true)
     })
     .await?;
@@ -796,11 +798,11 @@ pub(crate) async fn add_companion(Params(party_id): Params<i64>, request: Reques
         )
         .update()
         .await?;
-        Ok(if created == 0 {
-            CompanionOutcome::AlreadyMember
-        } else {
-            CompanionOutcome::Added
-        })
+        if created == 0 {
+            return Ok(CompanionOutcome::AlreadyMember);
+        }
+        crate::parley_owned::sync(Owner::Party, party_id).await?;
+        Ok(CompanionOutcome::Added)
     }
     .await;
     let outcome = outcome?;
@@ -833,11 +835,18 @@ pub(crate) async fn accept_invite(Params(membership_id): Params<i64>, request: R
     let context = Context::load(&request).await?;
     let viewer = viewer_or_login!(context);
     let viewer_id = viewer.id;
-    let accepted = db::query!(
-        "UPDATE party_membership SET status = 'active'
-          WHERE id = {membership_id} AND member_id = {viewer_id} AND status = 'invited'"
-    )
-    .update()
+    let accepted = write::transaction(async |_| {
+        let accepted = db::query!(
+            "UPDATE party_membership SET status = 'active'
+              WHERE id = {membership_id} AND member_id = {viewer_id} AND status = 'invited'"
+        )
+        .update()
+        .await?;
+        if accepted > 0 {
+            crate::parley_owned::sync_owners_of(viewer_id).await?;
+        }
+        Ok(accepted)
+    })
     .await?;
     if accepted > 0 {
         tracing::info!(membership_id, viewer_id, "party invite accepted");
@@ -887,6 +896,7 @@ pub(crate) async fn remove_member(
             db::query!(tx, "DELETE FROM party_membership WHERE id = {membership_id}")
                 .delete()
                 .await?;
+            crate::parley_owned::sync(Owner::Party, party_id).await?;
         }
         Ok(status)
     })
@@ -939,12 +949,19 @@ pub(crate) async fn leave(Params(party_id): Params<i64>, request: Request) -> la
     let context = Context::load(&request).await?;
     let viewer = viewer_or_login!(context);
     let viewer_id = viewer.id;
-    let left = db::query!(
-        "DELETE FROM party_membership
-          WHERE party_id = {party_id} AND member_id = {viewer_id} AND status = 'active'
-            AND party_id NOT IN (SELECT id FROM party WHERE leader_id = {viewer_id})"
-    )
-    .delete()
+    let left = write::transaction(async |_| {
+        let left = db::query!(
+            "DELETE FROM party_membership
+              WHERE party_id = {party_id} AND member_id = {viewer_id} AND status = 'active'
+                AND party_id NOT IN (SELECT id FROM party WHERE leader_id = {viewer_id})"
+        )
+        .delete()
+        .await?;
+        if left > 0 {
+            crate::parley_owned::sync(Owner::Party, party_id).await?;
+        }
+        Ok(left)
+    })
     .await?;
     if left > 0 {
         tracing::info!(party_id, viewer_id, "left party");

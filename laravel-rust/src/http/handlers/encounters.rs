@@ -836,6 +836,7 @@ pub(crate) async fn rsvp(Params(code): Params<String>, request: Request) -> lara
         )
         .update()
         .await?;
+        crate::parley_owned::sync(crate::parley_owned::Owner::Encounter, encounter_id).await?;
         Ok("created")
     })
     .await?;
@@ -874,6 +875,7 @@ pub(crate) async fn cancel_rsvp(Params(code): Params<String>, request: Request) 
             )
             .update()
             .await?;
+            crate::parley_owned::sync(crate::parley_owned::Owner::Encounter, encounter_id).await?;
         }
         Ok(())
     })

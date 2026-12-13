@@ -720,4 +720,83 @@ mod chat {
         );
         Ok(())
     }
+
+    /// Who is in the party's chat (`party`) or the encounter's.
+    async fn chat_people(party: bool, owner_id: i64) -> laravel::Result<Vec<i64>> {
+        Ok(db::query!(
+            "SELECT m.user_id FROM parley_conversation_member m JOIN parley_conversation c ON c.id = m.conversation_id
+              WHERE (CASE WHEN {party} THEN c.party_id ELSE c.encounter_id END) = {owner_id} AND m.state = 'active'
+              ORDER BY m.user_id"
+        )
+        .select_as::<(i64,)>()
+        .await?
+        .into_iter()
+        .map(|(user_id,)| user_id)
+        .collect())
+    }
+
+    #[laravel::test(app = parley_app)]
+    async fn an_age_or_a_sphere_switch_resyncs_only_the_chats_that_hang_on_it(
+        _app: Application,
+    ) -> laravel::Result<()> {
+        use app::parley_owned::{Owner, sphere_chat_switched, sync};
+        seed().await?;
+        db::query!(
+            "INSERT INTO party (id, name, created_at, leader_id, invite_token)
+             VALUES (30, 'Trio', '2030-01-01 00:00:00', 1, 'a'), (31, 'Pair', '2030-01-01 00:00:00', 1, 'b');
+             INSERT INTO party_membership (consent_mode, status, member_id, party_id)
+             VALUES ('accept_by_default', 'active', 1, 30), ('accept_by_default', 'active', 5, 30),
+                    ('accept_by_default', 'active', 4, 30), ('accept_by_default', 'active', 1, 31),
+                    ('accept_by_default', 'active', 2, 31), ('accept_invites', 'invited', 5, 31);
+             INSERT INTO encounter (id, title, description, game, start_time, end_time, place, max_participants,
+                   share_code, header_image, creation_time, creator_id, sphere_id, header_image_original_name, is_public)
+             VALUES (40, 'Ours', '', '', '2999-01-01 10:00:00', NULL, '', 0, 'AAAAAA', '', '2030-01-01 00:00:00', 1, 1, '', 1),
+                    (41, 'Theirs', '', '', '2999-01-01 10:00:00', NULL, '', 0, 'BBBBBB', '', '2030-01-01 00:00:00', 2, 2, '', 1);
+             INSERT INTO encounter_rsvp (creation_time, encounter_id, user_id)
+             VALUES ('2030-01-01 00:00:00', 40, 5), ('2030-01-01 00:00:00', 41, 3), ('2030-01-01 00:00:00', 41, 5);"
+        )
+        .unprepared()
+        .await?;
+        for (owner, owner_id) in [
+            (Owner::Party, 30),
+            (Owner::Party, 31),
+            (Owner::Encounter, 40),
+            (Owner::Encounter, 41),
+        ] {
+            sync(owner, owner_id).await?;
+        }
+        assert_eq!(chat_people(true, 30).await?, [1, 4, 5], "three of any age");
+        assert_eq!(chat_people(true, 31).await?, [1, 2], "the invited one is not in yet");
+        assert_eq!(chat_people(false, 40).await?, [1, 5]);
+        sync(Owner::Party, 30).await?;
+        let synced = rows("SELECT COUNT(*) FROM rust_job WHERE kind = 'parley_membership'").await?;
+        assert_eq!(synced, 4, "an unchanged chat is not sent again");
+
+        db::query!("UPDATE user SET age_band = '13_15' WHERE id = 2")
+            .update()
+            .await?;
+        app::parley_push::age_changed(2).await?;
+        assert_eq!(
+            chat_people(true, 31).await?,
+            Vec::<i64>::new(),
+            "a pair who cannot message directly has no chat of its own"
+        );
+        assert_eq!(chat_people(true, 30).await?, [1, 4, 5], "a party they are not in stays");
+
+        db::query!("UPDATE sphere SET parley_enabled = 0 WHERE id = 1")
+            .update()
+            .await?;
+        sphere_chat_switched(1).await?;
+        assert_eq!(
+            chat_people(false, 40).await?,
+            Vec::<i64>::new(),
+            "nobody while the sphere's chat is off"
+        );
+        assert_eq!(
+            chat_people(false, 41).await?,
+            [2, 3, 5],
+            "another sphere's encounter keeps its people"
+        );
+        Ok(())
+    }
 }

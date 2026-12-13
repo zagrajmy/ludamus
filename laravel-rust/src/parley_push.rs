@@ -425,13 +425,15 @@ pub async fn sync_conversation(conversation_id: i64, now: Timestamp) -> laravel:
     Ok(true)
 }
 
-/// Django's `ParleyRevocationService.age_changed`: who may be in someone's conversations can
-/// hang on their age, so each hears its member list again, queued in the caller's transaction.
+/// Django's `ParleyRevocationService.age_changed`, queued in the caller's transaction.
+///
+/// Who may be in someone's conversations, and their parties' and encounters' chats, can hang on
+/// their age, so each hears its member list again.
 ///
 /// # Errors
 ///
 /// Returns the database's error.
-pub(crate) async fn age_changed(user_id: i64) -> laravel::Result<()> {
+pub async fn age_changed(user_id: i64) -> laravel::Result<()> {
     let conversation_ids: Vec<i64> = db::query!(
         "SELECT conversation_id FROM parley_conversation_member
           WHERE user_id = {user_id} AND state IN ('active', 'request') ORDER BY conversation_id"
@@ -446,7 +448,9 @@ pub(crate) async fn age_changed(user_id: i64) -> laravel::Result<()> {
         conversations = conversation_ids.len(),
         "parley age change: membership queued"
     );
-    sync_conversations(&conversation_ids).await
+    sync_conversations(&conversation_ids).await?;
+    // Their parties' and encounters' chats can hang on their age too.
+    crate::parley_owned::sync_owners_of(user_id).await
 }
 
 /// Django's `ParleyMembershipOutbox.schedule`, queued in the caller's transaction.
