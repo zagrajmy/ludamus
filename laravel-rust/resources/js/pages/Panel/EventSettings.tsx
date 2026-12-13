@@ -614,6 +614,9 @@ export default function EventSettings(props: Props) {
   const { t, n } = translator(shell.locale);
   const errors = (usePage().props.errors ?? {}) as Errors;
   const [cover, setCover] = useState<Picked>(UNPICKED);
+  // Django reloads the page after a save; remounting the fields drops what the last save sent
+  // (and the cover designer's hold on the old file input) the same way.
+  const [saves, setSaves] = useState(0);
   const [logo, setLogo] = useState<Picked>(UNPICKED);
   const [busy, setBusy] = useState(false);
 
@@ -636,6 +639,11 @@ export default function EventSettings(props: Props) {
       preserveState: true,
       preserveScroll: true,
       onStart: () => setBusy(true),
+      onSuccess: () => {
+        setCover(UNPICKED);
+        setLogo(UNPICKED);
+        setSaves((count) => count + 1);
+      },
       onFinish: () => setBusy(false),
     });
   };
@@ -657,7 +665,14 @@ export default function EventSettings(props: Props) {
     >
       <TabShell tabs={settingsTabs(chrome.event.slug, "general", t)}>
         <form id="settings-form" onSubmit={submit} className="max-w-2xl space-y-6">
-          <Basics props={props} errors={errors} onCover={setCover} onLogo={setLogo} t={t} />
+          <Basics
+            key={saves}
+            props={props}
+            errors={errors}
+            onCover={setCover}
+            onLogo={setLogo}
+            t={t}
+          />
           <Visibility props={props} errors={errors} t={t} />
           <Dates props={props} errors={errors} t={t} />
           <Defaults props={props} errors={errors} t={t} />

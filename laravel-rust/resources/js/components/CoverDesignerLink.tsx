@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { router } from "@inertiajs/react";
+import { useEffect, useRef, useState } from "react";
 
 import type { Crop } from "../cover-designer/designer";
 import type { Locale } from "../generated/Locale";
@@ -35,11 +36,33 @@ export function CoverDesignerLink({
   t: (msgid: string) => string;
 }) {
   const [failed, setFailed] = useState(false);
+  // Django reloads the page after a save, so the next opening mounts a fresh designer that
+  // lists the design just kept; an Inertia visit keeps the page, so the stale dialog goes.
+  // A click while the page's save is still in flight waits for it, as Django's reload would.
+  const settled = useRef<Promise<void>>(Promise.resolve());
+  useEffect(() => {
+    let finished = () => {};
+    const stops = [
+      router.on("start", () => {
+        settled.current = new Promise((done) => {
+          finished = done;
+        });
+      }),
+      router.on("success", () => {
+        document.getElementById(`cover-designer-${inputId}`)?.remove();
+      }),
+      router.on("finish", () => finished()),
+    ];
+    return () => {
+      for (const stop of stops) stop();
+      finished();
+    };
+  }, [inputId]);
   const warm = () => void load().catch(() => null);
   const open = () => {
     setFailed(false);
-    load().then(
-      (designer) => designer.open({ inputId, locale, designsUrl, crop }),
+    Promise.all([load(), settled.current]).then(
+      ([designer]) => designer.open({ inputId, locale, designsUrl, crop }),
       (error: unknown) => {
         console.error("cover designer: did not load", error);
         setFailed(true);
