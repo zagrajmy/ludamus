@@ -132,7 +132,11 @@ pub(crate) async fn call(actor: &Actor, name: &str, arguments: &Map<String, Valu
         // together with the tool's own, and the organizer tool runs with them.
         actor.sphere_id = Some(args.int("sphere_id"));
         actor.event_id = needs_event.then(|| args.int("event_id"));
-        args.strip(&["sphere_id", "event_id"]);
+        args.strip(if needs_event {
+            &["sphere_id", "event_id"]
+        } else {
+            &["sphere_id"]
+        });
     }
     Some(run(&actor, name, args).await)
 }
