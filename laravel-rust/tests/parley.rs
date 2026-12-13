@@ -18,6 +18,7 @@ mod chat {
     const SECRET: &str = "parley-test-secret";
     const HOST: &str = "chat.test";
     const SESSION_KEY: &str = "chatter-session-key";
+    const MENTIONS_SECRET: &str = "mentions-test-secret";
     const PASSWORD: &str = "pbkdf2_sha256$1$salt$hash";
 
     static DATABASES: AtomicUsize = AtomicUsize::new(0);
@@ -47,6 +48,7 @@ mod chat {
                 ("MAIL_MAILER", "file".to_owned()),
                 ("MAIL_FILE_DIR", mail_dir),
                 ("PARLEY_AGENT_HOST", "parley.test".to_owned()),
+                ("PARLEY_MENTIONS_SECRET", MENTIONS_SECRET.to_owned()),
                 ("PARLEY_SIGNING_PRIVATE_KEY", parley_key().replace('\n', "\\n")),
             ])
             .create()
@@ -559,6 +561,162 @@ mod chat {
             rows("SELECT COUNT(*) FROM rust_job WHERE kind = 'parley_membership'").await?,
             3,
             "the new group, the removal and the addition each resync it"
+        );
+        Ok(())
+    }
+
+    /// The room the Worker is asked about: message 1 is person 2's, 2 is the reporter's own, 3
+    /// is gone, and anything else finds the Worker down.
+    fn worker_lookup(request: &laravel::http::client::Request) -> laravel::http::client::FakeResponse {
+        use laravel::http::client::response;
+        let body: serde_json::Value = serde_json::from_slice(request.body()).unwrap_or_default();
+        let token = body["token"].as_str().unwrap_or_default();
+        let claims: serde_json::Value = token
+            .split('.')
+            .nth(1)
+            .and_then(|payload| URL_SAFE_NO_PAD.decode(payload).ok())
+            .and_then(|json| serde_json::from_slice(&json).ok())
+            .unwrap_or_default();
+        let found = |author: &str| {
+            response().json(serde_json::json!({
+                "authorId": author, "authorName": "Kuba", "body": "rude words",
+                "createdAt": 1_900_000_000_000_i64, "deletedAt": null,
+            }))
+        };
+        match claims["message"].as_i64() {
+            Some(1) => found("2"),
+            Some(2) => found("1"),
+            Some(3) => response().status(404),
+            _ => response().status(503),
+        }
+    }
+
+    #[laravel::test(app = parley_app)]
+    async fn a_report_names_a_room_the_reporter_sees(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        let _http = laravel::http::client::fake().with("parley.test/*", worker_lookup);
+        let report = |room: &str, message: &str| {
+            app.post("/parley/reports/").cookie("sessionid", SESSION_KEY).form([
+                ("room_id", room),
+                ("message_id", message),
+                ("good_faith", "1"),
+            ])
+        };
+        app.post("/parley/reports/").await.assert_status(401);
+        app.post("/parley/reports/")
+            .cookie("sessionid", SESSION_KEY)
+            .form([("room_id", "conversation:7"), ("message_id", "1")])
+            .await
+            .assert_status(422);
+        for (room, message) in [
+            ("conversation:8", "1"),
+            ("event:2:20", "1"),
+            ("conversation:7", "0"),
+            ("conversation:7", "2"),
+            ("conversation:7", "3"),
+        ] {
+            report(room, message).await.assert_status(422);
+        }
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM parley_report").await?,
+            0,
+            "a room of others, one's own message or a missing one is not reported"
+        );
+        assert_eq!(rows("SELECT COUNT(*) FROM rust_job").await?, 0, "and nobody is mailed");
+
+        report("conversation:7", "1").await.assert_status(201);
+        report("conversation:7", "1").await.assert_status(201);
+        assert_eq!(
+            rows(
+                "SELECT COUNT(*) FROM parley_report WHERE conversation_id = 7 AND sphere_id IS NULL
+                   AND reported_user_id = 2 AND body = 'rude words' AND case_id IS NOT NULL"
+            )
+            .await?,
+            1,
+            "one report, with what the room says the message said"
+        );
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM rust_job WHERE kind = 'mail'").await?,
+            1,
+            "staff hear once"
+        );
+
+        report("event:1:10", "4").await.assert_status(201);
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM parley_report WHERE sphere_id = 1 AND room_id = 'event:1:10' AND body = ''")
+                .await?,
+            1,
+            "a report stands without its copy when the room does not answer"
+        );
+        Ok(())
+    }
+
+    fn mention_token(claims: &serde_json::Value, secret: &str) -> String {
+        let header = URL_SAFE_NO_PAD.encode(br#"{"alg":"HS256","typ":"JWT"}"#);
+        let payload = URL_SAFE_NO_PAD.encode(claims.to_string());
+        let mut mac = Hmac::<Sha256>::new_from_slice(secret.as_bytes()).expect("HMAC takes a key of any length");
+        mac.update(format!("{header}.{payload}").as_bytes());
+        format!(
+            "{header}.{payload}.{}",
+            URL_SAFE_NO_PAD.encode(mac.finalize().into_bytes())
+        )
+    }
+
+    fn mentions_of(room: &str, aud: &str) -> serde_json::Value {
+        serde_json::json!({
+            "iss": "parley", "aud": aud, "sub": "1", "iat": 1, "exp": 4_000_000_000_i64,
+            "mentions": [{
+                "room": room, "message": 5, "author": "2", "authorName": "K",
+                "body": "hi <@5> and <@1>", "at": 1,
+            }],
+        })
+    }
+
+    #[laravel::test(app = parley_app)]
+    async fn a_mention_mail_goes_only_for_the_readers_own_conversations(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        let post = |token: String| {
+            app.post("/parley/mentions/")
+                .json(serde_json::json!({ "token": token }))
+        };
+        app.post("/parley/mentions/")
+            .json(serde_json::json!({ "token": 5 }))
+            .await
+            .assert_status(400);
+        post(mention_token(
+            &mentions_of("conversation:7", "ludamus-mentions"),
+            "wrong",
+        ))
+        .await
+        .assert_status(401);
+        post(mention_token(&mentions_of("conversation:7", "parley"), MENTIONS_SECRET))
+            .await
+            .assert_status(401);
+        post(mention_token(
+            &mentions_of("conversation:8", "ludamus-mentions"),
+            MENTIONS_SECRET,
+        ))
+        .await
+        .assert_status(204);
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM rust_job").await?,
+            0,
+            "a conversation of others is not mailed about"
+        );
+
+        let token = mention_token(&mentions_of("conversation:7", "ludamus-mentions"), MENTIONS_SECRET);
+        post(token.clone()).await.assert_status(204);
+        let mail = db::query!("SELECT payload FROM rust_job WHERE kind = 'mail'")
+            .scalar::<String>()
+            .await?
+            .unwrap_or_default();
+        assert!(mail.contains("Kuba Nowak: hi @Stranger and @Manager"), "{mail}");
+        assert!(mail.contains("List-Unsubscribe"), "{mail}");
+        let again = post(token).await;
+        again.assert_status(429);
+        assert!(
+            again.json()["retryAfter"].as_i64().is_some_and(|wait| wait > 3500),
+            "an hour between mails"
         );
         Ok(())
     }

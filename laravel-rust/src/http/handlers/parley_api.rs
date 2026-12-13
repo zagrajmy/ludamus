@@ -43,7 +43,7 @@ fn signed_in(context: &Context) -> Result<i64, Response> {
 }
 
 /// `User.get_full_name`: never a raw email, and never empty.
-fn full_name(name: &str, email: &str) -> String {
+pub(crate) fn full_name(name: &str, email: &str) -> String {
     let shown = crate::http::shell::display_name(name, email);
     if !shown.is_empty() {
         return shown;
@@ -418,12 +418,12 @@ async fn organizers_rooms(user_id: i64) -> laravel::Result<Vec<Room>> {
 async fn rooms_of(
     user_id: i64,
     moderated: &BTreeSet<i64>,
-    watched: Option<i64>,
+    watched: &BTreeSet<i64>,
     now: Timestamp,
 ) -> laravel::Result<Vec<Room>> {
     let retained_after = ago(now, RETENTION_HOURS);
     let writable_after = ago(now, READ_ONLY_HOURS);
-    let watched = watched.unwrap_or(0);
+    let watched = serde_json::to_string(watched)?;
     let mut rooms = organizers_rooms(user_id).await?;
     let rows: Vec<RoomRow> = db::query!(
         "WITH retained AS (
@@ -452,13 +452,14 @@ async fn rooms_of(
                 0 AS place, e.start_time AS sort_time, e.name AS sort_title
            FROM retained e JOIN sphere s ON s.id = e.sphere_id
           WHERE COALESCE(e.parley_enabled, s.parley_events_enabled)
-            AND (e.sphere_id = {watched} OR e.id IN own_events)
+            AND (e.sphere_id IN (SELECT value FROM json_each({watched})) OR e.id IN own_events)
          UNION ALL
          SELECT 'session', e.sphere_id, ses.id, e.id, ses.title,
                 ses.status = 'accepted' AND e.end_time > {writable_after}, ses.id IN own_sessions,
                 e.start_time, e.end_time, ses.creation_time, 1, e.start_time, ses.title
            FROM session ses JOIN retained e ON e.id = ses.event_id
-          WHERE ses.deleted_at IS NULL AND (e.sphere_id = {watched} OR ses.id IN own_sessions)
+          WHERE ses.deleted_at IS NULL
+            AND (e.sphere_id IN (SELECT value FROM json_each({watched})) OR ses.id IN own_sessions)
           ORDER BY place, sort_time, sort_title, pk"
     )
     .select_as()
@@ -644,6 +645,16 @@ async fn moderated_spheres(user_id: i64) -> laravel::Result<BTreeSet<i64>> {
     .collect())
 }
 
+/// Django's `_scope`: of the spheres one moderates, the one the chat is open on; rooms one only
+/// moderates are read on that sphere's own page.
+fn watched_on(moderated: &BTreeSet<i64>, sphere_id: i64) -> BTreeSet<i64> {
+    moderated
+        .iter()
+        .copied()
+        .filter(|sphere| *sphere == sphere_id)
+        .collect()
+}
+
 /// Django's `bootstrap`: the pass to the Worker, the rooms and conversations it opens, and the
 /// chat's copy in the viewer's language. Nowhere to chat is a 404.
 pub(crate) async fn bootstrap(request: Request) -> laravel::Result<Response> {
@@ -659,11 +670,10 @@ pub(crate) async fn bootstrap(request: Request) -> laravel::Result<Response> {
     let Some(row) = holder_row(user_id).await? else {
         return unavailable();
     };
-    let sphere_id = context.sphere.id;
     let moderated = moderated_spheres(user_id).await?;
-    let watched = moderated.contains(&sphere_id).then_some(sphere_id);
+    let watched = watched_on(&moderated, context.sphere.id);
     let now = context.now;
-    let all_rooms = rooms_of(user_id, &moderated, watched, now).await?;
+    let all_rooms = rooms_of(user_id, &moderated, &watched, now).await?;
     let direct = row.age_band == "16_plus";
     let conversations = conversations_of(user_id, direct).await?;
     if !direct && all_rooms.is_empty() && conversations.is_empty() {
@@ -1117,6 +1127,17 @@ async fn conversation_answer(conversation_id: i64, user_id: i64) -> laravel::Res
             || refused(StatusCode::NOT_FOUND, "not_found"),
             |conversation| Json(conversation).into_response(),
         ))
+}
+
+/// Django's `ParleyConversationRepository.read_for(...).title`: the name the person sees a
+/// conversation they are in by.
+pub(crate) async fn title_for(conversation_id: i64, user_id: i64) -> laravel::Result<Option<String>> {
+    let id = format!("conversation:{conversation_id}");
+    Ok(conversations_of(user_id, true)
+        .await?
+        .into_iter()
+        .find(|conversation| conversation.id == id)
+        .map(|conversation| conversation.title))
 }
 
 /// Django's `_answer`: a request one was sent, answered; anything else is `not_found`.
@@ -1612,4 +1633,201 @@ pub(crate) async fn remove_member(
     }
     tracing::info!(conversation_id, member_id, user_id, "parley group member removed");
     Ok(StatusCode::NO_CONTENT.into_response())
+}
+
+/// Django's `ParleyReportData.reason` limit.
+const REASON_MAX_LENGTH: usize = 255;
+
+/// Django's `_conversation_seen_by` and `_room_seen_by`: the sphere or the conversation a room
+/// the reporter can see belongs to. A report names its room, so every room of every sphere the
+/// reporter moderates counts, whichever site the chat is open on.
+async fn seen_by(user_id: i64, room_id: &str, now: Timestamp) -> laravel::Result<Option<(Option<i64>, Option<i64>)>> {
+    if let Some(key) = room_id.strip_prefix("conversation:") {
+        let Some(conversation_id) = (!key.is_empty() && key.bytes().all(|byte| byte.is_ascii_digit()))
+            .then(|| key.parse::<i64>().ok())
+            .flatten()
+        else {
+            return Ok(None);
+        };
+        let seen = present(membership(conversation_id, user_id).await?.as_ref());
+        return Ok(seen.then_some((None, Some(conversation_id))));
+    }
+    let moderated = moderated_spheres(user_id).await?;
+    let rooms = rooms_of(user_id, &moderated, &moderated, now).await?;
+    Ok(rooms
+        .iter()
+        .find(|room| room.id == room_id)
+        .map(|room| (Some(room.sphere), None)))
+}
+
+/// Django's `report`: a message the reporter can see and did not write, kept for staff with
+/// what the room says it said, then Django's `ChatReportIntakeService.take`.
+pub(crate) async fn report(request: Request) -> laravel::Result<Response> {
+    let context = Context::load(&request).await?;
+    let user_id = match signed_in(&context) {
+        Ok(user_id) => user_id,
+        Err(response) => return Ok(response),
+    };
+    let invalid = || Ok(refused(StatusCode::UNPROCESSABLE_ENTITY, "invalid_report"));
+    let input = crate::http::handlers::crowd::fields(&request).unwrap_or_default();
+    // DSA Art. 16(2)(d): the reporter vouches for the report.
+    if input.get("good_faith").map(String::as_str) != Some("1") {
+        return invalid();
+    }
+    let Some(room_id) = input.get("room_id").cloned() else {
+        return invalid();
+    };
+    let Some(message_id) = input
+        .get("message_id")
+        .and_then(|text| text.trim().parse::<i64>().ok())
+        .filter(|id| *id > 0)
+    else {
+        return invalid();
+    };
+    let reason = input.get("reason").cloned().unwrap_or_default();
+    if reason.chars().count() > REASON_MAX_LENGTH {
+        return invalid();
+    }
+    let now = context.now;
+    let Some((sphere_id, conversation_id)) = seen_by(user_id, &room_id, now).await? else {
+        return invalid();
+    };
+    let message = match crate::parley_push::read_message(&room_id, message_id, now).await? {
+        crate::parley_push::Lookup::Found(message) if message.author_id == user_id.to_string() => return invalid(),
+        crate::parley_push::Lookup::Found(message) => Some(message),
+        crate::parley_push::Lookup::Missing => return invalid(),
+        crate::parley_push::Lookup::Unavailable => {
+            tracing::warn!(room_id, message_id, "parley report kept without its message");
+            None
+        }
+    };
+    let stored_now = context.now_stored();
+    let root_domain = context.root_sphere.domain.clone();
+    write::transaction(async |_| {
+        save_report(
+            &Report {
+                reporter_id: user_id,
+                sphere_id,
+                conversation_id,
+                room_id: &room_id,
+                message_id,
+                reason: &reason,
+            },
+            message.as_ref(),
+            &stored_now,
+        )
+        .await?;
+        take_report(user_id, &room_id, message_id, &stored_now, &root_domain).await
+    })
+    .await?;
+    tracing::info!(message_id, room_id, user_id, "parley message reported");
+    Ok((StatusCode::CREATED, Json(json!({}))).into_response())
+}
+
+/// Django's `ParleyReportRecord`.
+struct Report<'a> {
+    reporter_id: i64,
+    sphere_id: Option<i64>,
+    conversation_id: Option<i64>,
+    room_id: &'a str,
+    message_id: i64,
+    reason: &'a str,
+}
+
+fn moment(milliseconds: i64) -> Option<String> {
+    Timestamp::from_millisecond(milliseconds).ok().map(stored)
+}
+
+/// Django's `ParleyRepository.save_report`: reporting the same message again keeps the first
+/// report.
+async fn save_report(
+    report: &Report<'_>,
+    message: Option<&crate::parley_push::ReportedMessage>,
+    now: &str,
+) -> laravel::Result<()> {
+    let Report {
+        reporter_id,
+        sphere_id,
+        conversation_id,
+        room_id,
+        message_id,
+        reason,
+    } = *report;
+    let author_name = message.map_or_else(String::new, |found| found.author_name.clone());
+    let body = message.map_or_else(String::new, |found| found.body.clone());
+    let written_at = message.and_then(|found| moment(found.created_at));
+    let deleted_at = message.and_then(|found| found.deleted_at).and_then(moment);
+    // NOTE: the Worker takes authors from passes, whose subjects are Django user ids.
+    let author = message
+        .and_then(|found| found.author_id.parse::<i64>().ok())
+        .unwrap_or_default();
+    db::query!(
+        "INSERT INTO parley_report (room_id, message_id, reason, created_at, resolved_at, reporter_id, sphere_id,
+               author_name, body, conversation_id, deleted_at, reported_user_id, written_at, decision,
+               decision_text, ground, legal_provision, status, suspended_until, case_id)
+         VALUES ({room_id}, {message_id}, {reason}, {now}, NULL, {reporter_id}, {sphere_id}, {author_name}, {body},
+               {conversation_id}, {deleted_at}, (SELECT id FROM user WHERE id = {author}), {written_at}, '', '', '',
+               '', 'open', NULL, NULL)
+         ON CONFLICT (reporter_id, room_id, message_id) DO NOTHING"
+    )
+    .update()
+    .await?;
+    Ok(())
+}
+
+/// Django's `ChatReportIntakeService.take`: everyone reporting one message joins one case, so
+/// its author gets one statement however many reported it; a new case tells staff.
+async fn take_report(
+    reporter_id: i64,
+    room_id: &str,
+    message_id: i64,
+    now: &str,
+    root_domain: &str,
+) -> laravel::Result<()> {
+    let report: Option<(i64, Option<i64>, String)> = db::query!(
+        "SELECT id, case_id, reason FROM parley_report
+          WHERE reporter_id = {reporter_id} AND room_id = {room_id} AND message_id = {message_id}"
+    )
+    .select_one_as()
+    .await?;
+    let Some((report_id, None, reason)) = report else {
+        return Ok(());
+    };
+    let shared = db::query!(
+        "SELECT case_id FROM parley_report
+          WHERE room_id = {room_id} AND message_id = {message_id} AND case_id IS NOT NULL
+          ORDER BY id LIMIT 1"
+    )
+    .scalar::<i64>()
+    .await?;
+    let case_id = match shared {
+        Some(case_id) => case_id,
+        None => db::query!("INSERT INTO moderation_case (created_at, status) VALUES ({now}, 'open') RETURNING id")
+            .insert_returning_id()
+            .await?
+            .or_abort(500)?,
+    };
+    let attached =
+        db::query!("UPDATE parley_report SET case_id = {case_id} WHERE id = {report_id} AND case_id IS NULL")
+            .update()
+            .await?;
+    if attached == 0 {
+        return Ok(());
+    }
+    let case = crate::moderation_mail::reference(case_id);
+    if shared.is_some() {
+        tracing::info!(case, report_id, "chat report joined its message's case");
+        return Ok(());
+    }
+    crate::moderation_mail::alert_staff(crate::moderation_mail::StaffAlert {
+        case_id,
+        record_id: report_id,
+        category: None,
+        location: room_id,
+        explanation: &reason,
+        root_domain,
+    })
+    .await?;
+    tracing::info!(case, report_id, "chat report filed");
+    Ok(())
 }

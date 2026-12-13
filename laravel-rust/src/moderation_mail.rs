@@ -88,7 +88,7 @@ fn redress(locale: Locale) -> String {
         .replace("%(uke_url)s", UKE_URL)
 }
 
-fn site_url(root_domain: &str, path: &str) -> String {
+pub(crate) fn site_url(root_domain: &str, path: &str) -> String {
     let scheme = if root_domain.contains("localhost") {
         "http"
     } else {
@@ -113,30 +113,52 @@ async fn send(to: &str, mail: Moderation, case_id: i64, kind: &str) -> laravel::
         body: mail.body,
         from: mail.from_staff.then(|| STAFF_EMAIL.to_owned()),
         reply_to: Some(STAFF_EMAIL.to_owned()),
+        headers: Vec::new(),
     };
     jobs::dispatch(&Job::Mail(job)).await?;
     tracing::info!(case = %reference(case_id), kind, "moderation mail queued");
     Ok(())
 }
 
-/// What a new notice tells staff, in the site's language.
+/// What a new notice or chat report tells staff, in the site's language.
 pub(crate) struct StaffAlert<'a> {
     pub(crate) case_id: i64,
-    pub(crate) notice_id: i64,
-    pub(crate) category: &'a str,
-    pub(crate) url: &'a str,
+    // The notice's or the chat report's row, which the admin link opens.
+    pub(crate) record_id: i64,
+    // A notice's category; a chat report has none.
+    pub(crate) category: Option<&'a str>,
+    // The notice's URL or the reported message's room.
+    pub(crate) location: &'a str,
     pub(crate) explanation: &'a str,
     pub(crate) root_domain: &'a str,
 }
 
+/// Django's `DjangoModerationMailer.alert_staff`.
 pub(crate) async fn alert_staff(alert: StaffAlert<'_>) -> laravel::Result<()> {
     let locale = Locale::Pl;
-    let title = locale
-        .t("New notice of illegal content: %(category)s")
-        .replace("%(category)s", &category_label(locale, alert.category));
-    let mut facts = vec![locale.t("Content: %(url)s").replace("%(url)s", alert.url)];
+    let (title, mut facts, admin) = alert.category.map_or_else(
+        || {
+            (
+                locale.t("New chat report"),
+                vec![locale.t("Chat room: %(room)s").replace("%(room)s", alert.location)],
+                format!("/admin/db_main/parleyreport/{}/change/", alert.record_id),
+            )
+        },
+        |category| {
+            (
+                locale
+                    .t("New notice of illegal content: %(category)s")
+                    .replace("%(category)s", &category_label(locale, category)),
+                vec![locale.t("Content: %(url)s").replace("%(url)s", alert.location)],
+                format!("/admin/db_main/contentnotice/{}/change/", alert.record_id),
+            )
+        },
+    );
     let mut subject = subject(alert.case_id, &title);
-    if URGENT_CATEGORIES.contains(&alert.category) {
+    if alert
+        .category
+        .is_some_and(|category| URGENT_CATEGORIES.contains(&category))
+    {
         subject = locale.t("[CHILD SAFETY] %(subject)s").replace("%(subject)s", &subject);
         facts.push(
             locale.t(
@@ -151,10 +173,7 @@ pub(crate) async fn alert_staff(alert: StaffAlert<'_>) -> laravel::Result<()> {
                 .replace("%(text)s", alert.explanation),
         );
     }
-    let admin = site_url(
-        alert.root_domain,
-        &format!("/admin/db_main/contentnotice/{}/change/", alert.notice_id),
-    );
+    let admin = site_url(alert.root_domain, &admin);
     facts.push(locale.t("Decide in the admin: %(url)s").replace("%(url)s", &admin));
     let mail = Moderation {
         subject,

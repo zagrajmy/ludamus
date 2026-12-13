@@ -72,8 +72,14 @@ impl Transport for FileTransport {
             addresses.iter().map(ToString::to_string).collect::<Vec<_>>().join(", ")
         };
         let (encoding, text) = body(email.text().unwrap_or_default());
+        let extra: Vec<String> = email
+            .headers()
+            .iter()
+            .map(|(name, value)| format!("{name}: {}\r\n", header_text(value)))
+            .collect();
+        let extra = extra.concat();
         let message = format!(
-            "From: {}\r\nTo: {}\r\nSubject: {}\r\nMessage-ID: <{}@zagrajmy.local>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: {encoding}\r\n\r\n{text}\r\n",
+            "From: {}\r\nTo: {}\r\nSubject: {}\r\nMessage-ID: <{}@zagrajmy.local>\r\n{extra}MIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: {encoding}\r\n\r\n{text}\r\n",
             email.from(),
             join(email.to()),
             header_text(email.subject()),

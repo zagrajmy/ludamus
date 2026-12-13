@@ -199,9 +199,9 @@ pub(crate) async fn store(request: Request) -> laravel::Result<Response> {
         .ok_or_else(|| laravel::abort(500))?;
         moderation_mail::alert_staff(StaffAlert {
             case_id,
-            notice_id,
-            category,
-            url: &url,
+            record_id: notice_id,
+            category: Some(category),
+            location: &url,
             explanation: &explanation,
             root_domain: &context.root_sphere.domain,
         })

@@ -33,6 +33,9 @@ pub(crate) struct ParleyWorker {
     pub(crate) agent_host: String,
     #[env("PARLEY_SIGNING_PRIVATE_KEY")]
     pub(crate) signing_private_key: String,
+    // Django's `PARLEY_MENTIONS_SECRET`: the Worker signs unread mentions with it.
+    #[env("PARLEY_MENTIONS_SECRET")]
+    pub(crate) mentions_secret: String,
 }
 
 /// Django's `ParleyRevocationClaims`, in its field order and by its aliases.
@@ -456,6 +459,94 @@ pub(crate) async fn sync_conversations(conversation_ids: &[i64]) -> laravel::Res
         jobs::dispatch(&Job::ParleyMembership { conversation_id }).await?;
     }
     Ok(())
+}
+
+/// Django's `_LOOKUP_LIFETIME_SECONDS`: a lookup is signed for the one call that carries it.
+const LOOKUP_LIFETIME_SECONDS: i64 = 60;
+
+/// Django's `ParleyMessageLookupClaims`.
+#[derive(Serialize)]
+struct LookupClaims<'a> {
+    iss: &'a str,
+    aud: &'a str,
+    room: &'a str,
+    message: i64,
+    iat: i64,
+    exp: i64,
+    jti: String,
+}
+
+/// Django's `ParleyService._lookup`. Django's `JwtSigner` signs before anyone asks whether a
+/// Worker is set up, so a missing key fails the request there as it does here.
+///
+/// # Errors
+///
+/// Returns why the key did not load or the claims could not be signed.
+fn lookup(room: &str, message: i64, audience: &str, now: Timestamp) -> laravel::Result<String> {
+    let settings = laravel::config().section::<ParleyWorker>().clone();
+    let issued_at = now.as_second();
+    sign(
+        &load_key(&settings.signing_private_key)?,
+        &LookupClaims {
+            iss: "ludamus",
+            aud: audience,
+            room,
+            message,
+            iat: issued_at,
+            exp: issued_at.saturating_add(LOOKUP_LIFETIME_SECONDS),
+            jti: jti()?,
+        },
+    )
+}
+
+/// Django's `_Found`: a message as the Worker's lookup answers, times in milliseconds.
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ReportedMessage {
+    pub(crate) author_id: String,
+    pub(crate) author_name: String,
+    pub(crate) body: String,
+    pub(crate) created_at: i64,
+    pub(crate) deleted_at: Option<i64>,
+}
+
+/// What the room said of a reported message.
+pub(crate) enum Lookup {
+    Found(ReportedMessage),
+    /// The room has no such message.
+    Missing,
+    /// Django's `ParleyWorkerUnavailableError`: no Worker, or none that answered.
+    Unavailable,
+}
+
+/// Django's `ParleyWorkerClient.read_message`, through `UnconfiguredParleyMessages` where no
+/// Worker is set up.
+///
+/// # Errors
+///
+/// Returns why the lookup could not be signed.
+pub(crate) async fn read_message(room: &str, message: i64, now: Timestamp) -> laravel::Result<Lookup> {
+    let token = lookup(room, message, "parley-message", now)?;
+    let agent_host = laravel::config().section::<ParleyWorker>().agent_host.trim().to_owned();
+    if agent_host.is_empty() {
+        return Ok(Lookup::Unavailable);
+    }
+    let Ok(answer) = client::post(format!("{}/messages", base_url(&agent_host)))
+        .timeout(TIMEOUT_SECONDS.seconds())
+        .json(serde_json::json!({ "token": token }))
+        .await
+    else {
+        return Ok(Lookup::Unavailable);
+    };
+    if answer.status().as_u16() == 404 {
+        return Ok(Lookup::Missing);
+    }
+    if !answer.successful() {
+        return Ok(Lookup::Unavailable);
+    }
+    Ok(answer
+        .json::<ReportedMessage>()
+        .map_or(Lookup::Unavailable, Lookup::Found))
 }
 
 #[cfg(test)]

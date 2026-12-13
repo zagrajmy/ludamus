@@ -93,6 +93,9 @@ pub struct Mail {
     pub from: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reply_to: Option<String>,
+    // Extra headers, such as RFC 8058's one-click `List-Unsubscribe`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub headers: Vec<(String, String)>,
 }
 
 impl Mail {
@@ -104,6 +107,7 @@ impl Mail {
             body,
             from: None,
             reply_to: None,
+            headers: Vec::new(),
         }
     }
 }
@@ -116,6 +120,9 @@ impl Mailable for Mail {
         }
         if let Some(from) = &self.from {
             message = message.from(from.as_str());
+        }
+        for (name, value) in &self.headers {
+            message = message.header(name.as_str(), value.as_str());
         }
         Ok(message)
     }

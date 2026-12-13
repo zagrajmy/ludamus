@@ -544,13 +544,21 @@ fn parley_routes(route: &mut Router) {
     route.post("/parley/conversations/{pk}/decline/", parley_api::decline);
     route.post("/parley/conversations/{pk}/name/", parley_api::rename);
     route.post("/parley/conversations/{pk}/leave/", parley_api::leave);
+    route.post("/parley/reports/", parley_api::report);
+    // NOTE: the Worker posts here; its signature, not a session, vouches for it.
+    route
+        .post("/parley/mentions/", crate::http::handlers::parley_mentions::unread)
+        .without_middleware::<laravel::http::middleware::PreventRequestForgery>();
     route.post("/parley/blocks/", parley_api::block);
     route.post("/parley/blocks/{blocked_id}/remove/", parley_api::unblock);
     route.get("/parley/mentions/unsubscribe/{token}/", parley::mention_unsubscribe);
-    route.post(
-        "/parley/mentions/unsubscribe/{token}/do/unsubscribe",
-        parley::mention_unsubscribe_confirm,
-    );
+    // NOTE: RFC 8058 one-click POSTs carry no CSRF token; the signed URL vouches.
+    route
+        .post(
+            "/parley/mentions/unsubscribe/{token}/do/unsubscribe",
+            parley::mention_unsubscribe_confirm,
+        )
+        .without_middleware::<laravel::http::middleware::PreventRequestForgery>();
     route.get("/multiverse/panel/chats/", parley::chats);
     route.get("/multiverse/panel/chats/{kind}/{pk}/", parley::chat);
 }
