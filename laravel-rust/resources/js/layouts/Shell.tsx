@@ -1,5 +1,5 @@
 import { router } from "@inertiajs/react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import type { CommandData, CommandItem, EntryGroups } from "../command-menu/menu";
 import type { ShellProps } from "../generated/ShellProps";
@@ -37,8 +37,10 @@ import {
   userGroupMini,
 } from "../components/icons";
 import { NotificationLink, NotificationOverlay } from "../components/NotificationLink";
+import { restoreAddedNodes } from "../hydration";
 import { LocaleContext, loadCatalog, type Locale, type Translate, translator, useT } from "../i18n";
 import { adoptParley, parleyLive } from "../parley";
+import { releaseEarlySessionClicks } from "../session-early";
 import { installSound, isEnabled as isSoundEnabled, setEnabled as setSoundEnabled } from "../sound";
 
 export type { ShellProps };
@@ -712,7 +714,11 @@ export function Shell({
   useEffect(() => {
     document.documentElement.lang = shell.locale;
   }, [shell.locale]);
-  useEffect(markShellHydrated, []);
+  useLayoutEffect(restoreAddedNodes, []);
+  useEffect(() => {
+    markShellHydrated();
+    releaseEarlySessionClicks();
+  }, []);
   return (
     <LocaleContext.Provider value={shell.locale}>
       <div

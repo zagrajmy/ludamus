@@ -36,6 +36,7 @@ import {
 import { translator, useT } from "../i18n";
 import { Shell, type ShellProps } from "../layouts/Shell";
 import { mountScheduleNow } from "../schedule-now";
+import { takeEarlySessionClick } from "../session-early";
 import { closeSessionDialog, openSessionDialog } from "../session-morph";
 
 type Props = {
@@ -311,6 +312,13 @@ export default function Event({
       only: ["roster"],
       replace: true,
     });
+  }, []);
+
+  // A card clicked before the page hydrated opens now (session-early.ts).
+  useEffect(() => {
+    const id = takeEarlySessionClick();
+    const session = sessions.find((candidate) => candidate.id === id);
+    if (session !== undefined) queueMicrotask(() => openSession(session));
   }, []);
 
   const closeSession = useCallback(() => {

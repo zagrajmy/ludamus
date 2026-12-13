@@ -1,11 +1,15 @@
 import "../css/app.css";
 import { createInertiaApp } from "@inertiajs/react";
+import { createElement } from "react";
+import { createRoot, hydrateRoot } from "react-dom/client";
 
 import { installCommandShortcut } from "./command-menu";
+import { setAsideAddedNodes } from "./hydration";
 import { loadCatalog, type Locale } from "./i18n";
 import { installNavProgress } from "./nav-progress";
 import { noteEarlyLauncherClicks } from "./parley";
 import { initPrologue } from "./prologue";
+import { noteEarlySessionClicks } from "./session-early";
 
 const initialLocale = (): Locale => {
   if (typeof document === "undefined") {
@@ -20,6 +24,7 @@ if (!import.meta.env.SSR) {
   installCommandShortcut();
   installNavProgress();
   noteEarlyLauncherClicks();
+  noteEarlySessionClicks();
 }
 
 // The server bundle renders both languages, so it loads Polish up front; the browser only when it needs it.
@@ -30,5 +35,17 @@ void createInertiaApp({
   serverHead: true,
   progress: {
     color: "#F53003",
+  },
+  // Inertia's own setup, with what other scripts added to the page set aside (hydration.ts).
+  setup({ el, App, props }) {
+    const app = createElement(App, props);
+    if (el === null) return app;
+    if (el.hasAttribute("data-server-rendered")) {
+      setAsideAddedNodes();
+      hydrateRoot(el, app);
+    } else {
+      createRoot(el).render(app);
+    }
+    return app;
   },
 });
