@@ -144,6 +144,20 @@ pub struct Mail {
     // Extra headers, such as RFC 8058's one-click `List-Unsubscribe`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub headers: Vec<(String, String)>,
+    // An iTIP calendar part beside the text (Django's `compose_calendar_mail`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub calendar: Option<Calendar>,
+}
+
+/// A `text/calendar` alternative: the iTIP method and the iCalendar text.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Calendar {
+    pub method: String,
+    pub ics: String,
+}
+
+impl mail::TransportOption for Calendar {
+    const NAME: &'static str = "zagrajmy.calendar";
 }
 
 impl Mail {
@@ -156,6 +170,7 @@ impl Mail {
             from: None,
             reply_to: None,
             headers: Vec::new(),
+            calendar: None,
         }
     }
 }
@@ -173,6 +188,9 @@ impl Mailable for Mail {
         }
         for (name, value) in &self.headers {
             message = message.header(name.as_str(), value.as_str());
+        }
+        if let Some(calendar) = &self.calendar {
+            message = message.with(calendar.clone());
         }
         Ok(message)
     }

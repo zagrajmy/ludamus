@@ -14,6 +14,7 @@ use laravel::validation::InvalidInput;
 use serde::Serialize;
 use ts_rs::TS;
 
+use crate::encounter_mail;
 use crate::http::context::{Context, parse_stored, stored};
 use crate::http::handlers::crowd::{fields, signed_in};
 use crate::http::shell::{display_name, encode_next, gravatar, set_title, shell};
@@ -274,6 +275,7 @@ pub(crate) async fn store(request: Request) -> laravel::Result<Response> {
                 .insert()
                 .await?;
             }
+            invite_all(&context, &code, &creator_email).await?;
             Ok(id)
         })
         .await?;
@@ -294,12 +296,54 @@ struct EmailRow {
     email: String,
 }
 
+/// Django's `create`: the creator's own copy, then each invitee's invite (which counts against
+/// the creator's day), in the creating transaction.
+async fn invite_all(context: &Context, code: &str, creator_email: &str) -> laravel::Result<()> {
+    let Some(row) = encounter(context, code).await? else {
+        return Err(laravel::abort(500));
+    };
+    let calendar = calendar_encounter(&row, context.sphere.id);
+    let sender = encounter_mail::sender(&calendar, context.sphere_origin()).await?;
+    let (members, invited): (Vec<_>, Vec<_>) = encounter_mail::guests(&calendar)
+        .await?
+        .into_iter()
+        .partition(|guest| !guest.invited_only);
+    let creator: Vec<_> = members
+        .into_iter()
+        .filter(|guest| guest.email == creator_email)
+        .collect();
+    let mailed = (
+        encounter_mail::send(
+            (&calendar, encounter_mail::Reason::Created, &creator),
+            &sender,
+            context.now,
+        )
+        .await?,
+        encounter_mail::send(
+            (&calendar, encounter_mail::Reason::Invited, &invited),
+            &sender,
+            context.now,
+        )
+        .await?,
+    );
+    match mailed {
+        (Ok(()), Ok(())) => Ok(()),
+        _ => Err(limit_error(context)),
+    }
+}
+
 /// Refuses the form when the new addresses would pass the creator's daily allowance.
 async fn check_invite_limit(context: &Context, creator_id: i64, wanted: &[&String]) -> laravel::Result<()> {
     if wanted.is_empty() || !over_invite_limit(context, creator_id, wanted).await? {
         return Ok(());
     }
     tracing::warn!(creator_id, "encounter creator hit the daily invite limit");
+    Err(limit_error(context))
+}
+
+/// Django's `InviteLimitError` on the form: the invitees, or the mails they cost, would take
+/// the creator past the day's allowance.
+fn limit_error(context: &Context) -> laravel::Error {
     let mut errors = InvalidInput::new();
     errors.add(
         "invitees",
@@ -307,7 +351,7 @@ async fn check_invite_limit(context: &Context, creator_id: i64, wanted: &[&Strin
             "You have sent as many calendar invites as one day allows. Try again tomorrow, or share the encounter link instead.",
         ),
     );
-    Err(errors.into())
+    errors.into()
 }
 
 /// The organizer's invitee list; nobody else sees the addresses.
@@ -513,6 +557,44 @@ fn end_of(row: &EncounterRow) -> Option<Timestamp> {
                 .ok()
         })
     })
+}
+
+/// The encounter as its calendar mails describe it.
+fn calendar_encounter(row: &EncounterRow, sphere_id: i64) -> encounter_mail::Encounter {
+    let start = parse_stored(&row.start_time).unwrap_or(Timestamp::UNIX_EPOCH);
+    encounter_mail::Encounter {
+        id: row.id,
+        share_code: row.share_code.clone(),
+        title: row.title.clone(),
+        description: row.description.clone(),
+        place: row.place.clone(),
+        start,
+        end: end_of(row).unwrap_or(start),
+        creator_id: row.creator_id,
+        sphere_id,
+    }
+}
+
+/// Mails the guests a change touches, in the surrounding transaction; nothing that changes who
+/// is invited is charged here, so the budget never refuses.
+async fn tell(
+    context: &Context,
+    row: &EncounterRow,
+    reason: encounter_mail::Reason,
+    guests: &[encounter_mail::Guest],
+) -> laravel::Result<()> {
+    let calendar = calendar_encounter(row, context.sphere.id);
+    let sender = encounter_mail::sender(&calendar, context.sphere_origin()).await?;
+    if encounter_mail::send((&calendar, reason, guests), &sender, context.now)
+        .await?
+        .is_err()
+    {
+        tracing::error!(
+            encounter_id = row.id,
+            "an uncharged encounter mail was refused a budget"
+        );
+    }
+    Ok(())
 }
 
 fn ics_utc(at: Timestamp) -> String {
@@ -790,14 +872,19 @@ pub(crate) async fn destroy(Params(encounter_id): Params<i64>, request: Request)
     };
     let sphere_id = context.sphere.id;
     let deleted = write::transaction(async |_| {
-        let owned = db::query!(
-            "SELECT id FROM encounter WHERE id = {encounter_id} AND sphere_id = {sphere_id} AND creator_id = {user_id}"
+        let owned: Option<String> = db::query!(
+            "SELECT share_code FROM encounter WHERE id = {encounter_id} AND sphere_id = {sphere_id} AND creator_id = {user_id}"
         )
-        .scalar::<i64>()
+        .scalar()
         .await?;
-        if owned.is_none() {
+        let Some(row) = (match owned {
+            Some(code) => encounter(&context, &code).await?,
+            None => None,
+        }) else {
             return Ok(false);
-        }
+        };
+        // NOTE: read before the delete; signups and invitees go with it.
+        let guests = encounter_mail::guests(&calendar_encounter(&row, sphere_id)).await?;
         db::query!("DELETE FROM encounter_rsvp WHERE encounter_id = {encounter_id}")
             .delete()
             .await?;
@@ -808,6 +895,7 @@ pub(crate) async fn destroy(Params(encounter_id): Params<i64>, request: Request)
             .delete()
             .await?;
         crate::parley_owned::sync(crate::parley_owned::Owner::Encounter, encounter_id).await?;
+        tell(&context, &row, encounter_mail::Reason::Deleted, &guests).await?;
         Ok(true)
     })
     .await?;
@@ -824,8 +912,8 @@ pub(crate) async fn rsvp(Params(code): Params<String>, request: Request) -> lara
     let Some(row) = encounter(&context, &code).await? else {
         return Err(laravel::abort(404));
     };
-    let (user_id, email) = match signed_in(&context) {
-        Ok(viewer) => (viewer.id, viewer.email.clone()),
+    let (user_id, email, viewer_name) = match signed_in(&context) {
+        Ok(viewer) => (viewer.id, viewer.email.clone(), viewer.name.clone()),
         Err(response) => return Ok(response),
     };
     let locale = context.locale;
@@ -876,6 +964,8 @@ pub(crate) async fn rsvp(Params(code): Params<String>, request: Request) -> lara
         .update()
         .await?;
         crate::parley_owned::sync(crate::parley_owned::Owner::Encounter, encounter_id).await?;
+        let guest = encounter_mail::guest_for(&viewer_name, &email, true);
+        tell(&context, &row, encounter_mail::Reason::Joined, &[guest]).await?;
         Ok("created")
     })
     .await?;
@@ -894,8 +984,8 @@ pub(crate) async fn cancel_rsvp(Params(code): Params<String>, request: Request) 
     let Some(row) = encounter(&context, &code).await? else {
         return Err(laravel::abort(404));
     };
-    let (user_id, email) = match signed_in(&context) {
-        Ok(viewer) => (viewer.id, viewer.email.clone()),
+    let (user_id, email, viewer_name) = match signed_in(&context) {
+        Ok(viewer) => (viewer.id, viewer.email.clone(), viewer.name.clone()),
         Err(response) => return Ok(response),
     };
     let encounter_id = row.id;
@@ -915,6 +1005,8 @@ pub(crate) async fn cancel_rsvp(Params(code): Params<String>, request: Request) 
             .update()
             .await?;
             crate::parley_owned::sync(crate::parley_owned::Owner::Encounter, encounter_id).await?;
+            let guest = encounter_mail::guest_for(&viewer_name, &email, true);
+            tell(&context, &row, encounter_mail::Reason::Left, &[guest]).await?;
         }
         Ok(())
     })

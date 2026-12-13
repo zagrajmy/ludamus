@@ -5,7 +5,9 @@
 //! Ways it could fail, each tested below: the relay never hears from us (wrong host/port); the
 //! credentials go undecoded or not at all; the envelope names the wrong sender or recipient;
 //! headers or the non-ASCII body arrive mangled; a refused send counts as sent and the mail is
-//! gone; the file transport writes nowhere the variable names.
+//! gone; the file transport writes nowhere the variable names; an attachment arrives cut or
+//! re-encoded; `smtp+tls://` sends in plain text when the relay offers no `STARTTLS`; the sender
+//! ignores `DEFAULT_FROM_EMAIL`; a URL Django would read differently boots anyway.
 
 mod support;
 
@@ -29,6 +31,11 @@ mod transport {
     }
 
     fn app_with(url: impl FnOnce(&std::path::Path) -> String) -> Application {
+        app_from(url, ("MAIL_FROM_ADDRESS", "noreply@zagrajmy.net"))
+    }
+
+    /// The application with `EMAIL_URL` and one sender variable.
+    fn app_from(url: impl FnOnce(&std::path::Path) -> String, sender: (&str, &str)) -> Application {
         crate::support::scratch_app("mail", |database| {
             let sqlite = format!("sqlite://{}?mode=rwc", database.display());
             app::configure().for_testing(env!("CARGO_MANIFEST_DIR")).with_envs([
@@ -38,23 +45,46 @@ mod transport {
                 ("DJANGO_SECRET_KEY", "mail-test-secret".to_owned()),
                 ("INERTIA_SSR", "false".to_owned()),
                 ("LOG_LEVEL", "error".to_owned()),
-                ("MAIL_FROM_ADDRESS", "noreply@zagrajmy.net".to_owned()),
                 ("MAIL_FROM_NAME", "Zagrajmy".to_owned()),
+                (sender.0, sender.1.to_owned()),
                 ("EMAIL_URL", url(database)),
             ])
         })
     }
 
-    fn smtp_app() -> Application {
+    fn bind_relay() -> u16 {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a free local port");
         let port = listener.local_addr().expect("a bound port").port();
         RELAY.with_borrow_mut(|relay| *relay = Some(listener));
+        port
+    }
+
+    fn smtp_app() -> Application {
+        let port = bind_relay();
         app_with(|_| format!("smtp://mailer%40zagrajmy.net:s%40cret@127.0.0.1:{port}"))
     }
 
+    /// Resend's form: `STARTTLS` required, credentials, and Django's `DEFAULT_FROM_EMAIL`.
+    fn starttls_app() -> Application {
+        let port = bind_relay();
+        app_from(
+            |_| format!("smtp+tls://resend:re_key@127.0.0.1:{port}"),
+            ("DEFAULT_FROM_EMAIL", "Zagrajmy Test <hello@zagrajmy.test>"),
+        )
+    }
+
+    fn django_sender_app() -> Application {
+        let port = bind_relay();
+        app_from(
+            |_| format!("smtp://resend:re_key@127.0.0.1:{port}"),
+            ("DEFAULT_FROM_EMAIL", "Zagrajmy Test <hello@zagrajmy.test>"),
+        )
+    }
+
     fn file_app() -> Application {
-        // NOTE: the scratch guard removes `<database>-mail` with the database.
-        app_with(|database| format!("filemail://{}-mail", database.display()))
+        // NOTE: the scratch guard removes `<database>-mail` with the database. django-environ drops
+        // the path's first slash, so an absolute directory takes four.
+        app_with(|database| format!("filemail:///{}-mail", database.display()))
     }
 
     /// A relay that speaks just enough SMTP, refusing the first `refusals` messages with a 451.
@@ -226,6 +256,103 @@ mod transport {
             text.contains("\r\n\r\nZażółć gęślą jaźń.\r\nhttps://mail.test/event/e/\r\n"),
             "{text}"
         );
+        Ok(())
+    }
+
+    /// The attachment's body: every byte value, so an encoding slip shows.
+    fn plan() -> Vec<u8> {
+        (0..=255_u8).cycle().take(1000).collect()
+    }
+
+    /// The base64 lines of the part that names `file_name`, decoded.
+    fn attachment_in(lines: &[String], file_name: &str) -> Vec<u8> {
+        let start = lines
+            .iter()
+            .position(|line| line.contains(file_name))
+            .unwrap_or(lines.len());
+        let encoded: String = lines
+            .iter()
+            .skip(start)
+            .skip_while(|line| !line.is_empty())
+            .skip(1)
+            .take_while(|line| !line.is_empty() && !line.starts_with("--"))
+            .map(String::as_str)
+            .collect();
+        base64::engine::general_purpose::STANDARD
+            .decode(encoded)
+            .unwrap_or_default()
+    }
+
+    #[laravel::test(app = django_sender_app)]
+    async fn an_attachment_arrives_whole_from_djangos_sender(_app: Application) -> laravel::Result<()> {
+        let transcript = relay(0);
+        laravel::mail::to("gracz@example.com")
+            .send(
+                laravel::mail::Message::new()
+                    .subject("Plan")
+                    .text("The plan is attached.")
+                    .attach(laravel::mail::Attachment::from_bytes(plan(), "plan.bin")),
+            )
+            .await?;
+
+        let lines = heard(&transcript);
+        let plain = base64::engine::general_purpose::STANDARD.encode("\0resend\0re_key");
+        assert!(lines.contains(&format!("AUTH PLAIN {plain}")), "{lines:?}");
+        assert!(
+            lines
+                .iter()
+                .any(|line| line.starts_with("MAIL FROM:<hello@zagrajmy.test>")),
+            "the envelope sender is DEFAULT_FROM_EMAIL: {lines:?}"
+        );
+        for header in ["Subject: Plan", "To: <gracz@example.com>", "The plan is attached."] {
+            assert!(lines.iter().any(|line| line == header), "{header} in {lines:?}");
+        }
+        assert!(
+            lines.iter().any(|line| line.starts_with("From: ")
+                && line.contains("Zagrajmy Test")
+                && line.contains("<hello@zagrajmy.test>")),
+            "{lines:?}"
+        );
+        assert_eq!(attachment_in(&lines, "plan.bin"), plan(), "the attachment's bytes");
+        Ok(())
+    }
+
+    #[laravel::test(app = starttls_app)]
+    async fn starttls_is_never_skipped_when_the_relay_does_not_offer_it(_app: Application) -> laravel::Result<()> {
+        let transcript = relay(0);
+        seed().await?;
+        jobs::enqueue(&mail(), at(0)).await?;
+
+        assert_eq!(jobs::run_due("worker", at(0)).await?, 0, "nothing is sent");
+        let lines = heard(&transcript);
+        assert!(
+            !lines.iter().any(|line| line.starts_with("AUTH") || line == "DATA"),
+            "neither the password nor the message went in plain text: {lines:?}"
+        );
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM rust_job WHERE state = 'pending'").await?,
+            1,
+            "the mail waits for a retry"
+        );
+        Ok(())
+    }
+
+    #[laravel::test]
+    async fn a_url_django_would_read_differently_stops_the_boot() -> laravel::Result<()> {
+        for (url, reason) in [
+            ("smtp+tls://h?tls=True", "Django ignores"),
+            ("submission://h", "not one Django accepts"),
+            ("memorymail://", "memorymail"),
+            ("smtp://u@h", "not both"),
+        ] {
+            let app = app_with(|_| url.to_owned());
+            let error = app
+                .boot()
+                .await
+                .err()
+                .map_or_else(String::new, |error| error.to_string());
+            assert!(error.contains(reason), "{url}: {error:?}");
+        }
         Ok(())
     }
 }

@@ -1966,6 +1966,108 @@ mod panel {
         Ok(())
     }
 
+    /// Django's `EncounterGuests.send`: the creator's own copy and each invitee's invite go out with
+    /// a calendar REQUEST; deleting the encounter sends each of them a CANCEL with the same UID.
+    #[laravel::test(app = panel_app)]
+    async fn an_encounter_mails_its_guests_calendar_invites_and_their_cancellation(
+        app: Application,
+    ) -> laravel::Result<()> {
+        seed().await?;
+        db::query!("UPDATE sphere SET encounters_policy = 'everyone' WHERE id = 1")
+            .update()
+            .await?;
+
+        app.post("/encounters/create/")
+            .cookie("sessionid", SESSION_KEY)
+            .form([
+                ("title", "Board night"),
+                ("start_time", "2030-06-01T18:30"),
+                ("place", "Club"),
+                ("invitees", "guest@example.com\nfriend@example.com"),
+            ])
+            .await
+            .assert_status(302);
+        app::jobs::run_due("test", laravel::now().timestamp()).await?;
+        let invites = mailed().await?;
+        assert_eq!(invites.len(), 3, "the creator and two invitees: {invites:?}");
+        for invite in &invites {
+            assert!(
+                invite.contains("Content-Type: text/calendar; method=\"REQUEST\""),
+                "{invite}"
+            );
+            assert!(invite.contains("Subject: Invitation: Board night"), "{invite}");
+        }
+        assert!(
+            invites
+                .iter()
+                .any(|invite| invite.contains("To: guest@example.com") && invite.contains("PARTSTAT=NEEDS-ACTION")),
+            "an invitee is asked"
+        );
+        let mailings = count(
+            "SELECT COALESCE(SUM(count), 0) FROM encounter_invite_mailing WHERE creator_id = ?",
+            1,
+        )
+        .await?;
+        assert_eq!(mailings, 2, "the invitees' messages count against the creator's day");
+
+        let encounter = count("SELECT id FROM encounter WHERE creator_id = ?", 1).await?;
+        app.post(format!("/encounters/{encounter}/do/delete"))
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_status(302);
+        app::jobs::run_due("test", laravel::now().timestamp()).await?;
+        let cancellations: Vec<String> = mailed()
+            .await?
+            .into_iter()
+            .filter(|mail| mail.contains("method=\"CANCEL\""))
+            .collect();
+        assert_eq!(cancellations.len(), 3, "each guest hears");
+        assert!(
+            cancellations
+                .iter()
+                .all(|mail| mail.contains("Subject: Cancelled: Board night") && mail.contains("STATUS:CANCELLED")),
+            "{cancellations:?}"
+        );
+        Ok(())
+    }
+
+    #[laravel::test(app = panel_app)]
+    async fn an_encounter_of_another_sphere_is_not_deleted_and_its_guests_hear_nothing(
+        app: Application,
+    ) -> laravel::Result<()> {
+        seed().await?;
+        db::query!("UPDATE sphere SET encounters_policy = 'everyone'")
+            .update()
+            .await?;
+        let theirs = db::query!(
+            "INSERT INTO encounter (title, description, game, start_time, end_time, place, max_participants,
+                   share_code, header_image, creation_time, creator_id, sphere_id, header_image_original_name,
+                   is_public)
+             VALUES ('Abroad', '', '', '2030-05-01 18:00:00', NULL, '', 0, 'ABROAD', '', '2030-01-01 00:00:00',
+                   1, 2, '', 0)
+             RETURNING id"
+        )
+        .insert_returning_id()
+        .await?
+        .unwrap_or_default();
+
+        app.post(format!("/encounters/{theirs}/do/delete"))
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_status(404);
+        assert_eq!(
+            count("SELECT COUNT(*) FROM encounter WHERE id = ?", theirs).await?,
+            1,
+            "it stays"
+        );
+        assert_eq!(
+            count("SELECT COUNT(*) FROM rust_job WHERE ? = 1", 1).await?,
+            0,
+            "nothing is queued"
+        );
+        Ok(())
+    }
+
     #[laravel::test(app = panel_app)]
     async fn a_guild_of_another_sphere_is_not_found_and_keeps_its_roster(app: Application) -> laravel::Result<()> {
         seed().await?;

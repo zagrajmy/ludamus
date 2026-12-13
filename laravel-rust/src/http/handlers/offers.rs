@@ -29,7 +29,7 @@ fn locale_of(language: &str) -> Locale {
 }
 
 /// Django's `date_format(localtime(...), "DATETIME_FORMAT")` in the reader's language.
-fn deadline_label(locale: Locale, at: Timestamp) -> String {
+pub(crate) fn deadline_label(locale: Locale, at: Timestamp) -> String {
     let zone = laravel::time::tz::TimeZone::get("Europe/Warsaw").unwrap_or(laravel::time::tz::TimeZone::UTC);
     let format = match locale {
         Locale::En => "N j, Y, P",
@@ -43,7 +43,7 @@ struct Reader {
     language: String,
 }
 
-async fn language(user_id: i64) -> laravel::Result<Locale> {
+pub(crate) async fn language(user_id: i64) -> laravel::Result<Locale> {
     let reader: Option<Reader> = db::query!("SELECT language FROM \"user\" WHERE id = {user_id}")
         .select_one_as()
         .await?;
@@ -52,7 +52,13 @@ async fn language(user_id: i64) -> laravel::Result<Locale> {
 
 /// One bell and, to a proven address, one mail (Django's `_deliver`), in the caller's
 /// transaction.
-async fn deliver(recipient_id: i64, kind: &str, copy: (&str, &str), url: &str, payload: &str) -> laravel::Result<()> {
+pub(crate) async fn deliver(
+    recipient_id: i64,
+    kind: &str,
+    copy: (&str, &str),
+    url: &str,
+    payload: &str,
+) -> laravel::Result<()> {
     let (title, body) = copy;
     let title: String = title.chars().take(NOTIFICATION_TITLE_MAX_LENGTH).collect();
     let now = stored(laravel::now().timestamp());

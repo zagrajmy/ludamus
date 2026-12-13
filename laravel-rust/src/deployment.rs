@@ -23,6 +23,8 @@ pub(crate) struct Deployment {
     pub(crate) parley_agent_host: String,
     #[env("MAIL_POSTAL_ADDRESS")]
     pub(crate) mail_postal_address: String,
+    #[env("ENCOUNTER_REPLY_EMAIL")]
+    pub(crate) encounter_reply_email: String,
 }
 
 #[must_use]

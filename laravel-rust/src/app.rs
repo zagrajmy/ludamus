@@ -20,7 +20,10 @@ pub fn configure() -> ApplicationBuilder {
                 crate::mail_url::transport(&definition.settings::<crate::mail_url::EmailUrl>()?.0)
             });
         })
-        .booted(|_app| async { crate::jobs::create_table().await })
+        .booted(|_app| async {
+            crate::mail_url::refuse_unusable()?;
+            crate::jobs::create_table().await
+        })
         .with_ticks(|ticks, _| {
             // The job worker: every serving process claims due jobs (a commit that enqueues one
             // also wakes it at once); claims are atomic, so several processes are safe.

@@ -63,8 +63,29 @@ fn header_text(text: &str) -> String {
 }
 
 /// The message as Django's `EmailMessage.message()` writes it, for every transport here: the
-/// file one, SMTP and the console.
-pub(crate) fn mime(email: &Email) -> String {
+/// file one, SMTP and the console. Plain text, with the calendar part beside it when there is one,
+/// is written here byte for byte as Django does; HTML or attachments go through the framework's
+/// MIME writer.
+///
+/// # Errors
+///
+/// An unreadable calendar option, a calendar beside HTML or attachments (Django never sends
+/// that), or an attachment the framework cannot read: the send fails and the job retries.
+pub(crate) async fn mime(email: &Email) -> laravel::Result<Vec<u8>> {
+    let calendar = email.option::<crate::jobs::Calendar>()?;
+    if email.html().is_none() && email.attachments().is_empty() {
+        return Ok(text_mime(email, calendar.as_ref()).into_bytes());
+    }
+    if calendar.is_some() {
+        return Err(laravel::Error::msg(format!(
+            "mail {} has a calendar part beside HTML or attachments, which no mailer here writes",
+            email.id()
+        )));
+    }
+    email.to_mime().await
+}
+
+fn text_mime(email: &Email, calendar: Option<&crate::jobs::Calendar>) -> String {
     let join =
         |addresses: &[laravel::mail::Address]| addresses.iter().map(ToString::to_string).collect::<Vec<_>>().join(", ");
     let (encoding, text) = body(email.text().unwrap_or_default());
@@ -74,6 +95,11 @@ pub(crate) fn mime(email: &Email) -> String {
         .map(|(name, value)| format!("{name}: {}\r\n", header_text(value)))
         .collect();
     let extra = extra.concat();
+    let cc = if email.cc().is_empty() {
+        String::new()
+    } else {
+        format!("Cc: {}\r\n", join(email.cc()))
+    };
     let reply_to = if email.reply_to().is_empty() {
         String::new()
     } else {
@@ -86,24 +112,34 @@ pub(crate) fn mime(email: &Email) -> String {
         .rsplit_once('@')
         .map_or("localhost", |(_, domain)| domain);
     let date = laravel::time::Timestamp::now().strftime("%a, %d %b %Y %H:%M:%S -0000");
-    format!(
-        "From: {}\r\nTo: {}\r\n{reply_to}Subject: {}\r\nDate: {date}\r\nMessage-ID: <{}@{domain}>\r\n{extra}MIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: {encoding}\r\n\r\n{text}\r\n",
+    let head = format!(
+        "From: {}\r\nTo: {}\r\n{cc}{reply_to}Subject: {}\r\nDate: {date}\r\nMessage-ID: <{}@{domain}>\r\n{extra}MIME-Version: 1.0\r\n",
         email.from(),
         join(email.to()),
         header_text(email.subject()),
         email.id(),
+    );
+    let text_part =
+        format!("Content-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: {encoding}\r\n\r\n{text}\r\n");
+    calendar.map_or_else(
+        || format!("{head}{text_part}"),
+        |calendar| {
+            let boundary = format!("=============={}==", email.id());
+            let ics = calendar.ics.replace("\r\n", "\n").replace('\n', "\r\n");
+            format!(
+                "{head}Content-Type: multipart/alternative; boundary=\"{boundary}\"\r\n\r\n--{boundary}\r\n{text_part}--{boundary}\r\nContent-Type: text/calendar; method=\"{}\"; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n{ics}--{boundary}--\r\n",
+                calendar.method,
+            )
+        },
     )
 }
 
 impl Transport for FileTransport {
-    #[expect(
-        clippy::unused_async_trait_impl,
-        reason = "the framework's `Transport` trait declares `send` async"
-    )]
     async fn send(&self, email: &Email) -> laravel::Result<SentMessage> {
+        let message = mime(email).await?;
         std::fs::create_dir_all(&self.directory)?;
         let stamp = laravel::time::Timestamp::now().as_microsecond();
-        std::fs::write(self.directory.join(format!("{stamp}-{}.eml", email.id())), mime(email))?;
+        std::fs::write(self.directory.join(format!("{stamp}-{}.eml", email.id())), message)?;
         Ok(SentMessage::new(email.id().to_owned()))
     }
 }

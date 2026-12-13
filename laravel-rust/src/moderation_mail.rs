@@ -114,6 +114,7 @@ async fn send(to: &str, mail: Moderation, case_id: i64, kind: &str) -> laravel::
         from: mail.from_staff.then(|| STAFF_EMAIL.to_owned()),
         reply_to: Some(STAFF_EMAIL.to_owned()),
         headers: Vec::new(),
+        calendar: None,
     };
     jobs::dispatch(&Job::Mail(job)).await?;
     tracing::info!(case = %reference(case_id), kind, "moderation mail queued");

@@ -287,4 +287,56 @@ mod seats {
         }
         Ok(())
     }
+
+    async fn shadowban(owner: i64, target: i64) -> laravel::Result<()> {
+        db::query!(
+            "INSERT INTO shadowban (created_at, owner_id, target_id) VALUES ('2000-01-01 00:00:00', {owner}, {target})"
+        )
+        .insert()
+        .await?;
+        Ok(())
+    }
+
+    async fn told(recipient: i64) -> laravel::Result<Vec<String>> {
+        let rows: Vec<(String,)> = db::default_connection()?
+            .query(
+                "SELECT title FROM notification WHERE kind = 'shadowbanned_signup' AND recipient_id = $1 ORDER BY id",
+            )
+            .bind(recipient)
+            .select_as()
+            .await?;
+        Ok(rows.into_iter().map(|(title,)| title).collect())
+    }
+
+    /// Django's `notify_signups`: a fresh signup warns whoever shadowbanned the person and presents
+    /// a scheduled session in the event or plays in the session; nobody else, and not again on a
+    /// second submit. (A ban by the session's own host refuses the signup instead.)
+    #[laravel::test(app = seats_app)]
+    async fn a_signup_warns_who_shadowbanned_them_once(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_session(1, 5, "2998-05-01 10:00:00", "2998-05-01 11:00:00").await?;
+        insert_session(2, 5, "2998-05-02 10:00:00", "2998-05-02 11:00:00").await?;
+        db::query!("UPDATE session SET presenter_id = 1 WHERE id = 2")
+            .update()
+            .await?;
+        for owner in [1, 3, 4] {
+            shadowban(owner, 2).await?;
+        }
+        enroll(&app, 1, 3).await.assert_status(200);
+
+        enroll(&app, 1, 2).await.assert_status(200);
+        enroll(&app, 1, 2).await.assert_status(200);
+
+        assert_eq!(told(1).await?, ["A shadowbanned player joined Con"], "the presenter");
+        assert_eq!(
+            told(3).await?,
+            ["A shadowbanned player joined session-1 with you"],
+            "a player in the session"
+        );
+        assert!(told(4).await?.is_empty(), "nobody outside the event");
+        assert!(told(2).await?.is_empty(), "nor the player who signed up");
+        let mails = confirmed("SELECT COUNT(*) FROM rust_job WHERE kind = 'mail' AND $1 = 1", 1).await?;
+        assert_eq!(mails, 2, "a mail each to a proven address");
+        Ok(())
+    }
 }
