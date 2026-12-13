@@ -103,11 +103,18 @@ const dialogOf = (sessionId: number): HTMLDialogElement | null => {
 };
 
 /**
- * Opens a session's dialog. `present` renders it and calls `showModal()` synchronously; it runs
- * inside the transition when the card can morph, so the card is the old state and the open
- * dialog the new one.
+ * Opens a session's dialog. `present` renders it open and calls `showModal()` synchronously; it
+ * runs inside the transition when the card can morph, so the card is the old state and the open
+ * dialog the new one. A dialog taken out of the page while the transition waits is not opened:
+ * `abandon` runs instead, unless a dialog under the same id is already open, as Django's
+ * `openModal` leaves a swapped-in one.
  */
-export function openSessionDialog(sessionId: number, present: () => void): void {
+export function openSessionDialog(
+  sessionId: number,
+  dialog: HTMLDialogElement | null,
+  present: () => void,
+  abandon: () => void,
+): void {
   const key = String(sessionId);
   const card = sessionCard(sessionId);
   if (opening.has(key)) {
@@ -123,7 +130,6 @@ export function openSessionDialog(sessionId: number, present: () => void): void 
     before: () => setMorph(card, true),
     settle: () => {
       opening.delete(key);
-      const dialog = dialogOf(sessionId);
       if (dialog !== null) {
         setMorph(dialog, false);
       }
@@ -131,10 +137,16 @@ export function openSessionDialog(sessionId: number, present: () => void): void 
     },
     swap: () => {
       setMorph(card, false);
+      if (dialog !== null && !dialog.isConnected) {
+        if (!dialogOf(sessionId)?.open) {
+          card.classList.remove(CARD_SUPPRESSED);
+          abandon();
+        }
+        return;
+      }
       suppressCard(sessionId);
       card.style.transition = "none";
       present();
-      const dialog = dialogOf(sessionId);
       if (dialog !== null) {
         setMorph(dialog, true);
       }

@@ -1,5 +1,5 @@
 import { router, usePage } from "@inertiajs/react";
-import { memo, useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { useBookmarksVersion } from "../bookmarks";
@@ -185,6 +185,12 @@ export default function Event({
   const [selected, setSelected] = useState<Session | null>(
     () => sessions.find((session) => session.id === roster?.sessionId) ?? null,
   );
+  // Django's modal.ts keeps one dialog per session it has opened, addressable by id before it
+  // opens. A dialog a script took out of the page is drawn afresh under a new generation.
+  const [dialogs, setDialogs] = useState<{ session: Session; generation: number }[]>(() =>
+    selected === null ? [] : [{ session: selected, generation: 0 }],
+  );
+  const dialogNodes = useRef(new Map<number, HTMLDialogElement>());
   const [endedSince, setEndedSince] = useState<ReadonlySet<number>>(() => new Set());
   const bookmarksVersion = useBookmarksVersion();
   const visible = useMemo(
@@ -274,8 +280,28 @@ export default function Event({
   }, [choices, tagFields]);
 
   const openSession = useCallback((session: Session) => {
+    const drawn = dialogNodes.current.get(session.id);
+    flushSync(() =>
+      setDialogs((current) => {
+        const known = current.find((entry) => entry.session.id === session.id);
+        if (known === undefined) {
+          return [...current, { session, generation: 0 }];
+        }
+        const generation = drawn?.isConnected === false ? known.generation + 1 : known.generation;
+        return current.map((entry) => (entry === known ? { session, generation } : entry));
+      }),
+    );
     // The dialog is on screen when the transition's new state is captured.
-    openSessionDialog(session.id, () => flushSync(() => setSelected(session)));
+    openSessionDialog(
+      session.id,
+      dialogNodes.current.get(session.id) ?? null,
+      () => flushSync(() => setSelected(session)),
+      () => {
+        if (new URLSearchParams(globalThis.location.search).get("session") === String(session.id)) {
+          replaceParam("session", null);
+        }
+      },
+    );
     // The address names the open session at once, as Django's modal does, not when the roster
     // the reload fetches arrives.
     replaceParam("session", String(session.id));
@@ -424,15 +450,23 @@ export default function Event({
       {ownProposals !== null && <ReviewQueue queue={ownProposals} />}
       {hero.isProposalActive && <ProposeCta slug={hero.slug} />}
       {reviewQueue !== null && <ReviewQueue queue={reviewQueue} />}
-      <SessionDialog
-        key={dialogGeneration}
-        session={selected}
-        roster={roster}
-        slug={hero.slug}
-        signedIn={signedIn}
-        anonymous={anonymousCode !== null}
-        onClose={closeSession}
-      />
+      {dialogs.map(({ session, generation }) => (
+        // A wrapper of its own, so a dialog a script replaced is dropped with it.
+        <div key={`${session.id}-${generation}-${dialogGeneration}`} className="contents">
+          <SessionDialog
+            session={session}
+            open={selected?.id === session.id}
+            roster={roster}
+            slug={hero.slug}
+            signedIn={signedIn}
+            anonymous={anonymousCode !== null}
+            onClose={closeSession}
+            nodeRef={(node) => {
+              if (node !== null) dialogNodes.current.set(session.id, node);
+            }}
+          />
+        </div>
+      ))}
       {!hero.isUnlisted && (
         <div className="mt-8 print:hidden">
           <a href="/" className="btn btn-secondary">

@@ -377,37 +377,39 @@ function Body({
   );
 }
 
-/** Django's session modal: a native `<dialog class="modal">`, filled in as the roster arrives. */
+/**
+ * Django's session modal: a native `<dialog class="modal">`, filled in as the roster arrives.
+ * One per session the page has opened, each kept in the page once closed, as Django's fetched
+ * dialogs stay, so a reopen is instant and the morph has something to land on.
+ */
 export function SessionDialog({
-  session: selected,
+  session,
+  open,
   roster,
   slug,
   signedIn,
   anonymous,
   onClose,
+  nodeRef,
 }: {
-  session: Session | null;
+  session: Session;
+  open: boolean;
   roster: Roster | null;
   slug: string;
   signedIn: boolean;
   anonymous: boolean;
   onClose: () => void;
+  nodeRef: (node: HTMLDialogElement | null) => void;
 }) {
   const { t } = useT();
   const dialog = useRef<HTMLDialogElement>(null);
-  // The dialog keeps its last session's DOM once closed, as Django's fetched dialogs stay in the
-  // page, so a reopen is instant and the morph has something to land on.
-  const [last, setLast] = useState(selected);
-  if (selected !== null && selected !== last) {
-    setLast(selected);
-  }
-  const session = selected ?? last;
-  const loaded = session !== null && roster?.sessionId === session.id ? roster : null;
+  const selected = open ? session : null;
+  const loaded = roster?.sessionId === session.id ? roster : null;
   const fromProps = (): Live => ({
     status: loaded?.footer?.status ?? null,
-    enrolled: session?.enrolled ?? 0,
-    waiting: session?.waiting ?? 0,
-    limit: session?.limit ?? 0,
+    enrolled: session.enrolled,
+    waiting: session.waiting,
+    limit: session.limit,
     confirmed: loaded?.confirmed ?? [],
     queue: loaded?.waiting ?? [],
   });
@@ -427,25 +429,21 @@ export function SessionDialog({
 
   useLayoutEffect(() => {
     const element = dialog.current;
-    if (element === null) {
+    // NOTE: a script can take the dialog out of the page; the page then opens a fresh one.
+    if (element === null || !element.isConnected) {
       return;
     }
-    if (selected !== null && !element.open) {
+    if (open && !element.open) {
       element.showModal();
       resetScroll(element);
-      suppressCard(selected.id);
+      suppressCard(session.id);
     }
-    if (selected === null) {
-      if (element.open) {
-        element.close();
-      }
+    if (!open && element.open) {
+      element.close();
       releaseCards();
     }
-  }, [selected]);
+  }, [open, session.id]);
 
-  if (session === null) {
-    return <dialog ref={dialog} className="modal modal-capped max-w-200 w-[calc(100%-0.5rem)]" />;
-  }
   const dialogId = `session-${session.id}`;
   const titleId = `${dialogId}-title`;
   const cover = session.coverUrl;
@@ -466,7 +464,10 @@ export function SessionDialog({
   };
   return (
     <dialog
-      ref={dialog}
+      ref={(node) => {
+        dialog.current = node;
+        nodeRef(node);
+      }}
       id={dialogId}
       className="modal modal-capped max-w-200 w-[calc(100%-0.5rem)]"
       aria-labelledby={titleId}
