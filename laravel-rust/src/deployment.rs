@@ -9,6 +9,18 @@ use laravel::prelude::*;
 pub(crate) struct Deployment {
     #[env("ENV")]
     pub(crate) env: String,
+    #[env("ENABLE_CSP")]
+    pub(crate) enable_csp: String,
+    #[env("ROOT_DOMAIN")]
+    pub(crate) root_domain: String,
+    #[env("POSTHOG_API_KEY")]
+    pub(crate) posthog_api_key: String,
+    #[env("POSTHOG_HOST", default = "https://eu.i.posthog.com")]
+    pub(crate) posthog_host: String,
+    #[env("POSTHOG_ASSETS_HOST", default = "https://eu-assets.i.posthog.com")]
+    pub(crate) posthog_assets_host: String,
+    #[env("PARLEY_AGENT_HOST")]
+    pub(crate) parley_agent_host: String,
 }
 
 #[must_use]
@@ -20,6 +32,28 @@ pub(crate) fn settings() -> Deployment {
 #[must_use]
 pub(crate) fn is_production() -> bool {
     settings().env == "production"
+}
+
+/// Django's `ENABLE_CSP`: production, or a deployment that opts in (the e2e server does).
+#[must_use]
+pub(crate) fn csp_enabled() -> bool {
+    let settings = settings();
+    settings.env == "production"
+        || matches!(
+            settings.enable_csp.trim().to_ascii_lowercase().as_str(),
+            "1" | "true" | "yes" | "on" | "y"
+        )
+}
+
+/// Django's `PARLEY_AGENT_HOST`: named, or a deployment's `parley.<ROOT_DOMAIN>`; local runs and
+/// tests without one have no Worker.
+#[must_use]
+pub(crate) fn parley_agent_host(settings: &Deployment) -> Option<String> {
+    if !settings.parley_agent_host.is_empty() {
+        return Some(settings.parley_agent_host.clone());
+    }
+    let local = matches!(settings.env.as_str(), "development" | "test");
+    (!local && !settings.root_domain.is_empty()).then(|| format!("parley.{}", settings.root_domain))
 }
 
 /// Django's `request.scheme`: this server speaks plain HTTP, and only production trusts the

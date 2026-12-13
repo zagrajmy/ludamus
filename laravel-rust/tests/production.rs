@@ -37,6 +37,7 @@ mod production {
                 ("DATABASE_URL", url),
                 ("DJANGO_SECRET_KEY", "production-test-secret".to_owned()),
                 ("ENV", "production".to_owned()),
+                ("ROOT_DOMAIN", HOST.to_owned()),
                 ("AUTH0_DOMAIN", "tenant.test".to_owned()),
                 ("AUTH0_CLIENT_ID", "client-id".to_owned()),
                 ("AUTH0_CLIENT_SECRET", "client-secret".to_owned()),
@@ -116,6 +117,89 @@ mod production {
             Some("https://root.test/about/"),
             "the sign-in accepts the HTTPS return address and goes back there after Auth0"
         );
+        Ok(())
+    }
+
+    #[laravel::test(app = production_app)]
+    async fn plain_http_is_sent_on_to_https_but_the_health_check_is_not(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        app.get("/about/?tab=team")
+            .header("host", HOST)
+            .await
+            .assert_status(301)
+            .assert_header("location", "https://root.test/about/?tab=team");
+        app.get("/up").header("host", HOST).await.assert_status(200);
+        Ok(())
+    }
+
+    #[laravel::test(app = production_app)]
+    async fn a_page_over_https_carries_djangos_security_headers(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        let page = app
+            .get("/about/")
+            .header("host", HOST)
+            .header("x-forwarded-proto", "https")
+            .await;
+        page.assert_status(200)
+            .assert_header(
+                "strict-transport-security",
+                "max-age=31536000; includeSubDomains; preload",
+            )
+            .assert_header("x-frame-options", "DENY")
+            .assert_header("x-content-type-options", "nosniff")
+            .assert_header("referrer-policy", "strict-origin-when-cross-origin")
+            .assert_header_contains("permissions-policy", "camera=()");
+        let policy = page.header("content-security-policy").unwrap_or_default().to_owned();
+        assert!(
+            policy.starts_with("default-src 'none'; script-src 'self' 'nonce-"),
+            "{policy}"
+        );
+        assert!(policy.contains("frame-ancestors 'none'"), "{policy}");
+        assert!(
+            policy.contains("connect-src 'self' https://parley.root.test wss://parley.root.test;"),
+            "a deployment's Worker is reachable: {policy}"
+        );
+        let nonce = policy
+            .split("'nonce-")
+            .nth(1)
+            .and_then(|rest| rest.split_once('\''))
+            .map_or_default(|(nonce, _)| nonce.to_owned());
+        assert!(!nonce.is_empty(), "{policy}");
+        let html = page.text();
+        let inline: Vec<&str> = html
+            .split("<script")
+            .skip(1)
+            .filter_map(|tag| tag.split_once('>').map(|(attributes, _)| attributes))
+            .filter(|attributes| !attributes.contains("src=") && !attributes.contains("application/json"))
+            .collect();
+        assert!(!inline.is_empty(), "the page has inline scripts");
+        for attributes in inline {
+            assert!(
+                attributes.contains(&format!(r#"nonce="{nonce}""#)),
+                "every inline script carries this response's nonce: <script{attributes}>"
+            );
+        }
+        let again = app
+            .get("/about/")
+            .header("host", HOST)
+            .header("x-forwarded-proto", "https")
+            .await;
+        assert!(!again.text().contains(&nonce), "each response draws its own nonce");
+        Ok(())
+    }
+
+    #[laravel::test(app = production_app)]
+    async fn an_upload_is_served_sandboxed(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        app.get("/media/uploads/logo.svg")
+            .header("host", HOST)
+            .header("x-forwarded-proto", "https")
+            .await
+            .assert_header(
+                "content-security-policy",
+                "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+            )
+            .assert_header("x-content-type-options", "nosniff");
         Ok(())
     }
 }

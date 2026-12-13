@@ -59,11 +59,22 @@ pub(crate) fn deferred_scripts(tags: &str) -> Value {
         return Value::from_safe_string(String::new());
     }
     Value::from_safe_string(format!(
-        "<script>({})({},{})</script>",
+        "<script{}>({})({},{})</script>",
+        nonce_attribute(),
         LOADER.replace("WAIT", &LOAD_WAIT_MS.to_string()),
         script_literal(&preloads),
         script_literal(&scripts)
     ))
+}
+
+/// ` nonce="…"` for an inline script where this response sends a content security policy.
+#[must_use]
+pub(crate) fn nonce_attribute() -> Value {
+    let nonce = crate::http::middleware::csp_nonce();
+    if nonce.is_empty() {
+        return Value::from_safe_string(String::new());
+    }
+    Value::from_safe_string(format!(r#" nonce="{nonce}""#))
 }
 
 /// The head with a bare `<title>`, as Django and crawlers' patterns expect; the framework keys every tag.
@@ -73,6 +84,7 @@ pub(crate) fn unkeyed_title(head: &str) -> Value {
 }
 
 pub(crate) fn register(environment: &mut Environment<'static>) {
+    environment.add_function("csp_nonce", nonce_attribute);
     environment.add_filter("unkeyed_title", |head: String| unkeyed_title(&head));
     environment.add_filter("stylesheets", |tags: String| stylesheets(&tags));
     environment.add_filter("deferred_scripts", |tags: String| deferred_scripts(&tags));
