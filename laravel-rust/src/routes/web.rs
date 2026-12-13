@@ -533,6 +533,13 @@ fn parley_routes(route: &mut Router) {
     route.get("/parley/bootstrap/", parley_api::bootstrap);
     route.get("/parley/people/", parley_api::people);
     route.get("/parley/conversations/", parley_api::conversation_list);
+    route.post("/parley/conversations/direct/", parley_api::start_direct);
+    route.post("/parley/conversations/groups/", parley_api::create_group);
+    route.post("/parley/conversations/{pk}/members/", parley_api::add_members);
+    route.post(
+        "/parley/conversations/{pk}/members/{member_id}/remove/",
+        parley_api::remove_member,
+    );
     route.post("/parley/conversations/{pk}/accept/", parley_api::accept);
     route.post("/parley/conversations/{pk}/decline/", parley_api::decline);
     route.post("/parley/conversations/{pk}/name/", parley_api::rename);

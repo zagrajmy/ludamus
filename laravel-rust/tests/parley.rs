@@ -432,4 +432,134 @@ mod chat {
         );
         Ok(())
     }
+
+    #[laravel::test(app = parley_app)]
+    async fn a_direct_conversation_reaches_only_someone_one_may_write_to(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        let start = |user_id: serde_json::Value| {
+            app.post("/parley/conversations/direct/")
+                .cookie("sessionid", SESSION_KEY)
+                .json(serde_json::json!({ "userId": user_id }))
+        };
+        for (someone, status) in [(3, 404), (4, 404), (1, 404), (999, 404)] {
+            start(serde_json::json!(someone)).await.assert_status(status);
+        }
+        start(serde_json::json!(-1)).await.assert_status(422);
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM parley_conversation").await?,
+            2,
+            "no refused start makes a conversation"
+        );
+        assert_eq!(rows("SELECT COUNT(*) FROM rust_job").await?, 0, "or queues anything");
+
+        let started = start(serde_json::json!("5")).await;
+        started.assert_status(201);
+        let conversation = started.json();
+        assert_eq!(conversation["kind"], "direct");
+        assert_eq!(conversation["title"], "Stranger");
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM parley_conversation_member m JOIN parley_conversation c ON c.id = m.conversation_id
+                   WHERE c.pair_key = '1:5' AND m.user_id = 5 AND m.state = 'request'")
+                .await?,
+            1,
+            "the other person is asked"
+        );
+        let again = start(serde_json::json!(5)).await;
+        again.assert_status(201);
+        assert_eq!(
+            again.json()["id"],
+            conversation["id"],
+            "one direct conversation per pair"
+        );
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM rust_job WHERE kind = 'parley_membership'").await?,
+            2
+        );
+        Ok(())
+    }
+
+    #[laravel::test(app = parley_app)]
+    async fn a_group_is_run_only_by_its_admin(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        db::query!(
+            "INSERT INTO parley_conversation (id, kind, title, created_at, pair_key, created_by_id, party_id, encounter_id)
+             VALUES (9, 'group', '', '2030-01-03 00:00:00', NULL, 2, NULL, NULL),
+                    (11, 'group', '', '2030-01-03 00:00:00', NULL, 2, NULL, NULL);
+             INSERT INTO parley_conversation_member (state, is_admin, joined_at, updated_at, conversation_id, user_id)
+             VALUES ('active', 1, '2030-01-03 00:00:00', '2030-01-03 00:00:00', 9, 2),
+                    ('active', 0, '2030-01-03 00:00:00', '2030-01-03 00:00:00', 9, 1),
+                    ('active', 1, '2030-01-03 00:00:00', '2030-01-03 00:00:00', 11, 2),
+                    ('active', 0, '2030-01-03 00:00:00', '2030-01-03 00:00:00', 11, 5);"
+        )
+        .unprepared()
+        .await?;
+        let post = |path: &str| app.post(path).cookie("sessionid", SESSION_KEY);
+        let group = |body: serde_json::Value| post("/parley/conversations/groups/").json(body);
+
+        group(serde_json::json!({ "memberIds": [3, 4] }))
+            .await
+            .assert_status(422);
+        group(serde_json::json!({ "memberIds": "2" })).await.assert_status(422);
+        group(serde_json::json!({ "memberIds": [2, 5], "title": "x".repeat(81) }))
+            .await
+            .assert_status(422);
+        post("/parley/conversations/11/members/")
+            .json(serde_json::json!({ "memberIds": [1] }))
+            .await
+            .assert_status(404);
+        post("/parley/conversations/11/members/5/remove/")
+            .await
+            .assert_status(404);
+        post("/parley/conversations/9/members/")
+            .json(serde_json::json!({ "memberIds": [5] }))
+            .await
+            .assert_status(403);
+        post("/parley/conversations/9/members/2/remove/")
+            .await
+            .assert_status(403);
+        assert_eq!(
+            rows(
+                "SELECT COUNT(*) FROM parley_conversation_member WHERE state = 'active' AND conversation_id IN (9, 11)"
+            )
+            .await?,
+            4,
+            "a group of others, or one they do not run, keeps its people"
+        );
+        assert_eq!(rows("SELECT COUNT(*) FROM parley_conversation").await?, 4);
+        assert_eq!(rows("SELECT COUNT(*) FROM rust_job").await?, 0, "nothing is queued");
+
+        let made = group(serde_json::json!({ "memberIds": [2, 5, 2, 3], "title": " Table " })).await;
+        made.assert_status(201);
+        let made = made.json();
+        assert_eq!(made["kind"], "group");
+        assert_eq!(made["title"], "Table");
+        assert_eq!(made["isAdmin"], true);
+        assert_eq!(ids(&made["members"]), ["1", "2", "5"], "the blocked one drops out");
+        let id = made["id"]
+            .as_str()
+            .unwrap_or_default()
+            .trim_start_matches("conversation:")
+            .to_owned();
+        let same = group(serde_json::json!({ "memberIds": [5, 2] })).await;
+        same.assert_status(201);
+        assert_eq!(same.json()["id"], made["id"], "the same people are the same group");
+
+        post(&format!("/parley/conversations/{id}/members/5/remove/"))
+            .await
+            .assert_status(204);
+        post(&format!("/parley/conversations/{id}/members/1/remove/"))
+            .await
+            .assert_status(404);
+        let added = post(&format!("/parley/conversations/{id}/members/"))
+            .json(serde_json::json!({ "memberIds": [5] }))
+            .await;
+        added.assert_ok();
+        assert_eq!(ids(&added.json()["members"]), ["1", "2", "5"]);
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM rust_job WHERE kind = 'parley_membership'").await?,
+            3,
+            "the new group, the removal and the addition each resync it"
+        );
+        Ok(())
+    }
 }
