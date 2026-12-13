@@ -136,7 +136,7 @@ async fn held(event_id: i64, user_id: i64) -> laravel::Result<Held> {
         "SELECT p.session_id AS session_id, p.status AS status
            FROM session_participant p
            JOIN session s ON s.id = p.session_id
-           JOIN user u ON u.id = p.user_id
+           JOIN \"user\" u ON u.id = p.user_id
           WHERE s.event_id = {event_id}
             AND (u.id = {user_id} OR (u.user_type = 'connected' AND u.manager_id = {user_id}))"
     )
@@ -568,7 +568,7 @@ async fn session_rows(event_id: i64, now: &str, only: Option<i64>) -> laravel::R
            FROM session s
            JOIN agenda_item a ON a.session_id = s.id
            LEFT JOIN proposal_category c ON c.id = s.category_id
-           LEFT JOIN user u ON u.id = s.presenter_id
+           LEFT JOIN \"user\" u ON u.id = s.presenter_id
           WHERE s.event_id = {event_id} AND s.deleted_at IS NULL
             AND ({every_session} OR s.id = {only})
             AND NOT EXISTS (
@@ -652,7 +652,7 @@ pub(crate) async fn seats(event_id: i64, session_id: Option<i64>) -> laravel::Re
                 (u.avatar_url = '' OR u.avatar_source = 'gravatar') AND u.email <> ''
                   AND NOT (u.avatar_source = 'uploaded' AND u.uploaded_avatar <> '') AS use_gravatar
            FROM session_participant p
-           JOIN user u ON u.id = p.user_id
+           JOIN \"user\" u ON u.id = p.user_id
            JOIN session s ON s.id = p.session_id
           WHERE s.event_id = {event_id} AND ({any_session} OR p.session_id = {session_id})
           ORDER BY p.id
@@ -1533,7 +1533,7 @@ async fn roster(context: &Context, event: &EventRow, code: Option<&str>) -> lara
         Some(code) => {
             let user_slug = format!("code_{code}");
             db::query!(
-                "SELECT COUNT(*) FROM session_participant p JOIN user u ON u.id = p.user_id
+                "SELECT COUNT(*) FROM session_participant p JOIN \"user\" u ON u.id = p.user_id
                   WHERE p.session_id = {session_id} AND u.slug = {user_slug} AND u.user_type = 'anonymous'"
             )
             .scalar::<i64>()

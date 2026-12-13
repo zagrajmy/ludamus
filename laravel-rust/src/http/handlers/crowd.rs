@@ -147,13 +147,13 @@ pub(crate) async fn sidebar(context: &Context, viewer: &Viewer, active: ProfileT
              AS parties,
            (SELECT COUNT(*) FROM party_membership m WHERE m.member_id = {user_id} AND m.status = 'invited')
              AS pending_invites,
-           (SELECT COUNT(*) FROM user c WHERE c.user_type = 'connected' AND c.manager_id = {user_id}) AS companions,
+           (SELECT COUNT(*) FROM \"user\" c WHERE c.user_type = 'connected' AND c.manager_id = {user_id}) AS companions,
            (SELECT COUNT(*) FROM shadowban s WHERE s.owner_id = {user_id}) AS shadowbanned,
            (SELECT COUNT(*) FROM notification_subscription n WHERE n.user_id = {user_id}) AS subscriptions,
            (SELECT COUNT(*) FROM notification_subscription n WHERE n.user_id = {user_id} AND n.muted) AS muted,
            (u.pending_email <> '' OR (u.email <> '' AND NOT u.email_verified)) AS email_unverified,
            u.age_band AS age_band
-         FROM user u WHERE u.id = {user_id}"
+         FROM \"user\" u WHERE u.id = {user_id}"
     )
     .select_one_as()
     .await?

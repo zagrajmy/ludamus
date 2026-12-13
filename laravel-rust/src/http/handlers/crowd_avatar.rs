@@ -92,7 +92,7 @@ impl AvatarFields {
 }
 
 async fn fields(user_id: i64) -> laravel::Result<AvatarFields> {
-    db::query!("SELECT email, avatar_url, uploaded_avatar, avatar_source FROM user WHERE id = {user_id}")
+    db::query!("SELECT email, avatar_url, uploaded_avatar, avatar_source FROM \"user\" WHERE id = {user_id}")
         .select_one_as()
         .await?
         .ok_or_else(|| laravel::abort(404))
@@ -166,13 +166,13 @@ pub(crate) async fn update(request: Request) -> laravel::Result<Response> {
         }
         let name = file.client_name().chars().take(255).collect::<String>();
         let stored = uploads::store("users", &name, &bytes)?;
-        db::query!("UPDATE user SET uploaded_avatar = {stored}, avatar_source = 'uploaded' WHERE id = {user_id}")
+        db::query!("UPDATE \"user\" SET uploaded_avatar = {stored}, avatar_source = 'uploaded' WHERE id = {user_id}")
             .update()
             .await?;
         tracing::info!(user_id, "avatar photo uploaded");
         locale.t("Photo saved.")
     } else if matches!(input.uploaded_avatar_clear.as_deref(), Some("on" | "1" | "true")) {
-        db::query!("UPDATE user SET uploaded_avatar = '' WHERE id = {user_id}")
+        db::query!("UPDATE \"user\" SET uploaded_avatar = '' WHERE id = {user_id}")
             .update()
             .await?;
         tracing::info!(user_id, "avatar photo removed");
@@ -188,7 +188,7 @@ pub(crate) async fn update(request: Request) -> laravel::Result<Response> {
             .await;
         };
         let value = source.as_str();
-        db::query!("UPDATE user SET avatar_source = {value} WHERE id = {user_id}")
+        db::query!("UPDATE \"user\" SET avatar_source = {value} WHERE id = {user_id}")
             .update()
             .await?;
         tracing::info!(user_id, source = value, "avatar source set");

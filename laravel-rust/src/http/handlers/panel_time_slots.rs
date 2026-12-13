@@ -276,7 +276,7 @@ fn clean(panel: &Panel, input: &SlotInput) -> Result<(String, String), InvalidIn
         errors.add(FORM_ERRORS, panel.t("Enter a valid time."));
         return Err(errors);
     };
-    Ok((start, end))
+    Ok((start.into_string(), end.into_string()))
 }
 
 /// Django's `TimeSlotValidationError`: why a window is refused.

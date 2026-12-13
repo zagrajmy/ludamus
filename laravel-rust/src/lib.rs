@@ -20,6 +20,7 @@ mod ods;
 pub mod parley_push;
 mod printing;
 mod propose_form;
+mod stamp;
 mod tickets;
 mod timetable;
 mod uploads;

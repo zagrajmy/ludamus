@@ -251,7 +251,7 @@ pub(crate) async fn encounters(context: &Context, upcoming: bool) -> laravel::Re
                 encounter.is_public AS is_public, encounter.creator_id AS creator_id,
                 COALESCE(NULLIF(creator.name, ''), creator.username, '') AS creator_name,
                 (SELECT COUNT(*) FROM encounter_rsvp rsvp WHERE rsvp.encounter_id = encounter.id) AS rsvp_count
-           FROM encounter JOIN user creator ON creator.id = encounter.creator_id
+           FROM encounter JOIN \"user\" creator ON creator.id = encounter.creator_id
           WHERE encounter.sphere_id = {sphere_id}
             AND (encounter.is_public = 1 OR encounter.creator_id = {viewer_id}
                  OR EXISTS (SELECT 1 FROM encounter_rsvp mine

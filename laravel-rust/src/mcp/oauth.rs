@@ -275,7 +275,7 @@ fn code_key(code: &str) -> String {
 
 fn stored(seconds: i64) -> laravel::Result<String> {
     let timestamp = laravel::time::Timestamp::from_second(seconds).map_err(|_unrepresentable| laravel::abort(500))?;
-    Ok(crate::http::context::stored(timestamp))
+    Ok(crate::http::context::stored(timestamp).into_string())
 }
 
 /// Django's `CacheAuthorizationCodeStore.put`: in the database, so every server instance

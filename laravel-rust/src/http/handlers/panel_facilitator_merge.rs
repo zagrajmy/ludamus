@@ -287,7 +287,7 @@ async fn search(event_id: i64, query: &str) -> laravel::Result<Vec<Row>> {
     db::query!(
         "SELECT f.id AS id, f.slug AS slug, f.display_name AS display_name, f.user_id AS user_id,
                 f.accreditation_type AS accreditation_type, f.organizer_id AS organizer_id
-         FROM facilitator f LEFT JOIN user u ON u.id = f.user_id
+         FROM facilitator f LEFT JOIN \"user\" u ON u.id = f.user_id
          WHERE f.event_id = {event_id} AND f.deleted_at IS NULL
            AND (f.display_name LIKE {pattern} OR u.name LIKE {pattern}
                 OR EXISTS (SELECT 1 FROM personal_data_field_value v JOIN personal_data_field pf ON pf.id = v.field_id

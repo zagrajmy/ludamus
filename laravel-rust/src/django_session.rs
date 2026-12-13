@@ -5,6 +5,7 @@
 //! saved space, zlib-compressed. The `_auth_user_hash` in the payload must match
 //! the user's current password hash, the way `django.contrib.auth.get_user` checks it.
 
+use crate::stamp::Stamp;
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use hmac::{Hmac, KeyInit, Mac};
@@ -102,7 +103,7 @@ struct UserRow {
 }
 
 /// The id of the active user the session cookie belongs to, if it is valid and unexpired.
-pub(crate) async fn user_id(session_key: &str, secret: &str, now: &str) -> laravel::Result<Option<i64>> {
+pub(crate) async fn user_id(session_key: &str, secret: &str, now: &Stamp) -> laravel::Result<Option<i64>> {
     let session: Option<SessionRow> =
         db::query!("SELECT session_data FROM django_session WHERE session_key = {session_key} AND expire_date > {now}")
             .select_one_as()
@@ -124,9 +125,10 @@ pub(crate) async fn user_id(session_key: &str, secret: &str, now: &str) -> larav
         return Ok(None);
     };
 
-    let user: Option<UserRow> = db::query!("SELECT id, password FROM user WHERE id = {user_id} AND is_active = 1")
-        .select_one_as()
-        .await?;
+    let user: Option<UserRow> =
+        db::query!("SELECT id, password FROM \"user\" WHERE id = {user_id} AND is_active = TRUE")
+            .select_one_as()
+            .await?;
 
     Ok(user.and_then(|user| {
         let expected = auth_hash(&user.password, secret);
@@ -165,7 +167,7 @@ pub(crate) fn cookie_age() -> i64 {
 }
 
 /// The payload of a valid, unexpired session, signed in or not.
-pub(crate) async fn load(session_key: &str, secret: &str, now: &str) -> laravel::Result<Option<SessionData>> {
+pub(crate) async fn load(session_key: &str, secret: &str, now: &Stamp) -> laravel::Result<Option<SessionData>> {
     let session: Option<SessionRow> =
         db::query!("SELECT session_data FROM django_session WHERE session_key = {session_key} AND expire_date > {now}")
             .select_one_as()
@@ -190,12 +192,12 @@ fn instant(second: i64) -> laravel::time::Timestamp {
     laravel::time::Timestamp::from_second(second).unwrap_or(laravel::time::Timestamp::MAX)
 }
 
-/// A moment as Django stores a `DateTimeField` on SQLite.
-fn stamp(second: i64) -> String {
-    instant(second).strftime("%Y-%m-%d %H:%M:%S%.6f").to_string()
+/// A moment as Django stores a `DateTimeField`.
+fn stamp(second: i64) -> Stamp {
+    Stamp::at(instant(second))
 }
 
-fn expiry(now: i64) -> String {
+fn expiry(now: i64) -> Stamp {
     stamp(now.saturating_add(cookie_age()))
 }
 
@@ -254,7 +256,7 @@ pub(crate) async fn login(
     let key = new_session_key();
     save(&key, &data, secret, now).await?;
     let last_login = stamp(now);
-    db::query!("UPDATE user SET last_login = {last_login} WHERE id = {user_id}")
+    db::query!("UPDATE \"user\" SET last_login = {last_login} WHERE id = {user_id}")
         .update()
         .await?;
     Ok(key)

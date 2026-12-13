@@ -179,7 +179,7 @@ async fn parties_of(context: &Context, viewer_id: i64, only: Option<i64>) -> lar
     let parties: Vec<PartyRow> = db::query!(
         "SELECT p.id AS id, p.name AS name, p.created_at AS created_at, p.leader_id AS leader_id,
                 l.name AS leader_name, l.email AS leader_email
-           FROM party p JOIN user l ON l.id = p.leader_id
+           FROM party p JOIN \"user\" l ON l.id = p.leader_id
           WHERE (p.leader_id = {viewer_id} OR p.id IN
                   (SELECT party_id FROM party_membership WHERE member_id = {viewer_id} AND status = 'active'))
             AND ({any} OR p.id = {only})
@@ -203,7 +203,7 @@ async fn parties_of(context: &Context, viewer_id: i64, only: Option<i64>) -> lar
                 END AS avatar_url,
                 (u.avatar_url = '' OR u.avatar_source = 'gravatar') AND u.email <> ''
                   AND NOT (u.avatar_source = 'uploaded' AND u.uploaded_avatar <> '') AS use_gravatar
-           FROM party_membership m JOIN user u ON u.id = m.member_id
+           FROM party_membership m JOIN \"user\" u ON u.id = m.member_id
           WHERE m.party_id IN (SELECT value FROM json_each({ids}))
           ORDER BY m.id"
     )
@@ -293,7 +293,7 @@ async fn invites(viewer_id: i64) -> laravel::Result<Vec<PartyInvite>> {
     let rows: Vec<InviteRow> = db::query!(
         "SELECT m.id AS membership_id, p.name AS party_name, l.name AS leader, l.email AS email
            FROM party_membership m
-           JOIN party p ON p.id = m.party_id JOIN user l ON l.id = p.leader_id
+           JOIN party p ON p.id = m.party_id JOIN \"user\" l ON l.id = p.leader_id
           WHERE m.member_id = {viewer_id} AND m.status = 'invited'
           ORDER BY m.id"
     )
@@ -331,7 +331,7 @@ async fn companions(viewer_id: i64) -> laravel::Result<Vec<Companion>> {
                 END AS avatar_url,
                 (avatar_url = '' OR avatar_source = 'gravatar') AND email <> ''
                   AND NOT (avatar_source = 'uploaded' AND uploaded_avatar <> '') AS use_gravatar
-           FROM user WHERE user_type = 'connected' AND manager_id = {viewer_id} ORDER BY id"
+           FROM \"user\" WHERE user_type = 'connected' AND manager_id = {viewer_id} ORDER BY id"
     )
     .select_as()
     .await?;
@@ -581,7 +581,7 @@ async fn invitable(identifier: &str) -> laravel::Result<Vec<InvitableRow>> {
         return Ok(Vec::new());
     }
     let by_email: Vec<InvitableRow> = db::query!(
-        "SELECT id, language FROM user WHERE user_type = 'active' AND email = {identifier} COLLATE NOCASE
+        "SELECT id, language FROM \"user\" WHERE user_type = 'active' AND email = {identifier} COLLATE NOCASE
           ORDER BY id LIMIT 1"
     )
     .select_as()
@@ -590,7 +590,7 @@ async fn invitable(identifier: &str) -> laravel::Result<Vec<InvitableRow>> {
         return Ok(by_email);
     }
     db::query!(
-        "SELECT id, language FROM user WHERE user_type = 'active' AND discord_username = {identifier} COLLATE NOCASE
+        "SELECT id, language FROM \"user\" WHERE user_type = 'active' AND discord_username = {identifier} COLLATE NOCASE
           ORDER BY id LIMIT 2"
     )
     .select_as()
@@ -608,7 +608,7 @@ struct ActiveMembership {
 async fn active_membership(viewer_id: i64, party_id: i64) -> laravel::Result<Option<ActiveMembership>> {
     db::query!(
         "SELECT p.name AS party_name, u.name AS actor_name, u.email AS actor_email
-           FROM party_membership m JOIN party p ON p.id = m.party_id JOIN user u ON u.id = m.member_id
+           FROM party_membership m JOIN party p ON p.id = m.party_id JOIN \"user\" u ON u.id = m.member_id
           WHERE m.party_id = {party_id} AND m.member_id = {viewer_id} AND m.status = 'active'"
     )
     .select_one_as()
@@ -773,7 +773,7 @@ pub(crate) async fn add_companion(Params(party_id): Params<i64>, request: Reques
             return Ok(CompanionOutcome::NoSuchCompanion);
         }
         let owned: Vec<OwnedCompanion> = db::query!(
-            "SELECT id, name FROM user WHERE user_type = 'connected' AND manager_id = {viewer_id} ORDER BY id"
+            "SELECT id, name FROM \"user\" WHERE user_type = 'connected' AND manager_id = {viewer_id} ORDER BY id"
         )
         .select_as()
         .await?;
@@ -920,7 +920,7 @@ pub(crate) async fn consent(Params(party_id): Params<i64>, request: Request) -> 
         "UPDATE party_membership SET consent_mode = {raw_mode}
           WHERE party_id = {party_id} AND member_id = {viewer_id} AND status = 'active'
             AND party_id NOT IN (SELECT id FROM party WHERE leader_id = {viewer_id})
-            AND member_id NOT IN (SELECT id FROM user WHERE user_type = 'connected')"
+            AND member_id NOT IN (SELECT id FROM \"user\" WHERE user_type = 'connected')"
     )
     .update()
     .await?;
@@ -996,10 +996,11 @@ pub(crate) async fn create_companion(request: Request) -> laravel::Result<Respon
         }
     };
     let manager_id = viewer.id;
-    let existing = db::query!("SELECT COUNT(*) FROM user WHERE user_type = 'connected' AND manager_id = {manager_id}")
-        .scalar::<i64>()
-        .await?
-        .unwrap_or(0);
+    let existing =
+        db::query!("SELECT COUNT(*) FROM \"user\" WHERE user_type = 'connected' AND manager_id = {manager_id}")
+            .scalar::<i64>()
+            .await?
+            .unwrap_or(0);
     if existing >= MAX_COMPANIONS {
         let echo = FieldEcho {
             value: typed,
@@ -1020,7 +1021,7 @@ pub(crate) async fn create_companion(request: Request) -> laravel::Result<Respon
     let now = context.now_stored();
     let revision = laravel::str::uuid().simple().to_string();
     db::query!(
-        "INSERT INTO user (password, last_login, is_superuser, date_joined, email, is_active, is_staff, name,
+        "INSERT INTO \"user\" (password, last_login, is_superuser, date_joined, email, is_active, is_staff, name,
              slug, user_type, username, discord_username, avatar_url, claim_token, email_verified,
              email_verification_sent_at, pending_email, age_band, privacy_revision, language, avatar_source,
              uploaded_avatar, manager_id)
@@ -1040,11 +1041,12 @@ pub(crate) async fn update_companion(Params(slug): Params<String>, request: Requ
     let context = Context::load(&request).await?;
     let viewer = viewer_or_login!(context);
     let manager_id = viewer.id;
-    let managed =
-        db::query!("SELECT 1 FROM user WHERE slug = {slug} AND manager_id = {manager_id} AND user_type = 'connected'")
-            .scalar::<i64>()
-            .await?
-            .is_some();
+    let managed = db::query!(
+        "SELECT 1 FROM \"user\" WHERE slug = {slug} AND manager_id = {manager_id} AND user_type = 'connected'"
+    )
+    .scalar::<i64>()
+    .await?
+    .is_some();
     if !managed {
         return Err(laravel::abort(404));
     }
@@ -1066,7 +1068,7 @@ pub(crate) async fn update_companion(Params(slug): Params<String>, request: Requ
         }
     };
     db::query!(
-        "UPDATE user SET name = {name}
+        "UPDATE \"user\" SET name = {name}
           WHERE slug = {slug} AND manager_id = {manager_id} AND user_type = 'connected'"
     )
     .update()

@@ -131,7 +131,7 @@ async fn manager_ids(sphere_id: i64) -> laravel::Result<Vec<i64>> {
 async fn approvals(event_id: i64) -> laravel::Result<Vec<ApprovalRow>> {
     db::query!(
         "SELECT a.user_id AS user_id, u.name AS name, u.email AS email, a.creation_time AS creation_time
-           FROM event_deletion_approval a JOIN user u ON u.id = a.user_id
+           FROM event_deletion_approval a JOIN \"user\" u ON u.id = a.user_id
           WHERE a.event_id = {event_id} ORDER BY a.creation_time, a.id"
     )
     .select_as()
@@ -194,7 +194,7 @@ async fn ask(
     let payload = serde_json::json!({ "event_slug": event.slug }).to_string();
     let now = panel.context.now_stored();
     for recipient_id in recipients {
-        let row: Option<RecipientRow> = db::query!(tx, "SELECT id, language FROM user WHERE id = {recipient_id}")
+        let row: Option<RecipientRow> = db::query!(tx, "SELECT id, language FROM \"user\" WHERE id = {recipient_id}")
             .select_one_as()
             .await?;
         let Some(recipient) = row else {
@@ -259,7 +259,7 @@ async fn record(panel: &Panel) -> laravel::Result<Decision> {
         match &decision {
             Decision::Requested(missing, recipients) => {
                 let requester: Option<(String, String)> =
-                    db::query!(tx, "SELECT name, email FROM user WHERE id = {user_id}")
+                    db::query!(tx, "SELECT name, email FROM \"user\" WHERE id = {user_id}")
                         .select_one_as()
                         .await?;
                 let requester = requester.map_or_default(|(name, email)| display_name(&name, &email));

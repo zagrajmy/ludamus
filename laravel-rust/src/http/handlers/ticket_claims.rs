@@ -146,9 +146,10 @@ impl Mailable for ClaimMail {
 /// Django's `address_languages`: the account at that address speaks its language; an address
 /// with no account is mailed in the site's.
 async fn address_locale(address: &str) -> laravel::Result<Locale> {
-    let language: Option<String> = db::query!("SELECT language FROM user WHERE email = {address} ORDER BY id LIMIT 1")
-        .scalar::<String>()
-        .await?;
+    let language: Option<String> =
+        db::query!("SELECT language FROM \"user\" WHERE email = {address} ORDER BY id LIMIT 1")
+            .scalar::<String>()
+            .await?;
     Ok(if language.as_deref() == Some("en") {
         Locale::En
     } else {
@@ -207,7 +208,7 @@ async fn send_claim_link(
 /// Django's `owns_order_email`: the account proved the address the order was bought with.
 async fn owns_order_email(viewer: &Viewer, order_email: &str) -> laravel::Result<bool> {
     let user_id = viewer.id;
-    let verified: Option<bool> = db::query!("SELECT email_verified FROM user WHERE id = {user_id}")
+    let verified: Option<bool> = db::query!("SELECT email_verified FROM \"user\" WHERE id = {user_id}")
         .scalar::<bool>()
         .await?;
     Ok(verified == Some(true) && !viewer.email.is_empty() && viewer.email.to_lowercase() == order_email.to_lowercase())

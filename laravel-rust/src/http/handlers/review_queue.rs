@@ -178,7 +178,7 @@ async fn pending_proposals(event_id: i64, presenter: Option<i64>) -> laravel::Re
                 COALESCE(NULLIF(u.name, ''), s.facilitator_name, '') AS host,
                 COALESCE(u.email, '') AS host_email
            FROM session s
-           LEFT JOIN user u ON u.id = s.presenter_id
+           LEFT JOIN \"user\" u ON u.id = s.presenter_id
           WHERE s.event_id = {event_id} AND s.status = 'pending' AND s.deleted_at IS NULL
             AND NOT EXISTS (SELECT 1 FROM agenda_item a WHERE a.session_id = s.id)
             AND ({presenter} IS NULL OR s.presenter_id = {presenter})

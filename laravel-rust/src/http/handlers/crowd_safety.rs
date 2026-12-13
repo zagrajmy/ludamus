@@ -73,7 +73,7 @@ async fn candidates(owner_id: i64) -> laravel::Result<Vec<Candidate>> {
                 (u.avatar_url = '' OR u.avatar_source = 'gravatar') AND u.email <> ''
                   AND NOT (u.avatar_source = 'uploaded' AND u.uploaded_avatar <> '') AS use_gravatar,
                 EXISTS (SELECT 1 FROM shadowban b WHERE b.owner_id = {owner_id} AND b.target_id = u.id) AS banned
-           FROM user u
+           FROM \"user\" u
           WHERE u.id <> {owner_id} AND (
                 u.id IN (SELECT p.user_id FROM session_participant p JOIN session s ON s.id = p.session_id
                           WHERE s.presenter_id = {owner_id})
@@ -159,7 +159,7 @@ pub(crate) async fn update(request: Request) -> laravel::Result<Response> {
     let identifier = field("identifier").trim();
     if !identifier.is_empty() {
         let target: Option<i64> = db::query!(
-            "SELECT id FROM user WHERE lower(username) = lower({identifier}) OR lower(email) = lower({identifier})
+            "SELECT id FROM \"user\" WHERE lower(username) = lower({identifier}) OR lower(email) = lower({identifier})
               ORDER BY id LIMIT 1"
         )
         .scalar::<i64>()
@@ -175,7 +175,7 @@ pub(crate) async fn update(request: Request) -> laravel::Result<Response> {
     }
     let slug = field("slug");
     if !slug.is_empty() {
-        let target: Option<i64> = db::query!("SELECT id FROM user WHERE slug = {slug}")
+        let target: Option<i64> = db::query!("SELECT id FROM \"user\" WHERE slug = {slug}")
             .scalar::<i64>()
             .await?;
         let target_id = target.ok_or_else(|| laravel::abort(404))?;

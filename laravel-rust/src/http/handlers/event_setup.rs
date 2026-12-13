@@ -24,7 +24,7 @@ impl Mover {
     fn at(&self, moment: &str) -> String {
         parse_stored(moment)
             .and_then(|at| Timestamp::from_microsecond(at.as_microsecond().saturating_add(self.shift)).ok())
-            .map_or_else(|| moment.to_owned(), stored)
+            .map_or_else(|| moment.to_owned(), |at| stored(at).into_string())
     }
 
     fn optional(&self, moment: Option<&str>) -> Option<String> {

@@ -209,7 +209,7 @@ async fn facilitator_named(event_id: i64, display_name: &str) -> laravel::Result
                 f.internal_comment AS internal_comment, f.is_collective AS is_collective,
                 f.organizer_id AS organizer_id, o.name AS organizer_name, f.id AS pk, f.slug AS slug,
                 f.user_id AS user_id
-           FROM facilitator f LEFT JOIN user o ON o.id = f.organizer_id
+           FROM facilitator f LEFT JOIN \"user\" o ON o.id = f.organizer_id
           WHERE f.event_id = {event_id} AND f.display_name = {display_name} AND f.deleted_at IS NULL
           ORDER BY f.id LIMIT 1"
     )

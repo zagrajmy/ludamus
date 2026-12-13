@@ -203,7 +203,7 @@ async fn list_rows(query: &ListQuery<'_>) -> laravel::Result<Vec<ListRow>> {
            AND ({status} = '' OR ({status} = 'scheduled' AND EXISTS (SELECT 1 FROM agenda_item a WHERE a.session_id = s.id))
                 OR (s.status = {status} AND NOT EXISTS (SELECT 1 FROM agenda_item a WHERE a.session_id = s.id)))
            AND ({search} = '' OR s.title LIKE {pattern} OR s.facilitator_name LIKE {pattern}
-                OR EXISTS (SELECT 1 FROM user u WHERE u.id = s.presenter_id AND u.name LIKE {pattern})
+                OR EXISTS (SELECT 1 FROM \"user\" u WHERE u.id = s.presenter_id AND u.name LIKE {pattern})
                 OR EXISTS (SELECT 1 FROM session_field_value v WHERE v.session_id = s.id
                            AND (v.value LIKE {pattern} OR v.value LIKE {encoded})))
            AND ({track_id} IS NULL OR EXISTS (SELECT 1 FROM session_tracks st
@@ -613,7 +613,7 @@ pub(crate) async fn show(
                 c.name AS category_name, u.name AS presenter_name, u.email AS presenter_email
          FROM session s
          LEFT JOIN proposal_category c ON c.id = s.category_id
-         LEFT JOIN user u ON u.id = s.presenter_id
+         LEFT JOIN \"user\" u ON u.id = s.presenter_id
          WHERE s.id = {proposal_id} AND s.event_id = {event_id} AND s.deleted_at IS NULL"
     )
     .select_one_as()

@@ -161,7 +161,7 @@ pub(super) async fn list_tracks(actor: &Actor, args: Args) -> Outcome {
     .await?;
     let managers: Vec<Linked> = db::query!(
         "SELECT tm.track_id AS track_id, u.id AS id, u.name AS name FROM track_managers tm
-           JOIN user u ON u.id = tm.user_id JOIN track t ON t.id = tm.track_id
+           JOIN \"user\" u ON u.id = tm.user_id JOIN track t ON t.id = tm.track_id
           WHERE t.event_id = {event_id} ORDER BY u.name, u.id"
     )
     .select_as()
@@ -495,7 +495,7 @@ pub(super) async fn list_facilitators(actor: &Actor, args: Args) -> Outcome {
                   WHERE sf.facilitator_id = f.id AND s.deleted_at IS NULL) AS session_count,
                 f.slug AS slug, f.user_id AS user_id
            FROM facilitator f
-           LEFT JOIN user organizer ON organizer.id = f.organizer_id
+           LEFT JOIN \"user\" organizer ON organizer.id = f.organizer_id
            LEFT JOIN event fe ON fe.id = f.event_id
            LEFT JOIN guild_membership gm
                   ON f.user_id IS NOT NULL AND gm.member_id = f.user_id AND gm.sphere_id = fe.sphere_id

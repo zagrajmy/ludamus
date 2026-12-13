@@ -1,6 +1,7 @@
 //! Django's chat endpoints the client calls on every page (`gates/web/django/parley/`): the pass
 //! `/parley/bootstrap/` hands out, the people search and the conversation list.
 
+use crate::stamp::Stamp;
 use crate::write;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
@@ -86,7 +87,7 @@ impl PersonRow {
 /// Django's `ParleyConversationRepository.is_eligible`: direct messages are open from 16.
 async fn is_eligible(user_id: i64) -> laravel::Result<bool> {
     Ok(db::query!(
-        "SELECT EXISTS (SELECT 1 FROM user WHERE id = {user_id} AND is_active AND user_type = 'active'
+        "SELECT EXISTS (SELECT 1 FROM \"user\" WHERE id = {user_id} AND is_active AND user_type = 'active'
                           AND age_band = '16_plus')"
     )
     .scalar::<bool>()
@@ -118,7 +119,7 @@ pub(crate) async fn people(Query(search): Query<Search>, request: Request) -> la
             "SELECT u.id, u.name, u.email,
                     CASE WHEN u.avatar_source = 'uploaded' AND u.uploaded_avatar <> ''
                          THEN '/media/' || u.uploaded_avatar ELSE u.avatar_url END AS avatar_url
-               FROM user u
+               FROM \"user\" u
               WHERE u.is_active AND u.user_type = 'active' AND u.age_band = '16_plus'
                 AND (u.name LIKE {pattern} ESCAPE {ESCAPE} OR LOWER(u.username) = LOWER({query}))
                 AND u.id <> {user_id}
@@ -219,7 +220,7 @@ async fn conversations_of(user_id: i64, direct: bool) -> laravel::Result<Vec<Con
                      THEN '/media/' || u.uploaded_avatar ELSE u.avatar_url END AS avatar_url
            FROM parley_conversation c
            JOIN parley_conversation_member m ON m.conversation_id = c.id
-           JOIN user u ON u.id = m.user_id
+           JOIN \"user\" u ON u.id = m.user_id
           WHERE c.id IN (SELECT conversation_id FROM parley_conversation_member
                           WHERE user_id = {user_id} AND state IN ('active', 'request'))
           ORDER BY c.created_at DESC, c.id DESC, m.joined_at, m.id"
@@ -306,7 +307,7 @@ async fn blocked_by(user_id: i64) -> laravel::Result<Vec<Person>> {
         "SELECT u.id, u.name, u.email,
                 CASE WHEN u.avatar_source = 'uploaded' AND u.uploaded_avatar <> ''
                      THEN '/media/' || u.uploaded_avatar ELSE u.avatar_url END AS avatar_url
-           FROM parley_block b JOIN user u ON u.id = b.blocked_id
+           FROM parley_block b JOIN \"user\" u ON u.id = b.blocked_id
           WHERE b.blocker_id = {user_id}
           ORDER BY u.name, b.blocked_id"
     )
@@ -373,7 +374,7 @@ impl Room {
     }
 }
 
-fn ago(now: Timestamp, hours: i64) -> String {
+fn ago(now: Timestamp, hours: i64) -> Stamp {
     stored(
         now.saturating_sub(SignedDuration::from_hours(hours))
             .unwrap_or(Timestamp::MIN),
@@ -625,7 +626,7 @@ async fn holder_row(user_id: i64) -> laravel::Result<Option<HolderRow>> {
         "SELECT u.name, u.email, u.age_band,
                 CASE WHEN u.avatar_source = 'uploaded' AND u.uploaded_avatar <> ''
                      THEN '/media/' || u.uploaded_avatar ELSE u.avatar_url END AS avatar_url
-           FROM user u WHERE u.id = {user_id} AND u.is_active AND u.user_type = 'active'"
+           FROM \"user\" u WHERE u.id = {user_id} AND u.is_active AND u.user_type = 'active'"
     )
     .select_one_as::<HolderRow>()
     .await
@@ -1030,7 +1031,7 @@ pub(crate) async fn block(request: Request) -> laravel::Result<Response> {
     if blocked_id == user_id {
         return Ok(refused(StatusCode::UNPROCESSABLE_ENTITY, "invalid"));
     }
-    let exists = db::query!("SELECT EXISTS (SELECT 1 FROM user WHERE id = {blocked_id})")
+    let exists = db::query!("SELECT EXISTS (SELECT 1 FROM \"user\" WHERE id = {blocked_id})")
         .scalar::<bool>()
         .await?
         .unwrap_or(false);

@@ -280,7 +280,7 @@ async fn track_rows(event_id: i64) -> laravel::Result<Vec<TrackRow>> {
     .await?;
     let managers: Vec<ManagerRow> = db::query!(
         "SELECT tm.track_id AS track_id, u.name AS name
-           FROM track_managers tm JOIN track t ON t.id = tm.track_id JOIN user u ON u.id = tm.user_id
+           FROM track_managers tm JOIN track t ON t.id = tm.track_id JOIN \"user\" u ON u.id = tm.user_id
           WHERE t.event_id = {event_id}
           ORDER BY u.name"
     )
@@ -315,7 +315,7 @@ async fn dashboard(event_id: i64) -> laravel::Result<Dashboard> {
                 COUNT(DISTINCT a.id) AS scheduled_count,
                 COUNT(DISTINCT CASE WHEN s.schedule_confirmed THEN a.id END) AS confirmed_count
            FROM facilitator f
-           LEFT JOIN user u ON u.id = f.organizer_id
+           LEFT JOIN \"user\" u ON u.id = f.organizer_id
            LEFT JOIN session_facilitators sf ON sf.facilitator_id = f.id
            LEFT JOIN session s ON s.id = sf.session_id
            LEFT JOIN agenda_item a ON a.session_id = s.id
@@ -583,7 +583,7 @@ async fn track_view(panel: &Panel, track: i64) -> laravel::Result<TrackView> {
            JOIN session_facilitators sf ON sf.facilitator_id = f.id
            JOIN session_tracks st ON st.session_id = sf.session_id
            JOIN agenda_item a ON a.session_id = sf.session_id
-           LEFT JOIN user u ON u.id = f.organizer_id
+           LEFT JOIN \"user\" u ON u.id = f.organizer_id
           WHERE f.event_id = {event_id} AND f.deleted_at IS NULL AND st.track_id = {track}
           ORDER BY f.display_name, f.id"
     )

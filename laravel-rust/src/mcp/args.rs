@@ -154,7 +154,7 @@ fn aware_datetime(value: &Value) -> Result<Aware, &'static str> {
         Value::Null | Value::Bool(_) | Value::Array(_) | Value::Object(_) => return Err(INVALID),
     };
     Ok(Aware {
-        stored: crate::http::context::stored(instant),
+        stored: crate::http::context::stored(instant).into_string(),
         echoed: echo(instant, offset),
     })
 }

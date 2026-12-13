@@ -133,7 +133,7 @@ async fn session(context: &Context, slug: &str, session_id: i64) -> laravel::Res
          FROM session s
          JOIN event e ON e.id = s.event_id
          JOIN sphere sp ON sp.id = e.sphere_id
-         LEFT JOIN user u ON u.id = s.presenter_id
+         LEFT JOIN \"user\" u ON u.id = s.presenter_id
          WHERE s.id = {session_id} AND e.slug = {slug} AND e.sphere_id = {sphere_id}
            AND s.deleted_at IS NULL AND e.deleted_at IS NULL"
     )
@@ -429,7 +429,7 @@ async fn announcements(
     let session_id = row.session_id;
     let recipients: Vec<Recipient> = db::query!(
         tx,
-        "SELECT id, email, email_verified, language FROM user
+        "SELECT id, email, email_verified, language FROM \"user\"
          WHERE id IN (SELECT presenter_id FROM session WHERE id = {session_id}
                       UNION SELECT f.user_id FROM session_facilitators sf JOIN facilitator f ON f.id = sf.facilitator_id
                             WHERE sf.session_id = {session_id})

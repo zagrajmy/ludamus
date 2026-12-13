@@ -165,7 +165,7 @@ pub(crate) async fn index(request: Request) -> laravel::Result<Response> {
     let sphere_id = context.sphere.id;
     let rows: Vec<MemberRow> = db::query!(
         "SELECT m.user_id AS user_id, u.name AS name, COALESCE(u.email, '') AS email, m.role AS role
-           FROM sphere_managers m JOIN user u ON u.id = m.user_id
+           FROM sphere_managers m JOIN \"user\" u ON u.id = m.user_id
           WHERE m.sphere_id = {sphere_id} ORDER BY u.name, m.id"
     )
     .select_as()
@@ -188,7 +188,7 @@ pub(crate) async fn index(request: Request) -> laravel::Result<Response> {
         let open: Vec<InvitationRow> = db::query!(
             "SELECT si.id AS id, si.role AS role, si.note AS note, COALESCE(u.name, '') AS invited_by,
                     si.expires_at AS expires_at
-               FROM sphere_invitation si LEFT JOIN user u ON u.id = si.created_by_id
+               FROM sphere_invitation si LEFT JOIN \"user\" u ON u.id = si.created_by_id
               WHERE si.sphere_id = {sphere_id} AND si.accepted_at IS NULL AND si.expires_at > {now}
               ORDER BY si.creation_time DESC, si.id DESC"
         )
@@ -380,7 +380,7 @@ async fn open_invitation(context: &Context, token: &str) -> laravel::Result<Opti
     let (sphere_id, now, hash) = (context.sphere.id, context.now_stored(), token_hash(token));
     db::query!(
         "SELECT si.id AS id, si.role AS role, COALESCE(u.name, '') AS invited_by
-           FROM sphere_invitation si LEFT JOIN user u ON u.id = si.created_by_id
+           FROM sphere_invitation si LEFT JOIN \"user\" u ON u.id = si.created_by_id
           WHERE si.sphere_id = {sphere_id} AND si.token_hash = {hash}
             AND si.accepted_at IS NULL AND si.expires_at > {now}"
     )

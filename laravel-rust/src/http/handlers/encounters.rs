@@ -371,7 +371,7 @@ async fn over_invite_limit(context: &Context, creator_id: i64, wanted: &[&String
             .saturating_sub(SignedDuration::from_hours(NEW_CREATOR_AGE_HOURS))
             .unwrap_or(context.now),
     );
-    let joined: Option<String> = db::query!("SELECT date_joined FROM user WHERE id = {creator_id}")
+    let joined: Option<String> = db::query!("SELECT date_joined FROM \"user\" WHERE id = {creator_id}")
         .scalar()
         .await?;
     let limit = if joined.is_some_and(|joined| joined >= week_ago) {
@@ -409,7 +409,7 @@ async fn encounter(context: &Context, code: &str) -> laravel::Result<Option<Enco
                 e.start_time AS start_time, e.end_time AS end_time, e.place AS place,
                 e.max_participants AS max_participants, e.share_code AS share_code, e.is_public AS is_public,
                 e.creator_id AS creator_id, u.name AS creator_name, u.email AS creator_email
-           FROM encounter e JOIN user u ON u.id = e.creator_id
+           FROM encounter e JOIN \"user\" u ON u.id = e.creator_id
           WHERE e.share_code = {code} AND e.sphere_id = {sphere_id}"
     )
     .select_one_as()
@@ -422,7 +422,7 @@ async fn taken(encounter_id: i64) -> laravel::Result<i64> {
         "SELECT (SELECT COUNT(*) FROM encounter_rsvp WHERE encounter_id = {encounter_id})
               + (SELECT COUNT(*) FROM encounter_invitee i
                   WHERE i.encounter_id = {encounter_id} AND i.status = 'accepted'
-                    AND NOT EXISTS (SELECT 1 FROM encounter_rsvp r JOIN user u ON u.id = r.user_id
+                    AND NOT EXISTS (SELECT 1 FROM encounter_rsvp r JOIN \"user\" u ON u.id = r.user_id
                                      WHERE r.encounter_id = {encounter_id} AND lower(u.email) = lower(i.email)))"
     )
     .scalar::<i64>()
@@ -608,7 +608,7 @@ pub(crate) async fn show(Params(code): Params<String>, request: Request) -> lara
     };
     let encounter_id = row.id;
     let attendees: Vec<AttendeeRow> = db::query!(
-        "SELECT u.name AS name, u.email AS email FROM encounter_rsvp r JOIN user u ON u.id = r.user_id
+        "SELECT u.name AS name, u.email AS email FROM encounter_rsvp r JOIN \"user\" u ON u.id = r.user_id
           WHERE r.encounter_id = {encounter_id} ORDER BY r.creation_time, r.id"
     )
     .select_as()

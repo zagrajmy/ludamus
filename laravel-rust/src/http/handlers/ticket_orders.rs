@@ -208,7 +208,7 @@ async fn paid(
     let changes = Changes {
         payment_intent: Some(event.payment_intent.clone()),
         email: (!event.email.is_empty()).then(|| event.email.clone()),
-        paid_at: Some(now.clone()),
+        paid_at: Some(now.clone().into_string()),
         refunded_at: None,
     };
     if !move_order(tx, order.id, "paid", &changes).await? {
@@ -308,7 +308,7 @@ async fn send_link(tx: &mut db::AnyTransaction<'_>, order_id: i64, typed: &str, 
     let (to, language) = if let Some(buyer_id) = order.buyer_id {
         let reader: Option<Reader> = db::query!(
             tx,
-            "SELECT email, email_verified, language FROM user WHERE id = {buyer_id}"
+            "SELECT email, email_verified, language FROM \"user\" WHERE id = {buyer_id}"
         )
         .select_one_as()
         .await?;
@@ -322,7 +322,7 @@ async fn send_link(tx: &mut db::AnyTransaction<'_>, order_id: i64, typed: &str, 
     } else {
         let language = db::query!(
             tx,
-            "SELECT language FROM user WHERE email = {address} ORDER BY id LIMIT 1"
+            "SELECT language FROM \"user\" WHERE email = {address} ORDER BY id LIMIT 1"
         )
         .scalar::<String>()
         .await?
@@ -427,7 +427,7 @@ async fn refunded(tx: &mut db::AnyTransaction<'_>, charge: &serde_json::Value) -
         return Ok(Outcome::PartlyRefunded);
     }
     let changes = Changes {
-        refunded_at: Some(stored(laravel::now().timestamp())),
+        refunded_at: Some(stored(laravel::now().timestamp()).into_string()),
         ..Changes::default()
     };
     Ok(if move_order(tx, order_id, "refunded", &changes).await? {

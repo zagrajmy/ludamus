@@ -85,7 +85,7 @@ pub(crate) async fn index(Params(slug): Params<String>, request: Request) -> lar
     .await?;
     let managers: Vec<Assignment> = db::query!(
         "SELECT tm.track_id AS track_id, u.name AS name FROM track_managers tm
-         JOIN track t ON t.id = tm.track_id JOIN user u ON u.id = tm.user_id
+         JOIN track t ON t.id = tm.track_id JOIN \"user\" u ON u.id = tm.user_id
          WHERE t.event_id = {event_id}"
     )
     .select_as()
@@ -131,7 +131,7 @@ async fn event_spaces(event_id: i64) -> laravel::Result<Vec<Named>> {
 async fn sphere_managers(sphere_id: i64) -> laravel::Result<Vec<Named>> {
     db::query!(
         "SELECT u.id AS id, CASE WHEN u.name <> '' THEN u.name ELSE u.username END AS name
-         FROM sphere_managers m JOIN user u ON u.id = m.user_id
+         FROM sphere_managers m JOIN \"user\" u ON u.id = m.user_id
          WHERE m.sphere_id = {sphere_id} AND m.role = 'manager' ORDER BY u.name, u.id"
     )
     .select_as()

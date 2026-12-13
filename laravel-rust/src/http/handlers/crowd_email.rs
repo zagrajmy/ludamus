@@ -64,7 +64,7 @@ impl EmailRow {
 async fn email_row(user_id: i64) -> laravel::Result<Option<EmailRow>> {
     db::query!(
         "SELECT email, email_verified, pending_email, email_verification_sent_at, language
-           FROM user WHERE id = {user_id}"
+           FROM \"user\" WHERE id = {user_id}"
     )
     .select_one_as()
     .await
@@ -171,7 +171,7 @@ pub(crate) async fn resend(request: Request) -> laravel::Result<Response> {
                 .unwrap_or(context.now),
         );
         let claimed = db::query!(
-            "UPDATE user SET email_verification_sent_at = {now}
+            "UPDATE \"user\" SET email_verification_sent_at = {now}
               WHERE id = {user_id} AND (email_verification_sent_at IS NULL OR email_verification_sent_at <= {cutoff})"
         )
         .update()

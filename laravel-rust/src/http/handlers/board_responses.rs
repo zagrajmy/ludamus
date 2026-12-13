@@ -133,8 +133,8 @@ macro_rules! response_select {
             " AS stage
                FROM listing_response r
                JOIN listing l ON l.id = r.listing_id
-               JOIN user u ON u.id = r.user_id
-               JOIN user a ON a.id = l.author_id
+               JOIN \"user\" u ON u.id = r.user_id
+               JOIN \"user\" a ON a.id = l.author_id
                LEFT JOIN party p ON p.id = r.party_id ",
             $where
         )
@@ -250,7 +250,7 @@ pub(crate) async fn party_members(party_id: Option<i64>) -> laravel::Result<Vec<
         return Ok(Vec::new());
     };
     let names: Vec<Name> = db::query!(
-        "SELECT u.name AS name FROM party_membership m JOIN user u ON u.id = m.member_id
+        "SELECT u.name AS name FROM party_membership m JOIN \"user\" u ON u.id = m.member_id
           WHERE m.party_id = {party_id} AND m.status = 'active' ORDER BY m.id"
     )
     .select_as()
@@ -290,7 +290,7 @@ async fn language(user_id: i64) -> laravel::Result<Locale> {
     struct Language {
         language: String,
     }
-    let row: Option<Language> = db::query!("SELECT language FROM user WHERE id = {user_id}")
+    let row: Option<Language> = db::query!("SELECT language FROM \"user\" WHERE id = {user_id}")
         .select_one_as()
         .await?;
     Ok(row.map_or(Locale::Pl, |row| locale_of(&row.language)))

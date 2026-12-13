@@ -44,7 +44,7 @@ struct ProfileRow {
 }
 
 async fn profile_row(user_id: i64) -> laravel::Result<ProfileRow> {
-    db::query!("SELECT slug, name, email, pending_email, discord_username FROM user WHERE id = {user_id}")
+    db::query!("SELECT slug, name, email, pending_email, discord_username FROM \"user\" WHERE id = {user_id}")
         .select_one_as()
         .await?
         .ok_or_else(|| laravel::abort(404))
@@ -207,7 +207,7 @@ async fn email_taken(context: &Context, user_id: i64, address: &str) -> laravel:
             .unwrap_or(context.now),
     );
     let taken = db::query!(
-        "SELECT COUNT(*) FROM user WHERE id <> {user_id}
+        "SELECT COUNT(*) FROM \"user\" WHERE id <> {user_id}
            AND (email = {address} COLLATE NOCASE
                 OR (pending_email = {address} COLLATE NOCASE AND email_verification_sent_at >= {since}))"
     )
@@ -248,14 +248,14 @@ pub(crate) async fn update(request: Request) -> laravel::Result<Response> {
     }
     let (user_id, now) = (viewer.id, context.now_stored());
     let (name, discord) = (form.name.clone(), form.discord_username.clone());
-    db::query!("UPDATE user SET name = {name}, discord_username = {discord} WHERE id = {user_id}")
+    db::query!("UPDATE \"user\" SET name = {name}, discord_username = {discord} WHERE id = {user_id}")
         .update()
         .await?;
     let message = match change {
         EmailChange::Unchanged => locale.t("Profile updated successfully!"),
         EmailChange::Cleared => {
             db::query!(
-                "UPDATE user SET email = '', email_verified = 0, pending_email = '', email_verification_sent_at = NULL
+                "UPDATE \"user\" SET email = '', email_verified = 0, pending_email = '', email_verification_sent_at = NULL
                   WHERE id = {user_id}"
             )
             .update()
@@ -264,7 +264,7 @@ pub(crate) async fn update(request: Request) -> laravel::Result<Response> {
         }
         EmailChange::Requested => {
             db::query!(
-                "UPDATE user SET pending_email = {address}, email_verification_sent_at = {now} WHERE id = {user_id}"
+                "UPDATE \"user\" SET pending_email = {address}, email_verification_sent_at = {now} WHERE id = {user_id}"
             )
             .update()
             .await?;

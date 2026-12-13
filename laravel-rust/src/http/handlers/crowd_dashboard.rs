@@ -416,7 +416,7 @@ pub(crate) async fn subscribe(Params(sphere_id): Params<i64>, request: Request) 
     };
     let now = context.now_stored();
     let outcome = write::transaction(async |tx| {
-        let band = db::query!(tx, "SELECT age_band FROM user WHERE id = {user_id}")
+        let band = db::query!(tx, "SELECT age_band FROM \"user\" WHERE id = {user_id}")
             .scalar::<String>()
             .await?
             .unwrap_or_default();
