@@ -84,6 +84,7 @@ export default function ProposalSettings({
                   name="proposal_description"
                   defaultValue={settings.description}
                   describedBy="id_proposal_description_help"
+                  published
                 />
                 <p id="id_proposal_description_help" className="text-xs text-foreground-muted mt-1">
                   {t("Shown above every step of the proposal form.")}
