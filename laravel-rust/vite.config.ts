@@ -35,6 +35,11 @@ const konwencikIconStyles = Object.fromEntries(
   ),
 );
 
+// NOTE: Django's client scripts (the chat, the combobox), imported where they live rather than
+// copied. Their bare imports resolve from this package (`dedupe`), which pins the versions
+// Django's client pins.
+const client = fileURLToPath(new URL("../src/ludamus/client/src", import.meta.url));
+
 export default defineConfig({
   define: {
     __KONWENCIK_ICON_STYLES__: JSON.stringify(konwencikIconStyles),
@@ -69,6 +74,10 @@ export default defineConfig({
     react(),
     tailwindcss(),
   ]),
+  resolve: {
+    alias: { "@client": client },
+    dedupe: ["react", "react-dom", "agents", "@shadcn/react", "@ui-sdk/core", "frimousse"],
+  },
   server: {
     host: "localhost",
     // The app writes to storage/ and Cargo to target/: neither is a change to the frontend.
