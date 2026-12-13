@@ -110,6 +110,75 @@ mod runner {
             .unwrap_or_default())
     }
 
+    /// A mail provider that takes its time: while it "sends", another task writes to the database
+    /// and must not have to wait for the send to finish.
+    struct WritesWhileSending;
+
+    impl laravel::mail::Transport for WritesWhileSending {
+        async fn send(&self, _email: &laravel::mail::Email) -> laravel::Result<laravel::mail::SentMessage> {
+            let elsewhere = laravel::task::spawn(async {
+                db::query!("UPDATE django_migrations SET id = id WHERE 0 = 1")
+                    .update()
+                    .await
+            });
+            match tokio::time::timeout(std::time::Duration::from_secs(1), elsewhere).await {
+                Ok(Ok(Ok(_))) => Ok(laravel::mail::SentMessage::default()),
+                Ok(Ok(Err(error))) => Err(error),
+                Ok(Err(_)) => Err(laravel::Error::msg("the other writer's task ended early")),
+                Err(_) => Err(laravel::Error::msg("another writer waited on the mail being sent")),
+            }
+        }
+    }
+
+    fn slow_mail_app() -> Application {
+        let database = scratch(".sqlite3");
+        let url = format!("sqlite://{}?mode=rwc&journal_mode=wal", database.display());
+        app::configure()
+            .with_config(|config, _| {
+                config
+                    .mail
+                    .add_mailer("slow", laravel::config::mail::MailerConfig::custom("slow"));
+            })
+            .with_services(|app| {
+                app.mail()
+                    .extend("slow", async |_app, _definition| Ok(WritesWhileSending));
+            })
+            .for_testing(env!("CARGO_MANIFEST_DIR"))
+            .with_envs([
+                ("APP_URL", "http://jobs.test".to_owned()),
+                ("DB_CONNECTION", "sqlite".to_owned()),
+                ("DATABASE_URL", url),
+                ("DJANGO_SECRET_KEY", "jobs-test-secret".to_owned()),
+                ("INERTIA_SSR", "false".to_owned()),
+                ("LOG_LEVEL", "error".to_owned()),
+                ("MAIL_MAILER", "slow".to_owned()),
+            ])
+            .create()
+    }
+
+    #[laravel::test(app = slow_mail_app)]
+    async fn a_mail_being_sent_does_not_hold_the_write_lock(_app: Application) -> laravel::Result<()> {
+        seed().await?;
+        db::transaction(async |_| jobs::enqueue(&mail_to("player@example.com"), at(0)).await).await?;
+
+        let ran = jobs::run_due("worker", at(0)).await?;
+        let error = db::query!("SELECT last_error FROM rust_job")
+            .scalar::<String>()
+            .await?
+            .unwrap_or_default();
+        assert_eq!(
+            (ran, error.as_str()),
+            (1, ""),
+            "the mail goes while another request writes"
+        );
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM rust_job").await?,
+            0,
+            "and the finished job is gone"
+        );
+        Ok(())
+    }
+
     #[laravel::test(app = jobs_app)]
     async fn a_rolled_back_write_leaves_no_job(_app: Application) -> laravel::Result<()> {
         seed().await?;

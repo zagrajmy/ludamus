@@ -29,6 +29,7 @@ local linters = new Mapping<String, Step> {
       "poetry.lock",
       "src/ludamus/locale/*/LC_MESSAGES/django.po",
       "experiment/packages/core/test/fixtures/differential/*.json",
+      "experiment/packages/i18n/test/fixtures/django-cases.json",
     )
   }
   ["check-merge-conflict"] = Builtins.check_merge_conflict

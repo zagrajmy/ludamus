@@ -6,6 +6,7 @@
 //! chat off (revoking the passes already issued) or flips the sphere's chat (resyncing
 //! encounter chats): those run in Django's background worker.
 
+use crate::write;
 use laravel::db;
 use laravel::http::{Redirect, UploadedFile};
 use laravel::inertia::{self, props};
@@ -122,7 +123,7 @@ pub(crate) async fn save(sphere_id: i64, patch: &SpherePatch) -> laravel::Result
         organizers_room.unwrap_or(was.parley_organizers_enabled),
         event_chats.unwrap_or(was.parley_events_enabled),
     );
-    db::transaction(async |_tx| {
+    write::transaction(async |_tx| {
         db::query!(
             "UPDATE sphere SET
                  allow_facilitator_session_edit = COALESCE({allow_edit}, allow_facilitator_session_edit),

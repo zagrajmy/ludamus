@@ -5,6 +5,7 @@
 //! A disabled account's chat passes are revoked (`ParleyRevocationService.revoke_user`), and
 //! its conversations hear their member lists again, by jobs queued with the write.
 
+use crate::write;
 use laravel::db;
 
 use crate::auth0::{UserInfo, looks_like_email};
@@ -68,9 +69,9 @@ async fn by_username_in(tx: &mut db::AnyTransaction<'_>, username: &str) -> lara
         .await
 }
 
-/// Django's `lock_username` (an advisory lock on Postgres): SQLite begins transactions
-/// DEFERRED, so a no-op UPDATE takes the write lock before the identity is read, and two
-/// callbacks for one identity run one after the other.
+/// Django's `lock_username` (an advisory lock on Postgres). On SQLite the transaction already
+/// holds the write lock (`crate::write`), so two callbacks for one identity run one after the
+/// other; this marks the spot a row lock takes on Postgres.
 async fn lock_identity(tx: &mut db::AnyTransaction<'_>, username: &str) -> laravel::Result<()> {
     db::query!(tx, "UPDATE user SET username = username WHERE username = {username}")
         .update()
@@ -215,7 +216,7 @@ pub(crate) struct NewAccount<'a> {
 /// a claim token is redeemed first; else the identity's account is found, or created.
 pub(crate) async fn provision(new: &NewAccount<'_>, claim_token: &str, now: i64) -> laravel::Result<Provisioned> {
     let username = new.info.username();
-    db::transaction_with_attempts(WRITE_ATTEMPTS, async |tx| {
+    write::transaction_with_attempts(WRITE_ATTEMPTS, async |tx| {
         lock_identity(tx, &username).await?;
         let mut claim = None;
         if !claim_token.is_empty() {
@@ -294,7 +295,7 @@ pub(crate) async fn reject(info: &UserInfo, now: i64) -> laravel::Result<()> {
     };
     let provisioned = provision(&new, "", now).await?;
     let user_id = provisioned.account.id;
-    db::transaction_with_attempts(WRITE_ATTEMPTS, async |tx| {
+    write::transaction_with_attempts(WRITE_ATTEMPTS, async |tx| {
         set_age_band(tx, user_id, UNKNOWN).await?;
         db::query!(tx, "UPDATE user SET is_active = 0 WHERE id = {user_id}")
             .update()
@@ -313,7 +314,7 @@ pub(crate) async fn reject(info: &UserInfo, now: i64) -> laravel::Result<()> {
 pub(crate) async fn sync_identity(account: &Account, info: &UserInfo, now: i64) -> laravel::Result<()> {
     let user_id = account.id;
     let slug = account.slug.as_str();
-    db::transaction_with_attempts(WRITE_ATTEMPTS, async |tx| {
+    write::transaction_with_attempts(WRITE_ATTEMPTS, async |tx| {
         lock_identity(tx, &info.username()).await?;
         if !info.picture.is_empty() && info.picture != account.avatar_url {
             let picture = info.picture.as_str();

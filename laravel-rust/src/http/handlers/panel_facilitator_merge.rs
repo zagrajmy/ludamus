@@ -1,6 +1,7 @@
 //! The facilitators' merge tab (Django's `FacilitatorMergePageView`): collect facilitators
 //! into a basket by search, then pick the target and reconcile what they disagree on.
 
+use crate::write;
 use laravel::db;
 use laravel::http::Redirect;
 use laravel::inertia::{self, props};
@@ -465,7 +466,7 @@ async fn apply(panel: &Panel, merge: &Merge) -> laravel::Result<()> {
     let event_id = panel.event.id;
     let now = panel.context.now_stored();
     let target_id = merge.target.id;
-    db::transaction(async |tx| {
+    write::transaction(async |tx| {
         db::query!(
             tx,
             "UPDATE facilitator SET display_name = {merge.display_name}, accreditation_type = {merge.accreditation},

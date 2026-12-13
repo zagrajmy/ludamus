@@ -2,6 +2,7 @@
 //! what their settings page offers, and a patch of their track colours and category icons,
 //! through the panel page's scoping and readers.
 
+use crate::write;
 use laravel::db;
 use laravel::time::tz::TimeZone;
 use serde_json::{Map, Value, json};
@@ -176,7 +177,7 @@ pub(super) async fn update_konwencik_styles(actor: &Actor, mut args: Args) -> Ou
     if colors.iter().any(|(id, _)| !tracks.contains(id)) || icons.iter().any(|(id, _)| !known.contains(id)) {
         return Ok(Err(ToolError::NotFound));
     }
-    let patched = db::transaction(async |_tx| {
+    let patched = write::transaction(async |_tx| {
         let raw: Option<String> = db::query!(
             "SELECT settings_json FROM event_integration WHERE id = {integration_id} AND event_id = {event_id}"
         )

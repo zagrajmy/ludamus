@@ -3,6 +3,7 @@
 //! and track pickers. Every id the form posts is scoped to the panel's event, and an edit
 //! leaves the content-change-log row Django's `SessionContentEditService` writes.
 
+use crate::write;
 use laravel::db;
 use laravel::http::{Redirect, UploadedFile};
 use laravel::inertia::{self, props};
@@ -743,7 +744,7 @@ pub(crate) async fn store(Params(slug): Params<String>, request: Request) -> lar
         status: "pending",
         ident: "",
     };
-    let session_id = db::transaction(async |tx| {
+    let session_id = write::transaction(async |tx| {
         let id = insert_session(tx, event_id, &now, &row).await?;
         answers::save(tx, id, &cleaned.answers, &[]).await?;
         Ok(id)
@@ -917,7 +918,7 @@ pub(crate) async fn update(
     };
     let now = panel.context.now_stored();
     let user_id = panel.user_id;
-    let frees_seats = db::transaction(async |tx| {
+    let frees_seats = write::transaction(async |tx| {
         let Some(old) = session(event_id, proposal_id).await? else {
             return Ok(None);
         };

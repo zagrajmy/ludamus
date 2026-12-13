@@ -2,6 +2,7 @@
 //! `_event_deletion.html` card): enough of the sphere's managers approve and the event goes.
 //! The rules are Django's `specs/event_deletion.py`; every write is scoped to the panel's event.
 
+use crate::write;
 use laravel::db;
 use laravel::http::Redirect;
 use laravel::inertia;
@@ -235,7 +236,7 @@ async fn ask(
 async fn record(panel: &Panel) -> laravel::Result<Decision> {
     let (event_id, sphere_id, user_id) = (panel.event.id, panel.context.sphere.id, panel.user_id);
     let now = panel.context.now_stored();
-    db::transaction(async |tx| {
+    write::transaction(async |tx| {
         let managers = manager_ids(sphere_id).await?;
         let approvers: Vec<(i64,)> = db::query!(
             tx,

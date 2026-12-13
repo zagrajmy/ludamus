@@ -4,6 +4,7 @@
 //! offer and rolls the seat on. The token is the credential, so the claim page needs no
 //! sign-in.
 
+use crate::write;
 use laravel::db;
 use laravel::http::Redirect;
 use laravel::inertia::{self, props};
@@ -306,7 +307,7 @@ pub(crate) async fn claim(Params(token): Params<String>, request: Request) -> la
     let claim = match session.as_ref() {
         None => Claim::Gone,
         Some((session, _)) => {
-            db::transaction(async |tx| {
+            write::transaction(async |tx| {
                 enroll::lock_session(tx, session.id).await?;
                 crowd_dashboard::claim_party(tx, session, &token, &now).await
             })

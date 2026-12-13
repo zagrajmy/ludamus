@@ -4,6 +4,7 @@
 //! Each session, room and log row is read within the URL's event; a foreign one is a 422
 //! that writes nothing, as Django answers.
 
+use crate::write;
 use laravel::db;
 use laravel::http::{Redirect, StatusCode, header};
 use laravel::prelude::*;
@@ -188,7 +189,7 @@ pub(crate) async fn place(event_id: i64, user_id: i64, target: &Target) -> larav
     let auto_confirm = event_row(event_id).await?.is_some_and(|event| event.auto_confirm);
     let (session_id, space_id) = (target.session_id, target.space_id);
     let (start, end) = (stored(target.start), stored(target.end));
-    db::transaction(async |tx| {
+    write::transaction(async |tx| {
         let existing: Option<Placed> = db::query!(
             tx,
             "SELECT space_id, start_time, end_time FROM agenda_item WHERE session_id = {session_id}"
@@ -281,7 +282,7 @@ pub(crate) async fn unassign(Params(slug): Params<String>, request: Request) -> 
         return Ok(unprocessable());
     }
     let user_id = panel.user_id;
-    let logged = db::transaction(async |tx| take_off(tx, event_id, session_id, user_id).await).await?;
+    let logged = write::transaction(async |tx| take_off(tx, event_id, session_id, user_id).await).await?;
     if logged.is_none() {
         return Ok(unprocessable());
     }
@@ -340,7 +341,7 @@ async fn revert(panel: &Panel, log: &LogRow) -> laravel::Result<()> {
     let (event_id, user_id, session_id) = (panel.event.id, panel.user_id, log.session_id);
     let now = stored(laravel::now().timestamp());
     let undo_assign = log.action == "assign";
-    db::transaction(async |tx| {
+    write::transaction(async |tx| {
         if undo_assign {
             db::query!(tx, "DELETE FROM agenda_item WHERE session_id = {session_id}")
                 .update()

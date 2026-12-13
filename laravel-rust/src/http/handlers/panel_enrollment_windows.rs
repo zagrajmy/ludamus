@@ -2,6 +2,7 @@
 //! edit and delete views): when enrollment opens, how many seats it opens and who may enroll.
 //! Every window id the request names is scoped to the event.
 
+use crate::write;
 use laravel::db;
 use laravel::http::Redirect;
 use laravel::inertia::{self, props};
@@ -367,7 +368,7 @@ pub(crate) async fn destroy(
 ) -> laravel::Result<Response> {
     let panel = panel!(request, slug, true);
     let event_id = panel.event.id;
-    let deleted = db::transaction(async |tx| {
+    let deleted = write::transaction(async |tx| {
         let owned = db::query!(
             tx,
             "SELECT COUNT(*) FROM enrollment_config WHERE id = {window_id} AND event_id = {event_id}"

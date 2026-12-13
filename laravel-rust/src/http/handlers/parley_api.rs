@@ -1,6 +1,7 @@
 //! Django's chat endpoints the client calls on every page (`gates/web/django/parley/`): the pass
 //! `/parley/bootstrap/` hands out, the people search and the conversation list.
 
+use crate::write;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use laravel::db;
@@ -1037,7 +1038,7 @@ pub(crate) async fn block(request: Request) -> laravel::Result<Response> {
         return Ok(refused(StatusCode::NOT_FOUND, "not_found"));
     }
     let now = context.now_stored();
-    db::transaction(async |_| {
+    write::transaction(async |_| {
         db::query!(
             "INSERT INTO parley_block (created_at, blocker_id, blocked_id)
              SELECT {now}, {user_id}, {blocked_id}
@@ -1059,7 +1060,7 @@ pub(crate) async fn unblock(Params(blocked_id): Params<i64>, request: Request) -
         Ok(user_id) => user_id,
         Err(response) => return Ok(response),
     };
-    db::transaction(async |_| {
+    write::transaction(async |_| {
         db::query!("DELETE FROM parley_block WHERE blocker_id = {user_id} AND blocked_id = {blocked_id}")
             .update()
             .await?;
@@ -1126,7 +1127,7 @@ async fn answer(request: &Request, conversation_id: i64, state: &str) -> laravel
         Err(response) => return Ok(Err(response)),
     };
     let now = context.now_stored();
-    let answered = db::transaction(async |_| {
+    let answered = write::transaction(async |_| {
         let asked = membership(conversation_id, user_id)
             .await?
             .is_some_and(|member| member.state == "request");
@@ -1169,7 +1170,7 @@ pub(crate) async fn leave(Params(conversation_id): Params<i64>, request: Request
         Err(response) => return Ok(response),
     };
     let now = context.now_stored();
-    let refusal = db::transaction(async |_| {
+    let refusal = write::transaction(async |_| {
         let refusal = match membership(conversation_id, user_id).await? {
             Some(member) if matches!(member.state.as_str(), "active" | "request") => {
                 (!self_managed(&member.kind)).then_some((StatusCode::FORBIDDEN, "forbidden"))

@@ -3,6 +3,7 @@
 //! reparenting it, duplicating a subtree, copying it to another event of the sphere,
 //! deleting it, and reordering siblings. Every space id is read within the URL's event.
 
+use crate::write;
 use std::collections::{HashMap, HashSet};
 
 use laravel::db;
@@ -591,7 +592,7 @@ pub(crate) async fn destroy(
         tracing::error!(%error, "space ids not encoded");
         laravel::abort(500)
     })?;
-    db::transaction(async |tx| {
+    write::transaction(async |tx| {
         db::query!(tx, "DELETE FROM track_spaces WHERE space_id IN (SELECT value FROM json_each({ids}))")
             .delete()
             .await?;
@@ -838,7 +839,7 @@ pub(crate) async fn reorder(Params(slug): Params<String>, request: Request) -> l
     // event is skipped, and the others take their position in the list sent.
     let siblings: HashSet<i64> = children_of(&spaces, input.parent_pk).map(|space| space.id).collect();
     let now = crate::http::context::stored(laravel::now().timestamp());
-    db::transaction(async |tx| {
+    write::transaction(async |tx| {
         for (order, id) in (0_i64..).zip(&ids).filter(|(_, id)| siblings.contains(id)) {
             db::query!(
                 tx,

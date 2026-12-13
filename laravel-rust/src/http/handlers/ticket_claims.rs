@@ -6,6 +6,7 @@
 //! write names the order by its secret reference, scoped to the event and to an order that
 //! is still a guest's or already the viewer's.
 
+use crate::write;
 use laravel::db;
 use laravel::http::Redirect;
 use laravel::inertia::{self, props};
@@ -94,7 +95,7 @@ fn to_login(next: &str) -> Response {
 /// Django's `OrderTicketRepository.claim`: the order and its tickets move to the account,
 /// and only while the order is still a guest's.
 async fn claim(order_id: i64, user_id: i64, now: &str) -> laravel::Result<()> {
-    db::transaction(async |tx| {
+    write::transaction(async |tx| {
         let moved = db::query!(
             tx,
             "UPDATE ticket_order SET buyer_id = {user_id}, guest_client = '', modification_time = {now}

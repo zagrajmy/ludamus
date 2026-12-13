@@ -8,11 +8,13 @@
 //! [`MAX_ATTEMPTS`] the row is `dead`. A claim is a lease: a process that dies mid-job leaves a
 //! `running` row that any worker takes again once [`LEASE`] has passed, so a job runs at least
 //! once (a mail can go twice after a crash between the send and the delete; database effects
-//! commit with the delete and run once). Periodic sweeps are rows keyed by `dedupe_key` that
+//! commit with the delete and run once). A mail or a call to the chat Worker runs with no
+//! transaction open, so a slow provider never holds the write lock. Periodic sweeps are rows keyed by `dedupe_key` that
 //! reschedule themselves after each run.
 //!
 //! The clock is a parameter everywhere, so tests run delayed and periodic jobs without sleeping.
 
+use crate::write;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -195,6 +197,15 @@ impl Job {
             Self::ParleyRevocation { .. } => "parley_revocation",
             Self::ParleyMembership { .. } => "parley_membership",
             Self::Sweep { sweep } => sweep.name(),
+        }
+    }
+
+    /// Whether the job's work is a call to another service and writes nothing here: it runs with
+    /// no transaction open, and only its own row changes once the call has answered.
+    const fn leaves_the_database(&self) -> bool {
+        match self {
+            Self::Mail(_) | Self::ParleyRevocation { .. } | Self::ParleyMembership { .. } => true,
+            Self::AnnouncementFanout { .. } | Self::ExpireOffer { .. } | Self::Sweep { .. } => false,
         }
     }
 
@@ -384,11 +395,20 @@ pub async fn run_due(worker: &str, now: Timestamp) -> laravel::Result<usize> {
             }
         };
         let kind = job.kind();
-        let outcome = db::transaction(async |_| {
-            perform(&job, now).await?;
-            settle(id, worker, job.periodic(), now).await
-        })
-        .await;
+        let outcome = if job.leaves_the_database() {
+            // SAFETY: no transaction is open while the provider or the Worker answers, or every
+            // other writer would wait on the network for the write lock.
+            match perform(&job, now).await {
+                Ok(()) => settle(id, worker, job.periodic(), now).await,
+                Err(error) => Err(error),
+            }
+        } else {
+            write::transaction(async |_| {
+                perform(&job, now).await?;
+                settle(id, worker, job.periodic(), now).await
+            })
+            .await
+        };
         match outcome {
             Ok(()) => {
                 tracing::info!(job = id, kind, "job done");

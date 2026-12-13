@@ -5,6 +5,7 @@
 //! address so the dialog reopens with its errors. Every map and venue id a post names is
 //! read back against the event in the URL; a foreign one reads as "Map not found.".
 
+use crate::write;
 use std::collections::{HashMap, HashSet};
 
 use laravel::db;
@@ -367,7 +368,7 @@ async fn write_pages(map_id: i64, pages: &[Page]) -> laravel::Result<Vec<String>
         db::query!("SELECT event_map_id AS map_id, image FROM event_map_page WHERE event_map_id = {map_id}")
             .select_as()
             .await?;
-    db::transaction(async |tx| {
+    write::transaction(async |tx| {
         db::query!(tx, "DELETE FROM event_map_page WHERE event_map_id = {map_id}")
             .delete()
             .await?;
@@ -517,7 +518,7 @@ pub(crate) async fn attach_spaces(
     if let Some(stranger) = wanted.iter().find(|id| !ours.contains(id)) {
         return Ok(Err(*stranger));
     }
-    db::transaction(async |tx| {
+    write::transaction(async |tx| {
         db::query!(tx, "DELETE FROM event_map_spaces WHERE eventmap_id = {map_id}")
             .delete()
             .await?;
@@ -555,7 +556,7 @@ pub(crate) async fn delete(event_id: i64, map_id: i64) -> laravel::Result<Option
         db::query!("SELECT event_map_id AS map_id, image FROM event_map_page WHERE event_map_id = {map_id}")
             .select_as()
             .await?;
-    db::transaction(async |tx| {
+    write::transaction(async |tx| {
         db::query!(tx, "DELETE FROM event_map_page WHERE event_map_id = {map_id}")
             .delete()
             .await?;

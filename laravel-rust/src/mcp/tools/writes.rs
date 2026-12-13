@@ -2,6 +2,7 @@
 //! the panel page uses. Django runs them with no request language, so its model refusals
 //! read in `LANGUAGE_CODE`, Polish.
 
+use crate::write;
 use laravel::db;
 use serde_json::json;
 
@@ -246,7 +247,7 @@ pub(super) async fn find_or_create_facilitator(actor: &Actor, mut args: Args) ->
         return Ok(Ok(facilitator_json(&found, found.organizer_name.as_deref())));
     }
     let name = display_name.as_str();
-    let created = db::transaction(async |tx| {
+    let created = write::transaction(async |tx| {
         panel_facilitators::insert_facilitator(
             tx,
             panel_facilitators::NewFacilitator {

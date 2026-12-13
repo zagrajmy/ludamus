@@ -5,6 +5,7 @@
 //! Django's `/crowd/email/link/<token>/` page reads it. Django mails it on commit; here the mail
 //! is a job written with the bell (`crate::jobs`).
 
+use crate::write;
 use laravel::db;
 use laravel::inertia;
 use laravel::prelude::*;
@@ -139,7 +140,7 @@ pub(crate) async fn send_confirm_link(
     let (now, empty) = (context.now_stored(), "{}");
     let mail = Mail::new(address.to_owned(), title.clone(), format!("{body}\n\n{url}"));
     // The bell and the mail job commit together; the mail goes once they have.
-    db::transaction(async |_| {
+    write::transaction(async |_| {
         db::query!(
             "INSERT INTO notification (kind, title, body, url, payload, creation_time, read_at, recipient_id)
              VALUES ('email_verification', {title}, {body}, {url}, {empty}, {now}, NULL, {user_id})"

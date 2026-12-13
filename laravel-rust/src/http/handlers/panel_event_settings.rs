@@ -7,6 +7,7 @@
 //! the form field is what is missing. Django's sweep that announces an event to its
 //! followers once its publication time has passed is not ported either.
 
+use crate::write;
 use laravel::db;
 use laravel::http::{Redirect, UploadedFile};
 use laravel::inertia::{self, props};
@@ -695,7 +696,7 @@ pub(crate) async fn patch_event(
     );
     let (replaces_logo, (logo_path, logo_name)) = (patch.logo.is_some(), patch.logo.clone().unwrap_or_default());
     let closes_chat = sets_chat && event_chat_may_close(current.parley_enabled, chat);
-    db::transaction(async |_tx| {
+    write::transaction(async |_tx| {
         db::query!(
             "UPDATE event SET name = COALESCE({name}, name), slug = COALESCE({slug}, slug),
                  description = COALESCE({description}, description), address = COALESCE({address}, address),

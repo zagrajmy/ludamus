@@ -2,6 +2,7 @@
 //! categories with their accepted counts and submission windows, and the delete action,
 //! which refuses a category that still holds proposals.
 
+use crate::write;
 use laravel::db;
 use laravel::http::Redirect;
 use laravel::inertia::{self, props};
@@ -103,7 +104,7 @@ pub(crate) async fn destroy(
     let panel = panel!(request, slug, true);
     let event_id = panel.event.id;
     let back = panel.url("cfp/");
-    let outcome = db::transaction(async |tx| {
+    let outcome = write::transaction(async |tx| {
         let found = db::query!(
             tx,
             "SELECT id FROM proposal_category WHERE event_id = {event_id} AND slug = {category_slug}"
@@ -361,7 +362,7 @@ pub(crate) async fn update(
         inertia::flash("error", panel.t("Category not found."))?;
         return Ok(Redirect::to(panel.url("cfp/")).into_response());
     };
-    db::transaction(async |tx| {
+    write::transaction(async |tx| {
         db::query!(
             tx,
             "UPDATE proposal_category SET name = {name}, description = {description},

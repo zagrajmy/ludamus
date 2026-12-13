@@ -29,7 +29,9 @@ if (!import.meta.env.SSR) {
 
 // The server bundle renders both languages, so it loads Polish up front; the browser only when it needs it.
 await loadCatalog(import.meta.env.SSR ? "pl" : initialLocale());
-if (!import.meta.env.SSR) initPrologue();
+// NOTE: the Inertia plugin finds `createInertiaApp` only as a top-level statement, so a page the
+// prologue reloads holds the module here instead: booting would navigate before the reload.
+if (!import.meta.env.SSR && initPrologue()) await new Promise<never>(() => {});
 
 void createInertiaApp({
   serverHead: true,

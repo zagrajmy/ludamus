@@ -7,6 +7,7 @@
 //! redirects back to the wizard page, which renders the step the POST settled on (flashed for
 //! that one request). A visit without that flash starts the wizard over, as Django's GET does.
 
+use crate::write;
 use std::collections::BTreeMap;
 
 use laravel::db;
@@ -537,7 +538,7 @@ async fn settings(event_id: i64) -> laravel::Result<(String, bool)> {
         description: String,
         allow_anonymous_proposals: bool,
     }
-    db::transaction(async |tx| {
+    write::transaction(async |tx| {
         let found: Option<Settings> = db::query!(
             tx,
             "SELECT description, allow_anonymous_proposals FROM event_proposal_settings WHERE event_id = {event_id}"
@@ -1748,7 +1749,7 @@ async fn write_proposal(
     tracks: &[Track],
 ) -> laravel::Result<String> {
     let proposal = proposal(wizard, state, fields, tracks).await?;
-    db::transaction(async |tx| {
+    write::transaction(async |tx| {
         let facilitator_id = host_row(tx, &proposal).await?;
         let session_id = session_row(tx, &proposal).await?;
         db::query!(

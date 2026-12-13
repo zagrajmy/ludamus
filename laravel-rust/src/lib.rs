@@ -22,6 +22,7 @@ mod propose_form;
 mod tickets;
 mod timetable;
 mod uploads;
+pub mod write;
 mod routes {
     pub(crate) mod web;
 }

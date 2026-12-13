@@ -2,6 +2,7 @@
 //! the description shown above the proposal form, the proposal window, whether the window
 //! is copied onto every category, and anonymous submissions.
 
+use crate::write;
 use laravel::db;
 use laravel::http::Redirect;
 use laravel::inertia::{self, props};
@@ -98,7 +99,7 @@ pub(crate) async fn update(Params(slug): Params<String>, request: Request) -> la
     let anonymous = checked(input.allow_anonymous_proposals.as_deref());
     let apply = checked(input.apply_dates_to_categories.as_deref());
     let event_id = panel.event.id;
-    db::transaction(async |tx| {
+    write::transaction(async |tx| {
         db::query!(
             tx,
             "INSERT INTO event_proposal_settings (event_id, description, allow_anonymous_proposals)

@@ -3,6 +3,7 @@
 //! 250 per call. Each goes through the writer the panel uses: the proposal form's insert and
 //! the schedule tab's placement checks and write.
 
+use crate::write;
 use std::collections::HashSet;
 
 use laravel::db;
@@ -157,7 +158,7 @@ async fn create_one(event_id: i64, draft: &Draft) -> laravel::Result<Result<Stri
                 ident: &draft.source_row_id,
             };
             let now = stored(laravel::now().timestamp());
-            let session_id = db::transaction(async |tx| insert_session(tx, event_id, &now, &row).await).await?;
+            let session_id = write::transaction(async |tx| insert_session(tx, event_id, &now, &row).await).await?;
             tracing::info!(event_id, session_id, "accepted session imported over MCP");
             session_id
         }

@@ -3,6 +3,7 @@
 //! list in the order participants see them, each with its full path and tracks, and the
 //! write that reorders them. Every id is read within the URL's event.
 
+use crate::write;
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use laravel::db;
@@ -200,7 +201,7 @@ pub(crate) async fn reorder(Params(slug): Params<String>, request: Request) -> l
         .filter(|id| !held.contains(id))
         .collect();
     let now = crate::http::context::stored(laravel::now().timestamp());
-    db::transaction(async |tx| {
+    write::transaction(async |tx| {
         for (order, id) in (0_i64..).zip(ids.iter().chain(&rest)) {
             db::query!(
                 tx,

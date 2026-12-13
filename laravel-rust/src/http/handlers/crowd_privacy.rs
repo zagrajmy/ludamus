@@ -1,6 +1,7 @@
 //! The profile's Privacy tab and its age range page (Django's `ProfilePrivacyPageView` and
 //! `ProfileAgeRangePageView`). Both only read and write the viewer's own row.
 
+use crate::write;
 use laravel::db;
 use laravel::http::Redirect;
 use laravel::inertia::{self, props};
@@ -122,7 +123,7 @@ pub(crate) async fn update_age(request: Request) -> laravel::Result<Response> {
             return age_page(&context, Some(answer), None, true).await;
         }
         let revision = laravel::str::uuid().simple().to_string();
-        db::transaction(async |_tx| {
+        write::transaction(async |_tx| {
             db::query!(
                 "UPDATE user SET age_band = 'unknown', privacy_revision = {revision}, is_active = 0 WHERE id = {user_id}"
             )
@@ -145,7 +146,7 @@ pub(crate) async fn update_age(request: Request) -> laravel::Result<Response> {
     let band = answer.as_str();
     if previous != answer {
         let revision = laravel::str::uuid().simple().to_string();
-        db::transaction(async |_tx| {
+        write::transaction(async |_tx| {
             db::query!("UPDATE user SET age_band = {band}, privacy_revision = {revision} WHERE id = {user_id}")
                 .update()
                 .await?;

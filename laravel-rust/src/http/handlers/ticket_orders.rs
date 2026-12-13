@@ -6,6 +6,7 @@
 //! status it moves from, so a redelivered or reordered webhook finds the order already past it
 //! and changes nothing. Stripe's ids arrive only in the signed payload.
 
+use crate::write;
 use hmac::{Hmac, KeyInit, Mac};
 use laravel::db;
 use laravel::http::{Json, Redirect, StatusCode};
@@ -475,7 +476,7 @@ pub(crate) async fn webhook(request: Request) -> laravel::Result<Response> {
     let object = envelope.data.object;
     let kind = envelope.kind;
     let account = envelope.account;
-    let outcome = db::transaction(async |tx| match kind.as_str() {
+    let outcome = write::transaction(async |tx| match kind.as_str() {
         "checkout.session.completed"
         | "checkout.session.async_payment_succeeded"
         | "checkout.session.async_payment_failed"

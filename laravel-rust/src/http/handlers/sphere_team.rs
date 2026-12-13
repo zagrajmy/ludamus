@@ -3,6 +3,7 @@
 //! encrypted cookie the invite action hands to the next Team page render. Every invitation
 //! id and token is read against the sphere the host serves.
 
+use crate::write;
 use laravel::cookie::Cookie;
 use laravel::db;
 use laravel::http::Redirect;
@@ -442,7 +443,7 @@ pub(crate) async fn accept(Params(token): Params<String>, request: Request) -> l
     let sphere_id = context.sphere.id;
     let now = context.now_stored();
     let hash = token_hash(&token);
-    let joined = db::transaction(async |tx| {
+    let joined = write::transaction(async |tx| {
         let already: Option<String> = db::query!(
             tx,
             "SELECT role FROM sphere_managers WHERE sphere_id = {sphere_id} AND user_id = {user_id} LIMIT 1"

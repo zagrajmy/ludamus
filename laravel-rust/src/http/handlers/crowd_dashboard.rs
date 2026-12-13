@@ -2,6 +2,7 @@
 //! across every sphere (`links/db/django/repositories/dashboard.py`), the sphere subscribe
 //! toggle and the claim of a seat held for the member.
 
+use crate::write;
 use laravel::db;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
@@ -420,7 +421,7 @@ pub(crate) async fn subscribe(Params(sphere_id): Params<i64>, request: Request) 
         Err(response) => return Ok(response),
     };
     let now = context.now_stored();
-    let outcome = db::transaction(async |tx| {
+    let outcome = write::transaction(async |tx| {
         let band = db::query!(tx, "SELECT age_band FROM user WHERE id = {user_id}")
             .scalar::<String>()
             .await?
@@ -610,7 +611,7 @@ pub(crate) async fn claim_offer(Params(session_id): Params<i64>, request: Reques
     let session = enroll::read_session_anywhere(session_id).await?;
     let claim = match session.as_ref() {
         None => Claim::Gone,
-        Some((session, _)) => db::transaction(async |tx| claim_in(tx, session, user_id, &now).await).await?,
+        Some((session, _)) => write::transaction(async |tx| claim_in(tx, session, user_id, &now).await).await?,
     };
     if let (Claim::Host | Claim::Conflict, Some((session, domain))) = (&claim, session.as_ref()) {
         enroll::fill_freed_seats(session, domain).await?;
