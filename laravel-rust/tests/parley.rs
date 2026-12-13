@@ -660,6 +660,24 @@ mod chat {
         }
     }
 
+    /// Django's `UnconfiguredParleyMessages` with no signing key: nothing can be signed to ask
+    /// the Worker, so the report is kept without its message rather than failing.
+    #[laravel::test(app = unconfigured_app)]
+    async fn with_no_signing_key_a_report_is_kept_without_its_message(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        app.post("/parley/reports/")
+            .cookie("sessionid", SESSION_KEY)
+            .form([("room_id", "conversation:7"), ("message_id", "1"), ("good_faith", "1")])
+            .await
+            .assert_status(201);
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM parley_report WHERE message_id = 1 AND body = ''").await?,
+            1,
+            "the report stands without its copy"
+        );
+        Ok(())
+    }
+
     #[laravel::test(app = parley_app)]
     async fn a_report_names_a_room_the_reporter_sees(app: Application) -> laravel::Result<()> {
         seed().await?;

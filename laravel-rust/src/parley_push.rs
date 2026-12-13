@@ -509,8 +509,14 @@ struct LookupClaims<'a> {
 /// # Errors
 ///
 /// Returns why the key did not load or the claims could not be signed.
-fn lookup(room: &str, message: i64, audience: &str, now: Timestamp) -> laravel::Result<String> {
+fn lookup(room: &str, message: i64, audience: &str, now: Timestamp) -> laravel::Result<Option<String>> {
     let settings = laravel::config().section::<ParleyWorker>().clone();
+    // NOTE: Django's `ParleySigningKeyMissingError`: with no key nothing the Worker would trust
+    // can be signed, so it cannot be asked.
+    if settings.signing_private_key.trim().is_empty() {
+        tracing::info!(room, message, "parley lookup skipped: no signing key");
+        return Ok(None);
+    }
     let issued_at = now.as_second();
     sign(
         &load_key(&settings.signing_private_key)?,
@@ -524,6 +530,7 @@ fn lookup(room: &str, message: i64, audience: &str, now: Timestamp) -> laravel::
             jti: jti()?,
         },
     )
+    .map(Some)
 }
 
 /// Django's `_Found`: a message as the Worker's lookup answers, times in milliseconds.
@@ -553,7 +560,9 @@ pub(crate) enum Lookup {
 ///
 /// Returns why the lookup could not be signed.
 pub(crate) async fn read_message(room: &str, message: i64, now: Timestamp) -> laravel::Result<Lookup> {
-    let token = lookup(room, message, "parley-message", now)?;
+    let Some(token) = lookup(room, message, "parley-message", now)? else {
+        return Ok(Lookup::Unavailable);
+    };
     let agent_host = laravel::config().section::<ParleyWorker>().agent_host.trim().to_owned();
     if agent_host.is_empty() {
         return Ok(Lookup::Unavailable);
@@ -584,7 +593,9 @@ pub(crate) async fn read_message(room: &str, message: i64, now: Timestamp) -> la
 ///
 /// Returns why the lookup could not be signed.
 pub(crate) async fn moderate(room: &str, message: i64, now: Timestamp) -> laravel::Result<bool> {
-    let token = lookup(room, message, "parley-moderation", now)?;
+    let Some(token) = lookup(room, message, "parley-moderation", now)? else {
+        return Ok(false);
+    };
     let agent_host = laravel::config().section::<ParleyWorker>().agent_host.trim().to_owned();
     if agent_host.is_empty() {
         return Ok(false);
