@@ -527,16 +527,16 @@ pub(crate) async fn store(Params(slug): Params<String>, request: Request) -> lar
     let is_collective = input.is_collective;
     let now = stored(laravel::now().timestamp());
     let facilitator_id = db::transaction_with_attempts(WRITE_ATTEMPTS, async |tx| {
-        let fresh_slug = unique_slug(event_id, &display_name).await?;
-        let id = db::query!(
+        let id = insert_facilitator(
             tx,
-            "INSERT INTO facilitator (display_name, slug, event_id, user_id, accreditation_type,
-                 internal_comment, organizer_id, ident, guild_id, is_collective, deleted_at)
-             VALUES ({display_name}, {fresh_slug}, {event_id}, NULL, {accreditation}, '', {organizer_id}, '',
-                 NULL, {is_collective}, NULL)
-             RETURNING id"
+            NewFacilitator {
+                event_id,
+                display_name: &display_name,
+                accreditation: &accreditation,
+                organizer_id,
+                is_collective,
+            },
         )
-        .insert_returning_id()
         .await?;
         if let Some(id) = id {
             let changes = personal::save(tx, (event_id, id), &answers, &now).await?;
@@ -873,6 +873,40 @@ async fn mark_guest_one(panel: &Panel, facilitator_slug: &str) -> laravel::Resul
 const GUEST: &str = "guest";
 /// SQLite refuses a read transaction's upgrade to a write while another writer holds the
 /// lock, without waiting; the form's write starts again from its reads instead.
+/// What Django's `FacilitatorRepository.create` writes for a new facilitator.
+pub(crate) struct NewFacilitator<'a> {
+    pub(crate) event_id: i64,
+    pub(crate) display_name: &'a str,
+    pub(crate) accreditation: &'a str,
+    pub(crate) organizer_id: Option<i64>,
+    pub(crate) is_collective: bool,
+}
+
+/// Django's `create_facilitator` row: a slug free in the event, no account, no guild.
+pub(crate) async fn insert_facilitator(
+    tx: &mut db::AnyTransaction<'_>,
+    new: NewFacilitator<'_>,
+) -> laravel::Result<Option<i64>> {
+    let NewFacilitator {
+        event_id,
+        display_name,
+        accreditation,
+        organizer_id,
+        is_collective,
+    } = new;
+    let fresh_slug = unique_slug(event_id, display_name).await?;
+    db::query!(
+        tx,
+        "INSERT INTO facilitator (display_name, slug, event_id, user_id, accreditation_type,
+             internal_comment, organizer_id, ident, guild_id, is_collective, deleted_at)
+         VALUES ({display_name}, {fresh_slug}, {event_id}, NULL, {accreditation}, '', {organizer_id}, '',
+             NULL, {is_collective}, NULL)
+         RETURNING id"
+    )
+    .insert_returning_id()
+    .await
+}
+
 const WRITE_ATTEMPTS: u32 = 3;
 const HAS_SESSIONS: &str =
     "This facilitator is named on sessions, deleted ones included. Remove them from those sessions first.";

@@ -6,8 +6,8 @@ use laravel::db;
 use serde_json::json;
 
 use crate::http::context::Locale;
-use crate::http::handlers::panel_time_slots;
 use crate::http::handlers::panel_venues::{self, Cleaned};
+use crate::http::handlers::{panel_facilitators, panel_time_slots};
 use crate::mcp::args::Args;
 use crate::mcp::json::pretty;
 use crate::mcp::tools::events::token_event;
@@ -181,4 +181,90 @@ pub(super) async fn create_time_slot(actor: &Actor, mut args: Args) -> Outcome {
         "slot": { "end_time": end.echoed, "pk": slot_id, "start_time": start.echoed },
         "event_dates_widened": widened,
     }))))
+}
+
+#[derive(db::FromRow)]
+struct FacilitatorRecord {
+    accreditation_type: String,
+    deleted_at: Option<String>,
+    display_name: String,
+    event_id: i64,
+    guild_id: Option<i64>,
+    ident: String,
+    internal_comment: String,
+    is_collective: bool,
+    organizer_id: Option<i64>,
+    organizer_name: Option<String>,
+    pk: i64,
+    slug: String,
+    user_id: Option<i64>,
+}
+
+/// Django's `FacilitatorDTO` of a live facilitator of the event, by display name.
+async fn facilitator_named(event_id: i64, display_name: &str) -> laravel::Result<Option<FacilitatorRecord>> {
+    db::query!(
+        "SELECT f.accreditation_type AS accreditation_type, f.deleted_at AS deleted_at,
+                f.display_name AS display_name, f.event_id AS event_id, f.guild_id AS guild_id, f.ident AS ident,
+                f.internal_comment AS internal_comment, f.is_collective AS is_collective,
+                f.organizer_id AS organizer_id, o.name AS organizer_name, f.id AS pk, f.slug AS slug,
+                f.user_id AS user_id
+           FROM facilitator f LEFT JOIN user o ON o.id = f.organizer_id
+          WHERE f.event_id = {event_id} AND f.display_name = {display_name} AND f.deleted_at IS NULL
+          ORDER BY f.id LIMIT 1"
+    )
+    .select_one_as()
+    .await
+}
+
+fn facilitator_json(row: &FacilitatorRecord, organizer_name: Option<&str>) -> String {
+    pretty(&json!({
+        "accreditation_type": row.accreditation_type,
+        "deleted_at": row.deleted_at.as_deref().map(crate::mcp::json::iso),
+        "display_name": row.display_name,
+        "event_id": row.event_id,
+        "guild_id": row.guild_id,
+        "ident": row.ident,
+        "internal_comment": row.internal_comment,
+        "is_collective": row.is_collective,
+        "organizer_id": row.organizer_id,
+        "organizer_name": organizer_name,
+        "pk": row.pk,
+        "slug": row.slug,
+        "user_id": row.user_id,
+    }))
+}
+
+/// Django's `OrganizerFindOrCreateFacilitatorTool`: the event's facilitator with exactly this
+/// name, or a new one without accreditation. A created row comes back as Django's `create`
+/// returns it, without the organizer's name.
+pub(super) async fn find_or_create_facilitator(actor: &Actor, mut args: Args) -> Outcome {
+    let display_name = args.name("display_name", true).unwrap_or_default();
+    refuse!(args.finish());
+    let event = refuse!(token_event(actor).await?);
+    let event_id = event.pk;
+    if let Some(found) = facilitator_named(event_id, &display_name).await? {
+        return Ok(Ok(facilitator_json(&found, found.organizer_name.as_deref())));
+    }
+    let name = display_name.as_str();
+    let created = db::transaction(async |tx| {
+        panel_facilitators::insert_facilitator(
+            tx,
+            panel_facilitators::NewFacilitator {
+                event_id,
+                display_name: name,
+                accreditation: "none",
+                organizer_id: None,
+                is_collective: false,
+            },
+        )
+        .await
+    })
+    .await?;
+    tracing::info!(event_id, facilitator_id = ?created, "facilitator created over MCP");
+    let found = refuse!(
+        facilitator_named(event_id, &display_name)
+            .await?
+            .ok_or(ToolError::NotFound)
+    );
+    Ok(Ok(facilitator_json(&found, None)))
 }

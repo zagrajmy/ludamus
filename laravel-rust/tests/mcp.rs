@@ -601,4 +601,31 @@ mod mcp {
             });
         Ok(())
     }
+
+    #[laravel::test(app = mcp_app)]
+    async fn a_facilitator_is_found_or_made_only_in_the_named_event(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let bearer = format!("Bearer {}", token(&json!({ "user_id": MAINTAINER })));
+        let named = |event_id: i64, sphere_id: i64| json!({ "sphere_id": sphere_id, "event_id": event_id, "display_name": "Ala" });
+
+        app.post("/mcp/")
+            .header("Authorization", &bearer)
+            .json(call("find_or_create_facilitator", &named(events.foreign, 1)))
+            .await
+            .assert_json_path("result.content.0.text", "Resource not found");
+        let conn = db::default_connection()?;
+        let made = conn.query("SELECT COUNT(*) FROM facilitator").scalar::<i64>().await?;
+        assert_eq!(made, Some(0), "another sphere's event gets no facilitator");
+
+        for _ in 0..2 {
+            app.post("/mcp/")
+                .header("Authorization", &bearer)
+                .json(call("find_or_create_facilitator", &named(events.ours, 1)))
+                .await
+                .assert_json_path("result.isError", false);
+        }
+        let kept = conn.query("SELECT COUNT(*) FROM facilitator").scalar::<i64>().await?;
+        assert_eq!(kept, Some(1), "a repeated name finds the first one");
+        Ok(())
+    }
 }
