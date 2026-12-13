@@ -28,6 +28,9 @@ pub fn configure() -> ApplicationBuilder {
             });
         })
         .booted(|_app| async { crate::mail_url::refuse_unusable() })
+        .with_errors(|errors, _| {
+            errors.report_all(crate::analytics::keep_fault);
+        })
         .with_migrations(migrations())
         .with_ticks(|ticks, _| {
             // The job worker: every serving process claims due jobs (a commit that enqueues one

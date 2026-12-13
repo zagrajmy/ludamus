@@ -91,6 +91,8 @@ pub enum Job {
         distinct_id: String,
         path: String,
         status: u16,
+        #[serde(default)]
+        exceptions: Vec<Exception>,
     },
     /// One of Django's periodic sweeps (`inits/sweeps.py`).
     Sweep { sweep: Sweep },
@@ -288,6 +290,16 @@ impl Job {
             | Self::FaultReport { .. } => None,
         }
     }
+}
+
+/// One error of a fault, as posthog-python's `$exception_list` names it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Exception {
+    pub module: String,
+    pub kind: String,
+    pub value: String,
+    pub file: Option<String>,
+    pub line: Option<u32>,
 }
 
 /// Adds a job, due now, to the transaction this runs in.
@@ -624,8 +636,9 @@ async fn perform(job: &Job, now: Timestamp) -> laravel::Result<()> {
             distinct_id,
             path,
             status,
+            exceptions,
         } => {
-            if crate::analytics::capture_fault(distinct_id, path, *status).await? {
+            if crate::analytics::capture_fault(distinct_id, path, *status, exceptions).await? {
                 tracing::info!(path, status, "fault reported to PostHog");
             }
         }
