@@ -541,6 +541,20 @@ fn board_routes(route: &mut Router) {
     route.post("/board/{pk}/do/publish", board::publish);
     route.post("/board/{pk}/do/close", board::close);
     route.post("/board/{pk}/do/reopen", board::reopen);
+    board_response_routes(route);
+}
+
+/// Django's `web:board:respond`, `withdraw`, `responses`, `decline` and `invite`.
+fn board_response_routes(route: &mut Router) {
+    use crate::http::handlers::board_responses;
+    route.post("/board/{pk}/do/respond", board_responses::respond);
+    route.post("/board/{pk}/do/withdraw", board_responses::withdraw);
+    route.get("/board/{pk}/responses/", board_responses::index);
+    route.post(
+        "/board/{pk}/responses/{response_pk}/do/decline",
+        board_responses::decline,
+    );
+    route.post("/board/{pk}/responses/{response_pk}/do/invite", board_responses::invite);
 }
 
 /// Django's `web:staff:*` URLs and the posta Worker's hook, which has no login.

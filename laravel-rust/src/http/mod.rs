@@ -9,6 +9,7 @@ pub(crate) mod handlers {
     pub(crate) mod anonymous;
     pub(crate) mod anonymous_enroll;
     pub(crate) mod board;
+    pub(crate) mod board_responses;
     pub(crate) mod bookmark;
     pub(crate) mod command_menu;
     pub(crate) mod content;

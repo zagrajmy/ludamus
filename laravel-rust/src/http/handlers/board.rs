@@ -4,8 +4,10 @@
 //! is a 404. Every listing id a write names is read back against the sphere and the
 //! signed-in author; anyone else's listing reads as not there.
 //!
+//! Responding, the responses page and party invites live in `board_responses`.
+//!
 //! Not ported yet: the tag facets and the tag picker, the header image, the party picker,
-//! editing, "My listings", and responding (with its responses page and party invites).
+//! editing and "My listings".
 
 use laravel::db;
 use laravel::http::Redirect;
@@ -16,6 +18,7 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use crate::http::context::Context;
+use crate::http::handlers::board_responses;
 use crate::http::panel::Choice;
 use crate::http::shell::{set_title, shell};
 
@@ -63,7 +66,7 @@ pub(crate) enum Status {
 }
 
 impl Status {
-    fn parse(value: &str) -> Self {
+    pub(crate) fn parse(value: &str) -> Self {
         match value {
             "open" => Self::Open,
             "closed" => Self::Closed,
@@ -108,6 +111,11 @@ pub(crate) struct ListingDetail {
     seats: Option<i64>,
     contact: Contact,
     is_author: bool,
+    own_response: Option<board_responses::OwnResponse>,
+    can_respond: bool,
+    // The author's count of people still waiting for an answer.
+    waiting_count: Option<i64>,
+    party_members: Vec<String>,
 }
 
 #[derive(Serialize, TS)]
@@ -120,12 +128,12 @@ pub(crate) struct BoardFilters {
 }
 
 #[derive(db::FromRow)]
-struct ListingRow {
+pub(crate) struct ListingRow {
     id: i64,
     seeking: String,
-    status: String,
+    pub(crate) status: String,
     party_formed: bool,
-    title: String,
+    pub(crate) title: String,
     what: String,
     description: String,
     seats: Option<i64>,
@@ -134,8 +142,9 @@ struct ListingRow {
     starts_at: Option<String>,
     when_text: String,
     contact: String,
-    author_id: i64,
-    author_name: String,
+    party_id: Option<i64>,
+    pub(crate) author_id: i64,
+    pub(crate) author_name: String,
 }
 
 macro_rules! listing_select {
@@ -150,7 +159,7 @@ macro_rules! listing_select {
           AS party_formed,
         l.title AS title, l.what AS what, l.description AS description, l.seats AS seats, l.medium AS medium,
         l.place AS place, l.starts_at AS starts_at, l.when_text AS when_text, l.contact AS contact,
-        l.author_id AS author_id, u.name AS author_name
+        l.party_id AS party_id, l.author_id AS author_id, u.name AS author_name
    FROM listing l JOIN user u ON u.id = l.author_id ",
             $where
         )
@@ -186,7 +195,7 @@ fn card(context: &Context, row: &ListingRow) -> ListingCard {
 }
 
 /// Django's `_BoardGate`: the board lives on the root sphere only.
-fn gate(context: &Context) -> laravel::Result<()> {
+pub(crate) fn gate(context: &Context) -> laravel::Result<()> {
     if context.is_root_sphere() {
         Ok(())
     } else {
@@ -194,7 +203,7 @@ fn gate(context: &Context) -> laravel::Result<()> {
     }
 }
 
-fn sign_in(context: &Context) -> Response {
+pub(crate) fn sign_in(context: &Context) -> Response {
     Redirect::to(format!("/crowd/auth0/do/login?next={}", context.path)).into_response()
 }
 
@@ -281,7 +290,7 @@ pub(crate) async fn index(Query(query): Query<BoardQuery>, request: Request) -> 
 }
 
 /// Django's `contact_channels`: the ways the author's profile can be reached.
-async fn contact_channels(user_id: i64) -> laravel::Result<Vec<Contact>> {
+pub(crate) async fn contact_channels(user_id: i64) -> laravel::Result<Vec<Contact>> {
     #[derive(db::FromRow)]
     struct Reach {
         discord_username: String,
@@ -301,7 +310,7 @@ async fn contact_channels(user_id: i64) -> laravel::Result<Vec<Contact>> {
     }))
 }
 
-fn contact_choices(context: &Context, channels: &[Contact]) -> Vec<Choice> {
+pub(crate) fn contact_choices(context: &Context, channels: &[Contact]) -> Vec<Choice> {
     let all = [Contact::Discord, Contact::Email];
     let offered: Vec<_> = all.iter().filter(|contact| channels.contains(contact)).collect();
     let shown = if offered.is_empty() {
@@ -460,7 +469,7 @@ fn clean(context: &Context, input: &ListingInput) -> Result<Cleaned, InvalidInpu
     })
 }
 
-fn contact_missing(context: &Context, contact: &str) -> String {
+pub(crate) fn contact_missing(context: &Context, contact: &str) -> String {
     if contact == "discord" {
         context
             .locale
@@ -472,7 +481,7 @@ fn contact_missing(context: &Context, contact: &str) -> String {
     }
 }
 
-const fn contact_name(contact: Contact) -> &'static str {
+pub(crate) const fn contact_name(contact: Contact) -> &'static str {
     match contact {
         Contact::Discord => "discord",
         Contact::Email => "email",
@@ -526,7 +535,7 @@ pub(crate) async fn store(request: Request) -> laravel::Result<Response> {
     Ok(Redirect::to(format!("{BOARD_URL}{id}/")).into_response())
 }
 
-async fn read(sphere_id: i64, id: i64) -> laravel::Result<Option<ListingRow>> {
+pub(crate) async fn read(sphere_id: i64, id: i64) -> laravel::Result<Option<ListingRow>> {
     db::default_connection()?
         .query(listing_select!("WHERE l.id = ? AND l.sphere_id = ?"))
         .bind(id)
@@ -539,10 +548,28 @@ pub(crate) async fn show(Params(id): Params<i64>, request: Request) -> laravel::
     let context = Context::load(&request).await?;
     gate(&context)?;
     let row = read(context.sphere.id, id).await?.ok_or_else(|| laravel::abort(404))?;
-    let is_author = context.viewer.as_ref().is_some_and(|viewer| viewer.id == row.author_id);
-    if Status::parse(&row.status) == Status::Draft && !is_author {
+    let viewer_id = context.viewer.as_ref().map(|viewer| viewer.id);
+    let is_author = viewer_id == Some(row.author_id);
+    let status = Status::parse(&row.status);
+    if status == Status::Draft && !is_author {
         return Err(laravel::abort(404));
     }
+    let own_response = match viewer_id {
+        Some(viewer_id) if !is_author => board_responses::own_response(id, viewer_id).await?,
+        _ => None,
+    };
+    let can_respond = viewer_id
+        .is_some_and(|viewer_id| board_responses::can_respond(status, row.author_id, viewer_id, own_response.as_ref()));
+    let response_contacts = match viewer_id {
+        Some(viewer_id) if can_respond => contact_choices(&context, &contact_channels(viewer_id).await?),
+        _ => Vec::new(),
+    };
+    let waiting_count = if is_author {
+        Some(board_responses::counts(id).await?.waiting())
+    } else {
+        None
+    };
+    let party_members = board_responses::party_members(row.party_id).await?;
     let listing = ListingDetail {
         card: card(&context, &row),
         description: crate::markdown::to_html(&row.description),
@@ -553,10 +580,19 @@ pub(crate) async fn show(Params(id): Params<i64>, request: Request) -> laravel::
             Contact::Email
         },
         is_author,
+        own_response,
+        can_respond,
+        waiting_count,
+        party_members,
     };
     set_title(&context, &row.title, false);
+    let signed_in = viewer_id.is_some();
     let shell = shell(&context).await?;
-    Ok(inertia::render("Board/Detail", props! { shell, listing, openForDays => OPEN_FOR_DAYS }).into_response())
+    Ok(inertia::render(
+        "Board/Detail",
+        props! { shell, listing, responseContacts => response_contacts, signedIn => signed_in, openForDays => OPEN_FOR_DAYS },
+    )
+    .into_response())
 }
 
 /// Django's `_ListingActionView`: the author's own listing, in the state the action needs.

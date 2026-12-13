@@ -1907,4 +1907,94 @@ mod panel {
         assert_eq!(closed, 1, "the author's own listing closes");
         Ok(())
     }
+
+    async fn insert_response(listing: i64, user: i64) -> laravel::Result<i64> {
+        Ok(db::query!(
+            "INSERT INTO listing_response (message, contact, status, decline_message, creation_time, listing_id,
+                   user_id, party_id)
+             VALUES ('Hi', 'email', 'waiting', '', '2030-01-01 00:00:00', {listing}, {user}, NULL)
+             RETURNING id"
+        )
+        .insert_returning_id()
+        .await?
+        .unwrap_or_default())
+    }
+
+    /// A response names a listing and a response by id: only the listing's author answers,
+    /// only a response to that listing, and only into a party the author leads.
+    #[laravel::test(app = panel_app)]
+    async fn only_its_author_answers_a_listings_responses(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        for (id, slug) in [(2, "author"), (3, "player")] {
+            let email = format!("{slug}@panel.test");
+            db::query!(
+                "INSERT INTO user (id, password, is_superuser, date_joined, email, is_active, is_staff, name, slug,
+                       user_type, username, discord_username, avatar_url, claim_token, email_verified,
+                       pending_email, age_band, privacy_revision, language, avatar_source, uploaded_avatar)
+                 VALUES ({id}, '', 0, '2030-01-01 00:00:00.000000', {email}, 1, 0, {slug},
+                       {slug}, 'active', {slug}, '', '', '', 1, '', '', '', 'en', 'gravatar', '')"
+            )
+            .insert()
+            .await?;
+        }
+        let own = insert_listing(1).await?;
+        let foreign = insert_listing(2).await?;
+        let to_own = insert_response(own, 3).await?;
+        let to_foreign = insert_response(foreign, 3).await?;
+        let foreign_party = db::query!(
+            "INSERT INTO party (name, created_at, leader_id, invite_token)
+             VALUES ('Theirs', '2030-01-01 00:00:00', 2, 'foreign-token') RETURNING id"
+        )
+        .insert_returning_id()
+        .await?
+        .unwrap_or_default();
+
+        for url in [
+            format!("/board/{foreign}/responses/{to_foreign}/do/decline"),
+            format!("/board/{own}/responses/{to_foreign}/do/decline"),
+            format!("/board/{own}/responses/{to_foreign}/do/invite"),
+            format!("/board/{foreign}/responses/"),
+        ] {
+            let sent = if url.ends_with('/') {
+                app.get(url)
+            } else {
+                app.post(url)
+            };
+            sent.cookie("sessionid", SESSION_KEY).await.assert_status(404);
+        }
+        let picked = foreign_party.to_string();
+        app.post(format!("/board/{own}/responses/{to_own}/do/invite"))
+            .cookie("sessionid", SESSION_KEY)
+            .form([("party", picked.as_str())])
+            .await
+            .assert_redirect_to(format!("/board/{own}/responses/"));
+
+        let waiting = count(
+            "SELECT COUNT(*) FROM listing_response WHERE listing_id = ? AND status = 'waiting'",
+            foreign,
+        )
+        .await?;
+        assert_eq!(waiting, 1, "a response to someone else's listing stays waiting");
+        let joined = count(
+            "SELECT COUNT(*) FROM party_membership WHERE party_id = ?",
+            foreign_party,
+        )
+        .await?;
+        assert_eq!(joined, 0, "nobody is invited into a party the author does not lead");
+        let parties = count("SELECT COUNT(*) FROM party WHERE leader_id = ?", 1).await?;
+        assert_eq!(parties, 0, "no party is formed from a foreign response");
+
+        app.post(format!("/board/{own}/responses/{to_own}/do/decline"))
+            .cookie("sessionid", SESSION_KEY)
+            .form([("message", "Full")])
+            .await
+            .assert_redirect_to(format!("/board/{own}/responses/"));
+        let declined = count(
+            "SELECT COUNT(*) FROM listing_response WHERE id = ? AND status = 'declined'",
+            to_own,
+        )
+        .await?;
+        assert_eq!(declined, 1, "the author answers a response to their own listing");
+        Ok(())
+    }
 }

@@ -1,22 +1,159 @@
-import { Link, router } from "@inertiajs/react";
-import { useState } from "react";
+import { Link, router, usePage } from "@inertiajs/react";
+import { type FormEvent, useState } from "react";
 
+import type { Choice } from "../../generated/Choice";
 import type { ListingDetail } from "../../generated/ListingDetail";
+import type { OwnResponse } from "../../generated/OwnResponse";
 
 import { Icon } from "../../components/Icon";
 import { arrowLeftMini, clockMini, mapPinMini, userMini } from "../../components/icons";
-import { translator } from "../../i18n";
+import { type Translate, translator } from "../../i18n";
+import { INPUT } from "../../layouts/Profile";
 import { Shell, type ShellProps } from "../../layouts/Shell";
 import { StatusBadge, seekingLabel } from "./Index";
 
-/** Django's `board/detail.html`, without responses, the party picker and editing. */
+const LABEL = "block mb-1 text-sm font-medium text-foreground";
+const HELP = "mt-1 text-xs text-foreground-muted";
+
+/** Django's `board/_respond.html`: the viewer's side of a listing they did not write. */
+function OwnResponseNote({ id, own, t }: { id: number; own: OwnResponse; t: Translate["t"] }) {
+  const [busy, setBusy] = useState(false);
+  const note = (text: string) => <p className="text-sm text-foreground">{text}</p>;
+  if (own.stage === "joined" && own.authorContact) {
+    const { contact, address } = own.authorContact;
+    return (
+      <>
+        {note(t("You're in the author's party."))}
+        <p className="break-words text-sm text-foreground-secondary">
+          {contact === "discord"
+            ? t("Author's Discord: %(address)s", { address })
+            : t("Author's email: %(address)s", { address })}
+        </p>
+      </>
+    );
+  }
+  if (own.stage === "invited") {
+    return (
+      <>
+        {note(t("The author invited you to their party. Accept the invitation to swap contacts."))}
+        <Link
+          href="/crowd/profile/parties/"
+          className="btn btn-primary px-4 py-2 text-sm justify-center"
+        >
+          {t("See the invitation")}
+        </Link>
+      </>
+    );
+  }
+  if (own.stage === "waiting") {
+    return (
+      <>
+        {note(t("You're interested. The author will add you to their party or let you know."))}
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() =>
+            router.post(`/board/${id}/do/withdraw`, undefined, {
+              preserveScroll: true,
+              onStart: () => setBusy(true),
+              onFinish: () => setBusy(false),
+            })
+          }
+          className="btn btn-secondary px-4 py-2 text-sm"
+        >
+          {t("Withdraw response")}
+        </button>
+      </>
+    );
+  }
+  if (own.stage === "declined") {
+    return (
+      <>
+        {note(t("Not this time."))}
+        {own.declineMessage && (
+          <p className="break-words text-sm text-foreground-secondary">{own.declineMessage}</p>
+        )}
+      </>
+    );
+  }
+  return note(t("The listing closed. You weren't chosen this time."));
+}
+
+/** Django's `ListingResponseForm`: a message and the channel the party reaches them on. */
+function RespondForm({ id, contacts, t }: { id: number; contacts: Choice[]; t: Translate["t"] }) {
+  const errors = (usePage().props.errors ?? {}) as Record<string, string>;
+  const [busy, setBusy] = useState(false);
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    router.post(`/board/${id}/do/respond`, new FormData(event.currentTarget), {
+      preserveScroll: true,
+      onStart: () => setBusy(true),
+      onFinish: () => setBusy(false),
+    });
+  };
+  return (
+    <form onSubmit={submit} className="flex flex-col gap-4">
+      <div>
+        <label htmlFor="id_message" className={LABEL}>
+          {t("Message")}
+        </label>
+        <textarea
+          id="id_message"
+          name="message"
+          rows={3}
+          maxLength={1000}
+          aria-invalid={errors.message ? true : undefined}
+          aria-describedby={errors.message ? "id_message_error id_message_help" : "id_message_help"}
+          className={INPUT}
+        />
+        <p id="id_message_help" className={HELP}>
+          {t("Optional. Say a few words about yourself.")}
+        </p>
+        {errors.message && (
+          <p id="id_message_error" className="mt-1 text-sm text-danger">
+            {errors.message}
+          </p>
+        )}
+      </div>
+      <fieldset aria-describedby="id_contact_help">
+        <legend className={LABEL}>{t("Contact")}</legend>
+        <div className="flex flex-wrap gap-4">
+          {contacts.map((choice) => (
+            <label key={choice.value} className="flex items-center gap-2 text-sm text-foreground">
+              <input
+                type="radio"
+                name="contact"
+                value={choice.value}
+                defaultChecked={contacts.length === 1}
+              />
+              {choice.label}
+            </label>
+          ))}
+        </div>
+        <p id="id_contact_help" className={HELP}>
+          {t("Shown to the author once you join their party.")}
+        </p>
+        {errors.contact && <p className="mt-1 text-sm text-danger">{errors.contact}</p>}
+      </fieldset>
+      <button type="submit" disabled={busy} className="btn btn-primary px-4 py-2 text-sm">
+        {t("I'm interested")}
+      </button>
+    </form>
+  );
+}
+
+/** Django's `board/detail.html`, without the party picker and editing. */
 export default function Detail({
   shell,
   listing,
+  responseContacts,
+  signedIn,
   openForDays,
 }: {
   shell: ShellProps;
   listing: ListingDetail;
+  responseContacts: Choice[];
+  signedIn: boolean;
   openForDays: number;
 }) {
   const { t } = translator(shell.locale);
@@ -88,6 +225,12 @@ export default function Detail({
               <dd>{listing.seats}</dd>
             </div>
           )}
+          {listing.partyMembers.length > 0 && (
+            <div className="flex gap-2">
+              <dt>{t("Already in the party")}:</dt>
+              <dd className="min-w-0 break-words">{listing.partyMembers.join(", ")}</dd>
+            </div>
+          )}
         </dl>
         {listing.description && (
           <div
@@ -112,8 +255,38 @@ export default function Detail({
               </>
             )}
             {card.status === "closed" && <div>{button("reopen", t("Reopen listing"))}</div>}
+            {card.status !== "draft" && (
+              <div>
+                <Link
+                  href={`/board/${card.id}/responses/`}
+                  className="btn btn-secondary px-4 py-2 text-sm"
+                >
+                  {t("Interested (%(count)s)", { count: listing.waitingCount ?? 0 })}
+                </Link>
+              </div>
+            )}
           </section>
         )}
+        {!listing.isAuthor &&
+          (listing.ownResponse || listing.canRespond || (!signedIn && card.status === "open")) && (
+            <section
+              aria-label={t("Your response")}
+              className="mt-8 flex flex-col gap-3 rounded-lg border border-border bg-bg-secondary p-4"
+            >
+              {listing.ownResponse ? (
+                <OwnResponseNote id={card.id} own={listing.ownResponse} t={t} />
+              ) : listing.canRespond ? (
+                <RespondForm id={card.id} contacts={responseContacts} t={t} />
+              ) : (
+                <a
+                  href={`/crowd/auth0/do/login?next=${encodeURIComponent(`/board/${card.id}/`)}`}
+                  className="btn btn-primary px-4 py-2 text-sm justify-center"
+                >
+                  {t("Log in to respond")}
+                </a>
+              )}
+            </section>
+          )}
       </article>
     </Shell>
   );
