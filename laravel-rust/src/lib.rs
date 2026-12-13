@@ -3,6 +3,7 @@ mod analytics;
 mod app;
 mod assets;
 mod auth0;
+mod console;
 mod cover_design;
 mod dates;
 mod deployment;

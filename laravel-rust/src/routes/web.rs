@@ -171,6 +171,8 @@ fn crowd_routes(route: &mut Router) {
         notifications::mute,
     );
     route.get("/crowd/profile/parties/", parties::index);
+    route.get("/crowd/parties/join/{token}/", parties::join_page);
+    route.post("/crowd/parties/join/{token}/", parties::join);
     route.post("/crowd/profile/parties/do/create", parties::create);
     route.get("/crowd/profile/parties/{party}/", parties::show);
     route.post("/crowd/profile/parties/{party}/do/rename", parties::rename);
@@ -468,6 +470,7 @@ fn encounter_routes(route: &mut Router) {
     use crate::http::handlers::encounters;
     route.get("/encounters/create/", encounters::create);
     route.post("/encounters/create/", encounters::store);
+    route.post("/encounters/{encounter}/do/delete", encounters::destroy);
     route.post("/encounters/{code}/do/rsvp", encounters::rsvp);
     route.post("/encounters/{code}/do/cancel-rsvp", encounters::cancel_rsvp);
     route.get("/e/{code}/", encounters::show);

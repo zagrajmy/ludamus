@@ -244,12 +244,11 @@ fn mention_mail(digest: &Digest<'_>) -> Mail {
         digest.root_domain,
         &format!("/parley/mentions/unsubscribe/{token}/do/unsubscribe"),
     );
-    // TODO: Django adds `MAIL_POSTAL_ADDRESS` under the footer where one is set; this crate has
-    // no such setting yet.
-    let footer = [
+    let mut footer = vec![
         locale.t("You get this email because someone mentioned you in a chat."),
         locale.t("Turn these emails off: %(url)s").replace("%(url)s", &page),
     ];
+    footer.extend(crate::deployment::mail_postal_address());
     let body = format!("{}\n\n-- \n{}", parts.join("\n\n"), footer.join("\n"));
     let mut mail = Mail::new(digest.recipient.email.clone(), subject, body);
     mail.headers = vec![

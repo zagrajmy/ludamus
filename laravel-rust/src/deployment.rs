@@ -21,11 +21,21 @@ pub(crate) struct Deployment {
     pub(crate) posthog_assets_host: String,
     #[env("PARLEY_AGENT_HOST")]
     pub(crate) parley_agent_host: String,
+    #[env("MAIL_POSTAL_ADDRESS")]
+    pub(crate) mail_postal_address: String,
 }
 
 #[must_use]
 pub(crate) fn settings() -> Deployment {
     laravel::config().section::<Deployment>().clone()
+}
+
+/// Django's `MAIL_POSTAL_ADDRESS`: the sender's postal address a bulk mail's footer ends with,
+/// where one is set.
+#[must_use]
+pub(crate) fn mail_postal_address() -> Option<String> {
+    let address = settings().mail_postal_address.trim().to_owned();
+    (!address.is_empty()).then_some(address)
 }
 
 /// Django's `IS_PRODUCTION`.

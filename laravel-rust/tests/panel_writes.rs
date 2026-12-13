@@ -1496,6 +1496,72 @@ mod panel {
         Ok(id.unwrap_or_default())
     }
 
+    /// Django's `PartyJoinPageView`: the link's token names the party, the person joins it as
+    /// an active member, and the party's chat takes them in the same transaction. A token that
+    /// names no party joins nothing.
+    #[laravel::test(app = panel_app)]
+    async fn a_party_link_joins_its_party_and_its_chat(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_person(7, "leader", "active", None).await?;
+        db::query!("UPDATE user SET age_band = '16_plus' WHERE id = 1")
+            .update()
+            .await?;
+        let party = db::query!(
+            "INSERT INTO party (name, created_at, leader_id, invite_token)
+             VALUES ('Dice', '2030-01-01 00:00:00', 7, 'join-token') RETURNING id"
+        )
+        .insert_returning_id()
+        .await?
+        .unwrap_or_default();
+        insert_membership(party, 7, "active").await?;
+
+        app.get("/crowd/parties/join/join-token/")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_ok();
+        app.post("/crowd/parties/join/wrong-token/")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to("/crowd/profile/parties/");
+        assert_eq!(
+            count("SELECT COUNT(*) FROM party_membership WHERE member_id = ?", 1).await?,
+            0,
+            "a token naming no party joins nothing"
+        );
+        app.post("/crowd/parties/join/join-token/")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to(format!("/crowd/profile/parties/{party}/"));
+
+        let joined = count(
+            "SELECT COUNT(*) FROM party_membership WHERE member_id = 1 AND status = 'active' AND party_id = ?",
+            party,
+        )
+        .await?;
+        assert_eq!(joined, 1, "the person is an active member");
+        let chat = count(
+            "SELECT COUNT(*) FROM parley_conversation_member m JOIN parley_conversation c ON c.id = m.conversation_id
+              WHERE c.party_id = ?",
+            party,
+        )
+        .await?;
+        assert_eq!(chat, 2, "the party's chat holds both members");
+        assert_eq!(
+            count(
+                "SELECT COUNT(*) FROM rust_job WHERE kind = 'parley_membership' AND ? = 1",
+                1
+            )
+            .await?,
+            1,
+            "the Worker hears the chat's member list"
+        );
+        app.get("/crowd/parties/join/join-token/")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to(format!("/crowd/profile/parties/{party}/"));
+        Ok(())
+    }
+
     /// Profile requests name parties, memberships and subscriptions by id; each is scoped to
     /// the signed-in person, so another person's party is neither changed nor joined.
     #[laravel::test(app = panel_app)]

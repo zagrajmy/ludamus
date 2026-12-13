@@ -39,6 +39,9 @@ pub fn configure() -> ApplicationBuilder {
                 .immediately()
                 .when(laravel::foundation::Host::is_server);
         })
+        .with_commands(|commands, _| {
+            commands.add::<crate::console::staff>();
+        })
         .with_routing(|routing, _| {
             routing.web(routes::web::routes).health("/up");
         })

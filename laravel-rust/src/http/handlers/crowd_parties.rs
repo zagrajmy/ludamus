@@ -972,6 +972,103 @@ pub(crate) async fn leave(Params(party_id): Params<i64>, request: Request) -> la
     Ok(go(PARTIES_URL.to_owned()))
 }
 
+#[derive(db::FromRow)]
+struct InvitableParty {
+    id: i64,
+    name: String,
+    leader_name: String,
+    leader_email: String,
+    already_member: bool,
+}
+
+/// Django's `read_party_by_invite_token`: the party the link names, if any.
+async fn invitable_party(token: &str, viewer_id: i64) -> laravel::Result<Option<InvitableParty>> {
+    if token.is_empty() {
+        return Ok(None);
+    }
+    db::query!(
+        "SELECT p.id AS id, p.name AS name, u.name AS leader_name, u.email AS leader_email,
+                EXISTS (SELECT 1 FROM party_membership m WHERE m.party_id = p.id
+                          AND m.member_id = {viewer_id} AND m.status = 'active') AS already_member
+           FROM party p JOIN user u ON u.id = p.leader_id
+          WHERE p.invite_token = {token}
+          ORDER BY p.id LIMIT 1"
+    )
+    .select_one_as()
+    .await
+}
+
+/// Django's `PartyJoinPageView.get`: who invites, and a button to join.
+pub(crate) async fn join_page(Params(token): Params<String>, request: Request) -> laravel::Result<Response> {
+    let context = Context::load(&request).await?;
+    let viewer = viewer_or_login!(context);
+    let Some(party) = invitable_party(&token, viewer.id).await? else {
+        inertia::flash("error", context.locale.t("This invite link is invalid."))?;
+        return Ok(go(PARTIES_URL.to_owned()));
+    };
+    if party.already_member {
+        return Ok(go(party_url(party.id)));
+    }
+    let leader = crate::http::handlers::parley_api::full_name(&party.leader_name, &party.leader_email);
+    set_title(&context, &context.locale.t("Join party"), false);
+    let shell = shell(&context).await?;
+    Ok(inertia::render("Profile/PartyJoin", props! { shell, name => party.name, leader }).into_response())
+}
+
+/// Django's `PartyService.join_via_link`: an active membership, from an invitation or anew,
+/// and the party's chat in step, in one transaction. `None` where the token names no party.
+async fn join_via_link(token: &str, user_id: i64) -> laravel::Result<Option<(i64, bool)>> {
+    if token.is_empty() {
+        return Ok(None);
+    }
+    write::transaction(async |_| {
+        let Some(party_id) = db::query!("SELECT id FROM party WHERE invite_token = {token} ORDER BY id LIMIT 1")
+            .scalar::<i64>()
+            .await?
+        else {
+            return Ok(None);
+        };
+        let created = db::query!(
+            "INSERT INTO party_membership (consent_mode, status, member_id, party_id)
+             VALUES ('accept_invites', 'active', {user_id}, {party_id})
+             ON CONFLICT (party_id, member_id) DO NOTHING"
+        )
+        .update()
+        .await?;
+        let accepted = db::query!(
+            "UPDATE party_membership SET status = 'active'
+              WHERE party_id = {party_id} AND member_id = {user_id} AND status = 'invited'"
+        )
+        .update()
+        .await?;
+        let joined = created > 0 || accepted > 0;
+        if joined {
+            crate::parley_owned::sync(Owner::Party, party_id).await?;
+        }
+        Ok(Some((party_id, joined)))
+    })
+    .await
+}
+
+/// Django's `PartyJoinPageView.post`.
+pub(crate) async fn join(Params(token): Params<String>, request: Request) -> laravel::Result<Response> {
+    let context = Context::load(&request).await?;
+    let viewer = viewer_or_login!(context);
+    let viewer_id = viewer.id;
+    let Some((party_id, joined)) = join_via_link(&token, viewer_id).await? else {
+        tracing::info!(viewer_id, "party join refused: the link names no party");
+        inertia::flash("error", context.locale.t("This invite link is invalid."))?;
+        return Ok(go(PARTIES_URL.to_owned()));
+    };
+    if joined {
+        tracing::info!(party_id, viewer_id, "joined party by link");
+        inertia::flash("success", context.locale.t("You joined the party."))?;
+    } else {
+        inertia::flash("info", context.locale.t("You're already in this party."))?;
+    }
+    Ok(go(party_url(party_id)))
+}
+
 /// Django's `ProfileCompanionsPageView.get`: the companions live on the parties page.
 pub(crate) async fn companions_index() -> Redirect {
     Redirect::to(PARTIES_URL.to_owned())
