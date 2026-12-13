@@ -61,6 +61,7 @@ pub fn configure() -> ApplicationBuilder {
                 "csrftoken",
                 "ludamus.privacy",
             ]));
+            middleware.prepend(crate::http::middleware::ParleyBody);
             middleware.prepend(crate::http::middleware::DjangoCsrfHeader);
             middleware.prepend(crate::http::middleware::ImmutableBuildAssets);
             middleware.prepend(crate::http::middleware::SecurityHeaders);

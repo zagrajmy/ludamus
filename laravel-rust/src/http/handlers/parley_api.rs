@@ -14,6 +14,7 @@ use serde_json::{Map, Value, json};
 use crate::http::context::Locale;
 use crate::http::context::{Context, parse_stored, stored};
 use crate::http::handlers::parley::{READ_ONLY_HOURS, RETENTION_HOURS};
+use crate::http::middleware::MalformedBody;
 use crate::parley_push::{Signer, jti};
 
 /// Django's `PARLEY_PASS_MAX_LENGTH`: a browser drops a cookie past this size.
@@ -999,7 +1000,7 @@ fn copy(locale: Locale) -> Map<String, Value> {
 
 /// Django's `_Someone`: the JSON body's `userId`, a positive whole number.
 fn someone(request: &Request) -> Option<i64> {
-    let body: Value = request.parse().ok()?;
+    let body = body_object(request)?;
     let field = body.get("userId")?;
     let user_id = field
         .as_i64()
@@ -1218,7 +1219,7 @@ pub(crate) async fn rename(Params(conversation_id): Params<i64>, request: Reques
         Ok(user_id) => user_id,
         Err(response) => return Ok(response),
     };
-    let Some(given) = text_field(&body_object(&request), "name") else {
+    let Some(given) = body_object(&request).and_then(|body| text_field(&body, "name")) else {
         return Ok(refused(StatusCode::UNPROCESSABLE_ENTITY, "invalid"));
     };
     let name = match valid_name(&given) {
@@ -1259,11 +1260,15 @@ fn conversation_error(code: &str) -> Response {
     refused(status, code)
 }
 
-/// The JSON body as Django's `_body` reads it: no body is an empty object.
-fn body_object(request: &Request) -> Map<String, Value> {
+/// The JSON body as Django's `_body` reads it: no body is an empty object, and a body that
+/// does not parse is nothing at all (a 422 `invalid`).
+fn body_object(request: &Request) -> Option<Map<String, Value>> {
+    if request.extension::<MalformedBody>().is_some() {
+        return None;
+    }
     match request.parse::<Value>() {
-        Ok(Value::Object(object)) => object,
-        Ok(_) | Err(_) => Map::new(),
+        Ok(Value::Object(object)) => Some(object),
+        Ok(_) | Err(_) => Some(Map::new()),
     }
 }
 
@@ -1411,7 +1416,7 @@ pub(crate) async fn start_direct(request: Request) -> laravel::Result<Response> 
         Ok(user_id) => user_id,
         Err(response) => return Ok(response),
     };
-    let Some(recipient_id) = body_object(&request).get("userId").and_then(positive_id) else {
+    let Some(recipient_id) = body_object(&request).and_then(|body| body.get("userId").and_then(positive_id)) else {
         return Ok(refused(StatusCode::UNPROCESSABLE_ENTITY, "invalid"));
     };
     let conversation_id = match open_direct(user_id, recipient_id, &context.now_stored()).await? {
@@ -1517,7 +1522,10 @@ pub(crate) async fn create_group(request: Request) -> laravel::Result<Response> 
         Err(response) => return Ok(response),
     };
     let body = body_object(&request);
-    let (Some(title), Some(wanted)) = (text_field(&body, "title"), member_ids(&body, false)) else {
+    let Some((title, wanted)) = body
+        .as_ref()
+        .and_then(|body| Some((text_field(body, "title")?, member_ids(body, false)?)))
+    else {
         return Ok(refused(StatusCode::UNPROCESSABLE_ENTITY, "invalid"));
     };
     let conversation_id = match open_group(user_id, &title, &wanted, &context.now_stored()).await? {
@@ -1563,7 +1571,7 @@ pub(crate) async fn add_members(Params(conversation_id): Params<i64>, request: R
         Ok(user_id) => user_id,
         Err(response) => return Ok(response),
     };
-    let Some(wanted) = member_ids(&body_object(&request), true) else {
+    let Some(wanted) = body_object(&request).and_then(|body| member_ids(&body, true)) else {
         return Ok(refused(StatusCode::UNPROCESSABLE_ENTITY, "invalid"));
     };
     let now = context.now_stored();

@@ -514,6 +514,37 @@ mod chat {
         Ok(())
     }
 
+    /// Django's `_guarded`: a body that does not parse is a 422 `invalid` in JSON once the
+    /// caller is signed in, a 401 before; the mention hook answers its own 400 `invalid`.
+    #[laravel::test(app = parley_app)]
+    async fn a_malformed_json_body_is_refused_in_json(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        let malformed = |path: &str| app.post(path).header("content-type", "application/json").body("{oops");
+        for path in [
+            "/parley/conversations/direct/",
+            "/parley/conversations/groups/",
+            "/parley/blocks/",
+        ] {
+            let answer = malformed(path).cookie("sessionid", SESSION_KEY).await;
+            answer.assert_status(422);
+            assert_eq!(answer.json(), serde_json::json!({ "error": "invalid" }), "{path}");
+        }
+        let anonymous = malformed("/parley/conversations/direct/").await;
+        anonymous.assert_status(401);
+        assert_eq!(
+            anonymous.json(),
+            serde_json::json!({ "error": "authentication_required" })
+        );
+        let report = malformed("/parley/reports/").cookie("sessionid", SESSION_KEY).await;
+        report.assert_status(422);
+        assert_eq!(report.json(), serde_json::json!({ "error": "invalid_report" }));
+        let mention = malformed("/parley/mentions/").await;
+        mention.assert_status(400);
+        assert_eq!(mention.json(), serde_json::json!({ "error": "invalid" }));
+        assert_eq!(rows("SELECT COUNT(*) FROM rust_job").await?, 0, "nothing is queued");
+        Ok(())
+    }
+
     #[laravel::test(app = parley_app)]
     async fn a_group_is_run_only_by_its_admin(app: Application) -> laravel::Result<()> {
         seed().await?;
