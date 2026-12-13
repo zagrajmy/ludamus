@@ -107,7 +107,14 @@ not), `GROUP_CONCAT` (`string_agg`), `?` placeholders (`$1`), an unquoted
 
 A time column is `timestamptz` there, which takes and gives no text: bind and
 read times as `crate::stamp::Stamp` (`stored()` makes one), not `String`. A
-`UUIDField` takes a `dialect::DjangoUuid`. Seat decisions lock the session row
+`UUIDField` takes a `dialect::DjangoUuid`. A `date` column takes and gives
+`laravel::time::civil::Date`. A `jsonb` column takes a `dialect::JsonText` and
+is read through `CAST(x AS TEXT)`, also before `LOWER` or `COALESCE` (the scan
+flags it). A `numeric` column takes `CAST({value} AS NUMERIC)` and is read as
+`CAST(x AS DOUBLE PRECISION)` into an `f64`. A literal for a boolean column or a
+`bool` field is `TRUE`/`FALSE`, never `0`/`1`. In `ON CONFLICT DO UPDATE`,
+name the stored value through its table (`event_panel_settings.column`), since
+a bare column is ambiguous on Postgres. Seat decisions lock the session row
 and then the people (`enroll::lock_session`, `enroll::lock_people`), as Django's
 `SeatDesk` does; on SQLite the write lock (`crate::write`) does that job.
 
