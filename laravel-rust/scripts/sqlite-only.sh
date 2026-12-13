@@ -141,6 +141,12 @@ def json_reads(literal):
         table_alias, column = (found.group(1), found.group(2)) if found.group(1) else (found.group(3), found.group(4))
         if (aliases.get(table_alias), column) in JSON_COLUMNS:
             yield found
+    for select in re.finditer(r"\bSELECT\s+(.*?)\s+FROM\s+\\?\"?(\w+)\\?\"?", literal, re.S):
+        if re.search(r"\bINSERT\b", literal[: select.start()]):
+            continue
+        for found in re.finditer(r"(?:^|,)\s*(\w+)(?=\s*(?:,|$|\s+AS\b))", select.group(1)):
+            if (select.group(2), found.group(1)) in JSON_COLUMNS:
+                yield select
 
 
 counts = collections.Counter()

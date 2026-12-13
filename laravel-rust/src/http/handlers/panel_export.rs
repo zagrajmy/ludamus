@@ -129,7 +129,7 @@ async fn field_cells(
     let rows: Vec<ValueRow> = match list {
         List::Proposals => {
             db::query!(
-                "SELECT session_id AS owner_id, field_id, value FROM session_field_value
+                "SELECT session_id AS owner_id, field_id, CAST(value AS TEXT) AS value FROM session_field_value
                  WHERE session_id IN ({...ids}) AND field_id IN ({...field_ids})"
             )
             .select_as()
@@ -137,7 +137,8 @@ async fn field_cells(
         }
         List::Facilitators => {
             db::query!(
-                "SELECT facilitator_id AS owner_id, field_id, value FROM personal_data_field_value
+                "SELECT facilitator_id AS owner_id, field_id, CAST(value AS TEXT) AS value
+                 FROM personal_data_field_value
                  WHERE facilitator_id IN ({...ids}) AND field_id IN ({...field_ids})"
             )
             .select_as()

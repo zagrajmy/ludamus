@@ -128,7 +128,7 @@ async fn answers(event_id: i64, rows: &[Row]) -> laravel::Result<(Vec<FieldRow>,
             .select_as()
             .await?;
     let values: Vec<ValueRow> = db::query!(
-        "SELECT facilitator_id, field_id, value FROM personal_data_field_value
+        "SELECT facilitator_id, field_id, CAST(value AS TEXT) AS value FROM personal_data_field_value
          WHERE event_id = {event_id} AND facilitator_id IS NOT NULL ORDER BY id"
     )
     .select_as()

@@ -1493,7 +1493,7 @@ struct Proposal<'a> {
     category_id: Option<i64>,
     contact: String,
     language: &'static str,
-    now: String,
+    now: Stamp,
     // The stashed cover, moved where Django's `upload_to` puts a session's: (path, name).
     cover: (String, String),
     offered: Vec<&'a Offer>,
@@ -1574,7 +1574,7 @@ async fn proposal<'a>(
             Locale::En => "en",
             Locale::Pl => "pl",
         },
-        now: stored(laravel::now().timestamp()).into_string(),
+        now: stored(laravel::now().timestamp()),
         cover: pop_cover(state)?,
         offered: wizard
             .offers

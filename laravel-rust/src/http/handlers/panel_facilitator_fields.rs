@@ -277,7 +277,7 @@ pub(crate) async fn save(
     let (event_id, facilitator_id) = keys;
     let before: Vec<ValueRow> = db::query!(
         tx,
-        "SELECT '' AS slug, field_id, value FROM personal_data_field_value
+        "SELECT '' AS slug, field_id, CAST(value AS TEXT) AS value FROM personal_data_field_value
           WHERE facilitator_id = {facilitator_id} AND event_id = {event_id}"
     )
     .select_as()

@@ -156,10 +156,11 @@ pub(crate) async fn asked_by(event_id: i64, category_id: Option<i64>) -> laravel
 
 /// The session's stored answers, by field id.
 async fn stored(session_id: i64) -> laravel::Result<Vec<(i64, Value)>> {
-    let rows: Vec<ValueRow> =
-        db::query!("SELECT field_id, value FROM session_field_value WHERE session_id = {session_id}")
-            .select_as()
-            .await?;
+    let rows: Vec<ValueRow> = db::query!(
+        "SELECT field_id, CAST(value AS TEXT) AS value FROM session_field_value WHERE session_id = {session_id}"
+    )
+    .select_as()
+    .await?;
     Ok(rows
         .into_iter()
         .map(|row| (row.field_id, serde_json::from_str(&row.value).unwrap_or(Value::Null)))
@@ -266,7 +267,7 @@ pub(crate) async fn save(
 ) -> laravel::Result<Vec<Value>> {
     let before: Vec<ValueRow> = db::query!(
         tx,
-        "SELECT field_id, value FROM session_field_value WHERE session_id = {session_id}"
+        "SELECT field_id, CAST(value AS TEXT) AS value FROM session_field_value WHERE session_id = {session_id}"
     )
     .select_as()
     .await?;
