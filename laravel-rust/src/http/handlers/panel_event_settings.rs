@@ -778,6 +778,7 @@ pub(crate) async fn update(Params(slug): Params<String>, request: Request) -> la
             .await?;
     let stored = stored.ok_or_else(|| laravel::abort(404))?;
     let (visibility, publication_time) = resolve_publication(&panel, &input, &stored, &start_time, &mut errors);
+    let publication_time = publication_time.as_deref().and_then(parse_stored).map(Stamp::at);
     if !errors.is_empty() {
         return Err(errors.into());
     }

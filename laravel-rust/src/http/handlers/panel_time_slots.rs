@@ -39,9 +39,9 @@ async fn event_slots(event_id: i64) -> laravel::Result<Vec<SlotRow>> {
 
 #[derive(db::FromRow)]
 struct EventTimes {
-    start: String,
-    end: String,
-    published: Option<String>,
+    start: Stamp,
+    end: Stamp,
+    published: Option<Stamp>,
 }
 
 async fn event_times(event_id: i64) -> laravel::Result<EventTimes> {

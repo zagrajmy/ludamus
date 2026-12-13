@@ -44,7 +44,7 @@ struct SessionRow {
     presenter_email: Option<String>,
     event_id: i64,
     event_name: String,
-    event_start: String,
+    event_start: Stamp,
     publication_time: Option<Stamp>,
     auto_confirm: bool,
     space_required: bool,

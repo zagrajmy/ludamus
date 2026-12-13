@@ -12,6 +12,7 @@ use crate::http::context::Context;
 use crate::http::handlers::crowd::{ProfileTab, sidebar, signed_in};
 use crate::http::handlers::ticket_orders::qr_data_url;
 use crate::http::shell::{set_title, shell};
+use crate::stamp::Stamp;
 
 #[derive(db::FromRow)]
 struct OwnedRow {
@@ -19,7 +20,7 @@ struct OwnedRow {
     type_name: String,
     event_name: String,
     event_slug: String,
-    event_start: String,
+    event_start: Stamp,
 }
 
 #[derive(Serialize, TS)]

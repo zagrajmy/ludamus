@@ -36,7 +36,7 @@ def time_columns():
 BOOLEANS = "|".join(sorted(boolean_columns()))
 SQLISH = re.compile(r"\b(SELECT|INSERT|UPDATE|DELETE|FROM|WHERE|JOIN|VALUES|SET)\b")
 TIME_NAME = "(?:" + "|".join(
-    [r"\w*(?:_time|_at|_date|_until|_since|_after|_before|joined|expire_date)", *sorted(time_columns())]
+    [r"\w*(?:_time|_at|_date|_until|_since|_after|_before|_start|_end|joined|expire_date)", *sorted(time_columns())]
 ) + ")"
 SQL_KINDS = {
     "json_each": r"\bjson_each\b",
@@ -116,6 +116,10 @@ def from_row_bodies(text):
             yield start, text[start:end]
 
 
+TIME_COLUMNS = "|".join(sorted(time_columns(), key=len, reverse=True))
+TIME_ALIAS = re.compile(rf'(?:\b(?:MIN|MAX|COALESCE)\()?(?:\w+\.)?\b(?:{TIME_COLUMNS})\b\)?\s+AS\s+\\?"?(\w+)')
+ANY_STRING_FIELD = re.compile(r"^\s+(?:pub(?:\((?:crate|super)\))?\s+)?(\w+): (?:Option<)?String\b", re.M)
+
 counts = collections.Counter()
 hits = []
 files = sorted(pathlib.Path("src").rglob("*.rs")) + sorted(pathlib.Path("tests").rglob("*.rs"))
@@ -137,10 +141,15 @@ for path in files:
         for found in pattern.finditer(text):
             counts[kind] += 1
             hits.append(f"{path}:{line_of(found.start())}: {kind}")
+    aliases = set(TIME_ALIAS.findall(text))
     for start, body in from_row_bodies(text):
         for found in FROM_ROW_FIELD.finditer(body):
             counts["time field read as String"] += 1
             hits.append(f"{path}:{line_of(start + found.start(1))}: time field read as String ({found.group(1)})")
+        for found in ANY_STRING_FIELD.finditer(body):
+            if found.group(1) in aliases and not FROM_ROW_FIELD.match(found.group(0)):
+                counts["time field read as String"] += 1
+                hits.append(f"{path}:{line_of(start + found.start(1))}: time column read as String through an alias ({found.group(1)})")
 
 if "--count" in sys.argv:
     for kind in [*SQL_KINDS, *RUST_KINDS, "time field read as String"]:
