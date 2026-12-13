@@ -5,9 +5,10 @@
 //! client's document nor trusts echoed form fields.
 
 use laravel::db;
-use laravel::http::Redirect;
+use laravel::http::{Redirect, client};
 use laravel::inertia::{self, props};
 use laravel::prelude::*;
+use laravel::stream::StreamExt;
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::net::{IpAddr, SocketAddr};
@@ -100,16 +101,16 @@ async fn fetch_document(client_id: &str) -> Result<Value, ClientRejection> {
         tracing::warn!(host = parts.hostname, "CIMD fetch refused for a non-public host");
         return Err(ClientRejection::NotPublic);
     }
-    let client = reqwest::Client::builder()
-        .redirect(reqwest::redirect::Policy::none())
-        .timeout(DEADLINE)
-        .resolve_to_addrs(&parts.hostname, &found)
-        .build()
-        .map_err(|_unbuilt| ClientRejection::Unreachable)?;
-    let mut response = client
-        .get(client_id)
+    let (host, pinned) = (parts.hostname.clone(), found.clone());
+    let response = client::get(client_id)
         .header("Accept", "application/json")
-        .send()
+        .timeout(DEADLINE)
+        .configure_transport(move |transport| {
+            transport
+                .redirect(reqwest::redirect::Policy::none())
+                .resolve_to_addrs(&host, &pinned)
+        })
+        .stream()
         .await
         .map_err(|error| {
             tracing::info!(%error, "CIMD fetch failed");
@@ -119,9 +120,10 @@ async fn fetch_document(client_id: &str) -> Result<Value, ClientRejection> {
         tracing::info!(status = %response.status(), "CIMD fetch got a non-200 answer");
         return Err(ClientRejection::Unreachable);
     }
+    let mut chunks = response.chunks();
     let mut body = Vec::new();
-    while let Some(chunk) = response.chunk().await.map_err(|_broken| ClientRejection::Unreachable)? {
-        body.extend_from_slice(&chunk);
+    while let Some(chunk) = chunks.next().await {
+        body.extend_from_slice(&chunk.map_err(|_broken| ClientRejection::Unreachable)?);
         if body.len() > MAX_DOCUMENT_BYTES {
             return Err(ClientRejection::Unreachable);
         }
@@ -262,7 +264,7 @@ fn form_encode(value: &str) -> String {
         .collect()
 }
 
-#[laravel::input]
+#[laravel::query]
 pub(crate) struct AuthorizeQuery {
     client_id: Option<String>,
     redirect_uri: Option<String>,
@@ -385,12 +387,11 @@ fn login(context: &Context) -> Response {
 }
 
 /// Django's `McpAuthorizeView.get`: vet the request, then ask.
-pub(crate) async fn authorize(request: Request) -> laravel::Result<Response> {
+pub(crate) async fn authorize(Query(query): Query<AuthorizeQuery>, request: Request) -> laravel::Result<Response> {
     let context = Context::load(&request).await?;
     if context.viewer.is_none() {
         return Ok(login(&context));
     }
-    let query: AuthorizeQuery = request.parse()?;
     let client_id = query.client_id.unwrap_or_default();
     let redirect_uri = query.redirect_uri.unwrap_or_default();
     let vetted = match check_client_id(&client_id).and_then(|()| check_redirect_uri(&redirect_uri)) {
