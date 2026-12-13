@@ -50,6 +50,7 @@ None is done.
 | 8 | **Logs.** Django writes one wide event per request (ray id, sphere, user, route, status, duration, database time) and sends exceptions to PostHog. | Without the same event plus `backend=rust`, the two servers cannot be compared and errors are invisible. |
 | 9 | **Schema drift.** Django owns the migrations; Rust reads the same tables. | At start, Rust compares the live schema with the fixture its tests use and serves nothing (proxies everything) if a table or column it reads is missing. Django deploys first; columns are added before they are used and removed only after Rust stops reading them. |
 | 10 | **Wizard state.** The proposal wizard keeps its state in a file session. | Fine for one instance; must move to the database before a second instance. |
+| 11 | **The frontend build leans on Django's client.** The chat, the combobox and the cover designer are imported from `src/ludamus/client/src/`, and `vite.config.ts` reads `typegpu` and Font Awesome from `src/ludamus/client/node_modules`. | `npm run build:ssr` fails in a checkout where the Django client's packages are not installed. The image build must install both package sets, or the three imports must become real dependencies of this package. |
 
 ## Writes
 
@@ -73,7 +74,7 @@ a configuration change.
 
 | Stage | Traffic | Entry gate | Exit gate (to move on) |
 | --- | --- | --- | --- |
-| 0. Staging | `test.zagrajmy.net` through Rust, all routes it has | Blockers 1 to 4 and 7 to 9. The whole Playwright suite passes against Rust-in-front-of-Django on Postgres (ported routes served by Rust, the rest proxied). | A week of normal use of staging with no error that Django does not also produce. |
+| 0. Staging | `test.zagrajmy.net` through Rust, all routes it has | Blockers 1 to 4, 7 to 9 and 11. The whole Playwright suite passes against Rust-in-front-of-Django on Postgres (ported routes served by Rust, the rest proxied). | A week of normal use of staging with no error that Django does not also produce. |
 | 1. Shadow | Production stays on Django. Traefik mirrors GET requests for one sphere to Rust; responses are dropped. | Stage 0. | Seven days: Rust's 5xx rate at or below Django's for the same routes, p95 below Django's, zero schema refusals. |
 | 2. One sphere, reads | One low-traffic sphere's hostname goes to Rust. `SERVE_ROUTES` holds read-only public pages; every POST is proxied. | Stage 1. Blocker 6 for reads. | Seven days at the same thresholds, and a manual pass over the sphere's pages by an organiser. |
 | 3. One sphere, plain writes | Add the panel and bookmark routes. | Differential tests for every write family; foreign-id tests; blocker 6 for uploads. | Seven days; change-log rows match Django's shape on a sample. |
