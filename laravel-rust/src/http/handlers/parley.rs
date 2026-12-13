@@ -16,7 +16,7 @@ use crate::http::handlers::crowd::fields;
 use crate::http::shell::{set_title, shell};
 
 /// Django's `PARLEY_SESSION_RETENTION`: how long after an event its rooms stay listed.
-const RETENTION_HOURS: i64 = 30 * 24;
+pub(crate) const RETENTION_HOURS: i64 = 30 * 24;
 
 /// Django's `chat_configured`: the chat runs only where a Worker can be reached.
 fn configured() -> bool {
@@ -148,7 +148,7 @@ pub(crate) async fn mention_unsubscribe_confirm(
 }
 
 /// Django's `PARLEY_SESSION_READ_ONLY_DELAY`: how long after an event its rooms take posts.
-const READ_ONLY_HOURS: i64 = 48;
+pub(crate) const READ_ONLY_HOURS: i64 = 48;
 
 /// Django's `ParleyRoomKind` for the rooms a moderator opens from the panel.
 #[derive(Serialize, TS, Clone, Copy, PartialEq, Eq)]

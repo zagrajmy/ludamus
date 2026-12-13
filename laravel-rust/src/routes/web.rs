@@ -529,7 +529,10 @@ fn team_routes(route: &mut Router) {
 
 /// Django's `parley_mention_unsubscribe*` URLs and the sphere's chat moderation page.
 fn parley_routes(route: &mut Router) {
-    use crate::http::handlers::parley;
+    use crate::http::handlers::{parley, parley_api};
+    route.get("/parley/bootstrap/", parley_api::bootstrap);
+    route.get("/parley/people/", parley_api::people);
+    route.get("/parley/conversations/", parley_api::conversation_list);
     route.get("/parley/mentions/unsubscribe/{token}/", parley::mention_unsubscribe);
     route.post(
         "/parley/mentions/unsubscribe/{token}/do/unsubscribe",

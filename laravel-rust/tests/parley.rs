@@ -1,0 +1,285 @@
+//! The chat's own endpoints (`/parley/bootstrap/`, `/parley/people/`, `/parley/conversations/`)
+//! on the schema fixture: what the pass and the lists hold is the caller's own, and a sphere,
+//! event or conversation of someone else's stays out.
+
+#[cfg(test)]
+mod chat {
+    use std::path::PathBuf;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use base64::Engine;
+    use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+    use hmac::{Hmac, KeyInit, Mac};
+    use laravel::db;
+    use laravel::testing::prelude::*;
+    use sha2::{Digest, Sha256};
+
+    const SCHEMA: &str = include_str!("fixtures/schema.sql");
+    const SECRET: &str = "parley-test-secret";
+    const HOST: &str = "chat.test";
+    const SESSION_KEY: &str = "chatter-session-key";
+    const PASSWORD: &str = "pbkdf2_sha256$1$salt$hash";
+
+    static DATABASES: AtomicUsize = AtomicUsize::new(0);
+
+    fn database_path() -> PathBuf {
+        let number = DATABASES.fetch_add(1, Ordering::Relaxed);
+        let path = std::env::temp_dir().join(format!("zagrajmy-parley-{}-{number}.sqlite3", std::process::id()));
+        // NOTE: a file left by an earlier run with the same process id would carry its rows.
+        drop(std::fs::remove_file(&path));
+        path
+    }
+
+    fn parley_app() -> Application {
+        let database = database_path();
+        let mail_dir = format!("{}-mail", database.display());
+        drop(std::fs::remove_dir_all(&mail_dir));
+        let url = format!("sqlite://{}?mode=rwc", database.display());
+        app::configure()
+            .for_testing(env!("CARGO_MANIFEST_DIR"))
+            .with_envs([
+                ("APP_URL", format!("http://{HOST}")),
+                ("DB_CONNECTION", "sqlite".to_owned()),
+                ("DATABASE_URL", url),
+                ("DJANGO_SECRET_KEY", SECRET.to_owned()),
+                ("INERTIA_SSR", "false".to_owned()),
+                ("LOG_LEVEL", "error".to_owned()),
+                ("MAIL_MAILER", "file".to_owned()),
+                ("MAIL_FILE_DIR", mail_dir),
+                ("PARLEY_AGENT_HOST", "parley.test".to_owned()),
+                ("PARLEY_SIGNING_PRIVATE_KEY", parley_key().replace('\n', "\\n")),
+            ])
+            .create()
+    }
+
+    /// The mail the test's app wrote, beside its database.
+    fn salted_hmac(salt: &str, value: &[u8]) -> Vec<u8> {
+        let key = Sha256::digest(format!("{salt}{SECRET}").as_bytes());
+        let mut mac = Hmac::<Sha256>::new_from_slice(&key).expect("HMAC takes a key of any length");
+        mac.update(value);
+        mac.finalize().into_bytes().to_vec()
+    }
+
+    fn hex(bytes: &[u8]) -> String {
+        bytes
+            .iter()
+            .flat_map(|byte| [byte >> 4, byte & 0x0f])
+            .filter_map(|nibble| char::from_digit(u32::from(nibble), 16))
+            .collect()
+    }
+
+    /// What `django.contrib.sessions` stores for a signed-in user, signed as Django signs it.
+    fn session_data(user_id: i64) -> String {
+        let auth_hash = hex(&salted_hmac(
+            "django.contrib.auth.models.AbstractBaseUser.get_session_auth_hash",
+            PASSWORD.as_bytes(),
+        ));
+        let payload = format!(r#"{{"_auth_user_id":"{user_id}","_auth_user_hash":"{auth_hash}"}}"#);
+        let value = format!("{}:1tUZ7a", URL_SAFE_NO_PAD.encode(payload));
+        let signature = URL_SAFE_NO_PAD.encode(salted_hmac(
+            "django.contrib.sessions.SessionStoresigner",
+            value.as_bytes(),
+        ));
+        format!("{value}:{signature}")
+    }
+
+    /// A throwaway signing key per test run, as Django's parley helpers make one; none is
+    /// committed.
+    fn parley_key() -> &'static str {
+        static KEY: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+        KEY.get_or_init(|| {
+            let made = std::process::Command::new("openssl")
+                .args(["genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048"])
+                .output()
+                .map_or_else(
+                    |_| String::new(),
+                    |output| String::from_utf8_lossy(&output.stdout).into_owned(),
+                );
+            assert!(made.contains("PRIVATE KEY"), "openssl made a key");
+            made
+        })
+    }
+
+    fn claims_of(token: &str) -> laravel::Result<serde_json::Value> {
+        use base64::Engine;
+        use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+        use ring::signature::{RSA_PKCS1_2048_8192_SHA256, RsaKeyPair, UnparsedPublicKey};
+
+        let fail = |what: &str| laravel::Error::msg(what.to_owned());
+        let (unsigned, signature) = token.rsplit_once('.').ok_or_else(|| fail("no signature"))?;
+        let body: String = parley_key().lines().filter(|line| !line.starts_with("-----")).collect();
+        let der = base64::engine::general_purpose::STANDARD
+            .decode(body)
+            .map_err(|_e| fail("key"))?;
+        let key = RsaKeyPair::from_pkcs8(&der).map_err(|_e| fail("key"))?;
+        let signature = URL_SAFE_NO_PAD.decode(signature).map_err(|_e| fail("signature"))?;
+        UnparsedPublicKey::new(&RSA_PKCS1_2048_8192_SHA256, key.public().as_ref())
+            .verify(unsigned.as_bytes(), &signature)
+            .map_err(|_e| fail("the signature does not verify"))?;
+        let payload = unsigned.split('.').nth(1).ok_or_else(|| fail("no payload"))?;
+        let json = URL_SAFE_NO_PAD.decode(payload).map_err(|_e| fail("payload"))?;
+        serde_json::from_slice(&json).map_err(|error| laravel::Error::msg(error.to_string()))
+    }
+
+    const PEOPLE: &[(i64, &str, &str)] = &[
+        (1, "Manager", "16_plus"),
+        (2, "Kuba Nowak", "16_plus"),
+        (3, "Kuba Blocked", "16_plus"),
+        (4, "Kuba Young", "13_15"),
+        (5, "Stranger", "16_plus"),
+    ];
+
+    /// Two spheres with their chats on, a manager of the first signed in, an event in each, and
+    /// a conversation the manager is in beside one they are not.
+    async fn seed() -> laravel::Result<()> {
+        db::default_connection()?.query(SCHEMA).unprepared().await?;
+        app::jobs::create_table().await?;
+        db::query!(
+            "INSERT INTO django_site (id, name, domain) VALUES (1, 'Chat', 'chat.test'), (2, 'Other', 'other.test');
+             INSERT INTO sphere (id, name, site_id, allow_facilitator_session_edit, logo, logo_original_name,
+                   encounters_policy, event_cover_buttons_at_bottom, visibility, parley_enabled,
+                   parley_events_enabled, parley_organizers_enabled, require_session_space)
+             VALUES (1, 'Chat', 1, 0, '', '', 'disabled', 0, 'public', 1, 1, 1, 0),
+                    (2, 'Other', 2, 0, '', '', 'disabled', 0, 'public', 1, 1, 1, 0);"
+        )
+        .unprepared()
+        .await?;
+        for &(id, name, age_band) in PEOPLE {
+            let (email, slug) = (format!("user{id}@chat.test"), format!("user{id}"));
+            db::query!(
+                "INSERT INTO user (id, password, is_superuser, date_joined, email, is_active, is_staff, name, slug,
+                       user_type, username, discord_username, avatar_url, claim_token, email_verified,
+                       pending_email, age_band, privacy_revision, language, avatar_source, uploaded_avatar)
+                 VALUES ({id}, {PASSWORD}, 0, '2030-01-01 00:00:00.000000', {email}, 1, 0, {name}, {slug},
+                       'active', {slug}, '', '', '', 1, '', {age_band}, '', 'en', 'gravatar', '')"
+            )
+            .insert()
+            .await?;
+        }
+        db::query!(
+            "INSERT INTO sphere_managers (sphere_id, user_id, role) VALUES (1, 1, 'manager');
+             INSERT INTO event (id, name, slug, description, start_time, end_time, sphere_id, cover_image, logo,
+                   auto_confirm_sessions, use_session_cover_placeholders, use_participants_label,
+                   cover_image_original_name, logo_original_name, address, visibility)
+             VALUES (10, 'Ours', 'ours', '', '2999-05-01 08:00:00.000000', '2999-05-03 20:00:00.000000', 1,
+                   '', '', 0, 0, 0, '', '', '', 'public'),
+                    (20, 'Theirs', 'theirs', '', '2999-05-01 08:00:00.000000', '2999-05-03 20:00:00.000000', 2,
+                   '', '', 0, 0, 0, '', '', '', 'public');
+             INSERT INTO parley_block (created_at, blocker_id, blocked_id) VALUES ('2030-01-01 00:00:00', 3, 1);
+             INSERT INTO parley_conversation (id, kind, title, created_at, pair_key, created_by_id, party_id, encounter_id)
+             VALUES (7, 'direct', '', '2030-01-01 00:00:00', '1:2', 1, NULL, NULL),
+                    (8, 'direct', '', '2030-01-02 00:00:00', '2:5', 2, NULL, NULL);
+             INSERT INTO parley_conversation_member (state, is_admin, joined_at, updated_at, conversation_id, user_id)
+             VALUES ('active', 0, '2030-01-01 00:00:00', '2030-01-01 00:00:00', 7, 1),
+                    ('active', 0, '2030-01-01 00:00:00', '2030-01-01 00:00:00', 7, 2),
+                    ('active', 0, '2030-01-02 00:00:00', '2030-01-02 00:00:00', 8, 2),
+                    ('active', 0, '2030-01-02 00:00:00', '2030-01-02 00:00:00', 8, 5);"
+        )
+        .unprepared()
+        .await?;
+        let data = session_data(1);
+        db::query!(
+            "INSERT INTO django_session (session_key, session_data, expire_date)
+             VALUES ({SESSION_KEY}, {data}, '2999-01-01 00:00:00.000000')"
+        )
+        .insert()
+        .await?;
+        Ok(())
+    }
+
+    fn ids(list: &serde_json::Value) -> Vec<String> {
+        list.as_array()
+            .into_iter()
+            .flatten()
+            .map(|item| item["id"].as_str().unwrap_or_default().to_owned())
+            .collect()
+    }
+
+    #[laravel::test(app = parley_app)]
+    async fn the_pass_names_only_the_callers_rooms_and_conversations(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        app.get("/parley/bootstrap/").await.assert_status(401);
+
+        let answer = app.get("/parley/bootstrap/").cookie("sessionid", SESSION_KEY).await;
+        answer.assert_ok();
+        let body = answer.json();
+        assert_eq!(
+            ids(&body["rooms"]),
+            ["organizers:1", "event:1:10"],
+            "the other sphere's organizers and event stay out"
+        );
+        assert_eq!(
+            ids(&body["conversations"]),
+            ["conversation:7"],
+            "only their own conversation"
+        );
+        assert_eq!(
+            body["conversations"][0]["title"], "Kuba Nowak",
+            "a direct one goes by the other person"
+        );
+        assert_eq!(
+            body["moderationUrl"], "/multiverse/panel/chats/",
+            "they only moderate the event"
+        );
+        assert_eq!(body["canMessage"], true);
+        assert_eq!(body["copy"]["title"], "Czat", "the copy comes in the site's Polish");
+        assert!(
+            body["copy"]["membersFew"]
+                .as_str()
+                .is_some_and(|few| few.contains("%(count)s")),
+            "the client fills in the count"
+        );
+        let claims = claims_of(body["capabilityToken"].as_str().unwrap_or_default())?;
+        assert_eq!(claims["sub"], "1");
+        assert_eq!(claims["aud"], "parley");
+        assert_eq!(claims["managed"], serde_json::json!({ "1": { "organizers": true } }));
+        assert_eq!(
+            claims["events"]
+                .as_object()
+                .map(|events| events.keys().cloned().collect::<Vec<_>>()),
+            Some(vec!["1:10".to_owned()]),
+            "the pass grants no event of the other sphere"
+        );
+        Ok(())
+    }
+
+    #[laravel::test(app = parley_app)]
+    async fn a_search_finds_only_people_one_may_write_to(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        let search = |query: &str| {
+            app.get(format!("/parley/people/?q={query}"))
+                .cookie("sessionid", SESSION_KEY)
+        };
+        let found = search("kuba").await.json();
+        assert_eq!(
+            ids(&found["people"]),
+            ["2"],
+            "the one who blocked them and the one under 16 stay out"
+        );
+        assert_eq!(
+            ids(&search("k").await.json()["people"]),
+            Vec::<String>::new(),
+            "too short to search"
+        );
+        assert_eq!(
+            ids(&search("user5").await.json()["people"]),
+            ["5"],
+            "a username matches whole"
+        );
+        Ok(())
+    }
+
+    #[laravel::test(app = parley_app)]
+    async fn the_conversation_list_leaves_out_others_conversations(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        app.get("/parley/conversations/").await.assert_status(401);
+        let listed = app
+            .get("/parley/conversations/")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .json();
+        assert_eq!(ids(&listed["conversations"]), ["conversation:7"]);
+        assert_eq!(listed["conversations"][0]["canWrite"], true);
+        Ok(())
+    }
+}

@@ -1,9 +1,8 @@
 //! Pushes to the chat Worker: Django's `ParleyWorkerClient` (`links/parley_worker.py`) with the
 //! `JwtSigner` (`links/encryption.py`) that signs what it sends.
 //!
-//! Only revocations are ported: a sphere's chat switched off, or an account disabled, takes back
-//! the passes already issued. Membership syncs and staff-thread posts wait on the conversation
-//! pages, which Rust does not serve yet.
+//! Revocations are pushed: a sphere's chat switched off, or an account disabled, takes back the
+//! passes already issued. The same key signs the pass `/parley/bootstrap/` hands out.
 
 use base64::Engine;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
@@ -116,7 +115,42 @@ fn sign(key: &RsaKeyPair, claims: &impl Serialize) -> laravel::Result<String> {
     Ok(format!("{unsigned}.{}", URL_SAFE_NO_PAD.encode(signature)))
 }
 
-fn jti() -> laravel::Result<String> {
+/// Django's `JwtSigner` with the Worker's address: what signs a pass, where the chat is set up.
+pub(crate) struct Signer {
+    key: RsaKeyPair,
+    pub(crate) agent_host: String,
+}
+
+impl Signer {
+    /// The configured signer, or nothing where the chat has no Worker or no key.
+    ///
+    /// # Errors
+    ///
+    /// Returns why a configured key does not load.
+    pub(crate) fn configured() -> laravel::Result<Option<Self>> {
+        let Ok(settings) = configured() else {
+            return Ok(None);
+        };
+        Ok(Some(Self {
+            key: load_key(&settings.signing_private_key)?,
+            agent_host: settings.agent_host.trim().to_owned(),
+        }))
+    }
+
+    /// # Errors
+    ///
+    /// Returns why the claims could not be signed.
+    pub(crate) fn sign(&self, claims: &impl Serialize) -> laravel::Result<String> {
+        sign(&self.key, claims)
+    }
+}
+
+/// Django's `token_urlsafe(18)`, a token's own id.
+///
+/// # Errors
+///
+/// Returns why no randomness was had.
+pub(crate) fn jti() -> laravel::Result<String> {
     let mut bytes = [0; JTI_BYTES];
     SystemRandom::new()
         .fill(&mut bytes)
