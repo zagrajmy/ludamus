@@ -5,7 +5,7 @@ import laravel from "laravel-vite-plugin";
 import { fileURLToPath } from "node:url";
 import { defineConfig, lazyPlugins } from "vite-plus";
 
-// NOTE: Django's client scripts (the chat), imported where they live rather than
+// NOTE: Django's client scripts (the chat, the combobox), imported where they live rather than
 // copied. Their bare imports resolve from this package (`dedupe`), which pins the versions
 // Django's client pins.
 const client = fileURLToPath(new URL("../src/ludamus/client/src", import.meta.url));

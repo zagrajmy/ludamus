@@ -5,9 +5,9 @@ import type { Session } from "../generated/Session";
 
 import { LogoMark } from "../components/Brand";
 import { Card } from "../components/event/CardGrid";
-import { FormCombobox } from "../components/FormCombobox";
 import { listBulletOutline, mapOutline, squares2x2Outline } from "../components/icons";
 import { Switcher } from "../components/Switcher";
+import { TesseraCombobox } from "../components/TesseraCombobox";
 import { useT } from "../i18n";
 import { Shell, type ShellProps } from "../layouts/Shell";
 
@@ -123,8 +123,8 @@ function Tile({ code, wide, children }: { code: string; wide?: boolean; children
 
 /**
  * Django's `design.html`, the Tessera preview, as far as this slice has its components: the
- * buttons, the segmented switcher, the multiple-choice combobox in a form, and the session
- * card's tags cloud.
+ * buttons, the segmented switcher, the single and multiple-choice comboboxes (driven by Django's
+ * own `combobox.ts`), and the session card's tags cloud.
  */
 export default function Design({ shell }: { shell: ShellProps }) {
   return (
@@ -155,15 +155,68 @@ function DesignBody() {
             </button>
           </div>
         </Tile>
+        <Tile code="{% tessera_combobox %}">
+          <div className="w-full max-w-xs">
+            <label htmlFor="t-combobox" className="sr-only">
+              Fruit
+            </label>
+            <TesseraCombobox
+              id="t-combobox"
+              name="t-combobox"
+              options={[
+                { value: "", label: "Any fruit" },
+                { value: "apple", label: "Apple" },
+                { value: "apricot", label: "Apricot" },
+                { value: "blackcurrant", label: "Blackcurrant" },
+                { value: "cherry", label: "Cherry" },
+              ]}
+            />
+          </div>
+        </Tile>
+        <Tile code="{% tessera_combobox %} — disabled placeholder">
+          <div className="w-full max-w-xs">
+            <label htmlFor="t-combobox-placeholder" className="sr-only">
+              Fruit, unset
+            </label>
+            <TesseraCombobox
+              id="t-combobox-placeholder"
+              name="t-combobox-placeholder"
+              options={[
+                { value: "", label: "Choose a fruit…", disabled: true, selected: true },
+                { value: "apple", label: "Apple" },
+                { value: "cherry", label: "Cherry" },
+              ]}
+            />
+          </div>
+        </Tile>
         <Tile code="tessera_combobox multiple=True">
           <form className="w-full max-w-xs" aria-label={t("Multiple fruit")}>
-            <FormCombobox
+            <label htmlFor="t-combobox-multiple" className="sr-only">
+              {t("Multiple fruit")}
+            </label>
+            <TesseraCombobox
               id="t-combobox-multiple"
               name="fruit"
-              label={t("Multiple fruit")}
-              labelClass="sr-only"
-              choices={[
+              multiple
+              options={[
                 { value: "apple", label: t("Apple"), selected: true },
+                { value: "apricot", label: t("Apricot") },
+                { value: "cherry", label: t("Cherry"), selected: true },
+              ]}
+            />
+          </form>
+        </Tile>
+        <Tile code="tessera_combobox multiple=True, disabled option">
+          <form className="w-full max-w-xs" aria-label={t("Fruit with disabled options")}>
+            <label htmlFor="t-combobox-disabled-options" className="sr-only">
+              {t("Fruit with disabled options")}
+            </label>
+            <TesseraCombobox
+              id="t-combobox-disabled-options"
+              name="fruit"
+              multiple
+              options={[
+                { value: "apple", label: t("Apple"), selected: true, disabled: true },
                 { value: "apricot", label: t("Apricot") },
                 { value: "cherry", label: t("Cherry"), selected: true },
               ]}
