@@ -270,6 +270,14 @@ impl Args {
         Some(value)
     }
 
+    /// An optional `list[int]` that defaults to empty.
+    pub(crate) fn optional_ints(&mut self, field: &str) -> Vec<i64> {
+        if self.map.get(field).is_none() {
+            return Vec::new();
+        }
+        self.ints(field)
+    }
+
     /// A string pydantic caps with `max_length`.
     pub(crate) fn text(&mut self, field: &str, max_length: usize) -> String {
         let value = self.string(field);

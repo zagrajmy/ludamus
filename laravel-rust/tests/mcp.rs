@@ -628,4 +628,39 @@ mod mcp {
         assert_eq!(kept, Some(1), "a repeated name finds the first one");
         Ok(())
     }
+
+    #[laravel::test(app = mcp_app)]
+    async fn a_track_takes_only_the_events_spaces_and_the_spheres_managers(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let hall = insert_space(events.ours, "hall").await?;
+        let annex = insert_space(events.foreign, "annex").await?;
+        let bearer = format!("Bearer {}", organizer_token(MANAGER, 1, events.ours));
+        let refused = "space_ids must belong to this event and manager_ids to its sphere";
+
+        for arguments in [
+            json!({ "name": "Blok", "space_ids": [hall, annex] }),
+            json!({ "name": "Blok", "manager_ids": [STRANGER] }),
+        ] {
+            app.post("/mcp/organizer/")
+                .header("Authorization", &bearer)
+                .json(call("create_track", &arguments))
+                .await
+                .assert_json_path("result.content.0.text", refused);
+        }
+        let conn = db::default_connection()?;
+        let made = conn.query("SELECT COUNT(*) FROM track").scalar::<i64>().await?;
+        assert_eq!(made, Some(0), "a refused selection writes no track");
+
+        app.post("/mcp/organizer/")
+            .header("Authorization", &bearer)
+            .json(call(
+                "create_track",
+                &json!({ "name": "Blok", "space_ids": [hall], "manager_ids": [MANAGER] }),
+            ))
+            .await
+            .assert_json_path("result.isError", false);
+        let drawn = conn.query("SELECT COUNT(*) FROM track_spaces").scalar::<i64>().await?;
+        assert_eq!(drawn, Some(1));
+        Ok(())
+    }
 }

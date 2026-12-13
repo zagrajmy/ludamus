@@ -7,7 +7,7 @@ use serde_json::json;
 
 use crate::http::context::Locale;
 use crate::http::handlers::panel_venues::{self, Cleaned};
-use crate::http::handlers::{panel_facilitators, panel_time_slots};
+use crate::http::handlers::{panel_facilitators, panel_time_slots, panel_tracks};
 use crate::mcp::args::Args;
 use crate::mcp::json::pretty;
 use crate::mcp::tools::events::token_event;
@@ -267,4 +267,72 @@ pub(super) async fn find_or_create_facilitator(actor: &Actor, mut args: Args) ->
             .ok_or(ToolError::NotFound)
     );
     Ok(Ok(facilitator_json(&found, None)))
+}
+
+#[derive(db::FromRow)]
+struct TrackRecord {
+    creation_time: String,
+    event_id: i64,
+    is_public: bool,
+    modification_time: String,
+    name: String,
+    pk: i64,
+    slug: String,
+}
+
+/// Django's `TrackDTO` of the event's track with exactly this name.
+async fn track_named(event_id: i64, name: &str) -> laravel::Result<Option<String>> {
+    let row: Option<TrackRecord> = db::query!(
+        "SELECT creation_time, event_id, is_public, modification_time, name, id AS pk, slug
+           FROM track WHERE event_id = {event_id} AND name = {name} ORDER BY id LIMIT 1"
+    )
+    .select_one_as()
+    .await?;
+    Ok(row.map(|row| {
+        pretty(&json!({
+            "creation_time": crate::mcp::json::iso(&row.creation_time),
+            "event_id": row.event_id,
+            "is_public": row.is_public,
+            "modification_time": crate::mcp::json::iso(&row.modification_time),
+            "name": row.name,
+            "pk": row.pk,
+            "slug": row.slug,
+        }))
+    }))
+}
+
+/// Django's `OrganizerCreateTrackTool` (`find_or_create`): the selection is scoped first, so
+/// a foreign id is refused whether or not the name is taken; a taken name returns that track.
+pub(super) async fn create_track(actor: &Actor, mut args: Args) -> Outcome {
+    let name = args.name("name", true).unwrap_or_default();
+    let is_public = args.flag("is_public", true);
+    let wanted_spaces = args.optional_ints("space_ids");
+    let wanted_managers = args.optional_ints("manager_ids");
+    refuse!(args.finish());
+    let event = refuse!(token_event(actor).await?);
+    let sphere_id = refuse!(actor.sphere());
+    let chosen = panel_tracks::scoped_selection(
+        event.pk,
+        sphere_id,
+        Some(wanted_spaces.into_iter().collect()),
+        Some(wanted_managers.into_iter().collect()),
+    )
+    .await?;
+    let Some((space_ids, manager_ids)) = chosen else {
+        return Ok(Err(ToolError::Message(
+            "space_ids must belong to this event and manager_ids to its sphere".to_owned(),
+        )));
+    };
+    if let Some(found) = track_named(event.pk, &name).await? {
+        return Ok(Ok(found));
+    }
+    let cleaned = panel_tracks::Cleaned {
+        name,
+        is_public,
+        space_ids,
+        manager_ids,
+    };
+    let (track_id, slug) = panel_tracks::insert_track(event.pk, &cleaned).await?;
+    tracing::info!(event_id = event.pk, track_id, track = %slug, "track created over MCP");
+    Ok(track_named(event.pk, &cleaned.name).await?.ok_or(ToolError::NotFound))
 }

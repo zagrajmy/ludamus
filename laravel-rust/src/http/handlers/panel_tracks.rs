@@ -194,11 +194,30 @@ pub(crate) struct TrackInput {
 }
 
 /// A form that passed Django's `TrackForm` and the service's scoping of the submitted ids.
-struct Cleaned {
-    name: String,
-    is_public: bool,
-    space_ids: BTreeSet<i64>,
-    manager_ids: BTreeSet<i64>,
+pub(crate) struct Cleaned {
+    pub(crate) name: String,
+    pub(crate) is_public: bool,
+    pub(crate) space_ids: BTreeSet<i64>,
+    pub(crate) manager_ids: BTreeSet<i64>,
+}
+
+/// Django's `TracksPanelService._scoped`: the chosen spaces and managers, if every space is
+/// one of the event's and every manager one of the sphere's.
+pub(crate) async fn scoped_selection(
+    event_id: i64,
+    sphere_id: i64,
+    spaces: Option<BTreeSet<i64>>,
+    managers: Option<BTreeSet<i64>>,
+) -> laravel::Result<Option<(BTreeSet<i64>, BTreeSet<i64>)>> {
+    let valid_spaces: BTreeSet<i64> = event_spaces(event_id).await?.iter().map(|space| space.id).collect();
+    let valid_managers: BTreeSet<i64> = sphere_managers(sphere_id)
+        .await?
+        .iter()
+        .map(|manager| manager.id)
+        .collect();
+    let spaces = spaces.filter(|chosen| chosen.is_subset(&valid_spaces));
+    let managers = managers.filter(|chosen| chosen.is_subset(&valid_managers));
+    Ok(spaces.zip(managers))
 }
 
 fn ids(raw: &[String]) -> Option<BTreeSet<i64>> {
@@ -218,19 +237,14 @@ async fn clean(panel: &Panel, input: TrackInput, track_id: Option<i64>) -> larav
     if !errors.is_empty() {
         return Err(errors.into());
     }
-    let valid_spaces: BTreeSet<i64> = event_spaces(panel.event.id)
-        .await?
-        .iter()
-        .map(|space| space.id)
-        .collect();
-    let valid_managers: BTreeSet<i64> = sphere_managers(panel.context.sphere.id)
-        .await?
-        .iter()
-        .map(|manager| manager.id)
-        .collect();
-    let space_ids = ids(&input.space_pks).filter(|chosen| chosen.is_subset(&valid_spaces));
-    let manager_ids = ids(&input.manager_pks).filter(|chosen| chosen.is_subset(&valid_managers));
-    let (Some(space_ids), Some(manager_ids)) = (space_ids, manager_ids) else {
+    let chosen = scoped_selection(
+        panel.event.id,
+        panel.context.sphere.id,
+        ids(&input.space_pks),
+        ids(&input.manager_pks),
+    )
+    .await?;
+    let Some((space_ids, manager_ids)) = chosen else {
         tracing::warn!(
             event_id = panel.event.id,
             user_id = panel.user_id,
@@ -319,11 +333,8 @@ fn to_list(panel: &Panel) -> Response {
     Redirect::to(panel.url("tracks/")).into_response()
 }
 
-pub(crate) async fn store(Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
-    let panel = panel!(request, slug, true);
-    let input: TrackInput = request.parse()?;
-    let cleaned = clean(&panel, input, None).await?;
-    let event_id = panel.event.id;
+/// Django's `TrackRepository.create`: the track, its spaces and its managers. Its id and slug.
+pub(crate) async fn insert_track(event_id: i64, cleaned: &Cleaned) -> laravel::Result<(i64, String)> {
     let track_slug = free_slug(event_id, &cleaned.name, None).await?;
     let now = stored(laravel::now().timestamp());
     let track_id = db::transaction(async |tx| {
@@ -336,10 +347,19 @@ pub(crate) async fn store(Params(slug): Params<String>, request: Request) -> lar
         .insert_returning_id()
         .await?
         .ok_or_else(|| laravel::abort(500))?;
-        assign(tx, track_id, &cleaned).await?;
+        assign(tx, track_id, cleaned).await?;
         Ok(track_id)
     })
     .await?;
+    Ok((track_id, track_slug))
+}
+
+pub(crate) async fn store(Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
+    let panel = panel!(request, slug, true);
+    let input: TrackInput = request.parse()?;
+    let cleaned = clean(&panel, input, None).await?;
+    let event_id = panel.event.id;
+    let (track_id, track_slug) = insert_track(event_id, &cleaned).await?;
     tracing::info!(event_id, track_id, track = %track_slug, user_id = panel.user_id, "track created");
     inertia::flash("success", panel.t("Track created successfully."))?;
     Ok(to_list(&panel))
