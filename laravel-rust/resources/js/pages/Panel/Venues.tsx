@@ -7,7 +7,7 @@ import {
   AlertDialogDescription,
   AlertDialogTitle,
 } from "@ui-sdk/react/alert-dialog";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import type { ProgrammeSpace } from "../../generated/ProgrammeSpace";
 import type { VenueNode as Node } from "../../generated/VenueNode";
@@ -41,6 +41,7 @@ import {
 } from "../../components/VenueTree";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout, TabShell } from "../../layouts/Panel";
+import { pinIfClipped } from "../../menu-pin";
 
 type T = ReturnType<typeof translator>;
 
@@ -70,6 +71,12 @@ function RowMenu({
 }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!open || !panel.current || !button.current) return undefined;
+    return pinIfClipped(panel.current, button.current, () => setOpen(false));
+  }, [open]);
   useEffect(() => {
     if (!open) return undefined;
     const close = (event: Event) => {
@@ -91,6 +98,7 @@ function RowMenu({
   return (
     <div className="relative inline-block" data-menu ref={root}>
       <button
+        ref={button}
         type="button"
         data-menu-button
         className={ICON_BUTTON}
@@ -101,7 +109,7 @@ function RowMenu({
       >
         <Icon icon={ellipsisHorizontalOutline} className="w-4 h-4" />
       </button>
-      <div data-menu-panel hidden={!open} className="absolute right-0 z-10 mt-2">
+      <div ref={panel} data-menu-panel hidden={!open} className="absolute right-0 z-10 mt-2">
         <div className="w-44 rounded-lg border border-border bg-bg-secondary shadow-lg">
           <form
             method="post"
