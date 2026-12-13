@@ -105,6 +105,46 @@ async fn event_fields(event_id: i64) -> laravel::Result<Vec<FieldRow>> {
     .await
 }
 
+/// Django's `_switch_type` rule: a field changes type only between the text kinds.
+pub(crate) fn may_switch(from: &str, to: &str) -> bool {
+    from == to || (TEXT_KINDS.contains(&from) && TEXT_KINDS.contains(&to))
+}
+
+/// What `set_field_type` did to the event's field named by `field_slug`.
+pub(crate) enum Switch {
+    NotFound,
+    Refused,
+    Done(i64),
+}
+
+/// Django's `PersonalDataFieldService.set_field_type`: the event's field by slug, switched
+/// between text and Discord username; answers already given stay.
+pub(crate) async fn set_field_type(event_id: i64, field_slug: &str, field_type: &str) -> laravel::Result<Switch> {
+    let Some(row) = field_by_slug(event_id, field_slug).await? else {
+        return Ok(Switch::NotFound);
+    };
+    if row.field_type == field_type {
+        return Ok(Switch::Done(row.id));
+    }
+    if !may_switch(&row.field_type, field_type) {
+        return Ok(Switch::Refused);
+    }
+    let field_id = row.id;
+    db::query!(
+        "UPDATE personal_data_field SET field_type = {field_type} WHERE id = {field_id} AND event_id = {event_id}"
+    )
+    .update()
+    .await?;
+    tracing::info!(
+        field_slug,
+        field_id,
+        from = row.field_type,
+        to = field_type,
+        "personal data field switched type"
+    );
+    Ok(Switch::Done(field_id))
+}
+
 async fn field_by_slug(event_id: i64, field_slug: &str) -> laravel::Result<Option<FieldRow>> {
     Ok(event_fields(event_id)
         .await?
@@ -388,9 +428,7 @@ pub(crate) async fn update(
     };
     let input: FieldInput = request.parse()?;
     let field = clean(&panel, input, Some(&row.field_type))?;
-    // NOTE: only text kinds switch type; any other type stays as stored.
-    let switchable = TEXT_KINDS.contains(&row.field_type.as_str());
-    if field.field_type != row.field_type && !(switchable && TEXT_KINDS.contains(&field.field_type.as_str())) {
+    if !may_switch(&row.field_type, &field.field_type) {
         let mut errors = InvalidInput::new();
         errors.add(
             "field_type",

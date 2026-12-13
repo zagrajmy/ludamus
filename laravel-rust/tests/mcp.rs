@@ -1114,4 +1114,144 @@ mod mcp {
         );
         Ok(())
     }
+
+    async fn insert_session(event_id: i64, slug: &str) -> laravel::Result<i64> {
+        let id = db::query!(
+            "INSERT INTO session (title, slug, description, creation_time, modification_time, participants_limit,
+                   min_age, status, contact_email, duration, cover_image, event_id, ident,
+                   cover_image_original_name, facilitator_name, schedule_confirmed, contact_language)
+             VALUES ({slug}, {slug}, '', '2030-01-01 00:00:00.000000', '2030-01-01 00:00:00.000000', 0, 0,
+                   'accepted', '', '', '', {event_id}, '', '', 'Host', 0, 'pl')
+             RETURNING id"
+        )
+        .insert_returning_id()
+        .await?;
+        Ok(id.unwrap_or_default())
+    }
+
+    async fn host_line(id: i64) -> laravel::Result<Option<String>> {
+        db::default_connection()?
+            .query("SELECT facilitator_name FROM session WHERE id = ?")
+            .bind(id)
+            .scalar::<String>()
+            .await
+    }
+
+    #[laravel::test(app = mcp_app)]
+    async fn a_host_line_changes_only_in_the_token_event(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let ours = insert_session(events.ours, "ours").await?;
+        let foreign = insert_session(events.foreign, "theirs").await?;
+        let bearer = format!("Bearer {}", organizer_token(MANAGER, 1, events.ours));
+
+        app.post("/mcp/organizer/")
+            .header("Authorization", &bearer)
+            .json(call(
+                "update_session",
+                &json!({ "pk": foreign, "facilitator_name": "Taken" }),
+            ))
+            .await
+            .assert_json_path("result.content.0.text", "Resource not found");
+        assert_eq!(
+            host_line(foreign).await?.as_deref(),
+            Some("Host"),
+            "another event's session stays"
+        );
+        app.post("/mcp/")
+            .header(
+                "Authorization",
+                format!("Bearer {}", token(&json!({ "user_id": MAINTAINER }))),
+            )
+            .json(call(
+                "update_session",
+                &json!({ "sphere_id": 1, "event_id": events.ours, "pk": foreign, "facilitator_name": "Taken" }),
+            ))
+            .await
+            .assert_json_path("result.content.0.text", "Resource not found");
+        assert_eq!(
+            host_line(foreign).await?.as_deref(),
+            Some("Host"),
+            "a maintainer names it through its own event"
+        );
+
+        app.post("/mcp/organizer/")
+            .header("Authorization", &bearer)
+            .json(call(
+                "update_session",
+                &json!({ "pk": ours, "facilitator_name": "Ada" }),
+            ))
+            .await
+            .assert_json_path("result.isError", false);
+        assert_eq!(host_line(ours).await?.as_deref(), Some("Ada"));
+        Ok(())
+    }
+
+    async fn insert_field(event_id: i64, slug: &str, field_type: &str) -> laravel::Result<()> {
+        db::query!(
+            r#"INSERT INTO personal_data_field (name, slug, "order", event_id, field_type, is_multiple, allow_custom,
+                   help_text, question, max_length, is_public, is_required)
+               VALUES ({slug}, {slug}, 0, {event_id}, {field_type}, 0, 0, '', '', 0, 0, 0)"#
+        )
+        .insert()
+        .await?;
+        Ok(())
+    }
+
+    async fn field_type(event_id: i64, slug: &str) -> laravel::Result<Option<String>> {
+        db::default_connection()?
+            .query("SELECT field_type FROM personal_data_field WHERE event_id = ? AND slug = ?")
+            .bind(event_id)
+            .bind(slug.to_owned())
+            .scalar::<String>()
+            .await
+    }
+
+    #[laravel::test(app = mcp_app)]
+    async fn a_field_switches_type_only_in_the_token_event(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        insert_field(events.ours, "nick", "text").await?;
+        insert_field(events.ours, "diet", "select").await?;
+        insert_field(events.foreign, "handle", "text").await?;
+        let bearer = format!("Bearer {}", organizer_token(MANAGER, 1, events.ours));
+        let switch = |slug: &str| {
+            call(
+                "set_personal_data_field_type",
+                &json!({ "slug": slug, "field_type": "discord" }),
+            )
+        };
+
+        app.post("/mcp/organizer/")
+            .header("Authorization", &bearer)
+            .json(switch("handle"))
+            .await
+            .assert_json_path("result.content.0.text", "Resource not found");
+        assert_eq!(field_type(events.foreign, "handle").await?.as_deref(), Some("text"));
+        app.post("/mcp/organizer/")
+            .header("Authorization", &bearer)
+            .json(switch("diet"))
+            .await
+            .assert_json_path(
+                "result.content.0.text",
+                "Only text and Discord username fields can switch type",
+            );
+        assert_eq!(field_type(events.ours, "diet").await?.as_deref(), Some("select"));
+        app.post("/mcp/organizer/")
+            .header("Authorization", &bearer)
+            .json(call(
+                "set_personal_data_field_type",
+                &json!({ "slug": "nick", "field_type": "select" }),
+            ))
+            .await
+            .assert_json_path(
+                "result.content.0.text",
+                "Invalid arguments: field_type: Input should be 'text' or 'discord'",
+            );
+        app.post("/mcp/organizer/")
+            .header("Authorization", &bearer)
+            .json(switch("nick"))
+            .await
+            .assert_json_path("result.isError", false);
+        assert_eq!(field_type(events.ours, "nick").await?.as_deref(), Some("discord"));
+        Ok(())
+    }
 }

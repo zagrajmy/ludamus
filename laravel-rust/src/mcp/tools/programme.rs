@@ -335,8 +335,31 @@ struct FieldOption {
 }
 
 /// Django's `OrganizerListPersonalDataFieldsTool`: the fields in the organizer's order.
-pub(super) async fn list_personal_data_fields(actor: &Actor, args: Args) -> Outcome {
-    let event_id = refuse!(scoped(actor, args).await?);
+/// Django's `OrganizerFieldDTO` for a personal-data field: no icon, shown on cards.
+fn field_json(row: &FieldRow, options: &[FieldOption]) -> Value {
+    let own: Vec<&FieldOption> = options.iter().filter(|option| option.field_id == row.pk).collect();
+    json!({
+        "allow_custom": row.allow_custom,
+        "field_type": &row.field_type,
+        "help_text": &row.help_text,
+        "icon": "",
+        "is_multiple": row.is_multiple,
+        "is_public": row.is_public,
+        "is_required": row.is_required,
+        "max_length": row.max_length,
+        "name": &row.name,
+        "options": own,
+        "order": row.order,
+        "pk": row.pk,
+        "question": &row.question,
+        "show_on_cards": true,
+        "slug": &row.slug,
+    })
+}
+
+/// The event's personal-data fields as Django's `OrganizerFieldDTO`s, in the panel's order;
+/// with `only`, just that one.
+pub(super) async fn personal_data_fields(event_id: i64, only: Option<i64>) -> laravel::Result<Vec<Value>> {
     let rows: Vec<FieldRow> = db::query!(
         r#"SELECT allow_custom, field_type, help_text, is_multiple, is_public, is_required, max_length, name,
                   "order" AS "order", id AS pk, question, slug
@@ -351,30 +374,16 @@ pub(super) async fn list_personal_data_fields(actor: &Actor, args: Args) -> Outc
     )
     .select_as()
     .await?;
-    let fields: Vec<Value> = rows
+    Ok(rows
         .into_iter()
-        .map(|row| {
-            let own: Vec<&FieldOption> = options.iter().filter(|option| option.field_id == row.pk).collect();
-            // Django's `OrganizerFieldDTO` for a personal-data field: no icon, shown on cards.
-            json!({
-                "allow_custom": row.allow_custom,
-                "field_type": row.field_type,
-                "help_text": row.help_text,
-                "icon": "",
-                "is_multiple": row.is_multiple,
-                "is_public": row.is_public,
-                "is_required": row.is_required,
-                "max_length": row.max_length,
-                "name": row.name,
-                "options": own,
-                "order": row.order,
-                "pk": row.pk,
-                "question": row.question,
-                "show_on_cards": true,
-                "slug": row.slug,
-            })
-        })
-        .collect();
+        .filter(|row| only.is_none_or(|pk| row.pk == pk))
+        .map(|row| field_json(&row, &options))
+        .collect())
+}
+
+pub(super) async fn list_personal_data_fields(actor: &Actor, args: Args) -> Outcome {
+    let event_id = refuse!(scoped(actor, args).await?);
+    let fields = personal_data_fields(event_id, None).await?;
     Ok(Ok(pretty(&fields)))
 }
 

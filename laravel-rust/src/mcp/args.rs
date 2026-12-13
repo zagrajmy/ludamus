@@ -208,6 +208,24 @@ impl Args {
         read
     }
 
+    /// A required string enum: pydantic's "Input should be 'a' or 'b'" for anything else.
+    pub(crate) fn choice(&mut self, field: &str, choices: &[&str]) -> String {
+        let Some(value) = self.map.get(field).cloned() else {
+            self.note(field, REQUIRED);
+            return String::new();
+        };
+        if let Some(text) = value.as_str().filter(|text| choices.contains(text)) {
+            return text.to_owned();
+        }
+        let quoted: Vec<String> = choices.iter().map(|choice| format!("'{choice}'")).collect();
+        let listed = match quoted.split_last() {
+            Some((last, rest)) if !rest.is_empty() => format!("{} or {last}", rest.join(", ")),
+            _ => quoted.concat(),
+        };
+        self.note(field, &format!("Input should be {listed}"));
+        String::new()
+    }
+
     /// Whether the field holds exactly this string (a `Literal` member of a union).
     pub(crate) fn is(&self, field: &str, literal: &str) -> bool {
         self.map.get(field).and_then(Value::as_str) == Some(literal)

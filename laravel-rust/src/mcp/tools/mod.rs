@@ -7,6 +7,7 @@
 
 mod events;
 mod programme;
+mod sessions;
 mod sphere;
 mod writes;
 
@@ -90,7 +91,9 @@ const TOOLS: &[(&str, Kind)] = &[
     ("create_track", organizer(true)),
     ("create_proposal_category", organizer(true)),
     ("find_or_create_facilitator", organizer(true)),
+    ("update_session", organizer(true)),
     ("update_space", organizer(true)),
+    ("set_personal_data_field_type", organizer(true)),
     ("list_maps", organizer(false)),
     ("set_map_spaces", organizer(true)),
     ("delete_map", organizer(true)),
@@ -170,6 +173,8 @@ async fn run(actor: &Actor, name: &str, args: Args) -> Outcome {
         "list_facilitators" => programme::list_facilitators(actor, args).await,
         "create_space" => writes::create_space(actor, args).await,
         "update_space" => writes::update_space(actor, args).await,
+        "update_session" => sessions::update_session(actor, args).await,
+        "set_personal_data_field_type" => sessions::set_personal_data_field_type(actor, args).await,
         "create_time_slot" => writes::create_time_slot(actor, args).await,
         "create_track" => writes::create_track(actor, args).await,
         "create_proposal_category" => programme::create_proposal_category(actor, args).await,
