@@ -123,12 +123,6 @@ fn shown(context: &Context, stored: &str, format: &str) -> String {
         .map_or_else(String::new, |at| dates::render(context.locale, &at, format))
 }
 
-/// Django's `absolute_url`: these rows come from every sphere, so each names its host.
-fn origin(domain: &str) -> String {
-    let scheme = if domain.contains("localhost") { "http" } else { "https" };
-    format!("{scheme}://{domain}")
-}
-
 impl CardRow {
     fn card(self, context: &Context, format: &str) -> DashboardCard {
         let role = Role::parse(&self.role);
@@ -305,7 +299,7 @@ async fn discover(user_id: i64, now: &str) -> laravel::Result<Vec<DashboardSpher
         .map(|row| DashboardSphere {
             id: row.id,
             name: row.name,
-            url: format!("{}/", origin(&row.domain)),
+            url: format!("{}/", crate::deployment::link_origin(&row.domain)),
             logo_url: (!row.logo.is_empty()).then(|| format!("/media/{}", row.logo)),
             upcoming_count: row.upcoming,
             is_subscribed: row.is_subscribed,

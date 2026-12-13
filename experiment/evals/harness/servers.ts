@@ -211,6 +211,7 @@ const rustEnvironment = (
     AUTH0_DOMAIN: file.get("AUTH0_DOMAIN") ?? "",
     DATABASE_URL: `sqlite://${harnessPaths.database}?${panelAndWizardWritesNeedReadWrite}`,
     DJANGO_SECRET_KEY: secretKey,
+    ENABLE_CSP: file.get("ENABLE_CSP"),
     ENV: file.get("ENV"),
     INERTIA_SSR: "true",
     LOG_LEVEL: "warn",

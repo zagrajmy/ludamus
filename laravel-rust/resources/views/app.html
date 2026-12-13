@@ -6,7 +6,7 @@
     <link rel="icon" type="image/svg+xml" href="/static/favicon-dev.svg" />
     <link rel="alternate icon" type="image/x-icon" href="/static/favicon.ico" />
     <meta name="theme-color" content="#fdfcfb" />
-    <script>
+    <script{{ csp_nonce() }}>
       (function () {
         var theme = localStorage.getItem("theme");
         var dark =

@@ -186,7 +186,7 @@ pub(crate) fn refusal(context: &Context, request: &Request, writes: bool) -> lar
                 .locale
                 .t("Your role can read the panel, but not make changes here."),
         )?;
-        let back = request.header("referer").unwrap_or("/").to_owned();
+        let back = crate::http::handlers::auth0::same_site_referer(request).unwrap_or_else(|| "/".to_owned());
         return Ok(Some(Redirect::to(back).into_response()));
     }
     Ok(None)

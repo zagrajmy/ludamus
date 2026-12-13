@@ -91,7 +91,11 @@ impl SpherePanel {
 /// (Django's `PANEL_WRITE` capability), and a superuser holds both.
 fn admit(request: &Request, context: Context, writes: bool) -> laravel::Result<Result<(Context, i64), Refusal>> {
     let Some(viewer) = context.viewer.as_ref() else {
-        return Ok(Err(Refusal::SignIn(context.path)));
+        let next = context
+            .query
+            .as_ref()
+            .map_or_else(|| context.path.clone(), |query| format!("{}?{query}", context.path));
+        return Ok(Err(Refusal::SignIn(next)));
     };
     let reads = viewer.is_superuser || viewer.sphere_role.is_some();
     if !reads {
@@ -104,7 +108,7 @@ fn admit(request: &Request, context: Context, writes: bool) -> laravel::Result<R
         let message = context
             .locale
             .t("Your role can read the panel, but not make changes here.");
-        let back = request.header("referer").unwrap_or("/").to_owned();
+        let back = crate::http::handlers::auth0::same_site_referer(request).unwrap_or_else(|| "/".to_owned());
         return refuse(message, &back).map(Err);
     }
     let user_id = viewer.id;
@@ -126,7 +130,11 @@ pub(crate) enum Refusal {
 impl From<Refusal> for Response {
     fn from(refusal: Refusal) -> Self {
         match refusal {
-            Refusal::SignIn(path) => Redirect::to(format!("/crowd/auth0/do/login?next={path}")).into_response(),
+            Refusal::SignIn(next) => Redirect::to(format!(
+                "/crowd/auth0/do/login?next={}",
+                crate::http::shell::encode_next(&next)
+            ))
+            .into_response(),
             Refusal::Elsewhere(response) => response,
         }
     }

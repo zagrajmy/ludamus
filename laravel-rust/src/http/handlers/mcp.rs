@@ -23,11 +23,7 @@ const RESOURCE_METADATA_PREFIX: &str = "/.well-known/oauth-protected-resource";
 
 /// Django's `build_absolute_uri`: the request's own scheme and host.
 pub(crate) fn origin(request: &Request) -> String {
-    let scheme = match request.header("x-forwarded-proto") {
-        Some("https") => "https",
-        _ => "http",
-    };
-    format!("{scheme}://{}", request.header("host").unwrap_or_default())
+    crate::deployment::request_origin(request)
 }
 
 fn json_answer(status: StatusCode, body: &Value) -> Response {

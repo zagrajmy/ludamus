@@ -1127,7 +1127,11 @@ pub(crate) async fn fill_freed_seats(session: &SessionRow, domain: &str) -> lara
             tracing::info!(session_id, offered, "waiting list offered");
             return Ok(offered);
         }
-        let url = format!("http://{domain}/event/{}/?session={session_id}", session.event_slug);
+        let url = format!(
+            "{}/event/{}/?session={session_id}",
+            crate::deployment::link_origin(domain),
+            session.event_slug
+        );
         let mut mails = Vec::new();
         for party in parties {
             mails.extend(promote_party(tx, session, &party, &url, &now).await?);

@@ -87,6 +87,12 @@ pub enum Job {
         body: String,
         nonce: String,
     },
+    /// Django's `_refund_late`: a payment Stripe took for an order already given up on goes
+    /// back in full.
+    StripeRefund {
+        account_id: String,
+        payment_intent_id: String,
+    },
     /// One of Django's periodic sweeps (`inits/sweeps.py`).
     Sweep { sweep: Sweep },
 }
@@ -212,6 +218,7 @@ impl Job {
             Self::ParleyRevocation { .. } => "parley_revocation",
             Self::ParleyMembership { .. } => "parley_membership",
             Self::StaffThreadPost { .. } => "staff_thread_post",
+            Self::StripeRefund { .. } => "stripe_refund",
             Self::Sweep { sweep } => sweep.name(),
         }
     }
@@ -223,7 +230,8 @@ impl Job {
             Self::Mail(_)
             | Self::ParleyRevocation { .. }
             | Self::ParleyMembership { .. }
-            | Self::StaffThreadPost { .. } => true,
+            | Self::StaffThreadPost { .. }
+            | Self::StripeRefund { .. } => true,
             Self::AnnouncementFanout { .. } | Self::ExpireOffer { .. } | Self::Sweep { .. } => false,
         }
     }
@@ -236,7 +244,8 @@ impl Job {
             | Self::ExpireOffer { .. }
             | Self::ParleyRevocation { .. }
             | Self::ParleyMembership { .. }
-            | Self::StaffThreadPost { .. } => None,
+            | Self::StaffThreadPost { .. }
+            | Self::StripeRefund { .. } => None,
         }
     }
 }
@@ -549,6 +558,13 @@ async fn perform(job: &Job, now: Timestamp) -> laravel::Result<()> {
                 tracing::info!(thread_id, "staff thread post sent");
             }
         }
+        Job::StripeRefund {
+            account_id,
+            payment_intent_id,
+        } => {
+            crate::tickets::refund_once(account_id, payment_intent_id).await?;
+            tracing::info!(payment_intent_id, "late payment refunded");
+        }
         Job::Sweep { sweep } => {
             let handled = run_sweep(*sweep, now).await?;
             tracing::info!(sweep = sweep.name(), handled, "sweep ran");
@@ -728,8 +744,7 @@ async fn root_origin() -> laravel::Result<String> {
         .scalar::<String>()
         .await?
         .unwrap_or_default();
-    let scheme = if domain.contains("localhost") { "http" } else { "https" };
-    Ok(format!("{scheme}://{domain}"))
+    Ok(crate::deployment::link_origin(&domain))
 }
 
 /// This process's name on the rows it claims.

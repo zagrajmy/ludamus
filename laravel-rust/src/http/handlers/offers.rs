@@ -89,7 +89,7 @@ pub(crate) async fn offer_party(
     )
     .update()
     .await?;
-    let url = format!("http://{domain}/offer/{token}/claim/");
+    let url = format!("{}/offer/{token}/claim/", crate::deployment::link_origin(domain));
     let payload = serde_json::json!({
         "session_id": session.id,
         "claim_token": token,
@@ -202,7 +202,10 @@ pub(crate) async fn expire_offer(participation_id: i64, now: Timestamp) -> larav
         Some((session, domain)) => (session.title, session.event_slug, domain),
         None => return Ok(rows.len()),
     };
-    let url = format!("http://{domain}/event/{slug}/?session={session_id}");
+    let url = format!(
+        "{}/event/{slug}/?session={session_id}",
+        crate::deployment::link_origin(&domain)
+    );
     let payload = serde_json::json!({ "session_id": session_id }).to_string();
     let mut told: Vec<i64> = Vec::new();
     for row in &rows {

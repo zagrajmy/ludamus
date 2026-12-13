@@ -1,0 +1,97 @@
+//! The switches Django's settings derive from `ENV` and its neighbours: whether this is
+//! production, which scheme a request came in on, and which origin a link built away from a
+//! request (a mail, a notification, a job) names.
+
+use laravel::config::Section;
+use laravel::prelude::*;
+
+#[derive(Clone, Section)]
+pub(crate) struct Deployment {
+    #[env("ENV")]
+    pub(crate) env: String,
+    #[env("ENABLE_CSP")]
+    pub(crate) enable_csp: String,
+    #[env("ROOT_DOMAIN")]
+    pub(crate) root_domain: String,
+    #[env("POSTHOG_API_KEY")]
+    pub(crate) posthog_api_key: String,
+    #[env("POSTHOG_HOST", default = "https://eu.i.posthog.com")]
+    pub(crate) posthog_host: String,
+    #[env("POSTHOG_ASSETS_HOST", default = "https://eu-assets.i.posthog.com")]
+    pub(crate) posthog_assets_host: String,
+    #[env("PARLEY_AGENT_HOST")]
+    pub(crate) parley_agent_host: String,
+}
+
+#[must_use]
+pub(crate) fn settings() -> Deployment {
+    laravel::config().section::<Deployment>().clone()
+}
+
+/// Django's `IS_PRODUCTION`.
+#[must_use]
+pub(crate) fn is_production() -> bool {
+    settings().env == "production"
+}
+
+/// Django's `ENABLE_CSP`: production, or a deployment that opts in (the e2e server does).
+#[must_use]
+pub(crate) fn csp_enabled() -> bool {
+    let settings = settings();
+    settings.env == "production"
+        || matches!(
+            settings.enable_csp.trim().to_ascii_lowercase().as_str(),
+            "1" | "true" | "yes" | "on" | "y"
+        )
+}
+
+/// Django's `PARLEY_AGENT_HOST`: named, or a deployment's `parley.<ROOT_DOMAIN>`; local runs and
+/// tests without one have no Worker.
+#[must_use]
+pub(crate) fn parley_agent_host(settings: &Deployment) -> Option<String> {
+    if !settings.parley_agent_host.is_empty() {
+        return Some(settings.parley_agent_host.clone());
+    }
+    let local = matches!(settings.env.as_str(), "development" | "test");
+    (!local && !settings.root_domain.is_empty()).then(|| format!("parley.{}", settings.root_domain))
+}
+
+/// Django's `request.scheme`: this server speaks plain HTTP, and only production trusts the
+/// proxy's `X-Forwarded-Proto` (`SECURE_PROXY_SSL_HEADER`).
+#[must_use]
+pub(crate) fn request_scheme(request: &Request) -> &'static str {
+    if is_production() && request.header("x-forwarded-proto") == Some("https") {
+        "https"
+    } else {
+        "http"
+    }
+}
+
+/// Django's `request.build_absolute_uri("/")` without the slash: the request's scheme and host.
+#[must_use]
+pub(crate) fn request_origin(request: &Request) -> String {
+    format!(
+        "{}://{}",
+        request_scheme(request),
+        request.header("host").unwrap_or_default()
+    )
+}
+
+/// Django's `links.absolute_url`: a link built without a request names a sphere's domain over
+/// HTTPS, except on a local domain.
+#[must_use]
+pub(crate) fn link_origin(domain: &str) -> String {
+    let scheme = if domain.contains("localhost") { "http" } else { "https" };
+    format!("{scheme}://{domain}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_link_names_https_except_on_a_local_domain() {
+        assert_eq!(link_origin("zagrajmy.net"), "https://zagrajmy.net");
+        assert_eq!(link_origin("ludamus.localhost:8000"), "http://ludamus.localhost:8000");
+    }
+}

@@ -45,7 +45,15 @@ pub fn configure() -> ApplicationBuilder {
         .with_views(|views, _| {
             views.minijinja(assets::register);
         })
-        .with_middleware(|middleware, _| {
+        .with_middleware(|middleware, config| {
+            // NOTE: Django's `SECURE_PROXY_SSL_HEADER` believes `X-Forwarded-Proto` from whoever
+            // sends it in production, where the only caller is the reverse proxy on the same host.
+            if config
+                .get::<crate::deployment::Deployment>()
+                .is_some_and(|deployment| deployment.env == "production")
+            {
+                middleware.trust_proxies(["*"]);
+            }
             // Django sets these cookies and reads them back unencrypted.
             middleware.replace(EncryptCookies::except([
                 "sessionid",
@@ -55,6 +63,7 @@ pub fn configure() -> ApplicationBuilder {
             ]));
             middleware.prepend(crate::http::middleware::DjangoCsrfHeader);
             middleware.prepend(crate::http::middleware::ImmutableBuildAssets);
+            middleware.prepend(crate::http::middleware::SecurityHeaders);
             middleware.web(|web| {
                 web.append(inertia::middleware(HandleInertiaRequests));
                 web.append(crate::analytics::BrowserPrivacy);

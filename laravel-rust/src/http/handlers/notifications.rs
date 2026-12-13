@@ -102,10 +102,7 @@ pub(crate) async fn open(Params(notification_id): Params<i64>, request: Request)
     .update()
     .await?;
     tracing::info!(notification_id, user_id, "notification opened");
-    let referer = request
-        .header("referer")
-        .filter(|back| back.starts_with(&context.sphere_origin()) || back.starts_with('/'))
-        .map(str::to_owned);
+    let referer = crate::http::handlers::auth0::same_site_referer(&request);
     let target = Some(url)
         .filter(|url| !url.is_empty())
         .or(referer)

@@ -157,7 +157,7 @@ pub(crate) type SessionData = serde_json::Map<String, serde_json::Value>;
 /// Django's `SESSION_COOKIE_AGE`: 30 days in production, Django's two-week default elsewhere.
 #[must_use]
 pub(crate) fn cookie_age() -> i64 {
-    if std::env::var("ENV").is_ok_and(|env| env == "production") {
+    if crate::deployment::is_production() {
         3600 * 24 * 30
     } else {
         1_209_600
@@ -311,7 +311,7 @@ fn cookie_flags() -> String {
         format!("; Domain={domain}")
     };
     // NOTE: Django's settings set `SESSION_COOKIE_SECURE` from `ENV`, not from a variable of its own.
-    let secure = if std::env::var("ENV").is_ok_and(|env| env == "production") {
+    let secure = if crate::deployment::is_production() {
         "; Secure"
     } else {
         ""

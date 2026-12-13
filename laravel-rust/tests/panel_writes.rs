@@ -55,6 +55,22 @@ mod panel {
             .create()
     }
 
+    /// The panel on a file database in WAL mode, as the seeded one is, for requests that race.
+    fn panel_wal_app() -> Application {
+        let url = format!("sqlite://{}?mode=rwc&journal_mode=wal", database_path().display());
+        app::configure()
+            .for_testing(env!("CARGO_MANIFEST_DIR"))
+            .with_envs([
+                ("APP_URL", format!("http://{HOST}")),
+                ("DB_CONNECTION", "sqlite".to_owned()),
+                ("DATABASE_URL", url),
+                ("DJANGO_SECRET_KEY", SECRET.to_owned()),
+                ("INERTIA_SSR", "false".to_owned()),
+                ("LOG_LEVEL", "error".to_owned()),
+            ])
+            .create()
+    }
+
     /// The mail the test's app wrote, beside its database.
     async fn mailed() -> laravel::Result<Vec<String>> {
         let database = db::default_connection()?
@@ -2354,6 +2370,151 @@ mod panel {
             .assert_status(302);
         let tagged = count("SELECT COUNT(*) FROM listing_picked_tags WHERE tag_id = ?", 7).await?;
         assert_eq!(tagged, 1, "a known tag is saved with the listing");
+        Ok(())
+    }
+
+    fn notice(email: &str) -> serde_json::Value {
+        serde_json::json!({
+            "url": "https://panel.test/event/ours/", "category": "harassment",
+            "explanation": "Abuse in the description", "reporter_name": "Reporter",
+            "reporter_email": email, "good_faith": "on",
+        })
+    }
+
+    /// Django's `_over_limit`: five notices an hour from one address, then a refusal that
+    /// opens no case.
+    #[laravel::test(app = panel_app)]
+    async fn the_report_form_takes_five_notices_an_hour_from_one_address(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        for number in 0..5 {
+            app.post("/report/")
+                .header("host", HOST)
+                .header("cf-connecting-ip", "203.0.113.7")
+                .json(notice(&format!("reporter{number}@panel.test")))
+                .await
+                .assert_status(302);
+        }
+        app.post("/report/")
+            .header("host", HOST)
+            .header("cf-connecting-ip", "203.0.113.7")
+            .json(notice("reporter5@panel.test"))
+            .await
+            .assert_invalid(&["form"]);
+        let cases = count("SELECT COUNT(*) FROM moderation_case WHERE id > ?", 0).await?;
+        assert_eq!(cases, 5, "the sixth notice in the hour opens no case");
+        app.post("/report/")
+            .header("host", HOST)
+            .header("cf-connecting-ip", "198.51.100.9")
+            .json(notice("reporter6@panel.test"))
+            .await
+            .assert_status(302);
+        Ok(())
+    }
+
+    /// Django's `_may_receipt`: anyone may type someone else's address, so one address gets
+    /// three receipts a day however many notices name it.
+    #[laravel::test(app = panel_app)]
+    async fn one_address_gets_three_receipts_a_day(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        for number in 0..4 {
+            app.post("/report/")
+                .header("host", HOST)
+                .header("cf-connecting-ip", format!("203.0.113.{number}"))
+                .json(notice("Victim@panel.test"))
+                .await
+                .assert_status(302);
+        }
+        let receipts = db::default_connection()?
+            .query(
+                "SELECT COUNT(*) FROM rust_job WHERE kind = 'mail' AND payload LIKE '%\"to\":\"Victim@panel.test\"%'",
+            )
+            .scalar::<i64>()
+            .await?
+            .unwrap_or_default();
+        assert_eq!(receipts, 3, "the fourth notice naming the address sends it nothing");
+        let cases = count("SELECT COUNT(*) FROM moderation_case WHERE id > ?", 0).await?;
+        assert_eq!(cases, 4, "every notice still opens its case");
+        Ok(())
+    }
+
+    /// A refused write goes back to the page it came from only when `Referer` names this host;
+    /// a sign-in keeps the whole address, query and all, encoded.
+    #[laravel::test(app = panel_app)]
+    async fn a_refusal_returns_only_to_a_page_of_this_host(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let hall = insert_space(events.ours, "hall").await?;
+        db::query!("UPDATE sphere_managers SET role = 'coordinator' WHERE user_id = 1")
+            .update()
+            .await?;
+
+        for elsewhere in ["https://evil.test/phish", "//evil.test/phish", "https:/\\evil.test/"] {
+            app.post(format!("/panel/event/ours/venues/{hall}/do/delete"))
+                .header("host", HOST)
+                .cookie("sessionid", SESSION_KEY)
+                .header("referer", elsewhere)
+                .await
+                .assert_redirect_to("/");
+        }
+        app.post(format!("/panel/event/ours/venues/{hall}/do/delete"))
+            .header("host", HOST)
+            .cookie("sessionid", SESSION_KEY)
+            .header("referer", "http://panel.test/panel/event/ours/venues/")
+            .await
+            .assert_redirect_to("http://panel.test/panel/event/ours/venues/");
+        let kept = count("SELECT COUNT(*) FROM space WHERE id = ?", hall).await?;
+        assert_eq!(kept, 1, "a reader's delete changes nothing");
+
+        app.get("/panel/event/ours/venues/?tab=a&b=c")
+            .header("host", HOST)
+            .await
+            .assert_redirect_to("/crowd/auth0/do/login?next=/panel/event/ours/venues/%3Ftab%3Da%26b%3Dc");
+        Ok(())
+    }
+
+    /// Organisers undo the same removal at once: the check runs inside the write, so one puts
+    /// the session back and the others are told there is nothing left to undo.
+    #[laravel::test(app = panel_wal_app)]
+    async fn organisers_reverting_one_change_at_once_get_one_success_and_clean_refusals(
+        app: Application,
+    ) -> laravel::Result<()> {
+        let events = seed().await?;
+        let session = insert_accepted_session(events.ours, "dragons").await?;
+        let room = insert_space(events.ours, "hall").await?;
+        let ours = events.ours;
+        let log = db::query!(
+            "INSERT INTO schedule_change_log (action, old_start_time, old_end_time, creation_time, event_id,
+                 old_space_id, session_id, important)
+             VALUES ('unassign', '2030-05-01 10:00:00.000000', '2030-05-01 11:00:00.000000', '2030-01-01 00:00:00',
+                 {ours}, {room}, {session}, 0)
+             RETURNING id"
+        )
+        .insert_returning_id()
+        .await?
+        .unwrap_or_default()
+        .to_string();
+
+        let requests: Vec<_> = (0..8)
+            .map(|_| {
+                let request = app
+                    .post("/panel/event/ours/timetable/do/revert/")
+                    .cookie("sessionid", SESSION_KEY)
+                    .form([("log_pk", log.as_str())]);
+                tokio::spawn(request.into_future())
+            })
+            .collect();
+        let mut statuses = Vec::new();
+        for request in requests {
+            let response = request.await.map_err(|error| laravel::Error::msg(error.to_string()))?;
+            statuses.push(response.status().as_u16());
+        }
+        statuses.sort_unstable();
+        assert_eq!(
+            statuses,
+            [302, 422, 422, 422, 422, 422, 422, 422],
+            "one revert wins, the others are refused cleanly"
+        );
+        let placed = count("SELECT COUNT(*) FROM agenda_item WHERE session_id = ?", session).await?;
+        assert_eq!(placed, 1, "the session is back once");
         Ok(())
     }
 }

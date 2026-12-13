@@ -48,14 +48,8 @@ fn secret() -> String {
     laravel::config().section::<Django>().secret_key.clone()
 }
 
-/// Django's `request.scheme`: production trusts the proxy's `X-Forwarded-Proto`.
 fn scheme(request: &Request) -> &'static str {
-    let production = std::env::var("ENV").is_ok_and(|env| env == "production");
-    if production && request.header("x-forwarded-proto") == Some("https") {
-        "https"
-    } else {
-        "http"
-    }
+    crate::deployment::request_scheme(request)
 }
 
 fn host(request: &Request) -> String {
@@ -182,6 +176,15 @@ fn url_allowed(url: &str, allowed: &[&str], require_https: bool) -> bool {
     !url.is_empty()
         && allowed_once(&url, allowed, require_https)
         && allowed_once(&url.replace('\\', "/"), allowed, require_https)
+}
+
+/// The page a form was sent from, when `Referer` names this host (or is a bare path), as
+/// Django's `url_has_allowed_host_and_scheme(…, allowed_hosts={request.get_host()})` admits
+/// it; anything else is left for the caller's fallback.
+pub(crate) fn same_site_referer(request: &Request) -> Option<String> {
+    let referer = request.header("referer")?;
+    let host = host(request);
+    url_allowed(referer, &[host.as_str()], scheme(request) == "https").then(|| referer.to_owned())
 }
 
 /// Django's `_is_safe_login_redirect`: the root domain or one of its subdomains.

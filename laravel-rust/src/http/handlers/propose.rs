@@ -1790,7 +1790,11 @@ pub(crate) async fn submit(Params(slug): Params<String>, request: Request) -> la
     }
     if wizard.context.viewer.is_none() {
         // Django's `check_rate_limit`: one anonymous proposal per client and event in the window.
-        let key = format!("proposal_rate:{}:{}", wizard.event.id, client_ip(&request));
+        let key = format!(
+            "proposal_rate:{}:{}",
+            wizard.event.id,
+            crate::http::context::client_ip(&request)
+        );
         if laravel::rate_limit::attempt(&key, Limit::per(1, PROPOSAL_RATE_LIMIT_SECONDS.seconds()))
             .await?
             .is_err()
@@ -1817,21 +1821,3 @@ pub(crate) async fn submit(Params(slug): Params<String>, request: Request) -> la
 
 /// Django's `PROPOSAL_RATE_LIMIT_SECONDS`.
 const PROPOSAL_RATE_LIMIT_SECONDS: i64 = 300;
-
-/// Django's `get_client_ip`: Cloudflare's `CF-Connecting-IP`, else the rightmost
-/// `X-Forwarded-For` entry (the one our own proxy appended), else the peer; the first that
-/// parses as an address wins.
-fn client_ip(request: &Request) -> String {
-    let parsed = |value: &str| value.trim().parse::<std::net::IpAddr>().ok();
-    request
-        .header("cf-connecting-ip")
-        .and_then(parsed)
-        .or_else(|| {
-            request
-                .header("x-forwarded-for")
-                .and_then(|list| list.rsplit(',').next())
-                .and_then(parsed)
-        })
-        .unwrap_or_else(|| request.ip())
-        .to_string()
-}

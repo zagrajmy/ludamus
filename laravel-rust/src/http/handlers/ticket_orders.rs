@@ -124,6 +124,7 @@ struct WebhookOrder {
     event_id: i64,
     buyer_id: Option<i64>,
     status: String,
+    stripe_account_id: String,
 }
 
 /// Django's `_move`: from the statuses `ORDER_TRANSITIONS` allows into `to`, and not at all if
@@ -180,20 +181,21 @@ struct CheckoutEvent {
     email: String,
 }
 
+/// `laravel::str::random`'s letters and digits: it draws each from these 62 uniformly, and 62
+/// is twice the code alphabet, so a drawn character's rank folded onto it keeps every letter
+/// equally likely at every position.
+const RANDOM_ALPHABET: &[u8] = b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+
+/// Django's `_ticket_code`: `secrets.choice` over the alphabet for each position.
 fn ticket_code() -> String {
-    let mut code = String::with_capacity(CODE_LENGTH);
-    let limit = u8::try_from(CODE_ALPHABET.len().saturating_mul(8)).unwrap_or(u8::MAX);
-    while code.len() < CODE_LENGTH {
-        for byte in laravel::str::uuid().as_bytes() {
-            // NOTE: bytes past the last whole multiple of the alphabet are skipped, so every
-            // letter is equally likely.
-            if *byte < limit && code.len() < CODE_LENGTH {
-                let index = usize::from(*byte).checked_rem(CODE_ALPHABET.len()).unwrap_or_default();
-                code.extend(CODE_ALPHABET.get(index).map(|letter| char::from(*letter)));
-            }
-        }
-    }
-    code
+    laravel::str::random(CODE_LENGTH)
+        .bytes()
+        .filter_map(|drawn| {
+            let rank = RANDOM_ALPHABET.iter().position(|known| *known == drawn)?;
+            let index = rank.checked_rem(CODE_ALPHABET.len())?;
+            CODE_ALPHABET.get(index).map(|letter| char::from(*letter))
+        })
+        .collect()
 }
 
 /// Django's `_paid`: the order is paid and its tickets issued, one per seat.
@@ -211,9 +213,21 @@ async fn paid(
     };
     if !move_order(tx, order.id, "paid", &changes).await? {
         if matches!(order.status.as_str(), "expired" | "failed") {
-            // NOTE: Django refunds a payment for an order it gave up on through Stripe; that
-            // call is the payment seam this slice stops at, so Stripe is told to retry.
-            return Err(laravel::abort(503));
+            // NOTE: Django's `_refund_late`: Stripe took money for an order given up on, whose
+            // seats may be gone, so nothing is issued and the money goes straight back. The call
+            // is a job that runs once this commits, never inside the write.
+            jobs::dispatch(&Job::StripeRefund {
+                account_id: order.stripe_account_id.clone(),
+                payment_intent_id: event.payment_intent.clone(),
+            })
+            .await?;
+            tracing::warn!(
+                event_id = order.event_id,
+                order_id = order.id,
+                status = order.status,
+                "ticket order paid after it was given up on, refund queued"
+            );
+            return Ok(Outcome::Refunded);
         }
         return Ok(Outcome::Stale);
     }
@@ -354,7 +368,8 @@ async fn checkout(tx: &mut db::AnyTransaction<'_>, event: &CheckoutEvent) -> lar
     }
     let order: Option<WebhookOrder> = db::query!(
         tx,
-        "SELECT id, event_id, buyer_id, status FROM ticket_order WHERE stripe_checkout_session_id = {session_id}"
+        "SELECT id, event_id, buyer_id, status, stripe_account_id FROM ticket_order
+          WHERE stripe_checkout_session_id = {session_id}"
     )
     .select_one_as()
     .await?;
@@ -464,7 +479,7 @@ fn refused() -> Response {
 pub(crate) async fn webhook(request: Request) -> laravel::Result<Response> {
     let payload = request.content().map_or_default(|bytes| bytes.to_vec());
     let header = request.header("stripe-signature").unwrap_or_default();
-    let secret = std::env::var("STRIPE_CONNECT_WEBHOOK_SECRET").unwrap_or_default();
+    let secret = crate::tickets::Stripe::from_config().connect_webhook_secret;
     if !signed(&payload, header, &secret, laravel::now().timestamp().as_second()) {
         tracing::warn!("Stripe connect webhook refused: bad signature");
         return Ok(refused());
@@ -724,4 +739,38 @@ pub(crate) async fn show(
     set_title(&context, &format!("{} • {}", locale.t("Your order"), event.name), true);
     let shell = shell(&context).await?;
     Ok(inertia::render("TicketOrder", props! { shell, page }).into_response())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 31 letters at 400 draws each: a fair letter lands within ±7 standard deviations.
+    #[test]
+    fn every_position_of_a_ticket_code_is_uniform_over_the_alphabet() {
+        const PER_LETTER: usize = 400;
+        let draws = CODE_ALPHABET.len().saturating_mul(PER_LETTER);
+        let mut counts = vec![vec![0_usize; CODE_ALPHABET.len()]; CODE_LENGTH];
+        for _ in 0..draws {
+            let code = ticket_code();
+            assert_eq!(code.len(), CODE_LENGTH);
+            for (position, letter) in code.bytes().enumerate() {
+                let index = CODE_ALPHABET.iter().position(|known| *known == letter);
+                let cell = index.and_then(|index| counts.get_mut(position)?.get_mut(index));
+                assert!(cell.is_some(), "{code} holds a letter outside the alphabet");
+                if let Some(cell) = cell {
+                    *cell = cell.saturating_add(1);
+                }
+            }
+        }
+        for (position, letters) in counts.iter().enumerate() {
+            for (index, count) in letters.iter().enumerate() {
+                assert!(
+                    (260..=540).contains(count),
+                    "position {position} drew {} {count} times in {draws}",
+                    char::from(CODE_ALPHABET.get(index).copied().unwrap_or_default())
+                );
+            }
+        }
+    }
 }
