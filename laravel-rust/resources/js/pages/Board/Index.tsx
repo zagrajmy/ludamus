@@ -1,0 +1,234 @@
+import { Link, router } from "@inertiajs/react";
+import { type FormEvent, useRef } from "react";
+
+import type { BoardFilters } from "../../generated/BoardFilters";
+import type { ListingCard } from "../../generated/ListingCard";
+import type { Translate } from "../../i18n";
+
+import { Icon } from "../../components/Icon";
+import {
+  clockMini,
+  magnifyingGlassOutline,
+  mapPinMini,
+  megaphoneOutline,
+  plusMini,
+  userMini,
+} from "../../components/icons";
+import { translator } from "../../i18n";
+import { Shell, type ShellProps } from "../../layouts/Shell";
+
+type T = Translate["t"];
+
+export const seekingLabel = (card: ListingCard, t: T): string =>
+  card.seeking === "players" ? t("Looking for players") : t("Looking for a GM");
+
+/** Django's `board/_status.html`: a badge for a draft or a closed listing. */
+export function StatusBadge({ card, t }: { card: ListingCard; t: T }) {
+  const label =
+    card.status === "draft"
+      ? t("Draft")
+      : card.status === "closed"
+        ? card.partyFormed
+          ? t("Party formed")
+          : t("Ended")
+        : null;
+  return label === null ? null : (
+    <span className="rounded-md bg-bg-tertiary px-1.5 py-0.5 text-xs font-medium text-foreground-muted">
+      {label}
+    </span>
+  );
+}
+
+/** Django's `board/_card.html`. */
+function Card({ card, t }: { card: ListingCard; t: T }) {
+  return (
+    <li>
+      <Link
+        href={`/board/${card.id}/`}
+        className="flex flex-col gap-1.5 px-4 py-4 transition-colors duration-150 hover:bg-bg-tertiary"
+      >
+        <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] font-medium text-coral-700 dark:text-coral-300">
+          {seekingLabel(card, t)}
+          <StatusBadge card={card} t={t} />
+        </span>
+        <span className="break-words text-lg font-semibold leading-tight text-foreground-primary">
+          {card.title}
+        </span>
+        <span className="break-words text-sm text-foreground-secondary">{card.what}</span>
+        <span className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-foreground-secondary">
+          <span className="flex min-w-0 items-center gap-1.5">
+            <Icon icon={clockMini} className="size-4 shrink-0" />
+            <span className="truncate">{card.when}</span>
+          </span>
+          {(card.medium || card.place) && (
+            <span className="flex min-w-0 items-center gap-1.5">
+              <Icon icon={mapPinMini} className="size-4 shrink-0" />
+              <span className="truncate">
+                {[card.medium, card.place].filter(Boolean).join(" · ")}
+              </span>
+            </span>
+          )}
+          <span className="flex min-w-0 items-center gap-1.5">
+            <Icon icon={userMini} className="size-4 shrink-0" />
+            <span className="truncate">{card.authorName}</span>
+          </span>
+        </span>
+      </Link>
+    </li>
+  );
+}
+
+const RADIO = "flex items-center gap-2 text-sm text-foreground";
+
+/** Django's `board/index.html`: the filters submit themselves as they change. */
+export default function Index({
+  shell,
+  listings,
+  filters,
+  filtered,
+  page,
+  pages,
+}: {
+  shell: ShellProps;
+  listings: ListingCard[];
+  filters: BoardFilters;
+  filtered: boolean;
+  page: number;
+  pages: number;
+}) {
+  const { t } = translator(shell.locale);
+  const typing = useRef<number | undefined>(undefined);
+  const submit = (form: HTMLFormElement) => {
+    const data: Record<string, string> = {};
+    for (const [key, value] of new FormData(form)) {
+      if (typeof value === "string" && value !== "") data[key] = value;
+    }
+    router.get("/board/", data, {
+      preserveState: true,
+      preserveScroll: true,
+      replace: true,
+    });
+  };
+  const onChange = (event: FormEvent<HTMLFormElement>) => {
+    const form = event.currentTarget;
+    window.clearTimeout(typing.current);
+    if ((event.target as HTMLInputElement).type === "search") {
+      typing.current = window.setTimeout(() => submit(form), 300);
+    } else {
+      submit(form);
+    }
+  };
+  return (
+    <Shell shell={shell}>
+      <div className="max-w-5xl w-full mx-auto">
+        <div className="flex flex-wrap items-end justify-between gap-3 mb-6">
+          <div>
+            <h1 className="text-2xl sm:text-3xl font-bold text-foreground">{t("Board")}</h1>
+            <p className="mt-1 text-foreground-secondary">
+              {t("GMs, players and groups looking for each other.")}
+            </p>
+          </div>
+          <Link href="/board/create/" className="btn btn-primary px-4 py-2 text-sm">
+            <Icon icon={plusMini} className="size-4" />
+            {t("Add listing")}
+          </Link>
+        </div>
+        <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
+          <form
+            method="get"
+            role="search"
+            aria-label={t("Filter listings")}
+            onChange={onChange}
+            onInput={onChange}
+            onSubmit={(event) => {
+              event.preventDefault();
+              submit(event.currentTarget);
+            }}
+            className="flex flex-col gap-5 lg:w-72 lg:shrink-0"
+          >
+            <fieldset>
+              <legend className="text-sm font-medium text-foreground">
+                {t("What are you looking for?")}
+              </legend>
+              <div className="mt-2 flex flex-wrap gap-3">
+                {(
+                  [
+                    ["any", t("Anything")],
+                    ["game", t("A game to join")],
+                    ["players", t("Players")],
+                  ] as const
+                ).map(([value, label]) => (
+                  <label key={value} className={RADIO}>
+                    <input
+                      type="radio"
+                      name="looking_for"
+                      value={value}
+                      defaultChecked={filters.lookingFor === value}
+                    />
+                    {label}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            <div>
+              <label htmlFor="id_q" className="block mb-1 text-sm font-medium text-foreground">
+                {t("Search")}
+              </label>
+              <input
+                id="id_q"
+                name="q"
+                type="search"
+                maxLength={100}
+                defaultValue={filters.q}
+                placeholder={t("Title or what you'll do")}
+                className="w-full border border-border rounded-lg px-4 py-2"
+              />
+            </div>
+            <label className={RADIO}>
+              <input type="checkbox" name="closed" defaultChecked={filters.closed} />
+              {t("Show closed")}
+            </label>
+            <button type="submit" className="sr-only">
+              {t("Filter")}
+            </button>
+          </form>
+          <div className="min-w-0 grow">
+            {listings.length > 0 ? (
+              <>
+                <ul className="rounded-lg border border-border bg-bg-secondary divide-y divide-border overflow-hidden">
+                  {listings.map((card) => (
+                    <Card key={card.id} card={card} t={t} />
+                  ))}
+                </ul>
+                {pages > 1 && (
+                  <nav aria-label={t("Pagination")} className="mt-4 flex justify-between text-sm">
+                    {page > 1 ? <Link href={`?page=${page - 1}`}>{t("Previous")}</Link> : <span />}
+                    {page < pages && <Link href={`?page=${page + 1}`}>{t("Next")}</Link>}
+                  </nav>
+                )}
+              </>
+            ) : filtered ? (
+              <div className="flex flex-col items-center gap-3 rounded-2xl bg-bg-secondary p-8 text-center">
+                <Icon icon={magnifyingGlassOutline} className="size-10 text-foreground-muted" />
+                <p className="font-semibold text-foreground">
+                  {t("No listings match these filters")}
+                </p>
+                <Link href="/board/" className="btn btn-secondary px-4 py-2 text-sm">
+                  {t("Clear filters")}
+                </Link>
+              </div>
+            ) : (
+              <div className="flex flex-col items-center gap-3 rounded-2xl bg-bg-secondary p-8 text-center">
+                <Icon icon={megaphoneOutline} className="size-10 text-foreground-muted" />
+                <p className="font-semibold text-foreground">{t("No listings yet")}</p>
+                <p className="text-foreground-secondary">
+                  {t("Looking for players or a GM? Add the first listing.")}
+                </p>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </Shell>
+  );
+}

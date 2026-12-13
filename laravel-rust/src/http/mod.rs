@@ -8,6 +8,7 @@ pub(crate) mod handlers {
     pub(crate) mod accept;
     pub(crate) mod anonymous;
     pub(crate) mod anonymous_enroll;
+    pub(crate) mod board;
     pub(crate) mod bookmark;
     pub(crate) mod command_menu;
     pub(crate) mod content;
@@ -70,6 +71,8 @@ pub(crate) mod handlers {
     pub(crate) mod sphere_guilds;
     pub(crate) mod sphere_settings;
     pub(crate) mod sphere_team;
+    pub(crate) mod staff_cases;
+    pub(crate) mod staff_mail;
     pub(crate) mod staging_inbox;
     pub(crate) mod ticket_claims;
     pub(crate) mod ticket_orders;

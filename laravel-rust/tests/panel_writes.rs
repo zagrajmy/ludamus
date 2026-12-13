@@ -1758,6 +1758,7 @@ mod panel {
         );
         Ok(())
     }
+
     /// Django's `signing.dumps({"user_id": ...}, salt="ludamus.parley-mention-unsubscribe")`.
     fn mention_token(user_id: i64, secret_salt: &str) -> String {
         let value = format!(
@@ -1796,6 +1797,155 @@ mod panel {
             1,
             "the signed link turns its own person's mail off"
         );
+        Ok(())
+    }
+
+    #[laravel::test(app = panel_app)]
+    async fn a_join_link_that_grants_nothing_is_gone(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        // NOTE: the stored hash is SHA-256 of the token "live".
+        db::query!(
+            "INSERT INTO sphere_invitation (role, token_hash, note, creation_time, expires_at, sphere_id)
+             VALUES ('manager', '247610f4dedd4ab7247d07dbda19c81ca9817f85820742cad49d407ffae9e4ed', 'Live', '2030-01-01 00:00:00', '2999-01-01 00:00:00', 1)"
+        )
+        .insert()
+        .await?;
+
+        app.get("/multiverse/join/live/").await.assert_status(200);
+        app.get("/multiverse/join/dead/").await.assert_status(410);
+        Ok(())
+    }
+
+    async fn insert_map(event_id: i64, name: &str) -> laravel::Result<i64> {
+        let id = db::query!(
+            "INSERT INTO event_map (name, creation_time, modification_time, event_id)
+             VALUES ({name}, '2030-01-01 00:00:00', '2030-01-01 00:00:00', {event_id})
+             RETURNING id"
+        )
+        .insert_returning_id()
+        .await?;
+        Ok(id.unwrap_or_default())
+    }
+
+    #[laravel::test(app = panel_app)]
+    async fn another_events_map_is_not_renamed_given_venues_or_deleted(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let ours = insert_map(events.ours, "Ground floor").await?;
+        let sibling = insert_map(events.sibling, "Annex").await?;
+        let sibling_space = insert_space(events.sibling, "annex").await?;
+        let our_space = insert_space(events.ours, "hall").await?;
+
+        app.post(format!("/event/ours/maps/{sibling}/do/edit"))
+            .cookie("sessionid", SESSION_KEY)
+            .form([("name", "Renamed")])
+            .await
+            .assert_redirect_to("/event/ours/maps/");
+        app.post(format!("/event/ours/maps/{sibling}/do/attach"))
+            .cookie("sessionid", SESSION_KEY)
+            .json(serde_json::json!({ "spaces": [our_space] }))
+            .await
+            .assert_redirect_to("/event/ours/maps/");
+        app.post(format!("/event/ours/maps/{sibling}/do/delete"))
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to("/event/ours/maps/");
+        app.post(format!("/event/ours/maps/{ours}/do/attach"))
+            .cookie("sessionid", SESSION_KEY)
+            .json(serde_json::json!({ "spaces": [sibling_space] }))
+            .await
+            .assert_ok();
+
+        let kept = count(
+            "SELECT COUNT(*) FROM event_map WHERE id = ? AND name = 'Annex'",
+            sibling,
+        )
+        .await?;
+        assert_eq!(kept, 1, "the other event's map is still there, unchanged");
+        let linked = count("SELECT COUNT(*) FROM event_map_spaces WHERE eventmap_id = ?", sibling).await?;
+        assert_eq!(linked, 0, "the other event's map was given no venue");
+        let ours_linked = count("SELECT COUNT(*) FROM event_map_spaces WHERE eventmap_id = ?", ours).await?;
+        assert_eq!(ours_linked, 0, "our map was not given another event's venue");
+
+        app.post(format!("/event/ours/maps/{ours}/do/attach"))
+            .cookie("sessionid", SESSION_KEY)
+            .json(serde_json::json!({ "spaces": [our_space] }))
+            .await
+            .assert_redirect_to("/event/ours/maps/");
+        let attached = count("SELECT COUNT(*) FROM event_map_spaces WHERE eventmap_id = ?", ours).await?;
+        assert_eq!(attached, 1, "our own venue is attached");
+        Ok(())
+    }
+
+    #[laravel::test(app = panel_app)]
+    async fn a_case_is_neither_read_nor_closed_by_anyone_off_staff(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        let case = db::query!(
+            "INSERT INTO moderation_case (created_at, status) VALUES ('2030-01-01 00:00:00', 'open') RETURNING id"
+        )
+        .insert_returning_id()
+        .await?
+        .unwrap_or_default();
+
+        app.get(format!("/staff/cases/{case}/"))
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_status(404);
+        app.post(format!("/staff/cases/{case}/do/close"))
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_status(404);
+
+        let open = count(
+            "SELECT COUNT(*) FROM moderation_case WHERE id = ? AND status = 'open'",
+            case,
+        )
+        .await?;
+        assert_eq!(open, 1, "a sphere manager off staff leaves the case open");
+        Ok(())
+    }
+
+    async fn insert_listing(author: i64) -> laravel::Result<i64> {
+        Ok(db::query!(
+            "INSERT INTO listing (seeking, title, what, description, seats, medium, place, starts_at, when_text,
+                   contact, status, opened_at, header_image, header_image_original_name, creation_time,
+                   author_id, sphere_id, party_id)
+             VALUES ('players', 'Table', 'Dungeon', '', NULL, '', '', NULL, 'Fridays', 'email', 'open',
+                   '2030-01-01 00:00:00', '', '', '2030-01-01 00:00:00', {author}, 1, NULL)
+             RETURNING id"
+        )
+        .insert_returning_id()
+        .await?
+        .unwrap_or_default())
+    }
+
+    #[laravel::test(app = panel_app)]
+    async fn only_its_author_closes_a_listing(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        db::query!(
+            "INSERT INTO user (id, password, is_superuser, date_joined, email, is_active, is_staff, name, slug,
+                   user_type, username, discord_username, avatar_url, claim_token, email_verified,
+                   pending_email, age_band, privacy_revision, language, avatar_source, uploaded_avatar)
+             VALUES (2, '', 0, '2030-01-01 00:00:00.000000', 'author@panel.test', 1, 0, 'Author',
+                   'author', 'active', 'author', '', '', '', 1, '', '', '', 'en', 'gravatar', '')"
+        )
+        .insert()
+        .await?;
+        let own = insert_listing(1).await?;
+        let foreign = insert_listing(2).await?;
+
+        app.post(format!("/board/{foreign}/do/close"))
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_status(404);
+        app.post(format!("/board/{own}/do/close"))
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to(format!("/board/{own}/"));
+
+        let open = count("SELECT COUNT(*) FROM listing WHERE id = ? AND status = 'open'", foreign).await?;
+        assert_eq!(open, 1, "someone else's listing stays open");
+        let closed = count("SELECT COUNT(*) FROM listing WHERE id = ? AND status = 'closed'", own).await?;
+        assert_eq!(closed, 1, "the author's own listing closes");
         Ok(())
     }
 }

@@ -71,6 +71,7 @@ pub(crate) fn routes(route: &mut Router) {
     organiser_round_routes(route);
     organiser_side_routes(route);
     parley_routes(route);
+    organiser_back_office_routes(route);
     // Django's liveness URL, which the e2e harness polls on every target.
     route.get("/healthz/", async || "ok");
 
@@ -527,4 +528,42 @@ fn parley_routes(route: &mut Router) {
         "/parley/mentions/unsubscribe/{token}/do/unsubscribe",
         parley::mention_unsubscribe_confirm,
     );
+}
+
+/// The organizer's controls on public pages and the back office beyond the panel: the
+/// event maps' writes, moderation, the board, Konwencik and the cover designer.
+fn organiser_back_office_routes(route: &mut Router) {
+    use crate::http::handlers::event_maps;
+    route.post("/event/{slug}/maps/do/add", event_maps::add);
+    route.post("/event/{slug}/maps/{pk}/do/edit", event_maps::edit);
+    route.post("/event/{slug}/maps/{pk}/do/attach", event_maps::attach);
+    route.post("/event/{slug}/maps/{pk}/do/delete", event_maps::destroy);
+    staff_case_routes(route);
+    board_routes(route);
+}
+
+/// Django's `web:board:*` URLs that are ported.
+fn board_routes(route: &mut Router) {
+    use crate::http::handlers::board;
+    route.get("/board/", board::index);
+    route.get("/board/create/", board::create);
+    route.post("/board/create/", board::store);
+    route.get("/board/{pk}/", board::show);
+    route.post("/board/{pk}/do/publish", board::publish);
+    route.post("/board/{pk}/do/close", board::close);
+    route.post("/board/{pk}/do/reopen", board::reopen);
+}
+
+/// Django's `web:staff:*` URLs and the posta Worker's hook, which has no login.
+fn staff_case_routes(route: &mut Router) {
+    use crate::http::handlers::{staff_cases, staff_mail};
+    route
+        .post("/hooks/staff-mail", staff_mail::hook)
+        .without_middleware::<laravel::http::middleware::PreventRequestForgery>();
+    route.get("/staff/cases/", staff_cases::index);
+    route.get("/staff/cases/{pk}/", staff_cases::show);
+    route.post("/staff/cases/{pk}/do/reply", staff_cases::reply);
+    route.post("/staff/cases/{pk}/do/assign", staff_cases::assign);
+    route.post("/staff/cases/{pk}/do/decide", staff_cases::decide);
+    route.post("/staff/cases/{pk}/do/close", staff_cases::close);
 }

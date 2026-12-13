@@ -416,9 +416,16 @@ async fn render_join(context: &Context, token: &str) -> laravel::Result<Response
         }),
         login_url: format!("/crowd/auth0/do/login?next={}", encode_next(&context.path)),
     };
+    // NOTE: rendered in place, never redirected: in a private sphere every other page is a 404
+    // to someone not on the team yet. A link that grants nothing is gone.
+    let gone = page.offered_role.is_none() && page.member_role.is_none();
     set_title(context, &context.locale.t("Join the team"), false);
     let shell = shell(context).await?;
-    Ok(inertia::render("Sphere/Join", props! { shell, page }).into_response())
+    let mut response = inertia::render("Sphere/Join", props! { shell, page }).into_response();
+    if gone {
+        *response.status_mut() = StatusCode::GONE;
+    }
+    Ok(response)
 }
 
 /// Where a link lands: anyone holding it may read what it grants; joining is the POST.

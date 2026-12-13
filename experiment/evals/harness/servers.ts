@@ -208,6 +208,7 @@ const rustEnvironment = () => {
     POSTHOG_HOST: file.get("POSTHOG_HOST"),
     SERVER_PORT: String(PORT),
     SESSION_DRIVER: wizardStateOutgrowsCookieSessions,
+    STAFF_MAIL_WEBHOOK_SECRET: file.get("STAFF_MAIL_WEBHOOK_SECRET") ?? "",
     STRIPE_CONNECT_WEBHOOK_SECRET: file.get("STRIPE_CONNECT_WEBHOOK_SECRET") ?? "",
     STRIPE_SECRET_KEY: file.get("STRIPE_SECRET_KEY") ?? "",
   };
