@@ -1224,6 +1224,118 @@ mod panel {
         Ok(())
     }
 
+    /// Django's `BansPageView.post`: a person named by username or email is banned from this
+    /// event only, and their chat pass on the sphere is taken back.
+    #[laravel::test(app = panel_app)]
+    async fn a_ban_names_a_person_by_email_and_revokes_their_chat_pass(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        db::query!("UPDATE sphere SET parley_enabled = 1 WHERE id = 1")
+            .update()
+            .await?;
+        insert_person(7, "rowdy", "active", None).await?;
+
+        app.post("/panel/event/ours/bans/")
+            .cookie("sessionid", SESSION_KEY)
+            .form([("identifier", "  ROWDY@other.test "), ("reason", " shouted ")])
+            .await
+            .assert_redirect_to("/panel/event/ours/bans/");
+        app.post("/panel/event/ours/bans/")
+            .cookie("sessionid", SESSION_KEY)
+            .form([("identifier", "nobody@other.test"), ("reason", "")])
+            .await
+            .assert_redirect_to("/panel/event/ours/bans/");
+
+        let banned = count(
+            "SELECT COUNT(*) FROM event_ban WHERE user_id = 7 AND reason = 'shouted' AND event_id = ?",
+            events.ours,
+        )
+        .await?;
+        assert_eq!(banned, 1, "the person is banned from this event");
+        assert_eq!(
+            count("SELECT COUNT(*) FROM event_ban WHERE ? = 1", 1).await?,
+            1,
+            "an unknown identifier bans nobody, and no other event gets the ban"
+        );
+        let payload = db::query!("SELECT payload FROM rust_job WHERE kind = 'parley_revocation'")
+            .scalar::<String>()
+            .await?
+            .unwrap_or_default();
+        let job: app::jobs::Job =
+            serde_json::from_str(&payload).map_err(|error| laravel::Error::msg(error.to_string()))?;
+        assert_eq!(
+            job,
+            app::jobs::Job::ParleyRevocation {
+                sphere_id: 1,
+                subject: "7".to_owned()
+            },
+            "the banned person's pass still lists the event's sessions, so it is taken back"
+        );
+        Ok(())
+    }
+
+    /// Django's `MemberEnrollErrorCode.BANNED`: the enrollment page and its form send a banned
+    /// person back to the event page, and nothing is written.
+    #[laravel::test(app = panel_app)]
+    async fn a_person_banned_from_the_event_cannot_enroll(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let ours = events.ours;
+        let session = db::query!(
+            "INSERT INTO session (title, slug, description, creation_time, modification_time, participants_limit,
+                 min_age, status, contact_email, duration, cover_image, event_id, ident, cover_image_original_name,
+                 facilitator_name, schedule_confirmed, contact_language)
+             VALUES ('Ours', 'ours', '', '2030-01-01 00:00:00', '2030-01-01 00:00:00', 6, 0, 'accepted', '',
+                 '', '', {ours}, 'ours', '', '', 0, 'en')
+             RETURNING id"
+        )
+        .insert_returning_id()
+        .await?
+        .unwrap_or_default();
+        db::query!(
+            "INSERT INTO event_ban (reason, created_at, event_id, user_id)
+             VALUES ('', '2030-01-01 00:00:00', {ours}, 1)"
+        )
+        .insert()
+        .await?;
+
+        app.get(format!("/event/ours/session/{session}/enrollment/"))
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to("/event/ours/");
+        app.post(format!("/event/ours/session/{session}/enrollment/"))
+            .cookie("sessionid", SESSION_KEY)
+            .form([("user_1", "enroll")])
+            .await
+            .assert_redirect_to("/event/ours/");
+
+        let written = count("SELECT COUNT(*) FROM session_participant WHERE session_id = ?", session).await?;
+        assert_eq!(written, 0, "the banned person is not seated");
+        Ok(())
+    }
+
+    #[laravel::test(app = panel_app)]
+    async fn a_ban_of_another_event_is_not_removed(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        insert_person(7, "rowdy", "active", None).await?;
+        let sibling = events.sibling;
+        let ban = db::query!(
+            "INSERT INTO event_ban (reason, created_at, event_id, user_id)
+             VALUES ('', '2030-01-01 00:00:00', {sibling}, 7)
+             RETURNING id"
+        )
+        .insert_returning_id()
+        .await?
+        .unwrap_or_default();
+
+        app.post(format!("/panel/event/ours/bans/{ban}/do/delete"))
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to("/panel/event/ours/bans/");
+
+        let kept = count("SELECT COUNT(*) FROM event_ban WHERE id = ?", ban).await?;
+        assert_eq!(kept, 1, "the other event's ban stays");
+        Ok(())
+    }
+
     #[laravel::test(app = panel_app)]
     async fn a_ticket_type_or_order_of_another_event_is_not_changed(app: Application) -> laravel::Result<()> {
         let events = seed().await?;
@@ -1382,6 +1494,72 @@ mod panel {
         .insert_returning_id()
         .await?;
         Ok(id.unwrap_or_default())
+    }
+
+    /// Django's `PartyJoinPageView`: the link's token names the party, the person joins it as
+    /// an active member, and the party's chat takes them in the same transaction. A token that
+    /// names no party joins nothing.
+    #[laravel::test(app = panel_app)]
+    async fn a_party_link_joins_its_party_and_its_chat(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_person(7, "leader", "active", None).await?;
+        db::query!("UPDATE user SET age_band = '16_plus' WHERE id = 1")
+            .update()
+            .await?;
+        let party = db::query!(
+            "INSERT INTO party (name, created_at, leader_id, invite_token)
+             VALUES ('Dice', '2030-01-01 00:00:00', 7, 'join-token') RETURNING id"
+        )
+        .insert_returning_id()
+        .await?
+        .unwrap_or_default();
+        insert_membership(party, 7, "active").await?;
+
+        app.get("/crowd/parties/join/join-token/")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_ok();
+        app.post("/crowd/parties/join/wrong-token/")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to("/crowd/profile/parties/");
+        assert_eq!(
+            count("SELECT COUNT(*) FROM party_membership WHERE member_id = ?", 1).await?,
+            0,
+            "a token naming no party joins nothing"
+        );
+        app.post("/crowd/parties/join/join-token/")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to(format!("/crowd/profile/parties/{party}/"));
+
+        let joined = count(
+            "SELECT COUNT(*) FROM party_membership WHERE member_id = 1 AND status = 'active' AND party_id = ?",
+            party,
+        )
+        .await?;
+        assert_eq!(joined, 1, "the person is an active member");
+        let chat = count(
+            "SELECT COUNT(*) FROM parley_conversation_member m JOIN parley_conversation c ON c.id = m.conversation_id
+              WHERE c.party_id = ?",
+            party,
+        )
+        .await?;
+        assert_eq!(chat, 2, "the party's chat holds both members");
+        assert_eq!(
+            count(
+                "SELECT COUNT(*) FROM rust_job WHERE kind = 'parley_membership' AND ? = 1",
+                1
+            )
+            .await?,
+            1,
+            "the Worker hears the chat's member list"
+        );
+        app.get("/crowd/parties/join/join-token/")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to(format!("/crowd/profile/parties/{party}/"));
+        Ok(())
     }
 
     /// Profile requests name parties, memberships and subscriptions by id; each is scoped to

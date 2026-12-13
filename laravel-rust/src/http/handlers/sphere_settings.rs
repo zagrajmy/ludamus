@@ -143,6 +143,10 @@ pub(crate) async fn save(sphere_id: i64, patch: &SpherePatch) -> laravel::Result
         if closes {
             crate::parley_push::revoke_sphere(sphere_id).await?;
         }
+        // Django's `_follow_chat_switch`.
+        if chat.is_some_and(|chat| chat != was.parley_enabled) {
+            crate::parley_owned::sphere_chat_switched(sphere_id).await?;
+        }
         Ok(())
     })
     .await

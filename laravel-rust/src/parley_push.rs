@@ -33,6 +33,9 @@ pub(crate) struct ParleyWorker {
     pub(crate) agent_host: String,
     #[env("PARLEY_SIGNING_PRIVATE_KEY")]
     pub(crate) signing_private_key: String,
+    // Django's `PARLEY_MENTIONS_SECRET`: the Worker signs unread mentions with it.
+    #[env("PARLEY_MENTIONS_SECRET")]
+    pub(crate) mentions_secret: String,
 }
 
 /// Django's `ParleyRevocationClaims`, in its field order and by its aliases.
@@ -124,19 +127,18 @@ pub(crate) struct Signer {
 }
 
 impl Signer {
-    /// The configured signer, or nothing where the chat has no Worker or no key.
+    /// Django's `JwtSigner(settings.PARLEY_SIGNING_PRIVATE_KEY)` beside `PARLEY_AGENT_HOST`. No
+    /// Worker is an empty host, as Django hands it out.
     ///
     /// # Errors
     ///
-    /// Returns why a configured key does not load.
-    pub(crate) fn configured() -> laravel::Result<Option<Self>> {
-        let Ok(settings) = configured() else {
-            return Ok(None);
-        };
-        Ok(Some(Self {
+    /// Returns why the key does not load, a missing one included, as Django's signer raises.
+    pub(crate) fn load() -> laravel::Result<Self> {
+        let settings = laravel::config().section::<ParleyWorker>().clone();
+        Ok(Self {
             key: load_key(&settings.signing_private_key)?,
             agent_host: settings.agent_host.trim().to_owned(),
-        }))
+        })
     }
 
     /// # Errors
@@ -228,6 +230,30 @@ pub(crate) async fn revoke_sphere(sphere_id: i64) -> laravel::Result<()> {
     jobs::dispatch(&Job::ParleyRevocation {
         sphere_id,
         subject: REVOKE_EVERYONE.to_owned(),
+    })
+    .await
+}
+
+/// Django's `ParleyRevocationService.revoke_event_user`: a person banned from an event takes
+/// back their pass on the event's sphere, when the sphere has a chat.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn revoke_event_user(event_id: i64, user_id: i64) -> laravel::Result<()> {
+    let sphere = db::query!(
+        "SELECT s.id FROM event e JOIN sphere s ON s.id = e.sphere_id
+          WHERE e.id = {event_id} AND s.parley_enabled"
+    )
+    .scalar::<i64>()
+    .await?;
+    let Some(sphere_id) = sphere else {
+        return Ok(());
+    };
+    tracing::info!(sphere_id, event_id, user_id, "parley event ban: revocation queued");
+    jobs::dispatch(&Job::ParleyRevocation {
+        sphere_id,
+        subject: user_id.to_string(),
     })
     .await
 }
@@ -422,13 +448,15 @@ pub async fn sync_conversation(conversation_id: i64, now: Timestamp) -> laravel:
     Ok(true)
 }
 
-/// Django's `ParleyRevocationService.age_changed`: who may be in someone's conversations can
-/// hang on their age, so each hears its member list again, queued in the caller's transaction.
+/// Django's `ParleyRevocationService.age_changed`, queued in the caller's transaction.
+///
+/// Who may be in someone's conversations, and their parties' and encounters' chats, can hang on
+/// their age, so each hears its member list again.
 ///
 /// # Errors
 ///
 /// Returns the database's error.
-pub(crate) async fn age_changed(user_id: i64) -> laravel::Result<()> {
+pub async fn age_changed(user_id: i64) -> laravel::Result<()> {
     let conversation_ids: Vec<i64> = db::query!(
         "SELECT conversation_id FROM parley_conversation_member
           WHERE user_id = {user_id} AND state IN ('active', 'request') ORDER BY conversation_id"
@@ -443,7 +471,9 @@ pub(crate) async fn age_changed(user_id: i64) -> laravel::Result<()> {
         conversations = conversation_ids.len(),
         "parley age change: membership queued"
     );
-    sync_conversations(&conversation_ids).await
+    sync_conversations(&conversation_ids).await?;
+    // Their parties' and encounters' chats can hang on their age too.
+    crate::parley_owned::sync_owners_of(user_id).await
 }
 
 /// Django's `ParleyMembershipOutbox.schedule`, queued in the caller's transaction.
@@ -456,6 +486,162 @@ pub(crate) async fn sync_conversations(conversation_ids: &[i64]) -> laravel::Res
         jobs::dispatch(&Job::ParleyMembership { conversation_id }).await?;
     }
     Ok(())
+}
+
+/// Django's `_LOOKUP_LIFETIME_SECONDS`: a lookup is signed for the one call that carries it.
+const LOOKUP_LIFETIME_SECONDS: i64 = 60;
+
+/// Django's `ParleyMessageLookupClaims`.
+#[derive(Serialize)]
+struct LookupClaims<'a> {
+    iss: &'a str,
+    aud: &'a str,
+    room: &'a str,
+    message: i64,
+    iat: i64,
+    exp: i64,
+    jti: String,
+}
+
+/// Django's `ParleyService._lookup`. Django's `JwtSigner` signs before anyone asks whether a
+/// Worker is set up, so a missing key fails the request there as it does here.
+///
+/// # Errors
+///
+/// Returns why the key did not load or the claims could not be signed.
+fn lookup(room: &str, message: i64, audience: &str, now: Timestamp) -> laravel::Result<Option<String>> {
+    let settings = laravel::config().section::<ParleyWorker>().clone();
+    // NOTE: Django's `ParleySigningKeyMissingError`: with no key nothing the Worker would trust
+    // can be signed, so it cannot be asked.
+    if settings.signing_private_key.trim().is_empty() {
+        tracing::info!(room, message, "parley lookup skipped: no signing key");
+        return Ok(None);
+    }
+    let issued_at = now.as_second();
+    sign(
+        &load_key(&settings.signing_private_key)?,
+        &LookupClaims {
+            iss: "ludamus",
+            aud: audience,
+            room,
+            message,
+            iat: issued_at,
+            exp: issued_at.saturating_add(LOOKUP_LIFETIME_SECONDS),
+            jti: jti()?,
+        },
+    )
+    .map(Some)
+}
+
+/// Django's `_Found`: a message as the Worker's lookup answers, times in milliseconds.
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ReportedMessage {
+    pub(crate) author_id: String,
+    pub(crate) author_name: String,
+    pub(crate) body: String,
+    pub(crate) created_at: i64,
+    pub(crate) deleted_at: Option<i64>,
+}
+
+/// What the room said of a reported message.
+pub(crate) enum Lookup {
+    Found(ReportedMessage),
+    /// The room has no such message.
+    Missing,
+    /// Django's `ParleyWorkerUnavailableError`: no Worker, or none that answered.
+    Unavailable,
+}
+
+/// Django's `ParleyWorkerClient.read_message`, through `UnconfiguredParleyMessages` where no
+/// Worker is set up.
+///
+/// # Errors
+///
+/// Returns why the lookup could not be signed.
+pub(crate) async fn read_message(room: &str, message: i64, now: Timestamp) -> laravel::Result<Lookup> {
+    let Some(token) = lookup(room, message, "parley-message", now)? else {
+        return Ok(Lookup::Unavailable);
+    };
+    let agent_host = laravel::config().section::<ParleyWorker>().agent_host.trim().to_owned();
+    if agent_host.is_empty() {
+        return Ok(Lookup::Unavailable);
+    }
+    let Ok(answer) = client::post(format!("{}/messages", base_url(&agent_host)))
+        .timeout(TIMEOUT_SECONDS.seconds())
+        .json(serde_json::json!({ "token": token }))
+        .await
+    else {
+        return Ok(Lookup::Unavailable);
+    };
+    if answer.status().as_u16() == 404 {
+        return Ok(Lookup::Missing);
+    }
+    if !answer.successful() {
+        return Ok(Lookup::Unavailable);
+    }
+    Ok(answer
+        .json::<ReportedMessage>()
+        .map_or(Lookup::Unavailable, Lookup::Found))
+}
+
+/// Django's `ParleyWorkerClient.moderate`: the message deleted for everyone, as staff. A message
+/// the room no longer has is as deleted as it gets; `false` is Django's
+/// `ParleyWorkerUnavailableError`.
+///
+/// # Errors
+///
+/// Returns why the lookup could not be signed.
+pub(crate) async fn moderate(room: &str, message: i64, now: Timestamp) -> laravel::Result<bool> {
+    let Some(token) = lookup(room, message, "parley-moderation", now)? else {
+        return Ok(false);
+    };
+    let agent_host = laravel::config().section::<ParleyWorker>().agent_host.trim().to_owned();
+    if agent_host.is_empty() {
+        return Ok(false);
+    }
+    let Ok(answer) = client::post(format!("{}/moderation", base_url(&agent_host)))
+        .timeout(TIMEOUT_SECONDS.seconds())
+        .json(serde_json::json!({ "token": token }))
+        .await
+    else {
+        return Ok(false);
+    };
+    Ok(answer.successful() || answer.status().as_u16() == 404)
+}
+
+/// Django's `ParleyWorkerClient.post_to_conversation`: a server-written message, signed when it
+/// is sent. Unconfigured, it is skipped as Django's `DisabledStaffThread` drops it.
+///
+/// # Errors
+///
+/// Returns why the Worker could not be told, so the job runner retries.
+pub(crate) async fn post_to_conversation(
+    conversation_id: i64,
+    claims: &(impl Serialize + Sync),
+) -> laravel::Result<bool> {
+    let settings = match configured() {
+        Ok(settings) => settings,
+        Err(missing) => {
+            tracing::info!(conversation_id, reason = missing.reason(), "staff thread post skipped");
+            return Ok(false);
+        }
+    };
+    let token = sign(&load_key(&settings.signing_private_key)?, claims)?;
+    let answer = client::post(format!(
+        "{}/conversations/messages",
+        base_url(settings.agent_host.trim())
+    ))
+    .timeout(TIMEOUT_SECONDS.seconds())
+    .json(serde_json::json!({ "token": token }))
+    .await?;
+    if !answer.successful() {
+        return Err(laravel::Error::msg(format!(
+            "the chat Worker refused the staff thread post: {}",
+            answer.status().as_u16()
+        )));
+    }
+    Ok(true)
 }
 
 #[cfg(test)]

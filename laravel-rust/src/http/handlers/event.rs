@@ -1510,6 +1510,8 @@ pub(crate) async fn show(Params(slug): Params<String>, request: Request) -> lara
             reviewQueue => review_queue,
             ownProposals => own_proposals,
             roster,
+            // Django's `{% block parley_room %}`: the chat opens on the page's own room.
+            parleyRoom => format!("event:{}:{}", context.sphere.id, event.id),
         },
     )
     .into_response())

@@ -1207,6 +1207,15 @@ fn enroll_url(session: &SessionRow) -> String {
     format!("/event/{}/session/{}/enrollment/", session.event_slug, session.id)
 }
 
+/// Django's `MemberEnrollErrorCode.BANNED`: a person banned from the event goes back to the
+/// event page, which looks full to them, and is not told why.
+async fn banned(event_id: i64, user_id: i64) -> laravel::Result<bool> {
+    let found = db::query!("SELECT COUNT(*) FROM event_ban WHERE event_id = {event_id} AND user_id = {user_id}")
+        .scalar::<i64>()
+        .await?;
+    Ok(found.unwrap_or_default() > 0)
+}
+
 pub(crate) async fn show(
     Params((slug, session_id)): Params<(String, i64)>,
     request: Request,
@@ -1219,6 +1228,11 @@ pub(crate) async fn show(
         inertia::flash("error", context.locale.t("Session not found."))?;
         return Ok(Redirect::to("/".to_owned()).into_response());
     };
+    if let Some(viewer) = context.viewer.as_ref()
+        && banned(session.event_id, viewer.id).await?
+    {
+        return Ok(Redirect::to(format!("/event/{slug}/")).into_response());
+    }
     let page = read_page(&context, session).await?;
     let rows: Vec<Row> = page
         .household
@@ -1250,6 +1264,7 @@ pub(crate) async fn show(
                 "left": limit.saturating_sub(page.enrolled).max(0),
             }),
             rows,
+            parleyRoom => format!("session:{}:{}", context.sphere.id, page.session.id),
         },
     )
     .into_response())
@@ -1310,6 +1325,14 @@ pub(crate) async fn submit(
     let Some(session) = read_session(&context, &slug, session_id).await? else {
         return refuse(&context, None, &Refusal::NotFound, footer, viewer_id).await;
     };
+    if banned(session.event_id, viewer_id).await? {
+        tracing::info!(
+            event_id = session.event_id,
+            viewer_id,
+            "enrollment refused: banned from the event"
+        );
+        return Ok(Redirect::to(format!("/event/{slug}/")).into_response());
+    }
     let form: HashMap<String, String> = request.parse()?;
     let desired = form.get("enroll_mode").map(String::as_str) == Some("desired");
     let submitted: HashMap<i64, String> = form

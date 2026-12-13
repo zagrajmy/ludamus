@@ -37,6 +37,7 @@ pub(crate) mod handlers {
     pub(crate) mod media;
     pub(crate) mod notifications;
     pub(crate) mod offers;
+    pub(crate) mod panel_bans;
     pub(crate) mod panel_category_config;
     pub(crate) mod panel_cfp;
     pub(crate) mod panel_columns;
@@ -70,6 +71,7 @@ pub(crate) mod handlers {
     pub(crate) mod panel_venues;
     pub(crate) mod parley;
     pub(crate) mod parley_api;
+    pub(crate) mod parley_mentions;
     pub(crate) mod print;
     pub(crate) mod propose;
     pub(crate) mod report;
@@ -81,6 +83,7 @@ pub(crate) mod handlers {
     pub(crate) mod sphere_team;
     pub(crate) mod staff_cases;
     pub(crate) mod staff_mail;
+    pub(crate) mod staff_thread;
     pub(crate) mod staging_inbox;
     pub(crate) mod ticket_claims;
     pub(crate) mod ticket_orders;

@@ -15,6 +15,7 @@ use serde_json::{Map, Value, json};
 use crate::http::context::Locale;
 use crate::http::context::{Context, parse_stored, stored};
 use crate::http::handlers::parley::{READ_ONLY_HOURS, RETENTION_HOURS};
+use crate::http::middleware::MalformedBody;
 use crate::parley_push::{Signer, jti};
 
 /// Django's `PARLEY_PASS_MAX_LENGTH`: a browser drops a cookie past this size.
@@ -44,7 +45,7 @@ fn signed_in(context: &Context) -> Result<i64, Response> {
 }
 
 /// `User.get_full_name`: never a raw email, and never empty.
-fn full_name(name: &str, email: &str) -> String {
+pub(crate) fn full_name(name: &str, email: &str) -> String {
     let shown = crate::http::shell::display_name(name, email);
     if !shown.is_empty() {
         return shown;
@@ -419,12 +420,12 @@ async fn organizers_rooms(user_id: i64) -> laravel::Result<Vec<Room>> {
 async fn rooms_of(
     user_id: i64,
     moderated: &BTreeSet<i64>,
-    watched: Option<i64>,
+    watched: &BTreeSet<i64>,
     now: Timestamp,
 ) -> laravel::Result<Vec<Room>> {
     let retained_after = ago(now, RETENTION_HOURS);
     let writable_after = ago(now, READ_ONLY_HOURS);
-    let watched = watched.unwrap_or(0);
+    let watched = serde_json::to_string(watched)?;
     let mut rooms = organizers_rooms(user_id).await?;
     let rows: Vec<RoomRow> = db::query!(
         "WITH retained AS (
@@ -453,13 +454,14 @@ async fn rooms_of(
                 0 AS place, e.start_time AS sort_time, e.name AS sort_title
            FROM retained e JOIN sphere s ON s.id = e.sphere_id
           WHERE COALESCE(e.parley_enabled, s.parley_events_enabled)
-            AND (e.sphere_id = {watched} OR e.id IN own_events)
+            AND (e.sphere_id IN (SELECT value FROM json_each({watched})) OR e.id IN own_events)
          UNION ALL
          SELECT 'session', e.sphere_id, ses.id, e.id, ses.title,
                 ses.status = 'accepted' AND e.end_time > {writable_after}, ses.id IN own_sessions,
                 e.start_time, e.end_time, ses.creation_time, 1, e.start_time, ses.title
            FROM session ses JOIN retained e ON e.id = ses.event_id
-          WHERE ses.deleted_at IS NULL AND (e.sphere_id = {watched} OR ses.id IN own_sessions)
+          WHERE ses.deleted_at IS NULL
+            AND (e.sphere_id IN (SELECT value FROM json_each({watched})) OR ses.id IN own_sessions)
           ORDER BY place, sort_time, sort_title, pk"
     )
     .select_as()
@@ -645,6 +647,16 @@ async fn moderated_spheres(user_id: i64) -> laravel::Result<BTreeSet<i64>> {
     .collect())
 }
 
+/// Django's `_scope`: of the spheres one moderates, the one the chat is open on; rooms one only
+/// moderates are read on that sphere's own page.
+fn watched_on(moderated: &BTreeSet<i64>, sphere_id: i64) -> BTreeSet<i64> {
+    moderated
+        .iter()
+        .copied()
+        .filter(|sphere| *sphere == sphere_id)
+        .collect()
+}
+
 /// Django's `bootstrap`: the pass to the Worker, the rooms and conversations it opens, and the
 /// chat's copy in the viewer's language. Nowhere to chat is a 404.
 pub(crate) async fn bootstrap(request: Request) -> laravel::Result<Response> {
@@ -654,22 +666,19 @@ pub(crate) async fn bootstrap(request: Request) -> laravel::Result<Response> {
         Err(response) => return Ok(response),
     };
     let unavailable = || Ok(refused(StatusCode::NOT_FOUND, "parley_unavailable"));
-    let Some(signer) = Signer::configured()? else {
-        return unavailable();
-    };
     let Some(row) = holder_row(user_id).await? else {
         return unavailable();
     };
-    let sphere_id = context.sphere.id;
     let moderated = moderated_spheres(user_id).await?;
-    let watched = moderated.contains(&sphere_id).then_some(sphere_id);
+    let watched = watched_on(&moderated, context.sphere.id);
     let now = context.now;
-    let all_rooms = rooms_of(user_id, &moderated, watched, now).await?;
+    let all_rooms = rooms_of(user_id, &moderated, &watched, now).await?;
     let direct = row.age_band == "16_plus";
     let conversations = conversations_of(user_id, direct).await?;
     if !direct && all_rooms.is_empty() && conversations.is_empty() {
         return unavailable();
     }
+    let signer = Signer::load()?;
     let holder = Holder {
         id: user_id,
         name: full_name(&row.name, &row.email),
@@ -992,7 +1001,7 @@ fn copy(locale: Locale) -> Map<String, Value> {
 
 /// Django's `_Someone`: the JSON body's `userId`, a positive whole number.
 fn someone(request: &Request) -> Option<i64> {
-    let body: Value = request.parse().ok()?;
+    let body = body_object(request)?;
     let field = body.get("userId")?;
     let user_id = field
         .as_i64()
@@ -1120,6 +1129,17 @@ async fn conversation_answer(conversation_id: i64, user_id: i64) -> laravel::Res
         ))
 }
 
+/// Django's `ParleyConversationRepository.read_for(...).title`: the name the person sees a
+/// conversation they are in by.
+pub(crate) async fn title_for(conversation_id: i64, user_id: i64) -> laravel::Result<Option<String>> {
+    let id = format!("conversation:{conversation_id}");
+    Ok(conversations_of(user_id, true)
+        .await?
+        .into_iter()
+        .find(|conversation| conversation.id == id)
+        .map(|conversation| conversation.title))
+}
+
 /// Django's `_answer`: a request one was sent, answered; anything else is `not_found`.
 async fn answer(request: &Request, conversation_id: i64, state: &str) -> laravel::Result<Result<i64, Response>> {
     let context = Context::load(request).await?;
@@ -1200,15 +1220,13 @@ pub(crate) async fn rename(Params(conversation_id): Params<i64>, request: Reques
         Ok(user_id) => user_id,
         Err(response) => return Ok(response),
     };
-    let body: Option<Value> = request.parse().ok();
-    let name = match body.as_ref().map(|body| body.get("name")) {
-        Some(None) => String::new(),
-        Some(Some(Value::String(name))) => name.trim().to_owned(),
-        Some(Some(_)) | None => return Ok(refused(StatusCode::UNPROCESSABLE_ENTITY, "invalid")),
+    let Some(given) = body_object(&request).and_then(|body| text_field(&body, "name")) else {
+        return Ok(refused(StatusCode::UNPROCESSABLE_ENTITY, "invalid"));
     };
-    if name.chars().count() > TITLE_MAX_LENGTH {
-        return Ok(refused(StatusCode::UNPROCESSABLE_ENTITY, "invalid_title"));
-    }
+    let name = match valid_name(&given) {
+        Ok(name) => name,
+        Err(code) => return Ok(conversation_error(code)),
+    };
     match membership(conversation_id, user_id).await? {
         Some(member) if matches!(member.state.as_str(), "active" | "request") => {
             if member.state != "active" || !self_managed(&member.kind) {
@@ -1227,4 +1245,598 @@ pub(crate) async fn rename(Params(conversation_id): Params<i64>, request: Reques
         "parley conversation renamed"
     );
     conversation_answer(conversation_id, user_id).await
+}
+
+/// Django's `PARLEY_GROUP_MAX_MEMBERS`, the creator counted.
+const GROUP_MAX_MEMBERS: usize = 50;
+
+/// Django's `ParleyConversationError` as its answer: `not_found` and `forbidden` keep their
+/// status, every other code is a 422.
+fn conversation_error(code: &str) -> Response {
+    let status = match code {
+        "not_found" => StatusCode::NOT_FOUND,
+        "forbidden" => StatusCode::FORBIDDEN,
+        _ => StatusCode::UNPROCESSABLE_ENTITY,
+    };
+    refused(status, code)
+}
+
+/// The JSON body as Django's `_body` reads it: no body is an empty object, and a body that
+/// does not parse is nothing at all (a 422 `invalid`).
+fn body_object(request: &Request) -> Option<Map<String, Value>> {
+    if request.extension::<MalformedBody>().is_some() {
+        return None;
+    }
+    match request.parse::<Value>() {
+        Ok(Value::Object(object)) => Some(object),
+        Ok(_) | Err(_) => Some(Map::new()),
+    }
+}
+
+/// A `PositiveInt` as pydantic's lax mode reads one from JSON: a whole number, or text of one.
+fn positive_id(field: &Value) -> Option<i64> {
+    let id = field
+        .as_i64()
+        .or_else(|| field.as_str().and_then(|text| text.trim().parse().ok()))?;
+    (id > 0).then_some(id)
+}
+
+/// Django's `_People.member_ids` and `_Members.member_ids`: a list of positive ids, or nothing
+/// when the field may be left out.
+fn member_ids(body: &Map<String, Value>, required: bool) -> Option<Vec<i64>> {
+    match body.get("memberIds") {
+        None | Some(Value::Null) if !required => Some(Vec::new()),
+        Some(Value::Array(items)) => items.iter().map(positive_id).collect(),
+        _ => None,
+    }
+}
+
+/// A text field that may be left out; the framework hands an empty one over as null.
+fn text_field(body: &Map<String, Value>, key: &str) -> Option<String> {
+    match body.get(key) {
+        None | Some(Value::Null) => Some(String::new()),
+        Some(Value::String(text)) => Some(text.clone()),
+        Some(_) => None,
+    }
+}
+
+/// Django's `_valid_name`.
+fn valid_name(name: &str) -> Result<String, &'static str> {
+    let name = name.trim();
+    if name.chars().count() > TITLE_MAX_LENGTH {
+        return Err("invalid_title");
+    }
+    Ok(name.to_owned())
+}
+
+/// Django's `blocked_between`: a block either way.
+async fn blocked_between(first_id: i64, second_id: i64) -> laravel::Result<bool> {
+    Ok(db::query!(
+        "SELECT EXISTS (SELECT 1 FROM parley_block
+                         WHERE (blocker_id = {first_id} AND blocked_id = {second_id})
+                            OR (blocker_id = {second_id} AND blocked_id = {first_id}))"
+    )
+    .scalar::<bool>()
+    .await?
+    .unwrap_or(false))
+}
+
+/// Django's `_reachable`: someone who may message directly, with no block between the two.
+async fn reachable(user_id: i64, other_id: i64) -> laravel::Result<bool> {
+    Ok(is_eligible(other_id).await? && !blocked_between(user_id, other_id).await?)
+}
+
+/// Django's `_addable`: the people asked for, once each in the order given, leaving out oneself
+/// and anyone one cannot reach without saying why.
+async fn addable(user_id: i64, wanted: &[i64]) -> laravel::Result<Vec<i64>> {
+    let mut added = Vec::new();
+    for &member_id in wanted {
+        if member_id != user_id && !added.contains(&member_id) && reachable(user_id, member_id).await? {
+            added.push(member_id);
+        }
+    }
+    Ok(added)
+}
+
+fn present(member: Option<&Membership>) -> bool {
+    member.is_some_and(|member| matches!(member.state.as_str(), "active" | "request"))
+}
+
+/// Django's `set_member`: `update_or_create` on the conversation and person.
+async fn set_member(conversation_id: i64, user_id: i64, state: &str, is_admin: bool, now: &str) -> laravel::Result<()> {
+    db::query!(
+        "INSERT INTO parley_conversation_member (state, is_admin, joined_at, updated_at, conversation_id, user_id)
+         VALUES ({state}, {is_admin}, {now}, {now}, {conversation_id}, {user_id})
+         ON CONFLICT (conversation_id, user_id)
+         DO UPDATE SET state = excluded.state, is_admin = excluded.is_admin, updated_at = excluded.updated_at"
+    )
+    .update()
+    .await?;
+    Ok(())
+}
+
+/// Django's `_kept`: one already there keeps their state.
+async fn kept(conversation_id: i64, user_id: i64, otherwise: &'static str) -> laravel::Result<String> {
+    Ok(match membership(conversation_id, user_id).await? {
+        Some(member) if present(Some(&member)) => member.state,
+        _ => otherwise.to_owned(),
+    })
+}
+
+fn pair_key(first_id: i64, second_id: i64) -> String {
+    format!("{}:{}", first_id.min(second_id), first_id.max(second_id))
+}
+
+/// Django's `ParleyConversationService.start_direct` up to its read: the pair's one direct
+/// conversation, made or reopened. The starter is back in, the other asked (again).
+async fn open_direct(user_id: i64, recipient_id: i64, now: &str) -> laravel::Result<Result<i64, &'static str>> {
+    if !is_eligible(user_id).await? {
+        return Ok(Err("forbidden"));
+    }
+    if user_id == recipient_id || !reachable(user_id, recipient_id).await? {
+        return Ok(Err("not_found"));
+    }
+    let key = pair_key(user_id, recipient_id);
+    write::transaction(async |_| {
+        let found = db::query!("SELECT id FROM parley_conversation WHERE pair_key = {key}")
+            .scalar::<i64>()
+            .await?;
+        let conversation_id = match found {
+            Some(conversation_id) => conversation_id,
+            None => db::query!(
+                "INSERT INTO parley_conversation (kind, title, created_at, pair_key, created_by_id, party_id, encounter_id)
+                 VALUES ('direct', '', {now}, {key}, {user_id}, NULL, NULL) RETURNING id"
+            )
+            .insert_returning_id()
+            .await?
+            .or_abort(500)?,
+        };
+        let starter = kept(conversation_id, user_id, "active").await?;
+        set_member(conversation_id, user_id, &starter, false, now).await?;
+        let recipient = kept(conversation_id, recipient_id, "request").await?;
+        set_member(conversation_id, recipient_id, &recipient, false, now).await?;
+        crate::parley_push::sync_conversations(&[conversation_id]).await?;
+        Ok(Ok(conversation_id))
+    })
+    .await
+}
+
+/// The conversation as its caller now sees it, with the status Django answers it with.
+async fn conversation_with_status(conversation_id: i64, user_id: i64, status: StatusCode) -> laravel::Result<Response> {
+    let mut response = conversation_answer(conversation_id, user_id).await?;
+    if response.status() == StatusCode::OK {
+        *response.status_mut() = status;
+    }
+    Ok(response)
+}
+
+/// Django's `start_direct`.
+pub(crate) async fn start_direct(request: Request) -> laravel::Result<Response> {
+    let context = Context::load(&request).await?;
+    let user_id = match signed_in(&context) {
+        Ok(user_id) => user_id,
+        Err(response) => return Ok(response),
+    };
+    let Some(recipient_id) = body_object(&request).and_then(|body| body.get("userId").and_then(positive_id)) else {
+        return Ok(refused(StatusCode::UNPROCESSABLE_ENTITY, "invalid"));
+    };
+    let conversation_id = match open_direct(user_id, recipient_id, &context.now_stored()).await? {
+        Ok(conversation_id) => conversation_id,
+        Err(code) => return Ok(conversation_error(code)),
+    };
+    tracing::info!(conversation_id, user_id, "parley direct conversation started");
+    conversation_with_status(conversation_id, user_id, StatusCode::CREATED).await
+}
+
+/// Django's `find_group`: the newest group whose people now are exactly these.
+async fn find_group(people: &BTreeSet<i64>) -> laravel::Result<Option<i64>> {
+    let first = people.first().copied().unwrap_or_default();
+    let rows: Vec<(i64, i64)> = db::query!(
+        "SELECT m.conversation_id, m.user_id FROM parley_conversation_member m
+          WHERE m.state IN ('active', 'request')
+            AND m.conversation_id IN (
+                SELECT g.conversation_id FROM parley_conversation_member g
+                  JOIN parley_conversation c ON c.id = g.conversation_id
+                 WHERE g.user_id = {first} AND g.state IN ('active', 'request') AND c.kind = 'group')
+          ORDER BY m.conversation_id"
+    )
+    .select_as()
+    .await?;
+    let mut groups: BTreeMap<i64, BTreeSet<i64>> = BTreeMap::new();
+    for (conversation_id, member_id) in rows {
+        groups.entry(conversation_id).or_default().insert(member_id);
+    }
+    Ok(groups
+        .into_iter()
+        .rev()
+        .find(|(_, members)| members == people)
+        .map(|(conversation_id, _)| conversation_id))
+}
+
+/// Django's `_named`: an existing conversation keeps its name unless a new one was given.
+async fn named(conversation_id: i64, name: &str) -> laravel::Result<()> {
+    if !name.is_empty() {
+        db::query!("UPDATE parley_conversation SET title = {name} WHERE id = {conversation_id}")
+            .update()
+            .await?;
+    }
+    Ok(())
+}
+
+/// Django's `ParleyConversationService.create_group`: talk with these people, in the
+/// conversation already with them or a new one.
+async fn open_group(
+    user_id: i64,
+    title: &str,
+    wanted: &[i64],
+    now: &str,
+) -> laravel::Result<Result<i64, &'static str>> {
+    if !is_eligible(user_id).await? {
+        return Ok(Err("forbidden"));
+    }
+    let name = match valid_name(title) {
+        Ok(name) => name,
+        Err(code) => return Ok(Err(code)),
+    };
+    let added = addable(user_id, wanted).await?;
+    match added.as_slice() {
+        [] => return Ok(Err("no_people")),
+        [recipient_id] => {
+            let opened = open_direct(user_id, *recipient_id, now).await?;
+            if let Ok(conversation_id) = opened {
+                named(conversation_id, &name).await?;
+            }
+            return Ok(opened);
+        }
+        // The creator makes one more.
+        _ if added.len() >= GROUP_MAX_MEMBERS => return Ok(Err("too_many")),
+        _ => {}
+    }
+    let people: BTreeSet<i64> = added.iter().copied().chain([user_id]).collect();
+    write::transaction(async |_| {
+        if let Some(existing) = find_group(&people).await? {
+            named(existing, &name).await?;
+            return Ok(Ok(existing));
+        }
+        let conversation_id = db::query!(
+            "INSERT INTO parley_conversation (kind, title, created_at, pair_key, created_by_id, party_id, encounter_id)
+             VALUES ('group', {name}, {now}, NULL, {user_id}, NULL, NULL) RETURNING id"
+        )
+        .insert_returning_id()
+        .await?
+        .or_abort(500)?;
+        set_member(conversation_id, user_id, "active", true, now).await?;
+        for &member_id in &added {
+            set_member(conversation_id, member_id, "active", false, now).await?;
+        }
+        crate::parley_push::sync_conversations(&[conversation_id]).await?;
+        Ok(Ok(conversation_id))
+    })
+    .await
+}
+
+/// Django's `create_group`.
+pub(crate) async fn create_group(request: Request) -> laravel::Result<Response> {
+    let context = Context::load(&request).await?;
+    let user_id = match signed_in(&context) {
+        Ok(user_id) => user_id,
+        Err(response) => return Ok(response),
+    };
+    let body = body_object(&request);
+    let Some((title, wanted)) = body
+        .as_ref()
+        .and_then(|body| Some((text_field(body, "title")?, member_ids(body, false)?)))
+    else {
+        return Ok(refused(StatusCode::UNPROCESSABLE_ENTITY, "invalid"));
+    };
+    let conversation_id = match open_group(user_id, &title, &wanted, &context.now_stored()).await? {
+        Ok(conversation_id) => conversation_id,
+        Err(code) => return Ok(conversation_error(code)),
+    };
+    tracing::info!(conversation_id, user_id, "parley conversation opened with people");
+    conversation_with_status(conversation_id, user_id, StatusCode::CREATED).await
+}
+
+#[derive(db::FromRow)]
+struct GroupPlace {
+    kind: String,
+    state: String,
+    is_admin: bool,
+}
+
+/// Django's `_require_admin`: a group one is in and runs.
+async fn require_admin(conversation_id: i64, user_id: i64) -> laravel::Result<Result<(), &'static str>> {
+    let member: Option<GroupPlace> = db::query!(
+        "SELECT c.kind, m.state, m.is_admin FROM parley_conversation_member m
+           JOIN parley_conversation c ON c.id = m.conversation_id
+          WHERE m.conversation_id = {conversation_id} AND m.user_id = {user_id}"
+    )
+    .select_one_as()
+    .await?;
+    Ok(match member {
+        Some(member) if matches!(member.state.as_str(), "active" | "request") => {
+            if member.kind == "group" && member.is_admin {
+                Ok(())
+            } else {
+                Err("forbidden")
+            }
+        }
+        _ => Err("not_found"),
+    })
+}
+
+/// Django's `add_members`: the group's admin adds the people they can reach who are not in it.
+pub(crate) async fn add_members(Params(conversation_id): Params<i64>, request: Request) -> laravel::Result<Response> {
+    let context = Context::load(&request).await?;
+    let user_id = match signed_in(&context) {
+        Ok(user_id) => user_id,
+        Err(response) => return Ok(response),
+    };
+    let Some(wanted) = body_object(&request).and_then(|body| member_ids(&body, true)) else {
+        return Ok(refused(StatusCode::UNPROCESSABLE_ENTITY, "invalid"));
+    };
+    let now = context.now_stored();
+    let outcome = write::transaction(async |_| {
+        if let Err(code) = require_admin(conversation_id, user_id).await? {
+            return Ok(Err(code));
+        }
+        let mut added = Vec::new();
+        for member_id in addable(user_id, &wanted).await? {
+            if !present(membership(conversation_id, member_id).await?.as_ref()) {
+                added.push(member_id);
+            }
+        }
+        let count = db::query!(
+            "SELECT COUNT(*) FROM parley_conversation_member
+              WHERE conversation_id = {conversation_id} AND state IN ('active', 'request')"
+        )
+        .scalar::<i64>()
+        .await?
+        .unwrap_or_default();
+        if usize::try_from(count).unwrap_or(usize::MAX).saturating_add(added.len()) > GROUP_MAX_MEMBERS {
+            return Ok(Err("too_many"));
+        }
+        for &member_id in &added {
+            set_member(conversation_id, member_id, "active", false, &now).await?;
+        }
+        crate::parley_push::sync_conversations(&[conversation_id]).await?;
+        Ok(Ok(added.len()))
+    })
+    .await?;
+    match outcome {
+        Ok(added) => {
+            tracing::info!(conversation_id, user_id, added, "parley group members added");
+            conversation_answer(conversation_id, user_id).await
+        }
+        Err(code) => Ok(conversation_error(code)),
+    }
+}
+
+/// Django's `remove_member`: the group's admin takes someone else out of it.
+pub(crate) async fn remove_member(
+    Params((conversation_id, member_id)): Params<(i64, i64)>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let context = Context::load(&request).await?;
+    let user_id = match signed_in(&context) {
+        Ok(user_id) => user_id,
+        Err(response) => return Ok(response),
+    };
+    let now = context.now_stored();
+    let outcome = write::transaction(async |_| {
+        if let Err(code) = require_admin(conversation_id, user_id).await? {
+            return Ok(Err(code));
+        }
+        if member_id == user_id || !present(membership(conversation_id, member_id).await?.as_ref()) {
+            return Ok(Err("not_found"));
+        }
+        set_member(conversation_id, member_id, "left", false, &now).await?;
+        crate::parley_push::sync_conversations(&[conversation_id]).await?;
+        Ok(Ok(()))
+    })
+    .await?;
+    if let Err(code) = outcome {
+        return Ok(conversation_error(code));
+    }
+    tracing::info!(conversation_id, member_id, user_id, "parley group member removed");
+    Ok(StatusCode::NO_CONTENT.into_response())
+}
+
+/// Django's `ParleyReportData.reason` limit.
+const REASON_MAX_LENGTH: usize = 255;
+
+/// Django's `_conversation_seen_by` and `_room_seen_by`: the sphere or the conversation a room
+/// the reporter can see belongs to. A report names its room, so every room of every sphere the
+/// reporter moderates counts, whichever site the chat is open on.
+async fn seen_by(user_id: i64, room_id: &str, now: Timestamp) -> laravel::Result<Option<(Option<i64>, Option<i64>)>> {
+    if let Some(key) = room_id.strip_prefix("conversation:") {
+        let Some(conversation_id) = (!key.is_empty() && key.bytes().all(|byte| byte.is_ascii_digit()))
+            .then(|| key.parse::<i64>().ok())
+            .flatten()
+        else {
+            return Ok(None);
+        };
+        let seen = present(membership(conversation_id, user_id).await?.as_ref());
+        return Ok(seen.then_some((None, Some(conversation_id))));
+    }
+    let moderated = moderated_spheres(user_id).await?;
+    let rooms = rooms_of(user_id, &moderated, &moderated, now).await?;
+    Ok(rooms
+        .iter()
+        .find(|room| room.id == room_id)
+        .map(|room| (Some(room.sphere), None)))
+}
+
+/// Django's `report`: a message the reporter can see and did not write, kept for staff with
+/// what the room says it said, then Django's `ChatReportIntakeService.take`.
+pub(crate) async fn report(request: Request) -> laravel::Result<Response> {
+    let context = Context::load(&request).await?;
+    let user_id = match signed_in(&context) {
+        Ok(user_id) => user_id,
+        Err(response) => return Ok(response),
+    };
+    let invalid = || Ok(refused(StatusCode::UNPROCESSABLE_ENTITY, "invalid_report"));
+    let input = crate::http::handlers::crowd::fields(&request).unwrap_or_default();
+    // DSA Art. 16(2)(d): the reporter vouches for the report.
+    if input.get("good_faith").map(String::as_str) != Some("1") {
+        return invalid();
+    }
+    let Some(room_id) = input.get("room_id").cloned() else {
+        return invalid();
+    };
+    let Some(message_id) = input
+        .get("message_id")
+        .and_then(|text| text.trim().parse::<i64>().ok())
+        .filter(|id| *id > 0)
+    else {
+        return invalid();
+    };
+    let reason = input.get("reason").cloned().unwrap_or_default();
+    if reason.chars().count() > REASON_MAX_LENGTH {
+        return invalid();
+    }
+    let now = context.now;
+    let Some((sphere_id, conversation_id)) = seen_by(user_id, &room_id, now).await? else {
+        return invalid();
+    };
+    let message = match crate::parley_push::read_message(&room_id, message_id, now).await? {
+        crate::parley_push::Lookup::Found(message) if message.author_id == user_id.to_string() => return invalid(),
+        crate::parley_push::Lookup::Found(message) => Some(message),
+        crate::parley_push::Lookup::Missing => return invalid(),
+        crate::parley_push::Lookup::Unavailable => {
+            tracing::warn!(room_id, message_id, "parley report kept without its message");
+            None
+        }
+    };
+    let stored_now = context.now_stored();
+    let root_domain = context.root_sphere.domain.clone();
+    write::transaction(async |_| {
+        save_report(
+            &Report {
+                reporter_id: user_id,
+                sphere_id,
+                conversation_id,
+                room_id: &room_id,
+                message_id,
+                reason: &reason,
+            },
+            message.as_ref(),
+            &stored_now,
+        )
+        .await?;
+        take_report(user_id, &room_id, message_id, &stored_now, &root_domain).await
+    })
+    .await?;
+    tracing::info!(message_id, room_id, user_id, "parley message reported");
+    Ok((StatusCode::CREATED, Json(json!({}))).into_response())
+}
+
+/// Django's `ParleyReportRecord`.
+struct Report<'a> {
+    reporter_id: i64,
+    sphere_id: Option<i64>,
+    conversation_id: Option<i64>,
+    room_id: &'a str,
+    message_id: i64,
+    reason: &'a str,
+}
+
+fn moment(milliseconds: i64) -> Option<String> {
+    Timestamp::from_millisecond(milliseconds)
+        .ok()
+        .map(|at| stored(at).into_string())
+}
+
+/// Django's `ParleyRepository.save_report`: reporting the same message again keeps the first
+/// report.
+async fn save_report(
+    report: &Report<'_>,
+    message: Option<&crate::parley_push::ReportedMessage>,
+    now: &str,
+) -> laravel::Result<()> {
+    let Report {
+        reporter_id,
+        sphere_id,
+        conversation_id,
+        room_id,
+        message_id,
+        reason,
+    } = *report;
+    let author_name = message.map_or_else(String::new, |found| found.author_name.clone());
+    let body = message.map_or_else(String::new, |found| found.body.clone());
+    let written_at = message.and_then(|found| moment(found.created_at));
+    let deleted_at = message.and_then(|found| found.deleted_at).and_then(moment);
+    // NOTE: the Worker takes authors from passes, whose subjects are Django user ids.
+    let author = message
+        .and_then(|found| found.author_id.parse::<i64>().ok())
+        .unwrap_or_default();
+    db::query!(
+        "INSERT INTO parley_report (room_id, message_id, reason, created_at, resolved_at, reporter_id, sphere_id,
+               author_name, body, conversation_id, deleted_at, reported_user_id, written_at, decision,
+               decision_text, ground, legal_provision, status, suspended_until, case_id)
+         VALUES ({room_id}, {message_id}, {reason}, {now}, NULL, {reporter_id}, {sphere_id}, {author_name}, {body},
+               {conversation_id}, {deleted_at}, (SELECT id FROM \"user\" WHERE id = {author}), {written_at}, '', '', '',
+               '', 'open', NULL, NULL)
+         ON CONFLICT (reporter_id, room_id, message_id) DO NOTHING"
+    )
+    .update()
+    .await?;
+    Ok(())
+}
+
+/// Django's `ChatReportIntakeService.take`: everyone reporting one message joins one case, so
+/// its author gets one statement however many reported it; a new case tells staff.
+async fn take_report(
+    reporter_id: i64,
+    room_id: &str,
+    message_id: i64,
+    now: &str,
+    root_domain: &str,
+) -> laravel::Result<()> {
+    let report: Option<(i64, Option<i64>, String)> = db::query!(
+        "SELECT id, case_id, reason FROM parley_report
+          WHERE reporter_id = {reporter_id} AND room_id = {room_id} AND message_id = {message_id}"
+    )
+    .select_one_as()
+    .await?;
+    let Some((report_id, None, reason)) = report else {
+        return Ok(());
+    };
+    let shared = db::query!(
+        "SELECT case_id FROM parley_report
+          WHERE room_id = {room_id} AND message_id = {message_id} AND case_id IS NOT NULL
+          ORDER BY id LIMIT 1"
+    )
+    .scalar::<i64>()
+    .await?;
+    let case_id = match shared {
+        Some(case_id) => case_id,
+        None => db::query!("INSERT INTO moderation_case (created_at, status) VALUES ({now}, 'open') RETURNING id")
+            .insert_returning_id()
+            .await?
+            .or_abort(500)?,
+    };
+    let attached =
+        db::query!("UPDATE parley_report SET case_id = {case_id} WHERE id = {report_id} AND case_id IS NULL")
+            .update()
+            .await?;
+    if attached == 0 {
+        return Ok(());
+    }
+    let case = crate::moderation_mail::reference(case_id);
+    if shared.is_some() {
+        tracing::info!(case, report_id, "chat report joined its message's case");
+        return Ok(());
+    }
+    crate::moderation_mail::alert_staff(crate::moderation_mail::StaffAlert {
+        case_id,
+        record_id: report_id,
+        category: None,
+        location: room_id,
+        explanation: &reason,
+        root_domain,
+    })
+    .await?;
+    tracing::info!(case, report_id, "chat report filed");
+    Ok(())
 }

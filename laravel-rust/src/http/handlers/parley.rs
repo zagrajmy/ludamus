@@ -79,7 +79,7 @@ pub(crate) async fn is_open(context: &Context) -> laravel::Result<bool> {
 }
 
 /// Django's `PARLEY_MENTION_UNSUBSCRIBE_SALT`.
-const MENTION_UNSUBSCRIBE_SALT: &str = "ludamus.parley-mention-unsubscribe";
+pub(crate) const MENTION_UNSUBSCRIBE_SALT: &str = "ludamus.parley-mention-unsubscribe";
 
 /// What the mention-mail unsubscribe page shows (Django's `parley/mention_unsubscribe.html`).
 #[derive(Serialize, TS, Clone, Copy, PartialEq, Eq)]

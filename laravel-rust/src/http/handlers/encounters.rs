@@ -678,7 +678,19 @@ pub(crate) async fn show(Params(code): Params<String>, request: Request) -> lara
         game: row.game,
         place: row.place,
     };
-    Ok(inertia::render("Encounter", props! { shell, encounter }).into_response())
+    let parley_room = chat_room(encounter_id, &standing).await?;
+    Ok(inertia::render("Encounter", props! { shell, encounter, parleyRoom => parley_room }).into_response())
+}
+
+/// Django's `chat_id`: the encounter's chat, for its creator and those signed up.
+async fn chat_room(encounter_id: i64, standing: &Standing) -> laravel::Result<String> {
+    if !matches!(standing, Standing::Creator | Standing::Attendee) {
+        return Ok(String::new());
+    }
+    let chat = db::query!("SELECT id FROM parley_conversation WHERE encounter_id = {encounter_id}")
+        .scalar::<i64>()
+        .await?;
+    Ok(chat.map_or_else(String::new, |chat| format!("conversation:{chat}")))
 }
 
 fn ics_escape(text: &str) -> String {
@@ -764,6 +776,49 @@ fn back(code: &str) -> Response {
 }
 
 /// Django's `EncounterService.rsvp`; the mail a join sends is not sent here.
+/// Django's `EncounterDeleteActionView` and `EncounterService.delete_owned`: the creator's own
+/// encounter of this sphere, its signups with it, its invitations kept without it (Django's
+/// `SET_NULL`), and its chat emptied in the same transaction.
+pub(crate) async fn destroy(Params(encounter_id): Params<i64>, request: Request) -> laravel::Result<Response> {
+    let context = Context::load(&request).await?;
+    if !enabled(&context) {
+        return Err(laravel::abort(404));
+    }
+    let user_id = match signed_in(&context) {
+        Ok(viewer) => viewer.id,
+        Err(response) => return Ok(response),
+    };
+    let sphere_id = context.sphere.id;
+    let deleted = write::transaction(async |_| {
+        let owned = db::query!(
+            "SELECT id FROM encounter WHERE id = {encounter_id} AND sphere_id = {sphere_id} AND creator_id = {user_id}"
+        )
+        .scalar::<i64>()
+        .await?;
+        if owned.is_none() {
+            return Ok(false);
+        }
+        db::query!("DELETE FROM encounter_rsvp WHERE encounter_id = {encounter_id}")
+            .delete()
+            .await?;
+        db::query!("UPDATE encounter_invitee SET encounter_id = NULL WHERE encounter_id = {encounter_id}")
+            .update()
+            .await?;
+        db::query!("DELETE FROM encounter WHERE id = {encounter_id}")
+            .delete()
+            .await?;
+        crate::parley_owned::sync(crate::parley_owned::Owner::Encounter, encounter_id).await?;
+        Ok(true)
+    })
+    .await?;
+    if !deleted {
+        return Err(laravel::abort(404));
+    }
+    tracing::info!(encounter_id, user_id, "encounter deleted");
+    inertia::flash("success", context.locale.t("Encounter deleted."))?;
+    Ok(Redirect::to("/".to_owned()).into_response())
+}
+
 pub(crate) async fn rsvp(Params(code): Params<String>, request: Request) -> laravel::Result<Response> {
     let context = Context::load(&request).await?;
     let Some(row) = encounter(&context, &code).await? else {
@@ -820,6 +875,7 @@ pub(crate) async fn rsvp(Params(code): Params<String>, request: Request) -> lara
         )
         .update()
         .await?;
+        crate::parley_owned::sync(crate::parley_owned::Owner::Encounter, encounter_id).await?;
         Ok("created")
     })
     .await?;
@@ -858,6 +914,7 @@ pub(crate) async fn cancel_rsvp(Params(code): Params<String>, request: Request) 
             )
             .update()
             .await?;
+            crate::parley_owned::sync(crate::parley_owned::Owner::Encounter, encounter_id).await?;
         }
         Ok(())
     })

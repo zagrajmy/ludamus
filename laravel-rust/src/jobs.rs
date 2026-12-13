@@ -76,6 +76,8 @@ const INVITEE_RETENTION_DAYS: i64 = 30;
 const PARLEY_MESSAGE_LIFETIME_DAYS: i64 = 365;
 /// Django's `STAFF_CASE_RETENTION`.
 const STAFF_CASE_RETENTION_DAYS: i64 = 3 * 365;
+/// Django's `PRINTABLES_REMINDER_LEAD_TIME`: two days.
+const PRINTABLES_REMINDER_LEAD_HOURS: i64 = 2 * 24;
 const NOTIFICATION_TITLE_MAX_LENGTH: usize = 255;
 const HOUR_MINUTES: i64 = 60;
 const DAY_MINUTES: i64 = 24 * 60;
@@ -98,6 +100,14 @@ pub enum Job {
     /// Django's `deliver_membership`: the chat Worker hears who is in a conversation now,
     /// signed when it is sent.
     ParleyMembership { conversation_id: i64 },
+    /// Django's `deliver_thread_post`: a line the server writes into a staff case's thread,
+    /// signed when it is sent.
+    StaffThreadPost {
+        thread_id: i64,
+        name: String,
+        body: String,
+        nonce: String,
+    },
     /// Django's `_refund_late`: a payment Stripe took for an order already given up on goes
     /// back in full.
     StripeRefund {
@@ -118,6 +128,9 @@ pub struct Mail {
     pub from: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reply_to: Option<String>,
+    // Extra headers, such as RFC 8058's one-click `List-Unsubscribe`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub headers: Vec<(String, String)>,
 }
 
 impl Mail {
@@ -129,6 +142,7 @@ impl Mail {
             body,
             from: None,
             reply_to: None,
+            headers: Vec::new(),
         }
     }
 }
@@ -141,6 +155,9 @@ impl Mailable for Mail {
         }
         if let Some(from) = &self.from {
             message = message.from(from.as_str());
+        }
+        for (name, value) in &self.headers {
+            message = message.header(name.as_str(), value.as_str());
         }
         Ok(message)
     }
@@ -162,16 +179,19 @@ pub enum Sweep {
     ForgetParleyReportCopies,
     /// `case_mail_forget_tick`, daily at 03:47 UTC.
     ForgetCaseMail,
+    /// `printables_reminders_tick`, daily at 07:00 UTC.
+    PrintablesReminders,
 }
 
 impl Sweep {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::ExpireOffers,
         Self::AnnouncementFanout,
         Self::CloseStaleListings,
         Self::PurgeEncounterInvitees,
         Self::ForgetParleyReportCopies,
         Self::ForgetCaseMail,
+        Self::PrintablesReminders,
     ];
 
     const fn name(self) -> &'static str {
@@ -182,6 +202,7 @@ impl Sweep {
             Self::PurgeEncounterInvitees => "encounter_invitee_purge_tick",
             Self::ForgetParleyReportCopies => "parley_report_copy_forget_tick",
             Self::ForgetCaseMail => "case_mail_forget_tick",
+            Self::PrintablesReminders => "printables_reminders_tick",
         }
     }
 
@@ -194,6 +215,7 @@ impl Sweep {
             Self::PurgeEncounterInvitees => (DAY_MINUTES, 3 * HOUR_MINUTES + 40),
             Self::ForgetParleyReportCopies => (DAY_MINUTES, 3 * HOUR_MINUTES + 45),
             Self::ForgetCaseMail => (DAY_MINUTES, 3 * HOUR_MINUTES + 47),
+            Self::PrintablesReminders => (DAY_MINUTES, 7 * HOUR_MINUTES),
         }
     }
 
@@ -221,6 +243,7 @@ impl Job {
             Self::ExpireOffer { .. } => "expire_offer",
             Self::ParleyRevocation { .. } => "parley_revocation",
             Self::ParleyMembership { .. } => "parley_membership",
+            Self::StaffThreadPost { .. } => "staff_thread_post",
             Self::StripeRefund { .. } => "stripe_refund",
             Self::Sweep { sweep } => sweep.name(),
         }
@@ -233,6 +256,7 @@ impl Job {
             Self::Mail(_)
             | Self::ParleyRevocation { .. }
             | Self::ParleyMembership { .. }
+            | Self::StaffThreadPost { .. }
             | Self::StripeRefund { .. } => true,
             Self::AnnouncementFanout { .. } | Self::ExpireOffer { .. } | Self::Sweep { .. } => false,
         }
@@ -246,6 +270,7 @@ impl Job {
             | Self::ExpireOffer { .. }
             | Self::ParleyRevocation { .. }
             | Self::ParleyMembership { .. }
+            | Self::StaffThreadPost { .. }
             | Self::StripeRefund { .. } => None,
         }
     }
@@ -567,6 +592,16 @@ async fn perform(job: &Job, now: Timestamp) -> laravel::Result<()> {
                 tracing::info!(conversation_id, "parley membership sent");
             }
         }
+        Job::StaffThreadPost {
+            thread_id,
+            name,
+            body,
+            nonce,
+        } => {
+            if crate::http::handlers::staff_thread::deliver(*thread_id, (name, body, nonce), now).await? {
+                tracing::info!(thread_id, "staff thread post sent");
+            }
+        }
         Job::StripeRefund {
             account_id,
             payment_intent_id,
@@ -675,7 +710,99 @@ async fn run_sweep(sweep: Sweep, now: Timestamp) -> laravel::Result<u64> {
                 .update()
                 .await
         }
+        Sweep::PrintablesReminders => printables_reminders(now).await,
     }
+}
+
+#[derive(db::FromRow)]
+struct PrintablesDue {
+    id: i64,
+    name: String,
+    slug: String,
+    domain: String,
+}
+
+#[derive(db::FromRow)]
+struct Manager {
+    user_id: i64,
+    language: String,
+}
+
+/// Django's `PrintablesReminderService.send_due_reminders`: each event starting within two
+/// days that nobody printed for and nobody was reminded about rings its sphere's managers (not
+/// its comms members), with a mail; the event is marked in the same transaction as its bells.
+async fn printables_reminders(now: Timestamp) -> laravel::Result<u64> {
+    let (at, until) = (
+        stored(now),
+        stored(
+            now.checked_add(SignedDuration::from_hours(PRINTABLES_REMINDER_LEAD_HOURS))
+                .unwrap_or(now),
+        ),
+    );
+    let due: Vec<PrintablesDue> = db::query!(
+        "SELECT e.id AS id, e.name AS name, e.slug AS slug, d.domain AS domain
+           FROM event e JOIN sphere s ON s.id = e.sphere_id JOIN django_site d ON d.id = s.site_id
+          WHERE e.start_time > {at} AND e.start_time <= {until}
+            AND e.printables_last_printed_at IS NULL AND e.printables_reminder_sent_at IS NULL
+            AND EXISTS (SELECT 1 FROM sphere_managers m WHERE m.sphere_id = e.sphere_id AND m.role = 'manager')
+          ORDER BY e.id"
+    )
+    .select_as()
+    .await?;
+    let mut reminded: u64 = 0;
+    for event in due {
+        let url = format!(
+            "{}/event/{}/print/",
+            crate::deployment::link_origin(&event.domain),
+            event.slug
+        );
+        let payload = serde_json::json!({ "event_slug": event.slug }).to_string();
+        write::transaction(async |_| {
+            let event_id = event.id;
+            let marked = db::query!(
+                "UPDATE event SET printables_reminder_sent_at = {at}
+                  WHERE id = {event_id} AND printables_reminder_sent_at IS NULL"
+            )
+            .update()
+            .await?;
+            if marked == 0 {
+                return Ok(());
+            }
+            let managers: Vec<Manager> = db::query!(
+                "SELECT u.id AS user_id, u.language AS language
+                   FROM sphere_managers m JOIN \"user\" u ON u.id = m.user_id
+                  WHERE m.role = 'manager' AND m.sphere_id = (SELECT sphere_id FROM event WHERE id = {event_id})
+                  ORDER BY u.id"
+            )
+            .select_as()
+            .await?;
+            for manager in managers {
+                let locale = if manager.language == "en" { Locale::En } else { Locale::Pl };
+                let title: String = locale
+                    .t("Print your materials for %(event)s")
+                    .replace("%(event)s", &event.name)
+                    .chars()
+                    .take(NOTIFICATION_TITLE_MAX_LENGTH)
+                    .collect();
+                let body = locale
+                    .t("%(event)s starts in two days. Print the timetable and door cards for your event using the link below before it begins.")
+                    .replace("%(event)s", &event.name);
+                let user_id = manager.user_id;
+                db::query!(
+                    "INSERT INTO notification (kind, title, body, url, payload, creation_time, read_at, recipient_id)
+                     VALUES ('printables_ready', {title}, {body}, {url}, {payload}, {at}, NULL, {user_id})"
+                )
+                .insert()
+                .await?;
+                mail_account(user_id, &title, &body, &url).await?;
+            }
+            tracing::info!(event_id, "printables reminder sent");
+            Ok(())
+        })
+        .await?;
+        reminded = reminded.saturating_add(1);
+    }
+    Ok(reminded)
 }
 
 #[derive(db::FromRow)]

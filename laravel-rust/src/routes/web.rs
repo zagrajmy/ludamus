@@ -171,6 +171,8 @@ fn crowd_routes(route: &mut Router) {
         notifications::mute,
     );
     route.get("/crowd/profile/parties/", parties::index);
+    route.get("/crowd/parties/join/{token}/", parties::join_page);
+    route.post("/crowd/parties/join/{token}/", parties::join);
     route.post("/crowd/profile/parties/do/create", parties::create);
     route.get("/crowd/profile/parties/{party}/", parties::show);
     route.post("/crowd/profile/parties/{party}/do/rename", parties::rename);
@@ -363,6 +365,7 @@ fn cfp_routes(route: &mut Router) {
 
 /// Round 16A: the rest of the organiser's side.
 fn organiser_routes(route: &mut Router) {
+    use crate::http::handlers::panel_bans as bans;
     use crate::http::handlers::panel_confirmations as confirmations;
     use crate::http::handlers::panel_discounts as discounts;
     route.get("/panel/event/{slug}/timetable/confirmations/", confirmations::show);
@@ -381,6 +384,9 @@ fn organiser_routes(route: &mut Router) {
     route.get("/panel/event/{slug}/discounts/", discounts::index);
     route.post("/panel/event/{slug}/discounts/{facilitator}/assign/", discounts::assign);
     route.post("/panel/event/{slug}/discounts/{discount}/do/delete", discounts::destroy);
+    route.get("/panel/event/{slug}/bans/", bans::index);
+    route.post("/panel/event/{slug}/bans/", bans::store);
+    route.post("/panel/event/{slug}/bans/{ban}/do/delete", bans::destroy);
 }
 
 /// Round 17A: tickets, exports and tools.
@@ -464,6 +470,7 @@ fn encounter_routes(route: &mut Router) {
     use crate::http::handlers::encounters;
     route.get("/encounters/create/", encounters::create);
     route.post("/encounters/create/", encounters::store);
+    route.post("/encounters/{encounter}/do/delete", encounters::destroy);
     route.post("/encounters/{code}/do/rsvp", encounters::rsvp);
     route.post("/encounters/{code}/do/cancel-rsvp", encounters::cancel_rsvp);
     route.get("/e/{code}/", encounters::show);
@@ -533,17 +540,32 @@ fn parley_routes(route: &mut Router) {
     route.get("/parley/bootstrap/", parley_api::bootstrap);
     route.get("/parley/people/", parley_api::people);
     route.get("/parley/conversations/", parley_api::conversation_list);
+    route.post("/parley/conversations/direct/", parley_api::start_direct);
+    route.post("/parley/conversations/groups/", parley_api::create_group);
+    route.post("/parley/conversations/{pk}/members/", parley_api::add_members);
+    route.post(
+        "/parley/conversations/{pk}/members/{member_id}/remove/",
+        parley_api::remove_member,
+    );
     route.post("/parley/conversations/{pk}/accept/", parley_api::accept);
     route.post("/parley/conversations/{pk}/decline/", parley_api::decline);
     route.post("/parley/conversations/{pk}/name/", parley_api::rename);
     route.post("/parley/conversations/{pk}/leave/", parley_api::leave);
+    route.post("/parley/reports/", parley_api::report);
+    // NOTE: the Worker posts here; its signature, not a session, vouches for it.
+    route
+        .post("/parley/mentions/", crate::http::handlers::parley_mentions::unread)
+        .without_middleware::<laravel::http::middleware::PreventRequestForgery>();
     route.post("/parley/blocks/", parley_api::block);
     route.post("/parley/blocks/{blocked_id}/remove/", parley_api::unblock);
     route.get("/parley/mentions/unsubscribe/{token}/", parley::mention_unsubscribe);
-    route.post(
-        "/parley/mentions/unsubscribe/{token}/do/unsubscribe",
-        parley::mention_unsubscribe_confirm,
-    );
+    // NOTE: RFC 8058 one-click POSTs carry no CSRF token; the signed URL vouches.
+    route
+        .post(
+            "/parley/mentions/unsubscribe/{token}/do/unsubscribe",
+            parley::mention_unsubscribe_confirm,
+        )
+        .without_middleware::<laravel::http::middleware::PreventRequestForgery>();
     route.get("/multiverse/panel/chats/", parley::chats);
     route.get("/multiverse/panel/chats/{kind}/{pk}/", parley::chat);
 }

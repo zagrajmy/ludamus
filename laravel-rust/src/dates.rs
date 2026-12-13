@@ -185,6 +185,7 @@ pub(crate) fn render(locale: Locale, at: &ZonedDateTime, format: &str) -> String
                 String::new()
             }
             'b' => month_name(&names.months_abbreviated, month).to_lowercase(),
+            'd' => format!("{:02}", at.day()),
             'D' => weekday_name(&names.weekdays_abbreviated, at.weekday()).to_owned(),
             'E' => month_name(&names.months_genitive, month).to_owned(),
             'F' => month_name(&names.months, month).to_owned(),
@@ -193,6 +194,7 @@ pub(crate) fn render(locale: Locale, at: &ZonedDateTime, format: &str) -> String
             'i' => format!("{minute:02}"),
             'j' => at.day().to_string(),
             'l' => weekday_name(&names.weekdays, at.weekday()).to_owned(),
+            'm' => format!("{month:02}"),
             'M' => month_name(&names.months_abbreviated, month).to_owned(),
             'N' => month_name(&names.months_associated_press, month).to_owned(),
             'P' if minute == 0 && hour == 0 => names.midnight.to_owned(),

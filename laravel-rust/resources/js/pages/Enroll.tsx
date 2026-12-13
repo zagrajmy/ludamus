@@ -9,6 +9,7 @@ import { Shell, type ShellProps } from "../layouts/Shell";
 
 type Props = {
   shell: ShellProps;
+  parleyRoom: string;
   session: { id: number; title: string; host: string; description: string };
   event: { slug: string; name: string };
   seats: { enrolled: number; waiting: number; limit: number; left: number };
@@ -57,7 +58,7 @@ function project(rows: Row[], ticked: Record<number, boolean>, seatsLeft: number
 }
 
 /** Django's `enroll_select.html`: who should be in this session, decided in one card. */
-export default function Enroll({ shell, session, event, seats, rows }: Props) {
+export default function Enroll({ shell, session, event, seats, rows, parleyRoom }: Props) {
   const { t } = translator(shell.locale);
   const [ticked, setTicked] = useState<Record<number, boolean>>(() =>
     Object.fromEntries(rows.map((row) => [row.userId, row.boxChecked])),
@@ -76,7 +77,7 @@ export default function Enroll({ shell, session, event, seats, rows }: Props) {
         ? t("Join the waiting list")
         : t("Confirm");
   return (
-    <Shell shell={shell}>
+    <Shell shell={shell} parleyRoom={parleyRoom}>
       <div className="max-w-5xl mx-auto w-full">
         <h1 className="text-2xl sm:text-3xl font-bold text-foreground text-balance">
           {session.title}

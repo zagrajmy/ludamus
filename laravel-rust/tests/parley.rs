@@ -18,6 +18,7 @@ mod chat {
     const SECRET: &str = "parley-test-secret";
     const HOST: &str = "chat.test";
     const SESSION_KEY: &str = "chatter-session-key";
+    const MENTIONS_SECRET: &str = "mentions-test-secret";
     const PASSWORD: &str = "pbkdf2_sha256$1$salt$hash";
 
     static DATABASES: AtomicUsize = AtomicUsize::new(0);
@@ -30,7 +31,24 @@ mod chat {
         path
     }
 
+    /// Django's `MAIL_POSTAL_ADDRESS`, which a bulk mail's footer ends with.
+    const POSTAL_ADDRESS: &str = "Zagrajmy, ul. Kostki 6, 00-001 Warszawa";
+
     fn parley_app() -> Application {
+        chat_app("parley.test", &parley_key().replace('\n', "\\n"))
+    }
+
+    /// Django with `PARLEY_AGENT_HOST` and `PARLEY_SIGNING_PRIVATE_KEY` both unset.
+    fn unconfigured_app() -> Application {
+        chat_app("", "")
+    }
+
+    /// Django with a signing key but no Worker address.
+    fn hostless_app() -> Application {
+        chat_app("", &parley_key().replace('\n', "\\n"))
+    }
+
+    fn chat_app(agent_host: &str, signing_key: &str) -> Application {
         let database = database_path();
         let mail_dir = format!("{}-mail", database.display());
         drop(std::fs::remove_dir_all(&mail_dir));
@@ -46,8 +64,10 @@ mod chat {
                 ("LOG_LEVEL", "error".to_owned()),
                 ("MAIL_MAILER", "file".to_owned()),
                 ("MAIL_FILE_DIR", mail_dir),
-                ("PARLEY_AGENT_HOST", "parley.test".to_owned()),
-                ("PARLEY_SIGNING_PRIVATE_KEY", parley_key().replace('\n', "\\n")),
+                ("MAIL_POSTAL_ADDRESS", format!("  {POSTAL_ADDRESS} ")),
+                ("PARLEY_AGENT_HOST", agent_host.to_owned()),
+                ("PARLEY_MENTIONS_SECRET", MENTIONS_SECRET.to_owned()),
+                ("PARLEY_SIGNING_PRIVATE_KEY", signing_key.to_owned()),
             ])
             .create()
     }
@@ -193,6 +213,26 @@ mod chat {
             .flatten()
             .map(|item| item["id"].as_str().unwrap_or_default().to_owned())
             .collect()
+    }
+
+    #[laravel::test(app = unconfigured_app)]
+    async fn with_no_signing_key_a_pass_fails_as_djangos_signer_does(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        app.get("/parley/bootstrap/").await.assert_status(401);
+        app.get("/parley/bootstrap/")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_status(500);
+        Ok(())
+    }
+
+    #[laravel::test(app = hostless_app)]
+    async fn with_no_worker_a_pass_names_no_host(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        let answer = app.get("/parley/bootstrap/").cookie("sessionid", SESSION_KEY).await;
+        answer.assert_ok();
+        assert_eq!(answer.json()["agentHost"], "");
+        Ok(())
     }
 
     #[laravel::test(app = parley_app)]
@@ -430,6 +470,708 @@ mod chat {
             2,
             "the accept and the leave each resync the group"
         );
+        Ok(())
+    }
+
+    #[laravel::test(app = parley_app)]
+    async fn a_direct_conversation_reaches_only_someone_one_may_write_to(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        let start = |user_id: serde_json::Value| {
+            app.post("/parley/conversations/direct/")
+                .cookie("sessionid", SESSION_KEY)
+                .json(serde_json::json!({ "userId": user_id }))
+        };
+        for (someone, status) in [(3, 404), (4, 404), (1, 404), (999, 404)] {
+            start(serde_json::json!(someone)).await.assert_status(status);
+        }
+        start(serde_json::json!(-1)).await.assert_status(422);
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM parley_conversation").await?,
+            2,
+            "no refused start makes a conversation"
+        );
+        assert_eq!(rows("SELECT COUNT(*) FROM rust_job").await?, 0, "or queues anything");
+
+        let started = start(serde_json::json!("5")).await;
+        started.assert_status(201);
+        let conversation = started.json();
+        assert_eq!(conversation["kind"], "direct");
+        assert_eq!(conversation["title"], "Stranger");
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM parley_conversation_member m JOIN parley_conversation c ON c.id = m.conversation_id
+                   WHERE c.pair_key = '1:5' AND m.user_id = 5 AND m.state = 'request'")
+                .await?,
+            1,
+            "the other person is asked"
+        );
+        let again = start(serde_json::json!(5)).await;
+        again.assert_status(201);
+        assert_eq!(
+            again.json()["id"],
+            conversation["id"],
+            "one direct conversation per pair"
+        );
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM rust_job WHERE kind = 'parley_membership'").await?,
+            2
+        );
+        Ok(())
+    }
+
+    /// Django's `_guarded`: a body that does not parse is a 422 `invalid` in JSON once the
+    /// caller is signed in, a 401 before; the mention hook answers its own 400 `invalid`.
+    #[laravel::test(app = parley_app)]
+    async fn a_malformed_json_body_is_refused_in_json(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        let malformed = |path: &str| app.post(path).header("content-type", "application/json").body("{oops");
+        for path in [
+            "/parley/conversations/direct/",
+            "/parley/conversations/groups/",
+            "/parley/blocks/",
+        ] {
+            let answer = malformed(path).cookie("sessionid", SESSION_KEY).await;
+            answer.assert_status(422);
+            assert_eq!(answer.json(), serde_json::json!({ "error": "invalid" }), "{path}");
+        }
+        let anonymous = malformed("/parley/conversations/direct/").await;
+        anonymous.assert_status(401);
+        assert_eq!(
+            anonymous.json(),
+            serde_json::json!({ "error": "authentication_required" })
+        );
+        let report = malformed("/parley/reports/").cookie("sessionid", SESSION_KEY).await;
+        report.assert_status(422);
+        assert_eq!(report.json(), serde_json::json!({ "error": "invalid_report" }));
+        let mention = malformed("/parley/mentions/").await;
+        mention.assert_status(400);
+        assert_eq!(mention.json(), serde_json::json!({ "error": "invalid" }));
+        assert_eq!(rows("SELECT COUNT(*) FROM rust_job").await?, 0, "nothing is queued");
+        Ok(())
+    }
+
+    #[laravel::test(app = parley_app)]
+    async fn a_group_is_run_only_by_its_admin(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        db::query!(
+            "INSERT INTO parley_conversation (id, kind, title, created_at, pair_key, created_by_id, party_id, encounter_id)
+             VALUES (9, 'group', '', '2030-01-03 00:00:00', NULL, 2, NULL, NULL),
+                    (11, 'group', '', '2030-01-03 00:00:00', NULL, 2, NULL, NULL);
+             INSERT INTO parley_conversation_member (state, is_admin, joined_at, updated_at, conversation_id, user_id)
+             VALUES ('active', 1, '2030-01-03 00:00:00', '2030-01-03 00:00:00', 9, 2),
+                    ('active', 0, '2030-01-03 00:00:00', '2030-01-03 00:00:00', 9, 1),
+                    ('active', 1, '2030-01-03 00:00:00', '2030-01-03 00:00:00', 11, 2),
+                    ('active', 0, '2030-01-03 00:00:00', '2030-01-03 00:00:00', 11, 5);"
+        )
+        .unprepared()
+        .await?;
+        let post = |path: &str| app.post(path).cookie("sessionid", SESSION_KEY);
+        let group = |body: serde_json::Value| post("/parley/conversations/groups/").json(body);
+
+        group(serde_json::json!({ "memberIds": [3, 4] }))
+            .await
+            .assert_status(422);
+        group(serde_json::json!({ "memberIds": "2" })).await.assert_status(422);
+        group(serde_json::json!({ "memberIds": [2, 5], "title": "x".repeat(81) }))
+            .await
+            .assert_status(422);
+        post("/parley/conversations/11/members/")
+            .json(serde_json::json!({ "memberIds": [1] }))
+            .await
+            .assert_status(404);
+        post("/parley/conversations/11/members/5/remove/")
+            .await
+            .assert_status(404);
+        post("/parley/conversations/9/members/")
+            .json(serde_json::json!({ "memberIds": [5] }))
+            .await
+            .assert_status(403);
+        post("/parley/conversations/9/members/2/remove/")
+            .await
+            .assert_status(403);
+        assert_eq!(
+            rows(
+                "SELECT COUNT(*) FROM parley_conversation_member WHERE state = 'active' AND conversation_id IN (9, 11)"
+            )
+            .await?,
+            4,
+            "a group of others, or one they do not run, keeps its people"
+        );
+        assert_eq!(rows("SELECT COUNT(*) FROM parley_conversation").await?, 4);
+        assert_eq!(rows("SELECT COUNT(*) FROM rust_job").await?, 0, "nothing is queued");
+
+        let made = group(serde_json::json!({ "memberIds": [2, 5, 2, 3], "title": " Table " })).await;
+        made.assert_status(201);
+        let made = made.json();
+        assert_eq!(made["kind"], "group");
+        assert_eq!(made["title"], "Table");
+        assert_eq!(made["isAdmin"], true);
+        assert_eq!(ids(&made["members"]), ["1", "2", "5"], "the blocked one drops out");
+        let id = made["id"]
+            .as_str()
+            .unwrap_or_default()
+            .trim_start_matches("conversation:")
+            .to_owned();
+        let same = group(serde_json::json!({ "memberIds": [5, 2] })).await;
+        same.assert_status(201);
+        assert_eq!(same.json()["id"], made["id"], "the same people are the same group");
+
+        post(&format!("/parley/conversations/{id}/members/5/remove/"))
+            .await
+            .assert_status(204);
+        post(&format!("/parley/conversations/{id}/members/1/remove/"))
+            .await
+            .assert_status(404);
+        let added = post(&format!("/parley/conversations/{id}/members/"))
+            .json(serde_json::json!({ "memberIds": [5] }))
+            .await;
+        added.assert_ok();
+        assert_eq!(ids(&added.json()["members"]), ["1", "2", "5"]);
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM rust_job WHERE kind = 'parley_membership'").await?,
+            3,
+            "the new group, the removal and the addition each resync it"
+        );
+        Ok(())
+    }
+
+    /// The room the Worker is asked about: message 1 is person 2's, 2 is the reporter's own, 3
+    /// is gone, and anything else finds the Worker down.
+    fn worker_lookup(request: &laravel::http::client::Request) -> laravel::http::client::FakeResponse {
+        use laravel::http::client::response;
+        let body: serde_json::Value = serde_json::from_slice(request.body()).unwrap_or_default();
+        let token = body["token"].as_str().unwrap_or_default();
+        let claims: serde_json::Value = token
+            .split('.')
+            .nth(1)
+            .and_then(|payload| URL_SAFE_NO_PAD.decode(payload).ok())
+            .and_then(|json| serde_json::from_slice(&json).ok())
+            .unwrap_or_default();
+        let found = |author: &str| {
+            response().json(serde_json::json!({
+                "authorId": author, "authorName": "Kuba", "body": "rude words",
+                "createdAt": 1_900_000_000_000_i64, "deletedAt": null,
+            }))
+        };
+        match claims["message"].as_i64() {
+            Some(1) => found("2"),
+            Some(2) => found("1"),
+            Some(3) => response().status(404),
+            _ => response().status(503),
+        }
+    }
+
+    /// Django's `UnconfiguredParleyMessages` with no signing key: nothing can be signed to ask
+    /// the Worker, so the report is kept without its message rather than failing.
+    #[laravel::test(app = unconfigured_app)]
+    async fn with_no_signing_key_a_report_is_kept_without_its_message(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        app.post("/parley/reports/")
+            .cookie("sessionid", SESSION_KEY)
+            .form([("room_id", "conversation:7"), ("message_id", "1"), ("good_faith", "1")])
+            .await
+            .assert_status(201);
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM parley_report WHERE message_id = 1 AND body = ''").await?,
+            1,
+            "the report stands without its copy"
+        );
+        Ok(())
+    }
+
+    #[laravel::test(app = parley_app)]
+    async fn a_report_names_a_room_the_reporter_sees(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        let _http = laravel::http::client::fake().with("parley.test/*", worker_lookup);
+        let report = |room: &str, message: &str| {
+            app.post("/parley/reports/").cookie("sessionid", SESSION_KEY).form([
+                ("room_id", room),
+                ("message_id", message),
+                ("good_faith", "1"),
+            ])
+        };
+        app.post("/parley/reports/").await.assert_status(401);
+        app.post("/parley/reports/")
+            .cookie("sessionid", SESSION_KEY)
+            .form([("room_id", "conversation:7"), ("message_id", "1")])
+            .await
+            .assert_status(422);
+        for (room, message) in [
+            ("conversation:8", "1"),
+            ("event:2:20", "1"),
+            ("conversation:7", "0"),
+            ("conversation:7", "2"),
+            ("conversation:7", "3"),
+        ] {
+            report(room, message).await.assert_status(422);
+        }
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM parley_report").await?,
+            0,
+            "a room of others, one's own message or a missing one is not reported"
+        );
+        assert_eq!(rows("SELECT COUNT(*) FROM rust_job").await?, 0, "and nobody is mailed");
+
+        report("conversation:7", "1").await.assert_status(201);
+        report("conversation:7", "1").await.assert_status(201);
+        assert_eq!(
+            rows(
+                "SELECT COUNT(*) FROM parley_report WHERE conversation_id = 7 AND sphere_id IS NULL
+                   AND reported_user_id = 2 AND body = 'rude words' AND case_id IS NOT NULL"
+            )
+            .await?,
+            1,
+            "one report, with what the room says the message said"
+        );
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM rust_job WHERE kind = 'mail'").await?,
+            1,
+            "staff hear once"
+        );
+
+        report("event:1:10", "4").await.assert_status(201);
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM parley_report WHERE sphere_id = 1 AND room_id = 'event:1:10' AND body = ''")
+                .await?,
+            1,
+            "a report stands without its copy when the room does not answer"
+        );
+        Ok(())
+    }
+
+    fn mention_token(claims: &serde_json::Value, secret: &str) -> String {
+        let header = URL_SAFE_NO_PAD.encode(br#"{"alg":"HS256","typ":"JWT"}"#);
+        let payload = URL_SAFE_NO_PAD.encode(claims.to_string());
+        let mut mac = Hmac::<Sha256>::new_from_slice(secret.as_bytes()).expect("HMAC takes a key of any length");
+        mac.update(format!("{header}.{payload}").as_bytes());
+        format!(
+            "{header}.{payload}.{}",
+            URL_SAFE_NO_PAD.encode(mac.finalize().into_bytes())
+        )
+    }
+
+    fn mentions_of(room: &str, aud: &str) -> serde_json::Value {
+        serde_json::json!({
+            "iss": "parley", "aud": aud, "sub": "1", "iat": 1, "exp": 4_000_000_000_i64,
+            "mentions": [{
+                "room": room, "message": 5, "author": "2", "authorName": "K",
+                "body": "hi <@5> and <@1>", "at": 1,
+            }],
+        })
+    }
+
+    #[laravel::test(app = parley_app)]
+    async fn a_mention_mail_goes_only_for_the_readers_own_conversations(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        let post = |token: String| {
+            app.post("/parley/mentions/")
+                .json(serde_json::json!({ "token": token }))
+        };
+        app.post("/parley/mentions/")
+            .json(serde_json::json!({ "token": 5 }))
+            .await
+            .assert_status(400);
+        post(mention_token(
+            &mentions_of("conversation:7", "ludamus-mentions"),
+            "wrong",
+        ))
+        .await
+        .assert_status(401);
+        post(mention_token(&mentions_of("conversation:7", "parley"), MENTIONS_SECRET))
+            .await
+            .assert_status(401);
+        post(mention_token(
+            &mentions_of("conversation:8", "ludamus-mentions"),
+            MENTIONS_SECRET,
+        ))
+        .await
+        .assert_status(204);
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM rust_job").await?,
+            0,
+            "a conversation of others is not mailed about"
+        );
+
+        let token = mention_token(&mentions_of("conversation:7", "ludamus-mentions"), MENTIONS_SECRET);
+        post(token.clone()).await.assert_status(204);
+        let mail = db::query!("SELECT payload FROM rust_job WHERE kind = 'mail'")
+            .scalar::<String>()
+            .await?
+            .unwrap_or_default();
+        assert!(mail.contains("Kuba Nowak: hi @Stranger and @Manager"), "{mail}");
+        assert!(mail.contains("List-Unsubscribe"), "{mail}");
+        assert!(
+            mail.contains(&format!("\\n{POSTAL_ADDRESS}\"")),
+            "the footer ends with the sender's postal address: {mail}"
+        );
+        let again = post(token).await;
+        again.assert_status(429);
+        assert!(
+            again.json()["retryAfter"].as_i64().is_some_and(|wait| wait > 3500),
+            "an hour between mails"
+        );
+        Ok(())
+    }
+
+    /// Who is in the party's chat (`party`) or the encounter's.
+    async fn chat_people(party: bool, owner_id: i64) -> laravel::Result<Vec<i64>> {
+        Ok(db::query!(
+            "SELECT m.user_id FROM parley_conversation_member m JOIN parley_conversation c ON c.id = m.conversation_id
+              WHERE (CASE WHEN {party} THEN c.party_id ELSE c.encounter_id END) = {owner_id} AND m.state = 'active'
+              ORDER BY m.user_id"
+        )
+        .select_as::<(i64,)>()
+        .await?
+        .into_iter()
+        .map(|(user_id,)| user_id)
+        .collect())
+    }
+
+    #[laravel::test(app = parley_app)]
+    async fn an_age_or_a_sphere_switch_resyncs_only_the_chats_that_hang_on_it(
+        _app: Application,
+    ) -> laravel::Result<()> {
+        use app::parley_owned::{Owner, sphere_chat_switched, sync};
+        seed().await?;
+        db::query!(
+            "INSERT INTO party (id, name, created_at, leader_id, invite_token)
+             VALUES (30, 'Trio', '2030-01-01 00:00:00', 1, 'a'), (31, 'Pair', '2030-01-01 00:00:00', 1, 'b');
+             INSERT INTO party_membership (consent_mode, status, member_id, party_id)
+             VALUES ('accept_by_default', 'active', 1, 30), ('accept_by_default', 'active', 5, 30),
+                    ('accept_by_default', 'active', 4, 30), ('accept_by_default', 'active', 1, 31),
+                    ('accept_by_default', 'active', 2, 31), ('accept_invites', 'invited', 5, 31);
+             INSERT INTO encounter (id, title, description, game, start_time, end_time, place, max_participants,
+                   share_code, header_image, creation_time, creator_id, sphere_id, header_image_original_name, is_public)
+             VALUES (40, 'Ours', '', '', '2999-01-01 10:00:00', NULL, '', 0, 'AAAAAA', '', '2030-01-01 00:00:00', 1, 1, '', 1),
+                    (41, 'Theirs', '', '', '2999-01-01 10:00:00', NULL, '', 0, 'BBBBBB', '', '2030-01-01 00:00:00', 2, 2, '', 1);
+             INSERT INTO encounter_rsvp (creation_time, encounter_id, user_id)
+             VALUES ('2030-01-01 00:00:00', 40, 5), ('2030-01-01 00:00:00', 41, 3), ('2030-01-01 00:00:00', 41, 5);"
+        )
+        .unprepared()
+        .await?;
+        for (owner, owner_id) in [
+            (Owner::Party, 30),
+            (Owner::Party, 31),
+            (Owner::Encounter, 40),
+            (Owner::Encounter, 41),
+        ] {
+            sync(owner, owner_id).await?;
+        }
+        assert_eq!(chat_people(true, 30).await?, [1, 4, 5], "three of any age");
+        assert_eq!(chat_people(true, 31).await?, [1, 2], "the invited one is not in yet");
+        assert_eq!(chat_people(false, 40).await?, [1, 5]);
+        sync(Owner::Party, 30).await?;
+        let synced = rows("SELECT COUNT(*) FROM rust_job WHERE kind = 'parley_membership'").await?;
+        assert_eq!(synced, 4, "an unchanged chat is not sent again");
+
+        db::query!("UPDATE user SET age_band = '13_15' WHERE id = 2")
+            .update()
+            .await?;
+        app::parley_push::age_changed(2).await?;
+        assert_eq!(
+            chat_people(true, 31).await?,
+            Vec::<i64>::new(),
+            "a pair who cannot message directly has no chat of its own"
+        );
+        assert_eq!(chat_people(true, 30).await?, [1, 4, 5], "a party they are not in stays");
+
+        db::query!("UPDATE sphere SET parley_enabled = 0 WHERE id = 1")
+            .update()
+            .await?;
+        sphere_chat_switched(1).await?;
+        assert_eq!(
+            chat_people(false, 40).await?,
+            Vec::<i64>::new(),
+            "nobody while the sphere's chat is off"
+        );
+        assert_eq!(
+            chat_people(false, 41).await?,
+            [2, 3, 5],
+            "another sphere's encounter keeps its people"
+        );
+        Ok(())
+    }
+
+    /// Django's `EncounterService.delete_owned`: only the creator deletes, within the sphere, and
+    /// the encounter's chat is emptied in the same transaction.
+    #[laravel::test(app = parley_app)]
+    async fn deleting_an_encounter_empties_its_chat_and_spares_others(app: Application) -> laravel::Result<()> {
+        use app::parley_owned::{Owner, sync};
+        seed().await?;
+        db::query!(
+            "UPDATE sphere SET encounters_policy = 'everyone';
+             INSERT INTO encounter (id, title, description, game, start_time, end_time, place, max_participants,
+                   share_code, header_image, creation_time, creator_id, sphere_id, header_image_original_name, is_public)
+             VALUES (40, 'Ours', '', '', '2999-01-01 10:00:00', NULL, '', 0, 'AAAAAA', '', '2030-01-01 00:00:00', 1, 1, '', 1),
+                    (41, 'Theirs', '', '', '2999-01-01 10:00:00', NULL, '', 0, 'BBBBBB', '', '2030-01-01 00:00:00', 5, 1, '', 1),
+                    (42, 'Abroad', '', '', '2999-01-01 10:00:00', NULL, '', 0, 'CCCCCC', '', '2030-01-01 00:00:00', 1, 2, '', 1);
+             INSERT INTO encounter_rsvp (creation_time, encounter_id, user_id)
+             VALUES ('2030-01-01 00:00:00', 40, 5), ('2030-01-01 00:00:00', 41, 1);"
+        )
+        .unprepared()
+        .await?;
+        for encounter_id in [40, 41] {
+            sync(Owner::Encounter, encounter_id).await?;
+        }
+        db::query!("DELETE FROM rust_job").update().await?;
+
+        for foreign in [41, 42, 999] {
+            app.post(format!("/encounters/{foreign}/do/delete"))
+                .cookie("sessionid", SESSION_KEY)
+                .await
+                .assert_status(404);
+        }
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM encounter").await?,
+            3,
+            "another's encounter, or another sphere's, is not deleted"
+        );
+        assert_eq!(rows("SELECT COUNT(*) FROM rust_job").await?, 0);
+
+        app.post("/encounters/40/do/delete")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to("/");
+        assert_eq!(rows("SELECT COUNT(*) FROM encounter WHERE id = 40").await?, 0);
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM encounter_rsvp WHERE encounter_id = 40").await?,
+            0
+        );
+        assert_eq!(
+            rows(
+                "SELECT COUNT(*) FROM parley_conversation_member m JOIN parley_conversation c
+                   ON c.id = m.conversation_id WHERE c.encounter_id = 40 AND m.state = 'active'"
+            )
+            .await?,
+            0,
+            "the chat holds nobody"
+        );
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM rust_job WHERE kind = 'parley_membership'").await?,
+            1,
+            "the Worker hears it"
+        );
+        Ok(())
+    }
+
+    #[laravel::test(app = parley_app)]
+    async fn a_removal_decides_a_chat_report_only_once_its_message_is_gone(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        db::query!(
+            "UPDATE user SET is_staff = 1 WHERE id = 1;
+             INSERT INTO moderation_case (id, created_at, status) VALUES (50, '2030-01-01 00:00:00', 'open'),
+                    (51, '2030-01-01 00:00:00', 'open');
+             INSERT INTO parley_report (room_id, message_id, reason, created_at, reporter_id, sphere_id, author_name,
+                   body, conversation_id, reported_user_id, decision, decision_text, ground, legal_provision,
+                   status, case_id)
+             VALUES ('conversation:8', 9, '', '2030-01-01 00:00:00', 5, NULL, 'Kuba', 'rude', 8, 2, '', '', '',
+                   '', 'open', 50),
+                    ('conversation:8', 10, '', '2030-01-01 00:00:00', 5, NULL, 'Kuba', 'ruder', 8, 2, '', '', '',
+                   '', 'open', 51);"
+        )
+        .unprepared()
+        .await?;
+        let decide = |case: i64| {
+            app.post(format!("/staff/cases/{case}/do/decide"))
+                .cookie("sessionid", SESSION_KEY)
+                .form([
+                    ("decision", "content_removed"),
+                    ("ground", "terms_unlawful_content"),
+                    ("decision_text", "Insults."),
+                ])
+        };
+        let down = laravel::http::client::fake().with("parley.test/*", laravel::http::client::response().status(503));
+        decide(50).await.assert_redirect_to("/staff/cases/50/");
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM parley_report WHERE status = 'open' AND resolved_at IS NULL").await?,
+            2,
+            "a room that does not answer leaves the report open"
+        );
+        assert_eq!(rows("SELECT COUNT(*) FROM rust_job").await?, 0);
+        drop(down);
+
+        let up = laravel::http::client::fake().with("parley.test/*", laravel::http::client::response());
+        decide(50).await.assert_redirect_to("/staff/cases/50/");
+        let deleted = up
+            .sent()
+            .iter()
+            .filter(|request| request.url() == "https://parley.test/moderation")
+            .count();
+        assert_eq!(deleted, 1, "only the decided case's message is deleted");
+        assert_eq!(
+            rows(
+                "SELECT COUNT(*) FROM parley_report WHERE case_id = 50 AND status = 'actioned'
+                   AND decision = 'content_removed' AND resolved_at IS NOT NULL"
+            )
+            .await?,
+            1
+        );
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM parley_report WHERE case_id = 51 AND status = 'open'").await?,
+            1,
+            "another case's report stays open"
+        );
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM statement_of_reasons WHERE user_id = 2 AND case_id = 50").await?,
+            1,
+            "the author is told why"
+        );
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM moderation_case WHERE id = 50 AND status = 'closed' AND decided_by_id = 1")
+                .await?,
+            1
+        );
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM rust_job WHERE kind = 'mail'").await?,
+            2,
+            "the reporter's outcome and the author's statement"
+        );
+        assert_eq!(
+            rows(
+                "SELECT COUNT(*) FROM rust_job j JOIN moderation_case c ON c.id = 50
+                  WHERE j.kind = 'staff_thread_post'
+                    AND json_extract(j.payload, '$.thread_id') = c.thread_id"
+            )
+            .await?,
+            2,
+            "the case's thread hears it opened and decided"
+        );
+        Ok(())
+    }
+
+    #[laravel::test(app = parley_app)]
+    async fn a_case_opens_one_thread_for_the_active_staff(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        db::query!(
+            "UPDATE user SET is_staff = 1 WHERE id IN (1, 2);
+             UPDATE user SET is_active = 0 WHERE id = 2;
+             UPDATE user SET is_staff = 1 WHERE id = 5;
+             INSERT INTO moderation_case (id, created_at, status) VALUES (60, '2030-01-01 00:00:00', 'open');"
+        )
+        .unprepared()
+        .await?;
+        app.get("/staff/cases/61/")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_status(404);
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM parley_conversation WHERE kind = 'staff'").await?,
+            0,
+            "a case that does not exist opens nothing"
+        );
+        assert_eq!(rows("SELECT COUNT(*) FROM rust_job").await?, 0);
+
+        for _ in 0..2 {
+            app.get("/staff/cases/60/")
+                .cookie("sessionid", SESSION_KEY)
+                .await
+                .assert_ok();
+        }
+        assert_eq!(
+            rows(
+                "SELECT COUNT(*) FROM parley_conversation p JOIN moderation_case c ON c.thread_id = p.id
+                  WHERE c.id = 60 AND p.kind = 'staff' AND p.title = 'Z-60'"
+            )
+            .await?,
+            1,
+            "a second look reuses the thread"
+        );
+        assert_eq!(
+            rows(
+                "SELECT SUM(CASE WHEN m.user_id IN (1, 5) THEN 1 ELSE 10 END) FROM parley_conversation_member m
+                  JOIN moderation_case c ON c.thread_id = m.conversation_id
+                  WHERE c.id = 60 AND m.state = 'active'"
+            )
+            .await?,
+            2,
+            "the active staff, and nobody else"
+        );
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM rust_job WHERE kind = 'staff_thread_post'").await?,
+            1
+        );
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM rust_job WHERE kind = 'parley_membership'").await?,
+            1
+        );
+        Ok(())
+    }
+
+    /// Django's `deliver_thread_post`: the queued line reaches the Worker, signed for the
+    /// thread, and the job is done.
+    #[laravel::test(app = parley_app)]
+    async fn a_staff_thread_post_reaches_the_worker(app: Application) -> laravel::Result<()> {
+        use laravel::http::client::response;
+        seed().await?;
+        db::query!(
+            "UPDATE user SET is_staff = 1 WHERE id = 1;
+             INSERT INTO moderation_case (id, created_at, status) VALUES (60, '2030-01-01 00:00:00', 'open');"
+        )
+        .unprepared()
+        .await?;
+        app.get("/staff/cases/60/")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_ok();
+        let http = laravel::http::client::fake().with("parley.test/*", response().status(200));
+
+        app::jobs::run_due("test", laravel::now().timestamp()).await?;
+
+        let posts: Vec<serde_json::Value> = http
+            .sent()
+            .iter()
+            .filter(|request| request.url().ends_with("/conversations/messages"))
+            .map(|request| serde_json::from_slice(request.body()).unwrap_or_default())
+            .collect();
+        assert_eq!(posts.len(), 1, "one post reaches the Worker");
+        let claims = claims_of(posts[0]["token"].as_str().unwrap_or_default())?;
+        let thread = rows("SELECT thread_id FROM moderation_case WHERE id = 60").await?;
+        assert_eq!(claims["conversation"], thread.to_string(), "{claims}");
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM rust_job WHERE kind = 'staff_thread_post'").await?,
+            0,
+            "the job is done"
+        );
+        Ok(())
+    }
+
+    /// No admin here: `user:staff` is where someone becomes staff or stops being it, and the
+    /// case threads take in exactly the active staff in the same transaction, as Django's
+    /// `UserAdmin.save_model` does.
+    #[laravel::test(app = parley_app)]
+    async fn making_someone_staff_brings_the_case_threads_in_step(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        db::query!(
+            "UPDATE user SET is_staff = 1 WHERE id = 1;
+             INSERT INTO moderation_case (id, created_at, status) VALUES (60, '2030-01-01 00:00:00', 'open');"
+        )
+        .unprepared()
+        .await?;
+        app.get("/staff/cases/60/")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_ok();
+        db::query!("DELETE FROM rust_job").update().await?;
+        let members = "SELECT COUNT(*) FROM parley_conversation_member m JOIN moderation_case c
+                        ON c.thread_id = m.conversation_id WHERE c.id = 60 AND m.state = 'active'";
+
+        app.command("user:staff nobody@chat.test").await.assert_failed();
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM rust_job").await?,
+            0,
+            "nobody named, nothing queued"
+        );
+
+        app.command("user:staff USER5@chat.test").await.assert_successful();
+        assert_eq!(rows("SELECT COUNT(*) FROM user WHERE is_staff AND id = 5").await?, 1);
+        assert_eq!(rows(members).await?, 2, "the new staff member is in the thread");
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM rust_job WHERE kind = 'parley_membership'").await?,
+            1
+        );
+
+        app.command("user:staff user5 --revoke").await.assert_successful();
+        assert_eq!(rows("SELECT COUNT(*) FROM user WHERE is_staff AND id = 5").await?, 0);
+        assert_eq!(rows(members).await?, 1, "and out again");
         Ok(())
     }
 }
