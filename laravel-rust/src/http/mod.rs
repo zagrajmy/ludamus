@@ -34,6 +34,7 @@ pub(crate) mod handlers {
     pub(crate) mod landing;
     pub(crate) mod media;
     pub(crate) mod notifications;
+    pub(crate) mod offers;
     pub(crate) mod panel_category_config;
     pub(crate) mod panel_cfp;
     pub(crate) mod panel_columns;

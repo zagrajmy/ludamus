@@ -357,4 +357,147 @@ mod runner {
         );
         Ok(())
     }
+
+    /// An event in the root sphere with one scheduled session (participant limit 1) whose
+    /// category offers freed seats; returns the session's id.
+    async fn insert_offering_session() -> laravel::Result<i64> {
+        db::query!(
+            "INSERT INTO event (id, name, slug, description, start_time, end_time, sphere_id, cover_image, logo,
+                   auto_confirm_sessions, use_session_cover_placeholders, use_participants_label,
+                   cover_image_original_name, logo_original_name, address, visibility)
+             VALUES (1, 'Con', 'con', '', '2031-05-01 08:00:00', '2031-05-03 20:00:00', 1, '', '', 0, 0, 0, '', '',
+                   '', 'public');
+             INSERT INTO proposal_category (id, name, slug, max_participants_limit, min_participants_limit, event_id,
+                   durations, description, offer_claim_window, promotion_mode, asks_availability)
+             VALUES (1, 'RPG', 'rpg', 6, 1, 1, '[]', '', 3600000000, 'offer_claim', 0);
+             INSERT INTO session (id, title, slug, description, creation_time, modification_time, participants_limit,
+                   min_age, status, contact_email, duration, cover_image, event_id, ident, cover_image_original_name,
+                   facilitator_name, schedule_confirmed, contact_language, category_id)
+             VALUES (5, 'Dragon hunt', 'dragon-hunt', '', '2030-01-01 00:00:00', '2030-01-01 00:00:00', 1, 0,
+                   'accepted', '', '', '', 1, 'dragon-hunt', '', '', 1, 'en', 1);
+             INSERT INTO agenda_item (session_id, start_time, end_time, space_id)
+             VALUES (5, '2031-05-01 10:00:00', '2031-05-01 14:00:00', NULL);"
+        )
+        .unprepared()
+        .await?;
+        Ok(5)
+    }
+
+    #[laravel::test(app = jobs_app)]
+    async fn an_offer_deadline_drops_the_unclaimed_seat_and_tells_its_owner(_app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_sphere().await?;
+        insert_user(1, "en").await?;
+        insert_user(2, "en").await?;
+        let session_id = insert_offering_session().await?;
+        db::query!(
+            "INSERT INTO session_participant (id, creation_time, modification_time, status, session_id, user_id,
+                   claim_token, offered_at, offer_expires_at)
+             VALUES (8, '2030-01-01 00:00:00', '2030-01-01 00:00:00', 'offered', {session_id}, 1, 'lapsed-token',
+                   '2030-03-17 16:00:00', '2030-03-17 17:00:00'),
+                    (9, '2030-01-01 00:00:00', '2030-01-01 00:00:00', 'offered', {session_id}, 2, 'open-token',
+                   '2030-03-17 17:00:00', '2030-03-17 18:00:00')"
+        )
+        .insert()
+        .await?;
+        jobs::enqueue(&Job::ExpireOffer { participation_id: 8 }, at(0)).await?;
+        jobs::enqueue(&Job::ExpireOffer { participation_id: 9 }, at(0)).await?;
+
+        assert_eq!(
+            jobs::run_due("worker", at(0)).await?,
+            3,
+            "both deadline jobs run, and the mail one of them queued"
+        );
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM session_participant WHERE id = 8").await?,
+            0,
+            "the lapsed offer is dropped"
+        );
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM session_participant WHERE id = 9 AND status = 'offered'").await?,
+            1,
+            "an offer still inside its window is kept"
+        );
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM notification WHERE kind = 'offer_expired' AND recipient_id = 1 AND title = 'Your offer for Dragon hunt expired'").await?,
+            1,
+            "its owner hears the seat went"
+        );
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM notification WHERE recipient_id = 2").await?,
+            0,
+            "the other does not"
+        );
+        assert_eq!(sent().await?, 1, "and gets the same by mail");
+        Ok(())
+    }
+
+    #[laravel::test(app = jobs_app)]
+    async fn a_declined_offer_offers_the_seat_to_the_next_waiter_with_a_deadline_job(
+        app: Application,
+    ) -> laravel::Result<()> {
+        seed().await?;
+        insert_sphere().await?;
+        insert_user(1, "en").await?;
+        insert_user(2, "en").await?;
+        let session_id = insert_offering_session().await?;
+        db::query!(
+            "INSERT INTO session_participant (id, creation_time, modification_time, status, session_id, user_id,
+                   claim_token, offered_at, offer_expires_at)
+             VALUES (8, '2030-01-01 00:00:00', '2030-01-01 00:00:00', 'offered', {session_id}, 1, 'first-token',
+                   '2030-01-01 00:00:00', '2031-01-01 00:00:00'),
+                    (9, '2030-01-02 00:00:00', '2030-01-02 00:00:00', 'waiting', {session_id}, 2, '', NULL, NULL)"
+        )
+        .insert()
+        .await?;
+
+        app.post("/offer/someone-elses-token/decline/")
+            .await
+            .assert_redirect_to("/");
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM session_participant").await?,
+            2,
+            "an unknown token drops nothing"
+        );
+
+        app.post("/offer/first-token/decline/")
+            .await
+            .assert_redirect_to("/event/con/");
+
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM session_participant WHERE id = 8").await?,
+            0,
+            "the declined seat is released"
+        );
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM session_participant WHERE id = 9 AND status = 'offered' AND length(claim_token) = 64").await?,
+            1,
+            "and offered to the next waiter under a fresh token"
+        );
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM notification WHERE kind = 'waitlist_offer' AND recipient_id = 2").await?,
+            1,
+            "who is rung"
+        );
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM rust_job WHERE kind = 'expire_offer' AND run_at > created_at").await?,
+            1,
+            "and whose deadline is a job due later"
+        );
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM rust_job WHERE kind = 'mail'").await?,
+            1,
+            "beside the mail"
+        );
+        let now = laravel::now().timestamp();
+        assert_eq!(jobs::run_due("worker", now).await?, 1, "now only the mail is due");
+        let later = now.checked_add(SignedDuration::from_hours(2)).unwrap_or(now);
+        jobs::run_due("worker", later).await?;
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM session_participant WHERE id = 9").await?,
+            0,
+            "past the deadline the unclaimed offer is gone"
+        );
+        Ok(())
+    }
 }

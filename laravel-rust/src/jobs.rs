@@ -68,6 +68,9 @@ pub enum Job {
     /// Django's `AnnouncementFanoutService.fanout`: a published announcement rings every
     /// unmuted subscriber of its sphere, once.
     AnnouncementFanout { announcement_id: i64 },
+    /// Django's `_expire_offer_workflow`: at an offer's deadline, a party that has not claimed
+    /// its seat loses it and the seat rolls on.
+    ExpireOffer { participation_id: i64 },
     /// One of Django's periodic sweeps (`inits/sweeps.py`).
     Sweep { sweep: Sweep },
 }
@@ -114,6 +117,8 @@ impl Mailable for Mail {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Sweep {
+    /// `expire_offers_sweep`, every five minutes: the floor under lost offer deadlines.
+    ExpireOffers,
     /// `announcement_fanout_sweep`, every five minutes: the floor under lost fanout jobs.
     AnnouncementFanout,
     /// `listing_close_tick`, daily at 03:50 UTC.
@@ -127,7 +132,8 @@ pub enum Sweep {
 }
 
 impl Sweep {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
+        Self::ExpireOffers,
         Self::AnnouncementFanout,
         Self::CloseStaleListings,
         Self::PurgeEncounterInvitees,
@@ -137,6 +143,7 @@ impl Sweep {
 
     const fn name(self) -> &'static str {
         match self {
+            Self::ExpireOffers => "expire_offers_sweep",
             Self::AnnouncementFanout => "announcement_fanout_sweep",
             Self::CloseStaleListings => "listing_close_tick",
             Self::PurgeEncounterInvitees => "encounter_invitee_purge_tick",
@@ -149,7 +156,7 @@ impl Sweep {
     /// since the Unix epoch, less the offset, are a multiple of the period.
     const fn cadence(self) -> (i64, i64) {
         match self {
-            Self::AnnouncementFanout => (5, 0),
+            Self::ExpireOffers | Self::AnnouncementFanout => (5, 0),
             Self::CloseStaleListings => (DAY_MINUTES, 3 * HOUR_MINUTES + 50),
             Self::PurgeEncounterInvitees => (DAY_MINUTES, 3 * HOUR_MINUTES + 40),
             Self::ForgetParleyReportCopies => (DAY_MINUTES, 3 * HOUR_MINUTES + 45),
@@ -178,6 +185,7 @@ impl Job {
         match self {
             Self::Mail(_) => "mail",
             Self::AnnouncementFanout { .. } => "announcement_fanout",
+            Self::ExpireOffer { .. } => "expire_offer",
             Self::Sweep { sweep } => sweep.name(),
         }
     }
@@ -185,7 +193,7 @@ impl Job {
     const fn periodic(&self) -> Option<Sweep> {
         match self {
             Self::Sweep { sweep } => Some(*sweep),
-            Self::Mail(_) | Self::AnnouncementFanout { .. } => None,
+            Self::Mail(_) | Self::AnnouncementFanout { .. } | Self::ExpireOffer { .. } => None,
         }
     }
 }
@@ -465,6 +473,10 @@ async fn perform(job: &Job, now: Timestamp) -> laravel::Result<()> {
             let notified = fanout(*announcement_id, now).await?;
             tracing::info!(announcement_id, notified, "announcement fanout");
         }
+        Job::ExpireOffer { participation_id } => {
+            let dropped = crate::http::handlers::offers::expire_offer(*participation_id, now).await?;
+            tracing::info!(participation_id, dropped, "offer deadline");
+        }
         Job::Sweep { sweep } => {
             let handled = run_sweep(*sweep, now).await?;
             tracing::info!(sweep = sweep.name(), handled, "sweep ran");
@@ -517,6 +529,7 @@ fn days_before(now: Timestamp, days: i64) -> String {
 
 async fn run_sweep(sweep: Sweep, now: Timestamp) -> laravel::Result<u64> {
     match sweep {
+        Sweep::ExpireOffers => crate::http::handlers::offers::expire_lapsed(now).await,
         Sweep::AnnouncementFanout => {
             let due: Vec<i64> =
                 db::query!("SELECT id FROM announcement WHERE is_published AND notified_at IS NULL ORDER BY id")

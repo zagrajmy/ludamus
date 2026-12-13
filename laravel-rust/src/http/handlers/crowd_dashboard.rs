@@ -488,11 +488,36 @@ struct OfferRow {
     offer_expires_at: Option<String>,
 }
 
-enum Claim {
+pub(crate) enum Claim {
     Claimed,
     Gone,
     Host,
     Conflict,
+}
+
+impl Claim {
+    /// Django's `flash_claim_result`: the token link and the dashboard button report a claim
+    /// in the same words.
+    pub(crate) const fn report(&self) -> (&'static str, &'static str, &'static str) {
+        match self {
+            Self::Claimed => (
+                "success",
+                "Spot claimed — you are now confirmed for this session.",
+                "claimed",
+            ),
+            Self::Conflict => (
+                "error",
+                "This spot overlaps a session you already have a seat in, so it was released.",
+                "conflict",
+            ),
+            Self::Host => (
+                "error",
+                "Someone in this offer runs this session, so this spot was released.",
+                "host",
+            ),
+            Self::Gone => ("error", "This offer has expired or was already claimed.", "not_found"),
+        }
+    }
 }
 
 /// Django's `OfferClaimActionView` (`claim_member_offer`): the offer is looked up among the
@@ -518,6 +543,19 @@ async fn claim_in(
     let Some(token) = token else {
         return Ok(Claim::Gone);
     };
+    claim_party(tx, session, &token, now).await
+}
+
+/// Django's `_claim`: the party an offer token names is claimed as one, unless the offer has
+/// lapsed, someone in it runs the session, or one of them already holds an overlapping seat;
+/// the last two release the offer. The caller holds the session's write lock.
+pub(crate) async fn claim_party(
+    tx: &mut db::AnyTransaction<'_>,
+    session: &enroll::SessionRow,
+    token: &str,
+    now: &str,
+) -> laravel::Result<Claim> {
+    let session_id = session.id;
     let party: Vec<OfferRow> = db::query!(
         tx,
         "SELECT id, user_id, offer_expires_at FROM session_participant
@@ -525,9 +563,10 @@ async fn claim_in(
     )
     .select_as()
     .await?;
-    if party
-        .iter()
-        .any(|row| row.offer_expires_at.as_deref().is_some_and(|at| at < now))
+    if party.is_empty()
+        || party
+            .iter()
+            .any(|row| row.offer_expires_at.as_deref().is_some_and(|at| at < now))
     {
         return Ok(Claim::Gone);
     }
@@ -576,24 +615,7 @@ pub(crate) async fn claim_offer(Params(session_id): Params<i64>, request: Reques
     if let (Claim::Host | Claim::Conflict, Some((session, domain))) = (&claim, session.as_ref()) {
         enroll::fill_freed_seats(session, domain).await?;
     }
-    let (level, message, outcome) = match claim {
-        Claim::Claimed => (
-            "success",
-            "Spot claimed — you are now confirmed for this session.",
-            "claimed",
-        ),
-        Claim::Conflict => (
-            "error",
-            "This spot overlaps a session you already have a seat in, so it was released.",
-            "conflict",
-        ),
-        Claim::Host => (
-            "error",
-            "Someone in this offer runs this session, so this spot was released.",
-            "host",
-        ),
-        Claim::Gone => ("error", "This offer has expired or was already claimed.", "not_found"),
-    };
+    let (level, message, outcome) = claim.report();
     tracing::info!(user_id, session_id, outcome, "dashboard offer claim");
     inertia::flash(level, context.locale.t(message))?;
     Ok(Redirect::to(DASHBOARD_URL.to_owned()).into_response())

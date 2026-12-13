@@ -157,6 +157,10 @@ fn crowd_routes(route: &mut Router) {
         "/dashboard/sessions/{session}/do/claim-offer",
         crate::http::handlers::crowd_dashboard::claim_offer,
     );
+    // Offer-and-claim: the token link is the credential, so these need no sign-in.
+    route.get("/offer/{token}/claim/", crate::http::handlers::offers::show);
+    route.post("/offer/{token}/claim/", crate::http::handlers::offers::claim);
+    route.post("/offer/{token}/decline/", crate::http::handlers::offers::decline);
     route.post(
         "/crowd/profile/notifications/do/mention-mail",
         notifications::mention_mail,
