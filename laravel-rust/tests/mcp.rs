@@ -482,4 +482,61 @@ mod mcp {
             .assert_json_path("error", "invalid_grant");
         Ok(())
     }
+
+    async fn space_count(event_id: i64) -> laravel::Result<Option<i64>> {
+        let conn = db::default_connection()?;
+        conn.query("SELECT COUNT(*) FROM space WHERE event_id = ?")
+            .bind(event_id)
+            .scalar::<i64>()
+            .await
+    }
+
+    #[laravel::test(app = mcp_app)]
+    async fn space_writes_stay_in_the_token_event(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let hall = insert_space(events.ours, "hall").await?;
+        let annex = insert_space(events.foreign, "annex").await?;
+        let bearer = format!("Bearer {}", organizer_token(MANAGER, 1, events.ours));
+        let not_found = |name: &str, arguments: Value| {
+            app.post("/mcp/organizer/")
+                .header("Authorization", &bearer)
+                .json(call(name, &arguments))
+        };
+
+        not_found("create_space", json!({ "name": "Nested", "parent_id": annex }))
+            .await
+            .assert_json_path("result.content.0.text", "Resource not found");
+        not_found("update_space", json!({ "pk": annex, "name": "Taken" }))
+            .await
+            .assert_json_path("result.content.0.text", "Resource not found");
+        not_found("update_space", json!({ "pk": hall, "parent_id": annex }))
+            .await
+            .assert_json_path("result.content.0.text", "Resource not found");
+        assert_eq!(
+            space_count(events.ours).await?,
+            Some(1),
+            "nothing is created in our event"
+        );
+        assert_eq!(
+            space_count(events.foreign).await?,
+            Some(1),
+            "nothing is created in theirs"
+        );
+        let conn = db::default_connection()?;
+        let name = conn
+            .query("SELECT name FROM space WHERE id = ?")
+            .bind(annex)
+            .scalar::<String>()
+            .await?;
+        assert_eq!(name.as_deref(), Some("annex"), "their space keeps its name");
+
+        app.post("/mcp/organizer/")
+            .header("Authorization", &bearer)
+            .json(call("create_space", &json!({ "name": "Annex", "parent_id": hall })))
+            .await
+            .assert_json_path_where("result.content.0.text", |text: String| {
+                serde_json::from_str::<Value>(&text).is_ok_and(|space| space["parent_id"] == json!(hall))
+            });
+        Ok(())
+    }
 }

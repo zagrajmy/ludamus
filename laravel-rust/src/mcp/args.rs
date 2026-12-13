@@ -137,6 +137,63 @@ impl Args {
         read
     }
 
+    /// Whether the field holds exactly this string (a `Literal` member of a union).
+    pub(crate) fn is(&self, field: &str, literal: &str) -> bool {
+        self.map.get(field).and_then(Value::as_str) == Some(literal)
+    }
+
+    /// An optional field: absent or null is `None`.
+    fn optional<T>(&mut self, field: &str, parse: fn(&Value) -> Result<T, &'static str>) -> Option<T> {
+        if self.map.get(field).is_none_or(Value::is_null) {
+            return None;
+        }
+        match self.read(field, parse) {
+            Read::Valid(value) => Some(value),
+            Read::Missing | Read::Invalid => None,
+        }
+    }
+
+    pub(crate) fn optional_int(&mut self, field: &str) -> Option<i64> {
+        self.optional(field, int)
+    }
+
+    pub(crate) fn optional_string(&mut self, field: &str) -> Option<String> {
+        self.optional(field, |value| value.as_str().map(str::to_owned).ok_or(NOT_STRING))
+    }
+
+    /// A `str` field with a default.
+    pub(crate) fn string_or(&mut self, field: &str, default: &str) -> String {
+        match self.read(field, |value| value.as_str().map(str::to_owned).ok_or(NOT_STRING)) {
+            Read::Valid(value) => value,
+            Read::Missing | Read::Invalid => default.to_owned(),
+        }
+    }
+
+    /// Pydantic's `ge` on a number already read.
+    pub(crate) fn at_least(&mut self, field: &str, value: Option<i64>, minimum: i64) {
+        if value.is_some_and(|value| value < minimum) {
+            self.note(field, &format!("Input should be greater than or equal to {minimum}"));
+        }
+    }
+
+    /// Django's `NonBlankName`: stripped, 1 to 255 characters. `None` when an optional one
+    /// is left out.
+    pub(crate) fn name(&mut self, field: &str, required: bool) -> Option<String> {
+        let value = if required {
+            Some(self.string(field))
+        } else {
+            self.optional_string(field)
+        }?;
+        let value = value.trim().to_owned();
+        let length = value.chars().count();
+        if length == 0 && self.map.get(field).is_some_and(Value::is_string) {
+            self.note(field, "String should have at least 1 character");
+        } else if length > 255 {
+            self.note(field, "String should have at most 255 characters");
+        }
+        Some(value)
+    }
+
     /// A string pydantic caps with `max_length`.
     pub(crate) fn text(&mut self, field: &str, max_length: usize) -> String {
         let value = self.string(field);

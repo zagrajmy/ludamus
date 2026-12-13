@@ -8,6 +8,7 @@
 mod events;
 mod programme;
 mod sphere;
+mod writes;
 
 use serde_json::{Map, Value};
 
@@ -84,6 +85,8 @@ const TOOLS: &[(&str, Kind)] = &[
     ("list_personal_data_fields", organizer(false)),
     ("list_sessions", organizer(false)),
     ("list_facilitators", organizer(false)),
+    ("create_space", organizer(true)),
+    ("update_space", organizer(true)),
     ("list_maps", organizer(false)),
     ("set_map_spaces", organizer(true)),
     ("delete_map", organizer(true)),
@@ -161,6 +164,8 @@ async fn run(actor: &Actor, name: &str, args: Args) -> Outcome {
         "list_personal_data_fields" => programme::list_personal_data_fields(actor, args).await,
         "list_sessions" => programme::list_sessions(actor, args).await,
         "list_facilitators" => programme::list_facilitators(actor, args).await,
+        "create_space" => writes::create_space(actor, args).await,
+        "update_space" => writes::update_space(actor, args).await,
         "list_maps" => programme::list_maps(actor, args).await,
         "set_map_spaces" => programme::set_map_spaces(actor, args).await,
         "delete_map" => programme::delete_map(actor, args).await,

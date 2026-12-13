@@ -13,6 +13,7 @@ use laravel::validation::InvalidInput;
 use serde::Serialize;
 use ts_rs::TS;
 
+use crate::http::context::Locale;
 use crate::http::handlers::panel_facilitators::slugify;
 use crate::http::handlers::panel_venue_programme as programme;
 use crate::http::panel::{Choice, Panel, panel, query_pairs, query_value};
@@ -20,8 +21,12 @@ use crate::http::panel::{Choice, Panel, panel, query_pairs, query_value};
 const TEXT_MAX_LENGTH: usize = 255;
 const SLUG_MAX_LENGTH: usize = 50;
 const MAX_DEPTH: usize = 7;
-const NO_CHILDREN_REASON: &str = "A space holding a scheduled session cannot contain other spaces.";
 const DELETE_REFUSED: &str = "Cannot delete a space with scheduled sessions.";
+
+/// NOTE: a literal in `t(...)`, so `scripts/catalog.mjs` carries its Polish.
+fn no_children_reason(locale: Locale) -> String {
+    locale.t("A space holding a scheduled session cannot contain other spaces.")
+}
 
 #[derive(Clone, db::FromRow)]
 struct SpaceRow {
@@ -176,7 +181,7 @@ pub(crate) async fn index(Params(slug): Params<String>, request: Request) -> lar
         },
         None,
     );
-    let no_children_reason = panel.t(NO_CHILDREN_REASON);
+    let no_children_reason = no_children_reason(panel.context.locale);
     panel.set_title("Venues");
     let chrome = panel.chrome().await?;
     let shell = panel.shell().await?;
@@ -272,11 +277,11 @@ pub(crate) struct SpaceInput {
     parent: Option<String>,
 }
 
-struct Cleaned {
-    name: String,
-    capacity: Option<i64>,
-    location: String,
-    description: String,
+pub(crate) struct Cleaned {
+    pub(crate) name: String,
+    pub(crate) capacity: Option<i64>,
+    pub(crate) location: String,
+    pub(crate) description: String,
 }
 
 /// Django's `SpaceForm`: a name, an optional whole capacity of at least one, a location.
@@ -318,7 +323,7 @@ fn clean(panel: &Panel, input: &SpaceInput, errors: &mut InvalidInput) -> Cleane
 
 /// Django's refusals for a new parent: it holds no session and the subtree stays shallow.
 fn check_parent(
-    panel: &Panel,
+    locale: Locale,
     spaces: &[SpaceRow],
     with_sessions: &HashSet<i64>,
     parent: Option<i64>,
@@ -326,10 +331,10 @@ fn check_parent(
 ) -> Option<String> {
     let parent = parent?;
     if with_sessions.contains(&parent) {
-        return Some(panel.t(NO_CHILDREN_REASON));
+        return Some(no_children_reason(locale));
     }
     (depth_of(spaces, Some(parent)).saturating_add(height) > MAX_DEPTH).then(|| {
-        panel
+        locale
             .t("Spaces can be nested at most %(max)d levels deep.")
             .replace("%(max)d", &MAX_DEPTH.to_string())
     })
@@ -398,30 +403,78 @@ async fn insert(space: NewSpace<'_>) -> laravel::Result<i64> {
     .ok_or_else(|| laravel::abort(500))
 }
 
+/// Django's `SpaceTreeService.create` and `patch_space` after their input is read: a new
+/// space (`space` none) or new values for one of the event's spaces, under `parent`, with
+/// `Space.clean`'s refusals in `locale`. The space's id, or the refusal.
+pub(crate) async fn write_space(
+    locale: Locale,
+    event_id: i64,
+    space: Option<i64>,
+    parent: Option<i64>,
+    fields: &Cleaned,
+) -> laravel::Result<Result<i64, String>> {
+    let spaces = event_spaces(event_id).await?;
+    let current = space.and_then(|id| spaces.iter().find(|row| row.id == id));
+    let moved = current.is_none_or(|row| row.parent_id != parent);
+    if let (Some(row), Some(parent)) = (current, parent)
+        && subtree(&spaces, row.id).contains(&parent)
+    {
+        return Ok(Err(locale.t("A space cannot be its own ancestor.")));
+    }
+    if moved {
+        let with_sessions = spaces_with_sessions(event_id).await?;
+        let height = current.map_or(1, |row| height_of(&spaces, row.id));
+        if let Some(refusal) = check_parent(locale, &spaces, &with_sessions, parent, height) {
+            return Ok(Err(refusal));
+        }
+    }
+    let siblings = children_of(&spaces, parent).filter(|sibling| Some(sibling.id) != space);
+    let order = match current {
+        Some(row) if !moved => row.order,
+        _ => next_order(siblings),
+    };
+    let Some(row) = current else {
+        let id = insert(NewSpace {
+            event_id,
+            parent,
+            fields,
+            order,
+        })
+        .await?;
+        return Ok(Ok(id));
+    };
+    let space_id = row.id;
+    let new_slug = free_slug(event_id, parent, &fields.name, Some(space_id)).await?;
+    let now = crate::http::context::stored(laravel::now().timestamp());
+    let (name, capacity, location, description) =
+        (&fields.name, fields.capacity, &fields.location, &fields.description);
+    db::query!(
+        r#"UPDATE space SET parent_id = {parent}, name = {name}, slug = {new_slug}, capacity = {capacity},
+               description = {description}, location = {location}, "order" = {order},
+               modification_time = {now}
+           WHERE id = {space_id} AND event_id = {event_id}"#
+    )
+    .update()
+    .await?;
+    Ok(Ok(space_id))
+}
+
 async fn store_in(panel: &Panel, request: &Request, parent: Option<SpaceRow>) -> laravel::Result<Response> {
     let input: SpaceInput = request.parse()?;
     let mut errors = InvalidInput::new();
     let fields = clean(panel, &input, &mut errors);
-    let event_id = panel.event.id;
-    let spaces = event_spaces(event_id).await?;
-    let with_sessions = spaces_with_sessions(event_id).await?;
-    let parent_id = parent.as_ref().map(|parent| parent.id);
-    if errors.is_empty()
-        && let Some(refusal) = check_parent(panel, &spaces, &with_sessions, parent_id, 1)
-    {
-        errors.add("", refusal);
-    }
     if !errors.is_empty() {
         return Err(errors.into());
     }
-    let order = next_order(children_of(&spaces, parent_id));
-    let id = insert(NewSpace {
-        event_id,
-        parent: parent_id,
-        fields: &fields,
-        order,
-    })
-    .await?;
+    let event_id = panel.event.id;
+    let parent_id = parent.as_ref().map(|parent| parent.id);
+    let id = match write_space(panel.context.locale, event_id, None, parent_id, &fields).await? {
+        Ok(id) => id,
+        Err(refusal) => {
+            errors.add("", refusal);
+            return Err(errors.into());
+        }
+    };
     tracing::info!(event_id, space_id = id, user_id = panel.user_id, "space created");
     inertia::flash("success", panel.t("Space created successfully."))?;
     Ok(Redirect::to(panel.url("venues/")).into_response())
@@ -505,40 +558,16 @@ pub(crate) async fn update(
             .replace("%(value)s", &raw_parent);
         errors.add("parent", message);
     }
-    let parent = raw_parent.parse::<i64>().ok();
-    let event_id = panel.event.id;
-    let spaces = event_spaces(event_id).await?;
-    let moved = parent != space.parent_id;
-    if errors.is_empty() && moved {
-        let with_sessions = spaces_with_sessions(event_id).await?;
-        if let Some(refusal) = check_parent(&panel, &spaces, &with_sessions, parent, height_of(&spaces, space.id)) {
-            errors.add("", refusal);
-        }
-    }
     if !errors.is_empty() {
         return Err(errors.into());
     }
-    let new_slug = free_slug(event_id, parent, &fields.name, Some(space.id)).await?;
-    let order = if moved {
-        next_order(children_of(&spaces, parent).filter(|sibling| sibling.id != space.id))
-    } else {
-        space.order
-    };
-    let now = crate::http::context::stored(laravel::now().timestamp());
-    let Cleaned {
-        name,
-        capacity,
-        location,
-        description,
-    } = fields;
-    db::query!(
-        r#"UPDATE space SET parent_id = {parent}, name = {name}, slug = {new_slug}, capacity = {capacity},
-               description = {description}, location = {location}, "order" = {order},
-               modification_time = {now}
-           WHERE id = {space_id} AND event_id = {event_id}"#
-    )
-    .update()
-    .await?;
+    let parent = raw_parent.parse::<i64>().ok();
+    let event_id = panel.event.id;
+    let moved = parent != space.parent_id;
+    if let Err(refusal) = write_space(panel.context.locale, event_id, Some(space.id), parent, &fields).await? {
+        errors.add("", refusal);
+        return Err(errors.into());
+    }
     tracing::info!(event_id, space_id, moved, user_id = panel.user_id, "space updated");
     inertia::flash("success", panel.t("Space updated successfully."))?;
     Ok(Redirect::to(panel.url("venues/")).into_response())
