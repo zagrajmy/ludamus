@@ -181,20 +181,21 @@ struct CheckoutEvent {
     email: String,
 }
 
+/// `laravel::str::random`'s letters and digits: it draws each from these 62 uniformly, and 62
+/// is twice the code alphabet, so a drawn character's rank folded onto it keeps every letter
+/// equally likely at every position.
+const RANDOM_ALPHABET: &[u8] = b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+
+/// Django's `_ticket_code`: `secrets.choice` over the alphabet for each position.
 fn ticket_code() -> String {
-    let mut code = String::with_capacity(CODE_LENGTH);
-    let limit = u8::try_from(CODE_ALPHABET.len().saturating_mul(8)).unwrap_or(u8::MAX);
-    while code.len() < CODE_LENGTH {
-        for byte in laravel::str::uuid().as_bytes() {
-            // NOTE: bytes past the last whole multiple of the alphabet are skipped, so every
-            // letter is equally likely.
-            if *byte < limit && code.len() < CODE_LENGTH {
-                let index = usize::from(*byte).checked_rem(CODE_ALPHABET.len()).unwrap_or_default();
-                code.extend(CODE_ALPHABET.get(index).map(|letter| char::from(*letter)));
-            }
-        }
-    }
-    code
+    laravel::str::random(CODE_LENGTH)
+        .bytes()
+        .filter_map(|drawn| {
+            let rank = RANDOM_ALPHABET.iter().position(|known| *known == drawn)?;
+            let index = rank.checked_rem(CODE_ALPHABET.len())?;
+            CODE_ALPHABET.get(index).map(|letter| char::from(*letter))
+        })
+        .collect()
 }
 
 /// Django's `_paid`: the order is paid and its tickets issued, one per seat.
@@ -738,4 +739,38 @@ pub(crate) async fn show(
     set_title(&context, &format!("{} • {}", locale.t("Your order"), event.name), true);
     let shell = shell(&context).await?;
     Ok(inertia::render("TicketOrder", props! { shell, page }).into_response())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 31 letters at 400 draws each: a fair letter lands within ±7 standard deviations.
+    #[test]
+    fn every_position_of_a_ticket_code_is_uniform_over_the_alphabet() {
+        const PER_LETTER: usize = 400;
+        let draws = CODE_ALPHABET.len().saturating_mul(PER_LETTER);
+        let mut counts = vec![vec![0_usize; CODE_ALPHABET.len()]; CODE_LENGTH];
+        for _ in 0..draws {
+            let code = ticket_code();
+            assert_eq!(code.len(), CODE_LENGTH);
+            for (position, letter) in code.bytes().enumerate() {
+                let index = CODE_ALPHABET.iter().position(|known| *known == letter);
+                let cell = index.and_then(|index| counts.get_mut(position)?.get_mut(index));
+                assert!(cell.is_some(), "{code} holds a letter outside the alphabet");
+                if let Some(cell) = cell {
+                    *cell = cell.saturating_add(1);
+                }
+            }
+        }
+        for (position, letters) in counts.iter().enumerate() {
+            for (index, count) in letters.iter().enumerate() {
+                assert!(
+                    (260..=540).contains(count),
+                    "position {position} drew {} {count} times in {draws}",
+                    char::from(CODE_ALPHABET.get(index).copied().unwrap_or_default())
+                );
+            }
+        }
+    }
 }
