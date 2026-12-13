@@ -13,6 +13,7 @@ use ts_rs::TS;
 
 use crate::dates;
 use crate::http::context::{Context, Viewer};
+use crate::http::handlers::board_responses;
 use crate::http::handlers::crowd::{AvatarRow, ProfileTab, fields, sidebar, signed_in};
 use crate::http::shell::{display_name, set_title, shell};
 
@@ -402,6 +403,7 @@ async fn detail_page(
     };
     let join_url =
         (!invite_token.is_empty()).then(|| format!("{}/crowd/parties/join/{invite_token}/", context.root_origin()));
+    let (listings, contacts) = board_responses::party_listings(party_id, viewer_id).await?;
     let sidebar = sidebar(context, viewer, ProfileTab::Parties).await?;
     let title = if party.name.is_empty() {
         context.locale.t("Your party")
@@ -412,7 +414,7 @@ async fn detail_page(
     let shell = shell(context).await?;
     let mut page = inertia::render(
         "Profile/PartyDetail",
-        props! { shell, sidebar, party, joinUrl => join_url, companion },
+        props! { shell, sidebar, party, joinUrl => join_url, companion, listings, contacts, rootOrigin => context.root_origin() },
     );
     if let Some((level, message)) = flash {
         page = page.flash(level, message);

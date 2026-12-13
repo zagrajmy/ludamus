@@ -1,4 +1,6 @@
 import type { FieldEcho } from "../../generated/FieldEcho";
+import type { MemberContact } from "../../generated/MemberContact";
+import type { PartyListing } from "../../generated/PartyListing";
 import type { PartyMember } from "../../generated/PartyMember";
 import type { PartySummary } from "../../generated/PartySummary";
 import type { ProfileSidebar } from "../../generated/ProfileSidebar";
@@ -102,14 +104,26 @@ export default function PartyDetail({
   party,
   joinUrl,
   companion,
+  listings,
+  contacts,
+  rootOrigin,
 }: {
   shell: ShellProps;
   sidebar: ProfileSidebar;
   party: PartySummary;
   joinUrl: string | null;
   companion: FieldEcho | null;
+  listings: PartyListing[];
+  contacts: MemberContact[];
+  rootOrigin: string;
 }) {
   const { t } = translator(shell.locale);
+  const contactOf = (userId: number) => contacts.find((known) => known.userId === userId)?.contact;
+  // Django's `board/_contact.html`.
+  const contactLine = ({ contact, address }: MemberContact["contact"]) =>
+    contact === "discord"
+      ? t("Discord: %(address)s", { address })
+      : t("Email: %(address)s", { address });
   const confirm = useConfirm();
   const renameDialog = useUrlDialog("rename");
   const companionDialog = useUrlDialog("add-companion");
@@ -229,6 +243,7 @@ export default function PartyDetail({
         <ul className="mt-7 flex flex-col">
           {party.members.map((member, index) => {
             const role = roleLine(party, member, t);
+            const contact = contactOf(member.userId);
             return (
               <li
                 key={member.membershipId}
@@ -239,6 +254,11 @@ export default function PartyDetail({
                   <p className="text-sm font-medium text-foreground truncate" data-ph-mask="">
                     {member.name}
                   </p>
+                  {contact !== undefined && (
+                    <p className="break-words text-xs text-foreground-secondary" data-ph-mask="">
+                      {contactLine(contact)}
+                    </p>
+                  )}
                   {role !== null && <p className="text-xs text-foreground-muted">{role}</p>}
                 </div>
                 <div className="flex items-center gap-1 shrink-0">
@@ -428,6 +448,23 @@ export default function PartyDetail({
             </div>
           </dialog>
         </>
+      )}
+      {listings.length > 0 && (
+        <section className="border-t border-border py-6">
+          <h2 className="font-semibold">{t("From the board")}</h2>
+          <ul className="mt-2 flex flex-col gap-1 text-sm">
+            {listings.map((listing) => (
+              <li key={listing.id}>
+                <a
+                  href={`${rootOrigin}/board/${listing.id}/`}
+                  className="break-words text-foreground-secondary hover:underline"
+                >
+                  {listing.title}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
       <section className="border-t border-border pt-6">
         <h2 className="font-semibold">{t("Sessions together")}</h2>

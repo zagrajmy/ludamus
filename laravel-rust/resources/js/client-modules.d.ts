@@ -7,3 +7,5 @@ declare module "@client/parley/parley" {
 declare module "@client/combobox" {
   export function wireComboboxes(): void;
 }
+
+declare module "@client/combobox-chips" {}

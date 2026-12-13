@@ -40,6 +40,18 @@ export function StatusBadge({ card, t }: { card: ListingCard; t: T }) {
 }
 
 /** Django's `board/_card.html`. */
+/** Django's `components/_field_pill.html`, one per picked tag. */
+export function TagPill({ name, small = false }: { name: string; small?: boolean }) {
+  return (
+    <span
+      className={`inline-flex min-w-0 max-w-[200px] items-center gap-1 rounded-2xl font-medium bg-warm-200/80 dark:bg-neutral-700 text-warm-700 dark:text-neutral-300 ${small ? "text-xs" : "text-sm px-2.5"} px-2 py-0.5`}
+      title={name}
+    >
+      <span className="truncate">{name}</span>
+    </span>
+  );
+}
+
 function Card({ card, t }: { card: ListingCard; t: T }) {
   return (
     <li>
@@ -55,6 +67,13 @@ function Card({ card, t }: { card: ListingCard; t: T }) {
           {card.title}
         </span>
         <span className="break-words text-sm text-foreground-secondary">{card.what}</span>
+        {card.tags.length > 0 && (
+          <span className="flex flex-wrap gap-1">
+            {card.tags.map((tag) => (
+              <TagPill key={tag} name={tag} small />
+            ))}
+          </span>
+        )}
         <span className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-foreground-secondary">
           <span className="flex min-w-0 items-center gap-1.5">
             <Icon icon={clockMini} className="size-4 shrink-0" />

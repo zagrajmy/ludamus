@@ -10,7 +10,7 @@ import { arrowLeftMini, clockMini, mapPinMini, userMini } from "../../components
 import { type Translate, translator } from "../../i18n";
 import { INPUT } from "../../layouts/Profile";
 import { Shell, type ShellProps } from "../../layouts/Shell";
-import { StatusBadge, seekingLabel } from "./Index";
+import { StatusBadge, TagPill, seekingLabel } from "./Index";
 
 const LABEL = "block mb-1 text-sm font-medium text-foreground";
 const HELP = "mt-1 text-xs text-foreground-muted";
@@ -193,6 +193,15 @@ export default function Detail({
           {card.title}
         </h1>
         <p className="mt-2 break-words text-foreground-secondary">{card.what}</p>
+        {card.tags.length > 0 && (
+          <ul className="mt-3 flex flex-wrap gap-1" aria-label={t("Tags")}>
+            {card.tags.map((tag) => (
+              <li key={tag} className="flex">
+                <TagPill name={tag} />
+              </li>
+            ))}
+          </ul>
+        )}
         <dl className="mt-4 grid gap-2 text-sm text-foreground-secondary">
           <div className="flex min-w-0 items-start gap-2">
             <dt>

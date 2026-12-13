@@ -2143,4 +2143,39 @@ mod panel {
         );
         Ok(())
     }
+
+    /// A listing's tags come from the shared vocabulary; an id outside it saves nothing.
+    #[laravel::test(app = panel_app)]
+    async fn a_listing_with_an_unknown_tag_is_not_saved(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        db::query!(
+            "INSERT INTO tag_category (id, name, slug) VALUES (1, 'Game system', 'game-system');
+             INSERT INTO tag (id, name, slug, search_key, parent_id, category_id)
+             VALUES (7, 'Mörk Borg', 'mork-borg', 'mork borg', NULL, 1);"
+        )
+        .unprepared()
+        .await?;
+        let listing = |tags: serde_json::Value| {
+            serde_json::json!({
+                "seeking": "players", "title": "Table", "what": "Dungeon", "when_text": "Fridays",
+                "contact": "email", "tags": tags,
+            })
+        };
+
+        app.post("/board/create/")
+            .cookie("sessionid", SESSION_KEY)
+            .json(listing(serde_json::json!(["7", "999"])))
+            .await
+            .assert_invalid(&["tags"]);
+        assert_eq!(count("SELECT COUNT(*) FROM listing WHERE author_id = ?", 1).await?, 0);
+
+        app.post("/board/create/")
+            .cookie("sessionid", SESSION_KEY)
+            .json(listing(serde_json::json!(["7"])))
+            .await
+            .assert_status(302);
+        let tagged = count("SELECT COUNT(*) FROM listing_picked_tags WHERE tag_id = ?", 7).await?;
+        assert_eq!(tagged, 1, "a known tag is saved with the listing");
+        Ok(())
+    }
 }

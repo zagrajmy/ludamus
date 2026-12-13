@@ -2,10 +2,12 @@ import { Link, router, usePage } from "@inertiajs/react";
 import { type FormEvent, useState } from "react";
 
 import type { Choice } from "../../generated/Choice";
+import type { ListingTagCategory } from "../../generated/ListingTagCategory";
 
 import { Icon } from "../../components/Icon";
 import { arrowLeftMini } from "../../components/icons";
 import { MarkdownTextarea } from "../../components/MarkdownTextarea";
+import { TesseraCombobox } from "../../components/TesseraCombobox";
 import { translator } from "../../i18n";
 import { INPUT } from "../../layouts/Profile";
 import { Shell, type ShellProps } from "../../layouts/Shell";
@@ -13,14 +15,16 @@ import { Shell, type ShellProps } from "../../layouts/Shell";
 const LABEL = "block mb-1 text-sm font-medium text-foreground";
 const RADIO = "flex items-center gap-2 text-sm text-foreground";
 
-/** Django's `board/create.html`, without the tag picker and header image. */
+/** Django's `board/create.html`, without the header image. */
 export default function Create({
   shell,
   contacts,
+  tagCategories,
   hasContact,
 }: {
   shell: ShellProps;
   contacts: Choice[];
+  tagCategories: ListingTagCategory[];
   hasContact: boolean;
   openForDays: number;
 }) {
@@ -33,12 +37,17 @@ export default function Create({
     const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
     const data = new FormData(form);
     if (submitter?.name) data.set(submitter.name, submitter.value);
-    router.post("/board/create/", data, {
-      preserveState: true,
-      preserveScroll: true,
-      onStart: () => setBusy(true),
-      onFinish: () => setBusy(false),
-    });
+    // The picked tags post as one repeated field.
+    router.post(
+      "/board/create/",
+      { ...Object.fromEntries(data), tags: data.getAll("tags") },
+      {
+        preserveState: true,
+        preserveScroll: true,
+        onStart: () => setBusy(true),
+        onFinish: () => setBusy(false),
+      },
+    );
   };
   const error = (key: string) =>
     errors[key] ? (
@@ -153,6 +162,23 @@ export default function Create({
             )}
             {error("contact")}
           </fieldset>
+          {tagCategories
+            .filter((category) => category.options.length > 0)
+            .map((category) => (
+              <div key={category.slug}>
+                <label htmlFor={`listing-tags-${category.slug}`} className={LABEL}>
+                  {category.name}
+                </label>
+                <TesseraCombobox
+                  id={`listing-tags-${category.slug}`}
+                  name="tags"
+                  options={category.options}
+                  multiple
+                  chips
+                />
+              </div>
+            ))}
+          {error("tags")}
           <div>
             <label htmlFor="id_description" className={LABEL}>
               {t("Description")}

@@ -6,8 +6,10 @@
 //!
 //! Responding, the responses page and party invites live in `board_responses`.
 //!
-//! Not ported yet: the tag facets and the tag picker, the header image, the party picker,
-//! editing and "My listings".
+//! Not ported yet: the tag facets, the header image, the party picker, editing and
+//! "My listings".
+
+use std::collections::BTreeMap;
 
 use laravel::db;
 use laravel::http::Redirect;
@@ -99,6 +101,17 @@ pub(crate) struct ListingCard {
     medium: String,
     place: String,
     author_name: String,
+    // The picked tags' names, by name.
+    tags: Vec<String>,
+}
+
+/// Django's `TagCategoryOptionsDTO`: one category's tags, each by its path from the root.
+#[derive(Serialize, TS)]
+#[ts(export, rename = "ListingTagCategory")]
+pub(crate) struct TagCategory {
+    slug: String,
+    name: String,
+    options: Vec<Choice>,
 }
 
 #[derive(Serialize, TS)]
@@ -179,7 +192,7 @@ fn when(context: &Context, row: &ListingRow) -> String {
     }
 }
 
-fn card(context: &Context, row: &ListingRow) -> ListingCard {
+fn card(context: &Context, row: &ListingRow, tags: &mut BTreeMap<i64, Vec<String>>) -> ListingCard {
     ListingCard {
         id: row.id,
         seeking: Seeking::parse(&row.seeking).unwrap_or(Seeking::Players),
@@ -191,7 +204,122 @@ fn card(context: &Context, row: &ListingRow) -> ListingCard {
         medium: row.medium.clone(),
         place: row.place.clone(),
         author_name: row.author_name.clone(),
+        tags: tags.remove(&row.id).unwrap_or_default(),
     }
+}
+
+#[derive(db::FromRow)]
+struct PickedTag {
+    listing_id: i64,
+    name: String,
+}
+
+/// The tags picked on the sphere's listings, or on one of them, each listing's by name.
+async fn picked_tags(sphere_id: i64, listing_id: Option<i64>) -> laravel::Result<BTreeMap<i64, Vec<String>>> {
+    let rows: Vec<PickedTag> = db::query!(
+        "SELECT p.listing_id AS listing_id, t.name AS name
+           FROM listing_picked_tags p
+           JOIN tag t ON t.id = p.tag_id
+           JOIN listing l ON l.id = p.listing_id
+          WHERE l.sphere_id = {sphere_id} AND ({listing_id} IS NULL OR l.id = {listing_id})
+          ORDER BY t.name, t.id"
+    )
+    .select_as()
+    .await?;
+    let mut tags: BTreeMap<i64, Vec<String>> = BTreeMap::new();
+    for row in rows {
+        tags.entry(row.listing_id).or_default().push(row.name);
+    }
+    Ok(tags)
+}
+
+#[derive(db::FromRow)]
+struct TagRow {
+    id: i64,
+    name: String,
+    parent_id: Option<i64>,
+    category_slug: String,
+    category_name: String,
+}
+
+/// Django's `TagService.picker`: every category with tags, by name, each tag by its path.
+async fn tag_categories() -> laravel::Result<Vec<TagCategory>> {
+    let rows: Vec<TagRow> = db::query!(
+        "SELECT t.id AS id, t.name AS name, t.parent_id AS parent_id, c.slug AS category_slug,
+                c.name AS category_name
+           FROM tag t JOIN tag_category c ON c.id = t.category_id"
+    )
+    .select_as()
+    .await?;
+    let by_id: BTreeMap<i64, &TagRow> = rows.iter().map(|row| (row.id, row)).collect();
+    let path = |row: &TagRow| {
+        let mut names = vec![row.name.as_str()];
+        let mut parent = row.parent_id;
+        while let Some(found) = parent.and_then(|id| by_id.get(&id)) {
+            if names.len() > by_id.len() {
+                break;
+            }
+            names.push(found.name.as_str());
+            parent = found.parent_id;
+        }
+        names.reverse();
+        names.join(" \u{203a} ")
+    };
+    let mut categories: BTreeMap<&str, TagCategory> = BTreeMap::new();
+    for row in &rows {
+        categories
+            .entry(row.category_slug.as_str())
+            .or_insert_with(|| TagCategory {
+                slug: row.category_slug.clone(),
+                name: row.category_name.clone(),
+                options: Vec::new(),
+            })
+            .options
+            .push(Choice {
+                value: row.id.to_string(),
+                label: path(row),
+            });
+    }
+    let mut categories: Vec<TagCategory> = categories.into_values().collect();
+    for category in &mut categories {
+        category
+            .options
+            .sort_by_cached_key(|option| option.label.to_lowercase());
+    }
+    categories.sort_by_cached_key(|category| category.name.to_lowercase());
+    Ok(categories)
+}
+
+#[derive(db::FromRow)]
+struct TagId {
+    id: i64,
+}
+
+async fn tag_ids() -> laravel::Result<Vec<i64>> {
+    let rows: Vec<TagId> = db::query!("SELECT id FROM tag").select_as().await?;
+    Ok(rows.into_iter().map(|row| row.id).collect())
+}
+
+/// Django's `TypedMultipleChoiceField(coerce=int)` over every tag.
+fn clean_tags(context: &Context, raw: &[String], known: &[i64], errors: &mut InvalidInput) -> Vec<i64> {
+    let mut picked = Vec::new();
+    for value in raw {
+        match value.trim().parse::<i64>() {
+            Ok(id) if known.contains(&id) => {
+                if !picked.contains(&id) {
+                    picked.push(id);
+                }
+            }
+            _ => {
+                let message = context
+                    .locale
+                    .t("Select a valid choice. %(value)s is not one of the available choices.");
+                errors.add("tags", message.replace("%(value)s", value));
+                return Vec::new();
+            }
+        }
+    }
+    picked
 }
 
 /// Django's `_BoardGate`: the board lives on the root sphere only.
@@ -263,11 +391,12 @@ pub(crate) async fn index(Query(query): Query<BoardQuery>, request: Request) -> 
     let pages = total.saturating_add(PAGE_SIZE - 1) / PAGE_SIZE;
     let page = query.page.unwrap_or(1).clamp(1, pages.max(1));
     let skip = usize::try_from(page.saturating_sub(1).saturating_mul(PAGE_SIZE)).unwrap_or_default();
+    let mut tags = picked_tags(sphere_id, None).await?;
     let listings: Vec<ListingCard> = matching
         .into_iter()
         .skip(skip)
         .take(usize::try_from(PAGE_SIZE).unwrap_or_default())
-        .map(|row| card(&context, row))
+        .map(|row| card(&context, row, &mut tags))
         .collect();
     let filtered = seeking.is_some() || !q.is_empty() || closed;
     let filters = BoardFilters {
@@ -338,11 +467,12 @@ pub(crate) async fn create(request: Request) -> laravel::Result<Response> {
     };
     let channels = contact_channels(viewer.id).await?;
     let contacts = contact_choices(&context, &channels);
+    let tag_categories = tag_categories().await?;
     set_title(&context, &context.locale.t("Add listing"), false);
     let shell = shell(&context).await?;
     Ok(inertia::render(
         "Board/Create",
-        props! { shell, contacts, hasContact => !channels.is_empty(), openForDays => OPEN_FOR_DAYS },
+        props! { shell, contacts, tagCategories => tag_categories, hasContact => !channels.is_empty(), openForDays => OPEN_FOR_DAYS },
     )
     .into_response())
 }
@@ -360,6 +490,7 @@ pub(crate) struct ListingInput {
     place: Option<String>,
     seats: Option<String>,
     contact: Option<String>,
+    tags: Option<Vec<String>>,
     publish: Option<String>,
 }
 
@@ -374,6 +505,7 @@ struct Cleaned {
     place: String,
     seats: Option<i64>,
     contact: &'static str,
+    tags: Vec<i64>,
 }
 
 fn text(value: Option<&String>) -> String {
@@ -397,7 +529,7 @@ fn seats(context: &Context, value: Option<&String>, errors: &mut InvalidInput) -
 }
 
 /// Django's `ListingForm`, with its rule that a listing says when, drafts too.
-fn clean(context: &Context, input: &ListingInput) -> Result<Cleaned, InvalidInput> {
+fn clean(context: &Context, input: &ListingInput, known_tags: &[i64]) -> Result<Cleaned, InvalidInput> {
     let t = |msgid: &str| context.locale.t(msgid);
     let mut errors = InvalidInput::new();
     let required = t("This field is required.");
@@ -438,6 +570,12 @@ fn clean(context: &Context, input: &ListingInput) -> Result<Cleaned, InvalidInpu
         parsed
     };
     let seats = seats(context, input.seats.as_ref(), &mut errors);
+    let tags = clean_tags(
+        context,
+        input.tags.as_deref().unwrap_or_default(),
+        known_tags,
+        &mut errors,
+    );
     let contact = match input.contact.as_deref() {
         Some("discord") => Some("discord"),
         Some("email") => Some("email"),
@@ -466,6 +604,7 @@ fn clean(context: &Context, input: &ListingInput) -> Result<Cleaned, InvalidInpu
         place,
         seats,
         contact,
+        tags,
     })
 }
 
@@ -495,7 +634,8 @@ pub(crate) async fn store(request: Request) -> laravel::Result<Response> {
         return Ok(sign_in(&context));
     };
     let input: ListingInput = request.validate().await?;
-    let listing = clean(&context, &input)?;
+    let listing = clean(&context, &input, &tag_ids().await?)?;
+    let tags = &listing.tags;
     let publish = input.publish.is_some();
     let author_id = viewer.id;
     if publish {
@@ -513,18 +653,31 @@ pub(crate) async fn store(request: Request) -> laravel::Result<Response> {
         ("draft", None)
     };
     let sphere_id = context.sphere.id;
-    let id = db::query!(
-        "INSERT INTO listing (seeking, title, what, description, seats, medium, place, starts_at, when_text,
+    let id = db::transaction(async |tx| {
+        let id = db::query!(
+            tx,
+            "INSERT INTO listing (seeking, title, what, description, seats, medium, place, starts_at, when_text,
                contact, status, opened_at, header_image, header_image_original_name, creation_time, author_id,
                sphere_id, party_id)
          VALUES ({listing.seeking}, {listing.title}, {listing.what}, {listing.description}, {listing.seats},
                {listing.medium}, {listing.place}, {listing.starts_at}, {listing.when_text}, {listing.contact},
                {status}, {opened_at}, '', '', {now}, {author_id}, {sphere_id}, NULL)
          RETURNING id"
-    )
-    .insert_returning_id()
-    .await?
-    .or_abort(500)?;
+        )
+        .insert_returning_id()
+        .await?
+        .or_abort(500)?;
+        for tag_id in tags {
+            db::query!(
+                tx,
+                "INSERT INTO listing_picked_tags (listing_id, tag_id) VALUES ({id}, {tag_id})"
+            )
+            .insert()
+            .await?;
+        }
+        Ok(id)
+    })
+    .await?;
     tracing::info!(listing = id, author = author_id, status, "listing created");
     let message = if publish {
         context.locale.t("Listing published.")
@@ -571,7 +724,7 @@ pub(crate) async fn show(Params(id): Params<i64>, request: Request) -> laravel::
     };
     let party_members = board_responses::party_members(row.party_id).await?;
     let listing = ListingDetail {
-        card: card(&context, &row),
+        card: card(&context, &row, &mut picked_tags(context.sphere.id, Some(id)).await?),
         description: crate::markdown::to_html(&row.description),
         seats: row.seats,
         contact: if row.contact == "discord" {

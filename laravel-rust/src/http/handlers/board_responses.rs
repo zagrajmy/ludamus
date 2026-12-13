@@ -773,3 +773,87 @@ async fn ring_invited(
     )
     .await
 }
+
+/// A listing the party came from, as the party's page links it.
+#[derive(Serialize, TS)]
+#[ts(export, rename = "PartyListing")]
+pub(crate) struct PartyListing {
+    id: i64,
+    title: String,
+}
+
+/// One party member's address, as the board shared it with the viewer.
+#[derive(Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub(crate) struct MemberContact {
+    user_id: i64,
+    contact: PartyContact,
+}
+
+#[derive(db::FromRow)]
+struct PartyListingRow {
+    id: i64,
+    title: String,
+    author_id: i64,
+}
+
+/// Django's `ListingService.party_listings`: the published listings that formed or fed the
+/// party, and the addresses the viewer swapped through them. The caller has already read
+/// the party through the viewer's own membership.
+pub(crate) async fn party_listings(
+    party_id: i64,
+    viewer_id: i64,
+) -> laravel::Result<(Vec<PartyListing>, Vec<MemberContact>)> {
+    let rows: Vec<PartyListingRow> = db::query!(
+        "SELECT l.id AS id, l.title AS title, l.author_id AS author_id
+           FROM listing l
+          WHERE l.status <> 'draft'
+            AND (l.party_id = {party_id}
+                 OR EXISTS (SELECT 1 FROM listing_response r WHERE r.listing_id = l.id AND r.party_id = {party_id}))
+          ORDER BY l.opened_at DESC"
+    )
+    .select_as()
+    .await?;
+    let mut contacts: Vec<MemberContact> = Vec::new();
+    let mut put = |user_id: i64, contact: PartyContact| {
+        contacts.retain(|known| known.user_id != user_id);
+        contacts.push(MemberContact { user_id, contact });
+    };
+    for row in &rows {
+        if row.author_id == viewer_id {
+            let joined: Vec<ResponseRow> = db::default_connection()?
+                .query(concat!(
+                    "SELECT * FROM (",
+                    response_select!("WHERE r.listing_id = ?"),
+                    ") WHERE stage = 'joined' ORDER BY id"
+                ))
+                .bind(row.id)
+                .select_as()
+                .await?;
+            for response in joined {
+                put(
+                    response.user_id,
+                    party_contact(&response.contact, &response.discord, &response.email),
+                );
+            }
+            continue;
+        }
+        if let Some(own) = own(row.id, viewer_id).await?
+            && Stage::parse(&own.stage) == Stage::Joined
+        {
+            put(
+                row.author_id,
+                party_contact(&own.author_contact, &own.author_discord, &own.author_email),
+            );
+        }
+    }
+    let listings = rows
+        .into_iter()
+        .map(|row| PartyListing {
+            id: row.id,
+            title: row.title,
+        })
+        .collect();
+    Ok((listings, contacts))
+}
