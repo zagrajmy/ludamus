@@ -12,6 +12,7 @@ mod i18n;
 pub mod jobs;
 mod mail_file;
 mod markdown;
+mod mcp;
 mod moderation_mail;
 mod ods;
 pub mod parley_push;

@@ -292,7 +292,7 @@ async fn writable(request: &Request, slug: &str) -> laravel::Result<Result<(Cont
     }
 }
 
-async fn owned(event_id: i64, map_id: i64) -> laravel::Result<bool> {
+pub(crate) async fn owned(event_id: i64, map_id: i64) -> laravel::Result<bool> {
     let found = db::query!("SELECT COUNT(*) FROM event_map WHERE id = {map_id} AND event_id = {event_id}")
         .scalar::<i64>()
         .await?
@@ -466,15 +466,9 @@ pub(crate) async fn attach(
     }
     let input: AttachInput = request.validate().await?;
     let mut wanted = input.spaces.unwrap_or_default();
-    wanted.sort_unstable();
-    wanted.dedup();
-    let ours: Vec<IdRow> = db::query!("SELECT id FROM space WHERE event_id = {event_id}")
-        .select_as()
-        .await?;
-    let ours: HashSet<i64> = ours.into_iter().map(|row| row.id).collect();
-    if let Some(stranger) = wanted.iter().find(|id| !ours.contains(id)) {
+    if let Err(stranger) = attach_spaces(event_id, map_id, &mut wanted).await? {
         let echo = MapFormEcho {
-            space_ids: wanted.clone(),
+            space_ids: wanted,
             spaces_error: Some(
                 context
                     .locale
@@ -485,11 +479,31 @@ pub(crate) async fn attach(
         };
         return render_page(&context, event, slug, Some(echo)).await;
     }
+    done(&context, &slug, "Venues on the map updated.")
+}
+
+/// Django's `EventMapService.attach_spaces`: the map (already checked to be the event's)
+/// now draws exactly these spaces, sorted and deduplicated in place. The first id that is
+/// not one of the event's spaces refuses the whole set and writes nothing.
+pub(crate) async fn attach_spaces(
+    event_id: i64,
+    map_id: i64,
+    wanted: &mut Vec<i64>,
+) -> laravel::Result<Result<(), i64>> {
+    wanted.sort_unstable();
+    wanted.dedup();
+    let ours: Vec<IdRow> = db::query!("SELECT id FROM space WHERE event_id = {event_id}")
+        .select_as()
+        .await?;
+    let ours: HashSet<i64> = ours.into_iter().map(|row| row.id).collect();
+    if let Some(stranger) = wanted.iter().find(|id| !ours.contains(id)) {
+        return Ok(Err(*stranger));
+    }
     db::transaction(async |tx| {
         db::query!(tx, "DELETE FROM event_map_spaces WHERE eventmap_id = {map_id}")
             .delete()
             .await?;
-        for space_id in &wanted {
+        for space_id in wanted.iter() {
             db::query!(
                 tx,
                 "INSERT INTO event_map_spaces (eventmap_id, space_id) VALUES ({map_id}, {space_id})"
@@ -506,20 +520,18 @@ pub(crate) async fn attach(
         spaces = wanted.len(),
         "event map venues set"
     );
-    done(&context, &slug, "Venues on the map updated.")
+    Ok(Ok(()))
 }
 
-pub(crate) async fn destroy(
-    Params((slug, map_id)): Params<(String, i64)>,
-    request: Request,
-) -> laravel::Result<Response> {
-    let (context, event) = match writable(&request, &slug).await? {
-        Ok(found) => found,
-        Err(response) => return Ok(response),
-    };
-    let event_id = event.0;
-    if !owned(event_id, map_id).await? {
-        return not_found(&context, &slug);
+/// Django's `EventMapService.delete`, scoped to the event: the map's pages, its spaces and
+/// the map itself, then the page pictures. The deleted map's name, or `None` when the event
+/// has no such map.
+pub(crate) async fn delete(event_id: i64, map_id: i64) -> laravel::Result<Option<String>> {
+    let name = db::query!("SELECT name FROM event_map WHERE id = {map_id} AND event_id = {event_id}")
+        .scalar::<String>()
+        .await?;
+    if name.is_none() {
+        return Ok(None);
     }
     let stranded: Vec<PageRow> =
         db::query!("SELECT event_map_id AS map_id, image FROM event_map_page WHERE event_map_id = {map_id}")
@@ -543,5 +555,20 @@ pub(crate) async fn destroy(
     .await?;
     remove_files(&stranded.into_iter().map(|row| row.image).collect::<Vec<_>>());
     tracing::info!(map = map_id, event = event_id, "event map deleted");
+    Ok(name)
+}
+
+pub(crate) async fn destroy(
+    Params((slug, map_id)): Params<(String, i64)>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let (context, event) = match writable(&request, &slug).await? {
+        Ok(found) => found,
+        Err(response) => return Ok(response),
+    };
+    let event_id = event.0;
+    if delete(event_id, map_id).await?.is_none() {
+        return not_found(&context, &slug);
+    }
     done(&context, &slug, "Map deleted.")
 }

@@ -32,6 +32,8 @@ pub(crate) mod handlers {
     pub(crate) mod event_setup;
     pub(crate) mod feed;
     pub(crate) mod landing;
+    pub(crate) mod mcp;
+    pub(crate) mod mcp_oauth;
     pub(crate) mod media;
     pub(crate) mod notifications;
     pub(crate) mod offers;

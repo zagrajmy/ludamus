@@ -1,0 +1,160 @@
+//! A tool's arguments, read the way pydantic validates Django's input models in lax mode:
+//! every field is checked, each failure is noted as `field: message` in pydantic's words,
+//! and the call is refused with all of them at once.
+
+use serde_json::{Map, Value};
+
+use crate::mcp::tools::ToolError;
+
+enum Read<T> {
+    Valid(T),
+    Missing,
+    Invalid,
+}
+
+pub(crate) struct Args {
+    map: Map<String, Value>,
+    errors: Vec<String>,
+}
+
+const REQUIRED: &str = "Field required";
+const NOT_INT: &str = "Input should be a valid integer";
+const NOT_BOOL: &str = "Input should be a valid boolean";
+const NOT_STRING: &str = "Input should be a valid string";
+
+fn int(value: &Value) -> Result<i64, &'static str> {
+    match value {
+        Value::Bool(flag) => Ok(i64::from(*flag)),
+        Value::Number(number) => number.as_i64().map_or_else(
+            || match number.as_f64() {
+                Some(float) if float.fract() == 0.0 => format!("{float:.0}").parse().map_err(|_unparsed| NOT_INT),
+                _ => Err("Input should be a valid integer, got a number with a fractional part"),
+            },
+            Ok,
+        ),
+        Value::String(text) => text
+            .trim()
+            .parse()
+            .map_err(|_unparsed| "Input should be a valid integer, unable to parse string as an integer"),
+        Value::Null | Value::Array(_) | Value::Object(_) => Err(NOT_INT),
+    }
+}
+
+fn boolean(value: &Value) -> Result<bool, &'static str> {
+    const UNREADABLE: &str = "Input should be a valid boolean, unable to interpret input";
+    match value {
+        Value::Bool(flag) => Ok(*flag),
+        Value::Number(number) => match number.as_i64() {
+            Some(0) => Ok(false),
+            Some(1) => Ok(true),
+            _ => Err(UNREADABLE),
+        },
+        Value::String(text) => match text.trim().to_lowercase().as_str() {
+            "0" | "off" | "f" | "false" | "n" | "no" => Ok(false),
+            "1" | "on" | "t" | "true" | "y" | "yes" => Ok(true),
+            _ => Err(UNREADABLE),
+        },
+        Value::Null | Value::Array(_) | Value::Object(_) => Err(NOT_BOOL),
+    }
+}
+
+impl Args {
+    pub(crate) const fn new(map: Map<String, Value>) -> Self {
+        Self {
+            map,
+            errors: Vec::new(),
+        }
+    }
+
+    /// Drops arguments a wrapper has already read, so the tool never sees them.
+    pub(crate) fn strip(&mut self, fields: &[&str]) {
+        for field in fields {
+            self.map.remove(*field);
+        }
+    }
+
+    fn note(&mut self, field: &str, message: &str) {
+        self.errors.push(format!("{field}: {message}"));
+    }
+
+    /// The field's value parsed, `Missing` when the call left it out, or `Invalid` (noted).
+    fn read<T>(&mut self, field: &str, parse: fn(&Value) -> Result<T, &'static str>) -> Read<T> {
+        let Some(value) = self.map.get(field) else {
+            return Read::Missing;
+        };
+        match parse(value) {
+            Ok(parsed) => Read::Valid(parsed),
+            Err(message) => {
+                self.note(field, message);
+                Read::Invalid
+            }
+        }
+    }
+
+    fn required<T: Default>(&mut self, field: &str, parse: fn(&Value) -> Result<T, &'static str>) -> T {
+        match self.read(field, parse) {
+            Read::Valid(value) => value,
+            Read::Missing => {
+                self.note(field, REQUIRED);
+                T::default()
+            }
+            Read::Invalid => T::default(),
+        }
+    }
+
+    pub(crate) fn int(&mut self, field: &str) -> i64 {
+        self.required(field, int)
+    }
+
+    pub(crate) fn flag(&mut self, field: &str, default: bool) -> bool {
+        match self.read(field, boolean) {
+            Read::Valid(value) => value,
+            Read::Missing | Read::Invalid => default,
+        }
+    }
+
+    pub(crate) fn string(&mut self, field: &str) -> String {
+        self.required(field, |value| value.as_str().map(str::to_owned).ok_or(NOT_STRING))
+    }
+
+    /// A required `list[int]`: each item that fails is noted under `field.index`.
+    pub(crate) fn ints(&mut self, field: &str) -> Vec<i64> {
+        let Some(value) = self.map.get(field).cloned() else {
+            self.note(field, REQUIRED);
+            return Vec::new();
+        };
+        let Value::Array(items) = value else {
+            self.note(field, "Input should be a valid list");
+            return Vec::new();
+        };
+        let mut read = Vec::with_capacity(items.len());
+        for (index, item) in items.iter().enumerate() {
+            match int(item) {
+                Ok(number) => read.push(number),
+                Err(message) => self.note(&format!("{field}.{index}"), message),
+            }
+        }
+        read
+    }
+
+    /// A string pydantic caps with `max_length`.
+    pub(crate) fn text(&mut self, field: &str, max_length: usize) -> String {
+        let value = self.string(field);
+        if value.chars().count() > max_length {
+            let message = format!("String should have at most {max_length} characters");
+            self.note(field, &message);
+        }
+        value
+    }
+
+    /// Refuses the call with every problem noted, as Django's `validate_arguments` words it.
+    pub(crate) fn finish(self) -> Result<(), ToolError> {
+        if self.errors.is_empty() {
+            return Ok(());
+        }
+        Err(ToolError::Message(format!(
+            "Invalid arguments: {}",
+            self.errors.join("; ")
+        )))
+    }
+}
