@@ -182,8 +182,8 @@ async fn store(panel: &Panel, list: List, input: ColumnsInput) -> laravel::Resul
         "INSERT INTO event_panel_settings (event_id, facilitator_columns, proposal_columns)
          VALUES ({event_id}, COALESCE({facilitators}, '[]'), COALESCE({proposals}, '[]'))
          ON CONFLICT (event_id) DO UPDATE SET
-             facilitator_columns = COALESCE({facilitators}, facilitator_columns),
-             proposal_columns = COALESCE({proposals}, proposal_columns)"
+             facilitator_columns = COALESCE({facilitators}, event_panel_settings.facilitator_columns),
+             proposal_columns = COALESCE({proposals}, event_panel_settings.proposal_columns)"
     )
     .insert()
     .await?;
