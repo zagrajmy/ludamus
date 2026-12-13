@@ -263,30 +263,23 @@ mod auth0 {
     }
 
     #[laravel::test(app = auth_app)]
-    async fn a_replayed_code_signs_nobody_in(app: Application) -> laravel::Result<()> {
+    async fn a_replayed_code_or_state_signs_nobody_in(app: Application) -> laravel::Result<()> {
         seed().await?;
         insert_returning_user("returning").await?;
         let spent = Arc::new(Mutex::new(HashSet::new()));
-        let _http = client::fake()
+        let http = client::fake()
             .with(&format!("{TENANT}/oauth/token"), token_endpoint(&spent))
             .with(&format!("{TENANT}/userinfo"), json!({"sub": "returning"}))
             .prevent_stray_requests();
 
         let first = start(&app).await;
-        let used = format!("/crowd/auth0/do/login/callback?state={}&code=once", first.state);
-        app.get(&used)
-            .cookie("sessionid", &first.session)
-            .await
-            .assert_redirect_to(format!("http://{HOST}/"));
-
-        let replayed = app.get(&used).cookie("sessionid", &first.session).await;
-        replayed.assert_redirect_to(format!("http://{HOST}/"));
-        let replay_key = replayed.cookie("sessionid").unwrap_or_default();
-        let replay_row = session(&replay_key).await?.unwrap_or_default();
-        assert!(
-            replay_row.get("_auth_user_id").is_none(),
-            "a spent state signs nobody in"
-        );
+        app.get(format!(
+            "/crowd/auth0/do/login/callback?state={}&code=once",
+            first.state
+        ))
+        .cookie("sessionid", &first.session)
+        .await
+        .assert_redirect_to(format!("http://{HOST}/"));
 
         let second = start(&app).await;
         let reused = app
@@ -297,12 +290,26 @@ mod auth0 {
             .cookie("sessionid", &second.session)
             .await;
         reused.assert_redirect_to(format!("http://{HOST}/"));
-        let key = reused.cookie("sessionid").unwrap_or_default();
-        let row = session(&key).await?.unwrap_or_default();
+        let row = session(&second.session).await?.unwrap_or_default();
         assert!(
             row.get("_auth_user_id").is_none(),
             "a code Auth0 refuses signs nobody in"
         );
+
+        app.get(format!(
+            "/crowd/auth0/do/login/callback?state={}&code=fresh",
+            second.state
+        ))
+        .cookie("sessionid", &second.session)
+        .await
+        .assert_redirect_to(format!("http://{HOST}/"));
+        let after_replay = session(&second.session).await?.unwrap_or_default();
+        assert!(
+            after_replay.get("_auth_user_id").is_none(),
+            "a spent state signs nobody in"
+        );
+        // NOTE: the first sign-in's token and userinfo requests, and the refused code's token request.
+        http.assert_sent_count(3);
         Ok(())
     }
 
