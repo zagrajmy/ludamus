@@ -2420,4 +2420,38 @@ mod panel {
         assert_eq!(cases, 4, "every notice still opens its case");
         Ok(())
     }
+
+    /// A refused write goes back to the page it came from only when `Referer` names this host;
+    /// a sign-in keeps the whole address, query and all, encoded.
+    #[laravel::test(app = panel_app)]
+    async fn a_refusal_returns_only_to_a_page_of_this_host(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let hall = insert_space(events.ours, "hall").await?;
+        db::query!("UPDATE sphere_managers SET role = 'coordinator' WHERE user_id = 1")
+            .update()
+            .await?;
+
+        for elsewhere in ["https://evil.test/phish", "//evil.test/phish", "https:/\\evil.test/"] {
+            app.post(format!("/panel/event/ours/venues/{hall}/do/delete"))
+                .header("host", HOST)
+                .cookie("sessionid", SESSION_KEY)
+                .header("referer", elsewhere)
+                .await
+                .assert_redirect_to("/");
+        }
+        app.post(format!("/panel/event/ours/venues/{hall}/do/delete"))
+            .header("host", HOST)
+            .cookie("sessionid", SESSION_KEY)
+            .header("referer", "http://panel.test/panel/event/ours/venues/")
+            .await
+            .assert_redirect_to("http://panel.test/panel/event/ours/venues/");
+        let kept = count("SELECT COUNT(*) FROM space WHERE id = ?", hall).await?;
+        assert_eq!(kept, 1, "a reader's delete changes nothing");
+
+        app.get("/panel/event/ours/venues/?tab=a&b=c")
+            .header("host", HOST)
+            .await
+            .assert_redirect_to("/crowd/auth0/do/login?next=/panel/event/ours/venues/%3Ftab%3Da%26b%3Dc");
+        Ok(())
+    }
 }

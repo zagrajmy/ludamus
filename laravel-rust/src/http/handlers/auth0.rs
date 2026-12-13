@@ -178,6 +178,15 @@ fn url_allowed(url: &str, allowed: &[&str], require_https: bool) -> bool {
         && allowed_once(&url.replace('\\', "/"), allowed, require_https)
 }
 
+/// The page a form was sent from, when `Referer` names this host (or is a bare path), as
+/// Django's `url_has_allowed_host_and_scheme(…, allowed_hosts={request.get_host()})` admits
+/// it; anything else is left for the caller's fallback.
+pub(crate) fn same_site_referer(request: &Request) -> Option<String> {
+    let referer = request.header("referer")?;
+    let host = host(request);
+    url_allowed(referer, &[host.as_str()], scheme(request) == "https").then(|| referer.to_owned())
+}
+
 /// Django's `_is_safe_login_redirect`: the root domain or one of its subdomains.
 fn safe_login_redirect(url: &str, root_domain: &str, require_https: bool) -> bool {
     let netloc = split(url).netloc;

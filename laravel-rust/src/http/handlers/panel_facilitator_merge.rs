@@ -546,10 +546,9 @@ pub(crate) async fn store(Params(slug): Params<String>, request: Request) -> lar
         Ok(merge) => merge,
         Err(refusal) => {
             inertia::flash("error", refusal.message(&panel))?;
-            let back = request
-                .header("referer")
+            let back = crate::http::handlers::auth0::same_site_referer(&request)
                 .filter(|url| url.contains("/facilitators/merge/"))
-                .map_or_else(|| panel.url("facilitators/merge/"), str::to_owned);
+                .unwrap_or_else(|| panel.url("facilitators/merge/"));
             return Ok(Redirect::to(back).into_response());
         }
     };
