@@ -2,6 +2,7 @@ import inertia from "@inertiajs/vite";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import laravel from "laravel-vite-plugin";
+import { readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { defineConfig, lazyPlugins } from "vite-plus";
 
@@ -21,7 +22,23 @@ const coverDesignerModal = {
   },
 };
 
+/** Django's Vite config: every Font Awesome icon name with the style that draws it. */
+const fontAwesomeSvgs = new URL(
+  "../src/ludamus/client/node_modules/@fortawesome/fontawesome-free/svgs/",
+  import.meta.url,
+);
+const konwencikIconStyles = Object.fromEntries(
+  ["regular", "brands", "solid"].flatMap((style) =>
+    readdirSync(fileURLToPath(new URL(`${style}/`, fontAwesomeSvgs)))
+      .filter((file) => file.endsWith(".svg"))
+      .map((file) => [file.slice(0, -4), style]),
+  ),
+);
+
 export default defineConfig({
+  define: {
+    __KONWENCIK_ICON_STYLES__: JSON.stringify(konwencikIconStyles),
+  },
   lint: {
     ignorePatterns: [
       "resources/js/generated/**",

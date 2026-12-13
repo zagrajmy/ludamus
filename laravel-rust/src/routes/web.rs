@@ -530,6 +530,15 @@ fn organiser_back_office_routes(route: &mut Router) {
     staff_case_routes(route);
     board_routes(route);
     cover_design_routes(route);
+    konwencik_routes(route);
+}
+
+/// Django's `panel:konwencik-export` and `panel:konwencik-export-settings`.
+fn konwencik_routes(route: &mut Router) {
+    use crate::http::handlers::panel_konwencik;
+    route.get("/panel/event/{slug}/export/", panel_konwencik::index);
+    route.get("/panel/event/{slug}/export/{pk}/", panel_konwencik::show);
+    route.post("/panel/event/{slug}/export/{pk}/", panel_konwencik::update);
 }
 
 /// Django's `panel:event-cover-designs` and `panel:event-cover-design-asset`.

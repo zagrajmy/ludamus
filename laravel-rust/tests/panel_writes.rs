@@ -2035,4 +2035,71 @@ mod panel {
             .assert_status(404);
         Ok(())
     }
+
+    async fn insert_export(event_id: i64) -> laravel::Result<i64> {
+        db::query!(
+            "INSERT OR IGNORE INTO connection (id, display_name, sphere_id, secret) VALUES (1, 'Sheets', 1, x'00')"
+        )
+        .insert()
+        .await?;
+        let id = db::query!(
+            "INSERT INTO event_integration (kind, implementation, display_name, config_json, connection_id,
+                   event_id, settings_json, questions_snapshot_json, last_run_json)
+             VALUES ('export', 'konwencik-sheet-pusher', 'Agenda', '{{}}', 1, {event_id}, '{{}}', '{{}}', '{{}}')
+             RETURNING id"
+        )
+        .insert_returning_id()
+        .await?;
+        Ok(id.unwrap_or_default())
+    }
+
+    /// The Konwencik export saves only onto the event's own export, and keeps an icon only
+    /// for the event's own attraction kinds.
+    #[laravel::test(app = panel_app)]
+    async fn konwencik_settings_stay_inside_their_event(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let ours = insert_export(events.ours).await?;
+        let sibling = insert_export(events.sibling).await?;
+        let own_kind = insert_category(events.ours, "rpg").await?.to_string();
+        let foreign_kind = insert_category(events.sibling, "larp").await?.to_string();
+        let form = [
+            ("icons-TOTAL_FORMS", "2"),
+            ("icons-0-pk", own_kind.as_str()),
+            ("icons-0-icon", "fa.diceD20"),
+            ("icons-1-pk", foreign_kind.as_str()),
+            ("icons-1-icon", "fa.gamepad"),
+            ("colors-TOTAL_FORMS", "0"),
+        ];
+
+        app.post(format!("/panel/event/ours/export/{sibling}/"))
+            .cookie("sessionid", SESSION_KEY)
+            .form(form)
+            .await
+            .assert_redirect_to("/panel/event/ours/export/");
+        let untouched = count(
+            "SELECT COUNT(*) FROM event_integration WHERE id = ? AND settings_json = '{}'",
+            sibling,
+        )
+        .await?;
+        assert_eq!(untouched, 1, "another event's export is not written");
+
+        app.post(format!("/panel/event/ours/export/{ours}/"))
+            .cookie("sessionid", SESSION_KEY)
+            .form(form)
+            .await
+            .assert_redirect_to(format!("/panel/event/ours/export/{ours}/"));
+        let settings: String = db::query!("SELECT settings_json FROM event_integration WHERE id = {ours}")
+            .scalar()
+            .await?
+            .unwrap_or_default();
+        assert!(
+            settings.contains("fa.diceD20"),
+            "the event's own kind keeps its icon: {settings}"
+        );
+        assert!(
+            !settings.contains("fa.gamepad"),
+            "another event's kind is dropped: {settings}"
+        );
+        Ok(())
+    }
 }
