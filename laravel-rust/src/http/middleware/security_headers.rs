@@ -22,6 +22,11 @@ const MEDIA_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; sandb
 const HEALTH_PATH: &str = "/up";
 const NONCE_LENGTH: usize = 22;
 
+/// The hosts a page frames, which its policy's `frame-src` names (Django's `tool_page`
+/// override); a page without it frames nothing.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct FrameHosts(pub(crate) Vec<String>);
+
 tokio::task_local! {
     static NONCE: String;
 }
@@ -33,7 +38,7 @@ pub(crate) fn csp_nonce() -> String {
 }
 
 /// Django's `CSP_POLICY`, in its directive order, with the `PostHog` and Parley additions.
-fn content_security_policy(nonce: &str, settings: &deployment::Deployment) -> String {
+fn content_security_policy(nonce: &str, settings: &deployment::Deployment, frames: Option<&FrameHosts>) -> String {
     let mut connect = vec!["'self'".to_owned()];
     let analytics = !settings.posthog_api_key.is_empty();
     if analytics {
@@ -62,6 +67,10 @@ fn content_security_policy(nonce: &str, settings: &deployment::Deployment) -> St
     ];
     if analytics {
         directives.push("worker-src 'self' blob:".to_owned());
+    }
+    if let Some(FrameHosts(hosts)) = frames {
+        let sources: Vec<String> = hosts.iter().map(|host| format!("https://{host}")).collect();
+        directives.push(format!("frame-src {}", sources.join(" ")).trim_end().to_owned());
     }
     directives.join("; ")
 }
@@ -108,18 +117,16 @@ impl Middleware for SecurityHeaders {
 
         let media = path.starts_with("/media/");
         let settings = deployment::settings();
-        let policy = (!media && deployment::csp_enabled()).then(|| {
-            let nonce = laravel::str::random(NONCE_LENGTH);
-            let policy = content_security_policy(&nonce, &settings);
-            (nonce, policy)
-        });
-        let mut response = match &policy {
-            Some((nonce, _)) => NONCE.scope(nonce.clone(), next.run(request)).await,
+        let nonce = (!media && deployment::csp_enabled()).then(|| laravel::str::random(NONCE_LENGTH));
+        let mut response = match &nonce {
+            Some(nonce) => NONCE.scope(nonce.clone(), next.run(request)).await,
             None => next.run(request).await,
         };
 
-        if let Some((_, policy)) = &policy {
-            set(&mut response, "content-security-policy", policy);
+        if let Some(nonce) = &nonce {
+            let frames = response.extensions().get::<FrameHosts>();
+            let policy = content_security_policy(nonce, &settings, frames);
+            set(&mut response, "content-security-policy", &policy);
         }
         if media {
             set(&mut response, "content-security-policy", MEDIA_POLICY);

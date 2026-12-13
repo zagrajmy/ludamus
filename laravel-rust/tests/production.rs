@@ -202,4 +202,34 @@ mod production {
             .assert_header("x-content-type-options", "nosniff");
         Ok(())
     }
+
+    /// Django's `tool_page`: the catalogue tool's frame is the one frame a page's policy allows.
+    #[laravel::test(app = production_app)]
+    async fn a_tool_page_frames_only_the_tools_own_hosts(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        db::query!(
+            "INSERT INTO external_tool (name, slug, url, allowed_domains, is_active, creation_time, modification_time)
+             VALUES ('Tables', 'tables', 'https://tables.example.test:8443/start', 'login.example.test', 1,
+                   '2030-01-01 00:00:00', '2030-01-01 00:00:00')"
+        )
+        .insert()
+        .await?;
+        let page = app
+            .get("/tools/tables/")
+            .header("host", HOST)
+            .header("x-forwarded-proto", "https")
+            .await;
+        page.assert_status(200).assert_header_contains(
+            "content-security-policy",
+            "; frame-src https://tables.example.test:8443 https://login.example.test",
+        );
+        let about = app
+            .get("/about/")
+            .header("host", HOST)
+            .header("x-forwarded-proto", "https")
+            .await;
+        let policy = about.header("content-security-policy").unwrap_or_default().to_owned();
+        assert!(!policy.contains("frame-src"), "another page frames nothing: {policy}");
+        Ok(())
+    }
 }

@@ -5,7 +5,7 @@ use laravel::http::{HeaderValue, Middleware, Next};
 use laravel::prelude::*;
 
 pub(crate) use handle_inertia_requests::HandleInertiaRequests;
-pub(crate) use security_headers::{SecurityHeaders, csp_nonce};
+pub(crate) use security_headers::{FrameHosts, SecurityHeaders, csp_nonce};
 
 /// Django's CSRF header name: a script that read the token from a `csrfmiddlewaretoken`
 /// field sends it as `X-CSRFToken`, which `PreventRequestForgery` checks as `X-CSRF-TOKEN`.
