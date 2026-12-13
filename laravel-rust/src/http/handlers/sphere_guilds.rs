@@ -233,7 +233,7 @@ async fn clean(context: &Context, input: &GuildInput) -> laravel::Result<(String
             }
             Ok(()) if errors.is_empty() => {
                 let original = file.client_name().chars().take(NAME_MAX_LENGTH).collect::<String>();
-                logo = Some((uploads::store("guilds", &original, &bytes)?, original));
+                logo = Some((uploads::store("guilds", &original, &bytes).await?, original));
             }
             Ok(()) => {}
         }

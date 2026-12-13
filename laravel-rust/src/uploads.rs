@@ -3,6 +3,10 @@
 
 use std::path::PathBuf;
 
+use laravel::config::Section;
+
+use crate::gcs::Bucket;
+
 const MAX_IMAGE_SIZE: usize = 8 * 1024 * 1024;
 /// SAFETY: a small file can still decode to a huge bitmap, so the pixel count is capped too.
 const MAX_IMAGE_PIXELS: u64 = 24_000_000;
@@ -190,13 +194,93 @@ pub(crate) fn problem(locale: crate::http::context::Locale, problem: &str) -> St
     }
 }
 
+/// Django's media settings: `MEDIA_ROOT` on disk, or the bucket the three `GS_` settings name.
+#[derive(Clone, Section)]
+pub(crate) struct MediaSettings {
+    #[env("MEDIA_ROOT")]
+    root: String,
+    #[env("GS_BUCKET_NAME")]
+    bucket: String,
+    #[env("GS_CREDENTIALS_JSON")]
+    credentials: String,
+    #[env("GS_LOCATION")]
+    location: String,
+    #[env("STORAGE_EMULATOR_HOST")]
+    emulator: String,
+}
+
+/// Django's `STORAGES["default"]`: GCS when all three `GS_` settings are set, else the disk.
+fn bucket() -> laravel::Result<Option<Bucket>> {
+    let settings = laravel::config().section::<MediaSettings>().clone();
+    Bucket::from_settings(
+        &settings.bucket,
+        &settings.credentials,
+        &settings.location,
+        &settings.emulator,
+    )
+    .map_err(laravel::Error::msg)
+}
+
 pub(crate) fn media_root() -> PathBuf {
-    std::env::var_os("MEDIA_ROOT").map_or_else(|| PathBuf::from("../src/ludamus/media"), PathBuf::from)
+    let root = laravel::config().section::<MediaSettings>().root.clone();
+    if root.is_empty() {
+        PathBuf::from("../src/ludamus/media")
+    } else {
+        PathBuf::from(root)
+    }
+}
+
+/// `FieldFile.url`: `/media/<name>` on disk, the object's public URL on GCS.
+#[must_use]
+pub fn url(stored: &str) -> String {
+    match bucket() {
+        Ok(Some(bucket)) => bucket.url(stored),
+        Ok(None) | Err(_) => format!("/media/{stored}"),
+    }
+}
+
+/// Whether a stored file may still be there: on disk it is looked at, a bucket is not asked.
+#[must_use]
+pub(crate) fn may_exist(stored: &str) -> bool {
+    match bucket() {
+        Ok(Some(_)) => true,
+        Ok(None) | Err(_) => media_root().join(stored).is_file(),
+    }
+}
+
+/// A stored file's bytes, or `None` when it is gone.
+///
+/// # Errors
+///
+/// Returns why the bucket did not answer.
+pub async fn read(stored: &str) -> laravel::Result<Option<Vec<u8>>> {
+    if let Some(bucket) = bucket()? {
+        return bucket.get(stored).await;
+    }
+    Ok(std::fs::read(media_root().join(stored)).ok())
+}
+
+/// Removes a stored file, logging rather than failing when it cannot, as the callers did on disk.
+pub async fn delete(stored: &str) {
+    let removed = match bucket() {
+        Ok(Some(bucket)) => bucket.delete(stored).await,
+        Ok(None) => {
+            std::fs::remove_file(media_root().join(stored)).map_err(|error| laravel::Error::msg(error.to_string()))
+        }
+        Err(error) => Err(error),
+    };
+    if let Err(error) = removed {
+        tracing::warn!(%error, path = stored, "stored file not deleted");
+    }
 }
 
 /// Django's `unique_upload_to`: `<model>s/<uuid hex><suffix>`, the suffix kept only when
-/// it is one an upload may carry.
-pub(crate) fn store(folder: &str, client_name: &str, bytes: &[u8]) -> laravel::Result<String> {
+/// it is one an upload may carry; written where `STORAGES["default"]` keeps media.
+///
+/// # Errors
+///
+/// Answers 500 when the file could not be written to the disk or the bucket.
+pub async fn store(folder: &str, client_name: &str, bytes: &[u8]) -> laravel::Result<String> {
     let suffix = std::path::Path::new(client_name)
         .extension()
         .and_then(|extension| extension.to_str())
@@ -204,6 +288,13 @@ pub(crate) fn store(folder: &str, client_name: &str, bytes: &[u8]) -> laravel::R
         .filter(|extension| UPLOAD_SUFFIXES.contains(&extension.as_str()))
         .map_or_default(|extension| format!(".{extension}"));
     let name = format!("{folder}/{}{suffix}", laravel::str::uuid().simple());
+    if let Some(bucket) = bucket()? {
+        bucket.put(&name, bytes.to_vec()).await.map_err(|error| {
+            tracing::error!(%error, path = name, "upload not written to the bucket");
+            laravel::abort(500)
+        })?;
+        return Ok(name);
+    }
     let path = media_root().join(&name);
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|error| {

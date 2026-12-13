@@ -973,8 +973,8 @@ async fn details_props(wizard: &Wizard, shown: &Shown, state: &State) -> laravel
         "privateFields": descriptors.iter().filter(|(public, _)| !*public).map(|(_, value)| value).collect::<Vec<_>>(),
         "tracks": tracks,
         "cover": {
-            "url": state.cover_image_temp.as_ref().filter(|path| uploads::media_root().join(path).is_file())
-                .map(|path| format!("/media/{path}")),
+            "url": state.cover_image_temp.as_ref().filter(|path| uploads::may_exist(path))
+                .map(|path| uploads::url(path)),
             "name": state.cover_image_temp_name.clone().unwrap_or_default(),
             "error": errors.get("cover_image").and_then(|problems| problems.first())
                 .map(|problem| locale.t(problem)),
@@ -1092,7 +1092,7 @@ pub(crate) async fn show(Params(slug): Params<String>, request: Request) -> lara
     } else {
         // A fresh visit starts over, its stashed cover with it; one category is picked for
         // the proposer.
-        delete_cover(&mut read_state(&request, &slug)?);
+        delete_cover(&mut read_state(&request, &slug)?).await;
         let state = State {
             category_id: wizard.category.as_ref().map(|category| category.id),
             ..State::default()
@@ -1343,7 +1343,7 @@ pub(crate) async fn details(Params(slug): Params<String>, request: Request) -> l
             }
         },
         None if cover.cover_image_clear.is_some_and(|flag| !flag.is_empty()) => {
-            delete_cover(&mut state);
+            delete_cover(&mut state).await;
             write_state(&request, &slug, &state)?;
         }
         None => {}
@@ -1376,11 +1376,9 @@ pub(crate) struct CoverInput {
 }
 
 /// Django's `_discard_stored_cover`: cleanup only, so a refused delete is a warning.
-fn delete_cover(state: &mut State) {
-    if let Some(path) = state.cover_image_temp.take()
-        && let Err(error) = std::fs::remove_file(uploads::media_root().join(&path))
-    {
-        tracing::warn!(%error, %path, "stashed wizard cover not deleted");
+async fn delete_cover(state: &mut State) {
+    if let Some(path) = state.cover_image_temp.take() {
+        uploads::delete(&path).await;
     }
     state.cover_image_temp_name = None;
 }
@@ -1395,31 +1393,28 @@ async fn stash_cover(state: &mut State, file: &UploadedFile) -> laravel::Result<
     if let Err(problem) = uploads::check_image(&bytes) {
         return Ok(Err(problem));
     }
-    delete_cover(state);
+    delete_cover(state).await;
     let name = file.client_name().chars().take(255).collect::<String>();
     let name = if name.is_empty() { "cover".to_owned() } else { name };
-    state.cover_image_temp = Some(uploads::store("propose-wizard", &name, &bytes)?);
+    state.cover_image_temp = Some(uploads::store("propose-wizard", &name, &bytes).await?);
     state.cover_image_temp_name = Some(name);
     Ok(Ok(()))
 }
 
 /// Django's `pop_wizard_cover`: the stashed cover becomes the session's, under `sessions/`.
-fn pop_cover(state: &State) -> laravel::Result<(String, String)> {
+async fn pop_cover(state: &State) -> laravel::Result<(String, String)> {
     let Some(path) = state.cover_image_temp.as_deref() else {
         return Ok((String::new(), String::new()));
     };
-    let stashed = uploads::media_root().join(path);
-    let Ok(bytes) = std::fs::read(&stashed) else {
+    let Some(bytes) = uploads::read(path).await? else {
         return Ok((String::new(), String::new()));
     };
     let name = state
         .cover_image_temp_name
         .clone()
         .unwrap_or_else(|| "cover".to_owned());
-    let stored = uploads::store("sessions", &name, &bytes)?;
-    if let Err(error) = std::fs::remove_file(&stashed) {
-        tracing::warn!(%error, %path, "stashed wizard cover not deleted");
-    }
+    let stored = uploads::store("sessions", &name, &bytes).await?;
+    uploads::delete(path).await;
     Ok((stored, name))
 }
 
@@ -1575,7 +1570,7 @@ async fn proposal<'a>(
             Locale::Pl => "pl",
         },
         now: stored(laravel::now().timestamp()),
-        cover: pop_cover(state)?,
+        cover: pop_cover(state).await?,
         offered: wizard
             .offers
             .iter()

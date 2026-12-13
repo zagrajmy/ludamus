@@ -1,6 +1,7 @@
 use laravel::Application;
 use laravel::cookie::EncryptCookies;
 use laravel::foundation::ApplicationBuilder;
+use laravel::http::middleware::TrustHosts;
 use laravel::inertia;
 
 use crate::assets;
@@ -10,6 +11,8 @@ use crate::routes;
 // Django's schema as the baseline, then this server's own tables (RELEASE.md, Data and schema
 // ownership). `zagrajmy-rust migrate --force` runs them before a server starts.
 laravel::db::migrations!(fn migrations = "database/migrations");
+
+const DATA_UPLOAD_MAX_MEMORY_SIZE: usize = 5 * 1024 * 1024;
 
 pub fn configure() -> ApplicationBuilder {
     Application::configure()
@@ -47,12 +50,18 @@ pub fn configure() -> ApplicationBuilder {
         .with_middleware(|middleware, config| {
             // NOTE: Django's `SECURE_PROXY_SSL_HEADER` believes `X-Forwarded-Proto` from whoever
             // sends it in production, where the only caller is the reverse proxy on the same host.
-            if config
-                .get::<crate::deployment::Deployment>()
-                .is_some_and(|deployment| deployment.env == "production")
-            {
+            let deployment = config.get::<crate::deployment::Deployment>();
+            if deployment.is_some_and(|deployment| deployment.env == "production") {
                 middleware.trust_proxies(["*"]);
+                // Django's `USE_X_FORWARDED_HOST`: the proxy's `X-Forwarded-Host` is the host.
+                middleware.prepend(crate::http::middleware::ForwardedHost);
             }
+            // Django's `ALLOWED_HOSTS`: any other host gets a 400 before a handler runs.
+            if let Some(deployment) = deployment {
+                middleware.replace(TrustHosts::only(crate::deployment::trusted_hosts(deployment)));
+            }
+            // Django's `DATA_UPLOAD_MAX_MEMORY_SIZE` in production: a body over 5 MiB, files aside.
+            middleware.append(laravel::http::middleware::LimitBody::bytes(DATA_UPLOAD_MAX_MEMORY_SIZE));
             // Django sets these cookies and reads them back unencrypted.
             middleware.replace(EncryptCookies::except([
                 "sessionid",
@@ -61,11 +70,14 @@ pub fn configure() -> ApplicationBuilder {
                 "ludamus.privacy",
             ]));
             middleware.prepend(crate::http::middleware::ParleyBody);
+            middleware.prepend(crate::http::middleware::DjangoCsrfCookie);
             middleware.prepend(crate::http::middleware::DjangoCsrfHeader);
             middleware.prepend(crate::http::middleware::ImmutableBuildAssets);
             middleware.prepend(crate::http::middleware::SecurityHeaders);
             middleware.prepend(crate::analytics::ReportFaults);
+            middleware.prepend(crate::wide_event::WideEvent);
             middleware.web(|web| {
+                web.prepend(crate::wide_event::NoteRoute);
                 web.append(inertia::middleware(HandleInertiaRequests));
                 web.append(crate::analytics::BrowserPrivacy);
             });

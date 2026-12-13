@@ -67,9 +67,7 @@ struct AvatarFields {
 impl AvatarFields {
     fn picture(&self, source: AvatarSource) -> Option<String> {
         match source {
-            AvatarSource::Uploaded => {
-                (!self.uploaded_avatar.is_empty()).then(|| format!("/media/{}", self.uploaded_avatar))
-            }
+            AvatarSource::Uploaded => (!self.uploaded_avatar.is_empty()).then(|| uploads::url(&self.uploaded_avatar)),
             AvatarSource::Provider => (!self.avatar_url.is_empty()).then(|| self.avatar_url.clone()),
             AvatarSource::Gravatar => gravatar(&self.email),
         }
@@ -165,7 +163,7 @@ pub(crate) async fn update(request: Request) -> laravel::Result<Response> {
             return page(&context, user_id, Some(uploads::problem(locale, problem))).await;
         }
         let name = file.client_name().chars().take(255).collect::<String>();
-        let stored = uploads::store("users", &name, &bytes)?;
+        let stored = uploads::store("users", &name, &bytes).await?;
         db::query!("UPDATE \"user\" SET uploaded_avatar = {stored}, avatar_source = 'uploaded' WHERE id = {user_id}")
             .update()
             .await?;

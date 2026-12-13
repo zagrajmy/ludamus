@@ -1186,7 +1186,7 @@ impl<'a> CardShaper<'a> {
 
     fn cover(&self, row: &SessionRow) -> Option<String> {
         if !row.cover_image.is_empty() {
-            Some(format!("/media/{}", row.cover_image))
+            Some(crate::uploads::url(&row.cover_image))
         } else if self.placeholder_covers {
             Some(placeholder_cover_url(row.id))
         } else {
@@ -1394,7 +1394,7 @@ fn hero(context: &Context, event: &EventRow, moment: &EventMoment, access: &Acce
         } else {
             markdown::to_html(&event.description)
         },
-        cover_url: (!event.cover_image.is_empty()).then(|| format!("/media/{}", event.cover_image)),
+        cover_url: (!event.cover_image.is_empty()).then(|| crate::uploads::url(&event.cover_image)),
         cover_tools: if event.cover_buttons_at_bottom {
             CoverTools::Bottom
         } else {

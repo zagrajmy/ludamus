@@ -361,7 +361,7 @@ async fn write_pages(map_id: i64, pages: &[Page]) -> laravel::Result<Vec<String>
     let mut stored = Vec::new();
     for page in pages {
         stored.push((
-            uploads::store("eventmappages", &page.original, &page.bytes)?,
+            uploads::store("eventmappages", &page.original, &page.bytes).await?,
             page.original.clone(),
         ));
     }
@@ -388,11 +388,9 @@ async fn write_pages(map_id: i64, pages: &[Page]) -> laravel::Result<Vec<String>
     Ok(replaced.into_iter().map(|row| row.image).collect())
 }
 
-fn remove_files(paths: &[String]) {
+async fn remove_files(paths: &[String]) {
     for path in paths.iter().filter(|path| !path.is_empty()) {
-        if let Err(error) = std::fs::remove_file(uploads::media_root().join(path)) {
-            tracing::warn!(%error, path, "replaced map page not removed");
-        }
+        uploads::delete(path).await;
     }
 }
 
@@ -425,7 +423,7 @@ pub(crate) async fn update_map(
     .await?;
     if let Some(pages) = pages {
         let replaced = write_pages(map_id, pages).await?;
-        remove_files(&replaced);
+        remove_files(&replaced).await;
     }
     Ok(())
 }
@@ -573,7 +571,7 @@ pub(crate) async fn delete(event_id: i64, map_id: i64) -> laravel::Result<Option
         Ok(())
     })
     .await?;
-    remove_files(&stranded.into_iter().map(|row| row.image).collect::<Vec<_>>());
+    remove_files(&stranded.into_iter().map(|row| row.image).collect::<Vec<_>>()).await;
     tracing::info!(map = map_id, event = event_id, "event map deleted");
     Ok(name)
 }

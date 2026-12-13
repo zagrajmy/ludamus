@@ -199,7 +199,7 @@ pub(crate) async fn show(request: Request) -> laravel::Result<Response> {
     }
     let settings = settings(context.sphere.id).await?;
     let chat = chat_settings(context.sphere.id).await?;
-    let logo_url = (!settings.logo.is_empty()).then(|| format!("/media/{}", settings.logo));
+    let logo_url = (!settings.logo.is_empty()).then(|| uploads::url(&settings.logo));
     let policies: Vec<Choice> = POLICIES
         .iter()
         .map(|(value, label)| Choice {
@@ -255,7 +255,7 @@ async fn logo_change(
             return Ok(None);
         }
         let name = file.client_name().chars().take(255).collect::<String>();
-        let stored = uploads::store("spheres", &name, &bytes)?;
+        let stored = uploads::store("spheres", &name, &bytes).await?;
         return Ok(Some((stored, name)));
     }
     if checked(input.logo_clear.as_deref()) {

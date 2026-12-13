@@ -3,6 +3,7 @@ import { useSyncExternalStore } from "react";
 import type { Mark } from "./generated/Mark";
 
 import { sessionAttributes, type Session } from "./components/event/schedule";
+import { csrfToken } from "./csrf";
 
 /** Django's `session-bookmarks.ts`: one state per session, shared by every copy of it. */
 export type { Mark };
@@ -55,9 +56,6 @@ export const useBookmarksVersion = (): number =>
     () => 0,
   );
 
-const xsrfToken = () =>
-  decodeURIComponent(document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]*)/)?.[1] ?? "");
-
 const isState = (value: unknown): value is Mark =>
   typeof value === "object" &&
   value !== null &&
@@ -76,7 +74,7 @@ export async function toggleBookmark(session: Session): Promise<void> {
   });
   try {
     const response = await fetch(`/session/${session.id}/bookmark/`, {
-      headers: { "X-XSRF-TOKEN": xsrfToken() },
+      headers: { "X-CSRF-TOKEN": csrfToken() },
       method: "POST",
       signal: AbortSignal.timeout(8000),
     });

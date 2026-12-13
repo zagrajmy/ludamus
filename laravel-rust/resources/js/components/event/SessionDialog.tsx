@@ -4,6 +4,7 @@ import { type FormEvent, useLayoutEffect, useRef, useState } from "react";
 import type { Sync } from "../../generated/Sync";
 import type { EnrollFooterState, Face, Roster, Session } from "./schedule";
 
+import { csrfToken } from "../../csrf";
 import { useT } from "../../i18n";
 import { closeSessionDialog, releaseCards, resetScroll, suppressCard } from "../../session-morph";
 import { Avatar } from "../Avatar";
@@ -608,7 +609,7 @@ function EditPane({ form, onCancel }: { form: SessionEditForm; onCancel: () => v
         headers: {
           Accept: "application/json",
           "hx-request": "true",
-          "X-XSRF-TOKEN": xsrfToken(),
+          "X-CSRF-TOKEN": csrfToken(),
         },
         body,
       });
@@ -689,9 +690,6 @@ const isSync = (value: unknown): value is Sync =>
   typeof (value as Sync).enrolled === "number" &&
   Array.isArray((value as Sync).confirmed);
 
-const xsrfToken = () =>
-  decodeURIComponent(document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]*)/)?.[1] ?? "");
-
 /** Django's `session-enroll-actions.html`: one click in or out, the group page beside it. */
 function EnrollFooter({
   session,
@@ -766,7 +764,7 @@ function EnrollFooter({
           Accept: "application/json",
           "Content-Type": "application/x-www-form-urlencoded",
           "X-Enroll-Footer": "1",
-          "X-XSRF-TOKEN": xsrfToken(),
+          "X-CSRF-TOKEN": csrfToken(),
         },
         body: new URLSearchParams({ [`user_${footer.viewerId}`]: value }),
       });

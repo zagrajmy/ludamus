@@ -307,7 +307,7 @@ async fn cover_change(
         return Ok(None);
     }
     let name = file.client_name().chars().take(255).collect::<String>();
-    Ok(Some((uploads::store("sessions", &name, &bytes)?, name)))
+    Ok(Some((uploads::store("sessions", &name, &bytes).await?, name)))
 }
 
 /// Django's `_diff_cover_image`: a removal names the old address, an upload says so.

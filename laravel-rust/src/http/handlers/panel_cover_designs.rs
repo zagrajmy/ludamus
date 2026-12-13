@@ -70,7 +70,7 @@ pub(crate) async fn index(Params(slug): Params<String>, request: Request) -> lar
             id: row.id,
             event: row.event,
             created: format!("{}+00:00", row.created_at.replacen(' ', "T", 1)),
-            preview: format!("/media/{}", row.preview),
+            preview: uploads::url(&row.preview),
             design: serde_json::from_str(&row.data).unwrap_or_default(),
             assets: (0..row.asset_count)
                 .map(|position| {
@@ -101,14 +101,14 @@ pub(crate) async fn asset(
     .scalar::<String>()
     .await?;
     let image = image.ok_or_else(|| laravel::abort(404))?;
-    let path = uploads::media_root().join(&image);
-    let bytes = std::fs::read(&path).map_err(|error| {
-        tracing::warn!(%error, design_id, position, "cover design image missing");
-        laravel::abort(404)
-    })?;
+    let Some(bytes) = uploads::read(&image).await? else {
+        tracing::warn!(design_id, position, "cover design image missing");
+        return Err(laravel::abort(404));
+    };
+    let path = std::path::Path::new(&image);
     Ok((
         [
-            (header::CONTENT_TYPE, crate::http::handlers::media::content_type(&path)),
+            (header::CONTENT_TYPE, crate::http::handlers::media::content_type(path)),
             (header::CACHE_CONTROL, "private, max-age=3600"),
         ],
         bytes,
@@ -127,12 +127,12 @@ pub(crate) struct Draft {
 /// Django's `CoverDesignRepository.create`: the files first, then the rows; a failed
 /// row write removes the files it would have pointed to.
 pub(crate) async fn keep(event_id: i64, draft: Draft, now: &Stamp) -> laravel::Result<i64> {
-    let mut written = vec![uploads::store("coverdesigns", &draft.preview_name, &draft.preview)?];
+    let mut written = vec![uploads::store("coverdesigns", &draft.preview_name, &draft.preview).await?];
     for (bytes, name) in &draft.assets {
-        match uploads::store("coverdesignassets", name, bytes) {
+        match uploads::store("coverdesignassets", name, bytes).await {
             Ok(path) => written.push(path),
             Err(error) => {
-                discard(&written);
+                discard(&written).await;
                 return Err(error);
             }
         }
@@ -164,16 +164,14 @@ pub(crate) async fn keep(event_id: i64, draft: Draft, now: &Stamp) -> laravel::R
     })
     .await;
     if saved.is_err() {
-        discard(&written);
+        discard(&written).await;
     }
     saved
 }
 
-fn discard(written: &[String]) {
+async fn discard(written: &[String]) {
     for stored in written {
-        if let Err(error) = std::fs::remove_file(uploads::media_root().join(stored)) {
-            tracing::error!(%error, stored, "cover design: a file outlived a failed save");
-        }
+        uploads::delete(stored).await;
     }
 }
 

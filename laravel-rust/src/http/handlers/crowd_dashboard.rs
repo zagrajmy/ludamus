@@ -141,7 +141,7 @@ impl CardRow {
             origin_name: self.origin_name,
             place: self.place,
             role,
-            cover_url: (!self.cover.is_empty()).then(|| format!("/media/{}", self.cover)),
+            cover_url: (!self.cover.is_empty()).then(|| crate::uploads::url(&self.cover)),
             spots_remaining: (self.capacity > 0).then(|| self.capacity.saturating_sub(self.attending).max(0)),
             capacity: self.capacity,
         }
@@ -303,7 +303,7 @@ async fn discover(user_id: i64, now: &Stamp) -> laravel::Result<Vec<DashboardSph
             id: row.id,
             name: row.name,
             url: format!("{}/", crate::deployment::link_origin(&row.domain)),
-            logo_url: (!row.logo.is_empty()).then(|| format!("/media/{}", row.logo)),
+            logo_url: (!row.logo.is_empty()).then(|| crate::uploads::url(&row.logo)),
             upcoming_count: row.upcoming,
             is_subscribed: row.is_subscribed,
         })

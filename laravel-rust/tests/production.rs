@@ -39,6 +39,165 @@ mod production {
         crate::support::remember(app)
     }
 
+    /// Django's production env file, as `docker/compose/prod.yaml` hands it over, read the way
+    /// `main` reads it: the framework's settings derived from Django's names.
+    fn django_env_file_app() -> Application {
+        let database = crate::support::database("production-env-file", "");
+        let django = [
+            ("ENV", "production"),
+            ("DEBUG", "false"),
+            ("SECRET_KEY", "production-test-secret"),
+            ("ALLOWED_HOSTS", ".root.test"),
+            ("ROOT_DOMAIN", HOST),
+            ("SESSION_COOKIE_DOMAIN", ".root.test"),
+            ("AUTH0_DOMAIN", "tenant.test"),
+            ("AUTH0_CLIENT_ID", "client-id"),
+            ("AUTH0_CLIENT_SECRET", "client-secret"),
+            ("EMAIL_URL", "consolemail://"),
+        ];
+        let derived = app::django_env::derived(&laravel::config::Env::from_iter(django));
+        let app = app::configure()
+            .for_testing(env!("CARGO_MANIFEST_DIR"))
+            .with_envs(django)
+            .with_envs(derived)
+            .with_envs([
+                ("APP_ENV", "production".to_owned()),
+                ("DB_CONNECTION", database.connection),
+                ("DATABASE_URL", database.url),
+                ("INERTIA_SSR", "false".to_owned()),
+                ("LOG_LEVEL", "error".to_owned()),
+            ])
+            .create();
+        crate::support::remember(app)
+    }
+
+    fn set_cookies(response: &laravel::testing::TestResponse) -> Vec<String> {
+        response
+            .headers()
+            .get_all("set-cookie")
+            .iter()
+            .filter_map(|value| value.to_str().ok())
+            .map(str::to_owned)
+            .collect()
+    }
+
+    fn cookie<'a>(cookies: &'a [String], name: &str) -> &'a str {
+        cookies
+            .iter()
+            .find(|line| line.starts_with(&format!("{name}=")))
+            .map_or("", String::as_str)
+    }
+
+    /// Without the cookie's value and the two dates, which move with the clock.
+    fn shape(line: &str) -> String {
+        line.split("; ")
+            .skip(1)
+            .filter(|part| !part.starts_with("expires="))
+            .collect::<Vec<_>>()
+            .join("; ")
+    }
+
+    #[laravel::test(app = django_env_file_app)]
+    async fn djangos_env_file_sets_djangos_cookies(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        let started = app
+            .get("/crowd/auth0/do/login?next=/")
+            .header("host", HOST)
+            .header("x-forwarded-proto", "https")
+            .await;
+        started.assert_header_contains("location", "https://tenant.test/authorize");
+        let cookies = set_cookies(&started);
+        // NOTE: what Django 5.2 sends under these settings (`SessionMiddleware`, `set_cookie`).
+        assert_eq!(
+            shape(cookie(&cookies, "sessionid")),
+            "Domain=.root.test; HttpOnly; Max-Age=2592000; Path=/; SameSite=Lax; Secure",
+            "{cookies:?}"
+        );
+        assert!(cookie(&cookies, "sessionid").contains("; expires="), "{cookies:?}");
+        let page = app
+            .get("/about/")
+            .header("host", HOST)
+            .header("x-forwarded-proto", "https")
+            .await;
+        page.assert_status(200);
+        let page_cookies = set_cookies(&page);
+        assert_eq!(
+            cookie(&page_cookies, "ludamus.privacy"),
+            "ludamus.privacy=off; Domain=.root.test; Path=/; SameSite=Lax; Secure",
+            "{page_cookies:?}"
+        );
+        // Django's `csrftoken` under `CSRF_COOKIE_*`: HttpOnly, a year, no domain. The token it
+        // carries reaches scripts as the page's `csrfToken` prop instead.
+        assert_eq!(
+            shape(cookie(&page_cookies, "XSRF-TOKEN")),
+            "HttpOnly; Max-Age=31449600; Path=/; SameSite=Lax; Secure",
+            "{page_cookies:?}"
+        );
+        Ok(())
+    }
+
+    /// Django's `DATA_UPLOAD_MAX_MEMORY_SIZE`: 5 MiB of form data is read, more is refused.
+    #[laravel::test(app = django_env_file_app)]
+    async fn a_form_body_over_five_mebibytes_is_refused(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        let form = |bytes: usize| format!("language=en&next=/&pad={}", "a".repeat(bytes));
+        let within = app
+            .post("/language/")
+            .header("host", HOST)
+            .header("x-forwarded-proto", "https")
+            .header("sec-fetch-site", "same-origin")
+            .header("content-type", "application/x-www-form-urlencoded")
+            .body(form(4 * 1024 * 1024))
+            .await;
+        within.assert_status(302);
+        app.post("/language/")
+            .header("host", HOST)
+            .header("x-forwarded-proto", "https")
+            .header("sec-fetch-site", "same-origin")
+            .header("content-type", "application/x-www-form-urlencoded")
+            .body(form(5 * 1024 * 1024))
+            .await
+            .assert_status(413);
+        let cookies = set_cookies(&within);
+        assert_eq!(
+            shape(cookie(&cookies, "django_language")),
+            "Domain=.root.test; Max-Age=31536000; Path=/; SameSite=Lax; Secure",
+            "Django's `LANGUAGE_COOKIE_*`: {cookies:?}"
+        );
+        Ok(())
+    }
+
+    #[laravel::test(app = django_env_file_app)]
+    async fn a_host_outside_allowed_hosts_is_refused_and_the_proxys_host_is_the_host(
+        app: Application,
+    ) -> laravel::Result<()> {
+        seed().await?;
+        app.get("/about/")
+            .header("host", "evil.test")
+            .header("x-forwarded-proto", "https")
+            .await
+            .assert_status(400);
+        app.get("/about/")
+            .header("host", "www.root.test")
+            .header("x-forwarded-proto", "https")
+            .await
+            .assert_status(404);
+        let page = app
+            .get("/about/")
+            .header("host", "web:8000")
+            .header("x-forwarded-host", HOST)
+            .header("x-forwarded-proto", "https")
+            .await;
+        page.assert_status(200);
+        let props = page.assert_inertia().page().props.clone();
+        assert_eq!(
+            props["shell"]["links"]["login"].as_str(),
+            Some("/crowd/auth0/do/login?next=https%3A//root.test/about/"),
+            "links name the forwarded host"
+        );
+        Ok(())
+    }
+
     async fn seed() -> laravel::Result<()> {
         crate::support::build_schema().await?;
         db::query!(

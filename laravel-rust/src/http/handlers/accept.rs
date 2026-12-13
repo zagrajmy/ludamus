@@ -274,7 +274,7 @@ pub(crate) async fn show(
             .filter(|email| !email.is_empty())
             .and_then(gravatar),
         contact_email: row.contact_email.clone(),
-        cover_url: (!row.cover_image.is_empty()).then(|| format!("/media/{}", row.cover_image)),
+        cover_url: (!row.cover_image.is_empty()).then(|| crate::uploads::url(&row.cover_image)),
         seats: row.participants_limit,
         length: duration_label(&row.duration),
         min_age: row.min_age,

@@ -24,6 +24,60 @@ impl Middleware for DjangoCsrfHeader {
     }
 }
 
+/// Django's `USE_X_FORWARDED_HOST`, on in production: the host a request names is the proxy's
+/// `X-Forwarded-Host` when it sends one, and the handlers read it as `Host`. The kernel has already
+/// dropped the header from a peer that is not a trusted proxy.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct ForwardedHost;
+
+impl Middleware for ForwardedHost {
+    async fn handle(&self, mut request: Request, next: Next) -> laravel::Result<Response> {
+        if let Some(host) = request.headers().get("x-forwarded-host").cloned() {
+            request.headers_mut().insert("host", host);
+        }
+        Ok(next.run(request).await)
+    }
+}
+
+/// Django's `CSRF_COOKIE_*` on the framework's `XSRF-TOKEN` cookie: `HttpOnly`, in Django's
+/// attribute order, Secure in production. No script reads it; pages hand the token to scripts as
+/// the `csrfToken` prop (`resources/js/csrf.ts`), as Django's pages hand it over in the markup.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct DjangoCsrfCookie;
+
+impl Middleware for DjangoCsrfCookie {
+    async fn handle(&self, request: Request, next: Next) -> laravel::Result<Response> {
+        let mut response = next.run(request).await;
+        let cookies: Vec<HeaderValue> = response.headers().get_all("set-cookie").iter().cloned().collect();
+        response.headers_mut().remove("set-cookie");
+        for cookie in cookies {
+            let rewritten = cookie
+                .to_str()
+                .ok()
+                .and_then(|line| line.strip_prefix("XSRF-TOKEN="))
+                .and_then(|rest| {
+                    let mut parts = rest.split(';').map(str::trim);
+                    let value = parts.next()?;
+                    let max_age = parts.find_map(|part| part.strip_prefix("Max-Age=")?.parse().ok());
+                    let line = crate::django_cookie::header(
+                        "XSRF-TOKEN",
+                        value,
+                        &crate::django_cookie::Attributes {
+                            domain: None,
+                            max_age,
+                            now: laravel::time::Timestamp::now().as_second(),
+                            http_only: true,
+                            secure: crate::django_cookie::secure(),
+                        },
+                    );
+                    HeaderValue::from_str(&line).ok()
+                });
+            response.headers_mut().append("set-cookie", rewritten.unwrap_or(cookie));
+        }
+        Ok(response)
+    }
+}
+
 /// A body under `/parley/` that does not parse for its content type: the chat's endpoints
 /// answer it in JSON, as Django's `_guarded` does, after their sign-in check.
 #[derive(Debug, Clone, Copy)]

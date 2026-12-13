@@ -1,7 +1,6 @@
 //! The signed-in person's Personal Information (Django's `ProfilePageView` with `UserForm`)
 //! and the language switch under it (Django's `set_language`).
 
-use laravel::cookie::Cookie;
 use laravel::db;
 use laravel::http::Redirect;
 use laravel::inertia::{self, props};
@@ -305,11 +304,27 @@ pub(crate) async fn set_language(request: Request) -> laravel::Result<Response> 
         Locale::Pl => "pl",
     };
     tracing::info!(language = value, "language chosen");
-    Ok(redirect
-        .with_cookie(
-            Cookie::new("django_language", value)
-                .max_age(laravel::time::SignedDuration::from_hours(24 * 365))
-                .http_only(false),
-        )
-        .into_response())
+    // Django's `LANGUAGE_COOKIE_*`: a year, on the session's domain, Secure in production.
+    let cookie = crate::django_cookie::header(
+        "django_language",
+        value,
+        &crate::django_cookie::Attributes {
+            domain: crate::django_cookie::session_domain(),
+            max_age: Some(LANGUAGE_COOKIE_AGE),
+            now: laravel::time::Timestamp::now().as_second(),
+            http_only: false,
+            secure: crate::django_cookie::secure(),
+        },
+    );
+    let mut response = redirect.into_response();
+    response.headers_mut().append(
+        "set-cookie",
+        cookie
+            .parse()
+            .map_err(|error| laravel::Error::msg(format!("the language cookie: {error}")))?,
+    );
+    Ok(response)
 }
+
+/// Django's `LANGUAGE_COOKIE_AGE`.
+const LANGUAGE_COOKIE_AGE: i64 = 60 * 60 * 24 * 365;

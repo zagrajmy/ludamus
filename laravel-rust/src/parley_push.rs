@@ -84,7 +84,7 @@ fn base_url(agent_host: &str) -> String {
 
 /// `JwtSigner.__init__`: the setting may carry its line breaks escaped. Django's
 /// `load_pem_private_key` takes a PKCS#8 key and a PKCS#1 one, whose PEM label names RSA.
-fn load_key(pem: &str) -> laravel::Result<RsaKeyPair> {
+pub(crate) fn load_key(pem: &str) -> laravel::Result<RsaKeyPair> {
     let pem = pem.replace("\\n", "\n");
     let pkcs1 = pem.lines().next().is_some_and(|label| label.contains("RSA"));
     let body: String = pem
@@ -137,7 +137,11 @@ impl Signer {
         let settings = laravel::config().section::<ParleyWorker>().clone();
         Ok(Self {
             key: load_key(&settings.signing_private_key)?,
-            agent_host: settings.agent_host.trim().to_owned(),
+            // NOTE: Django's settings name a deployment's Worker `parley.<ROOT_DOMAIN>` when unset.
+            agent_host: crate::deployment::parley_agent_host(&crate::deployment::settings())
+                .unwrap_or_default()
+                .trim()
+                .to_owned(),
         })
     }
 
@@ -164,10 +168,9 @@ pub(crate) fn jti() -> laravel::Result<String> {
 
 /// The Worker's address and the key, or why there is none.
 fn configured() -> Result<ParleyWorker, Unconfigured> {
-    let settings = laravel::config().section::<ParleyWorker>().clone();
-    if settings.agent_host.trim().is_empty() {
-        return Err(Unconfigured::NoAgentHost);
-    }
+    let mut settings = laravel::config().section::<ParleyWorker>().clone();
+    settings.agent_host =
+        crate::deployment::parley_agent_host(&crate::deployment::settings()).ok_or(Unconfigured::NoAgentHost)?;
     if settings.signing_private_key.trim().is_empty() {
         return Err(Unconfigured::NoSigningKey);
     }

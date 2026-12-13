@@ -97,9 +97,9 @@ pub(crate) fn decode(
 }
 
 /// Stores a checked upload the way the panel does; the stored path and the original name.
-pub(crate) fn store(folder: &str, filename: &str, content: &[u8]) -> laravel::Result<(String, String)> {
+pub(crate) async fn store(folder: &str, filename: &str, content: &[u8]) -> laravel::Result<(String, String)> {
     let name: String = filename.chars().take(255).collect();
-    Ok((uploads::store(folder, &name, content)?, name))
+    Ok((uploads::store(folder, &name, content).await?, name))
 }
 
 #[cfg(test)]

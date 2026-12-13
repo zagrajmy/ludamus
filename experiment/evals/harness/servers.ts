@@ -217,6 +217,7 @@ const rustEnvironment = (
 
   return {
     ...process.env,
+    ALLOWED_HOSTS: file.get("ALLOWED_HOSTS"),
     APP_DEBUG: "false",
     APP_ENV: "production",
     APP_KEY: `base64:${randomBytes(32).toString("base64")}`,

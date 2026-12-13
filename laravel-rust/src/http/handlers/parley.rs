@@ -20,7 +20,7 @@ pub(crate) const RETENTION_HOURS: i64 = 30 * 24;
 
 /// Django's `chat_configured`: the chat runs only where a Worker can be reached.
 fn configured() -> bool {
-    std::env::var("PARLEY_AGENT_HOST").is_ok_and(|host| !host.is_empty())
+    crate::deployment::parley_agent_host(&crate::deployment::settings()).is_some()
 }
 
 /// Django's `PARLEY_OPEN`: someone signed in has somewhere to chat on this sphere's site.

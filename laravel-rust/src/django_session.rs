@@ -288,37 +288,32 @@ pub(crate) fn auth_hash(password: &str, secret: &str) -> String {
 /// Django's session cookie for `session_key`: `SESSION_COOKIE_DOMAIN`, and Secure in production.
 #[must_use]
 pub(crate) fn cookie(session_key: &str, now: i64) -> String {
-    let age = cookie_age();
-    let expires = instant(now.saturating_add(age)).strftime("%a, %d %b %Y %H:%M:%S GMT");
-    format!(
-        "sessionid={session_key}; expires={expires}; HttpOnly; Max-Age={age}; Path=/; SameSite=Lax{}",
-        cookie_flags()
+    crate::django_cookie::header(
+        "sessionid",
+        session_key,
+        &crate::django_cookie::Attributes {
+            domain: crate::django_cookie::session_domain(),
+            max_age: Some(cookie_age()),
+            now,
+            http_only: true,
+            secure: crate::django_cookie::secure(),
+        },
     )
 }
 
-/// The cookie Django's `delete_cookie` sends for the session.
+/// The cookie Django's `delete_cookie` sends for the session: no `Secure`, since Django adds it
+/// there only for `__Secure-` and `__Host-` names and `SameSite=None`.
 #[must_use]
 pub(crate) fn cleared_cookie() -> String {
-    format!(
-        "sessionid=\"\"; expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; Path=/; SameSite=Lax{}",
-        cookie_flags()
+    crate::django_cookie::header(
+        "sessionid",
+        "",
+        &crate::django_cookie::Attributes {
+            domain: crate::django_cookie::session_domain(),
+            max_age: Some(0),
+            ..crate::django_cookie::Attributes::default()
+        },
     )
-}
-
-fn cookie_flags() -> String {
-    let domain = std::env::var("SESSION_COOKIE_DOMAIN").unwrap_or_default();
-    let domain = if domain.is_empty() {
-        String::new()
-    } else {
-        format!("; Domain={domain}")
-    };
-    // NOTE: Django's settings set `SESSION_COOKIE_SECURE` from `ENV`, not from a variable of its own.
-    let secure = if crate::deployment::is_production() {
-        "; Secure"
-    } else {
-        ""
-    };
-    format!("{domain}{secure}")
 }
 
 const BASE62: &[u8] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";

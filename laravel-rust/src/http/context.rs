@@ -226,6 +226,16 @@ impl Context {
             remember_language(viewer, stated(language.as_deref(), request.header("accept-language"))).await?;
             subscribe_visit(viewer.id, sphere.id, &stored(now)).await?;
         }
+        crate::wide_event::annotate(request, "sphere_id", sphere.id);
+        crate::wide_event::annotate(request, "user_id", viewer.as_ref().map(|viewer| viewer.id));
+        crate::wide_event::annotate(
+            request,
+            "language",
+            match locale {
+                Locale::En => "en",
+                Locale::Pl => "pl",
+            },
+        );
         let uri = request.uri();
 
         Ok(Self {
