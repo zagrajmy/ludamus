@@ -322,6 +322,17 @@ struct Claimed {
 /// it, one updates and the other gets nothing.
 async fn claim(worker: &str, now: Timestamp) -> laravel::Result<Option<Claimed>> {
     let at = stored(now);
+    // A read first, so an idle worker never takes SQLite's write lock.
+    let due = db::query!(
+        "SELECT COUNT(*) FROM rust_job
+          WHERE (state = 'pending' AND run_at <= {at}) OR (state = 'running' AND locked_until <= {at})"
+    )
+    .scalar::<i64>()
+    .await?
+    .unwrap_or(0);
+    if due == 0 {
+        return Ok(None);
+    }
     let until = stored(now.checked_add(LEASE).unwrap_or(now));
     db::query!(
         "UPDATE rust_job SET state = 'running', attempts = attempts + 1, locked_by = {worker}, locked_until = {until}
