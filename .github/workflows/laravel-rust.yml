@@ -59,9 +59,6 @@ jobs:
       - name: Lint (rustfmt, Clippy, generated types)
         working-directory: laravel-rust
         run: bash scripts/lint.sh
-      - name: Tests
-        working-directory: laravel-rust
-        run: cargo test --locked
       # The pages import Django's client scripts from src/ludamus/client/src
       # and resolve their packages from its node_modules.
       - name: Django client packages
@@ -80,6 +77,11 @@ jobs:
       - name: Type-check the pages
         working-directory: laravel-rust
         run: npm run types:check
+      # The server answers in Polish from the catalog the build writes
+      # (resources/js/i18n/pl.json), so the tests run after it.
+      - name: Tests
+        working-directory: laravel-rust
+        run: cargo test --locked
 
   server:
     runs-on: ubuntu-latest
