@@ -12,14 +12,30 @@ Run from the repository root:
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
-import random
 import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
+
+# NOTE: only modules that load without configured settings are imported here;
+# main() reads .env.e2e and calls django.setup() before any of them is used.
+sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "src"))
+
+import django
+from django.test import RequestFactory
+from django.utils import timezone, translation
+from django.utils.formats import date_format
+from django.utils.translation.trans_real import get_language_from_request
+
+from ludamus.gates.web.django.templatetags.date_tags import (
+    date_leaf,
+    format_datetime_range,
+    short_date,
+)
 
 ROOT = Path(__file__).resolve().parents[4]
 PACKAGE = ROOT / "experiment" / "packages" / "i18n"
@@ -79,31 +95,18 @@ def _load_env() -> None:
         os.environ.setdefault(key.strip(), value.strip().strip("'\""))
 
 
-_load_env()
-sys.path.insert(0, str(ROOT / "src"))
-
-import django
-
-django.setup()
-
-from django.test import RequestFactory
-from django.utils import timezone, translation
-from django.utils.formats import date_format
-from django.utils.translation.trans_real import get_language_from_request
-
-from ludamus.gates.web.django.templatetags.date_tags import (
-    date_leaf,
-    format_datetime_range,
-    short_date,
-)
-
-
 def _sqlite(moment: datetime) -> str:
     text = moment.astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S")
     return f"{text}.{moment.microsecond:06d}" if moment.microsecond else text
 
 
-def _moments(rng: random.Random) -> list[datetime]:
+def _draw(index: int, bound: int) -> int:
+    """Return a repeatable number below `bound` for the index-th draw of SEED."""
+    digest = hashlib.sha256(f"{SEED}:{index}".encode()).digest()
+    return int.from_bytes(digest[:8], "big") % bound
+
+
+def _moments() -> list[datetime]:
     fixed = [
         datetime(2026, 9, 4, 14, 0, tzinfo=UTC),
         datetime(2026, 3, 29, 0, 59, tzinfo=UTC),
@@ -119,10 +122,11 @@ def _moments(rng: random.Random) -> list[datetime]:
     drawn = [
         start
         + timedelta(
-            seconds=rng.randrange(12 * 365 * 86400),
-            microseconds=rng.choice([0, rng.randrange(1, 10**6)]),
+            seconds=_draw(3 * index, 12 * 365 * 86400),
+            microseconds=_draw(3 * index + 1, 2)
+            * (1 + _draw(3 * index + 2, 10**6 - 1)),
         )
-        for _ in range(RANDOM_MOMENTS)
+        for index in range(RANDOM_MOMENTS)
     ]
     return fixed + drawn
 
@@ -144,12 +148,12 @@ def _leaf(start: datetime, end: datetime | None) -> dict[str, object]:
     }
 
 
-def _date_cases(rng: random.Random) -> list[dict[str, object]]:
+def _date_cases() -> list[dict[str, object]]:
     cases: list[dict[str, object]] = []
     spans = [timedelta(hours=hours) for hours in (0, 1, 5, 7, 30, 80, 24 * 400)]
     for locale in ("en", "pl"):
         with translation.override(locale):
-            for moment in _moments(rng):
+            for number, moment in enumerate(_moments()):
                 local = timezone.localtime(moment)
                 value = _sqlite(moment)
                 cases.extend(
@@ -162,7 +166,7 @@ def _date_cases(rng: random.Random) -> list[dict[str, object]]:
                     }
                     for spec in FORMATS
                 )
-                end = moment + rng.choice(spans)
+                end = moment + spans[_draw(1000 + number, len(spans))]
                 window = SimpleNamespace(start_time=moment, end_time=end)
                 window_fields = {
                     "end": _sqlite(end),
@@ -215,9 +219,10 @@ def _negotiation_cases() -> list[dict[str, object]]:
 
 
 def main() -> None:
-    rng = random.Random(SEED)
+    _load_env()
+    django.setup()
     with patch("django.utils.timezone.now", return_value=NOW):
-        cases = _date_cases(rng) + _negotiation_cases()
+        cases = _date_cases() + _negotiation_cases()
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(cases, ensure_ascii=False, indent=2) + "\n")
     sys.stdout.write(f"{OUT}: {len(cases)} cases\n")
