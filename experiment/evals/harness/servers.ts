@@ -81,9 +81,13 @@ const occupantName = {
   unknown: "an unknown process",
 } as const;
 
+// NOTE: with E2E_DATABASE_URL (postgres://...) the Rust server reads the seed Django's prep
+// made on Postgres (`USE_POSTGRES=1 mise run test:e2e:prep`) instead of dev.e2e.sqlite3.
+const postgresSeed = () => process.env.E2E_DATABASE_URL || undefined;
+
 export const requireSeed = () => {
   const missing = [
-    harnessPaths.database,
+    ...(postgresSeed() === undefined ? [harnessPaths.database] : []),
     path.join(harnessPaths.e2e, ".auth-state.json"),
   ].filter((file) => !existsSync(file));
 
@@ -187,6 +191,17 @@ const djangoFilemailCaptureTheSpecsRead = path.join(
 
 const wizardStateOutgrowsCookieSessions = "file";
 
+const databaseEnvironment = () => {
+  const postgres = postgresSeed();
+
+  return postgres === undefined
+    ? {
+        DATABASE_URL: `sqlite://${harnessPaths.database}?${panelAndWizardWritesNeedReadWrite}`,
+        DB_CONNECTION: "sqlite",
+      }
+    : { DATABASE_URL: postgres, DB_CONNECTION: "pgsql" };
+};
+
 interface RustOrigin {
   readonly appUrl: string;
   readonly port: number;
@@ -209,7 +224,7 @@ const rustEnvironment = (
     AUTH0_CLIENT_ID: file.get("AUTH0_CLIENT_ID") ?? "",
     AUTH0_CLIENT_SECRET: file.get("AUTH0_CLIENT_SECRET") ?? "",
     AUTH0_DOMAIN: file.get("AUTH0_DOMAIN") ?? "",
-    DATABASE_URL: `sqlite://${harnessPaths.database}?${panelAndWizardWritesNeedReadWrite}`,
+    ...databaseEnvironment(),
     DJANGO_SECRET_KEY: secretKey,
     ENABLE_CSP: file.get("ENABLE_CSP"),
     ENV: file.get("ENV"),
