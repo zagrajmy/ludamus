@@ -20,8 +20,8 @@ use crate::http::panel::Named;
 use crate::http::shell::{set_title, shell};
 use crate::mcp::json::dumps;
 use crate::mcp::oauth::{
-    AUTHORIZATION_CODE_TTL_SECONDS, ClientRejection, Issued, Pending, VettedClient, check_client_id,
-    check_redirect_uri, pkce_matches, put_code, split, take_code, vet_document,
+    ClientRejection, Issued, Pending, VettedClient, check_client_id, check_redirect_uri, pkce_matches, put_code, split,
+    take_code, vet_document,
 };
 use crate::mcp::tokens::{self, TOKEN_MAX_AGE_DAYS};
 use crate::mcp::tools::Scope;
@@ -437,21 +437,18 @@ pub(crate) async fn authorize(request: Request) -> laravel::Result<Response> {
 }
 
 /// Django's `approve`: a single-use code that stands for the grant for 60 seconds.
-fn issue(pending: &Pending, user_id: i64, target: Option<(i64, i64)>) -> String {
+async fn issue(pending: &Pending, user_id: i64, target: Option<(i64, i64)>) -> laravel::Result<String> {
     let code = laravel::str::random(43);
     let now = laravel::now().timestamp().as_second();
-    put_code(
-        code.clone(),
-        Issued {
-            client_id: pending.client.client_id.clone(),
-            redirect_uri: pending.client.redirect_uri.clone(),
-            code_challenge: pending.code_challenge.clone(),
-            user_id,
-            target,
-            expires_at: now.saturating_add(AUTHORIZATION_CODE_TTL_SECONDS),
-        },
-    );
-    code
+    let issued = Issued {
+        client_id: pending.client.client_id.clone(),
+        redirect_uri: pending.client.redirect_uri.clone(),
+        code_challenge: pending.code_challenge.clone(),
+        user_id,
+        target,
+    };
+    put_code(&code, &issued, now).await?;
+    Ok(code)
 }
 
 #[laravel::input]
@@ -524,7 +521,7 @@ pub(crate) async fn decide(request: Request) -> laravel::Result<Response> {
     } else {
         None
     };
-    let code = issue(&pending, viewer.id, target);
+    let code = issue(&pending, viewer.id, target).await?;
     tracing::info!(
         user_id = viewer.id,
         client = pending.client.client_id,
@@ -561,14 +558,16 @@ pub(crate) async fn token(request: Request) -> laravel::Result<Response> {
         ));
     }
     let now = laravel::now().timestamp().as_second();
-    let issued = take_code(input.code.as_deref().unwrap_or_default(), now).filter(|issued| {
-        Some(issued.client_id.as_str()) == input.client_id.as_deref()
-            && Some(issued.redirect_uri.as_str()) == input.redirect_uri.as_deref()
-            && pkce_matches(
-                input.code_verifier.as_deref().unwrap_or_default(),
-                &issued.code_challenge,
-            )
-    });
+    let issued = take_code(input.code.as_deref().unwrap_or_default(), now)
+        .await?
+        .filter(|issued| {
+            Some(issued.client_id.as_str()) == input.client_id.as_deref()
+                && Some(issued.redirect_uri.as_str()) == input.redirect_uri.as_deref()
+                && pkce_matches(
+                    input.code_verifier.as_deref().unwrap_or_default(),
+                    &issued.code_challenge,
+                )
+        });
     let Some(issued) = issued else {
         tracing::info!(client = input.client_id, "MCP OAuth token refused");
         return Ok(token_error("invalid_grant", INVALID_GRANT));

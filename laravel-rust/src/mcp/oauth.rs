@@ -5,11 +5,10 @@
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use laravel::db;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
-use std::collections::HashMap;
-use std::sync::{LazyLock, Mutex};
 
 use crate::mcp::tools::Scope;
 
@@ -248,7 +247,7 @@ impl Pending {
 }
 
 /// Django's `McpIssuedCode`: what a code stands for until it is redeemed.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub(crate) struct Issued {
     pub(crate) client_id: String,
     pub(crate) redirect_uri: String,
@@ -256,24 +255,56 @@ pub(crate) struct Issued {
     pub(crate) user_id: i64,
     // The organizer grant's sphere and event; none for a maintainer grant.
     pub(crate) target: Option<(i64, i64)>,
-    pub(crate) expires_at: i64,
 }
 
-/// Django keeps codes in its shared cache; this server is one process, so they live here.
-static CODES: LazyLock<Mutex<HashMap<String, Issued>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+/// Django's `createcachetable` DDL for the `DatabaseCache` it runs in production. Django's
+/// own entries are pickled under `:1:` keys; this server's are JSON under its own prefix.
+const CACHE_TABLE: &str = r#"CREATE TABLE IF NOT EXISTS "cache_table" (
+    "cache_key" varchar(255) NOT NULL PRIMARY KEY, "value" text NOT NULL, "expires" datetime NOT NULL);
+CREATE INDEX IF NOT EXISTS "cache_table_expires" ON "cache_table" ("expires");"#;
 
-pub(crate) fn put_code(code: String, issued: Issued) {
-    if let Ok(mut codes) = CODES.lock() {
-        let now = issued.expires_at.saturating_sub(AUTHORIZATION_CODE_TTL_SECONDS);
-        codes.retain(|_, kept| kept.expires_at > now);
-        codes.insert(code, issued);
-    }
+/// Django's `_code_key`: the table never holds a redeemable code, only its digest.
+fn code_key(code: &str) -> String {
+    let digest: String = Sha256::digest(code.as_bytes())
+        .iter()
+        .flat_map(|byte| [byte >> 4, byte & 0x0f])
+        .filter_map(|nibble| char::from_digit(u32::from(nibble), 16))
+        .collect();
+    format!("laravel-rust:mcp-oauth-code:{digest}")
+}
+
+fn stored(seconds: i64) -> laravel::Result<String> {
+    let timestamp = laravel::time::Timestamp::from_second(seconds).map_err(|_unrepresentable| laravel::abort(500))?;
+    Ok(crate::http::context::stored(timestamp))
+}
+
+/// Django's `CacheAuthorizationCodeStore.put`: in the database, so every server instance
+/// can redeem it, for `AUTHORIZATION_CODE_TTL_SECONDS`.
+pub(crate) async fn put_code(code: &str, issued: &Issued, now: i64) -> laravel::Result<()> {
+    db::default_connection()?.query(CACHE_TABLE).unprepared().await?;
+    let key = code_key(code);
+    let value = serde_json::to_string(issued).map_err(|_unserializable| laravel::abort(500))?;
+    let expires = stored(now.saturating_add(AUTHORIZATION_CODE_TTL_SECONDS))?;
+    let lapsed = stored(now)?;
+    db::query!("DELETE FROM cache_table WHERE cache_key LIKE 'laravel-rust:mcp-oauth-code:%' AND expires <= {lapsed}")
+        .delete()
+        .await?;
+    db::query!("INSERT INTO cache_table (cache_key, value, expires) VALUES ({key}, {value}, {expires})")
+        .insert()
+        .await?;
+    Ok(())
 }
 
 /// Django's `AuthorizationCodeStore.take`: a code redeems once, and only before it lapses.
-pub(crate) fn take_code(code: &str, now: i64) -> Option<Issued> {
-    let issued = CODES.lock().ok()?.remove(code)?;
-    (issued.expires_at > now).then_some(issued)
+/// The delete is the claim, so of two concurrent redemptions only one gets the row.
+pub(crate) async fn take_code(code: &str, now: i64) -> laravel::Result<Option<Issued>> {
+    db::default_connection()?.query(CACHE_TABLE).unprepared().await?;
+    let key = code_key(code);
+    let now = stored(now)?;
+    let value = db::query!("DELETE FROM cache_table WHERE cache_key = {key} AND expires > {now} RETURNING value")
+        .scalar::<String>()
+        .await?;
+    Ok(value.and_then(|value| serde_json::from_str(&value).ok()))
 }
 
 /// Django's `_pkce_matches`: an RFC 7636 verifier whose S256 digest is the challenge.

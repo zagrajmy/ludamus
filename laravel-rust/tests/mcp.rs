@@ -418,4 +418,68 @@ mod mcp {
         assert_eq!(drawn().await?, Some(1));
         Ok(())
     }
+
+    const CLIENT: &str = "https://client.example/oauth/client.json";
+    const REDIRECT: &str = "http://127.0.0.1:3000/callback";
+    const VERIFIER: &str = "a-verifier-of-at-least-forty-three-characters-0123";
+
+    /// A code as `put_code` stores it, in Django's cache table: under its digest, as JSON.
+    async fn store_code(code: &str, expires: &str) -> laravel::Result<()> {
+        let digest: String = Sha256::digest(code.as_bytes())
+            .iter()
+            .flat_map(|byte| [byte >> 4, byte & 0x0f])
+            .filter_map(|nibble| char::from_digit(u32::from(nibble), 16))
+            .collect();
+        let key = format!("laravel-rust:mcp-oauth-code:{digest}");
+        let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(VERIFIER.as_bytes()));
+        let value = json!({
+            "client_id": CLIENT, "redirect_uri": REDIRECT, "code_challenge": challenge,
+            "user_id": MANAGER, "target": [1, 1],
+        })
+        .to_string();
+        db::query!(
+            r#"CREATE TABLE IF NOT EXISTS "cache_table" ("cache_key" varchar(255) NOT NULL PRIMARY KEY,
+                   "value" text NOT NULL, "expires" datetime NOT NULL)"#
+        )
+        .unprepared()
+        .await?;
+        db::query!("INSERT INTO cache_table (cache_key, value, expires) VALUES ({key}, {value}, {expires})")
+            .insert()
+            .await?;
+        Ok(())
+    }
+
+    fn redeem(code: &str) -> [(&'static str, String); 5] {
+        [
+            ("grant_type", "authorization_code".to_owned()),
+            ("code", code.to_owned()),
+            ("client_id", CLIENT.to_owned()),
+            ("redirect_uri", REDIRECT.to_owned()),
+            ("code_verifier", VERIFIER.to_owned()),
+        ]
+    }
+
+    #[laravel::test(app = mcp_app)]
+    async fn an_authorization_code_redeems_once_and_only_before_it_lapses(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        store_code("fresh-code", "2999-01-01 00:00:00.000000").await?;
+        store_code("lapsed-code", "2000-01-01 00:00:00.000000").await?;
+
+        app.post("/mcp/oauth/token/")
+            .form(redeem("fresh-code"))
+            .await
+            .assert_ok()
+            .assert_json_path("token_type", "Bearer");
+        app.post("/mcp/oauth/token/")
+            .form(redeem("fresh-code"))
+            .await
+            .assert_status(400)
+            .assert_json_path("error", "invalid_grant");
+        app.post("/mcp/oauth/token/")
+            .form(redeem("lapsed-code"))
+            .await
+            .assert_status(400)
+            .assert_json_path("error", "invalid_grant");
+        Ok(())
+    }
 }
