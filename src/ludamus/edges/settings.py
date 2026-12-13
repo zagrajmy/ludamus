@@ -331,6 +331,37 @@ _MEDIA_URL_RULE = (
 )
 
 
+_EMAIL_FLAGS = {"true": True, "1": True, "false": False, "0": False}
+
+
+def _email_flag(config: dict[str, object], name: str) -> bool:
+    raw = str(config.get(name, False)).lower()
+    if raw not in _EMAIL_FLAGS:
+        message = f"EMAIL_URL: {name.lower()} must be True or False."
+        raise ImproperlyConfigured(message)
+    return _EMAIL_FLAGS[raw]
+
+
+def email_encryption(config: dict[str, object]) -> tuple[bool, bool]:
+    """Return (EMAIL_USE_TLS, EMAIL_USE_SSL) for a parsed EMAIL_URL.
+
+    Raises ImproperlyConfigured for a query the mail backend would ignore.
+    """
+    options = config.get("OPTIONS")
+    if isinstance(options, dict) and options:
+        names = ", ".join(sorted(str(name).lower() for name in options))
+        message = (
+            f"EMAIL_URL: unknown options ({names}); "
+            "use email_use_tls or email_use_ssl."
+        )
+        raise ImproperlyConfigured(message)
+    use_tls = _email_flag(config, "EMAIL_USE_TLS")
+    use_ssl = _email_flag(config, "EMAIL_USE_SSL")
+    if use_tls and use_ssl:
+        raise ImproperlyConfigured("EMAIL_URL: choose one of TLS and SSL, not both.")
+    return use_tls, use_ssl
+
+
 def media_url_is_local(media_url: str) -> bool:
     """Say whether this process serves the media itself, off its own domain."""
     parts = urlsplit(media_url)
@@ -624,7 +655,7 @@ EMAIL_HOST = _EMAIL_CONFIG.get("EMAIL_HOST", "")
 EMAIL_PORT = _EMAIL_CONFIG.get("EMAIL_PORT", 25)
 EMAIL_HOST_USER = _EMAIL_CONFIG.get("EMAIL_HOST_USER", "")
 EMAIL_HOST_PASSWORD = _EMAIL_CONFIG.get("EMAIL_HOST_PASSWORD", "")
-EMAIL_USE_TLS = _EMAIL_CONFIG.get("EMAIL_USE_TLS", False)
+EMAIL_USE_TLS, EMAIL_USE_SSL = email_encryption(_EMAIL_CONFIG)
 # Set only by the filemail:// (file-based) dev transport; ignored otherwise.
 EMAIL_FILE_PATH = _EMAIL_CONFIG.get("EMAIL_FILE_PATH")
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL")
