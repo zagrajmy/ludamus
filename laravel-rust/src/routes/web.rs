@@ -70,6 +70,7 @@ pub(crate) fn routes(route: &mut Router) {
     own_tickets_routes(route);
     organiser_round_routes(route);
     organiser_side_routes(route);
+    parley_routes(route);
     // Django's liveness URL, which the e2e harness polls on every target.
     route.get("/healthz/", async || "ok");
 
@@ -516,4 +517,14 @@ fn team_routes(route: &mut Router) {
     route.post("/multiverse/panel/team/invitations/{pk}/do/revoke", sphere_team::revoke);
     route.get("/multiverse/join/{token}/", sphere_team::join);
     route.post("/multiverse/join/{token}/", sphere_team::accept);
+}
+
+/// Round 20B: Django's `parley_mention_unsubscribe*` URLs.
+fn parley_routes(route: &mut Router) {
+    use crate::http::handlers::parley;
+    route.get("/parley/mentions/unsubscribe/{token}/", parley::mention_unsubscribe);
+    route.post(
+        "/parley/mentions/unsubscribe/{token}/do/unsubscribe",
+        parley::mention_unsubscribe_confirm,
+    );
 }

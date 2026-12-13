@@ -1758,4 +1758,44 @@ mod panel {
         );
         Ok(())
     }
+    /// Django's `signing.dumps({"user_id": ...}, salt="ludamus.parley-mention-unsubscribe")`.
+    fn mention_token(user_id: i64, secret_salt: &str) -> String {
+        let value = format!(
+            "{}:1tUZ7a",
+            URL_SAFE_NO_PAD.encode(format!(r#"{{"user_id":{user_id}}}"#))
+        );
+        let signature = URL_SAFE_NO_PAD.encode(salted_hmac(secret_salt, value.as_bytes()));
+        format!("{value}:{signature}")
+    }
+
+    #[laravel::test(app = panel_app)]
+    async fn a_mention_mail_link_stops_only_the_mail_it_was_signed_for(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        let forged = mention_token(1, "another-saltsigner");
+        app.post(format!("/parley/mentions/unsubscribe/{forged}/do/unsubscribe"))
+            .form([("List-Unsubscribe", "One-Click")])
+            .await
+            .assert_status(404);
+        assert_eq!(
+            count("SELECT COUNT(*) FROM parley_mention_mail WHERE user_id = ?", 1).await?,
+            0,
+            "a link signed under another salt turns nobody's mail off"
+        );
+
+        let sound = mention_token(1, "ludamus.parley-mention-unsubscribesigner");
+        app.post(format!("/parley/mentions/unsubscribe/{sound}/do/unsubscribe"))
+            .form([("List-Unsubscribe", "One-Click")])
+            .await
+            .assert_status(200);
+        assert_eq!(
+            count(
+                "SELECT COUNT(*) FROM parley_mention_mail WHERE user_id = ? AND enabled = 0",
+                1
+            )
+            .await?,
+            1,
+            "the signed link turns its own person's mail off"
+        );
+        Ok(())
+    }
 }

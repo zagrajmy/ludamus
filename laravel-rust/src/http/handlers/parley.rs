@@ -1,9 +1,19 @@
-//! Django's chat (parley): whether the shell draws its launcher.
+//! Django's chat (parley): whether the shell draws its launcher, and the mention-mail
+//! unsubscribe link.
 
 use laravel::db;
+use laravel::http::Redirect;
+use laravel::inertia::{self, props};
+use laravel::prelude::*;
+use laravel::routing::Params;
 use laravel::time::{SignedDuration, Timestamp};
+use serde::Serialize;
+use ts_rs::TS;
 
+use crate::django_session::{self, Django};
 use crate::http::context::{Context, stored};
+use crate::http::handlers::crowd::fields;
+use crate::http::shell::{set_title, shell};
 
 /// Django's `PARLEY_SESSION_RETENTION`: how long after an event its rooms stay listed.
 const RETENTION_HOURS: i64 = 30 * 24;
@@ -66,4 +76,73 @@ pub(crate) async fn is_open(context: &Context) -> laravel::Result<bool> {
     .await?
     .unwrap_or(false);
     Ok(open)
+}
+
+/// Django's `PARLEY_MENTION_UNSUBSCRIBE_SALT`.
+const MENTION_UNSUBSCRIBE_SALT: &str = "ludamus.parley-mention-unsubscribe";
+
+/// What the mention-mail unsubscribe page shows (Django's `parley/mention_unsubscribe.html`).
+#[derive(Serialize, TS, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub(crate) enum MentionUnsubscribe {
+    Broken,
+    Confirm,
+    Done,
+}
+
+/// Django's `DjangoParleyMentionUnsubscribeCodec.loads`: whose mail the link stops, if it is sound.
+fn mention_token_user(token: &str) -> Option<i64> {
+    let secret = laravel::config().section::<Django>().secret_key.clone();
+    let payload = django_session::loads(token, MENTION_UNSUBSCRIBE_SALT, &secret, 0, i64::MAX)?;
+    payload.get("user_id")?.as_i64()
+}
+
+async fn mention_page(context: &Context, token: &str, state: MentionUnsubscribe) -> laravel::Result<Response> {
+    set_title(context, &context.locale.t("Chat mention emails"), false);
+    let shell = shell(context).await?;
+    let mut response = inertia::render(
+        "Parley/MentionUnsubscribe",
+        props! { shell, state, action => format!("/parley/mentions/unsubscribe/{token}/do/unsubscribe") },
+    )
+    .into_response();
+    if state == MentionUnsubscribe::Broken {
+        *response.status_mut() = StatusCode::NOT_FOUND;
+    }
+    Ok(response)
+}
+
+/// Django's `UnsubscribePageView`: asks first, since mail scanners prefetch links.
+pub(crate) async fn mention_unsubscribe(Params(token): Params<String>, request: Request) -> laravel::Result<Response> {
+    let context = Context::load(&request).await?;
+    let state = if mention_token_user(&token).is_some() {
+        MentionUnsubscribe::Confirm
+    } else {
+        MentionUnsubscribe::Broken
+    };
+    mention_page(&context, &token, state).await
+}
+
+/// Django's `UnsubscribeActionView.post`: the signed link, not a session, names whose mail stops.
+pub(crate) async fn mention_unsubscribe_confirm(
+    Params(token): Params<String>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let context = Context::load(&request).await?;
+    let input = fields(&request)?;
+    if input.get("List-Unsubscribe").map(String::as_str) != Some("One-Click") {
+        return Ok(Redirect::to(format!("/parley/mentions/unsubscribe/{token}/")).into_response());
+    }
+    let Some(user_id) = mention_token_user(&token) else {
+        tracing::warn!("mention mail unsubscribe refused: bad token");
+        return mention_page(&context, &token, MentionUnsubscribe::Broken).await;
+    };
+    db::query!(
+        "INSERT INTO parley_mention_mail (user_id, enabled, last_sent_at) VALUES ({user_id}, 0, NULL)
+         ON CONFLICT (user_id) DO UPDATE SET enabled = excluded.enabled"
+    )
+    .update()
+    .await?;
+    tracing::info!(user_id, "mention mail turned off by link");
+    mention_page(&context, &token, MentionUnsubscribe::Done).await
 }
