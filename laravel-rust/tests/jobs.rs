@@ -522,6 +522,11 @@ mod runner {
             "its owner hears the seat went"
         );
         assert_eq!(
+            rows("SELECT COUNT(*) FROM notification WHERE kind = 'offer_expired' AND url = 'https://jobs.test/event/con/?session=5'").await?,
+            1,
+            "with a link over HTTPS, as Django's absolute_url builds one off a request"
+        );
+        assert_eq!(
             rows("SELECT COUNT(*) FROM notification WHERE recipient_id = 2").await?,
             0,
             "the other does not"

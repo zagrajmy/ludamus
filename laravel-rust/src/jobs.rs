@@ -698,8 +698,7 @@ async fn root_origin() -> laravel::Result<String> {
         .scalar::<String>()
         .await?
         .unwrap_or_default();
-    let scheme = if domain.contains("localhost") { "http" } else { "https" };
-    Ok(format!("{scheme}://{domain}"))
+    Ok(crate::deployment::link_origin(&domain))
 }
 
 /// This process's name on the rows it claims.

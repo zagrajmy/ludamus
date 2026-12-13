@@ -48,14 +48,8 @@ fn secret() -> String {
     laravel::config().section::<Django>().secret_key.clone()
 }
 
-/// Django's `request.scheme`: production trusts the proxy's `X-Forwarded-Proto`.
 fn scheme(request: &Request) -> &'static str {
-    let production = std::env::var("ENV").is_ok_and(|env| env == "production");
-    if production && request.header("x-forwarded-proto") == Some("https") {
-        "https"
-    } else {
-        "http"
-    }
+    crate::deployment::request_scheme(request)
 }
 
 fn host(request: &Request) -> String {

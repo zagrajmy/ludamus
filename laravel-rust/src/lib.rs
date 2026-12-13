@@ -5,6 +5,7 @@ mod assets;
 mod auth0;
 mod cover_design;
 mod dates;
+mod deployment;
 mod django_session;
 mod enrollment;
 mod http;

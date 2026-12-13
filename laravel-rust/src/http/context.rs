@@ -51,6 +51,7 @@ pub(crate) struct Context {
     pub(crate) query: Option<String>,
     pub(crate) now: Timestamp,
     pub(crate) zone: TimeZone,
+    pub(crate) scheme: &'static str,
 }
 
 async fn sphere_by_domain(domain: &str) -> laravel::Result<Option<Sphere>> {
@@ -226,6 +227,7 @@ impl Context {
             query: uri.query().map(str::to_owned),
             now,
             zone: TimeZone::get("Europe/Warsaw").unwrap_or(TimeZone::UTC),
+            scheme: crate::deployment::request_scheme(request),
         })
     }
 
@@ -248,12 +250,12 @@ impl Context {
 
     #[must_use]
     pub(crate) fn sphere_origin(&self) -> String {
-        format!("http://{}", self.sphere.domain)
+        format!("{}://{}", self.scheme, self.sphere.domain)
     }
 
     #[must_use]
     pub(crate) fn root_origin(&self) -> String {
-        format!("http://{}", self.root_sphere.domain)
+        format!("{}://{}", self.scheme, self.root_sphere.domain)
     }
 
     #[must_use]
