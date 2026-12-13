@@ -385,6 +385,54 @@ mod panel {
     }
 
     #[laravel::test(app = panel_app)]
+    async fn switching_a_spheres_chat_off_queues_its_revocation_and_keeping_it_off_does_not(
+        app: Application,
+    ) -> laravel::Result<()> {
+        seed().await?;
+        db::query!("UPDATE sphere SET parley_enabled = 1, parley_events_enabled = 1 WHERE id = 1")
+            .update()
+            .await?;
+        let keeps_events_only = serde_json::json!({ "encounters_policy": "managers", "parley_enabled": "on" });
+
+        app.post("/multiverse/panel/")
+            .cookie("sessionid", SESSION_KEY)
+            .json(keeps_events_only.clone())
+            .await
+            .assert_redirect_to("/multiverse/panel/");
+        let payload = db::query!("SELECT payload FROM rust_job WHERE kind = 'parley_revocation'")
+            .scalar::<String>()
+            .await?
+            .unwrap_or_default();
+        let job: app::jobs::Job =
+            serde_json::from_str(&payload).map_err(|error| laravel::Error::msg(error.to_string()))?;
+        assert_eq!(
+            job,
+            app::jobs::Job::ParleyRevocation {
+                sphere_id: 1,
+                subject: "*".to_owned()
+            },
+            "closing the events' chats takes back every pass on the sphere"
+        );
+
+        app::jobs::run_due("test", laravel::now().timestamp()).await?;
+        app.post("/multiverse/panel/")
+            .cookie("sessionid", SESSION_KEY)
+            .json(keeps_events_only)
+            .await
+            .assert_redirect_to("/multiverse/panel/");
+        assert_eq!(
+            count(
+                "SELECT COUNT(*) FROM rust_job WHERE kind = 'parley_revocation' AND ? = 1",
+                1
+            )
+            .await?,
+            0,
+            "the unconfigured Worker's revocation was skipped, and a save that closes nothing queues none"
+        );
+        Ok(())
+    }
+
+    #[laravel::test(app = panel_app)]
     async fn an_accepted_proposal_mails_its_presenter_from_a_job(app: Application) -> laravel::Result<()> {
         let events = seed().await?;
         let ours = events.ours;

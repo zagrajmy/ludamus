@@ -4567,6 +4567,7 @@ dependencies = [
  "laravel-rust",
  "mimalloc",
  "qrcode",
+ "ring",
  "roxmltree",
  "serde",
  "serde_json",

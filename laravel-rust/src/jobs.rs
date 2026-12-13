@@ -71,6 +71,9 @@ pub enum Job {
     /// Django's `_expire_offer_workflow`: at an offer's deadline, a party that has not claimed
     /// its seat loses it and the seat rolls on.
     ExpireOffer { participation_id: i64 },
+    /// Django's `deliver_revocations` for one sphere: the chat Worker takes back the passes of
+    /// `subject` (a user id, or `*` for everyone) issued before now.
+    ParleyRevocation { sphere_id: i64, subject: String },
     /// One of Django's periodic sweeps (`inits/sweeps.py`).
     Sweep { sweep: Sweep },
 }
@@ -186,6 +189,7 @@ impl Job {
             Self::Mail(_) => "mail",
             Self::AnnouncementFanout { .. } => "announcement_fanout",
             Self::ExpireOffer { .. } => "expire_offer",
+            Self::ParleyRevocation { .. } => "parley_revocation",
             Self::Sweep { sweep } => sweep.name(),
         }
     }
@@ -193,7 +197,10 @@ impl Job {
     const fn periodic(&self) -> Option<Sweep> {
         match self {
             Self::Sweep { sweep } => Some(*sweep),
-            Self::Mail(_) | Self::AnnouncementFanout { .. } | Self::ExpireOffer { .. } => None,
+            Self::Mail(_)
+            | Self::AnnouncementFanout { .. }
+            | Self::ExpireOffer { .. }
+            | Self::ParleyRevocation { .. } => None,
         }
     }
 }
@@ -476,6 +483,11 @@ async fn perform(job: &Job, now: Timestamp) -> laravel::Result<()> {
         Job::ExpireOffer { participation_id } => {
             let dropped = crate::http::handlers::offers::expire_offer(*participation_id, now).await?;
             tracing::info!(participation_id, dropped, "offer deadline");
+        }
+        Job::ParleyRevocation { sphere_id, subject } => {
+            if crate::parley_push::revoke(*sphere_id, subject, now).await? {
+                tracing::info!(sphere_id, subject, "parley revocation sent");
+            }
         }
         Job::Sweep { sweep } => {
             let handled = run_sweep(*sweep, now).await?;

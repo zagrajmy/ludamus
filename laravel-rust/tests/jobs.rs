@@ -31,6 +31,34 @@ mod runner {
     }
 
     fn jobs_app() -> Application {
+        jobs_app_with(Vec::new())
+    }
+
+    /// A throwaway signing key per test run, as Django's parley helpers make one; none is
+    /// committed.
+    fn parley_key() -> &'static str {
+        static KEY: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+        KEY.get_or_init(|| {
+            let made = std::process::Command::new("openssl")
+                .args(["genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048"])
+                .output()
+                .map_or_else(
+                    |_| String::new(),
+                    |output| String::from_utf8_lossy(&output.stdout).into_owned(),
+                );
+            assert!(made.contains("PRIVATE KEY"), "openssl made a key");
+            made
+        })
+    }
+
+    fn parley_app() -> Application {
+        jobs_app_with(vec![
+            ("PARLEY_AGENT_HOST", "parley.test".to_owned()),
+            ("PARLEY_SIGNING_PRIVATE_KEY", parley_key().replace('\n', "\\n")),
+        ])
+    }
+
+    fn jobs_app_with(extra: Vec<(&'static str, String)>) -> Application {
         let database = scratch(".sqlite3");
         let mail_dir = mail_dir_of(&database.display().to_string());
         drop(std::fs::remove_dir_all(&mail_dir));
@@ -47,6 +75,7 @@ mod runner {
                 ("MAIL_MAILER", "file".to_owned()),
                 ("MAIL_FILE_DIR", mail_dir.display().to_string()),
             ])
+            .with_envs(extra)
             .create()
     }
 
@@ -498,6 +527,84 @@ mod runner {
             0,
             "past the deadline the unclaimed offer is gone"
         );
+        Ok(())
+    }
+
+    fn claims_of(token: &str) -> laravel::Result<serde_json::Value> {
+        use base64::Engine;
+        use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+        use ring::signature::{RSA_PKCS1_2048_8192_SHA256, RsaKeyPair, UnparsedPublicKey};
+
+        let fail = |what: &str| laravel::Error::msg(what.to_owned());
+        let (unsigned, signature) = token.rsplit_once('.').ok_or_else(|| fail("no signature"))?;
+        let body: String = parley_key().lines().filter(|line| !line.starts_with("-----")).collect();
+        let der = base64::engine::general_purpose::STANDARD
+            .decode(body)
+            .map_err(|_e| fail("key"))?;
+        let key = RsaKeyPair::from_pkcs8(&der).map_err(|_e| fail("key"))?;
+        let signature = URL_SAFE_NO_PAD.decode(signature).map_err(|_e| fail("signature"))?;
+        UnparsedPublicKey::new(&RSA_PKCS1_2048_8192_SHA256, key.public().as_ref())
+            .verify(unsigned.as_bytes(), &signature)
+            .map_err(|_e| fail("the signature does not verify"))?;
+        let payload = unsigned.split('.').nth(1).ok_or_else(|| fail("no payload"))?;
+        let json = URL_SAFE_NO_PAD.decode(payload).map_err(|_e| fail("payload"))?;
+        serde_json::from_slice(&json).map_err(|error| laravel::Error::msg(error.to_string()))
+    }
+
+    #[laravel::test(app = parley_app)]
+    async fn a_revocation_reaches_the_worker_signed_and_a_refusal_retries(_app: Application) -> laravel::Result<()> {
+        seed().await?;
+        let http = laravel::http::client::fake().with(
+            "parley.test/*",
+            laravel::http::client::sequence()
+                .push(laravel::http::client::response().status(503))
+                .when_empty(laravel::http::client::response()),
+        );
+        let job = Job::ParleyRevocation {
+            sphere_id: 7,
+            subject: "*".to_owned(),
+        };
+        db::transaction(async |_| jobs::enqueue(&job, at(0)).await).await?;
+
+        assert_eq!(
+            jobs::run_due("worker", at(0)).await?,
+            0,
+            "the Worker's 503 leaves the job to retry"
+        );
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM rust_job WHERE state = 'pending' AND last_error LIKE '%503%'").await?,
+            1,
+            "with the refusal kept"
+        );
+        assert_eq!(jobs::run_due("worker", at(1)).await?, 1, "the retry is delivered");
+
+        let sent = http.sent();
+        assert_eq!(sent.len(), 2, "two attempts reached the Worker");
+        let last = sent.last().ok_or_else(|| laravel::Error::msg("nothing sent"))?;
+        assert_eq!(last.url(), "https://parley.test/revoke");
+        let body: serde_json::Value = last.json().map_err(|error| laravel::Error::msg(error.to_string()))?;
+        let claims = claims_of(body["token"].as_str().unwrap_or_default())?;
+        assert_eq!(claims["aud"], "parley-revocation");
+        assert_eq!(claims["sphere"], "7");
+        assert_eq!(claims["sub"], "*");
+        assert_eq!(claims["revoked_before"], at(1).as_second());
+        assert_eq!(claims["exp"], at(1).as_second().saturating_add(12 * 60 * 60));
+        Ok(())
+    }
+
+    #[laravel::test(app = jobs_app)]
+    async fn an_unconfigured_worker_skips_the_revocation_without_failing(_app: Application) -> laravel::Result<()> {
+        seed().await?;
+        let http = laravel::http::client::fake();
+        let job = Job::ParleyRevocation {
+            sphere_id: 7,
+            subject: "42".to_owned(),
+        };
+        db::transaction(async |_| jobs::enqueue(&job, at(0)).await).await?;
+
+        assert_eq!(jobs::run_due("worker", at(0)).await?, 1, "the job finishes");
+        http.assert_nothing_sent();
+        assert_eq!(rows("SELECT COUNT(*) FROM rust_job").await?, 0, "and is not retried");
         Ok(())
     }
 }

@@ -14,6 +14,7 @@ mod mail_file;
 mod markdown;
 mod moderation_mail;
 mod ods;
+pub mod parley_push;
 mod printing;
 mod propose_form;
 mod tickets;
