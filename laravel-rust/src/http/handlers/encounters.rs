@@ -759,22 +759,6 @@ pub(crate) async fn qr(Params(code): Params<String>, request: Request) -> larave
     Ok(([("content-type", "image/svg+xml")], body).into_response())
 }
 
-/// Django's `get_client_ip`.
-fn client_ip(request: &Request) -> String {
-    let parsed = |value: &str| value.trim().parse::<std::net::IpAddr>().ok();
-    request
-        .header("cf-connecting-ip")
-        .and_then(parsed)
-        .or_else(|| {
-            request
-                .header("x-forwarded-for")
-                .and_then(|list| list.rsplit(',').next())
-                .and_then(parsed)
-        })
-        .unwrap_or_else(|| request.ip())
-        .to_string()
-}
-
 fn back(code: &str) -> Response {
     Redirect::to(format!("/e/{code}/")).into_response()
 }
@@ -790,7 +774,7 @@ pub(crate) async fn rsvp(Params(code): Params<String>, request: Request) -> lara
         Err(response) => return Ok(response),
     };
     let locale = context.locale;
-    let key = format!("encounter_rsvp_rate:{}", client_ip(&request));
+    let key = format!("encounter_rsvp_rate:{}", crate::http::context::client_ip(&request));
     if laravel::rate_limit::attempt(&key, Limit::per(1, RSVP_THROTTLE_SECONDS.seconds()))
         .await?
         .is_err()

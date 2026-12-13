@@ -2356,4 +2356,68 @@ mod panel {
         assert_eq!(tagged, 1, "a known tag is saved with the listing");
         Ok(())
     }
+
+    fn notice(email: &str) -> serde_json::Value {
+        serde_json::json!({
+            "url": "https://panel.test/event/ours/", "category": "harassment",
+            "explanation": "Abuse in the description", "reporter_name": "Reporter",
+            "reporter_email": email, "good_faith": "on",
+        })
+    }
+
+    /// Django's `_over_limit`: five notices an hour from one address, then a refusal that
+    /// opens no case.
+    #[laravel::test(app = panel_app)]
+    async fn the_report_form_takes_five_notices_an_hour_from_one_address(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        for number in 0..5 {
+            app.post("/report/")
+                .header("host", HOST)
+                .header("cf-connecting-ip", "203.0.113.7")
+                .json(notice(&format!("reporter{number}@panel.test")))
+                .await
+                .assert_status(302);
+        }
+        app.post("/report/")
+            .header("host", HOST)
+            .header("cf-connecting-ip", "203.0.113.7")
+            .json(notice("reporter5@panel.test"))
+            .await
+            .assert_invalid(&["form"]);
+        let cases = count("SELECT COUNT(*) FROM moderation_case WHERE id > ?", 0).await?;
+        assert_eq!(cases, 5, "the sixth notice in the hour opens no case");
+        app.post("/report/")
+            .header("host", HOST)
+            .header("cf-connecting-ip", "198.51.100.9")
+            .json(notice("reporter6@panel.test"))
+            .await
+            .assert_status(302);
+        Ok(())
+    }
+
+    /// Django's `_may_receipt`: anyone may type someone else's address, so one address gets
+    /// three receipts a day however many notices name it.
+    #[laravel::test(app = panel_app)]
+    async fn one_address_gets_three_receipts_a_day(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        for number in 0..4 {
+            app.post("/report/")
+                .header("host", HOST)
+                .header("cf-connecting-ip", format!("203.0.113.{number}"))
+                .json(notice("Victim@panel.test"))
+                .await
+                .assert_status(302);
+        }
+        let receipts = db::default_connection()?
+            .query(
+                "SELECT COUNT(*) FROM rust_job WHERE kind = 'mail' AND payload LIKE '%\"to\":\"Victim@panel.test\"%'",
+            )
+            .scalar::<i64>()
+            .await?
+            .unwrap_or_default();
+        assert_eq!(receipts, 3, "the fourth notice naming the address sends it nothing");
+        let cases = count("SELECT COUNT(*) FROM moderation_case WHERE id > ?", 0).await?;
+        assert_eq!(cases, 4, "every notice still opens its case");
+        Ok(())
+    }
 }

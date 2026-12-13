@@ -75,6 +75,11 @@ export default function Report({
         <Form method="post" action="/report/" className="mt-6 space-y-4">
           {({ errors }) => (
             <>
+              {errors.form && (
+                <p className="text-sm text-danger" role="alert">
+                  {errors.form}
+                </p>
+              )}
               <div>
                 <label htmlFor="id_url" className={labelClass}>
                   {t("Address of the content")}

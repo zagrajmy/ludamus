@@ -8,11 +8,13 @@ use laravel::db;
 use laravel::http::Redirect;
 use laravel::inertia::{self, props};
 use laravel::prelude::*;
+use laravel::rate_limit::Limit;
 use laravel::validation::InvalidInput;
 use serde::Serialize;
+use sha2::{Digest, Sha256};
 use ts_rs::TS;
 
-use crate::http::context::{Context, Locale};
+use crate::http::context::{Context, Locale, client_ip};
 use crate::http::shell::{set_title, shell};
 use crate::moderation_mail::{self, CATEGORIES, STAFF_EMAIL, StaffAlert, URGENT_CATEGORIES};
 
@@ -20,6 +22,50 @@ const URL_MAX_LENGTH: usize = 2048;
 const EXPLANATION_MAX_LENGTH: usize = 5000;
 const NAME_MAX_LENGTH: usize = 255;
 const ANONYMOUS_CATEGORIES: [&str; 2] = URGENT_CATEGORIES;
+/// Django's `NOTICES_PER_ADDRESS` in `NOTICE_WINDOW_SECONDS`.
+const NOTICES_PER_ADDRESS: u32 = 5;
+const NOTICE_WINDOW_SECONDS: i64 = 60 * 60;
+/// Django's `RECEIPTS_PER_ADDRESS` in `RECEIPT_WINDOW_SECONDS`: the receipt goes to whatever
+/// address the form was given, so any one address gets a few a day at most.
+const RECEIPTS_PER_ADDRESS: u32 = 3;
+const RECEIPT_WINDOW_SECONDS: i64 = 24 * 60 * 60;
+
+fn digest(value: &str) -> String {
+    crate::django_session::hex(&Sha256::digest(value.as_bytes()))
+}
+
+/// Django's `_sender`: the sender by address, an IPv6 one by the /64 one host holds.
+fn sender(client_ip: &str) -> String {
+    match client_ip.parse::<std::net::IpAddr>() {
+        Ok(std::net::IpAddr::V6(address)) => {
+            let mut segments = address.segments();
+            for segment in segments.iter_mut().skip(4) {
+                *segment = 0;
+            }
+            std::net::Ipv6Addr::from(segments).to_string()
+        }
+        Ok(address) => address.to_string(),
+        Err(_) => client_ip.to_owned(),
+    }
+}
+
+/// Django's `_over_limit`: more than five notices from one address in the hour.
+async fn over_limit(client_ip: &str) -> laravel::Result<bool> {
+    let key = format!("content_notice_rate:{}", digest(&sender(client_ip)));
+    let window = Limit::per(NOTICES_PER_ADDRESS, NOTICE_WINDOW_SECONDS.seconds());
+    Ok(laravel::rate_limit::attempt(&key, window).await?.is_err())
+}
+
+/// Django's `_may_receipt`: at most three receipts a day to one address.
+async fn may_receipt(email: &str) -> laravel::Result<bool> {
+    let key = format!("content_notice_receipt:{}", digest(&email.to_lowercase()));
+    let window = Limit::per(RECEIPTS_PER_ADDRESS, RECEIPT_WINDOW_SECONDS.seconds());
+    let allowed = laravel::rate_limit::attempt(&key, window).await?.is_ok();
+    if !allowed {
+        tracing::warn!("notice receipt withheld: address over its daily cap");
+    }
+    Ok(allowed)
+}
 
 #[derive(Serialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -163,9 +209,21 @@ pub(crate) async fn store(request: Request) -> laravel::Result<Response> {
         Ok(notice) => notice,
         Err(errors) => return Err(errors.into()),
     };
+    let sphere_id = context.sphere.id;
+    if over_limit(&client_ip(&request)).await? {
+        tracing::warn!(sphere_id, "content notice throttled");
+        let mut errors = InvalidInput::new();
+        errors.add(
+            "form",
+            context
+                .locale
+                .t("You sent several reports in a short time. Try again in an hour, or write to %(email)s.")
+                .replace("%(email)s", STAFF_EMAIL),
+        );
+        return Err(errors.into());
+    }
     let now = context.now_stored();
     let reporter_id = context.viewer.as_ref().map(|viewer| viewer.id);
-    let sphere_id = context.sphere.id;
     let language = match context.locale {
         Locale::En => "en",
         Locale::Pl => "pl",
@@ -206,9 +264,7 @@ pub(crate) async fn store(request: Request) -> laravel::Result<Response> {
             root_domain: &context.root_sphere.domain,
         })
         .await?;
-        // TODO: Django caps receipts to one address per day (`_may_receipt`), since anyone
-        // may type someone else's address; that counter is not ported.
-        if !email.is_empty() {
+        if !email.is_empty() && may_receipt(&email).await? {
             moderation_mail::send_receipt(case_id, &email, language, category).await?;
         }
         Ok(case_id)

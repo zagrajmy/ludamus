@@ -288,6 +288,25 @@ impl Context {
     }
 }
 
+/// Django's `get_client_ip`: Cloudflare's `CF-Connecting-IP`, else the rightmost
+/// `X-Forwarded-For` entry (the one our own proxy appended), else the peer; the first that
+/// parses as an address wins.
+#[must_use]
+pub(crate) fn client_ip(request: &Request) -> String {
+    let parsed = |value: &str| value.trim().parse::<std::net::IpAddr>().ok();
+    request
+        .header("cf-connecting-ip")
+        .and_then(parsed)
+        .or_else(|| {
+            request
+                .header("x-forwarded-for")
+                .and_then(|list| list.rsplit(',').next())
+                .and_then(parsed)
+        })
+        .unwrap_or_else(|| request.ip())
+        .to_string()
+}
+
 #[must_use]
 pub(crate) fn parse_stored(stored: &str) -> Option<Timestamp> {
     let trimmed = stored.trim_end_matches('Z').trim_end_matches("+00:00");
