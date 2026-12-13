@@ -21,6 +21,7 @@ pub mod mail_url;
 mod maildiff;
 mod markdown;
 mod mcp;
+mod moderation_decide;
 mod moderation_mail;
 mod ods;
 pub mod parley_owned;

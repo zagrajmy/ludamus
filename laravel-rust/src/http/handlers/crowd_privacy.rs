@@ -105,27 +105,28 @@ pub(crate) async fn age(request: Request) -> laravel::Result<Response> {
     .await
 }
 
-/// Django's `ProfileAgeRangePageView.post` with `confirm_age` / `disable_underage_account`.
-pub(crate) async fn update_age(request: Request) -> laravel::Result<Response> {
-    let context = Context::load(&request).await?;
-    let user_id = match signed_in(&context) {
-        Ok(viewer) => viewer.id,
-        Err(response) => return Ok(response),
-    };
-    let input = fields(&request)?;
-    let locale = context.locale;
-    let Some(answer) = input.get("age_band").and_then(|raw| AgeAnswer::parse(raw)) else {
-        return age_page(&context, None, Some(locale.t("This field is required.")), false).await;
-    };
+/// What [`set_age`] did.
+pub(crate) enum AgeSet {
+    /// Declared below the minimum age: the account is disabled.
+    Disabled,
+    /// The range is saved; `dropped` sphere subscriptions went with the old one.
+    Saved { dropped: u64 },
+}
+
+/// Django's `confirm_age` / `disable_underage_account`: a new range takes a new privacy
+/// revision and the chat hears of it; only an account that was and stays 16+ keeps its sphere
+/// subscriptions; below 13 the account is disabled and loses its chat passes.
+///
+/// # Errors
+///
+/// Returns the database's error, or the chat Worker's.
+pub(crate) async fn set_age(user_id: i64, answer: AgeAnswer) -> laravel::Result<AgeSet> {
     let previous = age_band(user_id).await?;
+    let revision = laravel::str::uuid().simple().to_string();
     if answer == AgeAnswer::UnderThirteen {
-        if input.get("confirm").map(String::as_str) != Some("disable") {
-            return age_page(&context, Some(answer), None, true).await;
-        }
-        let revision = laravel::str::uuid().simple().to_string();
         write::transaction(async |_tx| {
             db::query!(
-                "UPDATE \"user\" SET age_band = 'unknown', privacy_revision = {revision}, is_active = 0 WHERE id = {user_id}"
+                "UPDATE \"user\" SET age_band = 'unknown', privacy_revision = {revision}, is_active = FALSE WHERE id = {user_id}"
             )
             .update()
             .await?;
@@ -135,17 +136,11 @@ pub(crate) async fn update_age(request: Request) -> laravel::Result<Response> {
             crate::parley_push::revoke_user(user_id).await
         })
         .await?;
-        if let Some(key) = crate::django_session::session_key(&request) {
-            db::query!("DELETE FROM django_session WHERE session_key = {key}")
-                .delete()
-                .await?;
-        }
         tracing::info!(user_id, "account disabled: declared below minimum age");
-        return Ok(Redirect::to("/".to_owned()).into_response());
+        return Ok(AgeSet::Disabled);
     }
     let band = answer.as_str();
     if previous != answer {
-        let revision = laravel::str::uuid().simple().to_string();
         write::transaction(async |_tx| {
             db::query!("UPDATE \"user\" SET age_band = {band}, privacy_revision = {revision} WHERE id = {user_id}")
                 .update()
@@ -163,6 +158,35 @@ pub(crate) async fn update_age(request: Request) -> laravel::Result<Response> {
             .await?
     };
     tracing::info!(user_id, band, "account age range updated");
+    Ok(AgeSet::Saved { dropped })
+}
+
+/// Django's `ProfileAgeRangePageView.post` with `confirm_age` / `disable_underage_account`.
+pub(crate) async fn update_age(request: Request) -> laravel::Result<Response> {
+    let context = Context::load(&request).await?;
+    let user_id = match signed_in(&context) {
+        Ok(viewer) => viewer.id,
+        Err(response) => return Ok(response),
+    };
+    let input = fields(&request)?;
+    let locale = context.locale;
+    let Some(answer) = input.get("age_band").and_then(|raw| AgeAnswer::parse(raw)) else {
+        return age_page(&context, None, Some(locale.t("This field is required.")), false).await;
+    };
+    if answer == AgeAnswer::UnderThirteen && input.get("confirm").map(String::as_str) != Some("disable") {
+        return age_page(&context, Some(answer), None, true).await;
+    }
+    let dropped = match set_age(user_id, answer).await? {
+        AgeSet::Disabled => {
+            if let Some(key) = crate::django_session::session_key(&request) {
+                db::query!("DELETE FROM django_session WHERE session_key = {key}")
+                    .delete()
+                    .await?;
+            }
+            return Ok(Redirect::to("/".to_owned()).into_response());
+        }
+        AgeSet::Saved { dropped } => dropped,
+    };
     let message = if dropped == 0 {
         "Age range saved. Your bookings are unchanged."
     } else if answer == AgeAnswer::SixteenPlus {

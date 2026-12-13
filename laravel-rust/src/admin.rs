@@ -40,6 +40,14 @@ pub(crate) async fn find_user(identifier: &str) -> laravel::Result<Option<i64>> 
     .await
 }
 
+/// Whether an account has this id.
+pub(crate) async fn exists(user_id: i64) -> laravel::Result<bool> {
+    Ok(db::query!("SELECT id FROM \"user\" WHERE id = {user_id}")
+        .scalar::<i64>()
+        .await?
+        .is_some())
+}
+
 /// Sets `flag` on the account `identifier` names, and returns its id, or `None` when nobody
 /// answers to it. Staff case threads take in exactly the active staff, and an account switched
 /// off loses its chat passes, as Django's `UserAdmin.save_model` does on the same change.

@@ -237,20 +237,34 @@ pub(crate) struct Statement<'a> {
     pub(crate) decision: &'a str,
     pub(crate) ground: &'a str,
     pub(crate) legal_provision: &'a str,
-    // Already in the reader's date format.
+    /// The suspension's last day as `YYYY-MM-DD`; the mail words it in the reader's format.
     pub(crate) suspended_until: Option<String>,
     pub(crate) facts: &'a str,
     pub(crate) root_domain: &'a str,
+    /// Whether a report led to the decision, or staff acted on their own.
+    pub(crate) from_report: bool,
 }
 
-/// Django's `_statement_body`, for a decision that followed a report.
+/// Django's `date_format(day, "DATE_FORMAT")`; a day that does not parse prints as given.
+fn long_date(locale: Locale, iso: &str) -> String {
+    let format = match locale {
+        Locale::En => "N j, Y",
+        Locale::Pl => "j E Y",
+    };
+    crate::http::context::parse_stored(&format!("{iso} 00:00:00")).map_or_else(
+        || iso.to_owned(),
+        |at| crate::dates::render(locale, &at.to_zoned_datetime(laravel::time::tz::TimeZone::UTC), format),
+    )
+}
+
+/// Django's `_statement_body` for a decision staff reached without automated means.
 pub(crate) fn statement_body(locale: Locale, statement: &Statement<'_>) -> String {
     let mut decision = decision_phrase(locale, statement.decision);
-    if let Some(date) = &statement.suspended_until {
+    if let Some(date) = statement.suspended_until.as_deref().map(|iso| long_date(locale, iso)) {
         decision = locale
             .t("%(decision)s until %(date)s")
             .replace("%(decision)s", &decision)
-            .replace("%(date)s", date);
+            .replace("%(date)s", &date);
     }
     let mut ground = ground_phrase(locale, statement.ground);
     if !statement.legal_provision.is_empty() {
@@ -267,7 +281,11 @@ pub(crate) fn statement_body(locale: Locale, statement: &Statement<'_>) -> Strin
         locale
             .t("What happened:\n%(facts)s")
             .replace("%(facts)s", statement.facts),
-        locale.t("This decision followed a report from someone else."),
+        if statement.from_report {
+            locale.t("This decision followed a report from someone else.")
+        } else {
+            locale.t("We took this decision on our own initiative.")
+        },
         locale.t("No automated means were used to find the content or reach this decision."),
         locale
             .t("Ground: %(ground)s. Terms of Service: %(url)s")
