@@ -21,6 +21,7 @@ import {
   arrowRightOnRectangleOutline,
   bellOutline,
   calendarDaysMini,
+  chatBubbleOvalLeftEllipsisMini,
   computerDesktopMini,
   homeMini,
   homeOutline,
@@ -37,6 +38,7 @@ import {
 } from "../components/icons";
 import { NotificationLink, NotificationOverlay } from "../components/NotificationLink";
 import { LocaleContext, loadCatalog, type Locale, type Translate, translator, useT } from "../i18n";
+import { adoptParley, parleyLive } from "../parley";
 import { installSound, isEnabled as isSoundEnabled, setEnabled as setSoundEnabled } from "../sound";
 
 export type { ShellProps };
@@ -602,6 +604,41 @@ function Footer({
   );
 }
 
+/** Django's chat root from `base.html`, with its launcher; `parley.ts` mounts the chat from it. */
+function ParleyRoot({ pageRoom }: { pageRoom: string }) {
+  const { t } = useT();
+  const root = useRef<HTMLDivElement>(null);
+  const [live] = useState(parleyLive);
+  useEffect(() => {
+    if (root.current) adoptParley(root.current);
+  }, []);
+  if (live) return null;
+  return (
+    <div
+      ref={root}
+      data-parley-root
+      data-ph-block
+      data-bootstrap-url="/parley/bootstrap/"
+      data-close-label={t("Close chat")}
+      data-loading={t("Gathering conversations…")}
+      data-connection-error={t("Could not connect to the chat.")}
+      data-retry={t("Try again")}
+      data-page-room={pageRoom}
+    >
+      <button
+        type="button"
+        data-parley-launcher
+        aria-controls="parley-panel"
+        aria-expanded="false"
+        className="parley-launcher fixed z-40 right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] grid size-11 place-items-center rounded-full bg-primary hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
+        aria-label={t("Open chat")}
+      >
+        <Icon icon={chatBubbleOvalLeftEllipsisMini} className="shrink-0 size-5.5" />
+      </button>
+    </div>
+  );
+}
+
 /** The page frame Django's `base.html` draws: navbar, main column, footer and command menu. */
 export function Shell({
   shell,
@@ -609,6 +646,7 @@ export function Shell({
   main = "grow flex flex-col max-w-7xl mx-auto px-4 md:px-6 lg:px-8 py-6 w-full mb-8",
   flashRegion = true,
   panel = false,
+  parleyRoom = "",
 }: {
   shell: ShellProps;
   children: ReactNode;
@@ -619,6 +657,8 @@ export function Shell({
   flashRegion?: boolean;
   /** Django's `panel-shell` body class, which the `panel:` variant keys on. */
   panel?: boolean;
+  /** Django's `parley_room` block: the chat this page belongs to. */
+  parleyRoom?: string;
 }) {
   const [theme, setThemeState] = useState<Theme>("system");
   const scroller = useRef<HTMLDivElement>(null);
@@ -693,6 +733,7 @@ export function Shell({
         {shell.posthog !== null && <ConsentBanner />}
         {shell.notifications !== null && <NotificationOverlay />}
       </div>
+      {shell.parleyOpen && <ParleyRoot pageRoom={parleyRoom} />}
     </LocaleContext.Provider>
   );
 }

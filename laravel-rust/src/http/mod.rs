@@ -60,6 +60,7 @@ pub(crate) mod handlers {
     pub(crate) mod panel_tracks;
     pub(crate) mod panel_venue_programme;
     pub(crate) mod panel_venues;
+    pub(crate) mod parley;
     pub(crate) mod print;
     pub(crate) mod propose;
     pub(crate) mod report;

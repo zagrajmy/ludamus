@@ -203,6 +203,7 @@ const rustEnvironment = () => {
     LOG_LEVEL: "warn",
     MAIL_FILE_DIR: djangoFilemailCaptureTheSpecsRead,
     MAIL_MAILER: "file",
+    PARLEY_AGENT_HOST: file.get("PARLEY_AGENT_HOST"),
     POSTHOG_API_KEY: file.get("POSTHOG_API_KEY"),
     POSTHOG_HOST: file.get("POSTHOG_HOST"),
     SERVER_PORT: String(PORT),

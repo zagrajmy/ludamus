@@ -9,6 +9,7 @@ use ts_rs::TS;
 use crate::analytics::{self, PosthogConfig};
 use crate::django_session::hex;
 use crate::http::context::{Context, Locale, Viewer};
+use crate::http::handlers::parley;
 
 const NAVBAR_NOTIFICATION_LIMIT: i64 = 10;
 const SUPPORT_EMAIL: &str = "support@zagrajmy.net";
@@ -73,6 +74,8 @@ pub(crate) struct Shell {
     year: i16,
     // Django's `posthog_config`: present only where the consent banner may ask.
     posthog: Option<PosthogConfig>,
+    // Django's `PARLEY_OPEN`: the chat's root and launcher are drawn.
+    parley_open: bool,
 }
 
 /// Django's `display_name`: the name unless it is empty or an email, else the email's local part.
@@ -174,6 +177,7 @@ pub(crate) async fn shell(context: &Context) -> laravel::Result<Shell> {
             .viewer
             .as_ref()
             .and_then(|viewer| analytics::config(viewer.id, &viewer.age_band, &viewer.privacy_revision)),
+        parley_open: parley::is_open(context).await?,
     })
 }
 

@@ -17,6 +17,8 @@
 @import "./panel-sidebar.css";
 @import "./shell.css";
 @import "./landing.css";
+/* NOTE: Django's chat stylesheet, beside the client vite.config.ts imports from there. */
+@import "../../../src/ludamus/client/src/parley.css";
 
 /* Outfit, self-hosted (fonts/OFL.txt): the two woff2 files and their
    unicode-range split are vendored verbatim from Google Fonts' variable-font
@@ -78,12 +80,16 @@
 @plugin "@hasparus/tailwind/scrollview-fade";
 
 @source "../js/**/*.{ts,tsx}";
+@source "../../../src/ludamus/client/src/parley/*.{ts,tsx}";
 
 @custom-variant dark (&:where(.dark, .dark *));
 /* The panel sidebar folded to its icon rail: panel/base.html sets `data-folded`
    on <html> before paint and panel-chrome.ts toggles it. */
 @custom-variant folded (:root[data-folded] &);
 @custom-variant panel (.panel-shell &);
+/* Room for the chat to float as a window; Django's parley/use-floating-window.ts
+   reads the same screens. */
+@custom-variant float (@media (min-width: 40rem) and (min-height: 30rem));
 
 @theme {
   --font-sans: "Outfit", "Outfit Fallback", Arial, "Liberation Sans", Arimo, system-ui, sans-serif;
