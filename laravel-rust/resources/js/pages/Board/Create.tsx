@@ -5,6 +5,7 @@ import type { Choice } from "../../generated/Choice";
 
 import { Icon } from "../../components/Icon";
 import { arrowLeftMini } from "../../components/icons";
+import { MarkdownTextarea } from "../../components/MarkdownTextarea";
 import { translator } from "../../i18n";
 import { INPUT } from "../../layouts/Profile";
 import { Shell, type ShellProps } from "../../layouts/Shell";
@@ -156,14 +157,19 @@ export default function Create({
             <label htmlFor="id_description" className={LABEL}>
               {t("Description")}
             </label>
-            <textarea
+            <MarkdownTextarea
               id="id_description"
               name="description"
-              rows={6}
-              aria-invalid={errors.description ? true : undefined}
-              aria-describedby={described("description")}
-              className={INPUT}
+              defaultValue=""
+              rows={5}
+              invalid={Boolean(errors.description)}
+              describedBy={[described("description"), "id_description_help"]
+                .filter(Boolean)
+                .join(" ")}
             />
+            <p id="id_description_help" className="mt-1 text-xs text-foreground-muted">
+              {t("Supports Markdown formatting.")}
+            </p>
             {error("description")}
           </div>
           <div className="flex flex-wrap justify-end gap-2">
