@@ -1,4 +1,5 @@
-//! Django's `MEDIA_URL`: uploaded covers and images, read from Django's `MEDIA_ROOT`.
+//! Django's `MEDIA_URL`: uploaded covers and images, read from Django's `MEDIA_ROOT`, or sent on
+//! to the bucket when media live on GCS (`crate::gcs`).
 
 use std::path::{Component, Path};
 
@@ -32,6 +33,12 @@ pub(crate) async fn show(Params(path): Params<String>) -> laravel::Result<Respon
         .all(|component| matches!(component, Component::Normal(_)))
     {
         return Err(laravel::abort(404));
+    }
+    // NOTE: Django serves no `/media/` with media on GCS; a link kept from the disk days is sent
+    // on to the object, which is where Django's storage put the file.
+    let stored = crate::uploads::url(&path);
+    if !stored.starts_with("/media/") {
+        return Ok(Redirect::to(stored).into_response());
     }
     let file = media_root().join(relative);
     let Ok(bytes) = std::fs::read(&file) else {

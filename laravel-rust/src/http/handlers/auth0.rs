@@ -732,7 +732,7 @@ pub(crate) async fn logout_redirect(
     let Some(last_domain) = query.last_domain.filter(|value| !value.is_empty()) else {
         return Ok(redirect(target));
     };
-    let root_domain = std::env::var("ROOT_DOMAIN").unwrap_or_default();
+    let root_domain = crate::deployment::settings().root_domain;
     let known = bare_hostname(&last_domain);
     if !known {
         inertia::flash("warning", locale.t("Invalid domain for redirect."))?;

@@ -223,7 +223,7 @@ async fn cards(
                 .map_or_default(|offer| offer_label(context, offer, "D, j M"));
             let more_offers = labels.map(|offer| offer_label(context, offer, "l, j E")).collect();
             let cover_url = if !row.cover_image.is_empty() {
-                Some(format!("/media/{}", row.cover_image))
+                Some(crate::uploads::url(&row.cover_image))
             } else if event.placeholder_covers {
                 Some(placeholder_cover_url(row.id))
             } else {

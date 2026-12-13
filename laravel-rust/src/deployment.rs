@@ -23,6 +23,36 @@ pub(crate) struct Deployment {
     pub(crate) parley_agent_host: String,
     #[env("MAIL_POSTAL_ADDRESS")]
     pub(crate) mail_postal_address: String,
+    #[env("SESSION_COOKIE_DOMAIN")]
+    pub(crate) session_cookie_domain: String,
+    #[env("ALLOWED_HOSTS", default = "localhost")]
+    pub(crate) allowed_hosts: String,
+    #[env("GIT_COMMIT_SHA", default = "unknown")]
+    pub(crate) git_commit_sha: String,
+}
+
+/// Django's `ALLOWED_HOSTS` as the framework's `TrustHosts` patterns: `.example.com` is the domain
+/// and every subdomain, `*` any host. `ENV=development` adds the local names Django adds.
+#[must_use]
+pub(crate) fn trusted_hosts(settings: &Deployment) -> Vec<String> {
+    let local: &[&str] = if settings.env == "development" {
+        &[".localhost", ".local", "localhost", "127.0.0.1"]
+    } else {
+        &[]
+    };
+    settings
+        .allowed_hosts
+        .split(',')
+        .map(str::trim)
+        .filter(|host| !host.is_empty())
+        .chain(local.iter().copied())
+        .flat_map(|host| {
+            host.strip_prefix('.').map_or_else(
+                || vec![host.to_owned()],
+                |domain| vec![domain.to_owned(), format!("*.{domain}")],
+            )
+        })
+        .collect()
 }
 
 #[must_use]
@@ -36,6 +66,12 @@ pub(crate) fn settings() -> Deployment {
 pub(crate) fn mail_postal_address() -> Option<String> {
     let address = settings().mail_postal_address.trim().to_owned();
     (!address.is_empty()).then_some(address)
+}
+
+/// Django's `identity.commit()`: the deployed commit, shortened to eight characters.
+#[must_use]
+pub(crate) fn commit() -> String {
+    settings().git_commit_sha.chars().take(8).collect()
 }
 
 /// Django's `IS_PRODUCTION`.

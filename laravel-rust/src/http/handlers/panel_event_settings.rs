@@ -135,7 +135,7 @@ const COVER: (&str, &str) = ("cover_image", "events");
 const LOGO: (&str, &str) = ("logo", "events");
 
 pub(crate) fn media_url(stored: &str) -> Option<String> {
-    (!stored.is_empty()).then(|| format!("/media/{stored}"))
+    (!stored.is_empty()).then(|| uploads::url(stored))
 }
 
 pub(crate) async fn show(Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
@@ -418,7 +418,7 @@ pub(crate) async fn file_change(
             return Ok(None);
         }
         let name = file.client_name().chars().take(255).collect::<String>();
-        return Ok(Some((uploads::store(folder, &name, &bytes)?, name)));
+        return Ok(Some((uploads::store(folder, &name, &bytes).await?, name)));
     }
     Ok(clear.then(|| (String::new(), String::new())))
 }

@@ -197,7 +197,7 @@ pub(super) async fn set_event_image(actor: &Actor, mut args: Args) -> Outcome {
     let bytes = refuse!(upload::decode(&content, check, TOOL_LOCALE));
     let sphere_id = refuse!(actor.sphere());
     refuse!(token_event(actor).await?);
-    let stored = upload::store("events", &filename, &bytes)?;
+    let stored = upload::store("events", &filename, &bytes).await?;
     tracing::info!(sphere_id, kind, "event image set over MCP");
     let patch = if kind == "cover" {
         EventPatch {
@@ -293,7 +293,7 @@ pub(super) async fn set_sphere_logo(actor: &Actor, mut args: Args) -> Outcome {
     refuse!(args.finish());
     let sphere_id = refuse!(actor.sphere());
     let bytes = refuse!(upload::decode(&content, uploads::check_logo, TOOL_LOCALE));
-    let logo = upload::store("spheres", &filename, &bytes)?;
+    let logo = upload::store("spheres", &filename, &bytes).await?;
     sphere_settings::save(
         sphere_id,
         &SpherePatch {

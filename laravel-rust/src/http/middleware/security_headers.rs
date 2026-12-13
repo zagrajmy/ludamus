@@ -18,8 +18,8 @@ const PERMISSIONS_POLICY: &str = "camera=(), microphone=(), geolocation=(), paym
 const HSTS: &str = "max-age=31536000; includeSubDomains; preload";
 /// An uploaded file is shown, never run: an SVG among them cannot script this origin.
 const MEDIA_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
-/// Django's `SECURE_REDIRECT_EXEMPT` names its health check; this app's is `/up`.
-const HEALTH_PATH: &str = "/up";
+/// Django's `SECURE_REDIRECT_EXEMPT` names its health check, `/healthz/`; the framework's is `/up`.
+const HEALTH_PATHS: [&str; 2] = ["/healthz/", "/up"];
 const NONCE_LENGTH: usize = 22;
 
 /// The hosts a page frames, which its policy's `frame-src` names (Django's `tool_page`
@@ -103,7 +103,7 @@ impl Middleware for SecurityHeaders {
         let production = deployment::is_production();
         let secure = deployment::request_scheme(&request) == "https";
         let path = request.uri().path().to_owned();
-        if production && !secure && path != HEALTH_PATH && !path.starts_with("/up/") {
+        if production && !secure && !HEALTH_PATHS.contains(&path.as_str()) && !path.starts_with("/up/") {
             let host = request.header("host").unwrap_or_default();
             let target = request
                 .uri()

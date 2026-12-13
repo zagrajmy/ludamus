@@ -74,7 +74,7 @@ fn setting(name: &str) -> String {
 }
 
 /// Django's `identity.environment()`: staging runs production-shaped, so only `IS_STAGING` tells.
-fn environment() -> String {
+pub(crate) fn environment() -> String {
     if matches!(setting("IS_STAGING").to_lowercase().as_str(), "1" | "true" | "yes") {
         return "staging".to_owned();
     }
@@ -113,7 +113,7 @@ pub(crate) fn config(user_id: i64, age_band: &str, privacy_revision: &str) -> Op
     };
     Some(PosthogConfig {
         api_key,
-        host: setting("POSTHOG_HOST"),
+        host: crate::deployment::settings().posthog_host,
         privacy_revision: dashed(privacy_revision),
         redaction_rules: REDACTION_RULES
             .iter()
@@ -165,18 +165,21 @@ impl Middleware for BrowserPrivacy {
         if current.as_deref() == Some(revision.as_str()) {
             return Ok(response);
         }
-        let domain = setting("SESSION_COOKIE_DOMAIN");
-        let domain = if domain.is_empty() {
-            String::new()
-        } else {
-            format!("; Domain={domain}")
-        };
-        let secure = if setting("SESSION_COOKIE_SECURE").eq_ignore_ascii_case("true") {
-            "; Secure"
-        } else {
-            ""
-        };
-        let cookie = format!("{COOKIE}={revision}; Path=/; SameSite=Lax{domain}{secure}");
+        // NOTE: Django falls back to `ROOT_DOMAIN`'s host name, so the cookie always names a domain.
+        let domain = crate::django_cookie::session_domain().or_else(|| {
+            let root = crate::deployment::settings().root_domain;
+            let host = root.split(':').next().unwrap_or_default();
+            (!host.is_empty()).then(|| host.to_owned())
+        });
+        let cookie = crate::django_cookie::header(
+            COOKIE,
+            &revision,
+            &crate::django_cookie::Attributes {
+                domain,
+                secure: crate::django_cookie::secure(),
+                ..crate::django_cookie::Attributes::default()
+            },
+        );
         if let Ok(value) = cookie.parse() {
             response.headers_mut().append("set-cookie", value);
         }

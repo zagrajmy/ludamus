@@ -104,7 +104,7 @@ pub(crate) enum FeedItem {
 
 #[must_use]
 pub(crate) fn media_url(stored: &str) -> String {
-    format!("/media/{stored}")
+    crate::uploads::url(stored)
 }
 
 #[must_use]

@@ -27,7 +27,7 @@ qrcode = { version = "=0.14.1", default-features = false, features = ["svg"] }
 # RS256 for the chat Worker's signed pushes (Django's `JwtSigner`); already in the tree via rustls.
 ring = "=0.17.14"
 reqwest = { version = "=0.13.5", default-features = false, features = ["rustls-no-provider"] }
-tokio = { version = "=1.54.1", features = ["net", "time"] }
+tokio = { version = "=1.54.1", features = ["net", "rt", "time"] }
 
 # Line tables keep panic and backtrace locations while making builds faster and binaries smaller.
 [lints.rust]

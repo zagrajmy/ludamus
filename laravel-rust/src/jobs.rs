@@ -448,6 +448,7 @@ pub async fn run_due(worker: &str, now: Timestamp) -> laravel::Result<usize> {
             }
         };
         let kind = job.kind();
+        let started = std::time::Instant::now();
         let outcome = if job.leaves_the_database() {
             // SAFETY: no transaction is open while the provider or the Worker answers, or every
             // other writer would wait on the network for the write lock.
@@ -464,12 +465,12 @@ pub async fn run_due(worker: &str, now: Timestamp) -> laravel::Result<usize> {
         };
         match outcome {
             Ok(()) => {
-                tracing::info!(job = id, kind, "job done");
+                crate::wide_event::job(kind, claimed.attempts, started.elapsed(), None);
                 finished = finished.saturating_add(1);
             }
             Err(error) => {
                 let error = error.to_string();
-                tracing::warn!(job = id, kind, attempts = claimed.attempts, %error, "job failed");
+                crate::wide_event::job(kind, claimed.attempts, started.elapsed(), Some(&error));
                 retry(&claimed, worker, &job, &error, now).await?;
             }
         }

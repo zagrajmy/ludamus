@@ -75,8 +75,8 @@ pub(crate) fn routes(route: &mut Router) {
     parley_routes(route);
     organiser_back_office_routes(route);
     mcp_routes(route);
-    // Django's liveness URL, which the e2e harness polls on every target.
-    route.get("/healthz/", async || "ok");
+    // Django's health check, which the deploy and the e2e harness poll.
+    route.get("/healthz/", crate::http::handlers::healthz::show);
 
     route.fallback(async || laravel::abort(404));
 }

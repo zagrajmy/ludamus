@@ -445,7 +445,7 @@ fn header(context: &Context, event: &EventRow, slug: &str, clock: &Clock) -> Pri
     let end = parse_stored(&event.end_time).unwrap_or(Timestamp::UNIX_EPOCH);
     PrintHeader {
         event_name: event.name.clone(),
-        logo: (!logo.is_empty()).then(|| format!("/media/{logo}")),
+        logo: (!logo.is_empty()).then(|| crate::uploads::url(logo)),
         dates: format!("{}–{}", clock.format(start, "j E Y"), clock.format(end, "j E Y")),
         qr_svg: qr_svg(&format!("{}/event/{slug}/", context.sphere_origin())),
     }
