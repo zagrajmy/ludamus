@@ -15,7 +15,7 @@ mod write {
 
     fn transactions_app() -> Application {
         let database = crate::support::database("transactions", "&journal_mode=wal");
-        app::configure()
+        let app = app::configure()
             .for_testing(env!("CARGO_MANIFEST_DIR"))
             .with_envs([
                 ("APP_URL", "http://transactions.test".to_owned()),
@@ -26,7 +26,8 @@ mod write {
                 ("INERTIA_SSR", "false".to_owned()),
                 ("LOG_LEVEL", "error".to_owned()),
             ])
-            .create()
+            .create();
+        crate::support::remember(app)
     }
 
     async fn count() -> laravel::Result<i64> {

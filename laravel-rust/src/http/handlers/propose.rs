@@ -1671,7 +1671,7 @@ async fn session_links(
                 .await?;
             }
             (None, Some(part)) => {
-                let day = offer.day.to_string();
+                let day = offer.day;
                 db::query!(
                     tx,
                     "INSERT INTO session_availability (day, part, session_id) VALUES ({day}, {part}, {session_id})"

@@ -44,7 +44,7 @@ mod runner {
 
     fn jobs_app_with(extra: Vec<(&'static str, String)>) -> Application {
         let database = crate::support::database("jobs", "");
-        app::configure()
+        let app = app::configure()
             .for_testing(env!("CARGO_MANIFEST_DIR"))
             .with_envs([
                 ("APP_URL", "http://jobs.test".to_owned()),
@@ -57,7 +57,8 @@ mod runner {
                 ("MAIL_MAILER", "file".to_owned()),
             ])
             .with_envs(extra)
-            .create()
+            .create();
+        crate::support::remember(app)
     }
 
     async fn seed() -> laravel::Result<()> {
@@ -107,7 +108,7 @@ mod runner {
 
     fn slow_mail_app() -> Application {
         let database = crate::support::database("jobs", "&journal_mode=wal");
-        app::configure()
+        let app = app::configure()
             .with_config(|config, _| {
                 config
                     .mail
@@ -128,7 +129,8 @@ mod runner {
                 ("LOG_LEVEL", "error".to_owned()),
                 ("MAIL_MAILER", "slow".to_owned()),
             ])
-            .create()
+            .create();
+        crate::support::remember(app)
     }
 
     #[laravel::test(app = slow_mail_app)]

@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { once } from "node:events";
@@ -261,6 +261,22 @@ export const rustPrivacyEnvironment = () =>
     sessionCookieDomain: ".ludamus.localhost",
   });
 
+// The Rust server owns its schema (laravel-rust/RELEASE.md, Data and schema ownership): on
+// Django's seed its migrations record the baseline and add the server's own tables.
+const migrateRust = (logFile: string) => {
+  const migrated = spawnSync(harnessPaths.rustBinary, ["migrate", "--force"], {
+    cwd: harnessPaths.rust,
+    encoding: "utf8",
+    env: rustEnvironment(),
+  });
+
+  if (migrated.status !== 0) {
+    throw new HarnessError({
+      message: `The Rust server's migrations failed (exit ${migrated.status ?? migrated.signal}): ${migrated.stderr || migrated.stdout} (server log: ${logFile})`,
+    });
+  }
+};
+
 const commandFor = (target: Target) => {
   if (target === "new") {
     return {
@@ -372,6 +388,11 @@ export const startServer = async (
   mkdirSync(logDirectory, { recursive: true });
 
   const logFile = path.join(logDirectory, `${target}-server.log`);
+
+  if (target === "rust") {
+    migrateRust(logFile);
+  }
+
   const log = createWriteStream(logFile);
   const { args, command, cwd, env } = commandFor(target);
 

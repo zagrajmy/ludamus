@@ -40,7 +40,7 @@ mod chat {
 
     fn chat_app(agent_host: &str, signing_key: &str) -> Application {
         let database = crate::support::database("parley", "");
-        app::configure()
+        let app = app::configure()
             .for_testing(env!("CARGO_MANIFEST_DIR"))
             .with_envs([
                 ("APP_URL", format!("http://{HOST}")),
@@ -56,7 +56,8 @@ mod chat {
                 ("PARLEY_MENTIONS_SECRET", MENTIONS_SECRET.to_owned()),
                 ("PARLEY_SIGNING_PRIVATE_KEY", signing_key.to_owned()),
             ])
-            .create()
+            .create();
+        crate::support::remember(app)
     }
 
     /// The mail the test's app wrote, beside its database.

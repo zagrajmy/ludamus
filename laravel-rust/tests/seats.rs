@@ -29,7 +29,7 @@ mod seats {
 
     fn seats_app() -> Application {
         let database = crate::support::database("seats", "&journal_mode=wal");
-        app::configure()
+        let app = app::configure()
             .for_testing(env!("CARGO_MANIFEST_DIR"))
             .with_envs([
                 ("APP_URL", format!("http://{HOST}")),
@@ -40,7 +40,8 @@ mod seats {
                 ("INERTIA_SSR", "false".to_owned()),
                 ("LOG_LEVEL", "error".to_owned()),
             ])
-            .create()
+            .create();
+        crate::support::remember(app)
     }
 
     async fn build_schema() -> laravel::Result<()> {

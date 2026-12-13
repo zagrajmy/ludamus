@@ -30,7 +30,7 @@ mod auth0 {
 
     fn auth_app() -> Application {
         let database = crate::support::database("auth0", "");
-        app::configure()
+        let app = app::configure()
             .for_testing(env!("CARGO_MANIFEST_DIR"))
             .with_envs([
                 ("APP_URL", format!("http://{HOST}")),
@@ -44,7 +44,8 @@ mod auth0 {
                 ("INERTIA_SSR", "false".to_owned()),
                 ("LOG_LEVEL", "error".to_owned()),
             ])
-            .create()
+            .create();
+        crate::support::remember(app)
     }
 
     async fn seed() -> laravel::Result<()> {

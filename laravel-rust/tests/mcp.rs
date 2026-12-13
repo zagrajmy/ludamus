@@ -30,7 +30,7 @@ mod mcp {
 
     fn mcp_app() -> Application {
         let database = crate::support::database("mcp", "");
-        app::configure()
+        let app = app::configure()
             .for_testing(env!("CARGO_MANIFEST_DIR"))
             .with_envs([
                 ("APP_URL", format!("http://{HOST}")),
@@ -42,7 +42,8 @@ mod mcp {
                 ("LOG_LEVEL", "error".to_owned()),
                 ("SESSION_COOKIE", APP_SESSION.to_owned()),
             ])
-            .create()
+            .create();
+        crate::support::remember(app)
     }
 
     fn base62(mut number: u64) -> String {
@@ -1382,7 +1383,6 @@ mod mcp {
     #[laravel::test(app = mcp_app)]
     async fn event_settings_change_only_the_named_event(app: Application) -> laravel::Result<()> {
         let events = seed().await?;
-        app::jobs::create_table().await?;
         let png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC";
         for (tool, arguments) in [
             ("update_event", json!({ "name": "Taken" })),
@@ -1461,7 +1461,6 @@ mod mcp {
     #[laravel::test(app = mcp_app)]
     async fn an_account_flag_changes_only_through_the_maintainer_tier(app: Application) -> laravel::Result<()> {
         seed().await?;
-        app::jobs::create_table().await?;
         let maintainer = format!("Bearer {}", token(&json!({ "user_id": MAINTAINER })));
         let organizer = format!("Bearer {}", organizer_token(MANAGER, 1, 1));
         let tool = |bearer: &str, endpoint: &'static str, name: &str, arguments: Value| {
@@ -1608,7 +1607,6 @@ mod mcp {
     #[laravel::test(app = mcp_app)]
     async fn sphere_settings_change_only_the_tokens_sphere(app: Application) -> laravel::Result<()> {
         seed().await?;
-        app::jobs::create_table().await?;
         db::query!("UPDATE sphere SET parley_enabled = TRUE, parley_organizers_enabled = TRUE")
             .update()
             .await?;

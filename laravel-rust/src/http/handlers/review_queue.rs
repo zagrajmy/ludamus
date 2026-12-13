@@ -34,7 +34,7 @@ struct ProposalRow {
 #[derive(db::FromRow)]
 struct PartRow {
     session_id: i64,
-    day: String,
+    day: Date,
     part: String,
 }
 
@@ -101,7 +101,7 @@ fn offered_times(context: &Context, parts: Vec<PartRow>, slots: Vec<SlotRow>) ->
     let zone = &context.zone;
     let mut by_session: HashMap<i64, Vec<Offered>> = HashMap::new();
     for row in parts {
-        let Ok(day) = row.day.parse::<Date>() else { continue };
+        let day = row.day;
         let Some((part, _, opens, closes)) = DAY_PARTS.iter().find(|(part, ..)| *part == row.part) else {
             continue;
         };

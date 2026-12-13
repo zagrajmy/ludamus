@@ -182,7 +182,7 @@ pub(crate) struct Offered {
 #[derive(db::FromRow)]
 struct PartRow {
     session_id: i64,
-    day: String,
+    day: Date,
     part: String,
 }
 
@@ -194,7 +194,7 @@ struct SlotRow {
 }
 
 fn offered_part(context: &Context, row: &PartRow) -> Option<Offered> {
-    let day = row.day.parse::<Date>().ok()?;
+    let day = row.day;
     let (part, _, opens, closes) = DAY_PARTS.iter().find(|(part, ..)| *part == row.part)?;
     let (opens, closes) = part_window(day, *opens, *closes, &context.zone)?;
     Some(Offered {
@@ -1150,7 +1150,7 @@ struct SessionList {
 /// the track, the day offered, the category, the facilitators and the search.
 async fn unscheduled(event_id: i64, query: &Query, track: Option<i64>) -> laravel::Result<SessionList> {
     let category = query.category;
-    let day = query.date.parse::<Date>().ok().map(|day| day.to_string());
+    let day = query.date.parse::<Date>().ok();
     let by_facilitator = !query.facilitators.is_empty();
     let facilitators = crate::dialect::id_list(&query.facilitators);
     let searched = !query.search.is_empty();

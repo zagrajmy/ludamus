@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Fails while SQL that only SQLite runs is left in the Rust sources (src/ and tests/), so code
 # written against the SQLite seed cannot bring it back. Production runs Postgres (README, Postgres).
-# `src/dialect.rs` and `tests/support/mod.rs` branch per database (for the app and its tests); they
-# are not scanned.
+# `src/dialect.rs` and `tests/support/` branch per database (for the app and its tests); they are
+# not scanned.
 # usage: bash scripts/sqlite-only.sh [--count]   (--count prints every kind, found or not)
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -12,7 +12,7 @@ import pathlib
 import re
 import sys
 
-EXEMPT = {pathlib.Path("src/dialect.rs"), pathlib.Path("tests/support/mod.rs")}
+EXEMPT = {pathlib.Path("src/dialect.rs"), pathlib.Path("tests/support/mod.rs"), pathlib.Path("tests/support/fixture.rs")}
 SCHEMA = pathlib.Path("tests/fixtures/schema.pg.sql").read_text()
 
 
@@ -24,9 +24,20 @@ def boolean_columns():
     return found
 
 
+def time_columns():
+    """Columns Postgres keeps as `timestamptz` or `date`, which take and give no text."""
+    found = set()
+    for table in re.finditer(r"CREATE TABLE \S+ \((.*?)\n\);", SCHEMA, re.S):
+        for column in re.finditer(r'^\s+"?(\w+)"? (?:timestamp|date)\b', table.group(1), re.M):
+            found.add(column.group(1))
+    return found
+
+
 BOOLEANS = "|".join(sorted(boolean_columns()))
 SQLISH = re.compile(r"\b(SELECT|INSERT|UPDATE|DELETE|FROM|WHERE|JOIN|VALUES|SET)\b")
-TIME_NAME = r"\w*(?:_time|_at|_date|_until|_since|joined|expire_date)"
+TIME_NAME = "(?:" + "|".join(
+    [r"\w*(?:_time|_at|_date|_until|_since|_after|_before|joined|expire_date)", *sorted(time_columns())]
+) + ")"
 SQL_KINDS = {
     "json_each": r"\bjson_each\b",
     "SQLite JSON function": r"\bjson_(?:extract|array|object|group_array|group_object|valid|type|set|insert|remove)\(",
@@ -48,7 +59,7 @@ SQL_KINDS = {
     "LIKE on input without LOWER on both sides": r"(?<!\)\s)\bLIKE\s+(?!LOWER\()(?!')",
 }
 RUST_KINDS = {
-    "time parameter as text (now: &str)": re.compile(r"\bnow: &str\b"),
+    "time parameter as text (now: &str)": re.compile(r"\b(?:now|\w+_after|\w+_before): (?:Option<)?&str\b"),
     "time column read as a String scalar": re.compile(
         rf'"SELECT (?:MAX\(|MIN\()?(?:\w+\.)?{TIME_NAME}\b[^"]*"\s*\)\s*\.scalar::<String>'
     ),

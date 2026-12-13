@@ -7,6 +7,10 @@ use crate::assets;
 use crate::http::middleware::HandleInertiaRequests;
 use crate::routes;
 
+// Django's schema as the baseline, then this server's own tables (RELEASE.md, Data and schema
+// ownership). `zagrajmy-rust migrate --force` runs them before a server starts.
+laravel::db::migrations!(fn migrations = "database/migrations");
+
 /// Where the `file` mailer writes, from `MAIL_FILE_DIR`.
 #[derive(Debug)]
 struct MailDirectory(std::path::PathBuf);
@@ -29,7 +33,7 @@ pub fn configure() -> ApplicationBuilder {
                 })
             });
         })
-        .booted(|_app| async { crate::jobs::create_table().await })
+        .with_migrations(migrations())
         .with_ticks(|ticks, _| {
             // The job worker: every serving process claims due jobs (a commit that enqueues one
             // also wakes it at once); claims are atomic, so several processes are safe.

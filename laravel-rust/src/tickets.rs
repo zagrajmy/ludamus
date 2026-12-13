@@ -163,8 +163,8 @@ pub(crate) struct CountedType {
     pub(crate) price: i64,
     pub(crate) currency: String,
     pub(crate) quantity: Option<i64>,
-    pub(crate) sales_start: Option<String>,
-    pub(crate) sales_end: Option<String>,
+    pub(crate) sales_start: Option<Stamp>,
+    pub(crate) sales_end: Option<Stamp>,
     pub(crate) is_archived: bool,
     pub(crate) sold: i64,
     pub(crate) held: i64,
@@ -173,7 +173,7 @@ pub(crate) struct CountedType {
 /// Django's `TicketTypeRepository.list_for_event`, archived types included when asked.
 pub(crate) async fn counted_types(
     event_id: i64,
-    holds_after: &str,
+    holds_after: &Stamp,
     with_archived: bool,
 ) -> laravel::Result<Vec<CountedType>> {
     db::query!(

@@ -27,7 +27,7 @@ mod panel {
 
     fn panel_app() -> Application {
         let database = crate::support::database("panel", "");
-        app::configure()
+        let app = app::configure()
             .for_testing(env!("CARGO_MANIFEST_DIR"))
             .with_envs([
                 ("APP_URL", format!("http://{HOST}")),
@@ -39,13 +39,14 @@ mod panel {
                 ("LOG_LEVEL", "error".to_owned()),
                 ("MAIL_MAILER", "file".to_owned()),
             ])
-            .create()
+            .create();
+        crate::support::remember(app)
     }
 
     /// The panel on a file database in WAL mode, as the seeded one is, for requests that race.
     fn panel_wal_app() -> Application {
         let database = crate::support::database("panel", "&journal_mode=wal");
-        app::configure()
+        let app = app::configure()
             .for_testing(env!("CARGO_MANIFEST_DIR"))
             .with_envs([
                 ("APP_URL", format!("http://{HOST}")),
@@ -56,7 +57,8 @@ mod panel {
                 ("INERTIA_SSR", "false".to_owned()),
                 ("LOG_LEVEL", "error".to_owned()),
             ])
-            .create()
+            .create();
+        crate::support::remember(app)
     }
 
     /// The mail the test's app wrote, beside its database.

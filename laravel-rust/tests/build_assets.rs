@@ -40,7 +40,7 @@ mod build_assets {
 
     fn assets_app() -> Application {
         let database = crate::support::database("build_assets", "");
-        app::configure()
+        let app = app::configure()
             .for_testing(env!("CARGO_MANIFEST_DIR"))
             .with_envs([
                 ("APP_URL", "http://assets.test".to_owned()),
@@ -51,7 +51,8 @@ mod build_assets {
                 ("INERTIA_SSR", "false".to_owned()),
                 ("LOG_LEVEL", "error".to_owned()),
             ])
-            .create()
+            .create();
+        crate::support::remember(app)
     }
 
     #[laravel::test(app = assets_app)]

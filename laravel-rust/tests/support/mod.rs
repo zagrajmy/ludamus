@@ -1,8 +1,8 @@
 //! The database an integration test runs on: a SQLite file of its own, or, with
 //! `TEST_POSTGRES_URL` set (`postgres://user:password@host/database`), a Postgres schema of its
-//! own in that database. Either is built from Django's schema as its migrations make it on that
-//! database (`tests/fixtures/schema.sql`, `tests/fixtures/schema.pg.sql`), then the server's own
-//! migrations run on it (`app::schema::migrate`).
+//! own in that database. The server's migrations build it from empty (`migrate`): Django's
+//! schema as the baseline, then the server's own tables. `tests/schema.rs` checks the baseline
+//! against Django's schema (`fixture.rs`).
 //!
 //! This is the tests' one place that branches per database (`scripts/sqlite-only.sh`).
 
@@ -10,14 +10,15 @@ use std::cell::RefCell;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use laravel::Application;
 use laravel::db::{self, Driver};
-
-const SQLITE_SCHEMA: &str = include_str!("../fixtures/schema.sql");
-const POSTGRES_SCHEMA: &str = include_str!("../fixtures/schema.pg.sql");
+use laravel::testing::prelude::*;
 
 static DATABASES: AtomicUsize = AtomicUsize::new(0);
 
 thread_local! {
+    /// The application the running test made, which [`build_schema`] migrates.
+    static APP: RefCell<Option<Application>> = const { RefCell::new(None) };
     /// The databases made on this thread. libtest runs each test on its own thread, so they go
     /// when the test's thread ends.
     // NOTE: the framework keeps an application's container alive after the test drops it, so a
@@ -51,7 +52,14 @@ impl Drop for Scratch {
     }
 }
 
+/// Keeps the test's application for [`build_schema`], and returns it.
+pub(crate) fn remember(app: Application) -> Application {
+    APP.with_borrow_mut(|remembered| *remembered = Some(app.clone()));
+    app
+}
+
 /// Where a test's app finds its database, and the folder its mail lands in (`MAIL_FILE_DIR`).
+#[derive(Clone)]
 pub(crate) struct Database {
     pub(crate) connection: String,
     pub(crate) url: String,
@@ -152,16 +160,19 @@ pub(crate) async fn mail_dir() -> laravel::Result<String> {
     Ok(mail_dir_of(&PathBuf::from(file)))
 }
 
-/// Django's tables, no rows, then the server's own migrations.
+/// The server's migrations on the test's empty database: Django's tables, no rows, then the
+/// server's own.
 pub(crate) async fn build_schema() -> laravel::Result<()> {
-    let connection = db::default_connection()?;
-    let schema = if connection.driver() == Driver::Postgres {
-        POSTGRES_SCHEMA
-    } else {
-        SQLITE_SCHEMA
-    };
-    connection.query(schema).unprepared().await?;
-    app::jobs::create_table().await?;
+    let app = APP
+        .with_borrow(Clone::clone)
+        .ok_or_else(|| laravel::Error::msg("no test application: make it through `remember`"))?;
+    let migrated = app.command("migrate --force").await;
+    if migrated.exit_code() != 0 {
+        return Err(laravel::Error::msg(format!(
+            "the migrations failed: {}",
+            migrated.error_output()
+        )));
+    }
     drop(std::fs::remove_dir_all(mail_dir().await?));
     Ok(())
 }

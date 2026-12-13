@@ -21,6 +21,7 @@ ln -s ../../src/ludamus/static public/static
 npm install
 npm run build:ssr             # Polish catalog, client bundle, SSR bundle
 node bootstrap/ssr/app.js &   # SSR sidecar; Laravel Rust expects it on 127.0.0.1:13714
+CARGO_BUILD_JOBS=2 cargo run --release -- migrate --force   # the server's own tables
 CARGO_BUILD_JOBS=2 cargo run --release
 ```
 
@@ -63,19 +64,32 @@ the same diagnostics as Microsoft's compiler but exits 2 where `tsc` exits 1.
 `npm run types:check:tsc` runs the reference `tsc` (TypeScript 7.0.2) to
 compare when `tsrs` reports something surprising.
 
+## Schema and migrations
+
+The server's migrations (`database/migrations/`, the framework's `migrate`)
+own the schema: the first is the baseline, Django's schema as its migrations
+leave it (`database/schema/django-baseline.{sqlite,pgsql}.sql`), which an
+empty database gets and a database Django built only records; the second
+makes the job queue, `rust_job`. Run `zagrajmy-rust migrate --force` before a
+server starts; the e2e harness does.
+
 ## Integration tests
 
-`tests/` builds each test's database from `tests/fixtures/schema.sql`, Django's
-tables without rows. After a Django migration, regenerate it from a seeded
-database with `npm run schema:fixture -- path/to/dev.sqlite3`.
+`tests/` builds each test's database from empty with those migrations.
+`tests/schema.rs` checks the result against `tests/fixtures/schema.sql`,
+Django's tables without rows as Django's migrations make them. After a Django
+migration, regenerate the fixture from a seeded database with
+`npm run schema:fixture -- path/to/dev.sqlite3`, and copy it over the baseline
+until Django's migrations freeze (`RELEASE.md`).
 
 ## Postgres
 
 Production runs Postgres; the app grew up on SQLite. Every test in `tests/`
 runs on SQLite, and on Postgres when
 `TEST_POSTGRES_URL=postgres://user:password@host/database` is set: each test
-then builds `tests/fixtures/schema.pg.sql` in a schema of its own
-(`tests/support/mod.rs`). Regenerate that fixture after a Django migration: run
+then migrates a schema of its own (`tests/support/mod.rs`), and
+`tests/schema.rs` compares it with `tests/fixtures/schema.pg.sql`. Regenerate
+that fixture after a Django migration: run
 `django-admin migrate` with `USE_POSTGRES=1` against an empty database, then
 `bash scripts/schema-fixture-pg.sh <its URL>`.
 
