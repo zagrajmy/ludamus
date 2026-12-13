@@ -59,6 +59,11 @@ pub(crate) enum Rejection {
 }
 
 fn decode(session_data: &str, secret: &str) -> Result<Payload, Rejection> {
+    let json = decode_json(session_data, secret)?;
+    serde_json::from_slice(&json).map_err(|error| reject(Rejection::Undecodable, &error))
+}
+
+fn decode_json(session_data: &str, secret: &str) -> Result<Vec<u8>, Rejection> {
     let (signed, provided) = session_data.rsplit_once(':').ok_or(Rejection::NoSignature)?;
     let key = Sha256::digest(format!("{SESSION_SALT}signer{secret}").as_bytes());
     let mut mac = keyed(&key).ok_or(Rejection::BadSignature)?;
@@ -74,17 +79,15 @@ fn decode(session_data: &str, secret: &str) -> Result<Payload, Rejection> {
     let raw = URL_SAFE_NO_PAD
         .decode(encoded)
         .map_err(|error| reject(Rejection::Undecodable, &error))?;
-    let json = if compressed {
+    if compressed {
         let mut inflated = Vec::new();
         flate2::read::ZlibDecoder::new(raw.as_slice())
             .read_to_end(&mut inflated)
             .map_err(|error| reject(Rejection::Undecodable, &error))?;
-        inflated
+        Ok(inflated)
     } else {
-        raw
-    };
-
-    serde_json::from_slice(&json).map_err(|error| reject(Rejection::Undecodable, &error))
+        Ok(raw)
+    }
 }
 
 #[derive(db::FromRow)]
@@ -126,9 +129,194 @@ pub(crate) async fn user_id(session_key: &str, secret: &str, now: &str) -> larav
         .await?;
 
     Ok(user.and_then(|user| {
-        let expected = salted_hmac(AUTH_HASH_SALT, user.password.as_bytes(), secret).map(|mac| hex(&mac));
-        (expected.is_some() && payload.user_hash == expected).then_some(user.id)
+        let expected = auth_hash(&user.password, secret);
+        (!expected.is_empty() && payload.user_hash.as_deref() == Some(expected.as_str())).then_some(user.id)
     }))
+}
+
+/// The `sessionid` cookie as Django's `parse_cookie` reads it: when the browser sends two (a
+/// host-only one and one for `SESSION_COOKIE_DOMAIN`), the last one wins.
+#[must_use]
+pub(crate) fn session_key(request: &laravel::http::Request) -> Option<String> {
+    request
+        .headers()
+        .get_all("cookie")
+        .iter()
+        .filter_map(|header| header.to_str().ok())
+        .flat_map(|header| header.split(';'))
+        .filter_map(|pair| pair.trim().split_once('='))
+        .filter(|(name, _)| *name == "sessionid")
+        .map(|(_, value)| value.trim_matches('"').to_owned())
+        .fold(None, |_, value| Some(value))
+        .filter(|value| !value.is_empty())
+}
+
+/// A session's whole payload, as Django's `SessionStore` keeps it.
+pub(crate) type SessionData = serde_json::Map<String, serde_json::Value>;
+
+/// Django's `SESSION_COOKIE_AGE`: 30 days in production, Django's two-week default elsewhere.
+#[must_use]
+pub(crate) fn cookie_age() -> i64 {
+    if std::env::var("ENV").is_ok_and(|env| env == "production") {
+        3600 * 24 * 30
+    } else {
+        1_209_600
+    }
+}
+
+/// The payload of a valid, unexpired session, signed in or not.
+pub(crate) async fn load(session_key: &str, secret: &str, now: &str) -> laravel::Result<Option<SessionData>> {
+    let session: Option<SessionRow> =
+        db::query!("SELECT session_data FROM django_session WHERE session_key = {session_key} AND expire_date > {now}")
+            .select_one_as()
+            .await?;
+    let Some(session) = session else {
+        return Ok(None);
+    };
+    let Ok(json) = decode_json(&session.session_data, secret) else {
+        tracing::warn!("django session rejected");
+        return Ok(None);
+    };
+    Ok(serde_json::from_slice(&json).ok())
+}
+
+/// Django's `signing.dumps(data, salt=key_salt, compress=False)` of a session payload.
+fn encode(data: &SessionData, secret: &str, now: i64) -> String {
+    let json = serde_json::Value::Object(data.clone()).to_string();
+    dumps(&json, SESSION_SALT, secret, now)
+}
+
+fn instant(second: i64) -> laravel::time::Timestamp {
+    laravel::time::Timestamp::from_second(second).unwrap_or(laravel::time::Timestamp::MAX)
+}
+
+/// A moment as Django stores a `DateTimeField` on SQLite.
+fn stamp(second: i64) -> String {
+    instant(second).strftime("%Y-%m-%d %H:%M:%S%.6f").to_string()
+}
+
+fn expiry(now: i64) -> String {
+    stamp(now.saturating_add(cookie_age()))
+}
+
+/// Django's `SessionStore.save()`: the row under `session_key` holds `data` and expires a
+/// cookie age from now.
+pub(crate) async fn save(session_key: &str, data: &SessionData, secret: &str, now: i64) -> laravel::Result<()> {
+    let session_data = encode(data, secret, now);
+    let expire_date = expiry(now);
+    let updated = db::query!(
+        "UPDATE django_session SET session_data = {session_data}, expire_date = {expire_date}
+         WHERE session_key = {session_key}"
+    )
+    .update()
+    .await?;
+    if updated == 0 {
+        db::query!(
+            "INSERT INTO django_session (session_key, session_data, expire_date)
+             VALUES ({session_key}, {session_data}, {expire_date})"
+        )
+        .insert()
+        .await?;
+    }
+    Ok(())
+}
+
+/// Django's `get_new_session_key`: 32 characters of lowercase letters and digits.
+#[must_use]
+pub(crate) fn new_session_key() -> String {
+    laravel::str::random(32).to_lowercase()
+}
+
+/// Django's `auth.login` onto a session holding `data` under `previous`: a session of another
+/// user is flushed, any other keeps its data under a new key (`cycle_key`), and the old row
+/// goes. Stamps `last_login` as Django's `user_logged_in` receiver does. Returns the new key.
+pub(crate) async fn login(
+    previous: Option<&str>,
+    mut data: SessionData,
+    user: &LoginUser<'_>,
+    secret: &str,
+    now: i64,
+) -> laravel::Result<String> {
+    let user_id = user.id;
+    let same_user = data
+        .get("_auth_user_id")
+        .and_then(serde_json::Value::as_str)
+        .is_none_or(|id| id == user_id.to_string());
+    if !same_user {
+        data.clear();
+    }
+    if let Some(key) = previous {
+        flush(key).await?;
+    }
+    data.insert("_auth_user_id".to_owned(), user_id.to_string().into());
+    data.insert("_auth_user_backend".to_owned(), BACKEND.into());
+    data.insert("_auth_user_hash".to_owned(), auth_hash(user.password, secret).into());
+    let key = new_session_key();
+    save(&key, &data, secret, now).await?;
+    let last_login = stamp(now);
+    db::query!("UPDATE user SET last_login = {last_login} WHERE id = {user_id}")
+        .update()
+        .await?;
+    Ok(key)
+}
+
+/// Who `login` signs in: the row's id and its password hash, which the session hash binds.
+#[derive(Debug)]
+pub(crate) struct LoginUser<'a> {
+    pub(crate) id: i64,
+    pub(crate) password: &'a str,
+}
+
+/// Django's `auth.logout`: the session row goes; the caller clears the cookie.
+pub(crate) async fn flush(session_key: &str) -> laravel::Result<()> {
+    db::query!("DELETE FROM django_session WHERE session_key = {session_key}")
+        .delete()
+        .await?;
+    Ok(())
+}
+
+const BACKEND: &str = "django.contrib.auth.backends.ModelBackend";
+
+/// `AbstractBaseUser.get_session_auth_hash()` for a password hash.
+#[must_use]
+pub(crate) fn auth_hash(password: &str, secret: &str) -> String {
+    salted_hmac(AUTH_HASH_SALT, password.as_bytes(), secret).map_or_default(|mac| hex(&mac))
+}
+
+/// Django's session cookie for `session_key`: `SESSION_COOKIE_DOMAIN`, and Secure in production.
+#[must_use]
+pub(crate) fn cookie(session_key: &str, now: i64) -> String {
+    let age = cookie_age();
+    let expires = instant(now.saturating_add(age)).strftime("%a, %d %b %Y %H:%M:%S GMT");
+    format!(
+        "sessionid={session_key}; expires={expires}; HttpOnly; Max-Age={age}; Path=/; SameSite=Lax{}",
+        cookie_flags()
+    )
+}
+
+/// The cookie Django's `delete_cookie` sends for the session.
+#[must_use]
+pub(crate) fn cleared_cookie() -> String {
+    format!(
+        "sessionid=\"\"; expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; Path=/; SameSite=Lax{}",
+        cookie_flags()
+    )
+}
+
+fn cookie_flags() -> String {
+    let domain = std::env::var("SESSION_COOKIE_DOMAIN").unwrap_or_default();
+    let domain = if domain.is_empty() {
+        String::new()
+    } else {
+        format!("; Domain={domain}")
+    };
+    // NOTE: Django's settings set `SESSION_COOKIE_SECURE` from `ENV`, not from a variable of its own.
+    let secure = if std::env::var("ENV").is_ok_and(|env| env == "production") {
+        "; Secure"
+    } else {
+        ""
+    };
+    format!("{domain}{secure}")
 }
 
 const BASE62: &[u8] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";

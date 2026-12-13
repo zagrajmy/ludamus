@@ -64,6 +64,7 @@ pub(crate) fn routes(route: &mut Router) {
     route.post("/event/{slug}/session/{session}/enrollment/", enroll::submit);
     public_routes(route);
     crowd_routes(route);
+    auth0_routes(route);
 
     panel_routes(route);
     sales_and_tools_routes(route);
@@ -644,4 +645,17 @@ fn mcp_routes(route: &mut Router) {
     );
     route.get("/panel/event/{slug}/settings/mcp/", mcp::event_token);
     route.post("/panel/event/{slug}/settings/mcp/", mcp::event_token_mint);
+}
+
+/// Django's `web:crowd:auth0:*` URLs: sign-in, its callback, the first sign-in's age
+/// question, and sign-out.
+fn auth0_routes(route: &mut Router) {
+    use crate::http::handlers::auth0;
+    route.get("/crowd/auth0/do/login", auth0::login);
+    route.get("/crowd/auth0/do/login/callback", auth0::callback);
+    route.get("/crowd/auth0/signup/age", auth0::signup_age);
+    route.post("/crowd/auth0/signup/age", auth0::submit_signup_age);
+    route.get("/crowd/auth0/do/logout", auth0::logout);
+    route.post("/crowd/auth0/do/logout", auth0::logout);
+    route.get("/crowd/auth0/do/logout/redirect", auth0::logout_redirect);
 }

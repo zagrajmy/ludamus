@@ -197,7 +197,7 @@ impl Context {
         let root_sphere = sphere_by_site(1).await?.or_abort(500)?;
         let now = laravel::now().timestamp();
 
-        let user_id = match request.cookie("sessionid") {
+        let user_id = match django_session::session_key(request) {
             Some(key) => {
                 let secret = laravel::config().section::<django_session::Django>().secret_key.clone();
                 django_session::user_id(&key, &secret, &stored(now)).await?
