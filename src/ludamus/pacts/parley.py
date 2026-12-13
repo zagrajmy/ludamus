@@ -334,6 +334,10 @@ class ParleyWorkerUnavailableError(Exception):
     """The chat Worker could not be asked, or did not answer."""
 
 
+class ParleySigningKeyMissingError(ParleyWorkerUnavailableError):
+    """No signing key: nothing the Worker would trust can be signed to ask it."""
+
+
 class ParleyMessageReaderProtocol(Protocol):
     # None when the room has no such message; raises
     # ParleyWorkerUnavailableError when it cannot be asked.
