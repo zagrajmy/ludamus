@@ -121,6 +121,7 @@ const TOOLS: &[(&str, Kind)] = &[
     ("set_user_active", Kind::Maintainer),
     ("set_sphere_role", Kind::Maintainer),
     ("restore_event", Kind::Maintainer),
+    ("send_notification", Kind::Maintainer),
 ];
 
 const MAINTAINER_CATALOG: &str = include_str!("../../../resources/mcp/maintainer.jsonl");
@@ -186,6 +187,7 @@ async fn run(actor: &Actor, name: &str, args: Args) -> Outcome {
         "set_user_active" => admin::set_user_active(args).await,
         "set_sphere_role" => admin::set_sphere_role(args).await,
         "restore_event" => admin::restore_event(args).await,
+        "send_notification" => admin::send_notification(args).await,
         "create_announcement" => sphere::create_announcement(args).await,
         "update_announcement" => sphere::update_announcement(args).await,
         "delete_announcement" => sphere::delete_announcement(args).await,

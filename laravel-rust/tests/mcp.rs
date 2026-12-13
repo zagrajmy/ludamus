@@ -1491,6 +1491,36 @@ mod mcp {
         tool(&maintainer, "/mcp/", "set_user_staff", json!({ "user": "nobody" }))
             .await
             .assert_json_path("result.isError", true);
+        tool(
+            &maintainer,
+            "/mcp/",
+            "send_notification",
+            json!({ "user_ids": [STRANGER, 999], "kind": "announcement", "title": "Dziękujemy" }),
+        )
+        .await
+        .assert_json_path("result.isError", false);
+        tool(
+            &maintainer,
+            "/mcp/",
+            "send_notification",
+            json!({ "user_ids": [MANAGER], "kind": "nonsense", "title": "x" }),
+        )
+        .await
+        .assert_json_path("result.isError", true);
+        assert_eq!(
+            count(
+                "SELECT COUNT(*) FROM notification WHERE title = 'Dziękujemy' AND recipient_id = ?",
+                STRANGER
+            )
+            .await?,
+            1,
+            "the named account's bell rings as written"
+        );
+        assert_eq!(
+            count("SELECT COUNT(*) FROM notification WHERE ? = 1", 1).await?,
+            1,
+            "an unknown account and a refused kind ring nobody"
+        );
         Ok(())
     }
 

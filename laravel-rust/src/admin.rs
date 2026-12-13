@@ -180,3 +180,49 @@ pub(crate) async fn restore_event(event_id: i64) -> laravel::Result<bool> {
     }
     Ok(restored)
 }
+
+/// Django's `NotificationKind` values, any of which the admin's "Send notification" offers.
+pub(crate) const NOTIFICATION_KINDS: [&str; 19] = [
+    "waitlist_promoted",
+    "waitlist_offer",
+    "offer_expired",
+    "shadowbanned_signup",
+    "party_invite",
+    "party_enrolled",
+    "party_seat_held",
+    "printables_ready",
+    "email_verification",
+    "email_change_requested",
+    "email_change_completed",
+    "announcement",
+    "sphere_event_published",
+    "listing_interested",
+    "listing_declined",
+    "listing_not_chosen",
+    "listing_changed",
+    "proposal_accepted",
+    "event_deletion_requested",
+];
+
+/// Django's "Send notification to selected users" over `ring_as_written`: a bell for each named
+/// account that exists, with the words as staff wrote them, untranslated. Returns how many rang.
+pub(crate) async fn ring_as_written(
+    user_ids: &[i64],
+    (kind, title, body, url): (&str, &str, &str, &str),
+) -> laravel::Result<u64> {
+    let ids = serde_json::to_string(user_ids)?;
+    let (at, payload) = (stored(laravel::now().timestamp()), "{}");
+    let rung = write::transaction(async |_| {
+        db::query!(
+            "INSERT INTO notification (kind, title, body, url, payload, creation_time, read_at, recipient_id)
+             SELECT {kind}, {title}, {body}, {url}, {payload}, {at}, NULL, id
+               FROM user WHERE id IN (SELECT value FROM json_each({ids})) ORDER BY id"
+        )
+        .insert()
+        .await
+    })
+    .await?
+    .rows_affected();
+    tracing::info!(rung, kind, "notification sent by staff");
+    Ok(rung)
+}
