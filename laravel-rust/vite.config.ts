@@ -41,6 +41,19 @@ const konwencikIconStyles = Object.fromEntries(
 const client = fileURLToPath(new URL("../src/ludamus/client/src", import.meta.url));
 
 export default defineConfig({
+  // NOTE: the prologue (consent, the privacy revision) is its own `prologue-<hash>.js`, as
+  // Django's page loads it: the privacy spec holds that one request back to keep a document
+  // older than a consent change.
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          includeDependenciesRecursively: false,
+          groups: [{ name: "prologue", test: /resources\/js\/(prologue|privacy-controller)\.ts$/ }],
+        },
+      },
+    },
+  },
   define: {
     __KONWENCIK_ICON_STYLES__: JSON.stringify(konwencikIconStyles),
   },
