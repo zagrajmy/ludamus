@@ -1,10 +1,11 @@
 //! Django's Auth0 client (`gates/web/django/user/auth0_client.py`, Authlib's `OAuth` with the
-//! `openid profile email` scope): the authorize URL, the code exchange, the `/userinfo` read and
-//! the logout URL, from the same `AUTH0_*` settings Django reads.
+//! `openid profile email` scope): the authorize URL with its nonce, the code exchange, the ID
+//! token check and the logout URL, from the same `AUTH0_*` settings Django reads.
 //!
-//! Django takes the claims from the ID token Authlib verifies, else from `/userinfo`; this port
-//! always reads `/userinfo` with the access token the code bought, which Auth0 answers with the
-//! same claims and which needs no JWKS.
+//! The claims come from the ID token, checked as Authlib's `parse_id_token` checks it
+//! (`crate::id_token`). Django falls back to `/userinfo` when a token answer has no ID token;
+//! this port refuses such an answer instead, since `/userinfo` alone proves nothing about which
+//! client the sign-in was for.
 
 use laravel::config::Section;
 use laravel::http::client;
@@ -31,8 +32,8 @@ pub(crate) const MAX_AVATAR_URL_LENGTH: usize = 500;
 pub(crate) enum Failure {
     /// The token endpoint refused the code (a replayed or expired one, a wrong secret).
     CodeRefused(u16),
-    /// `/userinfo` refused the token or could not be reached.
-    UserinfoRefused(u16),
+    /// The token answer had no ID token, or its ID token failed a check.
+    IdToken(Option<crate::id_token::Rejection>),
     /// The claims had no `sub`, or were not JSON.
     Malformed,
     /// The provider could not be reached at all.
@@ -146,6 +147,8 @@ pub(crate) fn query(pairs: &[(&str, &str)]) -> String {
 #[derive(Deserialize)]
 struct TokenAnswer {
     access_token: String,
+    #[serde(default)]
+    id_token: Option<String>,
 }
 
 impl Auth0 {
@@ -161,13 +164,14 @@ impl Auth0 {
     /// Authlib's `authorize_redirect`: the provider's sign-in page for a code sent back to
     /// `callback` with `state`.
     #[must_use]
-    pub(crate) fn authorize_url(&self, callback: &str, state: &str, signup: bool) -> String {
+    pub(crate) fn authorize_url(&self, callback: &str, state: &str, nonce: &str, signup: bool) -> String {
         let mut pairs = vec![
             ("response_type", "code"),
             ("client_id", self.client_id.as_str()),
             ("redirect_uri", callback),
             ("scope", SCOPE),
             ("state", state),
+            ("nonce", nonce),
         ];
         if signup {
             pairs.push(("screen_hint", "signup"));
@@ -186,9 +190,9 @@ impl Auth0 {
         )
     }
 
-    /// Authlib's `authorize_access_token` and then `userinfo`: the code, sent back with the
-    /// callback URL it was issued for, buys an access token, which reads the person's claims.
-    pub(crate) async fn exchange(&self, code: &str, callback: &str) -> Result<UserInfo, Failure> {
+    /// Authlib's `authorize_access_token` with `parse_id_token`: the code, sent back with the
+    /// callback URL it was issued for, buys an ID token, whose checked claims are the person.
+    pub(crate) async fn exchange(&self, code: &str, callback: &str, nonce: &str) -> Result<UserInfo, Failure> {
         // NOTE: Authlib's default `client_secret_basic`: the client authenticates in the header.
         let answer = client::post(format!("{}/oauth/token", self.origin()))
             .basic_auth(&self.client_id, &self.client_secret)
@@ -212,28 +216,34 @@ impl Auth0 {
             tracing::warn!(%error, "Auth0 token answer is malformed");
             Failure::Malformed
         })?;
-        let claims = client::get(format!("{}/userinfo", self.origin()))
-            .token(&token.access_token)
-            .accept_json()
+        let Some(id_token) = token.id_token else {
+            tracing::warn!("Auth0 token answer has no ID token");
+            return Err(Failure::IdToken(None));
+        };
+        let issuer = format!("{}/", self.origin());
+        let expected = crate::id_token::Expected {
+            issuer: &issuer,
+            client_id: &self.client_id,
+            nonce,
+            access_token: &token.access_token,
+            now: laravel::now().timestamp().as_second(),
+        };
+        let jwks_uri = format!("{}/.well-known/jwks.json", self.origin());
+        let claims = crate::id_token::verify(&id_token, &jwks_uri, &expected)
             .await
-            .map_err(|error| {
-                tracing::warn!(%error, "Auth0 /userinfo unreachable");
-                Failure::Unreachable
+            .map_err(|rejection| {
+                tracing::warn!(?rejection, "Auth0 ID token refused");
+                Failure::IdToken(Some(rejection))
             })?;
-        if !claims.successful() {
-            let status = claims.status().as_u16();
-            tracing::warn!(status, "Auth0 /userinfo request failed");
-            return Err(Failure::UserinfoRefused(status));
-        }
-        let info: UserInfo = claims.json().map_err(|error| {
-            tracing::warn!(%error, "Auth0 userinfo is malformed");
+        let info: UserInfo = serde_json::from_value(claims).map_err(|error| {
+            tracing::warn!(%error, "Auth0 ID token claims are malformed");
             Failure::Malformed
         })?;
         let info = info.validated().ok_or_else(|| {
-            tracing::warn!("Auth0 userinfo has no sub");
+            tracing::warn!("Auth0 ID token has no sub");
             Failure::Malformed
         })?;
-        tracing::info!(sub = %info.sub, has_name = !info.name.is_empty(), "Auth0 userinfo from /userinfo");
+        tracing::info!(sub = %info.sub, has_name = !info.name.is_empty(), "Auth0 userinfo from the ID token");
         Ok(info)
     }
 }

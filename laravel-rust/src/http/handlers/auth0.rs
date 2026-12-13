@@ -242,18 +242,20 @@ pub(crate) async fn login(Query(query): Query<LoginQuery>, request: Request) -> 
         return Ok(redirect(url));
     }
     let state = laravel::str::random(43);
+    // Authlib's `generate_token(20)`: the ID token must carry it back.
+    let nonce = laravel::str::random(20);
     let callback = absolute(&request, CALLBACK_PATH);
     let mut store = Store::open(&request, now).await?;
     store.data.insert(
         state_key(&state),
         json!({
-            "data": {"redirect_uri": callback, "redirect_to": next, "created_at": iso(now)},
+            "data": {"redirect_uri": callback, "redirect_to": next, "nonce": nonce, "created_at": iso(now)},
             "exp": now.saturating_add(AUTHLIB_STATE_SECONDS),
         }),
     );
     let cookie = store.save(now).await?;
     tracing::info!(signup, "sign-in sent to Auth0");
-    let url = Auth0::from_config().authorize_url(&callback, &state, signup);
+    let url = Auth0::from_config().authorize_url(&callback, &state, &nonce, signup);
     Ok(with_cookie(redirect(url), &cookie))
 }
 
@@ -267,6 +269,7 @@ pub(crate) struct CallbackQuery {
 struct Started {
     callback: String,
     redirect_to: String,
+    nonce: String,
 }
 
 /// Django's `_resolve_oauth_state` plus Authlib's state check: the state must be one this
@@ -295,6 +298,11 @@ fn resolve_state(store: &mut Store, state: Option<&str>, now: i64) -> Result<Sta
             .to_owned(),
         redirect_to: data
             .get("redirect_to")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or_default()
+            .to_owned(),
+        nonce: data
+            .get("nonce")
             .and_then(serde_json::Value::as_str)
             .unwrap_or_default()
             .to_owned(),
@@ -329,7 +337,10 @@ pub(crate) async fn callback(Query(query): Query<CallbackQuery>, request: Reques
         return Ok(with_cookie(redirect(target), &cookie));
     }
     let code = query.code.unwrap_or_default();
-    let info = match Auth0::from_config().exchange(&code, &started.callback).await {
+    let info = match Auth0::from_config()
+        .exchange(&code, &started.callback, &started.nonce)
+        .await
+    {
         Ok(info) => info,
         Err(failure) => {
             tracing::warn!(?failure, "Auth0 sign-in failed");

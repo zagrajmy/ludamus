@@ -1,5 +1,6 @@
-//! Sign-in through Auth0 against a stand-in for its token and `/userinfo` endpoints (the
-//! framework's HTTP fake, matched on the real `https://<AUTH0_DOMAIN>/…` URLs). Each test starts
+//! Sign-in through Auth0 against a stand-in for its token endpoint and its JWKS (the
+//! framework's HTTP fake, matched on the real `https://<AUTH0_DOMAIN>/…` URLs). ID tokens are
+//! signed here with RSA keys made for these tests (`fixtures/id-token-*.der`, PKCS#8). Each test starts
 //! at `/crowd/auth0/do/login`, as a browser does, and reads Django's `django_session` rows to
 //! see who the cookie now signs in.
 //!
@@ -7,7 +8,7 @@
 
 #[cfg(test)]
 mod auth0 {
-    use std::collections::HashSet;
+    use std::collections::{HashMap, HashSet};
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{Arc, Mutex};
@@ -22,6 +23,10 @@ mod auth0 {
     const SCHEMA: &str = include_str!("fixtures/schema.sql");
     const HOST: &str = "root.test";
     const TENANT: &str = "tenant.test";
+    const CLIENT_ID: &str = "client-id";
+    const KEY: &[u8] = include_bytes!("fixtures/id-token-key.der");
+    const OTHER_KEY: &[u8] = include_bytes!("fixtures/id-token-other-key.der");
+    const KID: &str = "tenant-key-1";
 
     static DATABASES: AtomicUsize = AtomicUsize::new(0);
 
@@ -43,7 +48,7 @@ mod auth0 {
                 ("DATABASE_URL", url),
                 ("DJANGO_SECRET_KEY", "auth0-test-secret".to_owned()),
                 ("AUTH0_DOMAIN", TENANT.to_owned()),
-                ("AUTH0_CLIENT_ID", "client-id".to_owned()),
+                ("AUTH0_CLIENT_ID", CLIENT_ID.to_owned()),
                 ("AUTH0_CLIENT_SECRET", "client-secret".to_owned()),
                 ("INERTIA_SSR", "false".to_owned()),
                 ("LOG_LEVEL", "error".to_owned()),
@@ -119,11 +124,12 @@ mod auth0 {
             .to_owned()
     }
 
-    /// A sign-in started at `/crowd/auth0/do/login`: the browser's session key and the state
-    /// Auth0 will send back.
+    /// A sign-in started at `/crowd/auth0/do/login`: the browser's session key, and the state
+    /// and nonce Auth0 will send back.
     struct Started {
         session: String,
         state: String,
+        nonce: String,
     }
 
     async fn start(app: &Application) -> Started {
@@ -133,24 +139,111 @@ mod auth0 {
         Started {
             session: response.cookie("sessionid").unwrap_or_default(),
             state: query_value(&location, "state"),
+            nonce: query_value(&location, "nonce"),
         }
     }
 
-    /// Auth0's token endpoint for codes it issued once each: a second use is `invalid_grant`.
-    fn token_endpoint(spent: &Arc<Mutex<HashSet<String>>>) -> impl Fn(&Request) -> client::FakeResponse + use<> {
-        let spent = Arc::clone(spent);
-        move |request: &Request| {
-            let body = String::from_utf8_lossy(request.body()).into_owned();
-            let code = query_value(&format!("?{body}"), "code");
-            let fresh = spent.lock().is_ok_and(|mut spent| spent.insert(code));
-            let authenticated = request
-                .header("authorization")
-                .is_some_and(|value| value.starts_with("Basic "));
-            if fresh && authenticated {
-                client::response().json(json!({"access_token": "access", "token_type": "Bearer"}))
-            } else {
-                client::response().status(403).json(json!({"error": "invalid_grant"}))
+    fn now() -> i64 {
+        laravel::now().timestamp().as_second()
+    }
+
+    /// The claims Auth0 puts in an ID token for this client and sign-in, plus `extra`.
+    fn claims(nonce: &str, extra: &Value) -> Value {
+        let mut claims = json!({
+            "iss": format!("https://{TENANT}/"),
+            "aud": CLIENT_ID,
+            "iat": now(),
+            "exp": now().saturating_add(36000),
+            "nonce": nonce,
+        });
+        if let (Some(claims), Some(extra)) = (claims.as_object_mut(), extra.as_object()) {
+            claims.extend(extra.clone());
+        }
+        claims
+    }
+
+    fn encode(value: &Value) -> String {
+        URL_SAFE_NO_PAD.encode(value.to_string())
+    }
+
+    /// A compact JWS of `claims`, signed RS256 with `key` under `kid`.
+    fn signed(claims: &Value, key: &[u8], kid: &str) -> String {
+        let pair = ring::signature::RsaKeyPair::from_pkcs8(key).expect("the fixture is a PKCS#8 RSA key");
+        let input = format!(
+            "{}.{}",
+            encode(&json!({"alg": "RS256", "typ": "JWT", "kid": kid})),
+            encode(claims)
+        );
+        let mut signature = vec![0; pair.public().modulus_len()];
+        pair.sign(
+            &ring::signature::RSA_PKCS1_SHA256,
+            &ring::rand::SystemRandom::new(),
+            input.as_bytes(),
+            &mut signature,
+        )
+        .expect("RSA signing succeeds");
+        format!("{input}.{}", URL_SAFE_NO_PAD.encode(signature))
+    }
+
+    /// The tenant's JWKS holding `keys`.
+    fn jwks(keys: &[(&[u8], &str)]) -> Value {
+        let keys: Vec<Value> = keys
+            .iter()
+            .map(|(key, kid)| {
+                let pair = ring::signature::RsaKeyPair::from_pkcs8(key).expect("the fixture is a PKCS#8 RSA key");
+                let public = ring::rsa::PublicKeyComponents::<Vec<u8>>::from(pair.public());
+                json!({
+                    "kty": "RSA", "use": "sig", "alg": "RS256", "kid": kid,
+                    "n": URL_SAFE_NO_PAD.encode(public.n), "e": URL_SAFE_NO_PAD.encode(public.e),
+                })
+            })
+            .collect();
+        json!({ "keys": keys })
+    }
+
+    /// Auth0's token endpoint: each code it issued buys its ID token once; a second use, or a
+    /// code it never issued, is `invalid_grant`.
+    #[derive(Clone, Default)]
+    struct Tenant {
+        spent: Arc<Mutex<HashSet<String>>>,
+        issued: Arc<Mutex<HashMap<String, String>>>,
+    }
+
+    impl Tenant {
+        fn issue(&self, code: &str, id_token: String) {
+            if let Ok(mut issued) = self.issued.lock() {
+                issued.insert(code.to_owned(), id_token);
             }
+        }
+
+        /// A code whose ID token says `extra` about the person who started `started`.
+        fn issue_for(&self, code: &str, started: &Started, extra: &Value) {
+            self.issue(code, signed(&claims(&started.nonce, extra), KEY, KID));
+        }
+
+        fn token_endpoint(&self) -> impl Fn(&Request) -> client::FakeResponse + use<> {
+            let tenant = self.clone();
+            move |request: &Request| {
+                let body = String::from_utf8_lossy(request.body()).into_owned();
+                let code = query_value(&format!("?{body}"), "code");
+                let fresh = tenant.spent.lock().is_ok_and(|mut spent| spent.insert(code.clone()));
+                let id_token = tenant.issued.lock().ok().and_then(|issued| issued.get(&code).cloned());
+                let authenticated = request
+                    .header("authorization")
+                    .is_some_and(|value| value.starts_with("Basic "));
+                match id_token {
+                    Some(id_token) if fresh && authenticated => client::response()
+                        .json(json!({"access_token": "access", "token_type": "Bearer", "id_token": id_token})),
+                    _ => client::response().status(403).json(json!({"error": "invalid_grant"})),
+                }
+            }
+        }
+
+        fn fake(&self) -> client::HttpFake {
+            client::fake()
+                .with(&format!("{TENANT}/oauth/token"), self.token_endpoint())
+                .with(&format!("{TENANT}/.well-known/jwks.json"), jwks(&[(KEY, KID)]))
+                .prevent_stray_requests()
         }
     }
 
@@ -183,16 +276,13 @@ mod auth0 {
     #[laravel::test(app = auth_app)]
     async fn an_unknown_person_answers_the_age_question_and_gets_one_account(app: Application) -> laravel::Result<()> {
         seed().await?;
-        let spent = Arc::new(Mutex::new(HashSet::new()));
-        let _http = client::fake()
-            .with(&format!("{TENANT}/oauth/token"), token_endpoint(&spent))
-            .with(
-                &format!("{TENANT}/userinfo"),
-                json!({"sub": "new-person", "name": "new@example.com", "email": "new@example.com", "email_verified": true}),
-            )
-            .prevent_stray_requests();
+        let tenant = Tenant::default();
+        let _http = tenant.fake();
+        let person =
+            json!({"sub": "new-person", "name": "new@example.com", "email": "new@example.com", "email_verified": true});
 
         let started = start(&app).await;
+        tenant.issue_for("c1", &started, &person);
         let callback = app
             .get(format!(
                 "/crowd/auth0/do/login/callback?state={}&code=c1",
@@ -250,6 +340,7 @@ mod auth0 {
         );
 
         let again = start(&app).await;
+        tenant.issue_for("c2", &again, &person);
         app.get(format!("/crowd/auth0/do/login/callback?state={}&code=c2", again.state))
             .cookie("sessionid", &again.session)
             .await
@@ -266,13 +357,11 @@ mod auth0 {
     async fn a_replayed_code_or_state_signs_nobody_in(app: Application) -> laravel::Result<()> {
         seed().await?;
         insert_returning_user("returning").await?;
-        let spent = Arc::new(Mutex::new(HashSet::new()));
-        let http = client::fake()
-            .with(&format!("{TENANT}/oauth/token"), token_endpoint(&spent))
-            .with(&format!("{TENANT}/userinfo"), json!({"sub": "returning"}))
-            .prevent_stray_requests();
+        let tenant = Tenant::default();
+        let http = tenant.fake();
 
         let first = start(&app).await;
+        tenant.issue_for("once", &first, &json!({"sub": "returning"}));
         app.get(format!(
             "/crowd/auth0/do/login/callback?state={}&code=once",
             first.state
@@ -308,7 +397,7 @@ mod auth0 {
             after_replay.get("_auth_user_id").is_none(),
             "a spent state signs nobody in"
         );
-        // NOTE: the first sign-in's token and userinfo requests, and the refused code's token request.
+        // NOTE: the first sign-in's token and JWKS requests, and the refused code's token request.
         http.assert_sent_count(3);
         Ok(())
     }
@@ -317,16 +406,15 @@ mod auth0 {
     async fn a_returning_person_is_signed_in(app: Application) -> laravel::Result<()> {
         seed().await?;
         insert_returning_user("returning").await?;
-        let spent = Arc::new(Mutex::new(HashSet::new()));
-        let _http = client::fake()
-            .with(&format!("{TENANT}/oauth/token"), token_endpoint(&spent))
-            .with(
-                &format!("{TENANT}/userinfo"),
-                json!({"sub": "returning", "name": "Provider Name", "email": "back@example.com", "email_verified": true}),
-            )
-            .prevent_stray_requests();
+        let tenant = Tenant::default();
+        let _http = tenant.fake();
 
         let started = start(&app).await;
+        tenant.issue_for(
+            "c1",
+            &started,
+            &json!({"sub": "returning", "name": "Provider Name", "email": "back@example.com", "email_verified": true}),
+        );
         let response = app
             .get(format!(
                 "/crowd/auth0/do/login/callback?state={}&code=c1",
@@ -372,6 +460,139 @@ mod auth0 {
             .await
             .assert_redirect_contains(&format!("https://{TENANT}/v2/logout?returnTo="));
         assert!(session(&key).await?.is_none(), "sign-out deletes the session row");
+        Ok(())
+    }
+
+    /// Who the session row signs in after a callback with `code`, if anyone.
+    async fn signed_in_after(app: &Application, started: &Started, code: &str) -> laravel::Result<Option<Value>> {
+        let response = app
+            .get(format!(
+                "/crowd/auth0/do/login/callback?state={}&code={code}",
+                started.state
+            ))
+            .cookie("sessionid", &started.session)
+            .await;
+        response.assert_redirect_to(format!("http://{HOST}/"));
+        let key = response.cookie("sessionid").unwrap_or_else(|| started.session.clone());
+        Ok(session(&key).await?.and_then(|row| row.get("_auth_user_id").cloned()))
+    }
+
+    /// An ID token for `started` that fails the check `case` names.
+    fn failing_id_token(case: &str, started: &Started) -> String {
+        let person = json!({"sub": "returning"});
+        let with = |extra: Value| signed(&claims(&started.nonce, &extra), KEY, KID);
+        match case {
+            "bad-signature" => signed(&claims(&started.nonce, &person), OTHER_KEY, KID),
+            "wrong-aud" => with(json!({"sub": "returning", "aud": "another-client"})),
+            "wrong-iss" => with(json!({"sub": "returning", "iss": "https://evil.test/"})),
+            "expired" => with(json!({
+                "sub": "returning",
+                "iat": now().saturating_sub(3600),
+                "exp": now().saturating_sub(121),
+            })),
+            "wrong-nonce" => signed(&claims("another-nonce", &person), KEY, KID),
+            _ => format!(
+                "{}.{}.",
+                encode(&json!({"alg": "none", "typ": "JWT"})),
+                encode(&claims(&started.nonce, &person))
+            ),
+        }
+    }
+
+    // What an ID token could get wrong, each refused with nobody signed in: a signature by a key
+    // the tenant does not hold, another client's audience, another issuer, an expiry past the
+    // leeway, another sign-in's nonce, `alg: none`, and a token answer with no ID token at all.
+    #[laravel::test(app = auth_app)]
+    async fn an_id_token_that_fails_a_check_signs_nobody_in(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_returning_user("returning").await?;
+        let tenant = Tenant::default();
+        let http = tenant.fake();
+
+        for code in [
+            "bad-signature",
+            "wrong-aud",
+            "wrong-iss",
+            "expired",
+            "wrong-nonce",
+            "alg-none",
+        ] {
+            let started = start(&app).await;
+            tenant.issue(code, failing_id_token(code, &started));
+            assert_eq!(
+                signed_in_after(&app, &started, code).await?,
+                None,
+                "{code} signs nobody in"
+            );
+        }
+
+        drop(http);
+        let started = start(&app).await;
+        let _bare = client::fake()
+            .with(
+                &format!("{TENANT}/oauth/token"),
+                json!({"access_token": "access", "token_type": "Bearer"}),
+            )
+            .with(&format!("{TENANT}/userinfo"), json!({"sub": "returning"}))
+            .prevent_stray_requests();
+        assert_eq!(
+            signed_in_after(&app, &started, "no-id-token").await?,
+            None,
+            "/userinfo alone signs nobody in"
+        );
+        Ok(())
+    }
+
+    #[laravel::test(app = auth_app)]
+    async fn a_good_id_token_signs_in_and_a_rotated_key_is_fetched_again(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_returning_user("returning").await?;
+        let tenant = Tenant::default();
+        let rotated = Arc::new(Mutex::new(false));
+        let keys = {
+            let rotated = Arc::clone(&rotated);
+            move |_request: &Request| {
+                if rotated.lock().is_ok_and(|rotated| *rotated) {
+                    client::response().json(jwks(&[(KEY, KID), (OTHER_KEY, "tenant-key-2")]))
+                } else {
+                    client::response().json(jwks(&[(KEY, KID)]))
+                }
+            }
+        };
+        let http = client::fake()
+            .with(&format!("{TENANT}/oauth/token"), tenant.token_endpoint())
+            .with(&format!("{TENANT}/.well-known/jwks.json"), keys)
+            .prevent_stray_requests();
+
+        let first = start(&app).await;
+        tenant.issue_for("c1", &first, &json!({"sub": "returning"}));
+        assert!(
+            signed_in_after(&app, &first, "c1").await?.is_some(),
+            "a good token signs in"
+        );
+
+        if let Ok(mut rotated) = rotated.lock() {
+            *rotated = true;
+        }
+        let second = start(&app).await;
+        tenant.issue(
+            "c2",
+            signed(
+                &claims(&second.nonce, &json!({"sub": "returning"})),
+                OTHER_KEY,
+                "tenant-key-2",
+            ),
+        );
+        assert!(
+            signed_in_after(&app, &second, "c2").await?.is_some(),
+            "a key the cached set lacks is fetched"
+        );
+        let fetched = http
+            .sent()
+            .iter()
+            .filter(|request| request.url().ends_with("/.well-known/jwks.json"))
+            .count();
+        assert_eq!(fetched, 2, "the set is fetched once, then again for the new kid");
         Ok(())
     }
 }
