@@ -2,8 +2,9 @@
 //! its account, takes over a claimed profile, or gets a new account; an under-13 answer leaves
 //! a disabled one; each later sign-in copies what the provider proves.
 //!
-//! Django also tells the chat (`ParleyRevocationService.revoke_user` / `age_changed`) when an
-//! account is disabled or changes age range; that push is not ported.
+//! A disabled account's chat passes are revoked (`ParleyRevocationService.revoke_user`) by a
+//! job queued with the write. Django's `age_changed` membership resync is not ported: Rust
+//! serves no conversations yet.
 
 use laravel::db;
 
@@ -299,7 +300,7 @@ pub(crate) async fn reject(info: &UserInfo, now: i64) -> laravel::Result<()> {
         db::query!(tx, "UPDATE user SET is_active = 0 WHERE id = {user_id}")
             .update()
             .await?;
-        Ok(())
+        crate::parley_push::revoke_user(user_id).await
     })
     .await?;
     tracing::info!(user_id, "account disabled: declared below minimum age");

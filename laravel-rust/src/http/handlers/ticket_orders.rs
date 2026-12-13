@@ -15,8 +15,9 @@ use serde::{Deserialize, Serialize};
 use sha2::Sha256;
 use ts_rs::TS;
 
-use crate::http::context::{Context, stored};
+use crate::http::context::{Context, Locale, stored};
 use crate::http::shell::{set_title, shell};
+use crate::jobs::{self, Job, Mail};
 use crate::tickets::money;
 
 /// Django's `_SIGNATURE_TOLERANCE_SECONDS`.
@@ -102,7 +103,7 @@ fn signed(payload: &[u8], header: &str, secret: &str, now: i64) -> bool {
 }
 
 /// Django's `WebhookOutcome`, returned to Stripe as the response body.
-#[derive(Clone, Copy, Debug, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 enum Outcome {
     Paid,
@@ -246,6 +247,105 @@ async fn paid(
     Ok(Outcome::Paid)
 }
 
+#[derive(db::FromRow)]
+struct LinkOrder {
+    reference: String,
+    email: String,
+    buyer_id: Option<i64>,
+    event_slug: String,
+    event_name: String,
+    domain: String,
+}
+
+#[derive(db::FromRow)]
+struct Reader {
+    email: String,
+    email_verified: bool,
+    language: String,
+}
+
+/// Django's `TicketCheckoutService._send_link` and `DjangoTicketMailer.send_order_link`: the
+/// order page's link, queued in the webhook's transaction so it goes once the order has moved.
+/// An account is mailed at its proven address; a guest at the one the order was bought with.
+async fn send_link(tx: &mut db::AnyTransaction<'_>, order_id: i64, typed: &str, paid: bool) -> laravel::Result<()> {
+    let Some(order): Option<LinkOrder> = db::query!(
+        tx,
+        "SELECT o.reference AS reference, o.email AS email, o.buyer_id AS buyer_id, e.slug AS event_slug,
+                e.name AS event_name, COALESCE(site.domain, '') AS domain
+           FROM ticket_order o JOIN event e ON e.id = o.event_id JOIN sphere sp ON sp.id = e.sphere_id
+           LEFT JOIN django_site site ON site.id = sp.site_id
+          WHERE o.id = {order_id}"
+    )
+    .select_one_as()
+    .await?
+    else {
+        return Ok(());
+    };
+    let address = if typed.is_empty() {
+        order.email.clone()
+    } else {
+        typed.to_owned()
+    };
+    if address.is_empty() {
+        tracing::warn!(order_id, "Ticket order has no email to send it to");
+        return Ok(());
+    }
+    let (to, language) = if let Some(buyer_id) = order.buyer_id {
+        let reader: Option<Reader> = db::query!(
+            tx,
+            "SELECT email, email_verified, language FROM user WHERE id = {buyer_id}"
+        )
+        .select_one_as()
+        .await?;
+        match reader {
+            Some(reader) if reader.email_verified && !reader.email.is_empty() => (reader.email, reader.language),
+            _ => {
+                tracing::info!(order_id, "Ticket order mail skipped, no proven address");
+                return Ok(());
+            }
+        }
+    } else {
+        let language = db::query!(
+            tx,
+            "SELECT language FROM user WHERE email = {address} ORDER BY id LIMIT 1"
+        )
+        .scalar::<String>()
+        .await?
+        .unwrap_or_default();
+        (address, language)
+    };
+    let locale = if language == "en" { Locale::En } else { Locale::Pl };
+    let scheme = if order.domain.contains("localhost") {
+        "http"
+    } else {
+        "https"
+    };
+    let url = format!(
+        "{scheme}://{}/event/{}/tickets/orders/{}/",
+        order.domain, order.event_slug, order.reference
+    );
+    let mut lines = vec![
+        if paid {
+            locale.t("Thank you for your order. Your tickets and their QR codes are here:")
+        } else {
+            locale.t("Thank you for your order. Your tickets appear on this page as soon as the payment reaches us:")
+        },
+        url,
+    ];
+    if order.buyer_id.is_none() {
+        lines.push(locale.t("Anyone with this link can see the tickets, so keep it to yourself."));
+        lines.push(
+            locale.t("To keep them in your Zagrajmy account, open the link and sign in or create an account there."),
+        );
+    }
+    let subject = locale
+        .t("Your tickets for %(event)s")
+        .replace("%(event)s", &order.event_name);
+    jobs::dispatch(&Job::Mail(Mail::new(to, subject, lines.join("\n\n")))).await?;
+    tracing::info!(order_id, "Ticket order mail queued");
+    Ok(())
+}
+
 async fn checkout(tx: &mut db::AnyTransaction<'_>, event: &CheckoutEvent) -> laravel::Result<Outcome> {
     let session_id = &event.session_id;
     if session_id.is_empty() {
@@ -274,9 +374,19 @@ async fn checkout(tx: &mut db::AnyTransaction<'_>, event: &CheckoutEvent) -> lar
                 email: (!event.email.is_empty()).then(|| event.email.clone()),
                 ..Changes::default()
             };
-            settle(tx, "awaiting_payment", Outcome::AwaitingPayment, changes).await
+            let outcome = settle(tx, "awaiting_payment", Outcome::AwaitingPayment, changes).await?;
+            if outcome == Outcome::AwaitingPayment {
+                send_link(tx, order.id, &event.email, false).await?;
+            }
+            Ok(outcome)
         }
-        "checkout.session.completed" | "checkout.session.async_payment_succeeded" => paid(tx, &order, event).await,
+        "checkout.session.completed" | "checkout.session.async_payment_succeeded" => {
+            let outcome = paid(tx, &order, event).await?;
+            if outcome == Outcome::Paid {
+                send_link(tx, order.id, &event.email, true).await?;
+            }
+            Ok(outcome)
+        }
         "checkout.session.async_payment_failed" => settle(tx, "failed", Outcome::Failed, Changes::default()).await,
         _ => settle(tx, "expired", Outcome::Expired, Changes::default()).await,
     }
@@ -395,8 +505,6 @@ pub(crate) async fn webhook(request: Request) -> laravel::Result<Response> {
     })
     .await?;
     tracing::info!(?outcome, "Stripe connect webhook");
-    // NOTE: Django mails the order's link once it leaves Checkout, after the commit; that mail is
-    // a reaction this slice leaves to Django's outbox.
     Ok(Json(serde_json::json!({ "outcome": outcome })).into_response())
 }
 

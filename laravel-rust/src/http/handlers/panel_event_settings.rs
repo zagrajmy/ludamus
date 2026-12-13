@@ -2,10 +2,10 @@
 //! description, address, the cover image and logo, and the per-event overrides of the
 //! sphere's defaults.
 //!
-//! NOTE: the chat switch is left out. Turning an event's chat off schedules a revocation
-//! of every pass in Django's DBOS outbox, which this slice cannot reach, so it stays as
-//! stored and is changed in Django. Publishing needs no such step: Django's sweep announces
-//! an event to followers once its publication time has passed.
+//! TODO: the chat switch is left out, so an event's chat stays as stored. Turning it off
+//! takes back every pass on the sphere, which `parley_push::revoke_sphere` can now queue;
+//! the form field is what is missing. Django's sweep that announces an event to its
+//! followers once its publication time has passed is not ported either.
 
 use laravel::db;
 use laravel::http::{Redirect, UploadedFile};

@@ -621,7 +621,7 @@ enum InviteOutcome {
     NoSuchUser,
 }
 
-/// Django's `notify_party_invite`: the invitee's bell, in the invitee's language.
+/// Django's `notify_party_invite`: the invitee's bell and mail, in the invitee's language.
 async fn ring_invitee(lead: &ActiveMembership, user: &InvitableRow, url: &str, now: &str) -> laravel::Result<()> {
     let speaks = if user.language == "en" {
         crate::http::context::Locale::En
@@ -647,7 +647,7 @@ async fn ring_invitee(lead: &ActiveMembership, user: &InvitableRow, url: &str, n
     )
     .insert()
     .await?;
-    Ok(())
+    crate::jobs::mail_account(user_id, &title, &body, url).await
 }
 
 /// Django's `PartyInviteActionView` and `PartyService.invite`, with the invitee's bell.
@@ -664,7 +664,8 @@ pub(crate) async fn invite(Params(party_id): Params<i64>, request: Request) -> l
     let viewer_id = viewer.id;
     let now = context.now_stored();
     let url = format!("{}{PARTIES_URL}", context.root_origin());
-    let outcome: laravel::Result<InviteOutcome> = async {
+    // The membership, its bell and its mail job commit together.
+    let outcome = db::transaction(async |_| {
         let Some(lead) = active_membership(viewer_id, party_id).await? else {
             return Ok(InviteOutcome::NoSuchUser);
         };
@@ -689,9 +690,8 @@ pub(crate) async fn invite(Params(party_id): Params<i64>, request: Request) -> l
         }
         ring_invitee(&lead, user, &url, &now).await?;
         Ok(InviteOutcome::Invited)
-    }
-    .await;
-    let outcome = outcome?;
+    })
+    .await?;
     match outcome {
         InviteOutcome::Invited => {
             tracing::info!(party_id, viewer_id, "party invite sent");

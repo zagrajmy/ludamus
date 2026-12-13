@@ -122,14 +122,18 @@ pub(crate) async fn update_age(request: Request) -> laravel::Result<Response> {
             return age_page(&context, Some(answer), None, true).await;
         }
         let revision = laravel::str::uuid().simple().to_string();
-        db::query!(
-            "UPDATE user SET age_band = 'unknown', privacy_revision = {revision}, is_active = 0 WHERE id = {user_id}"
-        )
-        .update()
-        .await?;
-        db::query!("DELETE FROM sphere_subscription WHERE user_id = {user_id}")
-            .delete()
+        db::transaction(async |_tx| {
+            db::query!(
+                "UPDATE user SET age_band = 'unknown', privacy_revision = {revision}, is_active = 0 WHERE id = {user_id}"
+            )
+            .update()
             .await?;
+            db::query!("DELETE FROM sphere_subscription WHERE user_id = {user_id}")
+                .delete()
+                .await?;
+            crate::parley_push::revoke_user(user_id).await
+        })
+        .await?;
         if let Some(key) = crate::django_session::session_key(&request) {
             db::query!("DELETE FROM django_session WHERE session_key = {key}")
                 .delete()

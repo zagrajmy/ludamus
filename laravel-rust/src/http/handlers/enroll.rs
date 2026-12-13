@@ -18,15 +18,17 @@ use std::collections::{HashMap, HashSet};
 use laravel::db;
 use laravel::http::{Json, Redirect};
 use laravel::inertia::{self, props};
-use laravel::mail::{self, Mailable, Message};
 use laravel::prelude::*;
+use laravel::time::SignedDuration;
 use serde::Serialize;
 use ts_rs::TS;
 
 use crate::enrollment::{self as rules, Choice, Policy, Skip, Window};
 use crate::http::context::{Context, Locale, stored};
 use crate::http::handlers::event::{Face, face, seats};
+use crate::http::handlers::offers;
 use crate::http::shell::{display_name, set_title, shell};
+use crate::jobs::{self, Mail};
 
 const INCLUDE: &str = "include";
 const LOCK_ATTEMPTS: u32 = 3;
@@ -870,19 +872,26 @@ struct OwnerRow {
 struct PromotionRow {
     start_time: Option<String>,
     promotion_mode: Option<String>,
+    offer_claim_window: Option<i64>,
 }
 
-struct Promoted {
-    to: String,
-    subject: String,
-    body: String,
+/// How a session promotes now: Django's `PromotionMode` with what an offer needs.
+enum Promotion {
+    Auto,
+    /// `OFFER_CLAIM`: an offer that would outlive the start seats the party instead.
+    Offer {
+        window: SignedDuration,
+        start: String,
+    },
 }
 
-/// Whether the session promotes now: on the timetable, not started, and in AUTO mode.
-async fn promotes_now(tx: &mut db::AnyTransaction<'_>, session_id: i64, now: &str) -> laravel::Result<bool> {
+/// Whether and how the session promotes now: on the timetable, not started, and in AUTO or
+/// `OFFER_CLAIM` mode.
+async fn promotion(tx: &mut db::AnyTransaction<'_>, session_id: i64, now: &str) -> laravel::Result<Option<Promotion>> {
     let Some(state): Option<PromotionRow> = db::query!(
         tx,
-        "SELECT a.start_time AS start_time, c.promotion_mode AS promotion_mode
+        "SELECT a.start_time AS start_time, c.promotion_mode AS promotion_mode,
+                c.offer_claim_window AS offer_claim_window
            FROM session s
            LEFT JOIN agenda_item a ON a.session_id = s.id
            LEFT JOIN proposal_category c ON c.id = s.category_id
@@ -891,22 +900,28 @@ async fn promotes_now(tx: &mut db::AnyTransaction<'_>, session_id: i64, now: &st
     .select_one_as()
     .await?
     else {
-        return Ok(false);
+        return Ok(None);
     };
-    let Some(start) = state.start_time.as_deref() else {
+    let Some(start) = state.start_time else {
         tracing::info!(session_id, "promotes nobody: not on the timetable");
-        return Ok(false);
+        return Ok(None);
     };
-    if now >= start {
+    if now >= start.as_str() {
         tracing::info!(session_id, "promotes nobody: already started");
-        return Ok(false);
+        return Ok(None);
     }
-    if state.promotion_mode.as_deref().is_some_and(|mode| mode != "auto") {
-        // TODO: OFFER_CLAIM offers (claim token, expiry timer) are not ported; nobody moves.
-        tracing::warn!(session_id, mode = ?state.promotion_mode, "promotes nobody: offer mode is not ported");
-        return Ok(false);
+    match state.promotion_mode.as_deref() {
+        None | Some("auto") => Ok(Some(Promotion::Auto)),
+        Some("offer_claim") => Ok(Some(Promotion::Offer {
+            // Django's `DurationField`, stored in microseconds.
+            window: SignedDuration::from_micros(state.offer_claim_window.unwrap_or_default()),
+            start,
+        })),
+        Some(mode) => {
+            tracing::info!(session_id, mode, "promotes nobody: promotion is off");
+            Ok(None)
+        }
     }
-    Ok(true)
 }
 
 /// Everyone in the event holding a seat among these people and those they manage.
@@ -1022,7 +1037,7 @@ async fn promote_party(
     party: &[&rules::Waiter],
     url: &str,
     now: &str,
-) -> laravel::Result<Vec<Promoted>> {
+) -> laravel::Result<Vec<Mail>> {
     let ids = ids_json(&party.iter().map(|waiter| waiter.participation_id).collect::<Vec<_>>());
     db::query!(
         tx,
@@ -1064,29 +1079,26 @@ async fn promote_party(
         .insert()
         .await?;
         if owner.email_verified && !owner.email.is_empty() {
-            mails.push(Promoted {
-                to: owner.email,
-                subject: title,
-                body: format!("{body}\n\n{url}"),
-            });
+            mails.push(Mail::new(owner.email, title, format!("{body}\n\n{url}")));
         }
     }
     Ok(mails)
 }
 
 /// Django's `WaitlistPromotionService.fill_freed_seats` in AUTO mode: lock, pick whole
-/// parties FIFO, confirm them, ring their bells in the same transaction; mail after commit.
+/// parties FIFO, confirm them, ring their bells and queue their mail in the same transaction.
 pub(crate) async fn fill_freed_seats(session: &SessionRow, domain: &str) -> laravel::Result<usize> {
-    let now = stored(laravel::time::Timestamp::now());
-    let mails: Vec<Promoted> = db::transaction_with_attempts(LOCK_ATTEMPTS, async |tx| {
+    let clock = laravel::time::Timestamp::now();
+    let now = stored(clock);
+    let sent = db::transaction_with_attempts(LOCK_ATTEMPTS, async |tx| {
         let session_id = session.id;
         lock_session(tx, session_id).await?;
-        if !promotes_now(tx, session_id, &now).await? {
-            return Ok(Vec::new());
-        }
+        let Some(promotion) = promotion(tx, session_id, &now).await? else {
+            return Ok(0);
+        };
         let waiting = waiters(tx, session, &now).await?;
         if waiting.is_empty() {
-            return Ok(Vec::new());
+            return Ok(0);
         }
         let windows = eligible_windows(session, &now).await?;
         let seats_left = seat_limit(session, &windows)
@@ -1097,7 +1109,24 @@ pub(crate) async fn fill_freed_seats(session: &SessionRow, domain: &str) -> lara
         let parties = rules::select_promotable_parties(seats_left, &waiting, &hosts, &shadowbanned);
         if parties.is_empty() {
             tracing::info!(session_id, seats_left, waiting = waiting.len(), "promotes nobody");
-            return Ok(Vec::new());
+            return Ok(0);
+        }
+        // An offer that could outlive the start would hold the seat empty through the session,
+        // so the next waiter is seated instead.
+        let offer_until = match promotion {
+            Promotion::Auto => None,
+            Promotion::Offer { window, start } => clock
+                .checked_add(window)
+                .ok()
+                .filter(|expires| stored(*expires) <= start),
+        };
+        if let Some(expires) = offer_until {
+            let mut offered: usize = 0;
+            for party in parties {
+                offered = offered.saturating_add(offers::offer_party(tx, session, &party, domain, expires).await?);
+            }
+            tracing::info!(session_id, offered, "waiting list offered");
+            return Ok(offered);
         }
         let url = format!("http://{domain}/event/{}/?session={session_id}", session.event_slug);
         let mut mails = Vec::new();
@@ -1105,16 +1134,12 @@ pub(crate) async fn fill_freed_seats(session: &SessionRow, domain: &str) -> lara
             mails.extend(promote_party(tx, session, &party, &url, &now).await?);
         }
         tracing::info!(session_id, promoted = mails.len(), "waiting list promoted");
-        Ok(mails)
+        let sent = mails.len();
+        // SMTP cannot be un-sent, so the mail is a job that runs once this commits.
+        jobs::dispatch_mails(mails).await?;
+        Ok(sent)
     })
     .await?;
-    let sent = mails.len();
-    for promoted in mails {
-        // SMTP cannot be un-sent, so mail waits for the commit; a failed send keeps the seat.
-        if let Err(error) = mail::to(promoted.to.as_str()).send(PromotedMail(promoted)).await {
-            tracing::error!(%error, "promotion mail failed");
-        }
-    }
     Ok(sent)
 }
 
@@ -1124,14 +1149,6 @@ pub(crate) async fn refill(context: &Context, slug: &str, session_id: i64) -> la
         return Ok(0);
     };
     fill_freed_seats(&session, &context.sphere.domain).await
-}
-
-struct PromotedMail(Promoted);
-
-impl Mailable for PromotedMail {
-    fn build(&self) -> laravel::Result<Message> {
-        Ok(Message::new().subject(self.0.subject.clone()).text(self.0.body.clone()))
-    }
 }
 
 fn enroll_url(session: &SessionRow) -> String {

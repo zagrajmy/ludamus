@@ -2,12 +2,11 @@
 //! facts, the signed confirm link it mails, and the throttled resend.
 //!
 //! The link is Django's own `signing.dumps` under the `ludamus.email-verification` salt, so
-//! Django's `/crowd/email/link/<token>/` page reads it. Django mails it directly on commit (no
-//! DBOS step), so this sends it through the mailer the same way.
+//! Django's `/crowd/email/link/<token>/` page reads it. Django mails it on commit; here the mail
+//! is a job written with the bell (`crate::jobs`).
 
 use laravel::db;
 use laravel::inertia;
-use laravel::mail::{self, Mailable, Message};
 use laravel::prelude::*;
 use serde::Serialize;
 use ts_rs::TS;
@@ -15,6 +14,7 @@ use ts_rs::TS;
 use crate::django_session::{self, Django};
 use crate::http::context::{Context, Locale};
 use crate::http::handlers::crowd::signed_in;
+use crate::jobs::{self, Job, Mail};
 
 const SALT: &str = "ludamus.email-verification";
 const SENDER: &str = "noreply@zagrajmy.net";
@@ -109,17 +109,6 @@ pub(crate) async fn verification(user_id: i64) -> laravel::Result<Option<Verific
     }))
 }
 
-struct ConfirmMail {
-    subject: String,
-    body: String,
-}
-
-impl Mailable for ConfirmMail {
-    fn build(&self) -> laravel::Result<Message> {
-        Ok(Message::new().subject(self.subject.clone()).text(self.body.clone()))
-    }
-}
-
 fn locale_of(language: &str) -> Locale {
     if language == "en" { Locale::En } else { Locale::Pl }
 }
@@ -148,20 +137,18 @@ pub(crate) async fn send_confirm_link(
         )
         .replace("%(hours)d", &LINK_HOURS.to_string());
     let (now, empty) = (context.now_stored(), "{}");
-    db::query!(
-        "INSERT INTO notification (kind, title, body, url, payload, creation_time, read_at, recipient_id)
-         VALUES ('email_verification', {title}, {body}, {url}, {empty}, {now}, NULL, {user_id})"
-    )
-    .insert()
-    .await?;
-    let mail = ConfirmMail {
-        subject: title,
-        body: format!("{body}\n\n{url}"),
-    };
-    if let Err(error) = mail::to(address).send(mail).await {
-        tracing::error!(%error, user_id, "verification mail failed");
-    }
-    Ok(())
+    let mail = Mail::new(address.to_owned(), title.clone(), format!("{body}\n\n{url}"));
+    // The bell and the mail job commit together; the mail goes once they have.
+    db::transaction(async |_| {
+        db::query!(
+            "INSERT INTO notification (kind, title, body, url, payload, creation_time, read_at, recipient_id)
+             VALUES ('email_verification', {title}, {body}, {url}, {empty}, {now}, NULL, {user_id})"
+        )
+        .insert()
+        .await?;
+        jobs::dispatch(&Job::Mail(mail.clone())).await
+    })
+    .await
 }
 
 /// Django's `EmailResendActionView`: the throttle is claimed, not read, so a double click

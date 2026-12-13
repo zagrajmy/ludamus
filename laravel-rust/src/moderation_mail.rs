@@ -2,11 +2,11 @@
 //! the outcome a reporter hears, the statement of reasons the person affected gets, and a
 //! staff answer from the case inbox. Every subject starts with the case reference and
 //! every message asks for replies at the staff address, so an answer lands beside its case.
-//! Django sends these once the transaction commits; here they go after it has.
-
-use laravel::mail::{self, Mailable, Message};
+//! Django sends these once the transaction commits; here each is a mail job written in the
+//! caller's transaction (`crate::jobs`).
 
 use crate::http::context::Locale;
+use crate::jobs::{self, Job, Mail};
 
 pub(crate) const STAFF_EMAIL: &str = "staff@zagrajmy.net";
 const UKE_URL: &str = "https://www.uke.gov.pl/";
@@ -104,25 +104,19 @@ struct Moderation {
     from_staff: bool,
 }
 
-impl Mailable for Moderation {
-    fn build(&self) -> laravel::Result<Message> {
-        let message = Message::new()
-            .subject(self.subject.clone())
-            .text(self.body.clone())
-            .reply_to(STAFF_EMAIL);
-        Ok(if self.from_staff {
-            message.from(STAFF_EMAIL)
-        } else {
-            message
-        })
-    }
-}
-
-async fn send(to: &str, mail: Moderation, case_id: i64, kind: &str) {
-    match mail::to(to).send(mail).await {
-        Ok(_) => tracing::info!(case = %reference(case_id), kind, "moderation mail sent"),
-        Err(error) => tracing::error!(%error, case = %reference(case_id), kind, "moderation mail failed"),
-    }
+/// Queues the mail in the surrounding transaction (Django's `transaction.on_commit`); the job
+/// worker sends it once that commits.
+async fn send(to: &str, mail: Moderation, case_id: i64, kind: &str) -> laravel::Result<()> {
+    let job = Mail {
+        to: to.to_owned(),
+        subject: mail.subject,
+        body: mail.body,
+        from: mail.from_staff.then(|| STAFF_EMAIL.to_owned()),
+        reply_to: Some(STAFF_EMAIL.to_owned()),
+    };
+    jobs::dispatch(&Job::Mail(job)).await?;
+    tracing::info!(case = %reference(case_id), kind, "moderation mail queued");
+    Ok(())
 }
 
 /// What a new notice tells staff, in the site's language.
@@ -135,7 +129,7 @@ pub(crate) struct StaffAlert<'a> {
     pub(crate) root_domain: &'a str,
 }
 
-pub(crate) async fn alert_staff(alert: StaffAlert<'_>) {
+pub(crate) async fn alert_staff(alert: StaffAlert<'_>) -> laravel::Result<()> {
     let locale = Locale::Pl;
     let title = locale
         .t("New notice of illegal content: %(category)s")
@@ -167,10 +161,10 @@ pub(crate) async fn alert_staff(alert: StaffAlert<'_>) {
         body: facts.join("\n\n"),
         from_staff: false,
     };
-    send(STAFF_EMAIL, mail, alert.case_id, "staff_alert").await;
+    send(STAFF_EMAIL, mail, alert.case_id, "staff_alert").await
 }
 
-pub(crate) async fn send_receipt(case_id: i64, address: &str, language: &str, category: &str) {
+pub(crate) async fn send_receipt(case_id: i64, address: &str, language: &str, category: &str) -> laravel::Result<()> {
     let locale = locale_of(language);
     let body = [
         locale
@@ -187,10 +181,16 @@ pub(crate) async fn send_receipt(case_id: i64, address: &str, language: &str, ca
         body,
         from_staff: false,
     };
-    send(address, mail, case_id, "receipt").await;
+    send(address, mail, case_id, "receipt").await
 }
 
-pub(crate) async fn send_outcome(case_id: i64, address: &str, language: &str, actioned: bool, text: &str) {
+pub(crate) async fn send_outcome(
+    case_id: i64,
+    address: &str,
+    language: &str,
+    actioned: bool,
+    text: &str,
+) -> laravel::Result<()> {
     let locale = locale_of(language);
     let verdict = if actioned {
         locale.t("We reviewed your report %(reference)s and acted on the content.")
@@ -209,7 +209,7 @@ pub(crate) async fn send_outcome(case_id: i64, address: &str, language: &str, ac
         body,
         from_staff: false,
     };
-    send(address, mail, case_id, "outcome").await;
+    send(address, mail, case_id, "outcome").await
 }
 
 /// The parts of a decision a statement of reasons words.
@@ -258,14 +258,19 @@ pub(crate) fn statement_body(locale: Locale, statement: &Statement<'_>) -> Strin
     .join("\n\n")
 }
 
-pub(crate) async fn send_statement(case_id: i64, address: &str, language: &str, statement: &Statement<'_>) {
+pub(crate) async fn send_statement(
+    case_id: i64,
+    address: &str,
+    language: &str,
+    statement: &Statement<'_>,
+) -> laravel::Result<()> {
     let locale = locale_of(language);
     let mail = Moderation {
         subject: subject(case_id, &locale.t("A moderation decision about your account")),
         body: statement_body(locale, statement),
         from_staff: false,
     };
-    send(address, mail, case_id, "statement_of_reasons").await;
+    send(address, mail, case_id, "statement_of_reasons").await
 }
 
 /// The subject of a staff answer: never the case title, which may quote a reporter.
@@ -276,11 +281,11 @@ pub(crate) fn reply_subject(case_id: i64) -> String {
 /// HACK: Django sends the answer with `<case-<nonce>@zagrajmy.net>` as its Message-ID, the
 /// nonce the case's mail row keeps; the framework names every message itself and refuses
 /// the header, so the row's nonce and the sent message are not linked here.
-pub(crate) async fn send_reply(case_id: i64, to: &str, subject: String, body: String) {
+pub(crate) async fn send_reply(case_id: i64, to: &str, subject: String, body: String) -> laravel::Result<()> {
     let mail = Moderation {
         subject,
         body,
         from_staff: true,
     };
-    send(to, mail, case_id, "staff_reply").await;
+    send(to, mail, case_id, "staff_reply").await
 }

@@ -770,10 +770,9 @@ pub(crate) async fn reply(Params(case_id): Params<i64>, request: Request) -> lar
         db::query!(tx, "UPDATE moderation_case SET status = 'waiting' WHERE id = {case_id}")
             .update()
             .await?;
-        Ok(())
+        moderation_mail::send_reply(case_id, &to.address, subject.clone(), body.clone()).await
     })
     .await?;
-    moderation_mail::send_reply(case_id, &to.address, subject, body).await;
     tracing::info!(case = %reference(case_id), "staff case answered by email");
     inertia::flash("success", context.locale.t("Reply sent."))?;
     Ok(to_case(case_id))
@@ -993,7 +992,8 @@ async fn explain(context: &Context, case_id: i64, user_id: i64, form: &DecisionE
         .select_one_as()
         .await?;
     if let Some(account) = account.filter(|account| !account.email.is_empty()) {
-        moderation_mail::send_statement(case_id, &account.email, &account.language, &statement_of(context, form)).await;
+        moderation_mail::send_statement(case_id, &account.email, &account.language, &statement_of(context, form))
+            .await?;
     } else {
         tracing::warn!(case = %reference(case_id), user_id, "statement of reasons not mailed: no address");
     }
@@ -1017,6 +1017,38 @@ async fn undecidable(locale: Locale, case_id: i64, no_notices: bool) -> laravel:
     };
     inertia::flash("error", problem)?;
     Ok(Some(to_case(case_id)))
+}
+
+/// Records the decision and queues the mails it owes in one transaction (`record`'s nests):
+/// each reporter's outcome, and the affected account's statement of reasons.
+async fn decide_and_tell(
+    context: &Context,
+    (case_id, staff_id): (i64, i64),
+    notices: &[NoticeRow],
+    ruling: &Ruling,
+    form: &DecisionEcho,
+) -> laravel::Result<Vec<i64>> {
+    let ids: Vec<i64> = notices.iter().map(|notice| notice.id).collect();
+    db::transaction(async |_| {
+        let decided = record(case_id, staff_id, &ids, ruling).await?;
+        for notice in notices.iter().filter(|notice| decided.contains(&notice.id)) {
+            if !notice.reporter_email.is_empty() {
+                moderation_mail::send_outcome(
+                    case_id,
+                    &notice.reporter_email,
+                    &notice.language,
+                    !ruling.rejected,
+                    &form.decision_text,
+                )
+                .await?;
+            }
+        }
+        if let Some(user_id) = ruling.explained.filter(|_| !decided.is_empty()) {
+            explain(context, case_id, user_id, form).await?;
+        }
+        Ok(decided)
+    })
+    .await
 }
 
 pub(crate) async fn decide(Params(case_id): Params<i64>, request: Request) -> laravel::Result<Response> {
@@ -1064,26 +1096,10 @@ pub(crate) async fn decide(Params(case_id): Params<i64>, request: Request) -> la
         Some(user_id)
     };
     let ruling = Ruling::of(&form, affected, context.now_stored());
-    let ids: Vec<i64> = notices.iter().map(|notice| notice.id).collect();
-    let decided = record(case_id, staff.id, &ids, &ruling).await?;
+    let decided = decide_and_tell(&context, (case_id, staff.id), &notices, &ruling, &form).await?;
     if decided.is_empty() {
         inertia::flash("error", locale.t("Nothing in this case is waiting for a decision."))?;
         return Ok(to_case(case_id));
-    }
-    for notice in notices.iter().filter(|notice| decided.contains(&notice.id)) {
-        if !notice.reporter_email.is_empty() {
-            moderation_mail::send_outcome(
-                case_id,
-                &notice.reporter_email,
-                &notice.language,
-                !ruling.rejected,
-                &form.decision_text,
-            )
-            .await;
-        }
-    }
-    if let Some(user_id) = ruling.explained {
-        explain(&context, case_id, user_id, &form).await?;
     }
     tracing::info!(
         case = %reference(case_id),

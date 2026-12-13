@@ -50,6 +50,13 @@ struct ChatSettings {
     parley_events_enabled: bool,
 }
 
+/// Django's `_closes_chat`: a part of the chat switched off still lives in the passes issued.
+const fn closes_chat(was: &ChatSettings, chat: bool, organizers_room: bool, event_chats: bool) -> bool {
+    (was.parley_enabled && !chat)
+        || (was.parley_organizers_enabled && !organizers_room)
+        || (was.parley_events_enabled && !event_chats)
+}
+
 async fn chat_settings(sphere_id: i64) -> laravel::Result<ChatSettings> {
     let row: Option<ChatSettings> = db::query!(
         "SELECT parley_enabled, parley_organizers_enabled, parley_events_enabled FROM sphere WHERE id = {sphere_id}"
@@ -188,7 +195,7 @@ pub(crate) async fn update(request: Request) -> laravel::Result<Response> {
     }
     let sphere_id = context.sphere.id;
     let current = settings(sphere_id).await?;
-    let was_chat = chat_settings(sphere_id).await?.parley_enabled;
+    let was = chat_settings(sphere_id).await?;
     if errors.is_empty()
         && policy == "none"
         && current.encounters_policy != "none"
@@ -222,22 +229,29 @@ pub(crate) async fn update(request: Request) -> laravel::Result<Response> {
     let event_chats = checked(input.parley_events_enabled.as_deref());
     let (logo_path, logo_name) = logo.clone().unwrap_or_default();
     let replaces_logo = logo.is_some();
-    db::query!(
+    db::transaction(async |_tx| {
+        db::query!(
         "UPDATE sphere SET allow_facilitator_session_edit = {allow_edit}, require_session_space = {require_space},
              parley_enabled = {chat}, parley_organizers_enabled = {organizers_room},
              parley_events_enabled = {event_chats}, event_cover_buttons_at_bottom = {at_bottom}, encounters_policy = {policy},
              logo = CASE WHEN {replaces_logo} THEN {logo_path} ELSE logo END,
              logo_original_name = CASE WHEN {replaces_logo} THEN {logo_name} ELSE logo_original_name END
          WHERE id = {sphere_id}"
-    )
-    .update()
+        )
+        .update()
+        .await?;
+        if closes_chat(&was, chat, organizers_room, event_chats) {
+            crate::parley_push::revoke_sphere(sphere_id).await?;
+        }
+        Ok(())
+    })
     .await?;
     tracing::info!(
         sphere_id,
         user_id = context.viewer.as_ref().map(|viewer| viewer.id),
         replaces_logo,
         chat,
-        chat_switched = chat != was_chat,
+        chat_switched = chat != was.parley_enabled,
         "sphere settings saved"
     );
     inertia::flash("success", context.locale.t("Sphere settings saved successfully."))?;

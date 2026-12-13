@@ -36,7 +36,10 @@ mod panel {
     }
 
     fn panel_app() -> Application {
-        let url = format!("sqlite://{}?mode=rwc", database_path().display());
+        let database = database_path();
+        let mail_dir = format!("{}-mail", database.display());
+        drop(std::fs::remove_dir_all(&mail_dir));
+        let url = format!("sqlite://{}?mode=rwc", database.display());
         app::configure()
             .for_testing(env!("CARGO_MANIFEST_DIR"))
             .with_envs([
@@ -46,8 +49,27 @@ mod panel {
                 ("DJANGO_SECRET_KEY", SECRET.to_owned()),
                 ("INERTIA_SSR", "false".to_owned()),
                 ("LOG_LEVEL", "error".to_owned()),
+                ("MAIL_MAILER", "file".to_owned()),
+                ("MAIL_FILE_DIR", mail_dir),
             ])
             .create()
+    }
+
+    /// The mail the test's app wrote, beside its database.
+    async fn mailed() -> laravel::Result<Vec<String>> {
+        let database = db::default_connection()?
+            .query("SELECT file FROM pragma_database_list WHERE name = 'main'")
+            .scalar::<String>()
+            .await?
+            .unwrap_or_default();
+        Ok(std::fs::read_dir(format!("{database}-mail")).map_or_else(
+            |_| Vec::new(),
+            |entries| {
+                entries
+                    .filter_map(|entry| std::fs::read_to_string(entry.ok()?.path()).ok())
+                    .collect()
+            },
+        ))
     }
 
     fn salted_hmac(salt: &str, value: &[u8]) -> Vec<u8> {
@@ -104,6 +126,7 @@ mod panel {
     /// sphere and one in the other.
     async fn seed() -> laravel::Result<Events> {
         db::default_connection()?.query(SCHEMA).unprepared().await?;
+        app::jobs::create_table().await?;
         db::query!(
             "INSERT INTO django_site (id, name, domain) VALUES (1, 'Panel', 'panel.test'), (2, 'Other', 'other.test');
              INSERT INTO sphere (id, name, site_id, allow_facilitator_session_edit, logo, logo_original_name,
@@ -318,6 +341,135 @@ mod panel {
         )
         .await?;
         assert_eq!(pending, 1, "the other event's proposal keeps its status");
+        Ok(())
+    }
+
+    #[laravel::test(app = panel_app)]
+    async fn a_published_announcement_rings_the_spheres_subscribers_once_committed(
+        app: Application,
+    ) -> laravel::Result<()> {
+        seed().await?;
+        db::query!(
+            "INSERT INTO notification_subscription (muted, source, creation_time, sphere_id, user_id)
+             VALUES (0, 'visit', '2030-01-01 00:00:00', 1, 1)"
+        )
+        .insert()
+        .await?;
+
+        app.post("/multiverse/panel/announcements/create/")
+            .cookie("sessionid", SESSION_KEY)
+            .json(serde_json::json!({ "title": "Doors open at nine", "content": "Bring dice.", "is_published": "on" }))
+            .await
+            .assert_redirect_to("/multiverse/panel/announcements/");
+        let queued = count(
+            "SELECT COUNT(*) FROM rust_job WHERE kind = 'announcement_fanout' AND ? = 1",
+            1,
+        )
+        .await?;
+        assert_eq!(queued, 1, "the write queued its fanout");
+        assert_eq!(
+            count("SELECT COUNT(*) FROM notification WHERE recipient_id = ?", 1).await?,
+            0,
+            "nobody is rung yet"
+        );
+
+        app::jobs::run_due("test", laravel::now().timestamp()).await?;
+
+        let rung = count(
+            "SELECT COUNT(*) FROM notification WHERE recipient_id = ? AND kind = 'announcement' AND title = 'Doors open at nine'",
+            1,
+        )
+        .await?;
+        assert_eq!(rung, 1, "the job rang the subscriber");
+        Ok(())
+    }
+
+    #[laravel::test(app = panel_app)]
+    async fn switching_a_spheres_chat_off_queues_its_revocation_and_keeping_it_off_does_not(
+        app: Application,
+    ) -> laravel::Result<()> {
+        seed().await?;
+        db::query!("UPDATE sphere SET parley_enabled = 1, parley_events_enabled = 1 WHERE id = 1")
+            .update()
+            .await?;
+        let keeps_events_only = serde_json::json!({ "encounters_policy": "managers", "parley_enabled": "on" });
+
+        app.post("/multiverse/panel/")
+            .cookie("sessionid", SESSION_KEY)
+            .json(keeps_events_only.clone())
+            .await
+            .assert_redirect_to("/multiverse/panel/");
+        let payload = db::query!("SELECT payload FROM rust_job WHERE kind = 'parley_revocation'")
+            .scalar::<String>()
+            .await?
+            .unwrap_or_default();
+        let job: app::jobs::Job =
+            serde_json::from_str(&payload).map_err(|error| laravel::Error::msg(error.to_string()))?;
+        assert_eq!(
+            job,
+            app::jobs::Job::ParleyRevocation {
+                sphere_id: 1,
+                subject: "*".to_owned()
+            },
+            "closing the events' chats takes back every pass on the sphere"
+        );
+
+        app::jobs::run_due("test", laravel::now().timestamp()).await?;
+        app.post("/multiverse/panel/")
+            .cookie("sessionid", SESSION_KEY)
+            .json(keeps_events_only)
+            .await
+            .assert_redirect_to("/multiverse/panel/");
+        assert_eq!(
+            count(
+                "SELECT COUNT(*) FROM rust_job WHERE kind = 'parley_revocation' AND ? = 1",
+                1
+            )
+            .await?,
+            0,
+            "the unconfigured Worker's revocation was skipped, and a save that closes nothing queues none"
+        );
+        Ok(())
+    }
+
+    #[laravel::test(app = panel_app)]
+    async fn an_accepted_proposal_mails_its_presenter_from_a_job(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let ours = events.ours;
+        let proposal = db::query!(
+            "INSERT INTO session (title, slug, description, creation_time, modification_time, participants_limit,
+                 min_age, status, contact_email, duration, cover_image, event_id, ident, cover_image_original_name,
+                 facilitator_name, schedule_confirmed, contact_language, presenter_id)
+             VALUES ('Dragon hunt', 'dragon-hunt', '', '2030-01-01 00:00:00', '2030-01-01 00:00:00', 0, 0, 'pending',
+                 '', '', '', {ours}, 'dragon-hunt', '', '', 0, 'en', 1)
+             RETURNING id"
+        )
+        .insert_returning_id()
+        .await?
+        .unwrap_or_default();
+
+        app.post("/panel/event/ours/proposals/do/bulk-status")
+            .cookie("sessionid", SESSION_KEY)
+            .json(serde_json::json!({ "action": "accept", "proposal_ids": [proposal] }))
+            .await
+            .assert_redirect_to("/panel/event/ours/proposals/");
+        assert_eq!(
+            count("SELECT COUNT(*) FROM rust_job WHERE kind = 'mail' AND ? = 1", 1).await?,
+            1,
+            "the acceptance queued one mail"
+        );
+        assert!(mailed().await?.is_empty(), "and sent nothing yet");
+
+        app::jobs::run_due("test", laravel::now().timestamp()).await?;
+
+        let mails = mailed().await?;
+        assert_eq!(mails.len(), 1, "the job sent it");
+        assert!(
+            mails
+                .iter()
+                .all(|mail| mail.contains("To: manager@panel.test") && mail.contains("Accepted: Dragon hunt")),
+            "to the presenter, about their session"
+        );
         Ok(())
     }
 

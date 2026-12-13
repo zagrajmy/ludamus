@@ -4568,6 +4568,7 @@ dependencies = [
  "mimalloc",
  "qrcode",
  "reqwest",
+ "ring",
  "roxmltree",
  "serde",
  "serde_json",

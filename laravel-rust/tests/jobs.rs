@@ -1,0 +1,610 @@
+//! The job runner (`app::jobs`) on the schema fixture: a job is written with the write that
+//! causes it, runs once, retries and then goes dead with its error, is never run by two
+//! workers, and waits for its time. The clock is passed in; nothing sleeps.
+
+#[cfg(test)]
+mod runner {
+    use std::path::PathBuf;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use app::jobs::{self, Job, MAX_ATTEMPTS, Mail, Sweep};
+    use laravel::db;
+    use laravel::testing::prelude::*;
+    use laravel::time::{SignedDuration, Timestamp};
+
+    const SCHEMA: &str = include_str!("fixtures/schema.sql");
+
+    static DATABASES: AtomicUsize = AtomicUsize::new(0);
+
+    fn scratch(kind: &str) -> PathBuf {
+        let number = DATABASES.fetch_add(1, Ordering::Relaxed);
+        let path = std::env::temp_dir().join(format!("zagrajmy-jobs-{}-{number}{kind}", std::process::id()));
+        // NOTE: a path left by an earlier run with the same process id would carry its rows or mail.
+        drop(std::fs::remove_file(&path));
+        drop(std::fs::remove_dir_all(&path));
+        path
+    }
+
+    /// Each test's mail lands beside its database, so the test finds it from the database it uses.
+    fn mail_dir_of(database: &str) -> PathBuf {
+        PathBuf::from(format!("{database}-mail"))
+    }
+
+    fn jobs_app() -> Application {
+        jobs_app_with(Vec::new())
+    }
+
+    /// A throwaway signing key per test run, as Django's parley helpers make one; none is
+    /// committed.
+    fn parley_key() -> &'static str {
+        static KEY: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+        KEY.get_or_init(|| {
+            let made = std::process::Command::new("openssl")
+                .args(["genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048"])
+                .output()
+                .map_or_else(
+                    |_| String::new(),
+                    |output| String::from_utf8_lossy(&output.stdout).into_owned(),
+                );
+            assert!(made.contains("PRIVATE KEY"), "openssl made a key");
+            made
+        })
+    }
+
+    fn parley_app() -> Application {
+        jobs_app_with(vec![
+            ("PARLEY_AGENT_HOST", "parley.test".to_owned()),
+            ("PARLEY_SIGNING_PRIVATE_KEY", parley_key().replace('\n', "\\n")),
+        ])
+    }
+
+    fn jobs_app_with(extra: Vec<(&'static str, String)>) -> Application {
+        let database = scratch(".sqlite3");
+        let mail_dir = mail_dir_of(&database.display().to_string());
+        drop(std::fs::remove_dir_all(&mail_dir));
+        let url = format!("sqlite://{}?mode=rwc", database.display());
+        app::configure()
+            .for_testing(env!("CARGO_MANIFEST_DIR"))
+            .with_envs([
+                ("APP_URL", "http://jobs.test".to_owned()),
+                ("DB_CONNECTION", "sqlite".to_owned()),
+                ("DATABASE_URL", url),
+                ("DJANGO_SECRET_KEY", "jobs-test-secret".to_owned()),
+                ("INERTIA_SSR", "false".to_owned()),
+                ("LOG_LEVEL", "error".to_owned()),
+                ("MAIL_MAILER", "file".to_owned()),
+                ("MAIL_FILE_DIR", mail_dir.display().to_string()),
+            ])
+            .with_envs(extra)
+            .create()
+    }
+
+    async fn seed() -> laravel::Result<()> {
+        db::default_connection()?.query(SCHEMA).unprepared().await?;
+        jobs::create_table().await
+    }
+
+    fn at(minutes: i64) -> Timestamp {
+        let start = Timestamp::from_second(1_900_000_000).unwrap_or_default();
+        start.checked_add(SignedDuration::from_mins(minutes)).unwrap_or(start)
+    }
+
+    fn mail_to(to: &str) -> Job {
+        Job::Mail(Mail::new(to.to_owned(), "Subject".to_owned(), "Body".to_owned()))
+    }
+
+    async fn sent() -> laravel::Result<usize> {
+        let database = db::default_connection()?
+            .query("SELECT file FROM pragma_database_list WHERE name = 'main'")
+            .scalar::<String>()
+            .await?
+            .unwrap_or_default();
+        Ok(std::fs::read_dir(mail_dir_of(&database)).map_or(0, Iterator::count))
+    }
+
+    async fn rows(sql: &'static str) -> laravel::Result<i64> {
+        Ok(db::default_connection()?
+            .query(sql)
+            .scalar::<i64>()
+            .await?
+            .unwrap_or_default())
+    }
+
+    #[laravel::test(app = jobs_app)]
+    async fn a_rolled_back_write_leaves_no_job(_app: Application) -> laravel::Result<()> {
+        seed().await?;
+        let outcome: laravel::Result<()> = db::transaction(async |_| {
+            jobs::enqueue(&mail_to("player@example.com"), at(0)).await?;
+            Err(laravel::Error::msg("the write fails after enqueueing"))
+        })
+        .await;
+        assert!(outcome.is_err(), "the write failed");
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM rust_job").await?,
+            0,
+            "its job rolled back with it"
+        );
+        assert_eq!(jobs::run_due("worker", at(1)).await?, 0, "nothing runs");
+        assert_eq!(sent().await?, 0, "nothing is mailed");
+        Ok(())
+    }
+
+    #[laravel::test(app = jobs_app)]
+    async fn a_committed_job_runs_once(_app: Application) -> laravel::Result<()> {
+        seed().await?;
+        db::transaction(async |_| jobs::enqueue(&mail_to("player@example.com"), at(0)).await).await?;
+
+        assert_eq!(jobs::run_due("worker", at(0)).await?, 1, "the job runs");
+        assert_eq!(jobs::run_due("worker", at(5)).await?, 0, "and does not run again");
+        assert_eq!(sent().await?, 1, "one mail went out");
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM rust_job").await?,
+            0,
+            "the finished job is gone"
+        );
+        Ok(())
+    }
+
+    #[laravel::test(app = jobs_app)]
+    async fn a_failing_job_retries_with_backoff_then_goes_dead_with_its_error(
+        _app: Application,
+    ) -> laravel::Result<()> {
+        seed().await?;
+        jobs::enqueue(&mail_to("not an address"), at(0)).await?;
+
+        assert_eq!(jobs::run_due("worker", at(0)).await?, 0, "the first attempt fails");
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM rust_job WHERE state = 'pending' AND attempts = 1 AND last_error <> ''").await?,
+            1,
+            "it waits for a retry with its error kept"
+        );
+        assert_eq!(jobs::run_due("worker", at(0)).await?, 0, "not before its backoff");
+        assert_eq!(
+            rows("SELECT attempts FROM rust_job").await?,
+            1,
+            "no attempt is spent while it waits"
+        );
+        let mut minute: i64 = 0;
+        for _ in 1..MAX_ATTEMPTS {
+            minute = minute.saturating_add(61);
+            jobs::run_due("worker", at(minute)).await?;
+        }
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM rust_job WHERE state = 'dead' AND last_error <> ''").await?,
+            1,
+            "it is dead, with the error that killed it"
+        );
+        assert_eq!(
+            rows("SELECT attempts FROM rust_job").await?,
+            MAX_ATTEMPTS,
+            "after every attempt"
+        );
+        assert_eq!(
+            jobs::run_due("worker", at(minute.saturating_add(600))).await?,
+            0,
+            "a dead job is not run again"
+        );
+        assert_eq!(
+            rows("SELECT attempts FROM rust_job").await?,
+            MAX_ATTEMPTS,
+            "or attempted"
+        );
+        Ok(())
+    }
+
+    #[laravel::test(app = jobs_app)]
+    async fn two_workers_never_run_the_same_job(_app: Application) -> laravel::Result<()> {
+        seed().await?;
+        let jobs_written = 30;
+        db::transaction(async |_| {
+            for number in 0..jobs_written {
+                jobs::enqueue(&mail_to(&format!("player{number}@example.com")), at(0)).await?;
+            }
+            Ok(())
+        })
+        .await?;
+
+        let (first, second) = laravel::task::try_join!(jobs::run_due("first", at(0)), jobs::run_due("second", at(0)))?;
+
+        assert_eq!(first.saturating_add(second), jobs_written, "every job ran");
+        assert_eq!(sent().await?, jobs_written, "each exactly once");
+        assert_eq!(rows("SELECT COUNT(*) FROM rust_job").await?, 0, "and none is left");
+        Ok(())
+    }
+
+    #[laravel::test(app = jobs_app)]
+    async fn a_delayed_job_does_not_run_early(_app: Application) -> laravel::Result<()> {
+        seed().await?;
+        jobs::enqueue_at(&mail_to("player@example.com"), at(10), at(0)).await?;
+
+        assert_eq!(jobs::run_due("worker", at(9)).await?, 0, "a minute early it waits");
+        assert_eq!(sent().await?, 0, "and nothing is mailed");
+        assert_eq!(jobs::run_due("worker", at(10)).await?, 1, "on time it runs");
+        assert_eq!(sent().await?, 1, "and mails");
+        Ok(())
+    }
+
+    #[laravel::test(app = jobs_app)]
+    async fn a_lapsed_claim_is_taken_again(_app: Application) -> laravel::Result<()> {
+        seed().await?;
+        jobs::enqueue(&mail_to("player@example.com"), at(0)).await?;
+        // A worker that claimed the job and died: the row is running, its lease ends at minute 5.
+        db::query!(
+            "UPDATE rust_job SET state = 'running', attempts = 1, locked_by = 'dead-worker',
+                    locked_until = '2030-03-17 17:51:40.000000'"
+        )
+        .update()
+        .await?;
+
+        assert_eq!(
+            jobs::run_due("worker", at(4)).await?,
+            0,
+            "while the lease holds, nobody takes it"
+        );
+        assert_eq!(
+            jobs::run_due("worker", at(6)).await?,
+            1,
+            "after it, another worker does"
+        );
+        assert_eq!(sent().await?, 1, "and the mail goes");
+        Ok(())
+    }
+
+    #[laravel::test(app = jobs_app)]
+    async fn a_sweep_reschedules_itself_and_keeps_one_row(_app: Application) -> laravel::Result<()> {
+        seed().await?;
+        jobs::schedule_sweeps(at(0)).await?;
+        jobs::schedule_sweeps(at(1)).await?;
+        let sweeps = i64::try_from(Sweep::ALL.len()).unwrap_or_default();
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM rust_job").await?,
+            sweeps,
+            "one row per sweep, however often placed"
+        );
+
+        let day = 24 * 60;
+        assert!(
+            jobs::run_due("worker", at(day)).await? >= 5,
+            "every sweep ran within the day"
+        );
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM rust_job WHERE state = 'pending' AND attempts = 0").await?,
+            sweeps,
+            "and waits for its next tick"
+        );
+        assert_eq!(
+            jobs::run_due("worker", at(day)).await?,
+            0,
+            "not again at the same moment"
+        );
+        Ok(())
+    }
+
+    async fn insert_user(id: i64, language: &str) -> laravel::Result<()> {
+        let (email, slug) = (format!("user{id}@example.com"), format!("user{id}"));
+        db::query!(
+            "INSERT INTO user (id, password, is_superuser, date_joined, email, is_active, is_staff, name, slug,
+                   user_type, username, discord_username, avatar_url, claim_token, email_verified,
+                   pending_email, age_band, privacy_revision, language, avatar_source, uploaded_avatar)
+             VALUES ({id}, '', 0, '2030-01-01 00:00:00', {email}, 1, 0, {slug}, {slug}, 'active', {slug}, '', '',
+                   '', 1, '', '', '', {language}, 'gravatar', '')"
+        )
+        .insert()
+        .await?;
+        Ok(())
+    }
+
+    async fn insert_sphere() -> laravel::Result<()> {
+        db::query!(
+            "INSERT INTO django_site (id, name, domain) VALUES (1, 'Root', 'jobs.test');
+             INSERT INTO sphere (id, name, site_id, allow_facilitator_session_edit, logo, logo_original_name,
+                   encounters_policy, event_cover_buttons_at_bottom, visibility, parley_enabled,
+                   parley_events_enabled, parley_organizers_enabled, require_session_space)
+             VALUES (1, 'Root', 1, 0, '', '', 'disabled', 0, 'public', 0, 0, 0, 0);"
+        )
+        .unprepared()
+        .await?;
+        Ok(())
+    }
+
+    #[laravel::test(app = jobs_app)]
+    async fn a_fanout_rings_each_unmuted_subscriber_once(_app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_sphere().await?;
+        for id in 1..=3 {
+            insert_user(id, "en").await?;
+        }
+        db::query!(
+            "INSERT INTO notification_subscription (muted, source, creation_time, sphere_id, user_id)
+             VALUES (0, 'visit', '2030-01-01 00:00:00', 1, 1), (1, 'visit', '2030-01-01 00:00:00', 1, 2);
+             INSERT INTO announcement (id, title, content, is_published, creation_time, modification_time, sphere_id)
+             VALUES (7, 'Doors open at nine', 'Bring dice.', 1, '2030-01-01 00:00:00', '2030-01-01 00:00:00', 1);"
+        )
+        .unprepared()
+        .await?;
+        jobs::enqueue(&Job::AnnouncementFanout { announcement_id: 7 }, at(0)).await?;
+        jobs::enqueue(&Job::AnnouncementFanout { announcement_id: 7 }, at(0)).await?;
+
+        assert_eq!(jobs::run_due("worker", at(0)).await?, 2, "both jobs run");
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM notification WHERE kind = 'announcement' AND recipient_id = 1 AND title = 'Doors open at nine'").await?,
+            1,
+            "the subscriber hears once"
+        );
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM notification").await?,
+            1,
+            "the muted and the stranger do not"
+        );
+        Ok(())
+    }
+
+    #[laravel::test(app = jobs_app)]
+    async fn a_stale_listing_closes_and_its_waiters_hear_so(_app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_sphere().await?;
+        insert_user(1, "en").await?;
+        insert_user(2, "en").await?;
+        db::query!(
+            "INSERT INTO listing (id, seeking, title, what, description, seats, medium, place, starts_at, when_text,
+                   contact, status, opened_at, header_image, header_image_original_name, creation_time, author_id,
+                   sphere_id, party_id)
+             VALUES (3, 'players', 'Old campaign', '', '', NULL, '', '', NULL, 'Fridays', 'email', 'open',
+                   '2030-01-01 00:00:00', '', '', '2030-01-01 00:00:00', 1, 1, NULL),
+                    (4, 'players', 'New campaign', '', '', NULL, '', '', NULL, 'Fridays', 'email', 'open',
+                   '2030-03-17 00:00:00', '', '', '2030-03-17 00:00:00', 1, 1, NULL);
+             INSERT INTO listing_response (message, contact, status, decline_message, creation_time, listing_id,
+                   user_id, party_id)
+             VALUES ('Me!', 'email', 'waiting', '', '2030-01-02 00:00:00', 3, 2, NULL),
+                    ('Me too!', 'email', 'waiting', '', '2030-03-17 00:00:00', 4, 2, NULL);"
+        )
+        .unprepared()
+        .await?;
+        jobs::enqueue(
+            &Job::Sweep {
+                sweep: Sweep::CloseStaleListings,
+            },
+            at(0),
+        )
+        .await?;
+
+        assert_eq!(jobs::run_due("worker", at(0)).await?, 1, "the sweep runs");
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM listing WHERE status = 'closed'").await?,
+            1,
+            "only the listing open past 30 days closes"
+        );
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM listing_response WHERE status = 'not_chosen' AND listing_id = 3").await?,
+            1,
+            "its waiting response is not chosen"
+        );
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM notification WHERE kind = 'listing_not_chosen' AND recipient_id = 2 AND title = 'Old campaign has closed'").await?,
+            1,
+            "and its responder hears it in the bell"
+        );
+        Ok(())
+    }
+
+    /// An event in the root sphere with one scheduled session (participant limit 1) whose
+    /// category offers freed seats; returns the session's id.
+    async fn insert_offering_session() -> laravel::Result<i64> {
+        db::query!(
+            "INSERT INTO event (id, name, slug, description, start_time, end_time, sphere_id, cover_image, logo,
+                   auto_confirm_sessions, use_session_cover_placeholders, use_participants_label,
+                   cover_image_original_name, logo_original_name, address, visibility)
+             VALUES (1, 'Con', 'con', '', '2031-05-01 08:00:00', '2031-05-03 20:00:00', 1, '', '', 0, 0, 0, '', '',
+                   '', 'public');
+             INSERT INTO proposal_category (id, name, slug, max_participants_limit, min_participants_limit, event_id,
+                   durations, description, offer_claim_window, promotion_mode, asks_availability)
+             VALUES (1, 'RPG', 'rpg', 6, 1, 1, '[]', '', 3600000000, 'offer_claim', 0);
+             INSERT INTO session (id, title, slug, description, creation_time, modification_time, participants_limit,
+                   min_age, status, contact_email, duration, cover_image, event_id, ident, cover_image_original_name,
+                   facilitator_name, schedule_confirmed, contact_language, category_id)
+             VALUES (5, 'Dragon hunt', 'dragon-hunt', '', '2030-01-01 00:00:00', '2030-01-01 00:00:00', 1, 0,
+                   'accepted', '', '', '', 1, 'dragon-hunt', '', '', 1, 'en', 1);
+             INSERT INTO agenda_item (session_id, start_time, end_time, space_id)
+             VALUES (5, '2031-05-01 10:00:00', '2031-05-01 14:00:00', NULL);"
+        )
+        .unprepared()
+        .await?;
+        Ok(5)
+    }
+
+    #[laravel::test(app = jobs_app)]
+    async fn an_offer_deadline_drops_the_unclaimed_seat_and_tells_its_owner(_app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_sphere().await?;
+        insert_user(1, "en").await?;
+        insert_user(2, "en").await?;
+        let session_id = insert_offering_session().await?;
+        db::query!(
+            "INSERT INTO session_participant (id, creation_time, modification_time, status, session_id, user_id,
+                   claim_token, offered_at, offer_expires_at)
+             VALUES (8, '2030-01-01 00:00:00', '2030-01-01 00:00:00', 'offered', {session_id}, 1, 'lapsed-token',
+                   '2030-03-17 16:00:00', '2030-03-17 17:00:00'),
+                    (9, '2030-01-01 00:00:00', '2030-01-01 00:00:00', 'offered', {session_id}, 2, 'open-token',
+                   '2030-03-17 17:00:00', '2030-03-17 18:00:00')"
+        )
+        .insert()
+        .await?;
+        jobs::enqueue(&Job::ExpireOffer { participation_id: 8 }, at(0)).await?;
+        jobs::enqueue(&Job::ExpireOffer { participation_id: 9 }, at(0)).await?;
+
+        assert_eq!(
+            jobs::run_due("worker", at(0)).await?,
+            3,
+            "both deadline jobs run, and the mail one of them queued"
+        );
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM session_participant WHERE id = 8").await?,
+            0,
+            "the lapsed offer is dropped"
+        );
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM session_participant WHERE id = 9 AND status = 'offered'").await?,
+            1,
+            "an offer still inside its window is kept"
+        );
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM notification WHERE kind = 'offer_expired' AND recipient_id = 1 AND title = 'Your offer for Dragon hunt expired'").await?,
+            1,
+            "its owner hears the seat went"
+        );
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM notification WHERE recipient_id = 2").await?,
+            0,
+            "the other does not"
+        );
+        assert_eq!(sent().await?, 1, "and gets the same by mail");
+        Ok(())
+    }
+
+    #[laravel::test(app = jobs_app)]
+    async fn a_declined_offer_offers_the_seat_to_the_next_waiter_with_a_deadline_job(
+        app: Application,
+    ) -> laravel::Result<()> {
+        seed().await?;
+        insert_sphere().await?;
+        insert_user(1, "en").await?;
+        insert_user(2, "en").await?;
+        let session_id = insert_offering_session().await?;
+        db::query!(
+            "INSERT INTO session_participant (id, creation_time, modification_time, status, session_id, user_id,
+                   claim_token, offered_at, offer_expires_at)
+             VALUES (8, '2030-01-01 00:00:00', '2030-01-01 00:00:00', 'offered', {session_id}, 1, 'first-token',
+                   '2030-01-01 00:00:00', '2031-01-01 00:00:00'),
+                    (9, '2030-01-02 00:00:00', '2030-01-02 00:00:00', 'waiting', {session_id}, 2, '', NULL, NULL)"
+        )
+        .insert()
+        .await?;
+
+        app.post("/offer/someone-elses-token/decline/")
+            .await
+            .assert_redirect_to("/");
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM session_participant").await?,
+            2,
+            "an unknown token drops nothing"
+        );
+
+        app.post("/offer/first-token/decline/")
+            .await
+            .assert_redirect_to("/event/con/");
+
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM session_participant WHERE id = 8").await?,
+            0,
+            "the declined seat is released"
+        );
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM session_participant WHERE id = 9 AND status = 'offered' AND length(claim_token) = 64").await?,
+            1,
+            "and offered to the next waiter under a fresh token"
+        );
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM notification WHERE kind = 'waitlist_offer' AND recipient_id = 2").await?,
+            1,
+            "who is rung"
+        );
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM rust_job WHERE kind = 'expire_offer' AND run_at > created_at").await?,
+            1,
+            "and whose deadline is a job due later"
+        );
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM rust_job WHERE kind = 'mail'").await?,
+            1,
+            "beside the mail"
+        );
+        let now = laravel::now().timestamp();
+        assert_eq!(jobs::run_due("worker", now).await?, 1, "now only the mail is due");
+        let later = now.checked_add(SignedDuration::from_hours(2)).unwrap_or(now);
+        jobs::run_due("worker", later).await?;
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM session_participant WHERE id = 9").await?,
+            0,
+            "past the deadline the unclaimed offer is gone"
+        );
+        Ok(())
+    }
+
+    fn claims_of(token: &str) -> laravel::Result<serde_json::Value> {
+        use base64::Engine;
+        use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+        use ring::signature::{RSA_PKCS1_2048_8192_SHA256, RsaKeyPair, UnparsedPublicKey};
+
+        let fail = |what: &str| laravel::Error::msg(what.to_owned());
+        let (unsigned, signature) = token.rsplit_once('.').ok_or_else(|| fail("no signature"))?;
+        let body: String = parley_key().lines().filter(|line| !line.starts_with("-----")).collect();
+        let der = base64::engine::general_purpose::STANDARD
+            .decode(body)
+            .map_err(|_e| fail("key"))?;
+        let key = RsaKeyPair::from_pkcs8(&der).map_err(|_e| fail("key"))?;
+        let signature = URL_SAFE_NO_PAD.decode(signature).map_err(|_e| fail("signature"))?;
+        UnparsedPublicKey::new(&RSA_PKCS1_2048_8192_SHA256, key.public().as_ref())
+            .verify(unsigned.as_bytes(), &signature)
+            .map_err(|_e| fail("the signature does not verify"))?;
+        let payload = unsigned.split('.').nth(1).ok_or_else(|| fail("no payload"))?;
+        let json = URL_SAFE_NO_PAD.decode(payload).map_err(|_e| fail("payload"))?;
+        serde_json::from_slice(&json).map_err(|error| laravel::Error::msg(error.to_string()))
+    }
+
+    #[laravel::test(app = parley_app)]
+    async fn a_revocation_reaches_the_worker_signed_and_a_refusal_retries(_app: Application) -> laravel::Result<()> {
+        seed().await?;
+        let http = laravel::http::client::fake().with(
+            "parley.test/*",
+            laravel::http::client::sequence()
+                .push(laravel::http::client::response().status(503))
+                .when_empty(laravel::http::client::response()),
+        );
+        let job = Job::ParleyRevocation {
+            sphere_id: 7,
+            subject: "*".to_owned(),
+        };
+        db::transaction(async |_| jobs::enqueue(&job, at(0)).await).await?;
+
+        assert_eq!(
+            jobs::run_due("worker", at(0)).await?,
+            0,
+            "the Worker's 503 leaves the job to retry"
+        );
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM rust_job WHERE state = 'pending' AND last_error LIKE '%503%'").await?,
+            1,
+            "with the refusal kept"
+        );
+        assert_eq!(jobs::run_due("worker", at(1)).await?, 1, "the retry is delivered");
+
+        let sent = http.sent();
+        assert_eq!(sent.len(), 2, "two attempts reached the Worker");
+        let last = sent.last().ok_or_else(|| laravel::Error::msg("nothing sent"))?;
+        assert_eq!(last.url(), "https://parley.test/revoke");
+        let body: serde_json::Value = last.json().map_err(|error| laravel::Error::msg(error.to_string()))?;
+        let claims = claims_of(body["token"].as_str().unwrap_or_default())?;
+        assert_eq!(claims["aud"], "parley-revocation");
+        assert_eq!(claims["sphere"], "7");
+        assert_eq!(claims["sub"], "*");
+        assert_eq!(claims["revoked_before"], at(1).as_second());
+        assert_eq!(claims["exp"], at(1).as_second().saturating_add(12 * 60 * 60));
+        Ok(())
+    }
+
+    #[laravel::test(app = jobs_app)]
+    async fn an_unconfigured_worker_skips_the_revocation_without_failing(_app: Application) -> laravel::Result<()> {
+        seed().await?;
+        let http = laravel::http::client::fake();
+        let job = Job::ParleyRevocation {
+            sphere_id: 7,
+            subject: "42".to_owned(),
+        };
+        db::transaction(async |_| jobs::enqueue(&job, at(0)).await).await?;
+
+        assert_eq!(jobs::run_due("worker", at(0)).await?, 1, "the job finishes");
+        http.assert_nothing_sent();
+        assert_eq!(rows("SELECT COUNT(*) FROM rust_job").await?, 0, "and is not retried");
+        Ok(())
+    }
+}

@@ -760,13 +760,16 @@ async fn ring_invited(
     let body = speaks
         .t("You showed interest in %(listing)s. Accept to join the party and share contact. Session signups still need your OK unless you allow direct enrollment.")
         .replace("%(listing)s", &listing.title);
+    let url = format!("{}/crowd/profile/parties/", context.root_origin());
+    // Django's `_invite_to_party` delivers: the bell, and mail to a proven address.
+    crate::jobs::mail_account(member_id, &truncate(&title), &body, &url).await?;
     ring(
         Bell {
             recipient_id: member_id,
             kind: "party_invite",
             title,
             body,
-            url: format!("{}/crowd/profile/parties/", context.root_origin()),
+            url,
             payload: "{}",
         },
         now,
