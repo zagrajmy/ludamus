@@ -8,13 +8,13 @@ Verdicts the sources cannot settle live in `scripts/parity-notes.mjs`.
 | URL patterns | 392 | 4 | 182 |
 | Scheduled and after-commit work | 29 | 1 | 1 |
 | Mails and notifications | 28 | 0 | 0 |
-| Management commands | 0 | 3 | 12 |
+| Management commands | 11 | 1 | 3 |
 | Service methods | 351 | 2 | 9 |
 | Settings | 40 | 1 | 6 |
-| Django admin | 65 | 199 | 13 |
+| Django admin | 200 | 64 | 13 |
 | Account deletion cascade | 72 | 0 | 2 |
 | Outbound integrations | 11 | 1 | 2 |
-| **All** | 988 | 211 | 227 |
+| **All** | 1134 | 74 | 218 |
 
 ## URL patterns
 
@@ -684,20 +684,20 @@ The project's own commands (Django's stock ones are not counted).
 | Django | Status | Where / why |
 | --- | --- | --- |
 | `command export_konwencik` | not ported | taken by the other worktree this round |
-| `command import_tags` | not ported | taken by the other worktree this round |
-| `command monthly_active_recipients` | not ported | taken by the other worktree this round |
-| `command announce_published_events` | not needed | the sweep runs in Rust's job runner (`Sweep` in src/jobs.rs); there is no manual floor command |
-| `command close_stale_listings` | not needed | the sweep runs in Rust's job runner (`Sweep` in src/jobs.rs); there is no manual floor command |
 | `command downloadvendor` | not needed | fetches Django's vendored static files; the Rust build bundles its own |
-| `command expire_offers` | not needed | the sweep runs in Rust's job runner (`Sweep` in src/jobs.rs); there is no manual floor command |
-| `command fanout_announcements` | not needed | the sweep runs in Rust's job runner (`Sweep` in src/jobs.rs); there is no manual floor command |
-| `command forget_case_mail` | not needed | the sweep runs in Rust's job runner (`Sweep` in src/jobs.rs); there is no manual floor command |
-| `command forget_parley_report_copies` | not needed | the sweep runs in Rust's job runner (`Sweep` in src/jobs.rs); there is no manual floor command |
 | `command open_parley_encounter_chats` | not needed | one-off backfills of chats for rows made before chats existed; Rust opens a chat with each party and encounter it creates |
 | `command open_parley_party_chats` | not needed | one-off backfills of chats for rows made before chats existed; Rust opens a chat with each party and encounter it creates |
-| `command purge_encounter_invitees` | not needed | the sweep runs in Rust's job runner (`Sweep` in src/jobs.rs); there is no manual floor command |
-| `command send_printables_reminders` | not needed | the sweep runs in Rust's job runner (`Sweep` in src/jobs.rs); there is no manual floor command |
-| `command send_verification_reminders` | not needed | the sweep runs in Rust's job runner (`Sweep` in src/jobs.rs); there is no manual floor command |
+| `command announce_published_events` | ported | `src/console.rs` console command; the job runner's sweep unless SCHEDULER_MODE=cron |
+| `command close_stale_listings` | ported | `src/console.rs` console command; the job runner's sweep unless SCHEDULER_MODE=cron |
+| `command expire_offers` | ported | `src/console.rs` console command; the job runner's sweep unless SCHEDULER_MODE=cron |
+| `command fanout_announcements` | ported | `src/console.rs` console command; the job runner's sweep unless SCHEDULER_MODE=cron |
+| `command forget_case_mail` | ported | `src/console.rs` console command; the job runner's sweep unless SCHEDULER_MODE=cron |
+| `command forget_parley_report_copies` | ported | `src/console.rs` console command; the job runner's sweep unless SCHEDULER_MODE=cron |
+| `command import_tags` | ported | `src/console.rs` console command (src/console.rs, src/tag_import.rs) |
+| `command monthly_active_recipients` | ported | `src/console.rs` console command (src/console.rs) |
+| `command purge_encounter_invitees` | ported | `src/console.rs` console command; the job runner's sweep unless SCHEDULER_MODE=cron |
+| `command send_printables_reminders` | ported | `src/console.rs` console command; the job runner's sweep unless SCHEDULER_MODE=cron |
+| `command send_verification_reminders` | ported | `src/console.rs` console command; the job runner's sweep unless SCHEDULER_MODE=cron |
 
 ## Service methods
 
@@ -1117,7 +1117,7 @@ for.
 | `setting POSTHOG_ASSETS_HOST` | ported | `src/deployment.rs` |
 | `setting POSTHOG_HOST` | ported | `src/deployment.rs` |
 | `setting ROOT_DOMAIN` | ported | `src/deployment.rs` |
-| `setting SCHEDULER_MODE` | ported | `src/django_env.rs` |
+| `setting SCHEDULER_MODE` | ported | `src/deployment.rs` |
 | `setting SECRET_KEY` | ported | `src/django_env.rs` |
 | `setting SESSION_COOKIE_DOMAIN` | ported | `src/deployment.rs` |
 | `setting SITE_ID` | ported | `src/django_env.rs` |
@@ -1137,94 +1137,27 @@ action, against the MCP tool that does it on the maintainer endpoint.
 | `admin AgendaItem change session` (`agenda_item`) | not ported | no MCP tool does it |
 | `admin AgendaItem delete` (`agenda_item`) | not ported | no MCP tool does it |
 | `admin AgendaItem list` (`agenda_item`) | not ported | no MCP tool does it |
-| `admin ContentNotice delete` (`content_notice`) | not ported | no MCP tool does it |
-| `admin ContentNotice list` (`content_notice`) | not ported | no MCP tool does it |
-| `admin DomainEnrollmentConfig add` (`domain_enrollment_config`) | not ported | no MCP tool does it |
-| `admin DomainEnrollmentConfig change allowed_slots_per_user` (`domain_enrollment_config`) | not ported | no MCP tool does it |
-| `admin DomainEnrollmentConfig change domain` (`domain_enrollment_config`) | not ported | no MCP tool does it |
-| `admin DomainEnrollmentConfig change enrollment_config` (`domain_enrollment_config`) | not ported | no MCP tool does it |
-| `admin DomainEnrollmentConfig delete` (`domain_enrollment_config`) | not ported | no MCP tool does it |
-| `admin DomainEnrollmentConfig list` (`domain_enrollment_config`) | not ported | no MCP tool does it |
-| `admin Encounter add` (`encounter`) | not ported | no MCP tool does it |
-| `admin Encounter change creator` (`encounter`) | not ported | no MCP tool does it |
-| `admin Encounter change description` (`encounter`) | not ported | no MCP tool does it |
-| `admin Encounter change end_time` (`encounter`) | not ported | no MCP tool does it |
-| `admin Encounter change game` (`encounter`) | not ported | no MCP tool does it |
 | `admin Encounter change header_image` (`encounter`) | not ported | no MCP tool does it |
 | `admin Encounter change header_image_original_name` (`encounter`) | not ported | no MCP tool does it |
-| `admin Encounter change is_public` (`encounter`) | not ported | no MCP tool does it |
-| `admin Encounter change max_participants` (`encounter`) | not ported | no MCP tool does it |
-| `admin Encounter change place` (`encounter`) | not ported | no MCP tool does it |
-| `admin Encounter change share_code` (`encounter`) | not ported | no MCP tool does it |
 | `admin Encounter change sphere` (`encounter`) | not ported | no MCP tool does it |
-| `admin Encounter change start_time` (`encounter`) | not ported | no MCP tool does it |
-| `admin Encounter change title` (`encounter`) | not ported | no MCP tool does it |
-| `admin Encounter delete` (`encounter`) | not ported | no MCP tool does it |
-| `admin Encounter list` (`encounter`) | not ported | no MCP tool does it |
-| `admin EncounterRSVP add` (`encounter_rsvp`) | not ported | no MCP tool does it |
-| `admin EncounterRSVP change encounter` (`encounter_rsvp`) | not ported | no MCP tool does it |
-| `admin EncounterRSVP change user` (`encounter_rsvp`) | not ported | no MCP tool does it |
-| `admin EncounterRSVP delete` (`encounter_rsvp`) | not ported | no MCP tool does it |
-| `admin EncounterRSVP list` (`encounter_rsvp`) | not ported | no MCP tool does it |
-| `admin EnrollmentConfig add` (`enrollment_config`) | not ported | no MCP tool does it |
-| `admin EnrollmentConfig change allow_anonymous_enrollment` (`enrollment_config`) | not ported | no MCP tool does it |
-| `admin EnrollmentConfig change banner_text` (`enrollment_config`) | not ported | no MCP tool does it |
-| `admin EnrollmentConfig change end_time` (`enrollment_config`) | not ported | no MCP tool does it |
 | `admin EnrollmentConfig change event` (`enrollment_config`) | not ported | no MCP tool does it |
-| `admin EnrollmentConfig change limit_to_end_time` (`enrollment_config`) | not ported | no MCP tool does it |
-| `admin EnrollmentConfig change max_waitlist_sessions` (`enrollment_config`) | not ported | no MCP tool does it |
-| `admin EnrollmentConfig change percentage_slots` (`enrollment_config`) | not ported | no MCP tool does it |
-| `admin EnrollmentConfig change restrict_to_configured_users` (`enrollment_config`) | not ported | no MCP tool does it |
-| `admin EnrollmentConfig change start_time` (`enrollment_config`) | not ported | no MCP tool does it |
-| `admin EnrollmentConfig delete` (`enrollment_config`) | not ported | no MCP tool does it |
-| `admin EnrollmentConfig list` (`enrollment_config`) | not ported | no MCP tool does it |
 | `admin Event change sphere` (`event`) | not ported | no MCP tool does it |
 | `admin Event delete` (`event`) | not ported | no MCP tool does it |
-| `admin EventProposalSettings add` (`event_proposal_settings`) | not ported | no MCP tool does it |
-| `admin EventProposalSettings change allow_anonymous_proposals` (`event_proposal_settings`) | not ported | no MCP tool does it |
-| `admin EventProposalSettings change description` (`event_proposal_settings`) | not ported | no MCP tool does it |
 | `admin EventProposalSettings change event` (`event_proposal_settings`) | not ported | no MCP tool does it |
-| `admin EventProposalSettings delete` (`event_proposal_settings`) | not ported | no MCP tool does it |
 | `admin EventProposalSettings list` (`event_proposal_settings`) | not ported | no MCP tool does it |
-| `admin ExternalTool add` (`external_tool`) | not ported | no MCP tool does it |
-| `admin ExternalTool change allowed_domains` (`external_tool`) | not ported | no MCP tool does it |
-| `admin ExternalTool change is_active` (`external_tool`) | not ported | no MCP tool does it |
-| `admin ExternalTool change name` (`external_tool`) | not ported | no MCP tool does it |
-| `admin ExternalTool change slug` (`external_tool`) | not ported | no MCP tool does it |
-| `admin ExternalTool change url` (`external_tool`) | not ported | no MCP tool does it |
-| `admin ExternalTool delete` (`external_tool`) | not ported | no MCP tool does it |
-| `admin ExternalTool list` (`external_tool`) | not ported | no MCP tool does it |
 | `admin Facilitator change accreditation_type` (`facilitator`) | not ported | no MCP tool does it |
 | `admin Facilitator change deleted_at` (`facilitator`) | not ported | no MCP tool does it |
-| `admin Facilitator change display_name` (`facilitator`) | not ported | no MCP tool does it |
 | `admin Facilitator change event` (`facilitator`) | not ported | no MCP tool does it |
 | `admin Facilitator change guild` (`facilitator`) | not ported | no MCP tool does it |
 | `admin Facilitator change ident` (`facilitator`) | not ported | no MCP tool does it |
-| `admin Facilitator change internal_comment` (`facilitator`) | not ported | no MCP tool does it |
-| `admin Facilitator change is_collective` (`facilitator`) | not ported | no MCP tool does it |
-| `admin Facilitator change organizer` (`facilitator`) | not ported | no MCP tool does it |
-| `admin Facilitator change slug` (`facilitator`) | not ported | no MCP tool does it |
 | `admin Facilitator change user` (`facilitator`) | not ported | no MCP tool does it |
 | `admin Facilitator delete` (`facilitator`) | not ported | no MCP tool does it |
 | `admin ParleyReport add` (`parley_report`) | not ported | no MCP tool does it |
-| `admin ParleyReport delete` (`parley_report`) | not ported | no MCP tool does it |
-| `admin ParleyReport list` (`parley_report`) | not ported | no MCP tool does it |
 | `admin PayoutAccount add` (`payout_account`) | not ported | no MCP tool does it |
 | `admin PayoutAccount change sphere` (`payout_account`) | not ported | no MCP tool does it |
-| `admin PayoutAccount delete` (`payout_account`) | not ported | no MCP tool does it |
-| `admin PayoutAccount list` (`payout_account`) | not ported | no MCP tool does it |
-| `admin ProposalCategory change asks_availability` (`proposal_category`) | not ported | no MCP tool does it |
-| `admin ProposalCategory change description` (`proposal_category`) | not ported | no MCP tool does it |
 | `admin ProposalCategory change durations` (`proposal_category`) | not ported | no MCP tool does it |
-| `admin ProposalCategory change end_time` (`proposal_category`) | not ported | no MCP tool does it |
 | `admin ProposalCategory change event` (`proposal_category`) | not ported | no MCP tool does it |
-| `admin ProposalCategory change max_participants_limit` (`proposal_category`) | not ported | no MCP tool does it |
-| `admin ProposalCategory change min_participants_limit` (`proposal_category`) | not ported | no MCP tool does it |
-| `admin ProposalCategory change name` (`proposal_category`) | not ported | no MCP tool does it |
 | `admin ProposalCategory change offer_claim_window` (`proposal_category`) | not ported | no MCP tool does it |
-| `admin ProposalCategory change promotion_mode` (`proposal_category`) | not ported | no MCP tool does it |
-| `admin ProposalCategory change slug` (`proposal_category`) | not ported | no MCP tool does it |
-| `admin ProposalCategory change start_time` (`proposal_category`) | not ported | no MCP tool does it |
 | `admin ProposalCategory delete` (`proposal_category`) | not ported | no MCP tool does it |
 | `admin Session change acceptance_mailed_at` (`session`) | not ported | no MCP tool does it |
 | `admin Session change category` (`session`) | not ported | no MCP tool does it |
@@ -1250,89 +1183,21 @@ action, against the MCP tool that does it on the maintainer endpoint.
 | `admin Session delete` (`session`) | not ported | no MCP tool does it |
 | `admin Session inline SessionFieldValue.field` (`session_field_value`) | not ported | no MCP tool does it |
 | `admin Session inline SessionFieldValue.value` (`session_field_value`) | not ported | no MCP tool does it |
-| `admin Site add` (`django_site`) | not ported | no MCP tool does it |
-| `admin Site change domain` (`django_site`) | not ported | no MCP tool does it |
-| `admin Site change name` (`django_site`) | not ported | no MCP tool does it |
 | `admin Site delete` (`django_site`) | not ported | no MCP tool does it |
-| `admin Site list` (`django_site`) | not ported | no MCP tool does it |
 | `admin Space change event` (`space`) | not ported | no MCP tool does it |
 | `admin Space change order` (`space`) | not ported | no MCP tool does it |
 | `admin Space change programme_order` (`space`) | not ported | no MCP tool does it |
 | `admin Space change slug` (`space`) | not ported | no MCP tool does it |
 | `admin Space delete` (`space`) | not ported | no MCP tool does it |
 | `admin Sphere add` (`sphere`) | not ported | no MCP tool does it |
-| `admin Sphere change name` (`sphere`) | not ported | no MCP tool does it |
-| `admin Sphere change site` (`sphere`) | not ported | no MCP tool does it |
 | `admin Sphere delete` (`sphere`) | not ported | no MCP tool does it |
-| `admin SpherePlan add` (`sphere_plan`) | not ported | no MCP tool does it |
-| `admin SpherePlan change paid_until` (`sphere_plan`) | not ported | no MCP tool does it |
-| `admin SpherePlan change source` (`sphere_plan`) | not ported | no MCP tool does it |
 | `admin SpherePlan change sphere` (`sphere_plan`) | not ported | no MCP tool does it |
-| `admin SpherePlan change stripe_customer_id` (`sphere_plan`) | not ported | no MCP tool does it |
-| `admin SpherePlan change stripe_subscription_id` (`sphere_plan`) | not ported | no MCP tool does it |
-| `admin SpherePlan change technical_partner` (`sphere_plan`) | not ported | no MCP tool does it |
-| `admin SpherePlan change ticket_fee_bps` (`sphere_plan`) | not ported | no MCP tool does it |
-| `admin SpherePlan change yearly_price` (`sphere_plan`) | not ported | no MCP tool does it |
-| `admin SpherePlan delete` (`sphere_plan`) | not ported | no MCP tool does it |
-| `admin SpherePlan list` (`sphere_plan`) | not ported | no MCP tool does it |
-| `admin StatementOfReasons delete` (`statement_of_reasons`) | not ported | no MCP tool does it |
-| `admin StatementOfReasons list` (`statement_of_reasons`) | not ported | no MCP tool does it |
-| `admin Tag add` (`tag`) | not ported | no MCP tool does it |
-| `admin Tag change category` (`tag`) | not ported | no MCP tool does it |
-| `admin Tag change name` (`tag`) | not ported | no MCP tool does it |
-| `admin Tag change parent` (`tag`) | not ported | no MCP tool does it |
-| `admin Tag change slug` (`tag`) | not ported | no MCP tool does it |
-| `admin Tag delete` (`tag`) | not ported | no MCP tool does it |
-| `admin Tag list` (`tag`) | not ported | no MCP tool does it |
-| `admin TagCategory add` (`tag_category`) | not ported | no MCP tool does it |
-| `admin TagCategory change name` (`tag_category`) | not ported | no MCP tool does it |
-| `admin TagCategory change slug` (`tag_category`) | not ported | no MCP tool does it |
-| `admin TagCategory delete` (`tag_category`) | not ported | no MCP tool does it |
-| `admin TagCategory list` (`tag_category`) | not ported | no MCP tool does it |
 | `admin TicketOrder add` (`ticket_order`) | not ported | no MCP tool does it |
-| `admin TicketOrder change claim_mailed_at` (`ticket_order`) | not ported | no MCP tool does it |
-| `admin TicketOrder change guest_client` (`ticket_order`) | not ported | no MCP tool does it |
-| `admin TicketOrder change reference` (`ticket_order`) | not ported | no MCP tool does it |
-| `admin TicketOrder delete` (`ticket_order`) | not ported | no MCP tool does it |
-| `admin TicketOrder list` (`ticket_order`) | not ported | no MCP tool does it |
-| `admin TicketType add` (`ticket_type`) | not ported | no MCP tool does it |
 | `admin TicketType change currency` (`ticket_type`) | not ported | no MCP tool does it |
-| `admin TicketType change description` (`ticket_type`) | not ported | no MCP tool does it |
 | `admin TicketType change event` (`ticket_type`) | not ported | no MCP tool does it |
-| `admin TicketType change is_archived` (`ticket_type`) | not ported | no MCP tool does it |
-| `admin TicketType change name` (`ticket_type`) | not ported | no MCP tool does it |
 | `admin TicketType change order` (`ticket_type`) | not ported | no MCP tool does it |
-| `admin TicketType change price` (`ticket_type`) | not ported | no MCP tool does it |
-| `admin TicketType change quantity` (`ticket_type`) | not ported | no MCP tool does it |
-| `admin TicketType change sales_end` (`ticket_type`) | not ported | no MCP tool does it |
-| `admin TicketType change sales_start` (`ticket_type`) | not ported | no MCP tool does it |
 | `admin TicketType delete` (`ticket_type`) | not ported | no MCP tool does it |
-| `admin TicketType list` (`ticket_type`) | not ported | no MCP tool does it |
 | `admin User add` (`user`) | not ported | no MCP tool does it |
-| `admin User change avatar_source` (`user`) | not ported | no MCP tool does it |
-| `admin User change avatar_url` (`user`) | not ported | no MCP tool does it |
-| `admin User change claim_token` (`user`) | not ported | no MCP tool does it |
-| `admin User change discord_username` (`user`) | not ported | no MCP tool does it |
-| `admin User change email` (`user`) | not ported | no MCP tool does it |
-| `admin User change email_verification_sent_at` (`user`) | not ported | no MCP tool does it |
-| `admin User change email_verified` (`user`) | not ported | no MCP tool does it |
-| `admin User change language` (`user`) | not ported | no MCP tool does it |
-| `admin User change manager` (`user`) | not ported | no MCP tool does it |
-| `admin User change name` (`user`) | not ported | no MCP tool does it |
-| `admin User change pending_email` (`user`) | not ported | no MCP tool does it |
-| `admin User change slug` (`user`) | not ported | no MCP tool does it |
-| `admin User change uploaded_avatar` (`user`) | not ported | no MCP tool does it |
-| `admin User change user_type` (`user`) | not ported | no MCP tool does it |
-| `admin User change username` (`user`) | not ported | no MCP tool does it |
-| `admin User list` (`user`) | not ported | no MCP tool does it |
-| `admin UserEnrollmentConfig add` (`user_enrollment_config`) | not ported | no MCP tool does it |
-| `admin UserEnrollmentConfig change allowed_slots` (`user_enrollment_config`) | not ported | no MCP tool does it |
-| `admin UserEnrollmentConfig change enrollment_config` (`user_enrollment_config`) | not ported | no MCP tool does it |
-| `admin UserEnrollmentConfig change fetched_from_api` (`user_enrollment_config`) | not ported | no MCP tool does it |
-| `admin UserEnrollmentConfig change last_check` (`user_enrollment_config`) | not ported | no MCP tool does it |
-| `admin UserEnrollmentConfig change user_email` (`user_enrollment_config`) | not ported | no MCP tool does it |
-| `admin UserEnrollmentConfig delete` (`user_enrollment_config`) | not ported | no MCP tool does it |
-| `admin UserEnrollmentConfig list` (`user_enrollment_config`) | not ported | no MCP tool does it |
 | `admin Event change printables_last_printed_at` (`event`) | not needed | bookkeeping the print reminder and the announcement jobs write |
 | `admin Event change printables_reminder_sent_at` (`event`) | not needed | bookkeeping the print reminder and the announcement jobs write |
 | `admin Event change subscribers_announced_at` (`event`) | not needed | bookkeeping the print reminder and the announcement jobs write |
@@ -1351,6 +1216,43 @@ action, against the MCP tool that does it on the maintainer endpoint.
 | `admin AgendaItem change space` (`agenda_item`) | ported | `src/mcp/tools/mod.rs` assign_session |
 | `admin AgendaItem change start_time` (`agenda_item`) | ported | `src/mcp/tools/mod.rs` assign_session |
 | `admin ContentNotice action decide_notices` (`content_notice`) | ported | `src/mcp/tools/mod.rs` decide_notice |
+| `admin ContentNotice delete` (`content_notice`) | ported | `src/mcp/tools/records.rs` delete_content_notice |
+| `admin ContentNotice list` (`content_notice`) | ported | `src/mcp/tools/records.rs` list_content_notices |
+| `admin DomainEnrollmentConfig add` (`domain_enrollment_config`) | ported | `src/mcp/tools/records.rs` create_domain_enrollment_config |
+| `admin DomainEnrollmentConfig change allowed_slots_per_user` (`domain_enrollment_config`) | ported | `src/mcp/tools/records.rs` update_domain_enrollment_config |
+| `admin DomainEnrollmentConfig change domain` (`domain_enrollment_config`) | ported | `src/mcp/tools/records.rs` update_domain_enrollment_config |
+| `admin DomainEnrollmentConfig change enrollment_config` (`domain_enrollment_config`) | ported | `src/mcp/tools/records.rs` update_domain_enrollment_config |
+| `admin DomainEnrollmentConfig delete` (`domain_enrollment_config`) | ported | `src/mcp/tools/records.rs` delete_domain_enrollment_config |
+| `admin DomainEnrollmentConfig list` (`domain_enrollment_config`) | ported | `src/mcp/tools/records.rs` list_domain_enrollment_configs |
+| `admin Encounter add` (`encounter`) | ported | `src/mcp/tools/records.rs` create_encounter |
+| `admin Encounter change creator` (`encounter`) | ported | `src/mcp/tools/records.rs` update_encounter |
+| `admin Encounter change description` (`encounter`) | ported | `src/mcp/tools/records.rs` update_encounter |
+| `admin Encounter change end_time` (`encounter`) | ported | `src/mcp/tools/records.rs` update_encounter |
+| `admin Encounter change game` (`encounter`) | ported | `src/mcp/tools/records.rs` update_encounter |
+| `admin Encounter change is_public` (`encounter`) | ported | `src/mcp/tools/records.rs` update_encounter |
+| `admin Encounter change max_participants` (`encounter`) | ported | `src/mcp/tools/records.rs` update_encounter |
+| `admin Encounter change place` (`encounter`) | ported | `src/mcp/tools/records.rs` update_encounter |
+| `admin Encounter change share_code` (`encounter`) | ported | `src/mcp/tools/records.rs` update_encounter |
+| `admin Encounter change start_time` (`encounter`) | ported | `src/mcp/tools/records.rs` update_encounter |
+| `admin Encounter change title` (`encounter`) | ported | `src/mcp/tools/records.rs` update_encounter |
+| `admin Encounter delete` (`encounter`) | ported | `src/mcp/tools/mod.rs` delete_encounter |
+| `admin Encounter list` (`encounter`) | ported | `src/mcp/tools/records.rs` list_encounters |
+| `admin EncounterRSVP add` (`encounter_rsvp`) | ported | `src/mcp/tools/records.rs` create_encounter_rsvp |
+| `admin EncounterRSVP change encounter` (`encounter_rsvp`) | ported | `src/mcp/tools/records.rs` update_encounter_rsvp |
+| `admin EncounterRSVP change user` (`encounter_rsvp`) | ported | `src/mcp/tools/records.rs` update_encounter_rsvp |
+| `admin EncounterRSVP delete` (`encounter_rsvp`) | ported | `src/mcp/tools/records.rs` delete_encounter_rsvp |
+| `admin EncounterRSVP list` (`encounter_rsvp`) | ported | `src/mcp/tools/records.rs` list_encounter_rsvps |
+| `admin EnrollmentConfig add` (`enrollment_config`) | ported | `src/mcp/tools/mod.rs` create_enrollment_config |
+| `admin EnrollmentConfig change allow_anonymous_enrollment` (`enrollment_config`) | ported | `src/mcp/tools/mod.rs` update_enrollment_config |
+| `admin EnrollmentConfig change banner_text` (`enrollment_config`) | ported | `src/mcp/tools/mod.rs` update_enrollment_config |
+| `admin EnrollmentConfig change end_time` (`enrollment_config`) | ported | `src/mcp/tools/mod.rs` update_enrollment_config |
+| `admin EnrollmentConfig change limit_to_end_time` (`enrollment_config`) | ported | `src/mcp/tools/mod.rs` update_enrollment_config |
+| `admin EnrollmentConfig change max_waitlist_sessions` (`enrollment_config`) | ported | `src/mcp/tools/mod.rs` update_enrollment_config |
+| `admin EnrollmentConfig change percentage_slots` (`enrollment_config`) | ported | `src/mcp/tools/mod.rs` update_enrollment_config |
+| `admin EnrollmentConfig change restrict_to_configured_users` (`enrollment_config`) | ported | `src/mcp/tools/mod.rs` update_enrollment_config |
+| `admin EnrollmentConfig change start_time` (`enrollment_config`) | ported | `src/mcp/tools/mod.rs` update_enrollment_config |
+| `admin EnrollmentConfig delete` (`enrollment_config`) | ported | `src/mcp/tools/mod.rs` delete_enrollment_config |
+| `admin EnrollmentConfig list` (`enrollment_config`) | ported | `src/mcp/tools/mod.rs` list_enrollment_configs |
 | `admin Event action restore_events` (`event`) | ported | `src/mcp/tools/mod.rs` restore_event |
 | `admin Event add` (`event`) | ported | `src/mcp/tools/mod.rs` create_event |
 | `admin Event change address` (`event`) | ported | `src/mcp/tools/mod.rs` update_event |
@@ -1374,15 +1276,49 @@ action, against the MCP tool that does it on the maintainer endpoint.
 | `admin Event change use_session_cover_placeholders` (`event`) | ported | `src/mcp/tools/mod.rs` update_event |
 | `admin Event change visibility` (`event`) | ported | `src/mcp/tools/mod.rs` update_event |
 | `admin Event list` (`event`) | ported | `src/mcp/tools/mod.rs` list_events |
+| `admin EventProposalSettings add` (`event_proposal_settings`) | ported | `src/mcp/tools/mod.rs` update_proposal_settings |
+| `admin EventProposalSettings change allow_anonymous_proposals` (`event_proposal_settings`) | ported | `src/mcp/tools/mod.rs` update_proposal_settings |
+| `admin EventProposalSettings change description` (`event_proposal_settings`) | ported | `src/mcp/tools/mod.rs` update_proposal_settings |
+| `admin EventProposalSettings delete` (`event_proposal_settings`) | ported | `src/mcp/tools/mod.rs` delete_proposal_settings |
+| `admin ExternalTool add` (`external_tool`) | ported | `src/mcp/tools/records.rs` create_external_tool |
+| `admin ExternalTool change allowed_domains` (`external_tool`) | ported | `src/mcp/tools/records.rs` update_external_tool |
+| `admin ExternalTool change is_active` (`external_tool`) | ported | `src/mcp/tools/records.rs` update_external_tool |
+| `admin ExternalTool change name` (`external_tool`) | ported | `src/mcp/tools/records.rs` update_external_tool |
+| `admin ExternalTool change slug` (`external_tool`) | ported | `src/mcp/tools/records.rs` update_external_tool |
+| `admin ExternalTool change url` (`external_tool`) | ported | `src/mcp/tools/records.rs` update_external_tool |
+| `admin ExternalTool delete` (`external_tool`) | ported | `src/mcp/tools/records.rs` delete_external_tool |
+| `admin ExternalTool list` (`external_tool`) | ported | `src/mcp/tools/records.rs` list_external_tools |
 | `admin Facilitator add` (`facilitator`) | ported | `src/mcp/tools/mod.rs` find_or_create_facilitator |
+| `admin Facilitator change display_name` (`facilitator`) | ported | `src/mcp/tools/records.rs` update_facilitator |
+| `admin Facilitator change internal_comment` (`facilitator`) | ported | `src/mcp/tools/records.rs` update_facilitator |
+| `admin Facilitator change is_collective` (`facilitator`) | ported | `src/mcp/tools/records.rs` update_facilitator |
+| `admin Facilitator change organizer` (`facilitator`) | ported | `src/mcp/tools/records.rs` update_facilitator |
+| `admin Facilitator change slug` (`facilitator`) | ported | `src/mcp/tools/records.rs` update_facilitator |
 | `admin Facilitator list` (`facilitator`) | ported | `src/mcp/tools/mod.rs` list_facilitators |
 | `admin ParleyReport action decide_chat_reports` (`parley_report`) | ported | `src/mcp/tools/mod.rs` decide_chat_report |
 | `admin ParleyReport action delete_reported_messages` (`parley_report`) | ported | `src/mcp/tools/mod.rs` delete_reported_messages |
+| `admin ParleyReport delete` (`parley_report`) | ported | `src/mcp/tools/records.rs` delete_chat_report |
+| `admin ParleyReport list` (`parley_report`) | ported | `src/mcp/tools/records.rs` list_chat_reports |
+| `admin PayoutAccount delete` (`payout_account`) | ported | `src/mcp/tools/records.rs` delete_payout_account |
+| `admin PayoutAccount list` (`payout_account`) | ported | `src/mcp/tools/records.rs` list_payout_accounts |
 | `admin ProposalCategory add` (`proposal_category`) | ported | `src/mcp/tools/mod.rs` create_proposal_category |
+| `admin ProposalCategory change asks_availability` (`proposal_category`) | ported | `src/mcp/tools/records.rs` update_proposal_category |
+| `admin ProposalCategory change description` (`proposal_category`) | ported | `src/mcp/tools/records.rs` update_proposal_category |
+| `admin ProposalCategory change end_time` (`proposal_category`) | ported | `src/mcp/tools/records.rs` update_proposal_category |
+| `admin ProposalCategory change max_participants_limit` (`proposal_category`) | ported | `src/mcp/tools/records.rs` update_proposal_category |
+| `admin ProposalCategory change min_participants_limit` (`proposal_category`) | ported | `src/mcp/tools/records.rs` update_proposal_category |
+| `admin ProposalCategory change name` (`proposal_category`) | ported | `src/mcp/tools/records.rs` update_proposal_category |
+| `admin ProposalCategory change promotion_mode` (`proposal_category`) | ported | `src/mcp/tools/records.rs` update_proposal_category |
+| `admin ProposalCategory change slug` (`proposal_category`) | ported | `src/mcp/tools/records.rs` update_proposal_category |
+| `admin ProposalCategory change start_time` (`proposal_category`) | ported | `src/mcp/tools/records.rs` update_proposal_category |
 | `admin ProposalCategory list` (`proposal_category`) | ported | `src/mcp/tools/mod.rs` list_proposal_categories |
 | `admin Session add` (`session`) | ported | `src/mcp/tools/mod.rs` create_session |
 | `admin Session change facilitator_name` (`session`) | ported | `src/mcp/tools/mod.rs` update_session |
 | `admin Session list` (`session`) | ported | `src/mcp/tools/mod.rs` list_sessions |
+| `admin Site add` (`django_site`) | ported | `src/mcp/tools/records.rs` create_site |
+| `admin Site change domain` (`django_site`) | ported | `src/mcp/tools/records.rs` update_site |
+| `admin Site change name` (`django_site`) | ported | `src/mcp/tools/records.rs` update_site |
+| `admin Site list` (`django_site`) | ported | `src/mcp/tools/records.rs` list_sites |
 | `admin Space add` (`space`) | ported | `src/mcp/tools/mod.rs` create_space |
 | `admin Space change capacity` (`space`) | ported | `src/mcp/tools/mod.rs` update_space |
 | `admin Space change description` (`space`) | ported | `src/mcp/tools/mod.rs` update_space |
@@ -1395,22 +1331,86 @@ action, against the MCP tool that does it on the maintainer endpoint.
 | `admin Sphere change event_cover_buttons_at_bottom` (`sphere`) | ported | `src/mcp/tools/mod.rs` update_sphere_settings |
 | `admin Sphere change logo` (`sphere`) | ported | `src/mcp/tools/mod.rs` set_sphere_logo |
 | `admin Sphere change logo_original_name` (`sphere`) | ported | `src/mcp/tools/mod.rs` set_sphere_logo |
+| `admin Sphere change name` (`sphere`) | ported | `src/mcp/tools/records.rs` update_sphere |
 | `admin Sphere change parley_enabled` (`sphere`) | ported | `src/mcp/tools/mod.rs` update_sphere_settings |
 | `admin Sphere change parley_events_enabled` (`sphere`) | ported | `src/mcp/tools/mod.rs` update_sphere_settings |
 | `admin Sphere change parley_organizers_enabled` (`sphere`) | ported | `src/mcp/tools/mod.rs` update_sphere_settings |
 | `admin Sphere change require_session_space` (`sphere`) | ported | `src/mcp/tools/mod.rs` update_sphere_settings |
+| `admin Sphere change site` (`sphere`) | ported | `src/mcp/tools/records.rs` update_sphere |
 | `admin Sphere change visibility` (`sphere`) | ported | `src/mcp/tools/mod.rs` update_sphere_settings |
 | `admin Sphere inline SphereMembership.role` (`sphere_managers`) | ported | `src/mcp/tools/mod.rs` set_sphere_role |
 | `admin Sphere inline SphereMembership.sphere` (`sphere_managers`) | ported | `src/mcp/tools/mod.rs` set_sphere_role |
 | `admin Sphere inline SphereMembership.user` (`sphere_managers`) | ported | `src/mcp/tools/mod.rs` set_sphere_role |
 | `admin Sphere list` (`sphere`) | ported | `src/mcp/tools/mod.rs` list_spheres |
+| `admin SpherePlan add` (`sphere_plan`) | ported | `src/mcp/tools/records.rs` create_sphere_plan |
+| `admin SpherePlan change paid_until` (`sphere_plan`) | ported | `src/mcp/tools/records.rs` update_sphere_plan |
+| `admin SpherePlan change source` (`sphere_plan`) | ported | `src/mcp/tools/records.rs` update_sphere_plan |
+| `admin SpherePlan change stripe_customer_id` (`sphere_plan`) | ported | `src/mcp/tools/records.rs` update_sphere_plan |
+| `admin SpherePlan change stripe_subscription_id` (`sphere_plan`) | ported | `src/mcp/tools/records.rs` update_sphere_plan |
+| `admin SpherePlan change technical_partner` (`sphere_plan`) | ported | `src/mcp/tools/records.rs` update_sphere_plan |
+| `admin SpherePlan change ticket_fee_bps` (`sphere_plan`) | ported | `src/mcp/tools/records.rs` update_sphere_plan |
+| `admin SpherePlan change yearly_price` (`sphere_plan`) | ported | `src/mcp/tools/records.rs` update_sphere_plan |
+| `admin SpherePlan delete` (`sphere_plan`) | ported | `src/mcp/tools/records.rs` delete_sphere_plan |
+| `admin SpherePlan list` (`sphere_plan`) | ported | `src/mcp/tools/records.rs` list_sphere_plans |
+| `admin StatementOfReasons delete` (`statement_of_reasons`) | ported | `src/mcp/tools/records.rs` delete_statement_of_reasons |
+| `admin StatementOfReasons list` (`statement_of_reasons`) | ported | `src/mcp/tools/records.rs` list_statements_of_reasons |
+| `admin Tag add` (`tag`) | ported | `src/mcp/tools/records.rs` create_tag |
+| `admin Tag change category` (`tag`) | ported | `src/mcp/tools/records.rs` update_tag |
+| `admin Tag change name` (`tag`) | ported | `src/mcp/tools/records.rs` update_tag |
+| `admin Tag change parent` (`tag`) | ported | `src/mcp/tools/records.rs` update_tag |
+| `admin Tag change slug` (`tag`) | ported | `src/mcp/tools/records.rs` update_tag |
+| `admin Tag delete` (`tag`) | ported | `src/mcp/tools/records.rs` delete_tag |
+| `admin Tag list` (`tag`) | ported | `src/mcp/tools/records.rs` list_tags |
+| `admin TagCategory add` (`tag_category`) | ported | `src/mcp/tools/records.rs` create_tag_category |
+| `admin TagCategory change name` (`tag_category`) | ported | `src/mcp/tools/records.rs` update_tag_category |
+| `admin TagCategory change slug` (`tag_category`) | ported | `src/mcp/tools/records.rs` update_tag_category |
+| `admin TagCategory delete` (`tag_category`) | ported | `src/mcp/tools/records.rs` delete_tag_category |
+| `admin TagCategory list` (`tag_category`) | ported | `src/mcp/tools/records.rs` list_tag_categories |
+| `admin TicketOrder change claim_mailed_at` (`ticket_order`) | ported | `src/mcp/tools/records.rs` update_ticket_order |
+| `admin TicketOrder change guest_client` (`ticket_order`) | ported | `src/mcp/tools/records.rs` update_ticket_order |
+| `admin TicketOrder change reference` (`ticket_order`) | ported | `src/mcp/tools/records.rs` update_ticket_order |
+| `admin TicketOrder delete` (`ticket_order`) | ported | `src/mcp/tools/records.rs` delete_ticket_order |
+| `admin TicketOrder list` (`ticket_order`) | ported | `src/mcp/tools/records.rs` list_ticket_orders |
+| `admin TicketType add` (`ticket_type`) | ported | `src/mcp/tools/mod.rs` create_ticket_type |
+| `admin TicketType change description` (`ticket_type`) | ported | `src/mcp/tools/mod.rs` update_ticket_type |
+| `admin TicketType change is_archived` (`ticket_type`) | ported | `src/mcp/tools/mod.rs` update_ticket_type |
+| `admin TicketType change name` (`ticket_type`) | ported | `src/mcp/tools/mod.rs` update_ticket_type |
+| `admin TicketType change price` (`ticket_type`) | ported | `src/mcp/tools/mod.rs` update_ticket_type |
+| `admin TicketType change quantity` (`ticket_type`) | ported | `src/mcp/tools/mod.rs` update_ticket_type |
+| `admin TicketType change sales_end` (`ticket_type`) | ported | `src/mcp/tools/mod.rs` update_ticket_type |
+| `admin TicketType change sales_start` (`ticket_type`) | ported | `src/mcp/tools/mod.rs` update_ticket_type |
+| `admin TicketType list` (`ticket_type`) | ported | `src/mcp/tools/mod.rs` list_ticket_types |
 | `admin User action send_notification` (`user`) | ported | `src/mcp/tools/mod.rs` send_notification |
 | `admin User action send_statement_of_reasons` (`user`) | ported | `src/mcp/tools/mod.rs` send_statement_of_reasons |
 | `admin User change age_band` (`user`) | ported | `src/mcp/tools/mod.rs` set_user_age_band |
+| `admin User change avatar_source` (`user`) | ported | `src/mcp/tools/records.rs` update_user |
+| `admin User change avatar_url` (`user`) | ported | `src/mcp/tools/records.rs` update_user |
+| `admin User change claim_token` (`user`) | ported | `src/mcp/tools/records.rs` update_user |
+| `admin User change discord_username` (`user`) | ported | `src/mcp/tools/records.rs` update_user |
+| `admin User change email` (`user`) | ported | `src/mcp/tools/records.rs` update_user |
+| `admin User change email_verification_sent_at` (`user`) | ported | `src/mcp/tools/records.rs` update_user |
+| `admin User change email_verified` (`user`) | ported | `src/mcp/tools/records.rs` update_user |
 | `admin User change is_active` (`user`) | ported | `src/mcp/tools/mod.rs` set_user_active |
 | `admin User change is_staff` (`user`) | ported | `src/mcp/tools/mod.rs` set_user_staff |
 | `admin User change is_superuser` (`user`) | ported | `src/mcp/tools/mod.rs` set_user_superuser |
+| `admin User change language` (`user`) | ported | `src/mcp/tools/records.rs` update_user |
+| `admin User change manager` (`user`) | ported | `src/mcp/tools/records.rs` update_user |
+| `admin User change name` (`user`) | ported | `src/mcp/tools/records.rs` update_user |
+| `admin User change pending_email` (`user`) | ported | `src/mcp/tools/records.rs` update_user |
+| `admin User change slug` (`user`) | ported | `src/mcp/tools/records.rs` update_user |
+| `admin User change uploaded_avatar` (`user`) | ported | `src/mcp/tools/records.rs` update_user |
+| `admin User change user_type` (`user`) | ported | `src/mcp/tools/records.rs` update_user |
+| `admin User change username` (`user`) | ported | `src/mcp/tools/records.rs` update_user |
 | `admin User delete` (`user`) | ported | `src/mcp/tools/mod.rs` delete_user |
+| `admin User list` (`user`) | ported | `src/mcp/tools/mod.rs` find_users |
+| `admin UserEnrollmentConfig add` (`user_enrollment_config`) | ported | `src/mcp/tools/records.rs` create_user_enrollment_config |
+| `admin UserEnrollmentConfig change allowed_slots` (`user_enrollment_config`) | ported | `src/mcp/tools/records.rs` update_user_enrollment_config |
+| `admin UserEnrollmentConfig change enrollment_config` (`user_enrollment_config`) | ported | `src/mcp/tools/records.rs` update_user_enrollment_config |
+| `admin UserEnrollmentConfig change fetched_from_api` (`user_enrollment_config`) | ported | `src/mcp/tools/records.rs` update_user_enrollment_config |
+| `admin UserEnrollmentConfig change last_check` (`user_enrollment_config`) | ported | `src/mcp/tools/records.rs` update_user_enrollment_config |
+| `admin UserEnrollmentConfig change user_email` (`user_enrollment_config`) | ported | `src/mcp/tools/records.rs` update_user_enrollment_config |
+| `admin UserEnrollmentConfig delete` (`user_enrollment_config`) | ported | `src/mcp/tools/records.rs` delete_user_enrollment_config |
+| `admin UserEnrollmentConfig list` (`user_enrollment_config`) | ported | `src/mcp/tools/records.rs` list_user_enrollment_configs |
 
 ## Account deletion cascade
 
