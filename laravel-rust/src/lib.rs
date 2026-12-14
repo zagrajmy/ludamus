@@ -5,6 +5,7 @@ mod analytics;
 mod app;
 mod assets;
 mod auth0;
+mod cascade;
 mod console;
 mod cover_design;
 mod credentials;

@@ -7,6 +7,7 @@
 use laravel::db::{self, AnyRow, Value as Bound, sqlx::AssertSqlSafe};
 use serde_json::{Map, Value, json};
 
+use crate::cascade::{self, Deletion};
 use crate::dialect::{DjangoDuration, JsonText, micros_from_text, on_postgres};
 use crate::http::context::stored;
 use crate::http::handlers::panel_category_config::normalize;
@@ -612,7 +613,7 @@ pub(super) const MODELS: &[Model] = &[
             list: Some("list_sites"),
             create: Some("create_site"),
             update: Some("update_site"),
-            delete: None,
+            delete: Some("delete_site"),
         },
         shown: &[],
     },
@@ -640,7 +641,7 @@ pub(super) const MODELS: &[Model] = &[
             list: None,
             create: None,
             update: Some("update_sphere"),
-            delete: None,
+            delete: Some("delete_sphere"),
         },
         shown: &[],
     },
@@ -700,7 +701,7 @@ pub(super) const MODELS: &[Model] = &[
             list: None,
             create: None,
             update: Some("update_proposal_category"),
-            delete: None,
+            delete: Some("delete_proposal_category"),
         },
         shown: &[],
     },
@@ -768,7 +769,7 @@ pub(super) const MODELS: &[Model] = &[
             list: None,
             create: None,
             update: Some("update_facilitator"),
-            delete: None,
+            delete: Some("delete_facilitator"),
         },
         shown: &[],
     },
@@ -999,7 +1000,7 @@ fn describe_tool(model: &Model, action: Action, name: &str) -> Value {
                 property("pk", json!({ "type": "integer" }), "The row's id"),
             );
             required.push("pk");
-            format!("Delete a {noun}, as Django's admin deletes one.")
+            format!("Delete a {noun} and every row that cascades from it, as Django's admin deletes one.")
         }
     };
     json!({
@@ -1585,19 +1586,23 @@ async fn delete(model: &'static Model, sphere_id: Option<i64>, args: Args, pk: i
     refuse!(args.finish());
     let deleted = write::transaction(async |_| {
         if !owned(model, pk, sphere_id).await? {
-            return Ok(false);
+            return Ok(None);
         }
-        let mut sql = Sql::new(&format!("DELETE FROM {} WHERE id = ", quoted(model.table)));
-        sql.bind(Typed::Int(Some(pk)));
-        sql.query()?.update().await?;
-        Ok(true)
+        Ok(Some(cascade::delete(model.table, pk).await?))
     })
     .await?;
-    if !deleted {
-        return Ok(Err(ToolError::NotFound));
+    match deleted {
+        None => Ok(Err(ToolError::NotFound)),
+        Some(Deletion::Protected(table)) => Ok(Err(ToolError::Message(format!(
+            "Cannot delete the {}: rows of {table} are protected from it.",
+            model.noun
+        )))),
+        Some(Deletion::Deleted(rows)) => {
+            let taken: u64 = rows.values().sum();
+            tracing::info!(table = model.table, pk, rows = taken, "admin row deleted");
+            Ok(Ok(dumps(&json!({ "deleted": pk }))))
+        }
     }
-    tracing::info!(table = model.table, pk, "admin row deleted");
-    Ok(Ok(dumps(&json!({ "deleted": pk }))))
 }
 
 async fn save(model: &'static Model, sphere_id: Option<i64>, mut args: Args, pk: Option<i64>) -> Outcome {

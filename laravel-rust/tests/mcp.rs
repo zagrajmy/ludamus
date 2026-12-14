@@ -3296,4 +3296,273 @@ mod mcp {
         );
         Ok(())
     }
+
+    struct Programme {
+        talk: i64,
+        kept: i64,
+        foreign: i64,
+        host: i64,
+        room: i64,
+        category: i64,
+    }
+
+    /// Two sessions of our event run by one host in one room, the second in a category, and a
+    /// session of the other sphere's event.
+    async fn placed_programme(events: &Events) -> laravel::Result<Programme> {
+        let talk = insert_session(events.ours, "talk").await?;
+        let kept = insert_session(events.ours, "kept").await?;
+        let foreign = insert_session(events.foreign, "theirs").await?;
+        let host = insert_facilitator(events.ours, "host").await?;
+        let room = insert_space(events.ours, "hall").await?;
+        let category = insert_category(events.ours, "rpg").await?;
+        db::query!(
+            "INSERT INTO session_facilitators (session_id, facilitator_id) VALUES ({talk}, {host}), ({kept}, {host})"
+        )
+        .insert()
+        .await?;
+        db::query!(
+            "INSERT INTO agenda_item (session_id, space_id, start_time, end_time)
+             VALUES ({talk}, {room}, '2030-05-01 10:00:00', '2030-05-01 12:00:00'),
+                    ({kept}, {room}, '2030-05-01 12:00:00', '2030-05-01 14:00:00')"
+        )
+        .insert()
+        .await?;
+        db::query!("UPDATE session SET category_id = {category} WHERE id = {kept}")
+            .update()
+            .await?;
+        Ok(Programme {
+            talk,
+            kept,
+            foreign,
+            host,
+            room,
+            category,
+        })
+    }
+
+    /// Django admin's delete, through its collector: the row goes with what cascades from it,
+    /// and a row of another sphere is not found and stays.
+    #[laravel::test(app = mcp_app)]
+    async fn an_admin_delete_takes_what_cascades_within_the_named_sphere(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let maintainer = maintainer();
+        let tool = |name: &str, arguments: Value| {
+            app.post("/mcp/")
+                .header("Authorization", &maintainer)
+                .json(call(name, &arguments))
+        };
+        let not_found = "Resource not found";
+        let Programme {
+            talk,
+            kept,
+            foreign,
+            host,
+            room,
+            category,
+        } = placed_programme(&events).await?;
+
+        for (name, pk) in [
+            ("delete_session", talk),
+            ("delete_space", room),
+            ("delete_facilitator", host),
+        ] {
+            tool(name, json!({ "sphere_id": 2, "pk": pk }))
+                .await
+                .assert_json_path("result.content.0.text", not_found);
+        }
+        assert_eq!(
+            count("SELECT COUNT(*) FROM agenda_item WHERE space_id = $1", room).await?,
+            2
+        );
+
+        tool("delete_session", json!({ "sphere_id": 1, "pk": talk }))
+            .await
+            .assert_json_path("result.isError", false);
+        assert_eq!(count("SELECT COUNT(*) FROM session WHERE id = $1", talk).await?, 0);
+        assert_eq!(
+            count("SELECT COUNT(*) FROM agenda_item WHERE session_id = $1", talk).await?,
+            0
+        );
+        assert_eq!(
+            count(
+                "SELECT COUNT(*) FROM session_facilitators WHERE facilitator_id = $1",
+                host
+            )
+            .await?,
+            1,
+            "the other session keeps its host"
+        );
+        tool("delete_space", json!({ "sphere_id": 1, "pk": room }))
+            .await
+            .assert_json_path("result.isError", false);
+        assert_eq!(
+            count("SELECT COUNT(*) FROM agenda_item WHERE session_id = $1", kept).await?,
+            0,
+            "a room takes its placements, as Django's cascade does"
+        );
+        assert_eq!(count("SELECT COUNT(*) FROM session WHERE id = $1", kept).await?, 1);
+        tool("delete_facilitator", json!({ "sphere_id": 1, "pk": host }))
+            .await
+            .assert_json_path("result.isError", false);
+        assert_eq!(
+            count("SELECT COUNT(*) FROM session_facilitators WHERE session_id = $1", kept).await?,
+            0
+        );
+        tool("delete_proposal_category", json!({ "sphere_id": 1, "pk": category }))
+            .await
+            .assert_json_path("result.isError", false);
+        assert_eq!(
+            count("SELECT COUNT(*) FROM session WHERE id = $1", kept).await?,
+            0,
+            "a category takes its sessions, as Django's cascade does"
+        );
+        assert_eq!(count("SELECT COUNT(*) FROM session WHERE id = $1", foreign).await?, 1);
+        Ok(())
+    }
+
+    /// An event, a site and a sphere go only where nothing protected holds them.
+    #[laravel::test(app = mcp_app)]
+    async fn a_protected_row_refuses_the_delete_and_a_sphere_takes_its_events(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let maintainer = maintainer();
+        let tool = |name: &str, arguments: Value| {
+            app.post("/mcp/")
+                .header("Authorization", &maintainer)
+                .json(call(name, &arguments))
+        };
+        let not_found = "Resource not found";
+        let ticket = outcome(
+            &tool(
+                "create_ticket_type",
+                json!({ "sphere_id": 1, "event_id": events.ours, "name": "Day pass", "price": 1000 }),
+            )
+            .await
+            .json(),
+        );
+        tool("delete_site", json!({ "pk": 1 })).await.assert_json_path(
+            "result.content.0.text",
+            "Cannot delete the site: rows of sphere are protected from it.",
+        );
+        assert_eq!(count("SELECT COUNT(*) FROM django_site WHERE id = $1", 1).await?, 1);
+        tool("delete_event", json!({ "sphere_id": 1, "pk": events.foreign }))
+            .await
+            .assert_json_path("result.content.0.text", not_found);
+        tool("delete_ticket_type", json!({ "sphere_id": 2, "pk": ticket["id"] }))
+            .await
+            .assert_json_path("result.content.0.text", not_found);
+        assert_eq!(
+            count("SELECT COUNT(*) FROM ticket_type WHERE event_id = $1", events.ours).await?,
+            1
+        );
+        tool("delete_ticket_type", json!({ "sphere_id": 1, "pk": ticket["id"] }))
+            .await
+            .assert_json_path("result.isError", false);
+        insert_space(events.ours, "hall").await?;
+        tool("delete_event", json!({ "sphere_id": 1, "pk": events.ours }))
+            .await
+            .assert_json_path("result.isError", false);
+        assert_eq!(
+            count("SELECT COUNT(*) FROM space WHERE event_id = $1", events.ours).await?,
+            0
+        );
+
+        tool("delete_sphere", json!({ "sphere_id": 1, "pk": 2 }))
+            .await
+            .assert_json_path("result.content.0.text", not_found);
+        tool("delete_sphere", json!({ "sphere_id": 2, "pk": 2 }))
+            .await
+            .assert_json_path("result.isError", false);
+        assert_eq!(
+            count("SELECT COUNT(*) FROM event WHERE id = $1", events.foreign).await?,
+            0
+        );
+        assert_eq!(count("SELECT COUNT(*) FROM sphere WHERE id = $1", 1).await?, 1);
+        tool("delete_site", json!({ "pk": 2 }))
+            .await
+            .assert_json_path("result.isError", false);
+        Ok(())
+    }
+
+    /// A session's cover and its answers to its event's fields are the admin's to set, for a
+    /// session of the named sphere and a field of the session's own event.
+    #[laravel::test(app = mcp_app)]
+    async fn a_cover_and_a_field_answer_land_only_on_the_named_spheres_session(
+        app: Application,
+    ) -> laravel::Result<()> {
+        let events = seed().await?;
+        let maintainer = maintainer();
+        let tool = |name: &str, arguments: Value| {
+            app.post("/mcp/")
+                .header("Authorization", &maintainer)
+                .json(call(name, &arguments))
+        };
+        let not_found = "Resource not found";
+        let png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC";
+        let talk = insert_session(events.ours, "talk").await?;
+        let foreign = insert_session(events.foreign, "theirs").await?;
+        let image = |pk: i64, content: &str| json!({ "sphere_id": 1, "kind": "session_cover", "pk": pk, "filename": "c.png", "content_base64": content });
+        tool("set_admin_image", image(foreign, png))
+            .await
+            .assert_json_path("result.content.0.text", not_found);
+        tool("set_admin_image", image(talk, "bm90IGFuIGltYWdl"))
+            .await
+            .assert_json_path("result.isError", true);
+        let set = outcome(&tool("set_admin_image", image(talk, png)).await.json());
+        assert_eq!(set["original_name"], json!("c.png"));
+        assert_eq!(
+            text_of("SELECT cover_image FROM session WHERE id = $1", talk).await?,
+            set["image"].as_str().unwrap_or_default()
+        );
+        assert_eq!(
+            text_of("SELECT cover_image FROM session WHERE id = $1", foreign).await?,
+            ""
+        );
+
+        let field = |event_id: i64| async move {
+            db::query!(
+                r#"INSERT INTO session_field (name, slug, field_type, "order", event_id, is_multiple, allow_custom,
+                       help_text, question, max_length, icon, is_public, show_on_cards)
+                   VALUES ('System', 'system', 'text', 0, {event_id}, FALSE, FALSE, '', '', 0, '', TRUE, FALSE)
+                   RETURNING id"#
+            )
+            .insert_returning_id()
+            .await
+        };
+        let ours = field(events.ours).await?.unwrap_or_default();
+        let theirs = field(events.foreign).await?.unwrap_or_default();
+        let answer = |session_id: i64, field_id: i64, value: Value| json!({ "sphere_id": 1, "session_id": session_id, "field_id": field_id, "value": value });
+        for refused in [
+            answer(talk, theirs, json!("D&D")),
+            answer(foreign, theirs, json!("D&D")),
+        ] {
+            tool("set_session_field_value", refused)
+                .await
+                .assert_json_path("result.content.0.text", not_found);
+        }
+        assert_eq!(
+            count("SELECT COUNT(*) FROM session_field_value WHERE field_id <> $1", 0).await?,
+            0
+        );
+        for value in [json!("D&D"), json!("Dread")] {
+            tool("set_session_field_value", answer(talk, ours, value))
+                .await
+                .assert_json_path("result.isError", false);
+        }
+        assert_eq!(
+            text_of(
+                "SELECT CAST(value AS TEXT) FROM session_field_value WHERE session_id = $1",
+                talk
+            )
+            .await?,
+            r#""Dread""#
+        );
+        tool("set_session_field_value", answer(talk, ours, Value::Null))
+            .await
+            .assert_json_path("result.isError", false);
+        assert_eq!(
+            count("SELECT COUNT(*) FROM session_field_value WHERE session_id = $1", talk).await?,
+            0
+        );
+        Ok(())
+    }
 }

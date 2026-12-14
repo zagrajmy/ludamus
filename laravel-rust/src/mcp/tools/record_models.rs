@@ -20,10 +20,19 @@ const fn update_only(name: &'static str) -> Tools {
     }
 }
 
+const fn update_and_delete(update: &'static str, delete: &'static str) -> Tools {
+    Tools {
+        list: None,
+        create: None,
+        update: Some(update),
+        delete: Some(delete),
+    }
+}
+
 pub(super) const MODELS: &[Model] = &[
     Model {
         table: "event",
-        noun: "event's sphere",
+        noun: "event",
         sphere: Some("t.sphere_id"),
         fields: &[field(
             "to_sphere_id",
@@ -35,7 +44,7 @@ pub(super) const MODELS: &[Model] = &[
         created_stamp: None,
         modified_stamp: None,
         unique: &[&["slug", "sphere_id"]],
-        tools: update_only("move_event"),
+        tools: update_and_delete("move_event", "delete_event"),
         shown: &["name", "slug"],
     },
     Model {
@@ -52,7 +61,7 @@ pub(super) const MODELS: &[Model] = &[
         created_stamp: None,
         modified_stamp: Some("modification_time"),
         unique: &[&["slug", "event_id"]],
-        tools: update_only("admin_update_space"),
+        tools: update_and_delete("admin_update_space", "delete_space"),
         shown: &["name"],
     },
     Model {
@@ -173,7 +182,7 @@ pub(super) const MODELS: &[Model] = &[
         created_stamp: None,
         modified_stamp: Some("modification_time"),
         unique: &[&["slug", "event_id"], &["ident", "event_id"]],
-        tools: update_only("admin_update_session"),
+        tools: update_and_delete("admin_update_session", "delete_session"),
         shown: &[],
     },
     Model {
@@ -248,7 +257,7 @@ pub(super) const MODELS: &[Model] = &[
         created_stamp: None,
         modified_stamp: Some("modification_time"),
         unique: &[],
-        tools: update_only("admin_update_ticket_type"),
+        tools: update_and_delete("admin_update_ticket_type", "delete_ticket_type"),
         shown: &["name"],
     },
 ];
