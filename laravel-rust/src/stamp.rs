@@ -1,7 +1,9 @@
 //! A time as Django keeps it, on either database.
 //!
-//! On SQLite Django stores a datetime as UTC text, which this app writes with microseconds
-//! (`stored`) so that text order is time order, and compares in SQL as text. On Postgres the
+//! On SQLite Django stores a datetime as UTC text and this app compares it in SQL as text, so
+//! it writes Django's own text (`stored`): microseconds, and none at all for a whole second.
+//! Text order is then time order across what either app wrote, where a whole second written
+//! with a fraction would sort after Django's and sit on the wrong side of a bound. On Postgres the
 //! column is `timestamptz`: a text parameter does not compare with it or go into it, and its
 //! value does not read as text. A [`Stamp`] holds the text form either way; bound to a query it
 //! is text on SQLite and a `timestamptz` on Postgres, and it reads from either column.
@@ -18,6 +20,8 @@ use serde::Serialize;
 
 /// Django's datetime text: UTC, a space between date and time, microseconds.
 const FORMAT: &str = "%Y-%m-%d %H:%M:%S%.6f";
+/// The same for a whole second, as Python's `str(datetime)` writes one.
+const WHOLE_SECOND: &str = "%Y-%m-%d %H:%M:%S";
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 #[serde(transparent)]
@@ -26,7 +30,12 @@ pub struct Stamp(String);
 impl Stamp {
     #[must_use]
     pub fn at(timestamp: Timestamp) -> Self {
-        Self(timestamp.strftime(FORMAT).to_string())
+        let format = if timestamp.subsec_microsecond() == 0 {
+            WHOLE_SECOND
+        } else {
+            FORMAT
+        };
+        Self(timestamp.strftime(format).to_string())
     }
 
     #[must_use]
@@ -164,9 +173,12 @@ mod checks {
     use super::*;
 
     #[test]
-    fn writes_djangos_text_with_microseconds() {
-        let at: Timestamp = "2030-05-01T10:00:00Z".parse().expect("a valid instant");
-        assert_eq!(Stamp::at(at).as_str(), "2030-05-01 10:00:00.000000");
+    fn writes_djangos_text_with_microseconds_and_none_for_a_whole_second() {
+        let whole: Timestamp = "2030-05-01T10:00:00Z".parse().expect("a valid instant");
+        let part: Timestamp = "2030-05-01T10:00:00.25Z".parse().expect("a valid instant");
+        assert_eq!(Stamp::at(whole).as_str(), "2030-05-01 10:00:00");
+        assert_eq!(Stamp::at(part).as_str(), "2030-05-01 10:00:00.250000");
+        assert!(Stamp::at(whole) < Stamp::at(part), "text order is time order");
     }
 
     #[test]

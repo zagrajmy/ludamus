@@ -345,6 +345,23 @@ impl Job {
         }
     }
 
+    /// What Django's `SCHEDULER_MODE=cron` does with the job, where it has no durable queue.
+    const fn under_cron(&self) -> UnderCron {
+        match self {
+            Self::AnnouncementFanout { .. } | Self::ExpireOffer { .. } => UnderCron::LeftToItsSweep,
+            Self::ParleyRevocation { .. } | Self::ParleyMembership { .. } | Self::StaffThreadPost { .. } => {
+                UnderCron::TriedOnce
+            }
+            Self::Mail(_)
+            | Self::StripeRefund { .. }
+            | Self::PromotionalMail { .. }
+            | Self::FaultReport { .. }
+            | Self::Import { .. }
+            | Self::KonwencikExport { .. }
+            | Self::Sweep { .. } => UnderCron::Queued,
+        }
+    }
+
     const fn periodic(&self) -> Option<Sweep> {
         match self {
             Self::Sweep { sweep } => Some(*sweep),
@@ -361,6 +378,19 @@ impl Job {
             | Self::KonwencikExport { .. } => None,
         }
     }
+}
+
+/// How a job runs under Django's `SCHEDULER_MODE=cron`.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum UnderCron {
+    /// As in any mode: queued, and retried until it goes through.
+    Queued,
+    /// Django's `CronSweepOfferScheduler` and `CronSweepAnnouncementFanout`: nothing is
+    /// scheduled, and the next `expire_offers` or `fanout_announcements` run does the work.
+    LeftToItsSweep,
+    /// Django's inline chat outboxes: delivered once after the commit; a failure is logged and
+    /// the pass or the member list waits for the next change.
+    TriedOnce,
 }
 
 /// One error of a fault, as posthog-python's `$exception_list` names it.
@@ -390,6 +420,10 @@ pub async fn enqueue(job: &Job, now: Timestamp) -> laravel::Result<()> {
 /// Returns the database's error, which rolls the surrounding write back.
 pub async fn enqueue_at(job: &Job, run_at: Timestamp, now: Timestamp) -> laravel::Result<()> {
     let (kind, payload) = (job.kind(), serde_json::to_string(job)?);
+    if crate::deployment::sweeps_run_by_cron() && job.under_cron() == UnderCron::LeftToItsSweep {
+        crate::note!(kind, "left to the cron sweep");
+        return Ok(());
+    }
     let (run_at, created_at) = (stored(run_at), stored(now));
     db::query!(
         "INSERT INTO rust_job (kind, payload, state, attempts, run_at, created_at)
@@ -665,6 +699,18 @@ async fn retry(claimed: &Claimed, worker: &str, job: &Job, error: &str, now: Tim
         )
         .update()
         .await?;
+        return Ok(());
+    }
+    if crate::deployment::sweeps_run_by_cron() && job.under_cron() == UnderCron::TriedOnce {
+        tracing::error!(
+            job = id,
+            kind = job.kind(),
+            error,
+            "delivery failed; cron mode tries once"
+        );
+        db::query!("DELETE FROM rust_job WHERE id = {id} AND locked_by = {worker}")
+            .update()
+            .await?;
         return Ok(());
     }
     if attempts >= MAX_ATTEMPTS {
@@ -1120,17 +1166,17 @@ mod tests {
     #[test]
     fn a_five_minute_sweep_runs_on_the_next_multiple_of_five() {
         let next = Sweep::AnnouncementFanout.next_after(at("2026-12-13 10:02:30"));
-        assert_eq!(stored(next), "2026-12-13 10:05:00.000000", "the next five-minute mark");
+        assert_eq!(stored(next), "2026-12-13 10:05:00", "the next five-minute mark");
         let on_the_mark = Sweep::AnnouncementFanout.next_after(at("2026-12-13 10:05:00"));
-        assert_eq!(stored(on_the_mark), "2026-12-13 10:10:00.000000", "strictly after");
+        assert_eq!(stored(on_the_mark), "2026-12-13 10:10:00", "strictly after");
     }
 
     #[test]
     fn a_daily_sweep_runs_at_its_minute_of_the_day() {
         let before = Sweep::CloseStaleListings.next_after(at("2026-12-13 01:00:00"));
-        assert_eq!(stored(before), "2026-12-13 03:50:00.000000", "later the same day");
+        assert_eq!(stored(before), "2026-12-13 03:50:00", "later the same day");
         let after = Sweep::CloseStaleListings.next_after(at("2026-12-13 04:00:00"));
-        assert_eq!(stored(after), "2026-12-14 03:50:00.000000", "the next day");
+        assert_eq!(stored(after), "2026-12-14 03:50:00", "the next day");
     }
 
     #[test]

@@ -1250,6 +1250,65 @@ mod runner {
         Ok(())
     }
 
+    fn cron_parley_app() -> Application {
+        jobs_app_with(vec![
+            ("SCHEDULER_MODE", "cron".to_owned()),
+            ("PARLEY_AGENT_HOST", "parley.test".to_owned()),
+            ("PARLEY_SIGNING_PRIVATE_KEY", parley_key().replace('\n', "\\n")),
+        ])
+    }
+
+    /// Django's cron-mode schedulers: an offer's deadline and an announcement's fan-out are
+    /// not queued, the sweeps find them; a chat delivery is tried once, and a refusal is
+    /// logged and dropped where the queue would retry it.
+    #[laravel::test(app = cron_parley_app)]
+    async fn under_cron_deadlines_wait_for_their_sweep_and_chat_is_tried_once(
+        _app: Application,
+    ) -> laravel::Result<()> {
+        seed().await?;
+        let http = laravel::http::client::fake().with(
+            "parley.test/*",
+            laravel::http::client::sequence()
+                .push(laravel::http::client::response().status(503))
+                .when_empty(laravel::http::client::response()),
+        );
+        db::transaction(async |_| {
+            jobs::enqueue_at(&Job::ExpireOffer { participation_id: 8 }, at(30), at(0)).await?;
+            jobs::enqueue(&Job::AnnouncementFanout { announcement_id: 7 }, at(0)).await?;
+            jobs::enqueue(&mail_to("someone@example.com"), at(0)).await
+        })
+        .await?;
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM rust_job WHERE kind IN ('expire_offer', 'announcement_fanout')").await?,
+            0,
+            "the sweeps do this work under cron"
+        );
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM rust_job").await?,
+            1,
+            "a mail is queued as ever"
+        );
+
+        let job = Job::ParleyRevocation {
+            sphere_id: 7,
+            subject: "*".to_owned(),
+        };
+        db::transaction(async |_| jobs::enqueue(&job, at(0)).await).await?;
+        assert_eq!(
+            jobs::run_due("worker", at(0)).await?,
+            1,
+            "the mail goes; the Worker's 503 does not count"
+        );
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM rust_job").await?,
+            0,
+            "and the delivery is not kept to retry"
+        );
+        assert_eq!(jobs::run_due("worker", at(60)).await?, 0);
+        assert_eq!(http.sent().len(), 1, "one attempt reached the Worker");
+        Ok(())
+    }
+
     /// Django's `import_tags`: parents before children, a bad row reported by its line while the
     /// rest imports, and a second run of the same file changing nothing.
     #[laravel::test(app = jobs_app)]
@@ -1312,6 +1371,37 @@ mod runner {
                 .iter()
                 .any(|line| line.ends_with("\t2") && !line.starts_with("average")),
             "both sign-ins land in one month: {lines:?}"
+        );
+        Ok(())
+    }
+
+    /// An account Django recorded signing in on the first instant of a month belongs to that
+    /// month on either database: Django's SQLite text for a whole second carries no fraction.
+    #[laravel::test(app = jobs_app)]
+    async fn a_sign_in_on_the_first_instant_of_a_month_counts_in_that_month(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_user(1, "en").await?;
+        let today = Timestamp::now()
+            .to_zoned_datetime(laravel::time::tz::TimeZone::UTC)
+            .date();
+        let last_month = today.first_of_month().yesterday()?.first_of_month();
+        let sql: &'static str = format!("UPDATE \"user\" SET last_login = '{last_month} 00:00:00' WHERE id = 1").leak();
+        db::default_connection()?.query(sql).update().await?;
+
+        let output = app.command("monthly_active_recipients").await;
+
+        output.assert_successful();
+        let counts: Vec<&str> = output.output().lines().collect();
+        assert_eq!(
+            counts.get(4..6),
+            Some(
+                [
+                    format!("{}\t0", last_month.yesterday()?.strftime("%Y-%m")).as_str(),
+                    format!("{}\t1", last_month.strftime("%Y-%m")).as_str()
+                ]
+                .as_slice()
+            ),
+            "{counts:?}"
         );
         Ok(())
     }

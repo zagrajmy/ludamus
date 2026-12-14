@@ -754,7 +754,7 @@ mod panel {
         // 1 June, 08:00 UTC, so every date moves by 31 days.
         let moved = count(
             "SELECT COUNT(*) FROM time_slot WHERE event_id = $1
-               AND start_time = '2030-06-01 10:00:00.000000' AND end_time = '2030-06-01 12:00:00.000000'",
+               AND start_time = '2030-06-01 10:00:00' AND end_time = '2030-06-01 12:00:00'",
             sequel,
         )
         .await?;
