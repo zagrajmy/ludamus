@@ -124,8 +124,8 @@ and the equivalent here:
 | `downloadvendor`, `collectstatic` | Not needed: the image carries its built assets and Django's static files |
 | `compilemessages` (image build) | `npm run build:ssr` builds the catalog from `django.po` |
 | `gunicorn` | `zagrajmy-rust serve` |
-| DBOS schedules (`expire_offers`, reminders, sweeps) | In-process sweeps in `src/jobs.rs` |
-| `import_tags`, `monthly_active_recipients`, `send_printables_reminders` (docs) | Not ported; the last runs as a sweep where row 3 lists it |
+| DBOS schedules (`expire_offers`, reminders, sweeps) | In-process sweeps in `src/jobs.rs`; under `SCHEDULER_MODE=cron`, `zagrajmy-rust expire_offers` and the rest by Django's names |
+| `import_tags`, `monthly_active_recipients` | `zagrajmy-rust import_tags <file> [--force]`, `zagrajmy-rust monthly_active_recipients` |
 
 ## Cut-over
 

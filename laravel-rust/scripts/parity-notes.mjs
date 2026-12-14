@@ -419,7 +419,19 @@ export const notes = [
     "downloadvendor",
     "fetches Django's vendored static files; the Rust build bundles its own",
   ),
-  missing("command", /^(export_konwencik|import_tags|monthly_active_recipients)$/, otherWorktree),
+  missing("command", "export_konwencik", otherWorktree),
+  ported(
+    "command",
+    "import_tags",
+    '#[command("import_tags")]',
+    "console command (src/console.rs, src/tag_import.rs)",
+  ),
+  ported(
+    "command",
+    "monthly_active_recipients",
+    '#[command("monthly_active_recipients")]',
+    "console command (src/console.rs)",
+  ),
   needless(
     "command",
     /^open_parley_(encounter|party)_chats$/,

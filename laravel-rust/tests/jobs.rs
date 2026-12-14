@@ -1249,4 +1249,70 @@ mod runner {
             .assert_output_contains("Processed 0 lapsed offer(s).");
         Ok(())
     }
+
+    /// Django's `import_tags`: parents before children, a bad row reported by its line while the
+    /// rest imports, and a second run of the same file changing nothing.
+    #[laravel::test(app = jobs_app)]
+    async fn tags_import_from_a_csv_once(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        let file = std::env::temp_dir().join(format!("zagrajmy-tags-{}.csv", std::process::id()));
+        std::fs::write(
+            &file,
+            "category,name,slug,parent\nGatunek,Horror kosmiczny,,horror\nGatunek,Horror,,\ngatunek,Sierota,,brak\n",
+        )?;
+        let command = format!("import_tags {}", file.display());
+
+        let first = app.command(&command).await;
+        let second = app.command(&command).await;
+        std::fs::remove_file(&file)?;
+
+        first
+            .assert_successful()
+            .assert_output_contains("Tags: 2 created, 0 skipped, 0 updated, 1 rejected.")
+            .assert_error_output_contains("line 4: unknown parent 'brak'");
+        second
+            .assert_successful()
+            .assert_output_contains("Tags: 0 created, 2 skipped, 0 updated, 1 rejected.");
+        assert_eq!(
+            rows(
+                "SELECT COUNT(*) FROM tag t JOIN tag p ON p.id = t.parent_id JOIN tag_category c ON c.id = t.category_id
+                  WHERE t.slug = 'horror-kosmiczny' AND p.slug = 'horror' AND c.slug = 'gatunek'"
+            )
+            .await?,
+            1,
+            "the child hangs under the parent listed after it"
+        );
+        app.command("import_tags /nonexistent/tags.csv")
+            .await
+            .assert_failed()
+            .assert_error_output_contains("CommandError: Cannot read /nonexistent/tags.csv: [Errno 2]");
+        Ok(())
+    }
+
+    /// Django's `monthly_active_recipients`: six full months, each counting an account that
+    /// signed in during it once, and their average.
+    #[laravel::test(app = jobs_app)]
+    async fn monthly_active_recipients_counts_six_full_months(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        for id in 1..=2 {
+            insert_user(id, "en").await?;
+        }
+        let last_month = Stamp::at(Timestamp::now().checked_sub(SignedDuration::from_hours(40 * 24))?);
+        db::query!("UPDATE \"user\" SET last_login = {last_month}")
+            .update()
+            .await?;
+
+        let output = app.command("monthly_active_recipients").await;
+
+        output.assert_successful().assert_output_contains("average\t");
+        let lines: Vec<&str> = output.output().lines().collect();
+        assert_eq!(lines.len(), 7, "six months and the average: {lines:?}");
+        assert!(
+            lines
+                .iter()
+                .any(|line| line.ends_with("\t2") && !line.starts_with("average")),
+            "both sign-ins land in one month: {lines:?}"
+        );
+        Ok(())
+    }
 }

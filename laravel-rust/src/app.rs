@@ -49,18 +49,7 @@ pub fn configure() -> ApplicationBuilder {
                 .name("session-files")
                 .when(laravel::foundation::Host::is_server);
         })
-        .with_commands(|commands, _| {
-            commands.add::<crate::console::staff>();
-            commands.add::<crate::console::expire_offers>();
-            commands.add::<crate::console::fanout_announcements>();
-            commands.add::<crate::console::close_stale_listings>();
-            commands.add::<crate::console::purge_encounter_invitees>();
-            commands.add::<crate::console::forget_parley_report_copies>();
-            commands.add::<crate::console::forget_case_mail>();
-            commands.add::<crate::console::send_printables_reminders>();
-            commands.add::<crate::console::send_verification_reminders>();
-            commands.add::<crate::console::announce_published_events>();
-        })
+        .with_commands(|commands, _| crate::console::register(commands))
         .with_routing(|routing, _| {
             routing.web(routes::web::routes).health("/up");
         })

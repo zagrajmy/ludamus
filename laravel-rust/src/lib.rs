@@ -43,6 +43,7 @@ mod shadowban_notice;
 mod sklep_kapitularz;
 pub mod stamp;
 mod stripe;
+mod tag_import;
 mod tickets;
 mod timetable;
 pub mod uploads;

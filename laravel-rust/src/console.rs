@@ -1,8 +1,25 @@
 //! Console commands: what Django's admin did and this app has no page for (the Django admin is
 //! not ported, and these changes must still bring something in step), and Django's sweep
-//! commands, which an external cron runs under `SCHEDULER_MODE=cron`.
+//! commands, which an external cron runs under `SCHEDULER_MODE=cron`, and Django's other
+//! maintenance commands.
 
-use laravel::console::{Console, command};
+use laravel::console::{Commands, Console, command};
+
+/// Every console command this app adds.
+pub(crate) fn register(commands: &mut Commands) {
+    commands.add::<staff>();
+    commands.add::<expire_offers>();
+    commands.add::<fanout_announcements>();
+    commands.add::<close_stale_listings>();
+    commands.add::<purge_encounter_invitees>();
+    commands.add::<forget_parley_report_copies>();
+    commands.add::<forget_case_mail>();
+    commands.add::<send_printables_reminders>();
+    commands.add::<send_verification_reminders>();
+    commands.add::<announce_published_events>();
+    commands.add::<import_tags>();
+    commands.add::<monthly_active_recipients>();
+}
 
 /// Make someone staff, or with `--revoke` stop them being staff, named by username or email:
 /// the maintainer MCP tool `set_user_staff`, from a shell.
@@ -55,4 +72,110 @@ sweep_commands! {
     send_printables_reminders "send_printables_reminders" = PrintablesReminders: "Email organizers to print their materials before the event starts.";
     send_verification_reminders "send_verification_reminders" = VerificationReminders: "Email unverified users a fresh email-verification link.";
     announce_published_events "announce_published_events" = SphereAnnouncements: "Notify sphere subscribers about newly published events.";
+}
+
+/// Import global tags from a CSV file (category,name,slug,parent).
+#[command("import_tags")]
+pub(crate) async fn import_tags(
+    /// The CSV file.
+    file: String,
+    /// Update the name and parent of tags whose slug already exists.
+    #[arg(long)]
+    force: bool,
+    console: &mut Console,
+) -> laravel::Result<u8> {
+    let text = match std::fs::read(&file).map(String::from_utf8) {
+        Ok(Ok(text)) => text,
+        Ok(Err(error)) => return Ok(command_error(console, &format!("Cannot read {file}: {error}"))),
+        Err(error) => {
+            return Ok(command_error(
+                console,
+                &format!("Cannot read {file}: {}", os_error(&error, &file)),
+            ));
+        }
+    };
+    let rows = match crate::tag_import::rows(&file, &text) {
+        Ok(rows) => rows,
+        Err(message) => return Ok(command_error(console, &message)),
+    };
+    let report = crate::tag_import::import(&rows, force).await?;
+    for error in &report.errors {
+        console.error(error);
+    }
+    let summary = format!(
+        "Tags: {} created, {} skipped, {} updated, {} rejected.",
+        report.created,
+        report.skipped,
+        report.updated,
+        report.errors.len()
+    );
+    tracing::info!("{summary} from {file}");
+    console.markup(format!("<fg=green>{}</>", laravel::console::escape_markup(&summary)));
+    Ok(0)
+}
+
+/// Python's `OSError` text for a file it could not open: `[Errno 2] No such file or directory:
+/// 'tags.csv'`.
+fn os_error(error: &std::io::Error, path: &str) -> String {
+    let text = error.to_string();
+    error.raw_os_error().map_or_else(
+        || text.clone(),
+        |code| {
+            let reason = text.split(" (os error").next().unwrap_or_default();
+            format!("[Errno {code}] {reason}: {}", crate::tag_import::python_repr(path))
+        },
+    )
+}
+
+/// Django's `CommandError`: its message on stderr and exit status 1.
+fn command_error(console: &mut Console, message: &str) -> u8 {
+    console.error(format!("CommandError: {message}"));
+    1
+}
+
+/// Django's `ACTIVE_RECIPIENT_MONTHS`.
+const ACTIVE_RECIPIENT_MONTHS: i32 = 6;
+
+/// The first instant of the month `back` months before `now`'s, in UTC.
+fn month_start(now: laravel::time::Timestamp, back: i32) -> laravel::Result<laravel::time::Timestamp> {
+    let date = now.to_zoned_datetime(laravel::time::tz::TimeZone::UTC);
+    let index = i32::from(date.year())
+        .saturating_mul(12)
+        .saturating_add(i32::from(date.month()))
+        .saturating_sub(1)
+        .saturating_sub(back);
+    let (year, month) = (index.div_euclid(12), index.rem_euclid(12).saturating_add(1));
+    let start = laravel::time::civil::date(i16::try_from(year)?, i8::try_from(month)?, 1);
+    Ok(start
+        .at(0, 0, 0, 0)
+        .to_zoned_datetime(laravel::time::tz::TimeZone::UTC)?
+        .timestamp())
+}
+
+/// Average monthly active accounts over the last six full months.
+///
+/// Django's `monthly_active_recipients`, for UKE under DSA Art. 24(3): accounts that signed in
+/// or enrolled each month, so a floor.
+#[command("monthly_active_recipients")]
+pub(crate) async fn monthly_active_recipients(console: &mut Console) -> laravel::Result<u8> {
+    let now = laravel::time::Timestamp::now();
+    let mut total: i64 = 0;
+    for back in (1..=ACTIVE_RECIPIENT_MONTHS).rev() {
+        let (start, end) = (month_start(now, back)?, month_start(now, back.saturating_sub(1))?);
+        let (from, until) = (crate::http::context::stored(start), crate::http::context::stored(end));
+        let count = laravel::db::query!(
+            "SELECT COUNT(*) FROM \"user\"
+              WHERE (last_login >= {from} AND last_login < {until})
+                 OR id IN (SELECT user_id FROM session_participant
+                            WHERE creation_time >= {from} AND creation_time < {until})"
+        )
+        .scalar::<i64>()
+        .await?
+        .unwrap_or(0);
+        total = total.saturating_add(count);
+        console.line(format!("{}\t{count}", start.strftime("%Y-%m")));
+    }
+    let average = f64::from(i32::try_from(total)?) / f64::from(ACTIVE_RECIPIENT_MONTHS);
+    console.line(format!("average\t{average:.1}"));
+    Ok(0)
 }
