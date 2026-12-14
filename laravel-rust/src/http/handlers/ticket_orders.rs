@@ -647,6 +647,91 @@ struct OrderEvent {
     visibility: String,
 }
 
+/// Django's `read_public_event`: the sphere's event, published or unlisted, or any of its
+/// events for whoever manages the sphere.
+async fn public_event(context: &Context, slug: &str) -> laravel::Result<OrderEvent> {
+    let sphere_id = context.sphere.id;
+    let event: OrderEvent = db::query!(
+        "SELECT id, name, slug, publication_time, visibility FROM event
+          WHERE sphere_id = {sphere_id} AND slug = {slug} AND deleted_at IS NULL"
+    )
+    .select_one_as()
+    .await?
+    .or_abort(404)?;
+    let now = context.now_stored();
+    let published = event.publication_time.as_deref().is_some_and(|at| at <= now.as_str());
+    if !(published || event.visibility == "unlisted" || context.has_panel_access()) {
+        return Err(laravel::abort(404));
+    }
+    Ok(event)
+}
+
+#[derive(db::FromRow)]
+struct Abandoned {
+    id: i64,
+    event_id: i64,
+    buyer_id: Option<i64>,
+    status: String,
+    stripe_account_id: String,
+    stripe_checkout_session_id: String,
+}
+
+/// Django's `EventTicketOrderCancelActionView` and `abandon_checkout`: Stripe's "back" link. The
+/// buyer left Checkout, so its session is expired and the seats freed now, for an unpaid order
+/// of this event its viewer may see, found by the secret reference in the link.
+pub(crate) async fn cancel(
+    Params((slug, reference)): Params<(String, String)>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let context = Context::load(&request).await?;
+    let event = public_event(&context, &slug).await?;
+    let tickets_url = format!("/event/{}/tickets/", event.slug);
+    let viewer_id = context.viewer.as_ref().map(|viewer| viewer.id);
+    let found: Option<Abandoned> = db::query!(
+        "SELECT id, event_id, buyer_id, status, stripe_account_id, stripe_checkout_session_id
+           FROM ticket_order WHERE reference = {reference}"
+    )
+    .select_one_as()
+    .await?;
+    let Some(order) =
+        found.filter(|order| order.event_id == event.id && (order.buyer_id.is_none() || order.buyer_id == viewer_id))
+    else {
+        if viewer_id.is_none() {
+            return Ok(Redirect::to(tickets_url).into_response());
+        }
+        return Err(laravel::abort(404));
+    };
+    let order_url = format!("/event/{}/tickets/orders/{reference}/", event.slug);
+    if order.status != "pending" {
+        return Ok(Redirect::to(order_url).into_response());
+    }
+    let t = |msgid: &str| context.locale.t(msgid);
+    if !order.stripe_checkout_session_id.is_empty()
+        && crate::stripe::expire_checkout(&order.stripe_account_id, &order.stripe_checkout_session_id)
+            .await
+            .is_err()
+    {
+        // NOTE: completed in another tab, or Stripe is down: its webhook settles the order,
+        // and the hold frees the seats meanwhile.
+        tracing::warn!(order_id = order.id, "ticket checkout not expired");
+        inertia::flash(
+            "warning",
+            t(
+                "Stripe didn't confirm the cancellation. If you didn't pay, the tickets go back on sale within the hour.",
+            ),
+        )?;
+        return Ok(Redirect::to(tickets_url).into_response());
+    }
+    let order_id = order.id;
+    let expired = write::transaction(async |tx| move_order(tx, order_id, "expired", &Changes::default()).await).await?;
+    tracing::info!(order_id, expired, "ticket checkout abandoned");
+    if !expired {
+        return Ok(Redirect::to(order_url).into_response());
+    }
+    inertia::flash("info", t("Checkout cancelled. Nothing was charged."))?;
+    Ok(Redirect::to(tickets_url).into_response())
+}
+
 /// The order's issued tickets (code, type) and its lines (quantity, unit price, type).
 async fn order_contents(order_id: i64) -> laravel::Result<(Vec<(String, String)>, Vec<(i64, i64, String)>)> {
     let tickets: Vec<(String, String)> = db::query!(
@@ -672,19 +757,8 @@ pub(crate) async fn show(
     request: Request,
 ) -> laravel::Result<Response> {
     let context = Context::load(&request).await?;
-    let sphere_id = context.sphere.id;
-    let event: OrderEvent = db::query!(
-        "SELECT id, name, slug, publication_time, visibility FROM event
-          WHERE sphere_id = {sphere_id} AND slug = {slug} AND deleted_at IS NULL"
-    )
-    .select_one_as()
-    .await?
-    .or_abort(404)?;
+    let event = public_event(&context, &slug).await?;
     let now = context.now_stored();
-    let published = event.publication_time.as_deref().is_some_and(|at| at <= now.as_str());
-    if !(published || event.visibility == "unlisted" || context.has_panel_access()) {
-        return Err(laravel::abort(404));
-    }
     let viewer_id = context.viewer.as_ref().map(|viewer| viewer.id);
     let found: Option<OrderFound> = db::query!(
         "SELECT id, reference, event_id, buyer_id, email, status, currency, total, hold_until

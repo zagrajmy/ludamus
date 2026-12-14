@@ -507,6 +507,7 @@ fn sales_and_tools_routes(route: &mut Router) {
     route.get("/event/{slug}/tickets/", shop::show);
     route.post("/event/{slug}/tickets/do/buy", shop::buy);
     route.get("/event/{slug}/tickets/orders/{reference}/", orders::show);
+    route.get("/event/{slug}/tickets/orders/{reference}/do/cancel", orders::cancel);
     route
         .post("/hooks/stripe/connect", orders::webhook)
         .without_middleware::<laravel::http::middleware::PreventRequestForgery>();
@@ -729,10 +730,18 @@ fn import_routes(route: &mut Router) {
     route.post("/panel/event/{slug}/import/{pk}/do/reimport-entry/", import::reimport);
 }
 
-/// Django's `multiverse:panel:connection*` and `panel:integration*`: the sphere's connections and
-/// the event integrations that speak through them.
+/// Django's `multiverse:panel:billing*`, `multiverse:panel:connection*` and `panel:integration*`:
+/// the sphere's Stripe account and plan, its connections, and the event integrations that speak
+/// through them.
 fn integration_routes(route: &mut Router) {
-    use crate::http::handlers::{panel_integrations as integrations, sphere_connections as connections};
+    use crate::http::handlers::{
+        panel_integrations as integrations, sphere_billing as billing, sphere_connections as connections,
+    };
+    route.get("/multiverse/panel/billing/", billing::show);
+    route.post("/multiverse/panel/billing/do/connect", billing::connect);
+    route.get("/multiverse/panel/billing/do/resume", billing::resume);
+    route.get("/multiverse/panel/billing/do/return", billing::finish);
+    route.post("/multiverse/panel/billing/do/portal", billing::portal);
     route.get("/multiverse/panel/connections/", connections::index);
     route.get("/multiverse/panel/connections/create/", connections::create);
     route.post("/multiverse/panel/connections/create/", connections::store);

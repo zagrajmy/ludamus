@@ -40,6 +40,7 @@ mod propose_form;
 mod shadowban_notice;
 mod sklep_kapitularz;
 pub mod stamp;
+mod stripe;
 mod tickets;
 mod timetable;
 pub mod uploads;

@@ -4,8 +4,6 @@
 
 use laravel::config::Section;
 use laravel::db;
-use laravel::http::client;
-use laravel::prelude::*;
 use laravel::time::{SignedDuration, Timestamp};
 use serde::Serialize;
 use ts_rs::TS;
@@ -55,27 +53,69 @@ struct PlanRow {
     yearly_price: Option<i64>,
     source: String,
     paid_until: Option<Stamp>,
+    stripe_customer_id: String,
 }
 
-/// Django's `current_terms(...).ticket_fee_bps`: the sphere's deal while it holds, else
-/// the standard fee.
-pub(crate) async fn fee_bps(sphere_id: i64, now: &Stamp) -> laravel::Result<i64> {
-    let plan: Option<PlanRow> = db::query!(
-        "SELECT technical_partner, ticket_fee_bps, yearly_price, source, paid_until
+/// Django's `PlanTermsDTO`: what a sphere's deal gives it right now.
+pub(crate) struct Terms {
+    pub(crate) technical_partner: bool,
+    pub(crate) ticket_fee_bps: i64,
+    pub(crate) yearly_price: Option<i64>,
+    pub(crate) paid_until: Option<Stamp>,
+    pub(crate) has_deal: bool,
+}
+
+/// The sphere's plan as its page reads it: the terms that hold now, and the Stripe customer
+/// its invoices are billed to (empty when none).
+pub(crate) struct Plan {
+    pub(crate) terms: Terms,
+    pub(crate) stripe_customer_id: String,
+}
+
+/// Django's `specs.billing.current_terms`: a deal holds while `paid_until` has not passed (no
+/// date holds until someone says otherwise, unless Stripe bills it); a row naming no terms is
+/// no deal.
+pub(crate) async fn plan(sphere_id: i64, now: &Stamp) -> laravel::Result<Plan> {
+    let row: Option<PlanRow> = db::query!(
+        "SELECT technical_partner, ticket_fee_bps, yearly_price, source, paid_until, stripe_customer_id
            FROM sphere_plan WHERE sphere_id = {sphere_id}"
     )
     .select_one_as()
     .await?;
-    let held = plan.filter(|plan| {
+    let stripe_customer_id = row.as_ref().map_or_default(|row| row.stripe_customer_id.clone());
+    let held = row.filter(|plan| {
         let dated = plan
             .paid_until
             .as_deref()
             .map_or_else(|| plan.source != "stripe", |until| until > now);
         dated && (plan.technical_partner || plan.ticket_fee_bps.is_some() || plan.yearly_price.is_some())
     });
-    Ok(held
-        .and_then(|terms| terms.ticket_fee_bps)
-        .unwrap_or(STANDARD_TICKET_FEE_BPS))
+    let terms = held.map_or(
+        Terms {
+            technical_partner: false,
+            ticket_fee_bps: STANDARD_TICKET_FEE_BPS,
+            yearly_price: None,
+            paid_until: None,
+            has_deal: false,
+        },
+        |plan| Terms {
+            technical_partner: plan.technical_partner,
+            ticket_fee_bps: plan.ticket_fee_bps.unwrap_or(STANDARD_TICKET_FEE_BPS),
+            yearly_price: plan.yearly_price,
+            paid_until: plan.paid_until,
+            has_deal: true,
+        },
+    );
+    Ok(Plan {
+        terms,
+        stripe_customer_id,
+    })
+}
+
+/// Django's `current_terms(...).ticket_fee_bps`: the sphere's deal while it holds, else
+/// the standard fee.
+pub(crate) async fn fee_bps(sphere_id: i64, now: &Stamp) -> laravel::Result<i64> {
+    Ok(plan(sphere_id, now).await?.terms.ticket_fee_bps)
 }
 
 /// Integer round half up, so a 10 000 zł order is as exact as a 10 zł one.
@@ -278,40 +318,20 @@ impl Stripe {
     }
 }
 
-const STRIPE_API: &str = "https://api.stripe.com/v1";
-const STRIPE_TIMEOUT_SECONDS: i64 = 20;
-
 /// Django's payment client is configured with a Stripe key; without one nothing is sold.
 fn payments_enabled() -> bool {
-    !Stripe::from_config().secret_key.is_empty()
+    crate::stripe::enabled()
 }
 
-/// Django's `StripePaymentClient.refund_once`: the payment goes back in full, Zagrajmy's fee
-/// with it, under an idempotency key, so a refund that went through but timed out replays as
-/// done when it is tried again.
+/// Django's `StripeConnect.refund_once`, as the refund job runs it.
 ///
 /// # Errors
 ///
 /// Returns an error when Stripe cannot be reached or refuses the refund; the job retries it.
 pub(crate) async fn refund_once(account_id: &str, payment_intent_id: &str) -> laravel::Result<()> {
-    let namespace = crate::deployment::settings().root_domain;
-    let answer = client::post(format!("{STRIPE_API}/refunds"))
-        .timeout(STRIPE_TIMEOUT_SECONDS.seconds())
-        .header("authorization", format!("Bearer {}", Stripe::from_config().secret_key))
-        .header("stripe-account", account_id)
-        .header("idempotency-key", format!("{namespace}-refund-{payment_intent_id}"))
-        .form([
-            ("payment_intent", payment_intent_id),
-            ("refund_application_fee", "true"),
-        ])
-        .await?;
-    if !answer.successful() {
-        return Err(laravel::Error::msg(format!(
-            "Stripe refused the refund: {}",
-            answer.status().as_u16()
-        )));
-    }
-    Ok(())
+    crate::stripe::refund_once(account_id, payment_intent_id)
+        .await
+        .map_err(|error| laravel::Error::msg(format!("Stripe refused the refund: {error}")))
 }
 
 /// Django's `TicketSalesService.shop`. `closes_at` is the event's end.
