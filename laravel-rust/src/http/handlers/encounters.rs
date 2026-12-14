@@ -905,7 +905,21 @@ fn back(code: &str) -> Response {
     Redirect::to(format!("/e/{code}/")).into_response()
 }
 
-/// Django's `EncounterService.rsvp`; the mail a join sends is not sent here.
+/// Deletes the encounter in the caller's transaction as Django's cascade does: its signups go,
+/// its invitations stay without it (`SET_NULL`), and its chat is emptied.
+pub(crate) async fn remove(encounter_id: i64) -> laravel::Result<()> {
+    db::query!("DELETE FROM encounter_rsvp WHERE encounter_id = {encounter_id}")
+        .delete()
+        .await?;
+    db::query!("UPDATE encounter_invitee SET encounter_id = NULL WHERE encounter_id = {encounter_id}")
+        .update()
+        .await?;
+    db::query!("DELETE FROM encounter WHERE id = {encounter_id}")
+        .delete()
+        .await?;
+    crate::parley_owned::sync(crate::parley_owned::Owner::Encounter, encounter_id).await
+}
+
 /// Django's `EncounterDeleteActionView` and `EncounterService.delete_owned`: the creator's own
 /// encounter of this sphere, its signups with it, its invitations kept without it (Django's
 /// `SET_NULL`), and its chat emptied in the same transaction.
@@ -933,16 +947,7 @@ pub(crate) async fn destroy(Params(encounter_id): Params<i64>, request: Request)
         };
         // NOTE: read before the delete; signups and invitees go with it.
         let guests = encounter_mail::guests(&calendar_encounter(&row, sphere_id)).await?;
-        db::query!("DELETE FROM encounter_rsvp WHERE encounter_id = {encounter_id}")
-            .delete()
-            .await?;
-        db::query!("UPDATE encounter_invitee SET encounter_id = NULL WHERE encounter_id = {encounter_id}")
-            .update()
-            .await?;
-        db::query!("DELETE FROM encounter WHERE id = {encounter_id}")
-            .delete()
-            .await?;
-        crate::parley_owned::sync(crate::parley_owned::Owner::Encounter, encounter_id).await?;
+        remove(encounter_id).await?;
         tell(&context, &row, encounter_mail::Reason::Deleted, &guests).await?;
         Ok(true)
     })

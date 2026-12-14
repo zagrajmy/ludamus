@@ -82,6 +82,19 @@ fn checked(value: Option<&str>) -> bool {
     matches!(value, Some("on" | "1" | "true"))
 }
 
+/// Writes the event's proposal settings row, made on first save, in the caller's transaction.
+pub(crate) async fn save_settings(event_id: i64, description: &str, anonymous: bool) -> laravel::Result<()> {
+    db::query!(
+        "INSERT INTO event_proposal_settings (event_id, description, allow_anonymous_proposals)
+         VALUES ({event_id}, {description}, {anonymous})
+         ON CONFLICT (event_id) DO UPDATE SET description = excluded.description,
+             allow_anonymous_proposals = excluded.allow_anonymous_proposals"
+    )
+    .insert()
+    .await?;
+    Ok(())
+}
+
 pub(crate) async fn update(Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
     let panel = panel!(request, slug, true);
     let input: ProposalSettingsInput = request.parse()?;
@@ -101,15 +114,7 @@ pub(crate) async fn update(Params(slug): Params<String>, request: Request) -> la
     let apply = checked(input.apply_dates_to_categories.as_deref());
     let event_id = panel.event.id;
     write::transaction(async |tx| {
-        db::query!(
-            tx,
-            "INSERT INTO event_proposal_settings (event_id, description, allow_anonymous_proposals)
-             VALUES ({event_id}, {description}, {anonymous})
-             ON CONFLICT (event_id) DO UPDATE SET description = excluded.description,
-                 allow_anonymous_proposals = excluded.allow_anonymous_proposals"
-        )
-        .insert()
-        .await?;
+        save_settings(event_id, &description, anonymous).await?;
         db::query!(
             tx,
             "UPDATE event SET proposal_start_time = {start_time}, proposal_end_time = {end_time}

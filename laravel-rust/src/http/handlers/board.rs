@@ -383,7 +383,7 @@ pub(crate) fn sign_in(context: &Context) -> Response {
 }
 
 /// Django's `_search_key`: ASCII and case-folded, so "MORK" finds "Mörk".
-fn search_key(text: &str) -> String {
+pub(crate) fn search_key(text: &str) -> String {
     text.ascii().to_lowercase()
 }
 

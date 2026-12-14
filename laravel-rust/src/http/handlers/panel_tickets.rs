@@ -1,10 +1,6 @@
 //! Django's panel Tickets page (`EventTicketsPageView` and the ticket type and refund
 //! views): what the event sells, what sold, where the money goes, a ticket type's form, taking
 //! one off sale and back. Every id the request names is scoped to the event.
-//!
-//! The refund stops at the payment seam: Django asks Stripe to refund the payment before it
-//! records anything, and this slice holds no Stripe client, so a paid order is answered the
-//! way Django answers Stripe refusing.
 
 use laravel::db;
 use laravel::http::Redirect;
@@ -344,13 +340,70 @@ pub(crate) struct TicketTypeInput {
     sales_end: Option<String>,
 }
 
-struct Cleaned {
-    name: String,
-    description: String,
-    price: i64,
-    quantity: Option<i64>,
-    sales_start: Option<Stamp>,
-    sales_end: Option<Stamp>,
+/// A ticket type as the form or a tool cleaned it.
+pub(crate) struct Cleaned {
+    pub(crate) name: String,
+    pub(crate) description: String,
+    /// Grosze.
+    pub(crate) price: i64,
+    pub(crate) quantity: Option<i64>,
+    pub(crate) sales_start: Option<Stamp>,
+    pub(crate) sales_end: Option<Stamp>,
+}
+
+/// Adds a ticket type to the end of the event's list, on sale, and answers its id.
+pub(crate) async fn insert_type(event_id: i64, cleaned: Cleaned, now: &Stamp) -> laravel::Result<i64> {
+    let Cleaned {
+        name,
+        description,
+        price,
+        quantity,
+        sales_start,
+        sales_end,
+    } = cleaned;
+    let id = db::query!(
+        "INSERT INTO ticket_type (name, description, price, currency, quantity, sales_start, sales_end,
+             is_archived, \"order\", creation_time, modification_time, event_id)
+         SELECT {name}, {description}, {price}, 'pln', {quantity}, {sales_start}, {sales_end}, FALSE,
+                COALESCE((SELECT MAX(\"order\") + 1 FROM ticket_type WHERE event_id = {event_id}), 0),
+                {now}, {now}, {event_id}
+         RETURNING id"
+    )
+    .insert_returning_id()
+    .await?;
+    Ok(id.unwrap_or_default())
+}
+
+/// Saves the event's ticket type `type_id`; `false` when the event has no such type.
+pub(crate) async fn save_type(event_id: i64, type_id: i64, cleaned: Cleaned, now: &Stamp) -> laravel::Result<bool> {
+    let Cleaned {
+        name,
+        description,
+        price,
+        quantity,
+        sales_start,
+        sales_end,
+    } = cleaned;
+    let changed = db::query!(
+        "UPDATE ticket_type SET name = {name}, description = {description}, price = {price},
+                quantity = {quantity}, sales_start = {sales_start}, sales_end = {sales_end},
+                modification_time = {now}
+          WHERE id = {type_id} AND event_id = {event_id}"
+    )
+    .update()
+    .await?;
+    Ok(changed > 0)
+}
+
+/// Takes the event's ticket type off sale, or puts it back; `false` when there is no such type.
+pub(crate) async fn archive_type(event_id: i64, type_id: i64, archived: bool, now: &Stamp) -> laravel::Result<bool> {
+    let changed = db::query!(
+        "UPDATE ticket_type SET is_archived = {archived}, modification_time = {now}
+          WHERE id = {type_id} AND event_id = {event_id}"
+    )
+    .update()
+    .await?;
+    Ok(changed > 0)
 }
 
 /// Django's `MoneyField`: złoty with two places at most, kept in grosze.
@@ -477,24 +530,8 @@ pub(crate) async fn store(Params(slug): Params<String>, request: Request) -> lar
     let cleaned = clean(&panel, request.parse()?)?;
     let event_id = panel.event.id;
     let now = panel.context.now_stored();
-    let Cleaned {
-        name,
-        description,
-        price,
-        quantity,
-        sales_start,
-        sales_end,
-    } = cleaned;
-    let id = db::query!(
-        "INSERT INTO ticket_type (name, description, price, currency, quantity, sales_start, sales_end,
-             is_archived, \"order\", creation_time, modification_time, event_id)
-         SELECT {name}, {description}, {price}, 'pln', {quantity}, {sales_start}, {sales_end}, FALSE,
-                COALESCE((SELECT MAX(\"order\") + 1 FROM ticket_type WHERE event_id = {event_id}), 0),
-                {now}, {now}, {event_id}
-         RETURNING id"
-    )
-    .insert_returning_id()
-    .await?;
+    let price = cleaned.price;
+    let id = insert_type(event_id, cleaned, &now).await?;
     tracing::info!(
         event_id,
         ticket_type_id = id,
@@ -550,24 +587,9 @@ pub(crate) async fn update(
     if owned == 0 {
         return not_found(&panel);
     }
-    let Cleaned {
-        name,
-        description,
-        price,
-        quantity,
-        sales_start,
-        sales_end,
-    } = clean(&panel, request.parse()?)?;
+    let cleaned = clean(&panel, request.parse()?)?;
     let now = panel.context.now_stored();
-    let changed = db::query!(
-        "UPDATE ticket_type SET name = {name}, description = {description}, price = {price},
-                quantity = {quantity}, sales_start = {sales_start}, sales_end = {sales_end},
-                modification_time = {now}
-          WHERE id = {type_id} AND event_id = {event_id}"
-    )
-    .update()
-    .await?;
-    if changed == 0 {
+    if !save_type(event_id, type_id, cleaned, &now).await? {
         return not_found(&panel);
     }
     tracing::info!(
@@ -583,13 +605,7 @@ pub(crate) async fn update(
 async fn set_archived(panel: &Panel, type_id: i64, archived: bool) -> laravel::Result<Response> {
     let event_id = panel.event.id;
     let now = panel.context.now_stored();
-    let changed = db::query!(
-        "UPDATE ticket_type SET is_archived = {archived}, modification_time = {now}
-          WHERE id = {type_id} AND event_id = {event_id}"
-    )
-    .update()
-    .await?;
-    if changed == 0 {
+    if !archive_type(event_id, type_id, archived, &now).await? {
         return not_found(panel);
     }
     tracing::info!(
@@ -624,35 +640,33 @@ pub(crate) async fn restore(
     set_archived(&panel, type_id, false).await
 }
 
-#[derive(db::FromRow)]
-struct Refundable {
-    status: String,
-    stripe_payment_intent_id: String,
-}
-
-/// Django's `TicketPanelService.refund` up to the payment seam: see the module's note.
+/// Django's `TicketPanelService.refund`: a paid order is marked refunded and the refund job
+/// gives the payment back (see `tickets::refund_order`).
 pub(crate) async fn refund(
     Params((slug, order_id)): Params<(String, i64)>,
     request: Request,
 ) -> laravel::Result<Response> {
     let panel = panel!(request, slug, true);
     let event_id = panel.event.id;
-    let order: Option<Refundable> = db::query!(
-        "SELECT status, stripe_payment_intent_id FROM ticket_order
-          WHERE id = {order_id} AND event_id = {event_id}"
-    )
-    .select_one_as()
-    .await?;
-    let Some(order) = order else {
-        inertia::flash("error", panel.t("Order not found."))?;
-        return Ok(to_list(&panel));
-    };
-    let message = if order.status != "paid" || order.stripe_payment_intent_id.is_empty() {
-        "Only a paid order can be refunded."
-    } else {
-        "Stripe didn't accept the refund. Try again, or refund the payment from your Stripe dashboard."
-    };
-    tracing::warn!(event_id, order_id, user_id = panel.user_id, "ticket refund not made");
-    inertia::flash("error", panel.t(message))?;
+    let outcome = crate::tickets::refund_order(Some(event_id), None, order_id).await?;
+    tracing::info!(
+        event_id,
+        order_id,
+        user_id = panel.user_id,
+        ?outcome,
+        "ticket refund asked"
+    );
+    match outcome {
+        crate::tickets::Refund::NotFound => inertia::flash("error", panel.t("Order not found."))?,
+        crate::tickets::Refund::NotRefundable => {
+            inertia::flash("error", panel.t("Only a paid order can be refunded."))?;
+        }
+        crate::tickets::Refund::Refunded => inertia::flash(
+            "success",
+            panel.t(
+                "Order refunded. The buyer gets the money back in 5–10 days and the tickets no longer admit anyone.",
+            ),
+        )?,
+    }
     Ok(to_list(&panel))
 }

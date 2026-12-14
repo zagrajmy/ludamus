@@ -388,3 +388,77 @@ mod tests {
         assert_eq!(fee_percent(300, Locale::Pl), "3");
     }
 }
+
+/// What asking for a refund came to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Refund {
+    NotFound,
+    NotRefundable,
+    Refunded,
+}
+
+#[derive(laravel::db::FromRow)]
+struct Refundable {
+    status: String,
+    stripe_account_id: String,
+    stripe_payment_intent_id: String,
+}
+
+/// Django's `TicketPanelService.refund`, with the payment given back by the refund job: a paid
+/// order, named within the event (`event_id`) or the sphere (`sphere_id`), moves to refunded
+/// under its lock, and the job asks Stripe (with Django's idempotency key, retried until it
+/// goes through) in the same transaction. Its tickets stop admitting anyone with the status.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn refund_order(
+    event_id: Option<i64>,
+    sphere_id: Option<i64>,
+    order_id: i64,
+) -> laravel::Result<Refund> {
+    use laravel::db;
+    crate::write::transaction(async |_| {
+        let lock = if crate::dialect::on_postgres() {
+            " FOR UPDATE"
+        } else {
+            ""
+        };
+        let found: Option<Refundable> = db::default_connection()?
+            .query(db::sqlx::AssertSqlSafe(format!(
+                "SELECT o.status, o.stripe_account_id, o.stripe_payment_intent_id FROM ticket_order o
+                  WHERE o.id = {order_id}
+                    AND ({event} IS NULL OR o.event_id = {event})
+                    AND ({sphere} IS NULL OR o.event_id IN (SELECT id FROM event WHERE sphere_id = {sphere})){lock}",
+                event = event_id.map_or_else(|| "NULL".to_owned(), |id| id.to_string()),
+                sphere = sphere_id.map_or_else(|| "NULL".to_owned(), |id| id.to_string()),
+            )))
+            .select_one_as()
+            .await?;
+        let Some(order) = found else {
+            return Ok(Refund::NotFound);
+        };
+        if order.status != "paid" || order.stripe_payment_intent_id.is_empty() {
+            return Ok(Refund::NotRefundable);
+        }
+        let now = stored(laravel::now().timestamp());
+        let moved = db::query!(
+            "UPDATE ticket_order SET status = 'refunded', refunded_at = {now}, modification_time = {now},
+                    guest_client = ''
+              WHERE id = {order_id} AND status = 'paid'"
+        )
+        .update()
+        .await?;
+        if moved == 0 {
+            return Ok(Refund::NotRefundable);
+        }
+        crate::jobs::dispatch(&crate::jobs::Job::StripeRefund {
+            account_id: order.stripe_account_id,
+            payment_intent_id: order.stripe_payment_intent_id,
+        })
+        .await?;
+        tracing::info!(order_id, "ticket order refunded");
+        Ok(Refund::Refunded)
+    })
+    .await
+}

@@ -8,13 +8,23 @@ const ported = (section, match, marker, reason) => ({
   marker,
   reason,
 });
-const needless = (section, match, reason) => ({ section, match, status: "not needed", reason });
-const missing = (section, match, reason) => ({ section, match, status: "not ported", reason });
+const needless = (section, match, reason) => ({
+  section,
+  match,
+  status: "not needed",
+  reason,
+});
+const missing = (section, match, reason) => ({
+  section,
+  match,
+  status: "not ported",
+  reason,
+});
 
 const otherWorktree = "taken by the other worktree this round";
-// An admin row the maintainer endpoint covers: the marker is the tool's arm in
-// src/mcp/tools/mod.rs.
-const tool = (match, name) => ported("admin", match, `"${name}" =>`, name);
+// An admin row the maintainer endpoint covers: the marker is the tool's name in
+// src/mcp/tools/mod.rs or the record table in src/mcp/tools/records.rs.
+const tool = (match, name) => ported("admin", match, `"${name}"`, name);
 const adminNeedless = (match, reason) => needless("admin", match, reason);
 const sweepRunsHere =
   "the sweep runs in Rust's job runner (`Sweep` in src/jobs.rs); there is no manual floor command";
@@ -63,6 +73,103 @@ export const notes = [
   tool("admin Facilitator add", "find_or_create_facilitator"),
   tool("admin ProposalCategory list", "list_proposal_categories"),
   tool("admin ProposalCategory add", "create_proposal_category"),
+  tool("admin ContentNotice list", "list_content_notices"),
+  tool("admin ContentNotice delete", "delete_content_notice"),
+  tool("admin ParleyReport list", "list_chat_reports"),
+  tool("admin ParleyReport delete", "delete_chat_report"),
+  tool("admin StatementOfReasons list", "list_statements_of_reasons"),
+  tool("admin StatementOfReasons delete", "delete_statement_of_reasons"),
+  tool("admin PayoutAccount list", "list_payout_accounts"),
+  tool("admin PayoutAccount delete", "delete_payout_account"),
+  tool("admin EnrollmentConfig list", "list_enrollment_configs"),
+  tool("admin EnrollmentConfig add", "create_enrollment_config"),
+  tool(
+    /^admin EnrollmentConfig change (allow_anonymous_enrollment|banner_text|end_time|limit_to_end_time|max_waitlist_sessions|percentage_slots|restrict_to_configured_users|start_time)$/,
+    "update_enrollment_config",
+  ),
+  tool("admin EnrollmentConfig delete", "delete_enrollment_config"),
+  tool("admin UserEnrollmentConfig list", "list_user_enrollment_configs"),
+  tool("admin UserEnrollmentConfig add", "create_user_enrollment_config"),
+  tool(
+    /^admin UserEnrollmentConfig change (allowed_slots|enrollment_config|fetched_from_api|last_check|user_email)$/,
+    "update_user_enrollment_config",
+  ),
+  tool("admin UserEnrollmentConfig delete", "delete_user_enrollment_config"),
+  tool("admin DomainEnrollmentConfig list", "list_domain_enrollment_configs"),
+  tool("admin DomainEnrollmentConfig add", "create_domain_enrollment_config"),
+  tool(
+    /^admin DomainEnrollmentConfig change (allowed_slots_per_user|domain|enrollment_config)$/,
+    "update_domain_enrollment_config",
+  ),
+  tool("admin DomainEnrollmentConfig delete", "delete_domain_enrollment_config"),
+  tool("admin EventProposalSettings add", "update_proposal_settings"),
+  tool(
+    /^admin EventProposalSettings change (allow_anonymous_proposals|description)$/,
+    "update_proposal_settings",
+  ),
+  tool("admin EventProposalSettings delete", "delete_proposal_settings"),
+  tool("admin TagCategory list", "list_tag_categories"),
+  tool("admin TagCategory add", "create_tag_category"),
+  tool(/^admin TagCategory change (name|slug)$/, "update_tag_category"),
+  tool("admin TagCategory delete", "delete_tag_category"),
+  tool("admin Tag list", "list_tags"),
+  tool("admin Tag add", "create_tag"),
+  tool(/^admin Tag change (category|name|parent|slug)$/, "update_tag"),
+  tool("admin Tag delete", "delete_tag"),
+  tool("admin ExternalTool list", "list_external_tools"),
+  tool("admin ExternalTool add", "create_external_tool"),
+  tool(
+    /^admin ExternalTool change (allowed_domains|is_active|name|slug|url)$/,
+    "update_external_tool",
+  ),
+  tool("admin ExternalTool delete", "delete_external_tool"),
+  tool("admin SpherePlan list", "list_sphere_plans"),
+  tool("admin SpherePlan add", "create_sphere_plan"),
+  tool(
+    /^admin SpherePlan change (paid_until|source|stripe_customer_id|stripe_subscription_id|technical_partner|ticket_fee_bps|yearly_price)$/,
+    "update_sphere_plan",
+  ),
+  tool("admin SpherePlan delete", "delete_sphere_plan"),
+  tool("admin TicketType list", "list_ticket_types"),
+  tool("admin TicketType add", "create_ticket_type"),
+  tool(
+    /^admin TicketType change (description|is_archived|name|price|quantity|sales_end|sales_start)$/,
+    "update_ticket_type",
+  ),
+  tool("admin TicketOrder list", "list_ticket_orders"),
+  tool(
+    /^admin TicketOrder change (claim_mailed_at|guest_client|reference)$/,
+    "update_ticket_order",
+  ),
+  tool("admin TicketOrder delete", "delete_ticket_order"),
+  tool("admin Encounter list", "list_encounters"),
+  tool("admin Encounter add", "create_encounter"),
+  tool(
+    /^admin Encounter change (creator|description|end_time|game|is_public|max_participants|place|share_code|start_time|title)$/,
+    "update_encounter",
+  ),
+  tool("admin Encounter delete", "delete_encounter"),
+  tool("admin EncounterRSVP list", "list_encounter_rsvps"),
+  tool("admin EncounterRSVP add", "create_encounter_rsvp"),
+  tool(/^admin EncounterRSVP change (encounter|user)$/, "update_encounter_rsvp"),
+  tool("admin EncounterRSVP delete", "delete_encounter_rsvp"),
+  tool("admin Site list", "list_sites"),
+  tool("admin Site add", "create_site"),
+  tool(/^admin Site change (domain|name)$/, "update_site"),
+  tool(/^admin Sphere change (name|site)$/, "update_sphere"),
+  tool(
+    /^admin ProposalCategory change (asks_availability|description|end_time|max_participants_limit|min_participants_limit|name|promotion_mode|slug|start_time)$/,
+    "update_proposal_category",
+  ),
+  tool(
+    /^admin Facilitator change (display_name|internal_comment|is_collective|organizer|slug)$/,
+    "update_facilitator",
+  ),
+  tool("admin User list", "find_users"),
+  tool(
+    /^admin User change (avatar_source|avatar_url|claim_token|discord_username|email|email_verification_sent_at|email_verified|language|manager|name|pending_email|slug|uploaded_avatar|user_type|username)$/,
+    "update_user",
+  ),
   adminNeedless(
     /^admin Group /,
     "Django's permission groups: nothing outside Django's admin reads them, and the MCP tiers stand on superuser and sphere roles",

@@ -19,17 +19,18 @@ use crate::stamp::Stamp;
 /// Where the period error goes: Django's non-field errors.
 const NON_FIELD: &str = "__all__";
 
+/// One enrollment window as stored.
 #[derive(db::FromRow)]
-struct WindowRow {
-    id: i64,
-    start_time: Stamp,
-    end_time: Stamp,
-    percentage_slots: i64,
-    max_waitlist_sessions: i64,
-    limit_to_end_time: bool,
-    restrict_to_configured_users: bool,
-    allow_anonymous_enrollment: bool,
-    banner_text: String,
+pub(crate) struct WindowRow {
+    pub(crate) id: i64,
+    pub(crate) start_time: Stamp,
+    pub(crate) end_time: Stamp,
+    pub(crate) percentage_slots: i64,
+    pub(crate) max_waitlist_sessions: i64,
+    pub(crate) limit_to_end_time: bool,
+    pub(crate) restrict_to_configured_users: bool,
+    pub(crate) allow_anonymous_enrollment: bool,
+    pub(crate) banner_text: String,
 }
 
 /// Where a window stands against the clock.
@@ -62,7 +63,8 @@ const fn datetime_format(locale: Locale) -> &'static str {
     }
 }
 
-async fn windows(event_id: i64) -> laravel::Result<Vec<WindowRow>> {
+/// The event's enrollment windows, earliest first.
+pub(crate) async fn windows(event_id: i64) -> laravel::Result<Vec<WindowRow>> {
     db::query!(
         "SELECT id, start_time, end_time, percentage_slots, max_waitlist_sessions, limit_to_end_time,
                 restrict_to_configured_users, allow_anonymous_enrollment, banner_text
@@ -192,15 +194,102 @@ pub(crate) struct WindowInput {
     banner_text: Option<String>,
 }
 
-struct Cleaned {
-    start_time: Stamp,
-    end_time: Stamp,
-    percentage_slots: i64,
-    max_waitlist_sessions: i64,
-    limit_to_end_time: bool,
-    restrict_to_configured_users: bool,
-    allow_anonymous_enrollment: bool,
-    banner_text: String,
+/// A window as the form or a tool cleaned it.
+pub(crate) struct Cleaned {
+    pub(crate) start_time: Stamp,
+    pub(crate) end_time: Stamp,
+    pub(crate) percentage_slots: i64,
+    pub(crate) max_waitlist_sessions: i64,
+    pub(crate) limit_to_end_time: bool,
+    pub(crate) restrict_to_configured_users: bool,
+    pub(crate) allow_anonymous_enrollment: bool,
+    pub(crate) banner_text: String,
+}
+
+/// Adds a window to the event and answers its id.
+pub(crate) async fn insert(event_id: i64, window: Cleaned) -> laravel::Result<i64> {
+    let Cleaned {
+        start_time,
+        end_time,
+        percentage_slots,
+        max_waitlist_sessions,
+        limit_to_end_time,
+        restrict_to_configured_users,
+        allow_anonymous_enrollment,
+        banner_text,
+    } = window;
+    let window_id = db::query!(
+        "INSERT INTO enrollment_config (start_time, end_time, percentage_slots, event_id, limit_to_end_time,
+             banner_text, max_waitlist_sessions, restrict_to_configured_users, allow_anonymous_enrollment)
+         VALUES ({start_time}, {end_time}, {percentage_slots}, {event_id}, {limit_to_end_time}, {banner_text},
+             {max_waitlist_sessions}, {restrict_to_configured_users}, {allow_anonymous_enrollment})
+         RETURNING id"
+    )
+    .insert_returning_id()
+    .await?;
+    Ok(window_id.unwrap_or_default())
+}
+
+/// Saves the event's window `window_id`; `false` when the event has no such window.
+pub(crate) async fn save(event_id: i64, window_id: i64, window: Cleaned) -> laravel::Result<bool> {
+    let Cleaned {
+        start_time,
+        end_time,
+        percentage_slots,
+        max_waitlist_sessions,
+        limit_to_end_time,
+        restrict_to_configured_users,
+        allow_anonymous_enrollment,
+        banner_text,
+    } = window;
+    let changed = db::query!(
+        "UPDATE enrollment_config SET start_time = {start_time}, end_time = {end_time},
+                percentage_slots = {percentage_slots}, limit_to_end_time = {limit_to_end_time},
+                banner_text = {banner_text}, max_waitlist_sessions = {max_waitlist_sessions},
+                restrict_to_configured_users = {restrict_to_configured_users},
+                allow_anonymous_enrollment = {allow_anonymous_enrollment}
+          WHERE id = {window_id} AND event_id = {event_id}"
+    )
+    .update()
+    .await?;
+    Ok(changed > 0)
+}
+
+/// Deletes the event's window `window_id` with its user and domain access rules, as Django's
+/// cascade does; `false` when the event has no such window.
+pub(crate) async fn delete(event_id: i64, window_id: i64) -> laravel::Result<bool> {
+    write::transaction(async |tx| {
+        let owned = db::query!(
+            tx,
+            "SELECT COUNT(*) FROM enrollment_config WHERE id = {window_id} AND event_id = {event_id}"
+        )
+        .scalar::<i64>()
+        .await?
+        .unwrap_or(0);
+        if owned == 0 {
+            return Ok(false);
+        }
+        db::query!(
+            tx,
+            "DELETE FROM user_enrollment_config WHERE enrollment_config_id = {window_id}"
+        )
+        .delete()
+        .await?;
+        db::query!(
+            tx,
+            "DELETE FROM domain_enrollment_config WHERE enrollment_config_id = {window_id}"
+        )
+        .delete()
+        .await?;
+        db::query!(
+            tx,
+            "DELETE FROM enrollment_config WHERE id = {window_id} AND event_id = {event_id}"
+        )
+        .delete()
+        .await?;
+        Ok(true)
+    })
+    .await
 }
 
 fn checked(value: Option<&String>) -> bool {
@@ -286,25 +375,7 @@ pub(crate) async fn store(Params(slug): Params<String>, request: Request) -> lar
     let input: WindowInput = request.parse()?;
     let window = clean(&panel, &input)?;
     let event_id = panel.event.id;
-    let Cleaned {
-        start_time,
-        end_time,
-        percentage_slots,
-        max_waitlist_sessions,
-        limit_to_end_time,
-        restrict_to_configured_users,
-        allow_anonymous_enrollment,
-        banner_text,
-    } = window;
-    let window_id = db::query!(
-        "INSERT INTO enrollment_config (start_time, end_time, percentage_slots, event_id, limit_to_end_time,
-             banner_text, max_waitlist_sessions, restrict_to_configured_users, allow_anonymous_enrollment)
-         VALUES ({start_time}, {end_time}, {percentage_slots}, {event_id}, {limit_to_end_time}, {banner_text},
-             {max_waitlist_sessions}, {restrict_to_configured_users}, {allow_anonymous_enrollment})
-         RETURNING id"
-    )
-    .insert_returning_id()
-    .await?;
+    let window_id = insert(event_id, window).await?;
     tracing::info!(
         event_id,
         window_id,
@@ -329,27 +400,7 @@ pub(crate) async fn update(
         return not_found(&panel);
     }
     let input: WindowInput = request.parse()?;
-    let Cleaned {
-        start_time,
-        end_time,
-        percentage_slots,
-        max_waitlist_sessions,
-        limit_to_end_time,
-        restrict_to_configured_users,
-        allow_anonymous_enrollment,
-        banner_text,
-    } = clean(&panel, &input)?;
-    let changed = db::query!(
-        "UPDATE enrollment_config SET start_time = {start_time}, end_time = {end_time},
-                percentage_slots = {percentage_slots}, limit_to_end_time = {limit_to_end_time},
-                banner_text = {banner_text}, max_waitlist_sessions = {max_waitlist_sessions},
-                restrict_to_configured_users = {restrict_to_configured_users},
-                allow_anonymous_enrollment = {allow_anonymous_enrollment}
-          WHERE id = {window_id} AND event_id = {event_id}"
-    )
-    .update()
-    .await?;
-    if changed == 0 {
+    if !save(event_id, window_id, clean(&panel, &input)?).await? {
         return not_found(&panel);
     }
     tracing::info!(
@@ -369,38 +420,7 @@ pub(crate) async fn destroy(
 ) -> laravel::Result<Response> {
     let panel = panel!(request, slug, true);
     let event_id = panel.event.id;
-    let deleted = write::transaction(async |tx| {
-        let owned = db::query!(
-            tx,
-            "SELECT COUNT(*) FROM enrollment_config WHERE id = {window_id} AND event_id = {event_id}"
-        )
-        .scalar::<i64>()
-        .await?
-        .unwrap_or(0);
-        if owned == 0 {
-            return Ok(false);
-        }
-        db::query!(
-            tx,
-            "DELETE FROM user_enrollment_config WHERE enrollment_config_id = {window_id}"
-        )
-        .delete()
-        .await?;
-        db::query!(
-            tx,
-            "DELETE FROM domain_enrollment_config WHERE enrollment_config_id = {window_id}"
-        )
-        .delete()
-        .await?;
-        db::query!(
-            tx,
-            "DELETE FROM enrollment_config WHERE id = {window_id} AND event_id = {event_id}"
-        )
-        .delete()
-        .await?;
-        Ok(true)
-    })
-    .await?;
+    let deleted = delete(event_id, window_id).await?;
     if !deleted {
         return not_found(&panel);
     }

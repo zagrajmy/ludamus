@@ -10,9 +10,11 @@ mod events;
 mod imports;
 mod konwencik;
 mod programme;
+mod records;
 mod sessions;
 mod settings;
 mod sphere;
+mod staff;
 mod writes;
 
 use serde_json::{Map, Value};
@@ -128,6 +130,19 @@ const TOOLS: &[(&str, Kind)] = &[
     ("send_statement_of_reasons", Kind::Maintainer),
     ("set_user_age_band", Kind::Maintainer),
     ("delete_user", Kind::Maintainer),
+    ("find_users", Kind::Maintainer),
+    ("find_events", Kind::Maintainer),
+    ("list_enrollment_configs", Kind::Maintainer),
+    ("create_enrollment_config", Kind::Maintainer),
+    ("update_enrollment_config", Kind::Maintainer),
+    ("delete_enrollment_config", Kind::Maintainer),
+    ("update_proposal_settings", Kind::Maintainer),
+    ("delete_proposal_settings", Kind::Maintainer),
+    ("list_ticket_types", Kind::Maintainer),
+    ("create_ticket_type", Kind::Maintainer),
+    ("update_ticket_type", Kind::Maintainer),
+    ("refund_ticket_order", Kind::Maintainer),
+    ("delete_encounter", Kind::Maintainer),
 ];
 
 const MAINTAINER_CATALOG: &str = include_str!("../../../resources/mcp/maintainer.jsonl");
@@ -136,7 +151,11 @@ const ORGANIZER_CATALOG: &str = include_str!("../../../resources/mcp/organizer.j
 const ADMIN_CATALOG: &str = include_str!("../../../resources/mcp/maintainer-admin.jsonl");
 
 fn kind(name: &str) -> Option<Kind> {
-    TOOLS.iter().find(|(known, _)| *known == name).map(|(_, kind)| *kind)
+    TOOLS
+        .iter()
+        .find(|(known, _)| *known == name)
+        .map(|(_, kind)| *kind)
+        .or_else(|| records::find(name).map(|_| Kind::Maintainer))
 }
 
 /// Whether the tier's endpoint serves the tool at all.
@@ -153,7 +172,7 @@ pub(crate) fn describe(scope: Scope) -> Vec<Value> {
         Scope::Maintainer => format!("{MAINTAINER_CATALOG}{ADMIN_CATALOG}"),
         Scope::Organizer => ORGANIZER_CATALOG.to_owned(),
     };
-    catalog
+    let mut tools: Vec<Value> = catalog
         .lines()
         .filter_map(|line| serde_json::from_str::<Value>(line).ok())
         .filter(|tool| {
@@ -161,7 +180,11 @@ pub(crate) fn describe(scope: Scope) -> Vec<Value> {
                 .and_then(Value::as_str)
                 .is_some_and(|name| serves(scope, name))
         })
-        .collect()
+        .collect();
+    if scope == Scope::Maintainer {
+        tools.extend(records::describe());
+    }
+    tools
 }
 
 /// `None` when the tier has no such tool (Django's `UnknownToolError`).
@@ -200,6 +223,19 @@ async fn run(actor: &Actor, name: &str, args: Args) -> Outcome {
         "send_statement_of_reasons" => admin::send_statement_of_reasons(args).await,
         "set_user_age_band" => admin::set_user_age_band(args).await,
         "delete_user" => admin::delete_user(args).await,
+        "find_users" => staff::find_users(args).await,
+        "find_events" => staff::find_events(args).await,
+        "list_enrollment_configs" => staff::list_enrollment_configs(args).await,
+        "create_enrollment_config" => staff::create_enrollment_config(args).await,
+        "update_enrollment_config" => staff::update_enrollment_config(args).await,
+        "delete_enrollment_config" => staff::delete_enrollment_config(args).await,
+        "update_proposal_settings" => staff::update_proposal_settings(args).await,
+        "delete_proposal_settings" => staff::delete_proposal_settings(args).await,
+        "list_ticket_types" => staff::list_ticket_types(args).await,
+        "create_ticket_type" => staff::create_ticket_type(args).await,
+        "update_ticket_type" => staff::update_ticket_type(args).await,
+        "refund_ticket_order" => staff::refund_ticket_order(args).await,
+        "delete_encounter" => staff::delete_encounter(args).await,
         "create_announcement" => sphere::create_announcement(args).await,
         "update_announcement" => sphere::update_announcement(args).await,
         "delete_announcement" => sphere::delete_announcement(args).await,
@@ -239,7 +275,10 @@ async fn run(actor: &Actor, name: &str, args: Args) -> Outcome {
         "update_map" => programme::update_map(actor, args).await,
         "set_map_spaces" => programme::set_map_spaces(actor, args).await,
         "delete_map" => programme::delete_map(actor, args).await,
-        _ => Ok(Err(ToolError::NotFound)),
+        _ => match records::find(name) {
+            Some((model, action)) => records::call(model, action, args).await,
+            None => Ok(Err(ToolError::NotFound)),
+        },
     }
 }
 
@@ -279,6 +318,7 @@ mod tests {
         let admin: Vec<String> = ADMIN_CATALOG
             .lines()
             .filter_map(|line| line.split('"').nth(3).map(str::to_owned))
+            .chain(records::names().map(str::to_owned))
             .collect();
         let django_end = maintainer.len().saturating_sub(admin.len());
         assert_eq!(maintainer.get(..own.len()), Some(own.map(str::to_owned).as_slice()));
@@ -290,7 +330,7 @@ mod tests {
         );
         assert_eq!(
             organizer.len().saturating_add(own.len()).saturating_add(admin.len()),
-            TOOLS.len()
+            TOOLS.len().saturating_add(records::names().count())
         );
         let django_order: Vec<&str> = ORGANIZER_CATALOG
             .lines()
