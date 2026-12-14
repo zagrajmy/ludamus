@@ -10,7 +10,7 @@ import type { TrackOption } from "../../generated/TrackOption";
 import type { ShellProps } from "../../layouts/Shell";
 
 import { Icon } from "../../components/Icon";
-import { plusOutline } from "../../components/icons";
+import { clockOutline, plusOutline } from "../../components/icons";
 import { StatusBadge } from "../../components/StatusBadge";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout, TabShell } from "../../layouts/Panel";
@@ -128,6 +128,10 @@ export default function Proposals(props: Props) {
   const actions = (
     <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
       {create}
+      <Link href={`${base}/log/`} className="btn btn-secondary">
+        <Icon icon={clockOutline} className="w-4 h-4" />
+        <span className="btn-label">{t("Activity Log")}</span>
+      </Link>
       {props.tracks.length > 0 && (
         <div className="flex min-w-0 max-w-full items-center gap-2">
           <label

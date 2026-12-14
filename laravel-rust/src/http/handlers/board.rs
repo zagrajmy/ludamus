@@ -465,6 +465,30 @@ pub(crate) async fn index(Query(query): Query<BoardQuery>, request: Request) -> 
     .into_response())
 }
 
+/// Django's `MyListingsPageView`: every listing the viewer wrote on this sphere, drafts and
+/// closed ones too, newest first.
+pub(crate) async fn mine(request: Request) -> laravel::Result<Response> {
+    let context = Context::load(&request).await?;
+    gate(&context)?;
+    let Some(author_id) = context.viewer.as_ref().map(|viewer| viewer.id) else {
+        return Ok(sign_in(&context));
+    };
+    let sphere_id = context.sphere.id;
+    let rows: Vec<ListingRow> = db::default_connection()?
+        .query(listing_select!(
+            "WHERE l.sphere_id = $1 AND l.author_id = $2 ORDER BY l.creation_time DESC, l.id DESC"
+        ))
+        .bind(sphere_id)
+        .bind(author_id)
+        .select_as()
+        .await?;
+    let mut tags = picked_tags(sphere_id, None).await?;
+    let listings: Vec<ListingCard> = rows.iter().map(|row| card(&context, row, &mut tags)).collect();
+    set_title(&context, &context.locale.t("My listings"), false);
+    let shell = shell(&context).await?;
+    Ok(inertia::render("Board/Mine", props! { shell, listings }).into_response())
+}
+
 /// Django's `contact_channels`: the ways the author's profile can be reached.
 pub(crate) async fn contact_channels(user_id: i64) -> laravel::Result<Vec<Contact>> {
     #[derive(db::FromRow)]

@@ -11,6 +11,8 @@ import type { ShellProps } from "../../layouts/Shell";
 import { Avatar } from "../../components/Avatar";
 import { Icon } from "../../components/Icon";
 import {
+  arrowPathOutline,
+  clipboardDocumentOutline,
   clockOutline,
   ellipsisHorizontalOutline,
   envelopeOutline,
@@ -22,7 +24,7 @@ import {
   usersOutline,
   xMarkOutline,
 } from "../../components/icons";
-import { translator } from "../../i18n";
+import { type Translate, translator } from "../../i18n";
 import {
   DIALOG,
   INPUT,
@@ -217,11 +219,15 @@ function CompanionCard({
   row,
   echo,
   t,
+  ask,
 }: {
   row: Companion;
   echo: FieldEcho | null;
-  t: (msgid: string) => string;
+  t: Translate["t"];
+  ask: ReturnType<typeof useConfirm>["ask"];
 }) {
+  const claimLink = `/crowd/profile/companions/${row.slug}/do/claim-link`;
+  const [copied, setCopied] = useState(false);
   const [editing, setEditing] = useState(echo !== null);
   const field = `companion_${row.slug}_name`;
   const error = echo?.error ?? null;
@@ -282,15 +288,76 @@ function CompanionCard({
               <span className="sr-only">{t("Edit")}</span>
             </button>
             {row.claimToken !== "" && (
-              <a
-                href={`/crowd/claim/${row.claimToken}/`}
-                className="icon-btn"
+              <button
+                type="button"
+                className="icon-btn relative"
+                data-ph-no-capture=""
                 title={t("Copy claim link")}
+                onClick={() => {
+                  const link = `${window.location.origin}/crowd/claim/${row.claimToken}/`;
+                  void navigator.clipboard.writeText(link).then(() => {
+                    setCopied(true);
+                    window.setTimeout(() => setCopied(false), 1600);
+                  });
+                }}
               >
-                <Icon icon={linkOutline} className="w-3.5 h-3.5" />
+                <Icon icon={clipboardDocumentOutline} className="w-3.5 h-3.5" />
                 <span className="sr-only">{t("Copy claim link")}</span>
-              </a>
+                <span
+                  role="status"
+                  aria-live="polite"
+                  data-show={copied ? "" : undefined}
+                  className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-2 -translate-x-1/2 whitespace-nowrap rounded-md bg-bg-secondary px-2 py-1 text-xs font-medium text-foreground shadow-(--shadow-card) ring-1 ring-border opacity-0 data-[show]:opacity-100"
+                >
+                  {copied ? t("Copied!") : ""}
+                </span>
+              </button>
             )}
+            {row.claimToken === "" ? (
+              <form method="post" action={claimLink} onSubmit={postForm}>
+                <button
+                  type="submit"
+                  className="icon-btn"
+                  title={t("Create a link so they can claim their profile")}
+                >
+                  <Icon icon={linkOutline} className="w-3.5 h-3.5" />
+                  <span className="sr-only">{t("Create claim link")}</span>
+                </button>
+              </form>
+            ) : (
+              <button
+                type="button"
+                className="icon-btn"
+                title={t("Generate a new claim link. The old one stops working.")}
+                onClick={() =>
+                  ask({
+                    action: claimLink,
+                    message: t("Generate a new claim link? The old one stops working."),
+                    confirm: t("Generate new link"),
+                  })
+                }
+              >
+                <Icon icon={arrowPathOutline} className="w-3.5 h-3.5" />
+                <span className="sr-only">{t("Generate a new claim link")}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={() =>
+                ask({
+                  action: `/crowd/profile/companions/${row.slug}/do/delete`,
+                  message: t(
+                    "Delete companion %(name)s? This also removes their party memberships and enrollments.",
+                    { name: row.name },
+                  ),
+                  confirm: t("Delete companion"),
+                })
+              }
+            >
+              <Icon icon={trashOutline} className="w-3.5 h-3.5" />
+              <span className="sr-only">{t("Delete companion")}</span>
+            </button>
           </div>
         </div>
       )}
@@ -527,6 +594,7 @@ export default function Parties({
                 row={row}
                 echo={editing?.slug === row.slug ? editing.field : null}
                 t={t}
+                ask={confirm.ask}
               />
             ))
           )}

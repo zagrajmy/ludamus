@@ -236,6 +236,7 @@ fn crowd_routes(route: &mut Router) {
     route.get("/crowd/profile/companions/", parties::companions_index);
     route.post("/crowd/profile/companions/", parties::create_companion);
     route.post("/crowd/profile/companions/{slug}/do/update", parties::update_companion);
+    claim_and_panel_routes(route);
     route.get("/command-menu/", crate::http::handlers::command_menu::show);
     route.get("/tools/{slug}/", crate::http::handlers::tools::show);
 }
@@ -405,6 +406,7 @@ fn organiser_routes(route: &mut Router) {
     use crate::http::handlers::panel_confirmations as confirmations;
     use crate::http::handlers::panel_discount_rules as discount_rules;
     use crate::http::handlers::panel_discounts as discounts;
+    use crate::http::handlers::panel_errata as errata;
     route.get("/panel/event/{slug}/timetable/confirmations/", confirmations::show);
     route.post(
         "/panel/event/{slug}/timetable/confirmations/do/confirm",
@@ -446,6 +448,49 @@ fn organiser_routes(route: &mut Router) {
     route.get("/panel/event/{slug}/bans/", bans::index);
     route.post("/panel/event/{slug}/bans/", bans::store);
     route.post("/panel/event/{slug}/bans/{ban}/do/delete", bans::destroy);
+    route.get("/panel/event/{slug}/errata/", errata::index);
+    route.get(
+        "/panel/event/{slug}/proposals/{proposal}/history/",
+        crate::http::handlers::panel_change_logs::proposal_history,
+    );
+    route.get(
+        "/panel/event/{slug}/facilitators/{facilitator}/history/",
+        crate::http::handlers::panel_change_logs::facilitator_history,
+    );
+    route.get(
+        "/panel/event/{slug}/proposals/log/",
+        crate::http::handlers::panel_change_logs::content_log,
+    );
+    route.post(
+        "/panel/event/{slug}/proposals/log/{pk}/revert/",
+        crate::http::handlers::panel_change_logs::revert_change,
+    );
+    route.post("/panel/event/{slug}/errata/do/{action}", errata::action);
+}
+
+/// Round 45B: the companion claim, and the panel's guest marking, presenters and card tags.
+fn claim_and_panel_routes(route: &mut Router) {
+    use crate::http::handlers::{
+        crowd_claim, panel_display_settings as display, panel_facilitators as facilitators,
+        panel_proposals as proposals,
+    };
+    route.post(
+        "/crowd/profile/companions/{slug}/do/claim-link",
+        crowd_claim::claim_link,
+    );
+    route.post("/crowd/profile/companions/{slug}/do/delete", crowd_claim::destroy);
+    route.get("/crowd/claim/{token}/", crowd_claim::show);
+    route.post("/crowd/claim/{token}/", crowd_claim::claim);
+    route.post(
+        "/panel/event/{slug}/facilitators/{facilitator}/do/mark-guest",
+        facilitators::mark_guest,
+    );
+    route.post(
+        "/panel/event/{slug}/proposals/{proposal}/do/set-facilitators",
+        proposals::set_facilitators,
+    );
+    route.get("/panel/event/{slug}/settings/display/", display::show);
+    route.post("/panel/event/{slug}/settings/display/", display::update);
 }
 
 /// Round 17A: tickets, exports and tools.
@@ -566,7 +611,7 @@ fn guild_routes(route: &mut Router) {
         sphere_guilds::remove_member,
     );
     route.post(
-        "/multiverse/panel/guilds/{pk}/presenters/{facilitator}/do/remove/",
+        "/multiverse/panel/guilds/{pk}/facilitators/{facilitator}/do/remove/",
         sphere_guilds::remove_facilitator,
     );
 }
@@ -677,6 +722,7 @@ fn board_routes(route: &mut Router) {
     use crate::http::handlers::board;
     route.get("/board/", board::index);
     route.get("/board/create/", board::create);
+    route.get("/board/mine/", board::mine);
     route.post("/board/create/", board::store);
     route.get("/board/{pk}/", board::show);
     route.get("/board/{pk}/edit/", crate::http::handlers::board_edit::edit);

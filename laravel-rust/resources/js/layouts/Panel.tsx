@@ -43,6 +43,7 @@ type NavKey =
   | "facilitators"
   | "discounts"
   | "bans"
+  | "errata"
   | "venues"
   | "tracks"
   | "timetable"
@@ -287,7 +288,9 @@ function eventCategories(
     {
       name: "live",
       label: tc("Sidebar category", "Live"),
-      links: [{ href: `${base}/errata/`, icon: megaphoneOutline, label: t("Errata") }],
+      links: [
+        { href: `${base}/errata/`, icon: megaphoneOutline, label: t("Errata"), nav: "errata" },
+      ],
     },
     {
       name: "sales",

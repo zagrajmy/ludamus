@@ -76,8 +76,13 @@ export const notes = [
   ),
   ported(
     "url",
-    /^(GET|POST) \/crowd\/profile\/companions\/\{\}\/do\/delete$/,
+    "POST /crowd/profile/companions/{}/do/delete",
     '"/crowd/profile/companions/{slug}/do/delete"',
+  ),
+  needless(
+    "url",
+    "GET /crowd/profile/companions/{}/do/delete",
+    "Django's generic delete view answers GET with a `_confirm_delete` template that does not exist; the companions page confirms in a dialog and posts",
   ),
   needless(
     "url",
@@ -157,20 +162,21 @@ export const notes = [
     /^(GET|POST) \/multiverse\/panel\/connections/,
     "import connections for the Google Docs import",
   ),
-  missing(
+  ported(
     "url",
     /^(GET|POST) \/panel\/event\/\{\}\/settings\/display$/,
-    "display settings: which session fields show on cards",
+    '"/panel/event/{slug}/settings/display/"',
   ),
-  missing(
+  ported("url", "GET /panel/event/{}/proposals/log", '"/panel/event/{slug}/proposals/log/"'),
+  ported(
     "url",
-    /^(GET|POST) \/panel\/event\/\{\}\/proposals\/log(\/\{\}\/revert)?$/,
-    "the proposals' content log and its revert",
+    "POST /panel/event/{}/proposals/log/{}/revert",
+    '"/panel/event/{slug}/proposals/log/{pk}/revert/"',
   ),
-  missing(
+  ported(
     "url",
     "POST /panel/event/{}/proposals/{}/do/set-facilitators",
-    "setting a proposal's presenters from its detail page",
+    '"/panel/event/{slug}/proposals/{proposal}/do/set-facilitators"',
   ),
 
   // Scheduled and after-commit work

@@ -39,7 +39,6 @@ export function StatusBadge({ card, t }: { card: ListingCard; t: T }) {
   );
 }
 
-/** Django's `board/_card.html`. */
 /** Django's `components/_field_pill.html`, one per picked tag. */
 export function TagPill({ name, small = false }: { name: string; small?: boolean }) {
   return (
@@ -52,7 +51,16 @@ export function TagPill({ name, small = false }: { name: string; small?: boolean
   );
 }
 
-function Card({ card, t }: { card: ListingCard; t: T }) {
+/** Django's `board/_card.html`; `showStatus` is the author's own list, which leaves out the author. */
+export function Card({
+  card,
+  t,
+  showStatus = false,
+}: {
+  card: ListingCard;
+  t: T;
+  showStatus?: boolean;
+}) {
   return (
     <li>
       <Link
@@ -87,10 +95,12 @@ function Card({ card, t }: { card: ListingCard; t: T }) {
               </span>
             </span>
           )}
-          <span className="flex min-w-0 items-center gap-1.5">
-            <Icon icon={userMini} className="size-4 shrink-0" />
-            <span className="truncate">{card.authorName}</span>
-          </span>
+          {!showStatus && (
+            <span className="flex min-w-0 items-center gap-1.5">
+              <Icon icon={userMini} className="size-4 shrink-0" />
+              <span className="truncate">{card.authorName}</span>
+            </span>
+          )}
         </span>
       </Link>
     </li>
@@ -107,6 +117,7 @@ export default function Index({
   filtered,
   page,
   pages,
+  signedIn,
 }: {
   shell: ShellProps;
   listings: ListingCard[];
@@ -114,6 +125,7 @@ export default function Index({
   filtered: boolean;
   page: number;
   pages: number;
+  signedIn: boolean;
 }) {
   const { t } = translator(shell.locale);
   const typing = useRef<number | undefined>(undefined);
@@ -147,10 +159,17 @@ export default function Index({
               {t("GMs, players and groups looking for each other.")}
             </p>
           </div>
-          <Link href="/board/create/" className="btn btn-primary px-4 py-2 text-sm">
-            <Icon icon={plusMini} className="size-4" />
-            {t("Add listing")}
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            {signedIn && (
+              <Link href="/board/mine/" className="btn btn-secondary px-4 py-2 text-sm">
+                {t("My listings")}
+              </Link>
+            )}
+            <Link href="/board/create/" className="btn btn-primary px-4 py-2 text-sm">
+              <Icon icon={plusMini} className="size-4" />
+              {t("Add listing")}
+            </Link>
+          </div>
         </div>
         <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
           <form

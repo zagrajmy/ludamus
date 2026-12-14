@@ -17,6 +17,7 @@ pub(crate) mod handlers {
     pub(crate) mod content;
     pub(crate) mod crowd;
     pub(crate) mod crowd_avatar;
+    pub(crate) mod crowd_claim;
     pub(crate) mod crowd_dashboard;
     pub(crate) mod crowd_email;
     pub(crate) mod crowd_notifications;
@@ -44,13 +45,16 @@ pub(crate) mod handlers {
     pub(crate) mod panel_bans;
     pub(crate) mod panel_category_config;
     pub(crate) mod panel_cfp;
+    pub(crate) mod panel_change_logs;
     pub(crate) mod panel_columns;
     pub(crate) mod panel_confirmations;
     pub(crate) mod panel_cover_designs;
     pub(crate) mod panel_dashboard;
     pub(crate) mod panel_discount_rules;
     pub(crate) mod panel_discounts;
+    pub(crate) mod panel_display_settings;
     pub(crate) mod panel_enrollment_windows;
+    pub(crate) mod panel_errata;
     pub(crate) mod panel_event_create;
     pub(crate) mod panel_event_deletion;
     pub(crate) mod panel_event_settings;

@@ -7,56 +7,11 @@ use laravel::http::Redirect;
 use laravel::inertia::{self, props};
 use laravel::prelude::*;
 
-use serde::Serialize;
-use ts_rs::TS;
-
 use crate::http::context::Context;
 use crate::http::handlers::crowd::signed_in;
-use crate::http::panel::{query_pairs, query_value, safe_next};
+use crate::http::panel::{pages, query_pairs, safe_next};
 use crate::http::shell::{Notification, set_title, shell};
 use crate::write;
-
-/// Django's `PAGE_SIZES` and `DEFAULT_PAGE_SIZE` (`gates/web/django/pagination.py`).
-const PAGE_SIZES: [i64; 4] = [10, 20, 50, 100];
-const DEFAULT_PAGE_SIZE: i64 = 20;
-
-/// Django's `components/_pagination.html` context: where this page sits in the history.
-#[derive(Serialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export)]
-pub(crate) struct Pages {
-    number: i64,
-    count: i64,
-    total: i64,
-    per_page: i64,
-    sizes: Vec<i64>,
-}
-
-/// Django's `Paginator.get_page`: a page that is no number is the first, one past the end the last.
-fn pages(pairs: &[(String, String)], total: i64) -> Pages {
-    let per_page = query_value(pairs, "page_size")
-        .parse::<i64>()
-        .ok()
-        .filter(|size| PAGE_SIZES.contains(size))
-        .unwrap_or(DEFAULT_PAGE_SIZE);
-    let count = total
-        .saturating_add(per_page.saturating_sub(1))
-        .checked_div(per_page)
-        .unwrap_or(1)
-        .max(1);
-    let number = query_value(pairs, "page")
-        .parse::<i64>()
-        .ok()
-        .filter(|page| *page >= 1)
-        .map_or(1, |page| page.min(count));
-    Pages {
-        number,
-        count,
-        total,
-        per_page,
-        sizes: PAGE_SIZES.to_vec(),
-    }
-}
 
 pub(crate) async fn index(request: Request) -> laravel::Result<Response> {
     let context = Context::load(&request).await?;
@@ -70,8 +25,8 @@ pub(crate) async fn index(request: Request) -> laravel::Result<Response> {
         .await?
         .unwrap_or(0);
     let pages = pages(&query_pairs(request.uri().query()), total);
-    let limit = pages.per_page;
-    let offset = pages.number.saturating_sub(1).saturating_mul(pages.per_page);
+    let limit = pages.per_page();
+    let offset = pages.offset();
     let items: Vec<Notification> = db::query!(
         "SELECT id, title, body, (read_at IS NOT NULL) AS is_read, url <> '' AS has_url FROM notification
          WHERE recipient_id = {user_id} ORDER BY creation_time DESC, id DESC
