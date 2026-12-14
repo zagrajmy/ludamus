@@ -14,27 +14,22 @@ laravel::db::migrations!(fn migrations = "database/migrations");
 
 const DATA_UPLOAD_MAX_MEMORY_SIZE: usize = 5 * 1024 * 1024;
 
-/// Where the `file` mailer writes, from `MAIL_FILE_DIR`.
-#[derive(Debug)]
-struct MailDirectory(std::path::PathBuf);
-
 pub fn configure() -> ApplicationBuilder {
     Application::configure()
-        .with_config(|config, env| {
-            let directory = env
-                .get::<String>("MAIL_FILE_DIR")
-                .unwrap_or_else(|| "storage/mail".to_owned());
-            config.mail.add_mailer(
-                "file",
-                laravel::config::mail::MailerConfig::custom("file").settings(MailDirectory(directory.into())),
-            );
-        })
+        .with_config(|config, env| crate::mail_url::configure(&mut config.mail, env))
         .with_services(|app| {
             app.mail().extend("file", async |_app, definition| {
                 Ok(crate::mail_file::FileTransport {
-                    directory: definition.settings::<MailDirectory>()?.0.clone(),
+                    directory: definition.settings::<crate::mail_url::MailDirectory>()?.0.clone(),
                 })
             });
+            app.mail().extend("email_url", async |_app, definition| {
+                crate::mail_url::transport(&definition.settings::<crate::mail_url::EmailUrl>()?.0)
+            });
+        })
+        .booted(|_app| async { crate::mail_url::refuse_unusable() })
+        .with_errors(|errors, _| {
+            errors.report_all(crate::analytics::keep_fault);
         })
         .with_migrations(migrations())
         .with_ticks(|ticks, _| {

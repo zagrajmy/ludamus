@@ -23,6 +23,7 @@ mod server {
     const SECRET: &str = "server-test-secret-never-logged";
     const TOKEN: &str = "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90";
     const RAY: &str = "8f1e2d3c4b5a6978-WAW";
+    const HOOK_SECRET: &str = "calendar-reply-hook-secret-never-logged";
 
     /// A folder to run in, holding what the container holds, and none of the developer's `.env`.
     fn workdir(name: &str) -> PathBuf {
@@ -106,6 +107,8 @@ mod server {
                 ("AUTH0_CLIENT_ID", "client-id"),
                 ("AUTH0_CLIENT_SECRET", "client-secret"),
                 ("EMAIL_URL", "consolemail://"),
+                ("ENCOUNTER_REPLY_EMAIL", "rsvp@reply.root.test"),
+                ("ENCOUNTER_REPLY_WEBHOOK_SECRET", HOOK_SECRET),
                 ("GIT_COMMIT_SHA", "0123456789abcdef"),
                 ("INERTIA_SSR", "false"),
                 ("SERVER_HOST", "127.0.0.1"),
@@ -133,6 +136,38 @@ mod server {
             port,
             &format!("GET {path} HTTP/1.1\r\nHost: {host}\r\n{extra}Connection: close\r\n\r\n"),
         )
+    }
+
+    fn post(port: u16, path: &str, extra: &str) -> String {
+        exchange(
+            port,
+            &format!(
+                "POST {path} HTTP/1.1\r\nHost: root.test\r\nX-Forwarded-Proto: https\r\n{extra}\
+                 Content-Length: 0\r\nConnection: close\r\n\r\n"
+            ),
+        )
+    }
+
+    /// The mailed links and the calendar-reply hook, each with its secret in the request.
+    fn send_secrets(port: u16) {
+        let https = "X-Forwarded-Proto: https\r\n";
+        drop(get(port, &format!("/crowd/email/link/{TOKEN}/"), "root.test", https));
+        drop(get(
+            port,
+            &format!("/dashboard/unsubscribe/{TOKEN}/"),
+            "root.test",
+            https,
+        ));
+        drop(post(
+            port,
+            &format!("/dashboard/unsubscribe/{TOKEN}/do/unsubscribe"),
+            "",
+        ));
+        drop(post(
+            port,
+            "/hooks/calendar-replies",
+            &format!("Authorization: Bearer {HOOK_SECRET}\r\nX-Envelope-To: rsvp+{TOKEN}@reply.root.test\r\n"),
+        ));
     }
 
     fn wait_until_up(port: u16, server: &mut Child) {
@@ -262,12 +297,32 @@ mod server {
         );
     }
 
+    fn assert_secret_requests_logged(events: &[Value]) {
+        for (method, path) in [
+            ("GET", "/crowd/email/link/:token/"),
+            ("GET", "/dashboard/unsubscribe/:token/"),
+            ("POST", "/dashboard/unsubscribe/:token/do/unsubscribe"),
+            ("POST", "/hooks/calendar-replies"),
+        ] {
+            assert!(
+                events
+                    .iter()
+                    .any(|event| event["method"] == method && event["path"] == path && event["route"].is_string()),
+                "{method} {path} logs one event with its route: {events:?}"
+            );
+        }
+    }
+
     fn assert_nothing_secret(output: &str) {
         assert!(
             !output.contains(TOKEN),
             "a mailed-link token reached the log:\n{output}"
         );
         assert!(!output.contains(SECRET), "SECRET_KEY reached the log:\n{output}");
+        assert!(
+            !output.contains(HOOK_SECRET),
+            "ENCOUNTER_REPLY_WEBHOOK_SECRET reached the log:\n{output}"
+        );
         assert!(
             !output.contains("client-secret"),
             "AUTH0_CLIENT_SECRET reached the log:\n{output}"
@@ -294,6 +349,7 @@ mod server {
             &format!("X-Forwarded-Proto: https\r\nCF-Ray: {RAY}\r\n"),
         ));
         drop(get(port, "/about/", "root.test", "X-Forwarded-Proto: https\r\n"));
+        send_secrets(port);
         // A form post whose body is still on its way when the deploy stops the container.
         let mut in_flight = TcpStream::connect(("127.0.0.1", port)).unwrap_or_else(|error| panic!("{error}"));
         in_flight
@@ -345,6 +401,7 @@ mod server {
             !events.iter().any(|event| event["path"] == "/healthz/"),
             "Django's SKIPPED_PREFIXES: the health check says nothing"
         );
+        assert_secret_requests_logged(&events);
         assert_nothing_secret(&stdout);
         assert_nothing_secret(&stderr);
         Ok(())

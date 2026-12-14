@@ -530,6 +530,7 @@ fn statement_of<'a>(context: &'a Context, form: &'a DecisionEcho) -> Statement<'
         suspended_until: (!form.suspended_until.is_empty()).then(|| form.suspended_until.clone()),
         facts: &form.decision_text,
         root_domain: &context.root_sphere.domain,
+        from_report: true,
     }
 }
 
@@ -1004,29 +1005,11 @@ async fn open_reports(case_id: i64) -> laravel::Result<Vec<OpenReport>> {
 /// staff, and its reports resolved. Called with no transaction open; the count is of the
 /// messages whose room did not answer, which stay reported.
 async fn delete_reported(reports: &[OpenReport], now: laravel::time::Timestamp) -> laravel::Result<usize> {
-    let mut messages: Vec<(&str, i64)> = reports
+    let messages = reports
         .iter()
-        .map(|report| (report.room_id.as_str(), report.message_id))
+        .map(|report| (report.room_id.clone(), report.message_id))
         .collect();
-    messages.sort_unstable();
-    messages.dedup();
-    let mut failed = 0_usize;
-    let resolved_at = crate::http::context::stored(now);
-    for (room_id, message_id) in messages {
-        if !crate::parley_push::moderate(room_id, message_id, now).await? {
-            tracing::error!(room_id, message_id, "parley staff deletion failed");
-            failed = failed.saturating_add(1);
-            continue;
-        }
-        db::query!(
-            "UPDATE parley_report SET resolved_at = {resolved_at}
-              WHERE room_id = {room_id} AND message_id = {message_id} AND resolved_at IS NULL"
-        )
-        .update()
-        .await?;
-        tracing::info!(room_id, message_id, "parley message deleted by staff");
-    }
-    Ok(failed)
+    Ok(crate::moderation_decide::delete_messages(messages, now).await?.failed)
 }
 
 /// What a decision settled.

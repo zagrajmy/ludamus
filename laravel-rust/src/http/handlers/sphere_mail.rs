@@ -154,6 +154,22 @@ pub(crate) async fn announce_published_events(now: Timestamp) -> laravel::Result
     Ok(announced)
 }
 
+/// The bell's title and body for a published event, in `locale`.
+pub(crate) fn announcement(locale: Locale, sphere_name: &str, event_name: &str) -> (String, String) {
+    let title: String = locale
+        .t("%(sphere)s announced %(event)s")
+        .replace("%(sphere)s", sphere_name)
+        .replace("%(event)s", event_name)
+        .chars()
+        .take(NOTIFICATION_TITLE_MAX_LENGTH)
+        .collect();
+    let body = locale
+        .t("You subscribe to %(sphere)s. Its programme for %(event)s is up — open it to see what is on and sign up.")
+        .replace("%(sphere)s", sphere_name)
+        .replace("%(event)s", event_name);
+    (title, body)
+}
+
 /// Django's `notify_sphere_event_published` for one subscriber: the bell, then the mail to a
 /// proven address, both in the announcing transaction.
 async fn tell(event: &Pending, recipient: Recipient, (root_domain, now): (&str, Timestamp)) -> laravel::Result<()> {
@@ -169,17 +185,7 @@ async fn tell(event: &Pending, recipient: Recipient, (root_domain, now): (&str, 
     } else {
         Locale::Pl
     };
-    let title: String = locale
-        .t("%(sphere)s announced %(event)s")
-        .replace("%(sphere)s", &event.sphere_name)
-        .replace("%(event)s", &event.name)
-        .chars()
-        .take(NOTIFICATION_TITLE_MAX_LENGTH)
-        .collect();
-    let body = locale
-        .t("You subscribe to %(sphere)s. Its programme for %(event)s is up — open it to see what is on and sign up.")
-        .replace("%(sphere)s", &event.sphere_name)
-        .replace("%(event)s", &event.name);
+    let (title, body) = announcement(locale, &event.sphere_name, &event.name);
     let user_id = recipient.user_id;
     db::query!(
         "INSERT INTO notification (kind, title, body, url, payload, creation_time, read_at, recipient_id)

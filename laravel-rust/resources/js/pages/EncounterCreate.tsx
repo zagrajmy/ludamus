@@ -1,6 +1,7 @@
 import { router, usePage } from "@inertiajs/react";
 import { type FormEvent, useState } from "react";
 
+import type { EncounterEditing } from "../generated/EncounterEditing";
 import type { EncounterFormValues } from "../generated/EncounterFormValues";
 
 import { MarkdownTextarea } from "../components/MarkdownTextarea";
@@ -48,13 +49,20 @@ function Field({
   );
 }
 
-/** Django's `encounter/create.html` with `_form.html`. */
+/**
+ * Django's `encounter/create.html` and `encounter/edit.html` with `_form.html`. An owner the
+ * sphere's policy no longer lets create edits without the listing and invitee fields.
+ */
 export default function EncounterCreate({
   shell,
   values,
+  editing,
+  canPublish,
 }: {
   shell: ShellProps;
   values: EncounterFormValues;
+  editing: EncounterEditing | null;
+  canPublish: boolean;
 }) {
   const { t } = translator(shell.locale);
   const errors = (usePage().props.errors ?? {}) as Errors;
@@ -64,7 +72,7 @@ export default function EncounterCreate({
     const data = Object.fromEntries(
       [...new FormData(event.currentTarget)].map(([name, value]) => [name, String(value)]),
     );
-    router.post("/encounters/create/", data, {
+    router.post(editing?.action ?? "/encounters/create/", data, {
       preserveState: true,
       onStart: () => setBusy(true),
       onFinish: () => setBusy(false),
@@ -102,7 +110,7 @@ export default function EncounterCreate({
   return (
     <Shell shell={shell}>
       <h1 className="text-2xl sm:text-3xl font-bold text-foreground mb-2">
-        {t("Create encounter")}
+        {editing ? t("Edit Encounter") : t("Create encounter")}
       </h1>
       <div className="w-full max-w-5xl mx-auto">
         <div className="card">
@@ -128,28 +136,30 @@ export default function EncounterCreate({
                       />
                     )}
                   </Field>
-                  <Field
-                    name="invitees"
-                    label={t("Invite by email")}
-                    errors={errors}
-                    help={t(
-                      "Separate addresses with commas or new lines. Each person gets a calendar invite and can accept it from their calendar.",
-                    )}
-                  >
-                    {(describedBy, invalid) => (
-                      <textarea
-                        id="id_invitees"
-                        name="invitees"
-                        rows={3}
-                        autoComplete="off"
-                        spellCheck={false}
-                        defaultValue={values.invitees}
-                        aria-invalid={invalid || undefined}
-                        aria-describedby={describedBy}
-                        className={INPUT(invalid)}
-                      />
-                    )}
-                  </Field>
+                  {canPublish && (
+                    <Field
+                      name="invitees"
+                      label={t("Invite by email")}
+                      errors={errors}
+                      help={t(
+                        "Separate addresses with commas or new lines. Each person gets a calendar invite and can accept it from their calendar.",
+                      )}
+                    >
+                      {(describedBy, invalid) => (
+                        <textarea
+                          id="id_invitees"
+                          name="invitees"
+                          rows={3}
+                          autoComplete="off"
+                          spellCheck={false}
+                          defaultValue={values.invitees}
+                          aria-invalid={invalid || undefined}
+                          aria-describedby={describedBy}
+                          className={INPUT(invalid)}
+                        />
+                      )}
+                    </Field>
+                  )}
                 </div>
                 <div className="flex flex-col">
                   {input("game", values.game)}
@@ -159,31 +169,54 @@ export default function EncounterCreate({
                     {input("end_time", values.endTime, "datetime-local")}
                   </div>
                   {input("max_participants", values.maxParticipants, "number")}
-                  <div className="mb-4">
-                    <label className="flex items-start gap-2 text-sm text-foreground">
-                      <input
-                        type="checkbox"
-                        name="is_public"
-                        defaultChecked={values.isPublic}
-                        aria-describedby="id_is_public_help"
-                        className="mt-0.5 size-4"
-                      />
-                      {t("Public encounter")}
-                    </label>
-                    <p id="id_is_public_help" className="text-xs mt-1 text-foreground-muted">
-                      {t(
-                        "Listed for everyone on the events page. Anyone with the link can always view it.",
-                      )}
-                    </p>
-                  </div>
+                  {canPublish && (
+                    <div className="mb-4">
+                      <label className="flex items-start gap-2 text-sm text-foreground">
+                        <input
+                          type="checkbox"
+                          name="is_public"
+                          defaultChecked={values.isPublic}
+                          aria-describedby="id_is_public_help"
+                          className="mt-0.5 size-4"
+                        />
+                        {t("Public encounter")}
+                      </label>
+                      <p id="id_is_public_help" className="text-xs mt-1 text-foreground-muted">
+                        {t(
+                          "Listed for everyone on the events page. Anyone with the link can always view it.",
+                        )}
+                      </p>
+                    </div>
+                  )}
                   <div className="mt-2 md:mt-auto md:ml-auto md:pt-4">
                     <button type="submit" className="btn btn-primary" disabled={busy}>
-                      {t("Create encounter")}
+                      {editing ? t("Save changes") : t("Create encounter")}
                     </button>
                   </div>
                 </div>
               </div>
             </form>
+            {editing && (
+              <div className="mt-6 pt-4 border-t border-border">
+                <form
+                  method="post"
+                  action={editing.deleteAction}
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    if (globalThis.confirm(t("Are you sure you want to delete this encounter?"))) {
+                      router.post(editing.deleteAction);
+                    }
+                  }}
+                >
+                  <button
+                    type="submit"
+                    className="text-xs text-foreground-secondary hover:text-danger transition-colors"
+                  >
+                    {t("Delete encounter")}
+                  </button>
+                </form>
+              </div>
+            )}
           </div>
         </div>
       </div>

@@ -244,12 +244,17 @@ impl Middleware for ReportFaults {
     async fn handle(&self, request: Request, next: Next) -> laravel::Result<Response> {
         let path = request.uri().path().to_owned();
         let session_key = django_session::session_key(&request);
-        let response = next.run(request).await;
+        let (response, exceptions) = FAULT
+            .scope(std::cell::RefCell::default(), async {
+                let response = next.run(request).await;
+                (response, FAULT.with(std::cell::RefCell::take))
+            })
+            .await;
         if response.status().is_server_error() && !crate::deployment::settings().posthog_api_key.is_empty() {
             let status = response.status().as_u16();
             // NOTE: the database may be what failed; the report is best-effort and never
             // replaces the error page.
-            if let Err(error) = enqueue_fault(session_key, path, status).await {
+            if let Err(error) = enqueue_fault(session_key, path, status, exceptions).await {
                 tracing::warn!(%error, "Could not report an exception to PostHog");
             }
         }
@@ -257,7 +262,46 @@ impl Middleware for ReportFaults {
     }
 }
 
-async fn enqueue_fault(session_key: Option<String>, path: String, status: u16) -> laravel::Result<()> {
+tokio::task_local! {
+    /// The failure the request's error handler reported, kept for the fault report.
+    static FAULT: std::cell::RefCell<Vec<crate::jobs::Exception>>;
+}
+
+/// The longest error message a report carries.
+const MAX_VALUE_LENGTH: usize = 1024;
+
+/// Keeps a failure for the request's fault report: posthog-python's `$exception_list`, the
+/// raised error first and each cause after it.
+pub(crate) fn keep_fault(error: &laravel::Error) {
+    let name = error.type_name();
+    let (module, kind) = name.rsplit_once("::").unwrap_or(("", name));
+    let location = error.location();
+    let exceptions = error
+        .chain()
+        .enumerate()
+        .map(|(index, cause)| {
+            let raised = index == 0;
+            crate::jobs::Exception {
+                module: if raised { module.to_owned() } else { String::new() },
+                kind: if raised { kind.to_owned() } else { "Error".to_owned() },
+                value: cause.to_string().chars().take(MAX_VALUE_LENGTH).collect(),
+                file: location.filter(|_| raised).map(|at| at.file().to_owned()),
+                line: location.filter(|_| raised).map(std::panic::Location::line),
+            }
+        })
+        .collect();
+    // NOTE: a failure outside a request (a job, a command) has no report to join.
+    FAULT
+        .try_with(|slot| *slot.borrow_mut() = exceptions)
+        .unwrap_or_default();
+}
+
+async fn enqueue_fault(
+    session_key: Option<String>,
+    path: String,
+    status: u16,
+    exceptions: Vec<crate::jobs::Exception>,
+) -> laravel::Result<()> {
     let now = laravel::now().timestamp();
     let user_id = match session_key {
         Some(key) => {
@@ -276,17 +320,72 @@ async fn enqueue_fault(session_key: Option<String>, path: String, status: u16) -
         distinct_id,
         path: safe_path(&path),
         status,
+        exceptions,
     };
     crate::write::transaction(async |_| crate::jobs::dispatch(&job).await).await
 }
 
-/// The `$exception` event Django's `capture_exception` sends, with what this server knows of the
-/// fault: the status it answered.
+/// posthog-python's `$exception_list`: each error with its mechanism, a cause linked to the
+/// error it caused, and the raised one's frame. Without the handler's error, the status.
+fn exception_list(status: u16, exceptions: &[crate::jobs::Exception]) -> serde_json::Value {
+    if exceptions.is_empty() {
+        return serde_json::json!([{
+            "type": "ServerError",
+            "value": format!("HTTP {status}"),
+            "mechanism": { "type": "generic", "handled": true, "synthetic": false, "exception_id": 0 },
+        }]);
+    }
+    exceptions
+        .iter()
+        .enumerate()
+        .map(|(index, exception)| {
+            let mut mechanism = serde_json::Map::new();
+            mechanism.insert("type".to_owned(), "generic".into());
+            mechanism.insert("handled".to_owned(), true.into());
+            mechanism.insert("synthetic".to_owned(), false.into());
+            mechanism.insert("exception_id".to_owned(), index.into());
+            if let Some(parent) = index.checked_sub(1) {
+                mechanism.insert("parent_id".to_owned(), parent.into());
+                mechanism.insert("source".to_owned(), "__cause__".into());
+            }
+            let mut entry = serde_json::Map::new();
+            entry.insert("mechanism".to_owned(), mechanism.into());
+            entry.insert("module".to_owned(), exception.module.clone().into());
+            entry.insert("type".to_owned(), exception.kind.clone().into());
+            entry.insert("value".to_owned(), exception.value.clone().into());
+            if let (Some(file), Some(line)) = (&exception.file, exception.line) {
+                entry.insert(
+                    "stacktrace".to_owned(),
+                    serde_json::json!({
+                        "type": "raw",
+                        "frames": [{
+                            "platform": "custom",
+                            "lang": "rust",
+                            "filename": file,
+                            "lineno": line,
+                            "in_app": true,
+                            "resolved": true,
+                        }],
+                    }),
+                );
+            }
+            serde_json::Value::Object(entry)
+        })
+        .collect()
+}
+
+/// The `$exception` event Django's `capture_exception` sends: the error, its causes and where it
+/// was raised, or, when the handler's error was not seen, the status it answered.
 ///
 /// # Errors
 ///
 /// Returns the HTTP client's error, or `PostHog`'s refusal, so the job retries.
-pub(crate) async fn capture_fault(distinct_id: &str, path: &str, status: u16) -> laravel::Result<bool> {
+pub(crate) async fn capture_fault(
+    distinct_id: &str,
+    path: &str,
+    status: u16,
+    exceptions: &[crate::jobs::Exception],
+) -> laravel::Result<bool> {
     let settings = crate::deployment::settings();
     let (api_key, host) = (settings.posthog_api_key, settings.posthog_host);
     if api_key.is_empty() {
@@ -301,7 +400,8 @@ pub(crate) async fn capture_fault(distinct_id: &str, path: &str, status: u16) ->
             "$geoip_disable": true,
             "path": path,
             "environment": environment(),
-            "$exception_list": [{ "type": "ServerError", "value": format!("HTTP {status}") }],
+            "$exception_list": exception_list(status, exceptions),
+            "$exception_level": "error",
         },
     });
     let answer = laravel::http::client::post(format!("{}/i/v0/e/", host.trim_end_matches('/')))

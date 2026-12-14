@@ -43,7 +43,7 @@ const PARLEY_MESSAGE_LIFETIME_DAYS: i64 = 365;
 const STAFF_CASE_RETENTION_DAYS: i64 = 3 * 365;
 /// Django's `PRINTABLES_REMINDER_LEAD_TIME`: two days.
 const PRINTABLES_REMINDER_LEAD_HOURS: i64 = 2 * 24;
-const NOTIFICATION_TITLE_MAX_LENGTH: usize = 255;
+pub(crate) const NOTIFICATION_TITLE_MAX_LENGTH: usize = 255;
 const HOUR_MINUTES: i64 = 60;
 const DAY_MINUTES: i64 = 24 * 60;
 
@@ -91,6 +91,8 @@ pub enum Job {
         distinct_id: String,
         path: String,
         status: u16,
+        #[serde(default)]
+        exceptions: Vec<Exception>,
     },
     /// One of Django's periodic sweeps (`inits/sweeps.py`).
     Sweep { sweep: Sweep },
@@ -109,6 +111,20 @@ pub struct Mail {
     // Extra headers, such as RFC 8058's one-click `List-Unsubscribe`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub headers: Vec<(String, String)>,
+    // An iTIP calendar part beside the text (Django's `compose_calendar_mail`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub calendar: Option<Calendar>,
+}
+
+/// A `text/calendar` alternative: the iTIP method and the iCalendar text.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Calendar {
+    pub method: String,
+    pub ics: String,
+}
+
+impl mail::TransportOption for Calendar {
+    const NAME: &'static str = "zagrajmy.calendar";
 }
 
 impl Mail {
@@ -121,6 +137,7 @@ impl Mail {
             from: None,
             reply_to: None,
             headers: Vec::new(),
+            calendar: None,
         }
     }
 }
@@ -138,6 +155,9 @@ impl Mailable for Mail {
         }
         for (name, value) in &self.headers {
             message = message.header(name.as_str(), value.as_str());
+        }
+        if let Some(calendar) = &self.calendar {
+            message = message.with(calendar.clone());
         }
         Ok(message)
     }
@@ -270,6 +290,16 @@ impl Job {
             | Self::FaultReport { .. } => None,
         }
     }
+}
+
+/// One error of a fault, as posthog-python's `$exception_list` names it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Exception {
+    pub module: String,
+    pub kind: String,
+    pub value: String,
+    pub file: Option<String>,
+    pub line: Option<u32>,
 }
 
 /// Adds a job, due now, to the transaction this runs in.
@@ -606,8 +636,9 @@ async fn perform(job: &Job, now: Timestamp) -> laravel::Result<()> {
             distinct_id,
             path,
             status,
+            exceptions,
         } => {
-            if crate::analytics::capture_fault(distinct_id, path, *status).await? {
+            if crate::analytics::capture_fault(distinct_id, path, *status, exceptions).await? {
                 tracing::info!(path, status, "fault reported to PostHog");
             }
         }
@@ -882,7 +913,7 @@ async fn close_stale_listings(now: Timestamp) -> laravel::Result<u64> {
 }
 
 /// Django's `absolute_url(…, domain=ROOT_DOMAIN)`: the first site's domain.
-async fn root_origin() -> laravel::Result<String> {
+pub(crate) async fn root_origin() -> laravel::Result<String> {
     let domain = db::query!("SELECT domain FROM django_site WHERE id = 1")
         .scalar::<String>()
         .await?

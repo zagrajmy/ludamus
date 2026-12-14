@@ -23,6 +23,10 @@ pub(crate) struct Deployment {
     pub(crate) parley_agent_host: String,
     #[env("MAIL_POSTAL_ADDRESS")]
     pub(crate) mail_postal_address: String,
+    #[env("ENCOUNTER_REPLY_EMAIL")]
+    pub(crate) encounter_reply_email: String,
+    #[env("ENCOUNTER_REPLY_WEBHOOK_SECRET")]
+    pub(crate) encounter_reply_webhook_secret: String,
     #[env("SESSION_COOKIE_DOMAIN")]
     pub(crate) session_cookie_domain: String,
     #[env("ALLOWED_HOSTS", default = "localhost")]

@@ -748,12 +748,13 @@ async fn checked_requests(
 }
 
 /// Writes one person's enroll or waitlist choice: the row they hold changes, or one is made.
+/// Returns whether the row is new: a sign-up, not a change of mind.
 pub(crate) async fn write_status(
     tx: &mut db::AnyTransaction<'_>,
     session_id: i64,
     user_id: i64,
     status: &str,
-) -> laravel::Result<()> {
+) -> laravel::Result<bool> {
     let now = stored(laravel::time::Timestamp::now());
     let updated = db::query!(
         tx,
@@ -772,7 +773,7 @@ pub(crate) async fn write_status(
         .insert()
         .await?;
     }
-    Ok(())
+    Ok(updated == 0)
 }
 
 /// Who stands in the way of one person's enroll or waitlist choice.
@@ -798,7 +799,7 @@ impl Standings {
 
 /// Django's `MemberEnrollmentService._take`, under the lock.
 async fn take(
-    page: &Page,
+    (page, origin): (&Page, &str),
     submitted: &HashMap<i64, String>,
     asked: &[(i64, Choice)],
 ) -> laravel::Result<Result<Outcome, Refusal>> {
@@ -828,6 +829,7 @@ async fn take(
             conflicted: overlapping(session, &enrolling, false).await?,
         };
         let mut outcome = Outcome::default();
+        let mut signed_up: Vec<(i64, String)> = Vec::new();
         let mut ordered = changes;
         ordered.sort_by_key(|(_, choice)| *choice != Choice::Cancel);
         for (user_id, choice) in ordered {
@@ -850,7 +852,9 @@ async fn take(
                 outcome.skipped.push(format!("{name} ({})", skip_label(skip)));
             } else {
                 let status = status_of(choice).unwrap_or("waiting");
-                write_status(tx, session_id, user_id, status).await?;
+                if write_status(tx, session_id, user_id, status).await? {
+                    signed_up.push((user_id, name.clone()));
+                }
                 if status == "confirmed" {
                     outcome.enrolled.push(name);
                 } else {
@@ -866,6 +870,7 @@ async fn take(
             skipped = outcome.skipped.len(),
             "enrollment submit committed"
         );
+        crate::shadowban_notice::notify_signups(session_id, &signed_up, origin).await?;
         Ok(Ok(outcome))
     })
     .await
@@ -1371,7 +1376,7 @@ pub(crate) async fn submit(
         )
         .await;
     }
-    let outcome = match take(&page, &submitted, &asked).await? {
+    let outcome = match take((&page, &context.sphere_origin()), &submitted, &asked).await? {
         Ok(outcome) => outcome,
         Err(refusal) => return refuse(&context, Some(&page.session), &refusal, footer, viewer_id).await,
     };

@@ -1531,6 +1531,201 @@ mod mcp {
         Ok(())
     }
 
+    async fn insert_report(reporter_id: i64, message_id: i64, case_id: i64) -> laravel::Result<i64> {
+        let id = db::query!(
+            "INSERT INTO parley_report (room_id, message_id, reason, created_at, resolved_at, reporter_id, sphere_id,
+                   author_name, body, reported_user_id, decision, decision_text, ground, legal_provision, status,
+                   case_id)
+             VALUES ('sphere-1', {message_id}, 'abuse', '2030-01-01 00:00:00', NULL, {reporter_id}, 1, 'user3',
+                   'rude', 3, '', '', '', '', 'open', {case_id})
+             RETURNING id"
+        )
+        .insert_returning_id()
+        .await?;
+        Ok(id.unwrap_or_default())
+    }
+
+    /// A tool's answer, read back from the text Django's server writes it as.
+    fn outcome(body: &Value) -> Value {
+        body.pointer("/result/content/0/text")
+            .and_then(Value::as_str)
+            .and_then(|text| serde_json::from_str(text).ok())
+            .unwrap_or(Value::Null)
+    }
+
+    async fn insert_case() -> laravel::Result<i64> {
+        let id = db::query!(
+            "INSERT INTO moderation_case (created_at, status) VALUES ('2030-01-01 00:00:00', 'open') RETURNING id"
+        )
+        .insert_returning_id()
+        .await?;
+        Ok(id.unwrap_or_default())
+    }
+
+    async fn seed_moderation() -> laravel::Result<String> {
+        seed().await?;
+        db::query!("UPDATE \"user\" SET email = 'user3@example.test' WHERE id = 3")
+            .update()
+            .await?;
+        Ok(format!("Bearer {}", token(&json!({ "user_id": MAINTAINER }))))
+    }
+
+    const STATEMENTS: &str = "SELECT COUNT(*) FROM statement_of_reasons WHERE user_id = $1";
+
+    /// Django's `decide_notices` action through the maintainer endpoint: a verdict that does
+    /// not hold together closes nothing, a notice closes once, the affected account hears
+    /// once, and an organizer token is not served the tool.
+    #[laravel::test(app = mcp_app)]
+    async fn a_notice_is_decided_once_and_its_account_hears_once(app: Application) -> laravel::Result<()> {
+        let maintainer = seed_moderation().await?;
+        let case_id = insert_case().await?;
+        let notice = db::query!(
+            "INSERT INTO content_notice (url, category, explanation, reporter_name, reporter_email, language, status,
+                   decision, ground, legal_provision, decision_text, created_at, case_id)
+             VALUES ('https://panel.test/x', 'other', 'bad', 'R', 'reporter@example.test', 'en', 'open', '', '', '',
+                   '', '2030-01-01 00:00:00', {case_id})
+             RETURNING id"
+        )
+        .insert_returning_id()
+        .await?
+        .unwrap_or_default();
+        let organizer = format!("Bearer {}", organizer_token(MANAGER, 1, 1));
+        let removal = json!({ "notice_ids": [notice], "status": "actioned", "decision": "content_removed",
+            "ground": "terms_4_1_4", "decision_text": "The post insulted players.", "affected_account": "user3" });
+
+        app.post("/mcp/organizer/")
+            .header("Authorization", &organizer)
+            .json(call("decide_notice", &removal))
+            .await
+            .assert_json_path("error.code", -32602);
+        app.post("/mcp/")
+            .header("Authorization", &maintainer)
+            .json(call(
+                "decide_notice",
+                &json!({ "notice_ids": [notice], "status": "actioned", "decision_text": "x" }),
+            ))
+            .await
+            .assert_json_path("result.isError", true)
+            .assert_json_path(
+                "result.content.0.text",
+                "An actioned report names the action taken and its ground.",
+            );
+        let open = "SELECT COUNT(*) FROM content_notice WHERE status = 'open' AND id = $1";
+        assert_eq!(count(open, notice).await?, 1, "a refused verdict closes nothing");
+
+        let first = outcome(
+            &app.post("/mcp/")
+                .header("Authorization", &maintainer)
+                .json(call("decide_notice", &removal))
+                .await
+                .json(),
+        );
+        assert_eq!(first["decided"], json!(1), "{first}");
+        assert_eq!(first["statements_mailed"], json!(1));
+        let again = outcome(
+            &app.post("/mcp/")
+                .header("Authorization", &maintainer)
+                .json(call("decide_notice", &removal))
+                .await
+                .json(),
+        );
+        assert_eq!(again["decided"], json!(0), "a closed notice is not decided again");
+        assert_eq!(count(STATEMENTS, 3).await?, 1, "the affected account hears once");
+        Ok(())
+    }
+
+    /// Django's `delete_reported_messages` and `decide_chat_reports`: a chat that does not
+    /// answer leaves its reports open, and a message's author hears once for all its reports.
+    #[laravel::test(app = mcp_app)]
+    async fn a_reported_message_is_explained_once_to_its_author(app: Application) -> laravel::Result<()> {
+        let maintainer = seed_moderation().await?;
+        let chat_case = insert_case().await?;
+        let first = insert_report(MANAGER, 7, chat_case).await?;
+        let second = insert_report(MAINTAINER, 7, chat_case).await?;
+
+        let removal = outcome(
+            &app.post("/mcp/")
+                .header("Authorization", &maintainer)
+                .json(call(
+                    "delete_reported_messages",
+                    &json!({ "report_ids": [first], "ground": "terms_4_1_4", "decision_text": "Removed." }),
+                ))
+                .await
+                .json(),
+        );
+        assert_eq!(removal["failed"], json!(1));
+        assert_eq!(removal["decided"], json!(0));
+        let open = "SELECT COUNT(*) FROM parley_report WHERE status = 'open' AND resolved_at IS NULL AND case_id = $1";
+        assert_eq!(
+            count(open, chat_case).await?,
+            2,
+            "a chat that does not answer leaves its reports open"
+        );
+
+        let warned = outcome(
+            &app.post("/mcp/")
+                .header("Authorization", &maintainer)
+                .json(call(
+                    "decide_chat_report",
+                    &json!({ "report_ids": [first, second], "status": "actioned", "decision": "warning",
+                        "ground": "terms_4_1_4", "decision_text": "A warning." }),
+                ))
+                .await
+                .json(),
+        );
+        assert_eq!(warned["decided"], json!(2));
+        assert_eq!(count(STATEMENTS, 3).await?, 1, "one statement for the one message");
+        Ok(())
+    }
+
+    /// The Users admin's statement of reasons and age range: a statement missing a term Art.
+    /// 17(3) needs goes nowhere, an unknown account gets nothing, and below 13 an account is
+    /// disabled.
+    #[laravel::test(app = mcp_app)]
+    async fn a_statement_and_an_age_range_reach_only_the_accounts_named(app: Application) -> laravel::Result<()> {
+        let maintainer = seed_moderation().await?;
+        let tool = |name: &str, arguments: Value| {
+            app.post("/mcp/")
+                .header("Authorization", &maintainer)
+                .json(call(name, &arguments))
+        };
+        let suspension = json!({ "user_ids": [3, 999], "decision": "account_suspended", "ground": "terms_4_1_2",
+            "facts": "A second account." });
+        tool("send_statement_of_reasons", suspension)
+            .await
+            .assert_json_path("result.isError", true)
+            .assert_json_path("result.content.0.text", "Say until when the account is suspended.");
+        let sent = outcome(
+            &tool(
+                "send_statement_of_reasons",
+                json!({ "user_ids": [3, 999], "decision": "account_suspended", "ground": "terms_4_1_2",
+                    "suspended_until": "2031-02-03", "facts": "A second account." }),
+            )
+            .await
+            .json(),
+        );
+        assert_eq!(sent["statements_mailed"], json!(1));
+        assert_eq!(count(STATEMENTS, 3).await?, 1, "an unknown account gets nothing");
+        let closed = "SELECT COUNT(*) FROM moderation_case WHERE status = 'closed' AND $1 = 1";
+        assert_eq!(
+            count(closed, 1).await?,
+            1,
+            "staff's own action files its own closed case"
+        );
+
+        tool("set_user_age_band", json!({ "user": "user1", "age_band": "13_15" }))
+            .await
+            .assert_json_path("result.isError", false);
+        tool("set_user_age_band", json!({ "user": "user3", "age_band": "under_13" }))
+            .await
+            .assert_json_path("result.isError", false);
+        let band = "SELECT COUNT(*) FROM \"user\" WHERE age_band = '13_15' AND id = $1";
+        assert_eq!(count(band, MANAGER).await?, 1);
+        assert_eq!(user_flags(STRANGER).await?, "000", "below 13 the account is disabled");
+        assert_eq!(user_flags(MANAGER).await?, "001", "13 to 15 stays active");
+        Ok(())
+    }
+
     /// The admin's sphere membership inline and its "restore deleted events" action, through
     /// the maintainer endpoint: a foreign or unknown sphere, account or event changes nothing.
     #[laravel::test(app = mcp_app)]

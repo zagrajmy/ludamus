@@ -65,6 +65,15 @@ async fn sphere_by_domain(domain: &str) -> laravel::Result<Option<Sphere>> {
     .await
 }
 
+/// The root sphere's domain, where links to the site's own pages point.
+///
+/// # Errors
+///
+/// Returns the database's error, or a 500 when the root sphere is missing.
+pub(crate) async fn root_domain() -> laravel::Result<String> {
+    Ok(sphere_by_site(1).await?.or_abort(500)?.domain)
+}
+
 async fn sphere_by_site(site_id: i64) -> laravel::Result<Option<Sphere>> {
     db::query!(
         "SELECT sphere.id AS id, sphere.name AS name, sphere.logo AS logo, sphere.encounters_policy AS encounters_policy, django_site.domain AS domain \

@@ -2,8 +2,7 @@
 //! env file Django's compose stack runs with runs this server too.
 //!
 //! [`derived`] turns Django's variables into the framework's (`SECRET_KEY` into `APP_KEY` and
-//! `DJANGO_SECRET_KEY`, `USE_POSTGRES` and `DB_*` into `DATABASE_URL`, `EMAIL_URL` into the
-//! mailer), never over a framework variable that is already set. [`check`] refuses to start on a
+//! `DJANGO_SECRET_KEY`, `USE_POSTGRES` and `DB_*` into `DATABASE_URL`), never over a framework variable that is already set. [`check`] refuses to start on a
 //! setting this server cannot honour, naming the variable and never its value; [`notices`]
 //! names the settings that have no job here, so none is ignored without a word.
 
@@ -80,36 +79,6 @@ fn database(env: &Env) -> Vec<(&'static str, String)> {
     })
 }
 
-/// The transports `EMAIL_URL` may name here: django-environ's console and file backends.
-enum Mailer {
-    Log,
-    File(String),
-    Unsupported,
-}
-
-fn mailer(url: &str) -> Mailer {
-    let (scheme, rest) = url.split_once("://").unwrap_or((url, ""));
-    match scheme {
-        "consolemail" | "dummymail" => Mailer::Log,
-        "filemail" => Mailer::File(rest.split(['?', '#']).next().unwrap_or_default().to_owned()),
-        _ => Mailer::Unsupported,
-    }
-}
-
-/// `"Zagrajmy <noreply@zagrajmy.net>"` as a name and an address.
-fn sender(from: &str) -> (Option<String>, String) {
-    match from.rsplit_once('<') {
-        Some((name, address)) => {
-            let name = name.trim().trim_matches('"').trim();
-            (
-                (!name.is_empty()).then(|| name.to_owned()),
-                address.trim_end_matches('>').trim().to_owned(),
-            )
-        }
-        None => (None, from.trim().to_owned()),
-    }
-}
-
 /// The framework's variables Django's env file implies, for each one not already set.
 #[must_use]
 pub fn derived(env: &Env) -> Vec<(String, String)> {
@@ -131,17 +100,6 @@ pub fn derived(env: &Env) -> Vec<(String, String)> {
         vars.push(("APP_URL", format!("{scheme}://{root}")));
     }
     vars.extend(database(env));
-    match get(env, "EMAIL_URL").as_deref().map(mailer) {
-        Some(Mailer::Log) => vars.push(("MAIL_MAILER", "log".to_owned())),
-        Some(Mailer::File(directory)) => {
-            vars.push(("MAIL_MAILER", "file".to_owned()));
-            vars.push(("MAIL_FILE_DIR", directory));
-        }
-        Some(Mailer::Unsupported) | None => {}
-    }
-    let (name, address) = sender(&get(env, "DEFAULT_FROM_EMAIL").unwrap_or_else(|| DEFAULT_FROM_EMAIL.to_owned()));
-    vars.push(("MAIL_FROM_ADDRESS", address));
-    vars.extend(name.map(|name| ("MAIL_FROM_NAME", name)));
     // NOTE: the framework's own session holds the CSRF token, as Django's `csrftoken` cookie does:
     // Django keeps that cookie a year (`CSRF_COOKIE_AGE`) and Secure in production.
     vars.push(("SESSION_LIFETIME", CSRF_COOKIE_AGE_MINUTES.to_string()));
@@ -155,7 +113,6 @@ pub fn derived(env: &Env) -> Vec<(String, String)> {
         .collect()
 }
 
-const DEFAULT_FROM_EMAIL: &str = "Zagrajmy <noreply@zagrajmy.net>";
 /// Django's `CSRF_COOKIE_AGE`, 52 weeks.
 const CSRF_COOKIE_AGE_MINUTES: u32 = 60 * 24 * 7 * 52;
 
@@ -164,20 +121,10 @@ const PARLEY_DEV_KEY_FINGERPRINT: &str = "ea6891a6b117bb28a671edec882ab38b8a26a4
 const PARLEY_DEV_MENTIONS_SECRET: &str = "parley-dev-mentions-secret-not-for-production";
 
 /// Settings this server has no feature for yet: set, they would be ignored, so it does not start.
-const NOT_PORTED: [(&str, &str); 3] = [
-    (
-        "ENCOUNTER_REPLY_EMAIL",
-        "calendar replies to encounter invites are not ported (RELEASE.md row 2)",
-    ),
-    (
-        "ENCOUNTER_REPLY_WEBHOOK_SECRET",
-        "the calendar-reply hook /hooks/calendar-replies is not ported (RELEASE.md row 2)",
-    ),
-    (
-        "STRIPE_BILLING_WEBHOOK_SECRET",
-        "the yearly plan's billing webhook is not ported",
-    ),
-];
+const NOT_PORTED: [(&str, &str); 1] = [(
+    "STRIPE_BILLING_WEBHOOK_SECRET",
+    "the yearly plan's billing webhook is not ported",
+)];
 
 /// Django's settings for a person's laptop or the test suite, and Django's own machinery: read by
 /// nothing here.
@@ -212,14 +159,6 @@ pub fn check(env: &Env) -> Result<(), Vec<String>> {
         if get(env, key).is_some() {
             problems.push(format!("{key} is set, but {why}"));
         }
-    }
-    if let Some(url) = get(env, "EMAIL_URL")
-        && matches!(mailer(&url), Mailer::Unsupported)
-    {
-        let scheme = url.split_once("://").map_or("", |(scheme, _)| scheme);
-        problems.push(format!(
-            "EMAIL_URL names the `{scheme}` transport; this server sends with consolemail:// and filemail:// only"
-        ));
     }
     if let Some(mode) = get(env, "SCHEDULER_MODE")
         && mode != "dbos"
@@ -345,7 +284,6 @@ mod tests {
             ("DB_PASSWORD", "p@ss word"),
             ("DB_HOST", "db"),
             ("DB_PORT", "5432"),
-            ("EMAIL_URL", "consolemail://"),
         ]));
         assert_eq!(value(&vars, "DJANGO_SECRET_KEY"), Some("s3cret"));
         assert_eq!(value(&vars, "APP_ENV"), Some("production"));
@@ -356,9 +294,6 @@ mod tests {
             value(&vars, "DATABASE_URL"),
             Some("postgres://ludamus:p%40ss%20word@db:5432/ludamus")
         );
-        assert_eq!(value(&vars, "MAIL_MAILER"), Some("log"));
-        assert_eq!(value(&vars, "MAIL_FROM_ADDRESS"), Some("noreply@zagrajmy.net"));
-        assert_eq!(value(&vars, "MAIL_FROM_NAME"), Some("Zagrajmy"));
         assert_eq!(value(&vars, "SESSION_SECURE_COOKIE"), Some("true"));
         assert_eq!(value(&vars, "LOG_FORMAT"), Some("json"));
         let key = value(&vars, "APP_KEY").unwrap_or_default();
@@ -390,15 +325,9 @@ mod tests {
     }
 
     #[test]
-    fn sqlite_and_a_file_mailer_as_djangos_e2e_server_has_them() {
-        let vars = derived(&env(&[
-            ("ENV", "test"),
-            ("DB_NAME", "dev.e2e.sqlite3"),
-            ("EMAIL_URL", "filemail:///tests/e2e/.e2e-mail"),
-        ]));
+    fn sqlite_as_djangos_e2e_server_has_it() {
+        let vars = derived(&env(&[("ENV", "test"), ("DB_NAME", "dev.e2e.sqlite3")]));
         assert_eq!(value(&vars, "DATABASE_URL"), Some("sqlite://dev.e2e.sqlite3?mode=rwc"));
-        assert_eq!(value(&vars, "MAIL_MAILER"), Some("file"));
-        assert_eq!(value(&vars, "MAIL_FILE_DIR"), Some("/tests/e2e/.e2e-mail"));
         assert_eq!(value(&vars, "SESSION_SECURE_COOKIE"), Some("false"));
         assert_eq!(value(&vars, "LOG_FORMAT"), None);
     }
@@ -408,8 +337,7 @@ mod tests {
         let problems = check(&env(&[
             ("ENV", "production"),
             ("SECRET_KEY", "s3cret"),
-            ("EMAIL_URL", "smtp+tls://user:hunter2@mail.example:587"),
-            ("ENCOUNTER_REPLY_WEBHOOK_SECRET", "hunter3"),
+            ("STRIPE_BILLING_WEBHOOK_SECRET", "hunter3"),
             ("SCHEDULER_MODE", "cron"),
             ("USE_POSTGRES", "1"),
             ("DB_NAME", "ludamus"),
@@ -419,8 +347,7 @@ mod tests {
         .unwrap_or_default();
         let text = problems.join("\n");
         for name in [
-            "EMAIL_URL",
-            "ENCOUNTER_REPLY_WEBHOOK_SECRET",
+            "STRIPE_BILLING_WEBHOOK_SECRET",
             "SCHEDULER_MODE",
             "DB_USER",
             "DB_HOST",

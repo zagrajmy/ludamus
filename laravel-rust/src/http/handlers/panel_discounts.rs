@@ -1,6 +1,7 @@
 //! Django's discounts roster (`DiscountsPageView`, `DiscountCreatePageView`,
-//! `DiscountDeleteActionView`): every facilitator of the event with the discount they hold,
-//! narrowed by accreditation, a discount assigned from a dialog and removed again. Every id
+//! `DiscountEditPageView`, `DiscountDeleteActionView`, `DiscountSyncActionView`): every
+//! facilitator of the event with the discount they hold, narrowed by accreditation, a discount
+//! assigned from a dialog, edited, removed, or derived from the agenda by the rules. Every id
 //! the request names is scoped to the event.
 
 use laravel::db;
@@ -147,13 +148,7 @@ pub(crate) async fn index(Params(slug): Params<String>, request: Request) -> lar
             label: panel.t(label),
         })
         .collect();
-    let kinds: Vec<Choice> = [(DiscountKind::Percent, "Percent"), (DiscountKind::Amount, "Amount")]
-        .into_iter()
-        .map(|(kind, label)| Choice {
-            value: kind.value().to_owned(),
-            label: panel.t(label),
-        })
-        .collect();
+    let kinds = kind_choices(&panel);
     let back = roster_url(&panel, &accreditation);
     panel.set_title("Discounts");
     let chrome = panel.chrome().await?;
@@ -265,5 +260,139 @@ pub(crate) async fn destroy(
     }
     tracing::info!(event_id, discount_id, user_id = panel.user_id, "discount removed");
     inertia::flash("success", panel.t("Discount removed successfully."))?;
+    Ok(Redirect::to(back).into_response())
+}
+
+/// Django's GET on the assign URL: the roster with that facilitator's dialog open.
+pub(crate) async fn assign_page(
+    Params((slug, facilitator_id)): Params<(String, i64)>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let panel = panel!(request, slug, true);
+    let event_id = panel.event.id;
+    let owned: Option<Named> = db::query!(
+        "SELECT id, display_name AS name FROM facilitator
+          WHERE id = {facilitator_id} AND event_id = {event_id} AND deleted_at IS NULL"
+    )
+    .select_one_as()
+    .await?;
+    if owned.is_none() {
+        inertia::flash("error", panel.t("Facilitator not found."))?;
+        return Ok(Redirect::to(safe_next(&request, panel.url("discounts/"))).into_response());
+    }
+    Ok(Redirect::to(format!("{}?assign={facilitator_id}", panel.url("discounts/"))).into_response())
+}
+
+#[derive(db::FromRow)]
+struct HeldRow {
+    name: String,
+    kind: String,
+    value: f64,
+    note: String,
+}
+
+/// The discount form, as stored or as typed.
+#[derive(Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+struct DiscountEditForm {
+    id: i64,
+    facilitator: String,
+    kind: String,
+    value: String,
+    note: String,
+}
+
+async fn held(event_id: i64, discount_id: i64) -> laravel::Result<Option<HeldRow>> {
+    db::query!(
+        "SELECT f.display_name AS name, d.kind AS kind,
+                CAST(d.value AS REAL) AS value, d.note AS note
+           FROM discount d JOIN facilitator f ON f.id = d.facilitator_id
+          WHERE d.id = {discount_id} AND d.event_id = {event_id} AND d.deleted_at IS NULL"
+    )
+    .select_one_as()
+    .await
+}
+
+fn kind_choices(panel: &Panel) -> Vec<Choice> {
+    [(DiscountKind::Percent, "Percent"), (DiscountKind::Amount, "Amount")]
+        .into_iter()
+        .map(|(kind, label)| Choice {
+            value: kind.value().to_owned(),
+            label: panel.t(label),
+        })
+        .collect()
+}
+
+/// Django's `panel/discounts/edit.html` for one of the event's live discounts.
+pub(crate) async fn edit(
+    Params((slug, discount_id)): Params<(String, i64)>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let panel = panel!(request, slug, false);
+    let back = safe_next(&request, panel.url("discounts/"));
+    let Some(row) = held(panel.event.id, discount_id).await? else {
+        inertia::flash("error", panel.t("Discount not found."))?;
+        return Ok(Redirect::to(back).into_response());
+    };
+    let form = DiscountEditForm {
+        id: discount_id,
+        facilitator: row.name,
+        kind: row.kind,
+        value: amount(row.value),
+        note: row.note,
+    };
+    let kinds = kind_choices(&panel);
+    panel.set_title("Edit discount");
+    let chrome = panel.chrome().await?;
+    let shell = panel.shell().await?;
+    Ok(inertia::render("Panel/DiscountEdit", props! { shell, chrome, form, kinds, back }).into_response())
+}
+
+/// Saves the form onto the discount; an edited discount is a hand-set one, which the agenda
+/// sync leaves alone (Django's `from_rules=False`).
+pub(crate) async fn update(
+    Params((slug, discount_id)): Params<(String, i64)>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let panel = panel!(request, slug, true);
+    let event_id = panel.event.id;
+    let back = safe_next(&request, panel.url("discounts/"));
+    if held(event_id, discount_id).await?.is_none() {
+        inertia::flash("error", panel.t("Discount not found."))?;
+        return Ok(Redirect::to(back).into_response());
+    }
+    let (kind, value, note) = clean(&panel, request.parse()?)?;
+    let kind = kind.value();
+    let now = panel.context.now_stored();
+    let changed = db::query!(
+        "UPDATE discount SET kind = {kind}, value = {value}, note = {note}, from_rules = FALSE,
+                modification_time = {now}
+          WHERE id = {discount_id} AND event_id = {event_id} AND deleted_at IS NULL"
+    )
+    .update()
+    .await?;
+    if changed == 0 {
+        inertia::flash("error", panel.t("Discount not found."))?;
+        return Ok(Redirect::to(back).into_response());
+    }
+    tracing::info!(event_id, discount_id, user_id = panel.user_id, "discount updated");
+    inertia::flash("success", panel.t("Discount updated successfully."))?;
+    Ok(Redirect::to(back).into_response())
+}
+
+/// Django's "Apply agenda": creators marked and unmarked, rule discounts set and withdrawn.
+pub(crate) async fn sync(Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
+    let panel = panel!(request, slug, true);
+    let back = safe_next(&request, panel.url("discounts/"));
+    let synced =
+        crate::discount_sync::apply_from_agenda(panel.event.id, panel.user_id, laravel::now().timestamp()).await?;
+    let message = panel
+        .t("Agenda applied — marked as creators: %(marked)d, unmarked: %(unmarked)d, discounts assigned: %(set)d, discounts withdrawn: %(cleared)d.")
+        .replace("%(marked)d", &synced.marked.to_string())
+        .replace("%(unmarked)d", &synced.unmarked.to_string())
+        .replace("%(set)d", &synced.set.to_string())
+        .replace("%(cleared)d", &synced.cleared.to_string());
+    inertia::flash("success", message)?;
     Ok(Redirect::to(back).into_response())
 }

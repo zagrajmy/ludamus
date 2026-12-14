@@ -31,7 +31,7 @@ fn keyed(key: &[u8]) -> Option<Hmac<Sha256>> {
     Hmac::<Sha256>::new_from_slice(key).ok()
 }
 
-fn salted_hmac(key_salt: &str, value: &[u8], secret: &str) -> Option<Vec<u8>> {
+pub(crate) fn salted_hmac(key_salt: &str, value: &[u8], secret: &str) -> Option<Vec<u8>> {
     let key = Sha256::digest(format!("{key_salt}{secret}").as_bytes());
     let mut mac = keyed(&key)?;
     mac.update(value);

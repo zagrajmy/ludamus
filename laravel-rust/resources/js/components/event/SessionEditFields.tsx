@@ -5,6 +5,7 @@ import type { SessionEditForm } from "../../generated/SessionEditForm";
 import { useT } from "../../i18n";
 import { Dropzone } from "../Dropzone";
 import { MarkdownTextarea } from "../MarkdownTextarea";
+import { PersonalFields } from "../PersonalFields";
 
 export type { SessionEditForm };
 export type EditErrors = Record<string, string | undefined>;
@@ -194,6 +195,16 @@ export function SessionEditFields({
           />
         </div>
       </fieldset>
+      {form.fields.length > 0 && (
+        <>
+          <input type="hidden" name="session_fields_submitted" value="1" />
+          <PersonalFields
+            fields={form.fields}
+            errors={errors}
+            customLabel={(question) => t("Custom value for: %(question)s", { question })}
+          />
+        </>
+      )}
     </div>
   );
 }

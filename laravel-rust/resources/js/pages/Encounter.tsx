@@ -14,9 +14,11 @@ import {
   checkCircleMini,
   clipboardDocumentSolid,
   mapPinMini,
+  pencilSquareMini,
   puzzlePieceMini,
   qrCodeMini,
   shareMini,
+  trashMini,
   usersMini,
 } from "../components/icons";
 import { translator } from "../i18n";
@@ -55,12 +57,12 @@ function CopyItem({ text, label, t }: { text: string; label: string; t: T }) {
   );
 }
 
-/** Django's `encounter/_organizer_actions.html` share menu and its QR dialog. */
+/** Django's `encounter/_organizer_actions.html`: the share menu with its QR dialog, edit and delete. */
 function OrganizerShare({ encounter, t }: { encounter: EncounterDetail; t: T }) {
   const qr = useRef<HTMLDialogElement>(null);
   return (
     <div className="card">
-      <div className="card-body">
+      <div className="card-body space-y-2">
         <DisclosureMenu
           id="encounter-share-menu"
           label={t("Share")}
@@ -89,6 +91,25 @@ function OrganizerShare({ encounter, t }: { encounter: EncounterDetail; t: T }) 
         >
           <img src={encounter.qrUrl} alt={t("QR Code")} className="size-64" />
         </dialog>
+        <a href={encounter.editUrl} className="btn btn-secondary text-sm w-full text-center">
+          <Icon icon={pencilSquareMini} className="h-4 w-4" />
+          {t("Edit encounter")}
+        </a>
+        <form
+          method="post"
+          action={encounter.deleteUrl}
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (globalThis.confirm(t("Are you sure you want to delete this encounter?"))) {
+              router.post(encounter.deleteUrl);
+            }
+          }}
+        >
+          <button type="submit" className="btn text-sm w-full text-danger hover:bg-danger-bg">
+            <Icon icon={trashMini} className="h-4 w-4" />
+            {t("Delete encounter")}
+          </button>
+        </form>
       </div>
     </div>
   );

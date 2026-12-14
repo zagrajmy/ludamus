@@ -122,6 +122,11 @@ const TOOLS: &[(&str, Kind)] = &[
     ("set_sphere_role", Kind::Maintainer),
     ("restore_event", Kind::Maintainer),
     ("send_notification", Kind::Maintainer),
+    ("decide_notice", Kind::Maintainer),
+    ("decide_chat_report", Kind::Maintainer),
+    ("delete_reported_messages", Kind::Maintainer),
+    ("send_statement_of_reasons", Kind::Maintainer),
+    ("set_user_age_band", Kind::Maintainer),
 ];
 
 const MAINTAINER_CATALOG: &str = include_str!("../../../resources/mcp/maintainer.jsonl");
@@ -188,6 +193,11 @@ async fn run(actor: &Actor, name: &str, args: Args) -> Outcome {
         "set_sphere_role" => admin::set_sphere_role(args).await,
         "restore_event" => admin::restore_event(args).await,
         "send_notification" => admin::send_notification(args).await,
+        "decide_notice" => admin::decide_notice(args).await,
+        "decide_chat_report" => admin::decide_chat_report(args).await,
+        "delete_reported_messages" => admin::delete_reported_messages(args).await,
+        "send_statement_of_reasons" => admin::send_statement_of_reasons(args).await,
+        "set_user_age_band" => admin::set_user_age_band(args).await,
         "create_announcement" => sphere::create_announcement(args).await,
         "update_announcement" => sphere::update_announcement(args).await,
         "delete_announcement" => sphere::delete_announcement(args).await,

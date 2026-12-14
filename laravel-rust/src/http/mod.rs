@@ -10,6 +10,7 @@ pub(crate) mod handlers {
     pub(crate) mod anonymous_enroll;
     pub(crate) mod auth0;
     pub(crate) mod board;
+    pub(crate) mod board_edit;
     pub(crate) mod board_responses;
     pub(crate) mod bookmark;
     pub(crate) mod command_menu;
@@ -25,6 +26,8 @@ pub(crate) mod handlers {
     pub(crate) mod crowd_safety;
     pub(crate) mod crowd_tickets;
     pub(crate) mod design;
+    pub(crate) mod encounter_edit;
+    pub(crate) mod encounter_replies;
     pub(crate) mod encounters;
     pub(crate) mod enroll;
     pub(crate) mod event;
@@ -45,6 +48,7 @@ pub(crate) mod handlers {
     pub(crate) mod panel_confirmations;
     pub(crate) mod panel_cover_designs;
     pub(crate) mod panel_dashboard;
+    pub(crate) mod panel_discount_rules;
     pub(crate) mod panel_discounts;
     pub(crate) mod panel_enrollment_windows;
     pub(crate) mod panel_event_create;

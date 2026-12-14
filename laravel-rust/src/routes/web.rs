@@ -388,6 +388,7 @@ fn cfp_routes(route: &mut Router) {
 fn organiser_routes(route: &mut Router) {
     use crate::http::handlers::panel_bans as bans;
     use crate::http::handlers::panel_confirmations as confirmations;
+    use crate::http::handlers::panel_discount_rules as discount_rules;
     use crate::http::handlers::panel_discounts as discounts;
     route.get("/panel/event/{slug}/timetable/confirmations/", confirmations::show);
     route.post(
@@ -403,7 +404,29 @@ fn organiser_routes(route: &mut Router) {
         confirmations::release,
     );
     route.get("/panel/event/{slug}/discounts/", discounts::index);
+    route.post("/panel/event/{slug}/discounts/do/sync", discounts::sync);
+    route.get(
+        "/panel/event/{slug}/discounts/{facilitator}/assign/",
+        discounts::assign_page,
+    );
     route.post("/panel/event/{slug}/discounts/{facilitator}/assign/", discounts::assign);
+    route.get("/panel/event/{slug}/discounts/{discount}/edit/", discounts::edit);
+    route.post("/panel/event/{slug}/discounts/{discount}/edit/", discounts::update);
+    route.get("/panel/event/{slug}/settings/discounts/", discount_rules::index);
+    route.get("/panel/event/{slug}/settings/discounts/create/", discount_rules::create);
+    route.post("/panel/event/{slug}/settings/discounts/create/", discount_rules::store);
+    route.get(
+        "/panel/event/{slug}/settings/discounts/{rule}/edit/",
+        discount_rules::edit,
+    );
+    route.post(
+        "/panel/event/{slug}/settings/discounts/{rule}/edit/",
+        discount_rules::update,
+    );
+    route.post(
+        "/panel/event/{slug}/settings/discounts/{rule}/do/delete",
+        discount_rules::destroy,
+    );
     route.post("/panel/event/{slug}/discounts/{discount}/do/delete", discounts::destroy);
     route.get("/panel/event/{slug}/bans/", bans::index);
     route.post("/panel/event/{slug}/bans/", bans::store);
@@ -491,6 +514,14 @@ fn encounter_routes(route: &mut Router) {
     use crate::http::handlers::encounters;
     route.get("/encounters/create/", encounters::create);
     route.post("/encounters/create/", encounters::store);
+    route.get(
+        "/encounters/{encounter}/edit/",
+        crate::http::handlers::encounter_edit::edit,
+    );
+    route.post(
+        "/encounters/{encounter}/edit/",
+        crate::http::handlers::encounter_edit::update,
+    );
     route.post("/encounters/{encounter}/do/delete", encounters::destroy);
     route.post("/encounters/{code}/do/rsvp", encounters::rsvp);
     route.post("/encounters/{code}/do/cancel-rsvp", encounters::cancel_rsvp);
@@ -633,6 +664,8 @@ fn board_routes(route: &mut Router) {
     route.get("/board/create/", board::create);
     route.post("/board/create/", board::store);
     route.get("/board/{pk}/", board::show);
+    route.get("/board/{pk}/edit/", crate::http::handlers::board_edit::edit);
+    route.post("/board/{pk}/edit/", crate::http::handlers::board_edit::update);
     route.post("/board/{pk}/do/publish", board::publish);
     route.post("/board/{pk}/do/close", board::close);
     route.post("/board/{pk}/do/reopen", board::reopen);
@@ -657,6 +690,12 @@ fn staff_case_routes(route: &mut Router) {
     use crate::http::handlers::{staff_cases, staff_mail};
     route
         .post("/hooks/staff-mail", staff_mail::hook)
+        .without_middleware::<laravel::http::middleware::PreventRequestForgery>();
+    route
+        .post(
+            "/hooks/calendar-replies",
+            crate::http::handlers::encounter_replies::hook,
+        )
         .without_middleware::<laravel::http::middleware::PreventRequestForgery>();
     route.get("/staff/cases/", staff_cases::index);
     route.get("/staff/cases/{pk}/", staff_cases::show);

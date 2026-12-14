@@ -737,6 +737,7 @@ mod runner {
             distinct_id: "anonymous".to_owned(),
             path: "/offer/:token/claim/".to_owned(),
             status: 500,
+            exceptions: Vec::new(),
         };
         jobs::enqueue(&job, at(0)).await?;
 
@@ -752,6 +753,48 @@ mod runner {
         assert_eq!(body["api_key"], "phc_jobs");
         assert_eq!(body["properties"]["$process_person_profile"], false);
         assert_eq!(body["properties"]["path"], "/offer/:token/claim/");
+        Ok(())
+    }
+
+    /// Django's `capture_exception(exception)`: a request that fails reports the error itself,
+    /// its type, message and where it was raised, as posthog-python's `$exception_list` does.
+    #[laravel::test(app = posthog_app)]
+    async fn a_failed_request_reports_its_error_to_posthog(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        db::query!("ALTER TABLE django_site RENAME TO django_site_gone")
+            .unprepared()
+            .await?;
+        let http = laravel::http::client::fake().with("posthog.test/*", laravel::http::client::response());
+
+        app.get("/about/").await.assert_status(500);
+        assert_eq!(
+            jobs::run_due("worker", laravel::now().timestamp()).await?,
+            1,
+            "the report is sent"
+        );
+
+        let sent = http.sent();
+        let report = sent.last().ok_or_else(|| laravel::Error::msg("nothing sent"))?;
+        let body: serde_json::Value = report.json().map_err(|error| laravel::Error::msg(error.to_string()))?;
+        let raised = &body["properties"]["$exception_list"][0];
+        assert_eq!(body["properties"]["$exception_level"], "error");
+        assert_eq!(raised["mechanism"]["handled"], true);
+        assert!(
+            raised["value"]
+                .as_str()
+                .is_some_and(|value| value.contains("django_site")),
+            "the database's own message: {raised}"
+        );
+        assert_ne!(
+            raised["type"], "ServerError",
+            "the error's type, not the status: {raised}"
+        );
+        assert!(
+            raised["stacktrace"]["frames"][0]["filename"]
+                .as_str()
+                .is_some_and(|file| file.starts_with("src/")),
+            "where it was raised: {raised}"
+        );
         Ok(())
     }
 
