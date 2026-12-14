@@ -566,6 +566,15 @@ export function settingsTabs(slug: string, active: string, t: (msgid: string) =>
   ].map(([key, href, label]) => ({ key, href, label, active: key === active }));
 }
 
+/** Django's `sphere/panel/_sphere_tabs_nav.html`. */
+export function sphereTabs(active: string, t: (msgid: string) => string) {
+  return [
+    ["general", "/multiverse/panel/", t("General")],
+    ["announcements", "/multiverse/panel/announcements/", t("Organization announcements")],
+    ["connections", "/multiverse/panel/connections/", t("Import connections")],
+  ].map(([key, href, label]) => ({ key, href, label, active: key === active }));
+}
+
 /** Django's `panel/_cfp_tabs.html`: the session configuration's three lists. */
 export function cfpTabs(slug: string, active: string, t: (msgid: string) => string) {
   const base = `/panel/event/${slug}/cfp`;

@@ -63,6 +63,7 @@ pub(crate) mod handlers {
     pub(crate) mod panel_facilitator_guild;
     pub(crate) mod panel_facilitator_merge;
     pub(crate) mod panel_facilitators;
+    pub(crate) mod panel_integrations;
     pub(crate) mod panel_konwencik;
     pub(crate) mod panel_personal_data;
     pub(crate) mod panel_proposal_answers;
@@ -87,6 +88,7 @@ pub(crate) mod handlers {
     pub(crate) mod review_queue;
     pub(crate) mod session_edit;
     pub(crate) mod sphere_announcements;
+    pub(crate) mod sphere_connections;
     pub(crate) mod sphere_guilds;
     pub(crate) mod sphere_mail;
     pub(crate) mod sphere_settings;

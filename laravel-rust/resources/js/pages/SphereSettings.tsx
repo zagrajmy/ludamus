@@ -9,7 +9,7 @@ import { Dropzone, type Picked } from "../components/Dropzone";
 import { Icon } from "../components/Icon";
 import { checkOutline } from "../components/icons";
 import { translator } from "../i18n";
-import { PanelLayout, type SphereChrome } from "../layouts/Panel";
+import { PanelLayout, type SphereChrome, TabShell, sphereTabs } from "../layouts/Panel";
 
 type Props = {
   shell: ShellProps;
@@ -166,77 +166,79 @@ export default function SphereSettings({
       title={t("Sphere settings")}
       subtitle={settings.name}
     >
-      <div className="panel-bleed">
-        <div className="card overflow-hidden max-w-2xl">
-          <dl className="divide-y divide-border">
-            <div className="px-6 py-4 grid grid-cols-3 gap-4">
-              <dt className="text-sm font-medium text-foreground-muted">{t("Name")}</dt>
-              <dd className="text-sm text-foreground col-span-2">{settings.name}</dd>
-            </div>
-          </dl>
-        </div>
-        <form onSubmit={submit} className="card overflow-hidden max-w-2xl mt-6">
-          <div className="card-body">
-            <Toggles settings={settings} chat={chat} t={t} />
-            <div className="mt-6">
-              <p className="block text-sm font-medium text-foreground-secondary mb-1">
-                {t("Logo")}
-              </p>
-              <Dropzone
-                id="id_logo"
-                name="logo"
-                label={t("Logo")}
-                accept={logoAccept}
-                initialUrl={logoUrl ?? ""}
-                initialName={settings.logoOriginalName}
-                error={errors.logo}
-                contain
-                onPick={setLogo}
-                t={t}
-              />
-            </div>
-            <Heading>{t("Encounters")}</Heading>
-            <fieldset className="mt-4">
-              <legend className="text-sm font-medium text-foreground-secondary mb-1">
-                {t("Who may organize encounters")}
-              </legend>
-              <div className="space-y-2">
-                {policies.map((policy) => (
-                  <label key={policy.value} className="flex items-center gap-2 text-sm">
-                    <input
-                      type="radio"
-                      name="encounters_policy"
-                      value={policy.value}
-                      defaultChecked={settings.encountersPolicy === policy.value}
-                    />
-                    {policy.label}
-                  </label>
-                ))}
+      <TabShell tabs={sphereTabs("general", t)}>
+        <div>
+          <div className="card overflow-hidden max-w-2xl">
+            <dl className="divide-y divide-border">
+              <div className="px-6 py-4 grid grid-cols-3 gap-4">
+                <dt className="text-sm font-medium text-foreground-muted">{t("Name")}</dt>
+                <dd className="text-sm text-foreground col-span-2">{settings.name}</dd>
               </div>
-              <p className="text-xs text-foreground-muted mt-1">
-                {t(
-                  "Encounters are small meetups organized by hand. Public ones are listed for everyone on the events page.",
-                )}
-              </p>
-              {errors.encounters_policy && (
-                <p className="text-xs mt-1 text-danger">{errors.encounters_policy}</p>
-              )}
-            </fieldset>
-            {confirming && (
-              <div className="mt-6 text-sm" role="alert">
-                <p className="font-medium">{t("This sphere already has encounters.")}</p>
-                <p className="text-foreground-muted mt-1">{errors.confirm_encounters}</p>
-              </div>
-            )}
-            <div className="mt-6">
-              <button type="submit" className="btn btn-primary" disabled={busy}>
-                <Icon icon={checkOutline} className="w-4 h-4 mr-2" />
-                {confirming ? t("Save anyway") : t("Save Settings")}
-              </button>
-            </div>
+            </dl>
           </div>
-        </form>
-      </div>
+          <form onSubmit={submit} className="card overflow-hidden max-w-2xl mt-6">
+            <div className="card-body">
+              <Toggles settings={settings} chat={chat} t={t} />
+              <div className="mt-6">
+                <p className="block text-sm font-medium text-foreground-secondary mb-1">
+                  {t("Logo")}
+                </p>
+                <Dropzone
+                  id="id_logo"
+                  name="logo"
+                  label={t("Logo")}
+                  accept={logoAccept}
+                  initialUrl={logoUrl ?? ""}
+                  initialName={settings.logoOriginalName}
+                  error={errors.logo}
+                  contain
+                  onPick={setLogo}
+                  t={t}
+                />
+              </div>
+              <Heading>{t("Encounters")}</Heading>
+              <fieldset className="mt-4">
+                <legend className="text-sm font-medium text-foreground-secondary mb-1">
+                  {t("Who may organize encounters")}
+                </legend>
+                <div className="space-y-2">
+                  {policies.map((policy) => (
+                    <label key={policy.value} className="flex items-center gap-2 text-sm">
+                      <input
+                        type="radio"
+                        name="encounters_policy"
+                        value={policy.value}
+                        defaultChecked={settings.encountersPolicy === policy.value}
+                      />
+                      {policy.label}
+                    </label>
+                  ))}
+                </div>
+                <p className="text-xs text-foreground-muted mt-1">
+                  {t(
+                    "Encounters are small meetups organized by hand. Public ones are listed for everyone on the events page.",
+                  )}
+                </p>
+                {errors.encounters_policy && (
+                  <p className="text-xs mt-1 text-danger">{errors.encounters_policy}</p>
+                )}
+              </fieldset>
+              {confirming && (
+                <div className="mt-6 text-sm" role="alert">
+                  <p className="font-medium">{t("This sphere already has encounters.")}</p>
+                  <p className="text-foreground-muted mt-1">{errors.confirm_encounters}</p>
+                </div>
+              )}
+              <div className="mt-6">
+                <button type="submit" className="btn btn-primary" disabled={busy}>
+                  <Icon icon={checkOutline} className="w-4 h-4 mr-2" />
+                  {confirming ? t("Save anyway") : t("Save Settings")}
+                </button>
+              </div>
+            </div>
+          </form>
+        </div>
+      </TabShell>
     </PanelLayout>
   );
 }

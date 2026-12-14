@@ -32,7 +32,7 @@ fn write_string(out: &mut String, text: &str) {
     out.push('"');
 }
 
-fn write_value(out: &mut String, value: &Value) {
+fn write_value(out: &mut String, value: &Value, separators: (&str, &str)) {
     match value {
         Value::Null => out.push_str("null"),
         Value::Bool(flag) => out.push_str(if *flag { "true" } else { "false" }),
@@ -42,9 +42,9 @@ fn write_value(out: &mut String, value: &Value) {
             out.push('[');
             for (index, item) in items.iter().enumerate() {
                 if index > 0 {
-                    out.push_str(", ");
+                    out.push_str(separators.0);
                 }
-                write_value(out, item);
+                write_value(out, item, separators);
             }
             out.push(']');
         }
@@ -52,11 +52,11 @@ fn write_value(out: &mut String, value: &Value) {
             out.push('{');
             for (index, (key, item)) in map.iter().enumerate() {
                 if index > 0 {
-                    out.push_str(", ");
+                    out.push_str(separators.0);
                 }
                 write_string(out, key);
-                out.push_str(": ");
-                write_value(out, item);
+                out.push_str(separators.1);
+                write_value(out, item, separators);
             }
             out.push('}');
         }
@@ -71,7 +71,15 @@ pub(crate) fn dumps(value: &impl Serialize) -> String {
         Value::Null
     });
     let mut out = String::new();
-    write_value(&mut out, &value);
+    write_value(&mut out, &value, (", ", ": "));
+    out
+}
+
+/// `json.dumps(value, separators=(",", ":"))`, keys in the order the value holds them.
+#[must_use]
+pub(crate) fn compact(value: &Value) -> String {
+    let mut out = String::new();
+    write_value(&mut out, value, (",", ":"));
     out
 }
 

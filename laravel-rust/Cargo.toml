@@ -31,6 +31,9 @@ tokio = { version = "=1.54.1", features = ["net", "rt", "sync", "time", "io-util
 # SMTP for `EMAIL_URL=smtp://…`, over the ring provider rustls already uses here.
 lettre = { version = "=0.11.26", default-features = false, features = ["smtp-transport", "tokio1", "tokio1-rustls", "ring", "rustls-platform-verifier"] }
 url = "=2.5.9"
+# Fernet for connection secrets (Django's `FernetEncryptor`); both already in the tree via lettre.
+aes = "=0.9.4"
+cbc = { version = "=0.2.1", features = ["alloc"] }
 percent-encoding = "=2.3.2"
 
 # Line tables keep panic and backtrace locations while making builds faster and binaries smaller.

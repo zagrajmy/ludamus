@@ -698,6 +698,43 @@ fn organiser_back_office_routes(route: &mut Router) {
     board_routes(route);
     cover_design_routes(route);
     konwencik_routes(route);
+    integration_routes(route);
+}
+
+/// Django's `multiverse:panel:connection*` and `panel:integration*`: the sphere's connections and
+/// the event integrations that speak through them.
+fn integration_routes(route: &mut Router) {
+    use crate::http::handlers::{panel_integrations as integrations, sphere_connections as connections};
+    route.get("/multiverse/panel/connections/", connections::index);
+    route.get("/multiverse/panel/connections/create/", connections::create);
+    route.post("/multiverse/panel/connections/create/", connections::store);
+    route.get("/multiverse/panel/connections/{pk}/edit/", connections::edit);
+    route.post("/multiverse/panel/connections/{pk}/edit/", connections::update);
+    route.get(
+        "/multiverse/panel/connections/{pk}/do/delete/",
+        connections::confirm_delete,
+    );
+    route.post("/multiverse/panel/connections/{pk}/do/delete/", connections::destroy);
+    route.get("/panel/event/{slug}/settings/integrations/", integrations::index);
+    route.post("/panel/event/{slug}/settings/integrations/check/", integrations::check);
+    route.get("/panel/event/{slug}/settings/integrations/add/", integrations::create);
+    route.post("/panel/event/{slug}/settings/integrations/add/", integrations::store);
+    route.get(
+        "/panel/event/{slug}/settings/integrations/{pk}/edit/",
+        integrations::edit,
+    );
+    route.post(
+        "/panel/event/{slug}/settings/integrations/{pk}/edit/",
+        integrations::update,
+    );
+    route.get(
+        "/panel/event/{slug}/settings/integrations/{pk}/delete/",
+        integrations::confirm_delete,
+    );
+    route.post(
+        "/panel/event/{slug}/settings/integrations/{pk}/delete/",
+        integrations::destroy,
+    );
 }
 
 /// Django's `panel:konwencik-export` and `panel:konwencik-export-settings`.
