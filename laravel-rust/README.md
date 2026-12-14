@@ -138,6 +138,9 @@ TypeScript stays hand-written.
 
 ## Benchmark
 
+[BENCHMARKS.md](BENCHMARKS.md) has the latest numbers against Django and how
+`benchmarks/run.sh` produces them. The older comparison follows.
+
 `node experiment/evals/benchmarks/bench-all.ts --only rust` from the repo root
 builds nothing: build the release binary and the SSR bundle first. Variants:
 `rust-ssr-capped` (`TOKIO_WORKER_THREADS=2`), `rust-ssr` (default threads) and

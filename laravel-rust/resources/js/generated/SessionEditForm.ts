@@ -2,10 +2,7 @@
 import type { PersonalField } from "./PersonalField";
 
 /**
- * The form's values and where it posts, for the page and for the dialog.
+ * The form's values and where it posts, for the page and for the dialog. `fields` is every
+ * session field of the event, none required, with the session's answers.
  */
-export type SessionEditForm = { sessionId: number, action: string, eventUrl: string, title: string, facilitatorName: string, description: string, contactEmail: string, participantsLimit: string, minAge: string, durationHours: string, durationMinutes: string, maxHours: number, maxMinutes: number, coverUrl: string | null, coverName: string,
-/**
- * Every session field of the event, none required, with the session's answers.
- */
-fields: Array<PersonalField>, };
+export type SessionEditForm = { sessionId: number, action: string, eventUrl: string, title: string, facilitatorName: string, description: string, contactEmail: string, participantsLimit: string, minAge: string, durationHours: string, durationMinutes: string, maxHours: number, maxMinutes: number, coverUrl: string | null, coverName: string, fields: Array<PersonalField>, };

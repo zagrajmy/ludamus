@@ -45,7 +45,10 @@ struct EditRow {
     event_name: String,
 }
 
-/// The form's values and where it posts, for the page and for the dialog.
+/// The form's values and where it posts, for the page and for the dialog. `fields` is every
+/// session field of the event, none required, with the session's answers.
+// NOTE: a doc comment on a field makes ts-rs leave a trailing space in the generated type, which
+// the repository hooks reject.
 #[derive(Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
@@ -65,7 +68,6 @@ pub(crate) struct SessionEditForm {
     max_minutes: i64,
     cover_url: Option<String>,
     cover_name: String,
-    /// Every session field of the event, none required, with the session's answers.
     fields: Vec<PersonalField>,
 }
 
