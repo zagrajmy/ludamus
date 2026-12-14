@@ -823,6 +823,51 @@ fn query_param<'a>(context: &'a Context, name: &str) -> Option<&'a str> {
     })
 }
 
+/// Django's `EventICSView`: the event as a one-entry calendar file, private to its reader
+/// since an unpublished event answers only to panel access.
+pub(crate) async fn ics(Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
+    use crate::http::handlers::encounters::{CalendarEntry, ics_document};
+    let context = Context::load(&request).await?;
+    let Some(event) = open_event(&context, &slug).await? else {
+        return Err(laravel::abort(404));
+    };
+    let host = request
+        .headers()
+        .get("host")
+        .and_then(|host| host.to_str().ok())
+        .map_or_else(|| context.sphere.domain.clone(), str::to_owned);
+    let location = event
+        .address
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .collect::<Vec<_>>()
+        .join(", ");
+    let entry = CalendarEntry {
+        uid: format!("event-{}@{host}", event.id),
+        title: &event.name,
+        start: event.start_time.timestamp().unwrap_or(Timestamp::UNIX_EPOCH),
+        end: event.end_time.timestamp(),
+        url: format!("{}/event/{}/", context.sphere_origin(), event.slug),
+        location: &location,
+        description: "",
+    };
+    tracing::info!(event_id = event.id, "event calendar file served");
+    Ok((
+        [
+            ("content-type", "text/calendar; charset=utf-8".to_owned()),
+            (
+                "content-disposition",
+                format!("attachment; filename=\"{}.ics\"", event.slug),
+            ),
+            ("cache-control", "private, max-age=180".to_owned()),
+            ("vary", "Cookie".to_owned()),
+        ],
+        ics_document(&entry, context.now),
+    )
+        .into_response())
+}
+
 /// The event a visitor may see; `None` for a missing or unpublished one, which Django's
 /// `custom_404` answers alike so a miss never tells whether an unannounced event exists.
 /// Django's `read_public_event` for the event's side pages: the open event's id and name.

@@ -22,10 +22,13 @@ export default function Create({
   contacts,
   tagCategories,
   hasContact,
+  parties,
   values,
 }: {
   shell: ShellProps;
   contacts: Choice[];
+  // The parties the author leads; empty hides the party field, as Django's form does.
+  parties: Choice[];
   tagCategories: ListingTagCategory[];
   hasContact: boolean;
   openForDays: number;
@@ -187,6 +190,32 @@ export default function Create({
             )}
             {error("contact")}
           </fieldset>
+          {parties.length > 0 && (
+            <div>
+              <label htmlFor="id_party" className={LABEL}>
+                {t("Your party")}
+              </label>
+              <select
+                id="id_party"
+                name="party"
+                defaultValue={values?.party ?? ""}
+                aria-invalid={errors.party ? true : undefined}
+                aria-describedby={[described("party"), "id_party_help"].filter(Boolean).join(" ")}
+                className={INPUT}
+              >
+                <option value="">{t("Don't show a party")}</option>
+                {parties.map((party) => (
+                  <option key={party.value} value={party.value}>
+                    {party.label}
+                  </option>
+                ))}
+              </select>
+              <p id="id_party_help" className="mt-1 text-xs text-foreground-muted">
+                {t("Its members show on the listing. Otherwise the party you form stays private.")}
+              </p>
+              {error("party")}
+            </div>
+          )}
           {tagCategories
             .filter((category) => category.options.length > 0)
             .map((category) => (

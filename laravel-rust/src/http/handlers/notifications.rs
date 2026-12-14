@@ -1,6 +1,6 @@
-//! Django's `NotificationListPageView` and `NotificationOpenActionView`: opening a bell
-//! entry marks it read, then forwards to where it points (or back to the page it was
-//! opened from).
+//! Django's `NotificationListPageView`, `NotificationOpenActionView` and
+//! `NotificationsMarkReadView`: opening a bell entry marks it read, then forwards to where
+//! it points (or back to the page it was opened from); "Mark all read" clears the bell.
 
 use laravel::db;
 use laravel::http::Redirect;
@@ -12,8 +12,9 @@ use ts_rs::TS;
 
 use crate::http::context::Context;
 use crate::http::handlers::crowd::signed_in;
-use crate::http::panel::{query_pairs, query_value};
+use crate::http::panel::{query_pairs, query_value, safe_next};
 use crate::http::shell::{Notification, set_title, shell};
+use crate::write;
 
 /// Django's `PAGE_SIZES` and `DEFAULT_PAGE_SIZE` (`gates/web/django/pagination.py`).
 const PAGE_SIZES: [i64; 4] = [10, 20, 50, 100];
@@ -81,6 +82,29 @@ pub(crate) async fn index(request: Request) -> laravel::Result<Response> {
     set_title(&context, &context.locale.t("Notifications"), false);
     let shell = shell(&context).await?;
     Ok(inertia::render("Notifications", props! { shell, items, pages }).into_response())
+}
+
+/// Django's `NotificationsMarkReadView`: every unread entry of the viewer's is read now,
+/// then back to the page the bell was opened on.
+pub(crate) async fn mark_read(request: Request) -> laravel::Result<Response> {
+    let context = Context::load(&request).await?;
+    let Some(viewer) = context.viewer.as_ref() else {
+        let login = format!("/crowd/auth0/do/login?next={}", context.path);
+        return Ok(Redirect::to(login).into_response());
+    };
+    let user_id = viewer.id;
+    let now = context.now_stored();
+    let marked = write::transaction(async |tx| {
+        db::query!(
+            tx,
+            "UPDATE notification SET read_at = {now} WHERE recipient_id = {user_id} AND read_at IS NULL"
+        )
+        .update()
+        .await
+    })
+    .await?;
+    tracing::info!(user_id, marked, "notifications marked read");
+    Ok(Redirect::to(safe_next(&request, "/".to_owned())).into_response())
 }
 
 pub(crate) async fn open(Params(notification_id): Params<i64>, request: Request) -> laravel::Result<Response> {

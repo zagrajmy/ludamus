@@ -3081,6 +3081,141 @@ mod panel {
         Ok(())
     }
 
+    /// Django's `NotificationsMarkReadView`: "Mark all read" reads the viewer's bell only, and
+    /// goes back to a page of this site, never elsewhere.
+    #[laravel::test(app = panel_app)]
+    async fn mark_all_read_clears_only_the_viewers_bell(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_person(2, "other", "active", None).await?;
+        for recipient in [1, 1, 2] {
+            db::query!(
+                "INSERT INTO notification (kind, title, body, url, payload, creation_time, read_at, recipient_id)
+                 VALUES ('listing_changed', 'Changed', '', '', '{{}}', '2030-01-01 00:00:00', NULL, {recipient})"
+            )
+            .insert()
+            .await?;
+        }
+        let unread = "SELECT COUNT(*) FROM notification WHERE read_at IS NULL AND recipient_id = $1";
+
+        app.post("/notifications/do/mark-read")
+            .cookie("sessionid", SESSION_KEY)
+            .form([("next", "/board/")])
+            .await
+            .assert_redirect_to("/board/");
+        assert_eq!(count(unread, 1).await?, 0, "the viewer's bell is read");
+        assert_eq!(count(unread, 2).await?, 1, "someone else's bell is untouched");
+
+        app.post("/notifications/do/mark-read")
+            .cookie("sessionid", SESSION_KEY)
+            .form([("next", "//elsewhere.example/")])
+            .await
+            .assert_redirect_to("/");
+        Ok(())
+    }
+
+    /// Django's `EventICSView`: an event of this sphere as a private calendar download; an
+    /// unpublished one only to its managers, another sphere's not at all.
+    #[laravel::test(app = panel_app)]
+    async fn an_events_calendar_file_is_scoped_to_who_may_see_it(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let address = "Hall 2\n\nMain St 5";
+        db::query!("UPDATE event SET address = {address} WHERE id = {events.ours}")
+            .update()
+            .await?;
+        let file = app
+            .get("/event/ours/calendar.ics")
+            .cookie("sessionid", SESSION_KEY)
+            .await;
+        file.assert_successful()
+            .assert_header("content-type", "text/calendar; charset=utf-8")
+            .assert_header("content-disposition", "attachment; filename=\"ours.ics\"")
+            .assert_header_contains("cache-control", "private")
+            .assert_see_in_order(&[
+                "BEGIN:VCALENDAR\r\n",
+                &format!("UID:event-{}@", events.ours),
+                "DTSTART:20300501T080000Z\r\nDTEND:20300503T200000Z\r\nSUMMARY:ours\r\n",
+                "LOCATION:Hall 2\\, Main St 5\r\n",
+                "/event/ours/\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+            ]);
+        app.get("/event/ours/calendar.ics").await.assert_status(404);
+        app.get("/event/theirs/calendar.ics")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_status(404);
+        Ok(())
+    }
+
+    async fn insert_party(leader: i64, token: &str) -> laravel::Result<i64> {
+        Ok(db::query!(
+            "INSERT INTO party (name, created_at, leader_id, invite_token)
+             VALUES ('Crew', '2030-01-01 00:00:00', {leader}, {token}) RETURNING id"
+        )
+        .insert_returning_id()
+        .await?
+        .unwrap_or_default())
+    }
+
+    /// Django's listing party field: the author shows a party they lead and hides it again on
+    /// edit; a party someone else leads is refused and saves nothing.
+    #[laravel::test(app = panel_app)]
+    async fn a_listing_shows_only_a_party_its_author_leads(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_person(2, "author", "active", None).await?;
+        let own = insert_party(1, "own-token").await?;
+        let foreign = insert_party(2, "foreign-token").await?;
+        let page = app.get("/board/create/").cookie("sessionid", SESSION_KEY).await;
+        assert_eq!(
+            page.assert_inertia()
+                .prop("parties")
+                .and_then(serde_json::Value::as_array)
+                .map(Vec::len),
+            Some(1),
+            "only the author's own party is offered"
+        );
+        let form = |party: String| {
+            let mut form: Vec<(&str, String)> = LISTING_FORM
+                .iter()
+                .map(|(key, value)| (*key, (*value).to_owned()))
+                .collect();
+            form.push(("party", party));
+            form
+        };
+
+        app.post("/board/create/")
+            .cookie("sessionid", SESSION_KEY)
+            .form(form(foreign.to_string()))
+            .await
+            .assert_invalid(&["party"]);
+        assert_eq!(count("SELECT COUNT(*) FROM listing WHERE author_id = $1", 1).await?, 0);
+
+        app.post("/board/create/")
+            .cookie("sessionid", SESSION_KEY)
+            .form(form(own.to_string()))
+            .await
+            .assert_status(302);
+        let shown = "SELECT COUNT(*) FROM listing WHERE author_id = 1 AND party_id = $1";
+        assert_eq!(count(shown, own).await?, 1, "the listing shows the author's party");
+        let id = db::query!("SELECT id FROM listing WHERE author_id = 1")
+            .scalar::<i64>()
+            .await?
+            .unwrap_or_default();
+
+        app.post(format!("/board/{id}/edit/"))
+            .cookie("sessionid", SESSION_KEY)
+            .form(form(foreign.to_string()))
+            .await
+            .assert_invalid(&["party"]);
+        assert_eq!(count(shown, own).await?, 1, "a refused edit keeps the party");
+        app.post(format!("/board/{id}/edit/"))
+            .cookie("sessionid", SESSION_KEY)
+            .form(form(String::new()))
+            .await
+            .assert_redirect_to(format!("/board/{id}/"));
+        let hidden = "SELECT COUNT(*) FROM listing WHERE id = $1 AND party_id IS NULL";
+        assert_eq!(count(hidden, id).await?, 1, "the edit hides the party");
+        Ok(())
+    }
+
     async fn insert_response(listing: i64, user: i64) -> laravel::Result<i64> {
         Ok(db::query!(
             "INSERT INTO listing_response (message, contact, status, decline_message, creation_time, listing_id,

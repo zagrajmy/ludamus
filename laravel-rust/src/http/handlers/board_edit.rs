@@ -15,7 +15,7 @@ use ts_rs::TS;
 use crate::http::context::Context;
 use crate::http::handlers::board::{
     BOARD_URL, Cleaned, ListingInput, ListingRow, OPEN_FOR_DAYS, clean, contact_channels, contact_choices,
-    contact_missing, contact_name, gate, read, sign_in, tag_categories, tag_ids,
+    contact_missing, contact_name, gate, led_parties, read, sign_in, tag_categories, tag_ids,
 };
 use crate::http::handlers::board_responses::waiting_user_ids;
 use crate::http::handlers::offers;
@@ -41,6 +41,8 @@ pub(crate) struct ListingFormValues {
     seats: String,
     contact: String,
     tags: Vec<String>,
+    // The party shown on the listing, or "" for none.
+    party: String,
 }
 
 /// The author's own listing of this sphere, or `None`.
@@ -81,6 +83,7 @@ pub(crate) async fn edit(Params(id): Params<i64>, request: Request) -> laravel::
             .map_or_default(|start| context.local_input(start)),
         seats: listing.seats.map_or_default(|seats| seats.to_string()),
         tags: picked_tags(id).await?.iter().map(ToString::to_string).collect(),
+        party: listing.party_id.map_or_default(|party| party.to_string()),
         seeking: listing.seeking,
         title: listing.title,
         what: listing.what,
@@ -93,11 +96,12 @@ pub(crate) async fn edit(Params(id): Params<i64>, request: Request) -> laravel::
     let channels = contact_channels(viewer.id).await?;
     let contacts = contact_choices(&context, &channels);
     let tag_categories = tag_categories().await?;
+    let parties = led_parties(&context, viewer.id).await?;
     set_title(&context, &context.locale.t("Edit listing"), false);
     let shell = shell(&context).await?;
     Ok(inertia::render(
         "Board/Create",
-        props! { shell, contacts, tagCategories => tag_categories, hasContact => !channels.is_empty(), openForDays => OPEN_FOR_DAYS, values => Some(values) },
+        props! { shell, contacts, tagCategories => tag_categories, hasContact => !channels.is_empty(), parties, openForDays => OPEN_FOR_DAYS, values => Some(values) },
     )
     .into_response())
 }
@@ -115,6 +119,7 @@ fn changes(before: &ListingRow, before_tags: &BTreeSet<i64>, after: &Cleaned) ->
         || instant(before.starts_at.as_ref()) != instant(after.starts_at.as_ref())
         || before.when_text != after.when_text
         || before.contact != after.contact
+        || before.party_id != after.party_id
         || *before_tags != after.tags.iter().copied().collect::<BTreeSet<i64>>()
 }
 
@@ -129,7 +134,8 @@ pub(crate) async fn update(Params(id): Params<i64>, request: Request) -> laravel
         return Err(laravel::abort(404));
     };
     let input: ListingInput = request.validate().await?;
-    let listing = clean(&context, &input, &tag_ids().await?)?;
+    let led = led_parties(&context, author_id).await?;
+    let listing = clean(&context, &input, (&tag_ids().await?, &led))?;
     if before.status != "draft" {
         let channels = contact_channels(author_id).await?;
         if !channels.iter().any(|contact| contact_name(*contact) == listing.contact) {
@@ -147,7 +153,7 @@ pub(crate) async fn update(Params(id): Params<i64>, request: Request) -> laravel
             "UPDATE listing SET seeking = {listing.seeking}, title = {listing.title}, what = {listing.what},
                     description = {listing.description}, seats = {listing.seats}, medium = {listing.medium},
                     place = {listing.place}, starts_at = {listing.starts_at}, when_text = {listing.when_text},
-                    contact = {listing.contact}
+                    contact = {listing.contact}, party_id = {listing.party_id}
               WHERE id = {id} AND author_id = {author_id} AND sphere_id = {sphere_id}"
         )
         .update()

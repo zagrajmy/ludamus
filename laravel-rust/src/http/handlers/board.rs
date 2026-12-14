@@ -297,6 +297,51 @@ struct TagId {
     id: i64,
 }
 
+#[derive(db::FromRow)]
+struct LedParty {
+    id: i64,
+    name: String,
+}
+
+/// Django's `led_parties`: the parties the author leads, oldest first, for the
+/// listing's party field.
+pub(crate) async fn led_parties(context: &Context, leader_id: i64) -> laravel::Result<Vec<Choice>> {
+    let rows: Vec<LedParty> = db::query!("SELECT id, name FROM party WHERE leader_id = {leader_id} ORDER BY id")
+        .select_as()
+        .await?;
+    Ok(rows
+        .into_iter()
+        .map(|row| Choice {
+            value: row.id.to_string(),
+            label: if row.name.is_empty() {
+                context.locale.t("Your party")
+            } else {
+                row.name
+            },
+        })
+        .collect())
+}
+
+/// Django's optional `TypedChoiceField` over the led parties; with none led the form
+/// has no party field and the listing shows none.
+fn clean_party(context: &Context, raw: Option<&String>, led: &[Choice], errors: &mut InvalidInput) -> Option<i64> {
+    let value = raw.map_or("", String::as_str);
+    if led.is_empty() || value.is_empty() {
+        return None;
+    }
+    let picked = led
+        .iter()
+        .find(|choice| choice.value == value)
+        .and_then(|choice| choice.value.parse().ok());
+    if picked.is_none() {
+        let message = context
+            .locale
+            .t("Select a valid choice. %(value)s is not one of the available choices.");
+        errors.add("party", message.replace("%(value)s", value));
+    }
+    picked
+}
+
 pub(crate) async fn tag_ids() -> laravel::Result<Vec<i64>> {
     let rows: Vec<TagId> = db::query!("SELECT id FROM tag").select_as().await?;
     Ok(rows.into_iter().map(|row| row.id).collect())
@@ -470,11 +515,12 @@ pub(crate) async fn create(request: Request) -> laravel::Result<Response> {
     let channels = contact_channels(viewer.id).await?;
     let contacts = contact_choices(&context, &channels);
     let tag_categories = tag_categories().await?;
+    let parties = led_parties(&context, viewer.id).await?;
     set_title(&context, &context.locale.t("Add listing"), false);
     let shell = shell(&context).await?;
     Ok(inertia::render(
         "Board/Create",
-        props! { shell, contacts, tagCategories => tag_categories, hasContact => !channels.is_empty(), openForDays => OPEN_FOR_DAYS, values => None::<crate::http::handlers::board_edit::ListingFormValues> },
+        props! { shell, contacts, tagCategories => tag_categories, hasContact => !channels.is_empty(), parties, openForDays => OPEN_FOR_DAYS, values => None::<crate::http::handlers::board_edit::ListingFormValues> },
     )
     .into_response())
 }
@@ -493,6 +539,7 @@ pub(crate) struct ListingInput {
     seats: Option<String>,
     contact: Option<String>,
     tags: Option<Vec<String>>,
+    party: Option<String>,
     publish: Option<String>,
 }
 
@@ -508,6 +555,7 @@ pub(crate) struct Cleaned {
     pub(crate) seats: Option<i64>,
     pub(crate) contact: &'static str,
     pub(crate) tags: Vec<i64>,
+    pub(crate) party_id: Option<i64>,
 }
 
 fn text(value: Option<&String>) -> String {
@@ -531,7 +579,11 @@ fn seats(context: &Context, value: Option<&String>, errors: &mut InvalidInput) -
 }
 
 /// Django's `ListingForm`, with its rule that a listing says when, drafts too.
-pub(crate) fn clean(context: &Context, input: &ListingInput, known_tags: &[i64]) -> Result<Cleaned, InvalidInput> {
+pub(crate) fn clean(
+    context: &Context,
+    input: &ListingInput,
+    (known_tags, led): (&[i64], &[Choice]),
+) -> Result<Cleaned, InvalidInput> {
     let t = |msgid: &str| context.locale.t(msgid);
     let mut errors = InvalidInput::new();
     let required = t("This field is required.");
@@ -578,6 +630,7 @@ pub(crate) fn clean(context: &Context, input: &ListingInput, known_tags: &[i64])
         known_tags,
         &mut errors,
     );
+    let party_id = clean_party(context, input.party.as_ref(), led, &mut errors);
     let contact = match input.contact.as_deref() {
         Some("discord") => Some("discord"),
         Some("email") => Some("email"),
@@ -607,6 +660,7 @@ pub(crate) fn clean(context: &Context, input: &ListingInput, known_tags: &[i64])
         seats,
         contact,
         tags,
+        party_id,
     })
 }
 
@@ -636,7 +690,8 @@ pub(crate) async fn store(request: Request) -> laravel::Result<Response> {
         return Ok(sign_in(&context));
     };
     let input: ListingInput = request.validate().await?;
-    let listing = clean(&context, &input, &tag_ids().await?)?;
+    let led = led_parties(&context, viewer.id).await?;
+    let listing = clean(&context, &input, (&tag_ids().await?, &led))?;
     let tags = &listing.tags;
     let publish = input.publish.is_some();
     let author_id = viewer.id;
@@ -663,7 +718,7 @@ pub(crate) async fn store(request: Request) -> laravel::Result<Response> {
                sphere_id, party_id)
          VALUES ({listing.seeking}, {listing.title}, {listing.what}, {listing.description}, {listing.seats},
                {listing.medium}, {listing.place}, {listing.starts_at}, {listing.when_text}, {listing.contact},
-               {status}, {opened_at}, '', '', {now}, {author_id}, {sphere_id}, NULL)
+               {status}, {opened_at}, '', '', {now}, {author_id}, {sphere_id}, {listing.party_id})
          RETURNING id"
         )
         .insert_returning_id()

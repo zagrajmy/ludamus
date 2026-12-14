@@ -5,11 +5,11 @@ Verdicts the sources cannot settle live in `scripts/parity-notes.mjs`.
 
 | Section | ported | not ported | not needed |
 | --- | ---: | ---: | ---: |
-| URL patterns | 333 | 64 | 181 |
+| URL patterns | 339 | 58 | 181 |
 | Scheduled and after-commit work | 29 | 1 | 1 |
 | Mails and notifications | 28 | 0 | 0 |
 | Management commands | 0 | 3 | 12 |
-| **All** | 390 | 68 | 194 |
+| **All** | 396 | 62 | 194 |
 
 ## URL patterns
 
@@ -19,13 +19,9 @@ src/routes/web.rs.
 | Django | Status | Where / why |
 | --- | --- | --- |
 | `GET /board/mine` (`board.views.MyListingsPageView`) | not ported | marker `"/board/mine/"` not found in src/ |
-| `GET /chronology/{*}` (`django.views.generic.base.RedirectView`) | not ported | marker `"/chronology/{*rest}"` not found in src/ |
 | `GET /crowd/claim/{}` (`user.profile.ClaimPageView`) | not ported | marker `"/crowd/claim/{token}/"` not found in src/ |
 | `GET /crowd/profile/companions/{}/do/delete` (`user.profile.ProfileCompanionDeleteActionView`) | not ported | marker `"/crowd/profile/companions/{slug}/do/delete"` not found in src/ |
-| `GET /encounters` (`django.views.generic.base.RedirectView`) | not ported | marker `"/encounters/"` not found in src/ |
-| `GET /event/{}/calendar.ics` (`event.ics.EventICSView`) | not ported | marker `"/event/{slug}/calendar.ics"` not found in src/ |
 | `GET /event/{}/tickets/orders/{}/do/cancel` (`event.tickets.EventTicketOrderCancelActionView`) | not ported | Stripe Checkout's back link; checkout itself is not ported (no Stripe client) |
-| `GET /events` (`django.views.generic.base.RedirectView`) | not ported | marker `"/events/"` not found in src/ |
 | `GET /multiverse/panel/billing` (`sphere.billing.BillingPageView`) | not ported | billing pages: Stripe Connect and the plan portal; no Stripe client in this server |
 | `GET /multiverse/panel/billing/do/resume` (`sphere.billing.BillingResumeActionView`) | not ported | billing pages: Stripe Connect and the plan portal; no Stripe client in this server |
 | `GET /multiverse/panel/billing/do/return` (`sphere.billing.BillingReturnActionView`) | not ported | billing pages: Stripe Connect and the plan portal; no Stripe client in this server |
@@ -48,7 +44,6 @@ src/routes/web.rs.
 | `GET /panel/event/{}/settings/integrations/{}/delete` (`event.panel.views.integrations.IntegrationDeletePageView`) | not ported | integration credentials for the Google Docs import |
 | `GET /panel/event/{}/settings/integrations/{}/edit` (`event.panel.views.integrations.IntegrationEditPageView`) | not ported | integration credentials for the Google Docs import |
 | `GET /panel/event/{}/settings/integrations/add` (`event.panel.views.integrations.IntegrationCreatePageView`) | not ported | integration credentials for the Google Docs import |
-| `GET /timeline` (`django.views.generic.base.RedirectView`) | not ported | marker `"/events/"` not found in src/ |
 | `POST /crowd/claim/{}` (`user.profile.ClaimPageView`) | not ported | marker `"/crowd/claim/{token}/"` not found in src/ |
 | `POST /crowd/profile/companions/{}/do/claim-link` (`user.profile.ProfileCompanionClaimLinkActionView`) | not ported | marker `"/crowd/profile/companions/{slug}/do/claim-link"` not found in src/ |
 | `POST /crowd/profile/companions/{}/do/delete` (`user.profile.ProfileCompanionDeleteActionView`) | not ported | marker `"/crowd/profile/companions/{slug}/do/delete"` not found in src/ |
@@ -59,7 +54,6 @@ src/routes/web.rs.
 | `POST /multiverse/panel/connections/{}/edit` (`sphere.panel.views.connections.ConnectionEditPageView`) | not ported | import connections for the Google Docs import |
 | `POST /multiverse/panel/connections/create` (`sphere.panel.views.connections.ConnectionCreatePageView`) | not ported | import connections for the Google Docs import |
 | `POST /multiverse/panel/guilds/{}/facilitators/{}/do/remove` (`sphere.guilds.GuildFacilitatorRemoveActionView`) | not ported | marker `"/multiverse/panel/guilds/{pk}/facilitators/{facilitator}/do/remove/"` not found in src/ |
-| `POST /notifications/do/mark-read` (`event.offers.NotificationsMarkReadView`) | not ported | marker `"/notifications/do/mark-read"` not found in src/ |
 | `POST /panel/event/{}/errata/do/acknowledge` (`event.panel.views.errata.ErratumAcknowledgeActionView`) | not ported | marker `"/panel/event/{slug}/errata/do/{action}"` not found in src/ |
 | `POST /panel/event/{}/errata/do/important` (`event.panel.views.errata.ErratumImportantActionView`) | not ported | marker `"/panel/event/{slug}/errata/do/{action}"` not found in src/ |
 | `POST /panel/event/{}/export` (`event.panel.views.konwencik_export.KonwencikExportSettingsPageView`) | not ported | Konwencik export: taken by the other worktree this round |
@@ -282,6 +276,7 @@ src/routes/web.rs.
 | `GET /board/{}/edit` (`board.views.ListingEditPageView`) | ported | `src/routes/web.rs` |
 | `GET /board/{}/responses` (`board.views.ListingResponsesPageView`) | ported | `src/routes/web.rs` |
 | `GET /board/create` (`board.views.ListingCreatePageView`) | ported | `src/routes/web.rs` |
+| `GET /chronology/{*}` (`django.views.generic.base.RedirectView`) | ported | `src/routes/web.rs` |
 | `GET /command-menu` (`command_menu.command_menu_entries`) | ported | `src/routes/web.rs` |
 | `GET /crowd/auth0/do/login` (`user.auth.Auth0LoginActionView`) | ported | `src/routes/web.rs` |
 | `GET /crowd/auth0/do/login/callback` (`user.auth.Auth0LoginCallbackActionView`) | ported | `src/routes/web.rs` |
@@ -309,10 +304,12 @@ src/routes/web.rs.
 | `GET /e/{}` (`encounter.views.EncounterDetailPageView`) | ported | `src/routes/web.rs` |
 | `GET /e/{}/calendar.ics` (`encounter.views.EncounterIcsView`) | ported | `src/routes/web.rs` |
 | `GET /e/{}/qr.svg` (`encounter.views.EncounterQrView`) | ported | `src/routes/web.rs` |
+| `GET /encounters` (`django.views.generic.base.RedirectView`) | ported | `src/routes/web.rs` |
 | `GET /encounters/{}/edit` (`encounter.views.EncounterEditPageView`) | ported | `src/routes/web.rs` |
 | `GET /encounters/create` (`encounter.views.EncounterCreatePageView`) | ported | `src/routes/web.rs` |
 | `GET /event/{}` (`event.page.EventPageView`) | ported | `src/routes/web.rs` |
 | `GET /event/{}/anonymous/do/activate` (`event.anonymous.EventAnonymousActivateActionView`) | ported | `src/routes/web.rs` |
+| `GET /event/{}/calendar.ics` (`event.ics.EventICSView`) | ported | `src/routes/web.rs` |
 | `GET /event/{}/maps` (`event.maps.EventMapsPageView`) | ported | `src/routes/web.rs` |
 | `GET /event/{}/print` (`event.print.PublicEventPrintView`) | ported | `src/routes/web.rs` |
 | `GET /event/{}/session/{}/accept` (`event.views.ProposalAcceptPageView`) | ported | `src/routes/web.rs` |
@@ -323,6 +320,7 @@ src/routes/web.rs.
 | `GET /event/{}/tickets` (`event.tickets.EventTicketsPageView`) | ported | `src/routes/web.rs` |
 | `GET /event/{}/tickets/orders/{}` (`event.tickets.EventTicketOrderPageView`) | ported | `src/routes/web.rs` |
 | `GET /event/{}/tickets/orders/{}/claim/{}` (`event.tickets.EventTicketOrderClaimConfirmPageView`) | ported | `src/routes/web.rs` |
+| `GET /events` (`django.views.generic.base.RedirectView`) | ported | `src/routes/web.rs` |
 | `GET /mcp/oauth/authorize` (`mcp.oauth.McpAuthorizeView`) | ported | `src/routes/web.rs` |
 | `GET /mcp/token` (`mcp.views.McpTokenPageView`) | ported | `src/routes/web.rs` |
 | `GET /multiverse/join/{}` (`sphere.team.JoinSpherePageView`) | ported | `src/routes/web.rs` |
@@ -420,6 +418,7 @@ src/routes/web.rs.
 | `GET /report` (`report.ReportPageView`) | ported | `src/routes/web.rs` |
 | `GET /staff/cases` (`staff.cases.StaffCasesPageView`) | ported | `src/routes/web.rs` |
 | `GET /staff/cases/{}` (`staff.cases.StaffCasePageView`) | ported | `src/routes/web.rs` |
+| `GET /timeline` (`django.views.generic.base.RedirectView`) | ported | `src/routes/web.rs` |
 | `POST /anonymous/do/load` (`event.anonymous.AnonymousLoadActionView`) | ported | `src/routes/web.rs` |
 | `POST /board/{}/do/close` (`board.views.ListingCloseActionView`) | ported | `src/routes/web.rs` |
 | `POST /board/{}/do/publish` (`board.views.ListingPublishActionView`) | ported | `src/routes/web.rs` |
@@ -502,6 +501,7 @@ src/routes/web.rs.
 | `POST /multiverse/panel/team/do/invite` (`sphere.team.TeamInviteActionView`) | ported | `src/routes/web.rs` |
 | `POST /multiverse/panel/team/invitations/{}/do/reissue` (`sphere.team.TeamInviteReissueActionView`) | ported | `src/routes/web.rs` |
 | `POST /multiverse/panel/team/invitations/{}/do/revoke` (`sphere.team.TeamInviteRevokeActionView`) | ported | `src/routes/web.rs` |
+| `POST /notifications/do/mark-read` (`event.offers.NotificationsMarkReadView`) | ported | `src/routes/web.rs` |
 | `POST /offer/{}/claim` (`event.offers.SessionOfferClaimView`) | ported | `src/routes/web.rs` |
 | `POST /offer/{}/decline` (`event.offers.SessionOfferDeclineView`) | ported | `src/routes/web.rs` |
 | `POST /panel/event/{}/bans` (`event.panel.views.bans.BansPageView`) | ported | `src/routes/web.rs` |

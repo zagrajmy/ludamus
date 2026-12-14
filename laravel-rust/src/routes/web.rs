@@ -23,6 +23,16 @@ async fn drop_chronology(request: Request) -> Redirect {
     Redirect::to(target).permanent()
 }
 
+/// Django's `legacy_feed_redirect`: the feed's old homes (`/events/`, `/timeline/`, the
+/// encounters index) point at the sphere root, query kept for shared filters and tags.
+async fn to_feed(request: Request) -> Redirect {
+    let target = request
+        .uri()
+        .query()
+        .map_or_else(|| "/".to_owned(), |query| format!("/?{query}"));
+    Redirect::to(target).permanent()
+}
+
 /// Django's `index_page`: every other sphere's root is its feed; the root sphere
 /// pitches to visitors and shows signed-in people their dashboard.
 async fn home(request: Request) -> laravel::Result<Page> {
@@ -45,8 +55,13 @@ pub(crate) fn routes(route: &mut Router) {
     route.get("/page//{slug}/", content::legacy);
     route.get("/media/{*path}", media::show);
     route.get("/notifications/{notification}/do/open", notifications::open);
+    route.post("/notifications/do/mark-read", notifications::mark_read);
     route.get("/event/{slug}/", event::show);
-    route.get("/chronology/event/{slug}/", drop_chronology);
+    route.get("/event/{slug}/calendar.ics", event::ics);
+    route.get("/chronology/{*rest}", drop_chronology);
+    route.get("/events/", to_feed);
+    route.get("/timeline/", to_feed);
+    route.get("/encounters/", to_feed);
     route.get("/event/{slug}/anonymous/do/activate", anonymous::activate);
     route.post("/anonymous/do/load", anonymous::load);
     route.get("/anonymous/do/reset/", anonymous::reset);
