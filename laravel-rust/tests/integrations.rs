@@ -112,6 +112,10 @@ mod integrations {
 
     /// The sheets and forms the fake knows: `sheet-1` with `form-1`, and `sheet-denied`.
     fn answer(request: &Request) -> (u16, String) {
+        if let Some(query) = request.target.strip_prefix("/shop/members?") {
+            with_fake(|fake| fake.requests.push(format!("SHOP {query}")));
+            return shop_answer(&request.authorization, query);
+        }
         if request.target == "/token" {
             let form = String::from_utf8_lossy(&request.body).into_owned();
             with_fake(|fake| fake.issuers.push(issuer(&form)));
@@ -220,6 +224,22 @@ mod integrations {
         }
     }
 
+    /// The fake Sklep Kapitularz: the count a test's address holds, by its local part.
+    fn shop_answer(authorization: &str, query: &str) -> (u16, String) {
+        if authorization != "Token shop-token" {
+            return (401, "Invalid token.".to_owned());
+        }
+        let email = query.strip_prefix("email=").unwrap_or_default();
+        let local = email.split("%40").next().unwrap_or_default();
+        match local.split('-').next().unwrap_or_default() {
+            "two" => (200, r#"{"membership_count": 2}"#.to_owned()),
+            "none" => (200, r#"{"membership_count": 0}"#.to_owned()),
+            "down" => (503, "unavailable".to_owned()),
+            "html" => (200, "<html>log in</html>".to_owned()),
+            _ => (200, "{}".to_owned()),
+        }
+    }
+
     // --- the app and its rows ---
 
     pub(crate) fn integrations_app() -> Application {
@@ -234,6 +254,7 @@ mod integrations {
                 ("DJANGO_SECRET_KEY", SECRET.to_owned()),
                 ("CREDENTIALS_ENCRYPTION_KEY", KEY.to_owned()),
                 ("GOOGLE_APIS_EMULATOR_HOST", format!("http://{}", address())),
+                ("TICKETING_EMULATOR_HOST", format!("http://{}", address())),
                 ("INERTIA_SSR", "false".to_owned()),
                 ("LOG_LEVEL", "error".to_owned()),
                 ("MAIL_MAILER", "file".to_owned()),
@@ -1068,6 +1089,226 @@ mod integrations {
             .await?,
             2
         );
+        Ok(())
+    }
+
+    // --- Sklep Kapitularz: the shop that counts memberships ---
+
+    const SHOP_CONFIG: &str = r#"{"base_url": "https://sklep.kapitularz.test/shop/members"}"#;
+
+    /// A connection holding the shop's token, sealed the way the panel saves one.
+    async fn shop_connection(app: &Application, sphere_name: &str) -> laravel::Result<i64> {
+        app.post("/multiverse/panel/connections/create/")
+            .cookie("sessionid", SESSION_KEY)
+            .form([("display_name", sphere_name), ("secret", "shop-token")])
+            .await
+            .assert_redirect_to("/multiverse/panel/connections/");
+        let id = db::query!("SELECT id FROM connection WHERE display_name = {sphere_name}")
+            .scalar::<i64>()
+            .await?;
+        Ok(id.unwrap_or_default())
+    }
+
+    async fn ticketing_integration(event_id: i64, connection_id: i64, config: &str) -> laravel::Result<()> {
+        db::query!(
+            "INSERT INTO event_integration (kind, implementation, display_name, config_json, connection_id, event_id,
+                   settings_json, questions_snapshot_json, last_run_json)
+             VALUES ('ticketing', 'sklep-kapitularz', 'Shop', {config}, {connection_id}, {event_id}, '{{}}', '[]', '{{}}')"
+        )
+        .insert()
+        .await?;
+        Ok(())
+    }
+
+    /// An open window restricted to pass holders, and session 1 on the agenda, in `event_id`.
+    async fn restricted_window_and_session(event_id: i64) -> laravel::Result<i64> {
+        let window = db::query!(
+            "INSERT INTO enrollment_config (start_time, end_time, percentage_slots, event_id, limit_to_end_time,
+                   banner_text, max_waitlist_sessions, restrict_to_configured_users, allow_anonymous_enrollment)
+             VALUES ('2000-01-01 00:00:00.000000', '2030-04-30 00:00:00.000000', 100, {event_id}, FALSE, '', 0, TRUE, FALSE)
+             RETURNING id"
+        )
+        .insert_returning_id()
+        .await?
+        .unwrap_or_default();
+        db::query!(
+            "INSERT INTO session (id, title, slug, description, creation_time, modification_time, participants_limit,
+                 min_age, status, contact_email, duration, cover_image, event_id, ident, cover_image_original_name,
+                 facilitator_name, schedule_confirmed, contact_language)
+             VALUES (1, 'Dungeon', 'dungeon', '', '2000-01-01 00:00:00.000000', '2000-01-01 00:00:00.000000', 5, 0,
+                 'accepted', '', '', '', {event_id}, 'dungeon', '', '', TRUE, 'en')"
+        )
+        .insert()
+        .await?;
+        db::default_connection()?
+            .query(
+                "INSERT INTO agenda_item (id, session_id, start_time, end_time)
+                 VALUES (1, 1, '2030-05-01 10:00:00', '2030-05-01 12:00:00')",
+            )
+            .insert()
+            .await?;
+        Ok(window)
+    }
+
+    async fn sign_in_as(email: &str) -> laravel::Result<()> {
+        db::query!("UPDATE \"user\" SET email = {email} WHERE id = 1")
+            .update()
+            .await?;
+        Ok(())
+    }
+
+    fn shop_calls(email_local: &str) -> usize {
+        with_fake(|fake| {
+            fake.requests
+                .iter()
+                .filter(|request| request.starts_with(&format!("SHOP email={email_local}%40")))
+                .count()
+        })
+    }
+
+    /// `(allowed_slots, fetched_from_api)` of each stored pass for the window.
+    async fn stored_passes(window: i64) -> laravel::Result<Vec<(i64, bool)>> {
+        db::query!(
+            "SELECT allowed_slots, fetched_from_api FROM user_enrollment_config WHERE enrollment_config_id = {window}"
+        )
+        .select_as()
+        .await
+    }
+
+    async fn enroll_page(app: &Application) -> laravel::Result<()> {
+        app.get("/event/ours/session/1/enrollment/")
+            .cookie("sessionid", SESSION_KEY)
+            .header("host", HOST)
+            .await
+            .assert_ok();
+        Ok(())
+    }
+
+    #[laravel::test(app = integrations_app)]
+    async fn the_shop_check_reads_a_count_through_the_token(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        let connection = shop_connection(&app, "Shop").await?.to_string();
+        let check = async |config: &str| -> serde_json::Value {
+            let response = app
+                .post("/panel/event/ours/settings/integrations/check/")
+                .cookie("sessionid", SESSION_KEY)
+                .form([
+                    ("implementation", "sklep-kapitularz"),
+                    ("connection", connection.as_str()),
+                    ("config_json", config),
+                ])
+                .await;
+            response.assert_ok();
+            serde_json::from_str(&response.text()).unwrap_or_default()
+        };
+        let passed = check(SHOP_CONFIG).await;
+        assert_eq!(passed["passed"], true, "{passed}");
+        assert!(with_fake(|fake| fake
+            .requests
+            .iter()
+            .any(|request| request == "SHOP email=integration-check%40example.invalid")));
+        let plain = check(r#"{"base_url": "http://sklep.kapitularz.test/shop/members"}"#).await;
+        assert_eq!(
+            plain["hint"],
+            "Invalid config: base_url: Value error, base_url must start with https://"
+        );
+        Ok(())
+    }
+
+    /// Django's `get_or_create_user_enrollment_config`: a pass first fetched from the shop is
+    /// stored and read from then on; a stored none is asked again only once it is stale.
+    #[laravel::test(app = integrations_app)]
+    async fn passes_are_fetched_from_the_shop_stored_and_refreshed(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let connection = shop_connection(&app, "Shop").await?;
+        ticketing_integration(events.ours, connection, SHOP_CONFIG).await?;
+        let window = restricted_window_and_session(events.ours).await?;
+
+        sign_in_as("two-fetched@member.test").await?;
+        enroll_page(&app).await?;
+        enroll_page(&app).await?;
+        assert_eq!(stored_passes(window).await?, [(2, true)]);
+        assert_eq!(shop_calls("two-fetched"), 1, "a stored pass is not asked again");
+
+        db::query!("DELETE FROM user_enrollment_config WHERE enrollment_config_id = {window}")
+            .delete()
+            .await?;
+        sign_in_as("none-fetched@member.test").await?;
+        enroll_page(&app).await?;
+        enroll_page(&app).await?;
+        assert_eq!(stored_passes(window).await?, [(0, true)]);
+        assert_eq!(shop_calls("none-fetched"), 1, "a fresh none stands");
+        db::query!("UPDATE user_enrollment_config SET last_check = '2000-01-01 00:00:00.000000' WHERE enrollment_config_id = {window}")
+            .update()
+            .await?;
+        enroll_page(&app).await?;
+        assert_eq!(shop_calls("none-fetched"), 2, "a stale none is asked again");
+        Ok(())
+    }
+
+    #[laravel::test(app = integrations_app)]
+    async fn a_shop_that_does_not_answer_grants_nothing_and_stores_nothing(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let connection = shop_connection(&app, "Shop").await?;
+        ticketing_integration(events.ours, connection, SHOP_CONFIG).await?;
+        let window = restricted_window_and_session(events.ours).await?;
+        sign_in_as("down-shop@member.test").await?;
+        enroll_page(&app).await?;
+        assert_eq!(
+            shop_calls("down-shop"),
+            3,
+            "a 503 is tried three times, as Django's retries do"
+        );
+        sign_in_as("html-shop@member.test").await?;
+        enroll_page(&app).await?;
+        assert_eq!(stored_passes(window).await?.len(), 0, "no pass stored");
+        Ok(())
+    }
+
+    /// The event page asks for every restricted window, as Django's `_windows_holding_passes` does.
+    #[laravel::test(app = integrations_app)]
+    async fn the_event_page_asks_the_shop_for_a_restricted_window(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let connection = shop_connection(&app, "Shop").await?;
+        ticketing_integration(events.ours, connection, SHOP_CONFIG).await?;
+        let window = restricted_window_and_session(events.ours).await?;
+        sign_in_as("two-event@member.test").await?;
+        app.get("/event/ours/")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_ok();
+        assert_eq!(stored_passes(window).await?, [(2, true)]);
+        Ok(())
+    }
+
+    /// A ticketing row whose connection is another sphere's, or whose config is invalid, binds to
+    /// nothing: the shop is not asked and no pass is stored.
+    #[laravel::test(app = integrations_app)]
+    async fn a_foreign_connection_or_a_bad_config_asks_no_shop(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let foreign = insert_connection(2, "Theirs", &[]).await?;
+        let ours = shop_connection(&app, "Shop").await?;
+        let sealed: Vec<u8> = db::query!("SELECT secret FROM connection WHERE id = {ours}")
+            .scalar::<Vec<u8>>()
+            .await?
+            .unwrap_or_default();
+        db::query!("UPDATE connection SET secret = {sealed} WHERE id = {foreign}")
+            .update()
+            .await?;
+        ticketing_integration(events.ours, foreign, SHOP_CONFIG).await?;
+        let window = restricted_window_and_session(events.ours).await?;
+        sign_in_as("two-foreign@member.test").await?;
+        enroll_page(&app).await?;
+        assert_eq!(shop_calls("two-foreign"), 0, "another sphere's connection is not read");
+
+        db::query!(
+            "UPDATE event_integration SET connection_id = {ours}, config_json = '{{\"base_url\": \"http://x\"}}'"
+        )
+        .update()
+        .await?;
+        enroll_page(&app).await?;
+        assert_eq!(shop_calls("two-foreign"), 0, "an invalid config is skipped");
+        assert_eq!(stored_passes(window).await?.len(), 0, "no pass stored");
         Ok(())
     }
 }

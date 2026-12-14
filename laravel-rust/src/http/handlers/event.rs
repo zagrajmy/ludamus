@@ -687,11 +687,12 @@ pub(crate) fn face(seat: &SeatRow) -> Face {
     }
 }
 
-/// Django's `viewer_access` for a visitor: windows open to everyone, and the next to open.
-fn access(windows: &[Window], now: Timestamp) -> Access {
+/// Django's `viewer_access`: the windows this viewer may use (open to everyone, or restricted
+/// to pass holders and `configured` holds a pass there), and the next of them to open.
+fn access(windows: &[Window], now: Timestamp, configured: &HashSet<i64>) -> Access {
     let usable: Vec<&Window> = windows
         .iter()
-        .filter(|window| !window.restrict_to_configured_users)
+        .filter(|window| !window.restrict_to_configured_users || configured.contains(&window.id))
         .collect();
     let open = |window: &Window| timestamp(&window.start_time) <= now && now < timestamp(&window.end_time);
     let opened: Vec<&Window> = windows.iter().filter(|window| open(window)).collect();
@@ -1095,6 +1096,32 @@ struct Programme {
     seats: HashMap<i64, Vec<SeatRow>>,
 }
 
+/// Django's `_windows_holding_passes`: the restricted windows, open or not, where the viewer
+/// holds a pass; only a restricted window makes the answer matter, and reading it may ask the shop.
+async fn windows_holding_passes(context: &Context, event_id: i64, windows: &[Window]) -> laravel::Result<HashSet<i64>> {
+    let mut holding = HashSet::new();
+    let Some(email) = context
+        .viewer
+        .as_ref()
+        .map(|viewer| viewer.email.clone())
+        .filter(|email| !email.is_empty())
+    else {
+        return Ok(holding);
+    };
+    let now = context.now_stored();
+    let mut tickets = crate::passes::Tickets::for_event(event_id);
+    for window in windows.iter().filter(|window| window.restrict_to_configured_users) {
+        let slots = tickets
+            .user_slots(window.id, &email, &now)
+            .await?
+            .saturating_add(crate::passes::domain_slots(window.id, &email).await?);
+        if slots > 0 {
+            holding.insert(window.id);
+        }
+    }
+    Ok(holding)
+}
+
 async fn programme(context: &Context, event_id: i64) -> laravel::Result<Programme> {
     let windows = windows(event_id).await?;
     let rows = session_rows(event_id, &context.now_stored(), None).await?;
@@ -1111,7 +1138,11 @@ async fn programme(context: &Context, event_id: i64) -> laravel::Result<Programm
     }
     Ok(Programme {
         rows,
-        access: access(&windows, context.now),
+        access: access(
+            &windows,
+            context.now,
+            &windows_holding_passes(context, event_id, &windows).await?,
+        ),
         held,
         compact,
         locations: location_map(locations(event_id).await?),

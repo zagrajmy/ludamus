@@ -225,11 +225,34 @@ pub(crate) async fn eligible_windows(session: &SessionRow, now: &Stamp) -> larav
         .collect())
 }
 
-/// Django's `virtual_config(...).allowed_slots`: the passes the open windows grant this address.
+/// Django's `virtual_config(...).allowed_slots`: the passes the open windows grant this address,
+/// asking the event's ticketing integration where the stored answer is missing or a stale none.
 async fn passes(event_id: i64, email: &str, now: &Stamp) -> laravel::Result<i64> {
     if email.is_empty() {
         return Ok(0);
     }
+    let windows: Vec<i64> = db::query!(
+        "SELECT id FROM enrollment_config
+          WHERE event_id = {event_id} AND start_time <= {now} AND {now} < end_time ORDER BY id"
+    )
+    .select_as::<Id>()
+    .await?
+    .into_iter()
+    .map(|window| window.id)
+    .collect();
+    let mut tickets = crate::passes::Tickets::for_event(event_id);
+    let mut total: i64 = 0;
+    for window in windows {
+        let user = tickets.user_slots(window, email, now).await?;
+        let domain = crate::passes::domain_slots(window, email).await?;
+        total = total.saturating_add(user).saturating_add(domain);
+    }
+    Ok(total)
+}
+
+/// The passes the open windows grant this address as stored, with no shop asked: what Django's
+/// promotion reads (`_slots_remaining`).
+async fn stored_passes(event_id: i64, email: &str, now: &Stamp) -> laravel::Result<i64> {
     let domain = email
         .rsplit_once('@')
         .map_or_default(|(_, domain)| domain.to_lowercase());
@@ -1349,7 +1372,7 @@ async fn owner_slots(
     if configured == 0 {
         return Ok(UNLIMITED_SLOTS);
     }
-    let allowed = passes(event_id, &email, now).await?;
+    let allowed = stored_passes(event_id, &email, now).await?;
     let household: Vec<Id> = db::query!(
         tx,
         "SELECT id FROM \"user\" WHERE id = {owner} OR (user_type = 'connected' AND manager_id = {owner})"
