@@ -16,7 +16,11 @@ const DATA_UPLOAD_MAX_MEMORY_SIZE: usize = 5 * 1024 * 1024;
 
 pub fn configure() -> ApplicationBuilder {
     Application::configure()
-        .with_config(|config, env| crate::mail_url::configure(&mut config.mail, env))
+        .with_config(|config, env| {
+            crate::mail_url::configure(&mut config.mail, env);
+            // NOTE: `session_files::tick` sweeps expired sessions; no request waits on it.
+            config.session.lottery = laravel::lottery::Lottery::odds(0, 1);
+        })
         .with_services(|app| {
             app.mail().extend("file", async |_app, definition| {
                 Ok(crate::mail_file::FileTransport {
@@ -39,6 +43,10 @@ pub fn configure() -> ApplicationBuilder {
                 .every(laravel::time::SignedDuration::from_secs(1), crate::jobs::tick)
                 .name("jobs")
                 .immediately()
+                .when(laravel::foundation::Host::is_server);
+            ticks
+                .every(laravel::time::SignedDuration::from_mins(5), crate::session_files::tick)
+                .name("session-files")
                 .when(laravel::foundation::Host::is_server);
         })
         .with_commands(|commands, _| {

@@ -11,8 +11,12 @@ impl inertia::Middleware for HandleInertiaRequests {
         reason = "the framework's `inertia::Middleware` trait declares `share` async"
     )]
     /// The session's CSRF token, which the panel's forms carry as Django's
-    /// `csrfmiddlewaretoken` field for scripts that send it back as `X-CSRFToken`.
-    async fn share(&self, _request: &Request) -> laravel::Result<Props> {
+    /// `csrfmiddlewaretoken` field for scripts that send it back as `X-CSRFToken`. A route that
+    /// starts no session (the health check, the MCP endpoints) renders no page and has no token.
+    async fn share(&self, request: &Request) -> laravel::Result<Props> {
+        if request.extension::<Session>().is_none() {
+            return Ok(props! {});
+        }
         let csrf_token = laravel::session::csrf_token()?;
         Ok(props! { csrfToken => csrf_token })
     }

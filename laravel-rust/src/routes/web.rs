@@ -75,8 +75,12 @@ pub(crate) fn routes(route: &mut Router) {
     parley_routes(route);
     organiser_back_office_routes(route);
     mcp_routes(route);
-    // Django's health check, which the deploy and the e2e harness poll.
-    route.get("/healthz/", crate::http::handlers::healthz::show);
+    // Django's health check, which the deploy and the e2e harness poll. Like Django's, it starts
+    // no session: a probe every few seconds would leave a session file each time.
+    route
+        .get("/healthz/", crate::http::handlers::healthz::show)
+        .without_middleware::<laravel::http::middleware::PreventRequestForgery>()
+        .without_middleware::<laravel::session::StartSession>();
 
     route.fallback(async || laravel::abort(404));
 }
@@ -711,13 +715,17 @@ fn staff_case_routes(route: &mut Router) {
 fn mcp_routes(route: &mut Router) {
     use crate::http::handlers::{mcp, mcp_oauth};
     use laravel::http::middleware::PreventRequestForgery;
+    use laravel::session::StartSession;
     // NOTE: the router treats a path with and without its trailing slash as one route.
+    // NOTE: nor a session, which a Bearer call never sends back: each call would leave a file.
     route
         .post("/mcp/", mcp::maintainer_endpoint)
-        .without_middleware::<PreventRequestForgery>();
+        .without_middleware::<PreventRequestForgery>()
+        .without_middleware::<StartSession>();
     route
         .post("/mcp/organizer/", mcp::organizer_endpoint)
-        .without_middleware::<PreventRequestForgery>();
+        .without_middleware::<PreventRequestForgery>()
+        .without_middleware::<StartSession>();
     route.get("/mcp/token/", mcp::maintainer_token);
     route.post("/mcp/token/", mcp::maintainer_token_mint);
     route.get("/mcp/oauth/authorize/", mcp_oauth::authorize);
