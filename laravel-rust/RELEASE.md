@@ -95,7 +95,7 @@ server does. "Refused" means the server exits at boot naming the variable.
 | `EMAIL_URL` | Mail transport | Same, every scheme Django accepts (row 17); `memorymail://`, unknown schemes and options Django ignores refused |
 | `DEFAULT_FROM_EMAIL`, `MAIL_POSTAL_ADDRESS` | Sender, footer | Same |
 | `ENCOUNTER_REPLY_EMAIL`, `ENCOUNTER_REPLY_WEBHOOK_SECRET` | Reply address in invites, reply hook | Same; the reply address is signed with `SECRET_KEY`, as Django's (whose settings set no `SECRET_KEY_FALLBACKS`) |
-| `STRIPE_BILLING_WEBHOOK_SECRET` | Billing | Not ported: refused when set |
+| `STRIPE_BILLING_WEBHOOK_SECRET` | Billing | Same |
 | `STAFF_MAIL_WEBHOOK_SECRET`, `STRIPE_SECRET_KEY`, `STRIPE_CONNECT_WEBHOOK_SECRET` | Hooks, payments | Same |
 | `PARLEY_*` | Chat agent | Same; the committed development key or secret refused outside development |
 | `POSTHOG_API_KEY`, `POSTHOG_HOST`, `POSTHOG_ASSETS_HOST`, `IS_STAGING` | Analytics, fault reports, log shipping | Same, except log shipping (row 8) |

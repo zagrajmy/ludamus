@@ -38,6 +38,7 @@ mod mcp {
                 ("DATABASE_URL", database.url),
                 ("MAIL_FILE_DIR", database.mail_dir),
                 ("DJANGO_SECRET_KEY", SECRET.to_owned()),
+                ("STRIPE_SECRET_KEY", "sk_test_fake".to_owned()),
                 ("INERTIA_SSR", "false".to_owned()),
                 ("LOG_LEVEL", "error".to_owned()),
                 ("SESSION_COOKIE", APP_SESSION.to_owned()),
@@ -2483,6 +2484,8 @@ mod mcp {
         Ok(())
     }
 
+    const REFUNDS: &str = "https://api.stripe.com/v1/refunds";
+
     async fn insert_paid_order(event_id: i64, reference: &str) -> laravel::Result<i64> {
         let id = db::query!(
             "INSERT INTO ticket_order (reference, email, guest_client, status, currency, total, platform_fee,
@@ -2497,7 +2500,7 @@ mod mcp {
         Ok(id.unwrap_or_default())
     }
 
-    /// Ticket types through the panel's writes, a refund through the refund job, and an
+    /// Ticket types through the panel's writes, a refund Stripe is asked for first, and an
     /// encounter through the creator's removal: a foreign id is not found and changes nothing.
     #[laravel::test(app = mcp_app)]
     async fn tickets_change_only_within_the_named_sphere(app: Application) -> laravel::Result<()> {
@@ -2539,6 +2542,9 @@ mod mcp {
         assert_eq!(archived["is_archived"], json!(true));
         assert_eq!(archived["price"], json!(4500), "what was not sent stays");
 
+        let stripe = laravel::http::client::fake()
+            .with(REFUNDS, json!({"id": "re_fake", "object": "refund"}))
+            .prevent_stray_requests();
         let order = insert_paid_order(events.ours, "pi_ours").await?;
         let foreign = insert_paid_order(events.foreign, "pi_theirs").await?;
         tool("refund_ticket_order", json!({ "sphere_id": 1, "pk": foreign }))
@@ -2553,15 +2559,8 @@ mod mcp {
         let refunded = "SELECT COUNT(*) FROM ticket_order WHERE status = 'refunded' AND guest_client = '' AND id = $1";
         assert_eq!(count(refunded, order).await?, 1);
         assert_eq!(count(refunded, foreign).await?, 0);
-        assert_eq!(
-            count(
-                "SELECT COUNT(*) FROM rust_job WHERE kind = 'stripe_refund' AND $1 = 1",
-                1
-            )
-            .await?,
-            1,
-            "one refund job, for the order refunded"
-        );
+        let asked = stripe.sent().iter().filter(|request| request.url() == REFUNDS).count();
+        assert_eq!(asked, 1, "Stripe is asked once, for the order refunded");
         let orders = outcome(&tool("list_ticket_orders", json!({ "sphere_id": 1 })).await.json());
         assert_eq!(orders[0]["status"], json!("refunded"));
         assert_eq!(

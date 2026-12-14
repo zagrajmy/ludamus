@@ -115,7 +115,7 @@ async fn claim(order_id: i64, user_id: i64, now: &Stamp) -> laravel::Result<()> 
         Ok(())
     })
     .await?;
-    tracing::info!(order = order_id, user = user_id, "Ticket order claimed");
+    crate::note!(order = order_id, user = user_id, "Ticket order claimed");
     Ok(())
 }
 
@@ -196,7 +196,7 @@ async fn send_claim_link(
     };
     match mail::to(order.email.as_str()).send(mail).await {
         Ok(_) => {
-            tracing::info!(order = order.id, user = user_id, "Ticket order claim confirmation sent");
+            crate::note!(order = order.id, user = user_id, "Ticket order claim confirmation sent");
             Ok(true)
         }
         Err(error) => {
@@ -254,7 +254,7 @@ pub(crate) async fn store(
         > 0;
     let email = order.email.as_str();
     if !slot {
-        tracing::info!(order = order_id, "Ticket order claim mail held back");
+        crate::note!(order = order_id, "Ticket order claim mail held back");
         let message = locale
             .n(
                 "A confirmation link went to %(email)s recently. If it doesn't work for this account, ask again in %(minutes)d minute.",

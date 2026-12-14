@@ -301,14 +301,14 @@ async fn erratum_action(
         None => false,
     };
     if !written {
-        tracing::info!(
+        crate::note!(
             event_id = panel.event.id,
             by = panel.user_id,
             "erratum flag refused: not whole errata of this event"
         );
         return Ok(StatusCode::UNPROCESSABLE_ENTITY.into_response());
     }
-    tracing::info!(event_id = panel.event.id, by = panel.user_id, "erratum flag written");
+    crate::note!(event_id = panel.event.id, by = panel.user_id, "erratum flag written");
     Ok(Redirect::to(back).into_response())
 }
 

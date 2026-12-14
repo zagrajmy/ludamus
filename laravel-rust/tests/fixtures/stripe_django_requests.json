@@ -1,0 +1,133 @@
+[
+ {
+  "path": "/v1/checkout/sessions",
+  "headers": {
+   "authorization": "Bearer sk_test_fake",
+   "stripe-account": "acct_fake",
+   "idempotency-key": "<random per call>",
+   "content-type": "application/x-www-form-urlencoded",
+   "stripe-version": "2026-11-18.endive"
+  },
+  "form": [
+   [
+    "mode",
+    "payment"
+   ],
+   [
+    "line_items[0][quantity]",
+    "2"
+   ],
+   [
+    "line_items[0][price_data][currency]",
+    "pln"
+   ],
+   [
+    "line_items[0][price_data][unit_amount]",
+    "12000"
+   ],
+   [
+    "line_items[0][price_data][product_data][name]",
+    "Weekend pass"
+   ],
+   [
+    "line_items[1][quantity]",
+    "1"
+   ],
+   [
+    "line_items[1][price_data][currency]",
+    "pln"
+   ],
+   [
+    "line_items[1][price_data][unit_amount]",
+    "5000"
+   ],
+   [
+    "line_items[1][price_data][product_data][name]",
+    "Saturday only"
+   ],
+   [
+    "payment_intent_data[application_fee_amount]",
+    "1015"
+   ],
+   [
+    "payment_intent_data[metadata][ticket_order]",
+    "1"
+   ],
+   [
+    "customer_email",
+    "buyer@example.com"
+   ],
+   [
+    "client_reference_id",
+    "1"
+   ],
+   [
+    "metadata[ticket_order]",
+    "1"
+   ],
+   [
+    "success_url",
+    "http://shop.test/event/con/tickets/orders/REF/"
+   ],
+   [
+    "cancel_url",
+    "http://shop.test/event/con/tickets/orders/REF/do/cancel"
+   ],
+   [
+    "expires_at",
+    "32440653060"
+   ]
+  ]
+ },
+ {
+  "path": "/v1/checkout/sessions/cs_fake_1/expire",
+  "headers": {
+   "authorization": "Bearer sk_test_fake",
+   "stripe-account": "acct_fake",
+   "idempotency-key": "<random per call>",
+   "content-type": "application/x-www-form-urlencoded",
+   "stripe-version": "2026-11-18.endive"
+  },
+  "form": []
+ },
+ {
+  "path": "/v1/refunds",
+  "headers": {
+   "authorization": "Bearer sk_test_fake",
+   "stripe-account": "acct_fake",
+   "idempotency-key": "<random per call>",
+   "content-type": "application/x-www-form-urlencoded",
+   "stripe-version": "2026-11-18.endive"
+  },
+  "form": [
+   [
+    "payment_intent",
+    "pi_fake_1"
+   ],
+   [
+    "refund_application_fee",
+    "true"
+   ]
+  ]
+ },
+ {
+  "path": "/v1/refunds",
+  "headers": {
+   "authorization": "Bearer sk_test_fake",
+   "stripe-account": "acct_fake",
+   "idempotency-key": "zagrajmy.test-refund-pi_fake_1",
+   "content-type": "application/x-www-form-urlencoded",
+   "stripe-version": "2026-11-18.endive"
+  },
+  "form": [
+   [
+    "payment_intent",
+    "pi_fake_1"
+   ],
+   [
+    "refund_application_fee",
+    "true"
+   ]
+  ]
+ }
+]

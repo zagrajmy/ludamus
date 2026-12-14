@@ -260,7 +260,7 @@ pub(crate) async fn assign(Params(slug): Params<String>, request: Request) -> la
         Some(Ok(target)) => target,
     };
     if let Some(refused) = place(panel.event.id, panel.user_id, &target).await? {
-        tracing::info!(
+        crate::note!(
             event_id = panel.event.id,
             session_id = target.session_id,
             "placement refused"
@@ -270,7 +270,7 @@ pub(crate) async fn assign(Params(slug): Params<String>, request: Request) -> la
             Refusal::Rejected(rejection) => rejected(&panel, &rejection),
         });
     }
-    tracing::info!(
+    crate::note!(
         event_id = panel.event.id,
         session_id = target.session_id,
         space_id = target.space_id,
@@ -297,7 +297,7 @@ pub(crate) async fn unassign(Params(slug): Params<String>, request: Request) -> 
     if logged.is_none() {
         return Ok(unprocessable());
     }
-    tracing::info!(event_id, session_id, user_id, "session taken off the timetable");
+    crate::note!(event_id, session_id, user_id, "session taken off the timetable");
     Ok(changed())
 }
 
@@ -324,7 +324,7 @@ pub(crate) async fn confirm(Params(slug): Params<String>, request: Request) -> l
     if updated == 0 {
         return Ok(unprocessable());
     }
-    tracing::info!(event_id, session_id, confirmed, "session schedule confirmation set");
+    crate::note!(event_id, session_id, confirmed, "session schedule confirmation set");
     Ok(changed())
 }
 
@@ -460,7 +460,7 @@ pub(crate) async fn revert_change(Params(slug): Params<String>, request: Request
     if !revert(&panel, &log).await? {
         return Ok(unprocessable());
     }
-    tracing::info!(
+    crate::note!(
         event_id,
         log_id,
         session_id = log.session_id,

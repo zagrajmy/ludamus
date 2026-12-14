@@ -139,7 +139,7 @@ pub(crate) async fn perform(
         ImportAction::Retry { entry_id } => Outcome::Entry(retry(ids, *entry_id).await?),
         ImportAction::Reimport { entry_id } => Outcome::Entry(reimport(ids, *entry_id).await?),
     };
-    tracing::info!(event_id, integration_id, ?action, ?outcome, "import job done");
+    crate::note!(event_id, integration_id, ?action, ?outcome, "import job done");
     record(ticket, outcome);
     Ok(())
 }

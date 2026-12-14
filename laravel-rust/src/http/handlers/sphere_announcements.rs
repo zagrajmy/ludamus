@@ -210,7 +210,7 @@ pub(crate) async fn store(request: Request) -> laravel::Result<Response> {
     let (title, text, published) = clean(&context, request.parse()?)?;
     let sphere_id = context.sphere.id;
     let id = insert(sphere_id, &title, &text, published).await?;
-    tracing::info!(sphere_id, announcement_id = id, published, "announcement created");
+    crate::note!(sphere_id, announcement_id = id, published, "announcement created");
     inertia::flash("success", context.locale.t("Announcement created successfully."))?;
     Ok(Redirect::to(LIST_URL.to_owned()).into_response())
 }
@@ -226,7 +226,7 @@ pub(crate) async fn update(Params(id): Params<i64>, request: Request) -> laravel
     }
     let (title, text, published) = clean(&context, request.parse()?)?;
     rewrite(sphere_id, id, &title, &text, published).await?;
-    tracing::info!(sphere_id, announcement_id = id, published, "announcement updated");
+    crate::note!(sphere_id, announcement_id = id, published, "announcement updated");
     inertia::flash("success", context.locale.t("Announcement updated successfully."))?;
     Ok(Redirect::to(LIST_URL.to_owned()).into_response())
 }
@@ -240,7 +240,7 @@ pub(crate) async fn destroy(Params(id): Params<i64>, request: Request) -> larave
     if remove(sphere_id, id).await? == 0 {
         return not_found(&context);
     }
-    tracing::info!(sphere_id, announcement_id = id, "announcement deleted");
+    crate::note!(sphere_id, announcement_id = id, "announcement deleted");
     inertia::flash("success", context.locale.t("Announcement deleted successfully."))?;
     Ok(Redirect::to(LIST_URL.to_owned()).into_response())
 }

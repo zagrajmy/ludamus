@@ -365,7 +365,7 @@ pub(crate) async fn update(Params((slug, pk)): Params<(String, i64)>, request: R
     db::query!("UPDATE event_integration SET settings_json = {json} WHERE id = {id} AND event_id = {event_id}")
         .update()
         .await?;
-    tracing::info!(integration = id, event_id, "konwencik export settings saved");
+    crate::note!(integration = id, event_id, "konwencik export settings saved");
     inertia::flash("success", panel.t("Export settings saved."))?;
     Ok(Redirect::to(format!("/panel/event/{}/export/{id}/", panel.event.slug)).into_response())
 }

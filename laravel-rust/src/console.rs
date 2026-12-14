@@ -34,8 +34,12 @@ pub(crate) async fn staff(
 ) -> laravel::Result<u8> {
     let identifier = identifier.trim().to_owned();
     let is_staff = !revoke;
-    let changed = crate::admin::set_flag(&identifier, crate::admin::Flag::Staff, is_staff).await?;
-    let Some(user_id) = changed else {
+    let started = std::time::Instant::now();
+    let (changed, meter) =
+        crate::wide_event::scoped(crate::admin::set_flag(&identifier, crate::admin::Flag::Staff, is_staff)).await;
+    let error = changed.as_ref().err().map(ToString::to_string);
+    crate::wide_event::command("user:staff", started.elapsed(), error.as_deref(), meter);
+    let Some(user_id) = changed? else {
         console.error(format!("No user found with the username or email {identifier}."));
         return Ok(1);
     };

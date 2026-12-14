@@ -452,7 +452,7 @@ pub(crate) async fn store(Params(slug): Params<String>, request: Request) -> lar
         Ok(field_id)
     })
     .await?;
-    tracing::info!(event_id, field_id, field = %field_slug, categories = asked.len(), user_id = panel.user_id, "session field created");
+    crate::note!(event_id, field_id, field = %field_slug, categories = asked.len(), user_id = panel.user_id, "session field created");
     inertia::flash("success", panel.t("Session field created successfully."))?;
     Ok(Redirect::to(panel.url("cfp/session-fields/")).into_response())
 }
@@ -550,7 +550,7 @@ pub(crate) async fn update(
         Ok(())
     })
     .await?;
-    tracing::info!(
+    crate::note!(
         event_id,
         field_id,
         categories = asked.len(),
@@ -590,7 +590,7 @@ pub(crate) async fn destroy(
         Ok(())
     })
     .await?;
-    tracing::info!(event_id, field_id, user_id = panel.user_id, "session field deleted");
+    crate::note!(event_id, field_id, user_id = panel.user_id, "session field deleted");
     inertia::flash("success", panel.t("Session field deleted successfully."))?;
     Ok(Redirect::to(panel.url("cfp/session-fields/")).into_response())
 }

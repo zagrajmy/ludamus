@@ -315,7 +315,7 @@ pub(crate) async fn update(request: Request) -> laravel::Result<Response> {
         },
     )
     .await?;
-    tracing::info!(
+    crate::note!(
         sphere_id,
         user_id = context.viewer.as_ref().map(|viewer| viewer.id),
         replaces_logo,

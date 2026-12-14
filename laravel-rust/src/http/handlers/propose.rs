@@ -556,7 +556,7 @@ async fn settings(event_id: i64) -> laravel::Result<(String, bool)> {
         )
         .insert()
         .await?;
-        tracing::info!(event_id, "proposal settings created");
+        crate::note!(event_id, "proposal settings created");
         Ok((String::new(), false))
     })
     .await
@@ -1144,7 +1144,7 @@ pub(crate) async fn category(Params(slug): Params<String>, request: Request) -> 
             contact_email: state.contact_email,
             ..State::default()
         };
-        tracing::info!(event = %slug, category = category.id, "proposal category picked");
+        crate::note!(event = %slug, category = category.id, "proposal category picked");
     }
     write_state(&request, &slug, &state)?;
     let mut chosen = wizard;
@@ -1349,7 +1349,7 @@ pub(crate) async fn details(Params(slug): Params<String>, request: Request) -> l
         None => {}
     }
     if !errors.is_empty() {
-        tracing::info!(event = %slug, fields = ?errors.keys().collect::<Vec<_>>(), "proposal details refused");
+        crate::note!(event = %slug, fields = ?errors.keys().collect::<Vec<_>>(), "proposal details refused");
         return show_step(&request, &slug, &refused("details", input, errors));
     }
     state.session_data = data;
@@ -1732,7 +1732,7 @@ async fn host_answers(
         .update()
         .await?;
         if filled > 0 {
-            tracing::info!(event_id, user_id, "proposal filled the user's Discord handle");
+            crate::note!(event_id, user_id, "proposal filled the user's Discord handle");
         }
     }
     Ok(())
@@ -1758,7 +1758,7 @@ async fn write_proposal(
         .await?;
         session_links(tx, &proposal, session_id).await?;
         host_answers(tx, &proposal, facilitator_id).await?;
-        tracing::info!(
+        crate::note!(
             event_id = proposal.event_id,
             session_id,
             anonymous = proposal.user_id.is_none(),
@@ -1797,7 +1797,7 @@ pub(crate) async fn submit(Params(slug): Params<String>, request: Request) -> la
             .await?
             .is_err()
         {
-            tracing::info!(event = wizard.event.id, "anonymous proposal refused by the rate limit");
+            crate::note!(event = wizard.event.id, "anonymous proposal refused by the rate limit");
             return refuse(
                 &wizard.context,
                 "Please wait before submitting another proposal.",

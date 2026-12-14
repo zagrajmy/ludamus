@@ -208,7 +208,7 @@ pub(super) async fn create_announcement(mut args: Args) -> Outcome {
         return Ok(Err(ToolError::NotFound));
     }
     let id = announcements::insert(sphere_id, &title, &content, published).await?;
-    tracing::info!(
+    crate::note!(
         sphere_id,
         announcement_id = id,
         published,
@@ -226,7 +226,7 @@ pub(super) async fn update_announcement(mut args: Args) -> Outcome {
     if announcements::rewrite(sphere_id, id, &title, &content, published).await? == 0 {
         return Ok(Err(ToolError::NotFound));
     }
-    tracing::info!(
+    crate::note!(
         sphere_id,
         announcement_id = id,
         published,
@@ -243,6 +243,6 @@ pub(super) async fn delete_announcement(mut args: Args) -> Outcome {
     if announcements::remove(sphere_id, id).await? == 0 {
         return Ok(Err(ToolError::NotFound));
     }
-    tracing::info!(sphere_id, announcement_id = id, "announcement deleted over MCP");
+    crate::note!(sphere_id, announcement_id = id, "announcement deleted over MCP");
     Ok(Ok(dumps(&json!({ "deleted": id }))))
 }

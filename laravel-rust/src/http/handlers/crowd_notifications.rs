@@ -71,7 +71,7 @@ pub(crate) async fn mute(Params(subscription_id): Params<i64>, request: Request)
     if updated == 0 {
         return Err(laravel::abort(404));
     }
-    tracing::info!(user_id, subscription_id, muted, "sphere subscription muted");
+    crate::note!(user_id, subscription_id, muted, "sphere subscription muted");
     inertia::flash(
         "success",
         context.locale.t(if muted {
@@ -99,7 +99,7 @@ pub(crate) async fn mention_mail(request: Request) -> laravel::Result<Response> 
     )
     .update()
     .await?;
-    tracing::info!(user_id, enabled, "mention mail switched in settings");
+    crate::note!(user_id, enabled, "mention mail switched in settings");
     inertia::flash(
         "success",
         context.locale.t(if enabled {

@@ -280,7 +280,7 @@ async fn record(panel: &Panel) -> laravel::Result<Decision> {
                 )
                 .update()
                 .await?;
-                tracing::info!(event_id, sphere_id, "event deleted");
+                crate::note!(event_id, sphere_id, "event deleted");
             }
             Decision::Refused | Decision::AlreadyApproved(_) | Decision::Recorded(_) => {}
         }
@@ -311,7 +311,7 @@ pub(crate) async fn approve(Params(slug): Params<String>, request: Request) -> l
         return Ok(back_to_ballot(&panel));
     }
     let missing = decision.missing();
-    tracing::info!(event_id, sphere_id, user_id, missing, "event deletion approved");
+    crate::note!(event_id, sphere_id, user_id, missing, "event deletion approved");
     if missing == 0 {
         inertia::flash(
             "success",
@@ -342,7 +342,7 @@ pub(crate) async fn withdraw(Params(slug): Params<String>, request: Request) -> 
     db::query!("DELETE FROM event_deletion_approval WHERE event_id = {event_id} AND user_id = {user_id}")
         .delete()
         .await?;
-    tracing::info!(event_id, sphere_id, user_id, "event deletion approval withdrawn");
+    crate::note!(event_id, sphere_id, user_id, "event deletion approval withdrawn");
     inertia::flash("success", panel.t("Your approval is withdrawn."))?;
     Ok(back_to_ballot(&panel))
 }

@@ -126,7 +126,7 @@ pub(crate) async fn notify_signups(session_id: i64, signed_up: &[(i64, String)],
         let locale = offers::language(recipient_id).await?;
         let (title, body) = copy(locale, &signup.event_name, &signup.session_title, &names);
         offers::deliver(recipient_id, "shadowbanned_signup", (&title, &body), &url, &payload).await?;
-        tracing::info!(recipient_id, session_id, "shadowbanned signup notice queued");
+        crate::note!(recipient_id, session_id, "shadowbanned signup notice queued");
     }
     Ok(())
 }

@@ -78,7 +78,7 @@ pub(crate) async fn claim(Params(token): Params<String>, request: Request) -> la
     if claimable(&token).await?.is_none() {
         return invalid_link(&context);
     }
-    tracing::info!("claim link opened; sign-in follows");
+    crate::note!("claim link opened; sign-in follows");
     crate::http::handlers::auth0::sign_in_to_claim(&request, &token, "/crowd/profile/").await
 }
 
@@ -99,13 +99,13 @@ pub(crate) async fn claim_link(Params(slug): Params<String>, request: Request) -
     .update()
     .await?;
     if issued == 0 {
-        tracing::info!(manager_id, "claim link refused: not the viewer's companion");
+        crate::note!(manager_id, "claim link refused: not the viewer's companion");
         inertia::flash(
             "error",
             context.locale.t("Could not create a claim link for this person."),
         )?;
     } else {
-        tracing::info!(manager_id, "claim link created");
+        crate::note!(manager_id, "claim link created");
         inertia::flash("success", context.locale.t("Claim link created."))?;
     }
     Ok(Redirect::to(PARTIES_URL).into_response())
@@ -148,11 +148,11 @@ pub(crate) async fn destroy(Params(slug): Params<String>, request: Request) -> l
     .await?;
     match outcome {
         Deleted::NotTheirs => {
-            tracing::info!(manager_id, "companion delete refused: not the viewer's companion");
+            crate::note!(manager_id, "companion delete refused: not the viewer's companion");
             Err(laravel::abort(404))
         }
         Deleted::Done => {
-            tracing::info!(manager_id, "companion deleted");
+            crate::note!(manager_id, "companion deleted");
             inertia::flash("success", context.locale.t("Companion deleted successfully."))?;
             Ok(Redirect::to(PARTIES_URL).into_response())
         }

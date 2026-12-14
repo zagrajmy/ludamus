@@ -1,6 +1,9 @@
 //! Django's panel Tickets page (`EventTicketsPageView` and the ticket type and refund
 //! views): what the event sells, what sold, where the money goes, a ticket type's form, taking
 //! one off sale and back. Every id the request names is scoped to the event.
+//!
+//! The refund asks Stripe first and records it after, under the order's lock
+//! (`crate::ticket_checkout::refund`).
 
 use laravel::db;
 use laravel::http::Redirect;
@@ -14,9 +17,11 @@ use crate::dates;
 use crate::http::context::Locale;
 use crate::http::panel::{Panel, panel};
 use crate::stamp::Stamp;
+use crate::ticket_checkout::{self, RefundOutcome};
 use crate::tickets::{
     counted_types, estimated_net, estimated_stripe_fees, fee_bps, fee_percent, holds_after, money, payout_status,
 };
+use crate::wide_event::annotate;
 
 /// Django's `PANEL_ORDERS_SHOWN`: the newest orders; Stripe's dashboard has all.
 const ORDERS_SHOWN: i64 = 100;
@@ -532,7 +537,7 @@ pub(crate) async fn store(Params(slug): Params<String>, request: Request) -> lar
     let now = panel.context.now_stored();
     let price = cleaned.price;
     let id = insert_type(event_id, cleaned, &now).await?;
-    tracing::info!(
+    crate::note!(
         event_id,
         ticket_type_id = id,
         price,
@@ -592,7 +597,7 @@ pub(crate) async fn update(
     if !save_type(event_id, type_id, cleaned, &now).await? {
         return not_found(&panel);
     }
-    tracing::info!(
+    crate::note!(
         event_id,
         ticket_type_id = type_id,
         user_id = panel.user_id,
@@ -608,7 +613,7 @@ async fn set_archived(panel: &Panel, type_id: i64, archived: bool) -> laravel::R
     if !archive_type(event_id, type_id, archived, &now).await? {
         return not_found(panel);
     }
-    tracing::info!(
+    crate::note!(
         event_id,
         ticket_type_id = type_id,
         archived,
@@ -640,32 +645,31 @@ pub(crate) async fn restore(
     set_archived(&panel, type_id, false).await
 }
 
-/// Django's `TicketPanelService.refund`: a paid order is marked refunded and the refund job
-/// gives the payment back (see `tickets::refund_order`).
 pub(crate) async fn refund(
     Params((slug, order_id)): Params<(String, i64)>,
     request: Request,
 ) -> laravel::Result<Response> {
     let panel = panel!(request, slug, true);
     let event_id = panel.event.id;
-    let outcome = crate::tickets::refund_order(Some(event_id), None, order_id).await?;
-    tracing::info!(
-        event_id,
-        order_id,
-        user_id = panel.user_id,
-        ?outcome,
-        "ticket refund asked"
-    );
+    let Some(outcome) = ticket_checkout::refund(event_id, order_id).await? else {
+        inertia::flash("error", panel.t("Order not found."))?;
+        return Ok(to_list(&panel));
+    };
+    annotate(&request, "money", true);
+    annotate(&request, "event_id", event_id);
+    annotate(&request, "order_id", order_id);
+    annotate(&request, "refund_outcome", outcome.name());
     match outcome {
-        crate::tickets::Refund::NotFound => inertia::flash("error", panel.t("Order not found."))?,
-        crate::tickets::Refund::NotRefundable => {
-            inertia::flash("error", panel.t("Only a paid order can be refunded."))?;
-        }
-        crate::tickets::Refund::Refunded => inertia::flash(
+        RefundOutcome::Refunded => inertia::flash(
             "success",
             panel.t(
                 "Order refunded. The buyer gets the money back in 5–10 days and the tickets no longer admit anyone.",
             ),
+        )?,
+        RefundOutcome::NotRefundable => inertia::flash("error", panel.t("Only a paid order can be refunded."))?,
+        RefundOutcome::ProviderError => inertia::flash(
+            "error",
+            panel.t("Stripe didn't accept the refund. Try again, or refund the payment from your Stripe dashboard."),
         )?,
     }
     Ok(to_list(&panel))

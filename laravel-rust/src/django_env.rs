@@ -120,12 +120,6 @@ const CSRF_COOKIE_AGE_MINUTES: u32 = 60 * 24 * 7 * 52;
 const PARLEY_DEV_KEY_FINGERPRINT: &str = "ea6891a6b117bb28a671edec882ab38b8a26a404ad2a8832fb247bcb7f35ab4e";
 const PARLEY_DEV_MENTIONS_SECRET: &str = "parley-dev-mentions-secret-not-for-production";
 
-/// Settings this server has no feature for yet: set, they would be ignored, so it does not start.
-const NOT_PORTED: [(&str, &str); 1] = [(
-    "STRIPE_BILLING_WEBHOOK_SECRET",
-    "the yearly plan's billing webhook is not ported",
-)];
-
 /// Django's settings for a person's laptop or the test suite, and Django's own machinery: read by
 /// nothing here.
 const UNUSED: [(&str, &str); 8] = [
@@ -151,16 +145,28 @@ pub fn check(env: &Env) -> Result<(), Vec<String>> {
     let mut problems = Vec::new();
     let django_env = get(env, "ENV").unwrap_or_default();
     let deployed = !matches!(django_env.as_str(), "" | "development" | "test");
-    for (key, why) in NOT_PORTED {
-        if get(env, key).is_some() {
-            problems.push(format!("{key} is set, but {why}"));
-        }
-    }
     if let Some(mode) = get(env, "SCHEDULER_MODE")
         && !matches!(mode.as_str(), "dbos" | "cron")
     {
         // Django's `inits.config.scheduler_mode`; the value is the operator's own typo.
         problems.push(format!("SCHEDULER_MODE must be one of dbos, cron, not '{mode}'."));
+    }
+    if let Some(rate) = get(env, "LOG_SAMPLE_RATE")
+        && let Err(problem) = crate::log_shipping::parse_rate(&rate)
+    {
+        problems.push(problem);
+    }
+    if let Some(slow) = get(env, "LOG_SLOW_MS")
+        && let Err(problem) = crate::log_shipping::parse_slow_ms(&slow)
+    {
+        problems.push(problem);
+    }
+    for key in ["LOG_KEEP_USER_IDS", "LOG_KEEP_SPHERE_IDS"] {
+        if let Some(ids) = get(env, key)
+            && let Err(problem) = crate::log_shipping::parse_ids(key, &ids)
+        {
+            problems.push(problem);
+        }
     }
     if let Some(site) = get(env, "SITE_ID")
         && site.trim() != "1"
@@ -327,11 +333,31 @@ mod tests {
     }
 
     #[test]
+    fn a_malformed_log_sampling_setting_stops_the_server() {
+        let problems = check(&env(&[
+            ("ENV", "development"),
+            ("LOG_SAMPLE_RATE", "5%"),
+            ("LOG_SLOW_MS", "soon"),
+            ("LOG_KEEP_USER_IDS", "1,two"),
+        ]))
+        .err()
+        .unwrap_or_default();
+        assert_eq!(problems.len(), 3, "{problems:?}");
+        assert!(
+            check(&env(&[
+                ("ENV", "development"),
+                ("LOG_SAMPLE_RATE", "0.1"),
+                ("LOG_KEEP_SPHERE_IDS", "1, 2")
+            ]))
+            .is_ok()
+        );
+    }
+
+    #[test]
     fn a_setting_this_server_cannot_honour_stops_it_by_name_and_never_shows_the_value() {
         let problems = check(&env(&[
             ("ENV", "production"),
             ("SECRET_KEY", "s3cret"),
-            ("STRIPE_BILLING_WEBHOOK_SECRET", "hunter3"),
             ("SCHEDULER_MODE", "celery"),
             ("USE_POSTGRES", "1"),
             ("DB_NAME", "ludamus"),
@@ -341,7 +367,6 @@ mod tests {
         .unwrap_or_default();
         let text = problems.join("\n");
         for name in [
-            "STRIPE_BILLING_WEBHOOK_SECRET",
             "SCHEDULER_MODE",
             "DB_USER",
             "DB_HOST",
@@ -350,7 +375,7 @@ mod tests {
         ] {
             assert!(text.contains(name), "{name} is named: {text}");
         }
-        assert!(!text.contains("hunter"), "no value is shown: {text}");
+        assert!(!text.contains("s3cret"), "no value is shown: {text}");
         assert!(
             !text.contains("DB_NAME"),
             "a variable that is set is not reported: {text}"

@@ -547,7 +547,7 @@ pub(crate) async fn store(Params(slug): Params<String>, request: Request) -> lar
         Ok(id)
     })
     .await?;
-    tracing::info!(
+    crate::note!(
         event_id,
         ?facilitator_id,
         user_id = panel.user_id,
@@ -690,7 +690,7 @@ pub(crate) async fn update(
     if !updated {
         return not_found(&panel);
     }
-    tracing::info!(event_id, facilitator = %facilitator_slug, user_id = panel.user_id, "facilitator updated");
+    crate::note!(event_id, facilitator = %facilitator_slug, user_id = panel.user_id, "facilitator updated");
 
     inertia::flash("success", panel.t("Facilitator updated successfully."))?;
     Ok(Redirect::to(panel.url(&format!("facilitators/{facilitator_slug}/"))).into_response())
@@ -779,10 +779,10 @@ async fn delete_one(panel: &Panel, facilitator_slug: &str) -> laravel::Result<De
     .await?;
     match &outcome {
         Deletion::NamedOn(counts) => {
-            tracing::info!(event_id, facilitator = %facilitator_slug, live = counts.live, deleted = counts.deleted, "facilitator delete refused");
+            crate::note!(event_id, facilitator = %facilitator_slug, live = counts.live, deleted = counts.deleted, "facilitator delete refused");
         }
         Deletion::Deleted => {
-            tracing::info!(event_id, facilitator = %facilitator_slug, user_id = panel.user_id, "facilitator deleted");
+            crate::note!(event_id, facilitator = %facilitator_slug, user_id = panel.user_id, "facilitator deleted");
         }
         Deletion::Missing => {}
     }
@@ -824,7 +824,7 @@ async fn restore_one(panel: &Panel, facilitator_slug: &str) -> laravel::Result<b
     })
     .await?;
     if restored {
-        tracing::info!(event_id, facilitator = %facilitator_slug, user_id = panel.user_id, "facilitator restored");
+        crate::note!(event_id, facilitator = %facilitator_slug, user_id = panel.user_id, "facilitator restored");
     }
     Ok(restored)
 }
@@ -883,7 +883,7 @@ async fn mark_guest_one(panel: &Panel, facilitator_slug: &str) -> laravel::Resul
     })
     .await?;
     if found {
-        tracing::info!(event_id, facilitator = %facilitator_slug, user_id = panel.user_id, "facilitator marked as guest");
+        crate::note!(event_id, facilitator = %facilitator_slug, user_id = panel.user_id, "facilitator marked as guest");
     }
     Ok(found)
 }

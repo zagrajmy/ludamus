@@ -143,7 +143,7 @@ pub(crate) async fn mention_unsubscribe_confirm(
     )
     .update()
     .await?;
-    tracing::info!(user_id, "mention mail turned off by link");
+    crate::note!(user_id, "mention mail turned off by link");
     mention_page(&context, &token, MentionUnsubscribe::Done).await
 }
 
@@ -357,7 +357,7 @@ async fn moderation_page(request: Request, room: Option<(String, i64)>) -> larav
         |opened| format!("{} · {moderation}", opened.room.title),
     );
     if let Some(opened) = opened.as_ref() {
-        tracing::info!(user_id, room = opened.room.id, "chat moderation room opened");
+        crate::note!(user_id, room = opened.room.id, "chat moderation room opened");
     }
     set_title(&panel.context, &title, false);
     let shell = shell(&panel.context).await?;

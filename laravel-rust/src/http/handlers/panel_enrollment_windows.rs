@@ -376,7 +376,7 @@ pub(crate) async fn store(Params(slug): Params<String>, request: Request) -> lar
     let window = clean(&panel, &input)?;
     let event_id = panel.event.id;
     let window_id = insert(event_id, window).await?;
-    tracing::info!(
+    crate::note!(
         event_id,
         window_id,
         user_id = panel.user_id,
@@ -403,7 +403,7 @@ pub(crate) async fn update(
     if !save(event_id, window_id, clean(&panel, &input)?).await? {
         return not_found(&panel);
     }
-    tracing::info!(
+    crate::note!(
         event_id,
         window_id,
         user_id = panel.user_id,
@@ -424,7 +424,7 @@ pub(crate) async fn destroy(
     if !deleted {
         return not_found(&panel);
     }
-    tracing::info!(
+    crate::note!(
         event_id,
         window_id,
         user_id = panel.user_id,

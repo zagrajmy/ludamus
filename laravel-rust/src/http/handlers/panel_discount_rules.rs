@@ -234,7 +234,7 @@ pub(crate) async fn store(Params(slug): Params<String>, request: Request) -> lar
     )
     .insert_returning_id()
     .await?;
-    tracing::info!(event_id, rule_id, user_id = panel.user_id, "discount rule created");
+    crate::note!(event_id, rule_id, user_id = panel.user_id, "discount rule created");
     inertia::flash("success", panel.t("Discount rule created."))?;
     Ok(Redirect::to(settings_url(&panel)).into_response())
 }
@@ -263,7 +263,7 @@ pub(crate) async fn update(
     if changed == 0 {
         return not_found(&panel);
     }
-    tracing::info!(event_id, rule_id, user_id = panel.user_id, "discount rule updated");
+    crate::note!(event_id, rule_id, user_id = panel.user_id, "discount rule updated");
     inertia::flash("success", panel.t("Discount rule saved."))?;
     Ok(Redirect::to(settings_url(&panel)).into_response())
 }
@@ -280,7 +280,7 @@ pub(crate) async fn destroy(
     if deleted == 0 {
         return not_found(&panel);
     }
-    tracing::info!(event_id, rule_id, user_id = panel.user_id, "discount rule deleted");
+    crate::note!(event_id, rule_id, user_id = panel.user_id, "discount rule deleted");
     inertia::flash("success", panel.t("Discount rule deleted."))?;
     Ok(Redirect::to(settings_url(&panel)).into_response())
 }

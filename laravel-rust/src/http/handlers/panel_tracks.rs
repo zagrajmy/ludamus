@@ -361,7 +361,7 @@ pub(crate) async fn store(Params(slug): Params<String>, request: Request) -> lar
     let cleaned = clean(&panel, input, None).await?;
     let event_id = panel.event.id;
     let (track_id, track_slug) = insert_track(event_id, &cleaned).await?;
-    tracing::info!(event_id, track_id, track = %track_slug, user_id = panel.user_id, "track created");
+    crate::note!(event_id, track_id, track = %track_slug, user_id = panel.user_id, "track created");
     inertia::flash("success", panel.t("Track created successfully."))?;
     Ok(to_list(&panel))
 }
@@ -414,7 +414,7 @@ pub(crate) async fn update(
         Ok(())
     })
     .await?;
-    tracing::info!(event_id, track_id, user_id = panel.user_id, "track updated");
+    crate::note!(event_id, track_id, user_id = panel.user_id, "track updated");
     inertia::flash("success", panel.t("Track updated successfully."))?;
     Ok(to_list(&panel))
 }
@@ -444,7 +444,7 @@ pub(crate) async fn destroy(
         Ok(())
     })
     .await?;
-    tracing::info!(event_id, track_id, user_id = panel.user_id, "track deleted");
+    crate::note!(event_id, track_id, user_id = panel.user_id, "track deleted");
     inertia::flash("success", panel.t("Track deleted."))?;
     Ok(to_list(&panel))
 }

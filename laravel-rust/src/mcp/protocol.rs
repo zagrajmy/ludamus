@@ -69,7 +69,7 @@ async fn call_tool(actor: &Actor, id: &Value, params: &Map<String, Value>) -> la
 /// Django's audit line (#480), one per `tools/call`. Arguments stay out of it: Django logs
 /// them redacted per tool, and this keeps none.
 fn audit(actor: &Actor, name: Option<&Value>, outcome: &str) {
-    tracing::info!(
+    crate::note!(
         user_id = actor.user_id,
         scope = actor.scope.as_str(),
         sphere_id = actor.sphere_id,

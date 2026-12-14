@@ -449,11 +449,11 @@ pub(crate) async fn subscribe(Params(sphere_id): Params<i64>, request: Request) 
     .await?;
     match outcome {
         Ok(()) => {
-            tracing::info!(user_id, sphere_id, "sphere subscribed from the dashboard");
+            crate::note!(user_id, sphere_id, "sphere subscribed from the dashboard");
             Ok(Redirect::to(DASHBOARD_URL.to_owned()).into_response())
         }
         Err(StatusCode::FORBIDDEN) => {
-            tracing::info!(user_id, sphere_id, "sphere subscription refused: age range");
+            crate::note!(user_id, sphere_id, "sphere subscription refused: age range");
             Ok(Response::new((
                 StatusCode::FORBIDDEN,
                 context
@@ -475,7 +475,7 @@ pub(crate) async fn unsubscribe(Params(sphere_id): Params<i64>, request: Request
     let removed = db::query!("DELETE FROM sphere_subscription WHERE sphere_id = {sphere_id} AND user_id = {user_id}")
         .delete()
         .await?;
-    tracing::info!(user_id, sphere_id, removed, "sphere unsubscribed from the dashboard");
+    crate::note!(user_id, sphere_id, removed, "sphere unsubscribed from the dashboard");
     Ok(Redirect::to(DASHBOARD_URL.to_owned()).into_response())
 }
 
@@ -614,7 +614,7 @@ pub(crate) async fn claim_offer(Params(session_id): Params<i64>, request: Reques
         enroll::fill_freed_seats(session, domain).await?;
     }
     let (level, message, outcome) = claim.report();
-    tracing::info!(user_id, session_id, outcome, "dashboard offer claim");
+    crate::note!(user_id, session_id, outcome, "dashboard offer claim");
     inertia::flash(level, context.locale.t(message))?;
     Ok(Redirect::to(DASHBOARD_URL.to_owned()).into_response())
 }

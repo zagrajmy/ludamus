@@ -130,7 +130,7 @@ pub(crate) async fn activate(Params(slug): Params<String>, request: Request) -> 
     .update()
     .await?;
     store(&request, &code, event.id, context.sphere.id)?;
-    tracing::info!(event_id = event.id, "anonymous code activated");
+    crate::note!(event_id = event.id, "anonymous code activated");
     Ok(go(event_url(&event.slug)))
 }
 
@@ -193,7 +193,7 @@ pub(crate) async fn load(request: Request) -> laravel::Result<Response> {
             .locale
             .t("Code loaded successfully. You can now manage your enrollments."),
     )?;
-    tracing::info!(event_id = first.id, "anonymous code loaded");
+    crate::note!(event_id = first.id, "anonymous code loaded");
     Ok(go(event_url(&first.slug)))
 }
 

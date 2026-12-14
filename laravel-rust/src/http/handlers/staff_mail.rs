@@ -334,7 +334,7 @@ async fn receive(mail: &InboundEmail, now: &Stamp) -> laravel::Result<(&'static 
         .select_one_as()
         .await?;
     if let Some(seen) = seen {
-        tracing::info!(case = %reference(seen.case_id), "staff email already filed");
+        crate::note!(case = %reference(seen.case_id), "staff email already filed");
         return Ok(("duplicate", seen.case_id));
     }
     let named = subject_reference(&mail.subject);
@@ -386,7 +386,7 @@ async fn receive(mail: &InboundEmail, now: &Stamp) -> laravel::Result<(&'static 
         Ok((outcome, case_id))
     })
     .await?;
-    tracing::info!(
+    crate::note!(
         case = %reference(case_id),
         outcome,
         attachments = mail.attachments.len(),
@@ -411,7 +411,7 @@ pub(crate) async fn hook(request: Request) -> laravel::Result<Response> {
     }
     let mail = parse_mail(&raw);
     if mail.from_address.is_empty() {
-        tracing::info!("staff mail hook: no sender address");
+        crate::note!("staff mail hook: no sender address");
         return Ok(answer(
             StatusCode::UNPROCESSABLE_ENTITY,
             serde_json::json!({ "error": "No sender address." }),

@@ -234,7 +234,7 @@ pub(crate) async fn assign(
         inertia::flash("error", panel.t("This facilitator already has a discount."))?;
         return Ok(Redirect::to(back).into_response());
     }
-    tracing::info!(event_id, facilitator_id, user_id = panel.user_id, "discount assigned");
+    crate::note!(event_id, facilitator_id, user_id = panel.user_id, "discount assigned");
     inertia::flash("success", panel.t("Discount assigned successfully."))?;
     Ok(Redirect::to(back).into_response())
 }
@@ -258,7 +258,7 @@ pub(crate) async fn destroy(
         inertia::flash("error", panel.t("Discount not found."))?;
         return Ok(Redirect::to(back).into_response());
     }
-    tracing::info!(event_id, discount_id, user_id = panel.user_id, "discount removed");
+    crate::note!(event_id, discount_id, user_id = panel.user_id, "discount removed");
     inertia::flash("success", panel.t("Discount removed successfully."))?;
     Ok(Redirect::to(back).into_response())
 }
@@ -376,7 +376,7 @@ pub(crate) async fn update(
         inertia::flash("error", panel.t("Discount not found."))?;
         return Ok(Redirect::to(back).into_response());
     }
-    tracing::info!(event_id, discount_id, user_id = panel.user_id, "discount updated");
+    crate::note!(event_id, discount_id, user_id = panel.user_id, "discount updated");
     inertia::flash("success", panel.t("Discount updated successfully."))?;
     Ok(Redirect::to(back).into_response())
 }

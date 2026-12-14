@@ -111,7 +111,7 @@ async fn event_page(request: Request, slug: String, mint: bool) -> laravel::Resu
     let panel = panel!(request, slug, mint);
     let token = mint.then(|| tokens::mint_organizer(panel.user_id, panel.context.sphere.id, panel.event.id));
     if mint {
-        tracing::info!(
+        crate::note!(
             user_id = panel.user_id,
             sphere_id = panel.context.sphere.id,
             event_id = panel.event.id,
@@ -150,7 +150,7 @@ async fn maintainer_page(request: Request, mint: bool) -> laravel::Result<Respon
     }
     let token = mint.then(|| tokens::mint_maintainer(viewer.id));
     if mint {
-        tracing::info!(user_id = viewer.id, "maintainer MCP token minted");
+        crate::note!(user_id = viewer.id, "maintainer MCP token minted");
     }
     let access = McpAccess {
         token,

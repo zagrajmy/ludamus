@@ -59,7 +59,7 @@ pub(crate) async fn tick() -> laravel::Result<()> {
         .await
         .map_err(|error| laravel::Error::msg(format!("the session sweep did not finish: {error}")))??;
     if deleted > 0 {
-        tracing::info!(deleted, "expired session files deleted");
+        crate::note!(deleted, "expired session files deleted");
     }
     Ok(())
 }

@@ -373,7 +373,7 @@ pub async fn enqueue_at(job: &Job, run_at: Timestamp, now: Timestamp) -> laravel
     )
     .insert()
     .await?;
-    tracing::info!(kind, run_at = %run_at, "job enqueued");
+    crate::note!(kind, run_at = %run_at, "job enqueued");
     db::after_commit(async move || {
         wake();
         Ok(())
@@ -420,7 +420,7 @@ pub(crate) async fn mail_account(recipient_id: i64, title: &str, body: &str, url
             dispatch(&Job::Mail(mail)).await
         }
         _ => {
-            tracing::info!(recipient_id, "No deliverable address for notification");
+            crate::note!(recipient_id, "No deliverable address for notification");
             Ok(())
         }
     }
@@ -558,30 +558,37 @@ pub async fn run_due(worker: &str, now: Timestamp) -> laravel::Result<usize> {
         };
         let kind = job.kind();
         let started = std::time::Instant::now();
-        let outcome = if job.leaves_the_database() {
-            // SAFETY: no transaction is open while the provider or the Worker answers, or every
-            // other writer would wait on the network for the write lock.
-            match Box::pin(perform(&job, now)).await {
-                Ok(()) => settle(id, worker, job.periodic(), now).await,
-                Err(error) => Err(error),
+        let (outcome, meter) = crate::wide_event::scoped(async {
+            if job.leaves_the_database() {
+                // SAFETY: no transaction is open while the provider or the Worker answers, or
+                // every other writer would wait on the network for the write lock.
+                match Box::pin(perform(&job, now)).await {
+                    Ok(()) => settle(id, worker, job.periodic(), now).await,
+                    Err(error) => Err(error),
+                }
+            } else {
+                write::transaction(async |_| {
+                    Box::pin(perform(&job, now)).await?;
+                    settle(id, worker, job.periodic(), now).await
+                })
+                .await
             }
-        } else {
-            write::transaction(async |_| {
-                Box::pin(perform(&job, now)).await?;
-                settle(id, worker, job.periodic(), now).await
-            })
-            .await
-        };
-        match outcome {
-            Ok(()) => {
-                crate::wide_event::job(kind, claimed.attempts, started.elapsed(), None);
-                finished = finished.saturating_add(1);
-            }
-            Err(error) => {
-                let error = error.to_string();
-                crate::wide_event::job(kind, claimed.attempts, started.elapsed(), Some(&error));
-                retry(&claimed, worker, &job, &error, now).await?;
-            }
+        })
+        .await;
+        let error = outcome.as_ref().err().map(ToString::to_string);
+        crate::wide_event::job(
+            &crate::wide_event::JobRun {
+                id,
+                kind,
+                attempts: claimed.attempts,
+                elapsed: started.elapsed(),
+                error: error.as_deref(),
+            },
+            meter,
+        );
+        match error {
+            None => finished = finished.saturating_add(1),
+            Some(error) => retry(&claimed, worker, &job, &error, now).await?,
         }
     }
     Ok(finished)
@@ -662,24 +669,24 @@ async fn perform(job: &Job, now: Timestamp) -> laravel::Result<()> {
     match job {
         Job::Mail(message) => {
             mail::to(message.to.as_str()).send(message.clone()).await?;
-            tracing::info!(subject = %message.subject, "mail sent");
+            crate::note!(subject = %message.subject, "mail sent");
         }
         Job::AnnouncementFanout { announcement_id } => {
             let notified = fanout(*announcement_id, now).await?;
-            tracing::info!(announcement_id, notified, "announcement fanout");
+            crate::note!(announcement_id, notified, "announcement fanout");
         }
         Job::ExpireOffer { participation_id } => {
             let dropped = crate::http::handlers::offers::expire_offer(*participation_id, now).await?;
-            tracing::info!(participation_id, dropped, "offer deadline");
+            crate::note!(participation_id, dropped, "offer deadline");
         }
         Job::ParleyRevocation { sphere_id, subject } => {
             if crate::parley_push::revoke(*sphere_id, subject, now).await? {
-                tracing::info!(sphere_id, subject, "parley revocation sent");
+                crate::note!(sphere_id, subject, "parley revocation sent");
             }
         }
         Job::ParleyMembership { conversation_id } => {
             if crate::parley_push::sync_conversation(*conversation_id, now).await? {
-                tracing::info!(conversation_id, "parley membership sent");
+                crate::note!(conversation_id, "parley membership sent");
             }
         }
         Job::StaffThreadPost {
@@ -689,15 +696,15 @@ async fn perform(job: &Job, now: Timestamp) -> laravel::Result<()> {
             nonce,
         } => {
             if crate::http::handlers::staff_thread::deliver(*thread_id, (name, body, nonce), now).await? {
-                tracing::info!(thread_id, "staff thread post sent");
+                crate::note!(thread_id, "staff thread post sent");
             }
         }
         Job::StripeRefund {
             account_id,
             payment_intent_id,
         } => {
-            crate::tickets::refund_once(account_id, payment_intent_id).await?;
-            tracing::info!(payment_intent_id, "late payment refunded");
+            crate::stripe::refund_once(account_id, payment_intent_id).await?;
+            crate::note!(payment_intent_id, "late payment refunded");
         }
         Job::PromotionalMail {
             subscription_id,
@@ -706,9 +713,9 @@ async fn perform(job: &Job, now: Timestamp) -> laravel::Result<()> {
         } => {
             if crate::http::handlers::sphere_mail::still_authorized(*subscription_id, *user_id).await? {
                 mail::to(message.to.as_str()).send(message.clone()).await?;
-                tracing::info!(subject = %message.subject, "promotional mail sent");
+                crate::note!(subject = %message.subject, "promotional mail sent");
             } else {
-                tracing::info!(user_id, "Queued promotional email skipped: consent is no longer valid");
+                crate::note!(user_id, "Queued promotional email skipped: consent is no longer valid");
             }
         }
         Job::FaultReport {
@@ -718,7 +725,7 @@ async fn perform(job: &Job, now: Timestamp) -> laravel::Result<()> {
             exceptions,
         } => {
             if crate::analytics::capture_fault(distinct_id, path, *status, exceptions).await? {
-                tracing::info!(path, status, "fault reported to PostHog");
+                crate::note!(path, status, "fault reported to PostHog");
             }
         }
         Job::Import {
@@ -732,7 +739,7 @@ async fn perform(job: &Job, now: Timestamp) -> laravel::Result<()> {
         }
         Job::Sweep { sweep } => {
             let handled = run_sweep(*sweep, now).await?;
-            tracing::info!(sweep = sweep.name(), handled, "sweep ran");
+            crate::note!(sweep = sweep.name(), handled, "sweep ran");
         }
     }
     Ok(())
@@ -921,7 +928,7 @@ async fn printables_reminders(now: Timestamp) -> laravel::Result<u64> {
                 .await?;
                 mail_account(user_id, &title, &body, &url).await?;
             }
-            tracing::info!(event_id, "printables reminder sent");
+            crate::note!(event_id, "printables reminder sent");
             Ok(())
         })
         .await?;

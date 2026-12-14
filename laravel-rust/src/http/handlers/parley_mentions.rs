@@ -421,7 +421,7 @@ pub(crate) async fn unread(request: Request) -> laravel::Result<Response> {
         Delivery::Throttled(_) => ("throttled", ""),
         Delivery::Sent => ("sent", ""),
     };
-    tracing::info!(
+    crate::note!(
         user_id,
         mentions = claims.mentions.len(),
         status,

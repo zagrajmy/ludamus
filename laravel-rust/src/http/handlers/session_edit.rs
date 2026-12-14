@@ -464,7 +464,7 @@ pub(crate) async fn update(
         Ok(())
     })
     .await?;
-    tracing::info!(
+    crate::note!(
         event_id,
         session_id,
         user_id = viewer_id,

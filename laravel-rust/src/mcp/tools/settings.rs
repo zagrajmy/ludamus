@@ -161,7 +161,7 @@ async fn apply(actor: &Actor, patch: &EventPatch) -> Outcome {
     if let Err(refused) = patch_event(sphere_id, event.pk, patch).await? {
         return Ok(Err(refusal(&refused, patch.slug.as_deref())));
     }
-    tracing::info!(sphere_id, event_id = event.pk, "event settings saved over MCP");
+    crate::note!(sphere_id, event_id = event.pk, "event settings saved over MCP");
     let saved = refuse!(token_event(actor).await?);
     Ok(Ok(event_json(sphere_id, saved).await?))
 }
@@ -198,7 +198,7 @@ pub(super) async fn set_event_image(actor: &Actor, mut args: Args) -> Outcome {
     let sphere_id = refuse!(actor.sphere());
     refuse!(token_event(actor).await?);
     let stored = upload::store("events", &filename, &bytes).await?;
-    tracing::info!(sphere_id, kind, "event image set over MCP");
+    crate::note!(sphere_id, kind, "event image set over MCP");
     let patch = if kind == "cover" {
         EventPatch {
             cover_image: Some(stored),
@@ -283,7 +283,7 @@ pub(super) async fn update_sphere_settings(actor: &Actor, mut args: Args) -> Out
         )));
     }
     sphere_settings::save(sphere_id, &patch).await?;
-    tracing::info!(sphere_id, "sphere settings saved over MCP");
+    crate::note!(sphere_id, "sphere settings saved over MCP");
     sphere_json(sphere_id).await
 }
 
@@ -302,7 +302,7 @@ pub(super) async fn set_sphere_logo(actor: &Actor, mut args: Args) -> Outcome {
         },
     )
     .await?;
-    tracing::info!(sphere_id, "sphere logo set over MCP");
+    crate::note!(sphere_id, "sphere logo set over MCP");
     sphere_json(sphere_id).await
 }
 

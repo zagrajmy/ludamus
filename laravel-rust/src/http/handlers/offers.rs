@@ -130,7 +130,7 @@ pub(crate) async fn offer_party(
         laravel::now().timestamp(),
     )
     .await?;
-    tracing::info!(
+    crate::note!(
         session_id = session.id,
         participation_id = first,
         until = %until,
@@ -233,7 +233,7 @@ pub(crate) async fn expire_offer(participation_id: i64, now: Timestamp) -> larav
         );
         deliver(recipient, "offer_expired", (&heading, &body), &url, &payload).await?;
     }
-    tracing::info!(session_id, participation_id, dropped = rows.len(), "offer expired");
+    crate::note!(session_id, participation_id, dropped = rows.len(), "offer expired");
     roll_on(session_id).await?;
     Ok(rows.len())
 }
@@ -327,7 +327,7 @@ pub(crate) async fn claim(Params(token): Params<String>, request: Request) -> la
         enroll::fill_freed_seats(session, domain).await?;
     }
     let (level, message, outcome) = claim.report();
-    tracing::info!(session_id, outcome, "offer claimed by token");
+    crate::note!(session_id, outcome, "offer claimed by token");
     inertia::flash(level, context.locale.t(message))?;
     let target = match (&claim, session.as_ref()) {
         (Claim::Claimed | Claim::Host | Claim::Conflict, Some((session, _))) => {
@@ -346,7 +346,7 @@ pub(crate) async fn decline(Params(token): Params<String>, request: Request) -> 
         return gone(&context);
     };
     drop_rows(&rows).await?;
-    tracing::info!(session_id, dropped = rows.len(), "offer declined");
+    crate::note!(session_id, dropped = rows.len(), "offer declined");
     roll_on(session_id).await?;
     let slug = enroll::read_session_anywhere(session_id)
         .await?

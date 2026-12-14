@@ -204,6 +204,6 @@ pub(super) async fn update_konwencik_styles(actor: &Actor, mut args: Args) -> Ou
         Ok(settings)
     })
     .await?;
-    tracing::info!(event_id, integration_id, "Konwencik styles patched over MCP");
+    crate::note!(event_id, integration_id, "Konwencik styles patched over MCP");
     Ok(Ok(pretty(&patched)))
 }

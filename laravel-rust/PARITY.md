@@ -5,16 +5,16 @@ Verdicts the sources cannot settle live in `scripts/parity-notes.mjs`.
 
 | Section | ported | not ported | not needed |
 | --- | ---: | ---: | ---: |
-| URL patterns | 392 | 4 | 182 |
+| URL patterns | 394 | 2 | 182 |
 | Scheduled and after-commit work | 29 | 1 | 1 |
 | Mails and notifications | 28 | 0 | 0 |
 | Management commands | 11 | 1 | 3 |
-| Service methods | 351 | 2 | 9 |
-| Settings | 40 | 1 | 6 |
+| Service methods | 352 | 1 | 9 |
+| Settings | 41 | 0 | 6 |
 | Django admin | 200 | 64 | 13 |
 | Account deletion cascade | 72 | 0 | 2 |
-| Outbound integrations | 11 | 1 | 2 |
-| **All** | 1134 | 74 | 218 |
+| Outbound integrations | 12 | 0 | 2 |
+| **All** | 1139 | 69 | 218 |
 
 ## URL patterns
 
@@ -23,8 +23,6 @@ src/routes/web.rs.
 
 | Django | Status | Where / why |
 | --- | --- | --- |
-| `POST /event/{}/tickets/do/buy` (`event.tickets.EventTicketsBuyActionView`) | not ported | the route answers, but no order is held and no Stripe Checkout Session is made (`TicketSalesService.start_checkout`); the buyer is told the payment provider is unreachable |
-| `POST /hooks/stripe/billing` (`stripe_hooks.StripeBillingEndpointView`) | not ported | taken by the other worktree this round |
 | `POST /panel/event/{}/export` (`event.panel.views.konwencik_export.KonwencikExportSettingsPageView`) | not ported | Konwencik export: taken by the other worktree this round |
 | `POST /panel/event/{}/export/{}/run` (`event.panel.views.konwencik_export.KonwencikExportActionView`) | not ported | Konwencik export: taken by the other worktree this round |
 | `ANY /admin` (`django.contrib.admin.sites.AdminSite.index`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
@@ -455,10 +453,12 @@ src/routes/web.rs.
 | `POST /event/{}/session/propose/parts/details` (`event.propose.ProposeSessionDetailsComponentView`) | ported | `src/routes/web.rs` |
 | `POST /event/{}/session/propose/parts/personal` (`event.propose.ProposeSessionPersonalComponentView`) | ported | `src/routes/web.rs` |
 | `POST /event/{}/session/propose/parts/review` (`event.propose.ProposeSessionReviewComponentView`) | ported | `src/routes/web.rs` |
+| `POST /event/{}/tickets/do/buy` (`event.tickets.EventTicketsBuyActionView`) | ported | `src/routes/web.rs` |
 | `POST /event/{}/tickets/orders/{}/claim/{}` (`event.tickets.EventTicketOrderClaimConfirmPageView`) | ported | `src/routes/web.rs` |
 | `POST /event/{}/tickets/orders/{}/do/claim` (`event.tickets.EventTicketOrderClaimActionView`) | ported | `src/routes/web.rs` |
 | `POST /hooks/calendar-replies` (`encounter_replies.EncounterCalendarReplyView`) | ported | `src/routes/web.rs` |
 | `POST /hooks/staff-mail` (`staff.mail.StaffMailHookView`) | ported | `src/routes/web.rs` |
+| `POST /hooks/stripe/billing` (`stripe_hooks.StripeBillingEndpointView`) | ported | `src/routes/web.rs` |
 | `POST /hooks/stripe/connect` (`stripe_hooks.StripeConnectEndpointView`) | ported | `src/routes/web.rs` |
 | `POST /mcp` (`mcp.views.McpEndpointView`) | ported | `src/routes/web.rs` |
 | `POST /mcp` (`mcp.views.McpEndpointView`) | ported | `src/routes/web.rs` |
@@ -708,7 +708,6 @@ name in src/mcp/tools/mod.rs, a helper by whoever calls it.
 | Django | Status | Where / why |
 | --- | --- | --- |
 | `services.konwencik_export.export_now` | not ported | its callers are not ported: `POST /panel/event/{}/export/{}/run` |
-| `services.ticket_sales.start_checkout` | not ported | its callers are not ported: `POST /event/{}/tickets/do/buy` |
 | `services.bookmarks.session_state` | not needed | only `GET /event/{}/session/{}/parts/modal` reaches it |
 | `services.encounters.enabled` | not needed | only `ANY /landing` reaches it |
 | `services.encounters.list_upcoming` | not needed | only `ANY /landing` reaches it |
@@ -835,7 +834,7 @@ name in src/mcp/tools/mod.rs, a helper by whoever calls it.
 | `services.event_settings.update_shown_on_cards` | ported | `GET /panel/event/{}/settings/display` reached and 1 more |
 | `services.events.create` | ported | `MCP create_event` reached and 2 more |
 | `services.events.list_for_sphere` | ported | `MCP list_events` reached and 1 more |
-| `services.events.read_by_slug` | ported | `MCP get_event` reached and 188 more |
+| `services.events.read_by_slug` | ported | `MCP get_event` reached and 189 more |
 | `services.events.require_in_sphere` | ported | `MCP update_event` reached and 252 more |
 | `services.external_tools.read_active` | ported | `ANY /tools/{}` reached |
 | `services.facilitator_panel.assign_guild` | ported | `POST /panel/event/{}/facilitators/{}/do/assign-guild` reached |
@@ -1010,7 +1009,7 @@ name in src/mcp/tools/mod.rs, a helper by whoever calls it.
 | `services.space_tree.read` | ported | `GET /panel/event/{}/venues/create` reached and 7 more |
 | `services.space_tree.reorder` | ported | `POST /panel/event/{}/venues/do/reorder` reached |
 | `services.space_tree.reorder_programme` | ported | `POST /panel/event/{}/venues/do/reorder-programme` reached |
-| `services.sphere_panel.access` | ported | `GET /command-menu` reached and 238 more |
+| `services.sphere_panel.access` | ported | `GET /command-menu` reached and 239 more |
 | `services.sphere_panel.can_write_programme` | ported | `GET /panel/event/{}/bans` reached and 211 more |
 | `services.sphere_panel.event_chat_on` | ported | `MCP update_event` reached and 3 more |
 | `services.sphere_panel.list_events` | ported | `GET /command-menu` reached and 30 more |
@@ -1048,6 +1047,7 @@ name in src/mcp/tools/mod.rs, a helper by whoever calls it.
 | `services.ticket_sales.order` | ported | `GET /event/{}/tickets/orders/{}` reached |
 | `services.ticket_sales.owned_tickets` | ported | `GET /crowd/profile/tickets` reached |
 | `services.ticket_sales.shop` | ported | `GET /event/{}` reached and 1 more |
+| `services.ticket_sales.start_checkout` | ported | `POST /event/{}/tickets/do/buy` reached |
 | `services.timetable_conflicts.list_all_for_track` | ported | `GET /panel/event/{}/timetable/parts/conflicts` reached |
 | `services.timetable.assign_session` | ported | `MCP assign_session` reached and 2 more |
 | `services.timetable.build_grid` | ported | `GET /panel/event/{}/timetable/parts/grid` reached |
@@ -1078,7 +1078,6 @@ for.
 
 | Django | Status | Where / why |
 | --- | --- | --- |
-| `setting STRIPE_BILLING_WEBHOOK_SECRET` | not ported | the yearly plan's billing webhook is not ported |
 | `setting DBOS_SYSTEM_DATABASE_URL` | not needed | jobs run from `rust_job` in the app database |
 | `setting DEBUG_TOOLBAR` | not needed | Django's debug toolbar only |
 | `setting IN_TESTS` | not needed | Django's test suite only |
@@ -1095,7 +1094,7 @@ for.
 | `setting DB_PASSWORD` | ported | `src/django_env.rs` |
 | `setting DB_PORT` | ported | `src/django_env.rs` |
 | `setting DB_USER` | ported | `src/django_env.rs` |
-| `setting DEBUG` | ported | `src/django_env.rs` |
+| `setting DEBUG` | ported | `src/log_shipping.rs` |
 | `setting DEFAULT_FROM_EMAIL` | ported | `src/mail_url.rs` |
 | `setting EMAIL_URL` | ported | `src/mail_url.rs` |
 | `setting ENABLE_CSP` | ported | `src/deployment.rs` |
@@ -1122,8 +1121,9 @@ for.
 | `setting SESSION_COOKIE_DOMAIN` | ported | `src/deployment.rs` |
 | `setting SITE_ID` | ported | `src/django_env.rs` |
 | `setting STAFF_MAIL_WEBHOOK_SECRET` | ported | `src/http/handlers/staff_mail.rs` |
-| `setting STRIPE_CONNECT_WEBHOOK_SECRET` | ported | `src/tickets.rs` |
-| `setting STRIPE_SECRET_KEY` | ported | `src/tickets.rs` |
+| `setting STRIPE_BILLING_WEBHOOK_SECRET` | ported | `src/stripe.rs` |
+| `setting STRIPE_CONNECT_WEBHOOK_SECRET` | ported | `src/stripe.rs` |
+| `setting STRIPE_SECRET_KEY` | ported | `src/stripe.rs` |
 | `setting USE_POSTGRES` | ported | `src/django_env.rs` |
 
 ## Django admin
@@ -1501,18 +1501,18 @@ module that makes the same calls.
 
 | Django | Status | Where / why |
 | --- | --- | --- |
-| `outbound links/analytics/log_shipping.py` (`opentelemetry`) | not ported | log records to PostHog Logs over OTLP/HTTP; Rust writes its wide events to stdout (`LOG_FORMAT=json`) and ships none |
 | `outbound gates/cli/django/management/commands/downloadvendor.py` (`requests`) | not needed | fetches Django's vendored static files at build time; the Rust build bundles its own |
 | `outbound inits/dbos_scheduler.py` (`requests`) | not needed | reads `requests.HTTPError` to tell a retryable job failure; Rust's jobs retry in `src/jobs.rs` |
 | `outbound edges/settings.py` (`google`) | ported | `src/gcs.rs` media on Google Cloud Storage (`GS_*`) |
 | `outbound gates/web/django/user/auth0_client.py` (`authlib`) | ported | `src/auth0.rs` Auth0 sign-in: the code exchange and the ID token check |
+| `outbound links/analytics/log_shipping.py` (`opentelemetry`) | ported | `src/log_shipping.rs` wide events and INFO+ records to PostHog Logs over OTLP/HTTP, tail-sampled (src/log_shipping.rs) |
 | `outbound links/analytics/reporting.py` (`posthog`) | ported | `src/analytics.rs` a failed request's error reported to PostHog |
 | `outbound links/client_metadata.py` (`urllib3`) | ported | `src/http/handlers/mcp_oauth.rs` the MCP OAuth client's metadata document |
 | `outbound links/google_auth.py` (`requests, google`) | ported | `src/google.rs` Google's token exchange and the Docs, Forms and Sheets calls |
 | `outbound links/google_forms.py` (`requests, google`) | ported | `src/google.rs` Google's token exchange and the Docs, Forms and Sheets calls |
 | `outbound links/google_sheets.py` (`requests, google`) | ported | `src/google.rs` Google's token exchange and the Docs, Forms and Sheets calls |
 | `outbound links/parley_worker.py` (`requests`) | ported | `src/parley_push.rs` the chat Worker's revocations, conversations and messages |
-| `outbound links/payment_api/stripe.py` (`stripe`) | ported | `src/stripe.rs` Stripe Connect accounts and onboarding, Checkout expiry, refunds and the billing portal |
+| `outbound links/payment_api/stripe.py` (`stripe`) | ported | `src/stripe.rs` Stripe Connect accounts and onboarding, Checkout and its expiry, refunds, the billing portal and subscription reads |
 | `outbound links/retry.py` (`requests, urllib3`) | ported | `src/sklep_kapitularz.rs` the shop's retry on 500, 502, 503, 504 and dropped connections |
 | `outbound links/sklep_kapitularz.py` (`requests`) | ported | `src/passes.rs` Sklep Kapitularz: a member's passes by email |
 

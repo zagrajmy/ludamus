@@ -493,7 +493,7 @@ pub(crate) async fn create(request: Request) -> laravel::Result<Response> {
         Ok(party_id)
     })
     .await?;
-    tracing::info!(party_id, leader_id, "party created");
+    crate::note!(party_id, leader_id, "party created");
     inertia::flash("success", context.locale.t("Party created."))?;
     Ok(go(party_url(party_id)))
 }
@@ -514,7 +514,7 @@ pub(crate) async fn rename(Params(party_id): Params<i64>, request: Request) -> l
         None => false,
     };
     if renamed {
-        tracing::info!(party_id, leader_id, "party renamed");
+        crate::note!(party_id, leader_id, "party renamed");
         inertia::flash("success", context.locale.t("Party renamed."))?;
     } else {
         inertia::flash("error", context.locale.t("Could not rename this party."))?;
@@ -562,7 +562,7 @@ pub(crate) async fn destroy(Params(party_id): Params<i64>, request: Request) -> 
     })
     .await?;
     if deleted {
-        tracing::info!(party_id, leader_id, "party deleted");
+        crate::note!(party_id, leader_id, "party deleted");
         inertia::flash("success", context.locale.t("Party deleted."))?;
     } else {
         inertia::flash("error", context.locale.t("Could not delete this party."))?;
@@ -698,7 +698,7 @@ pub(crate) async fn invite(Params(party_id): Params<i64>, request: Request) -> l
     .await?;
     match outcome {
         InviteOutcome::Invited => {
-            tracing::info!(party_id, viewer_id, "party invite sent");
+            crate::note!(party_id, viewer_id, "party invite sent");
             inertia::flash("success", locale.t("Invitation sent."))?;
         }
         InviteOutcome::AlreadyMember => inertia::flash("success", locale.t("This person is already in the party."))?,
@@ -727,7 +727,7 @@ pub(crate) async fn invite_link(Params(party_id): Params<i64>, request: Request)
             .update()
             .await?;
     if updated > 0 {
-        tracing::info!(party_id, leader_id, "party invite link regenerated");
+        crate::note!(party_id, leader_id, "party invite link regenerated");
         inertia::flash("success", context.locale.t("Invite link regenerated."))?;
     } else {
         inertia::flash("error", context.locale.t("Could not regenerate the invite link."))?;
@@ -816,7 +816,7 @@ pub(crate) async fn add_companion(Params(party_id): Params<i64>, request: Reques
     };
     let (echo, flash) = match outcome {
         CompanionOutcome::Added => {
-            tracing::info!(party_id, viewer_id, "companion added to party");
+            crate::note!(party_id, viewer_id, "companion added to party");
             inertia::flash("success", locale.t("Companion added to the party."))?;
             return Ok(go(party_url(party_id)));
         }
@@ -850,7 +850,7 @@ pub(crate) async fn accept_invite(Params(membership_id): Params<i64>, request: R
     })
     .await?;
     if accepted > 0 {
-        tracing::info!(membership_id, viewer_id, "party invite accepted");
+        crate::note!(membership_id, viewer_id, "party invite accepted");
         inertia::flash("success", context.locale.t("You joined the party."))?;
     } else {
         inertia::flash("error", context.locale.t("This invitation is no longer valid."))?;
@@ -868,7 +868,7 @@ pub(crate) async fn decline_invite(Params(membership_id): Params<i64>, request: 
     .delete()
     .await?;
     if declined > 0 {
-        tracing::info!(membership_id, viewer_id, "party invite declined");
+        crate::note!(membership_id, viewer_id, "party invite declined");
         inertia::flash("success", context.locale.t("Invitation declined."))?;
     } else {
         inertia::flash("error", context.locale.t("This invitation is no longer valid."))?;
@@ -909,7 +909,7 @@ pub(crate) async fn remove_member(
         None => inertia::flash("error", locale.t("Could not remove this member."))?,
     }
     if status.is_some() {
-        tracing::info!(party_id, membership_id, leader_id, "party member removed");
+        crate::note!(party_id, membership_id, leader_id, "party member removed");
     }
     Ok(go(party_url(party_id)))
 }
@@ -965,7 +965,7 @@ pub(crate) async fn leave(Params(party_id): Params<i64>, request: Request) -> la
     })
     .await?;
     if left > 0 {
-        tracing::info!(party_id, viewer_id, "left party");
+        crate::note!(party_id, viewer_id, "left party");
         inertia::flash("success", context.locale.t("You left the party."))?;
     } else {
         inertia::flash("error", context.locale.t("Could not leave this party."))?;
@@ -1057,12 +1057,12 @@ pub(crate) async fn join(Params(token): Params<String>, request: Request) -> lar
     let viewer = viewer_or_login!(context);
     let viewer_id = viewer.id;
     let Some((party_id, joined)) = join_via_link(&token, viewer_id).await? else {
-        tracing::info!(viewer_id, "party join refused: the link names no party");
+        crate::note!(viewer_id, "party join refused: the link names no party");
         inertia::flash("error", context.locale.t("This invite link is invalid."))?;
         return Ok(go(PARTIES_URL.to_owned()));
     };
     if joined {
-        tracing::info!(party_id, viewer_id, "joined party by link");
+        crate::note!(party_id, viewer_id, "joined party by link");
         inertia::flash("success", context.locale.t("You joined the party."))?;
     } else {
         inertia::flash("info", context.locale.t("You're already in this party."))?;
@@ -1145,7 +1145,7 @@ pub(crate) async fn create_companion(request: Request) -> laravel::Result<Respon
     )
     .update()
     .await?;
-    tracing::info!(manager_id, "companion created");
+    crate::note!(manager_id, "companion created");
     inertia::flash("success", locale.t("Companion added successfully!"))?;
     Ok(go(PARTIES_URL.to_owned()))
 }
@@ -1188,7 +1188,7 @@ pub(crate) async fn update_companion(Params(slug): Params<String>, request: Requ
     )
     .update()
     .await?;
-    tracing::info!(manager_id, "companion updated");
+    crate::note!(manager_id, "companion updated");
     inertia::flash("success", locale.t("Companion updated successfully!"))?;
     Ok(go(PARTIES_URL.to_owned()))
 }

@@ -472,7 +472,7 @@ pub(crate) async fn send(
     }
     let sent = mails.len();
     jobs::enqueue_mails(mails, now).await?;
-    tracing::info!(
+    crate::note!(
         encounter_id = encounter.id,
         sphere_id = encounter.sphere_id,
         reason = reason.name(),

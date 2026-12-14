@@ -2,7 +2,6 @@
 //! repositories annotate: what a ticket type has sold and holds, what Zagrajmy and Stripe
 //! take, and how money prints. The panel's Tickets page and the event's shop share them.
 
-use laravel::config::Section;
 use laravel::db;
 use laravel::time::{SignedDuration, Timestamp};
 use serde::Serialize;
@@ -216,7 +215,18 @@ pub(crate) async fn counted_types(
     holds_after: &Stamp,
     with_archived: bool,
 ) -> laravel::Result<Vec<CountedType>> {
+    db::transaction(async |tx| counted_types_in(tx, event_id, holds_after, with_archived).await).await
+}
+
+/// [`counted_types`] inside a transaction that may hold the event's ticket types locked.
+pub(crate) async fn counted_types_in(
+    tx: &mut db::AnyTransaction<'_>,
+    event_id: i64,
+    holds_after: &Stamp,
+    with_archived: bool,
+) -> laravel::Result<Vec<CountedType>> {
     db::query!(
+        tx,
         "SELECT t.id AS id, t.name AS name, t.description AS description, t.price AS price,
                 t.currency AS currency, t.quantity AS quantity, t.sales_start AS sales_start,
                 t.sales_end AS sales_end, t.is_archived AS is_archived,
@@ -303,37 +313,6 @@ impl Shop {
     }
 }
 
-/// The Stripe settings Django's payment client and its Connect webhook read.
-#[derive(Clone, Section)]
-pub(crate) struct Stripe {
-    #[env("STRIPE_SECRET_KEY")]
-    pub(crate) secret_key: String,
-    #[env("STRIPE_CONNECT_WEBHOOK_SECRET")]
-    pub(crate) connect_webhook_secret: String,
-}
-
-impl Stripe {
-    pub(crate) fn from_config() -> Self {
-        laravel::config().section::<Self>().clone()
-    }
-}
-
-/// Django's payment client is configured with a Stripe key; without one nothing is sold.
-fn payments_enabled() -> bool {
-    crate::stripe::enabled()
-}
-
-/// Django's `StripeConnect.refund_once`, as the refund job runs it.
-///
-/// # Errors
-///
-/// Returns an error when Stripe cannot be reached or refuses the refund; the job retries it.
-pub(crate) async fn refund_once(account_id: &str, payment_intent_id: &str) -> laravel::Result<()> {
-    crate::stripe::refund_once(account_id, payment_intent_id)
-        .await
-        .map_err(|error| laravel::Error::msg(format!("Stripe refused the refund: {error}")))
-}
-
 /// Django's `TicketSalesService.shop`. `closes_at` is the event's end.
 pub(crate) async fn shop(
     event_id: i64,
@@ -354,7 +333,7 @@ pub(crate) async fn shop(
         None => 0,
     };
     let accepting_payments =
-        !types.is_empty() && payments_enabled() && payout_status(sphere_id).await? == PayoutStatus::Active;
+        !types.is_empty() && crate::stripe::enabled() && payout_status(sphere_id).await? == PayoutStatus::Active;
     let now = stored(now);
     let offers = types
         .into_iter()
@@ -387,78 +366,4 @@ mod tests {
         assert_eq!(fee_percent(350, Locale::En), "3.5");
         assert_eq!(fee_percent(300, Locale::Pl), "3");
     }
-}
-
-/// What asking for a refund came to.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Refund {
-    NotFound,
-    NotRefundable,
-    Refunded,
-}
-
-#[derive(laravel::db::FromRow)]
-struct Refundable {
-    status: String,
-    stripe_account_id: String,
-    stripe_payment_intent_id: String,
-}
-
-/// Django's `TicketPanelService.refund`, with the payment given back by the refund job: a paid
-/// order, named within the event (`event_id`) or the sphere (`sphere_id`), moves to refunded
-/// under its lock, and the job asks Stripe (with Django's idempotency key, retried until it
-/// goes through) in the same transaction. Its tickets stop admitting anyone with the status.
-///
-/// # Errors
-///
-/// Returns the database's error.
-pub(crate) async fn refund_order(
-    event_id: Option<i64>,
-    sphere_id: Option<i64>,
-    order_id: i64,
-) -> laravel::Result<Refund> {
-    use laravel::db;
-    crate::write::transaction(async |_| {
-        let lock = if crate::dialect::on_postgres() {
-            " FOR UPDATE"
-        } else {
-            ""
-        };
-        let found: Option<Refundable> = db::default_connection()?
-            .query(db::sqlx::AssertSqlSafe(format!(
-                "SELECT o.status, o.stripe_account_id, o.stripe_payment_intent_id FROM ticket_order o
-                  WHERE o.id = {order_id}
-                    AND ({event} IS NULL OR o.event_id = {event})
-                    AND ({sphere} IS NULL OR o.event_id IN (SELECT id FROM event WHERE sphere_id = {sphere})){lock}",
-                event = event_id.map_or_else(|| "NULL".to_owned(), |id| id.to_string()),
-                sphere = sphere_id.map_or_else(|| "NULL".to_owned(), |id| id.to_string()),
-            )))
-            .select_one_as()
-            .await?;
-        let Some(order) = found else {
-            return Ok(Refund::NotFound);
-        };
-        if order.status != "paid" || order.stripe_payment_intent_id.is_empty() {
-            return Ok(Refund::NotRefundable);
-        }
-        let now = stored(laravel::now().timestamp());
-        let moved = db::query!(
-            "UPDATE ticket_order SET status = 'refunded', refunded_at = {now}, modification_time = {now},
-                    guest_client = ''
-              WHERE id = {order_id} AND status = 'paid'"
-        )
-        .update()
-        .await?;
-        if moved == 0 {
-            return Ok(Refund::NotRefundable);
-        }
-        crate::jobs::dispatch(&crate::jobs::Job::StripeRefund {
-            account_id: order.stripe_account_id,
-            payment_intent_id: order.stripe_payment_intent_id,
-        })
-        .await?;
-        tracing::info!(order_id, "ticket order refunded");
-        Ok(Refund::Refunded)
-    })
-    .await
 }

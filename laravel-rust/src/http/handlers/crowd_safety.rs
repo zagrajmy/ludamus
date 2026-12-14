@@ -190,7 +190,7 @@ pub(crate) async fn update(request: Request) -> laravel::Result<Response> {
                     .await?;
             }
         }
-        tracing::info!(owner = owner_id, banned, "Shadowban set");
+        crate::note!(owner = owner_id, banned, "Shadowban set");
         let message = if banned {
             locale.t("Player shadowbanned.")
         } else {

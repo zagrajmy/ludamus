@@ -476,7 +476,7 @@ async fn store_in(panel: &Panel, request: &Request, parent: Option<SpaceRow>) ->
             return Err(errors.into());
         }
     };
-    tracing::info!(event_id, space_id = id, user_id = panel.user_id, "space created");
+    crate::note!(event_id, space_id = id, user_id = panel.user_id, "space created");
     inertia::flash("success", panel.t("Space created successfully."))?;
     Ok(Redirect::to(panel.url("venues/")).into_response())
 }
@@ -569,7 +569,7 @@ pub(crate) async fn update(
         errors.add("", refusal);
         return Err(errors.into());
     }
-    tracing::info!(event_id, space_id, moved, user_id = panel.user_id, "space updated");
+    crate::note!(event_id, space_id, moved, user_id = panel.user_id, "space updated");
     inertia::flash("success", panel.t("Space updated successfully."))?;
     Ok(Redirect::to(panel.url("venues/")).into_response())
 }
@@ -620,7 +620,7 @@ pub(crate) async fn destroy(
         Ok(())
     })
     .await?;
-    tracing::info!(
+    crate::note!(
         event_id,
         space_id,
         removed = doomed.len(),
@@ -722,7 +722,7 @@ pub(crate) async fn duplicate(
     let event_id = panel.event.id;
     let spaces = event_spaces(event_id).await?;
     let copy = clone_subtree(&spaces, &space, event_id, space.parent_id, copy_name(&space.name)).await?;
-    tracing::info!(event_id, space_id, copy, user_id = panel.user_id, "space duplicated");
+    crate::note!(event_id, space_id, copy, user_id = panel.user_id, "space duplicated");
     inertia::flash("success", panel.t("Space duplicated successfully."))?;
     Ok(Redirect::to(panel.url("venues/")).into_response())
 }
@@ -790,7 +790,7 @@ pub(crate) async fn copy(
     })?;
     let spaces = event_spaces(panel.event.id).await?;
     clone_subtree(&spaces, &space, target_id, None, space.name.clone()).await?;
-    tracing::info!(
+    crate::note!(
         event_id = panel.event.id,
         space_id,
         target_id,
@@ -846,7 +846,7 @@ pub(crate) async fn reorder(Params(slug): Params<String>, request: Request) -> l
         Ok(())
     })
     .await?;
-    tracing::info!(event_id, count = ids.len(), user_id = panel.user_id, "spaces reordered");
+    crate::note!(event_id, count = ids.len(), user_id = panel.user_id, "spaces reordered");
     Ok(Json(serde_json::json!({ "success": true })).into_response())
 }
 
@@ -884,7 +884,7 @@ pub(crate) async fn move_to_root(Params(slug): Params<String>, request: Request)
         )
         .update()
         .await?;
-        tracing::info!(
+        crate::note!(
             event_id,
             space_id,
             user_id = panel.user_id,

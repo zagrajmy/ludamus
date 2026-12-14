@@ -122,7 +122,7 @@ impl Middleware for ParleyBody {
             if error.status() != StatusCode::BAD_REQUEST {
                 return Err(error);
             }
-            tracing::info!(path = request.uri().path(), "parley request body does not parse");
+            crate::note!(path = request.uri().path(), "parley request body does not parse");
             request.extensions_mut().insert(MalformedBody);
         }
         Ok(next.run(request).await)

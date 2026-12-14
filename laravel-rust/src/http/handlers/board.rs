@@ -759,7 +759,7 @@ pub(crate) async fn store(request: Request) -> laravel::Result<Response> {
         Ok(id)
     })
     .await?;
-    tracing::info!(listing = id, author = author_id, status, "listing created");
+    crate::note!(listing = id, author = author_id, status, "listing created");
     let message = if publish {
         context.locale.t("Listing published.")
     } else {
@@ -870,7 +870,7 @@ async fn act(request: &Request, id: i64, from: &str, to: &str) -> laravel::Resul
         .update()
         .await?;
     }
-    tracing::info!(listing = id, from, to, "listing status changed by its author");
+    crate::note!(listing = id, from, to, "listing status changed by its author");
     Ok(Ok(context))
 }
 

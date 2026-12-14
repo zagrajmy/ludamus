@@ -312,7 +312,6 @@ export const notes = [
     "ANY /landing",
     "the root sphere's `/` is the landing page for visitors (home in src/routes/web.rs)",
   ),
-  missing("url", /^POST \/hooks\/stripe\/billing$/, otherWorktree),
   missing(
     "url",
     /^POST \/panel\/event\/\{\}\/export(\/\{\}\/run)?$/,
@@ -438,12 +437,6 @@ export const notes = [
     "one-off backfills of chats for rows made before chats existed; Rust opens a chat with each party and encounter it creates",
   ),
 
-  missing(
-    "url",
-    "POST /event/{}/tickets/do/buy",
-    "the route answers, but no order is held and no Stripe Checkout Session is made (`TicketSalesService.start_checkout`); the buyer is told the payment provider is unreachable",
-  ),
-
   // Service methods
   ported(
     "service",
@@ -493,10 +486,11 @@ export const notes = [
     "outbound inits/dbos_scheduler.py",
     "reads `requests.HTTPError` to tell a retryable job failure; Rust's jobs retry in `src/jobs.rs`",
   ),
-  missing(
+  ported(
     "outbound",
     "outbound links/analytics/log_shipping.py",
-    "log records to PostHog Logs over OTLP/HTTP; Rust writes its wide events to stdout (`LOG_FORMAT=json`) and ships none",
+    '"{}/i/v1/logs"',
+    "wide events and INFO+ records to PostHog Logs over OTLP/HTTP, tail-sampled (src/log_shipping.rs)",
   ),
   ported(
     "outbound",
@@ -525,8 +519,8 @@ export const notes = [
   ported(
     "outbound",
     "outbound links/payment_api/stripe.py",
-    'const STRIPE_API: &str = "https://api.stripe.com/v1"',
-    "Stripe Connect accounts and onboarding, Checkout expiry, refunds and the billing portal",
+    'const API: &str = "https://api.stripe.com/v1"',
+    "Stripe Connect accounts and onboarding, Checkout and its expiry, refunds, the billing portal and subscription reads",
   ),
   ported(
     "outbound",

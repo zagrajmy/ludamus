@@ -137,7 +137,7 @@ pub(crate) async fn set_field_type(event_id: i64, field_slug: &str, field_type: 
     )
     .update()
     .await?;
-    tracing::info!(
+    crate::note!(
         field_slug,
         field_id,
         from = row.field_type,
@@ -372,7 +372,7 @@ pub(crate) async fn store(Params(slug): Params<String>, request: Request) -> lar
         Ok(field_id)
     })
     .await?;
-    tracing::info!(event_id, field_id, field = %field_slug, user_id = panel.user_id, "personal data field created");
+    crate::note!(event_id, field_id, field = %field_slug, user_id = panel.user_id, "personal data field created");
     inertia::flash("success", panel.t("Personal data field created successfully."))?;
     Ok(Redirect::to(panel.url("cfp/personal-data/")).into_response())
 }
@@ -468,9 +468,9 @@ pub(crate) async fn update(
     })
     .await?;
     if field.field_type != row.field_type {
-        tracing::info!(field_id, from = %row.field_type, to = %field.field_type, "personal data field switched type");
+        crate::note!(field_id, from = %row.field_type, to = %field.field_type, "personal data field switched type");
     }
-    tracing::info!(
+    crate::note!(
         event_id,
         field_id,
         user_id = panel.user_id,
@@ -509,7 +509,7 @@ pub(crate) async fn destroy(
         Ok(())
     })
     .await?;
-    tracing::info!(
+    crate::note!(
         event_id,
         field_id,
         user_id = panel.user_id,

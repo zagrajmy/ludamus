@@ -83,7 +83,7 @@ async fn write(event_id: i64, space: Option<i64>, parent: Option<i64>, fields: &
             .await?
             .map_err(ToolError::Message)
     );
-    tracing::info!(
+    crate::note!(
         event_id,
         space_id = id,
         created = space.is_none(),
@@ -173,7 +173,7 @@ pub(super) async fn create_time_slot(actor: &Actor, mut args: Args) -> Outcome {
             return Ok(Err(ToolError::Message(codes.join(", "))));
         }
     };
-    tracing::info!(
+    crate::note!(
         event_id = event.pk,
         slot_id,
         widened,
@@ -262,7 +262,7 @@ pub(super) async fn find_or_create_facilitator(actor: &Actor, mut args: Args) ->
         .await
     })
     .await?;
-    tracing::info!(event_id, facilitator_id = ?created, "facilitator created over MCP");
+    crate::note!(event_id, facilitator_id = ?created, "facilitator created over MCP");
     let found = refuse!(
         facilitator_named(event_id, &display_name)
             .await?
@@ -335,6 +335,6 @@ pub(super) async fn create_track(actor: &Actor, mut args: Args) -> Outcome {
         manager_ids,
     };
     let (track_id, slug) = panel_tracks::insert_track(event.pk, &cleaned).await?;
-    tracing::info!(event_id = event.pk, track_id, track = %slug, "track created over MCP");
+    crate::note!(event_id = event.pk, track_id, track = %slug, "track created over MCP");
     Ok(track_named(event.pk, &cleaned.name).await?.ok_or(ToolError::NotFound))
 }

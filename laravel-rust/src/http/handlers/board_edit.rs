@@ -175,7 +175,7 @@ pub(crate) async fn update(Params(id): Params<i64>, request: Request) -> laravel
         ring_waiting(id, &listing.title).await
     })
     .await?;
-    tracing::info!(listing = id, author = author_id, changed, rung, "listing updated");
+    crate::note!(listing = id, author = author_id, changed, rung, "listing updated");
     inertia::flash("success", context.locale.t("Listing updated."))?;
     Ok(Redirect::to(format!("{BOARD_URL}{id}/")).into_response())
 }

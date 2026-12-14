@@ -446,18 +446,22 @@ pub(super) async fn update_ticket_type(mut args: Args) -> Outcome {
     answer_type(event_id, type_id).await
 }
 
-/// Django's panel refund, through the refund job: a paid order of the sphere moves to refunded
-/// and the job gives the payment back.
+/// Django's panel refund (`crate::ticket_checkout::refund`): Stripe gives the payment back
+/// first, and a paid order of the sphere then moves to refunded.
 pub(super) async fn refund_ticket_order(mut args: Args) -> Outcome {
+    use crate::ticket_checkout::RefundOutcome;
     let sphere_id = args.int("sphere_id");
     let order_id = args.int("pk");
     refuse!(args.finish());
-    match crate::tickets::refund_order(None, Some(sphere_id), order_id).await? {
-        crate::tickets::Refund::NotFound => Ok(Err(ToolError::NotFound)),
-        crate::tickets::Refund::NotRefundable => {
+    match crate::ticket_checkout::refund_in_sphere(sphere_id, order_id).await? {
+        None => Ok(Err(ToolError::NotFound)),
+        Some(RefundOutcome::NotRefundable) => {
             Ok(Err(ToolError::Message("Only a paid order can be refunded.".to_owned())))
         }
-        crate::tickets::Refund::Refunded => Ok(Ok(dumps(&json!({ "refunded": order_id })))),
+        Some(RefundOutcome::ProviderError) => Ok(Err(ToolError::Message(
+            "Stripe didn't accept the refund. Try again, or refund the payment from the Stripe dashboard.".to_owned(),
+        ))),
+        Some(RefundOutcome::Refunded) => Ok(Ok(dumps(&json!({ "refunded": order_id })))),
     }
 }
 

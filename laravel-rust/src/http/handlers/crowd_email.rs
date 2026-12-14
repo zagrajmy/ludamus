@@ -222,7 +222,7 @@ pub(crate) async fn send_due_reminders(now: Timestamp) -> laravel::Result<u64> {
         })
         .await?;
         if claimed {
-            tracing::info!(user_id = user.id, "verification reminder sent");
+            crate::note!(user_id = user.id, "verification reminder sent");
             sent = sent.saturating_add(1);
         }
     }
@@ -266,7 +266,7 @@ pub(crate) async fn resend(request: Request) -> laravel::Result<Response> {
     } else {
         ("warning", "Your email address needs no verification.", "not_needed")
     };
-    tracing::info!(user_id, outcome, "verification resend requested");
+    crate::note!(user_id, outcome, "verification resend requested");
     inertia::flash(level, locale.t(message))?;
     Ok(Redirect::to(PROFILE_URL.to_owned()).into_response())
 }
@@ -508,18 +508,18 @@ pub(crate) async fn redeem_link(Params(token): Params<String>, request: Request)
     };
     let message = match outcome {
         Redeemed::Expired | Redeemed::AlreadyUsed => {
-            tracing::info!(outcome = "expired_or_used", "Email link redeemed");
+            crate::note!(outcome = "expired_or_used", "Email link redeemed");
             return link_page(&context, EmailLinkPage::Invalid, "").await;
         }
         Redeemed::AddressTaken => {
-            tracing::info!(outcome = "address_taken", "Email link redeemed");
+            crate::note!(outcome = "address_taken", "Email link redeemed");
             return link_page(&context, EmailLinkPage::AddressTaken, "").await;
         }
         Redeemed::Verified => "Your email address is verified.",
         Redeemed::ChangeApplied => "Your new email address is now active.",
         Redeemed::Cancelled => "The email change has been cancelled.",
     };
-    tracing::info!(message, "Email link redeemed");
+    crate::note!(message, "Email link redeemed");
     inertia::flash("success", context.locale.t(message))?;
     Ok(Redirect::to("/".to_owned()).into_response())
 }

@@ -134,7 +134,7 @@ pub(crate) async fn people(Query(search): Query<Search>, request: Request) -> la
     } else {
         Vec::new()
     };
-    tracing::info!(user_id, found = found.len(), "parley people searched");
+    crate::note!(user_id, found = found.len(), "parley people searched");
     Ok(Json(json!({ "people": found })).into_response())
 }
 
@@ -699,7 +699,7 @@ pub(crate) async fn bootstrap(request: Request) -> laravel::Result<Response> {
             "parley pass over its size"
         );
     }
-    tracing::info!(
+    crate::note!(
         user_id,
         rooms = rooms.len(),
         conversations = conversations.len(),
@@ -1059,7 +1059,7 @@ pub(crate) async fn block(request: Request) -> laravel::Result<Response> {
         crate::parley_push::sync_conversations(&shared_conversations(user_id, blocked_id).await?).await
     })
     .await?;
-    tracing::info!(user_id, "parley person blocked");
+    crate::note!(user_id, "parley person blocked");
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 
@@ -1077,7 +1077,7 @@ pub(crate) async fn unblock(Params(blocked_id): Params<i64>, request: Request) -
         crate::parley_push::sync_conversations(&shared_conversations(user_id, blocked_id).await?).await
     })
     .await?;
-    tracing::info!(user_id, "parley person unblocked");
+    crate::note!(user_id, "parley person unblocked");
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 
@@ -1162,7 +1162,7 @@ async fn answer(request: &Request, conversation_id: i64, state: &str) -> laravel
     if !answered {
         return Ok(Err(refused(StatusCode::NOT_FOUND, "not_found")));
     }
-    tracing::info!(conversation_id, user_id, state, "parley request answered");
+    crate::note!(conversation_id, user_id, state, "parley request answered");
     Ok(Ok(user_id))
 }
 
@@ -1208,7 +1208,7 @@ pub(crate) async fn leave(Params(conversation_id): Params<i64>, request: Request
     if let Some((status, error)) = refusal {
         return Ok(refused(status, error));
     }
-    tracing::info!(conversation_id, user_id, "parley conversation left");
+    crate::note!(conversation_id, user_id, "parley conversation left");
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 
@@ -1238,7 +1238,7 @@ pub(crate) async fn rename(Params(conversation_id): Params<i64>, request: Reques
     db::query!("UPDATE parley_conversation SET title = {name} WHERE id = {conversation_id}")
         .update()
         .await?;
-    tracing::info!(
+    crate::note!(
         conversation_id,
         user_id,
         named = !name.is_empty(),
@@ -1430,7 +1430,7 @@ pub(crate) async fn start_direct(request: Request) -> laravel::Result<Response> 
         Ok(conversation_id) => conversation_id,
         Err(code) => return Ok(conversation_error(code)),
     };
-    tracing::info!(conversation_id, user_id, "parley direct conversation started");
+    crate::note!(conversation_id, user_id, "parley direct conversation started");
     conversation_with_status(conversation_id, user_id, StatusCode::CREATED).await
 }
 
@@ -1539,7 +1539,7 @@ pub(crate) async fn create_group(request: Request) -> laravel::Result<Response> 
         Ok(conversation_id) => conversation_id,
         Err(code) => return Ok(conversation_error(code)),
     };
-    tracing::info!(conversation_id, user_id, "parley conversation opened with people");
+    crate::note!(conversation_id, user_id, "parley conversation opened with people");
     conversation_with_status(conversation_id, user_id, StatusCode::CREATED).await
 }
 
@@ -1611,7 +1611,7 @@ pub(crate) async fn add_members(Params(conversation_id): Params<i64>, request: R
     .await?;
     match outcome {
         Ok(added) => {
-            tracing::info!(conversation_id, user_id, added, "parley group members added");
+            crate::note!(conversation_id, user_id, added, "parley group members added");
             conversation_answer(conversation_id, user_id).await
         }
         Err(code) => Ok(conversation_error(code)),
@@ -1644,7 +1644,7 @@ pub(crate) async fn remove_member(
     if let Err(code) = outcome {
         return Ok(conversation_error(code));
     }
-    tracing::info!(conversation_id, member_id, user_id, "parley group member removed");
+    crate::note!(conversation_id, member_id, user_id, "parley group member removed");
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 
@@ -1733,7 +1733,7 @@ pub(crate) async fn report(request: Request) -> laravel::Result<Response> {
         take_report(user_id, &room_id, message_id, &stored_now, &root_domain).await
     })
     .await?;
-    tracing::info!(message_id, room_id, user_id, "parley message reported");
+    crate::note!(message_id, room_id, user_id, "parley message reported");
     Ok((StatusCode::CREATED, Json(json!({}))).into_response())
 }
 
@@ -1829,7 +1829,7 @@ async fn take_report(
     }
     let case = crate::moderation_mail::reference(case_id);
     if shared.is_some() {
-        tracing::info!(case, report_id, "chat report joined its message's case");
+        crate::note!(case, report_id, "chat report joined its message's case");
         return Ok(());
     }
     crate::moderation_mail::alert_staff(crate::moderation_mail::StaffAlert {
@@ -1841,6 +1841,6 @@ async fn take_report(
         root_domain,
     })
     .await?;
-    tracing::info!(case, report_id, "chat report filed");
+    crate::note!(case, report_id, "chat report filed");
     Ok(())
 }

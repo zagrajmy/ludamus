@@ -362,7 +362,7 @@ async fn cancel(context: &Context, target: &Target, name: &str) -> laravel::Resu
         fill_freed_seats(session, &context.sphere.domain).await?;
     }
     if released.is_some() {
-        tracing::info!(session_id = session.id, "anonymous enrollment cancelled");
+        crate::note!(session_id = session.id, "anonymous enrollment cancelled");
         inertia::flash(
             "success",
             context
@@ -432,7 +432,7 @@ pub(crate) async fn submit(
             context.locale.t("Successfully enrolled in session: %(title)s"),
         ),
     };
-    tracing::info!(session_id, outcome = kind, "anonymous enrollment");
+    crate::note!(session_id, outcome = kind, "anonymous enrollment");
     inertia::flash("success", message.replace("%(title)s", &title))?;
     Ok(Redirect::to(format!("/event/{}/", target.session.event_slug)).into_response())
 }

@@ -271,7 +271,7 @@ impl Transport for SmtpTransport {
             .send_raw(&envelope(email)?, &message)
             .await
             .map_err(|error| laravel::Error::msg(format!("SMTP send failed: {error}")))?;
-        tracing::info!(id = email.id(), "mail handed to the SMTP relay");
+        crate::note!(id = email.id(), "mail handed to the SMTP relay");
         Ok(SentMessage::new(email.id().to_owned()))
     }
 }

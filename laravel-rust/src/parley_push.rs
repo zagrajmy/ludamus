@@ -188,7 +188,7 @@ pub async fn revoke(sphere_id: i64, subject: &str, now: Timestamp) -> laravel::R
     let settings = match configured() {
         Ok(settings) => settings,
         Err(missing) => {
-            tracing::info!(
+            crate::note!(
                 sphere_id,
                 subject,
                 reason = missing.reason(),
@@ -229,7 +229,7 @@ pub async fn revoke(sphere_id: i64, subject: &str, now: Timestamp) -> laravel::R
 ///
 /// Returns the database's error.
 pub(crate) async fn revoke_sphere(sphere_id: i64) -> laravel::Result<()> {
-    tracing::info!(sphere_id, "parley sphere chat closed: revocation queued");
+    crate::note!(sphere_id, "parley sphere chat closed: revocation queued");
     jobs::dispatch(&Job::ParleyRevocation {
         sphere_id,
         subject: REVOKE_EVERYONE.to_owned(),
@@ -253,7 +253,7 @@ pub(crate) async fn revoke_event_user(event_id: i64, user_id: i64) -> laravel::R
     let Some(sphere_id) = sphere else {
         return Ok(());
     };
-    tracing::info!(sphere_id, event_id, user_id, "parley event ban: revocation queued");
+    crate::note!(sphere_id, event_id, user_id, "parley event ban: revocation queued");
     jobs::dispatch(&Job::ParleyRevocation {
         sphere_id,
         subject: user_id.to_string(),
@@ -426,7 +426,7 @@ pub async fn sync_conversation(conversation_id: i64, now: Timestamp) -> laravel:
     let settings = match configured() {
         Ok(settings) => settings,
         Err(missing) => {
-            tracing::info!(
+            crate::note!(
                 conversation_id,
                 reason = missing.reason(),
                 "parley membership sync skipped"
@@ -469,7 +469,7 @@ pub async fn age_changed(user_id: i64) -> laravel::Result<()> {
     .into_iter()
     .map(|(conversation_id,)| conversation_id)
     .collect();
-    tracing::info!(
+    crate::note!(
         user_id,
         conversations = conversation_ids.len(),
         "parley age change: membership queued"
@@ -517,7 +517,7 @@ fn lookup(room: &str, message: i64, audience: &str, now: Timestamp) -> laravel::
     // NOTE: Django's `ParleySigningKeyMissingError`: with no key nothing the Worker would trust
     // can be signed, so it cannot be asked.
     if settings.signing_private_key.trim().is_empty() {
-        tracing::info!(room, message, "parley lookup skipped: no signing key");
+        crate::note!(room, message, "parley lookup skipped: no signing key");
         return Ok(None);
     }
     let issued_at = now.as_second();
@@ -626,7 +626,7 @@ pub(crate) async fn post_to_conversation(
     let settings = match configured() {
         Ok(settings) => settings,
         Err(missing) => {
-            tracing::info!(conversation_id, reason = missing.reason(), "staff thread post skipped");
+            crate::note!(conversation_id, reason = missing.reason(), "staff thread post skipped");
             return Ok(false);
         }
     };

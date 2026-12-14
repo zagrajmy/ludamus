@@ -114,11 +114,11 @@ async fn fetch_document(client_id: &str) -> Result<Value, ClientRejection> {
         .stream()
         .await
         .map_err(|error| {
-            tracing::info!(%error, "CIMD fetch failed");
+            crate::note!(%error, "CIMD fetch failed");
             ClientRejection::Unreachable
         })?;
     if response.status() != StatusCode::OK {
-        tracing::info!(status = %response.status(), "CIMD fetch got a non-200 answer");
+        crate::note!(status = %response.status(), "CIMD fetch got a non-200 answer");
         return Err(ClientRejection::Unreachable);
     }
     let mut chunks = response.chunks();
@@ -202,7 +202,7 @@ async fn page(context: &Context, consent: McpConsent, status: StatusCode) -> lar
 /// Django's `_client_error`: with no vetted redirect there is nowhere safe to send the
 /// error, so the user reads it here.
 async fn client_error(context: &Context, rejection: ClientRejection) -> laravel::Result<Response> {
-    tracing::info!(?rejection, "MCP OAuth client rejected");
+    crate::note!(?rejection, "MCP OAuth client rejected");
     error_page(context, rejection.message()).await
 }
 
@@ -484,7 +484,7 @@ pub(crate) async fn decide(request: Request) -> laravel::Result<Response> {
         redirect_to_client(&request, &pending.client.redirect_uri, pending.state.as_deref(), params)
     };
     if input.decision.as_deref() != Some("approve") {
-        tracing::info!(
+        crate::note!(
             user_id = viewer.id,
             client = pending.client.client_id,
             "MCP OAuth consent denied"
@@ -524,7 +524,7 @@ pub(crate) async fn decide(request: Request) -> laravel::Result<Response> {
         None
     };
     let code = issue(&pending, viewer.id, target).await?;
-    tracing::info!(
+    crate::note!(
         user_id = viewer.id,
         client = pending.client.client_id,
         scope = tier.as_str(),
@@ -571,10 +571,10 @@ pub(crate) async fn token(request: Request) -> laravel::Result<Response> {
                 )
         });
     let Some(issued) = issued else {
-        tracing::info!(client = input.client_id, "MCP OAuth token refused");
+        crate::note!(client = input.client_id, "MCP OAuth token refused");
         return Ok(token_error("invalid_grant", INVALID_GRANT));
     };
-    tracing::info!(user_id = issued.user_id, "MCP OAuth token issued");
+    crate::note!(user_id = issued.user_id, "MCP OAuth token issued");
     let access_token = match issued.target {
         Some((sphere_id, event_id)) => tokens::mint_organizer(issued.user_id, sphere_id, event_id),
         None => tokens::mint_maintainer(issued.user_id),

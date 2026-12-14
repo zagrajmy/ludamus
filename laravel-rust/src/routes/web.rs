@@ -97,7 +97,7 @@ pub(crate) fn routes(route: &mut Router) {
         .without_middleware::<laravel::http::middleware::PreventRequestForgery>()
         .without_middleware::<laravel::session::StartSession>();
 
-    route.fallback(async || laravel::abort(404));
+    route.fallback(crate::http::context::unrouted);
 }
 
 /// The schedule tab, the parts its script refreshes, its writes and its other tabs, and the
@@ -511,9 +511,12 @@ fn sales_and_tools_routes(route: &mut Router) {
     route.get("/event/{slug}/tickets/", shop::show);
     route.post("/event/{slug}/tickets/do/buy", shop::buy);
     route.get("/event/{slug}/tickets/orders/{reference}/", orders::show);
-    route.get("/event/{slug}/tickets/orders/{reference}/do/cancel", orders::cancel);
+    route.get("/event/{slug}/tickets/orders/{reference}/do/cancel", shop::cancel);
     route
         .post("/hooks/stripe/connect", orders::webhook)
+        .without_middleware::<laravel::http::middleware::PreventRequestForgery>();
+    route
+        .post("/hooks/stripe/billing", crate::http::handlers::billing_hook::webhook)
         .without_middleware::<laravel::http::middleware::PreventRequestForgery>();
     route.get("/panel/event/{slug}/tickets/", tickets::index);
     route.get("/panel/event/{slug}/tickets/create/", tickets::create);

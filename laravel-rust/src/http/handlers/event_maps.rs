@@ -440,7 +440,7 @@ pub(crate) async fn add(Params(slug): Params<String>, request: Request) -> larav
     };
     let event_id = event.0;
     let map_id = create_map(event_id, &name, &context.now_stored(), &pages).await?;
-    tracing::info!(map = map_id, event = event_id, pages = pages.len(), "event map added");
+    crate::note!(map = map_id, event = event_id, pages = pages.len(), "event map added");
     done(&context, &slug, "Map added.")
 }
 
@@ -460,7 +460,7 @@ pub(crate) async fn edit(Params((slug, map_id)): Params<(String, i64)>, request:
     };
     let replacement = (!pages.is_empty()).then_some(pages.as_slice());
     update_map(event_id, map_id, &name, &context.now_stored(), replacement).await?;
-    tracing::info!(map = map_id, event = event_id, "event map saved");
+    crate::note!(map = map_id, event = event_id, "event map saved");
     done(&context, &slug, "Map saved.")
 }
 
@@ -532,7 +532,7 @@ pub(crate) async fn attach_spaces(
         Ok(())
     })
     .await?;
-    tracing::info!(
+    crate::note!(
         map = map_id,
         event = event_id,
         spaces = wanted.len(),
@@ -572,7 +572,7 @@ pub(crate) async fn delete(event_id: i64, map_id: i64) -> laravel::Result<Option
     })
     .await?;
     remove_files(&stranded.into_iter().map(|row| row.image).collect::<Vec<_>>()).await;
-    tracing::info!(map = map_id, event = event_id, "event map deleted");
+    crate::note!(map = map_id, event = event_id, "event map deleted");
     Ok(name)
 }
 

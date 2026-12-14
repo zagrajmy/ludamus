@@ -290,7 +290,7 @@ pub(crate) async fn store(request: Request) -> laravel::Result<Response> {
             Ok(id)
         })
         .await?;
-        tracing::info!(
+        crate::note!(
             encounter_id = id,
             sphere_id,
             creator_id,
@@ -955,7 +955,7 @@ pub(crate) async fn destroy(Params(encounter_id): Params<i64>, request: Request)
     if !deleted {
         return Err(laravel::abort(404));
     }
-    tracing::info!(encounter_id, user_id, "encounter deleted");
+    crate::note!(encounter_id, user_id, "encounter deleted");
     inertia::flash("success", context.locale.t("Encounter deleted."))?;
     Ok(Redirect::to("/".to_owned()).into_response())
 }
@@ -1022,7 +1022,7 @@ pub(crate) async fn rsvp(Params(code): Params<String>, request: Request) -> lara
         Ok("created")
     })
     .await?;
-    tracing::info!(encounter_id, user_id, outcome, "encounter rsvp");
+    crate::note!(encounter_id, user_id, outcome, "encounter rsvp");
     match outcome {
         "full" => inertia::flash("error", locale.t("This encounter is full."))?,
         "already" => inertia::flash("warning", locale.t("You have already signed up."))?,
@@ -1064,7 +1064,7 @@ pub(crate) async fn cancel_rsvp(Params(code): Params<String>, request: Request) 
         Ok(())
     })
     .await?;
-    tracing::info!(encounter_id, user_id, "encounter rsvp cancelled");
+    crate::note!(encounter_id, user_id, "encounter rsvp cancelled");
     inertia::flash(
         "success",
         context.locale.t("You have been removed from this encounter."),

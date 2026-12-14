@@ -806,7 +806,7 @@ pub(crate) async fn reply(Params(case_id): Params<i64>, request: Request) -> lar
         staff_thread::post(case_id, &replied, &format!("reply-{nonce}"), &now).await
     })
     .await?;
-    tracing::info!(case = %reference(case_id), "staff case answered by email");
+    crate::note!(case = %reference(case_id), "staff case answered by email");
     inertia::flash("success", context.locale.t("Reply sent."))?;
     Ok(to_case(case_id))
 }
@@ -840,7 +840,7 @@ pub(crate) async fn assign(Params(case_id): Params<i64>, request: Request) -> la
     db::query!("UPDATE moderation_case SET assignee_id = {assignee} WHERE id = {case_id}")
         .update()
         .await?;
-    tracing::info!(case = %reference(case_id), assignee, "staff case assigned");
+    crate::note!(case = %reference(case_id), assignee, "staff case assigned");
     inertia::flash("success", context.locale.t("Case assigned."))?;
     Ok(to_case(case_id))
 }
@@ -866,7 +866,7 @@ pub(crate) async fn close(Params(case_id): Params<i64>, request: Request) -> lar
     db::query!("UPDATE moderation_case SET status = 'closed' WHERE id = {case_id}")
         .update()
         .await?;
-    tracing::info!(case = %reference(case_id), "staff case closed");
+    crate::note!(case = %reference(case_id), "staff case closed");
     inertia::flash("success", context.locale.t("Case closed."))?;
     Ok(to_case(case_id))
 }
@@ -1251,7 +1251,7 @@ pub(crate) async fn decide(Params(case_id): Params<i64>, request: Request) -> la
         inertia::flash("error", locale.t("Nothing in this case is waiting for a decision."))?;
         return Ok(to_case(case_id));
     }
-    tracing::info!(
+    crate::note!(
         case = %reference(case_id),
         status = ruling.status,
         decision = %form.decision,

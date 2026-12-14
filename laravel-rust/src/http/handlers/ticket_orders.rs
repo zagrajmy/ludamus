@@ -29,20 +29,20 @@ const CODE_LENGTH: usize = 10;
 const EMAIL_MAX_LENGTH: usize = 254;
 
 #[derive(Deserialize)]
-struct Envelope {
+pub(crate) struct Envelope {
     #[serde(rename = "type")]
-    kind: String,
+    pub(crate) kind: String,
     account: Option<String>,
-    data: EnvelopeData,
+    pub(crate) data: EnvelopeData,
 }
 
 #[derive(Deserialize)]
-struct EnvelopeData {
-    object: serde_json::Value,
+pub(crate) struct EnvelopeData {
+    pub(crate) object: serde_json::Value,
 }
 
 /// A Stripe id, or the resource it names when Stripe sent it expanded.
-fn id_of(value: Option<&serde_json::Value>) -> String {
+pub(crate) fn id_of(value: Option<&serde_json::Value>) -> String {
     match value {
         Some(serde_json::Value::String(id)) => id.clone(),
         Some(serde_json::Value::Object(resource)) => resource
@@ -54,7 +54,7 @@ fn id_of(value: Option<&serde_json::Value>) -> String {
     }
 }
 
-fn text_of<'a>(object: &'a serde_json::Value, key: &str) -> &'a str {
+pub(crate) fn text_of<'a>(object: &'a serde_json::Value, key: &str) -> &'a str {
     object.get(key).and_then(serde_json::Value::as_str).unwrap_or_default()
 }
 
@@ -75,7 +75,7 @@ fn hex_bytes(text: &str) -> Option<Vec<u8>> {
 
 /// Stripe's `WebhookSignature.verify_header`: a `v1` HMAC-SHA256 of `{t}.{payload}` under the
 /// endpoint secret, with a timestamp no older than the tolerance.
-fn signed(payload: &[u8], header: &str, secret: &str, now: i64) -> bool {
+pub(crate) fn signed(payload: &[u8], header: &str, secret: &str, now: i64) -> bool {
     if secret.is_empty() {
         return false;
     }
@@ -130,7 +130,7 @@ struct WebhookOrder {
 
 /// Django's `_move`: from the statuses `ORDER_TRANSITIONS` allows into `to`, and not at all if
 /// the order moved on since; an order no longer holding unpaid seats forgets the guest's network.
-async fn move_order(
+pub(crate) async fn move_order(
     tx: &mut db::AnyTransaction<'_>,
     order_id: i64,
     to: &str,
@@ -167,11 +167,11 @@ async fn move_order(
 }
 
 #[derive(Default)]
-struct Changes {
-    payment_intent: Option<String>,
-    email: Option<String>,
-    paid_at: Option<Stamp>,
-    refunded_at: Option<Stamp>,
+pub(crate) struct Changes {
+    pub(crate) payment_intent: Option<String>,
+    pub(crate) email: Option<String>,
+    pub(crate) paid_at: Option<Stamp>,
+    pub(crate) refunded_at: Option<Stamp>,
 }
 
 struct CheckoutEvent {
@@ -241,6 +241,7 @@ async fn paid(
     .await?;
     let holder = order.buyer_id;
     let mut issued = 0_i64;
+    let bought: Vec<i64> = lines.iter().map(|&(ticket_type_id, _)| ticket_type_id).collect();
     for (ticket_type_id, quantity) in lines {
         for _ in 0..quantity {
             let code = ticket_code();
@@ -254,13 +255,35 @@ async fn paid(
             issued = issued.saturating_add(1);
         }
     }
-    tracing::info!(
+    crate::note!(
         event_id = order.event_id,
         order_id,
         tickets = issued,
         "ticket order paid"
     );
+    warn_if_oversold(tx, order.event_id, &bought).await?;
     Ok(Outcome::Paid)
+}
+
+/// Django's `_warn_if_oversold`: a late webhook may pay for seats sold since; nobody is turned
+/// away for it, but the organizer's cap was passed and someone should know.
+async fn warn_if_oversold(tx: &mut db::AnyTransaction<'_>, event_id: i64, bought: &[i64]) -> laravel::Result<()> {
+    let ids = crate::dialect::id_list(bought);
+    let over: Vec<(i64, i64, i64)> = db::query!(
+        tx,
+        "SELECT t.id, t.quantity,
+                COALESCE((SELECT SUM(l.quantity) FROM ticket_order_line l
+                            JOIN ticket_order o ON o.id = l.order_id
+                           WHERE l.ticket_type_id = t.id AND o.status = 'paid'), 0) AS sold
+           FROM ticket_type t
+          WHERE t.event_id = {event_id} AND t.id IN ({...ids}) AND t.quantity IS NOT NULL"
+    )
+    .select_as::<(i64, i64, i64)>()
+    .await?;
+    for (type_id, cap, sold) in over.into_iter().filter(|&(_, cap, sold)| sold > cap) {
+        tracing::warn!(event_id, type_id, sold, cap, "ticket type oversold");
+    }
+    Ok(())
 }
 
 #[derive(db::FromRow)]
@@ -316,7 +339,7 @@ async fn send_link(tx: &mut db::AnyTransaction<'_>, order_id: i64, typed: &str, 
         match reader {
             Some(reader) if reader.email_verified && !reader.email.is_empty() => (reader.email, reader.language),
             _ => {
-                tracing::info!(order_id, "Ticket order mail skipped, no proven address");
+                crate::note!(order_id, "Ticket order mail skipped, no proven address");
                 return Ok(());
             }
         }
@@ -358,7 +381,7 @@ async fn send_link(tx: &mut db::AnyTransaction<'_>, order_id: i64, typed: &str, 
         .t("Your tickets for %(event)s")
         .replace("%(event)s", &order.event_name);
     jobs::dispatch(&Job::Mail(Mail::new(to, subject, lines.join("\n\n")))).await?;
-    tracing::info!(order_id, "Ticket order mail queued");
+    crate::note!(order_id, "Ticket order mail queued");
     Ok(())
 }
 
@@ -366,6 +389,16 @@ async fn checkout(tx: &mut db::AnyTransaction<'_>, event: &CheckoutEvent) -> lar
     let session_id = &event.session_id;
     if session_id.is_empty() {
         return Ok(Outcome::NotOurs);
+    }
+    // NOTE: Django's `lock_by_checkout`: on Postgres the order's row, so the status read below is
+    // the one this delivery moves from; on SQLite the write lock already orders deliveries.
+    if tx.driver() == db::Driver::Postgres {
+        db::query!(
+            tx,
+            "SELECT id FROM ticket_order WHERE stripe_checkout_session_id = {session_id} FOR UPDATE"
+        )
+        .select_as::<(i64,)>()
+        .await?;
     }
     let order: Option<WebhookOrder> = db::query!(
         tx,
@@ -399,7 +432,9 @@ async fn checkout(tx: &mut db::AnyTransaction<'_>, event: &CheckoutEvent) -> lar
         }
         "checkout.session.completed" | "checkout.session.async_payment_succeeded" => {
             let outcome = paid(tx, &order, event).await?;
-            if outcome == Outcome::Paid {
+            // NOTE: mailed once, as the order leaves Checkout: a delayed payment's success
+            // after "completed" (awaiting payment) mailed already.
+            if outcome == Outcome::Paid && order.status == "pending" {
                 send_link(tx, order.id, &event.email, true).await?;
             }
             Ok(outcome)
@@ -414,17 +449,26 @@ async fn refunded(tx: &mut db::AnyTransaction<'_>, charge: &serde_json::Value) -
     if payment_intent.is_empty() {
         return Ok(Outcome::NotOurs);
     }
-    let order: Option<i64> = db::query!(
-        tx,
-        "SELECT id FROM ticket_order WHERE stripe_payment_intent_id = {payment_intent}"
-    )
-    .scalar::<i64>()
-    .await?;
+    let order: Option<i64> = if tx.driver() == db::Driver::Postgres {
+        db::query!(
+            tx,
+            "SELECT id FROM ticket_order WHERE stripe_payment_intent_id = {payment_intent} FOR UPDATE"
+        )
+        .scalar::<i64>()
+        .await?
+    } else {
+        db::query!(
+            tx,
+            "SELECT id FROM ticket_order WHERE stripe_payment_intent_id = {payment_intent}"
+        )
+        .scalar::<i64>()
+        .await?
+    };
     let Some(order_id) = order else {
         return Ok(Outcome::NotOurs);
     };
     if !flag_of(charge, "refunded") {
-        tracing::info!(order_id, "ticket order refunded in part");
+        crate::note!(order_id, "ticket order refunded in part");
         return Ok(Outcome::PartlyRefunded);
     }
     let changes = Changes {
@@ -432,7 +476,7 @@ async fn refunded(tx: &mut db::AnyTransaction<'_>, charge: &serde_json::Value) -
         ..Changes::default()
     };
     Ok(if move_order(tx, order_id, "refunded", &changes).await? {
-        tracing::info!(order_id, "ticket order refunded");
+        crate::note!(order_id, "ticket order refunded");
         Outcome::Refunded
     } else {
         Outcome::Stale
@@ -478,11 +522,13 @@ fn refused() -> Response {
 
 /// Stripe Connect's webhook: signed, applied in one transaction, answered with its outcome.
 pub(crate) async fn webhook(request: Request) -> laravel::Result<Response> {
+    crate::wide_event::annotate(&request, "money", true);
     let payload = request.content().map_or_default(|bytes| bytes.to_vec());
     let header = request.header("stripe-signature").unwrap_or_default();
-    let secret = crate::tickets::Stripe::from_config().connect_webhook_secret;
+    let secret = crate::stripe::Stripe::from_config().connect_webhook_secret;
     if !signed(&payload, header, &secret, laravel::now().timestamp().as_second()) {
         tracing::warn!("Stripe connect webhook refused: bad signature");
+        crate::wide_event::annotate(&request, "refused", true);
         return Ok(refused());
     }
     let Ok(envelope) = serde_json::from_slice::<Envelope>(&payload) else {
@@ -521,7 +567,7 @@ pub(crate) async fn webhook(request: Request) -> laravel::Result<Response> {
         _ => Ok(Outcome::NotOurs),
     })
     .await?;
-    tracing::info!(?outcome, "Stripe connect webhook");
+    crate::note!(?outcome, "Stripe connect webhook");
     Ok(Json(serde_json::json!({ "outcome": outcome })).into_response())
 }
 
@@ -664,72 +710,6 @@ async fn public_event(context: &Context, slug: &str) -> laravel::Result<OrderEve
         return Err(laravel::abort(404));
     }
     Ok(event)
-}
-
-#[derive(db::FromRow)]
-struct Abandoned {
-    id: i64,
-    event_id: i64,
-    buyer_id: Option<i64>,
-    status: String,
-    stripe_account_id: String,
-    stripe_checkout_session_id: String,
-}
-
-/// Django's `EventTicketOrderCancelActionView` and `abandon_checkout`: Stripe's "back" link. The
-/// buyer left Checkout, so its session is expired and the seats freed now, for an unpaid order
-/// of this event its viewer may see, found by the secret reference in the link.
-pub(crate) async fn cancel(
-    Params((slug, reference)): Params<(String, String)>,
-    request: Request,
-) -> laravel::Result<Response> {
-    let context = Context::load(&request).await?;
-    let event = public_event(&context, &slug).await?;
-    let tickets_url = format!("/event/{}/tickets/", event.slug);
-    let viewer_id = context.viewer.as_ref().map(|viewer| viewer.id);
-    let found: Option<Abandoned> = db::query!(
-        "SELECT id, event_id, buyer_id, status, stripe_account_id, stripe_checkout_session_id
-           FROM ticket_order WHERE reference = {reference}"
-    )
-    .select_one_as()
-    .await?;
-    let Some(order) =
-        found.filter(|order| order.event_id == event.id && (order.buyer_id.is_none() || order.buyer_id == viewer_id))
-    else {
-        if viewer_id.is_none() {
-            return Ok(Redirect::to(tickets_url).into_response());
-        }
-        return Err(laravel::abort(404));
-    };
-    let order_url = format!("/event/{}/tickets/orders/{reference}/", event.slug);
-    if order.status != "pending" {
-        return Ok(Redirect::to(order_url).into_response());
-    }
-    let t = |msgid: &str| context.locale.t(msgid);
-    if !order.stripe_checkout_session_id.is_empty()
-        && crate::stripe::expire_checkout(&order.stripe_account_id, &order.stripe_checkout_session_id)
-            .await
-            .is_err()
-    {
-        // NOTE: completed in another tab, or Stripe is down: its webhook settles the order,
-        // and the hold frees the seats meanwhile.
-        tracing::warn!(order_id = order.id, "ticket checkout not expired");
-        inertia::flash(
-            "warning",
-            t(
-                "Stripe didn't confirm the cancellation. If you didn't pay, the tickets go back on sale within the hour.",
-            ),
-        )?;
-        return Ok(Redirect::to(tickets_url).into_response());
-    }
-    let order_id = order.id;
-    let expired = write::transaction(async |tx| move_order(tx, order_id, "expired", &Changes::default()).await).await?;
-    tracing::info!(order_id, expired, "ticket checkout abandoned");
-    if !expired {
-        return Ok(Redirect::to(order_url).into_response());
-    }
-    inertia::flash("info", t("Checkout cancelled. Nothing was charged."))?;
-    Ok(Redirect::to(tickets_url).into_response())
 }
 
 /// The order's issued tickets (code, type) and its lines (quantity, unit price, type).
