@@ -15,21 +15,14 @@ pub(crate) mod session;
 pub(crate) mod settings;
 pub(crate) mod source;
 
-use std::sync::Mutex;
-
 use laravel::db;
 use serde::{Deserialize, Serialize};
 
 use crate::import::engine::{ImportResult, LogEntry, MissingKeyColumns, Status};
 use crate::import::mapping::{ImportRow, extract_identity, locate_row};
 use crate::import::settings::{ImportSettings, SourceQuestion, dump_questions, read_questions};
+use crate::job_outcomes::Outcomes;
 use crate::stamp::Stamp;
-
-/// How long a page waits for its import job before saying it is still running.
-const WAIT_MILLISECONDS: u64 = 25_000;
-const POLL_MILLISECONDS: u64 = 100;
-/// Outcomes nobody collected are dropped past this many.
-const KEPT_OUTCOMES: usize = 64;
 
 /// What an import job does.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -61,22 +54,7 @@ pub(crate) enum Outcome {
     Entry(bool),
 }
 
-static OUTCOMES: Mutex<Vec<(String, Outcome)>> = Mutex::new(Vec::new());
-
-fn record(ticket: &str, outcome: Outcome) {
-    if let Ok(mut outcomes) = OUTCOMES.lock() {
-        if outcomes.len() >= KEPT_OUTCOMES {
-            outcomes.remove(0);
-        }
-        outcomes.push((ticket.to_owned(), outcome));
-    }
-}
-
-fn collect(ticket: &str) -> Option<Outcome> {
-    let mut outcomes = OUTCOMES.lock().ok()?;
-    let index = outcomes.iter().position(|(held, _)| held == ticket)?;
-    Some(outcomes.remove(index).1)
-}
+static OUTCOMES: Outcomes<Outcome> = Outcomes::new();
 
 /// Queues the action and, in a serving process whose worker runs it at once, waits for what
 /// it ended with; `None` once the wait is over or where no worker runs.
@@ -90,7 +68,7 @@ pub(crate) async fn run(
     integration_id: i64,
     action: ImportAction,
 ) -> laravel::Result<Option<Outcome>> {
-    let ticket = laravel::str::random(32);
+    let ticket = Outcomes::<Outcome>::ticket();
     let job = crate::jobs::Job::Import {
         ticket: ticket.clone(),
         sphere_id,
@@ -99,18 +77,7 @@ pub(crate) async fn run(
         action,
     };
     crate::write::transaction(async |_| crate::jobs::dispatch(&job).await).await?;
-    if !laravel::foundation::host().is_some_and(|host| host.is_server()) {
-        return Ok(None);
-    }
-    let mut waited = 0;
-    while waited < WAIT_MILLISECONDS {
-        if let Some(outcome) = collect(&ticket) {
-            return Ok(Some(outcome));
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(POLL_MILLISECONDS)).await;
-        waited = waited.saturating_add(POLL_MILLISECONDS);
-    }
-    Ok(None)
+    Ok(OUTCOMES.wait(&ticket).await)
 }
 
 /// The job's work: Google read with no transaction open, then the writes.
@@ -140,7 +107,7 @@ pub(crate) async fn perform(
         ImportAction::Reimport { entry_id } => Outcome::Entry(reimport(ids, *entry_id).await?),
     };
     crate::note!(event_id, integration_id, ?action, ?outcome, "import job done");
-    record(ticket, outcome);
+    OUTCOMES.record(ticket, outcome);
     Ok(())
 }
 

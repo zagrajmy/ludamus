@@ -137,7 +137,8 @@ pub(crate) async fn access_token(account: &ServiceAccount, scopes: &[&str]) -> l
         &Claims {
             iss: &account.client_email,
             scope: &scope,
-            aud: token_uri,
+            // NOTE: google-auth names Google's endpoint as the audience wherever the token is asked.
+            aud: TOKEN_URI,
             iat: now,
             exp: now.saturating_add(3600),
         },

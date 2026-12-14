@@ -268,8 +268,8 @@ mod media {
             .unwrap_or_default();
         assert_eq!(
             (claims["iss"].as_str(), claims["aud"].as_str()),
-            (Some(CLIENT_EMAIL), Some(format!("http://{}/token", address()).as_str())),
-            "the JWT-bearer grant names the service account and the key's token_uri"
+            (Some(CLIENT_EMAIL), Some("https://oauth2.googleapis.com/token")),
+            "the JWT-bearer grant names the service account and, as google-auth does, Google's endpoint"
         );
         Ok(())
     }

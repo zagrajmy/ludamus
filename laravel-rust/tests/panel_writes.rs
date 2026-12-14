@@ -3466,6 +3466,44 @@ mod panel {
         Ok(())
     }
 
+    /// A save posted to the bare export page lands on the event's first export, and on none
+    /// where the event has no export.
+    #[laravel::test(app = panel_app)]
+    async fn a_bare_konwencik_save_lands_on_the_first_export(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let sibling = insert_export(events.sibling).await?;
+        let form = [
+            ("icons-TOTAL_FORMS", "0"),
+            ("colors-TOTAL_FORMS", "0"),
+            ("sync_enabled", "on"),
+        ];
+
+        app.post("/panel/event/ours/export/")
+            .cookie("sessionid", SESSION_KEY)
+            .form(form)
+            .await
+            .assert_ok();
+        let untouched = count(
+            "SELECT COUNT(*) FROM event_integration WHERE id = $1 AND settings_json = '{}'",
+            sibling,
+        )
+        .await?;
+        assert_eq!(untouched, 1, "an event with no export saves onto nobody's");
+
+        let ours = insert_export(events.ours).await?;
+        app.post("/panel/event/ours/export/")
+            .cookie("sessionid", SESSION_KEY)
+            .form(form)
+            .await
+            .assert_redirect_to(format!("/panel/event/ours/export/{ours}/"));
+        let settings: String = db::query!("SELECT settings_json FROM event_integration WHERE id = {ours}")
+            .scalar()
+            .await?
+            .unwrap_or_default();
+        assert!(settings.contains(r#""sync_enabled":true"#), "{settings}");
+        Ok(())
+    }
+
     /// A companion is named by its slug; only its own manager renames it.
     #[laravel::test(app = panel_app)]
     async fn another_persons_companion_is_not_renamed(app: Application) -> laravel::Result<()> {

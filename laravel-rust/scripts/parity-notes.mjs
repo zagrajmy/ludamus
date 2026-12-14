@@ -14,14 +14,6 @@ const needless = (section, match, reason) => ({
   status: "not needed",
   reason,
 });
-const missing = (section, match, reason) => ({
-  section,
-  match,
-  status: "not ported",
-  reason,
-});
-
-const otherWorktree = "taken by the other worktree this round";
 // An admin row the maintainer endpoint covers: the marker is the tool's name in
 // src/mcp/tools/mod.rs or the record table in src/mcp/tools/records.rs.
 const tool = (match, name) => ported("admin", match, `"${name}"`, name);
@@ -312,11 +304,6 @@ export const notes = [
     "ANY /landing",
     "the root sphere's `/` is the landing page for visitors (home in src/routes/web.rs)",
   ),
-  missing(
-    "url",
-    /^POST \/panel\/event\/\{\}\/export(\/\{\}\/run)?$/,
-    `Konwencik export: ${otherWorktree}`,
-  ),
   ported(
     "url",
     /^(GET|POST) \/panel\/event\/\{\}\/settings\/display$/,
@@ -340,7 +327,6 @@ export const notes = [
   ported("job", "workflow _parley_membership_workflow", "ParleyMembership {"),
   ported("job", "workflow _parley_revocation_workflow", "ParleyRevocation {"),
   ported("job", "workflow _staff_thread_workflow", "StaffThreadPost {"),
-  missing("job", "sweep konwencik_export_tick", `Konwencik export: ${otherWorktree}`),
   ported(
     "job",
     /^on_commit src\/ludamus\/inits\/(dbos_scheduler|parley)\.py:(post)$/,
@@ -418,7 +404,7 @@ export const notes = [
     "downloadvendor",
     "fetches Django's vendored static files; the Rust build bundles its own",
   ),
-  missing("command", "export_konwencik", otherWorktree),
+  sweepCommand("export_konwencik"),
   ported(
     "command",
     "import_tags",

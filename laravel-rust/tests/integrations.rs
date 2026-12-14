@@ -42,6 +42,20 @@ mod integrations {
         pub(crate) sheets: BTreeMap<String, serde_json::Value>,
         // A form's JSON by its id.
         pub(crate) forms: BTreeMap<String, serde_json::Value>,
+        // A spreadsheet an export writes, by its id.
+        exports: BTreeMap<String, ExportSheet>,
+        // Every request about an export's spreadsheet, and the token exchanges, as the recording
+        // of Django's holds them.
+        export_calls: Vec<serde_json::Value>,
+    }
+
+    /// A spreadsheet the Konwencik export writes: its tabs, the data it holds, and how Google
+    /// answers the write.
+    #[derive(Clone)]
+    struct ExportSheet {
+        tabs: Vec<&'static str>,
+        held: serde_json::Value,
+        write_status: u16,
     }
 
     pub(crate) fn with_fake<T>(read: impl FnOnce(&mut Fake) -> T) -> T {
@@ -57,6 +71,7 @@ mod integrations {
         method: String,
         target: String,
         authorization: String,
+        content_type: Option<String>,
         body: Vec<u8>,
     }
 
@@ -92,22 +107,75 @@ mod integrations {
             method,
             target,
             authorization: headers.get("authorization").cloned().unwrap_or_default(),
+            content_type: headers.get("content-type").cloned(),
             body,
         })
     }
 
-    fn issuer(form: &str) -> String {
+    fn claims(form: &str) -> serde_json::Value {
         let assertion = form
             .split('&')
             .find_map(|pair| pair.strip_prefix("assertion="))
             .unwrap_or_default();
         let claims = assertion.split('.').nth(1).unwrap_or_default();
-        let claims: serde_json::Value = URL_SAFE_NO_PAD
+        URL_SAFE_NO_PAD
             .decode(claims)
             .ok()
             .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-            .unwrap_or_default();
-        claims["iss"].as_str().unwrap_or_default().to_owned()
+            .unwrap_or_default()
+    }
+
+    /// The token exchange as the recording of Django's holds it.
+    fn token_call(form: &str) -> serde_json::Value {
+        let claims = claims(form);
+        let grant = form
+            .split('&')
+            .find_map(|pair| pair.strip_prefix("grant_type="))
+            .unwrap_or_default()
+            .replace("%3A", ":");
+        serde_json::json!({
+            "method": "POST",
+            "target": "/token",
+            "grant_type": grant,
+            "claims": {"iss": claims["iss"], "scope": claims["scope"], "aud": claims["aud"]},
+        })
+    }
+
+    /// The fake's answer about a spreadsheet an export writes, the request kept.
+    fn export_answer(request: &Request) -> Option<(u16, String)> {
+        let rest = request.target.strip_prefix("/v4/spreadsheets/")?;
+        let sheet = with_fake(|fake| {
+            fake.exports
+                .iter()
+                .find(|(id, _)| {
+                    rest.strip_prefix(id.as_str())
+                        .is_some_and(|tail| tail.starts_with(['?', '/']))
+                })
+                .map(|(_, sheet)| sheet.clone())
+        })?;
+        let body: serde_json::Value = serde_json::from_slice(&request.body).unwrap_or_default();
+        with_fake(|fake| {
+            fake.export_calls.push(serde_json::json!({
+                "method": request.method,
+                "target": request.target,
+                "authorization": request.authorization,
+                "content_type": request.content_type,
+                "body": body,
+            }));
+        });
+        Some(match request.method.as_str() {
+            "PUT" if sheet.write_status != 200 => (sheet.write_status, "denied".to_owned()),
+            "PUT" => (200, "{}".to_owned()),
+            _ if request.target.contains("/values/") => (200, serde_json::json!({ "values": sheet.held }).to_string()),
+            _ => {
+                let tabs: Vec<serde_json::Value> = sheet
+                    .tabs
+                    .iter()
+                    .map(|title| serde_json::json!({"properties": {"title": title}}))
+                    .collect();
+                (200, serde_json::json!({ "sheets": tabs }).to_string())
+            }
+        })
     }
 
     /// The sheets and forms the fake knows: `sheet-1` with `form-1`, and `sheet-denied`.
@@ -118,11 +186,18 @@ mod integrations {
         }
         if request.target == "/token" {
             let form = String::from_utf8_lossy(&request.body).into_owned();
-            with_fake(|fake| fake.issuers.push(issuer(&form)));
+            with_fake(|fake| {
+                fake.issuers
+                    .push(claims(&form)["iss"].as_str().unwrap_or_default().to_owned());
+                fake.export_calls.push(token_call(&form));
+            });
             return (200, r#"{"access_token":"fake-token","expires_in":3600}"#.to_owned());
         }
         if request.authorization != "Bearer fake-token" {
             return (401, r#"{"error":"unauthenticated"}"#.to_owned());
+        }
+        if let Some(answered) = export_answer(request) {
+            return answered;
         }
         with_fake(|fake| fake.requests.push(format!("{} {}", request.method, request.target)));
         google_answer(&request.method, &request.target)
@@ -1619,6 +1694,385 @@ mod integrations {
             .await
             .assert_redirect_to("/event/ours/tickets/");
         assert_eq!(order_status("unconfirmed").await?, "pending", "the webhook settles it");
+        Ok(())
+    }
+
+    // --- the Konwencik export ---
+
+    const EXPORTER: &str = "exporter@zagrajmy.iam.gserviceaccount.com";
+
+    /// A connection holding the fake's key under another address, so its token is asked for and
+    /// not one already had; sealed by the connections page.
+    async fn exporter_connection(app: &Application, email: &str) -> laravel::Result<i64> {
+        let mut account: serde_json::Value = serde_json::from_str(&service_account()).unwrap_or_default();
+        account["client_email"] = serde_json::json!(email);
+        app.post("/multiverse/panel/connections/create/")
+            .cookie("sessionid", SESSION_KEY)
+            .form([("display_name", email), ("secret", account.to_string().as_str())])
+            .await
+            .assert_redirect_to("/multiverse/panel/connections/");
+        let found = db::query!("SELECT id FROM connection WHERE display_name = {email} AND sphere_id = 1")
+            .scalar::<i64>()
+            .await?;
+        Ok(found.unwrap_or_default())
+    }
+
+    fn at(text: &str) -> laravel::time::Timestamp {
+        text.parse().unwrap_or_default()
+    }
+
+    async fn export_integration(
+        (id, event_id): (i64, i64),
+        connection_id: i64,
+        (config, settings): (&str, &str),
+    ) -> laravel::Result<()> {
+        let name = format!("Konwencik {id}");
+        db::query!(
+            "INSERT INTO event_integration (id, kind, implementation, display_name, config_json, connection_id,
+                   event_id, settings_json, questions_snapshot_json, last_run_json)
+             VALUES ({id}, 'export', 'konwencik-sheet-pusher', {name}, {config}, {connection_id}, {event_id},
+                   {settings}, '[]', '{{}}')"
+        )
+        .insert()
+        .await?;
+        Ok(())
+    }
+
+    /// The programme the recording of Django's export was made from
+    /// (`tests/fixtures/konwencik_django_requests.json`): a room in a building, public and
+    /// internal blocks, an adults-only session, one past midnight, one longer than a day, one
+    /// deleted, and answers to the two override fields.
+    async fn programme(event_id: i64) -> laravel::Result<()> {
+        let sql = format!(
+            r#"INSERT INTO space (id, name, slug, creation_time, modification_time, capacity, "order", event_id,
+                   description, location, programme_order, parent_id)
+               VALUES (10, 'Main Building', 'main', '2030-01-01 00:00:00', '2030-01-01 00:00:00', NULL, 0, {event_id}, '', '', 0, NULL),
+                      (11, 'Hall', 'hall', '2030-01-01 00:00:00', '2030-01-01 00:00:00', NULL, 1, {event_id}, '', '', 0, 10);
+               INSERT INTO proposal_category (id, name, slug, max_participants_limit, min_participants_limit, event_id,
+                   durations, description, offer_claim_window, promotion_mode, asks_availability)
+               VALUES (20, 'RPG', 'rpg', 6, 1, {event_id}, '[]', '', CAST('0 microseconds' AS INTERVAL), 'off', FALSE),
+                      (21, 'Talks', 'talks', 6, 1, {event_id}, '[]', '', CAST('0 microseconds' AS INTERVAL), 'off', FALSE);
+               INSERT INTO track (id, name, slug, is_public, creation_time, modification_time, event_id)
+               VALUES (30, 'Adventure', 'adventure', TRUE, '2030-01-01 00:00:00', '2030-01-01 00:00:00', {event_id}),
+                      (31, 'Backstage', 'backstage', FALSE, '2030-01-01 00:00:00', '2030-01-01 00:00:00', {event_id}),
+                      (32, 'Zeta', 'zeta', TRUE, '2030-01-01 00:00:00', '2030-01-01 00:00:00', {event_id});
+               INSERT INTO session_field (id, name, slug, field_type, "order", event_id, is_multiple, allow_custom,
+                   help_text, question, max_length, icon, is_public, show_on_cards)
+               VALUES (40, 'Photo', 'photo', 'text', 0, {event_id}, FALSE, FALSE, '', 'Photo?', 0, '', TRUE, TRUE),
+                      (41, 'Icon', 'icon', 'text', 1, {event_id}, FALSE, FALSE, '', 'Icon?', 0, '', TRUE, TRUE);"#
+        );
+        let sql: &'static str = sql.leak();
+        db::default_connection()?.query(sql).unprepared().await?;
+        for (id, title, category, min_age, deleted, host) in [
+            (101, "Night of Dread", Some(20), 18, false, "Ada Host"),
+            (102, "Crew briefing", Some(21), 0, false, "Ada Host"),
+            (103, "Marathon", Some(20), 0, false, "Ada Host"),
+            (104, "Żółw after midnight", None, 0, false, ""),
+            (105, "Cancelled", Some(20), 0, true, "Ada Host"),
+            (106, "Opening", Some(21), 0, false, "Ada Host"),
+        ] {
+            let (slug, about) = (format!("s-{id}"), format!("About {title}\nsecond line"));
+            let deleted_at = deleted.then(|| app::stamp::Stamp::at(laravel::time::Timestamp::UNIX_EPOCH));
+            db::query!(
+                "INSERT INTO session (id, title, slug, description, creation_time, modification_time,
+                     participants_limit, min_age, status, contact_email, duration, cover_image, event_id, ident,
+                     cover_image_original_name, facilitator_name, schedule_confirmed, contact_language, category_id,
+                     deleted_at)
+                 VALUES ({id}, {title}, {slug}, {about}, '2030-01-01 00:00:00', '2030-01-01 00:00:00', 5, {min_age},
+                     'accepted', '', '', '', {event_id}, {slug}, '', {host}, TRUE, 'en', {category}, {deleted_at})"
+            )
+            .insert()
+            .await?;
+        }
+        db::default_connection()?
+            .query(
+                r#"INSERT INTO session_tracks (session_id, track_id) VALUES (101, 32), (101, 30), (101, 31), (102, 31), (106, 32);
+                   INSERT INTO agenda_item (id, session_id, start_time, end_time, space_id)
+                   VALUES (201, 101, '2030-05-01 16:00:00', '2030-05-01 18:30:00', 11),
+                          (202, 102, '2030-05-01 09:00:00', '2030-05-01 10:00:00', 11),
+                          (203, 103, '2030-05-01 10:00:00', '2030-05-02 12:00:00', 11),
+                          (204, 104, '2030-05-01 20:30:00', '2030-05-01 23:15:00', NULL),
+                          (205, 105, '2030-05-01 12:00:00', '2030-05-01 13:00:00', 11),
+                          (206, 106, '2030-05-01 16:00:00', '2030-05-01 17:00:00', 10);
+                   INSERT INTO session_field_value (creation_time, modification_time, field_id, session_id, value)
+                   VALUES ('2030-01-01 00:00:00', '2030-01-01 00:00:00', 40, 101, '"https://img.example/dread.png"'),
+                          ('2030-01-01 00:00:00', '2030-01-01 00:00:00', 41, 101, '"fa.skull"'),
+                          ('2030-01-01 00:00:00', '2030-01-01 00:00:00', 41, 106, '["a", "b"]'),
+                          ('2030-01-01 00:00:00', '2030-01-01 00:00:00', 40, 104, 'true');"#,
+            )
+            .unprepared()
+            .await?;
+        Ok(())
+    }
+
+    const EXPORT_SETTINGS: &str = r##"{"category_icons": {"20": "fa.dice-d20", "21": "fa.comments"},
+        "track_colors": {"30": "#1e88e5", "32": "#00aa00"}, "photo_url_field_pk": 40, "icon_field_pk": 41,
+        "sync_enabled": true}"##;
+
+    async fn export_state(id: i64) -> laravel::Result<(serde_json::Value, serde_json::Value)> {
+        let row: Option<(String, String)> =
+            db::query!("SELECT settings_json, last_run_json FROM event_integration WHERE id = {id}")
+                .select_one_as()
+                .await?;
+        let (settings, last_run) = row.unwrap_or_default();
+        let mut last_run: serde_json::Value = serde_json::from_str(&last_run).unwrap_or_default();
+        if last_run["time"].is_string() {
+            last_run["time"] = serde_json::json!("<now>");
+        }
+        Ok((serde_json::from_str(&settings).unwrap_or_default(), last_run))
+    }
+
+    fn export_calls_about(sheet: &str) -> Vec<serde_json::Value> {
+        with_fake(|fake| {
+            fake.export_calls
+                .iter()
+                .filter(|call| {
+                    call["target"].as_str().is_some_and(|target| target.contains(sheet))
+                        || call["claims"]["iss"] == sheet
+                })
+                .cloned()
+                .collect()
+        })
+    }
+
+    /// The sweep's export of the recorded programme sends Google what Django's sent it, request
+    /// for request, and records the run as Django's did.
+    #[laravel::test(app = integrations_app)]
+    async fn the_export_sends_google_what_django_sends(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        programme(events.ours).await?;
+        let connection = exporter_connection(&app, EXPORTER).await?;
+        export_integration(
+            (7, events.ours),
+            connection,
+            (
+                r#"{"spreadsheet_id": "sheet/7", "tab": "harmo'nogram"}"#,
+                EXPORT_SETTINGS,
+            ),
+        )
+        .await?;
+        with_fake(|fake| {
+            fake.exports.insert(
+                "sheet/7".to_owned(),
+                ExportSheet {
+                    tabs: vec!["Arkusz1", "harmo'nogram"],
+                    held: serde_json::json!([vec!["old"; 16], ["old"], [], ["old", "old"], ["x"], ["x"], ["x"], ["x"]]),
+                    write_status: 200,
+                },
+            );
+        });
+
+        let summary = app::jobs::run_sweep_now(app::jobs::Sweep::KonwencikExport, at("2030-05-01T12:00:00Z")).await?;
+
+        assert_eq!(summary, "Exported 1 integration(s) to Konwencik.");
+        let django: serde_json::Value = serde_json::from_str(include_str!("fixtures/konwencik_django_requests.json"))?;
+        let mut sent = export_calls_about(EXPORTER);
+        sent.extend(export_calls_about("sheet/7"));
+        let recorded = django["requests"].as_array().cloned().unwrap_or_default();
+        assert_eq!(sent.len(), recorded.len(), "as many requests as Django sent");
+        for (ours, theirs) in sent.iter().zip(&recorded) {
+            assert_eq!(ours, theirs);
+        }
+        let (settings, last_run) = export_state(7).await?;
+        assert_eq!(last_run, django["last_run"]);
+        assert_eq!(settings, django["settings"]);
+        Ok(())
+    }
+
+    fn export_sheet(id: &str, write_status: u16) {
+        with_fake(|fake| {
+            fake.exports.insert(
+                id.to_owned(),
+                ExportSheet {
+                    tabs: vec!["harmonogram"],
+                    held: serde_json::json!([]),
+                    write_status,
+                },
+            );
+        });
+    }
+
+    async fn queued_exports() -> laravel::Result<i64> {
+        count(
+            "SELECT COUNT(*) FROM rust_job WHERE kind = 'konwencik_export' AND $1 = 1",
+            1,
+        )
+        .await
+    }
+
+    /// "Export now" queues the run for the event's own export; the worker writes the tab and
+    /// the page then shows the run.
+    #[laravel::test(app = integrations_app)]
+    async fn export_now_runs_as_a_job_and_records_the_run(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        programme(events.ours).await?;
+        let connection = exporter_connection(&app, "now@zagrajmy.iam.gserviceaccount.com").await?;
+        export_integration(
+            (8, events.ours),
+            connection,
+            (r#"{"spreadsheet_id": "sheet-now"}"#, "{}"),
+        )
+        .await?;
+        export_sheet("sheet-now", 200);
+
+        app.post("/panel/event/ours/export/8/run/")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to("/panel/event/ours/export/8/");
+        assert_eq!(queued_exports().await?, 1);
+        assert_eq!(work().await?, 1);
+
+        let (settings, last_run) = export_state(8).await?;
+        assert_eq!(
+            last_run,
+            serde_json::json!({"time": "<now>", "ok": true, "rows_written": 3,
+                "skipped": {"internal_tracks": 1, "too_long": 1}, "error_hint": ""})
+        );
+        assert_eq!(
+            settings["export_lock_time"],
+            serde_json::Value::Null,
+            "the lock is released"
+        );
+        let written = export_calls_about("sheet-now");
+        assert_eq!(written.len(), 3, "the tabs, the old extent, the write");
+        assert_eq!(
+            written[2]["target"],
+            "/v4/spreadsheets/sheet-now/values/%27harmonogram%27%21A1?valueInputOption=RAW"
+        );
+        assert_eq!(
+            written[2]["body"]["values"][2][9], "Adventure",
+            "no colour or icon is set, the block still is"
+        );
+        assert_eq!(written[2]["body"]["values"][2][12], "", "no icon without settings");
+        Ok(())
+    }
+
+    /// An id that is not one of this event's Konwencik exports (a sibling event's export, this
+    /// event's importer, nothing at all) queues nothing and reaches no spreadsheet.
+    #[laravel::test(app = integrations_app)]
+    async fn an_export_of_another_event_or_another_kind_is_not_run(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let connection = exporter_connection(&app, "foreign@zagrajmy.iam.gserviceaccount.com").await?;
+        export_integration(
+            (9, events.sibling),
+            connection,
+            (r#"{"spreadsheet_id": "sheet-foreign"}"#, r#"{"sync_enabled": false}"#),
+        )
+        .await?;
+        let importer = insert_integration(events.ours, connection, "Importer", "{}").await?;
+        export_sheet("sheet-foreign", 200);
+
+        for id in [9, importer, 4040] {
+            app.post(format!("/panel/event/ours/export/{id}/run/"))
+                .cookie("sessionid", SESSION_KEY)
+                .await
+                .assert_redirect_to("/panel/event/ours/export/");
+        }
+
+        assert_eq!(queued_exports().await?, 0);
+        assert_eq!(work().await?, 0);
+        assert_eq!(export_calls_about("sheet-foreign").len(), 0);
+        let (_, last_run) = export_state(9).await?;
+        assert_eq!(last_run, serde_json::json!({}), "the sibling's export never ran");
+        Ok(())
+    }
+
+    /// The sweep runs the sync-enabled exports of events that are not long over; a refused
+    /// write is recorded with Google's words and releases the lock; a lock in flight is left
+    /// alone and a crashed worker's is taken over.
+    /// Six exports on one key: one Google refuses, one with sync off, one whose connection has
+    /// no key, one locked ten minutes ago, one locked an hour ago, and one of an event long over.
+    async fn due_exports(app: &Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        programme(events.ours).await?;
+        let connection = exporter_connection(app, "sweep@zagrajmy.iam.gserviceaccount.com").await?;
+        let bare = insert_connection(1, "No key", b"").await?;
+        // NOTE: a lock's age is read against the clock, not the sweep's tick.
+        let locked = |minutes: i64| {
+            let now = laravel::time::Timestamp::now();
+            now.checked_sub(laravel::time::SignedDuration::from_mins(minutes))
+                .unwrap_or(now)
+                .strftime("%Y-%m-%dT%H:%M:%S%.6fZ")
+                .to_string()
+        };
+        let (held, stale) = (locked(10), locked(60));
+        let on = r#"{"sync_enabled": true}"#;
+        for (id, event_id, connection_id, sheet, settings) in [
+            (11, events.ours, connection, "sheet-refused", on.to_owned()),
+            (
+                12,
+                events.ours,
+                connection,
+                "sheet-off",
+                r#"{"sync_enabled": false}"#.to_owned(),
+            ),
+            (13, events.ours, bare, "sheet-bare", on.to_owned()),
+            (
+                14,
+                events.ours,
+                connection,
+                "sheet-held",
+                format!(r#"{{"sync_enabled": true, "export_lock_time": "{held}"}}"#),
+            ),
+            (
+                15,
+                events.ours,
+                connection,
+                "sheet-stale",
+                format!(r#"{{"sync_enabled": true, "export_lock_time": "{stale}"}}"#),
+            ),
+            (16, events.sibling, connection, "sheet-over", on.to_owned()),
+        ] {
+            let config = format!(r#"{{"spreadsheet_id": "{sheet}"}}"#);
+            export_integration((id, event_id), connection_id, (&config, &settings)).await?;
+            export_sheet(sheet, if sheet == "sheet-refused" { 403 } else { 200 });
+        }
+        let sibling = events.sibling;
+        db::query!(
+            "UPDATE event SET start_time = '2030-04-01 08:00:00.000000', end_time = '2030-04-02 20:00:00.000000'
+              WHERE id = {sibling}"
+        )
+        .update()
+        .await?;
+
+        Ok(())
+    }
+
+    #[laravel::test(app = integrations_app)]
+    async fn the_sweep_runs_what_is_due_and_records_a_refusal(app: Application) -> laravel::Result<()> {
+        due_exports(&app).await?;
+        let summary = app::jobs::run_sweep_now(app::jobs::Sweep::KonwencikExport, at("2030-05-02T12:00:00Z")).await?;
+
+        assert_eq!(
+            summary, "Exported 1 integration(s) to Konwencik.",
+            "only the stale lock's export wrote"
+        );
+        let (settings, refused) = export_state(11).await?;
+        assert_eq!(refused["ok"], false);
+        assert_eq!(
+            refused["error_hint"],
+            "Spreadsheet write request failed with 403: denied"
+        );
+        assert_eq!(settings["export_lock_time"], serde_json::Value::Null);
+        assert_eq!(export_calls_about("sheet-off").len(), 0, "sync is off");
+        assert_eq!(
+            export_state(13).await?.1["error_hint"],
+            "Connection has no service-account credentials."
+        );
+        assert_eq!(export_calls_about("sheet-held").len(), 0, "a run is in flight");
+        assert!(
+            export_state(14).await?.0["export_lock_time"].is_string(),
+            "its lock stays"
+        );
+        assert_eq!(
+            export_state(15).await?.1["ok"],
+            true,
+            "a crashed worker's lock is taken over"
+        );
+        assert!(
+            export_calls_about("sheet-over").is_empty(),
+            "the event ended over a day ago"
+        );
         Ok(())
     }
 }
