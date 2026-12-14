@@ -7,7 +7,7 @@ import {
   envelopeOpenOutline,
   shieldExclamationOutline,
 } from "../../components/icons";
-import { useT } from "../../i18n";
+import { translator } from "../../i18n";
 import { Shell, type ShellProps } from "../../layouts/Shell";
 
 const PROFILE_URL = "/crowd/profile/";
@@ -35,7 +35,7 @@ export default function EmailLink({
   page: EmailLinkPage;
   address: string;
 }) {
-  const { t } = useT();
+  const { t } = translator(shell.locale);
   return (
     <Shell shell={shell}>
       <div className="max-w-md mx-auto">

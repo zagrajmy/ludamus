@@ -25,12 +25,8 @@ test("a broken unsubscribe link explains itself, by page and by one-click POST",
     maxRedirects: 0,
   });
   expect(oneClick.status()).toBe(404);
-  // NOTE: the bare request answers in whichever language the server settles on, so
-  // the explaining heading is accepted in either.
   await page.setContent(await oneClick.text());
-  await expect(
-    page.getByRole("heading", { name: /^(This link doesn't work|Ten link nie działa)$/ }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "This link doesn't work" })).toBeVisible();
 
   await page.goto(PAGE_URL);
   await attachArtifacts(testInfo, {

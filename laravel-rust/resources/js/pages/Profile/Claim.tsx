@@ -4,7 +4,7 @@ import { Avatar } from "../../components/Avatar";
 import { CsrfField } from "../../components/CsrfField";
 import { Icon } from "../../components/Icon";
 import { checkCircleOutline } from "../../components/icons";
-import { useT } from "../../i18n";
+import { translator } from "../../i18n";
 import { Shell, type ShellProps } from "../../layouts/Shell";
 
 /** Django's `user/claim.html`: a companion's profile, offered to whoever opened the link. */
@@ -17,7 +17,7 @@ export default function Claim({
   claimable: Claimable;
   token: string;
 }) {
-  const { t } = useT();
+  const { t } = translator(shell.locale);
   const manager = claimable.managerName;
   return (
     <Shell shell={shell}>
