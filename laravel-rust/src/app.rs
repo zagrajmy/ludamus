@@ -84,6 +84,8 @@ pub fn configure() -> ApplicationBuilder {
             middleware.prepend(crate::http::middleware::SecurityHeaders);
             middleware.prepend(crate::analytics::ReportFaults);
             middleware.prepend(crate::wide_event::WideEvent);
+            // NOTE: outermost, so the whole stack (the wide event included) outlives a departed client.
+            middleware.prepend(crate::http::middleware::FinishWrites);
             middleware.web(|web| {
                 web.prepend(crate::wide_event::NoteRoute);
                 web.append(inertia::middleware(HandleInertiaRequests));

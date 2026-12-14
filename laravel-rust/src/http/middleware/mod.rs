@@ -7,6 +7,31 @@ use laravel::prelude::*;
 pub(crate) use handle_inertia_requests::HandleInertiaRequests;
 pub(crate) use security_headers::{FrameHosts, SecurityHeaders, csp_nonce};
 
+/// Django's workers run a request to its end whatever its client does. Hyper drops the handler of
+/// a client that disconnects, and with it any transaction still open, so a write the page already
+/// showed as done (the enroll footer answers a Cancel at once) was rolled back when the tab
+/// closed first. A request that can write runs on a task of its own, which a departing client
+/// does not cancel and which graceful shutdown waits for.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct FinishWrites;
+
+impl Middleware for FinishWrites {
+    async fn handle(&self, request: Request, next: Next) -> laravel::Result<Response> {
+        if request.method().is_safe() {
+            return Ok(next.run(request).await);
+        }
+        let (answer, answered) = tokio::sync::oneshot::channel();
+        laravel::task::background(async move {
+            // NOTE: a client that left no longer waits for the answer.
+            drop(answer.send(next.run(request).await));
+            Ok(())
+        })?;
+        answered
+            .await
+            .map_err(|error| laravel::Error::msg(format!("the request's task ended without an answer: {error}")))
+    }
+}
+
 /// Django's CSRF header name: a script that read the token from a `csrfmiddlewaretoken`
 /// field sends it as `X-CSRFToken`, which `PreventRequestForgery` checks as `X-CSRF-TOKEN`.
 #[derive(Debug, Clone, Copy, Default)]

@@ -328,4 +328,38 @@ mod seats {
         assert_eq!(promoted, 1, "the owner's one pass seats one companion");
         Ok(())
     }
+
+    /// The footer's Cancel answers at once on the page, so the browser may leave before the
+    /// server does: a closed tab or a navigation drops the connection while the write is open.
+    /// Django finishes a request whatever its client does; so does this server. On Postgres the
+    /// seat's delete waits before it lands, so the client is gone mid-transaction.
+    #[laravel::test(app = seats_app)]
+    async fn a_cancel_whose_client_leaves_mid_write_still_lands(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_session(1, 5, "2998-05-01 10:00:00", "2998-05-01 11:00:00").await?;
+        insert_participant(1, 1, "confirmed").await?;
+        let connection = db::default_connection()?;
+        if connection.driver() == db::Driver::Postgres {
+            connection
+                .query(
+                    "CREATE FUNCTION slow_release() RETURNS trigger LANGUAGE plpgsql AS
+                       $$ BEGIN PERFORM pg_sleep(0.3); RETURN OLD; END $$;
+                     CREATE TRIGGER slow_release BEFORE DELETE ON session_participant
+                       FOR EACH ROW EXECUTE FUNCTION slow_release();",
+                )
+                .unprepared()
+                .await?;
+        }
+
+        let left = tokio::time::timeout(std::time::Duration::from_millis(100), cancel(&app, 1, 1)).await;
+        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+
+        let held = confirmed(
+            "SELECT COUNT(*) FROM session_participant WHERE session_id = $1 AND user_id = 1",
+            1,
+        )
+        .await?;
+        assert_eq!(held, 0, "the seat is given back (client left first: {})", left.is_err());
+        Ok(())
+    }
 }
