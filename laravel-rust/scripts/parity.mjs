@@ -115,6 +115,57 @@ const djangoUrls = JSON.parse(
   }),
 );
 
+// Django's admin, walked the same way: every registered model, what its change form lets
+// staff edit (the inline models' fields too), whether staff may add and delete, and the
+// actions on its list. `delete_selected` is the delete row. A model staff may only read gets a
+// row for finding a record.
+const adminScript = String.raw`
+import json, django
+django.setup()
+from types import SimpleNamespace
+from django.contrib import admin
+from django.urls import get_resolver
+get_resolver().url_patterns
+class Staff:
+    is_active = is_staff = is_superuser = True
+    def has_perm(self, *args, **kwargs): return True
+    def has_module_perms(self, *args): return True
+request = SimpleNamespace(user=Staff(), GET={}, POST={}, method="GET", META={})
+def editable(model_admin, inline):
+    form = model_admin.get_formset(request, None).form if inline else model_admin.get_form(request, None)
+    readonly = set(model_admin.get_readonly_fields(request, None))
+    return [name for name in form.base_fields if name not in readonly and name not in ("DELETE", "id")]
+rows = []
+for model, model_admin in admin.site._registry.items():
+    name = model.__name__
+    changes = model_admin.has_change_permission(request, None)
+    rows.append({"key": f"{name} list", "detail": model._meta.db_table})
+    if model_admin.has_add_permission(request):
+        rows.append({"key": f"{name} add", "detail": model._meta.db_table})
+    if changes:
+        rows += [{"key": f"{name} change {field}", "detail": model._meta.db_table} for field in editable(model_admin, False)]
+    for inline in model_admin.get_inline_instances(request, None):
+        rows += [{"key": f"{name} inline {inline.model.__name__}.{field}", "detail": inline.model._meta.db_table} for field in editable(inline, True)]
+    if model_admin.has_delete_permission(request, None):
+        rows.append({"key": f"{name} delete", "detail": model._meta.db_table})
+    rows += [{"key": f"{name} action {action}", "detail": model._meta.db_table} for action, _ in model_admin.get_action_choices(request, ()) if action and action != "delete_selected"]
+print(json.dumps(rows))
+`;
+
+const djangoAdmin = JSON.parse(
+  execFileSync(python, ["-c", adminScript], {
+    cwd: repo,
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      ...environment,
+      DJANGO_SETTINGS_MODULE: "ludamus.edges.settings",
+      PYTHONPATH: path.join(repo, "src"),
+    },
+    stdio: ["ignore", "pipe", "inherit"],
+  }),
+);
+
 // Both sides' patterns in one shape: parameters as {}, a catch-all as {*}, no trailing slash
 // (the Rust router treats a path with and without it as one route).
 const shapeDjango = (pattern) =>
@@ -181,6 +232,17 @@ const urlRows = djangoUrls.flatMap(({ pattern, view, methods }) => {
     };
   });
 });
+
+// A "ported" admin verdict names the MCP tool; parity.mjs finds it in the tool table.
+const adminRows = djangoAdmin
+  .map(({ key, detail }) => ({
+    key: `admin ${key}`,
+    detail,
+    ...verdict("admin", `admin ${key}`),
+  }))
+  .map((row) =>
+    row.reason === "no Rust counterpart found" ? { ...row, reason: "no MCP tool does it" } : row,
+  );
 
 const djangoText = (file) => read(path.join(ludamus, file));
 const sweeps = [...djangoText("inits/sweeps.py").matchAll(/workflow="([a-z_]+)"/g)].map(
@@ -473,6 +535,11 @@ const sections = [
     "Settings",
     "Every variable edges/settings.py reads from the environment, against the Rust code that reads it; src/django_env.rs names those Rust refuses or has no use for.",
     settingRows,
+  ],
+  [
+    "Django admin",
+    "Every model registered in Django's admin: finding a record, adding one, each field its change form lets staff edit (inline models too), deleting, and each action, against the MCP tool that does it on the maintainer endpoint.",
+    adminRows,
   ],
   [
     "Outbound integrations",

@@ -12,10 +12,70 @@ const needless = (section, match, reason) => ({ section, match, status: "not nee
 const missing = (section, match, reason) => ({ section, match, status: "not ported", reason });
 
 const otherWorktree = "taken by the other worktree this round";
+// An admin row the maintainer endpoint covers: the marker is the tool's arm in
+// src/mcp/tools/mod.rs.
+const tool = (match, name) => ported("admin", match, `"${name}" =>`, name);
+const adminNeedless = (match, reason) => needless("admin", match, reason);
 const sweepRunsHere =
   "the sweep runs in Rust's job runner (`Sweep` in src/jobs.rs); there is no manual floor command";
 
 export const notes = [
+  // Django admin
+  tool("admin ContentNotice action decide_notices", "decide_notice"),
+  tool("admin ParleyReport action decide_chat_reports", "decide_chat_report"),
+  tool("admin ParleyReport action delete_reported_messages", "delete_reported_messages"),
+  tool("admin Event list", "list_events"),
+  tool("admin Event add", "create_event"),
+  tool(
+    /^admin Event change (name|slug|description|address|start_time|end_time|publication_time|visibility|proposal_start_time|proposal_end_time|allow_facilitator_session_edit|require_session_space|use_session_cover_placeholders|use_participants_label|auto_confirm_sessions|parley_enabled)$/,
+    "update_event",
+  ),
+  tool(/^admin Event change (cover_image|logo)(_original_name)?$/, "set_event_image"),
+  tool("admin Event action restore_events", "restore_event"),
+  tool("admin Space list", "list_spaces"),
+  tool("admin Space add", "create_space"),
+  tool(/^admin Space change (name|capacity|description|location|parent)$/, "update_space"),
+  tool("admin Session list", "list_sessions"),
+  tool("admin Session add", "create_session"),
+  tool("admin Session change facilitator_name", "update_session"),
+  tool(/^admin AgendaItem (add|change (space|start_time|end_time))$/, "assign_session"),
+  tool("admin Sphere list", "list_spheres"),
+  tool(
+    /^admin Sphere change (allow_facilitator_session_edit|require_session_space|parley_enabled|parley_organizers_enabled|parley_events_enabled|event_cover_buttons_at_bottom|visibility|encounters_policy)$/,
+    "update_sphere_settings",
+  ),
+  tool(/^admin Sphere change logo(_original_name)?$/, "set_sphere_logo"),
+  tool(/^admin Sphere inline SphereMembership\.(user|role|sphere)$/, "set_sphere_role"),
+  tool("admin User change is_staff", "set_user_staff"),
+  tool("admin User change is_superuser", "set_user_superuser"),
+  tool("admin User change is_active", "set_user_active"),
+  tool("admin User change age_band", "set_user_age_band"),
+  tool("admin User action send_notification", "send_notification"),
+  tool("admin User action send_statement_of_reasons", "send_statement_of_reasons"),
+  tool("admin Facilitator list", "list_facilitators"),
+  tool("admin Facilitator add", "find_or_create_facilitator"),
+  tool("admin ProposalCategory list", "list_proposal_categories"),
+  tool("admin ProposalCategory add", "create_proposal_category"),
+  adminNeedless(
+    /^admin Group /,
+    "Django's permission groups: nothing outside Django's admin reads them, and the MCP tiers stand on superuser and sphere roles",
+  ),
+  adminNeedless(
+    /^admin User change (groups|user_permissions)$/,
+    "Django's admin permissions: nothing outside Django's admin reads them",
+  ),
+  adminNeedless(
+    "admin User change password",
+    "sign-in goes through Auth0; no account has a usable password",
+  ),
+  adminNeedless(
+    /^admin User change (last_login|date_joined)$/,
+    "written by signing in and signing up, never by staff",
+  ),
+  adminNeedless(
+    /^admin Event change (printables_last_printed_at|printables_reminder_sent_at|subscribers_announced_at)$/,
+    "bookkeeping the print reminder and the announcement jobs write",
+  ),
   // URL patterns
   needless(
     "url",
