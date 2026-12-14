@@ -150,17 +150,7 @@ export const notes = [
   missing(
     "url",
     /^(GET|POST) \/panel\/event\/\{\}\/import/,
-    "Google Docs proposal import (twelve views): a separate tool built on the integrations below",
-  ),
-  missing(
-    "url",
-    /^(GET|POST) \/panel\/event\/\{\}\/settings\/integrations/,
-    "integration credentials for the Google Docs import",
-  ),
-  missing(
-    "url",
-    /^(GET|POST) \/multiverse\/panel\/connections/,
-    "import connections for the Google Docs import",
+    "Google Docs proposal import (fifteen views) on the ported connections and integrations: its pages, review grid and fetch jobs are not written yet",
   ),
   ported(
     "url",

@@ -5,11 +5,11 @@ Verdicts the sources cannot settle live in `scripts/parity-notes.mjs`.
 
 | Section | ported | not ported | not needed |
 | --- | ---: | ---: | ---: |
-| URL patterns | 356 | 40 | 182 |
+| URL patterns | 371 | 25 | 182 |
 | Scheduled and after-commit work | 29 | 1 | 1 |
 | Mails and notifications | 28 | 0 | 0 |
 | Management commands | 0 | 3 | 12 |
-| **All** | 413 | 44 | 195 |
+| **All** | 428 | 29 | 195 |
 
 ## URL patterns
 
@@ -22,42 +22,27 @@ src/routes/web.rs.
 | `GET /multiverse/panel/billing` (`sphere.billing.BillingPageView`) | not ported | billing pages: Stripe Connect and the plan portal; no Stripe client in this server |
 | `GET /multiverse/panel/billing/do/resume` (`sphere.billing.BillingResumeActionView`) | not ported | billing pages: Stripe Connect and the plan portal; no Stripe client in this server |
 | `GET /multiverse/panel/billing/do/return` (`sphere.billing.BillingReturnActionView`) | not ported | billing pages: Stripe Connect and the plan portal; no Stripe client in this server |
-| `GET /multiverse/panel/connections` (`sphere.panel.views.connections.ConnectionsPageView`) | not ported | import connections for the Google Docs import |
-| `GET /multiverse/panel/connections/{}/do/delete` (`sphere.panel.views.connections.ConnectionDeletePageView`) | not ported | import connections for the Google Docs import |
-| `GET /multiverse/panel/connections/{}/edit` (`sphere.panel.views.connections.ConnectionEditPageView`) | not ported | import connections for the Google Docs import |
-| `GET /multiverse/panel/connections/create` (`sphere.panel.views.connections.ConnectionCreatePageView`) | not ported | import connections for the Google Docs import |
-| `GET /panel/event/{}/import` (`event.panel.views.google_docs_import.EventImportProposalView`) | not ported | Google Docs proposal import (twelve views): a separate tool built on the integrations below |
-| `GET /panel/event/{}/import/{}` (`event.panel.views.google_docs_import.EventImportProposalView`) | not ported | Google Docs proposal import (twelve views): a separate tool built on the integrations below |
-| `GET /panel/event/{}/import/{}/json` (`event.panel.views.google_docs_import.EventImportJsonView`) | not ported | Google Docs proposal import (twelve views): a separate tool built on the integrations below |
-| `GET /panel/event/{}/import/{}/log` (`event.panel.views.google_docs_import.EventImportLogPageView`) | not ported | Google Docs proposal import (twelve views): a separate tool built on the integrations below |
-| `GET /panel/event/{}/import/{}/review` (`event.panel.views.google_docs_import.EventImportReviewView`) | not ported | Google Docs proposal import (twelve views): a separate tool built on the integrations below |
-| `GET /panel/event/{}/import/{}/run` (`event.panel.views.google_docs_import.EventImportRunPageView`) | not ported | Google Docs proposal import (twelve views): a separate tool built on the integrations below |
-| `GET /panel/event/{}/settings/integrations` (`event.panel.views.event_settings.EventIntegrationSettingsPageView`) | not ported | integration credentials for the Google Docs import |
-| `GET /panel/event/{}/settings/integrations/{}/delete` (`event.panel.views.integrations.IntegrationDeletePageView`) | not ported | integration credentials for the Google Docs import |
-| `GET /panel/event/{}/settings/integrations/{}/edit` (`event.panel.views.integrations.IntegrationEditPageView`) | not ported | integration credentials for the Google Docs import |
-| `GET /panel/event/{}/settings/integrations/add` (`event.panel.views.integrations.IntegrationCreatePageView`) | not ported | integration credentials for the Google Docs import |
+| `GET /panel/event/{}/import` (`event.panel.views.google_docs_import.EventImportProposalView`) | not ported | Google Docs proposal import (fifteen views) on the ported connections and integrations: its pages, review grid and fetch jobs are not written yet |
+| `GET /panel/event/{}/import/{}` (`event.panel.views.google_docs_import.EventImportProposalView`) | not ported | Google Docs proposal import (fifteen views) on the ported connections and integrations: its pages, review grid and fetch jobs are not written yet |
+| `GET /panel/event/{}/import/{}/json` (`event.panel.views.google_docs_import.EventImportJsonView`) | not ported | Google Docs proposal import (fifteen views) on the ported connections and integrations: its pages, review grid and fetch jobs are not written yet |
+| `GET /panel/event/{}/import/{}/log` (`event.panel.views.google_docs_import.EventImportLogPageView`) | not ported | Google Docs proposal import (fifteen views) on the ported connections and integrations: its pages, review grid and fetch jobs are not written yet |
+| `GET /panel/event/{}/import/{}/review` (`event.panel.views.google_docs_import.EventImportReviewView`) | not ported | Google Docs proposal import (fifteen views) on the ported connections and integrations: its pages, review grid and fetch jobs are not written yet |
+| `GET /panel/event/{}/import/{}/run` (`event.panel.views.google_docs_import.EventImportRunPageView`) | not ported | Google Docs proposal import (fifteen views) on the ported connections and integrations: its pages, review grid and fetch jobs are not written yet |
 | `POST /hooks/stripe/billing` (`stripe_hooks.StripeBillingEndpointView`) | not ported | taken by the other worktree this round |
 | `POST /multiverse/panel/billing/do/connect` (`sphere.billing.BillingConnectActionView`) | not ported | billing pages: Stripe Connect and the plan portal; no Stripe client in this server |
 | `POST /multiverse/panel/billing/do/portal` (`sphere.billing.BillingPortalActionView`) | not ported | billing pages: Stripe Connect and the plan portal; no Stripe client in this server |
-| `POST /multiverse/panel/connections/{}/do/delete` (`sphere.panel.views.connections.ConnectionDeletePageView`) | not ported | import connections for the Google Docs import |
-| `POST /multiverse/panel/connections/{}/edit` (`sphere.panel.views.connections.ConnectionEditPageView`) | not ported | import connections for the Google Docs import |
-| `POST /multiverse/panel/connections/create` (`sphere.panel.views.connections.ConnectionCreatePageView`) | not ported | import connections for the Google Docs import |
 | `POST /panel/event/{}/export` (`event.panel.views.konwencik_export.KonwencikExportSettingsPageView`) | not ported | Konwencik export: taken by the other worktree this round |
 | `POST /panel/event/{}/export/{}/run` (`event.panel.views.konwencik_export.KonwencikExportActionView`) | not ported | Konwencik export: taken by the other worktree this round |
-| `POST /panel/event/{}/import/{}/do/apply-field-layout` (`event.panel.views.google_docs_import.EventImportApplyFieldLayoutView`) | not ported | Google Docs proposal import (twelve views): a separate tool built on the integrations below |
-| `POST /panel/event/{}/import/{}/do/import-missing-fields` (`event.panel.views.google_docs_import.EventImportMissingFieldsView`) | not ported | Google Docs proposal import (twelve views): a separate tool built on the integrations below |
-| `POST /panel/event/{}/import/{}/do/refetch` (`event.panel.views.google_docs_import.EventImportRefetchView`) | not ported | Google Docs proposal import (twelve views): a separate tool built on the integrations below |
-| `POST /panel/event/{}/import/{}/do/reimport-entry` (`event.panel.views.google_docs_import.EventImportLogReimportActionView`) | not ported | Google Docs proposal import (twelve views): a separate tool built on the integrations below |
-| `POST /panel/event/{}/import/{}/do/retry-entry` (`event.panel.views.google_docs_import.EventImportLogRetryActionView`) | not ported | Google Docs proposal import (twelve views): a separate tool built on the integrations below |
-| `POST /panel/event/{}/import/{}/do/run` (`event.panel.views.google_docs_import.EventImportRunActionView`) | not ported | Google Docs proposal import (twelve views): a separate tool built on the integrations below |
-| `POST /panel/event/{}/import/{}/do/save-row` (`event.panel.views.google_docs_import.EventImportRowSaveView`) | not ported | Google Docs proposal import (twelve views): a separate tool built on the integrations below |
-| `POST /panel/event/{}/import/{}/do/test` (`event.panel.views.google_docs_import.EventImportTestRowActionView`) | not ported | Google Docs proposal import (twelve views): a separate tool built on the integrations below |
-| `POST /panel/event/{}/import/{}/json` (`event.panel.views.google_docs_import.EventImportJsonView`) | not ported | Google Docs proposal import (twelve views): a separate tool built on the integrations below |
-| `POST /panel/event/{}/import/{}/settings` (`event.panel.views.google_docs_import.EventImportSettingsSaveView`) | not ported | Google Docs proposal import (twelve views): a separate tool built on the integrations below |
-| `POST /panel/event/{}/settings/integrations/{}/delete` (`event.panel.views.integrations.IntegrationDeletePageView`) | not ported | integration credentials for the Google Docs import |
-| `POST /panel/event/{}/settings/integrations/{}/edit` (`event.panel.views.integrations.IntegrationEditPageView`) | not ported | integration credentials for the Google Docs import |
-| `POST /panel/event/{}/settings/integrations/add` (`event.panel.views.integrations.IntegrationCreatePageView`) | not ported | integration credentials for the Google Docs import |
-| `POST /panel/event/{}/settings/integrations/check` (`event.panel.views.integrations.IntegrationCheckActionView`) | not ported | integration credentials for the Google Docs import |
+| `POST /panel/event/{}/import/{}/do/apply-field-layout` (`event.panel.views.google_docs_import.EventImportApplyFieldLayoutView`) | not ported | Google Docs proposal import (fifteen views) on the ported connections and integrations: its pages, review grid and fetch jobs are not written yet |
+| `POST /panel/event/{}/import/{}/do/import-missing-fields` (`event.panel.views.google_docs_import.EventImportMissingFieldsView`) | not ported | Google Docs proposal import (fifteen views) on the ported connections and integrations: its pages, review grid and fetch jobs are not written yet |
+| `POST /panel/event/{}/import/{}/do/refetch` (`event.panel.views.google_docs_import.EventImportRefetchView`) | not ported | Google Docs proposal import (fifteen views) on the ported connections and integrations: its pages, review grid and fetch jobs are not written yet |
+| `POST /panel/event/{}/import/{}/do/reimport-entry` (`event.panel.views.google_docs_import.EventImportLogReimportActionView`) | not ported | Google Docs proposal import (fifteen views) on the ported connections and integrations: its pages, review grid and fetch jobs are not written yet |
+| `POST /panel/event/{}/import/{}/do/retry-entry` (`event.panel.views.google_docs_import.EventImportLogRetryActionView`) | not ported | Google Docs proposal import (fifteen views) on the ported connections and integrations: its pages, review grid and fetch jobs are not written yet |
+| `POST /panel/event/{}/import/{}/do/run` (`event.panel.views.google_docs_import.EventImportRunActionView`) | not ported | Google Docs proposal import (fifteen views) on the ported connections and integrations: its pages, review grid and fetch jobs are not written yet |
+| `POST /panel/event/{}/import/{}/do/save-row` (`event.panel.views.google_docs_import.EventImportRowSaveView`) | not ported | Google Docs proposal import (fifteen views) on the ported connections and integrations: its pages, review grid and fetch jobs are not written yet |
+| `POST /panel/event/{}/import/{}/do/test` (`event.panel.views.google_docs_import.EventImportTestRowActionView`) | not ported | Google Docs proposal import (fifteen views) on the ported connections and integrations: its pages, review grid and fetch jobs are not written yet |
+| `POST /panel/event/{}/import/{}/json` (`event.panel.views.google_docs_import.EventImportJsonView`) | not ported | Google Docs proposal import (fifteen views) on the ported connections and integrations: its pages, review grid and fetch jobs are not written yet |
+| `POST /panel/event/{}/import/{}/settings` (`event.panel.views.google_docs_import.EventImportSettingsSaveView`) | not ported | Google Docs proposal import (fifteen views) on the ported connections and integrations: its pages, review grid and fetch jobs are not written yet |
 | `ANY /admin` (`django.contrib.admin.sites.AdminSite.index`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
 | `ANY /admin/(?P{}auth\|sites\|db_main)` (`django.contrib.admin.sites.AdminSite.app_index`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
 | `ANY /admin/{*}` (`django.contrib.admin.sites.AdminSite.catch_all_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
@@ -283,7 +268,7 @@ src/routes/web.rs.
 | `GET /crowd/profile/tickets` (`user.tickets.ProfileTicketsPageView`) | ported | `src/routes/web.rs` |
 | `GET /dashboard` (`dashboard.DashboardPageView`) | ported | `src/routes/web.rs` |
 | `GET /dashboard/unsubscribe/{}` (`dashboard.UnsubscribePageView`) | ported | `src/routes/web.rs` |
-| `GET /dashboard/unsubscribe/{}/do/unsubscribe` (`dashboard.UnsubscribeActionView`) | ported | `src/http/handlers/sphere_mail.rs` the GET sends the reader to the unsubscribe page |
+| `GET /dashboard/unsubscribe/{}/do/unsubscribe` (`dashboard.UnsubscribeActionView`) | ported | `src/routes/web.rs` |
 | `GET /design` (`design.DesignPageView`) | ported | `src/routes/web.rs` |
 | `GET /dev/emails` (`staging_inbox.StagingEmailInboxView`) | ported | `src/routes/web.rs` |
 | `GET /e/{}` (`encounter.views.EncounterDetailPageView`) | ported | `src/routes/web.rs` |
@@ -316,6 +301,10 @@ src/routes/web.rs.
 | `GET /multiverse/panel/announcements/create` (`sphere.panel.views.announcements.AnnouncementCreatePageView`) | ported | `src/routes/web.rs` |
 | `GET /multiverse/panel/chats` (`sphere.chats.ChatModerationPageView`) | ported | `src/routes/web.rs` |
 | `GET /multiverse/panel/chats/{}/{}` (`sphere.chats.ChatModerationPageView`) | ported | `src/routes/web.rs` |
+| `GET /multiverse/panel/connections` (`sphere.panel.views.connections.ConnectionsPageView`) | ported | `src/routes/web.rs` |
+| `GET /multiverse/panel/connections/{}/do/delete` (`sphere.panel.views.connections.ConnectionDeletePageView`) | ported | `src/routes/web.rs` |
+| `GET /multiverse/panel/connections/{}/edit` (`sphere.panel.views.connections.ConnectionEditPageView`) | ported | `src/routes/web.rs` |
+| `GET /multiverse/panel/connections/create` (`sphere.panel.views.connections.ConnectionCreatePageView`) | ported | `src/routes/web.rs` |
 | `GET /multiverse/panel/guilds` (`sphere.guilds.GuildsPageView`) | ported | `src/routes/web.rs` |
 | `GET /multiverse/panel/guilds/{}/do/delete` (`sphere.guilds.GuildDeletePageView`) | ported | `src/routes/web.rs` |
 | `GET /multiverse/panel/guilds/{}/edit` (`sphere.guilds.GuildEditPageView`) | ported | `src/routes/web.rs` |
@@ -377,6 +366,10 @@ src/routes/web.rs.
 | `GET /panel/event/{}/settings/enrollment` (`event.panel.views.enrollment_settings.EventEnrollmentSettingsPageView`) | ported | `src/routes/web.rs` |
 | `GET /panel/event/{}/settings/enrollment/{}/edit` (`event.panel.views.enrollment_settings.EnrollmentWindowEditPageView`) | ported | `src/routes/web.rs` |
 | `GET /panel/event/{}/settings/enrollment/create` (`event.panel.views.enrollment_settings.EnrollmentWindowCreatePageView`) | ported | `src/routes/web.rs` |
+| `GET /panel/event/{}/settings/integrations` (`event.panel.views.event_settings.EventIntegrationSettingsPageView`) | ported | `src/routes/web.rs` |
+| `GET /panel/event/{}/settings/integrations/{}/delete` (`event.panel.views.integrations.IntegrationDeletePageView`) | ported | `src/routes/web.rs` |
+| `GET /panel/event/{}/settings/integrations/{}/edit` (`event.panel.views.integrations.IntegrationEditPageView`) | ported | `src/routes/web.rs` |
+| `GET /panel/event/{}/settings/integrations/add` (`event.panel.views.integrations.IntegrationCreatePageView`) | ported | `src/routes/web.rs` |
 | `GET /panel/event/{}/settings/mcp` (`event.panel.views.mcp_token.EventMcpTokenPageView`) | ported | `src/routes/web.rs` |
 | `GET /panel/event/{}/settings/proposals` (`event.panel.views.event_settings.EventProposalSettingsPageView`) | ported | `src/routes/web.rs` |
 | `GET /panel/event/{}/tickets` (`event.panel.views.tickets.EventTicketsPageView`) | ported | `src/routes/web.rs` |
@@ -486,6 +479,9 @@ src/routes/web.rs.
 | `POST /multiverse/panel/announcements/{}/do/delete` (`sphere.panel.views.announcements.AnnouncementDeletePageView`) | ported | `src/routes/web.rs` |
 | `POST /multiverse/panel/announcements/{}/edit` (`sphere.panel.views.announcements.AnnouncementEditPageView`) | ported | `src/routes/web.rs` |
 | `POST /multiverse/panel/announcements/create` (`sphere.panel.views.announcements.AnnouncementCreatePageView`) | ported | `src/routes/web.rs` |
+| `POST /multiverse/panel/connections/{}/do/delete` (`sphere.panel.views.connections.ConnectionDeletePageView`) | ported | `src/routes/web.rs` |
+| `POST /multiverse/panel/connections/{}/edit` (`sphere.panel.views.connections.ConnectionEditPageView`) | ported | `src/routes/web.rs` |
+| `POST /multiverse/panel/connections/create` (`sphere.panel.views.connections.ConnectionCreatePageView`) | ported | `src/routes/web.rs` |
 | `POST /multiverse/panel/guilds/{}/do/add-member` (`sphere.guilds.GuildMemberAddActionView`) | ported | `src/routes/web.rs` |
 | `POST /multiverse/panel/guilds/{}/do/delete` (`sphere.guilds.GuildDeletePageView`) | ported | `src/routes/web.rs` |
 | `POST /multiverse/panel/guilds/{}/edit` (`sphere.guilds.GuildEditPageView`) | ported | `src/routes/web.rs` |
@@ -552,6 +548,10 @@ src/routes/web.rs.
 | `POST /panel/event/{}/settings/enrollment/{}/do/delete` (`event.panel.views.enrollment_settings.EnrollmentWindowDeleteActionView`) | ported | `src/routes/web.rs` |
 | `POST /panel/event/{}/settings/enrollment/{}/edit` (`event.panel.views.enrollment_settings.EnrollmentWindowEditPageView`) | ported | `src/routes/web.rs` |
 | `POST /panel/event/{}/settings/enrollment/create` (`event.panel.views.enrollment_settings.EnrollmentWindowCreatePageView`) | ported | `src/routes/web.rs` |
+| `POST /panel/event/{}/settings/integrations/{}/delete` (`event.panel.views.integrations.IntegrationDeletePageView`) | ported | `src/routes/web.rs` |
+| `POST /panel/event/{}/settings/integrations/{}/edit` (`event.panel.views.integrations.IntegrationEditPageView`) | ported | `src/routes/web.rs` |
+| `POST /panel/event/{}/settings/integrations/add` (`event.panel.views.integrations.IntegrationCreatePageView`) | ported | `src/routes/web.rs` |
+| `POST /panel/event/{}/settings/integrations/check` (`event.panel.views.integrations.IntegrationCheckActionView`) | ported | `src/routes/web.rs` |
 | `POST /panel/event/{}/settings/mcp` (`event.panel.views.mcp_token.EventMcpTokenPageView`) | ported | `src/routes/web.rs` |
 | `POST /panel/event/{}/settings/proposals` (`event.panel.views.event_settings.EventProposalSettingsPageView`) | ported | `src/routes/web.rs` |
 | `POST /panel/event/{}/tickets/{}/do/archive` (`event.panel.views.tickets.TicketTypeArchiveActionView`) | ported | `src/routes/web.rs` |
