@@ -33,6 +33,8 @@ pub(crate) struct Deployment {
     pub(crate) allowed_hosts: String,
     #[env("GIT_COMMIT_SHA", default = "unknown")]
     pub(crate) git_commit_sha: String,
+    #[env("SCHEDULER_MODE", default = "dbos")]
+    pub(crate) scheduler_mode: String,
 }
 
 /// Django's `ALLOWED_HOSTS` as the framework's `TrustHosts` patterns: `.example.com` is the domain
@@ -70,6 +72,13 @@ pub(crate) fn settings() -> Deployment {
 pub(crate) fn mail_postal_address() -> Option<String> {
     let address = settings().mail_postal_address.trim().to_owned();
     (!address.is_empty()).then_some(address)
+}
+
+/// Django's `SCHEDULER_MODE=cron`: an external cron runs the sweeps, one console command each,
+/// instead of the serving processes.
+#[must_use]
+pub(crate) fn sweeps_run_by_cron() -> bool {
+    settings().scheduler_mode.trim() == "cron"
 }
 
 /// Django's `identity.commit()`: the deployed commit, shortened to eight characters.

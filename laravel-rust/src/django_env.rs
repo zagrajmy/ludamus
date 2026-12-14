@@ -157,12 +157,10 @@ pub fn check(env: &Env) -> Result<(), Vec<String>> {
         }
     }
     if let Some(mode) = get(env, "SCHEDULER_MODE")
-        && mode != "dbos"
+        && !matches!(mode.as_str(), "dbos" | "cron")
     {
-        problems.push(
-            "SCHEDULER_MODE must be `dbos`: the server runs its jobs and sweeps itself, with no external cron"
-                .to_owned(),
-        );
+        // Django's `inits.config.scheduler_mode`; the value is the operator's own typo.
+        problems.push(format!("SCHEDULER_MODE must be one of dbos, cron, not '{mode}'."));
     }
     if let Some(site) = get(env, "SITE_ID")
         && site.trim() != "1"
@@ -334,7 +332,7 @@ mod tests {
             ("ENV", "production"),
             ("SECRET_KEY", "s3cret"),
             ("STRIPE_BILLING_WEBHOOK_SECRET", "hunter3"),
-            ("SCHEDULER_MODE", "cron"),
+            ("SCHEDULER_MODE", "celery"),
             ("USE_POSTGRES", "1"),
             ("DB_NAME", "ludamus"),
             ("PARLEY_MENTIONS_SECRET", PARLEY_DEV_MENTIONS_SECRET),
@@ -371,6 +369,12 @@ mod tests {
             ("DJANGO_SETTINGS_MODULE", "ludamus.edges.settings"),
         ]);
         assert_eq!(check(&local), Ok(()));
+        let cron = env(&[
+            ("ENV", "development"),
+            ("PARLEY_MENTIONS_SECRET", PARLEY_DEV_MENTIONS_SECRET),
+            ("SCHEDULER_MODE", "cron"),
+        ]);
+        assert_eq!(check(&cron), Ok(()), "an external cron runs the sweep commands");
         assert_eq!(
             notices(&local),
             vec!["DJANGO_SETTINGS_MODULE is set and not read: names Django's settings module".to_owned()]

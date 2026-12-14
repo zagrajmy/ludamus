@@ -1197,4 +1197,56 @@ mod runner {
         }
         Ok(())
     }
+
+    fn cron_app() -> Application {
+        jobs_app_with(vec![("SCHEDULER_MODE", "cron".to_owned())])
+    }
+
+    /// Django's `SCHEDULER_MODE=cron`: a serving process leaves the sweeps to an external cron,
+    /// and each sweep is a console command under Django's name that runs once, says Django's
+    /// sentence and exits.
+    #[laravel::test(app = cron_app)]
+    async fn under_cron_the_sweeps_are_console_commands(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_user(1, "en").await?;
+        db::query!(
+            "INSERT INTO encounter_invite_mailing (count, creation_time, creator_id)
+             VALUES (3, '2000-01-01 00:00:00', 1), (1, '2999-01-01 00:00:00', 1)"
+        )
+        .insert()
+        .await?;
+        jobs::schedule_sweeps(at(0)).await?;
+        jobs::enqueue(&mail_to("someone@example.com"), at(0)).await?;
+
+        jobs::place_sweeps(at(0)).await?;
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM rust_job WHERE dedupe_key LIKE 'sweep:%'").await?,
+            0,
+            "no serving process runs a sweep"
+        );
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM rust_job").await?,
+            1,
+            "other work stays queued"
+        );
+
+        app.command("purge_encounter_invitees")
+            .await
+            .assert_successful()
+            .assert_output_contains("Purged 1 stale encounter invitee(s).");
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM encounter_invite_mailing").await?,
+            1,
+            "the mailing still inside its window stays"
+        );
+        app.command("purge_encounter_invitees")
+            .await
+            .assert_successful()
+            .assert_output_contains("Purged 0 stale encounter invitee(s).");
+        app.command("expire_offers")
+            .await
+            .assert_successful()
+            .assert_output_contains("Processed 0 lapsed offer(s).");
+        Ok(())
+    }
 }

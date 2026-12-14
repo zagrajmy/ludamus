@@ -26,8 +26,15 @@ const otherWorktree = "taken by the other worktree this round";
 // src/mcp/tools/mod.rs or the record table in src/mcp/tools/records.rs.
 const tool = (match, name) => ported("admin", match, `"${name}"`, name);
 const adminNeedless = (match, reason) => needless("admin", match, reason);
-const sweepRunsHere =
-  "the sweep runs in Rust's job runner (`Sweep` in src/jobs.rs); there is no manual floor command";
+// A sweep's command: the job runner runs the sweep, or under `SCHEDULER_MODE=cron` an external
+// cron runs the console command of the same name (src/console.rs).
+const sweepCommand = (name) =>
+  ported(
+    "command",
+    name,
+    `${name} "${name}"`,
+    "console command; the job runner's sweep unless SCHEDULER_MODE=cron",
+  );
 
 export const notes = [
   // Account deletion cascade
@@ -398,11 +405,15 @@ export const notes = [
   ported("mail", "mail src/ludamus/links/db/django/tickets.py:send_order_link", "send_order_link"),
 
   // Management commands
-  needless(
-    "command",
-    /^(announce_published_events|close_stale_listings|expire_offers|fanout_announcements|forget_case_mail|forget_parley_report_copies|purge_encounter_invitees|send_printables_reminders|send_verification_reminders)$/,
-    sweepRunsHere,
-  ),
+  sweepCommand("announce_published_events"),
+  sweepCommand("close_stale_listings"),
+  sweepCommand("expire_offers"),
+  sweepCommand("fanout_announcements"),
+  sweepCommand("forget_case_mail"),
+  sweepCommand("forget_parley_report_copies"),
+  sweepCommand("purge_encounter_invitees"),
+  sweepCommand("send_printables_reminders"),
+  sweepCommand("send_verification_reminders"),
   needless(
     "command",
     "downloadvendor",

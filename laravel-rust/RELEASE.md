@@ -100,7 +100,7 @@ server does. "Refused" means the server exits at boot naming the variable.
 | `PARLEY_*` | Chat agent | Same; the committed development key or secret refused outside development |
 | `POSTHOG_API_KEY`, `POSTHOG_HOST`, `POSTHOG_ASSETS_HOST`, `IS_STAGING` | Analytics, fault reports, log shipping | Same, except log shipping (row 8) |
 | `ENABLE_CSP` | Enforcing CSP | Same |
-| `SCHEDULER_MODE` | `dbos` in-process or external cron | `dbos` only (in-process jobs); `cron` refused |
+| `SCHEDULER_MODE` | `dbos` in-process or external cron | Same: under `cron` the server runs no sweep, and cron runs each as `zagrajmy-rust <Django's command name>`; other values refused |
 | `MEDIA_ROOT`, `MEDIA_URL`, `GS_*` | Disk or GCS | Same; `MEDIA_URL` other than `/media/` refused; bad `GS_CREDENTIALS_JSON` refused |
 | `GIT_COMMIT_SHA` | `commit` in logs | Same |
 | `CREDENTIALS_ENCRYPTION_KEY`, `DBOS_SYSTEM_DATABASE_URL`, `STATIC_ROOT`, `DJANGO_SETTINGS_MODULE`, `PYTHONPATH`, `DEBUG_TOOLBAR`, `IN_TESTS`, `ZEAL_RAISE` | Django only | Not read; named at boot |

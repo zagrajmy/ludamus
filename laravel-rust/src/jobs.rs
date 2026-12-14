@@ -251,6 +251,41 @@ impl Sweep {
     fn dedupe_key(self) -> String {
         format!("sweep:{}", self.name())
     }
+
+    /// Django's management command for the sweep, the one an external cron runs under
+    /// `SCHEDULER_MODE=cron`.
+    #[must_use]
+    pub const fn command(self) -> &'static str {
+        match self {
+            Self::ExpireOffers => "expire_offers",
+            Self::AnnouncementFanout => "fanout_announcements",
+            Self::CloseStaleListings => "close_stale_listings",
+            Self::PurgeEncounterInvitees => "purge_encounter_invitees",
+            Self::ForgetParleyReportCopies => "forget_parley_report_copies",
+            Self::ForgetCaseMail => "forget_case_mail",
+            Self::PrintablesReminders => "send_printables_reminders",
+            Self::VerificationReminders => "send_verification_reminders",
+            Self::SphereAnnouncements => "announce_published_events",
+        }
+    }
+
+    /// The sentence Django's command prints and its schedule logs, for `handled` rows.
+    #[must_use]
+    pub fn summary(self, handled: u64) -> String {
+        match self {
+            Self::ExpireOffers => format!("Processed {handled} lapsed offer(s)."),
+            Self::AnnouncementFanout => format!("Notified {handled} subscriber(s) of announcements."),
+            Self::CloseStaleListings => format!("Closed {handled} stale listing(s)."),
+            Self::PurgeEncounterInvitees => format!("Purged {handled} stale encounter invitee(s)."),
+            Self::ForgetParleyReportCopies => {
+                format!("Cleared the copied words of {handled} reported chat message(s).")
+            }
+            Self::ForgetCaseMail => format!("Forgot {handled} case email(s) past their retention."),
+            Self::PrintablesReminders => format!("Sent printables reminders for {handled} event(s)."),
+            Self::VerificationReminders => format!("Sent verification reminders to {handled} user(s)."),
+            Self::SphereAnnouncements => format!("Announced {handled} event(s) to subscribers."),
+        }
+    }
 }
 
 impl Job {
@@ -401,6 +436,38 @@ pub async fn enqueue_mails(mails: Vec<Mail>, now: Timestamp) -> laravel::Result<
         enqueue(&Job::Mail(mail), now).await?;
     }
     Ok(())
+}
+
+/// Runs one sweep now, in one transaction, as Django's sweep command does, and returns the
+/// sentence that reports it.
+///
+/// # Errors
+///
+/// Returns the sweep's database error; nothing it wrote is kept.
+pub async fn run_sweep_now(sweep: Sweep, now: Timestamp) -> laravel::Result<String> {
+    let handled = write::transaction(async |_| Box::pin(run_sweep(sweep, now)).await).await?;
+    let summary = sweep.summary(handled);
+    tracing::info!(sweep = sweep.name(), handled, "{summary}");
+    Ok(summary)
+}
+
+/// What a serving process does with the sweeps when it starts.
+///
+/// Under `SCHEDULER_MODE=cron` they are an external cron's to run, so their pending rows go and
+/// no serving process runs one too; otherwise each is put in place, and switching back from
+/// cron restores them.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub async fn place_sweeps(now: Timestamp) -> laravel::Result<()> {
+    if crate::deployment::sweeps_run_by_cron() {
+        db::query!("DELETE FROM rust_job WHERE dedupe_key LIKE 'sweep:%' AND state = 'pending'")
+            .update()
+            .await?;
+        return Ok(());
+    }
+    schedule_sweeps(now).await
 }
 
 /// Puts each sweep's row in place once (a restart keeps the row and its schedule).
@@ -957,7 +1024,7 @@ pub async fn tick() -> laravel::Result<()> {
     static SWEEPS_PLACED: AtomicBool = AtomicBool::new(false);
     let now = Timestamp::now();
     if !SWEEPS_PLACED.load(Ordering::Relaxed) {
-        schedule_sweeps(now).await?;
+        place_sweeps(now).await?;
         SWEEPS_PLACED.store(true, Ordering::Relaxed);
     }
     run_due(worker_name(), now).await?;
