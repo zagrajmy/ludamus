@@ -30,7 +30,7 @@ export default function Guilds({
 }) {
   const { t } = translator(shell.locale);
   const newGuild = (
-    <a href="/multiverse/panel/guilds/create/" className="btn btn-primary">
+    <a href="/multiverse/panel/guilds/create/" className="btn btn-primary px-4 py-2 text-sm">
       <Icon icon={plusOutline} className="w-4 h-4" />
       <span className="btn-label">{t("New guild")}</span>
     </a>

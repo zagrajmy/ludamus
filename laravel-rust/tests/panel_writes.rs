@@ -3621,7 +3621,7 @@ mod panel {
         app.get("/panel/event/ours/venues/?tab=a&b=c")
             .header("host", HOST)
             .await
-            .assert_redirect_to("/crowd/auth0/do/login?next=/panel/event/ours/venues/%3Ftab%3Da%26b%3Dc");
+            .assert_redirect_to("/crowd/login-required/?next=/panel/event/ours/venues/%3Ftab%3Da%26b%3Dc");
         Ok(())
     }
 
@@ -3874,7 +3874,22 @@ mod panel {
         assert_eq!(ids, [own], "only the viewer's listing, though it is a draft");
         app.get("/board/mine/")
             .await
-            .assert_redirect_to("/crowd/auth0/do/login?next=/board/mine/");
+            .assert_redirect_to("/crowd/login-required/?next=/board/mine/");
+        let asked = app.get("/crowd/login-required/?next=/board/mine/").await;
+        asked.assert_status(200);
+        let asked = asked.assert_inertia().page().clone();
+        assert_eq!(asked.component, "LoginRequired");
+        assert_eq!(
+            asked.props["login"].as_str(),
+            Some("/crowd/auth0/do/login?next=/board/mine/"),
+            "the page's button signs in and comes back to what was asked for"
+        );
+        let bare = app.get("/crowd/login-required/").await;
+        let login = bare.assert_inertia().page().props["login"].as_str().map(str::to_owned);
+        assert!(
+            login.is_some_and(|login| login.ends_with("/crowd/login-required/")),
+            "without next, signing in comes back to this page, as Django's login button does"
+        );
         Ok(())
     }
 

@@ -303,14 +303,14 @@ export default function KonwencikExport({
   const actions = (
     <div className="flex items-center gap-2">
       {/* The run (the call out to the spreadsheet) is not ported. */}
-      <button type="button" className="btn btn-secondary" disabled>
+      <button type="button" className="btn btn-secondary px-4 py-2 text-sm" disabled>
         <Icon icon={arrowUpTrayOutline} className="w-4 h-4" />
         <span className="btn-label">{t("Export now")}</span>
       </button>
       <button
         type="submit"
         form="konwencik-settings-form"
-        className="btn btn-primary"
+        className="btn btn-primary px-4 py-2 text-sm"
         disabled={busy}
       >
         <Icon icon={checkOutline} className="w-4 h-4" />

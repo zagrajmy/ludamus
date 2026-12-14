@@ -72,7 +72,7 @@ export default function Privacy({
       <h2 className="font-semibold text-sm mb-1">{t("Age range")}</h2>
       <p className="text-sm text-foreground-secondary">{summary}</p>
       <div className="mt-3 mb-6">
-        <a href="/crowd/profile/privacy/age/" className="btn btn-secondary">
+        <a href="/crowd/profile/privacy/age/" className="btn btn-secondary px-4 py-2 text-sm">
           <span className="btn-label">{t("Update age range")}</span>
         </a>
       </div>
@@ -102,7 +102,10 @@ export default function Privacy({
             )}
           </p>
           <div className="mt-4">
-            <ConsentReopen className="btn btn-secondary" label={t("Change your choice")} />
+            <ConsentReopen
+              className="btn btn-secondary px-4 py-2 text-sm"
+              label={t("Change your choice")}
+            />
           </div>
         </>
       )}

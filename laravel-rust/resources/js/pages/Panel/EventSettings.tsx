@@ -566,7 +566,7 @@ function DeletionCard({
               post(ballot.withdrawUrl, {});
             }}
           >
-            <button type="submit" className="btn btn-secondary" disabled={busy}>
+            <button type="submit" className="btn btn-secondary px-4 py-2 text-sm" disabled={busy}>
               {t("Withdraw my approval")}
             </button>
           </form>
@@ -649,7 +649,12 @@ export default function EventSettings(props: Props) {
   };
 
   const save = (
-    <button type="submit" form="settings-form" className="btn btn-primary" disabled={busy}>
+    <button
+      type="submit"
+      form="settings-form"
+      className="btn btn-primary px-4 py-2 text-sm"
+      disabled={busy}
+    >
       <Icon icon={checkOutline} className="w-4 h-4" />
       <span className="btn-label">{t("Save Settings")}</span>
     </button>

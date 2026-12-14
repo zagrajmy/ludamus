@@ -18,7 +18,7 @@ import { type Chrome, PanelLayout } from "../../layouts/Panel";
 
 const th = "px-4 py-3 text-sm font-medium text-foreground-secondary";
 const cell = "px-4 py-4 text-sm";
-const small = "btn btn-secondary btn-sm";
+const small = "btn btn-secondary px-3 py-1.5 text-xs gap-1.5 rounded-xl";
 
 function Stat({ value, label }: { value: string | number; label: string }) {
   return (
@@ -358,7 +358,7 @@ export default function Tickets({
                           <div className="flex justify-end">
                             <button
                               type="button"
-                              className="btn btn-danger btn-sm"
+                              className="btn btn-danger px-3 py-1.5 text-xs gap-1.5 rounded-xl"
                               onClick={() => setRefunding(order)}
                             >
                               <span className="btn-label">{t("Refund order")}</span>

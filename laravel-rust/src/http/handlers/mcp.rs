@@ -143,7 +143,7 @@ pub(crate) async fn event_token_mint(Params(slug): Params<String>, request: Requ
 async fn maintainer_page(request: Request, mint: bool) -> laravel::Result<Response> {
     let context = Context::load(&request).await?;
     let Some(viewer) = context.viewer.as_ref() else {
-        return Ok(Redirect::to(format!("/crowd/auth0/do/login?next={}", context.path)).into_response());
+        return Ok(Redirect::to(format!("/crowd/login-required/?next={}", context.path)).into_response());
     };
     if !viewer.is_superuser {
         return Err(laravel::abort(404));

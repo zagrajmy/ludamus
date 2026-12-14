@@ -67,10 +67,10 @@ export default function AgeRange({
           >
             <input type="hidden" name="age_band" value="under_13" />
             <input type="hidden" name="confirm" value="disable" />
-            <button type="submit" className="btn btn-danger">
+            <button type="submit" className="btn btn-danger px-4 py-2 text-sm">
               {t("Disable my account")}
             </button>
-            <a href="/crowd/profile/privacy/age/" className="btn btn-secondary">
+            <a href="/crowd/profile/privacy/age/" className="btn btn-secondary px-4 py-2 text-sm">
               {t("Choose again")}
             </a>
           </form>
@@ -104,7 +104,7 @@ export default function AgeRange({
               </p>
             )}
           </fieldset>
-          <button type="submit" className="btn btn-primary">
+          <button type="submit" className="btn btn-primary px-4 py-2 text-sm">
             <span className="btn-label">{t("Continue")}</span>
           </button>
         </form>

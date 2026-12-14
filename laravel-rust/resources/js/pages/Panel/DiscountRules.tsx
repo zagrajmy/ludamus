@@ -84,12 +84,15 @@ export default function DiscountRules({
                       </td>
                       <td className="px-4 py-4">
                         <div className="flex items-center justify-end gap-2 whitespace-nowrap">
-                          <a href={`${base}/${rule.id}/edit/`} className="btn btn-secondary btn-sm">
+                          <a
+                            href={`${base}/${rule.id}/edit/`}
+                            className="btn btn-secondary px-3 py-1.5 text-xs gap-1.5 rounded-xl"
+                          >
                             <span className="btn-label">{t("Edit rule")}</span>
                           </a>
                           <button
                             type="button"
-                            className="btn btn-danger btn-sm"
+                            className="btn btn-danger px-3 py-1.5 text-xs gap-1.5 rounded-xl"
                             onClick={() => setDeleting(rule.id)}
                           >
                             <span className="btn-label">{t("Delete rule")}</span>

@@ -34,7 +34,7 @@ export default function PersonalDataFields({
       discord: t("Discord username"),
     })[field.fieldType];
   const actions = (
-    <a href={`${base}/create/`} className="btn btn-primary">
+    <a href={`${base}/create/`} className="btn btn-primary px-4 py-2 text-sm">
       <Icon icon={plusOutline} className="w-4 h-4" />
       <span className="btn-label">{t("New Field")}</span>
     </a>

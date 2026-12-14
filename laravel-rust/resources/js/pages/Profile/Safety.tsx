@@ -171,7 +171,7 @@ export default function Safety({
                 className={INPUT}
               />
             </div>
-            <button type="submit" className="btn btn-primary">
+            <button type="submit" className="btn btn-primary px-4 py-2 text-sm">
               <span className="btn-label">{t("Shadowban")}</span>
             </button>
           </div>

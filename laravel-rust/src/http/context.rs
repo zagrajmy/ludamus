@@ -33,6 +33,8 @@ pub(crate) struct Viewer {
     pub(crate) language: String,
     pub(crate) age_band: String,
     pub(crate) privacy_revision: String,
+    pub(crate) email_verified: bool,
+    pub(crate) pending_email: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
@@ -62,6 +64,8 @@ pub(crate) struct Context {
     pub(crate) now: Timestamp,
     pub(crate) zone: TimeZone,
     pub(crate) scheme: &'static str,
+    /// Django's `hide_email_verification_banner` cookie: the visitor put the nag off for a while.
+    pub(crate) email_nag_dismissed: bool,
 }
 
 async fn sphere_by_domain(domain: &str) -> laravel::Result<Option<Sphere>> {
@@ -109,7 +113,8 @@ async fn viewer(user_id: i64, sphere_id: i64) -> laravel::Result<Option<Viewer>>
            (SELECT role FROM sphere_managers
               WHERE sphere_managers.sphere_id = {sphere_id} AND sphere_managers.user_id = \"user\".id
               LIMIT 1) AS sphere_role,
-           \"user\".language AS language, \"user\".age_band AS age_band, CAST(\"user\".privacy_revision AS TEXT) AS privacy_revision
+           \"user\".language AS language, \"user\".age_band AS age_band, CAST(\"user\".privacy_revision AS TEXT) AS privacy_revision,
+           \"user\".email_verified AS email_verified, \"user\".pending_email AS pending_email
          FROM \"user\" WHERE \"user\".id = {user_id} AND \"user\".is_active = TRUE LIMIT 1"
     )
     .select_one_as()
@@ -119,6 +124,14 @@ async fn viewer(user_id: i64, sphere_id: i64) -> laravel::Result<Option<Viewer>>
 /// Django's `LocaleMiddleware`: the language cookie, then `Accept-Language`, then Polish.
 fn negotiate(cookie: Option<&str>, header: Option<&str>) -> Locale {
     stated(cookie, header).unwrap_or(Locale::Pl)
+}
+
+/// The request's language for a page drawn without a [`Context`], such as the error page.
+pub(crate) fn request_locale(request: &Request) -> Locale {
+    negotiate(
+        request.cookie("django_language").as_deref(),
+        request.header("accept-language"),
+    )
 }
 
 /// The language the browser names (the cookie, then `Accept-Language` by quality up to `*`),
@@ -265,6 +278,9 @@ impl Context {
             now,
             zone: TimeZone::get("Europe/Warsaw").unwrap_or(TimeZone::UTC),
             scheme: crate::deployment::request_scheme(request),
+            email_nag_dismissed: request
+                .cookie("hide_email_verification_banner")
+                .is_some_and(|value| !value.is_empty()),
         })
     }
 

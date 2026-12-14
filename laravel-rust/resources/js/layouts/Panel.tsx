@@ -448,6 +448,31 @@ function Sidebar({
   );
 }
 
+/** Django's default `header_actions`: the event's dates and its call for proposals. */
+function EventStatusStrip({ status }: { status: SphereChrome["eventStatus"] }) {
+  const { t } = useT();
+  return (
+    <div className="hidden sm:flex items-center space-x-4 shrink-0">
+      {status !== null && (
+        <>
+          <span className="text-sm text-foreground-muted hidden md:inline">
+            {t("Event:")} <strong>{status.dates}</strong>
+          </span>
+          {status.proposalsOpen ? (
+            <span className="px-3 py-1 bg-success-bg text-success-text text-sm rounded-full whitespace-nowrap">
+              {t("Proposals Open")}
+            </span>
+          ) : (
+            <span className="px-3 py-1 bg-bg-tertiary text-foreground-secondary text-sm rounded-full whitespace-nowrap">
+              {t("Proposals Closed")}
+            </span>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
 /** Django's `panel/base.html`: the sidebar, the sticky page header and the content area. */
 export function PanelLayout({
   shell,
@@ -514,11 +539,11 @@ export function PanelLayout({
                   </h2>
                   {titleAdornment}
                 </div>
-                <p className="mt-1 text-foreground-muted text-sm lg:text-base text-pretty">
+                <p className="mt-1 text-foreground-muted text-sm lg:text-base text-box-trim-start text-pretty">
                   {subtitle}
                 </p>
               </div>
-              {actions}
+              {actions ?? <EventStatusStrip status={chrome.eventStatus} />}
             </div>
           </header>
           <FlashRegion />

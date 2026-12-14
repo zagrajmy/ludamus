@@ -71,7 +71,10 @@ function Explanation({ page, tr }: { page: OrderPage; tr: Translate }) {
       return (
         <>
           {line(t("Nothing was charged and the tickets went back on sale."))}
-          <a href={`/event/${page.eventSlug}/tickets/`} className="btn btn-primary">
+          <a
+            href={`/event/${page.eventSlug}/tickets/`}
+            className="btn btn-primary px-4 py-2 text-sm"
+          >
             <span className="btn-label">{t("Choose tickets again")}</span>
           </a>
         </>
@@ -95,7 +98,7 @@ function Keep({ page, tr }: { page: OrderPage; tr: Translate }) {
           </p>
           <button
             type="button"
-            className="btn btn-primary"
+            className="btn btn-primary px-4 py-2 text-sm"
             onClick={() =>
               router.post(`/event/${page.eventSlug}/tickets/orders/${page.reference}/do/claim`)
             }
@@ -120,7 +123,7 @@ function Keep({ page, tr }: { page: OrderPage; tr: Translate }) {
           )}
         </p>
         <div className="flex flex-wrap gap-3">
-          <a href={page.signUpUrl} className="btn btn-primary">
+          <a href={page.signUpUrl} className="btn btn-primary px-4 py-2 text-sm">
             <Icon icon={userPlusMini} className="w-5 h-5" />
             <span className="btn-label">{t("Create an account")}</span>
           </a>
@@ -185,7 +188,7 @@ export default function TicketOrder({ shell, page }: { shell: ShellProps; page: 
           </div>
         </section>
         {page.state === "paid" && !page.isGuest && (
-          <a href="/crowd/profile/tickets/" className="btn btn-primary">
+          <a href="/crowd/profile/tickets/" className="btn btn-primary px-4 py-2 text-sm">
             <Icon icon={ticketMini} className="w-5 h-5" />
             <span className="btn-label">{t("Show my tickets")}</span>
           </a>

@@ -225,7 +225,7 @@ export default function Errata({
                                 type="button"
                                 aria-label={t("Undo the announcement of %(title)s", { title })}
                                 disabled={busy}
-                                className="btn btn-secondary btn-sm"
+                                className="btn btn-secondary px-3 py-1.5 text-xs gap-1.5 rounded-xl"
                                 onClick={() =>
                                   post("acknowledge", erratum.logPks, { acknowledged: "0" })
                                 }
@@ -237,7 +237,7 @@ export default function Errata({
                                 type="button"
                                 aria-label={t("Mark %(title)s as announced", { title })}
                                 disabled={busy}
-                                className="btn btn-primary btn-sm"
+                                className="btn btn-primary px-3 py-1.5 text-xs gap-1.5 rounded-xl"
                                 onClick={() =>
                                   post("acknowledge", erratum.logPks, { acknowledged: "1" })
                                 }
@@ -280,7 +280,7 @@ export default function Errata({
               )}
             </p>
             <div className="mt-4">
-              <a href={`${base}/settings/`} className="btn btn-secondary">
+              <a href={`${base}/settings/`} className="btn btn-secondary px-4 py-2 text-sm">
                 {t("Open event settings")}
               </a>
             </div>

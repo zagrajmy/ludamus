@@ -1594,7 +1594,7 @@ pub(crate) async fn show(
 ) -> laravel::Result<Response> {
     let context = Context::load(&request).await?;
     if context.viewer.is_none() {
-        return Ok(Redirect::to(format!("/crowd/auth0/do/login?next={}", context.path)).into_response());
+        return Ok(Redirect::to(format!("/crowd/login-required/?next={}", context.path)).into_response());
     }
     let Some(session) = read_session(&context, &slug, session_id).await? else {
         inertia::flash("error", context.locale.t("Session not found."))?;

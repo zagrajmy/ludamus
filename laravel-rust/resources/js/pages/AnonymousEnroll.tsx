@@ -11,7 +11,7 @@ import {
   userPlusMini,
 } from "../components/icons";
 import { translator } from "../i18n";
-import { Shell, type ShellProps } from "../layouts/Shell";
+import { Shell, type ShellProps, HEADER_TITLE } from "../layouts/Shell";
 
 type Props = {
   shell: ShellProps;
@@ -38,13 +38,11 @@ export default function AnonymousEnroll({
   const { t, tc } = translator(shell.locale);
   const enrolled = held !== null;
   return (
-    <Shell shell={shell}>
-      <h1 className="text-2xl sm:text-3xl font-bold text-foreground mb-2">
-        {t("Anonymous Enrollment")}
-      </h1>
-      <p className="text-foreground-secondary mb-6">
-        {t("Enroll anonymously in")} {session.title}
-      </p>
+    <Shell
+      shell={shell}
+      header={<h1 className={HEADER_TITLE}>{t("Anonymous Enrollment")}</h1>}
+      description={`${t("Enroll anonymously in")} ${session.title}`}
+    >
       <div className="max-w-3xl mx-auto w-full">
         <div className="mb-4">
           <h2 className="font-semibold mb-1">{t("Your Anonymous Code")}</h2>

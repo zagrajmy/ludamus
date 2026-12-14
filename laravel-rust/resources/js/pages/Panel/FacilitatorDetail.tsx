@@ -82,7 +82,7 @@ export default function FacilitatorDetailPage({
                 navigation right after the click cannot cancel it. */}
             <form method="post" action={`${here}/do/restore`}>
               <CsrfField />
-              <button type="submit" className="btn btn-secondary">
+              <button type="submit" className="btn btn-secondary px-4 py-2 text-sm">
                 <Icon icon={arrowUturnLeftOutline} className="w-4 h-4" />
                 <span className="btn-label">{t("Restore")}</span>
               </button>

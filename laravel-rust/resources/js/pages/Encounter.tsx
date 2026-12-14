@@ -326,7 +326,7 @@ export default function Encounter({
       : "bg-bg-tertiary";
   const showCalendar = encounter.standing === "visitor" || encounter.standing === "creator";
   return (
-    <Shell shell={shell} parleyRoom={parleyRoom}>
+    <Shell shell={shell} parleyRoom={parleyRoom} header={null}>
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 max-w-5xl mx-auto">
         <div className="lg:col-span-2 card card-body flex flex-col gap-4">
           <div>

@@ -5,7 +5,7 @@ import { CsrfField } from "../components/CsrfField";
 import { Icon } from "../components/Icon";
 import { checkCircleMini, lockClosedMini } from "../components/icons";
 import { type Translate, translator } from "../i18n";
-import { Shell, type ShellProps } from "../layouts/Shell";
+import { Shell, type ShellProps, HEADER_DESCRIPTION, HEADER_TITLE } from "../layouts/Shell";
 
 function Availability({ offer, tr }: { offer: ShopOffer; tr: Translate }) {
   if (offer.state === "sold_out") {
@@ -57,12 +57,11 @@ export default function Tickets({ shell, page }: { shell: ShellProps; page: Shop
   const { t, n } = tr;
   const buyable = (offer: ShopOffer) => offer.state === "on_sale" && page.acceptingPayments;
   return (
-    <Shell shell={shell}>
-      <header className="mb-6">
-        <h1 className="text-2xl sm:text-3xl font-bold text-foreground mb-2 wrap-anywhere">
-          {t("Tickets")}
-        </h1>
-        <p className="text-foreground-muted">
+    <Shell
+      shell={shell}
+      header={<h1 className={`${HEADER_TITLE} wrap-anywhere`}>{t("Tickets")}</h1>}
+      description={
+        <p className={HEADER_DESCRIPTION}>
           <a
             href={`/event/${page.eventSlug}/`}
             className="underline decoration-dotted underline-offset-4 hover:decoration-solid"
@@ -72,7 +71,8 @@ export default function Tickets({ shell, page }: { shell: ShellProps; page: Shop
           {" · "}
           <time dateTime={page.startIso}>{page.startLabel}</time>
         </p>
-      </header>
+      }
+    >
       <div className="max-w-2xl mx-auto w-full space-y-6">
         {page.viewerTickets > 0 && (
           <p className="flex items-center gap-2 text-sm text-foreground">

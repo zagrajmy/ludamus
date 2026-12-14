@@ -38,6 +38,7 @@ pub(crate) mod handlers {
     pub(crate) mod feed;
     pub(crate) mod healthz;
     pub(crate) mod landing;
+    pub(crate) mod login_required;
     pub(crate) mod mcp;
     pub(crate) mod mcp_oauth;
     pub(crate) mod media;

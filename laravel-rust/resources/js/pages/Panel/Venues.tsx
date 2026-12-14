@@ -373,7 +373,7 @@ export default function Venues({
   const base = `/panel/event/${chrome.event.slug}/venues`;
   const [doomed, setDoomed] = useState<Node | null>(null);
   const create = (
-    <a href={`${base}/create/`} className="btn btn-primary">
+    <a href={`${base}/create/`} className="btn btn-primary px-4 py-2 text-sm">
       <Icon icon={plusOutline} className="w-4 h-4" />
       <span className="btn-label">{t.t("New top-level space")}</span>
     </a>
@@ -485,7 +485,9 @@ export default function Venues({
             </div>
           </div>
           <div className="flex justify-end gap-2 px-6 pb-4">
-            <AlertDialogClose className="btn btn-secondary">{t.t("Cancel")}</AlertDialogClose>
+            <AlertDialogClose className="btn btn-secondary px-4 py-2 text-sm">
+              {t.t("Cancel")}
+            </AlertDialogClose>
             <AlertDialogClose
               className="btn btn-danger"
               onClick={() => {

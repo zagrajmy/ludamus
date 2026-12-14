@@ -6,7 +6,7 @@ import type { EncounterFormValues } from "../generated/EncounterFormValues";
 
 import { MarkdownTextarea } from "../components/MarkdownTextarea";
 import { translator } from "../i18n";
-import { Shell, type ShellProps } from "../layouts/Shell";
+import { Shell, type ShellProps, HEADER_TITLE } from "../layouts/Shell";
 
 type Errors = Record<string, string | undefined>;
 
@@ -108,10 +108,12 @@ export default function EncounterCreate({
     </Field>
   );
   return (
-    <Shell shell={shell}>
-      <h1 className="text-2xl sm:text-3xl font-bold text-foreground mb-2">
-        {editing ? t("Edit Encounter") : t("Create encounter")}
-      </h1>
+    <Shell
+      shell={shell}
+      header={
+        <h1 className={HEADER_TITLE}>{editing ? t("Edit Encounter") : t("Create encounter")}</h1>
+      }
+    >
       <div className="w-full max-w-5xl mx-auto">
         <div className="card">
           <div className="card-body">
@@ -189,7 +191,11 @@ export default function EncounterCreate({
                     </div>
                   )}
                   <div className="mt-2 md:mt-auto md:ml-auto md:pt-4">
-                    <button type="submit" className="btn btn-primary" disabled={busy}>
+                    <button
+                      type="submit"
+                      className="btn btn-primary px-4 py-2 text-sm"
+                      disabled={busy}
+                    >
                       {editing ? t("Save changes") : t("Create encounter")}
                     </button>
                   </div>

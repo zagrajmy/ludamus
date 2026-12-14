@@ -91,10 +91,10 @@ export default function SpaceCopy({
               )}
             </div>
             <div className="flex justify-end gap-2 border-t border-border pt-4">
-              <a href={`${base}/`} className="btn btn-secondary">
+              <a href={`${base}/`} className="btn btn-secondary px-4 py-2 text-sm">
                 <span className="btn-label">{t("Cancel")}</span>
               </a>
-              <button type="submit" className="btn btn-primary" disabled={busy}>
+              <button type="submit" className="btn btn-primary px-4 py-2 text-sm" disabled={busy}>
                 <span className="btn-label">{t("Copy")}</span>
               </button>
             </div>

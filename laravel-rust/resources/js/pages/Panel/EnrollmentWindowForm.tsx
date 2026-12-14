@@ -147,13 +147,13 @@ export default function EnrollmentWindowForm({
   };
   const actions = (
     <div className="flex items-center gap-3">
-      <a href={`${base}/`} className="btn btn-secondary">
+      <a href={`${base}/`} className="btn btn-secondary px-4 py-2 text-sm">
         <span className="btn-label">{t("Cancel")}</span>
       </a>
       <button
         type="submit"
         form="enrollment-window-form"
-        className="btn btn-primary"
+        className="btn btn-primary px-4 py-2 text-sm"
         disabled={busy}
       >
         <Icon icon={checkOutline} className="w-4 h-4" />

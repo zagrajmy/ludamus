@@ -161,7 +161,7 @@ async fn load(
 ) -> laravel::Result<Result<(Context, SessionRow), Response>> {
     let context = Context::load(request).await?;
     if context.viewer.is_none() {
-        let login = format!("/crowd/auth0/do/login?next={}", context.path);
+        let login = format!("/crowd/login-required/?next={}", context.path);
         return Ok(Err(Redirect::to(login).into_response()));
     }
     let Some(row) = session(&context, slug, session_id).await? else {

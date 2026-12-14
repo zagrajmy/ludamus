@@ -281,7 +281,7 @@ function DecisionForm({ detail, t }: { detail: CaseDetail; t: T }) {
           <p>{t("None: with no action taken, only the reporters hear the outcome.")}</p>
         )}
       </div>
-      <button type="submit" className="btn btn-primary">
+      <button type="submit" className="btn btn-primary px-4 py-2 text-sm">
         {t("Confirm decision")}
       </button>
       <p className="text-xs text-foreground-muted">
@@ -347,7 +347,10 @@ function Detail({ detail, t }: { detail: CaseDetail; t: T }) {
                 ))}
               </select>
             </div>
-            <button type="submit" className="btn btn-secondary btn-sm">
+            <button
+              type="submit"
+              className="btn btn-secondary px-3 py-1.5 text-xs gap-1.5 rounded-xl"
+            >
               {t("Assign case")}
             </button>
           </form>
@@ -418,7 +421,7 @@ function Detail({ detail, t }: { detail: CaseDetail; t: T }) {
               />
               {detail.replyError && <p className="text-sm text-danger">{detail.replyError}</p>}
               <div className="flex flex-wrap justify-end gap-2">
-                <button type="submit" className="btn btn-primary">
+                <button type="submit" className="btn btn-primary px-4 py-2 text-sm">
                   {t("Send by email")}
                 </button>
               </div>
@@ -509,7 +512,7 @@ function Detail({ detail, t }: { detail: CaseDetail; t: T }) {
             <DecisionForm key={detail.id} detail={detail} t={t} />
           ) : detail.status !== "closed" ? (
             <form method="post" action={`${BASE}${detail.id}/do/close`} onSubmit={post}>
-              <button type="submit" className="btn btn-secondary">
+              <button type="submit" className="btn btn-secondary px-4 py-2 text-sm">
                 {t("Close case")}
               </button>
             </form>

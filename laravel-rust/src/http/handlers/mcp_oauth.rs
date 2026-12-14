@@ -384,7 +384,7 @@ fn login(context: &Context) -> Response {
         .query
         .as_ref()
         .map_or_else(|| context.path.clone(), |query| format!("{}?{query}", context.path));
-    Redirect::to(format!("/crowd/auth0/do/login?next={}", form_encode(&next))).into_response()
+    Redirect::to(format!("/crowd/login-required/?next={}", form_encode(&next))).into_response()
 }
 
 /// Django's `McpAuthorizeView.get`: vet the request, then ask.

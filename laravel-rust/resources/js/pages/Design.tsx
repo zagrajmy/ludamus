@@ -10,7 +10,7 @@ import { listBulletOutline, mapOutline, squares2x2Outline } from "../components/
 import { Switcher } from "../components/Switcher";
 import { TesseraCombobox } from "../components/TesseraCombobox";
 import { useT } from "../i18n";
-import { Shell, type ShellProps } from "../layouts/Shell";
+import { Shell, type ShellProps, HEADER_TITLE } from "../layouts/Shell";
 
 /** Django's `design_fixtures.py`: two select fields that overflow the card's tags cloud. */
 const OVERFLOW_SYSTEMS = [
@@ -129,7 +129,7 @@ function Tile({ code, wide, children }: { code: string; wide?: boolean; children
  */
 export default function Design({ shell }: { shell: ShellProps }) {
   return (
-    <Shell shell={shell}>
+    <Shell shell={shell} header={<h1 className={HEADER_TITLE}>Tessera</h1>}>
       <DesignBody />
     </Shell>
   );
@@ -188,7 +188,6 @@ function DesignBody() {
   const [view, setView] = useState("b");
   return (
     <>
-      <h1 className="text-2xl sm:text-3xl font-bold text-foreground mb-2">Tessera</h1>
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-px bg-border border border-border">
         <Tile code=".btn" wide>
           <div className="flex flex-wrap items-start gap-3">

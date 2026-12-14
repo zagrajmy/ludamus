@@ -115,13 +115,13 @@ export default function EnrollmentWindows({
                         <div className="flex items-center justify-end gap-2 whitespace-nowrap">
                           <a
                             href={`${base}/${window.id}/edit/`}
-                            className="btn btn-secondary btn-sm"
+                            className="btn btn-secondary px-3 py-1.5 text-xs gap-1.5 rounded-xl"
                           >
                             <span className="btn-label">{t("Edit window")}</span>
                           </a>
                           <button
                             type="button"
-                            className="btn btn-danger btn-sm"
+                            className="btn btn-danger px-3 py-1.5 text-xs gap-1.5 rounded-xl"
                             onClick={() => setDeleting(window.id)}
                           >
                             <span className="btn-label">{t("Delete window")}</span>

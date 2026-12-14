@@ -8,7 +8,7 @@ import {
   type SessionEditForm,
 } from "../components/event/SessionEditFields";
 import { translator } from "../i18n";
-import { Shell, type ShellProps } from "../layouts/Shell";
+import { Shell, type ShellProps, HEADER_TITLE } from "../layouts/Shell";
 
 /** Django's `event/session-edit-page.html`: where a pending proposal's author edits it, since
  * an unscheduled proposal has no session dialog to edit it in. */
@@ -33,13 +33,11 @@ export default function SessionEdit({
     });
   };
   return (
-    <Shell shell={shell}>
-      <header className="mb-6">
-        <h1 className="text-2xl sm:text-3xl font-bold text-foreground mb-2">
-          {t("Edit proposal")}
-        </h1>
-        <p className="text-foreground-muted">{eventName}</p>
-      </header>
+    <Shell
+      shell={shell}
+      header={<h1 className={HEADER_TITLE}>{t("Edit proposal")}</h1>}
+      description={eventName}
+    >
       <div className="max-w-200 mx-auto card overflow-hidden flex flex-col pb-4">
         <form
           id={`session-${form.sessionId}-edit-form`}
@@ -53,10 +51,10 @@ export default function SessionEdit({
             <SessionEditFields form={form} errors={errors} autoFocus />
           </div>
           <div className="modal-footer-lg px-6 pt-4 flex items-center justify-end gap-2 border-t border-border shrink-0">
-            <Link href={form.eventUrl} className="btn btn-secondary">
+            <Link href={form.eventUrl} className="btn btn-secondary px-4 py-2 text-sm">
               {t("Cancel")}
             </Link>
-            <button type="submit" className="btn btn-primary" disabled={busy}>
+            <button type="submit" className="btn btn-primary px-4 py-2 text-sm" disabled={busy}>
               {t("Save changes")}
             </button>
           </div>
