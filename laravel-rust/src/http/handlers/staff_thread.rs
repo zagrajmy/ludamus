@@ -188,7 +188,7 @@ pub(crate) async fn thread_of(case_id: i64, now: &Stamp) -> laravel::Result<i64>
         &format!("opened-{case_id}"),
     )
     .await?;
-    tracing::info!(case = %title, thread_id = made, "staff case thread opened");
+    crate::note!(case = %title, thread_id = made, "staff case thread opened");
     Ok(made)
 }
 

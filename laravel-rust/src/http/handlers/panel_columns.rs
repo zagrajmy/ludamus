@@ -187,7 +187,7 @@ async fn store(panel: &Panel, list: List, input: ColumnsInput) -> laravel::Resul
     )
     .insert()
     .await?;
-    tracing::info!(event_id, ?keys, user_id = panel.user_id, "panel list columns updated");
+    crate::note!(event_id, ?keys, user_id = panel.user_id, "panel list columns updated");
     inertia::flash("success", panel.t("Columns updated."))?;
     Ok(Redirect::to(panel.url(list.path())).into_response())
 }

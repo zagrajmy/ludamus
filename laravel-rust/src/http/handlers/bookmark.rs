@@ -66,6 +66,6 @@ pub(crate) async fn toggle(Params(session_id): Params<i64>, request: Request) ->
             .scalar::<i64>()
             .await?
             .is_some();
-    tracing::info!(session_id, user_id, bookmarked, "bookmark toggled");
+    crate::note!(session_id, user_id, bookmarked, "bookmark toggled");
     Ok(Json(Toggled { bookmarked, count }).into_response())
 }

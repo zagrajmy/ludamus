@@ -266,7 +266,7 @@ pub(crate) async fn issue(
     })
     .await?;
     if let Some(issued) = &issued {
-        tracing::info!(
+        crate::note!(
             case = %reference(issued.case_id),
             user_id,
             decision = statement.decision,
@@ -394,7 +394,7 @@ pub(crate) async fn decide_notices(
         Ok(decisions)
     })
     .await?;
-    tracing::info!(status, count = decisions.decided, "content notices decided");
+    crate::note!(status, count = decisions.decided, "content notices decided");
     Ok(Ok(decisions))
 }
 
@@ -490,7 +490,7 @@ pub(crate) async fn decide_chat_reports(
         Ok(decisions)
     })
     .await?;
-    tracing::info!(status, count = decisions.decided, "chat reports decided");
+    crate::note!(status, count = decisions.decided, "chat reports decided");
     Ok(Ok(decisions))
 }
 
@@ -524,7 +524,7 @@ pub(crate) async fn delete_messages(mut messages: Vec<(String, i64)>, now: Times
         )
         .update()
         .await?;
-        tracing::info!(room_id, message_id, "parley message deleted by staff");
+        crate::note!(room_id, message_id, "parley message deleted by staff");
         outcome.deleted = outcome.deleted.saturating_add(1);
     }
     Ok(outcome)

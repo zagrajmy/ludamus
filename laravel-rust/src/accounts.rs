@@ -206,7 +206,7 @@ async fn redeem(
     .update()
     .await?;
     set_age_band(tx, account.id, band).await?;
-    tracing::info!(user_id = account.id, "managed profile claimed at sign-in");
+    crate::note!(user_id = account.id, "managed profile claimed at sign-in");
     Ok((Claim::Converted, Some(account)))
 }
 
@@ -278,7 +278,7 @@ pub(crate) async fn provision(new: &NewAccount<'_>, claim_token: &str, now: i64)
         let account = by_username_in(tx, &username)
             .await?
             .ok_or_else(|| laravel::abort(500))?;
-        tracing::info!(user_id = account.id, active, "account created at first sign-in");
+        crate::note!(user_id = account.id, active, "account created at first sign-in");
         Ok(Provisioned {
             account,
             claim,
@@ -309,7 +309,7 @@ pub(crate) async fn reject(info: &UserInfo, now: i64) -> laravel::Result<()> {
         crate::parley_push::revoke_user(user_id).await
     })
     .await?;
-    tracing::info!(user_id, "account disabled: declared below minimum age");
+    crate::note!(user_id, "account disabled: declared below minimum age");
     Ok(())
 }
 

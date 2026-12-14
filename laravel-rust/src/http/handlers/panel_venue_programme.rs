@@ -189,7 +189,7 @@ pub(crate) async fn reorder(Params(slug): Params<String>, request: Request) -> l
     let held = scheduled(event_id).await?;
     let sent: BTreeSet<i64> = ids.iter().copied().collect();
     if sent.len() != ids.len() || sent != held {
-        tracing::info!(event_id, count = ids.len(), "programme order refused");
+        crate::note!(event_id, count = ids.len(), "programme order refused");
         return Ok(refused(
             "Programme order must contain every scheduled space exactly once.",
         ));
@@ -214,7 +214,7 @@ pub(crate) async fn reorder(Params(slug): Params<String>, request: Request) -> l
         Ok(())
     })
     .await?;
-    tracing::info!(
+    crate::note!(
         event_id,
         count = ids.len(),
         user_id = panel.user_id,

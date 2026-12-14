@@ -383,7 +383,7 @@ pub(crate) async fn store(Params(slug): Params<String>, request: Request) -> lar
         .await
     })
     .await?;
-    tracing::info!(event_id, integration_id = id, implementation, "integration created");
+    crate::note!(event_id, integration_id = id, implementation, "integration created");
     inertia::flash("success", panel.context.locale.t("Integration created."))?;
     Ok(Redirect::to(settings_url(&panel)).into_response())
 }
@@ -410,7 +410,7 @@ pub(crate) async fn update(Params((slug, id)): Params<(String, i64)>, request: R
         .await
     })
     .await?;
-    tracing::info!(event_id, integration_id = id, "integration updated");
+    crate::note!(event_id, integration_id = id, "integration updated");
     inertia::flash("success", panel.context.locale.t("Integration updated."))?;
     Ok(Redirect::to(settings_url(&panel)).into_response())
 }
@@ -430,7 +430,7 @@ pub(crate) async fn destroy(Params((slug, id)): Params<(String, i64)>, request: 
             .await
     })
     .await?;
-    tracing::info!(event_id, integration_id = id, "integration deleted");
+    crate::note!(event_id, integration_id = id, "integration deleted");
     inertia::flash("success", panel.context.locale.t("Integration deleted."))?;
     Ok(Redirect::to(settings_url(&panel)).into_response())
 }
@@ -502,7 +502,7 @@ pub(crate) async fn check(Params(slug): Params<String>, request: Request) -> lar
     };
     let result = implementation.check(&secret, &config).await;
     let passed = result.outcome == crate::google::Outcome::Ok;
-    tracing::info!(
+    crate::note!(
         event_id,
         connection_id,
         implementation = implementation.id(),

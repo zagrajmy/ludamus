@@ -159,7 +159,7 @@ pub async fn sync(owner: Owner, owner_id: i64) -> laravel::Result<()> {
         return Ok(());
     };
     if replace_members(conversation_id, &members, &now).await? {
-        tracing::info!(
+        crate::note!(
             kind = owner.kind(),
             owner_id,
             conversation_id,

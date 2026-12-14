@@ -190,7 +190,7 @@ pub(crate) async fn update(Params(encounter_id): Params<i64>, request: Request) 
         Ok(())
     })
     .await?;
-    tracing::info!(
+    crate::note!(
         encounter_id,
         user_id,
         invited = added.len(),

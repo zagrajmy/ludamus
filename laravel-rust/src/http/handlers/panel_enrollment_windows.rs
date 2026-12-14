@@ -305,7 +305,7 @@ pub(crate) async fn store(Params(slug): Params<String>, request: Request) -> lar
     )
     .insert_returning_id()
     .await?;
-    tracing::info!(
+    crate::note!(
         event_id,
         window_id,
         user_id = panel.user_id,
@@ -352,7 +352,7 @@ pub(crate) async fn update(
     if changed == 0 {
         return not_found(&panel);
     }
-    tracing::info!(
+    crate::note!(
         event_id,
         window_id,
         user_id = panel.user_id,
@@ -404,7 +404,7 @@ pub(crate) async fn destroy(
     if !deleted {
         return not_found(&panel);
     }
-    tracing::info!(
+    crate::note!(
         event_id,
         window_id,
         user_id = panel.user_id,

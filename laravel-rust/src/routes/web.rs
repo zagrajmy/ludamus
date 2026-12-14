@@ -97,7 +97,7 @@ pub(crate) fn routes(route: &mut Router) {
         .without_middleware::<laravel::http::middleware::PreventRequestForgery>()
         .without_middleware::<laravel::session::StartSession>();
 
-    route.fallback(async || laravel::abort(404));
+    route.fallback(crate::http::context::unrouted);
 }
 
 /// The schedule tab, the parts its script refreshes, its writes and its other tabs, and the

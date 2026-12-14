@@ -43,6 +43,15 @@ pub(crate) enum Locale {
     Pl,
 }
 
+impl Locale {
+    pub(crate) const fn code(self) -> &'static str {
+        match self {
+            Self::En => "en",
+            Self::Pl => "pl",
+        }
+    }
+}
+
 pub(crate) struct Context {
     pub(crate) sphere: Sphere,
     pub(crate) root_sphere: Sphere,
@@ -155,10 +164,7 @@ async fn remember_language(viewer: &Viewer, stated: Option<Locale>) -> laravel::
     let Some(stated) = stated else {
         return Ok(());
     };
-    let code = match stated {
-        Locale::En => "en",
-        Locale::Pl => "pl",
-    };
+    let code = stated.code();
     if viewer.language == code {
         return Ok(());
     }
@@ -190,7 +196,7 @@ async fn subscribe_visit(user_id: i64, sphere_id: i64, now: &Stamp) -> laravel::
     .update()
     .await?;
     if added > 0 {
-        tracing::info!(user_id, sphere_id, "sphere followed on visit");
+        crate::note!(user_id, sphere_id, "sphere followed on visit");
     }
     Ok(())
 }
@@ -199,6 +205,21 @@ async fn subscribe_visit(user_id: i64, sphere_id: i64, now: &Stamp) -> laravel::
 #[must_use]
 pub(crate) fn stored(timestamp: Timestamp) -> Stamp {
     Stamp::at(timestamp)
+}
+
+/// The 404 for a path no route answers. Django's middleware has resolved the sphere and the
+/// language by then, so its event names both; so does this one.
+pub(crate) async fn unrouted(request: Request) -> laravel::Result<Response> {
+    let host = request.header("host").unwrap_or_default().to_owned();
+    if let Some(sphere) = sphere_by_domain(&host).await? {
+        crate::wide_event::annotate(&request, "sphere_id", sphere.id);
+    }
+    let locale = negotiate(
+        request.cookie("django_language").as_deref(),
+        request.header("accept-language"),
+    );
+    crate::wide_event::annotate(&request, "language", locale.code());
+    Err(laravel::abort(404))
 }
 
 impl Context {
@@ -228,14 +249,10 @@ impl Context {
         }
         crate::wide_event::annotate(request, "sphere_id", sphere.id);
         crate::wide_event::annotate(request, "user_id", viewer.as_ref().map(|viewer| viewer.id));
-        crate::wide_event::annotate(
-            request,
-            "language",
-            match locale {
-                Locale::En => "en",
-                Locale::Pl => "pl",
-            },
-        );
+        if viewer.as_ref().is_some_and(|viewer| viewer.is_superuser) {
+            crate::wide_event::annotate(request, "user_staff", true);
+        }
+        crate::wide_event::annotate(request, "language", locale.code());
         let uri = request.uri();
 
         Ok(Self {

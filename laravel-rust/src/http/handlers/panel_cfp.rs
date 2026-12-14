@@ -139,7 +139,7 @@ pub(crate) async fn destroy(
         Some(false) => ("error", "Cannot delete category with existing proposals."),
         Some(true) => ("success", "Category deleted successfully."),
     };
-    tracing::info!(event_id, category = %category_slug, user_id = panel.user_id, ?outcome, "category delete");
+    crate::note!(event_id, category = %category_slug, user_id = panel.user_id, ?outcome, "category delete");
     inertia::flash(kind, panel.t(message))?;
     Ok(Redirect::to(back).into_response())
 }
@@ -202,7 +202,7 @@ pub(crate) async fn store(Params(slug): Params<String>, request: Request) -> lar
     }
     let event_id = panel.event.id;
     let (_, category_slug) = create_category(event_id, &name).await?;
-    tracing::info!(event_id, category = %category_slug, user_id = panel.user_id, "category created");
+    crate::note!(event_id, category = %category_slug, user_id = panel.user_id, "category created");
     inertia::flash("success", panel.t("Category created successfully."))?;
     let target = if input.action.as_deref() == Some("create_and_configure") {
         panel.url(&format!("cfp/{category_slug}/"))
@@ -376,7 +376,7 @@ pub(crate) async fn update(
         category_config::save(tx, category_id, &config).await
     })
     .await?;
-    tracing::info!(event_id, category = %category_slug, user_id = panel.user_id, "category updated");
+    crate::note!(event_id, category = %category_slug, user_id = panel.user_id, "category updated");
     inertia::flash("success", panel.t("Category updated successfully."))?;
     Ok(Redirect::to(panel.url("cfp/")).into_response())
 }

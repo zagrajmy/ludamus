@@ -648,7 +648,7 @@ pub(crate) async fn store(Params(slug): Params<String>, request: Request) -> lar
         Ok(id)
     })
     .await?;
-    tracing::info!(
+    crate::note!(
         event_id,
         session_id,
         user_id = panel.user_id,
@@ -871,7 +871,7 @@ pub(crate) async fn update(
     let Some(frees_seats) = frees_seats else {
         return not_found(&panel);
     };
-    tracing::info!(event_id, proposal_id, user_id, "proposal edited in the panel");
+    crate::note!(event_id, proposal_id, user_id, "proposal edited in the panel");
     if frees_seats {
         enroll::refill(&panel.context, &panel.event.slug, proposal_id).await?;
     }

@@ -852,7 +852,7 @@ pub(crate) async fn ics(Params(slug): Params<String>, request: Request) -> larav
         location: &location,
         description: "",
     };
-    tracing::info!(event_id = event.id, "event calendar file served");
+    crate::note!(event_id = event.id, "event calendar file served");
     Ok((
         [
             ("content-type", "text/calendar; charset=utf-8".to_owned()),

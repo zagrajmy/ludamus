@@ -255,7 +255,7 @@ async fn paid(
             issued = issued.saturating_add(1);
         }
     }
-    tracing::info!(
+    crate::note!(
         event_id = order.event_id,
         order_id,
         tickets = issued,
@@ -339,7 +339,7 @@ async fn send_link(tx: &mut db::AnyTransaction<'_>, order_id: i64, typed: &str, 
         match reader {
             Some(reader) if reader.email_verified && !reader.email.is_empty() => (reader.email, reader.language),
             _ => {
-                tracing::info!(order_id, "Ticket order mail skipped, no proven address");
+                crate::note!(order_id, "Ticket order mail skipped, no proven address");
                 return Ok(());
             }
         }
@@ -381,7 +381,7 @@ async fn send_link(tx: &mut db::AnyTransaction<'_>, order_id: i64, typed: &str, 
         .t("Your tickets for %(event)s")
         .replace("%(event)s", &order.event_name);
     jobs::dispatch(&Job::Mail(Mail::new(to, subject, lines.join("\n\n")))).await?;
-    tracing::info!(order_id, "Ticket order mail queued");
+    crate::note!(order_id, "Ticket order mail queued");
     Ok(())
 }
 
@@ -468,7 +468,7 @@ async fn refunded(tx: &mut db::AnyTransaction<'_>, charge: &serde_json::Value) -
         return Ok(Outcome::NotOurs);
     };
     if !flag_of(charge, "refunded") {
-        tracing::info!(order_id, "ticket order refunded in part");
+        crate::note!(order_id, "ticket order refunded in part");
         return Ok(Outcome::PartlyRefunded);
     }
     let changes = Changes {
@@ -476,7 +476,7 @@ async fn refunded(tx: &mut db::AnyTransaction<'_>, charge: &serde_json::Value) -
         ..Changes::default()
     };
     Ok(if move_order(tx, order_id, "refunded", &changes).await? {
-        tracing::info!(order_id, "ticket order refunded");
+        crate::note!(order_id, "ticket order refunded");
         Outcome::Refunded
     } else {
         Outcome::Stale
@@ -522,11 +522,13 @@ fn refused() -> Response {
 
 /// Stripe Connect's webhook: signed, applied in one transaction, answered with its outcome.
 pub(crate) async fn webhook(request: Request) -> laravel::Result<Response> {
+    crate::wide_event::annotate(&request, "money", true);
     let payload = request.content().map_or_default(|bytes| bytes.to_vec());
     let header = request.header("stripe-signature").unwrap_or_default();
     let secret = crate::stripe::Stripe::from_config().connect_webhook_secret;
     if !signed(&payload, header, &secret, laravel::now().timestamp().as_second()) {
         tracing::warn!("Stripe connect webhook refused: bad signature");
+        crate::wide_event::annotate(&request, "refused", true);
         return Ok(refused());
     }
     let Ok(envelope) = serde_json::from_slice::<Envelope>(&payload) else {
@@ -565,7 +567,7 @@ pub(crate) async fn webhook(request: Request) -> laravel::Result<Response> {
         _ => Ok(Outcome::NotOurs),
     })
     .await?;
-    tracing::info!(?outcome, "Stripe connect webhook");
+    crate::note!(?outcome, "Stripe connect webhook");
     Ok(Json(serde_json::json!({ "outcome": outcome })).into_response())
 }
 

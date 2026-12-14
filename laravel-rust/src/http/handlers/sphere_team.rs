@@ -284,7 +284,7 @@ pub(crate) async fn invite(request: Request) -> laravel::Result<Response> {
     .insert_returning_id()
     .await?
     .ok_or_else(|| laravel::abort(500))?;
-    tracing::info!(
+    crate::note!(
         sphere_id,
         invitation_id = id,
         role = role_value,
@@ -326,7 +326,7 @@ pub(crate) async fn reissue(Params(id): Params<i64>, request: Request) -> larave
     )
     .update()
     .await?;
-    tracing::info!(
+    crate::note!(
         sphere_id,
         invitation_id = id,
         reissued = rotated > 0,
@@ -356,7 +356,7 @@ pub(crate) async fn revoke(Params(id): Params<i64>, request: Request) -> laravel
     )
     .delete()
     .await?;
-    tracing::info!(
+    crate::note!(
         sphere_id,
         invitation_id = id,
         withdrawn = deleted > 0,
@@ -485,7 +485,7 @@ pub(crate) async fn accept(Params(token): Params<String>, request: Request) -> l
         Ok(true)
     })
     .await?;
-    tracing::info!(sphere_id, user_id, joined, "sphere invitation accept");
+    crate::note!(sphere_id, user_id, joined, "sphere invitation accept");
     if joined {
         inertia::flash("success", context.locale.t("You joined the sphere's team."))?;
         return Ok(Redirect::to(TEAM_URL.to_owned()).into_response());

@@ -340,7 +340,7 @@ async fn mark_printed(context: &Context, event_id: i64) -> laravel::Result<()> {
     db::query!("UPDATE event SET printables_last_printed_at = {now} WHERE id = {event_id}")
         .update()
         .await?;
-    tracing::info!(event_id, "printables marked printed");
+    crate::note!(event_id, "printables marked printed");
     Ok(())
 }
 

@@ -31,24 +31,18 @@ pub fn configure() -> ApplicationBuilder {
                 crate::mail_url::transport(&definition.settings::<crate::mail_url::EmailUrl>()?.0)
             });
         })
-        .booted(|_app| async { crate::mail_url::refuse_unusable() })
+        .booted(|_app| async {
+            crate::log_shipping::enable(!crate::deployment::settings().posthog_api_key.is_empty());
+            crate::mail_url::refuse_unusable()
+        })
+        .with_logging(|logging, _| {
+            logging.layer(crate::log_shipping::ShippingLayer);
+        })
         .with_errors(|errors, _| {
             errors.report_all(crate::analytics::keep_fault);
         })
         .with_migrations(migrations())
-        .with_ticks(|ticks, _| {
-            // The job worker: every serving process claims due jobs (a commit that enqueues one
-            // also wakes it at once); claims are atomic, so several processes are safe.
-            ticks
-                .every(laravel::time::SignedDuration::from_secs(1), crate::jobs::tick)
-                .name("jobs")
-                .immediately()
-                .when(laravel::foundation::Host::is_server);
-            ticks
-                .every(laravel::time::SignedDuration::from_mins(5), crate::session_files::tick)
-                .name("session-files")
-                .when(laravel::foundation::Host::is_server);
-        })
+        .with_ticks(|ticks, _| schedule_ticks(ticks))
         .with_commands(|commands, _| {
             commands.add::<crate::console::staff>();
         })
@@ -100,4 +94,24 @@ pub fn configure() -> ApplicationBuilder {
 #[must_use]
 pub fn create() -> Application {
     configure().create()
+}
+
+fn schedule_ticks(ticks: &mut laravel::task::Ticks) {
+    // The job worker: every serving process claims due jobs (a commit that enqueues one
+    // also wakes it at once); claims are atomic, so several processes are safe.
+    ticks
+        .every(laravel::time::SignedDuration::from_secs(1), crate::jobs::tick)
+        .name("jobs")
+        .immediately()
+        .when(laravel::foundation::Host::is_server);
+    // Django's `BatchLogRecordProcessor`: a batch a second, and what is left on shutdown.
+    ticks
+        .every(laravel::time::SignedDuration::from_secs(1), crate::log_shipping::tick)
+        .name("log-shipping")
+        .run_on_shutdown()
+        .when(laravel::foundation::Host::is_server);
+    ticks
+        .every(laravel::time::SignedDuration::from_mins(5), crate::session_files::tick)
+        .name("session-files")
+        .when(laravel::foundation::Host::is_server);
 }

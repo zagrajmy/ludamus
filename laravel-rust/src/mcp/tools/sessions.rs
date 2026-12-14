@@ -105,7 +105,7 @@ pub(super) async fn update_session(actor: &Actor, mut args: Args) -> Outcome {
     )
     .update()
     .await?;
-    tracing::info!(event_id, session_id, "session host line set over MCP");
+    crate::note!(event_id, session_id, "session host line set over MCP");
     Ok(session_record(event_id, session_id).await?.ok_or(ToolError::NotFound))
 }
 

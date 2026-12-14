@@ -136,7 +136,7 @@ pub(crate) async fn set_age(user_id: i64, answer: AgeAnswer) -> laravel::Result<
             crate::parley_push::revoke_user(user_id).await
         })
         .await?;
-        tracing::info!(user_id, "account disabled: declared below minimum age");
+        crate::note!(user_id, "account disabled: declared below minimum age");
         return Ok(AgeSet::Disabled);
     }
     let band = answer.as_str();
@@ -157,7 +157,7 @@ pub(crate) async fn set_age(user_id: i64, answer: AgeAnswer) -> laravel::Result<
             .delete()
             .await?
     };
-    tracing::info!(user_id, band, "account age range updated");
+    crate::note!(user_id, band, "account age range updated");
     Ok(AgeSet::Saved { dropped })
 }
 

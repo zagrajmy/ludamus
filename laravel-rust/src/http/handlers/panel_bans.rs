@@ -128,11 +128,11 @@ pub(crate) async fn store(Params(slug): Params<String>, request: Request) -> lar
     };
     let back = panel.url("bans/");
     let Some(user_id) = banned else {
-        tracing::info!(event_id = panel.event.id, "event ban refused: no such person");
+        crate::note!(event_id = panel.event.id, "event ban refused: no such person");
         inertia::flash("error", panel.t("No user found with that username or email."))?;
         return Ok(Redirect::to(back).into_response());
     };
-    tracing::info!(
+    crate::note!(
         event_id = panel.event.id,
         user_id,
         by = panel.user_id,
@@ -156,7 +156,7 @@ pub(crate) async fn destroy(
             .await
     })
     .await?;
-    tracing::info!(event_id, ban_id, removed, by = panel.user_id, "event ban removed");
+    crate::note!(event_id, ban_id, removed, by = panel.user_id, "event ban removed");
     inertia::flash("success", panel.t("Ban removed."))?;
     Ok(Redirect::to(panel.url("bans/")).into_response())
 }

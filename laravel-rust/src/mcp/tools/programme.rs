@@ -303,7 +303,7 @@ pub(super) async fn create_proposal_category(actor: &Actor, mut args: Args) -> O
     refuse!(args.finish());
     let event = refuse!(token_event(actor).await?);
     let (id, slug) = crate::http::handlers::panel_cfp::create_category(event.pk, &name).await?;
-    tracing::info!(event_id = event.pk, category = %slug, "category created over MCP");
+    crate::note!(event_id = event.pk, category = %slug, "category created over MCP");
     let created = categories(event.pk, Some(id)).await?.into_iter().next();
     Ok(created.map(|category| pretty(&category)).ok_or(ToolError::NotFound))
 }
@@ -641,7 +641,7 @@ pub(super) async fn create_map(actor: &Actor, mut args: Args) -> Outcome {
     let pages = refuse!(validated_pages(pages.unwrap_or_default()));
     let now = crate::http::context::stored(laravel::now().timestamp());
     let map_id = event_maps::create_map(event.pk, &name, &now, &pages).await?;
-    tracing::info!(
+    crate::note!(
         map_id,
         event_id = event.pk,
         pages = pages.len(),
@@ -670,7 +670,7 @@ pub(super) async fn update_map(actor: &Actor, mut args: Args) -> Outcome {
     };
     let now = crate::http::context::stored(laravel::now().timestamp());
     event_maps::update_map(event.pk, map_id, &name, &now, pages.as_deref()).await?;
-    tracing::info!(map_id, event_id = event.pk, "event map saved over MCP");
+    crate::note!(map_id, event_id = event.pk, "event map saved over MCP");
     map_json(event.pk, map_id).await
 }
 
@@ -805,7 +805,7 @@ pub(super) async fn delete_map(actor: &Actor, mut args: Args) -> Outcome {
     let Some(name) = event_maps::delete(event.pk, map_id).await? else {
         return Ok(Err(no_map(map_id)));
     };
-    tracing::info!(map_id, event_id = event.pk, "event map deleted over MCP");
+    crate::note!(map_id, event_id = event.pk, "event map deleted over MCP");
     Ok(Ok(format!(
         "{{\n  \"deleted\": {map_id},\n  \"name\": {}\n}}",
         dumps(&name)

@@ -2,9 +2,8 @@
 //! views): what the event sells, what sold, where the money goes, a ticket type's form, taking
 //! one off sale and back. Every id the request names is scoped to the event.
 //!
-//! The refund stops at the payment seam: Django asks Stripe to refund the payment before it
-//! records anything, and this slice holds no Stripe client, so a paid order is answered the
-//! way Django answers Stripe refusing.
+//! The refund asks Stripe first and records it after, under the order's lock
+//! (`crate::ticket_checkout::refund`).
 
 use laravel::db;
 use laravel::http::Redirect;
@@ -497,7 +496,7 @@ pub(crate) async fn store(Params(slug): Params<String>, request: Request) -> lar
     )
     .insert_returning_id()
     .await?;
-    tracing::info!(
+    crate::note!(
         event_id,
         ticket_type_id = id,
         price,
@@ -572,7 +571,7 @@ pub(crate) async fn update(
     if changed == 0 {
         return not_found(&panel);
     }
-    tracing::info!(
+    crate::note!(
         event_id,
         ticket_type_id = type_id,
         user_id = panel.user_id,
@@ -594,7 +593,7 @@ async fn set_archived(panel: &Panel, type_id: i64, archived: bool) -> laravel::R
     if changed == 0 {
         return not_found(panel);
     }
-    tracing::info!(
+    crate::note!(
         event_id,
         ticket_type_id = type_id,
         archived,
@@ -636,6 +635,7 @@ pub(crate) async fn refund(
         inertia::flash("error", panel.t("Order not found."))?;
         return Ok(to_list(&panel));
     };
+    annotate(&request, "money", true);
     annotate(&request, "event_id", event_id);
     annotate(&request, "order_id", order_id);
     annotate(&request, "refund_outcome", outcome.name());

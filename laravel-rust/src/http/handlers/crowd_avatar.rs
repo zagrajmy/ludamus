@@ -159,7 +159,7 @@ pub(crate) async fn update(request: Request) -> laravel::Result<Response> {
         })?;
         if let Err(problem) = uploads::check_image(&bytes) {
             let problem = if opens_as_image(&bytes) { problem } else { NOT_AN_IMAGE };
-            tracing::info!(user_id, problem, "avatar change rejected");
+            crate::note!(user_id, problem, "avatar change rejected");
             return page(&context, user_id, Some(uploads::problem(locale, problem))).await;
         }
         let name = file.client_name().chars().take(255).collect::<String>();
@@ -167,13 +167,13 @@ pub(crate) async fn update(request: Request) -> laravel::Result<Response> {
         db::query!("UPDATE \"user\" SET uploaded_avatar = {stored}, avatar_source = 'uploaded' WHERE id = {user_id}")
             .update()
             .await?;
-        tracing::info!(user_id, "avatar photo uploaded");
+        crate::note!(user_id, "avatar photo uploaded");
         locale.t("Photo saved.")
     } else if matches!(input.uploaded_avatar_clear.as_deref(), Some("on" | "1" | "true")) {
         db::query!("UPDATE \"user\" SET uploaded_avatar = '' WHERE id = {user_id}")
             .update()
             .await?;
-        tracing::info!(user_id, "avatar photo removed");
+        crate::note!(user_id, "avatar photo removed");
         locale.t("Photo removed.")
     } else if let Some(raw) = input.avatar_source.as_deref().filter(|raw| !raw.is_empty()) {
         let current = fields(user_id).await?;
@@ -189,7 +189,7 @@ pub(crate) async fn update(request: Request) -> laravel::Result<Response> {
         db::query!("UPDATE \"user\" SET avatar_source = {value} WHERE id = {user_id}")
             .update()
             .await?;
-        tracing::info!(user_id, source = value, "avatar source set");
+        crate::note!(user_id, source = value, "avatar source set");
         locale.t("Avatar updated.")
     } else {
         inertia::flash("success", locale.t("Pick an avatar or upload a photo."))?;

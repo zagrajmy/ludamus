@@ -168,6 +168,23 @@ pub fn check(env: &Env) -> Result<(), Vec<String>> {
                 .to_owned(),
         );
     }
+    if let Some(rate) = get(env, "LOG_SAMPLE_RATE")
+        && let Err(problem) = crate::log_shipping::parse_rate(&rate)
+    {
+        problems.push(problem);
+    }
+    if let Some(slow) = get(env, "LOG_SLOW_MS")
+        && let Err(problem) = crate::log_shipping::parse_slow_ms(&slow)
+    {
+        problems.push(problem);
+    }
+    for key in ["LOG_KEEP_USER_IDS", "LOG_KEEP_SPHERE_IDS"] {
+        if let Some(ids) = get(env, key)
+            && let Err(problem) = crate::log_shipping::parse_ids(key, &ids)
+        {
+            problems.push(problem);
+        }
+    }
     if let Some(site) = get(env, "SITE_ID")
         && site.trim() != "1"
     {
@@ -330,6 +347,27 @@ mod tests {
         assert_eq!(value(&vars, "DATABASE_URL"), Some("sqlite://dev.e2e.sqlite3?mode=rwc"));
         assert_eq!(value(&vars, "SESSION_SECURE_COOKIE"), Some("false"));
         assert_eq!(value(&vars, "LOG_FORMAT"), None);
+    }
+
+    #[test]
+    fn a_malformed_log_sampling_setting_stops_the_server() {
+        let problems = check(&env(&[
+            ("ENV", "development"),
+            ("LOG_SAMPLE_RATE", "5%"),
+            ("LOG_SLOW_MS", "soon"),
+            ("LOG_KEEP_USER_IDS", "1,two"),
+        ]))
+        .err()
+        .unwrap_or_default();
+        assert_eq!(problems.len(), 3, "{problems:?}");
+        assert!(
+            check(&env(&[
+                ("ENV", "development"),
+                ("LOG_SAMPLE_RATE", "0.1"),
+                ("LOG_KEEP_SPHERE_IDS", "1, 2")
+            ]))
+            .is_ok()
+        );
     }
 
     #[test]

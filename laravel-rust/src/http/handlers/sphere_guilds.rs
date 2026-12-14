@@ -289,7 +289,7 @@ pub(crate) async fn store(request: Request) -> laravel::Result<Response> {
     .insert_returning_id()
     .await?
     .or_abort(500)?;
-    tracing::info!(guild = id, sphere = sphere_id, "guild created");
+    crate::note!(guild = id, sphere = sphere_id, "guild created");
     inertia::flash("success", context.locale.t("Guild created."))?;
     Ok(Redirect::to(LIST_URL.to_owned()).into_response())
 }
@@ -368,7 +368,7 @@ pub(crate) async fn destroy(Params(id): Params<i64>, request: Request) -> larave
     if !deleted {
         return not_found(context);
     }
-    tracing::info!(guild = id, sphere = sphere_id, "guild deleted");
+    crate::note!(guild = id, sphere = sphere_id, "guild deleted");
     inertia::flash("success", context.locale.t("Guild deleted."))?;
     Ok(Redirect::to(LIST_URL.to_owned()).into_response())
 }

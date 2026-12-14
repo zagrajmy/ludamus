@@ -293,7 +293,7 @@ pub(crate) async fn apply_from_agenda(event_id: i64, user_id: i64, now: Timestam
             record(tx, change, event_id, user_id, &at).await?;
         }
         let synced = tally(&changes);
-        tracing::info!(
+        crate::note!(
             event_id,
             user_id,
             marked = synced.marked,

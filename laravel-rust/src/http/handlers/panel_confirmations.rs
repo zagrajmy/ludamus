@@ -739,7 +739,7 @@ pub(crate) async fn confirm(Params(slug): Params<String>, request: Request) -> l
     if !any_session && matched == 0 {
         return Ok(unprocessable());
     }
-    tracing::info!(
+    crate::note!(
         event_id,
         facilitator_id = facilitator,
         matched,
@@ -799,7 +799,7 @@ pub(crate) async fn claim(
         };
         return finish(&panel, &request, "error", message);
     }
-    tracing::info!(
+    crate::note!(
         event_id = panel.event.id,
         facilitator_id = id,
         user_id,
@@ -837,7 +837,7 @@ pub(crate) async fn release(
             "Only the person handling this facilitator can step down.",
         );
     }
-    tracing::info!(
+    crate::note!(
         event_id = panel.event.id,
         facilitator_id = id,
         user_id,

@@ -298,7 +298,7 @@ pub(crate) async fn store(request: Request) -> laravel::Result<Response> {
     let Some(id) = insert(sphere_id, &display_name, secret.as_deref().unwrap_or_default()).await? else {
         return Err(duplicate(&context));
     };
-    tracing::info!(sphere_id, connection_id = id, "connection created");
+    crate::note!(sphere_id, connection_id = id, "connection created");
     inertia::flash("success", context.locale.t("Connection created successfully."))?;
     Ok(Redirect::to(LIST_URL.to_owned()).into_response())
 }
@@ -318,7 +318,7 @@ pub(crate) async fn update(Params(id): Params<i64>, request: Request) -> laravel
         Updated::Duplicate => return Err(duplicate(&context)),
         Updated::Done => {}
     }
-    tracing::info!(
+    crate::note!(
         sphere_id,
         connection_id = id,
         secret_replaced = secret.is_some(),
@@ -337,7 +337,7 @@ pub(crate) async fn destroy(Params(id): Params<i64>, request: Request) -> larave
     match remove(sphere_id, id).await? {
         Removed::NotFound => return not_found(&context),
         Removed::InUse => {
-            tracing::info!(sphere_id, connection_id = id, "connection kept: an integration uses it");
+            crate::note!(sphere_id, connection_id = id, "connection kept: an integration uses it");
             inertia::flash(
                 "error",
                 context
@@ -348,7 +348,7 @@ pub(crate) async fn destroy(Params(id): Params<i64>, request: Request) -> larave
         }
         Removed::Done => {}
     }
-    tracing::info!(sphere_id, connection_id = id, "connection deleted");
+    crate::note!(sphere_id, connection_id = id, "connection deleted");
     inertia::flash("success", context.locale.t("Connection deleted successfully."))?;
     Ok(Redirect::to(LIST_URL.to_owned()).into_response())
 }

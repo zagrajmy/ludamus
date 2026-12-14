@@ -753,7 +753,7 @@ pub(crate) async fn destroy(
     if !deleted {
         return not_found(&panel, back);
     }
-    tracing::info!(event_id, session_id = proposal_id, user_id, "proposal deleted");
+    crate::note!(event_id, session_id = proposal_id, user_id, "proposal deleted");
     inertia::flash("success", panel.t("Proposal deleted."))?;
     Ok(Redirect::to(back).into_response())
 }
@@ -774,7 +774,7 @@ pub(crate) async fn restore(
     if restored == 0 {
         return not_found(&panel, back);
     }
-    tracing::info!(
+    crate::note!(
         event_id,
         session_id = proposal_id,
         user_id = panel.user_id,
@@ -891,7 +891,7 @@ pub(crate) async fn status(
             Ok(Redirect::to(detail).into_response())
         }
         Transition::Done => {
-            tracing::info!(
+            crate::note!(
                 event_id,
                 session_id = proposal_id,
                 status = target,
@@ -938,7 +938,7 @@ pub(crate) async fn bulk_status(Params(slug): Params<String>, request: Request) 
         }
     }
     let event_id = panel.event.id;
-    tracing::info!(
+    crate::note!(
         event_id,
         status = target,
         applied,
@@ -1043,7 +1043,7 @@ pub(crate) async fn set_facilitators(
     if !found {
         return not_found(&panel, panel.url("proposals/"));
     }
-    tracing::info!(event_id, proposal_id, by = panel.user_id, "proposal facilitators set");
+    crate::note!(event_id, proposal_id, by = panel.user_id, "proposal facilitators set");
     inertia::flash("success", panel.t("Facilitators updated."))?;
     Ok(Redirect::to(panel.url(&format!("proposals/{proposal_id}/"))).into_response())
 }

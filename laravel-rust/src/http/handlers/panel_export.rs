@@ -214,7 +214,7 @@ fn download(panel: &Panel, part: &str, sheet_title: &str, table: &[Vec<String>])
     let filename = format!("{}-{part}-{today}.ods", panel.event.slug);
     let disposition = format!("attachment; filename=\"{filename}\"");
     let bytes = crate::ods::spreadsheet_bytes(table, &panel.t(sheet_title));
-    tracing::info!(
+    crate::note!(
         event_id = panel.event.id,
         user_id = panel.user_id,
         part,

@@ -105,7 +105,7 @@ pub(crate) async fn apply(
         .await?;
     }
     prune(tx, event_id, &mut result).await?;
-    tracing::info!(
+    crate::note!(
         event_id,
         integration_id,
         sessions = result.sessions_processed,

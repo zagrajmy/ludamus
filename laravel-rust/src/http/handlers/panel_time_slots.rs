@@ -403,7 +403,7 @@ pub(crate) async fn store(Params(slug): Params<String>, request: Request) -> lar
             return Err(errors.into());
         }
     };
-    tracing::info!(
+    crate::note!(
         event_id,
         slot_id,
         widened,
@@ -485,7 +485,7 @@ pub(crate) async fn update(
     )
     .update()
     .await?;
-    tracing::info!(
+    crate::note!(
         event_id,
         slot_id,
         widened,
@@ -520,7 +520,7 @@ pub(crate) async fn destroy(
     db::query!("DELETE FROM time_slot WHERE id = {slot_id} AND event_id = {event_id}")
         .delete()
         .await?;
-    tracing::info!(
+    crate::note!(
         event_id,
         slot_id,
         user_id = panel.user_id,

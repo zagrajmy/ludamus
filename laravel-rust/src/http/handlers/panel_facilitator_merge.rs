@@ -557,7 +557,7 @@ pub(crate) async fn store(Params(slug): Params<String>, request: Request) -> lar
     apply(&panel, &merge).await?;
     let event_id = panel.event.id;
     let merged: Vec<&str> = merge.sources.iter().map(|row| row.slug.as_str()).collect();
-    tracing::info!(event_id, target = %merge.target.slug, ?merged, user_id = panel.user_id, "facilitators merged");
+    crate::note!(event_id, target = %merge.target.slug, ?merged, user_id = panel.user_id, "facilitators merged");
     inertia::flash("success", panel.t("Facilitators merged successfully."))?;
     Ok(Redirect::to(panel.url("facilitators/")).into_response())
 }

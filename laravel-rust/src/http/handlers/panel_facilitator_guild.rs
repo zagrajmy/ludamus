@@ -101,7 +101,7 @@ pub(crate) async fn assign(
             .update()
             .await?;
     }
-    tracing::info!(
+    crate::note!(
         event_id,
         facilitator_id = target.id,
         guild_id,

@@ -136,7 +136,7 @@ pub(crate) async fn hook(request: Request) -> laravel::Result<Response> {
     let raw = request.content().map_or_default(|bytes| bytes.to_vec());
     let reply = calendar_parts(&raw).iter().find_map(|text| parse_reply(text));
     let Some(reply) = reply.filter(|_| !address.is_empty()) else {
-        tracing::info!("calendar reply webhook: no iTIP REPLY in the message");
+        crate::note!("calendar reply webhook: no iTIP REPLY in the message");
         return Ok(answer(
             StatusCode::UNPROCESSABLE_ENTITY,
             &serde_json::json!({ "error": "Not a calendar reply." }),
@@ -156,7 +156,7 @@ pub(crate) async fn hook(request: Request) -> laravel::Result<Response> {
         ));
     }
     let outcome = apply(crate::deployment::request_scheme(&request), &reply).await?;
-    tracing::info!(uid = reply.uid, outcome, "calendar reply");
+    crate::note!(uid = reply.uid, outcome, "calendar reply");
     Ok(answer(StatusCode::OK, &serde_json::json!({ "outcome": outcome })))
 }
 

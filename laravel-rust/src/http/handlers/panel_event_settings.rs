@@ -273,7 +273,7 @@ async fn keep_design(
         assets,
     };
     let design_id = panel_cover_designs::keep(event_id, draft, now).await?;
-    tracing::info!(event_id, design_id, "cover design kept with the event");
+    crate::note!(event_id, design_id, "cover design kept with the event");
     Ok(())
 }
 
@@ -726,7 +726,7 @@ pub(crate) async fn patch_event(
         .update()
         .await?;
         if closes_chat {
-            tracing::info!(event_id, to = ?chat, "parley event chat changed");
+            crate::note!(event_id, to = ?chat, "parley event chat changed");
             crate::parley_push::revoke_sphere(sphere_id).await?;
         }
         Ok(())
@@ -805,7 +805,7 @@ pub(crate) async fn update(Params(slug): Params<String>, request: Request) -> la
     .await?;
     let new_cover = input.cover_image.as_ref().filter(|_| replaces_cover);
     keep_design(event_id, design, new_cover, (&cover_name, &panel.context.now_stored())).await?;
-    tracing::info!(
+    crate::note!(
         event_id,
         user_id = panel.user_id,
         replaces_cover,

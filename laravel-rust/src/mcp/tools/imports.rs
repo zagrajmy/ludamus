@@ -161,7 +161,7 @@ async fn create_one(event_id: i64, draft: &Draft) -> laravel::Result<Result<Stri
             };
             let now = stored(laravel::now().timestamp());
             let session_id = write::transaction(async |tx| insert_session(tx, event_id, &now, &row).await).await?;
-            tracing::info!(event_id, session_id, "accepted session imported over MCP");
+            crate::note!(event_id, session_id, "accepted session imported over MCP");
             session_id
         }
     };
@@ -288,7 +288,7 @@ async fn assign_one(actor: &Actor, event_id: i64, placement: &Placement) -> lara
         Some(Refusal::Rejected(Rejection::Invalid)) => return rejected("end_time must be after start_time"),
         None => {}
     }
-    tracing::info!(
+    crate::note!(
         event_id,
         session_id = placement.session_id,
         space_id = placement.space_id,

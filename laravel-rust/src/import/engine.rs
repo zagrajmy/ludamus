@@ -222,7 +222,7 @@ pub(crate) async fn import_rows(
         }
         upsert_log(tx, &entry, now).await?;
     }
-    tracing::info!(
+    crate::note!(
         event_id,
         integration_id,
         created = result.created,
@@ -244,7 +244,7 @@ async fn adopt(tx: Tx<'_, '_>, session_id: i64, ident: &str) -> laravel::Result<
     {
         Ok(_) => savepoint(tx, "release").await,
         Err(error) => {
-            tracing::info!(session_id, %error, "import ident not adopted");
+            crate::note!(session_id, %error, "import ident not adopted");
             savepoint(tx, "rollback").await?;
             savepoint(tx, "release").await
         }
@@ -377,7 +377,7 @@ async fn provision(
             .await?;
         }
     }
-    tracing::info!(event_id, field_id = id, field = %field_slug, personal, "import provisioned a field");
+    crate::note!(event_id, field_id = id, field = %field_slug, personal, "import provisioned a field");
     Ok((id, true))
 }
 
@@ -492,7 +492,7 @@ pub(crate) async fn facilitator_id(
             )
             .insert()
             .await?;
-            tracing::info!(event_id, facilitator_id = id, "import restored a deleted facilitator");
+            crate::note!(event_id, facilitator_id = id, "import restored a deleted facilitator");
         }
         return Ok(Some(matched.id));
     }

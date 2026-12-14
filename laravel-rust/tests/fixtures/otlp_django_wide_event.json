@@ -1,0 +1,77 @@
+{
+  "recorded_from": "Django's OTLPLogExporter for GET /no-such-page/ (404) on a test server, decoded",
+  "path": "/i/v1/logs",
+  "content_type": "application/x-protobuf",
+  "authorization": "Bearer <POSTHOG_API_KEY>",
+  "resource": [
+    "telemetry.sdk.language",
+    "telemetry.sdk.name",
+    "telemetry.sdk.version",
+    "service.instance.id",
+    "service.name",
+    "service.version",
+    "deployment.environment"
+  ],
+  "scope": "wide_event",
+  "severity_number": 9,
+  "severity_text": "INFO",
+  "body": "GET /no-such-page/ 404 142.3ms",
+  "attributes": [
+    [
+      "ray_id",
+      "stringValue"
+    ],
+    [
+      "environment",
+      "stringValue"
+    ],
+    [
+      "commit",
+      "stringValue"
+    ],
+    [
+      "worker",
+      "intValue"
+    ],
+    [
+      "method",
+      "stringValue"
+    ],
+    [
+      "path",
+      "stringValue"
+    ],
+    [
+      "htmx",
+      "boolValue"
+    ],
+    [
+      "duration_ms",
+      "doubleValue"
+    ],
+    [
+      "db_queries",
+      "intValue"
+    ],
+    [
+      "db_ms",
+      "doubleValue"
+    ],
+    [
+      "status",
+      "intValue"
+    ],
+    [
+      "outcome",
+      "stringValue"
+    ],
+    [
+      "language",
+      "stringValue"
+    ],
+    [
+      "sphere_id",
+      "intValue"
+    ]
+  ]
+}

@@ -243,7 +243,7 @@ impl Auth0 {
             tracing::warn!("Auth0 ID token has no sub");
             Failure::Malformed
         })?;
-        tracing::info!(sub = %info.sub, has_name = !info.name.is_empty(), "Auth0 userinfo from the ID token");
+        crate::note!(sub = %info.sub, has_name = !info.name.is_empty(), "Auth0 userinfo from the ID token");
         Ok(info)
     }
 }

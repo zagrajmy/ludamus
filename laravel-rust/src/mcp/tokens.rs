@@ -42,7 +42,7 @@ pub(crate) fn mint_organizer(user_id: i64, sphere_id: i64, event_id: i64) -> Str
 
 /// Every refusal is the same 401 to the caller; the log says which one.
 fn refuse<T>(reason: &str) -> Option<T> {
-    tracing::info!(reason, "MCP token refused");
+    crate::note!(reason, "MCP token refused");
     None
 }
 

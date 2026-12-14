@@ -103,7 +103,7 @@ async fn fetch_keys(jwks_uri: &str) -> Result<KeySet, Rejection> {
     if let Err(error) = laravel::cache::put(&cache_key(jwks_uri), &keys, JWKS_CACHE_HOURS.hours()).await {
         tracing::warn!(%error, "Auth0 JWKS not cached");
     }
-    tracing::info!(keys = keys.keys.len(), "Auth0 JWKS fetched");
+    crate::note!(keys = keys.keys.len(), "Auth0 JWKS fetched");
     Ok(keys)
 }
 

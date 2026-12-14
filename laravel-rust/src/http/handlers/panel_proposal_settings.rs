@@ -129,7 +129,7 @@ pub(crate) async fn update(Params(slug): Params<String>, request: Request) -> la
         Ok(())
     })
     .await?;
-    tracing::info!(
+    crate::note!(
         event_id,
         user_id = panel.user_id,
         anonymous,

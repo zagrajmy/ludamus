@@ -449,7 +449,7 @@ pub(crate) async fn respond(Params(id): Params<i64>, request: Request) -> larave
         &now,
     )
     .await?;
-    tracing::info!(listing = id, user = user_id, "listing response created");
+    crate::note!(listing = id, user = user_id, "listing response created");
     inertia::flash("success", context.locale.t("The author will see you're interested."))?;
     Ok(to_detail(id))
 }
@@ -476,7 +476,7 @@ pub(crate) async fn withdraw(Params(id): Params<i64>, request: Request) -> larav
     db::query!("DELETE FROM listing_response WHERE id = {response_id} AND listing_id = {id} AND user_id = {user_id}")
         .update()
         .await?;
-    tracing::info!(listing = id, user = user_id, "listing response withdrawn");
+    crate::note!(listing = id, user = user_id, "listing response withdrawn");
     inertia::flash("success", context.locale.t("Your response is withdrawn."))?;
     Ok(to_detail(id))
 }
@@ -648,7 +648,7 @@ pub(crate) async fn decline(
         &context.now_stored(),
     )
     .await?;
-    tracing::info!(listing = id, response = response_id, "listing response declined");
+    crate::note!(listing = id, response = response_id, "listing response declined");
     inertia::flash("success", context.locale.t("They'll be told it's not this time."))?;
     Ok(to_responses(id))
 }
@@ -694,7 +694,7 @@ pub(crate) async fn invite(
     if !already_member {
         ring_invited(&context, &listing, member_id, party_name, &now).await?;
     }
-    tracing::info!(
+    crate::note!(
         listing = id,
         response = response_id,
         party = party_id,

@@ -117,7 +117,7 @@ async fn send(to: &str, mail: Moderation, case_id: i64, kind: &str) -> laravel::
         calendar: None,
     };
     jobs::dispatch(&Job::Mail(job)).await?;
-    tracing::info!(case = %reference(case_id), kind, "moderation mail queued");
+    crate::note!(case = %reference(case_id), kind, "moderation mail queued");
     Ok(())
 }
 

@@ -270,7 +270,7 @@ pub(crate) async fn store(request: Request) -> laravel::Result<Response> {
         Ok(case_id)
     })
     .await?;
-    tracing::info!(
+    crate::note!(
         case = %format!("Z-{case_id}"),
         category,
         urgent = ANONYMOUS_CATEGORIES.contains(&category),

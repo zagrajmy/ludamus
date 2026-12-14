@@ -272,7 +272,7 @@ pub(crate) async fn login(Query(query): Query<LoginQuery>, request: Request) -> 
         }),
     );
     let cookie = store.save(now).await?;
-    tracing::info!(signup, "sign-in sent to Auth0");
+    crate::note!(signup, "sign-in sent to Auth0");
     let url = Auth0::from_config().authorize_url(&callback, &state, &nonce, signup);
     Ok(with_cookie(redirect(url), &cookie))
 }
@@ -380,7 +380,7 @@ pub(crate) async fn callback(Query(query): Query<CallbackQuery>, request: Reques
             }),
         );
         let cookie = store.save(now).await?;
-        tracing::info!("first sign-in held for the age question");
+        crate::note!("first sign-in held for the age question");
         return Ok(with_cookie(redirect(absolute(&request, SIGNUP_AGE_PATH)), &cookie));
     }
     let finished = finish_login(
@@ -474,7 +474,7 @@ async fn finish_login(
         }
     }
     accounts::sync_identity(&account, finish.info, now).await?;
-    tracing::info!(user_id = account.id, "signed in through Auth0");
+    crate::note!(user_id = account.id, "signed in through Auth0");
     if accounts::name(account.id).await?.trim().is_empty() {
         inertia::flash("success", locale.t("Please complete your profile."))?;
         let onboarding = format!("/crowd/profile/?{}", auth0::query(&[("next", "/")]));
@@ -533,7 +533,7 @@ async fn read_pending(context: &Context, store: &mut Store) -> laravel::Result<O
         store.data.remove(PENDING);
         store.save(context.now.as_second()).await?;
         inertia::flash("info", context.locale.t("Your sign-in timed out. Sign in again."))?;
-        tracing::info!("pending signup timed out");
+        crate::note!("pending signup timed out");
         return Ok(None);
     }
     Ok(Some(pending))
@@ -628,7 +628,7 @@ pub(crate) async fn submit_signup_age(request: Request) -> laravel::Result<Respo
     let input = fields(&request)?;
     let field = |name: &str| input.get(name).map_or_default(String::as_str);
     if !valid_confirmation(field("confirmation_token"), &pending.confirmation_token, now) {
-        tracing::info!("signup age confirmation expired");
+        crate::note!("signup age confirmation expired");
         inertia::flash(
             "error",
             locale.t("This age confirmation has expired. Choose your age range again."),
@@ -643,7 +643,7 @@ pub(crate) async fn submit_signup_age(request: Request) -> laravel::Result<Respo
         accounts::reject(&pending.userinfo, now).await?;
         return guardian_page(&request, &context, store).await;
     }
-    tracing::info!("signup age range confirmed");
+    crate::note!("signup age range confirmed");
     // NOTE: Django pins the chosen name onto the claim and clears the other name claims, so a
     // later email-shaped `name` from Auth0 cannot win through `display_name`.
     let info = UserInfo {
@@ -696,7 +696,7 @@ async fn guardian_page(request: &Request, context: &Context, store: Store) -> la
     if let Some(key) = &store.key {
         django_session::flush(key).await?;
     }
-    tracing::info!("independent signup declined: below minimum age");
+    crate::note!("independent signup declined: below minimum age");
     set_title(context, &context.locale.t("Join with a parent or guardian"), false);
     let shell = shell(context).await?;
     let guardian_url = logout_url(request, context, None, LOGIN_PATH);
@@ -716,7 +716,7 @@ pub(crate) async fn logout(request: Request) -> laravel::Result<Response> {
         django_session::flush(&key).await?;
     }
     if let Some(viewer) = &context.viewer {
-        tracing::info!(user_id = viewer.id, "signed out");
+        crate::note!(user_id = viewer.id, "signed out");
     }
     let url = logout_url(&request, &context, Some(&context.sphere.domain), "/");
     Ok(with_cookie(redirect(url), &django_session::cleared_cookie()))

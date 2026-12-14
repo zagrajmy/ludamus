@@ -887,7 +887,7 @@ async fn checked_requests(
     let session_id = page.session.id;
     let enrolled = seats_taken(tx, session_id).await?;
     if let Some(refusal) = allowance_refusal(page, submitted).await? {
-        tracing::info!(session_id, "enroll refused under the lock: passes spent");
+        crate::note!(session_id, "enroll refused under the lock: passes spent");
         return Ok(Err(refusal));
     }
     let user_ids: Vec<i64> = asked.iter().map(|(user_id, _)| *user_id).collect();
@@ -914,7 +914,7 @@ async fn checked_requests(
         let room = Policy::for_actor(&page.windows, page.actor_configured)
             .available_slots(page.session.participants_limit, enrolled.saturating_sub(freed));
         if members > room {
-            tracing::info!(session_id, members, room, "enroll refused: seats short");
+            crate::note!(session_id, members, room, "enroll refused: seats short");
             return Ok(Err(Refusal::SeatsShort {
                 requested: members,
                 available: room,
@@ -1062,7 +1062,7 @@ async fn take(
                 }
             }
         }
-        tracing::info!(
+        crate::note!(
             session_id,
             enrolled = outcome.enrolled.len(),
             waitlisted = outcome.waitlisted.len(),
@@ -1131,7 +1131,7 @@ async fn announce_member_enrolled(
     let url = format!("{origin}/event/{}/?session={}", session.event_slug, session.id);
     let payload = serde_json::json!({ "session_id": session.id }).to_string();
     offers::deliver(user_id, "party_enrolled", (&title, &body), &url, &payload).await?;
-    tracing::info!(
+    crate::note!(
         session_id = session.id,
         user_id,
         waitlisted,
@@ -1195,7 +1195,7 @@ async fn hold_seat(
     .to_string();
     offers::deliver(user_id, "party_seat_held", (&title, &body), &url, &payload).await?;
     jobs::enqueue_at(&jobs::Job::ExpireOffer { participation_id }, expires, now).await?;
-    tracing::info!(session_id, user_id, participation_id, "seat held for a party member");
+    crate::note!(session_id, user_id, participation_id, "seat held for a party member");
     Ok(())
 }
 
@@ -1272,11 +1272,11 @@ async fn promotion(
         return Ok(None);
     };
     let Some(start) = state.start_time else {
-        tracing::info!(session_id, "promotes nobody: not on the timetable");
+        crate::note!(session_id, "promotes nobody: not on the timetable");
         return Ok(None);
     };
     if *now >= start {
-        tracing::info!(session_id, "promotes nobody: already started");
+        crate::note!(session_id, "promotes nobody: already started");
         return Ok(None);
     }
     match state.promotion_mode.as_deref() {
@@ -1293,7 +1293,7 @@ async fn promotion(
             start,
         })),
         Some(mode) => {
-            tracing::info!(session_id, mode, "promotes nobody: promotion is off");
+            crate::note!(session_id, mode, "promotes nobody: promotion is off");
             Ok(None)
         }
     }
@@ -1505,7 +1505,7 @@ pub(crate) async fn fill_freed_seats(session: &SessionRow, domain: &str) -> lara
         let shadowbanned = shadowbanned(tx, session).await?;
         let parties = rules::select_promotable_parties(seats_left, &waiting, &hosts, &shadowbanned);
         if parties.is_empty() {
-            tracing::info!(session_id, seats_left, waiting = waiting.len(), "promotes nobody");
+            crate::note!(session_id, seats_left, waiting = waiting.len(), "promotes nobody");
             return Ok(0);
         }
         // An offer that could outlive the start would hold the seat empty through the session,
@@ -1522,7 +1522,7 @@ pub(crate) async fn fill_freed_seats(session: &SessionRow, domain: &str) -> lara
             for party in parties {
                 offered = offered.saturating_add(offers::offer_party(tx, session, &party, domain, expires).await?);
             }
-            tracing::info!(session_id, offered, "waiting list offered");
+            crate::note!(session_id, offered, "waiting list offered");
             return Ok(offered);
         }
         let url = format!(
@@ -1534,7 +1534,7 @@ pub(crate) async fn fill_freed_seats(session: &SessionRow, domain: &str) -> lara
         for party in parties {
             mails.extend(promote_party(tx, session, &party, &url, &now).await?);
         }
-        tracing::info!(session_id, promoted = mails.len(), "waiting list promoted");
+        crate::note!(session_id, promoted = mails.len(), "waiting list promoted");
         let sent = mails.len();
         // SMTP cannot be un-sent, so the mail is a job that runs once this commits.
         jobs::dispatch_mails(mails).await?;
@@ -1685,7 +1685,7 @@ pub(crate) async fn submit(
         return refuse(&context, None, &Refusal::NotFound, footer, viewer_id).await;
     };
     if banned(session.event_id, viewer_id).await? {
-        tracing::info!(
+        crate::note!(
             event_id = session.event_id,
             viewer_id,
             "enrollment refused: banned from the event"
@@ -1759,7 +1759,7 @@ async fn refuse(
     viewer_id: i64,
 ) -> laravel::Result<Response> {
     let (level, message) = refusal.message(context.locale);
-    tracing::info!(level, %message, "enrollment refused");
+    crate::note!(level, %message, "enrollment refused");
     if let (true, Some(session)) = (footer, session) {
         let now = context.now_stored();
         return Ok(Json(sync(session, viewer_id, &now, message).await?).into_response());

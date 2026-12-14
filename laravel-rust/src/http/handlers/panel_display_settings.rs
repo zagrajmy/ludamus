@@ -93,7 +93,7 @@ pub(crate) async fn update(Params(slug): Params<String>, request: Request) -> la
         Ok(())
     })
     .await?;
-    tracing::info!(event_id, user_id = panel.user_id, fields = ?ids, "session fields on cards saved");
+    crate::note!(event_id, user_id = panel.user_id, fields = ?ids, "session fields on cards saved");
     inertia::flash("success", panel.t("Display settings saved successfully."))?;
     Ok(Redirect::to(back).into_response())
 }

@@ -146,7 +146,7 @@ pub(crate) async fn announce_published_events(now: Timestamp) -> laravel::Result
             for recipient in recipients {
                 tell(&event, recipient, (&root_domain, now)).await?;
             }
-            tracing::info!(event_id, sphere_id, "event announced to sphere subscribers");
+            crate::note!(event_id, sphere_id, "event announced to sphere subscribers");
             Ok(())
         })
         .await?;
@@ -195,7 +195,7 @@ async fn tell(event: &Pending, recipient: Recipient, (root_domain, now): (&str, 
     .insert()
     .await?;
     if !recipient.email_verified || recipient.email.is_empty() {
-        tracing::info!(user_id, "No deliverable address for promotional notification");
+        crate::note!(user_id, "No deliverable address for promotional notification");
         return Ok(());
     }
     let unsubscribe = Unsubscribe {
@@ -295,6 +295,6 @@ pub(crate) async fn confirm(Params(token): Params<String>, request: Request) -> 
     let removed = db::query!("DELETE FROM sphere_subscription WHERE sphere_id = {sphere_id} AND user_id = {user_id}")
         .delete()
         .await?;
-    tracing::info!(user_id, sphere_id, removed, "Unsubscribed from email");
+    crate::note!(user_id, sphere_id, removed, "Unsubscribed from email");
     page(&context, &token, Some(payload.sphere_name), SphereUnsubscribe::Done).await
 }

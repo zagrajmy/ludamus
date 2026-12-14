@@ -82,7 +82,7 @@ pub(crate) async fn set_flag(identifier: &str, flag: Flag, value: bool) -> larav
     })
     .await?;
     if let Some(user_id) = changed {
-        tracing::info!(user_id, flag = flag.column(), value, "account flag set by staff");
+        crate::note!(user_id, flag = flag.column(), value, "account flag set by staff");
     }
     Ok(changed)
 }
@@ -152,7 +152,7 @@ pub(crate) async fn set_sphere_role(
     })
     .await?;
     if let Membership::Set { user_id } = outcome {
-        tracing::info!(
+        crate::note!(
             sphere_id,
             user_id,
             role = role.map(Role::as_str),
@@ -186,7 +186,7 @@ pub(crate) async fn restore_event(event_id: i64) -> laravel::Result<bool> {
     })
     .await?;
     if restored {
-        tracing::info!(event_id, "deleted event restored by staff");
+        crate::note!(event_id, "deleted event restored by staff");
     }
     Ok(restored)
 }
@@ -233,6 +233,6 @@ pub(crate) async fn ring_as_written(
     })
     .await?
     .rows_affected();
-    tracing::info!(rung, kind, "notification sent by staff");
+    crate::note!(rung, kind, "notification sent by staff");
     Ok(rung)
 }

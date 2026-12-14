@@ -517,7 +517,7 @@ pub(crate) async fn revert_change(
         ),
         Reverted::Done { .. } => ("success", "Change reverted."),
     };
-    tracing::info!(
+    crate::note!(
         event_id = panel.event.id,
         log_id,
         by = panel.user_id,

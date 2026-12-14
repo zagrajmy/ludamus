@@ -246,6 +246,7 @@ pub(crate) async fn buy(Params(slug): Params<String>, request: Request) -> larav
         event_slug: event.slug.clone(),
     };
     let started = ticket_checkout::start(&checkout_event, &buyer, &wanted, &urls).await?;
+    annotate(&request, "money", true);
     annotate(&request, "event_id", event.id);
     annotate(&request, "checkout_outcome", started.outcome.name());
     annotate(&request, "order_id", started.order_id);
@@ -277,6 +278,7 @@ pub(crate) async fn cancel(
         }
         return Err(laravel::abort(404));
     };
+    annotate(&request, "money", true);
     annotate(&request, "event_id", event.id);
     annotate(&request, "order_id", order_id);
     annotate(&request, "abandon_outcome", outcome.name());

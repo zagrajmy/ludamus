@@ -280,7 +280,7 @@ pub(crate) async fn update(request: Request) -> laravel::Result<Response> {
                 .replace("%(email)s", &address)
         }
     };
-    tracing::info!(user_id, slug = %row.slug, "profile updated");
+    crate::note!(user_id, slug = %row.slug, "profile updated");
     inertia::flash("success", message)?;
     Ok(Redirect::to(safe_next(&context).unwrap_or_else(|| PROFILE_URL.to_owned())).into_response())
 }
@@ -303,7 +303,7 @@ pub(crate) async fn set_language(request: Request) -> laravel::Result<Response> 
         Locale::En => "en",
         Locale::Pl => "pl",
     };
-    tracing::info!(language = value, "language chosen");
+    crate::note!(language = value, "language chosen");
     // Django's `LANGUAGE_COOKIE_*`: a year, on the session's domain, Secure in production.
     let cookie = crate::django_cookie::header(
         "django_language",

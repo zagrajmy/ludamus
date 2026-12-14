@@ -874,7 +874,7 @@ pub(crate) async fn save_row(Params((slug, pk)): Params<(String, i64)>, request:
             .insert(field_slug.to_owned(), definition(&post, index));
     }
     import::save_settings(event_id, integration.id, &settings.dump()).await?;
-    tracing::info!(
+    crate::note!(
         event_id,
         integration = integration.id,
         index,
@@ -992,7 +992,7 @@ pub(crate) async fn save_json(
     };
     let event_id = panel.event.id;
     import::save_settings(event_id, integration.id, &raw).await?;
-    tracing::info!(
+    crate::note!(
         event_id,
         integration = integration.id,
         user_id = panel.user_id,
@@ -1109,7 +1109,7 @@ pub(crate) async fn save_sheet_settings(
     settings.facilitator_key_columns = columns("facilitator_key_columns");
     let event_id = panel.event.id;
     import::save_settings(event_id, integration.id, &settings.dump()).await?;
-    tracing::info!(
+    crate::note!(
         event_id,
         integration = integration.id,
         header_row,
@@ -1141,7 +1141,7 @@ fn missing_columns(panel: &Panel, columns: &[String]) -> String {
 }
 
 async fn act(panel: &Panel, integration_id: i64, action: ImportAction) -> laravel::Result<Option<Outcome>> {
-    tracing::info!(
+    crate::note!(
         event_id = panel.event.id,
         integration = integration_id,
         ?action,

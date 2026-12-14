@@ -58,7 +58,7 @@ pub(crate) async fn mark_read(request: Request) -> laravel::Result<Response> {
         .await
     })
     .await?;
-    tracing::info!(user_id, marked, "notifications marked read");
+    crate::note!(user_id, marked, "notifications marked read");
     Ok(Redirect::to(safe_next(&request, "/".to_owned())).into_response())
 }
 
@@ -80,7 +80,7 @@ pub(crate) async fn open(Params(notification_id): Params<i64>, request: Request)
     )
     .update()
     .await?;
-    tracing::info!(notification_id, user_id, "notification opened");
+    crate::note!(notification_id, user_id, "notification opened");
     let referer = crate::http::handlers::auth0::same_site_referer(&request);
     let target = Some(url)
         .filter(|url| !url.is_empty())

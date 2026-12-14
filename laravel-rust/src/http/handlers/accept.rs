@@ -438,7 +438,7 @@ async fn announcements(
     let mut mails = Vec::new();
     if recipients.is_empty() {
         if row.contact_email.is_empty() || row.contact_language.is_empty() {
-            tracing::info!(session_id, "accepted session has no one to notify");
+            crate::note!(session_id, "accepted session has no one to notify");
             return Ok(mails);
         }
         let marked = db::query!(
@@ -567,7 +567,7 @@ pub(crate) async fn store(
         inertia::flash("error", context.locale.t("This proposal has already been accepted."))?;
         return Ok(Redirect::to(event_url).into_response());
     };
-    tracing::info!(
+    crate::note!(
         event_id = row.event_id,
         session_id,
         space_id = placement.space_id,

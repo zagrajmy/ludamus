@@ -169,7 +169,7 @@ pub(crate) async fn create(sphere_id: i64, event: &NewEvent, main_room: String) 
         Ok(event_id)
     })
     .await?;
-    tracing::info!(
+    crate::note!(
         event_id,
         sphere_id,
         based_on = ?event.based_on,
