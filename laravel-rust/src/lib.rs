@@ -21,6 +21,7 @@ mod google;
 mod http;
 mod i18n;
 mod id_token;
+mod import;
 mod integrations;
 pub mod jobs;
 mod mail_file;

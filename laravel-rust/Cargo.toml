@@ -35,6 +35,8 @@ url = "=2.5.9"
 aes = "=0.9.4"
 cbc = { version = "=0.2.1", features = ["alloc"] }
 percent-encoding = "=2.3.2"
+# The import recipe keeps its questions in the order the form gives them, as pydantic does.
+indexmap = { version = "=2.14.2", features = ["serde"] }
 
 # Line tables keep panic and backtrace locations while making builds faster and binaries smaller.
 [lints.rust]

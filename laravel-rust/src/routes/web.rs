@@ -699,6 +699,34 @@ fn organiser_back_office_routes(route: &mut Router) {
     cover_design_routes(route);
     konwencik_routes(route);
     integration_routes(route);
+    import_routes(route);
+}
+
+/// Django's `panel:import*`: the Google Docs Import tabs and their actions.
+fn import_routes(route: &mut Router) {
+    use crate::http::handlers::panel_import as import;
+    route.get("/panel/event/{slug}/import/", import::index);
+    route.get("/panel/event/{slug}/import/{pk}/", import::show);
+    route.get("/panel/event/{slug}/import/{pk}/review/", import::review);
+    route.post("/panel/event/{slug}/import/{pk}/do/save-row/", import::save_row);
+    route.post("/panel/event/{slug}/import/{pk}/do/refetch/", import::refetch);
+    route.post(
+        "/panel/event/{slug}/import/{pk}/do/import-missing-fields/",
+        import::missing_fields,
+    );
+    route.post(
+        "/panel/event/{slug}/import/{pk}/do/apply-field-layout/",
+        import::apply_field_layout,
+    );
+    route.get("/panel/event/{slug}/import/{pk}/json/", import::json);
+    route.post("/panel/event/{slug}/import/{pk}/json/", import::save_json);
+    route.get("/panel/event/{slug}/import/{pk}/run/", import::run_page);
+    route.post("/panel/event/{slug}/import/{pk}/do/run/", import::run);
+    route.post("/panel/event/{slug}/import/{pk}/do/test/", import::sample);
+    route.get("/panel/event/{slug}/import/{pk}/log/", import::log);
+    route.post("/panel/event/{slug}/import/{pk}/settings/", import::save_sheet_settings);
+    route.post("/panel/event/{slug}/import/{pk}/do/retry-entry/", import::retry);
+    route.post("/panel/event/{slug}/import/{pk}/do/reimport-entry/", import::reimport);
 }
 
 /// Django's `multiverse:panel:connection*` and `panel:integration*`: the sphere's connections and

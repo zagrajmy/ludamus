@@ -42,6 +42,7 @@ type NavKey =
   | "proposals"
   | "facilitators"
   | "discounts"
+  | "import"
   | "bans"
   | "errata"
   | "venues"
@@ -250,7 +251,12 @@ function eventCategories(
           nav: "facilitators",
         },
         { href: `${base}/discounts/`, icon: tagOutline, label: t("Discounts"), nav: "discounts" },
-        { href: `${base}/import/`, icon: arrowDownTrayOutline, label: t("Google Docs Import") },
+        {
+          href: `${base}/import/`,
+          icon: arrowDownTrayOutline,
+          label: t("Google Docs Import"),
+          nav: "import",
+        },
       ],
     },
     {

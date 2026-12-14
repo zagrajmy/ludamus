@@ -5,11 +5,11 @@ Verdicts the sources cannot settle live in `scripts/parity-notes.mjs`.
 
 | Section | ported | not ported | not needed |
 | --- | ---: | ---: | ---: |
-| URL patterns | 371 | 25 | 182 |
+| URL patterns | 387 | 9 | 182 |
 | Scheduled and after-commit work | 29 | 1 | 1 |
 | Mails and notifications | 28 | 0 | 0 |
 | Management commands | 0 | 3 | 12 |
-| **All** | 428 | 29 | 195 |
+| **All** | 444 | 13 | 195 |
 
 ## URL patterns
 
@@ -22,27 +22,11 @@ src/routes/web.rs.
 | `GET /multiverse/panel/billing` (`sphere.billing.BillingPageView`) | not ported | billing pages: Stripe Connect and the plan portal; no Stripe client in this server |
 | `GET /multiverse/panel/billing/do/resume` (`sphere.billing.BillingResumeActionView`) | not ported | billing pages: Stripe Connect and the plan portal; no Stripe client in this server |
 | `GET /multiverse/panel/billing/do/return` (`sphere.billing.BillingReturnActionView`) | not ported | billing pages: Stripe Connect and the plan portal; no Stripe client in this server |
-| `GET /panel/event/{}/import` (`event.panel.views.google_docs_import.EventImportProposalView`) | not ported | Google Docs proposal import (fifteen views) on the ported connections and integrations: its pages, review grid and fetch jobs are not written yet |
-| `GET /panel/event/{}/import/{}` (`event.panel.views.google_docs_import.EventImportProposalView`) | not ported | Google Docs proposal import (fifteen views) on the ported connections and integrations: its pages, review grid and fetch jobs are not written yet |
-| `GET /panel/event/{}/import/{}/json` (`event.panel.views.google_docs_import.EventImportJsonView`) | not ported | Google Docs proposal import (fifteen views) on the ported connections and integrations: its pages, review grid and fetch jobs are not written yet |
-| `GET /panel/event/{}/import/{}/log` (`event.panel.views.google_docs_import.EventImportLogPageView`) | not ported | Google Docs proposal import (fifteen views) on the ported connections and integrations: its pages, review grid and fetch jobs are not written yet |
-| `GET /panel/event/{}/import/{}/review` (`event.panel.views.google_docs_import.EventImportReviewView`) | not ported | Google Docs proposal import (fifteen views) on the ported connections and integrations: its pages, review grid and fetch jobs are not written yet |
-| `GET /panel/event/{}/import/{}/run` (`event.panel.views.google_docs_import.EventImportRunPageView`) | not ported | Google Docs proposal import (fifteen views) on the ported connections and integrations: its pages, review grid and fetch jobs are not written yet |
 | `POST /hooks/stripe/billing` (`stripe_hooks.StripeBillingEndpointView`) | not ported | taken by the other worktree this round |
 | `POST /multiverse/panel/billing/do/connect` (`sphere.billing.BillingConnectActionView`) | not ported | billing pages: Stripe Connect and the plan portal; no Stripe client in this server |
 | `POST /multiverse/panel/billing/do/portal` (`sphere.billing.BillingPortalActionView`) | not ported | billing pages: Stripe Connect and the plan portal; no Stripe client in this server |
 | `POST /panel/event/{}/export` (`event.panel.views.konwencik_export.KonwencikExportSettingsPageView`) | not ported | Konwencik export: taken by the other worktree this round |
 | `POST /panel/event/{}/export/{}/run` (`event.panel.views.konwencik_export.KonwencikExportActionView`) | not ported | Konwencik export: taken by the other worktree this round |
-| `POST /panel/event/{}/import/{}/do/apply-field-layout` (`event.panel.views.google_docs_import.EventImportApplyFieldLayoutView`) | not ported | Google Docs proposal import (fifteen views) on the ported connections and integrations: its pages, review grid and fetch jobs are not written yet |
-| `POST /panel/event/{}/import/{}/do/import-missing-fields` (`event.panel.views.google_docs_import.EventImportMissingFieldsView`) | not ported | Google Docs proposal import (fifteen views) on the ported connections and integrations: its pages, review grid and fetch jobs are not written yet |
-| `POST /panel/event/{}/import/{}/do/refetch` (`event.panel.views.google_docs_import.EventImportRefetchView`) | not ported | Google Docs proposal import (fifteen views) on the ported connections and integrations: its pages, review grid and fetch jobs are not written yet |
-| `POST /panel/event/{}/import/{}/do/reimport-entry` (`event.panel.views.google_docs_import.EventImportLogReimportActionView`) | not ported | Google Docs proposal import (fifteen views) on the ported connections and integrations: its pages, review grid and fetch jobs are not written yet |
-| `POST /panel/event/{}/import/{}/do/retry-entry` (`event.panel.views.google_docs_import.EventImportLogRetryActionView`) | not ported | Google Docs proposal import (fifteen views) on the ported connections and integrations: its pages, review grid and fetch jobs are not written yet |
-| `POST /panel/event/{}/import/{}/do/run` (`event.panel.views.google_docs_import.EventImportRunActionView`) | not ported | Google Docs proposal import (fifteen views) on the ported connections and integrations: its pages, review grid and fetch jobs are not written yet |
-| `POST /panel/event/{}/import/{}/do/save-row` (`event.panel.views.google_docs_import.EventImportRowSaveView`) | not ported | Google Docs proposal import (fifteen views) on the ported connections and integrations: its pages, review grid and fetch jobs are not written yet |
-| `POST /panel/event/{}/import/{}/do/test` (`event.panel.views.google_docs_import.EventImportTestRowActionView`) | not ported | Google Docs proposal import (fifteen views) on the ported connections and integrations: its pages, review grid and fetch jobs are not written yet |
-| `POST /panel/event/{}/import/{}/json` (`event.panel.views.google_docs_import.EventImportJsonView`) | not ported | Google Docs proposal import (fifteen views) on the ported connections and integrations: its pages, review grid and fetch jobs are not written yet |
-| `POST /panel/event/{}/import/{}/settings` (`event.panel.views.google_docs_import.EventImportSettingsSaveView`) | not ported | Google Docs proposal import (fifteen views) on the ported connections and integrations: its pages, review grid and fetch jobs are not written yet |
 | `ANY /admin` (`django.contrib.admin.sites.AdminSite.index`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
 | `ANY /admin/(?P{}auth\|sites\|db_main)` (`django.contrib.admin.sites.AdminSite.app_index`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
 | `ANY /admin/{*}` (`django.contrib.admin.sites.AdminSite.catch_all_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
@@ -345,6 +329,12 @@ src/routes/web.rs.
 | `GET /panel/event/{}/facilitators/create` (`event.panel.views.facilitators.FacilitatorCreatePageView`) | ported | `src/routes/web.rs` |
 | `GET /panel/event/{}/facilitators/export` (`event.panel.views.export.FacilitatorExportPageView`) | ported | `src/routes/web.rs` |
 | `GET /panel/event/{}/facilitators/merge` (`event.panel.views.facilitators.FacilitatorMergePageView`) | ported | `src/routes/web.rs` |
+| `GET /panel/event/{}/import` (`event.panel.views.google_docs_import.EventImportProposalView`) | ported | `src/routes/web.rs` |
+| `GET /panel/event/{}/import/{}` (`event.panel.views.google_docs_import.EventImportProposalView`) | ported | `src/routes/web.rs` |
+| `GET /panel/event/{}/import/{}/json` (`event.panel.views.google_docs_import.EventImportJsonView`) | ported | `src/routes/web.rs` |
+| `GET /panel/event/{}/import/{}/log` (`event.panel.views.google_docs_import.EventImportLogPageView`) | ported | `src/routes/web.rs` |
+| `GET /panel/event/{}/import/{}/review` (`event.panel.views.google_docs_import.EventImportReviewView`) | ported | `src/routes/web.rs` |
+| `GET /panel/event/{}/import/{}/run` (`event.panel.views.google_docs_import.EventImportRunPageView`) | ported | `src/routes/web.rs` |
 | `GET /panel/event/{}/proposals` (`event.panel.views.proposals.ProposalsPageView`) | ported | `src/routes/web.rs` |
 | `GET /panel/event/{}/proposals/{}` (`event.panel.views.proposals.ProposalDetailPageView`) | ported | `src/routes/web.rs` |
 | `GET /panel/event/{}/proposals/{}/edit` (`event.panel.views.proposal_edit.ProposalFormPageView`) | ported | `src/routes/web.rs` |
@@ -523,6 +513,16 @@ src/routes/web.rs.
 | `POST /panel/event/{}/facilitators/create` (`event.panel.views.facilitators.FacilitatorCreatePageView`) | ported | `src/routes/web.rs` |
 | `POST /panel/event/{}/facilitators/do/bulk-action` (`event.panel.views.facilitators.FacilitatorBulkActionView`) | ported | `src/routes/web.rs` |
 | `POST /panel/event/{}/facilitators/merge` (`event.panel.views.facilitators.FacilitatorMergePageView`) | ported | `src/routes/web.rs` |
+| `POST /panel/event/{}/import/{}/do/apply-field-layout` (`event.panel.views.google_docs_import.EventImportApplyFieldLayoutView`) | ported | `src/routes/web.rs` |
+| `POST /panel/event/{}/import/{}/do/import-missing-fields` (`event.panel.views.google_docs_import.EventImportMissingFieldsView`) | ported | `src/routes/web.rs` |
+| `POST /panel/event/{}/import/{}/do/refetch` (`event.panel.views.google_docs_import.EventImportRefetchView`) | ported | `src/routes/web.rs` |
+| `POST /panel/event/{}/import/{}/do/reimport-entry` (`event.panel.views.google_docs_import.EventImportLogReimportActionView`) | ported | `src/routes/web.rs` |
+| `POST /panel/event/{}/import/{}/do/retry-entry` (`event.panel.views.google_docs_import.EventImportLogRetryActionView`) | ported | `src/routes/web.rs` |
+| `POST /panel/event/{}/import/{}/do/run` (`event.panel.views.google_docs_import.EventImportRunActionView`) | ported | `src/routes/web.rs` |
+| `POST /panel/event/{}/import/{}/do/save-row` (`event.panel.views.google_docs_import.EventImportRowSaveView`) | ported | `src/routes/web.rs` |
+| `POST /panel/event/{}/import/{}/do/test` (`event.panel.views.google_docs_import.EventImportTestRowActionView`) | ported | `src/routes/web.rs` |
+| `POST /panel/event/{}/import/{}/json` (`event.panel.views.google_docs_import.EventImportJsonView`) | ported | `src/routes/web.rs` |
+| `POST /panel/event/{}/import/{}/settings` (`event.panel.views.google_docs_import.EventImportSettingsSaveView`) | ported | `src/routes/web.rs` |
 | `POST /panel/event/{}/proposals/{}/do/accept` (`event.panel.views.proposals.ProposalAcceptActionView`) | ported | `src/routes/web.rs` one route with the action as a parameter |
 | `POST /panel/event/{}/proposals/{}/do/delete` (`event.panel.views.proposals.ProposalDeleteActionView`) | ported | `src/routes/web.rs` |
 | `POST /panel/event/{}/proposals/{}/do/hold` (`event.panel.views.proposals.ProposalHoldActionView`) | ported | `src/routes/web.rs` one route with the action as a parameter |

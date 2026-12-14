@@ -147,11 +147,6 @@ export const notes = [
     /^POST \/panel\/event\/\{\}\/export(\/\{\}\/run)?$/,
     `Konwencik export: ${otherWorktree}`,
   ),
-  missing(
-    "url",
-    /^(GET|POST) \/panel\/event\/\{\}\/import/,
-    "Google Docs proposal import (fifteen views) on the ported connections and integrations: its pages, review grid and fetch jobs are not written yet",
-  ),
   ported(
     "url",
     /^(GET|POST) \/panel\/event\/\{\}\/settings\/display$/,

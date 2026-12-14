@@ -12,8 +12,9 @@ use serde_json::{Map, Value, json};
 use laravel::prelude::*;
 
 use crate::http::context::{parse_stored, stored};
-use crate::http::handlers::panel_proposal_form::{NewSession, insert_session, normalize_duration};
+use crate::http::handlers::panel_proposal_form::normalize_duration;
 use crate::http::handlers::panel_timetable_writes::{self, Refusal, Rejection, Target};
+use crate::import::session::{NewSession, insert_session};
 use crate::mcp::args::{Args, Aware};
 use crate::mcp::json::dumps;
 use crate::mcp::tools::events::token_event;
@@ -156,6 +157,7 @@ async fn create_one(event_id: i64, draft: &Draft) -> laravel::Result<Result<Stri
                 track_ids: &track_ids,
                 status: "accepted",
                 ident: &draft.source_row_id,
+                slug_fallback: "session",
             };
             let now = stored(laravel::now().timestamp());
             let session_id = write::transaction(async |tx| insert_session(tx, event_id, &now, &row).await).await?;

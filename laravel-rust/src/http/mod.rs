@@ -63,6 +63,7 @@ pub(crate) mod handlers {
     pub(crate) mod panel_facilitator_guild;
     pub(crate) mod panel_facilitator_merge;
     pub(crate) mod panel_facilitators;
+    pub(crate) mod panel_import;
     pub(crate) mod panel_integrations;
     pub(crate) mod panel_konwencik;
     pub(crate) mod panel_personal_data;
