@@ -29,20 +29,20 @@ const CODE_LENGTH: usize = 10;
 const EMAIL_MAX_LENGTH: usize = 254;
 
 #[derive(Deserialize)]
-struct Envelope {
+pub(crate) struct Envelope {
     #[serde(rename = "type")]
-    kind: String,
+    pub(crate) kind: String,
     account: Option<String>,
-    data: EnvelopeData,
+    pub(crate) data: EnvelopeData,
 }
 
 #[derive(Deserialize)]
-struct EnvelopeData {
-    object: serde_json::Value,
+pub(crate) struct EnvelopeData {
+    pub(crate) object: serde_json::Value,
 }
 
 /// A Stripe id, or the resource it names when Stripe sent it expanded.
-fn id_of(value: Option<&serde_json::Value>) -> String {
+pub(crate) fn id_of(value: Option<&serde_json::Value>) -> String {
     match value {
         Some(serde_json::Value::String(id)) => id.clone(),
         Some(serde_json::Value::Object(resource)) => resource
@@ -54,7 +54,7 @@ fn id_of(value: Option<&serde_json::Value>) -> String {
     }
 }
 
-fn text_of<'a>(object: &'a serde_json::Value, key: &str) -> &'a str {
+pub(crate) fn text_of<'a>(object: &'a serde_json::Value, key: &str) -> &'a str {
     object.get(key).and_then(serde_json::Value::as_str).unwrap_or_default()
 }
 
@@ -75,7 +75,7 @@ fn hex_bytes(text: &str) -> Option<Vec<u8>> {
 
 /// Stripe's `WebhookSignature.verify_header`: a `v1` HMAC-SHA256 of `{t}.{payload}` under the
 /// endpoint secret, with a timestamp no older than the tolerance.
-fn signed(payload: &[u8], header: &str, secret: &str, now: i64) -> bool {
+pub(crate) fn signed(payload: &[u8], header: &str, secret: &str, now: i64) -> bool {
     if secret.is_empty() {
         return false;
     }

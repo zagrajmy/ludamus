@@ -19,6 +19,8 @@ pub(crate) struct Stripe {
     pub(crate) secret_key: String,
     #[env("STRIPE_CONNECT_WEBHOOK_SECRET")]
     pub(crate) connect_webhook_secret: String,
+    #[env("STRIPE_BILLING_WEBHOOK_SECRET")]
+    pub(crate) billing_webhook_secret: String,
 }
 
 impl Stripe {
@@ -78,6 +80,61 @@ async fn post(
     answer
         .json::<serde_json::Value>()
         .map_err(|error| ProviderError(format!("Stripe {path} answered no JSON: {error}")))
+}
+
+/// Subscription states Stripe still bills (Django's `_LIVE_SUBSCRIPTION_STATUSES`): a failed
+/// renewal is retried (`past_due`) before the subscription ends.
+const LIVE_SUBSCRIPTION_STATUSES: [&str; 3] = ["active", "trialing", "past_due"];
+
+/// Django's `SubscriptionState`: whether Stripe still bills the subscription, and the end of
+/// its latest paid period when it names one.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct SubscriptionState {
+    pub(crate) live: bool,
+    pub(crate) paid_until: Option<laravel::time::Timestamp>,
+}
+
+/// Django's `StripeBilling.read_subscription`: what a subscription on Zagrajmy's own account is
+/// now, read back because Stripe delivers its events out of order.
+pub(crate) async fn read_subscription(subscription_id: &str) -> Result<SubscriptionState, ProviderError> {
+    let key = Stripe::from_config().secret_key;
+    if key.is_empty() {
+        return Err(ProviderError("Stripe is not configured on this deployment.".to_owned()));
+    }
+    let path = format!(
+        "/subscriptions/{}",
+        url::form_urlencoded::byte_serialize(subscription_id.as_bytes()).collect::<String>()
+    );
+    let answer = client::get(format!("{API}{path}"))
+        .timeout(TIMEOUT_SECONDS.seconds())
+        .header("authorization", format!("Bearer {key}"))
+        .header("stripe-version", API_VERSION)
+        .await
+        .map_err(|error| ProviderError(format!("Stripe subscription read unreachable: {error}")))?;
+    if !answer.successful() {
+        return Err(ProviderError(format!(
+            "Stripe refused the subscription read: {}",
+            answer.status().as_u16()
+        )));
+    }
+    let subscription = answer
+        .json::<serde_json::Value>()
+        .map_err(|error| ProviderError(format!("Stripe's subscription is no JSON: {error}")))?;
+    let status = subscription
+        .pointer("/status")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or_default();
+    let period_end = subscription
+        .pointer("/items/data")
+        .and_then(serde_json::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|item| item.get("current_period_end").and_then(serde_json::Value::as_i64))
+        .max();
+    Ok(SubscriptionState {
+        live: LIVE_SUBSCRIPTION_STATUSES.contains(&status),
+        paid_until: period_end.and_then(|seconds| laravel::time::Timestamp::from_second(seconds).ok()),
+    })
 }
 
 /// The SDK's own key for a POST: random, so only its retries of one call share it.

@@ -131,7 +131,6 @@ export const notes = [
     "ANY /landing",
     "the root sphere's `/` is the landing page for visitors (home in src/routes/web.rs)",
   ),
-  missing("url", /^POST \/hooks\/stripe\/billing$/, otherWorktree),
   missing(
     "url",
     /^(GET|POST) \/multiverse\/panel\/billing/,

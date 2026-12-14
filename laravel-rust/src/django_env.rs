@@ -120,12 +120,6 @@ const CSRF_COOKIE_AGE_MINUTES: u32 = 60 * 24 * 7 * 52;
 const PARLEY_DEV_KEY_FINGERPRINT: &str = "ea6891a6b117bb28a671edec882ab38b8a26a404ad2a8832fb247bcb7f35ab4e";
 const PARLEY_DEV_MENTIONS_SECRET: &str = "parley-dev-mentions-secret-not-for-production";
 
-/// Settings this server has no feature for yet: set, they would be ignored, so it does not start.
-const NOT_PORTED: [(&str, &str); 1] = [(
-    "STRIPE_BILLING_WEBHOOK_SECRET",
-    "the yearly plan's billing webhook is not ported",
-)];
-
 /// Django's settings for a person's laptop or the test suite, and Django's own machinery: read by
 /// nothing here.
 const UNUSED: [(&str, &str); 9] = [
@@ -155,11 +149,6 @@ pub fn check(env: &Env) -> Result<(), Vec<String>> {
     let mut problems = Vec::new();
     let django_env = get(env, "ENV").unwrap_or_default();
     let deployed = !matches!(django_env.as_str(), "" | "development" | "test");
-    for (key, why) in NOT_PORTED {
-        if get(env, key).is_some() {
-            problems.push(format!("{key} is set, but {why}"));
-        }
-    }
     if let Some(mode) = get(env, "SCHEDULER_MODE")
         && mode != "dbos"
     {
@@ -375,7 +364,6 @@ mod tests {
         let problems = check(&env(&[
             ("ENV", "production"),
             ("SECRET_KEY", "s3cret"),
-            ("STRIPE_BILLING_WEBHOOK_SECRET", "hunter3"),
             ("SCHEDULER_MODE", "cron"),
             ("USE_POSTGRES", "1"),
             ("DB_NAME", "ludamus"),
@@ -385,7 +373,6 @@ mod tests {
         .unwrap_or_default();
         let text = problems.join("\n");
         for name in [
-            "STRIPE_BILLING_WEBHOOK_SECRET",
             "SCHEDULER_MODE",
             "DB_USER",
             "DB_HOST",
@@ -394,7 +381,7 @@ mod tests {
         ] {
             assert!(text.contains(name), "{name} is named: {text}");
         }
-        assert!(!text.contains("hunter"), "no value is shown: {text}");
+        assert!(!text.contains("s3cret"), "no value is shown: {text}");
         assert!(
             !text.contains("DB_NAME"),
             "a variable that is set is not reported: {text}"

@@ -515,6 +515,9 @@ fn sales_and_tools_routes(route: &mut Router) {
     route
         .post("/hooks/stripe/connect", orders::webhook)
         .without_middleware::<laravel::http::middleware::PreventRequestForgery>();
+    route
+        .post("/hooks/stripe/billing", crate::http::handlers::billing_hook::webhook)
+        .without_middleware::<laravel::http::middleware::PreventRequestForgery>();
     route.get("/panel/event/{slug}/tickets/", tickets::index);
     route.get("/panel/event/{slug}/tickets/create/", tickets::create);
     route.post("/panel/event/{slug}/tickets/create/", tickets::store);
