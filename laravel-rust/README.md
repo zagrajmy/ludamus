@@ -136,6 +136,52 @@ Props that a handler assembles with `props!` or `json!` (the page's own top
 level, the Inertia flash, the proposal wizard) have no struct, so their
 TypeScript stays hand-written.
 
+## Pixel comparison
+
+`npm run pixels -- <path...>` screenshots the same pages on Django and on this
+server and compares them pixel by pixel:
+
+```sh
+npm run build:ssr && CARGO_BUILD_JOBS=2 cargo build --release
+# every role, language, size and theme of two pages
+npm run pixels -- /about /event/autumn-open
+# one variant of one page
+npm run pixels -- --roles organizer --langs en --viewports 1280x800 \
+  --themes light /panel/event/sunhaven-festival
+# every GET route of PARITY.md, then the states behind actions
+npm run pixels -- --all
+# Django and Rust side by side, per differing region
+npm run pixels -- --crops about--player--en--1280--light
+# the two whole pages side by side, half size
+npm run pixels -- --sheet about--player--en--1280--light
+# rebuild report.html and report.json from results.jsonl
+npm run pixels -- --report
+```
+
+It needs Linux and root: each server runs on `localhost:8000` inside its own
+network namespace (`unshare -n`), on its own copy of the e2e seed
+(`mise run test:e2e:prep`; `PIXELS_SEED_DB`, `PIXELS_AUTH_DIR` and
+`PIXELS_MEDIA` name a seed kept elsewhere), so URLs, cookies and site domains
+are the same on both and nothing else on the machine is touched.
+`PIXELS_RUST_BINARY` picks a binary other than `target/release`.
+
+What is pinned so that only real differences show: device scale factor 1,
+reduced motion, animations and the caret off, fonts and images loaded,
+hydration finished on this server, the browser clock fixed to one instant,
+`Europe/Warsaw`, the language cookie, the theme in `localStorage`, and
+anything off the machine answered with a fixed stub. The viewport grows to
+the page's scroll height first, because the app shell scrolls in a container.
+
+Results land in `storage/pixels/` (`--out` or `PIXELS_OUT` to move them):
+`report.html` (worst first, the worst 60 pairs as Django / Rust / diff
+thumbnails), `report.json` (every pair: ratio at pixelmatch threshold 0.1,
+size difference, boxes of the differing regions, HTTP status, console
+errors) and `shots/` with the screenshots of differing pairs. Identical pairs
+keep no files. `--all` resumes from `results.jsonl`; `--fresh` starts over.
+Routes with `{}` take ids from the seed (`scripts/pixels/routes.mjs`); GETs
+that change state, routes this server does not have and routes the seed has
+no row for are listed as skipped.
+
 ## Benchmark
 
 [BENCHMARKS.md](BENCHMARKS.md) has the latest numbers against Django and how
