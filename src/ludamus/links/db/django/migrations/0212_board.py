@@ -7,7 +7,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
 
-    dependencies = [("db_main", "0210_cover_design")]
+    dependencies = [("db_main", "0211_session_space_optional")]
 
     operations = [
         migrations.CreateModel(
