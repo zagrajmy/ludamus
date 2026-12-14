@@ -105,6 +105,10 @@ def _organizers_rooms(moderated: frozenset[int]) -> QuerySet[Sphere]:
     return Sphere.objects.filter(pk__in=moderated, parley_organizers_enabled=True)
 
 
+def _epoch_ms(moment: datetime | None) -> int:
+    return 0 if moment is None else int(moment.timestamp() * 1000)
+
+
 def _event_room(
     event: WithAnnotations[Event, _Own],
     *,
@@ -121,6 +125,9 @@ def _event_room(
         moderating=not event.own,
         starts_at=int(event.start_time.timestamp()),
         ends_at=int(event.end_time.timestamp()),
+        # NOTE: an event keeps no creation time; its publication is the
+        # nearest record of when its chat appeared.
+        created_at=_epoch_ms(event.publication_time),
     )
 
 
@@ -145,6 +152,7 @@ def _session_room(
         moderating=not session.own,
         starts_at=int(event.start_time.timestamp()),
         ends_at=int(event.end_time.timestamp()),
+        created_at=_epoch_ms(session.creation_time),
     )
 
 

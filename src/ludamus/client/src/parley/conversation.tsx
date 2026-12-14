@@ -12,16 +12,6 @@ import {
   useState,
 } from "react";
 
-import {
-  answerOf,
-  type Bootstrap,
-  type Message,
-  type Person,
-  type ReactionChange,
-  type Result,
-  type Room,
-} from "./protocol";
-
 import type { RoomCache } from "./room-cache";
 
 import { Avatar } from "./avatar";
@@ -32,6 +22,17 @@ import { ICON_BUTTON, TitleBar } from "./header";
 import { Icon } from "./icons";
 import { useMentionPicker } from "./mentions";
 import { type Confirm, MessageItem, type MuteAction } from "./message-item";
+import { useOutbox } from "./outbox";
+import {
+  answerOf,
+  type Bootstrap,
+  type Message,
+  type Person,
+  type ReactionChange,
+  type Result,
+  type Room,
+} from "./protocol";
+import { QueuedItem } from "./queued-item";
 import { ThreadStart } from "./thread-start";
 import { type Muted, useRoom, withReactions } from "./use-room";
 
@@ -248,7 +249,6 @@ export function Conversation({
   const [body, setBody] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [sending, setSending] = useState(false);
   const [pending, setPending] = useState<(Pending & { returnTo: Element | null }) | null>(null);
   const [picking, setPicking] = useState<{ anchor: HTMLElement; messageId: number } | null>(null);
   // A room this person only moderates takes one deliberate step before
@@ -299,6 +299,21 @@ export function Conversation({
     userId: bootstrap.user.id,
   });
   const { length, tooLong } = picker;
+  // NOTE: what was answered and what the room pushed can be the same message.
+  const arrived = (message: Message) =>
+    setMessages((current) =>
+      current.some(({ id }) => id === message.id) ? current : [...current, message],
+    );
+  const outbox = useOutbox({
+    held: !room.canWrite,
+    offline,
+    onMuted: () => setMuted((current) => current ?? { until: null }),
+    onRefused: (code) => setError(errorMessage(code, copy)),
+    onSent: arrived,
+    roomId: room.id,
+    socket: agent,
+    userId: bootstrap.user.id,
+  });
   useEffect(() => {
     leave.current = () => {
       if (typingSince.current !== 0) void agent.call("stopTyping").catch(lostPing);
@@ -345,26 +360,19 @@ export function Conversation({
       ),
     );
 
-  const submit = async (event: FormEvent) => {
+  // A message goes to the outbox, never waiting on the connection: the
+  // composer is free for the next one at once, and the outbox sends it when
+  // the room can take it.
+  const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (tooLong || body.trim() === "" || sending) return;
-    setSending(true);
+    if (tooLong || body.trim() === "") return;
     setNotice(null);
+    setError(null);
     const { draft, picks } = picker;
-    const result = await answerOf(
-      agent.call<Result<Message>>("sendMessage", [{ ...draft, nonce: crypto.randomUUID() }]),
-    );
-    setSending(false);
-    if (result.ok) {
-      setMessages((current) =>
-        current.some(({ id }) => id === result.value.id) ? current : [...current, result.value],
-      );
-      setBody("");
-      picker.sent(picks);
-      setError(null);
-      typingSince.current = 0;
-    } else if (result.code === "muted") setMuted((current) => current ?? { until: null });
-    else setError(errorMessage(result.code, copy));
+    outbox.enqueue(draft);
+    setBody("");
+    picker.sent(picks);
+    typingSince.current = 0;
     composer.current?.focus();
   };
   // Every action reports how it went: a refused call names the problem, a
@@ -478,6 +486,9 @@ export function Conversation({
     });
 
   const authors = new Map(messages.map((message) => [message.authorId, message.authorName]));
+  // A queued message the room already pushed back is shown once, as sent.
+  const delivered = new Set(messages.map(({ nonce }) => nonce));
+  const waiting = outbox.queue.filter(({ nonce }) => !delivered.has(nonce));
   const shownTypists = typists.filter((id) => !blocked.has(id));
   const typing = shownTypists.length > 0 && !offline;
   const writing = room.canWrite && speaking && muted === null;
@@ -520,10 +531,7 @@ export function Conversation({
         </div>
       );
     return (
-      <form
-        className="p-[7px] pb-[max(7px,env(safe-area-inset-bottom))]"
-        onSubmit={(event) => void submit(event)}
-      >
+      <form className="p-[7px] pb-[max(7px,env(safe-area-inset-bottom))]" onSubmit={submit}>
         <label className="sr-only" htmlFor="parley-message">
           {copy.messageLabel}
         </label>
@@ -544,13 +552,12 @@ export function Conversation({
             value={body}
           />
           <button
-            aria-busy={sending}
-            aria-label={sending ? copy.sending : copy.sendLabel}
-            className="absolute end-1 bottom-1 grid size-8 place-items-center rounded-lg text-primary transition-colors hover:bg-primary-light focus-visible:outline-2 focus-visible:outline-border-focus disabled:text-foreground-muted disabled:hover:bg-transparent"
-            disabled={sending || body.trim() === "" || tooLong}
+            aria-label={copy.sendLabel}
+            className="absolute end-1 bottom-1 grid size-8 place-items-center rounded-lg text-foreground-secondary transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-border-focus disabled:text-foreground-muted disabled:hover:text-foreground-muted"
+            disabled={body.trim() === "" || tooLong}
             type="submit"
           >
-            <Icon className={`size-5 ${sending ? "animate-pulse" : ""}`} name="Send" />
+            <Icon className="size-5" name="Send" />
           </button>
         </div>
       </form>
@@ -709,6 +716,27 @@ export function Conversation({
                   </Fragment>
                 );
               })}
+              {waiting.map((item, index) => (
+                <QueuedItem
+                  choices={{
+                    discard: () => {
+                      setError(null);
+                      outbox.discard(item.nonce);
+                    },
+                    retry: () => {
+                      setError(null);
+                      outbox.retry(item.nonce);
+                    },
+                  }}
+                  copy={copy}
+                  first={index === 0 && messages.at(-1)?.authorId !== bootstrap.user.id}
+                  item={item}
+                  key={item.nonce}
+                  nameOf={(id) => picker.nameOf(id) ?? copy.typingSomeone}
+                  offline={offline}
+                  userId={bootstrap.user.id}
+                />
+              ))}
             </MessageScroller.Content>
           </MessageScroller.Viewport>
           <MessageScroller.Button

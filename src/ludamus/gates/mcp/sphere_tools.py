@@ -28,8 +28,9 @@ class _UpdateSphereSettingsInput(BaseModel):
     require_session_space: bool | None = Field(
         default=None,
         description=(
-            "Whether every scheduled session needs a space; false lets events "
-            "place sessions with only a time (meetups). Events can override it"
+            "Whether every scheduled session needs a space; false (the default) "
+            "lets a session be accepted and placed with only a time, its space "
+            "chosen later. Events can override it"
         ),
     )
     event_cover_buttons_at_bottom: bool | None = Field(

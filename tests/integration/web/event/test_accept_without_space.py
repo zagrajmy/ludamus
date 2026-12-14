@@ -68,11 +68,11 @@ class TestAcceptingWithoutASpace:
         assert item.space is None
         assert item.start_time == event.start_time
 
-    def test_the_sphere_default_requires_a_space(
+    def test_by_default_a_session_is_accepted_before_its_space_is_known(
         self, event, pending_session, manager_client, space
     ):
-        # A space exists, so the page asks for one; leaving it blank is no
-        # answer where the event requires it.
+        # Neither the sphere nor the event asks for a space, so a space that
+        # exists may still be left for later.
         assert space.event == event
 
         response = manager_client.post(
@@ -81,11 +81,19 @@ class TestAcceptingWithoutASpace:
 
         assert_response(
             response,
-            HTTPStatus.OK,
-            context_data=_rerendered(event, pending_session, space),
-            template_name="event/accept_proposal.html",
+            HTTPStatus.FOUND,
+            messages=[
+                (
+                    messages.SUCCESS,
+                    (
+                        f"Proposal '{pending_session.title}' has been accepted and "
+                        "added to the agenda."
+                    ),
+                )
+            ],
+            url=reverse("web:chronology:event", kwargs={"slug": event.slug}),
         )
-        assert not AgendaItem.objects.filter(session=pending_session).exists()
+        assert AgendaItem.objects.get(session=pending_session).space is None
 
     def test_an_event_override_wins_over_the_sphere_default(
         self, event, pending_session, manager_client, space

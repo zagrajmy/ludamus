@@ -19,6 +19,8 @@ from ludamus.pacts.guild import (
 from ludamus.pacts.slugs import unique_slug
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from ludamus.pacts.guild import (
         AssignableFacilitatorRef,
         GuildDTO,
@@ -180,17 +182,17 @@ class GuildService(GuildServiceProtocol):
         ).get(facilitator_pk)
 
     def marks_for_sessions(
-        self, *, sphere_id: int, session_pks: list[int]
+        self, *, sphere_id: int, presenter_ids: Mapping[int, int | None]
     ) -> dict[int, GuildMarkDTO]:
         return self._guilds.marks_for_sessions(
-            sphere_id=sphere_id, session_pks=session_pks
+            sphere_id=sphere_id, presenter_ids=presenter_ids
         )
 
     def mark_for_session(
-        self, *, sphere_id: int, session_pk: int
+        self, *, sphere_id: int, session_pk: int, presenter_id: int | None
     ) -> GuildMarkDTO | None:
         # A single card (the modal) shouldn't have to unpack a batch dict, and
         # a presenter-less session shouldn't have to guard the call.
         return self._guilds.marks_for_sessions(
-            sphere_id=sphere_id, session_pks=[session_pk]
+            sphere_id=sphere_id, presenter_ids={session_pk: presenter_id}
         ).get(session_pk)

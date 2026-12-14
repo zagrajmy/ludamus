@@ -28,7 +28,9 @@ from django.contrib.sites.models import Site
 from django.core.files import File
 from django.core.files.base import ContentFile
 from django.core.management import call_command
+from django.middleware.csrf import CSRF_ALLOWED_CHARS, CSRF_SECRET_LENGTH
 from django.utils import timezone
+from django.utils.crypto import get_random_string
 from django.utils.timezone import get_current_timezone
 from PIL import Image
 
@@ -59,6 +61,8 @@ from ludamus.links.db.django.models import (
     Space,
     Sphere,
     SessionAvailability,
+    Tag,
+    TagCategory,
     Ticket,
     TicketOrder,
     TicketOrderLine,
@@ -66,6 +70,7 @@ from ludamus.links.db.django.models import (
     TimeSlot,
     Track,
     User,
+    tag_search_key,
 )
 from ludamus.pacts.integrations import IntegrationImplementationId, IntegrationKind
 from ludamus.pacts.sessions import PROGRAMME_DAYS, SessionStatus
@@ -247,19 +252,36 @@ def _write_storage_state(
     session["_auth_user_backend"] = "django.contrib.auth.backends.ModelBackend"
     session["_auth_user_hash"] = user.get_session_auth_hash()
     session.create()
+    # NOTE: without a CSRF cookie up front, every cookieless request that calls
+    # get_token (the parley bootstrap fetch does, on every page) mints its own
+    # secret. One landing after a form rendered swaps the cookie under it and
+    # the form's POST 403s, so a context starts with the cookie already set.
+    csrf_secret = get_random_string(CSRF_SECRET_LENGTH, CSRF_ALLOWED_CHARS)
 
     storage_state = {
         "cookies": [
-            {
-                "name": "sessionid",
-                "value": session.session_key,
-                "domain": cookie_domain,
-                "path": "/",
-                "httpOnly": True,
-                "secure": False,
-                "sameSite": "Lax",
-            }
+            cookie
             for cookie_domain in (domain, *also_on)
+            for cookie in (
+                {
+                    "name": settings.SESSION_COOKIE_NAME,
+                    "value": session.session_key,
+                    "domain": cookie_domain,
+                    "path": "/",
+                    "httpOnly": True,
+                    "secure": False,
+                    "sameSite": "Lax",
+                },
+                {
+                    "name": settings.CSRF_COOKIE_NAME,
+                    "value": csrf_secret,
+                    "domain": cookie_domain,
+                    "path": "/",
+                    "httpOnly": settings.CSRF_COOKIE_HTTPONLY,
+                    "secure": False,
+                    "sameSite": "Lax",
+                },
+            )
         ],
         "origins": [],
     }
@@ -2569,6 +2591,9 @@ def main() -> None:
     _, sphere = _create_site(sphere_domain, name="E2E Test")
 
     _ensure_spheres_for_all_sites()
+    # NOTE: the seeded events are conventions, every session in a room. A space
+    # is optional by default now; the meetup event below opts out on its own.
+    Sphere.objects.update(require_session_space=True)
 
     # Test user for authenticated e2e tests
     tester = _create_test_user()
@@ -3037,9 +3062,24 @@ def main() -> None:
     )
 
     _seed_feed_cards_sphere(tester)
+    _create_board_tags()
     # Seeded accounts have browsed in English, the language the suite reads,
     # so a notification raised before their first request still reads in it.
     User.objects.update(language="en")
+
+
+def _create_board_tags() -> None:
+    # The listing form's tag picker, driven by board.auth.spec.ts. Tags are
+    # global, so the category is one no other spec filters by.
+    category = TagCategory.objects.create(name="Game system", slug="game-system")
+    for name, slug in (
+        ("Blades in the Dark", "blades-in-the-dark"),
+        ("Dungeons & Dragons", "dungeons-and-dragons"),
+        ("Mörk Borg", "mork-borg"),
+    ):
+        Tag.objects.create(
+            category=category, name=name, slug=slug, search_key=tag_search_key(name)
+        )
 
 
 def _seed_feed_cards_sphere(tester: User) -> None:

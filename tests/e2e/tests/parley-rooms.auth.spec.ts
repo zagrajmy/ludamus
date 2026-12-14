@@ -76,6 +76,11 @@ test("Chats from every sphere and party sit in one list, each saying what it is"
       "/agents/parley-sphere-agent/1",
       "/agents/parley-sphere-agent/2",
     ]);
+  // NOTE: the feed's getActivity answer replaces what the client holds, so
+  // news pushed ahead of it is wiped; the real Worker never answers late.
+  await expect
+    .poll(() => worker.called("getActivity").map(({ url }) => new URL(url).pathname))
+    .toContain("/agents/parley-sphere-agent/2");
   worker.push(
     "room.activity",
     { at: Date.now(), latestMessageId: 4, mentionedBy: [], roomId: elsewhere.id },
@@ -108,6 +113,47 @@ test("Chats from every sphere and party sit in one list, each saying what it is"
   await panel.getByRole("button", { name: copy.backLabel }).click();
   await roomButton(panel, copy.eventRoom).click();
   await expect(panel.getByText(copy.emptyEvent)).toBeVisible();
+});
+
+test("The latest activity leads the list, and a new chat with no messages counts from when it began", async ({
+  page,
+}) => {
+  const hour = 60 * 60 * 1000;
+  const now = Date.now();
+  const longTalk: Conversation = {
+    ...party,
+    createdAt: now - 240 * hour,
+    id: "conversation:31",
+    name: "Long talk",
+    title: "Long talk",
+  };
+  const fresh: Conversation = {
+    ...party,
+    createdAt: now - hour,
+    id: "conversation:32",
+    kind: "group",
+    name: "Fresh group",
+    title: "Fresh group",
+  };
+  const quietSession = { ...elsewhere, createdAt: now - 72 * hour, sphere: 1 };
+  await routeBootstrap(page, [
+    { canMessage: true, conversations: [longTalk, fresh], rooms: [organizers, quietSession] },
+  ]);
+  await FakeWorker.install(page, {
+    [longTalk.id]: { at: now - 2 * hour, mentionedBy: [], unread: false },
+  });
+
+  await page.goto("/");
+  await launcherOf(page).click();
+  const rows = panelOf(page)
+    .getByRole("navigation", { name: copy.roomsLabel })
+    .getByRole("listitem");
+  await expect(rows).toHaveText([
+    /Fresh group/u,
+    /Long talk/u,
+    new RegExp(quietSession.title, "u"),
+    new RegExp(organizers.title, "u"),
+  ]);
 });
 
 test("A party's chat belongs to the party: nobody renames or leaves it there", async ({ page }) => {

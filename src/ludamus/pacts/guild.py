@@ -23,6 +23,8 @@ from typing import TYPE_CHECKING, Literal, NamedTuple, Protocol, TypedDict
 from pydantic import BaseModel, ConfigDict
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from ludamus.pacts.images import UploadedFileProtocol
 
 
@@ -163,7 +165,7 @@ class GuildRepositoryProtocol(Protocol):
     ) -> dict[int, GuildMarkDTO]: ...
     @staticmethod
     def marks_for_sessions(
-        *, sphere_id: int, session_pks: list[int]
+        *, sphere_id: int, presenter_ids: Mapping[int, int | None]
     ) -> dict[int, GuildMarkDTO]: ...
 
 
@@ -192,8 +194,8 @@ class GuildServiceProtocol(Protocol):
         self, *, sphere_id: int, facilitator_pk: int
     ) -> GuildMarkDTO | None: ...
     def marks_for_sessions(
-        self, *, sphere_id: int, session_pks: list[int]
+        self, *, sphere_id: int, presenter_ids: Mapping[int, int | None]
     ) -> dict[int, GuildMarkDTO]: ...
     def mark_for_session(
-        self, *, sphere_id: int, session_pk: int
+        self, *, sphere_id: int, session_pk: int, presenter_id: int | None
     ) -> GuildMarkDTO | None: ...

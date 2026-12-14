@@ -38,6 +38,10 @@ class ParleyRoomDTO(BaseModel):
     # room has neither.
     ends_at: int | None = Field(default=None, exclude=True)
     starts_at: int | None = Field(default=None, exclude=True)
+    # When the room came to be, in epoch milliseconds like the Worker's
+    # activity times; 0 when nothing records it. The chat list ranks a room
+    # with no messages by it.
+    created_at: int = Field(default=0, serialization_alias="createdAt")
     # "<kind>:<name>", as the Worker and the browser know the room.
     id: str = ""
 
@@ -197,6 +201,8 @@ class ParleyConversationDTO(BaseModel):
     can_write: bool = Field(serialization_alias="canWrite")
     is_admin: bool = Field(serialization_alias="isAdmin")
     members: list[ParleyPersonDTO]
+    # Epoch milliseconds, like the Worker's activity times.
+    created_at: int = Field(default=0, serialization_alias="createdAt")
 
 
 class ParleyBootstrapDTO(BaseModel):

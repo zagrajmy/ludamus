@@ -37,11 +37,14 @@
                         {% include "event/_schedule_day_header.html" with day_count=schedule_days|length controls=day.panel_id %}
                         <div id="{{ day.panel_id }}" data-day-panel>
                             {% for hour in day.hours %}
-                                <div class="time-slot-section scroll-mt-24"
+                                {# Off-screen hours skip style and layout, so a filter keystroke or a theme #}
+                                {# switch costs what is on screen. The clip margin keeps focus rings and #}
+                                {# the now pill from being cut at an hour's edge by the paint containment. #}
+                                <div class="time-slot-section scroll-mt-24 [content-visibility:auto] [contain-intrinsic-size:auto_7.5rem] [overflow-clip-margin:1rem]"
                                      id="slot-{{ hour.slot_key }}"
                                      data-slot-hour="{{ hour.slot_key }}">
                                     <div class="px-2 pt-3 pb-1 text-[0.7rem] font-bold tabular-nums tracking-wide text-foreground-muted">
-                                        {{ hour.start|time:"H:i" }}
+                                        {{ hour.clock }}
                                         {% if hour.is_repeated %}<span class="ml-1 text-[0.6rem]">{{ hour.start.tzname }}</span>{% endif %}
                                     </div>
                                     {# Not divide-y: it draws a stray divider under the last visible #}
@@ -80,7 +83,7 @@
                        href="#slot-{{ hour.slot_key }}"
                        draggable="false"
                        data-rail-hour="{{ hour.slot_key }}"
-                       aria-label="{% blocktranslate with time=hour.start|time:'H:i' day=day.day_start|date:'l' %}Jump to {{ day }} {{ time }}{% endblocktranslate %}{% if hour.is_repeated %} {{ hour.start.tzname }}{% endif %}">{{ hour.start|time:"H" }}{% if hour.is_repeated %}<span class="block text-[0.5rem]">{{ hour.start.tzname }}</span>{% endif %}</a>
+                       aria-label="{{ hour.jump_label }}{% if hour.is_repeated %} {{ hour.start.tzname }}{% endif %}">{{ hour.rail_hour }}{% if hour.is_repeated %}<span class="block text-[0.5rem]">{{ hour.start.tzname }}</span>{% endif %}</a>
                 {% endfor %}
             {% endfor %}
         </nav>

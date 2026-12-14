@@ -26,6 +26,7 @@ export type Copy = Record<
   | "deleteLabel"
   | "detailsLabel"
   | "directMessage"
+  | "discardMessage"
   | "emptyDirect"
   | "emptyEncounter"
   | "emptyEvent"
@@ -99,6 +100,7 @@ export type Copy = Record<
   | "nobodyBlocked"
   | "nobodyFound"
   | "noEmoji"
+  | "notSent"
   | "offline"
   | "onThisPage"
   | "organizerPlaceholder"
@@ -158,6 +160,7 @@ export type Copy = Record<
   | "unreadCountFew"
   | "unreadCountMany"
   | "unreadCountOne"
+  | "waitingToSend"
   | "writeAsOrganizer"
   | "writePlaceholder"
   | "writingRestored"
@@ -172,6 +175,8 @@ export type Person = { avatarUrl: string; id: string; name: string };
 // people in it now, its member among them.
 export type ConversationInfo = {
   canWrite: boolean;
+  // Epoch milliseconds, like RoomActivity's `at`.
+  createdAt: number;
   id: string;
   isAdmin: boolean;
   kind: "direct" | "encounter" | "group" | "party" | "staff";
@@ -187,6 +192,8 @@ export type Room = {
   canModerate: boolean;
   canWrite: boolean;
   conversation?: ConversationInfo;
+  // When it came to be, in epoch milliseconds; 0 when nothing records it.
+  createdAt: number;
   id: string;
   kind: "conversation" | "event" | "organizers" | "session";
   // Here only because this person moderates its sphere: they are not in it.

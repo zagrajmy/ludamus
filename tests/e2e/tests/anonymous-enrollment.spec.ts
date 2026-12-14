@@ -138,3 +138,17 @@ test("a visitor signs up with a code, waits for a full session, and gives both b
     facts: { code, name, lanternWalk: (await walk.dialog.innerText()).trim() },
   });
 });
+
+test.describe("On a phone", () => {
+  test.use({ viewport: { height: 740, width: 360 } });
+
+  test("the players list opens whole on screen and says nothing of an empty waiting list", async ({
+    page,
+  }) => {
+    await page.goto(EVENT_URL);
+    const { roster } = await openRoster(page, "Lantern Walk");
+
+    await expect(roster).toBeInViewport({ ratio: 1 });
+    await expect(roster.getByRole("heading", { name: "Waiting List" })).toBeHidden();
+  });
+});

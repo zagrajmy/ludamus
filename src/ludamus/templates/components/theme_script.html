@@ -22,9 +22,13 @@
         document.documentElement.style.colorScheme = resolved;
         syncThemeColor();
 
-        // Force repaint then remove
-        window.getComputedStyle(css).opacity;
-        document.head.removeChild(css);
+        // NOTE: two frames let the new colours paint under the pause without
+        // forcing a synchronous style pass over the whole page.
+        requestAnimationFrame(function() {
+            requestAnimationFrame(function() {
+                css.remove();
+            });
+        });
     }
 
     function setTheme(theme) {

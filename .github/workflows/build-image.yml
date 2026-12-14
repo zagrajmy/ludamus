@@ -1,8 +1,10 @@
 name: Build production image
 
-# First step of moving image builds off the production host: CI builds the
-# prod image and pushes it to GHCR. The deploy still builds on the host for
-# now; a follow-up switches prod.yaml/deploy to pull this prebuilt image.
+# Builds the prod image for every commit on main and pushes it to GHCR as
+# sha-<commit> and latest. deploy-coolify.yml deploys that sha tag when it is
+# there rather than building the commit again, so this job is what keeps a
+# production deploy short. It also scans the image and keeps its SBOM;
+# audit.yml rescans `latest` weekly.
 
 on:
   push:
@@ -49,7 +51,7 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          # Build-only values; runtime config comes from .env.local on the host.
+          # Build-only values; the deploy syncs runtime config to Coolify.
           build-args: |
             ENV=production
             DJANGO_SETTINGS_MODULE=ludamus.edges.settings

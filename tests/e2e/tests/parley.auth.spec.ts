@@ -196,14 +196,16 @@ test("The chat window floats where it is dragged, and stays there", async ({ pag
     })
     .toEqual([900 - 16, 600 - 16]);
 
-  // A phone gets it full screen, whatever spot was saved, and no drag.
+  // A phone gets it full screen, whatever spot was saved, and no drag. A
+  // pull down closes it instead (parley-phone.auth.spec.ts), so this drag
+  // goes sideways and up.
   await page.setViewportSize({ height: 844, width: 390 });
   await expect
     .poll(async () => await panel.boundingBox())
     .toEqual({ height: 844, width: 390, x: 0, y: 0 });
-  await page.mouse.move(120, 20);
+  await page.mouse.move(120, 40);
   await page.mouse.down();
-  await page.mouse.move(200, 300, { steps: 4 });
+  await page.mouse.move(300, 10, { steps: 4 });
   await page.mouse.up();
   expect(await panel.boundingBox()).toEqual({ height: 844, width: 390, x: 0, y: 0 });
 });

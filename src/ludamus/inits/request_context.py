@@ -6,7 +6,6 @@ from django.http import HttpRequest, HttpResponseBase, HttpResponseRedirect
 from django.urls import reverse
 from django.utils.translation import gettext as _
 
-from ludamus.inits.repositories import Repositories
 from ludamus.pacts.errors import NotFoundError
 from ludamus.pacts.ids import UserId
 from ludamus.pacts.services import AuthenticatedRequestContext, RequestContext
@@ -32,15 +31,15 @@ class RequestContextMiddleware:
         if request.path.startswith(settings.MIDDLEWARE_SKIP_PREFIXES):
             return self.get_response(request)
 
-        sphere_repository = Repositories().spheres
-        root_sphere = sphere_repository.read_by_domain(settings.ROOT_DOMAIN)
+        sites = request.services.sites
+        root_sphere = sites.read_by_domain(settings.ROOT_DOMAIN)
         try:
             # On the root domain (the common case) the current sphere IS the
             # root sphere; skip the second identical lookup.
             current_sphere = (
                 root_sphere
                 if request.get_host() == settings.ROOT_DOMAIN
-                else sphere_repository.read_by_domain(request.get_host())
+                else sites.read_by_domain(request.get_host())
             )
         except NotFoundError:
             host = request.get_host().split(":", 1)[0]

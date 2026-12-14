@@ -21,7 +21,11 @@ def attach_guild_marks(
     if not sessions_data:
         return
     marks = guilds.marks_for_sessions(
-        sphere_id=sphere_id, session_pks=list(sessions_data)
+        sphere_id=sphere_id,
+        presenter_ids={
+            session_pk: data.session.presenter_id
+            for session_pk, data in sessions_data.items()
+        },
     )
     for session_pk, data in sessions_data.items():
         data.guild = marks.get(session_pk)

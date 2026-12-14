@@ -93,9 +93,9 @@ class FakeGuilds:
         return {pk: _mark() for pk in facilitator_pks if pk == FACILITATOR_PK}
 
     @staticmethod
-    def marks_for_sessions(*, sphere_id, session_pks):
+    def marks_for_sessions(*, sphere_id, presenter_ids):
         assert sphere_id == SPHERE_PK
-        return {pk: _mark() for pk in session_pks if pk == SESSION_PK}
+        return {pk: _mark() for pk in presenter_ids if pk == SESSION_PK}
 
     def slug_exists(self, *, sphere_id, slug):
         self.calls.append(("slug_exists", sphere_id, slug))
@@ -393,9 +393,14 @@ class TestMarks:
         service = _service(FakeGuilds())
 
         assert service.marks_for_sessions(
-            sphere_id=SPHERE_PK, session_pks=[SESSION_PK, 1]
+            sphere_id=SPHERE_PK, presenter_ids={SESSION_PK: None, 1: None}
         ) == {SESSION_PK: _mark()}
-        assert service.mark_for_session(sphere_id=SPHERE_PK, session_pk=SESSION_PK) == (
-            _mark()
+        assert service.mark_for_session(
+            sphere_id=SPHERE_PK, session_pk=SESSION_PK, presenter_id=None
+        ) == (_mark())
+        assert (
+            service.mark_for_session(
+                sphere_id=SPHERE_PK, session_pk=1, presenter_id=None
+            )
+            is None
         )
-        assert service.mark_for_session(sphere_id=SPHERE_PK, session_pk=1) is None

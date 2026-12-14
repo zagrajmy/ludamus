@@ -41,6 +41,8 @@ jobs:
     # rollback behind a stuck run.
     timeout-minutes: 60
     permissions:
+      # Reads whether build-image.yml is still building this commit.
+      actions: read
       contents: read
       packages: write
     environment:
@@ -127,8 +129,6 @@ jobs:
                    | {key: .key, value: (.value | tostring), is_preview: false}]' \
             > envs.json
 
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-
       - name: Log in to GHCR
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -136,10 +136,65 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # build-image.yml already pushes this tag for main commits. Building here
-      # anyway removes the race against that workflow and allows deploying a
-      # non-main commit; the shared GHA cache makes it near-free either way.
+      # NOTE: build-image.yml pushes sha-<commit> for every push to main,
+      # normally before this job gets this far. Building that commit a second
+      # time downloads the whole layer cache (about 2 GB) to run the last
+      # Dockerfile step again: 70 to 110 s for an image that is already in the
+      # registry. So an image that is there is deployed as it is, and one
+      # build-image.yml is still building is waited for, which is sooner than
+      # a second build started now. Everything else builds below as before: a
+      # commit nothing has built (staging, a commit off main), and any
+      # Environment armed for source maps, which the build itself uploads.
+      - name: Look for the image already built for this commit
+        id: prebuilt
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IMAGE: ghcr.io/${{ github.repository }}:sha-${{ inputs.sha }}
+          TARGET_SHA: ${{ inputs.sha }}
+          SOURCEMAPS_ARMED: ${{ secrets.POSTHOG_CLI_TOKEN != '' && vars.POSTHOG_CLI_ENV_ID != '' }}
+        run: |
+          set -euo pipefail
+          build_here() {
+            echo "$1: building the image here"
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          }
+          image_pushed() {
+            docker manifest inspect "$IMAGE" > /dev/null 2>&1
+          }
+          # A failed lookup counts as no build running, so the worst a broken
+          # API call does is today's build.
+          build_running() {
+            local run_id
+            run_id="$(gh api \
+              "repos/$GITHUB_REPOSITORY/actions/workflows/build-image.yml/runs?head_sha=$TARGET_SHA&per_page=1" \
+              --jq '.workflow_runs[0] | select(.status == "in_progress") | .id' \
+              2> /dev/null)" || return 1
+            [ -n "$run_id" ]
+          }
+          if [ "$SOURCEMAPS_ARMED" = true ]; then
+            build_here "source maps are armed"
+          fi
+          deadline=$((SECONDS + 300))
+          until image_pushed; do
+            if [ "$SECONDS" -ge "$deadline" ] || ! build_running; then
+              # The build may have pushed between the two checks above.
+              if image_pushed; then
+                break
+              fi
+              build_here "no image for $TARGET_SHA in the registry"
+            fi
+            echo "build-image.yml is still building $TARGET_SHA: waiting"
+            sleep 5
+          done
+          echo "deploying the image already pushed for $TARGET_SHA"
+          echo "found=true" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        if: steps.prebuilt.outputs.found != 'true'
+
       - name: Build and push image
+        if: steps.prebuilt.outputs.found != 'true'
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: .

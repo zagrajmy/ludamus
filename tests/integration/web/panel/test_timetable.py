@@ -46,10 +46,13 @@ def open_hours_event_fixture(sphere):
     # one, which leaves its local clock window at a ragged 01:00-02:00. The
     # grid is drawn from those hours, so pin them to whole local ones.
     start = datetime(2026, 8, 6, 8, 0, tzinfo=UTC)  # 10:00 in Warsaw
+    # NOTE: these grids are a convention's, every session in a room, so no
+    # "No space" column; test_timetable_without_space covers the other kind.
     return EventFactory(
         sphere=sphere,
         start_time=start,
         end_time=start + timedelta(minutes=OPEN_MINUTES),
+        require_session_space=True,
     )
 
 
@@ -771,6 +774,7 @@ class TestPanelBaseHeader:
         event = EventFactory(
             sphere=sphere,
             slug="one-day",
+            require_session_space=True,
             start_time=datetime(2026, 8, 6, 9, 0, tzinfo=UTC),
             end_time=datetime(2026, 8, 6, 18, 0, tzinfo=UTC),
             publication_time=datetime(2026, 7, 1, 9, 0, tzinfo=UTC),
@@ -798,6 +802,7 @@ class TestPanelBaseHeader:
         event = EventFactory(
             sphere=sphere,
             slug="multi-day",
+            require_session_space=True,
             start_time=datetime(2026, 8, 6, 9, 0, tzinfo=UTC),
             end_time=datetime(2026, 8, 8, 12, 0, tzinfo=UTC),
             publication_time=datetime(2026, 7, 1, 9, 0, tzinfo=UTC),

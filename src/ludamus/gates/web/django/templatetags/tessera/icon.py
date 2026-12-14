@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from functools import lru_cache
 from typing import TYPE_CHECKING
 
 from django.conf import settings
@@ -19,7 +20,7 @@ from ._registry import register
 from .clsx import clsx
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Hashable, Mapping
 
 logger = logging.getLogger(__name__)
 
@@ -41,8 +42,6 @@ def icon(name: str, *, variant: str = "outline", **kwargs: object) -> str:
     Raises:
         IconDoesNotExist: If the icon name is invalid and ``DEBUG`` is ``True``.
     """
-    renderer = _VARIANT_RENDERERS[variant]
-
     # NOTE: No `align-middle` here. Preflight already gives every svg
     # `vertical-align: middle` in @layer base, where a caller's `align-*`
     # overrides it; a utility here would tie with the caller's, and the one
@@ -52,10 +51,34 @@ def icon(name: str, *, variant: str = "outline", **kwargs: object) -> str:
         kwargs |= {"style": escape(s)}
 
     try:
-        # heroicons already returns a SafeString.
-        return renderer(name, **kwargs)
+        return _render(variant=variant, name=name, kwargs=kwargs)
     except IconDoesNotExist:
         if settings.DEBUG:
             raise
         logger.warning("Icon %r (variant=%s) not found, rendering empty", name, variant)
         return ""
+
+
+def _render(*, variant: str, name: str, kwargs: Mapping[str, Hashable]) -> str:
+    renderer = _VARIANT_RENDERERS[variant]
+    # NOTE: 1 and True are equal and hash alike but render differently, so
+    # each value's type is part of the key.
+    attrs = tuple((key, value, type(value)) for key, value in kwargs.items())
+    try:
+        hash(attrs)
+    except TypeError:
+        # NOTE: An unhashable attribute value cannot key the memo.
+        return renderer(name, **kwargs)
+    return _rendered(variant=variant, name=name, attrs=attrs)
+
+
+# NOTE: heroicons parses each SVG once but copies and serialises the tree on
+# every call, about 50 microseconds an icon, and a page draws dozens of the same few.
+# The markup is a pure function of these arguments, so it is kept rather than
+# rebuilt. A miss raises instead of being cached, so a missing icon still logs.
+@lru_cache(maxsize=1024)
+def _rendered(
+    *, variant: str, name: str, attrs: tuple[tuple[str, Hashable, type], ...]
+) -> str:
+    # heroicons already returns a SafeString.
+    return _VARIANT_RENDERERS[variant](name, **{key: value for key, value, _ in attrs})

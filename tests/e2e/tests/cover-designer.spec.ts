@@ -33,15 +33,6 @@ const openDesigner = async (page: Page, url = SETTINGS_URL): Promise<Locator> =>
   return dialog;
 };
 
-/** A file dragged in from the desktop, as the drop event carries it. */
-const droppedFile = (page: Page, file: { name: string; type: string; base64: string }) =>
-  page.evaluateHandle(({ base64, name, type }) => {
-    const bytes = Uint8Array.from(atob(base64), (char) => char.codePointAt(0)!);
-    const transfer = new DataTransfer();
-    transfer.items.add(new File([bytes], name, { type }));
-    return transfer;
-  }, file);
-
 /** A point on the preview, as fractions of its width and height. */
 const spot = async (preview: Locator, x: number, y: number) => {
   const box = (await preview.boundingBox())!;
@@ -188,7 +179,7 @@ test.describe("Cover designer on the event settings", () => {
     await expect(texts.getByRole("button", { exact: true, name: "od 10:00" })).toHaveCount(0);
 
     const facts = {
-      texts: await texts.getByRole("listitem").allInnerTexts(),
+      texts: [await texts.getByRole("listitem").innerText()],
       words: await words.inputValue(),
     };
     await attachArtifacts(test.info(), { name: "cover-designer-texts", region: dialog, facts });
@@ -252,14 +243,9 @@ test.describe("Cover designer on the event settings", () => {
     const preview = dialog.getByRole("img", { name: "Cover preview" });
     const positions = dialog.getByRole("radiogroup", { name: "Position" });
 
-    const logo = await droppedFile(page, {
-      base64: PIXEL_PNG.toString("base64"),
-      name: "venue-logo.png",
-      type: "image/png",
+    await preview.drop({
+      files: { buffer: PIXEL_PNG, name: "venue-logo.png", mimeType: "image/png" },
     });
-    await preview.dispatchEvent("dragenter", { dataTransfer: logo });
-    await preview.dispatchEvent("dragover", { dataTransfer: logo });
-    await preview.dispatchEvent("drop", { dataTransfer: logo });
     await expect(
       items.getByRole("button", { exact: true, name: "venue-logo.png" }),
     ).toHaveAttribute("aria-current", "true");
@@ -281,12 +267,9 @@ test.describe("Cover designer on the event settings", () => {
       "true",
     );
 
-    const notes = await droppedFile(page, {
-      base64: btoa("hello"),
-      name: "notes.txt",
-      type: "text/plain",
+    await preview.drop({
+      files: { buffer: Buffer.from("hello"), name: "notes.txt", mimeType: "text/plain" },
     });
-    await preview.dispatchEvent("drop", { dataTransfer: notes });
     await expect(
       dialog.getByRole("status").filter({ hasText: "notes.txt is not an image." }),
     ).toBeVisible();
@@ -298,7 +281,7 @@ test.describe("Cover designer on the event settings", () => {
     await dialog.getByRole("button", { name: "Remove “venue-logo.png”" }).click();
     await expect(items.getByRole("listitem")).toHaveCount(1);
 
-    const facts = { items: await items.getByRole("listitem").allInnerTexts() };
+    const facts = { items: [await items.getByRole("listitem").innerText()] };
     await attachArtifacts(test.info(), { name: "cover-designer-logo", region: dialog, facts });
     await assertNoCspViolations(page);
   });
@@ -308,12 +291,9 @@ test.describe("Cover designer on the event settings", () => {
     const photoTile = dialog.getByRole("radio", { name: "Your image" });
     const accent = dialog.getByRole("slider", { name: "Accent" });
 
-    const photo = await droppedFile(page, {
-      base64: PIXEL_PNG.toString("base64"),
-      name: "great-hall.png",
-      type: "image/png",
+    await photoTile.drop({
+      files: { buffer: PIXEL_PNG, name: "great-hall.png", mimeType: "image/png" },
     });
-    await dialog.getByText("Your image").dispatchEvent("drop", { dataTransfer: photo });
     await expect(photoTile).toBeChecked();
     await expect(accent).toBeHidden();
     await expect(dialog.getByText("great-hall.png")).toBeVisible();
@@ -388,13 +368,11 @@ test.describe("Cover designer on the event settings", () => {
     page,
   }) => {
     const designAndSave = async (dialog: Locator, words: string) => {
-      const photo = await droppedFile(page, {
-        base64: PIXEL_PNG.toString("base64"),
-        name: "hall.png",
-        type: "image/png",
+      const photoTile = dialog.getByRole("radio", { name: "Your image" });
+      await photoTile.drop({
+        files: { buffer: PIXEL_PNG, name: "hall.png", mimeType: "image/png" },
       });
-      await dialog.getByText("Your image").dispatchEvent("drop", { dataTransfer: photo });
-      await expect(dialog.getByRole("radio", { name: "Your image" })).toBeChecked();
+      await expect(photoTile).toBeChecked();
       await dialog.getByRole("button", { name: "Add text" }).click();
       await dialog.getByRole("textbox", { name: "Text", exact: true }).fill(words);
       await dialog.getByRole("button", { name: "Use cover" }).click();
@@ -479,10 +457,7 @@ test.describe("Cover designer on the event settings", () => {
 
     const facts = {
       background: "Your image",
-      texts: await reopened
-        .getByRole("list", { name: "On the cover" })
-        .getByRole("listitem")
-        .allInnerTexts(),
+      texts: [await onCover.getByRole("listitem").innerText()],
     };
     await attachArtifacts(test.info(), {
       name: "cover-designer-restored",

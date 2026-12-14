@@ -44,6 +44,7 @@ def _watched_room(session, *, can_write=True):
         moderating=True,
         starts_at=int(event.start_time.timestamp()),
         ends_at=int(event.end_time.timestamp()),
+        created_at=int(session.creation_time.timestamp() * 1000),
     )
 
 
@@ -218,6 +219,7 @@ class TestChatModerationPageView:
             moderating=True,
             starts_at=int(event.start_time.timestamp()),
             ends_at=int(event.end_time.timestamp()),
+            created_at=int(event.publication_time.timestamp() * 1000),
         )
         group = ParleyModeratedEventDTO(title=event.name, slug=event.slug, rooms=[room])
 

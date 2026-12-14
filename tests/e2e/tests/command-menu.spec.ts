@@ -26,7 +26,7 @@ test.describe("Command menu", () => {
   });
 
   test("the navbar button opens it and hands focus back on close", async ({ page }) => {
-    const opener = page.getByRole("button", { name: "Open command menu" });
+    const opener = page.getByRole("button", { name: "Search", exact: true });
     await opener.click();
     await expect(page.getByRole("dialog", { name: "Command menu" })).toBeVisible();
 
@@ -83,7 +83,7 @@ test.describe("Command menu", () => {
     // A session cookie reports -1: the choice would be gone on restart.
     expect(cookie?.expires).toBeGreaterThan(Date.now() / 1000);
 
-    await page.getByRole("button", { name: "Otwórz menu poleceń" }).click();
+    await page.getByRole("button", { name: "Szukaj", exact: true }).click();
     const menu = page.getByRole("dialog", { name: "Menu poleceń" });
     await menu.getByRole("combobox").fill("language");
     await expect(menu.getByRole("option")).toHaveText([/Język\s*Polski/, /Polski/, /English/]);

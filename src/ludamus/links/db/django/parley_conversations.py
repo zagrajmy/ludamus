@@ -344,6 +344,7 @@ def _conversation_for(
         ),
         is_admin=own.is_admin,
         members=[_person(member.user) for member in members],
+        created_at=int(conversation.created_at.timestamp() * 1000),
     )
 
 

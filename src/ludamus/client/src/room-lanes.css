@@ -64,8 +64,8 @@
    duration instead of riding whatever the pointer happens to hover. */
 .room-lanes-panning,
 .room-lanes-panning *,
-body:has(.room-lanes-panning),
-body:has(.room-lanes-panning) * {
+.room-lanes-page-panning,
+.room-lanes-page-panning * {
   cursor: grabbing;
 }
 

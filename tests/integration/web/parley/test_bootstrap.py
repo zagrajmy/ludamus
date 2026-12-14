@@ -108,6 +108,7 @@ def test_returns_scoped_rooms_and_verifiable_capability(
             "canWrite": True,
             "canModerate": True,
             "moderating": False,
+            "createdAt": 0,
         },
         {
             "id": f"event:{sphere.pk}:{event.pk}",
@@ -117,6 +118,7 @@ def test_returns_scoped_rooms_and_verifiable_capability(
             "canWrite": True,
             "canModerate": False,
             "moderating": False,
+            "createdAt": int(event.publication_time.timestamp() * 1000),
         },
         {
             "id": f"session:{sphere.pk}:{confirmed.pk}",
@@ -126,6 +128,7 @@ def test_returns_scoped_rooms_and_verifiable_capability(
             "canWrite": True,
             "canModerate": False,
             "moderating": False,
+            "createdAt": int(confirmed.creation_time.timestamp() * 1000),
         },
         {
             "id": f"session:{sphere.pk}:{facilitated.pk}",
@@ -135,6 +138,7 @@ def test_returns_scoped_rooms_and_verifiable_capability(
             "canWrite": False,
             "canModerate": False,
             "moderating": False,
+            "createdAt": int(facilitated.creation_time.timestamp() * 1000),
         },
     ]
     assert payload["agentHost"] == "parley.example.com"

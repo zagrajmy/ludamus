@@ -50,6 +50,10 @@ test.describe("Facilitator merge target", () => {
     }
     await page.getByRole("button", { name: "Merge selected" }).click();
     await page.getByRole("button", { name: "Review and merge" }).click();
+    // NOTE: the radios are interactive as soon as the HTML parses, but htmx
+    // binds the target's change trigger only on DOMContentLoaded, which waits
+    // for the deferred module scripts. waitForURL waits for "load".
+    await page.waitForURL(/[?&]confirm=1/);
 
     const targets = group(page, "Merge target").getByRole("radio");
     await expect(targets.first()).toBeChecked();

@@ -26,6 +26,8 @@ class TestPlacingASessionWithoutASpace:
     def test_an_event_that_requires_a_space_refuses_it(
         self, panel_client, event, proposal_category
     ):
+        event.require_session_space = True
+        event.save()
         session = make_timetable_session(proposal_category, status="accepted")
 
         response = _assign(panel_client, event, session)

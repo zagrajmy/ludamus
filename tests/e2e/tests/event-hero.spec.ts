@@ -166,3 +166,42 @@ test.describe("Big event hero", () => {
     await expect(hero).toHaveCSS("border-top-left-radius", "0px");
   });
 });
+
+// Outfit arrives after the first paint on a slow connection. The fallback the
+// page paints with has to wrap the hero where Outfit does, or the schedule
+// jumps when the font swaps in. The font is held until the page has painted
+// so the swap happens on cue, whatever the machine's speed.
+test.describe("Big event hero while the web font loads", () => {
+  test("keeps the schedule in place when Outfit swaps in", async ({ page }) => {
+    let releaseFont = () => {};
+    const fontHeld = new Promise<void>((resolve) => {
+      releaseFont = resolve;
+    });
+    await page.route(/\/outfit-[^/]*\.woff2$/, async (route) => {
+      await fontHeld;
+      await route.continue();
+    });
+
+    await page.goto("/event/kapitularz-2025-anonymized/", { waitUntil: "domcontentloaded" });
+    const schedule = page.getByRole("heading", { name: "Sessions", exact: true, level: 2 });
+    await expect(schedule).toBeVisible();
+    await page.evaluate(async () => {
+      // NOTE: a narrow system font can hide a missing Outfit fallback on this page.
+      const root = document.documentElement;
+      const fonts = getComputedStyle(root).getPropertyValue("--font-sans");
+      root.style.setProperty("--font-sans", fonts.replace(/system-ui,\s*sans-serif/u, "monospace"));
+      await new Promise(requestAnimationFrame);
+    });
+    const before = await schedule.boundingBox();
+
+    releaseFont();
+    await page.waitForFunction(() =>
+      [...document.fonts].some((face) => face.family === "Outfit" && face.status === "loaded"),
+    );
+    await page.evaluate(() => document.fonts.ready);
+    const after = await schedule.boundingBox();
+    if (!before || !after) throw new Error("the schedule heading has no box");
+
+    expect(Math.abs(after.y - before.y)).toBeLessThan(4);
+  });
+});
