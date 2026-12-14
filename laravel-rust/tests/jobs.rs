@@ -551,7 +551,11 @@ mod runner {
             .unwrap_or_default();
         assert!(link.starts_with("/crowd/email/link/"), "{link}");
 
-        app.get(&link).await.assert_status(200);
+        let page = app.get(&link).await;
+        assert_eq!(
+            page.assert_inertia().prop("page").and_then(serde_json::Value::as_str),
+            Some("confirm")
+        );
         assert_eq!(
             rows("SELECT COUNT(*) FROM \"user\" WHERE email = 'user1@example.com'").await?,
             1,
@@ -580,6 +584,12 @@ mod runner {
         assert!(
             mails().await?.iter().any(|mail| mail.contains("To: user1@example.com")),
             "and a mail to the address it replaced"
+        );
+        let spent = app.get(&link).await;
+        assert_eq!(
+            spent.assert_inertia().prop("page").and_then(serde_json::Value::as_str),
+            Some("invalid"),
+            "a spent link shows as spent before anyone presses anything"
         );
         app.post(&link).await.assert_status(200);
         assert_eq!(
