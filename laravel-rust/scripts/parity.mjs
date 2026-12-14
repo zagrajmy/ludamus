@@ -149,11 +149,13 @@ const noteFor = (section, key) =>
       (note.match instanceof RegExp ? note.match.test(key) : note.match === key),
   );
 
+// A route or a variable can exist with the work behind it missing: a "not ported" note
+// overrides what the sources find.
 const verdict = (section, key, automatic) => {
-  if (automatic !== undefined) {
+  const note = noteFor(section, key);
+  if (automatic !== undefined && note?.status !== "not ported") {
     return { status: "ported", where: automatic, reason: "" };
   }
-  const note = noteFor(section, key);
   if (note === undefined) {
     return { status: "not ported", where: "", reason: "no Rust counterpart found" };
   }
@@ -292,6 +294,155 @@ const commandRows = commands.map((name) => ({
   ...verdict("command", name),
 }));
 
+// Service methods: every `services.<service>.<method>(` a view, MCP tool or middleware calls.
+// A method is reached through its callers, so it stands where they stand: a view by its URL rows
+// above, an MCP tool by its name among Rust's tools, and a helper by whoever calls it in turn.
+const topLevel = (file, text) => {
+  const starts = [...text.matchAll(/^(class|(?:async )?def) (\w+)/gm)];
+  return starts.map((match, index) => ({
+    file,
+    name: match[2],
+    kind: match[1] === "class" ? "class" : "def",
+    start: match.index,
+    body: text.slice(match.index, starts[index + 1]?.index ?? text.length),
+  }));
+};
+const gateSources = pythonSources.filter(({ file }) =>
+  /^src\/ludamus\/(gates|inits)\//.test(file.replaceAll(path.sep, "/")),
+);
+const owners = gateSources.flatMap(({ file, text }) => topLevel(file, text));
+const urlRowsByView = new Map();
+for (const row of urlRows) {
+  urlRowsByView.set(row.detail, [...(urlRowsByView.get(row.detail) ?? []), row]);
+}
+const viewName = (owner) =>
+  `${owner.file
+    .replaceAll(path.sep, "/")
+    .replace(/^src\/ludamus\/gates\/web\/django\//, "")
+    .replace(/\.py$/, "")
+    .replaceAll("/", ".")}.${owner.name}`;
+const rustTools = new Set(
+  [...read(path.join(rust, "src/mcp/tools/mod.rs")).matchAll(/^\s*"([a-z_]+)" =>/gm)].map(
+    ([, name]) => name,
+  ),
+);
+const entriesOf = (owner, seen = new Set()) => {
+  if (seen.has(owner)) {
+    return [];
+  }
+  seen.add(owner);
+  const rows = urlRowsByView.get(viewName(owner));
+  if (rows !== undefined) {
+    return rows.map(({ key, status }) => ({ entry: key, status }));
+  }
+  const tool = owner.kind === "class" ? owner.body.match(/^\s+name = "([a-z_]+)"$/m) : null;
+  if (tool !== null && owner.file.includes(`gates${path.sep}mcp`)) {
+    return [{ entry: `MCP ${tool[1]}`, status: rustTools.has(tool[1]) ? "ported" : "not ported" }];
+  }
+  const called = new RegExp(String.raw`\b${owner.name}\b`);
+  return owners
+    .filter((other) => other !== owner && called.test(other.body))
+    .flatMap((caller) => entriesOf(caller, seen));
+};
+const serviceCalls = new Map();
+for (const owner of owners) {
+  for (const [, service, method] of owner.body.matchAll(/services\.([a-z_]+)\.([a-z_]+)\(/g)) {
+    const key = `${service}.${method}`;
+    serviceCalls.set(key, [...(serviceCalls.get(key) ?? []), owner]);
+  }
+}
+const methodVerdict = (key, callers) => {
+  if (noteFor("service", key) !== undefined) {
+    return verdict("service", key);
+  }
+  const entries = [
+    ...new Map(
+      unique(callers)
+        .flatMap((caller) => entriesOf(caller))
+        .map((entry) => [entry.entry, entry]),
+    ).values(),
+  ];
+  const ported = entries.filter(({ status }) => status === "ported");
+  const others = (list) => (list.length > 1 ? ` and ${list.length - 1} more` : "");
+  if (ported.length > 0) {
+    return { status: "ported", where: ported[0].entry, reason: `reached${others(ported)}` };
+  }
+  if (entries.length > 0 && entries.every(({ status }) => status === "not needed")) {
+    return {
+      status: "not needed",
+      where: "",
+      reason: `only \`${entries[0].entry}\`${others(entries)} reaches it`,
+    };
+  }
+  if (entries.length > 0) {
+    return {
+      status: "not ported",
+      where: "",
+      reason: `its callers are not ported: \`${entries[0].entry}\`${others(entries)}`,
+    };
+  }
+  return verdict("service", key);
+};
+const serviceRows = [...serviceCalls].map(([key, callers]) => ({
+  key: `services.${key}`,
+  detail: "",
+  ...methodVerdict(key, callers),
+}));
+
+// Settings read from the environment. src/django_env.rs names the ones Rust refuses
+// (`NOT_PORTED`) and the ones that have no job here (`UNUSED`); any other is ported where the
+// Rust code reads the variable.
+const settingsText = djangoText("edges/settings.py");
+const schema = settingsText.slice(
+  settingsText.indexOf("environ.Env("),
+  settingsText.indexOf("\n)\n", settingsText.indexOf("environ.Env(")),
+);
+const settingNames = unique([
+  ...[...schema.matchAll(/^\s+([A-Z][A-Z0-9_]+)=\(/gm)].map(([, name]) => name),
+  ...[...settingsText.matchAll(/env(?:\.\w+)?\(\s*"([A-Z][A-Z0-9_]+)"/g)].map(([, name]) => name),
+]).sort();
+const djangoEnv = read(path.join(rust, "src/django_env.rs"));
+const listed = (list) =>
+  new Map(
+    [
+      ...djangoEnv
+        .slice(djangoEnv.indexOf(`const ${list}`))
+        .split("];")[0]
+        .matchAll(/\(\s*"([A-Z0-9_]+)",\s*"([^"]+)",?\s*\)/g),
+    ].map(([, name, why]) => [name, why]),
+  );
+const refused = listed("NOT_PORTED");
+const unused = listed("UNUSED");
+const readsSetting = (name) =>
+  rustSources.find(
+    ({ file, text }) => file !== path.join("src", "django_env.rs") && text.includes(`"${name}"`),
+  )?.file ?? (djangoEnv.includes(`"${name}"`) ? "src/django_env.rs" : undefined);
+const settingRows = settingNames.map((name) => {
+  const key = `setting ${name}`;
+  if (refused.has(name)) {
+    return { key, detail: "", status: "not ported", where: "", reason: refused.get(name) };
+  }
+  if (unused.has(name)) {
+    return { key, detail: "", status: "not needed", where: "", reason: unused.get(name) };
+  }
+  return { key, detail: "", ...verdict("setting", key, readsSetting(name)) };
+});
+
+// Outbound integrations: every module that imports an HTTP, mail or cloud client.
+const clients =
+  /^(?:import|from) (requests|urllib3|httpx|stripe|smtplib|authlib|google\.oauth2|google\.auth|googleapiclient|posthog|opentelemetry\.exporter\.\w+|storages|urllib\.request)\b/gm;
+const outboundRows = pythonSources
+  .map(({ file, text }) => ({
+    file: file.replaceAll(path.sep, "/").replace(/^src\/ludamus\//, ""),
+    packages: unique([...text.matchAll(clients)].map(([, name]) => name.split(".")[0])),
+  }))
+  .filter(({ packages }) => packages.length > 0)
+  .map(({ file, packages }) => ({
+    key: `outbound ${file}`,
+    detail: packages.join(", "),
+    ...verdict("outbound", `outbound ${file}`),
+  }));
+
 const sections = [
   [
     "URL patterns",
@@ -312,6 +463,21 @@ const sections = [
     "Management commands",
     "The project's own commands (Django's stock ones are not counted).",
     commandRows,
+  ],
+  [
+    "Service methods",
+    "Each `services.<service>.<method>` a view, MCP tool or middleware calls, standing where its callers stand: a view by its URL rows, an MCP tool by its name in src/mcp/tools/mod.rs, a helper by whoever calls it.",
+    serviceRows,
+  ],
+  [
+    "Settings",
+    "Every variable edges/settings.py reads from the environment, against the Rust code that reads it; src/django_env.rs names those Rust refuses or has no use for.",
+    settingRows,
+  ],
+  [
+    "Outbound integrations",
+    "Every Django module that imports an HTTP, mail or cloud client, against the Rust module that makes the same calls.",
+    outboundRows,
   ],
 ];
 

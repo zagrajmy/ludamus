@@ -134,16 +134,6 @@ export const notes = [
   missing("url", /^POST \/hooks\/stripe\/billing$/, otherWorktree),
   missing(
     "url",
-    /^(GET|POST) \/multiverse\/panel\/billing/,
-    "billing pages: Stripe Connect and the plan portal; no Stripe client in this server",
-  ),
-  missing(
-    "url",
-    "GET /event/{}/tickets/orders/{}/do/cancel",
-    "Stripe Checkout's back link; checkout itself is not ported (no Stripe client)",
-  ),
-  missing(
-    "url",
     /^POST \/panel\/event\/\{\}\/export(\/\{\}\/run)?$/,
     `Konwencik export: ${otherWorktree}`,
   ),
@@ -249,6 +239,109 @@ export const notes = [
     "command",
     /^open_parley_(encounter|party)_chats$/,
     "one-off backfills of chats for rows made before chats existed; Rust opens a chat with each party and encounter it creates",
+  ),
+
+  missing(
+    "url",
+    "POST /event/{}/tickets/do/buy",
+    "the route answers, but no order is held and no Stripe Checkout Session is made (`TicketSalesService.start_checkout`); the buyer is told the payment provider is unreachable",
+  ),
+
+  // Service methods
+  ported(
+    "service",
+    /^parley_conversations\.(add_members|create_group|list_for|start_direct)$/,
+    "parley_api::start_direct",
+    "the parley conversation views (`_guarded` wraps them, so the resolver shows no name)",
+  ),
+  ported(
+    "service",
+    "notification_subscriptions.subscribe_sphere_visit",
+    "VALUES (FALSE, 'visit',",
+    "Django's middleware: a signed-in visit subscribes the person to the sphere",
+  ),
+  ported(
+    "service",
+    "notifications.get_navbar",
+    "WHERE recipient_id = {user_id} AND read_at IS NULL",
+    "the navbar's bell, in every page's shell",
+  ),
+  ported(
+    "service",
+    "parties.counts",
+    "Django's `profile_summary` tag",
+    "the profile sidebar's party and companion counts",
+  ),
+
+  // Outbound integrations
+  ported(
+    "outbound",
+    "outbound edges/settings.py",
+    'const PUBLIC_HOST: &str = "https://storage.googleapis.com"',
+    "media on Google Cloud Storage (`GS_*`)",
+  ),
+  needless(
+    "outbound",
+    "outbound gates/cli/django/management/commands/downloadvendor.py",
+    "fetches Django's vendored static files at build time; the Rust build bundles its own",
+  ),
+  ported(
+    "outbound",
+    "outbound gates/web/django/user/auth0_client.py",
+    "The token endpoint refused the code",
+    "Auth0 sign-in: the code exchange and the ID token check",
+  ),
+  needless(
+    "outbound",
+    "outbound inits/dbos_scheduler.py",
+    "reads `requests.HTTPError` to tell a retryable job failure; Rust's jobs retry in `src/jobs.rs`",
+  ),
+  missing(
+    "outbound",
+    "outbound links/analytics/log_shipping.py",
+    "log records to PostHog Logs over OTLP/HTTP; Rust writes its wide events to stdout (`LOG_FORMAT=json`) and ships none",
+  ),
+  ported(
+    "outbound",
+    "outbound links/analytics/reporting.py",
+    "posthog-python's `$exception_list`",
+    "a failed request's error reported to PostHog",
+  ),
+  ported(
+    "outbound",
+    "outbound links/client_metadata.py",
+    "async fn fetch_document(client_id: &str)",
+    "the MCP OAuth client's metadata document",
+  ),
+  ported(
+    "outbound",
+    /^outbound links\/google_(auth|forms|sheets)\.py$/,
+    'const TOKEN_URI: &str = "https://oauth2.googleapis.com/token"',
+    "Google's token exchange and the Docs, Forms and Sheets calls",
+  ),
+  ported(
+    "outbound",
+    "outbound links/parley_worker.py",
+    "{}/conversations/messages",
+    "the chat Worker's revocations, conversations and messages",
+  ),
+  ported(
+    "outbound",
+    "outbound links/payment_api/stripe.py",
+    'const STRIPE_API: &str = "https://api.stripe.com/v1"',
+    "Stripe Connect accounts and onboarding, Checkout expiry, refunds and the billing portal",
+  ),
+  ported(
+    "outbound",
+    "outbound links/retry.py",
+    "RETRY_PAUSES_MILLISECONDS",
+    "the shop's retry on 500, 502, 503, 504 and dropped connections",
+  ),
+  ported(
+    "outbound",
+    "outbound links/sklep_kapitularz.py",
+    "membership_count",
+    "Sklep Kapitularz: a member's passes by email",
   ),
 ];
 
