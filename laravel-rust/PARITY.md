@@ -5,11 +5,11 @@ Verdicts the sources cannot settle live in `scripts/parity-notes.mjs`.
 
 | Section | ported | not ported | not needed |
 | --- | ---: | ---: | ---: |
-| URL patterns | 339 | 58 | 181 |
+| URL patterns | 356 | 40 | 182 |
 | Scheduled and after-commit work | 29 | 1 | 1 |
 | Mails and notifications | 28 | 0 | 0 |
 | Management commands | 0 | 3 | 12 |
-| **All** | 396 | 62 | 194 |
+| **All** | 413 | 44 | 195 |
 
 ## URL patterns
 
@@ -18,9 +18,6 @@ src/routes/web.rs.
 
 | Django | Status | Where / why |
 | --- | --- | --- |
-| `GET /board/mine` (`board.views.MyListingsPageView`) | not ported | marker `"/board/mine/"` not found in src/ |
-| `GET /crowd/claim/{}` (`user.profile.ClaimPageView`) | not ported | marker `"/crowd/claim/{token}/"` not found in src/ |
-| `GET /crowd/profile/companions/{}/do/delete` (`user.profile.ProfileCompanionDeleteActionView`) | not ported | marker `"/crowd/profile/companions/{slug}/do/delete"` not found in src/ |
 | `GET /event/{}/tickets/orders/{}/do/cancel` (`event.tickets.EventTicketOrderCancelActionView`) | not ported | Stripe Checkout's back link; checkout itself is not ported (no Stripe client) |
 | `GET /multiverse/panel/billing` (`sphere.billing.BillingPageView`) | not ported | billing pages: Stripe Connect and the plan portal; no Stripe client in this server |
 | `GET /multiverse/panel/billing/do/resume` (`sphere.billing.BillingResumeActionView`) | not ported | billing pages: Stripe Connect and the plan portal; no Stripe client in this server |
@@ -29,36 +26,24 @@ src/routes/web.rs.
 | `GET /multiverse/panel/connections/{}/do/delete` (`sphere.panel.views.connections.ConnectionDeletePageView`) | not ported | import connections for the Google Docs import |
 | `GET /multiverse/panel/connections/{}/edit` (`sphere.panel.views.connections.ConnectionEditPageView`) | not ported | import connections for the Google Docs import |
 | `GET /multiverse/panel/connections/create` (`sphere.panel.views.connections.ConnectionCreatePageView`) | not ported | import connections for the Google Docs import |
-| `GET /panel/event/{}/errata` (`event.panel.views.errata.ErrataPageView`) | not ported | marker `"/panel/event/{slug}/errata/"` not found in src/ |
-| `GET /panel/event/{}/facilitators/{}/history` (`event.panel.views.facilitators.FacilitatorHistoryPageView`) | not ported | marker `"/panel/event/{slug}/facilitators/{facilitator}/history/"` not found in src/ |
 | `GET /panel/event/{}/import` (`event.panel.views.google_docs_import.EventImportProposalView`) | not ported | Google Docs proposal import (twelve views): a separate tool built on the integrations below |
 | `GET /panel/event/{}/import/{}` (`event.panel.views.google_docs_import.EventImportProposalView`) | not ported | Google Docs proposal import (twelve views): a separate tool built on the integrations below |
 | `GET /panel/event/{}/import/{}/json` (`event.panel.views.google_docs_import.EventImportJsonView`) | not ported | Google Docs proposal import (twelve views): a separate tool built on the integrations below |
 | `GET /panel/event/{}/import/{}/log` (`event.panel.views.google_docs_import.EventImportLogPageView`) | not ported | Google Docs proposal import (twelve views): a separate tool built on the integrations below |
 | `GET /panel/event/{}/import/{}/review` (`event.panel.views.google_docs_import.EventImportReviewView`) | not ported | Google Docs proposal import (twelve views): a separate tool built on the integrations below |
 | `GET /panel/event/{}/import/{}/run` (`event.panel.views.google_docs_import.EventImportRunPageView`) | not ported | Google Docs proposal import (twelve views): a separate tool built on the integrations below |
-| `GET /panel/event/{}/proposals/{}/history` (`event.panel.views.proposals.ProposalHistoryPageView`) | not ported | marker `"/panel/event/{slug}/proposals/{proposal}/history/"` not found in src/ |
-| `GET /panel/event/{}/proposals/log` (`event.panel.views.proposals.ContentLogPageView`) | not ported | the proposals' content log and its revert |
-| `GET /panel/event/{}/settings/display` (`event.panel.views.event_settings.EventDisplaySettingsPageView`) | not ported | display settings: which session fields show on cards |
 | `GET /panel/event/{}/settings/integrations` (`event.panel.views.event_settings.EventIntegrationSettingsPageView`) | not ported | integration credentials for the Google Docs import |
 | `GET /panel/event/{}/settings/integrations/{}/delete` (`event.panel.views.integrations.IntegrationDeletePageView`) | not ported | integration credentials for the Google Docs import |
 | `GET /panel/event/{}/settings/integrations/{}/edit` (`event.panel.views.integrations.IntegrationEditPageView`) | not ported | integration credentials for the Google Docs import |
 | `GET /panel/event/{}/settings/integrations/add` (`event.panel.views.integrations.IntegrationCreatePageView`) | not ported | integration credentials for the Google Docs import |
-| `POST /crowd/claim/{}` (`user.profile.ClaimPageView`) | not ported | marker `"/crowd/claim/{token}/"` not found in src/ |
-| `POST /crowd/profile/companions/{}/do/claim-link` (`user.profile.ProfileCompanionClaimLinkActionView`) | not ported | marker `"/crowd/profile/companions/{slug}/do/claim-link"` not found in src/ |
-| `POST /crowd/profile/companions/{}/do/delete` (`user.profile.ProfileCompanionDeleteActionView`) | not ported | marker `"/crowd/profile/companions/{slug}/do/delete"` not found in src/ |
 | `POST /hooks/stripe/billing` (`stripe_hooks.StripeBillingEndpointView`) | not ported | taken by the other worktree this round |
 | `POST /multiverse/panel/billing/do/connect` (`sphere.billing.BillingConnectActionView`) | not ported | billing pages: Stripe Connect and the plan portal; no Stripe client in this server |
 | `POST /multiverse/panel/billing/do/portal` (`sphere.billing.BillingPortalActionView`) | not ported | billing pages: Stripe Connect and the plan portal; no Stripe client in this server |
 | `POST /multiverse/panel/connections/{}/do/delete` (`sphere.panel.views.connections.ConnectionDeletePageView`) | not ported | import connections for the Google Docs import |
 | `POST /multiverse/panel/connections/{}/edit` (`sphere.panel.views.connections.ConnectionEditPageView`) | not ported | import connections for the Google Docs import |
 | `POST /multiverse/panel/connections/create` (`sphere.panel.views.connections.ConnectionCreatePageView`) | not ported | import connections for the Google Docs import |
-| `POST /multiverse/panel/guilds/{}/facilitators/{}/do/remove` (`sphere.guilds.GuildFacilitatorRemoveActionView`) | not ported | marker `"/multiverse/panel/guilds/{pk}/facilitators/{facilitator}/do/remove/"` not found in src/ |
-| `POST /panel/event/{}/errata/do/acknowledge` (`event.panel.views.errata.ErratumAcknowledgeActionView`) | not ported | marker `"/panel/event/{slug}/errata/do/{action}"` not found in src/ |
-| `POST /panel/event/{}/errata/do/important` (`event.panel.views.errata.ErratumImportantActionView`) | not ported | marker `"/panel/event/{slug}/errata/do/{action}"` not found in src/ |
 | `POST /panel/event/{}/export` (`event.panel.views.konwencik_export.KonwencikExportSettingsPageView`) | not ported | Konwencik export: taken by the other worktree this round |
 | `POST /panel/event/{}/export/{}/run` (`event.panel.views.konwencik_export.KonwencikExportActionView`) | not ported | Konwencik export: taken by the other worktree this round |
-| `POST /panel/event/{}/facilitators/{}/do/mark-guest` (`event.panel.views.facilitators.FacilitatorMarkGuestActionView`) | not ported | marker `"/panel/event/{slug}/facilitators/{facilitator}/do/mark-guest"` not found in src/ |
 | `POST /panel/event/{}/import/{}/do/apply-field-layout` (`event.panel.views.google_docs_import.EventImportApplyFieldLayoutView`) | not ported | Google Docs proposal import (twelve views): a separate tool built on the integrations below |
 | `POST /panel/event/{}/import/{}/do/import-missing-fields` (`event.panel.views.google_docs_import.EventImportMissingFieldsView`) | not ported | Google Docs proposal import (twelve views): a separate tool built on the integrations below |
 | `POST /panel/event/{}/import/{}/do/refetch` (`event.panel.views.google_docs_import.EventImportRefetchView`) | not ported | Google Docs proposal import (twelve views): a separate tool built on the integrations below |
@@ -69,9 +54,6 @@ src/routes/web.rs.
 | `POST /panel/event/{}/import/{}/do/test` (`event.panel.views.google_docs_import.EventImportTestRowActionView`) | not ported | Google Docs proposal import (twelve views): a separate tool built on the integrations below |
 | `POST /panel/event/{}/import/{}/json` (`event.panel.views.google_docs_import.EventImportJsonView`) | not ported | Google Docs proposal import (twelve views): a separate tool built on the integrations below |
 | `POST /panel/event/{}/import/{}/settings` (`event.panel.views.google_docs_import.EventImportSettingsSaveView`) | not ported | Google Docs proposal import (twelve views): a separate tool built on the integrations below |
-| `POST /panel/event/{}/proposals/{}/do/set-facilitators` (`event.panel.views.proposals.ProposalSetFacilitatorsActionView`) | not ported | setting a proposal's presenters from its detail page |
-| `POST /panel/event/{}/proposals/log/{}/revert` (`event.panel.views.proposals.ContentLogRevertActionView`) | not ported | the proposals' content log and its revert |
-| `POST /panel/event/{}/settings/display` (`event.panel.views.event_settings.EventDisplaySettingsPageView`) | not ported | display settings: which session fields show on cards |
 | `POST /panel/event/{}/settings/integrations/{}/delete` (`event.panel.views.integrations.IntegrationDeletePageView`) | not ported | integration credentials for the Google Docs import |
 | `POST /panel/event/{}/settings/integrations/{}/edit` (`event.panel.views.integrations.IntegrationEditPageView`) | not ported | integration credentials for the Google Docs import |
 | `POST /panel/event/{}/settings/integrations/add` (`event.panel.views.integrations.IntegrationCreatePageView`) | not ported | integration credentials for the Google Docs import |
@@ -246,6 +228,7 @@ src/routes/web.rs.
 | `GET /admin/db_main/userenrollmentconfig/{*}` (`django.views.generic.base.RedirectView`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
 | `GET /admin/sites/site/{*}` (`django.views.generic.base.RedirectView`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
 | `GET /brand` (`django.views.generic.base.TemplateView`) | not needed | a static brand sheet for the team, not linked from the app |
+| `GET /crowd/profile/companions/{}/do/delete` (`user.profile.ProfileCompanionDeleteActionView`) | not needed | Django's generic delete view answers GET with a `_confirm_delete` template that does not exist; the companions page confirms in a dialog and posts |
 | `GET /crowd/profile/companions/{}/do/update` (`user.profile.ProfileCompanionUpdateActionView`) | not needed | Django's generic form view answers GET with the form again; the companions page holds the form, and nothing links the GET |
 | `GET /event/{}/session/{}/parts/modal` (`event.session_modal.SessionModalComponentView`) | not needed | an htmx partial; the React page renders the dialog from the page props |
 | `GET /notifications/{}/parts/modal` (`notifications.NotificationModalComponentView`) | not needed | an htmx partial; the React page renders the dialog from the page props |
@@ -276,6 +259,7 @@ src/routes/web.rs.
 | `GET /board/{}/edit` (`board.views.ListingEditPageView`) | ported | `src/routes/web.rs` |
 | `GET /board/{}/responses` (`board.views.ListingResponsesPageView`) | ported | `src/routes/web.rs` |
 | `GET /board/create` (`board.views.ListingCreatePageView`) | ported | `src/routes/web.rs` |
+| `GET /board/mine` (`board.views.MyListingsPageView`) | ported | `src/routes/web.rs` |
 | `GET /chronology/{*}` (`django.views.generic.base.RedirectView`) | ported | `src/routes/web.rs` |
 | `GET /command-menu` (`command_menu.command_menu_entries`) | ported | `src/routes/web.rs` |
 | `GET /crowd/auth0/do/login` (`user.auth.Auth0LoginActionView`) | ported | `src/routes/web.rs` |
@@ -283,6 +267,7 @@ src/routes/web.rs.
 | `GET /crowd/auth0/do/logout` (`user.auth.Auth0LogoutActionView`) | ported | `src/routes/web.rs` |
 | `GET /crowd/auth0/do/logout/redirect` (`user.auth.Auth0LogoutRedirectActionView`) | ported | `src/routes/web.rs` |
 | `GET /crowd/auth0/signup/age` (`user.auth.Auth0SignupAgePageView`) | ported | `src/routes/web.rs` |
+| `GET /crowd/claim/{}` (`user.profile.ClaimPageView`) | ported | `src/routes/web.rs` |
 | `GET /crowd/email/link/{}` (`email_verification.EmailLinkPageView`) | ported | `src/routes/web.rs` |
 | `GET /crowd/parties/join/{}` (`user.views.PartyJoinPageView`) | ported | `src/routes/web.rs` |
 | `GET /crowd/profile` (`user.profile.ProfilePageView`) | ported | `src/routes/web.rs` |
@@ -359,11 +344,13 @@ src/routes/web.rs.
 | `GET /panel/event/{}/discounts/{}/assign` (`event.panel.views.discounts.DiscountCreatePageView`) | ported | `src/routes/web.rs` |
 | `GET /panel/event/{}/discounts/{}/edit` (`event.panel.views.discounts.DiscountEditPageView`) | ported | `src/routes/web.rs` |
 | `GET /panel/event/{}/discounts/export` (`event.panel.views.export.DiscountExportPageView`) | ported | `src/routes/web.rs` |
+| `GET /panel/event/{}/errata` (`event.panel.views.errata.ErrataPageView`) | ported | `src/routes/web.rs` |
 | `GET /panel/event/{}/export` (`event.panel.views.konwencik_export.KonwencikExportSettingsPageView`) | ported | `src/routes/web.rs` |
 | `GET /panel/event/{}/export/{}` (`event.panel.views.konwencik_export.KonwencikExportSettingsPageView`) | ported | `src/routes/web.rs` |
 | `GET /panel/event/{}/facilitators` (`event.panel.views.facilitators.FacilitatorsPageView`) | ported | `src/routes/web.rs` |
 | `GET /panel/event/{}/facilitators/{}` (`event.panel.views.facilitators.FacilitatorDetailPageView`) | ported | `src/routes/web.rs` |
 | `GET /panel/event/{}/facilitators/{}/edit` (`event.panel.views.facilitator_edit.FacilitatorEditPageView`) | ported | `src/routes/web.rs` |
+| `GET /panel/event/{}/facilitators/{}/history` (`event.panel.views.facilitators.FacilitatorHistoryPageView`) | ported | `src/routes/web.rs` |
 | `GET /panel/event/{}/facilitators/bin` (`event.panel.views.facilitators.FacilitatorBinPageView`) | ported | `src/routes/web.rs` |
 | `GET /panel/event/{}/facilitators/columns` (`event.panel.views.columns.FacilitatorColumnsPageView`) | ported | `src/routes/web.rs` |
 | `GET /panel/event/{}/facilitators/create` (`event.panel.views.facilitators.FacilitatorCreatePageView`) | ported | `src/routes/web.rs` |
@@ -372,9 +359,11 @@ src/routes/web.rs.
 | `GET /panel/event/{}/proposals` (`event.panel.views.proposals.ProposalsPageView`) | ported | `src/routes/web.rs` |
 | `GET /panel/event/{}/proposals/{}` (`event.panel.views.proposals.ProposalDetailPageView`) | ported | `src/routes/web.rs` |
 | `GET /panel/event/{}/proposals/{}/edit` (`event.panel.views.proposal_edit.ProposalFormPageView`) | ported | `src/routes/web.rs` |
+| `GET /panel/event/{}/proposals/{}/history` (`event.panel.views.proposals.ProposalHistoryPageView`) | ported | `src/routes/web.rs` |
 | `GET /panel/event/{}/proposals/columns` (`event.panel.views.columns.ProposalColumnsPageView`) | ported | `src/routes/web.rs` |
 | `GET /panel/event/{}/proposals/create` (`event.panel.views.proposal_edit.ProposalFormPageView`) | ported | `src/routes/web.rs` |
 | `GET /panel/event/{}/proposals/export` (`event.panel.views.export.ProposalExportPageView`) | ported | `src/routes/web.rs` |
+| `GET /panel/event/{}/proposals/log` (`event.panel.views.proposals.ContentLogPageView`) | ported | `src/routes/web.rs` |
 | `GET /panel/event/{}/settings` (`event.panel.views.event_settings.EventSettingsPageView`) | ported | `src/routes/web.rs` |
 | `GET /panel/event/{}/settings/availability` (`event.panel.views.time_slots.TimeSlotsPageView`) | ported | `src/routes/web.rs` |
 | `GET /panel/event/{}/settings/availability/{}/edit` (`event.panel.views.time_slots.TimeSlotEditPageView`) | ported | `src/routes/web.rs` |
@@ -384,6 +373,7 @@ src/routes/web.rs.
 | `GET /panel/event/{}/settings/discounts` (`event.panel.views.discount_settings.EventDiscountSettingsPageView`) | ported | `src/routes/web.rs` |
 | `GET /panel/event/{}/settings/discounts/{}/edit` (`event.panel.views.discount_settings.DiscountRuleEditPageView`) | ported | `src/routes/web.rs` |
 | `GET /panel/event/{}/settings/discounts/create` (`event.panel.views.discount_settings.DiscountRuleCreatePageView`) | ported | `src/routes/web.rs` |
+| `GET /panel/event/{}/settings/display` (`event.panel.views.event_settings.EventDisplaySettingsPageView`) | ported | `src/routes/web.rs` |
 | `GET /panel/event/{}/settings/enrollment` (`event.panel.views.enrollment_settings.EventEnrollmentSettingsPageView`) | ported | `src/routes/web.rs` |
 | `GET /panel/event/{}/settings/enrollment/{}/edit` (`event.panel.views.enrollment_settings.EnrollmentWindowEditPageView`) | ported | `src/routes/web.rs` |
 | `GET /panel/event/{}/settings/enrollment/create` (`event.panel.views.enrollment_settings.EnrollmentWindowCreatePageView`) | ported | `src/routes/web.rs` |
@@ -430,11 +420,14 @@ src/routes/web.rs.
 | `POST /board/{}/responses/{}/do/invite` (`board.views.ListingResponseInviteActionView`) | ported | `src/routes/web.rs` |
 | `POST /board/create` (`board.views.ListingCreatePageView`) | ported | `src/routes/web.rs` |
 | `POST /crowd/auth0/signup/age` (`user.auth.Auth0SignupAgePageView`) | ported | `src/routes/web.rs` |
+| `POST /crowd/claim/{}` (`user.profile.ClaimPageView`) | ported | `src/routes/web.rs` |
 | `POST /crowd/email/link/{}` (`email_verification.EmailLinkPageView`) | ported | `src/routes/web.rs` |
 | `POST /crowd/parties/join/{}` (`user.views.PartyJoinPageView`) | ported | `src/routes/web.rs` |
 | `POST /crowd/profile` (`user.profile.ProfilePageView`) | ported | `src/routes/web.rs` |
 | `POST /crowd/profile/avatar` (`user.profile.ProfileAvatarPageView`) | ported | `src/routes/web.rs` |
 | `POST /crowd/profile/companions` (`user.profile.ProfileCompanionsPageView`) | ported | `src/routes/web.rs` |
+| `POST /crowd/profile/companions/{}/do/claim-link` (`user.profile.ProfileCompanionClaimLinkActionView`) | ported | `src/routes/web.rs` |
+| `POST /crowd/profile/companions/{}/do/delete` (`user.profile.ProfileCompanionDeleteActionView`) | ported | `src/routes/web.rs` |
 | `POST /crowd/profile/companions/{}/do/update` (`user.profile.ProfileCompanionUpdateActionView`) | ported | `src/routes/web.rs` |
 | `POST /crowd/profile/email/do/resend` (`email_verification.EmailResendActionView`) | ported | `src/routes/web.rs` |
 | `POST /crowd/profile/notifications/{}/do/mute` (`user.profile.ProfileNotificationsMuteActionView`) | ported | `src/routes/web.rs` |
@@ -496,6 +489,7 @@ src/routes/web.rs.
 | `POST /multiverse/panel/guilds/{}/do/add-member` (`sphere.guilds.GuildMemberAddActionView`) | ported | `src/routes/web.rs` |
 | `POST /multiverse/panel/guilds/{}/do/delete` (`sphere.guilds.GuildDeletePageView`) | ported | `src/routes/web.rs` |
 | `POST /multiverse/panel/guilds/{}/edit` (`sphere.guilds.GuildEditPageView`) | ported | `src/routes/web.rs` |
+| `POST /multiverse/panel/guilds/{}/facilitators/{}/do/remove` (`sphere.guilds.GuildFacilitatorRemoveActionView`) | ported | `src/routes/web.rs` |
 | `POST /multiverse/panel/guilds/{}/members/{}/do/remove` (`sphere.guilds.GuildMemberRemoveActionView`) | ported | `src/routes/web.rs` |
 | `POST /multiverse/panel/guilds/create` (`sphere.guilds.GuildCreatePageView`) | ported | `src/routes/web.rs` |
 | `POST /multiverse/panel/team/do/invite` (`sphere.team.TeamInviteActionView`) | ported | `src/routes/web.rs` |
@@ -519,10 +513,13 @@ src/routes/web.rs.
 | `POST /panel/event/{}/discounts/{}/do/delete` (`event.panel.views.discounts.DiscountDeleteActionView`) | ported | `src/routes/web.rs` |
 | `POST /panel/event/{}/discounts/{}/edit` (`event.panel.views.discounts.DiscountEditPageView`) | ported | `src/routes/web.rs` |
 | `POST /panel/event/{}/discounts/do/sync` (`event.panel.views.discounts.DiscountSyncActionView`) | ported | `src/routes/web.rs` |
+| `POST /panel/event/{}/errata/do/acknowledge` (`event.panel.views.errata.ErratumAcknowledgeActionView`) | ported | `src/routes/web.rs` one route with the action as a parameter |
+| `POST /panel/event/{}/errata/do/important` (`event.panel.views.errata.ErratumImportantActionView`) | ported | `src/routes/web.rs` one route with the action as a parameter |
 | `POST /panel/event/{}/export/{}` (`event.panel.views.konwencik_export.KonwencikExportSettingsPageView`) | ported | `src/routes/web.rs` |
 | `POST /panel/event/{}/facilitators/{}/do/assign-guild` (`event.panel.views.facilitator_actions.FacilitatorAssignGuildActionView`) | ported | `src/routes/web.rs` |
 | `POST /panel/event/{}/facilitators/{}/do/assign-organizer` (`event.panel.views.facilitators.FacilitatorAssignOrganizerActionView`) | ported | `src/routes/web.rs` |
 | `POST /panel/event/{}/facilitators/{}/do/delete` (`event.panel.views.facilitators.FacilitatorDeleteActionView`) | ported | `src/routes/web.rs` |
+| `POST /panel/event/{}/facilitators/{}/do/mark-guest` (`event.panel.views.facilitators.FacilitatorMarkGuestActionView`) | ported | `src/routes/web.rs` |
 | `POST /panel/event/{}/facilitators/{}/do/restore` (`event.panel.views.facilitators.FacilitatorRestoreActionView`) | ported | `src/routes/web.rs` |
 | `POST /panel/event/{}/facilitators/{}/do/unassign-organizer` (`event.panel.views.facilitators.FacilitatorUnassignOrganizerActionView`) | ported | `src/routes/web.rs` |
 | `POST /panel/event/{}/facilitators/{}/edit` (`event.panel.views.facilitator_edit.FacilitatorEditPageView`) | ported | `src/routes/web.rs` |
@@ -536,10 +533,12 @@ src/routes/web.rs.
 | `POST /panel/event/{}/proposals/{}/do/pending` (`event.panel.views.proposals.ProposalPendingActionView`) | ported | `src/routes/web.rs` one route with the action as a parameter |
 | `POST /panel/event/{}/proposals/{}/do/reject` (`event.panel.views.proposals.ProposalRejectActionView`) | ported | `src/routes/web.rs` one route with the action as a parameter |
 | `POST /panel/event/{}/proposals/{}/do/restore` (`event.panel.views.proposals.ProposalRestoreActionView`) | ported | `src/routes/web.rs` |
+| `POST /panel/event/{}/proposals/{}/do/set-facilitators` (`event.panel.views.proposals.ProposalSetFacilitatorsActionView`) | ported | `src/routes/web.rs` |
 | `POST /panel/event/{}/proposals/{}/edit` (`event.panel.views.proposal_edit.ProposalFormPageView`) | ported | `src/routes/web.rs` |
 | `POST /panel/event/{}/proposals/columns` (`event.panel.views.columns.ProposalColumnsPageView`) | ported | `src/routes/web.rs` |
 | `POST /panel/event/{}/proposals/create` (`event.panel.views.proposal_edit.ProposalFormPageView`) | ported | `src/routes/web.rs` |
 | `POST /panel/event/{}/proposals/do/bulk-status` (`event.panel.views.proposals.ProposalBulkStatusActionView`) | ported | `src/routes/web.rs` |
+| `POST /panel/event/{}/proposals/log/{}/revert` (`event.panel.views.proposals.ContentLogRevertActionView`) | ported | `src/routes/web.rs` |
 | `POST /panel/event/{}/settings` (`event.panel.views.event_settings.EventSettingsPageView`) | ported | `src/routes/web.rs` |
 | `POST /panel/event/{}/settings/availability/{}/do/delete` (`event.panel.views.time_slots.TimeSlotDeleteActionView`) | ported | `src/routes/web.rs` |
 | `POST /panel/event/{}/settings/availability/{}/edit` (`event.panel.views.time_slots.TimeSlotEditPageView`) | ported | `src/routes/web.rs` |
@@ -547,6 +546,7 @@ src/routes/web.rs.
 | `POST /panel/event/{}/settings/discounts/{}/do/delete` (`event.panel.views.discount_settings.DiscountRuleDeleteActionView`) | ported | `src/routes/web.rs` |
 | `POST /panel/event/{}/settings/discounts/{}/edit` (`event.panel.views.discount_settings.DiscountRuleEditPageView`) | ported | `src/routes/web.rs` |
 | `POST /panel/event/{}/settings/discounts/create` (`event.panel.views.discount_settings.DiscountRuleCreatePageView`) | ported | `src/routes/web.rs` |
+| `POST /panel/event/{}/settings/display` (`event.panel.views.event_settings.EventDisplaySettingsPageView`) | ported | `src/routes/web.rs` |
 | `POST /panel/event/{}/settings/do/approve-deletion` (`event.panel.views.event_deletion.EventSettingsApproveDeletionActionView`) | ported | `src/routes/web.rs` |
 | `POST /panel/event/{}/settings/do/withdraw-deletion` (`event.panel.views.event_deletion.EventSettingsWithdrawDeletionActionView`) | ported | `src/routes/web.rs` |
 | `POST /panel/event/{}/settings/enrollment/{}/do/delete` (`event.panel.views.enrollment_settings.EnrollmentWindowDeleteActionView`) | ported | `src/routes/web.rs` |
