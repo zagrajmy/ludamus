@@ -13,6 +13,7 @@ import {
 import { Avatar } from "../components/Avatar";
 import { LogoLockup, LogoMark } from "../components/Brand";
 import { ConsentBanner, ConsentReopen } from "../components/ConsentBanner";
+import { CsrfField } from "../components/CsrfField";
 import { DisclosureMenu } from "../components/DisclosureMenu";
 import { FlashRegion } from "../components/FlashRegion";
 import { Icon, type IconData } from "../components/Icon";
@@ -85,6 +86,7 @@ function Notifications({
         <p className="text-sm font-medium text-foreground-primary mb-0">{t("Notifications")}</p>
         {notifications.items.length > 0 && (
           <form method="post" action="/notifications/do/mark-read">
+            <CsrfField />
             <input type="hidden" name="next" value={path} />
             <button
               type="submit"

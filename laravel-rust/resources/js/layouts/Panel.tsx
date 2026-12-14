@@ -42,7 +42,9 @@ type NavKey =
   | "proposals"
   | "facilitators"
   | "discounts"
+  | "import"
   | "bans"
+  | "errata"
   | "venues"
   | "tracks"
   | "timetable"
@@ -249,7 +251,12 @@ function eventCategories(
           nav: "facilitators",
         },
         { href: `${base}/discounts/`, icon: tagOutline, label: t("Discounts"), nav: "discounts" },
-        { href: `${base}/import/`, icon: arrowDownTrayOutline, label: t("Google Docs Import") },
+        {
+          href: `${base}/import/`,
+          icon: arrowDownTrayOutline,
+          label: t("Google Docs Import"),
+          nav: "import",
+        },
       ],
     },
     {
@@ -287,7 +294,9 @@ function eventCategories(
     {
       name: "live",
       label: tc("Sidebar category", "Live"),
-      links: [{ href: `${base}/errata/`, icon: megaphoneOutline, label: t("Errata") }],
+      links: [
+        { href: `${base}/errata/`, icon: megaphoneOutline, label: t("Errata"), nav: "errata" },
+      ],
     },
     {
       name: "sales",
@@ -560,6 +569,15 @@ export function settingsTabs(slug: string, active: string, t: (msgid: string) =>
     ["display", `${base}/display/`, t("Display")],
     ["integrations", `${base}/integrations/`, t("Integrations")],
     ["mcp", `${base}/mcp/`, t("MCP access")],
+  ].map(([key, href, label]) => ({ key, href, label, active: key === active }));
+}
+
+/** Django's `sphere/panel/_sphere_tabs_nav.html`. */
+export function sphereTabs(active: string, t: (msgid: string) => string) {
+  return [
+    ["general", "/multiverse/panel/", t("General")],
+    ["announcements", "/multiverse/panel/announcements/", t("Organization announcements")],
+    ["connections", "/multiverse/panel/connections/", t("Import connections")],
   ].map(([key, href, label]) => ({ key, href, label, active: key === active }));
 }
 

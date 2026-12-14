@@ -1,0 +1,1073 @@
+//! The sphere's import connections and the event integrations that speak through them: secrets
+//! sealed as Django seals them, every id scoped to the current sphere or event, and the check
+//! answered by a local fake of Google's token, Sheets and Forms endpoints, the way Django's tests
+//! patch the session instead of calling Google.
+
+#[cfg(test)]
+mod support;
+
+#[cfg(test)]
+mod integrations {
+
+    use std::collections::BTreeMap;
+    use std::io::{Read, Write};
+    use std::net::{TcpListener, TcpStream};
+    use std::sync::{Mutex, OnceLock};
+
+    use base64::Engine;
+    use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+    use hmac::{Hmac, KeyInit, Mac};
+    use laravel::db;
+    use laravel::testing::prelude::*;
+    use sha2::{Digest, Sha256};
+
+    const SECRET: &str = "integrations-test-secret";
+    const HOST: &str = "panel.test";
+    const SESSION_KEY: &str = "manager-session-key";
+    const PASSWORD: &str = "pbkdf2_sha256$1$salt$hash";
+    // .env.test's key, the one Django's tests seal with.
+    const KEY: &str = "gWc408f8j3ZQUm5Ly4EXQC2EwFRf50AhePkmZKL5N9E=";
+    /// What Django's `FernetEncryptor` made of
+    /// `{"type": "service_account", "client_email": "django@example.iam"}` under [`KEY`].
+    const DJANGO_TOKEN: &str = "gAAAAABrH1bQYYU1GmNKmfEXfZjfFtNjndeDvpElqz5bY5mX5wNhemJly_RKEdAYvlOEz9Pa_gga-Wuq2iIn17Vav18pkwVrRIRiT1TZ_bMZPPC-1dbHpQ0xkiNdrm4FeaIo6yqM4W6ZMjUBVfDMTvjtjiB-Rs5P0mPr1mySCEnrAZP8AlOrMSs=";
+    const CLIENT_EMAIL: &str = "importer@zagrajmy.iam.gserviceaccount.com";
+
+    // --- the fake Google ---
+
+    #[derive(Default)]
+    pub(crate) struct Fake {
+        pub(crate) issuers: Vec<String>,
+        pub(crate) requests: Vec<String>,
+        // A spreadsheet's rows by its id, served as its one tab, "Form Responses 1".
+        pub(crate) sheets: BTreeMap<String, serde_json::Value>,
+        // A form's JSON by its id.
+        pub(crate) forms: BTreeMap<String, serde_json::Value>,
+    }
+
+    pub(crate) fn with_fake<T>(read: impl FnOnce(&mut Fake) -> T) -> T {
+        static FAKE: OnceLock<Mutex<Fake>> = OnceLock::new();
+        let mut held = FAKE
+            .get_or_init(Mutex::default)
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        read(&mut held)
+    }
+
+    struct Request {
+        method: String,
+        target: String,
+        authorization: String,
+        body: Vec<u8>,
+    }
+
+    fn read_request(stream: &mut TcpStream) -> Option<Request> {
+        let mut buffer = Vec::new();
+        let mut chunk = [0_u8; 8192];
+        let head_end = loop {
+            let read = stream.read(&mut chunk).ok().filter(|read| *read > 0)?;
+            buffer.extend_from_slice(chunk.get(..read)?);
+            if let Some(at) = buffer.windows(4).position(|window| window == b"\r\n\r\n") {
+                break at;
+            }
+        };
+        let head = String::from_utf8_lossy(buffer.get(..head_end)?).into_owned();
+        let mut lines = head.lines();
+        let mut first = lines.next()?.split(' ');
+        let method = first.next()?.to_owned();
+        let target = first.next()?.to_owned();
+        let headers: BTreeMap<String, String> = lines
+            .filter_map(|line| line.split_once(':'))
+            .map(|(name, value)| (name.trim().to_ascii_lowercase(), value.trim().to_owned()))
+            .collect();
+        let length: usize = headers
+            .get("content-length")
+            .and_then(|value| value.parse().ok())
+            .unwrap_or(0);
+        let mut body = buffer.get(head_end.saturating_add(4)..)?.to_vec();
+        while body.len() < length {
+            let read = stream.read(&mut chunk).ok().filter(|read| *read > 0)?;
+            body.extend_from_slice(chunk.get(..read)?);
+        }
+        Some(Request {
+            method,
+            target,
+            authorization: headers.get("authorization").cloned().unwrap_or_default(),
+            body,
+        })
+    }
+
+    fn issuer(form: &str) -> String {
+        let assertion = form
+            .split('&')
+            .find_map(|pair| pair.strip_prefix("assertion="))
+            .unwrap_or_default();
+        let claims = assertion.split('.').nth(1).unwrap_or_default();
+        let claims: serde_json::Value = URL_SAFE_NO_PAD
+            .decode(claims)
+            .ok()
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .unwrap_or_default();
+        claims["iss"].as_str().unwrap_or_default().to_owned()
+    }
+
+    /// The sheets and forms the fake knows: `sheet-1` with `form-1`, and `sheet-denied`.
+    fn answer(request: &Request) -> (u16, String) {
+        if request.target == "/token" {
+            let form = String::from_utf8_lossy(&request.body).into_owned();
+            with_fake(|fake| fake.issuers.push(issuer(&form)));
+            return (200, r#"{"access_token":"fake-token","expires_in":3600}"#.to_owned());
+        }
+        if request.authorization != "Bearer fake-token" {
+            return (401, r#"{"error":"unauthenticated"}"#.to_owned());
+        }
+        with_fake(|fake| fake.requests.push(format!("{} {}", request.method, request.target)));
+        google_answer(&request.method, &request.target)
+    }
+
+    fn serve(listener: &TcpListener) {
+        for mut stream in listener.incoming().flatten() {
+            let Some(request) = read_request(&mut stream) else {
+                continue;
+            };
+            let (status, body) = answer(&request);
+            let head = format!(
+                "HTTP/1.1 {status} Fake\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
+                body.len()
+            );
+            drop(
+                stream
+                    .write_all(head.as_bytes())
+                    .and_then(|()| stream.write_all(body.as_bytes())),
+            );
+        }
+    }
+
+    pub(crate) fn address() -> &'static str {
+        static ADDRESS: OnceLock<String> = OnceLock::new();
+        ADDRESS.get_or_init(|| {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap_or_else(|error| panic!("{error}"));
+            let address = listener
+                .local_addr()
+                .map_or_else(|_| String::new(), |address| address.to_string());
+            std::thread::spawn(move || serve(&listener));
+            address
+        })
+    }
+
+    /// A throwaway service-account key, made per run; none is committed.
+    pub(crate) fn service_account() -> String {
+        static KEY_JSON: OnceLock<String> = OnceLock::new();
+        KEY_JSON
+            .get_or_init(|| {
+                let made = std::process::Command::new("openssl")
+                    .args(["genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048"])
+                    .output()
+                    .map_or_else(
+                        |_| String::new(),
+                        |output| String::from_utf8_lossy(&output.stdout).into_owned(),
+                    );
+                assert!(made.contains("PRIVATE KEY"), "openssl made a key");
+                serde_json::json!({
+                    "type": "service_account",
+                    "client_email": CLIENT_EMAIL,
+                    "private_key": made,
+                    "token_uri": format!("http://{}/token", address()),
+                })
+                .to_string()
+            })
+            .clone()
+    }
+
+    /// A sheet or form a test put in the fake, as Google would answer for it.
+    fn registered(target: &str) -> Option<String> {
+        if let Some(rest) = target.strip_prefix("/v4/spreadsheets/") {
+            let (id, tail) = rest.split_once(['/', '?']).unwrap_or((rest, ""));
+            let rows = with_fake(|fake| fake.sheets.get(id).cloned())?;
+            if tail.starts_with("fields=") {
+                return Some(r#"{"sheets": [{"properties": {"title": "Form Responses 1"}}]}"#.to_owned());
+            }
+            let range = tail.strip_prefix("values/")?;
+            if range == "Form%20Responses%201" {
+                return Some(serde_json::json!({ "values": rows }).to_string());
+            }
+            let row: usize = range
+                .strip_prefix("Form%20Responses%201%21")?
+                .split("%3A")
+                .next()?
+                .parse()
+                .ok()?;
+            let header = rows
+                .get(row.checked_sub(1)?)
+                .cloned()
+                .unwrap_or_else(|| serde_json::json!([]));
+            return Some(serde_json::json!({ "values": [header] }).to_string());
+        }
+        let id = target.strip_prefix("/v1/forms/")?;
+        with_fake(|fake| fake.forms.get(id).map(ToString::to_string))
+    }
+
+    /// The fake Google's Sheets and Forms answers, by method and request target.
+    pub(crate) fn google_answer(method: &str, target: &str) -> (u16, String) {
+        if let Some(body) = registered(target).filter(|_| method == "GET") {
+            return (200, body);
+        }
+        let ok = |body: &str| (200, body.to_owned());
+        match (method, target) {
+            ("GET", "/v4/spreadsheets/sheet-1/values/A1:Z1") => ok(r#"{"values": [["Timestamp"]]}"#),
+            ("GET", "/v4/spreadsheets/sheet-denied/values/A1:Z1") => (403, "denied".to_owned()),
+            ("GET", "/v1/forms/form-1") => ok(r#"{"items": []}"#),
+            _ => (404, "{}".to_owned()),
+        }
+    }
+
+    // --- the app and its rows ---
+
+    pub(crate) fn integrations_app() -> Application {
+        let database = crate::support::database("integrations", "");
+        let app = app::configure()
+            .for_testing(env!("CARGO_MANIFEST_DIR"))
+            .with_envs([
+                ("APP_URL", format!("http://{HOST}")),
+                ("DB_CONNECTION", database.connection),
+                ("DATABASE_URL", database.url),
+                ("MAIL_FILE_DIR", database.mail_dir),
+                ("DJANGO_SECRET_KEY", SECRET.to_owned()),
+                ("CREDENTIALS_ENCRYPTION_KEY", KEY.to_owned()),
+                ("GOOGLE_APIS_EMULATOR_HOST", format!("http://{}", address())),
+                ("INERTIA_SSR", "false".to_owned()),
+                ("LOG_LEVEL", "error".to_owned()),
+                ("MAIL_MAILER", "file".to_owned()),
+            ])
+            .create();
+        crate::support::remember(app)
+    }
+
+    fn salted_hmac(salt: &str, value: &[u8]) -> Vec<u8> {
+        let key = Sha256::digest(format!("{salt}{SECRET}").as_bytes());
+        let mut mac = Hmac::<Sha256>::new_from_slice(&key).expect("HMAC takes a key of any length");
+        mac.update(value);
+        mac.finalize().into_bytes().to_vec()
+    }
+
+    fn hex(bytes: &[u8]) -> String {
+        bytes
+            .iter()
+            .flat_map(|byte| [byte >> 4, byte & 0x0f])
+            .filter_map(|nibble| char::from_digit(u32::from(nibble), 16))
+            .collect()
+    }
+
+    fn session_data(user_id: i64) -> String {
+        let auth_hash = hex(&salted_hmac(
+            "django.contrib.auth.models.AbstractBaseUser.get_session_auth_hash",
+            PASSWORD.as_bytes(),
+        ));
+        let payload = format!(r#"{{"_auth_user_id":"{user_id}","_auth_user_hash":"{auth_hash}"}}"#);
+        let value = format!("{}:1tUZ7a", URL_SAFE_NO_PAD.encode(payload));
+        let signature = URL_SAFE_NO_PAD.encode(salted_hmac(
+            "django.contrib.sessions.SessionStoresigner",
+            value.as_bytes(),
+        ));
+        format!("{value}:{signature}")
+    }
+
+    /// Django's `integration_signature` under this test's `SECRET_KEY`.
+    pub(crate) fn check_signature(connection_id: i64, canonical: &str) -> String {
+        hex(&salted_hmac(
+            "ludamus.chronology.integration-check",
+            format!("{connection_id}:{canonical}").as_bytes(),
+        ))
+    }
+
+    pub(crate) struct Events {
+        pub(crate) ours: i64,
+        pub(crate) sibling: i64,
+    }
+
+    async fn insert_event(sphere_id: i64, slug: &str) -> laravel::Result<i64> {
+        let id = db::query!(
+            "INSERT INTO event (name, slug, description, start_time, end_time, sphere_id, cover_image, logo,
+                   auto_confirm_sessions, use_session_cover_placeholders, use_participants_label,
+                   cover_image_original_name, logo_original_name, address, visibility)
+             VALUES ({slug}, {slug}, '', '2030-05-01 08:00:00.000000', '2030-05-03 20:00:00.000000', {sphere_id},
+                   '', '', FALSE, FALSE, FALSE, '', '', '', 'public')
+             RETURNING id"
+        )
+        .insert_returning_id()
+        .await?;
+        Ok(id.unwrap_or_default())
+    }
+
+    /// Two spheres, a manager of the first signed in, an event of each and a second of ours.
+    pub(crate) async fn seed() -> laravel::Result<Events> {
+        crate::support::build_schema().await?;
+        db::query!(
+            "INSERT INTO django_site (id, name, domain) VALUES (1, 'Panel', 'panel.test'), (2, 'Other', 'other.test');
+             INSERT INTO sphere (id, name, site_id, allow_facilitator_session_edit, logo, logo_original_name,
+                   encounters_policy, event_cover_buttons_at_bottom, visibility, parley_enabled,
+                   parley_events_enabled, parley_organizers_enabled, require_session_space)
+             VALUES (1, 'Panel', 1, FALSE, '', '', 'disabled', FALSE, 'public', FALSE, FALSE, FALSE, FALSE),
+                    (2, 'Other', 2, FALSE, '', '', 'disabled', FALSE, 'public', FALSE, FALSE, FALSE, FALSE);"
+        )
+        .unprepared()
+        .await?;
+        db::query!(
+            "INSERT INTO \"user\" (id, password, is_superuser, date_joined, email, is_active, is_staff, name, slug,
+                   user_type, username, discord_username, avatar_url, claim_token, email_verified,
+                   pending_email, age_band, privacy_revision, language, avatar_source, uploaded_avatar)
+             VALUES (1, {PASSWORD}, FALSE, '2030-01-01 00:00:00.000000', 'manager@panel.test', TRUE, FALSE, 'Manager',
+                   'manager', 'active', 'manager', '', '', '', TRUE, '', '', '00000000000000000000000000000000', 'en', 'gravatar', '')"
+        )
+        .insert()
+        .await?;
+        db::query!("INSERT INTO sphere_managers (sphere_id, user_id, role) VALUES (1, 1, 'manager')")
+            .insert()
+            .await?;
+        let data = session_data(1);
+        db::query!(
+            "INSERT INTO django_session (session_key, session_data, expire_date)
+             VALUES ({SESSION_KEY}, {data}, '2999-01-01 00:00:00.000000')"
+        )
+        .insert()
+        .await?;
+        insert_event(2, "theirs").await?;
+        Ok(Events {
+            ours: insert_event(1, "ours").await?,
+            sibling: insert_event(1, "sibling").await?,
+        })
+    }
+
+    pub(crate) async fn count(sql: &'static str, id: i64) -> laravel::Result<i64> {
+        let found = db::default_connection()?.query(sql).bind(id).scalar::<i64>().await?;
+        Ok(found.unwrap_or_default())
+    }
+
+    pub(crate) async fn insert_connection(sphere_id: i64, name: &str, secret: &[u8]) -> laravel::Result<i64> {
+        let secret = secret.to_vec();
+        let id = db::query!(
+            "INSERT INTO connection (display_name, sphere_id, secret) VALUES ({name}, {sphere_id}, {secret}) RETURNING id"
+        )
+        .insert_returning_id()
+        .await?;
+        Ok(id.unwrap_or_default())
+    }
+
+    pub(crate) async fn insert_integration(
+        event_id: i64,
+        connection_id: i64,
+        name: &str,
+        settings_json: &str,
+    ) -> laravel::Result<i64> {
+        let id = db::query!(
+            "INSERT INTO event_integration (kind, implementation, display_name, config_json, connection_id, event_id,
+                   settings_json, questions_snapshot_json, last_run_json)
+             VALUES ('import', 'google-proposal-puller', {name}, '{{\"sheet_id\": \"sheet-1\", \"form_id\": \"form-1\"}}',
+                   {connection_id}, {event_id}, {settings_json}, '[]', '{{}}')
+             RETURNING id"
+        )
+        .insert_returning_id()
+        .await?;
+        Ok(id.unwrap_or_default())
+    }
+
+    async fn stored_secret(id: i64) -> laravel::Result<Vec<u8>> {
+        let secret: Option<(Vec<u8>,)> = db::query!("SELECT secret FROM connection WHERE id = {id}")
+            .select_one_as()
+            .await?;
+        Ok(secret.map_or_else(Vec::new, |(secret,)| secret))
+    }
+
+    async fn check(app: &Application, connection_id: i64, config: &str) -> serde_json::Value {
+        let connection = connection_id.to_string();
+        let response = app
+            .post("/panel/event/ours/settings/integrations/check/")
+            .cookie("sessionid", SESSION_KEY)
+            .form([
+                ("implementation", "google-proposal-puller"),
+                ("connection", connection.as_str()),
+                ("config_json", config),
+            ])
+            .await;
+        response.assert_ok();
+        serde_json::from_str(&response.text()).unwrap_or_default()
+    }
+
+    // --- connections ---
+
+    #[laravel::test(app = integrations_app)]
+    async fn a_connection_is_sealed_as_django_seals_it_and_checks_through_its_key(
+        app: Application,
+    ) -> laravel::Result<()> {
+        seed().await?;
+        let account = service_account();
+        app.post("/multiverse/panel/connections/create/")
+            .cookie("sessionid", SESSION_KEY)
+            .form([("display_name", "  Forms  "), ("secret", account.as_str())])
+            .await
+            .assert_redirect_to("/multiverse/panel/connections/");
+        let id = count(
+            "SELECT id FROM connection WHERE sphere_id = $1 AND display_name = 'Forms'",
+            1,
+        )
+        .await?;
+        let stored = stored_secret(id).await?;
+        assert!(stored.starts_with(b"gAAAAA"), "a Fernet token, version byte first");
+        assert!(
+            !String::from_utf8_lossy(&stored).contains(CLIENT_EMAIL),
+            "the secret is not stored in the clear"
+        );
+
+        let answer = check(&app, id, r#"{"sheet_id": "sheet-1", "form_id": "form-1"}"#).await;
+        assert_eq!(answer["passed"], true, "{answer}");
+        assert_eq!(
+            answer["signature"],
+            check_signature(id, r#"{"form_id":"form-1","sheet_id":"sheet-1"}"#),
+            "Django's signature over the canonical config"
+        );
+        assert!(with_fake(|fake| fake
+            .issuers
+            .iter()
+            .any(|issuer| issuer == CLIENT_EMAIL)));
+        Ok(())
+    }
+
+    #[laravel::test(app = integrations_app)]
+    async fn a_secret_django_sealed_opens_here(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        let id = insert_connection(1, "Django's", DJANGO_TOKEN.as_bytes()).await?;
+        let answer = check(&app, id, r#"{"sheet_id": "sheet-1", "form_id": "form-1"}"#).await;
+        assert_eq!(answer["passed"], false);
+        let hint = answer["hint"].as_str().unwrap_or_default();
+        assert!(
+            hint.starts_with("Invalid service-account credentials: missing field `private_key`"),
+            "the token opened to Django's JSON, which has no key: {hint}"
+        );
+        Ok(())
+    }
+
+    #[laravel::test(app = integrations_app)]
+    async fn the_check_reports_what_google_refuses(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        let empty = insert_connection(1, "Empty", b"").await?;
+        let answer = check(&app, empty, r#"{"sheet_id": "sheet-1", "form_id": "form-1"}"#).await;
+        assert_eq!(answer["hint"], "Connection has no service-account credentials.");
+        assert_eq!(answer["signature"], "");
+
+        app.post("/multiverse/panel/connections/create/")
+            .cookie("sessionid", SESSION_KEY)
+            .form([("display_name", "Forms"), ("secret", service_account().as_str())])
+            .await
+            .assert_redirect_to("/multiverse/panel/connections/");
+        let id = count(
+            "SELECT id FROM connection WHERE display_name = 'Forms' AND sphere_id = $1",
+            1,
+        )
+        .await?;
+        let denied = check(&app, id, r#"{"sheet_id": "sheet-denied", "form_id": "form-1"}"#).await;
+        assert_eq!(denied["hint"], "Credentials cannot access this spreadsheet: denied");
+        let missing = check(&app, id, r#"{"sheet_id": "sheet-1", "form_id": "nope"}"#).await;
+        assert_eq!(missing["hint"], "Form not found: {}");
+        let invalid = check(&app, id, r#"{"sheet_id": "sheet-1"}"#).await;
+        assert_eq!(invalid["hint"], "Invalid config: form_id: Field required");
+        Ok(())
+    }
+
+    #[laravel::test(app = integrations_app)]
+    async fn a_connection_of_another_sphere_is_not_read_changed_or_deleted(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        let foreign = insert_connection(2, "Theirs", b"").await?;
+        app.get(format!("/multiverse/panel/connections/{foreign}/edit/"))
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to("/multiverse/panel/connections/");
+        app.post(format!("/multiverse/panel/connections/{foreign}/edit/"))
+            .cookie("sessionid", SESSION_KEY)
+            .form([("display_name", "Ours now"), ("replace_secret", "on"), ("secret", "x")])
+            .await
+            .assert_redirect_to("/multiverse/panel/connections/");
+        app.post(format!("/multiverse/panel/connections/{foreign}/do/delete/"))
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to("/multiverse/panel/connections/");
+        let answer = check(&app, foreign, r#"{"sheet_id": "sheet-1", "form_id": "form-1"}"#).await;
+        assert_eq!(answer["hint"], "Connection not found.");
+
+        let kept = count(
+            "SELECT COUNT(*) FROM connection WHERE id = $1 AND display_name = 'Theirs' AND length(secret) = 0",
+            foreign,
+        )
+        .await?;
+        assert_eq!(kept, 1, "the other sphere's connection is untouched");
+        Ok(())
+    }
+
+    #[laravel::test(app = integrations_app)]
+    async fn a_connection_in_use_or_a_taken_name_is_refused(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let used = insert_connection(1, "Used", b"").await?;
+        insert_integration(events.ours, used, "Form", "{}").await?;
+        app.post(format!("/multiverse/panel/connections/{used}/do/delete/"))
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to("/multiverse/panel/connections/");
+        assert_eq!(count("SELECT COUNT(*) FROM connection WHERE id = $1", used).await?, 1);
+
+        app.post("/multiverse/panel/connections/create/")
+            .cookie("sessionid", SESSION_KEY)
+            .from("/multiverse/panel/connections/create/")
+            .form([("display_name", "Used"), ("secret", "x")])
+            .await
+            .assert_redirect_back_with_errors(&["display_name"]);
+        app.post(format!("/multiverse/panel/connections/{used}/edit/"))
+            .cookie("sessionid", SESSION_KEY)
+            .from("/multiverse/panel/connections/")
+            .form([("display_name", "Used"), ("replace_secret", "on"), ("secret", "  ")])
+            .await
+            .assert_redirect_back_with_errors(&["secret"]);
+        assert_eq!(
+            count("SELECT COUNT(*) FROM connection WHERE sphere_id = $1", 1).await?,
+            1
+        );
+        Ok(())
+    }
+
+    // --- event integrations ---
+
+    #[laravel::test(app = integrations_app)]
+    async fn an_integration_saves_only_after_a_passing_check(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let connection = insert_connection(1, "Forms", b"").await?;
+        let config = r#"{"sheet_id": "sheet-1", "form_id": "form-1"}"#;
+        let id = connection.to_string();
+        app.post("/panel/event/ours/settings/integrations/add/")
+            .cookie("sessionid", SESSION_KEY)
+            .from("/panel/event/ours/settings/integrations/add/")
+            .form([
+                ("display_name", "Form"),
+                ("implementation", "google-proposal-puller"),
+                ("connection", id.as_str()),
+                ("config_json", config),
+                ("last_ok_signature", "forged"),
+            ])
+            .await
+            .assert_redirect_back_with_errors(&["__all__"]);
+        assert_eq!(
+            count(
+                "SELECT COUNT(*) FROM event_integration WHERE event_id = $1",
+                events.ours
+            )
+            .await?,
+            0
+        );
+
+        let signature = check_signature(connection, r#"{"form_id":"form-1","sheet_id":"sheet-1"}"#);
+        app.post("/panel/event/ours/settings/integrations/add/")
+            .cookie("sessionid", SESSION_KEY)
+            .form([
+                ("display_name", "Form"),
+                ("implementation", "google-proposal-puller"),
+                ("connection", id.as_str()),
+                ("config_json", config),
+                ("last_ok_signature", signature.as_str()),
+            ])
+            .await
+            .assert_redirect_to("/panel/event/ours/settings/integrations/");
+        let made = count(
+            "SELECT COUNT(*) FROM event_integration WHERE event_id = $1 AND kind = 'import' AND display_name = 'Form'",
+            events.ours,
+        )
+        .await?;
+        assert_eq!(made, 1);
+        Ok(())
+    }
+
+    #[laravel::test(app = integrations_app)]
+    async fn an_integration_of_another_event_or_a_foreign_connection_is_refused(
+        app: Application,
+    ) -> laravel::Result<()> {
+        let events = seed().await?;
+        let ours = insert_connection(1, "Ours", b"").await?;
+        let foreign = insert_connection(2, "Theirs", b"").await?;
+        let sibling = insert_integration(events.sibling, ours, "Sibling's", "{}").await?;
+        let mine = insert_integration(events.ours, ours, "Mine", "{}").await?;
+
+        app.get(format!("/panel/event/ours/settings/integrations/{sibling}/edit/"))
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to("/panel/event/ours/settings/integrations/");
+        app.post(format!("/panel/event/ours/settings/integrations/{sibling}/delete/"))
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to("/panel/event/ours/settings/integrations/");
+        let foreign_id = foreign.to_string();
+        let config = r#"{"sheet_id": "sheet-1", "form_id": "form-1"}"#;
+        let forged = check_signature(foreign, r#"{"form_id":"form-1","sheet_id":"sheet-1"}"#);
+        app.post(format!("/panel/event/ours/settings/integrations/{mine}/edit/"))
+            .cookie("sessionid", SESSION_KEY)
+            .from("/panel/event/ours/settings/integrations/")
+            .form([
+                ("display_name", "Mine"),
+                ("connection", foreign_id.as_str()),
+                ("config_json", config),
+                ("last_ok_signature", forged.as_str()),
+            ])
+            .await
+            .assert_redirect_back_with_errors(&["connection"]);
+
+        assert_eq!(
+            count("SELECT COUNT(*) FROM event_integration WHERE id = $1", sibling).await?,
+            1
+        );
+        let kept = count(
+            "SELECT COUNT(*) FROM event_integration WHERE id = $1 AND display_name = 'Mine'",
+            mine,
+        )
+        .await?;
+        assert_eq!(kept, 1);
+        let unmoved = count(
+            "SELECT COUNT(*) FROM event_integration WHERE connection_id = $1",
+            foreign,
+        )
+        .await?;
+        assert_eq!(unmoved, 0, "no integration speaks through another sphere's connection");
+        Ok(())
+    }
+
+    #[laravel::test(app = integrations_app)]
+    async fn an_unchanged_config_saves_without_a_check(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let connection = insert_connection(1, "Forms", b"").await?;
+        let id = insert_integration(events.ours, connection, "Form", "{}").await?;
+        let connection_id = connection.to_string();
+        app.post(format!("/panel/event/ours/settings/integrations/{id}/edit/"))
+            .cookie("sessionid", SESSION_KEY)
+            .form([
+                ("display_name", "Renamed"),
+                ("connection", connection_id.as_str()),
+                ("config_json", r#"{"sheet_id": "sheet-1", "form_id": "form-1"}"#),
+            ])
+            .await
+            .assert_redirect_to("/panel/event/ours/settings/integrations/");
+        let renamed = count(
+            "SELECT COUNT(*) FROM event_integration WHERE id = $1 AND display_name = 'Renamed'",
+            id,
+        )
+        .await?;
+        assert_eq!(renamed, 1);
+        app.post(format!("/panel/event/ours/settings/integrations/{id}/delete/"))
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to("/panel/event/ours/settings/integrations/");
+        assert_eq!(
+            count("SELECT COUNT(*) FROM event_integration WHERE id = $1", id).await?,
+            0
+        );
+        Ok(())
+    }
+
+    // --- the import ---
+
+    const IMPORT_BASE: &str = "/panel/event/ours/import";
+
+    /// A connection sealed from a throwaway service account, the way the panel saves one.
+    async fn account_connection(app: &Application) -> laravel::Result<i64> {
+        app.post("/multiverse/panel/connections/create/")
+            .cookie("sessionid", SESSION_KEY)
+            .form([("display_name", "Importer"), ("secret", service_account().as_str())])
+            .await
+            .assert_redirect_to("/multiverse/panel/connections/");
+        count(
+            "SELECT id FROM connection WHERE display_name = 'Importer' AND sphere_id = $1",
+            1,
+        )
+        .await
+    }
+
+    async fn import_integration(
+        event_id: i64,
+        connection_id: i64,
+        (name, sheet): (&str, &str),
+        settings_json: &str,
+    ) -> laravel::Result<i64> {
+        let config = serde_json::json!({ "sheet_id": sheet, "form_id": sheet }).to_string();
+        let id = db::query!(
+            "INSERT INTO event_integration (kind, implementation, display_name, config_json, connection_id, event_id,
+                   settings_json, questions_snapshot_json, last_run_json)
+             VALUES ('import', 'google-proposal-puller', {name}, {config}, {connection_id}, {event_id},
+                   {settings_json}, '[]', '{{}}')
+             RETURNING id"
+        )
+        .insert_returning_id()
+        .await?;
+        Ok(id.unwrap_or_default())
+    }
+
+    /// Runs the queued jobs, as the worker would.
+    async fn work() -> laravel::Result<usize> {
+        let later = laravel::time::Timestamp::now()
+            .checked_add(laravel::time::SignedDuration::from_secs(60))
+            .unwrap_or_else(|_| laravel::time::Timestamp::now());
+        app::jobs::run_due("import-test", later).await
+    }
+
+    /// Each of the fixture's queries, its rows as `[key, JSON or null]`, sorted by key.
+    async fn dump(queries: &serde_json::Map<String, serde_json::Value>) -> laravel::Result<serde_json::Value> {
+        let mut dumped = serde_json::Map::new();
+        for (name, sql) in queries {
+            let sql: &'static str = sql.as_str().unwrap_or_default().to_owned().leak();
+            let rows: Vec<(Option<String>, Option<String>)> = db::default_connection()?.query(sql).select_as().await?;
+            let mut rows: Vec<(String, serde_json::Value)> = rows
+                .into_iter()
+                .map(|(key, json)| {
+                    let parsed = json
+                        .filter(|text| !text.is_empty())
+                        .map_or(serde_json::Value::Null, |text| {
+                            serde_json::from_str(&text).unwrap_or(serde_json::Value::String(text))
+                        });
+                    (key.unwrap_or_else(|| "<null>".to_owned()), parsed)
+                })
+                .collect();
+            rows.sort_by(|left, right| left.0.cmp(&right.0));
+            let rows: Vec<serde_json::Value> = rows
+                .into_iter()
+                .map(|(key, json)| serde_json::json!([key, json]))
+                .collect();
+            dumped.insert(name.clone(), serde_json::Value::Array(rows));
+        }
+        Ok(serde_json::Value::Object(dumped))
+    }
+
+    /// The fixture's sheets run through the import, compared with what Django's import wrote
+    /// for the same sheets and recipes.
+    #[laravel::test(app = integrations_app)]
+    async fn the_import_writes_what_django_writes(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        let connection = account_connection(&app).await?;
+        let fixture: serde_json::Value =
+            serde_json::from_str(include_str!("fixtures/import_cases.json")).unwrap_or_default();
+        let queries = fixture["queries"].as_object().cloned().unwrap_or_default();
+        let cases = fixture["cases"].as_array().cloned().unwrap_or_default();
+        assert!(!cases.is_empty(), "the fixture has cases");
+        for (number, case) in cases.iter().enumerate() {
+            let slug = format!("case-{number}");
+            let event = insert_event(1, &slug).await?;
+            db::query!("UPDATE event_integration SET display_name = 'Compared' WHERE display_name = 'Comparison'")
+                .update()
+                .await?;
+            let sheet = format!("compare-{number}");
+            with_fake(|fake| fake.sheets.insert(sheet.clone(), case["values"].clone()));
+            let id =
+                import_integration(event, connection, ("Comparison", &sheet), &case["settings"].to_string()).await?;
+            for _ in 0..case["runs"].as_u64().unwrap_or(1) {
+                app.post(format!("/panel/event/{slug}/import/{id}/do/run/"))
+                    .cookie("sessionid", SESSION_KEY)
+                    .await
+                    .assert_redirect_to(format!("/panel/event/{slug}/import/{id}/run/"));
+                assert_eq!(work().await?, 1, "the run is one job");
+            }
+            let dumped = dump(&queries).await?;
+            for (table, rows) in fixture["cases"][number]["expected"]
+                .as_object()
+                .cloned()
+                .unwrap_or_default()
+            {
+                assert_eq!(dumped[&table], rows, "{}: {table}", case["name"]);
+            }
+        }
+        Ok(())
+    }
+
+    #[laravel::test(app = integrations_app)]
+    async fn the_form_is_read_by_a_job_and_its_questions_shown(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let connection = account_connection(&app).await?;
+        let form = serde_json::json!({"items": [
+            {"title": "Title", "questionItem": {"question": {"textQuestion": {}}}},
+            {"title": "Kind", "questionItem": {"question": {"choiceQuestion": {"type": "RADIO", "options": [
+                {"value": "Workshop"}, {"value": "Game"}, {"isOther": true}]}}}},
+        ]});
+        with_fake(|fake| fake.forms.insert("form-read".to_owned(), form));
+        let id = import_integration(events.ours, connection, ("Form", "form-read"), "{}").await?;
+
+        let cold = app
+            .get(format!("{IMPORT_BASE}/{id}/"))
+            .cookie("sessionid", SESSION_KEY)
+            .await;
+        cold.assert_ok();
+        assert_eq!(
+            cold.assert_inertia()
+                .prop("summaryRows")
+                .and_then(serde_json::Value::as_array)
+                .map(Vec::len),
+            Some(0),
+            "the page does not call Google; it queues the read"
+        );
+        assert_eq!(work().await?, 1);
+        let warm = app
+            .get(format!("{IMPORT_BASE}/{id}/"))
+            .cookie("sessionid", SESSION_KEY)
+            .await;
+        let page = warm.assert_inertia();
+        assert_eq!(
+            page.prop("summaryRows.1.question").and_then(serde_json::Value::as_str),
+            Some("Kind")
+        );
+        assert_eq!(
+            page.prop("summaryRows.1.status").and_then(serde_json::Value::as_str),
+            Some("unconfirmed")
+        );
+
+        let review = app
+            .get(format!("{IMPORT_BASE}/{id}/review/?edit=1"))
+            .cookie("sessionid", SESSION_KEY)
+            .await;
+        let editor = review.assert_inertia();
+        assert_eq!(
+            editor.prop("editRow.question").and_then(serde_json::Value::as_str),
+            Some("Kind")
+        );
+        assert_eq!(
+            editor.prop("editRow.allowCustom").and_then(serde_json::Value::as_bool),
+            Some(true)
+        );
+        assert_eq!(
+            editor.prop("editRow.options").and_then(serde_json::Value::as_str),
+            Some("Workshop\nGame")
+        );
+        Ok(())
+    }
+
+    #[laravel::test(app = integrations_app)]
+    async fn a_saved_row_and_the_json_tab_keep_the_recipe_as_pydantic_reads_it(
+        app: Application,
+    ) -> laravel::Result<()> {
+        let events = seed().await?;
+        let connection = account_connection(&app).await?;
+        let snapshot = r#"[{"title": "Kind", "field_type": "select", "is_multiple": false, "allow_custom": false, "options": ["Workshop", "Game"]}]"#;
+        let id = import_integration(events.ours, connection, ("Form", "unused"), "{}").await?;
+        db::query!("UPDATE event_integration SET questions_snapshot_json = {snapshot} WHERE id = {id}")
+            .update()
+            .await?;
+        app.post(format!("{IMPORT_BASE}/{id}/do/save-row/"))
+            .cookie("sessionid", SESSION_KEY)
+            .json(serde_json::json!({
+                "index": "0",
+                "question_0": "Kind",
+                "target_0": "category",
+                "entoption_0": ["Workshop", "Game"],
+                "entname_0": ["Warsztat", ""],
+                "entslug_0": ["", ""],
+                "entcatchname_0": "Inne",
+                "entcatchslug_0": "",
+                "ovraw_0": ["Gra", ""],
+                "ovreplacement_0": ["Game", ""],
+            }))
+            .await
+            .assert_redirect_to(format!("{IMPORT_BASE}/{id}/"));
+        let stored: Option<String> = db::query!("SELECT settings_json FROM event_integration WHERE id = {id}")
+            .scalar()
+            .await?;
+        assert_eq!(
+            stored.as_deref(),
+            Some(
+                r#"{"questions":{"Kind":{"to":"category","ignore":false,"values":{"Workshop":{"name":"Warsztat","slug":"warsztat"}},"overrides":{"Gra":"Game"},"catchall":{"name":"Inne","slug":"inne"},"confirmed":true}},"definitions":{"personal_fields":{},"session_fields":{}},"header_row":1,"unique_key_columns":[],"facilitator_key_columns":[],"sheet_headers":[]}"#
+            ),
+            "pydantic's model_dump_json of what Django's view builds from the same post"
+        );
+
+        app.post(format!("{IMPORT_BASE}/{id}/json/"))
+            .cookie("sessionid", SESSION_KEY)
+            .form([("settings_json", "{\"questions\": 3}")])
+            .await
+            .assert_ok();
+        let kept: Option<String> = db::query!("SELECT settings_json FROM event_integration WHERE id = {id}")
+            .scalar()
+            .await?;
+        assert_eq!(kept, stored, "a recipe pydantic would refuse is not saved");
+        app.post(format!("{IMPORT_BASE}/{id}/do/save-row/"))
+            .cookie("sessionid", SESSION_KEY)
+            .form([("index", "x"), ("question_x", "Kind")])
+            .await
+            .assert_redirect_to(format!("{IMPORT_BASE}/{id}/review/"));
+        Ok(())
+    }
+
+    #[laravel::test(app = integrations_app)]
+    async fn an_import_of_another_event_is_not_read_run_or_changed(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let connection = account_connection(&app).await?;
+        let settings = r#"{"questions": {"Title": {"to": "session.title"}}}"#;
+        with_fake(|fake| {
+            fake.sheets
+                .insert("sibling-sheet".to_owned(), serde_json::json!([["Title"], ["Theirs"]]))
+        });
+        let sibling = import_integration(events.sibling, connection, ("Sibling's", "sibling-sheet"), settings).await?;
+        let theirs = r#"{"Title": "Theirs"}"#;
+        db::query!(
+            "INSERT INTO import_log_entry (row_index, status, reason, response_json, title, display_name, attempted_at,
+                   integration_id, session_id)
+             VALUES (0, 'skipped', 'kept', {theirs}, 'Theirs', '', '2030-01-01 00:00:00.000000', {sibling}, NULL)"
+        )
+        .insert()
+        .await?;
+        let entry = count("SELECT id FROM import_log_entry WHERE integration_id = $1", sibling).await?;
+        let ours = import_integration(events.ours, connection, ("Ours", "sibling-sheet"), settings).await?;
+
+        for tab in ["", "review/", "json/", "run/", "log/"] {
+            app.get(format!("{IMPORT_BASE}/{sibling}/{tab}"))
+                .cookie("sessionid", SESSION_KEY)
+                .await
+                .assert_redirect_to(format!("{IMPORT_BASE}/"));
+        }
+        for action in [
+            "do/save-row/",
+            "do/refetch/",
+            "do/import-missing-fields/",
+            "do/apply-field-layout/",
+            "json/",
+            "do/run/",
+            "do/test/",
+            "settings/",
+            "do/retry-entry/",
+            "do/reimport-entry/",
+        ] {
+            app.post(format!("{IMPORT_BASE}/{sibling}/{action}"))
+                .cookie("sessionid", SESSION_KEY)
+                .form([
+                    ("settings_json", "{}"),
+                    ("header_row", "3"),
+                    ("index", "0"),
+                    ("question_0", "Title"),
+                    ("target_0", "ignore"),
+                    ("entry_id", entry.to_string().as_str()),
+                ])
+                .await
+                .assert_redirect_to(format!("{IMPORT_BASE}/"));
+        }
+        assert_eq!(work().await?, 0, "nothing was queued for the other event");
+
+        for action in ["do/retry-entry/", "do/reimport-entry/"] {
+            app.post(format!("{IMPORT_BASE}/{ours}/{action}"))
+                .cookie("sessionid", SESSION_KEY)
+                .form([("entry_id", entry.to_string().as_str())])
+                .await
+                .assert_redirect_to(format!("{IMPORT_BASE}/{ours}/log/"));
+        }
+        work().await?;
+        assert_eq!(
+            count("SELECT COUNT(*) FROM session WHERE event_id = $1", events.sibling).await?,
+            0,
+            "the other event's row is not imported through ours"
+        );
+        let untouched = count(
+            "SELECT COUNT(*) FROM import_log_entry WHERE id = $1 AND reason = 'kept'",
+            entry,
+        )
+        .await?;
+        assert_eq!(untouched, 1, "the other event's log entry is untouched");
+        let settings_kept = count(
+            "SELECT COUNT(*) FROM event_integration WHERE id = $1 AND settings_json LIKE '%session.title%'",
+            sibling,
+        )
+        .await?;
+        assert_eq!(settings_kept, 1, "the other event's recipe is untouched");
+        Ok(())
+    }
+
+    /// Fixes the sheet's failed row and fills the good one, then asks for a retry and a reimport.
+    async fn retry_and_reimport(app: &Application, id: i64, (failed, good): (i64, i64)) {
+        with_fake(|fake| {
+            fake.sheets.insert(
+                "retry-sheet".to_owned(),
+                serde_json::json!([
+                    ["Title", "Players", "Blurb"],
+                    ["Good", "4", "Now described"],
+                    ["Bad", "6", "x"]
+                ]),
+            )
+        });
+        app.post(format!("{IMPORT_BASE}/{id}/do/retry-entry/"))
+            .cookie("sessionid", SESSION_KEY)
+            .form([("entry_id", failed.to_string().as_str())])
+            .await
+            .assert_redirect_to(format!("{IMPORT_BASE}/{id}/log/"));
+        app.post(format!("{IMPORT_BASE}/{id}/do/reimport-entry/"))
+            .cookie("sessionid", SESSION_KEY)
+            .form([("entry_id", good.to_string().as_str())])
+            .await
+            .assert_redirect_to(format!("{IMPORT_BASE}/{id}/log/"));
+    }
+
+    #[laravel::test(app = integrations_app)]
+    async fn a_failed_row_is_logged_retried_and_its_proposal_reimported(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let connection = account_connection(&app).await?;
+        let settings = r#"{"questions": {"Title": {"to": "session.title"}, "Players": {"to": "session.participants_limit"}, "Blurb": {"to": "session.description"}}, "unique_key_columns": ["Title"]}"#;
+        with_fake(|fake| {
+            fake.sheets.insert(
+                "retry-sheet".to_owned(),
+                serde_json::json!([["Title", "Players", "Blurb"], ["Good", "4", ""], ["Bad", "many", "x"]]),
+            )
+        });
+        let id = import_integration(events.ours, connection, ("Form", "retry-sheet"), settings).await?;
+        app.post(format!("{IMPORT_BASE}/{id}/do/run/"))
+            .cookie("sessionid", SESSION_KEY)
+            .await;
+        work().await?;
+        let failed = count(
+            "SELECT id FROM import_log_entry WHERE integration_id = $1 AND status = 'skipped'",
+            id,
+        )
+        .await?;
+        let good = count(
+            "SELECT id FROM import_log_entry WHERE integration_id = $1 AND status = 'success'",
+            id,
+        )
+        .await?;
+        let log = app
+            .get(format!("{IMPORT_BASE}/{id}/log/?status=skipped"))
+            .cookie("sessionid", SESSION_KEY)
+            .await;
+        let page = log.assert_inertia();
+        assert_eq!(
+            page.prop("state.errorCount").and_then(serde_json::Value::as_u64),
+            Some(1)
+        );
+        assert_eq!(
+            page.prop("state.successes")
+                .and_then(serde_json::Value::as_array)
+                .map(Vec::len),
+            Some(0)
+        );
+
+        retry_and_reimport(&app, id, (failed, good)).await;
+        assert_eq!(work().await?, 2);
+        assert_eq!(
+            count(
+                "SELECT COUNT(*) FROM session WHERE event_id = $1 AND title = 'Bad' AND participants_limit = 6",
+                events.ours
+            )
+            .await?,
+            1,
+            "the retried row is imported"
+        );
+        assert_eq!(
+            count(
+                "SELECT COUNT(*) FROM session WHERE event_id = $1 AND title = 'Good' AND description = 'Now described'",
+                events.ours
+            )
+            .await?,
+            1,
+            "the reimport fills what the proposal lacked"
+        );
+        assert_eq!(
+            count(
+                "SELECT COUNT(*) FROM import_log_entry WHERE integration_id = $1 AND status = 'success'",
+                id
+            )
+            .await?,
+            2
+        );
+        Ok(())
+    }
+}

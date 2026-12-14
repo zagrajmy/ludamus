@@ -3081,6 +3081,141 @@ mod panel {
         Ok(())
     }
 
+    /// Django's `NotificationsMarkReadView`: "Mark all read" reads the viewer's bell only, and
+    /// goes back to a page of this site, never elsewhere.
+    #[laravel::test(app = panel_app)]
+    async fn mark_all_read_clears_only_the_viewers_bell(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_person(2, "other", "active", None).await?;
+        for recipient in [1, 1, 2] {
+            db::query!(
+                "INSERT INTO notification (kind, title, body, url, payload, creation_time, read_at, recipient_id)
+                 VALUES ('listing_changed', 'Changed', '', '', '{{}}', '2030-01-01 00:00:00', NULL, {recipient})"
+            )
+            .insert()
+            .await?;
+        }
+        let unread = "SELECT COUNT(*) FROM notification WHERE read_at IS NULL AND recipient_id = $1";
+
+        app.post("/notifications/do/mark-read")
+            .cookie("sessionid", SESSION_KEY)
+            .form([("next", "/board/")])
+            .await
+            .assert_redirect_to("/board/");
+        assert_eq!(count(unread, 1).await?, 0, "the viewer's bell is read");
+        assert_eq!(count(unread, 2).await?, 1, "someone else's bell is untouched");
+
+        app.post("/notifications/do/mark-read")
+            .cookie("sessionid", SESSION_KEY)
+            .form([("next", "//elsewhere.example/")])
+            .await
+            .assert_redirect_to("/");
+        Ok(())
+    }
+
+    /// Django's `EventICSView`: an event of this sphere as a private calendar download; an
+    /// unpublished one only to its managers, another sphere's not at all.
+    #[laravel::test(app = panel_app)]
+    async fn an_events_calendar_file_is_scoped_to_who_may_see_it(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let address = "Hall 2\n\nMain St 5";
+        db::query!("UPDATE event SET address = {address} WHERE id = {events.ours}")
+            .update()
+            .await?;
+        let file = app
+            .get("/event/ours/calendar.ics")
+            .cookie("sessionid", SESSION_KEY)
+            .await;
+        file.assert_successful()
+            .assert_header("content-type", "text/calendar; charset=utf-8")
+            .assert_header("content-disposition", "attachment; filename=\"ours.ics\"")
+            .assert_header_contains("cache-control", "private")
+            .assert_see_in_order(&[
+                "BEGIN:VCALENDAR\r\n",
+                &format!("UID:event-{}@", events.ours),
+                "DTSTART:20300501T080000Z\r\nDTEND:20300503T200000Z\r\nSUMMARY:ours\r\n",
+                "LOCATION:Hall 2\\, Main St 5\r\n",
+                "/event/ours/\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+            ]);
+        app.get("/event/ours/calendar.ics").await.assert_status(404);
+        app.get("/event/theirs/calendar.ics")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_status(404);
+        Ok(())
+    }
+
+    async fn insert_party(leader: i64, token: &str) -> laravel::Result<i64> {
+        Ok(db::query!(
+            "INSERT INTO party (name, created_at, leader_id, invite_token)
+             VALUES ('Crew', '2030-01-01 00:00:00', {leader}, {token}) RETURNING id"
+        )
+        .insert_returning_id()
+        .await?
+        .unwrap_or_default())
+    }
+
+    /// Django's listing party field: the author shows a party they lead and hides it again on
+    /// edit; a party someone else leads is refused and saves nothing.
+    #[laravel::test(app = panel_app)]
+    async fn a_listing_shows_only_a_party_its_author_leads(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_person(2, "author", "active", None).await?;
+        let own = insert_party(1, "own-token").await?;
+        let foreign = insert_party(2, "foreign-token").await?;
+        let page = app.get("/board/create/").cookie("sessionid", SESSION_KEY).await;
+        assert_eq!(
+            page.assert_inertia()
+                .prop("parties")
+                .and_then(serde_json::Value::as_array)
+                .map(Vec::len),
+            Some(1),
+            "only the author's own party is offered"
+        );
+        let form = |party: String| {
+            let mut form: Vec<(&str, String)> = LISTING_FORM
+                .iter()
+                .map(|(key, value)| (*key, (*value).to_owned()))
+                .collect();
+            form.push(("party", party));
+            form
+        };
+
+        app.post("/board/create/")
+            .cookie("sessionid", SESSION_KEY)
+            .form(form(foreign.to_string()))
+            .await
+            .assert_invalid(&["party"]);
+        assert_eq!(count("SELECT COUNT(*) FROM listing WHERE author_id = $1", 1).await?, 0);
+
+        app.post("/board/create/")
+            .cookie("sessionid", SESSION_KEY)
+            .form(form(own.to_string()))
+            .await
+            .assert_status(302);
+        let shown = "SELECT COUNT(*) FROM listing WHERE author_id = 1 AND party_id = $1";
+        assert_eq!(count(shown, own).await?, 1, "the listing shows the author's party");
+        let id = db::query!("SELECT id FROM listing WHERE author_id = 1")
+            .scalar::<i64>()
+            .await?
+            .unwrap_or_default();
+
+        app.post(format!("/board/{id}/edit/"))
+            .cookie("sessionid", SESSION_KEY)
+            .form(form(foreign.to_string()))
+            .await
+            .assert_invalid(&["party"]);
+        assert_eq!(count(shown, own).await?, 1, "a refused edit keeps the party");
+        app.post(format!("/board/{id}/edit/"))
+            .cookie("sessionid", SESSION_KEY)
+            .form(form(String::new()))
+            .await
+            .assert_redirect_to(format!("/board/{id}/"));
+        let hidden = "SELECT COUNT(*) FROM listing WHERE id = $1 AND party_id IS NULL";
+        assert_eq!(count(hidden, id).await?, 1, "the edit hides the party");
+        Ok(())
+    }
+
     async fn insert_response(listing: i64, user: i64) -> laravel::Result<i64> {
         Ok(db::query!(
             "INSERT INTO listing_response (message, contact, status, decline_message, creation_time, listing_id,
@@ -3482,6 +3617,526 @@ mod panel {
         );
         let placed = count("SELECT COUNT(*) FROM agenda_item WHERE session_id = $1", session).await?;
         assert_eq!(placed, 1, "the session is back once");
+        Ok(())
+    }
+
+    async fn insert_log(
+        event_id: i64,
+        session_id: i64,
+        start: Option<&str>,
+        moved_from: Option<i64>,
+    ) -> laravel::Result<i64> {
+        let start = start
+            .and_then(|start| start.parse::<laravel::time::Timestamp>().ok())
+            .map(app::stamp::Stamp::at);
+        let id = db::query!(
+            "INSERT INTO schedule_change_log (action, old_start_time, new_start_time, creation_time, event_id,
+                 session_id, important, moved_from_id)
+             VALUES ('assign', NULL, {start}, '2030-03-01 00:00:00', {event_id}, {session_id}, FALSE, {moved_from})
+             RETURNING id"
+        )
+        .insert_returning_id()
+        .await?;
+        Ok(id.unwrap_or_default())
+    }
+
+    struct Logs {
+        moved: i64,
+        left: i64,
+        landed: i64,
+        new: i64,
+        foreign: i64,
+        early: i64,
+    }
+
+    /// Both events published; in ours a move (two rows), an addition and a row from before
+    /// publication, and an addition in the sibling.
+    async fn seed_errata() -> laravel::Result<Logs> {
+        let events = seed().await?;
+        db::query!("UPDATE event SET publication_time = '2030-02-01 00:00:00' WHERE slug IN ('ours', 'sibling')")
+            .update()
+            .await?;
+        let (ours, sibling) = (events.ours, events.sibling);
+        let moved = insert_accepted_session(ours, "moved").await?;
+        let added = insert_accepted_session(ours, "added").await?;
+        let theirs = insert_accepted_session(sibling, "theirs").await?;
+        let left = insert_log(ours, moved, None, None).await?;
+        let landed = insert_log(ours, moved, Some("2030-05-01T10:00:00Z"), Some(left)).await?;
+        let new = insert_log(ours, added, Some("2030-05-01T12:00:00Z"), None).await?;
+        let foreign = insert_log(sibling, theirs, Some("2030-05-01T12:00:00Z"), None).await?;
+        let early = db::query!(
+            "INSERT INTO schedule_change_log (action, creation_time, event_id, session_id, important)
+             VALUES ('assign', '2030-01-15 00:00:00', {ours}, {added}, FALSE) RETURNING id"
+        )
+        .insert_returning_id()
+        .await?
+        .unwrap_or_default();
+        Ok(Logs {
+            moved,
+            left,
+            landed,
+            new,
+            foreign,
+            early,
+        })
+    }
+
+    /// Django's `ErrataService`: the page lists a move as one erratum and counts what is still
+    /// to announce; a batch is refused whole when it names half a move, a row of another event
+    /// or a row from before publication, and a move is ticked off as both its rows.
+    #[laravel::test(app = panel_app)]
+    async fn errata_are_flagged_whole_and_only_within_their_event(app: Application) -> laravel::Result<()> {
+        let Logs {
+            moved,
+            left,
+            landed,
+            new,
+            foreign,
+            early,
+        } = seed_errata().await?;
+
+        let page = app
+            .get("/panel/event/ours/errata/")
+            .cookie("sessionid", SESSION_KEY)
+            .await;
+        let inertia = page.assert_inertia();
+        assert_eq!(
+            inertia.prop("pendingCount"),
+            Some(&serde_json::json!(2)),
+            "a move and an addition"
+        );
+        let kinds: Vec<String> = inertia
+            .prop("errata")
+            .and_then(serde_json::Value::as_array)
+            .map_or_default(|rows| {
+                rows.iter()
+                    .map(|row| format!("{}:{}", row["kind"], row["logPks"]))
+                    .collect()
+            });
+        assert_eq!(
+            kinds,
+            [format!("\"added\":\"{new}\""), format!("\"moved\":\"{left},{landed}\"")],
+            "newest first, a move read as the two rows it was logged as"
+        );
+
+        for refused in [
+            landed.to_string(),
+            format!("{new},{foreign}"),
+            format!("{new},{early}"),
+            "x".to_owned(),
+        ] {
+            app.post("/panel/event/ours/errata/do/acknowledge")
+                .cookie("sessionid", SESSION_KEY)
+                .form([("log_pk", refused.as_str()), ("acknowledged", "1")])
+                .await
+                .assert_status(422);
+        }
+        app.post("/panel/event/ours/errata/do/important")
+            .cookie("sessionid", SESSION_KEY)
+            .form([("log_pk", foreign.to_string().as_str()), ("important", "1")])
+            .await
+            .assert_status(422);
+        let flagged = count(
+            "SELECT COUNT(*) FROM schedule_change_log WHERE (acknowledgement_time IS NOT NULL OR important) AND $1 > 0",
+            1,
+        )
+        .await?;
+        assert_eq!(flagged, 0, "a refused batch writes nothing");
+
+        app.post("/panel/event/ours/errata/do/acknowledge")
+            .cookie("sessionid", SESSION_KEY)
+            .form([
+                ("log_pk", format!("{left},{landed}").as_str()),
+                ("acknowledged", "1"),
+                ("next", "/panel/event/ours/errata/?page=1"),
+            ])
+            .await
+            .assert_redirect_to("/panel/event/ours/errata/?page=1");
+        let announced = count(
+            "SELECT COUNT(*) FROM schedule_change_log WHERE acknowledged_by_id = 1 AND session_id = $1",
+            moved,
+        )
+        .await?;
+        assert_eq!(announced, 2, "both rows of the move are ticked off");
+        Ok(())
+    }
+
+    /// Django's `ERRATUM_ACK`: a comms member ticks off errata, the one write their role has.
+    #[laravel::test(app = panel_app)]
+    async fn a_comms_member_ticks_off_errata_but_changes_nothing_else(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        db::query!("UPDATE sphere_managers SET role = 'comms' WHERE user_id = 1")
+            .update()
+            .await?;
+        db::query!("UPDATE event SET publication_time = '2030-02-01 00:00:00' WHERE slug = 'ours'")
+            .update()
+            .await?;
+        let session = insert_accepted_session(events.ours, "added").await?;
+        let log = insert_log(events.ours, session, Some("2030-05-01T12:00:00Z"), None).await?;
+        insert_person(7, "rowdy", "active", None).await?;
+
+        app.post("/panel/event/ours/errata/do/important")
+            .cookie("sessionid", SESSION_KEY)
+            .form([("log_pk", log.to_string().as_str()), ("important", "1")])
+            .await
+            .assert_redirect_to("/panel/event/ours/errata/");
+        app.post("/panel/event/ours/bans/")
+            .cookie("sessionid", SESSION_KEY)
+            .form([("identifier", "rowdy"), ("reason", "")])
+            .await
+            .assert_redirect_to("/");
+        assert_eq!(
+            count(
+                "SELECT COUNT(*) FROM schedule_change_log WHERE important AND id = $1",
+                log
+            )
+            .await?,
+            1,
+            "the erratum is starred"
+        );
+        assert_eq!(
+            count("SELECT COUNT(*) FROM event_ban WHERE user_id = $1", 7).await?,
+            0,
+            "no ban"
+        );
+        Ok(())
+    }
+
+    /// Django's `MyListingsPageView`: the viewer's own listings, drafts included, and nobody
+    /// else's; a visitor is sent to sign in.
+    #[laravel::test(app = panel_app)]
+    async fn my_listings_are_the_viewers_own(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_person(2, "author", "active", None).await?;
+        let own = insert_listing(1).await?;
+        insert_listing(2).await?;
+        db::query!("UPDATE listing SET status = 'draft', opened_at = NULL WHERE id = {own}")
+            .update()
+            .await?;
+        let page = app.get("/board/mine/").cookie("sessionid", SESSION_KEY).await;
+        let ids: Vec<i64> = page
+            .assert_inertia()
+            .prop("listings")
+            .and_then(serde_json::Value::as_array)
+            .map_or_default(|rows| rows.iter().filter_map(|row| row["id"].as_i64()).collect());
+        assert_eq!(ids, [own], "only the viewer's listing, though it is a draft");
+        app.get("/board/mine/")
+            .await
+            .assert_redirect_to("/crowd/auth0/do/login?next=/board/mine/");
+        Ok(())
+    }
+
+    /// The manager's companion `kid` (id 3) in a party and seated at `table`, where the manager
+    /// sits too, enrolled by the kid; another person's companion `theirs` (id 4).
+    async fn seed_companions() -> laravel::Result<i64> {
+        let events = seed().await?;
+        insert_person(2, "other", "active", None).await?;
+        insert_person(3, "kid", "connected", Some(1)).await?;
+        insert_person(4, "theirs", "connected", Some(2)).await?;
+        let party = insert_party(1, "kid-party").await?;
+        db::query!(
+            "INSERT INTO party_membership (consent_mode, status, party_id, member_id)
+             VALUES ('ask', 'active', {party}, 3)"
+        )
+        .insert()
+        .await?;
+        let session = insert_accepted_session(events.ours, "table").await?;
+        db::query!(
+            "INSERT INTO session_participant (creation_time, modification_time, status, session_id, user_id, claim_token,
+                 party_id, enrolled_by_id)
+             VALUES ('2030-01-01 00:00:00', '2030-01-01 00:00:00', 'confirmed', {session}, 3, '', {party}, 1),
+                    ('2030-01-01 00:00:00', '2030-01-01 00:00:00', 'confirmed', {session}, 1, '', NULL, 3)"
+        )
+        .insert()
+        .await?;
+        Ok(session)
+    }
+
+    /// Django's companion actions: a claim link and a delete reach only the viewer's own
+    /// companion; another person's is untouched. A delete takes the companion's party
+    /// membership and enrolment with it and leaves the rows that only name them.
+    #[laravel::test(app = panel_app)]
+    async fn only_the_viewers_own_companion_gets_a_claim_link_or_is_deleted(app: Application) -> laravel::Result<()> {
+        let session = seed_companions().await?;
+
+        app.post("/crowd/profile/companions/theirs/do/claim-link")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to("/crowd/profile/parties/");
+        app.post("/crowd/profile/companions/kid/do/claim-link")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to("/crowd/profile/parties/");
+        assert_eq!(
+            count("SELECT COUNT(*) FROM \"user\" WHERE claim_token <> '' AND id = $1", 4).await?,
+            0,
+            "another person's companion gets no link"
+        );
+        let token = db::query!("SELECT claim_token FROM \"user\" WHERE id = 3")
+            .scalar::<String>()
+            .await?
+            .unwrap_or_default();
+        assert_eq!(token.len(), 64, "Django's token_urlsafe(48)");
+        let page = app.get(format!("/crowd/claim/{token}/")).await;
+        assert_eq!(
+            page.assert_inertia().prop("claimable"),
+            Some(&serde_json::json!({ "name": "kid", "managerName": "Manager" })),
+            "a signed-out visitor sees whose profile it is and who offers it"
+        );
+        app.get(format!("/crowd/claim/{token}/"))
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to("/");
+        app.post("/crowd/claim/not-a-token/").await.assert_redirect_to("/");
+        app.post(format!("/crowd/claim/{token}/"))
+            .await
+            .assert_redirect_to("/crowd/auth0/do/login?next=%2Fcrowd%2Fprofile%2F");
+
+        app.post("/crowd/profile/companions/theirs/do/delete")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_status(404);
+        app.post("/crowd/profile/companions/kid/do/delete")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to("/crowd/profile/parties/");
+        assert_eq!(
+            count("SELECT COUNT(*) FROM \"user\" WHERE id = $1", 4).await?,
+            1,
+            "theirs stays"
+        );
+        assert_eq!(
+            count("SELECT COUNT(*) FROM \"user\" WHERE id = $1", 3).await?,
+            0,
+            "the companion is gone"
+        );
+        assert_eq!(
+            count("SELECT COUNT(*) FROM party_membership WHERE member_id = $1", 3).await?,
+            0,
+            "with their membership"
+        );
+        assert_eq!(
+            count("SELECT COUNT(*) FROM session_participant WHERE user_id = $1", 3).await?,
+            0,
+            "and their enrolment"
+        );
+        assert_eq!(
+            count(
+                "SELECT COUNT(*) FROM session_participant WHERE user_id = 1 AND enrolled_by_id IS NULL AND session_id = $1",
+                session
+            )
+            .await?,
+            1,
+            "the manager's own seat stays, no longer naming who enrolled it"
+        );
+        Ok(())
+    }
+
+    async fn insert_content_log(event_id: i64, session_id: i64) -> laravel::Result<()> {
+        db::default_connection()?
+            .query(
+                "INSERT INTO content_change_log (changes, creation_time, event_id, session_id, user_id)
+                 VALUES ('[{\"field\": \"title\", \"field_id\": null, \"old\": \"Old\", \"new\": \"New\"}]',
+                         '2030-01-01 00:00:00', $1, $2, 1)",
+            )
+            .bind(event_id)
+            .bind(session_id)
+            .insert()
+            .await?;
+        Ok(())
+    }
+
+    /// Django's content log: a session's latest change is listed as revertible and put back,
+    /// the revert logged as an edit of its own; another event's change, or one no longer the
+    /// latest, is refused and changes nothing; another event's proposal has no history here.
+    #[laravel::test(app = panel_app)]
+    async fn a_content_change_is_reverted_only_within_its_event_and_only_when_latest(
+        app: Application,
+    ) -> laravel::Result<()> {
+        let events = seed().await?;
+        let ours = insert_accepted_session(events.ours, "ours").await?;
+        let theirs = insert_accepted_session(events.sibling, "theirs").await?;
+        db::query!("UPDATE session SET title = 'New' WHERE id IN ({ours}, {theirs})")
+            .update()
+            .await?;
+        insert_content_log(events.ours, ours).await?;
+        insert_content_log(events.sibling, theirs).await?;
+        let log = |session: i64| count("SELECT MAX(id) FROM content_change_log WHERE session_id = $1", session);
+        let (ours_log, theirs_log) = (log(ours).await?, log(theirs).await?);
+
+        let page = app
+            .get("/panel/event/ours/proposals/log/")
+            .cookie("sessionid", SESSION_KEY)
+            .await;
+        let rows = page.assert_inertia().prop("sessions").cloned().unwrap_or_default();
+        assert_eq!(
+            rows,
+            serde_json::json!([{
+                "id": ours_log, "time": "01.01 01:00:00", "user": "Manager", "item": "New", "revertible": true,
+                "changes": [{ "label": "Tytuł", "old": "Old", "new": "New" }]
+            }]),
+            "only this event's change, newest and so revertible"
+        );
+
+        app.post(format!("/panel/event/ours/proposals/log/{theirs_log}/revert/"))
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to("/panel/event/ours/proposals/log/");
+        app.post(format!("/panel/event/ours/proposals/log/{ours_log}/revert/"))
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to("/panel/event/ours/proposals/log/");
+        app.post(format!("/panel/event/ours/proposals/log/{ours_log}/revert/"))
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to("/panel/event/ours/proposals/log/");
+        assert_eq!(
+            count("SELECT COUNT(*) FROM session WHERE title = 'Old' AND id = $1", ours).await?,
+            1,
+            "the latest change is put back once"
+        );
+        assert_eq!(
+            count("SELECT COUNT(*) FROM session WHERE title = 'New' AND id = $1", theirs).await?,
+            1,
+            "the other event's session is untouched"
+        );
+        assert_eq!(
+            count("SELECT COUNT(*) FROM content_change_log WHERE session_id = $1", ours).await?,
+            2,
+            "the revert is logged as a change of its own, and the refused second revert logs nothing"
+        );
+
+        app.get(format!("/panel/event/ours/proposals/{theirs}/history/"))
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to("/panel/event/ours/proposals/");
+        let history = app
+            .get(format!("/panel/event/ours/proposals/{ours}/history/"))
+            .cookie("sessionid", SESSION_KEY)
+            .await;
+        assert_eq!(
+            history
+                .assert_inertia()
+                .prop("entries")
+                .and_then(serde_json::Value::as_array)
+                .map(Vec::len),
+            Some(2),
+            "the proposal's own two changes"
+        );
+        app.get("/panel/event/ours/facilitators/nobody/history/")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to("/panel/event/ours/facilitators/");
+        Ok(())
+    }
+
+    #[laravel::test(app = panel_app)]
+    async fn a_facilitator_is_marked_guest_only_within_the_event(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let ours = insert_facilitator(events.ours, "rowan").await?;
+        let theirs = insert_facilitator(events.sibling, "ash").await?;
+
+        app.post("/panel/event/ours/facilitators/ash/do/mark-guest")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to("/panel/event/ours/facilitators/");
+        app.post("/panel/event/ours/facilitators/rowan/do/mark-guest")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to("/panel/event/ours/facilitators/");
+
+        let guest = "SELECT COUNT(*) FROM facilitator WHERE id = $1 AND accreditation_type = 'guest'";
+        assert_eq!(count(guest, ours).await?, 1, "our facilitator is now a guest");
+        assert_eq!(
+            count(guest, theirs).await?,
+            0,
+            "the sibling event's facilitator is untouched"
+        );
+        Ok(())
+    }
+
+    #[laravel::test(app = panel_app)]
+    async fn set_facilitators_keeps_only_the_events_own(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let ours = insert_accepted_session(events.ours, "ours-talk").await?;
+        let theirs = insert_accepted_session(events.sibling, "their-talk").await?;
+        let rowan = insert_facilitator(events.ours, "rowan").await?;
+        let ash = insert_facilitator(events.sibling, "ash").await?;
+        let ids = format!("{rowan},{ash},junk");
+
+        app.post(format!("/panel/event/ours/proposals/{ours}/do/set-facilitators"))
+            .cookie("sessionid", SESSION_KEY)
+            .form([("facilitator_ids", ids.as_str())])
+            .await
+            .assert_redirect_to(format!("/panel/event/ours/proposals/{ours}/"));
+        app.post(format!("/panel/event/ours/proposals/{theirs}/do/set-facilitators"))
+            .cookie("sessionid", SESSION_KEY)
+            .form([("facilitator_ids", ids.as_str())])
+            .await
+            .assert_redirect_to("/panel/event/ours/proposals/");
+
+        let linked = "SELECT COUNT(*) FROM session_facilitators WHERE session_id = $1";
+        assert_eq!(count(linked, ours).await?, 1, "only our event's facilitator is linked");
+        assert_eq!(
+            count(
+                "SELECT COUNT(*) FROM session_facilitators WHERE facilitator_id = $1",
+                ash
+            )
+            .await?,
+            0,
+            "the sibling's facilitator is never linked"
+        );
+        assert_eq!(count(linked, theirs).await?, 0, "the sibling's proposal is untouched");
+        Ok(())
+    }
+
+    async fn insert_public_field(event: i64, slug: &str, shown: bool) -> laravel::Result<i64> {
+        let id = db::query!(
+            r#"INSERT INTO session_field (name, slug, field_type, "order", event_id, is_multiple, allow_custom,
+                   help_text, question, max_length, icon, is_public, show_on_cards)
+               VALUES ({slug}, {slug}, 'text', 0, {event}, FALSE, FALSE, '', '', 0, '', TRUE, {shown})
+               RETURNING id"#
+        )
+        .insert_returning_id()
+        .await?
+        .unwrap_or_default();
+        Ok(id)
+    }
+
+    #[laravel::test(app = panel_app)]
+    async fn display_settings_touch_only_the_events_public_fields(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let genre = insert_public_field(events.ours, "genre", false).await?;
+        let mood = insert_public_field(events.ours, "mood", true).await?;
+        let theirs = insert_public_field(events.sibling, "theirs", false).await?;
+
+        app.post("/panel/event/ours/settings/display/")
+            .cookie("sessionid", SESSION_KEY)
+            .form([("show_on_cards", format!("{genre},{theirs}").as_str())])
+            .await
+            .assert_redirect_to("/panel/event/ours/settings/display/");
+        app.post("/panel/event/ours/settings/display/")
+            .cookie("sessionid", SESSION_KEY)
+            .form([("show_on_cards", "x")])
+            .await
+            .assert_redirect_to("/panel/event/ours/settings/display/");
+
+        let shown = "SELECT COUNT(*) FROM session_field WHERE id = $1 AND show_on_cards";
+        assert_eq!(count(shown, genre).await?, 1, "the ticked field shows");
+        assert_eq!(count(shown, mood).await?, 0, "the unticked field is hidden");
+        assert_eq!(count(shown, theirs).await?, 0, "the sibling event's field is untouched");
+        let page = app
+            .get("/panel/event/ours/settings/display/")
+            .cookie("sessionid", SESSION_KEY)
+            .await;
+        assert_eq!(
+            page.assert_inertia()
+                .prop("fields")
+                .and_then(serde_json::Value::as_array)
+                .map(Vec::len),
+            Some(2),
+            "only our event's public fields are listed"
+        );
         Ok(())
     }
 }

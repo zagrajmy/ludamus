@@ -23,6 +23,7 @@ import {
   pencilSquareOutline,
   plusOutline,
   trashOutline,
+  userPlusOutline,
 } from "../../components/icons";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout, TabShell } from "../../layouts/Panel";
@@ -425,6 +426,19 @@ export default function Facilitators(props: Props) {
                         </button>
                       ) : (
                         <div className="inline-flex items-center gap-3 justify-end">
+                          {facilitator.accreditationType !== "guest" && (
+                            <button
+                              type="button"
+                              title={t("Mark as guest")}
+                              aria-label={t("Mark %(name)s as guest", {
+                                name: facilitator.displayName,
+                              })}
+                              className="text-foreground-muted hover:text-foreground inline-flex items-center"
+                              onClick={() => post(facilitator, "mark-guest")}
+                            >
+                              <Icon icon={userPlusOutline} className="w-4 h-4" />
+                            </button>
+                          )}
                           <button
                             type="button"
                             title={t("Delete")}

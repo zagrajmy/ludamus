@@ -842,6 +842,20 @@ pub(crate) async fn restore(
     Ok(Redirect::to(back).into_response())
 }
 
+/// Django's `FacilitatorMarkGuestActionView`: one facilitator of this event made a guest.
+pub(crate) async fn mark_guest(
+    Params((slug, facilitator_slug)): Params<(String, String)>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let panel = panel!(request, slug, true);
+    let back = back(&panel, &request);
+    if !mark_guest_one(&panel, &facilitator_slug).await? {
+        return not_found(&panel);
+    }
+    inertia::flash("success", panel.t("Facilitator marked as guest."))?;
+    Ok(Redirect::to(back).into_response())
+}
+
 /// Django's `FacilitatorPanelService.set_accreditation` to guest: logged only when it changes.
 async fn mark_guest_one(panel: &Panel, facilitator_slug: &str) -> laravel::Result<bool> {
     let event_id = panel.event.id;

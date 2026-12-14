@@ -13,6 +13,32 @@ use crate::http::shell::{Shell, set_title, shell};
 
 const MANAGER_ROLE: &str = "manager";
 
+/// Who may change something on a panel page (Django's `write_capability`): nobody but a
+/// superuser on a read-only page, the manager for `PANEL_WRITE`, and the manager or a comms
+/// member for `ERRATUM_ACK`.
+#[derive(Clone, Copy)]
+pub(crate) enum Writes {
+    Not,
+    Manager,
+    Errata,
+}
+
+impl From<bool> for Writes {
+    fn from(writes: bool) -> Self {
+        if writes { Self::Manager } else { Self::Not }
+    }
+}
+
+impl Writes {
+    fn admits(self, role: Option<&str>) -> bool {
+        match self {
+            Self::Not => true,
+            Self::Manager => role == Some(MANAGER_ROLE),
+            Self::Errata => matches!(role, Some(MANAGER_ROLE | "comms")),
+        }
+    }
+}
+
 /// A row's id and the name a select or list shows for it.
 #[derive(Serialize, TS, db::FromRow)]
 #[ts(export)]
@@ -66,7 +92,7 @@ pub(crate) struct SpherePanel {
 impl SpherePanel {
     pub(crate) async fn load(request: &Request, writes: bool) -> laravel::Result<Result<Self, Refusal>> {
         let context = Context::load(request).await?;
-        Ok(admit(request, context, writes)?.map(|(context, _)| Self { context }))
+        Ok(admit(request, context, writes.into())?.map(|(context, _)| Self { context }))
     }
 
     pub(crate) async fn events(&self) -> laravel::Result<Vec<EventOption>> {
@@ -89,7 +115,7 @@ impl SpherePanel {
 
 /// Any sphere role reads a panel page; changing something takes the manager role
 /// (Django's `PANEL_WRITE` capability), and a superuser holds both.
-fn admit(request: &Request, context: Context, writes: bool) -> laravel::Result<Result<(Context, i64), Refusal>> {
+fn admit(request: &Request, context: Context, writes: Writes) -> laravel::Result<Result<(Context, i64), Refusal>> {
     let Some(viewer) = context.viewer.as_ref() else {
         let next = context
             .query
@@ -104,7 +130,7 @@ fn admit(request: &Request, context: Context, writes: bool) -> laravel::Result<R
             .t("You don't have permission to access the backoffice panel.");
         return refuse(message, "/").map(Err);
     }
-    if writes && !viewer.is_superuser && viewer.sphere_role.as_deref() != Some(MANAGER_ROLE) {
+    if !viewer.is_superuser && !writes.admits(viewer.sphere_role.as_deref()) {
         let message = context
             .locale
             .t("Your role can read the panel, but not make changes here.");
@@ -146,8 +172,13 @@ fn refuse(message: String, to: &str) -> laravel::Result<Refusal> {
 }
 
 impl Panel {
-    pub(crate) async fn load(request: &Request, slug: &str, writes: bool) -> laravel::Result<Result<Self, Refusal>> {
+    pub(crate) async fn load(
+        request: &Request,
+        slug: &str,
+        writes: impl Into<Writes>,
+    ) -> laravel::Result<Result<Self, Refusal>> {
         let context = Context::load(request).await?;
+        let writes = writes.into();
         let (context, user_id) = match admit(request, context, writes)? {
             Ok(admitted) => admitted,
             Err(refusal) => return Ok(Err(refusal)),
@@ -224,6 +255,61 @@ macro_rules! panel {
     };
 }
 pub(crate) use panel;
+
+/// Django's `PAGE_SIZES` and `DEFAULT_PAGE_SIZE` (`gates/web/django/pagination.py`).
+const PAGE_SIZES: [i64; 4] = [10, 20, 50, 100];
+const DEFAULT_PAGE_SIZE: i64 = 20;
+
+/// Django's `components/_pagination.html` context: where this page sits in the history.
+#[derive(Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub(crate) struct Pages {
+    number: i64,
+    count: i64,
+    total: i64,
+    per_page: i64,
+    sizes: Vec<i64>,
+}
+
+/// Django's `Paginator.get_page`: a page that is no number is the first, one past the end the last.
+pub(crate) fn pages(pairs: &[(String, String)], total: i64) -> Pages {
+    let per_page = query_value(pairs, "page_size")
+        .parse::<i64>()
+        .ok()
+        .filter(|size| PAGE_SIZES.contains(size))
+        .unwrap_or(DEFAULT_PAGE_SIZE);
+    let count = total
+        .saturating_add(per_page.saturating_sub(1))
+        .checked_div(per_page)
+        .unwrap_or(1)
+        .max(1);
+    let number = query_value(pairs, "page")
+        .parse::<i64>()
+        .ok()
+        .filter(|page| *page >= 1)
+        .map_or(1, |page| page.min(count));
+    Pages {
+        number,
+        count,
+        total,
+        per_page,
+        sizes: PAGE_SIZES.to_vec(),
+    }
+}
+
+impl Pages {
+    #[must_use]
+    pub(crate) const fn per_page(&self) -> i64 {
+        self.per_page
+    }
+
+    /// How many rows the pages before this one hold.
+    #[must_use]
+    pub(crate) const fn offset(&self) -> i64 {
+        self.number.saturating_sub(1).saturating_mul(self.per_page)
+    }
+}
 
 #[laravel::input]
 pub(crate) struct NextInput {

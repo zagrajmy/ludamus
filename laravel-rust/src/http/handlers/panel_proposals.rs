@@ -981,3 +981,69 @@ pub(crate) async fn bulk_status(Params(slug): Params<String>, request: Request) 
     }
     Ok(Redirect::to(back).into_response())
 }
+
+#[laravel::input]
+pub(crate) struct SetFacilitatorsInput {
+    facilitator_ids: Option<String>,
+}
+
+/// Django's `parse_ids`: form posts repeat no keys here, so the ids arrive comma-joined;
+/// anything that is not an id is dropped.
+fn posted_ids(raw: Option<&str>) -> Vec<i64> {
+    let mut ids: Vec<i64> = raw
+        .unwrap_or_default()
+        .split(',')
+        .filter_map(|id| id.trim().parse().ok())
+        .collect();
+    ids.sort_unstable();
+    ids.dedup();
+    ids
+}
+
+/// Django's `ProposalSetFacilitatorsActionView`: the proposal's presenters replaced by the
+/// named facilitators of this event; ids of other events' facilitators are dropped.
+pub(crate) async fn set_facilitators(
+    Params((slug, proposal_id)): Params<(String, i64)>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let panel = panel!(request, slug, true);
+    let input: SetFacilitatorsInput = request.parse()?;
+    let wanted = posted_ids(input.facilitator_ids.as_deref());
+    let event_id = panel.event.id;
+    let found = write::transaction(async |tx| {
+        let exists = db::query!(
+            tx,
+            "SELECT id FROM session WHERE id = {proposal_id} AND event_id = {event_id} AND deleted_at IS NULL"
+        )
+        .scalar::<i64>()
+        .await?;
+        if exists.is_none() {
+            return Ok(false);
+        }
+        let owned: Vec<Named> = db::query!(
+            tx,
+            "SELECT id, display_name AS name FROM facilitator WHERE event_id = {event_id} AND deleted_at IS NULL"
+        )
+        .select_as()
+        .await?;
+        db::query!(tx, "DELETE FROM session_facilitators WHERE session_id = {proposal_id}")
+            .delete()
+            .await?;
+        for facilitator_id in wanted.iter().filter(|id| owned.iter().any(|row| row.id == **id)) {
+            db::query!(
+                tx,
+                "INSERT INTO session_facilitators (session_id, facilitator_id) VALUES ({proposal_id}, {facilitator_id})"
+            )
+            .insert()
+            .await?;
+        }
+        Ok(true)
+    })
+    .await?;
+    if !found {
+        return not_found(&panel, panel.url("proposals/"));
+    }
+    tracing::info!(event_id, proposal_id, by = panel.user_id, "proposal facilitators set");
+    inertia::flash("success", panel.t("Facilitators updated."))?;
+    Ok(Redirect::to(panel.url(&format!("proposals/{proposal_id}/"))).into_response())
+}

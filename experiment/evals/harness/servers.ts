@@ -225,6 +225,7 @@ const rustEnvironment = (
     AUTH0_CLIENT_ID: file.get("AUTH0_CLIENT_ID") ?? "",
     AUTH0_CLIENT_SECRET: file.get("AUTH0_CLIENT_SECRET") ?? "",
     AUTH0_DOMAIN: file.get("AUTH0_DOMAIN") ?? "",
+    CREDENTIALS_ENCRYPTION_KEY: file.get("CREDENTIALS_ENCRYPTION_KEY") ?? "",
     ...databaseEnvironment(),
     DJANGO_SECRET_KEY: secretKey,
     ENABLE_CSP: file.get("ENABLE_CSP"),

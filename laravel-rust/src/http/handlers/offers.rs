@@ -22,7 +22,7 @@ use crate::jobs::{self, Job};
 use crate::stamp::Stamp;
 
 /// Django's `mint_claim_token` length: `token_urlsafe(48)` is 64 characters.
-const TOKEN_LENGTH: usize = 64;
+pub(crate) const TOKEN_LENGTH: usize = 64;
 const NOTIFICATION_TITLE_MAX_LENGTH: usize = 255;
 
 fn locale_of(language: &str) -> Locale {

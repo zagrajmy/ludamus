@@ -23,6 +23,16 @@ async fn drop_chronology(request: Request) -> Redirect {
     Redirect::to(target).permanent()
 }
 
+/// Django's `legacy_feed_redirect`: the feed's old homes (`/events/`, `/timeline/`, the
+/// encounters index) point at the sphere root, query kept for shared filters and tags.
+async fn to_feed(request: Request) -> Redirect {
+    let target = request
+        .uri()
+        .query()
+        .map_or_else(|| "/".to_owned(), |query| format!("/?{query}"));
+    Redirect::to(target).permanent()
+}
+
 /// Django's `index_page`: every other sphere's root is its feed; the root sphere
 /// pitches to visitors and shows signed-in people their dashboard.
 async fn home(request: Request) -> laravel::Result<Page> {
@@ -45,8 +55,13 @@ pub(crate) fn routes(route: &mut Router) {
     route.get("/page//{slug}/", content::legacy);
     route.get("/media/{*path}", media::show);
     route.get("/notifications/{notification}/do/open", notifications::open);
+    route.post("/notifications/do/mark-read", notifications::mark_read);
     route.get("/event/{slug}/", event::show);
-    route.get("/chronology/event/{slug}/", drop_chronology);
+    route.get("/event/{slug}/calendar.ics", event::ics);
+    route.get("/chronology/{*rest}", drop_chronology);
+    route.get("/events/", to_feed);
+    route.get("/timeline/", to_feed);
+    route.get("/encounters/", to_feed);
     route.get("/event/{slug}/anonymous/do/activate", anonymous::activate);
     route.post("/anonymous/do/load", anonymous::load);
     route.get("/anonymous/do/reset/", anonymous::reset);
@@ -141,6 +156,10 @@ fn sphere_mail_routes(route: &mut Router) {
         "/dashboard/unsubscribe/{token}/",
         crate::http::handlers::sphere_mail::show,
     );
+    route.get(
+        "/dashboard/unsubscribe/{token}/do/unsubscribe",
+        crate::http::handlers::sphere_mail::to_page,
+    );
     // NOTE: RFC 8058 one-click POSTs carry no CSRF token; the signed URL vouches.
     route
         .post(
@@ -225,6 +244,7 @@ fn crowd_routes(route: &mut Router) {
     route.get("/crowd/profile/companions/", parties::companions_index);
     route.post("/crowd/profile/companions/", parties::create_companion);
     route.post("/crowd/profile/companions/{slug}/do/update", parties::update_companion);
+    claim_and_panel_routes(route);
     route.get("/command-menu/", crate::http::handlers::command_menu::show);
     route.get("/tools/{slug}/", crate::http::handlers::tools::show);
 }
@@ -394,6 +414,7 @@ fn organiser_routes(route: &mut Router) {
     use crate::http::handlers::panel_confirmations as confirmations;
     use crate::http::handlers::panel_discount_rules as discount_rules;
     use crate::http::handlers::panel_discounts as discounts;
+    use crate::http::handlers::panel_errata as errata;
     route.get("/panel/event/{slug}/timetable/confirmations/", confirmations::show);
     route.post(
         "/panel/event/{slug}/timetable/confirmations/do/confirm",
@@ -435,6 +456,49 @@ fn organiser_routes(route: &mut Router) {
     route.get("/panel/event/{slug}/bans/", bans::index);
     route.post("/panel/event/{slug}/bans/", bans::store);
     route.post("/panel/event/{slug}/bans/{ban}/do/delete", bans::destroy);
+    route.get("/panel/event/{slug}/errata/", errata::index);
+    route.get(
+        "/panel/event/{slug}/proposals/{proposal}/history/",
+        crate::http::handlers::panel_change_logs::proposal_history,
+    );
+    route.get(
+        "/panel/event/{slug}/facilitators/{facilitator}/history/",
+        crate::http::handlers::panel_change_logs::facilitator_history,
+    );
+    route.get(
+        "/panel/event/{slug}/proposals/log/",
+        crate::http::handlers::panel_change_logs::content_log,
+    );
+    route.post(
+        "/panel/event/{slug}/proposals/log/{pk}/revert/",
+        crate::http::handlers::panel_change_logs::revert_change,
+    );
+    route.post("/panel/event/{slug}/errata/do/{action}", errata::action);
+}
+
+/// Round 45B: the companion claim, and the panel's guest marking, presenters and card tags.
+fn claim_and_panel_routes(route: &mut Router) {
+    use crate::http::handlers::{
+        crowd_claim, panel_display_settings as display, panel_facilitators as facilitators,
+        panel_proposals as proposals,
+    };
+    route.post(
+        "/crowd/profile/companions/{slug}/do/claim-link",
+        crowd_claim::claim_link,
+    );
+    route.post("/crowd/profile/companions/{slug}/do/delete", crowd_claim::destroy);
+    route.get("/crowd/claim/{token}/", crowd_claim::show);
+    route.post("/crowd/claim/{token}/", crowd_claim::claim);
+    route.post(
+        "/panel/event/{slug}/facilitators/{facilitator}/do/mark-guest",
+        facilitators::mark_guest,
+    );
+    route.post(
+        "/panel/event/{slug}/proposals/{proposal}/do/set-facilitators",
+        proposals::set_facilitators,
+    );
+    route.get("/panel/event/{slug}/settings/display/", display::show);
+    route.post("/panel/event/{slug}/settings/display/", display::update);
 }
 
 /// Round 17A: tickets, exports and tools.
@@ -555,7 +619,7 @@ fn guild_routes(route: &mut Router) {
         sphere_guilds::remove_member,
     );
     route.post(
-        "/multiverse/panel/guilds/{pk}/presenters/{facilitator}/do/remove/",
+        "/multiverse/panel/guilds/{pk}/facilitators/{facilitator}/do/remove/",
         sphere_guilds::remove_facilitator,
     );
 }
@@ -638,6 +702,71 @@ fn organiser_back_office_routes(route: &mut Router) {
     board_routes(route);
     cover_design_routes(route);
     konwencik_routes(route);
+    integration_routes(route);
+    import_routes(route);
+}
+
+/// Django's `panel:import*`: the Google Docs Import tabs and their actions.
+fn import_routes(route: &mut Router) {
+    use crate::http::handlers::panel_import as import;
+    route.get("/panel/event/{slug}/import/", import::index);
+    route.get("/panel/event/{slug}/import/{pk}/", import::show);
+    route.get("/panel/event/{slug}/import/{pk}/review/", import::review);
+    route.post("/panel/event/{slug}/import/{pk}/do/save-row/", import::save_row);
+    route.post("/panel/event/{slug}/import/{pk}/do/refetch/", import::refetch);
+    route.post(
+        "/panel/event/{slug}/import/{pk}/do/import-missing-fields/",
+        import::missing_fields,
+    );
+    route.post(
+        "/panel/event/{slug}/import/{pk}/do/apply-field-layout/",
+        import::apply_field_layout,
+    );
+    route.get("/panel/event/{slug}/import/{pk}/json/", import::json);
+    route.post("/panel/event/{slug}/import/{pk}/json/", import::save_json);
+    route.get("/panel/event/{slug}/import/{pk}/run/", import::run_page);
+    route.post("/panel/event/{slug}/import/{pk}/do/run/", import::run);
+    route.post("/panel/event/{slug}/import/{pk}/do/test/", import::sample);
+    route.get("/panel/event/{slug}/import/{pk}/log/", import::log);
+    route.post("/panel/event/{slug}/import/{pk}/settings/", import::save_sheet_settings);
+    route.post("/panel/event/{slug}/import/{pk}/do/retry-entry/", import::retry);
+    route.post("/panel/event/{slug}/import/{pk}/do/reimport-entry/", import::reimport);
+}
+
+/// Django's `multiverse:panel:connection*` and `panel:integration*`: the sphere's connections and
+/// the event integrations that speak through them.
+fn integration_routes(route: &mut Router) {
+    use crate::http::handlers::{panel_integrations as integrations, sphere_connections as connections};
+    route.get("/multiverse/panel/connections/", connections::index);
+    route.get("/multiverse/panel/connections/create/", connections::create);
+    route.post("/multiverse/panel/connections/create/", connections::store);
+    route.get("/multiverse/panel/connections/{pk}/edit/", connections::edit);
+    route.post("/multiverse/panel/connections/{pk}/edit/", connections::update);
+    route.get(
+        "/multiverse/panel/connections/{pk}/do/delete/",
+        connections::confirm_delete,
+    );
+    route.post("/multiverse/panel/connections/{pk}/do/delete/", connections::destroy);
+    route.get("/panel/event/{slug}/settings/integrations/", integrations::index);
+    route.post("/panel/event/{slug}/settings/integrations/check/", integrations::check);
+    route.get("/panel/event/{slug}/settings/integrations/add/", integrations::create);
+    route.post("/panel/event/{slug}/settings/integrations/add/", integrations::store);
+    route.get(
+        "/panel/event/{slug}/settings/integrations/{pk}/edit/",
+        integrations::edit,
+    );
+    route.post(
+        "/panel/event/{slug}/settings/integrations/{pk}/edit/",
+        integrations::update,
+    );
+    route.get(
+        "/panel/event/{slug}/settings/integrations/{pk}/delete/",
+        integrations::confirm_delete,
+    );
+    route.post(
+        "/panel/event/{slug}/settings/integrations/{pk}/delete/",
+        integrations::destroy,
+    );
 }
 
 /// Django's `panel:konwencik-export` and `panel:konwencik-export-settings`.
@@ -666,6 +795,7 @@ fn board_routes(route: &mut Router) {
     use crate::http::handlers::board;
     route.get("/board/", board::index);
     route.get("/board/create/", board::create);
+    route.get("/board/mine/", board::mine);
     route.post("/board/create/", board::store);
     route.get("/board/{pk}/", board::show);
     route.get("/board/{pk}/edit/", crate::http::handlers::board_edit::edit);

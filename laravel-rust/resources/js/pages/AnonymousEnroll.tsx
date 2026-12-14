@@ -10,7 +10,7 @@ import {
   userMinusMini,
   userPlusMini,
 } from "../components/icons";
-import { useT } from "../i18n";
+import { translator } from "../i18n";
 import { Shell, type ShellProps } from "../layouts/Shell";
 
 type Props = {
@@ -35,7 +35,7 @@ export default function AnonymousEnroll({
   needsName,
   held,
 }: Props) {
-  const { t, tc } = useT();
+  const { t, tc } = translator(shell.locale);
   const enrolled = held !== null;
   return (
     <Shell shell={shell}>

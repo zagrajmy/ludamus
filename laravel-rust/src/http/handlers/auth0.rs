@@ -218,6 +218,21 @@ pub(crate) struct LoginQuery {
 
 /// Django's `Auth0LoginActionView`: a sign-in starts on the root domain, where the state is
 /// kept, and goes on to Auth0.
+/// Django's `ClaimPageView.post`: the claim link's token waits in the session for the
+/// callback, which turns the profile into the account that signs in, then to sign-in.
+pub(crate) async fn sign_in_to_claim(request: &Request, token: &str, next: &str) -> laravel::Result<Response> {
+    let now = laravel::now().timestamp().as_second();
+    let mut store = Store::open(request, now).await?;
+    store.data.insert("pending_claim_token".to_owned(), json!(token));
+    let cookie = store.save(now).await?;
+    // Django's `urlencode`, which escapes the slashes too.
+    let login = format!(
+        "/crowd/auth0/do/login?next={}",
+        crate::http::shell::encode_next(next).replace('/', "%2F")
+    );
+    Ok(with_cookie(redirect(login), &cookie))
+}
+
 pub(crate) async fn login(Query(query): Query<LoginQuery>, request: Request) -> laravel::Result<Response> {
     let context = Context::load(&request).await?;
     let now = context.now.as_second();

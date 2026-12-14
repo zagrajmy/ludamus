@@ -94,6 +94,15 @@ pub enum Job {
         #[serde(default)]
         exceptions: Vec<Exception>,
     },
+    /// A Google Docs import action (Django's import views): Google is read with no transaction
+    /// open, then the writes commit in their own.
+    Import {
+        ticket: String,
+        sphere_id: i64,
+        event_id: i64,
+        integration_id: i64,
+        action: crate::import::ImportAction,
+    },
     /// One of Django's periodic sweeps (`inits/sweeps.py`).
     Sweep { sweep: Sweep },
 }
@@ -257,6 +266,7 @@ impl Job {
             Self::StripeRefund { .. } => "stripe_refund",
             Self::PromotionalMail { .. } => "promotional_mail",
             Self::FaultReport { .. } => "fault_report",
+            Self::Import { .. } => "import",
             Self::Sweep { sweep } => sweep.name(),
         }
     }
@@ -271,7 +281,8 @@ impl Job {
             | Self::StaffThreadPost { .. }
             | Self::StripeRefund { .. }
             | Self::PromotionalMail { .. }
-            | Self::FaultReport { .. } => true,
+            | Self::FaultReport { .. }
+            | Self::Import { .. } => true,
             Self::AnnouncementFanout { .. } | Self::ExpireOffer { .. } | Self::Sweep { .. } => false,
         }
     }
@@ -287,7 +298,8 @@ impl Job {
             | Self::StaffThreadPost { .. }
             | Self::StripeRefund { .. }
             | Self::PromotionalMail { .. }
-            | Self::FaultReport { .. } => None,
+            | Self::FaultReport { .. }
+            | Self::Import { .. } => None,
         }
     }
 }
@@ -641,6 +653,15 @@ async fn perform(job: &Job, now: Timestamp) -> laravel::Result<()> {
             if crate::analytics::capture_fault(distinct_id, path, *status, exceptions).await? {
                 tracing::info!(path, status, "fault reported to PostHog");
             }
+        }
+        Job::Import {
+            ticket,
+            sphere_id,
+            event_id,
+            integration_id,
+            action,
+        } => {
+            crate::import::perform(ticket, (*sphere_id, *event_id, *integration_id), action).await?;
         }
         Job::Sweep { sweep } => {
             let handled = run_sweep(*sweep, now).await?;

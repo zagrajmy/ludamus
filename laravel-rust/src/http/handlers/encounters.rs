@@ -825,37 +825,60 @@ fn fold(line: &str) -> String {
     chunks.join("\r\n ")
 }
 
+/// Django's `CalendarEntry`: one happening as a calendar file describes it.
+pub(crate) struct CalendarEntry<'a> {
+    pub(crate) uid: String,
+    pub(crate) title: &'a str,
+    pub(crate) start: Timestamp,
+    pub(crate) end: Option<Timestamp>,
+    pub(crate) url: String,
+    pub(crate) location: &'a str,
+    pub(crate) description: &'a str,
+}
+
+/// Django's `ics_document` without an invite: one folded VEVENT in a VCALENDAR.
+pub(crate) fn ics_document(entry: &CalendarEntry<'_>, stamped_at: Timestamp) -> String {
+    let mut lines = vec![
+        "BEGIN:VCALENDAR".to_owned(),
+        "VERSION:2.0".to_owned(),
+        format!("PRODID:{PRODID}"),
+        "BEGIN:VEVENT".to_owned(),
+        format!("UID:{}", entry.uid),
+        format!("DTSTAMP:{}", ics_utc(stamped_at)),
+        format!("DTSTART:{}", ics_utc(entry.start)),
+    ];
+    if let Some(end) = entry.end {
+        lines.push(format!("DTEND:{}", ics_utc(end)));
+    }
+    lines.push(format!("SUMMARY:{}", ics_escape(entry.title)));
+    if !entry.location.is_empty() {
+        lines.push(format!("LOCATION:{}", ics_escape(entry.location)));
+    }
+    if !entry.description.is_empty() {
+        lines.push(format!("DESCRIPTION:{}", ics_escape(entry.description)));
+    }
+    lines.push(format!("URL:{}", entry.url));
+    lines.push("END:VEVENT".to_owned());
+    lines.push("END:VCALENDAR".to_owned());
+    lines.iter().map(|line| fold(line)).collect::<Vec<_>>().join("\r\n") + "\r\n"
+}
+
 /// Django's `EncounterIcsView`: the encounter as a calendar file.
 pub(crate) async fn ics(Params(code): Params<String>, request: Request) -> laravel::Result<Response> {
     let context = Context::load(&request).await?;
     let Some(row) = encounter(&context, &code).await? else {
         return Err(laravel::abort(404));
     };
-    let page_url = format!("{}/e/{}/", context.sphere_origin(), row.share_code);
-    let start = parse_stored(&row.start_time).unwrap_or(Timestamp::UNIX_EPOCH);
-    let mut lines = vec![
-        "BEGIN:VCALENDAR".to_owned(),
-        "VERSION:2.0".to_owned(),
-        format!("PRODID:{PRODID}"),
-        "BEGIN:VEVENT".to_owned(),
-        format!("UID:{}@ludamus", row.share_code),
-        format!("DTSTAMP:{}", ics_utc(context.now)),
-        format!("DTSTART:{}", ics_utc(start)),
-    ];
-    if let Some(end) = end_of(&row) {
-        lines.push(format!("DTEND:{}", ics_utc(end)));
-    }
-    lines.push(format!("SUMMARY:{}", ics_escape(&row.title)));
-    if !row.place.is_empty() {
-        lines.push(format!("LOCATION:{}", ics_escape(&row.place)));
-    }
-    if !row.description.is_empty() {
-        lines.push(format!("DESCRIPTION:{}", ics_escape(&row.description)));
-    }
-    lines.push(format!("URL:{page_url}"));
-    lines.push("END:VEVENT".to_owned());
-    lines.push("END:VCALENDAR".to_owned());
-    let body = lines.iter().map(|line| fold(line)).collect::<Vec<_>>().join("\r\n") + "\r\n";
+    let entry = CalendarEntry {
+        uid: format!("{}@ludamus", row.share_code),
+        title: &row.title,
+        start: parse_stored(&row.start_time).unwrap_or(Timestamp::UNIX_EPOCH),
+        end: end_of(&row),
+        url: format!("{}/e/{}/", context.sphere_origin(), row.share_code),
+        location: &row.place,
+        description: &row.description,
+    };
+    let body = ics_document(&entry, context.now);
     let disposition = format!("attachment; filename=\"{}.ics\"", row.share_code);
     Ok((
         [

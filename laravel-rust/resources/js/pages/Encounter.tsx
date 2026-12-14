@@ -22,6 +22,7 @@ import {
   usersMini,
 } from "../components/icons";
 import { translator } from "../i18n";
+import { useConfirm } from "../layouts/Profile";
 import { Shell, type ShellProps } from "../layouts/Shell";
 
 type T = Translate["t"];
@@ -59,6 +60,7 @@ function CopyItem({ text, label, t }: { text: string; label: string; t: T }) {
 
 /** Django's `encounter/_organizer_actions.html`: the share menu with its QR dialog, edit and delete. */
 function OrganizerShare({ encounter, t }: { encounter: EncounterDetail; t: T }) {
+  const confirm = useConfirm();
   const qr = useRef<HTMLDialogElement>(null);
   return (
     <div className="card">
@@ -100,9 +102,11 @@ function OrganizerShare({ encounter, t }: { encounter: EncounterDetail; t: T }) 
           action={encounter.deleteUrl}
           onSubmit={(event) => {
             event.preventDefault();
-            if (globalThis.confirm(t("Are you sure you want to delete this encounter?"))) {
-              router.post(encounter.deleteUrl);
-            }
+            confirm.ask({
+              action: encounter.deleteUrl,
+              message: t("Are you sure you want to delete this encounter?"),
+              confirm: t("Confirm"),
+            });
           }}
         >
           <button type="submit" className="btn text-sm w-full text-danger hover:bg-danger-bg">
@@ -110,6 +114,7 @@ function OrganizerShare({ encounter, t }: { encounter: EncounterDetail; t: T }) 
             {t("Delete encounter")}
           </button>
         </form>
+        {confirm.dialog}
       </div>
     </div>
   );

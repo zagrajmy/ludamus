@@ -316,7 +316,7 @@ async fn enroll(context: &Context, target: &Target, name: &str) -> laravel::Resu
         }
         let taken = seats_taken(tx, session.id).await?;
         if policy.available_slots(session.participants_limit, taken) > 0 {
-            write_status(tx, session.id, user_id, "confirmed").await?;
+            write_status(tx, (session.id, user_id), "confirmed", None).await?;
             return Ok(Enrolled::Seated);
         }
         let holds = db::query!(
@@ -327,7 +327,7 @@ async fn enroll(context: &Context, target: &Target, name: &str) -> laravel::Resu
         .await?
         .unwrap_or(0);
         if holds == 0 {
-            write_status(tx, session.id, user_id, "waiting").await?;
+            write_status(tx, (session.id, user_id), "waiting", None).await?;
         }
         Ok(Enrolled::Waiting)
     })

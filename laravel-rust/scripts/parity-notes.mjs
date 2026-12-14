@@ -1,0 +1,260 @@
+// Verdicts for the PARITY.md rows the sources cannot settle alone (scripts/parity.mjs).
+// `match` is a row's key exactly, or a pattern over it. A "ported" verdict names a `marker`
+// that parity.mjs must find in src/; the others give the reason.
+const ported = (section, match, marker, reason) => ({
+  section,
+  match,
+  status: "ported",
+  marker,
+  reason,
+});
+const needless = (section, match, reason) => ({ section, match, status: "not needed", reason });
+const missing = (section, match, reason) => ({ section, match, status: "not ported", reason });
+
+const otherWorktree = "taken by the other worktree this round";
+const sweepRunsHere =
+  "the sweep runs in Rust's job runner (`Sweep` in src/jobs.rs); there is no manual floor command";
+
+export const notes = [
+  // URL patterns
+  needless(
+    "url",
+    /^[A-Z]+ \/admin(\/|$)/,
+    "Django admin: not ported, admin work goes through the MCP tools",
+  ),
+  needless("url", /^GET \/(dev\/emails|design)$/, "debug-only"),
+  ported(
+    "url",
+    /^POST \/panel\/event\/\{\}\/proposals\/\{\}\/do\/(accept|hold|pending|reject)$/,
+    '"/panel/event/{slug}/proposals/{proposal}/do/{action}"',
+    "one route with the action as a parameter",
+  ),
+  ported(
+    "url",
+    /^GET \/page\/\/?(privacy-policy|terms-of-service)$/,
+    '"/page/{slug}/"',
+    "the legacy `/page/<slug>/` route redirects every slug Django names",
+  ),
+  ported("url", /^GET \/(events|timeline)$/, '"/events/"', "legacy redirect"),
+  ported("url", "GET /encounters", '"/encounters/"', "legacy redirect"),
+  ported("url", "GET /chronology/{*}", '"/chronology/{*rest}"', "legacy redirect"),
+  ported("url", "POST /notifications/do/mark-read", '"/notifications/do/mark-read"'),
+  ported("url", "GET /event/{}/calendar.ics", '"/event/{slug}/calendar.ics"'),
+  ported("url", "GET /panel/event/{}/errata", '"/panel/event/{slug}/errata/"'),
+  ported(
+    "url",
+    /^POST \/panel\/event\/\{\}\/errata\/do\/(acknowledge|important)$/,
+    '"/panel/event/{slug}/errata/do/{action}"',
+    "one route with the action as a parameter",
+  ),
+  ported(
+    "url",
+    "GET /panel/event/{}/proposals/{}/history",
+    '"/panel/event/{slug}/proposals/{proposal}/history/"',
+  ),
+  ported(
+    "url",
+    "GET /panel/event/{}/facilitators/{}/history",
+    '"/panel/event/{slug}/facilitators/{facilitator}/history/"',
+  ),
+  ported(
+    "url",
+    "POST /panel/event/{}/facilitators/{}/do/mark-guest",
+    '"/panel/event/{slug}/facilitators/{facilitator}/do/mark-guest"',
+  ),
+  ported("url", "GET /board/mine", '"/board/mine/"'),
+  ported(
+    "url",
+    "POST /multiverse/panel/guilds/{}/facilitators/{}/do/remove",
+    '"/multiverse/panel/guilds/{pk}/facilitators/{facilitator}/do/remove/"',
+  ),
+  ported("url", /^(GET|POST) \/crowd\/claim\/\{\}$/, '"/crowd/claim/{token}/"'),
+  ported(
+    "url",
+    "POST /crowd/profile/companions/{}/do/claim-link",
+    '"/crowd/profile/companions/{slug}/do/claim-link"',
+  ),
+  ported(
+    "url",
+    "POST /crowd/profile/companions/{}/do/delete",
+    '"/crowd/profile/companions/{slug}/do/delete"',
+  ),
+  needless(
+    "url",
+    "GET /crowd/profile/companions/{}/do/delete",
+    "Django's generic delete view answers GET with a `_confirm_delete` template that does not exist; the companions page confirms in a dialog and posts",
+  ),
+  needless(
+    "url",
+    "GET /crowd/profile/companions/{}/do/update",
+    "Django's generic form view answers GET with the form again; the companions page holds the form, and nothing links the GET",
+  ),
+  ported(
+    "url",
+    /^GET \/(dashboard|parley\/mentions)\/unsubscribe\/\{\}\/do\/unsubscribe$/,
+    '"/dashboard/unsubscribe/{token}/do/unsubscribe"',
+    "the GET sends the reader to the unsubscribe page",
+  ),
+  needless(
+    "url",
+    /^GET \/(event\/\{\}\/session\/\{\}|notifications\/\{\})\/parts\/modal$/,
+    "an htmx partial; the React page renders the dialog from the page props",
+  ),
+  needless(
+    "url",
+    /^GET \/panel\/event\/\{\}\/(proposals\/(\{\}\/edit|create)\/fields)$/,
+    "an htmx partial; the React form switches its fields on the client",
+  ),
+  needless(
+    "url",
+    /^GET \/panel\/event\/\{\}\/timetable\/parts\/(browse-pane|facilitator-options)$/,
+    "an htmx partial; the React timetable filters the panes it already holds",
+  ),
+  needless(
+    "url",
+    "GET /panel/parts/icon-preview",
+    "an htmx partial; the React icon picker previews on the client",
+  ),
+  needless(
+    "url",
+    /^GET \/panel\/event\/\{\}\/(print|timetable\/print\/(timetable|door-cards))$/,
+    "legacy print links Django redirects to `/event/<slug>/print/`; no page links them",
+  ),
+  needless("url", "GET /brand", "a static brand sheet for the team, not linked from the app"),
+  needless(
+    "url",
+    /^ANY \/(auth-error|crowd\/login-required)$/,
+    "Rust's Auth0 flow answers its failures on the page that asked (src/auth0.rs); nothing redirects here",
+  ),
+  needless(
+    "url",
+    "ANY /landing",
+    "the root sphere's `/` is the landing page for visitors (home in src/routes/web.rs)",
+  ),
+  missing("url", /^POST \/hooks\/stripe\/billing$/, otherWorktree),
+  missing(
+    "url",
+    /^(GET|POST) \/multiverse\/panel\/billing/,
+    "billing pages: Stripe Connect and the plan portal; no Stripe client in this server",
+  ),
+  missing(
+    "url",
+    "GET /event/{}/tickets/orders/{}/do/cancel",
+    "Stripe Checkout's back link; checkout itself is not ported (no Stripe client)",
+  ),
+  missing(
+    "url",
+    /^POST \/panel\/event\/\{\}\/export(\/\{\}\/run)?$/,
+    `Konwencik export: ${otherWorktree}`,
+  ),
+  ported(
+    "url",
+    /^(GET|POST) \/panel\/event\/\{\}\/settings\/display$/,
+    '"/panel/event/{slug}/settings/display/"',
+  ),
+  ported("url", "GET /panel/event/{}/proposals/log", '"/panel/event/{slug}/proposals/log/"'),
+  ported(
+    "url",
+    "POST /panel/event/{}/proposals/log/{}/revert",
+    '"/panel/event/{slug}/proposals/log/{pk}/revert/"',
+  ),
+  ported(
+    "url",
+    "POST /panel/event/{}/proposals/{}/do/set-facilitators",
+    '"/panel/event/{slug}/proposals/{proposal}/do/set-facilitators"',
+  ),
+
+  // Scheduled and after-commit work
+  ported("job", "workflow _expire_offer_workflow", "ExpireOffer {"),
+  ported("job", "workflow _fanout_announcement_workflow", "AnnouncementFanout {"),
+  ported("job", "workflow _parley_membership_workflow", "ParleyMembership {"),
+  ported("job", "workflow _parley_revocation_workflow", "ParleyRevocation {"),
+  ported("job", "workflow _staff_thread_workflow", "StaffThreadPost {"),
+  missing("job", "sweep konwencik_export_tick", `Konwencik export: ${otherWorktree}`),
+  ported(
+    "job",
+    /^on_commit src\/ludamus\/inits\/(dbos_scheduler|parley)\.py:(post)$/,
+    "StaffThreadPost {",
+    "a job enqueued in the write's transaction runs after it commits",
+  ),
+  ported(
+    "job",
+    /^on_commit src\/ludamus\/inits\/(dbos_scheduler|parley)\.py:(schedule|deliver)$/,
+    "ParleyMembership {",
+    "a job enqueued in the write's transaction runs after it commits",
+  ),
+  ported(
+    "job",
+    "on_commit src/ludamus/inits/dbos_scheduler.py:schedule_fanout",
+    "AnnouncementFanout {",
+  ),
+  ported(
+    "job",
+    /^on_commit src\/ludamus\/links\/db\/django\/(encounter_invites|moderation_mail|notifications|tickets)\.py:/,
+    "Job::Mail(",
+    "the mail is a job enqueued in the write's transaction",
+  ),
+  ported(
+    "job",
+    "on_commit src/ludamus/links/db/django/repositories/storage.py:delete_stored_file_on_commit",
+    "pub async fn delete(stored: &str)",
+    "a replaced upload's old file is removed once the write commits",
+  ),
+  needless(
+    "job",
+    /vite_tags\.py:request_started/,
+    "Django template asset bookkeeping; Vite assets are served by the Rust build",
+  ),
+  ported("job", /analytics\/apps\.py:got_request_exception/, "FaultReport {"),
+
+  // Mails
+  ported("mail", "mail src/ludamus/links/db/django/encounter_invites.py:_message", "text/calendar"),
+  ported("mail", /^mail src\/ludamus\/links\/db\/django\/moderation_mail\.py:/, "Job::Mail(job)"),
+  ported(
+    "mail",
+    /^mail src\/ludamus\/links\/db\/django\/notifications\.py:(_deliver|deliver)$/,
+    "INSERT INTO notification (kind",
+    "the bell rows of the kinds above, each with its mail",
+  ),
+  ported(
+    "mail",
+    "mail src/ludamus/links/db/django/notifications.py:notify_anonymous_proposal_accepted",
+    "acceptance_mailed_at = {now}",
+  ),
+  ported(
+    "mail",
+    "mail src/ludamus/links/db/django/parley_mention_mail.py:send",
+    "fn mention_mail(",
+  ),
+  ported(
+    "mail",
+    "mail src/ludamus/links/db/django/tickets.py:send_claim_confirmation",
+    "struct ClaimMail",
+  ),
+  ported("mail", "mail src/ludamus/links/db/django/tickets.py:send_order_link", "send_order_link"),
+
+  // Management commands
+  needless(
+    "command",
+    /^(announce_published_events|close_stale_listings|expire_offers|fanout_announcements|forget_case_mail|forget_parley_report_copies|purge_encounter_invitees|send_printables_reminders|send_verification_reminders)$/,
+    sweepRunsHere,
+  ),
+  needless(
+    "command",
+    "downloadvendor",
+    "fetches Django's vendored static files; the Rust build bundles its own",
+  ),
+  missing("command", /^(export_konwencik|import_tags|monthly_active_recipients)$/, otherWorktree),
+  needless(
+    "command",
+    /^open_parley_(encounter|party)_chats$/,
+    "one-off backfills of chats for rows made before chats existed; Rust opens a chat with each party and encounter it creates",
+  ),
+];
+
+export const accepted = [
+  "A request body over 5 MiB (`DATA_UPLOAD_MAX_MEMORY_SIZE`): Django answers 400, Rust 413 Content Too Large.",
+  "Uploads: Django refuses more than 100 files in one request (`DATA_UPLOAD_MAX_NUMBER_FILES`, its default); Rust sets no file-count limit.",
+  "`CSRF_TRUSTED_ORIGINS`: Django in production trusts the https origin of each allowed host (and its subdomains for a dotted one); Rust builds no such list.",
+  "`X-Forwarded-Port`: Django in production (`USE_X_FORWARDED_PORT`) takes the port from the proxy's header; Rust ignores the header.",
+];

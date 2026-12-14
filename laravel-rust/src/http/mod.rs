@@ -17,6 +17,7 @@ pub(crate) mod handlers {
     pub(crate) mod content;
     pub(crate) mod crowd;
     pub(crate) mod crowd_avatar;
+    pub(crate) mod crowd_claim;
     pub(crate) mod crowd_dashboard;
     pub(crate) mod crowd_email;
     pub(crate) mod crowd_notifications;
@@ -44,13 +45,16 @@ pub(crate) mod handlers {
     pub(crate) mod panel_bans;
     pub(crate) mod panel_category_config;
     pub(crate) mod panel_cfp;
+    pub(crate) mod panel_change_logs;
     pub(crate) mod panel_columns;
     pub(crate) mod panel_confirmations;
     pub(crate) mod panel_cover_designs;
     pub(crate) mod panel_dashboard;
     pub(crate) mod panel_discount_rules;
     pub(crate) mod panel_discounts;
+    pub(crate) mod panel_display_settings;
     pub(crate) mod panel_enrollment_windows;
+    pub(crate) mod panel_errata;
     pub(crate) mod panel_event_create;
     pub(crate) mod panel_event_deletion;
     pub(crate) mod panel_event_settings;
@@ -59,6 +63,8 @@ pub(crate) mod handlers {
     pub(crate) mod panel_facilitator_guild;
     pub(crate) mod panel_facilitator_merge;
     pub(crate) mod panel_facilitators;
+    pub(crate) mod panel_import;
+    pub(crate) mod panel_integrations;
     pub(crate) mod panel_konwencik;
     pub(crate) mod panel_personal_data;
     pub(crate) mod panel_proposal_answers;
@@ -83,6 +89,7 @@ pub(crate) mod handlers {
     pub(crate) mod review_queue;
     pub(crate) mod session_edit;
     pub(crate) mod sphere_announcements;
+    pub(crate) mod sphere_connections;
     pub(crate) mod sphere_guilds;
     pub(crate) mod sphere_mail;
     pub(crate) mod sphere_settings;

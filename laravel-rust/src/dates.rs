@@ -200,6 +200,7 @@ pub(crate) fn render(locale: Locale, at: &ZonedDateTime, format: &str) -> String
             'P' if minute == 0 && hour == 0 => names.midnight.to_owned(),
             'P' if minute == 0 && hour == 12 => names.noon.to_owned(),
             'P' => format!("{hour_and_minute} {meridiem}"),
+            's' => format!("{:02}", at.second()),
             'Y' => format!("{:04}", at.year()),
             other => other.to_string(),
         };

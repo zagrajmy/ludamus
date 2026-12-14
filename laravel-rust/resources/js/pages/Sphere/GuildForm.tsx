@@ -125,7 +125,7 @@ function Roster({
     );
   };
   const remove = (row: RosterRow) => {
-    const store = row.kind === "account" ? "members" : "presenters";
+    const store = row.kind === "account" ? "members" : "facilitators";
     router.post(`${BASE}/${guild.id}/${store}/${row.id}/do/remove/`, {}, { preserveScroll: true });
   };
   return (

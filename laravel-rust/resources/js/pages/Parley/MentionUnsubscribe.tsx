@@ -7,7 +7,7 @@ import {
   envelopeOutline,
   exclamationCircleOutline,
 } from "../../components/icons";
-import { useT } from "../../i18n";
+import { translator } from "../../i18n";
 import { Shell, type ShellProps } from "../../layouts/Shell";
 
 const SETTINGS_URL = "/crowd/profile/notifications/";
@@ -22,7 +22,7 @@ export default function MentionUnsubscribe({
   state: State;
   action: string;
 }) {
-  const { t } = useT();
+  const { t } = translator(shell.locale);
   return (
     <Shell shell={shell}>
       <div className="max-w-md mx-auto">

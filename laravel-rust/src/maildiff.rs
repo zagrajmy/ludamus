@@ -196,6 +196,34 @@ mod tests {
         out
     }
 
+    /// A leader's signup for a member: seated (`notify_party_enrolled`) or held
+    /// (`notify_seat_held`), as the member's bell and mail.
+    fn party_mails() -> Vec<serde_json::Value> {
+        use crate::http::handlers::enroll::{party_enrolled_copy, seat_held_copy};
+        let mut out = Vec::new();
+        let mail = |(title, body): (String, String), url: &str| {
+            Mail::new("gracz@example.com".to_owned(), title, format!("{body}\n\n{url}"))
+        };
+        for (locale, language) in [(Locale::En, "en"), (Locale::Pl, "pl")] {
+            let enrolled = mail(
+                party_enrolled_copy(locale, "Oona Brisk", "Lantern Walk", false),
+                "https://jobs.test/event/fair/?session=7",
+            );
+            out.push(entry(&format!("party-enrolled-{language}"), &enrolled));
+            let waiting = mail(
+                party_enrolled_copy(locale, "Oona Brisk", "Lantern Walk", true),
+                "https://jobs.test/event/fair/?session=7",
+            );
+            out.push(entry(&format!("party-waitlisted-{language}"), &waiting));
+            let held = mail(
+                seat_held_copy(locale, "Oona Brisk", "Lantern Walk", at("2030-06-01T16:30:00Z")),
+                "https://jobs.test/offer/TOKEN/claim/",
+            );
+            out.push(entry(&format!("seat-held-{language}"), &held));
+        }
+        out
+    }
+
     fn field<'a>(entries: &'a [serde_json::Value], kind: &str, name: &str) -> &'a str {
         entries
             .iter()
@@ -206,7 +234,8 @@ mod tests {
 
     #[laravel::test(app = app)]
     fn mails_read_as_djangos(_app: laravel::Application) {
-        let entries = rendered();
+        let mut entries = rendered();
+        entries.extend(party_mails());
         if let Ok(path) = std::env::var("MAILDIFF_OUT") {
             let json = serde_json::to_string_pretty(&entries).expect("the entries are JSON");
             std::fs::write(path, json).expect("MAILDIFF_OUT is writable");
@@ -229,5 +258,17 @@ mod tests {
             "Osoba z cichym banem dołączyła do Summer Con"
         );
         assert!(field(&entries, "announcement-en", "body").ends_with(POSTAL_ADDRESS));
+        assert_eq!(
+            field(&entries, "seat-held-en", "subject"),
+            "Oona Brisk saved you a seat in Lantern Walk"
+        );
+        assert_eq!(
+            field(&entries, "party-waitlisted-pl", "subject"),
+            "Oona Brisk zapisuje Cię na listę oczekujących na Lantern Walk"
+        );
+        assert!(
+            !field(&entries, "party-waitlisted-en", "body").contains("confirmed spot"),
+            "a waitlisted member is not told they have a seat"
+        );
     }
 }
