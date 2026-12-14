@@ -194,6 +194,10 @@ export default function Event({
     selected === null ? [] : [{ session: selected, generation: 0 }],
   );
   const dialogNodes = useRef(new Map<number, HTMLDialogElement>());
+  const rosterSession = useRef(roster?.sessionId ?? null);
+  useEffect(() => {
+    rosterSession.current = roster?.sessionId ?? null;
+  }, [roster]);
   const [endedSince, setEndedSince] = useState<ReadonlySet<number>>(() => new Set());
   const bookmarksVersion = useBookmarksVersion();
   const visible = useMemo(
@@ -294,25 +298,42 @@ export default function Event({
         return current.map((entry) => (entry === known ? { session, generation } : entry));
       }),
     );
+    const named = () =>
+      new URLSearchParams(globalThis.location.search).get("session") === String(session.id);
     // The dialog is on screen when the transition's new state is captured.
-    openSessionDialog(
-      session.id,
-      dialogNodes.current.get(session.id) ?? null,
-      () => flushSync(() => setSelected(session)),
-      () => {
-        if (new URLSearchParams(globalThis.location.search).get("session") === String(session.id)) {
-          replaceParam("session", null);
-        }
-      },
-    );
+    const present = () =>
+      openSessionDialog(
+        session.id,
+        dialogNodes.current.get(session.id) ?? null,
+        () => flushSync(() => setSelected(session)),
+        () => {
+          if (named()) {
+            replaceParam("session", null);
+          }
+        },
+      );
     // The address names the open session at once, as Django's modal does, not when the roster
     // the reload fetches arrives.
     replaceParam("session", String(session.id));
     const data = Object.fromEntries(new URLSearchParams(globalThis.location.search));
+    // Django's modal.ts shows a dialog it has not drawn yet only once its fetch brings the whole
+    // of it, enroll footer included, so whatever the open dialog offers is the viewer's real
+    // standing. One whose roster is here already opens at once and refreshes behind.
+    const drawnAlready = rosterSession.current === session.id;
+    if (drawnAlready) {
+      present();
+    }
     router.reload({
       data: { ...data, session: String(session.id) },
       only: ["roster"],
       replace: true,
+      // A failed read still opens the dialog, without its footer; a session opened or closed
+      // since then does not.
+      onFinish: () => {
+        if (!drawnAlready && named()) {
+          present();
+        }
+      },
     });
   }, []);
 

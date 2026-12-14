@@ -436,6 +436,9 @@ export function SessionDialog({
     }
     if (open && !element.open) {
       element.showModal();
+      // NOTE: Chrome makes an overflowing scroller focusable, and the dialog's body scroller
+      // precedes its own Close button, which Django's dialog focuses on open.
+      element.querySelector<HTMLElement>("[data-modal-close]")?.focus();
       resetScroll(element);
       suppressCard(session.id);
     }
