@@ -433,6 +433,91 @@ mod seats {
             .await
     }
 
+    /// The held seat's claim window in whole minutes, from its offer to its deadline.
+    async fn held_minutes(session_id: i64, user_id: i64) -> laravel::Result<i64> {
+        let row: Option<(app::stamp::Stamp, app::stamp::Stamp)> = db::default_connection()?
+            .query(
+                "SELECT offered_at, offer_expires_at FROM session_participant
+                  WHERE session_id = $1 AND user_id = $2 AND status = 'offered'",
+            )
+            .bind(session_id)
+            .bind(user_id)
+            .select_one_as()
+            .await?;
+        let (offered, expires) = row.ok_or_else(|| laravel::Error::msg("no held seat"))?;
+        let instant = |stamp: &app::stamp::Stamp| format!("{stamp}Z").parse::<laravel::time::Timestamp>();
+        let (from, to) = (instant(&offered), instant(&expires));
+        let span = from.and_then(|from| to.map(|to| to.duration_since(from).as_secs() / 60));
+        span.map_err(|error| laravel::Error::msg(error.to_string()))
+    }
+
+    /// Django's `read_offer_claim_window`: a held seat lasts its category's
+    /// `offer_claim_window`, and a session without a category the 24 hours default.
+    #[laravel::test(app = seats_app)]
+    async fn a_held_seat_lasts_its_categorys_claim_window(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_session(1, 5, "2998-05-01 10:00:00", "2998-05-01 11:00:00").await?;
+        insert_session(2, 5, "2998-05-02 10:00:00", "2998-05-02 11:00:00").await?;
+        db::query!(
+            "INSERT INTO proposal_category (id, name, slug, max_participants_limit, min_participants_limit, event_id,
+                   durations, description, offer_claim_window, promotion_mode, asks_availability)
+             VALUES (1, 'RPG', 'rpg', 6, 1, 1, '[]', '', CAST('7200000000 microseconds' AS INTERVAL), 'auto', FALSE);
+             UPDATE session SET category_id = 1 WHERE id = 2;"
+        )
+        .unprepared()
+        .await?;
+        insert_party(1, &[(3, "accept_invites")]).await?;
+
+        for session_id in [1, 2] {
+            enroll_members(&app, session_id, 1, &[3])
+                .await
+                .assert_redirect_to("/event/con/");
+        }
+
+        assert_eq!(held_minutes(1, 3).await?, 24 * 60, "no category: Django's default day");
+        assert_eq!(held_minutes(2, 3).await?, 120, "the category's two hours");
+        Ok(())
+    }
+
+    /// Django's fixed `notify_party_enrolled`: a member the leader puts on the waiting list is
+    /// told so, in their own language, and never that they have a confirmed spot.
+    #[laravel::test(app = seats_app)]
+    async fn a_waitlisted_member_is_told_they_wait(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_session(1, 5, "2998-05-01 10:00:00", "2998-05-01 11:00:00").await?;
+        insert_party(1, &[(2, "accept_by_default"), (3, "accept_by_default")]).await?;
+        db::query!("UPDATE \"user\" SET language = 'pl' WHERE id = 3")
+            .update()
+            .await?;
+
+        app.post("/event/con/session/1/enrollment/")
+            .cookie("sessionid", session_key(1))
+            .form([("user_2", "enroll"), ("user_3", "waitlist")])
+            .await
+            .assert_redirect_to("/event/con/");
+
+        let rows = statuses_of(1).await?;
+        assert_eq!((rows[1].0, rows[1].1.as_str()), (3, "waiting"), "{rows:?}");
+        assert_eq!(
+            bells(2).await?.first().map(|bell| bell.1.clone()),
+            Some("racer1 enrolled you in session-1".to_owned()),
+            "the seated member hears of their seat"
+        );
+        assert_eq!(
+            bells(3).await?.first().map(|bell| bell.1.clone()),
+            Some("racer1 zapisuje Cię na listę oczekujących na session-1".to_owned()),
+            "the waiting member hears they wait"
+        );
+        let body = db::default_connection()?
+            .query("SELECT body FROM notification WHERE recipient_id = $1")
+            .bind(3)
+            .scalar::<String>()
+            .await?
+            .unwrap_or_default();
+        assert!(body.starts_with("Damy Ci znać"), "{body}");
+        Ok(())
+    }
+
     /// Django's `MemberEnrollmentService` for a led party: a member who lets the leader sign
     /// them up is seated and told; one who asks first gets a seat held under a claim token, is
     /// told how to claim it, and the claim seats them.

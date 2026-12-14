@@ -1052,7 +1052,7 @@ async fn take(
                 if fresh {
                     signed_up.push((user_id, name.clone()));
                     if page.members.contains_key(&user_id) {
-                        announce_member_enrolled(user_id, session, &leader, origin).await?;
+                        announce_member_enrolled(user_id, session, (&leader, status), origin).await?;
                     }
                 }
                 if status == "confirmed" {
@@ -1077,14 +1077,25 @@ async fn take(
     .await
 }
 
-/// The bell's title and body of Django's `notify_party_enrolled`.
-pub(crate) fn party_enrolled_copy(locale: Locale, leader: &str, session: &str) -> (String, String) {
+/// The bell's title and body of Django's `notify_party_enrolled`: a seat, or a place on the
+/// waiting list.
+pub(crate) fn party_enrolled_copy(locale: Locale, leader: &str, session: &str, waitlisted: bool) -> (String, String) {
+    let (title, body) = if waitlisted {
+        (
+            locale.t("%(leader)s put you on the waiting list for %(session)s"),
+            locale.t(
+                "We will tell you if a spot opens. If it does not fit your plans, you can leave the list on the session page.",
+            ),
+        )
+    } else {
+        (
+            locale.t("%(leader)s enrolled you in %(session)s"),
+            locale.t("You have a confirmed spot. If it does not fit your plans, you can cancel on the session page."),
+        )
+    };
     (
-        locale
-            .t("%(leader)s enrolled you in %(session)s")
-            .replace("%(leader)s", leader)
-            .replace("%(session)s", session),
-        locale.t("You have a confirmed spot. If it does not fit your plans, you can cancel on the session page."),
+        title.replace("%(leader)s", leader).replace("%(session)s", session),
+        body,
     )
 }
 
@@ -1106,20 +1117,24 @@ pub(crate) fn seat_held_copy(
     )
 }
 
-/// Django's `notify_party_enrolled`: the member hears the leader took a seat for them.
+/// Django's `notify_party_enrolled`: the member hears the leader took a seat for them, or put
+/// them on the waiting list.
 async fn announce_member_enrolled(
     user_id: i64,
     session: &SessionRow,
-    leader: &str,
+    (leader, status): (&str, &str),
     origin: &str,
 ) -> laravel::Result<()> {
-    let (title, body) = party_enrolled_copy(offers::language(user_id).await?, leader, &session.title);
+    let waitlisted = status == "waiting";
+    let language = offers::language(user_id).await?;
+    let (title, body) = party_enrolled_copy(language, leader, &session.title, waitlisted);
     let url = format!("{origin}/event/{}/?session={}", session.event_slug, session.id);
     let payload = serde_json::json!({ "session_id": session.id }).to_string();
     offers::deliver(user_id, "party_enrolled", (&title, &body), &url, &payload).await?;
     tracing::info!(
         session_id = session.id,
         user_id,
+        waitlisted,
         "party member enrolled by their leader"
     );
     Ok(())

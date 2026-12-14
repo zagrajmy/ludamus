@@ -206,10 +206,15 @@ mod tests {
         };
         for (locale, language) in [(Locale::En, "en"), (Locale::Pl, "pl")] {
             let enrolled = mail(
-                party_enrolled_copy(locale, "Oona Brisk", "Lantern Walk"),
+                party_enrolled_copy(locale, "Oona Brisk", "Lantern Walk", false),
                 "https://jobs.test/event/fair/?session=7",
             );
             out.push(entry(&format!("party-enrolled-{language}"), &enrolled));
+            let waiting = mail(
+                party_enrolled_copy(locale, "Oona Brisk", "Lantern Walk", true),
+                "https://jobs.test/event/fair/?session=7",
+            );
+            out.push(entry(&format!("party-waitlisted-{language}"), &waiting));
             let held = mail(
                 seat_held_copy(locale, "Oona Brisk", "Lantern Walk", at("2030-06-01T16:30:00Z")),
                 "https://jobs.test/offer/TOKEN/claim/",
@@ -256,6 +261,14 @@ mod tests {
         assert_eq!(
             field(&entries, "seat-held-en", "subject"),
             "Oona Brisk saved you a seat in Lantern Walk"
+        );
+        assert_eq!(
+            field(&entries, "party-waitlisted-pl", "subject"),
+            "Oona Brisk zapisuje Cię na listę oczekujących na Lantern Walk"
+        );
+        assert!(
+            !field(&entries, "party-waitlisted-en", "body").contains("confirmed spot"),
+            "a waitlisted member is not told they have a seat"
         );
     }
 }
