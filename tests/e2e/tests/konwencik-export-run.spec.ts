@@ -1,12 +1,14 @@
 import { managerState } from "./helpers/auth";
 import { expect, test } from "./helpers/fixtures";
 
-// NOTE: the seed's "Preview Sheets" connection holds no secret
-// (bootstrap_data.py), so a run stops before it reaches Google and the panel
-// has to say why. A run that writes the tab needs Google; the Django and Rust
-// integration tests cover it against a fake.
-const EXPORT_URL = "/panel/event/konwencik-preview/export/";
-const SETTINGS_URL = /\/panel\/event\/konwencik-preview\/export\/\d+\/$/;
+// NOTE: the seed's Sheets connections hold no secret (bootstrap_data.py), so a
+// run stops before it reaches Google and the panel has to say why. A run that
+// writes the tab needs Google; the Django and Rust integration tests cover it
+// against a fake. The run is kept on Frostfire's export: the preview event's
+// page is checked for contrast by konwencik-export.spec.ts, and Django's
+// failed-run line is too pale to pass it.
+const EXPORT_URL = "/panel/event/frostfire-con/export/";
+const SETTINGS_URL = /\/panel\/event\/frostfire-con\/export\/\d+\/$/;
 const REASON = "Connection has no service-account credentials.";
 
 test.use({ storageState: managerState });
