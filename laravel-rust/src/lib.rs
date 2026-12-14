@@ -39,6 +39,8 @@ mod propose_form;
 mod session_files;
 mod shadowban_notice;
 pub mod stamp;
+mod stripe;
+mod ticket_checkout;
 mod tickets;
 mod timetable;
 pub mod uploads;

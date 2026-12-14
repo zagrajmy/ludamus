@@ -130,7 +130,7 @@ struct WebhookOrder {
 
 /// Django's `_move`: from the statuses `ORDER_TRANSITIONS` allows into `to`, and not at all if
 /// the order moved on since; an order no longer holding unpaid seats forgets the guest's network.
-async fn move_order(
+pub(crate) async fn move_order(
     tx: &mut db::AnyTransaction<'_>,
     order_id: i64,
     to: &str,
@@ -167,11 +167,11 @@ async fn move_order(
 }
 
 #[derive(Default)]
-struct Changes {
-    payment_intent: Option<String>,
-    email: Option<String>,
-    paid_at: Option<Stamp>,
-    refunded_at: Option<Stamp>,
+pub(crate) struct Changes {
+    pub(crate) payment_intent: Option<String>,
+    pub(crate) email: Option<String>,
+    pub(crate) paid_at: Option<Stamp>,
+    pub(crate) refunded_at: Option<Stamp>,
 }
 
 struct CheckoutEvent {
@@ -241,6 +241,7 @@ async fn paid(
     .await?;
     let holder = order.buyer_id;
     let mut issued = 0_i64;
+    let bought: Vec<i64> = lines.iter().map(|&(ticket_type_id, _)| ticket_type_id).collect();
     for (ticket_type_id, quantity) in lines {
         for _ in 0..quantity {
             let code = ticket_code();
@@ -260,7 +261,29 @@ async fn paid(
         tickets = issued,
         "ticket order paid"
     );
+    warn_if_oversold(tx, order.event_id, &bought).await?;
     Ok(Outcome::Paid)
+}
+
+/// Django's `_warn_if_oversold`: a late webhook may pay for seats sold since; nobody is turned
+/// away for it, but the organizer's cap was passed and someone should know.
+async fn warn_if_oversold(tx: &mut db::AnyTransaction<'_>, event_id: i64, bought: &[i64]) -> laravel::Result<()> {
+    let ids = crate::dialect::id_list(bought);
+    let over: Vec<(i64, i64, i64)> = db::query!(
+        tx,
+        "SELECT t.id, t.quantity,
+                COALESCE((SELECT SUM(l.quantity) FROM ticket_order_line l
+                            JOIN ticket_order o ON o.id = l.order_id
+                           WHERE l.ticket_type_id = t.id AND o.status = 'paid'), 0) AS sold
+           FROM ticket_type t
+          WHERE t.event_id = {event_id} AND t.id IN ({...ids}) AND t.quantity IS NOT NULL"
+    )
+    .select_as::<(i64, i64, i64)>()
+    .await?;
+    for (type_id, cap, sold) in over.into_iter().filter(|&(_, cap, sold)| sold > cap) {
+        tracing::warn!(event_id, type_id, sold, cap, "ticket type oversold");
+    }
+    Ok(())
 }
 
 #[derive(db::FromRow)]
@@ -367,6 +390,16 @@ async fn checkout(tx: &mut db::AnyTransaction<'_>, event: &CheckoutEvent) -> lar
     if session_id.is_empty() {
         return Ok(Outcome::NotOurs);
     }
+    // NOTE: Django's `lock_by_checkout`: on Postgres the order's row, so the status read below is
+    // the one this delivery moves from; on SQLite the write lock already orders deliveries.
+    if tx.driver() == db::Driver::Postgres {
+        db::query!(
+            tx,
+            "SELECT id FROM ticket_order WHERE stripe_checkout_session_id = {session_id} FOR UPDATE"
+        )
+        .select_as::<(i64,)>()
+        .await?;
+    }
     let order: Option<WebhookOrder> = db::query!(
         tx,
         "SELECT id, event_id, buyer_id, status, stripe_account_id FROM ticket_order
@@ -399,7 +432,9 @@ async fn checkout(tx: &mut db::AnyTransaction<'_>, event: &CheckoutEvent) -> lar
         }
         "checkout.session.completed" | "checkout.session.async_payment_succeeded" => {
             let outcome = paid(tx, &order, event).await?;
-            if outcome == Outcome::Paid {
+            // NOTE: mailed once, as the order leaves Checkout: a delayed payment's success
+            // after "completed" (awaiting payment) mailed already.
+            if outcome == Outcome::Paid && order.status == "pending" {
                 send_link(tx, order.id, &event.email, true).await?;
             }
             Ok(outcome)
@@ -414,12 +449,21 @@ async fn refunded(tx: &mut db::AnyTransaction<'_>, charge: &serde_json::Value) -
     if payment_intent.is_empty() {
         return Ok(Outcome::NotOurs);
     }
-    let order: Option<i64> = db::query!(
-        tx,
-        "SELECT id FROM ticket_order WHERE stripe_payment_intent_id = {payment_intent}"
-    )
-    .scalar::<i64>()
-    .await?;
+    let order: Option<i64> = if tx.driver() == db::Driver::Postgres {
+        db::query!(
+            tx,
+            "SELECT id FROM ticket_order WHERE stripe_payment_intent_id = {payment_intent} FOR UPDATE"
+        )
+        .scalar::<i64>()
+        .await?
+    } else {
+        db::query!(
+            tx,
+            "SELECT id FROM ticket_order WHERE stripe_payment_intent_id = {payment_intent}"
+        )
+        .scalar::<i64>()
+        .await?
+    };
     let Some(order_id) = order else {
         return Ok(Outcome::NotOurs);
     };
@@ -480,7 +524,7 @@ fn refused() -> Response {
 pub(crate) async fn webhook(request: Request) -> laravel::Result<Response> {
     let payload = request.content().map_or_default(|bytes| bytes.to_vec());
     let header = request.header("stripe-signature").unwrap_or_default();
-    let secret = crate::tickets::Stripe::from_config().connect_webhook_secret;
+    let secret = crate::stripe::Stripe::from_config().connect_webhook_secret;
     if !signed(&payload, header, &secret, laravel::now().timestamp().as_second()) {
         tracing::warn!("Stripe connect webhook refused: bad signature");
         return Ok(refused());

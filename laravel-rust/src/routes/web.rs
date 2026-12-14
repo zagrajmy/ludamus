@@ -511,6 +511,7 @@ fn sales_and_tools_routes(route: &mut Router) {
     route.get("/event/{slug}/tickets/", shop::show);
     route.post("/event/{slug}/tickets/do/buy", shop::buy);
     route.get("/event/{slug}/tickets/orders/{reference}/", orders::show);
+    route.get("/event/{slug}/tickets/orders/{reference}/do/cancel", shop::cancel);
     route
         .post("/hooks/stripe/connect", orders::webhook)
         .without_middleware::<laravel::http::middleware::PreventRequestForgery>();

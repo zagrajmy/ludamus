@@ -629,7 +629,7 @@ async fn perform(job: &Job, now: Timestamp) -> laravel::Result<()> {
             account_id,
             payment_intent_id,
         } => {
-            crate::tickets::refund_once(account_id, payment_intent_id).await?;
+            crate::stripe::refund_once(account_id, payment_intent_id).await?;
             tracing::info!(payment_intent_id, "late payment refunded");
         }
         Job::PromotionalMail {

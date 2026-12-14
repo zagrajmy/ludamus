@@ -5,11 +5,11 @@ Verdicts the sources cannot settle live in `scripts/parity-notes.mjs`.
 
 | Section | ported | not ported | not needed |
 | --- | ---: | ---: | ---: |
-| URL patterns | 387 | 9 | 182 |
+| URL patterns | 388 | 8 | 182 |
 | Scheduled and after-commit work | 29 | 1 | 1 |
 | Mails and notifications | 28 | 0 | 0 |
 | Management commands | 0 | 3 | 12 |
-| **All** | 444 | 13 | 195 |
+| **All** | 445 | 12 | 195 |
 
 ## URL patterns
 
@@ -18,13 +18,12 @@ src/routes/web.rs.
 
 | Django | Status | Where / why |
 | --- | --- | --- |
-| `GET /event/{}/tickets/orders/{}/do/cancel` (`event.tickets.EventTicketOrderCancelActionView`) | not ported | Stripe Checkout's back link; checkout itself is not ported (no Stripe client) |
-| `GET /multiverse/panel/billing` (`sphere.billing.BillingPageView`) | not ported | billing pages: Stripe Connect and the plan portal; no Stripe client in this server |
-| `GET /multiverse/panel/billing/do/resume` (`sphere.billing.BillingResumeActionView`) | not ported | billing pages: Stripe Connect and the plan portal; no Stripe client in this server |
-| `GET /multiverse/panel/billing/do/return` (`sphere.billing.BillingReturnActionView`) | not ported | billing pages: Stripe Connect and the plan portal; no Stripe client in this server |
+| `GET /multiverse/panel/billing` (`sphere.billing.BillingPageView`) | not ported | billing pages: Stripe Connect onboarding and the plan portal; the server's Stripe client (src/stripe.rs) covers Checkout and refunds only |
+| `GET /multiverse/panel/billing/do/resume` (`sphere.billing.BillingResumeActionView`) | not ported | billing pages: Stripe Connect onboarding and the plan portal; the server's Stripe client (src/stripe.rs) covers Checkout and refunds only |
+| `GET /multiverse/panel/billing/do/return` (`sphere.billing.BillingReturnActionView`) | not ported | billing pages: Stripe Connect onboarding and the plan portal; the server's Stripe client (src/stripe.rs) covers Checkout and refunds only |
 | `POST /hooks/stripe/billing` (`stripe_hooks.StripeBillingEndpointView`) | not ported | taken by the other worktree this round |
-| `POST /multiverse/panel/billing/do/connect` (`sphere.billing.BillingConnectActionView`) | not ported | billing pages: Stripe Connect and the plan portal; no Stripe client in this server |
-| `POST /multiverse/panel/billing/do/portal` (`sphere.billing.BillingPortalActionView`) | not ported | billing pages: Stripe Connect and the plan portal; no Stripe client in this server |
+| `POST /multiverse/panel/billing/do/connect` (`sphere.billing.BillingConnectActionView`) | not ported | billing pages: Stripe Connect onboarding and the plan portal; the server's Stripe client (src/stripe.rs) covers Checkout and refunds only |
+| `POST /multiverse/panel/billing/do/portal` (`sphere.billing.BillingPortalActionView`) | not ported | billing pages: Stripe Connect onboarding and the plan portal; the server's Stripe client (src/stripe.rs) covers Checkout and refunds only |
 | `POST /panel/event/{}/export` (`event.panel.views.konwencik_export.KonwencikExportSettingsPageView`) | not ported | Konwencik export: taken by the other worktree this round |
 | `POST /panel/event/{}/export/{}/run` (`event.panel.views.konwencik_export.KonwencikExportActionView`) | not ported | Konwencik export: taken by the other worktree this round |
 | `ANY /admin` (`django.contrib.admin.sites.AdminSite.index`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
@@ -274,6 +273,7 @@ src/routes/web.rs.
 | `GET /event/{}/tickets` (`event.tickets.EventTicketsPageView`) | ported | `src/routes/web.rs` |
 | `GET /event/{}/tickets/orders/{}` (`event.tickets.EventTicketOrderPageView`) | ported | `src/routes/web.rs` |
 | `GET /event/{}/tickets/orders/{}/claim/{}` (`event.tickets.EventTicketOrderClaimConfirmPageView`) | ported | `src/routes/web.rs` |
+| `GET /event/{}/tickets/orders/{}/do/cancel` (`event.tickets.EventTicketOrderCancelActionView`) | ported | `src/routes/web.rs` |
 | `GET /events` (`django.views.generic.base.RedirectView`) | ported | `src/routes/web.rs` |
 | `GET /mcp/oauth/authorize` (`mcp.oauth.McpAuthorizeView`) | ported | `src/routes/web.rs` |
 | `GET /mcp/token` (`mcp.views.McpTokenPageView`) | ported | `src/routes/web.rs` |

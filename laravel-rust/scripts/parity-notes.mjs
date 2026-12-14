@@ -135,12 +135,7 @@ export const notes = [
   missing(
     "url",
     /^(GET|POST) \/multiverse\/panel\/billing/,
-    "billing pages: Stripe Connect and the plan portal; no Stripe client in this server",
-  ),
-  missing(
-    "url",
-    "GET /event/{}/tickets/orders/{}/do/cancel",
-    "Stripe Checkout's back link; checkout itself is not ported (no Stripe client)",
+    "billing pages: Stripe Connect onboarding and the plan portal; the server's Stripe client (src/stripe.rs) covers Checkout and refunds only",
   ),
   missing(
     "url",

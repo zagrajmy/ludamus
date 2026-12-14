@@ -18,9 +18,11 @@ use crate::dates;
 use crate::http::context::Locale;
 use crate::http::panel::{Panel, panel};
 use crate::stamp::Stamp;
+use crate::ticket_checkout::{self, RefundOutcome};
 use crate::tickets::{
     counted_types, estimated_net, estimated_stripe_fees, fee_bps, fee_percent, holds_after, money, payout_status,
 };
+use crate::wide_event::annotate;
 
 /// Django's `PANEL_ORDERS_SHOWN`: the newest orders; Stripe's dashboard has all.
 const ORDERS_SHOWN: i64 = 100;
@@ -624,35 +626,31 @@ pub(crate) async fn restore(
     set_archived(&panel, type_id, false).await
 }
 
-#[derive(db::FromRow)]
-struct Refundable {
-    status: String,
-    stripe_payment_intent_id: String,
-}
-
-/// Django's `TicketPanelService.refund` up to the payment seam: see the module's note.
 pub(crate) async fn refund(
     Params((slug, order_id)): Params<(String, i64)>,
     request: Request,
 ) -> laravel::Result<Response> {
     let panel = panel!(request, slug, true);
     let event_id = panel.event.id;
-    let order: Option<Refundable> = db::query!(
-        "SELECT status, stripe_payment_intent_id FROM ticket_order
-          WHERE id = {order_id} AND event_id = {event_id}"
-    )
-    .select_one_as()
-    .await?;
-    let Some(order) = order else {
+    let Some(outcome) = ticket_checkout::refund(event_id, order_id).await? else {
         inertia::flash("error", panel.t("Order not found."))?;
         return Ok(to_list(&panel));
     };
-    let message = if order.status != "paid" || order.stripe_payment_intent_id.is_empty() {
-        "Only a paid order can be refunded."
-    } else {
-        "Stripe didn't accept the refund. Try again, or refund the payment from your Stripe dashboard."
-    };
-    tracing::warn!(event_id, order_id, user_id = panel.user_id, "ticket refund not made");
-    inertia::flash("error", panel.t(message))?;
+    annotate(&request, "event_id", event_id);
+    annotate(&request, "order_id", order_id);
+    annotate(&request, "refund_outcome", outcome.name());
+    match outcome {
+        RefundOutcome::Refunded => inertia::flash(
+            "success",
+            panel.t(
+                "Order refunded. The buyer gets the money back in 5–10 days and the tickets no longer admit anyone.",
+            ),
+        )?,
+        RefundOutcome::NotRefundable => inertia::flash("error", panel.t("Only a paid order can be refunded."))?,
+        RefundOutcome::ProviderError => inertia::flash(
+            "error",
+            panel.t("Stripe didn't accept the refund. Try again, or refund the payment from your Stripe dashboard."),
+        )?,
+    }
     Ok(to_list(&panel))
 }
