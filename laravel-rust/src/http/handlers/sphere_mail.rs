@@ -6,6 +6,7 @@
 //! expiry: it has to keep working for as long as the mail sits in an inbox.
 
 use laravel::db;
+use laravel::http::Redirect;
 use laravel::inertia::{self, props};
 use laravel::prelude::*;
 use laravel::time::Timestamp;
@@ -264,6 +265,13 @@ async fn page(
 }
 
 /// Django's `UnsubscribePageView`: asks first, since mail scanners prefetch links.
+/// Django's `UnsubscribeActionView.get`: a prefetch or a pasted action link changes nothing
+/// and lands on the page that asks.
+pub(crate) async fn to_page(Params(token): Params<String>) -> laravel::Result<Response> {
+    let token = crate::http::shell::encode_next(&token);
+    Ok(Redirect::to(format!("/dashboard/unsubscribe/{token}/")).into_response())
+}
+
 pub(crate) async fn show(Params(token): Params<String>, request: Request) -> laravel::Result<Response> {
     let context = Context::load(&request).await?;
     match Unsubscribe::loads(&token) {

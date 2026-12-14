@@ -670,6 +670,7 @@ mod runner {
         let page = confirm.trim_end_matches("do/unsubscribe").to_owned();
 
         app.get(&page).await.assert_status(200);
+        app.get(&confirm).await.assert_redirect_to(page.replace(':', "%3A"));
         app.get("/dashboard/unsubscribe/forged:token:sig/")
             .await
             .assert_status(404);

@@ -152,6 +152,10 @@ fn sphere_mail_routes(route: &mut Router) {
         "/dashboard/unsubscribe/{token}/",
         crate::http::handlers::sphere_mail::show,
     );
+    route.get(
+        "/dashboard/unsubscribe/{token}/do/unsubscribe",
+        crate::http::handlers::sphere_mail::to_page,
+    );
     // NOTE: RFC 8058 one-click POSTs carry no CSRF token; the signed URL vouches.
     route
         .post(
