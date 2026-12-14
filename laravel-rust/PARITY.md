@@ -5,11 +5,14 @@ Verdicts the sources cannot settle live in `scripts/parity-notes.mjs`.
 
 | Section | ported | not ported | not needed |
 | --- | ---: | ---: | ---: |
-| URL patterns | 389 | 7 | 182 |
+| URL patterns | 394 | 2 | 182 |
 | Scheduled and after-commit work | 29 | 1 | 1 |
 | Mails and notifications | 28 | 0 | 0 |
 | Management commands | 0 | 3 | 12 |
-| **All** | 446 | 11 | 195 |
+| Service methods | 352 | 1 | 9 |
+| Settings | 41 | 0 | 6 |
+| Outbound integrations | 12 | 0 | 2 |
+| **All** | 856 | 7 | 212 |
 
 ## URL patterns
 
@@ -18,11 +21,6 @@ src/routes/web.rs.
 
 | Django | Status | Where / why |
 | --- | --- | --- |
-| `GET /multiverse/panel/billing` (`sphere.billing.BillingPageView`) | not ported | billing pages: Stripe Connect onboarding and the plan portal; the server's Stripe client (src/stripe.rs) covers Checkout and refunds only |
-| `GET /multiverse/panel/billing/do/resume` (`sphere.billing.BillingResumeActionView`) | not ported | billing pages: Stripe Connect onboarding and the plan portal; the server's Stripe client (src/stripe.rs) covers Checkout and refunds only |
-| `GET /multiverse/panel/billing/do/return` (`sphere.billing.BillingReturnActionView`) | not ported | billing pages: Stripe Connect onboarding and the plan portal; the server's Stripe client (src/stripe.rs) covers Checkout and refunds only |
-| `POST /multiverse/panel/billing/do/connect` (`sphere.billing.BillingConnectActionView`) | not ported | billing pages: Stripe Connect onboarding and the plan portal; the server's Stripe client (src/stripe.rs) covers Checkout and refunds only |
-| `POST /multiverse/panel/billing/do/portal` (`sphere.billing.BillingPortalActionView`) | not ported | billing pages: Stripe Connect onboarding and the plan portal; the server's Stripe client (src/stripe.rs) covers Checkout and refunds only |
 | `POST /panel/event/{}/export` (`event.panel.views.konwencik_export.KonwencikExportSettingsPageView`) | not ported | Konwencik export: taken by the other worktree this round |
 | `POST /panel/event/{}/export/{}/run` (`event.panel.views.konwencik_export.KonwencikExportActionView`) | not ported | Konwencik export: taken by the other worktree this round |
 | `ANY /admin` (`django.contrib.admin.sites.AdminSite.index`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
@@ -282,6 +280,9 @@ src/routes/web.rs.
 | `GET /multiverse/panel/announcements/{}/do/delete` (`sphere.panel.views.announcements.AnnouncementDeletePageView`) | ported | `src/routes/web.rs` |
 | `GET /multiverse/panel/announcements/{}/edit` (`sphere.panel.views.announcements.AnnouncementEditPageView`) | ported | `src/routes/web.rs` |
 | `GET /multiverse/panel/announcements/create` (`sphere.panel.views.announcements.AnnouncementCreatePageView`) | ported | `src/routes/web.rs` |
+| `GET /multiverse/panel/billing` (`sphere.billing.BillingPageView`) | ported | `src/routes/web.rs` |
+| `GET /multiverse/panel/billing/do/resume` (`sphere.billing.BillingResumeActionView`) | ported | `src/routes/web.rs` |
+| `GET /multiverse/panel/billing/do/return` (`sphere.billing.BillingReturnActionView`) | ported | `src/routes/web.rs` |
 | `GET /multiverse/panel/chats` (`sphere.chats.ChatModerationPageView`) | ported | `src/routes/web.rs` |
 | `GET /multiverse/panel/chats/{}/{}` (`sphere.chats.ChatModerationPageView`) | ported | `src/routes/web.rs` |
 | `GET /multiverse/panel/connections` (`sphere.panel.views.connections.ConnectionsPageView`) | ported | `src/routes/web.rs` |
@@ -469,6 +470,8 @@ src/routes/web.rs.
 | `POST /multiverse/panel/announcements/{}/do/delete` (`sphere.panel.views.announcements.AnnouncementDeletePageView`) | ported | `src/routes/web.rs` |
 | `POST /multiverse/panel/announcements/{}/edit` (`sphere.panel.views.announcements.AnnouncementEditPageView`) | ported | `src/routes/web.rs` |
 | `POST /multiverse/panel/announcements/create` (`sphere.panel.views.announcements.AnnouncementCreatePageView`) | ported | `src/routes/web.rs` |
+| `POST /multiverse/panel/billing/do/connect` (`sphere.billing.BillingConnectActionView`) | ported | `src/routes/web.rs` |
+| `POST /multiverse/panel/billing/do/portal` (`sphere.billing.BillingPortalActionView`) | ported | `src/routes/web.rs` |
 | `POST /multiverse/panel/connections/{}/do/delete` (`sphere.panel.views.connections.ConnectionDeletePageView`) | ported | `src/routes/web.rs` |
 | `POST /multiverse/panel/connections/{}/edit` (`sphere.panel.views.connections.ConnectionEditPageView`) | ported | `src/routes/web.rs` |
 | `POST /multiverse/panel/connections/create` (`sphere.panel.views.connections.ConnectionCreatePageView`) | ported | `src/routes/web.rs` |
@@ -693,6 +696,455 @@ The project's own commands (Django's stock ones are not counted).
 | `command purge_encounter_invitees` | not needed | the sweep runs in Rust's job runner (`Sweep` in src/jobs.rs); there is no manual floor command |
 | `command send_printables_reminders` | not needed | the sweep runs in Rust's job runner (`Sweep` in src/jobs.rs); there is no manual floor command |
 | `command send_verification_reminders` | not needed | the sweep runs in Rust's job runner (`Sweep` in src/jobs.rs); there is no manual floor command |
+
+## Service methods
+
+Each `services.<service>.<method>` a view, MCP tool or middleware calls,
+standing where its callers stand: a view by its URL rows, an MCP tool by its
+name in src/mcp/tools/mod.rs, a helper by whoever calls it.
+
+| Django | Status | Where / why |
+| --- | --- | --- |
+| `services.konwencik_export.export_now` | not ported | its callers are not ported: `POST /panel/event/{}/export/{}/run` |
+| `services.bookmarks.session_state` | not needed | only `GET /event/{}/session/{}/parts/modal` reaches it |
+| `services.encounters.enabled` | not needed | only `ANY /landing` reaches it |
+| `services.encounters.list_upcoming` | not needed | only `ANY /landing` reaches it |
+| `services.event_maps.map_pk_for_space` | not needed | only `GET /event/{}/session/{}/parts/modal` reaches it |
+| `services.guilds.mark_for_session` | not needed | only `GET /event/{}/session/{}/parts/modal` reaches it |
+| `services.landing.showcase_slug` | not needed | only `ANY /landing` reaches it |
+| `services.parties.enrollment_selection` | not needed | only `GET /event/{}/session/{}/parts/modal` reaches it |
+| `services.proposal_page.form_fields` | not needed | only `GET /panel/event/{}/proposals/create/fields` and 1 more reaches it |
+| `services.session_modal.read` | not needed | only `GET /event/{}/session/{}/parts/modal` reaches it |
+| `services.announcements.create` | ported | `MCP create_announcement` reached and 2 more |
+| `services.announcements.delete` | ported | `MCP delete_announcement` reached and 2 more |
+| `services.announcements.get` | ported | `GET /multiverse/panel/announcements/{}/edit` reached and 3 more |
+| `services.announcements.list_for_sphere` | ported | `MCP list_announcements` reached and 1 more |
+| `services.announcements.list_published` | ported | `ANY /` reached |
+| `services.announcements.update` | ported | `MCP update_announcement` reached and 2 more |
+| `services.anonymous_enrollment.activate` | ported | `GET /event/{}/anonymous/do/activate` reached |
+| `services.anonymous_enrollment.cancel` | ported | `GET /event/{}/session/{}/enrollment/anonymous` reached and 1 more |
+| `services.anonymous_enrollment.enroll` | ported | `GET /event/{}/session/{}/enrollment/anonymous` reached and 1 more |
+| `services.anonymous_enrollment.event_slug_by_id` | ported | `GET /anonymous/do/reset` reached |
+| `services.anonymous_enrollment.get_enroll_page` | ported | `GET /event/{}/session/{}/enrollment/anonymous` reached and 1 more |
+| `services.anonymous_enrollment.get_user_by_code` | ported | `GET /event/{}` reached |
+| `services.anonymous_enrollment.load_by_code` | ported | `POST /anonymous/do/load` reached |
+| `services.bookmarks.bookmark_counts` | ported | `GET /event/{}` reached |
+| `services.bookmarks.bookmarked_session_ids` | ported | `GET /event/{}` reached |
+| `services.bookmarks.toggle` | ported | `POST /session/{}/bookmark` reached |
+| `services.chat_report_intake.take` | ported | `POST /parley/reports` reached |
+| `services.claims.issue` | ported | `POST /crowd/profile/companions/{}/do/claim-link` reached |
+| `services.claims.read_claimable` | ported | `GET /crowd/claim/{}` reached and 1 more |
+| `services.companions.create` | ported | `GET /crowd/profile/companions` reached and 1 more |
+| `services.companions.delete` | ported | `POST /crowd/profile/companions/{}/do/delete` reached |
+| `services.companions.list_companions` | ported | `GET /event/{}` reached and 4 more |
+| `services.companions.read` | ported | `POST /crowd/profile/companions/{}/do/update` reached |
+| `services.companions.update` | ported | `POST /crowd/profile/companions/{}/do/update` reached |
+| `services.confirmations.dashboard` | ported | `GET /panel/event/{}/timetable/confirmations` reached |
+| `services.confirmations.facilitator_card` | ported | `POST /panel/event/{}/timetable/confirmations/do/confirm` reached |
+| `services.confirmations.set_confirmed` | ported | `POST /panel/event/{}/timetable/confirmations/do/confirm` reached |
+| `services.confirmations.track_view` | ported | `GET /panel/event/{}/timetable/confirmations` reached |
+| `services.connections.create` | ported | `GET /multiverse/panel/connections/create` reached and 1 more |
+| `services.connections.delete` | ported | `GET /multiverse/panel/connections/{}/do/delete` reached and 1 more |
+| `services.connections.get` | ported | `GET /multiverse/panel/connections/{}/edit` reached and 3 more |
+| `services.connections.list_for_sphere` | ported | `GET /panel/event/{}/settings/integrations/add` reached and 4 more |
+| `services.connections.update` | ported | `GET /multiverse/panel/connections/{}/edit` reached and 1 more |
+| `services.cover_designs.list_for_sphere` | ported | `GET /panel/event/{}/settings/cover-designs` reached |
+| `services.cover_designs.read_asset` | ported | `GET /panel/event/{}/settings/cover-designs/{}/images/{}` reached |
+| `services.crowd_auth.confirm_age` | ported | `GET /crowd/profile/privacy/age` reached and 1 more |
+| `services.crowd_auth.disable_underage_account` | ported | `GET /crowd/profile/privacy/age` reached and 1 more |
+| `services.crowd_auth.has_account` | ported | `GET /crowd/auth0/do/login/callback` reached |
+| `services.crowd_auth.is_known_sphere_domain` | ported | `GET /crowd/auth0/do/logout/redirect` reached |
+| `services.crowd_auth.provision_user` | ported | `GET /crowd/auth0/do/login/callback` reached and 2 more |
+| `services.crowd_auth.reject_signup` | ported | `GET /crowd/auth0/signup/age` reached and 1 more |
+| `services.crowd_auth.sync_identity` | ported | `GET /crowd/auth0/do/login/callback` reached and 2 more |
+| `services.dashboard.read` | ported | `GET /dashboard` reached and 1 more |
+| `services.discounts.apply_from_agenda` | ported | `POST /panel/event/{}/discounts/do/sync` reached |
+| `services.discounts.create` | ported | `GET /panel/event/{}/discounts/{}/assign` reached and 1 more |
+| `services.discounts.create_rule` | ported | `GET /panel/event/{}/settings/discounts/create` reached and 1 more |
+| `services.discounts.delete_rule` | ported | `POST /panel/event/{}/settings/discounts/{}/do/delete` reached |
+| `services.discounts.list_discounts` | ported | `GET /panel/event/{}/discounts` reached and 2 more |
+| `services.discounts.list_rules` | ported | `GET /panel/event/{}/settings/discounts` reached |
+| `services.discounts.read_rule` | ported | `GET /panel/event/{}/settings/discounts/{}/edit` reached and 1 more |
+| `services.discounts.read_scoped` | ported | `GET /panel/event/{}/discounts/{}/edit` reached and 2 more |
+| `services.discounts.read_scoped_facilitator` | ported | `GET /panel/event/{}/discounts/{}/assign` reached and 1 more |
+| `services.discounts.soft_delete` | ported | `POST /panel/event/{}/discounts/{}/do/delete` reached |
+| `services.discounts.update` | ported | `GET /panel/event/{}/discounts/{}/edit` reached and 1 more |
+| `services.discounts.update_rule` | ported | `GET /panel/event/{}/settings/discounts/{}/edit` reached and 1 more |
+| `services.email_verification.describe` | ported | `GET /crowd/email/link/{}` reached and 1 more |
+| `services.email_verification.redeem` | ported | `GET /crowd/email/link/{}` reached and 1 more |
+| `services.email_verification.request_change` | ported | `GET /crowd/profile` reached and 1 more |
+| `services.email_verification.request_verification` | ported | `POST /crowd/profile/email/do/resend` reached |
+| `services.encounter_replies.apply_calendar_reply` | ported | `POST /hooks/calendar-replies` reached |
+| `services.encounters.build_detail` | ported | `GET /e/{}` reached |
+| `services.encounters.can_create` | ported | `GET /command-menu` reached and 6 more |
+| `services.encounters.cancel_rsvp` | ported | `POST /encounters/{}/do/cancel-rsvp` reached |
+| `services.encounters.create` | ported | `GET /encounters/create` reached and 1 more |
+| `services.encounters.delete_owned` | ported | `POST /encounters/{}/do/delete` reached |
+| `services.encounters.ics` | ported | `GET /e/{}/calendar.ics` reached |
+| `services.encounters.list_feed` | ported | `ANY /` reached |
+| `services.encounters.list_organized` | ported | `GET /command-menu` reached |
+| `services.encounters.read_by_share_code` | ported | `GET /e/{}/qr.svg` reached |
+| `services.encounters.read_owned` | ported | `GET /encounters/{}/edit` reached and 1 more |
+| `services.encounters.read_owned_with_invitees` | ported | `GET /encounters/{}/edit` reached and 1 more |
+| `services.encounters.rsvp` | ported | `POST /encounters/{}/do/rsvp` reached |
+| `services.encounters.update_owned` | ported | `GET /encounters/{}/edit` reached and 1 more |
+| `services.enrollment_settings.create_window` | ported | `GET /panel/event/{}/settings/enrollment/create` reached and 1 more |
+| `services.enrollment_settings.delete_window` | ported | `POST /panel/event/{}/settings/enrollment/{}/do/delete` reached |
+| `services.enrollment_settings.list_windows` | ported | `GET /panel/event/{}/settings/enrollment` reached |
+| `services.enrollment_settings.read_window` | ported | `GET /panel/event/{}/settings/enrollment/{}/edit` reached and 1 more |
+| `services.enrollment_settings.update_window` | ported | `GET /panel/event/{}/settings/enrollment/{}/edit` reached and 1 more |
+| `services.enrollment.access` | ported | `GET /event/{}/session/{}/enrollment` reached and 2 more |
+| `services.enrollment.read_viewer` | ported | `GET /event/{}` reached |
+| `services.errata.list_for_event` | ported | `GET /panel/event/{}/errata` reached |
+| `services.errata.set_acknowledged` | ported | `POST /panel/event/{}/errata/do/acknowledge` reached |
+| `services.errata.set_important` | ported | `POST /panel/event/{}/errata/do/important` reached |
+| `services.event_bans.ban` | ported | `GET /panel/event/{}/bans` reached and 1 more |
+| `services.event_bans.banned_event_ids` | ported | `GET /crowd/profile/parties/{}` reached and 1 more |
+| `services.event_bans.is_banned` | ported | `GET /event/{}` reached |
+| `services.event_bans.list_for_event` | ported | `GET /panel/event/{}/bans` reached and 1 more |
+| `services.event_bans.unban` | ported | `POST /panel/event/{}/bans/{}/do/delete` reached |
+| `services.event_deletion.approve` | ported | `POST /panel/event/{}/settings/do/approve-deletion` reached |
+| `services.event_deletion.read_ballot` | ported | `GET /panel/event/{}/settings` reached and 1 more |
+| `services.event_deletion.withdraw` | ported | `POST /panel/event/{}/settings/do/withdraw-deletion` reached |
+| `services.event_integrations.check` | ported | `POST /panel/event/{}/settings/integrations/check` reached |
+| `services.event_integrations.delete` | ported | `GET /panel/event/{}/settings/integrations/{}/delete` reached and 1 more |
+| `services.event_integrations.get` | ported | `GET /panel/event/{}/settings/integrations/{}/edit` reached and 4 more |
+| `services.event_integrations.get_cached_questions` | ported | `GET /panel/event/{}/import` reached and 4 more |
+| `services.event_integrations.import_missing_questions` | ported | `POST /panel/event/{}/import/{}/do/import-missing-fields` reached |
+| `services.event_integrations.list_for_event` | ported | `MCP get_konwencik_settings` reached and 20 more |
+| `services.event_integrations.populate_questions_snapshot` | ported | `GET /panel/event/{}/import` reached and 5 more |
+| `services.event_integrations.refetch_questions` | ported | `POST /panel/event/{}/import/{}/do/refetch` reached |
+| `services.event_integrations.save_settings` | ported | `POST /panel/event/{}/import/{}/do/save-row` reached and 3 more |
+| `services.event_integrations.update` | ported | `GET /panel/event/{}/settings/integrations/{}/edit` reached and 1 more |
+| `services.event_maps.attach_spaces` | ported | `MCP set_map_spaces` reached and 1 more |
+| `services.event_maps.create` | ported | `MCP create_map` reached and 1 more |
+| `services.event_maps.delete` | ported | `MCP delete_map` reached and 1 more |
+| `services.event_maps.has_maps` | ported | `GET /event/{}` reached |
+| `services.event_maps.list_for_event` | ported | `MCP list_maps` reached and 4 more |
+| `services.event_maps.read` | ported | `MCP update_map` reached and 2 more |
+| `services.event_maps.update` | ported | `MCP update_map` reached and 1 more |
+| `services.event_panel.load_context` | ported | `GET /panel/event/{}/bans` reached and 167 more |
+| `services.event_schedule.viewer_seats` | ported | `GET /event/{}` reached |
+| `services.event_settings.get_display_context` | ported | `GET /panel/event/{}/settings/display` reached and 1 more |
+| `services.event_settings.get_proposal_settings` | ported | `GET /panel/event/{}/settings/proposals` reached and 1 more |
+| `services.event_settings.update_general` | ported | `MCP update_event` reached and 3 more |
+| `services.event_settings.update_proposal_settings` | ported | `GET /panel/event/{}/settings/proposals` reached and 1 more |
+| `services.event_settings.update_shown_on_cards` | ported | `GET /panel/event/{}/settings/display` reached and 1 more |
+| `services.events.create` | ported | `MCP create_event` reached and 2 more |
+| `services.events.list_for_sphere` | ported | `MCP list_events` reached and 1 more |
+| `services.events.read_by_slug` | ported | `MCP get_event` reached and 189 more |
+| `services.events.require_in_sphere` | ported | `MCP update_event` reached and 252 more |
+| `services.external_tools.read_active` | ported | `ANY /tools/{}` reached |
+| `services.facilitator_panel.assign_guild` | ported | `POST /panel/event/{}/facilitators/{}/do/assign-guild` reached |
+| `services.facilitator_panel.assign_organizer` | ported | `POST /panel/event/{}/facilitators/{}/do/assign-organizer` reached |
+| `services.facilitator_panel.delete` | ported | `POST /panel/event/{}/facilitators/{}/do/delete` reached |
+| `services.facilitator_panel.detail_context` | ported | `GET /panel/event/{}/facilitators/{}/edit` reached and 2 more |
+| `services.facilitator_panel.find_or_create_facilitator` | ported | `MCP find_or_create_facilitator` reached |
+| `services.facilitator_panel.list_context` | ported | `MCP list_facilitators` reached and 4 more |
+| `services.facilitator_panel.list_deleted` | ported | `GET /panel/event/{}/facilitators/bin` reached |
+| `services.facilitator_panel.list_fields` | ported | `GET /panel/event/{}/facilitators/{}/edit` reached and 3 more |
+| `services.facilitator_panel.merge` | ported | `GET /panel/event/{}/facilitators/merge` reached and 1 more |
+| `services.facilitator_panel.merge_context` | ported | `GET /panel/event/{}/facilitators/merge` reached and 1 more |
+| `services.facilitator_panel.restore` | ported | `POST /panel/event/{}/facilitators/{}/do/restore` reached |
+| `services.facilitator_panel.set_accreditation` | ported | `POST /panel/event/{}/facilitators/{}/do/mark-guest` reached |
+| `services.facilitator_panel.unassign_organizer` | ported | `POST /panel/event/{}/facilitators/{}/do/unassign-organizer` reached |
+| `services.guilds.assign_member` | ported | `POST /multiverse/panel/guilds/{}/do/add-member` reached |
+| `services.guilds.clear_facilitator` | ported | `POST /multiverse/panel/guilds/{}/facilitators/{}/do/remove` reached |
+| `services.guilds.create` | ported | `GET /multiverse/panel/guilds/create` reached and 1 more |
+| `services.guilds.delete` | ported | `GET /multiverse/panel/guilds/{}/do/delete` reached and 1 more |
+| `services.guilds.list_facilitator_names` | ported | `GET /multiverse/panel/guilds/{}/edit` reached and 1 more |
+| `services.guilds.list_for_sphere` | ported | `GET /multiverse/panel/guilds` reached |
+| `services.guilds.mark_for_facilitator` | ported | `GET /panel/event/{}/facilitators/{}` reached |
+| `services.guilds.read` | ported | `GET /multiverse/panel/guilds/{}/edit` reached and 6 more |
+| `services.guilds.remove_member` | ported | `POST /multiverse/panel/guilds/{}/members/{}/do/remove` reached |
+| `services.guilds.update` | ported | `GET /multiverse/panel/guilds/{}/edit` reached and 1 more |
+| `services.import_field_layout.apply_field_layout` | ported | `POST /panel/event/{}/import/{}/do/apply-field-layout` reached |
+| `services.import_log.list_log_entries` | ported | `GET /panel/event/{}/import/{}/log` reached |
+| `services.import_log.log_entry_for_session` | ported | `GET /panel/event/{}/proposals/{}` reached |
+| `services.import_log.reimport_entry` | ported | `POST /panel/event/{}/import/{}/do/reimport-entry` reached |
+| `services.import_log.retry_entry` | ported | `POST /panel/event/{}/import/{}/do/retry-entry` reached |
+| `services.konwencik_export.get_settings_context` | ported | `MCP get_konwencik_settings` reached and 3 more |
+| `services.konwencik_export.save_settings` | ported | `GET /panel/event/{}/export` reached and 2 more |
+| `services.konwencik_export.update_styles` | ported | `MCP update_konwencik_styles` reached |
+| `services.listings.authored` | ported | `GET /board/mine` reached |
+| `services.listings.close` | ported | `POST /board/{}/do/close` reached |
+| `services.listings.contact_channels` | ported | `GET /board/{}` reached and 5 more |
+| `services.listings.create` | ported | `GET /board/create` reached and 1 more |
+| `services.listings.decline` | ported | `POST /board/{}/responses/{}/do/decline` reached |
+| `services.listings.detail` | ported | `GET /board/{}` reached and 1 more |
+| `services.listings.led_parties` | ported | `GET /board/create` reached and 3 more |
+| `services.listings.open_for_days` | ported | `GET /board/create` reached and 1 more |
+| `services.listings.party_listings` | ported | `GET /crowd/profile/parties/{}` reached and 1 more |
+| `services.listings.publish` | ported | `POST /board/{}/do/publish` reached |
+| `services.listings.read_authored` | ported | `GET /board/{}/edit` reached and 1 more |
+| `services.listings.reopen` | ported | `POST /board/{}/do/reopen` reached |
+| `services.listings.respond` | ported | `POST /board/{}/do/respond` reached |
+| `services.listings.responses` | ported | `GET /board/{}/responses` reached |
+| `services.listings.update` | ported | `GET /board/{}/edit` reached and 1 more |
+| `services.listings.withdraw` | ported | `POST /board/{}/do/withdraw` reached |
+| `services.mcp_authorization.approve` | ported | `GET /mcp/oauth/authorize` reached and 1 more |
+| `services.mcp_authorization.begin` | ported | `GET /mcp/oauth/authorize` reached and 1 more |
+| `services.mcp_authorization.consent` | ported | `GET /mcp/oauth/authorize` reached and 1 more |
+| `services.mcp_authorization.redeem` | ported | `POST /mcp/oauth/token` reached |
+| `services.member_enrollment.allowance_refusal` | ported | `GET /event/{}/session/{}/enrollment` reached and 1 more |
+| `services.member_enrollment.read_footer` | ported | `GET /event/{}/session/{}/enrollment` reached and 1 more |
+| `services.member_enrollment.read_page` | ported | `GET /event/{}/session/{}/enrollment` reached and 1 more |
+| `services.member_enrollment.submit` | ported | `GET /event/{}/session/{}/enrollment` reached and 1 more |
+| `services.notices.submit` | ported | `GET /report` reached and 1 more |
+| `services.notification_subscriptions.list_for_user` | ported | `GET /crowd/profile/notifications` reached |
+| `services.notification_subscriptions.set_muted` | ported | `POST /crowd/profile/notifications/{}/do/mute` reached |
+| `services.notification_subscriptions.subscribe_sphere_visit` | ported | `src/http/context.rs` Django's middleware: a signed-in visit subscribes the person to the sphere |
+| `services.notifications.get_navbar` | ported | `src/http/handlers/notifications.rs` the navbar's bell, in every page's shell |
+| `services.notifications.mark_all_read` | ported | `POST /notifications/do/mark-read` reached |
+| `services.notifications.mark_read` | ported | `GET /notifications/{}/do/open` reached |
+| `services.panel_time_slots.create` | ported | `MCP create_time_slot` reached and 2 more |
+| `services.panel_time_slots.delete` | ported | `POST /panel/event/{}/settings/availability/{}/do/delete` reached |
+| `services.panel_time_slots.list_for_event` | ported | `MCP list_time_slots` reached and 7 more |
+| `services.panel_time_slots.read` | ported | `GET /panel/event/{}/settings/availability/{}/edit` reached and 1 more |
+| `services.panel_time_slots.undeletable_pks` | ported | `GET /panel/event/{}/settings/availability` reached and 2 more |
+| `services.panel_time_slots.update` | ported | `GET /panel/event/{}/settings/availability/{}/edit` reached and 1 more |
+| `services.parley_conversations.accept` | ported | `MCP update_event` reached and 120 more |
+| `services.parley_conversations.add_members` | ported | `src/routes/web.rs` the parley conversation views (`_guarded` wraps them, so the resolver shows no name) |
+| `services.parley_conversations.block` | ported | `GET /event/{}/session/{}/enrollment` reached and 94 more |
+| `services.parley_conversations.create_group` | ported | `src/routes/web.rs` the parley conversation views (`_guarded` wraps them, so the resolver shows no name) |
+| `services.parley_conversations.decline` | ported | `POST /board/{}/responses/{}/do/decline` reached and 2 more |
+| `services.parley_conversations.leave` | ported | `GET /event/{}/session/{}/enrollment` reached and 24 more |
+| `services.parley_conversations.list_for` | ported | `src/routes/web.rs` the parley conversation views (`_guarded` wraps them, so the resolver shows no name) |
+| `services.parley_conversations.remove_member` | ported | `POST /multiverse/panel/guilds/{}/members/{}/do/remove` reached and 1 more |
+| `services.parley_conversations.rename` | ported | `POST /crowd/profile/parties/{}/do/rename` reached and 1 more |
+| `services.parley_conversations.search_people` | ported | `GET /board/create` reached and 32 more |
+| `services.parley_conversations.start_direct` | ported | `src/routes/web.rs` the parley conversation views (`_guarded` wraps them, so the resolver shows no name) |
+| `services.parley_conversations.unblock` | ported | `GET /parley/bootstrap` reached |
+| `services.parley_mentions.deliver` | ported | `POST /parley/mentions` reached |
+| `services.parley_mentions.read_enabled` | ported | `GET /crowd/profile/notifications` reached |
+| `services.parley_mentions.read_unsubscribe_token` | ported | `GET /parley/mentions/unsubscribe/{}` reached |
+| `services.parley_mentions.set_enabled` | ported | `POST /crowd/profile/notifications/do/mention-mail` reached |
+| `services.parley_mentions.unsubscribe_by_token` | ported | `GET /parley/mentions/unsubscribe/{}/do/unsubscribe` reached and 1 more |
+| `services.parley.bootstrap` | ported | `GET /parley/bootstrap` reached |
+| `services.parley.is_open_to` | ported | `GET /dashboard/unsubscribe/{}` reached and 10 more |
+| `services.parley.moderates` | ported | `GET /dashboard/unsubscribe/{}` reached and 10 more |
+| `services.parley.moderation_page` | ported | `GET /multiverse/panel/chats` reached and 1 more |
+| `services.parley.report_message` | ported | `POST /parley/reports` reached |
+| `services.parties.accept_invite` | ported | `POST /crowd/profile/party-invites/{}/do/accept` reached |
+| `services.parties.add_companion` | ported | `POST /crowd/profile/parties/{}/do/add-companion` reached |
+| `services.parties.counts` | ported | `src/http/handlers/crowd.rs` the profile sidebar's party and companion counts |
+| `services.parties.create` | ported | `POST /crowd/profile/parties/do/create` reached |
+| `services.parties.decline_invite` | ported | `POST /crowd/profile/party-invites/{}/do/decline` reached |
+| `services.parties.delete` | ported | `POST /crowd/profile/parties/{}/do/delete` reached |
+| `services.parties.invite` | ported | `POST /crowd/profile/parties/{}/do/invite` reached |
+| `services.parties.join_via_link` | ported | `GET /crowd/parties/join/{}` reached and 1 more |
+| `services.parties.leave` | ported | `POST /crowd/profile/parties/{}/do/leave` reached |
+| `services.parties.overview` | ported | `GET /crowd/profile/companions` reached and 3 more |
+| `services.parties.read_invitable_party` | ported | `GET /crowd/parties/join/{}` reached and 1 more |
+| `services.parties.read_invite_token` | ported | `GET /crowd/profile/parties/{}` reached and 1 more |
+| `services.parties.remove_member` | ported | `POST /crowd/profile/parties/{}/members/{}/do/remove` reached |
+| `services.parties.rename` | ported | `POST /crowd/profile/parties/{}/do/rename` reached |
+| `services.parties.reset_invite_link` | ported | `POST /crowd/profile/parties/{}/do/invite-link` reached |
+| `services.parties.set_my_consent` | ported | `POST /crowd/profile/parties/{}/do/consent` reached |
+| `services.party_session_history.read_detail` | ported | `GET /crowd/profile/parties/{}` reached and 1 more |
+| `services.payouts.onboarding_url` | ported | `POST /multiverse/panel/billing/do/connect` reached |
+| `services.payouts.page` | ported | `GET /multiverse/panel/billing` reached |
+| `services.payouts.refresh` | ported | `GET /multiverse/panel/billing/do/return` reached |
+| `services.payouts.resume_onboarding_url` | ported | `GET /multiverse/panel/billing/do/resume` reached |
+| `services.personal_data_field_values.list_field_names` | ported | `GET /panel/event/{}/facilitators/{}/history` reached |
+| `services.personal_data_field_values.update_facilitator` | ported | `GET /panel/event/{}/facilitators/{}/edit` reached and 1 more |
+| `services.personal_data_fields.create` | ported | `GET /panel/event/{}/cfp/personal-data/create` reached and 1 more |
+| `services.personal_data_fields.list_summaries` | ported | `MCP list_personal_data_fields` reached |
+| `services.personal_data_fields.set_field_type` | ported | `MCP set_personal_data_field_type` reached |
+| `services.plan.billing_portal_url` | ported | `POST /multiverse/panel/billing/do/portal` reached |
+| `services.plan.page` | ported | `GET /multiverse/panel/billing` reached |
+| `services.printables_reminder.mark_printed` | ported | `GET /event/{}/print` reached |
+| `services.profile.read` | ported | `GET /crowd/profile/privacy/age` reached and 3 more |
+| `services.profile.read_avatar` | ported | `GET /crowd/profile/avatar` reached and 1 more |
+| `services.profile.update` | ported | `GET /crowd/profile` reached and 1 more |
+| `services.proposal_acceptance.accept_session` | ported | `GET /event/{}/session/{}/accept` reached and 1 more |
+| `services.proposal_acceptance.get_accept_context` | ported | `GET /event/{}/session/{}/accept` reached and 1 more |
+| `services.proposal_categories.create` | ported | `MCP create_proposal_category` reached and 2 more |
+| `services.proposal_categories.delete_by_slug` | ported | `POST /panel/event/{}/cfp/{}/do/delete` reached |
+| `services.proposal_categories.get_page_context` | ported | `MCP list_proposal_categories` reached and 1 more |
+| `services.proposal_category_settings.read_context` | ported | `GET /panel/event/{}/cfp/{}` reached and 1 more |
+| `services.proposal_category_settings.update` | ported | `GET /panel/event/{}/cfp/{}` reached and 1 more |
+| `services.proposal_page.detail` | ported | `GET /panel/event/{}/proposals/{}` reached |
+| `services.proposal_page.form` | ported | `GET /panel/event/{}/proposals/create` reached and 3 more |
+| `services.proposal_page.set_facilitators` | ported | `POST /panel/event/{}/proposals/{}/do/set-facilitators` reached |
+| `services.proposal_page.update` | ported | `GET /panel/event/{}/proposals/create` reached and 3 more |
+| `services.proposal_panel.create_accepted_session` | ported | `MCP create_session` reached and 1 more |
+| `services.proposal_panel.create_proposal` | ported | `GET /panel/event/{}/proposals/create` reached and 3 more |
+| `services.proposal_panel.list_context` | ported | `MCP list_sessions` reached and 1 more |
+| `services.proposal_panel.list_deleted` | ported | `GET /panel/event/{}/proposals` reached |
+| `services.proposal_panel.read_proposal` | ported | `MCP create_session` reached and 2 more |
+| `services.proposal_panel.set_session_facilitator_name` | ported | `MCP update_session` reached |
+| `services.proposals_import.run` | ported | `POST /panel/event/{}/import/{}/do/run` reached |
+| `services.proposals_import.run_sample` | ported | `POST /panel/event/{}/import/{}/do/test` reached |
+| `services.session_confirmation.set_session_confirmed` | ported | `POST /panel/event/{}/timetable/do/confirm` reached |
+| `services.session_deletion.restore` | ported | `POST /panel/event/{}/proposals/{}/do/restore` reached |
+| `services.session_deletion.soft_delete` | ported | `POST /panel/event/{}/proposals/{}/do/delete` reached |
+| `services.session_fields.create` | ported | `GET /panel/event/{}/cfp/session-fields/create` reached and 1 more |
+| `services.session_fields.delete` | ported | `POST /panel/event/{}/cfp/session-fields/{}/do/delete` reached |
+| `services.session_fields.list_categories` | ported | `GET /panel/event/{}/cfp/session-fields/create` reached and 3 more |
+| `services.session_fields.list_summaries` | ported | `GET /panel/event/{}/cfp/session-fields` reached |
+| `services.session_fields.read` | ported | `GET /panel/event/{}/cfp/session-fields/{}/edit` reached and 1 more |
+| `services.session_fields.update` | ported | `GET /panel/event/{}/cfp/session-fields/{}/edit` reached and 1 more |
+| `services.session_self_edit.get_edit_context` | ported | `GET /event/{}/session/{}/edit` reached and 1 more |
+| `services.session_self_edit.update` | ported | `GET /event/{}/session/{}/edit` reached and 1 more |
+| `services.shadowban.add_by_identifier` | ported | `GET /crowd/profile/safety` reached and 1 more |
+| `services.shadowban.banned_user_ids` | ported | `GET /event/{}` reached |
+| `services.shadowban.banning_owner_ids` | ported | `GET /event/{}/session/{}/enrollment` reached and 4 more |
+| `services.shadowban.list_candidates` | ported | `GET /crowd/profile/safety` reached and 1 more |
+| `services.shadowban.list_session_warnings` | ported | `GET /event/{}/session/{}/enrollment` reached and 1 more |
+| `services.shadowban.set_shadowban` | ported | `GET /crowd/profile/safety` reached and 1 more |
+| `services.sites.list_spheres` | ported | `MCP list_spheres` reached |
+| `services.sites.read` | ported | `GET /event/{}` reached and 8 more |
+| `services.space_tree.copy_to_event` | ported | `GET /panel/event/{}/venues/{}/do/copy` reached and 1 more |
+| `services.space_tree.create` | ported | `MCP create_space` reached and 4 more |
+| `services.space_tree.delete_space` | ported | `POST /panel/event/{}/venues/{}/do/delete` reached |
+| `services.space_tree.duplicate` | ported | `POST /panel/event/{}/venues/{}/do/duplicate` reached |
+| `services.space_tree.list_programme_spaces` | ported | `GET /panel/event/{}/venues` reached |
+| `services.space_tree.list_reparent_targets` | ported | `GET /panel/event/{}/venues/{}/edit` reached and 1 more |
+| `services.space_tree.list_tree` | ported | `MCP list_spaces` reached and 5 more |
+| `services.space_tree.move_to_top_level` | ported | `POST /panel/event/{}/venues/do/move-to-root` reached |
+| `services.space_tree.patch_space` | ported | `MCP update_space` reached and 2 more |
+| `services.space_tree.read` | ported | `GET /panel/event/{}/venues/create` reached and 7 more |
+| `services.space_tree.reorder` | ported | `POST /panel/event/{}/venues/do/reorder` reached |
+| `services.space_tree.reorder_programme` | ported | `POST /panel/event/{}/venues/do/reorder-programme` reached |
+| `services.sphere_panel.access` | ported | `GET /command-menu` reached and 239 more |
+| `services.sphere_panel.can_write_programme` | ported | `GET /panel/event/{}/bans` reached and 211 more |
+| `services.sphere_panel.event_chat_on` | ported | `MCP update_event` reached and 3 more |
+| `services.sphere_panel.list_events` | ported | `GET /command-menu` reached and 30 more |
+| `services.sphere_panel.patch_settings` | ported | `MCP update_sphere_settings` reached |
+| `services.sphere_panel.read` | ported | `MCP update_sphere_settings` reached and 7 more |
+| `services.sphere_panel.update_logo` | ported | `MCP set_sphere_logo` reached |
+| `services.sphere_panel.update_settings` | ported | `GET /multiverse/panel` reached and 1 more |
+| `services.sphere_subscriptions.read_unsubscribe_token` | ported | `GET /dashboard/unsubscribe/{}` reached |
+| `services.sphere_subscriptions.subscribe` | ported | `POST /dashboard/spheres/{}/do/subscribe` reached |
+| `services.sphere_subscriptions.unsubscribe` | ported | `POST /dashboard/spheres/{}/do/unsubscribe` reached |
+| `services.sphere_subscriptions.unsubscribe_by_token` | ported | `GET /dashboard/unsubscribe/{}/do/unsubscribe` reached and 1 more |
+| `services.sphere_team.accept` | ported | `GET /multiverse/join/{}` reached and 1 more |
+| `services.sphere_team.invite` | ported | `POST /multiverse/panel/team/do/invite` reached |
+| `services.sphere_team.join_page` | ported | `GET /multiverse/join/{}` reached and 1 more |
+| `services.sphere_team.list_members` | ported | `GET /multiverse/panel/team` reached |
+| `services.sphere_team.list_open_invitations` | ported | `GET /multiverse/panel/team` reached |
+| `services.sphere_team.reissue` | ported | `POST /multiverse/panel/team/invitations/{}/do/reissue` reached |
+| `services.sphere_team.revoke` | ported | `POST /multiverse/panel/team/invitations/{}/do/revoke` reached |
+| `services.staff_cases.close` | ported | `POST /staff/cases/{}/do/close` reached |
+| `services.staff_cases.decide` | ported | `POST /staff/cases/{}/do/decide` reached |
+| `services.staff_cases.read` | ported | `GET /staff/cases/{}` reached and 2 more |
+| `services.staff_cases.receive_email` | ported | `POST /hooks/staff-mail` reached |
+| `services.staff_cases.reply` | ported | `POST /staff/cases/{}/do/reply` reached |
+| `services.tags.picker` | ported | `GET /board/create` reached and 3 more |
+| `services.ticket_panel.create_type` | ported | `GET /panel/event/{}/tickets/create` reached and 1 more |
+| `services.ticket_panel.page` | ported | `GET /panel/event/{}/tickets` reached |
+| `services.ticket_panel.read_type` | ported | `GET /panel/event/{}/tickets/{}/edit` reached and 1 more |
+| `services.ticket_panel.refund` | ported | `POST /panel/event/{}/tickets/orders/{}/do/refund` reached |
+| `services.ticket_panel.set_archived` | ported | `POST /panel/event/{}/tickets/{}/do/archive` reached and 1 more |
+| `services.ticket_panel.update_type` | ported | `GET /panel/event/{}/tickets/{}/edit` reached and 1 more |
+| `services.ticket_sales.abandon_checkout` | ported | `GET /event/{}/tickets/orders/{}/do/cancel` reached |
+| `services.ticket_sales.claim_order` | ported | `POST /event/{}/tickets/orders/{}/do/claim` reached |
+| `services.ticket_sales.confirm_claim` | ported | `GET /event/{}/tickets/orders/{}/claim/{}` reached and 1 more |
+| `services.ticket_sales.confirm_link_state` | ported | `GET /event/{}/tickets/orders/{}/claim/{}` reached and 1 more |
+| `services.ticket_sales.order` | ported | `GET /event/{}/tickets/orders/{}` reached |
+| `services.ticket_sales.owned_tickets` | ported | `GET /crowd/profile/tickets` reached |
+| `services.ticket_sales.shop` | ported | `GET /event/{}` reached and 1 more |
+| `services.ticket_sales.start_checkout` | ported | `POST /event/{}/tickets/do/buy` reached |
+| `services.timetable_conflicts.list_all_for_track` | ported | `GET /panel/event/{}/timetable/parts/conflicts` reached |
+| `services.timetable.assign_session` | ported | `MCP assign_session` reached and 2 more |
+| `services.timetable.build_grid` | ported | `GET /panel/event/{}/timetable/parts/grid` reached |
+| `services.timetable.change_log` | ported | `GET /panel/event/{}/timetable/log` reached |
+| `services.timetable.revert_change` | ported | `POST /panel/event/{}/timetable/do/revert` reached |
+| `services.timetable.session_detail` | ported | `GET /panel/event/{}/timetable/parts/session/{}` reached |
+| `services.timetable.unassign_session` | ported | `POST /panel/event/{}/timetable/do/unassign` reached |
+| `services.tracks_panel.delete` | ported | `POST /panel/event/{}/tracks/{}/do/delete` reached |
+| `services.tracks_panel.find_or_create` | ported | `MCP create_track` reached |
+| `services.tracks_panel.get_edit_context` | ported | `GET /panel/event/{}/tracks/{}/edit` reached and 1 more |
+| `services.tracks_panel.get_form_context` | ported | `GET /panel/event/{}/tracks/create` reached and 1 more |
+| `services.tracks_panel.list_space_pks_by_event` | ported | `MCP list_tracks` reached |
+| `services.tracks_panel.list_tracks` | ported | `MCP list_tracks` reached and 1 more |
+| `services.tracks_panel.track_filter` | ported | `GET /panel/event/{}/timetable/confirmations` reached and 6 more |
+| `services.venues.list_print_scopes` | ported | `GET /event/{}/print` reached |
+| `services.venues.resolve_scope` | ported | `GET /event/{}/print` reached |
+| `services.waitlist_promotion.claim_member_offer` | ported | `POST /dashboard/sessions/{}/do/claim-offer` reached |
+| `services.waitlist_promotion.claim_offer` | ported | `GET /offer/{}/claim` reached and 1 more |
+| `services.waitlist_promotion.decline_offer` | ported | `POST /offer/{}/decline` reached |
+| `services.waitlist_promotion.fill_freed_seats` | ported | `POST /panel/event/{}/timetable/do/assign` reached |
+| `services.waitlist_promotion.peek_offer` | ported | `GET /offer/{}/claim` reached and 1 more |
+
+## Settings
+
+Every variable edges/settings.py reads from the environment, against the Rust
+code that reads it; src/django_env.rs names those Rust refuses or has no use
+for.
+
+| Django | Status | Where / why |
+| --- | --- | --- |
+| `setting DBOS_SYSTEM_DATABASE_URL` | not needed | jobs run from `rust_job` in the app database |
+| `setting DEBUG_TOOLBAR` | not needed | Django's debug toolbar only |
+| `setting IN_TESTS` | not needed | Django's test suite only |
+| `setting STATIC_ROOT` | not needed | static files are built into the image |
+| `setting VITE_PORT` | not needed | Django's Vite dev server only |
+| `setting ZEAL_RAISE` | not needed | Django's N+1 checker only |
+| `setting ALLOWED_HOSTS` | ported | `src/deployment.rs` |
+| `setting AUTH0_CLIENT_ID` | ported | `src/auth0.rs` |
+| `setting AUTH0_CLIENT_SECRET` | ported | `src/auth0.rs` |
+| `setting AUTH0_DOMAIN` | ported | `src/auth0.rs` |
+| `setting CREDENTIALS_ENCRYPTION_KEY` | ported | `src/credentials.rs` |
+| `setting DB_HOST` | ported | `src/django_env.rs` |
+| `setting DB_NAME` | ported | `src/django_env.rs` |
+| `setting DB_PASSWORD` | ported | `src/django_env.rs` |
+| `setting DB_PORT` | ported | `src/django_env.rs` |
+| `setting DB_USER` | ported | `src/django_env.rs` |
+| `setting DEBUG` | ported | `src/log_shipping.rs` |
+| `setting DEFAULT_FROM_EMAIL` | ported | `src/mail_url.rs` |
+| `setting EMAIL_URL` | ported | `src/mail_url.rs` |
+| `setting ENABLE_CSP` | ported | `src/deployment.rs` |
+| `setting ENCOUNTER_REPLY_EMAIL` | ported | `src/deployment.rs` |
+| `setting ENCOUNTER_REPLY_WEBHOOK_SECRET` | ported | `src/deployment.rs` |
+| `setting ENV` | ported | `src/analytics.rs` |
+| `setting GIT_COMMIT_SHA` | ported | `src/deployment.rs` |
+| `setting GS_BUCKET_NAME` | ported | `src/uploads.rs` |
+| `setting GS_CREDENTIALS_JSON` | ported | `src/uploads.rs` |
+| `setting GS_LOCATION` | ported | `src/uploads.rs` |
+| `setting IS_STAGING` | ported | `src/analytics.rs` |
+| `setting MAIL_POSTAL_ADDRESS` | ported | `src/deployment.rs` |
+| `setting MEDIA_ROOT` | ported | `src/uploads.rs` |
+| `setting MEDIA_URL` | ported | `src/django_env.rs` |
+| `setting PARLEY_AGENT_HOST` | ported | `src/deployment.rs` |
+| `setting PARLEY_MENTIONS_SECRET` | ported | `src/parley_push.rs` |
+| `setting PARLEY_SIGNING_PRIVATE_KEY` | ported | `src/parley_push.rs` |
+| `setting POSTHOG_API_KEY` | ported | `src/analytics.rs` |
+| `setting POSTHOG_ASSETS_HOST` | ported | `src/deployment.rs` |
+| `setting POSTHOG_HOST` | ported | `src/deployment.rs` |
+| `setting ROOT_DOMAIN` | ported | `src/deployment.rs` |
+| `setting SCHEDULER_MODE` | ported | `src/django_env.rs` |
+| `setting SECRET_KEY` | ported | `src/django_env.rs` |
+| `setting SESSION_COOKIE_DOMAIN` | ported | `src/deployment.rs` |
+| `setting SITE_ID` | ported | `src/django_env.rs` |
+| `setting STAFF_MAIL_WEBHOOK_SECRET` | ported | `src/http/handlers/staff_mail.rs` |
+| `setting STRIPE_BILLING_WEBHOOK_SECRET` | ported | `src/stripe.rs` |
+| `setting STRIPE_CONNECT_WEBHOOK_SECRET` | ported | `src/stripe.rs` |
+| `setting STRIPE_SECRET_KEY` | ported | `src/stripe.rs` |
+| `setting USE_POSTGRES` | ported | `src/django_env.rs` |
+
+## Outbound integrations
+
+Every Django module that imports an HTTP, mail or cloud client, against the Rust
+module that makes the same calls.
+
+| Django | Status | Where / why |
+| --- | --- | --- |
+| `outbound gates/cli/django/management/commands/downloadvendor.py` (`requests`) | not needed | fetches Django's vendored static files at build time; the Rust build bundles its own |
+| `outbound inits/dbos_scheduler.py` (`requests`) | not needed | reads `requests.HTTPError` to tell a retryable job failure; Rust's jobs retry in `src/jobs.rs` |
+| `outbound edges/settings.py` (`google`) | ported | `src/gcs.rs` media on Google Cloud Storage (`GS_*`) |
+| `outbound gates/web/django/user/auth0_client.py` (`authlib`) | ported | `src/auth0.rs` Auth0 sign-in: the code exchange and the ID token check |
+| `outbound links/analytics/log_shipping.py` (`opentelemetry`) | ported | `src/log_shipping.rs` wide events and INFO+ records to PostHog Logs over OTLP/HTTP, tail-sampled (src/log_shipping.rs) |
+| `outbound links/analytics/reporting.py` (`posthog`) | ported | `src/analytics.rs` a failed request's error reported to PostHog |
+| `outbound links/client_metadata.py` (`urllib3`) | ported | `src/http/handlers/mcp_oauth.rs` the MCP OAuth client's metadata document |
+| `outbound links/google_auth.py` (`requests, google`) | ported | `src/google.rs` Google's token exchange and the Docs, Forms and Sheets calls |
+| `outbound links/google_forms.py` (`requests, google`) | ported | `src/google.rs` Google's token exchange and the Docs, Forms and Sheets calls |
+| `outbound links/google_sheets.py` (`requests, google`) | ported | `src/google.rs` Google's token exchange and the Docs, Forms and Sheets calls |
+| `outbound links/parley_worker.py` (`requests`) | ported | `src/parley_push.rs` the chat Worker's revocations, conversations and messages |
+| `outbound links/payment_api/stripe.py` (`stripe`) | ported | `src/stripe.rs` Stripe Connect accounts and onboarding, Checkout and its expiry, refunds, the billing portal and subscription reads |
+| `outbound links/retry.py` (`requests, urllib3`) | ported | `src/sklep_kapitularz.rs` the shop's retry on 500, 502, 503, 504 and dropped connections |
+| `outbound links/sklep_kapitularz.py` (`requests`) | ported | `src/passes.rs` Sklep Kapitularz: a member's passes by email |
 
 ## Accepted differences
 

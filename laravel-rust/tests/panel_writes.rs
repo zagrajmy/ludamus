@@ -2606,6 +2606,58 @@ mod panel {
         Ok(())
     }
 
+    /// What a calendar reply changes where people look: the shared page counts the accepted
+    /// guest's spot, and the organizer's guest list shows each answer.
+    #[laravel::test(app = reply_app)]
+    async fn a_calendar_reply_shows_on_the_encounter_page(app: Application) -> laravel::Result<()> {
+        let code = one_seat_night(&app).await?;
+        let page = |share: String| app.get(format!("/e/{share}/")).cookie("sessionid", SESSION_KEY);
+        let before = page(code.clone()).await;
+        assert_eq!(
+            before
+                .assert_inertia()
+                .prop("encounter.spotsRemaining")
+                .and_then(serde_json::Value::as_i64),
+            Some(1)
+        );
+
+        for (email, partstat) in [("first@example.com", "ACCEPTED"), ("second@example.com", "DECLINED")] {
+            app.post("/hooks/calendar-replies")
+                .header("authorization", format!("Bearer {REPLY_HOOK_SECRET}"))
+                .header("x-envelope-to", reply_address(&code, email))
+                .body(calendar_reply(&code, email, partstat))
+                .await
+                .assert_status(200);
+        }
+
+        let after = page(code.clone()).await;
+        let shown = after.assert_inertia();
+        assert_eq!(
+            shown
+                .prop("encounter.spotsRemaining")
+                .and_then(serde_json::Value::as_i64),
+            Some(0)
+        );
+        assert_eq!(shown.prop("encounter.isFull"), Some(&serde_json::json!(true)));
+        assert_eq!(
+            shown.prop("encounter.invitees"),
+            Some(&serde_json::json!([
+                {"email": "first@example.com", "status": "accepted"},
+                {"email": "second@example.com", "status": "declined"},
+            ])),
+            "the organizer sees each answer"
+        );
+        let anonymous = app.get(format!("/e/{code}/")).await;
+        let public = anonymous.assert_inertia();
+        assert_eq!(public.prop("encounter.isFull"), Some(&serde_json::json!(true)));
+        assert_eq!(
+            public.prop("encounter.invitees"),
+            Some(&serde_json::json!([])),
+            "guests' addresses stay with the organizer"
+        );
+        Ok(())
+    }
+
     /// Django's `read_owned`: only the creator edits, and another sphere's encounter is not found.
     #[laravel::test(app = panel_app)]
     async fn an_encounter_is_edited_only_by_its_creator_in_its_sphere(app: Application) -> laravel::Result<()> {

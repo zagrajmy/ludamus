@@ -63,8 +63,6 @@ pub(crate) const IMPORT_SCOPES: [&str; 2] = [
 ];
 /// Django's `SHEETS_WRITE_SCOPES`.
 const SHEETS_WRITE_SCOPES: [&str; 1] = ["https://www.googleapis.com/auth/spreadsheets"];
-/// Django's `PROBE_EMAIL`: nobody's address.
-const PROBE_EMAIL: &str = "integration-check@example.invalid";
 const SALT: &str = "ludamus.chronology.integration-check";
 
 impl Implementation {
@@ -120,7 +118,7 @@ impl Implementation {
                 }
                 if config
                     .get("timeout_seconds")
-                    .is_some_and(|timeout| timeout_seconds(timeout).is_none())
+                    .is_some_and(|timeout| lax_int(timeout).is_none())
                 {
                     errors.push("timeout_seconds: Input should be a valid integer".to_owned());
                 }
@@ -143,15 +141,14 @@ impl Implementation {
                 check_export(secret, &text("spreadsheet_id"), &tab).await
             }
             Self::SklepKapitularz => {
-                let timeout = config.get("timeout_seconds").and_then(timeout_seconds).unwrap_or(30);
-                check_ticketing(secret, &text("base_url"), timeout).await
+                crate::sklep_kapitularz::check(secret, &crate::sklep_kapitularz::Config::from_fields(config)).await
             }
         }
     }
 }
 
 /// pydantic's lax `int`: a whole number, or a string or float that is one.
-fn timeout_seconds(value: &Value) -> Option<i64> {
+pub(crate) fn lax_int(value: &Value) -> Option<i64> {
     match value {
         Value::Number(number) => number.as_i64().or_else(|| {
             number
@@ -271,45 +268,6 @@ pub(crate) fn tab_titles(meta: &Value) -> Vec<String> {
                 .map(str::to_owned)
                 .collect()
         })
-}
-
-/// Django's `SklepKapitularzIntegration.check`: nobody's membership count, read for real.
-async fn check_ticketing(secret: &[u8], base_url: &str, timeout: i64) -> Checked {
-    const WHAT: &str = "membership endpoint";
-    if secret.is_empty() {
-        return Checked::failed(Outcome::AuthFailed, "Connection has no secret.");
-    }
-    let url = format!(
-        "{base_url}{}email={}",
-        if base_url.contains('?') { '&' } else { '?' },
-        google::quote(PROBE_EMAIL)
-    );
-    let answer = match client::get(url)
-        .timeout(timeout.max(1).seconds())
-        .header("authorization", format!("Token {}", String::from_utf8_lossy(secret)))
-        .await
-    {
-        Ok(answer) => answer,
-        Err(error) => return google::probe_failed(&error, WHAT),
-    };
-    let body = answer.text().into_owned();
-    let result = google::probe_result(answer.status().as_u16(), &body, WHAT);
-    if result.outcome != Outcome::Ok {
-        return result;
-    }
-    match serde_json::from_str::<Value>(&body) {
-        Ok(Value::Object(fields))
-            if fields
-                .get("membership_count")
-                .is_none_or(|count| timeout_seconds(count).is_some()) =>
-        {
-            result
-        }
-        Ok(_) | Err(_) => Checked::failed(
-            Outcome::NotFound,
-            "Membership endpoint did not answer with a count: the body is not a JSON object with an integer membership_count",
-        ),
-    }
 }
 
 /// Django's `integration_signature`: proof that a server-run check passed for this connection

@@ -693,6 +693,25 @@ struct OrderEvent {
     visibility: String,
 }
 
+/// Django's `read_public_event`: the sphere's event, published or unlisted, or any of its
+/// events for whoever manages the sphere.
+async fn public_event(context: &Context, slug: &str) -> laravel::Result<OrderEvent> {
+    let sphere_id = context.sphere.id;
+    let event: OrderEvent = db::query!(
+        "SELECT id, name, slug, publication_time, visibility FROM event
+          WHERE sphere_id = {sphere_id} AND slug = {slug} AND deleted_at IS NULL"
+    )
+    .select_one_as()
+    .await?
+    .or_abort(404)?;
+    let now = context.now_stored();
+    let published = event.publication_time.as_deref().is_some_and(|at| at <= now.as_str());
+    if !(published || event.visibility == "unlisted" || context.has_panel_access()) {
+        return Err(laravel::abort(404));
+    }
+    Ok(event)
+}
+
 /// The order's issued tickets (code, type) and its lines (quantity, unit price, type).
 async fn order_contents(order_id: i64) -> laravel::Result<(Vec<(String, String)>, Vec<(i64, i64, String)>)> {
     let tickets: Vec<(String, String)> = db::query!(
@@ -718,19 +737,8 @@ pub(crate) async fn show(
     request: Request,
 ) -> laravel::Result<Response> {
     let context = Context::load(&request).await?;
-    let sphere_id = context.sphere.id;
-    let event: OrderEvent = db::query!(
-        "SELECT id, name, slug, publication_time, visibility FROM event
-          WHERE sphere_id = {sphere_id} AND slug = {slug} AND deleted_at IS NULL"
-    )
-    .select_one_as()
-    .await?
-    .or_abort(404)?;
+    let event = public_event(&context, &slug).await?;
     let now = context.now_stored();
-    let published = event.publication_time.as_deref().is_some_and(|at| at <= now.as_str());
-    if !(published || event.visibility == "unlisted" || context.has_panel_access()) {
-        return Err(laravel::abort(404));
-    }
     let viewer_id = context.viewer.as_ref().map(|viewer| viewer.id);
     let found: Option<OrderFound> = db::query!(
         "SELECT id, reference, event_id, buyer_id, email, status, currency, total, hold_until

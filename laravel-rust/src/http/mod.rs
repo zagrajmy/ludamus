@@ -90,6 +90,7 @@ pub(crate) mod handlers {
     pub(crate) mod review_queue;
     pub(crate) mod session_edit;
     pub(crate) mod sphere_announcements;
+    pub(crate) mod sphere_billing;
     pub(crate) mod sphere_connections;
     pub(crate) mod sphere_guilds;
     pub(crate) mod sphere_mail;

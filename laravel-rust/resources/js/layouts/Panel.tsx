@@ -9,6 +9,7 @@ import { Icon, type IconData } from "../components/Icon";
 import {
   arrowDownTrayOutline,
   arrowUpTrayOutline,
+  banknotesOutline,
   buildingOffice2Outline,
   calendarDaysOutline,
   chevronDownOutline,
@@ -55,7 +56,8 @@ type NavKey =
   | "team"
   | "guilds"
   | "chats"
-  | "sphere-settings";
+  | "sphere-settings"
+  | "billing";
 
 type Category = "program" | "schedule" | "live" | "sales" | "settings" | "sphere";
 
@@ -371,6 +373,12 @@ function Sidebar({
       icon: cog6ToothOutline,
       label: t("Sphere settings"),
       nav: "sphere-settings",
+    },
+    {
+      href: "/multiverse/panel/billing/",
+      icon: banknotesOutline,
+      label: t("Plan & payouts"),
+      nav: "billing",
     },
   ];
   return (

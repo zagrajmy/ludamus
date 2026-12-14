@@ -112,6 +112,10 @@ mod integrations {
 
     /// The sheets and forms the fake knows: `sheet-1` with `form-1`, and `sheet-denied`.
     fn answer(request: &Request) -> (u16, String) {
+        if let Some(query) = request.target.strip_prefix("/shop/members?") {
+            with_fake(|fake| fake.requests.push(format!("SHOP {query}")));
+            return shop_answer(&request.authorization, query);
+        }
         if request.target == "/token" {
             let form = String::from_utf8_lossy(&request.body).into_owned();
             with_fake(|fake| fake.issuers.push(issuer(&form)));
@@ -220,6 +224,22 @@ mod integrations {
         }
     }
 
+    /// The fake Sklep Kapitularz: the count a test's address holds, by its local part.
+    fn shop_answer(authorization: &str, query: &str) -> (u16, String) {
+        if authorization != "Token shop-token" {
+            return (401, "Invalid token.".to_owned());
+        }
+        let email = query.strip_prefix("email=").unwrap_or_default();
+        let local = email.split("%40").next().unwrap_or_default();
+        match local.split('-').next().unwrap_or_default() {
+            "two" => (200, r#"{"membership_count": 2}"#.to_owned()),
+            "none" => (200, r#"{"membership_count": 0}"#.to_owned()),
+            "down" => (503, "unavailable".to_owned()),
+            "html" => (200, "<html>log in</html>".to_owned()),
+            _ => (200, "{}".to_owned()),
+        }
+    }
+
     // --- the app and its rows ---
 
     pub(crate) fn integrations_app() -> Application {
@@ -234,6 +254,8 @@ mod integrations {
                 ("DJANGO_SECRET_KEY", SECRET.to_owned()),
                 ("CREDENTIALS_ENCRYPTION_KEY", KEY.to_owned()),
                 ("GOOGLE_APIS_EMULATOR_HOST", format!("http://{}", address())),
+                ("TICKETING_EMULATOR_HOST", format!("http://{}", address())),
+                ("STRIPE_SECRET_KEY", "sk_test_integrations".to_owned()),
                 ("INERTIA_SSR", "false".to_owned()),
                 ("LOG_LEVEL", "error".to_owned()),
                 ("MAIL_MAILER", "file".to_owned()),
@@ -1068,6 +1090,535 @@ mod integrations {
             .await?,
             2
         );
+        Ok(())
+    }
+
+    // --- Sklep Kapitularz: the shop that counts memberships ---
+
+    const SHOP_CONFIG: &str = r#"{"base_url": "https://sklep.kapitularz.test/shop/members"}"#;
+
+    /// A connection holding the shop's token, sealed the way the panel saves one.
+    async fn shop_connection(app: &Application, sphere_name: &str) -> laravel::Result<i64> {
+        app.post("/multiverse/panel/connections/create/")
+            .cookie("sessionid", SESSION_KEY)
+            .form([("display_name", sphere_name), ("secret", "shop-token")])
+            .await
+            .assert_redirect_to("/multiverse/panel/connections/");
+        let id = db::query!("SELECT id FROM connection WHERE display_name = {sphere_name}")
+            .scalar::<i64>()
+            .await?;
+        Ok(id.unwrap_or_default())
+    }
+
+    async fn ticketing_integration(event_id: i64, connection_id: i64, config: &str) -> laravel::Result<()> {
+        db::query!(
+            "INSERT INTO event_integration (kind, implementation, display_name, config_json, connection_id, event_id,
+                   settings_json, questions_snapshot_json, last_run_json)
+             VALUES ('ticketing', 'sklep-kapitularz', 'Shop', {config}, {connection_id}, {event_id}, '{{}}', '[]', '{{}}')"
+        )
+        .insert()
+        .await?;
+        Ok(())
+    }
+
+    /// An open window restricted to pass holders, and session 1 on the agenda, in `event_id`.
+    async fn restricted_window_and_session(event_id: i64) -> laravel::Result<i64> {
+        let window = db::query!(
+            "INSERT INTO enrollment_config (start_time, end_time, percentage_slots, event_id, limit_to_end_time,
+                   banner_text, max_waitlist_sessions, restrict_to_configured_users, allow_anonymous_enrollment)
+             VALUES ('2000-01-01 00:00:00.000000', '2030-04-30 00:00:00.000000', 100, {event_id}, FALSE, '', 0, TRUE, FALSE)
+             RETURNING id"
+        )
+        .insert_returning_id()
+        .await?
+        .unwrap_or_default();
+        db::query!(
+            "INSERT INTO session (id, title, slug, description, creation_time, modification_time, participants_limit,
+                 min_age, status, contact_email, duration, cover_image, event_id, ident, cover_image_original_name,
+                 facilitator_name, schedule_confirmed, contact_language)
+             VALUES (1, 'Dungeon', 'dungeon', '', '2000-01-01 00:00:00.000000', '2000-01-01 00:00:00.000000', 5, 0,
+                 'accepted', '', '', '', {event_id}, 'dungeon', '', '', TRUE, 'en')"
+        )
+        .insert()
+        .await?;
+        db::default_connection()?
+            .query(
+                "INSERT INTO agenda_item (id, session_id, start_time, end_time)
+                 VALUES (1, 1, '2030-05-01 10:00:00', '2030-05-01 12:00:00')",
+            )
+            .insert()
+            .await?;
+        Ok(window)
+    }
+
+    async fn sign_in_as(email: &str) -> laravel::Result<()> {
+        db::query!("UPDATE \"user\" SET email = {email} WHERE id = 1")
+            .update()
+            .await?;
+        Ok(())
+    }
+
+    fn shop_calls(email_local: &str) -> usize {
+        with_fake(|fake| {
+            fake.requests
+                .iter()
+                .filter(|request| request.starts_with(&format!("SHOP email={email_local}%40")))
+                .count()
+        })
+    }
+
+    /// `(allowed_slots, fetched_from_api)` of each stored pass for the window.
+    async fn stored_passes(window: i64) -> laravel::Result<Vec<(i64, bool)>> {
+        db::query!(
+            "SELECT allowed_slots, fetched_from_api FROM user_enrollment_config WHERE enrollment_config_id = {window}"
+        )
+        .select_as()
+        .await
+    }
+
+    async fn enroll_page(app: &Application) -> laravel::Result<()> {
+        app.get("/event/ours/session/1/enrollment/")
+            .cookie("sessionid", SESSION_KEY)
+            .header("host", HOST)
+            .await
+            .assert_ok();
+        Ok(())
+    }
+
+    #[laravel::test(app = integrations_app)]
+    async fn the_shop_check_reads_a_count_through_the_token(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        let connection = shop_connection(&app, "Shop").await?.to_string();
+        let check = async |config: &str| -> serde_json::Value {
+            let response = app
+                .post("/panel/event/ours/settings/integrations/check/")
+                .cookie("sessionid", SESSION_KEY)
+                .form([
+                    ("implementation", "sklep-kapitularz"),
+                    ("connection", connection.as_str()),
+                    ("config_json", config),
+                ])
+                .await;
+            response.assert_ok();
+            serde_json::from_str(&response.text()).unwrap_or_default()
+        };
+        let passed = check(SHOP_CONFIG).await;
+        assert_eq!(passed["passed"], true, "{passed}");
+        assert!(with_fake(|fake| fake
+            .requests
+            .iter()
+            .any(|request| request == "SHOP email=integration-check%40example.invalid")));
+        let plain = check(r#"{"base_url": "http://sklep.kapitularz.test/shop/members"}"#).await;
+        assert_eq!(
+            plain["hint"],
+            "Invalid config: base_url: Value error, base_url must start with https://"
+        );
+        Ok(())
+    }
+
+    /// Django's `get_or_create_user_enrollment_config`: a pass first fetched from the shop is
+    /// stored and read from then on; a stored none is asked again only once it is stale.
+    #[laravel::test(app = integrations_app)]
+    async fn passes_are_fetched_from_the_shop_stored_and_refreshed(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let connection = shop_connection(&app, "Shop").await?;
+        ticketing_integration(events.ours, connection, SHOP_CONFIG).await?;
+        let window = restricted_window_and_session(events.ours).await?;
+
+        sign_in_as("two-fetched@member.test").await?;
+        enroll_page(&app).await?;
+        enroll_page(&app).await?;
+        assert_eq!(stored_passes(window).await?, [(2, true)]);
+        assert_eq!(shop_calls("two-fetched"), 1, "a stored pass is not asked again");
+
+        db::query!("DELETE FROM user_enrollment_config WHERE enrollment_config_id = {window}")
+            .delete()
+            .await?;
+        sign_in_as("none-fetched@member.test").await?;
+        enroll_page(&app).await?;
+        enroll_page(&app).await?;
+        assert_eq!(stored_passes(window).await?, [(0, true)]);
+        assert_eq!(shop_calls("none-fetched"), 1, "a fresh none stands");
+        db::query!("UPDATE user_enrollment_config SET last_check = '2000-01-01 00:00:00.000000' WHERE enrollment_config_id = {window}")
+            .update()
+            .await?;
+        enroll_page(&app).await?;
+        assert_eq!(shop_calls("none-fetched"), 2, "a stale none is asked again");
+        Ok(())
+    }
+
+    #[laravel::test(app = integrations_app)]
+    async fn a_shop_that_does_not_answer_grants_nothing_and_stores_nothing(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let connection = shop_connection(&app, "Shop").await?;
+        ticketing_integration(events.ours, connection, SHOP_CONFIG).await?;
+        let window = restricted_window_and_session(events.ours).await?;
+        sign_in_as("down-shop@member.test").await?;
+        enroll_page(&app).await?;
+        assert_eq!(
+            shop_calls("down-shop"),
+            3,
+            "a 503 is tried three times, as Django's retries do"
+        );
+        sign_in_as("html-shop@member.test").await?;
+        enroll_page(&app).await?;
+        assert_eq!(stored_passes(window).await?.len(), 0, "no pass stored");
+        Ok(())
+    }
+
+    /// The event page asks for every restricted window, as Django's `_windows_holding_passes` does.
+    #[laravel::test(app = integrations_app)]
+    async fn the_event_page_asks_the_shop_for_a_restricted_window(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let connection = shop_connection(&app, "Shop").await?;
+        ticketing_integration(events.ours, connection, SHOP_CONFIG).await?;
+        let window = restricted_window_and_session(events.ours).await?;
+        sign_in_as("two-event@member.test").await?;
+        app.get("/event/ours/")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_ok();
+        assert_eq!(stored_passes(window).await?, [(2, true)]);
+        Ok(())
+    }
+
+    /// A ticketing row whose connection is another sphere's, or whose config is invalid, binds to
+    /// nothing: the shop is not asked and no pass is stored.
+    #[laravel::test(app = integrations_app)]
+    async fn a_foreign_connection_or_a_bad_config_asks_no_shop(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let foreign = insert_connection(2, "Theirs", &[]).await?;
+        let ours = shop_connection(&app, "Shop").await?;
+        let sealed: Vec<u8> = db::query!("SELECT secret FROM connection WHERE id = {ours}")
+            .scalar::<Vec<u8>>()
+            .await?
+            .unwrap_or_default();
+        db::query!("UPDATE connection SET secret = {sealed} WHERE id = {foreign}")
+            .update()
+            .await?;
+        ticketing_integration(events.ours, foreign, SHOP_CONFIG).await?;
+        let window = restricted_window_and_session(events.ours).await?;
+        sign_in_as("two-foreign@member.test").await?;
+        enroll_page(&app).await?;
+        assert_eq!(shop_calls("two-foreign"), 0, "another sphere's connection is not read");
+
+        db::query!(
+            "UPDATE event_integration SET connection_id = {ours}, config_json = '{{\"base_url\": \"http://x\"}}'"
+        )
+        .update()
+        .await?;
+        enroll_page(&app).await?;
+        assert_eq!(shop_calls("two-foreign"), 0, "an invalid config is skipped");
+        assert_eq!(stored_passes(window).await?.len(), 0, "no pass stored");
+        Ok(())
+    }
+
+    // --- Stripe: the sphere's payouts account, its plan, and a buyer's abandoned checkout ---
+
+    const COMMS_SESSION_KEY: &str = "comms-session-key";
+    const BILLING: &str = "/multiverse/panel/billing/";
+
+    /// A comms member of the first sphere, who reads the panel but changes nothing.
+    async fn comms_member() -> laravel::Result<()> {
+        db::query!(
+            "INSERT INTO \"user\" (id, password, is_superuser, date_joined, email, is_active, is_staff, name, slug,
+                   user_type, username, discord_username, avatar_url, claim_token, email_verified,
+                   pending_email, age_band, privacy_revision, language, avatar_source, uploaded_avatar)
+             VALUES (2, {PASSWORD}, FALSE, '2030-01-01 00:00:00.000000', 'comms@panel.test', TRUE, FALSE, 'Comms',
+                   'comms', 'active', 'comms', '', '', '', TRUE, '', '', '00000000000000000000000000000000', 'en', 'gravatar', '')"
+        )
+        .insert()
+        .await?;
+        db::query!("INSERT INTO sphere_managers (sphere_id, user_id, role) VALUES (1, 2, 'comms')")
+            .insert()
+            .await?;
+        let data = session_data(2);
+        db::query!(
+            "INSERT INTO django_session (session_key, session_data, expire_date)
+             VALUES ({COMMS_SESSION_KEY}, {data}, '2999-01-01 00:00:00.000000')"
+        )
+        .insert()
+        .await?;
+        Ok(())
+    }
+
+    async fn payout_account(sphere_id: i64, account: &str, charges: bool) -> laravel::Result<()> {
+        db::query!(
+            "INSERT INTO payout_account (stripe_account_id, details_submitted, charges_enabled, payouts_enabled,
+                   creation_time, modification_time, sphere_id)
+             VALUES ({account}, {charges}, {charges}, {charges}, '2030-01-01 00:00:00.000000',
+                   '2030-01-01 00:00:00.000000', {sphere_id})"
+        )
+        .insert()
+        .await?;
+        Ok(())
+    }
+
+    async fn accounts() -> laravel::Result<Vec<(i64, String, bool)>> {
+        db::query!("SELECT sphere_id, stripe_account_id, charges_enabled FROM payout_account ORDER BY sphere_id")
+            .select_as()
+            .await
+    }
+
+    #[laravel::test(app = integrations_app)]
+    async fn the_billing_page_shows_the_deal_and_the_account(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        payout_account(1, "acct_ours", true).await?;
+        db::query!(
+            "INSERT INTO sphere_plan (technical_partner, ticket_fee_bps, yearly_price, source, paid_until,
+                   stripe_customer_id, stripe_subscription_id, modification_time, sphere_id)
+             VALUES (TRUE, 250, 120000, 'stripe', '2999-06-01 10:00:00.000000', 'cus_ours', 'sub_ours',
+                   '2030-01-01 00:00:00.000000', 1)"
+        )
+        .insert()
+        .await?;
+        let response = app.get(BILLING).cookie("sessionid", SESSION_KEY).await;
+        response.assert_ok();
+        let page = response.assert_inertia();
+        let prop = |path: &str| page.prop(path).cloned().unwrap_or_default();
+        assert_eq!(prop("payouts.status"), "active");
+        assert_eq!(prop("payouts.payoutsEnabled"), true);
+        assert_eq!(prop("plan.feePercent"), "2,5", "in Polish, the request's language");
+        assert_eq!(prop("plan.technicalPartner"), true);
+        assert_eq!(prop("plan.hasDeal"), true);
+        assert_eq!(prop("plan.yearlyPrice"), "1\u{a0}200,00\u{a0}zł");
+        assert_eq!(prop("plan.paidUntil"), "1 czerwca 2999");
+        assert_eq!(prop("plan.hasBillingHistory"), true);
+        assert_eq!(prop("canManage"), true);
+        Ok(())
+    }
+
+    /// Django's `BillingConnectActionView`: one account per sphere, made once, then onboarding.
+    #[laravel::test(app = integrations_app)]
+    async fn connecting_makes_the_spheres_account_once_and_hands_over_to_stripe(
+        app: Application,
+    ) -> laravel::Result<()> {
+        seed().await?;
+        payout_account(2, "acct_theirs", true).await?;
+        let http = laravel::http::client::fake()
+            .with("api.stripe.com/v1/accounts", serde_json::json!({"id": "acct_new"}))
+            .with(
+                "api.stripe.com/v1/account_links",
+                serde_json::json!({"url": "https://connect.stripe.com/setup/e/acct_new"}),
+            );
+        for _ in 0..2 {
+            app.post("/multiverse/panel/billing/do/connect")
+                .cookie("sessionid", SESSION_KEY)
+                .form([("next", "/panel/event/ours/tickets/")])
+                .await
+                .assert_redirect_to("https://connect.stripe.com/setup/e/acct_new");
+        }
+        assert_eq!(
+            accounts().await?,
+            [(1, "acct_new".to_owned(), false), (2, "acct_theirs".to_owned(), true)]
+        );
+        let sent = http.sent();
+        let made: Vec<_> = sent
+            .iter()
+            .filter(|request| request.url().ends_with("/v1/accounts"))
+            .collect();
+        assert_eq!(made.len(), 1, "the second click reuses the account");
+        let body = String::from_utf8_lossy(made.first().map_or(&[][..], |request| request.body())).into_owned();
+        assert!(body.contains("metadata%5Bsphere_id%5D=1"), "{body}");
+        assert!(body.contains("email=manager%40panel.test"), "{body}");
+        assert!(
+            made.first()
+                .and_then(|request| request.header("idempotency-key"))
+                .is_some_and(|key| key.ends_with("-payout-account-1")),
+            "one idempotency key per sphere"
+        );
+        let link = sent
+            .iter()
+            .find(|request| request.url().ends_with("/v1/account_links"))
+            .map_or_else(String::new, |request| {
+                String::from_utf8_lossy(request.body()).into_owned()
+            });
+        assert!(
+            link.contains("return_url=http%3A%2F%2Fpanel.test%2Fmultiverse%2Fpanel%2Fbilling%2Fdo%2Freturn"),
+            "{link}"
+        );
+        Ok(())
+    }
+
+    #[laravel::test(app = integrations_app)]
+    async fn stripe_down_or_a_reader_changes_nothing(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        comms_member().await?;
+        let http =
+            laravel::http::client::fake().with("api.stripe.com/*", laravel::http::client::response().status(500));
+        app.post("/multiverse/panel/billing/do/connect")
+            .cookie("sessionid", SESSION_KEY)
+            .form([("next", "/panel/event/ours/tickets/")])
+            .await
+            .assert_redirect_to("/panel/event/ours/tickets/");
+        assert_eq!(accounts().await?.len(), 0, "no account without Stripe's answer");
+
+        payout_account(1, "acct_ours", false).await?;
+        let before = http.sent().len();
+        app.post("/multiverse/panel/billing/do/connect")
+            .cookie("sessionid", COMMS_SESSION_KEY)
+            .await
+            .assert_redirect_to("/");
+        app.get("/multiverse/panel/billing/do/return")
+            .cookie("sessionid", COMMS_SESSION_KEY)
+            .await
+            .assert_redirect_to("/");
+        assert_eq!(http.sent().len(), before, "a comms member reaches no Stripe call");
+        app.get(BILLING)
+            .cookie("sessionid", COMMS_SESSION_KEY)
+            .await
+            .assert_ok();
+        Ok(())
+    }
+
+    /// Django's `BillingReturnActionView` reads the sphere's own account; another's stays as it was.
+    #[laravel::test(app = integrations_app)]
+    async fn the_return_from_onboarding_reads_the_spheres_own_account(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        payout_account(1, "acct_ours", false).await?;
+        payout_account(2, "acct_theirs", false).await?;
+        let http = laravel::http::client::fake()
+            .with(
+                "api.stripe.com/v1/accounts/acct_ours",
+                serde_json::json!({"id": "acct_ours", "details_submitted": true, "charges_enabled": true, "payouts_enabled": false}),
+            )
+            .with(
+                "api.stripe.com/v1/account_links",
+                serde_json::json!({"url": "https://connect.stripe.com/setup/e/acct_ours"}),
+            );
+        app.get("/multiverse/panel/billing/do/return")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to(BILLING);
+        assert_eq!(
+            accounts().await?,
+            [(1, "acct_ours".to_owned(), true), (2, "acct_theirs".to_owned(), false)]
+        );
+        assert_eq!(http.sent().len(), 1);
+
+        app.get("/multiverse/panel/billing/do/resume")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to("https://connect.stripe.com/setup/e/acct_ours");
+        let link = http.sent().last().map_or_else(String::new, |request| {
+            String::from_utf8_lossy(request.body()).into_owned()
+        });
+        assert!(link.contains("account=acct_ours"), "{link}");
+        Ok(())
+    }
+
+    #[laravel::test(app = integrations_app)]
+    async fn the_portal_opens_only_for_a_sphere_billed_through_stripe(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        let http = laravel::http::client::fake().with(
+            "api.stripe.com/v1/billing_portal/sessions",
+            serde_json::json!({"url": "https://billing.stripe.com/p/session/ours"}),
+        );
+        app.post("/multiverse/panel/billing/do/portal")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to(BILLING);
+        assert_eq!(http.sent().len(), 0, "no customer, no call");
+        db::query!(
+            "INSERT INTO sphere_plan (technical_partner, ticket_fee_bps, yearly_price, source, paid_until,
+                   stripe_customer_id, stripe_subscription_id, modification_time, sphere_id)
+             VALUES (FALSE, NULL, NULL, 'stripe', NULL, 'cus_theirs', '', '2030-01-01 00:00:00.000000', 2)"
+        )
+        .insert()
+        .await?;
+        app.post("/multiverse/panel/billing/do/portal")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to(BILLING);
+        assert_eq!(http.sent().len(), 0, "another sphere's customer is not ours");
+        db::query!("UPDATE sphere_plan SET sphere_id = 1, stripe_customer_id = 'cus_ours'")
+            .update()
+            .await?;
+        app.post("/multiverse/panel/billing/do/portal")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to("https://billing.stripe.com/p/session/ours");
+        let body = http.sent().first().map_or_else(String::new, |request| {
+            String::from_utf8_lossy(request.body()).into_owned()
+        });
+        assert!(body.contains("customer=cus_ours"), "{body}");
+        Ok(())
+    }
+
+    async fn pending_order(event_id: i64, reference: &str, session: &str) -> laravel::Result<()> {
+        db::query!(
+            "INSERT INTO ticket_order (reference, email, guest_client, status, currency, total, platform_fee,
+                   stripe_account_id, stripe_checkout_session_id, stripe_payment_intent_id, hold_until,
+                   creation_time, modification_time, event_id, buyer_id)
+             VALUES ({reference}, 'buyer@shop.test', '203.0.113.9', 'pending', 'pln', 5000, 175, 'acct_ours',
+                   {session}, '', '2999-01-01 00:00:00.000000', '2030-01-01 00:00:00.000000',
+                   '2030-01-01 00:00:00.000000', {event_id}, NULL)"
+        )
+        .insert()
+        .await?;
+        Ok(())
+    }
+
+    async fn order_status(reference: &str) -> laravel::Result<String> {
+        let status = db::query!("SELECT status FROM ticket_order WHERE reference = {reference}")
+            .scalar::<String>()
+            .await?;
+        Ok(status.unwrap_or_default())
+    }
+
+    /// Django's `abandon_checkout`: Stripe's back link expires the session and frees the seats,
+    /// for an order of the event in the link only.
+    #[laravel::test(app = integrations_app)]
+    async fn the_checkout_back_link_expires_the_order_of_its_own_event(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        pending_order(events.ours, "left-checkout", "cs_left").await?;
+        pending_order(events.sibling, "sibling-order", "cs_sibling").await?;
+        let http = laravel::http::client::fake().with(
+            "api.stripe.com/v1/checkout/sessions/cs_left/expire",
+            serde_json::json!({"id": "cs_left", "status": "expired"}),
+        );
+        app.get("/event/ours/tickets/orders/sibling-order/do/cancel")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_status(404);
+        assert_eq!(order_status("sibling-order").await?, "pending");
+        assert_eq!(http.sent().len(), 0, "a foreign order reaches no Stripe call");
+
+        app.get("/event/ours/tickets/orders/left-checkout/do/cancel")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to("/event/ours/tickets/");
+        assert_eq!(order_status("left-checkout").await?, "expired");
+        let sent = http.sent();
+        assert_eq!(
+            sent.first().and_then(|request| request.header("stripe-account")),
+            Some("acct_ours")
+        );
+        app.get("/event/ours/tickets/orders/left-checkout/do/cancel")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to("/event/ours/tickets/orders/left-checkout/");
+        Ok(())
+    }
+
+    #[laravel::test(app = integrations_app)]
+    async fn a_checkout_stripe_would_not_expire_stays_pending(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        pending_order(events.ours, "unconfirmed", "cs_done_elsewhere").await?;
+        let ours = events.ours;
+        db::query!("UPDATE event SET publication_time = '2000-01-01 00:00:00.000000' WHERE id = {ours}")
+            .update()
+            .await?;
+        let _http = laravel::http::client::fake().with(
+            "api.stripe.com/*",
+            laravel::http::client::response()
+                .status(400)
+                .json(serde_json::json!({"error": {"message": "Only open sessions can be expired."}})),
+        );
+        app.get("/event/ours/tickets/orders/unconfirmed/do/cancel")
+            .await
+            .assert_redirect_to("/event/ours/tickets/");
+        assert_eq!(order_status("unconfirmed").await?, "pending", "the webhook settles it");
         Ok(())
     }
 }

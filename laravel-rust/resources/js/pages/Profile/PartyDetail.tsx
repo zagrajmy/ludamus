@@ -428,13 +428,16 @@ export default function PartyDetail({
                   <button
                     type="button"
                     className="mt-2 text-xs font-medium text-foreground-muted hover:text-foreground-secondary hover:underline"
-                    onClick={() =>
+                    onClick={() => {
+                      // NOTE: the confirmation is not a <dialog>, so it can't stack on
+                      // this modal one; the invite dialog steps aside first.
+                      inviteDialog.close();
                       confirm.ask({
                         action: `${base}/do/invite-link`,
                         message: t("Make a new link? The current one stops working."),
                         confirm: t("Regenerate link"),
-                      })
-                    }
+                      });
+                    }}
                   >
                     {t("Regenerate link")}
                   </button>

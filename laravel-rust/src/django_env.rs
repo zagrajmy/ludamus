@@ -122,13 +122,9 @@ const PARLEY_DEV_MENTIONS_SECRET: &str = "parley-dev-mentions-secret-not-for-pro
 
 /// Django's settings for a person's laptop or the test suite, and Django's own machinery: read by
 /// nothing here.
-const UNUSED: [(&str, &str); 9] = [
+const UNUSED: [(&str, &str); 8] = [
     ("DJANGO_SETTINGS_MODULE", "names Django's settings module"),
     ("STATIC_ROOT", "static files are built into the image"),
-    (
-        "CREDENTIALS_ENCRYPTION_KEY",
-        "no ported feature reads a sphere connection's token",
-    ),
     (
         "DBOS_SYSTEM_DATABASE_URL",
         "jobs run from `rust_job` in the app database",

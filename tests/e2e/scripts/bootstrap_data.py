@@ -1422,6 +1422,27 @@ def _create_email_verification_profiles() -> None:
         )
 
 
+def _create_email_change_profile() -> None:
+    """Seed the account email-change-links.auth.spec.ts moves between addresses.
+
+    Its own account with a verified address, so the cancel notice goes out and
+    no other spec reads the address it ends on.
+    """
+    user = User.objects.create_user(
+        username="email-change",
+        email="email-change@test.local",
+        email_verified=True,
+        password="e2e-email-123",
+        name="Email change",
+        slug="email-change",
+    )
+    _write_storage_state(
+        user,
+        domain=_cookie_domain(),
+        path=REPO_ROOT / "tests" / "e2e" / ".auth-state-email-change.json",
+    )
+
+
 def _create_profile_editor_scenario(sphere: Sphere) -> None:
     editor = User.objects.create_user(
         username="e2e-profile",
@@ -2891,6 +2912,7 @@ def main() -> None:
     )
     _create_profile_editor_scenario(sphere)
     _create_email_verification_profiles()
+    _create_email_change_profile()
     _create_party_refusals_scenario()
     _create_merge_event(
         sphere,

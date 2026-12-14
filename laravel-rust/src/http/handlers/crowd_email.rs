@@ -383,13 +383,40 @@ async fn link_page(context: &Context, page: EmailLinkPage, address: &str) -> lar
 }
 
 /// Django's `EmailLinkPageView.get`: shows what the link would do and changes nothing, since
-/// mail scanners prefetch links.
+/// mail scanners prefetch links; a link the account has moved past is shown as spent.
 pub(crate) async fn link(Params(token): Params<String>, request: Request) -> laravel::Result<Response> {
     let context = Context::load(&request).await?;
-    match read_link(&token, context.now) {
-        Some(link) if link.act == "confirm" => link_page(&context, EmailLinkPage::Confirm, &link.address).await,
-        Some(link) if link.act == "cancel" => link_page(&context, EmailLinkPage::Cancel, &link.address).await,
-        _ => link_page(&context, EmailLinkPage::Invalid, "").await,
+    let Some(link) = read_link(&token, context.now) else {
+        return link_page(&context, EmailLinkPage::Invalid, "").await;
+    };
+    let effect = email_row(link.user_id).await?.and_then(|row| Effect::of(&link, &row));
+    match effect {
+        Some(Effect::Cancel) => link_page(&context, EmailLinkPage::Cancel, &link.address).await,
+        Some(Effect::Promote | Effect::Verify) => link_page(&context, EmailLinkPage::Confirm, &link.address).await,
+        None => link_page(&context, EmailLinkPage::Invalid, "").await,
+    }
+}
+
+/// Django's `EmailVerificationService._effect`: what a link does to the account as it is now.
+enum Effect {
+    Cancel,
+    Promote,
+    Verify,
+}
+
+impl Effect {
+    fn of(link: &EmailLink, row: &EmailRow) -> Option<Self> {
+        if link.address.is_empty() {
+            return None;
+        }
+        if link.address == row.pending_email {
+            return Some(if link.act == "cancel" {
+                Self::Cancel
+            } else {
+                Self::Promote
+            });
+        }
+        (link.act == "confirm" && link.address == row.email && !row.email_verified).then_some(Self::Verify)
     }
 }
 
@@ -409,16 +436,19 @@ async fn redeem(link: &EmailLink, root_domain: &str, now: Timestamp) -> laravel:
     let Some(row) = email_row(user_id).await? else {
         return Ok(Redeemed::Expired);
     };
-    if link.address.is_empty() {
+    let Some(effect) = Effect::of(link, &row) else {
         return Ok(Redeemed::AlreadyUsed);
-    }
-    if link.address == row.pending_email && link.act == "cancel" {
-        db::query!("UPDATE \"user\" SET pending_email = '' WHERE id = {user_id}")
-            .update()
-            .await?;
+    };
+    if matches!(effect, Effect::Cancel) {
+        write::transaction(async |tx| {
+            db::query!(tx, "UPDATE \"user\" SET pending_email = '' WHERE id = {user_id}")
+                .update()
+                .await
+        })
+        .await?;
         return Ok(Redeemed::Cancelled);
     }
-    if link.address == row.pending_email {
+    if matches!(effect, Effect::Promote) {
         let address = row.pending_email.clone();
         let promoted = write::transaction(async |_| {
             db::query!("UPDATE \"user\" SET email = {address}, email_verified = TRUE, pending_email = '' WHERE id = {user_id}")
@@ -446,9 +476,12 @@ async fn redeem(link: &EmailLink, root_domain: &str, now: Timestamp) -> laravel:
         if promoted.is_err() {
             // NOTE: two accounts reserved the same address and the other promoted first; the
             // unique index refuses this one, and the reservation is dead.
-            db::query!("UPDATE \"user\" SET pending_email = '' WHERE id = {user_id}")
-                .update()
-                .await?;
+            write::transaction(async |tx| {
+                db::query!(tx, "UPDATE \"user\" SET pending_email = '' WHERE id = {user_id}")
+                    .update()
+                    .await
+            })
+            .await?;
             return Ok(Redeemed::AddressTaken);
         }
         return Ok(if row.email.is_empty() {
@@ -457,13 +490,13 @@ async fn redeem(link: &EmailLink, root_domain: &str, now: Timestamp) -> laravel:
             Redeemed::ChangeApplied
         });
     }
-    if link.act == "confirm" && link.address == row.email && !row.email_verified {
-        db::query!("UPDATE \"user\" SET email_verified = TRUE WHERE id = {user_id}")
+    write::transaction(async |tx| {
+        db::query!(tx, "UPDATE \"user\" SET email_verified = TRUE WHERE id = {user_id}")
             .update()
-            .await?;
-        return Ok(Redeemed::Verified);
-    }
-    Ok(Redeemed::AlreadyUsed)
+            .await
+    })
+    .await?;
+    Ok(Redeemed::Verified)
 }
 
 /// Django's `EmailLinkPageView.post`: redeems the link, then home with what happened.

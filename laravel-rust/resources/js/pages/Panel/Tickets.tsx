@@ -116,7 +116,7 @@ export default function Tickets({
                     )}
               </p>
               {canManage && (
-                <form method="post" action="/multiverse/panel/billing/connect" className="mt-5">
+                <form method="post" action="/multiverse/panel/billing/do/connect" className="mt-5">
                   <CsrfField />
                   <input type="hidden" name="next" value={next} />
                   <button type="submit" className="btn btn-secondary">
