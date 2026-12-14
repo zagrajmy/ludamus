@@ -7,9 +7,9 @@ Verdicts the sources cannot settle live in `scripts/parity-notes.mjs`.
 | --- | ---: | ---: | ---: |
 | URL patterns | 333 | 64 | 181 |
 | Scheduled and after-commit work | 29 | 1 | 1 |
-| Mails and notifications | 26 | 2 | 0 |
+| Mails and notifications | 28 | 0 | 0 |
 | Management commands | 0 | 3 | 12 |
-| **All** | 388 | 70 | 194 |
+| **All** | 390 | 68 | 194 |
 
 ## URL patterns
 
@@ -630,7 +630,7 @@ and `Sweep` in src/jobs.rs.
 | `sweep printables_reminders_tick` (`inits/sweeps.py`) | ported | `src/jobs.rs (Sweep)` |
 | `sweep sphere_announcements_tick` (`inits/sweeps.py`) | ported | `src/jobs.rs (Sweep)` |
 | `sweep verification_reminders_tick` (`inits/sweeps.py`) | ported | `src/jobs.rs (Sweep)` |
-| `workflow _expire_offer_workflow` (`inits/dbos_scheduler.py`) | ported | `src/http/handlers/offers.rs` |
+| `workflow _expire_offer_workflow` (`inits/dbos_scheduler.py`) | ported | `src/http/handlers/enroll.rs` |
 | `workflow _fanout_announcement_workflow` (`inits/dbos_scheduler.py`) | ported | `src/http/handlers/sphere_announcements.rs` |
 | `workflow _parley_membership_workflow` (`inits/dbos_scheduler.py`) | ported | `src/jobs.rs` |
 | `workflow _parley_revocation_workflow` (`inits/dbos_scheduler.py`) | ported | `src/jobs.rs` |
@@ -643,8 +643,6 @@ that writes or sends it.
 
 | Django | Status | Where / why |
 | --- | --- | --- |
-| `notification party_enrolled` (`pacts/notifications.py`) | not ported | no Rust counterpart found |
-| `notification party_seat_held` (`pacts/notifications.py`) | not ported | no Rust counterpart found |
 | `mail src/ludamus/links/db/django/encounter_invites.py:_message` | ported | `src/encounter_mail.rs` |
 | `mail src/ludamus/links/db/django/moderation_mail.py:_compose` | ported | `src/moderation_mail.rs` |
 | `mail src/ludamus/links/db/django/moderation_mail.py:send_reply` | ported | `src/moderation_mail.rs` |
@@ -664,7 +662,9 @@ that writes or sends it.
 | `notification listing_interested` (`pacts/notifications.py`) | ported | `src/http/handlers/board_responses.rs` |
 | `notification listing_not_chosen` (`pacts/notifications.py`) | ported | `src/jobs.rs` |
 | `notification offer_expired` (`pacts/notifications.py`) | ported | `src/http/handlers/offers.rs` |
+| `notification party_enrolled` (`pacts/notifications.py`) | ported | `src/http/handlers/enroll.rs` |
 | `notification party_invite` (`pacts/notifications.py`) | ported | `src/http/handlers/board_responses.rs` |
+| `notification party_seat_held` (`pacts/notifications.py`) | ported | `src/http/handlers/enroll.rs` |
 | `notification printables_ready` (`pacts/notifications.py`) | ported | `src/jobs.rs` |
 | `notification proposal_accepted` (`pacts/notifications.py`) | ported | `src/http/handlers/accept.rs` |
 | `notification shadowbanned_signup` (`pacts/notifications.py`) | ported | `src/shadowban_notice.rs` |

@@ -8,8 +8,12 @@
 //! `transaction_with_attempts` runs it again from the start. `lock_session` marks the spot
 //! where Postgres would read the row `FOR UPDATE` (`lock_for_update()` on the query builder).
 //!
-//! Not ported: led-party members and held seats, +N guests, the ticketing API behind passes,
-//! offers under the `OFFER_CLAIM` promotion mode, presenter sign-up notices.
+//! The party the viewer enrolls as (`?party=`, Django's `enrollment_selection`) adds the
+//! active members of a party the viewer leads: one who lets the leader sign them up is seated
+//! and told (`announce_member_enrolled`); one who asks first gets a seat held under a claim
+//! token until the offer window closes (`hold_seat`), claimed on the offer page.
+//!
+//! Not ported: +N guests, the ticketing API behind passes.
 
 use crate::write;
 use std::collections::{HashMap, HashSet};
@@ -86,13 +90,44 @@ struct CountRow {
     count: i64,
 }
 
+/// A party the viewer belongs to, as the enroll page may pick it.
+#[derive(Clone, db::FromRow)]
+struct PartyRow {
+    id: i64,
+    leader_id: i64,
+}
+
+/// An active member of the viewer's led party, with how a signup reaches them.
+#[derive(Clone, db::FromRow)]
+struct MemberRow {
+    id: i64,
+    name: String,
+    email: String,
+    is_active: bool,
+    consent_mode: String,
+}
+
+/// Django's `PartyMemberFlags` for one member row.
+#[derive(Clone, Copy)]
+struct Member {
+    needs_accept: bool,
+    can_enroll: bool,
+}
+
+/// Django's `ENROLL_WITHOUT_PARTY`: the viewer enrolls just themselves and their companions.
+const WITHOUT_PARTY: &str = "none";
+
 /// What the page read, as Django's `MemberEnrollPageDTO` holds it for this slice.
 struct Page {
     session: SessionRow,
     windows: Vec<Window>,
     viewer: PersonRow,
-    /// The viewer first, then the companions they manage.
+    /// The viewer first, then the companions they manage, then the members of their led party.
     household: Vec<PersonRow>,
+    /// The party the viewer enrolls as, and the value the form carries back.
+    party: Option<PartyRow>,
+    party_field: Option<String>,
+    members: HashMap<i64, Member>,
     statuses: HashMap<i64, String>,
     conflicted: HashSet<i64>,
     overlapping: HashSet<i64>,
@@ -312,10 +347,70 @@ fn seat_limit(session: &SessionRow, windows: &[Window]) -> i64 {
 }
 
 /// Django's `read_page` for the viewer and their companions.
-async fn read_page(context: &Context, session: SessionRow) -> laravel::Result<Page> {
+/// Django's `enrollment_selection`: an explicit `none` is just the viewer, no value is their own
+/// led party (else the first they belong to), and any other value must name one of theirs.
+async fn select_party(viewer_id: i64, requested: Option<&str>) -> laravel::Result<Option<Option<PartyRow>>> {
+    let parties: Vec<PartyRow> = db::query!(
+        "SELECT id, leader_id FROM party
+          WHERE leader_id = {viewer_id}
+             OR id IN (SELECT party_id FROM party_membership WHERE member_id = {viewer_id} AND status = 'active')
+          ORDER BY id"
+    )
+    .select_as()
+    .await?;
+    Ok(match requested {
+        Some(WITHOUT_PARTY) => Some(None),
+        None => Some(
+            parties
+                .iter()
+                .find(|party| party.leader_id == viewer_id)
+                .or_else(|| parties.first())
+                .cloned(),
+        ),
+        Some(value) => parties
+            .into_iter()
+            .find(|party| party.id.to_string() == value)
+            .map(Some),
+    })
+}
+
+/// Django's `_party_members`: the real, active members of the viewer's own led party.
+async fn party_members(party: Option<&PartyRow>, viewer_id: i64) -> laravel::Result<Vec<MemberRow>> {
+    let Some(party) = party.filter(|party| party.leader_id == viewer_id) else {
+        return Ok(Vec::new());
+    };
+    let party_id = party.id;
+    db::query!(
+        "SELECT u.id AS id, COALESCE(NULLIF(u.name, ''), u.username, '') AS name, u.email AS email,
+                u.is_active AS is_active, m.consent_mode AS consent_mode
+           FROM party_membership m JOIN \"user\" u ON u.id = m.member_id
+          WHERE m.party_id = {party_id} AND m.status = 'active' AND m.member_id <> {viewer_id}
+            AND u.user_type <> 'connected'
+          ORDER BY m.id"
+    )
+    .select_as()
+    .await
+}
+
+async fn read_page(
+    context: &Context,
+    session: SessionRow,
+    requested_party: Option<&str>,
+) -> laravel::Result<Option<Page>> {
     let viewer_id = context.viewer.as_ref().map_or(0, |viewer| viewer.id);
     let now = context.now_stored();
-    let household = people(viewer_id).await?;
+    let Some(party) = select_party(viewer_id, requested_party).await? else {
+        return Ok(None);
+    };
+    let windows = eligible_windows(&session, &now).await?;
+    let (household, members) = roster(
+        (viewer_id, party.as_ref()),
+        session.event_id,
+        rules::restricts_everyone(&windows),
+        &now,
+    )
+    .await?;
+    let party_field = party_field(viewer_id, party.as_ref(), requested_party).await?;
     let viewer = household
         .iter()
         .find(|person| person.id == viewer_id)
@@ -327,33 +422,25 @@ async fn read_page(context: &Context, session: SessionRow) -> laravel::Result<Pa
             is_active: true,
         });
     let ids: Vec<i64> = household.iter().map(|person| person.id).collect();
-    let windows = eligible_windows(&session, &now).await?;
     let statuses = statuses(session.id, &ids).await?;
     let conflicted = overlapping(&session, &ids, false).await?;
     let overlapping = overlapping(&session, &ids, true).await?;
     let host_ids = host_ids(&session).await?;
     let passes = passes(session.event_id, &viewer.email, &now).await?;
     let policy = Policy::for_actor(&windows, passes > 0);
-    let event_id = session.event_id;
-    // NOTE: the household always holds the viewer, so the list is never empty.
-    let waitlisted: Vec<CountRow> = db::query!(
-        "SELECT p.user_id AS user_id, COUNT(*) AS count FROM session_participant p
-           JOIN session s ON s.id = p.session_id JOIN agenda_item a ON a.session_id = s.id
-          WHERE p.status = 'waiting' AND s.event_id = {event_id}
-            AND p.user_id IN ({...ids}) GROUP BY p.user_id"
-    )
-    .select_as()
-    .await?;
-    let waitlisted: HashMap<i64, i64> = waitlisted.into_iter().map(|row| (row.user_id, row.count)).collect();
+    let waitlisted = waitlisted(session.event_id, &ids).await?;
     let restricted_out = !windows.is_empty() && !policy.can_enroll();
     let fields = household
         .iter()
         .map(|person| {
+            let member = members.get(&person.id);
             let field = rules::person_field(&rules::PersonFacts {
                 status: statuses.get(&person.id).map(String::as_str),
-                // NOTE: the household page has no members or pending acceptances yet (Django's
-                // `is_member` and `needs_accept` are false here, `member_can_enroll` true).
-                account: rules::Account::of(false, false, true),
+                account: rules::Account::of(
+                    member.is_some_and(|member| member.needs_accept),
+                    member.is_some(),
+                    member.is_none_or(|member| member.can_enroll),
+                ),
                 allowance: rules::Allowance {
                     can_enroll: policy.can_enroll(),
                     can_join_wl: waitlisted.get(&person.id).copied().unwrap_or(0) < policy.max_waitlist_sessions(),
@@ -367,12 +454,15 @@ async fn read_page(context: &Context, session: SessionRow) -> laravel::Result<Pa
         })
         .collect();
     let (enrolled, waiting) = counts(session.id).await?;
-    Ok(Page {
+    Ok(Some(Page {
         actor_configured: !viewer.email.is_empty() && passes > 0,
         session,
         windows,
         viewer,
         household,
+        party,
+        party_field,
+        members,
         statuses,
         conflicted,
         overlapping,
@@ -381,7 +471,81 @@ async fn read_page(context: &Context, session: SessionRow) -> laravel::Result<Pa
         passes,
         enrolled,
         waiting,
+    }))
+}
+
+/// The viewer's household and, when they lead the chosen party, its members, who
+/// may be seated only while they could enroll themselves.
+async fn roster(
+    (viewer_id, party): (i64, Option<&PartyRow>),
+    event_id: i64,
+    restricted: bool,
+    now: &Stamp,
+) -> laravel::Result<(Vec<PersonRow>, HashMap<i64, Member>)> {
+    let mut household = people(viewer_id).await?;
+    if party.is_some_and(|party| party.leader_id != viewer_id) {
+        // NOTE: nobody else can seat the viewer's own companions, so a party someone else
+        // leads takes them off the roster.
+        household.retain(|person| person.id == viewer_id);
+    }
+    let mut members = HashMap::new();
+    for member in party_members(party, viewer_id).await? {
+        let can_enroll = !restricted || (!member.email.is_empty() && passes(event_id, &member.email, now).await? > 0);
+        members.insert(
+            member.id,
+            Member {
+                needs_accept: member.consent_mode == "accept_invites",
+                can_enroll,
+            },
+        );
+        household.push(PersonRow {
+            id: member.id,
+            name: member.name,
+            email: member.email,
+            is_active: member.is_active,
+        });
+    }
+    Ok((household, members))
+}
+
+/// How many sessions of the event each person waits for.
+async fn waitlisted(event_id: i64, ids: &[i64]) -> laravel::Result<HashMap<i64, i64>> {
+    // NOTE: the household always holds the viewer, so the list is never empty.
+    let rows: Vec<CountRow> = db::query!(
+        "SELECT p.user_id AS user_id, COUNT(*) AS count FROM session_participant p
+           JOIN session s ON s.id = p.session_id JOIN agenda_item a ON a.session_id = s.id
+          WHERE p.status = 'waiting' AND s.event_id = {event_id}
+            AND p.user_id IN ({...ids}) GROUP BY p.user_id"
+    )
+    .select_as()
+    .await?;
+    Ok(rows.into_iter().map(|row| (row.user_id, row.count)).collect())
+}
+
+/// The party the form posts back: the chosen one, "none" for someone who could
+/// pick one, or nothing for someone in no party at all.
+async fn party_field(
+    viewer_id: i64,
+    party: Option<&PartyRow>,
+    requested: Option<&str>,
+) -> laravel::Result<Option<String>> {
+    Ok(match party {
+        Some(party) => Some(party.id.to_string()),
+        None if requested == Some(WITHOUT_PARTY) || has_any_party(viewer_id).await? => Some(WITHOUT_PARTY.to_owned()),
+        None => None,
     })
+}
+
+async fn has_any_party(viewer_id: i64) -> laravel::Result<bool> {
+    Ok(db::query!(
+        "SELECT COUNT(*) FROM party
+          WHERE leader_id = {viewer_id}
+             OR id IN (SELECT party_id FROM party_membership WHERE member_id = {viewer_id} AND status = 'active')"
+    )
+    .scalar::<i64>()
+    .await?
+    .unwrap_or(0)
+        > 0)
 }
 
 #[derive(Serialize, TS)]
@@ -395,6 +559,8 @@ struct Row {
     badge: &'static str,
     badge_label: String,
     reason: String,
+    // Django's "needs their approval" for a member who asks first, not yet in and includable.
+    approval_note: Option<String>,
     holding: Holding,
     disabled: bool,
     box_checked: bool,
@@ -424,12 +590,17 @@ impl Holding {
 fn row(page: &Page, person: &PersonRow, field: &rules::Field, locale: Locale) -> Row {
     let status = page.statuses.get(&person.id).map(String::as_str);
     let is_host = field.help == rules::Help::SessionHost;
+    let member = page.members.get(&person.id);
+    let needs_accept = member.is_some_and(|member| member.needs_accept);
+    let blocked = member.is_some_and(|member| !member.can_enroll);
     let (badge, label) = match status {
         Some("confirmed") => ("success", "Already enrolled"),
+        Some("offered") if needs_accept => ("warning", "Seat held — awaiting their approval"),
         Some("offered") => ("warning", "Spot offered"),
         Some("waiting") => ("warning", "On the waiting list"),
         _ if is_host => ("muted", "Runs this session"),
         _ if page.overlapping.contains(&person.id) => ("danger", "Time conflict"),
+        _ if blocked => ("muted", "Access required"),
         _ => ("muted", "Available"),
     };
     let holding = Holding::of(status);
@@ -453,6 +624,8 @@ fn row(page: &Page, person: &PersonRow, field: &rules::Field, locale: Locale) ->
             "Runs this session"
         } else if page.overlapping.contains(&person.id) {
             "Time conflict"
+        } else if blocked || (member.is_some() && !includable) {
+            "Access required"
         } else if !includable {
             "Enrollment not available"
         } else {
@@ -472,6 +645,7 @@ fn row(page: &Page, person: &PersonRow, field: &rules::Field, locale: Locale) ->
         } else {
             locale.t(reason)
         },
+        approval_note: (needs_accept && !current_in && !disabled).then(|| locale.t("needs their approval")),
         holding,
         disabled,
         box_checked: current_in || (is_viewer && !disabled),
@@ -482,6 +656,7 @@ fn row(page: &Page, person: &PersonRow, field: &rules::Field, locale: Locale) ->
 enum Refusal {
     NotFound,
     NoWindow,
+    InvalidParty,
     Nothing { quiet: bool },
     SeatsShort { requested: i64, available: i64 },
     PassesSpent { name: String, used: i64, allowed: i64 },
@@ -492,6 +667,7 @@ impl Refusal {
         match self {
             Self::NotFound => ("error", locale.t("Session not found.")),
             Self::NoWindow => ("error", locale.t("No enrollment configuration is available for this session.")),
+            Self::InvalidParty => ("error", locale.t("Choose one of your parties or enroll by yourself.")),
             Self::Nothing { quiet: true } => ("warning", locale.t("No changes.")),
             Self::Nothing { quiet: false } => ("warning", locale.t("Please select at least one user to enroll.")),
             Self::SeatsShort { requested, available } => (
@@ -518,6 +694,7 @@ impl Refusal {
 struct Outcome {
     enrolled: Vec<String>,
     waitlisted: Vec<String>,
+    held: Vec<String>,
     cancelled: Vec<String>,
     skipped: Vec<String>,
     freed_seat: bool,
@@ -751,14 +928,14 @@ async fn checked_requests(
 /// Returns whether the row is new: a sign-up, not a change of mind.
 pub(crate) async fn write_status(
     tx: &mut db::AnyTransaction<'_>,
-    session_id: i64,
-    user_id: i64,
+    (session_id, user_id): (i64, i64),
     status: &str,
+    party_id: Option<i64>,
 ) -> laravel::Result<bool> {
     let now = stored(laravel::time::Timestamp::now());
     let updated = db::query!(
         tx,
-        "UPDATE session_participant SET status = {status}, party_id = NULL, modification_time = {now}
+        "UPDATE session_participant SET status = {status}, party_id = {party_id}, modification_time = {now}
           WHERE session_id = {session_id} AND user_id = {user_id}"
     )
     .update()
@@ -768,7 +945,7 @@ pub(crate) async fn write_status(
             tx,
             "INSERT INTO session_participant
                (creation_time, modification_time, status, session_id, user_id, claim_token, party_id, enrolled_by_id)
-             VALUES ({now}, {now}, {status}, {session_id}, {user_id}, '', NULL, NULL)"
+             VALUES ({now}, {now}, {status}, {session_id}, {user_id}, '', {party_id}, NULL)"
         )
         .insert()
         .await?;
@@ -781,15 +958,31 @@ struct Standings {
     hosts: Vec<i64>,
     shadowbanned: Vec<i64>,
     conflicted: HashSet<i64>,
+    needs_accept: HashSet<i64>,
 }
 
 impl Standings {
+    async fn read(tx: &mut db::AnyTransaction<'_>, page: &Page, enrolling: &[i64]) -> laravel::Result<Self> {
+        Ok(Self {
+            hosts: page.host_ids.clone(),
+            shadowbanned: shadowbanned(tx, &page.session).await?,
+            conflicted: overlapping(&page.session, enrolling, false).await?,
+            needs_accept: page
+                .members
+                .iter()
+                .filter(|(_, member)| member.needs_accept)
+                .map(|(id, _)| *id)
+                .collect(),
+        })
+    }
+
     fn of(&self, user_id: i64, current: &HashMap<i64, String>) -> Vec<rules::Standing> {
         [
             (self.hosts.contains(&user_id), rules::Standing::Host),
             (self.shadowbanned.contains(&user_id), rules::Standing::Shadowbanned),
             (self.conflicted.contains(&user_id), rules::Standing::Conflicted),
             (current.contains_key(&user_id), rules::Standing::HoldsRow),
+            (self.needs_accept.contains(&user_id), rules::Standing::NeedsAccept),
         ]
         .into_iter()
         .filter_map(|(holds, fact)| holds.then_some(fact))
@@ -823,11 +1016,9 @@ async fn take(
             .filter(|(_, c)| *c == Choice::Enroll)
             .map(|(id, _)| *id)
             .collect();
-        let standings = Standings {
-            hosts: page.host_ids.clone(),
-            shadowbanned: shadowbanned(tx, session).await?,
-            conflicted: overlapping(session, &enrolling, false).await?,
-        };
+        let standings = Standings::read(tx, page, &enrolling).await?;
+        let party_id = page.party.as_ref().map(|party| party.id);
+        let leader = display_name(&page.viewer.name, &page.viewer.email);
         let mut outcome = Outcome::default();
         let mut signed_up: Vec<(i64, String)> = Vec::new();
         let mut ordered = changes;
@@ -850,10 +1041,19 @@ async fn take(
                 outcome.cancelled.push(name);
             } else if let Some(skip) = rules::skip_reason(&standings.of(user_id, &current), choice) {
                 outcome.skipped.push(format!("{name} ({})", skip_label(skip)));
+            } else if standings.needs_accept.contains(&user_id) {
+                // Never seated directly: the seat is held for them to claim.
+                hold_seat(tx, session, (user_id, party_id), &leader, origin).await?;
+                signed_up.push((user_id, name.clone()));
+                outcome.held.push(name);
             } else {
                 let status = status_of(choice).unwrap_or("waiting");
-                if write_status(tx, session_id, user_id, status).await? {
+                let fresh = write_status(tx, (session_id, user_id), status, party_id).await?;
+                if fresh {
                     signed_up.push((user_id, name.clone()));
+                    if page.members.contains_key(&user_id) {
+                        announce_member_enrolled(user_id, session, &leader, origin).await?;
+                    }
                 }
                 if status == "confirmed" {
                     outcome.enrolled.push(name);
@@ -866,6 +1066,7 @@ async fn take(
             session_id,
             enrolled = outcome.enrolled.len(),
             waitlisted = outcome.waitlisted.len(),
+            held = outcome.held.len(),
             cancelled = outcome.cancelled.len(),
             skipped = outcome.skipped.len(),
             "enrollment submit committed"
@@ -875,6 +1076,121 @@ async fn take(
     })
     .await
 }
+
+/// The bell's title and body of Django's `notify_party_enrolled`.
+pub(crate) fn party_enrolled_copy(locale: Locale, leader: &str, session: &str) -> (String, String) {
+    (
+        locale
+            .t("%(leader)s enrolled you in %(session)s")
+            .replace("%(leader)s", leader)
+            .replace("%(session)s", session),
+        locale.t("You have a confirmed spot. If it does not fit your plans, you can cancel on the session page."),
+    )
+}
+
+/// The bell's title and body of Django's `notify_seat_held`.
+pub(crate) fn seat_held_copy(
+    locale: Locale,
+    leader: &str,
+    session: &str,
+    expires: laravel::time::Timestamp,
+) -> (String, String) {
+    (
+        locale
+            .t("%(leader)s saved you a seat in %(session)s")
+            .replace("%(leader)s", leader)
+            .replace("%(session)s", session),
+        locale
+            .t("The seat is yours once you claim it — do so before %(deadline)s or it will be released.")
+            .replace("%(deadline)s", &offers::deadline_label(locale, expires)),
+    )
+}
+
+/// Django's `notify_party_enrolled`: the member hears the leader took a seat for them.
+async fn announce_member_enrolled(
+    user_id: i64,
+    session: &SessionRow,
+    leader: &str,
+    origin: &str,
+) -> laravel::Result<()> {
+    let (title, body) = party_enrolled_copy(offers::language(user_id).await?, leader, &session.title);
+    let url = format!("{origin}/event/{}/?session={}", session.event_slug, session.id);
+    let payload = serde_json::json!({ "session_id": session.id }).to_string();
+    offers::deliver(user_id, "party_enrolled", (&title, &body), &url, &payload).await?;
+    tracing::info!(
+        session_id = session.id,
+        user_id,
+        "party member enrolled by their leader"
+    );
+    Ok(())
+}
+
+/// Django's `WaitlistPromotionService.hold_seat`: an offered row under the member's own claim
+/// token until the session's offer window closes, their bell and mail, and the deadline job.
+async fn hold_seat(
+    tx: &mut db::AnyTransaction<'_>,
+    session: &SessionRow,
+    (user_id, party_id): (i64, Option<i64>),
+    leader: &str,
+    origin: &str,
+) -> laravel::Result<()> {
+    let session_id = session.id;
+    let window: Option<ClaimWindow> = db::query!(
+        tx,
+        "SELECT CAST(c.offer_claim_window AS TEXT) AS offer_claim_window
+           FROM session s LEFT JOIN proposal_category c ON c.id = s.category_id
+          WHERE s.id = {session_id}"
+    )
+    .select_one_as()
+    .await?;
+    let window = window
+        .and_then(|row| row.offer_claim_window)
+        .as_deref()
+        .and_then(crate::dialect::micros_from_text)
+        .map_or(DEFAULT_OFFER_WINDOW, SignedDuration::from_micros);
+    let now = laravel::now().timestamp();
+    let expires = now
+        .checked_add(window)
+        .map_err(|error| laravel::Error::msg(error.to_string()))?;
+    let token = laravel::str::random(offers::TOKEN_LENGTH);
+    let (at, until) = (stored(now), stored(expires));
+    db::query!(
+        tx,
+        "INSERT INTO session_participant
+           (creation_time, modification_time, status, session_id, user_id, claim_token, party_id, enrolled_by_id,
+            offered_at, offer_expires_at)
+         VALUES ({at}, {at}, 'offered', {session_id}, {user_id}, {token}, {party_id}, NULL, {at}, {until})"
+    )
+    .insert()
+    .await?;
+    let participation_id: i64 = db::query!(
+        tx,
+        "SELECT id FROM session_participant WHERE session_id = {session_id} AND user_id = {user_id}"
+    )
+    .scalar::<i64>()
+    .await?
+    .unwrap_or_default();
+    let (title, body) = seat_held_copy(offers::language(user_id).await?, leader, &session.title, expires);
+    let url = format!("{origin}/offer/{token}/claim/");
+    let payload = serde_json::json!({
+        "session_id": session_id,
+        "claim_token": token,
+        "offer_expires_at": expires.to_string(),
+    })
+    .to_string();
+    offers::deliver(user_id, "party_seat_held", (&title, &body), &url, &payload).await?;
+    jobs::enqueue_at(&jobs::Job::ExpireOffer { participation_id }, expires, now).await?;
+    tracing::info!(session_id, user_id, participation_id, "seat held for a party member");
+    Ok(())
+}
+
+#[derive(db::FromRow)]
+struct ClaimWindow {
+    offer_claim_window: Option<String>,
+}
+
+/// Django's `_DEFAULT_OFFER_WINDOW`, for a session without a category.
+const DEFAULT_OFFER_WINDOW: SignedDuration = SignedDuration::from_hours(24);
 
 const fn skip_label(skip: Skip) -> &'static str {
     match skip {
@@ -1251,7 +1567,16 @@ pub(crate) async fn show(
     {
         return Ok(Redirect::to(format!("/event/{slug}/")).into_response());
     }
-    let page = read_page(&context, session).await?;
+    let requested = context.query.as_deref().and_then(|query| {
+        query.split('&').find_map(|pair| {
+            let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
+            (key == "party").then(|| value.to_owned())
+        })
+    });
+    let Some(page) = read_page(&context, session.clone(), requested.as_deref()).await? else {
+        let viewer_id = context.viewer.as_ref().map_or(0, |viewer| viewer.id);
+        return refuse(&context, Some(&session), &Refusal::InvalidParty, false, viewer_id).await;
+    };
     let rows: Vec<Row> = page
         .household
         .iter()
@@ -1282,6 +1607,7 @@ pub(crate) async fn show(
                 "left": limit.saturating_sub(page.enrolled).max(0),
             }),
             rows,
+            party => page.party_field,
             parleyRoom => format!("session:{}:{}", context.sphere.id, page.session.id),
         },
     )
@@ -1357,7 +1683,9 @@ pub(crate) async fn submit(
         .iter()
         .filter_map(|(key, value)| key.strip_prefix("user_")?.parse().ok().map(|id| (id, value.clone())))
         .collect();
-    let page = read_page(&context, session).await?;
+    let Some(page) = read_page(&context, session.clone(), form.get("party").map(String::as_str)).await? else {
+        return refuse(&context, Some(&session), &Refusal::InvalidParty, footer, viewer_id).await;
+    };
     if let Some(refusal) = allowance_refusal(&page, &submitted).await? {
         return refuse(&context, Some(&page.session), &refusal, footer, viewer_id).await;
     }
@@ -1388,6 +1716,7 @@ pub(crate) async fn submit(
     for (names, message) in [
         (&outcome.enrolled, "Enrolled: {}"),
         (&outcome.waitlisted, "Added to waiting list: {}"),
+        (&outcome.held, "Seat held (awaiting their approval): {}"),
         (&outcome.cancelled, "Cancelled: {}"),
         (&outcome.skipped, "Skipped (already enrolled or conflicts): {}"),
     ] {

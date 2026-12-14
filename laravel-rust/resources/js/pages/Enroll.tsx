@@ -14,6 +14,8 @@ type Props = {
   event: { slug: string; name: string };
   seats: { enrolled: number; waiting: number; limit: number; left: number };
   rows: Row[];
+  // The party the form enrolls as ("none" for just the viewer), when the viewer has parties.
+  party: string | null;
 };
 
 type Hint = "seat" | "wait" | "leave" | null;
@@ -58,7 +60,7 @@ function project(rows: Row[], ticked: Record<number, boolean>, seatsLeft: number
 }
 
 /** Django's `enroll_select.html`: who should be in this session, decided in one card. */
-export default function Enroll({ shell, session, event, seats, rows, parleyRoom }: Props) {
+export default function Enroll({ shell, session, event, seats, rows, party, parleyRoom }: Props) {
   const { t } = translator(shell.locale);
   const [ticked, setTicked] = useState<Record<number, boolean>>(() =>
     Object.fromEntries(rows.map((row) => [row.userId, row.boxChecked])),
@@ -97,6 +99,7 @@ export default function Enroll({ shell, session, event, seats, rows, parleyRoom 
         </div>
         <form method="post" action={`/event/${event.slug}/session/${session.id}/enrollment/`}>
           <input type="hidden" name="enroll_mode" value="desired" />
+          {party !== null && <input type="hidden" name="party" value={party} />}
           <div className="rounded-2xl border border-border bg-bg-secondary overflow-hidden shadow-(--shadow-elevated)">
             <div className="px-4 pt-4 pb-3">
               <h2 className="text-lg font-semibold">{t("Who should be in this session?")}</h2>
@@ -123,6 +126,9 @@ export default function Enroll({ shell, session, event, seats, rows, parleyRoom 
                             />
                             {row.badgeLabel}
                           </span>
+                          {row.approvalNote && (
+                            <span className="text-foreground-muted">{row.approvalNote}</span>
+                          )}
                           {row.disabled && row.reason !== "" && (
                             <span className="text-foreground-muted">{row.reason}</span>
                           )}

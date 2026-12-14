@@ -113,7 +113,6 @@ impl Policy {
     }
 }
 
-#[cfg(test)]
 #[must_use]
 pub(crate) fn restricts_everyone(windows: &[Window]) -> bool {
     !windows.is_empty() && !Policy::for_guest(windows).can_enroll()
