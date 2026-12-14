@@ -10,6 +10,7 @@ mod events;
 mod imports;
 mod konwencik;
 mod programme;
+mod record_models;
 mod records;
 mod sessions;
 mod settings;

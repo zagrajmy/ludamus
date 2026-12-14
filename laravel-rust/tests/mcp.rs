@@ -2710,4 +2710,590 @@ mod mcp {
         .assert_json_path("result.content.0.text", "Resource not found");
         Ok(())
     }
+
+    async fn insert_facilitator(event_id: i64, slug: &str) -> laravel::Result<i64> {
+        let id = db::query!(
+            "INSERT INTO facilitator (display_name, slug, event_id, accreditation_type, internal_comment, ident,
+                   is_collective)
+             VALUES ({slug}, {slug}, {event_id}, 'none', '', '', FALSE)
+             RETURNING id"
+        )
+        .insert_returning_id()
+        .await?;
+        Ok(id.unwrap_or_default())
+    }
+
+    async fn insert_time_slot(event_id: i64) -> laravel::Result<i64> {
+        let id = db::query!(
+            "INSERT INTO time_slot (start_time, end_time, event_id)
+             VALUES ('2030-05-01 10:00:00', '2030-05-01 12:00:00', {event_id})
+             RETURNING id"
+        )
+        .insert_returning_id()
+        .await?;
+        Ok(id.unwrap_or_default())
+    }
+
+    async fn insert_track(event_id: i64, slug: &str) -> laravel::Result<i64> {
+        let id = db::query!(
+            "INSERT INTO track (name, slug, is_public, creation_time, modification_time, event_id)
+             VALUES ({slug}, {slug}, TRUE, '2030-01-01 00:00:00', '2030-01-01 00:00:00', {event_id})
+             RETURNING id"
+        )
+        .insert_returning_id()
+        .await?;
+        Ok(id.unwrap_or_default())
+    }
+
+    async fn text_of(sql: &'static str, id: i64) -> laravel::Result<String> {
+        Ok(db::default_connection()?
+            .query(sql)
+            .bind(id)
+            .scalar::<String>()
+            .await?
+            .unwrap_or_default())
+    }
+
+    /// The fields only Django's admin sets on a facilitator, a category, a space and a session
+    /// change through the maintainer tier, within the sphere the call names: a row, an event or
+    /// a related row of another sphere is not found, and nothing is written.
+    #[laravel::test(app = mcp_app)]
+    async fn admin_only_fields_change_within_the_named_sphere(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let second = insert_event(1, "second").await?;
+        let maintainer = maintainer();
+        let tool = |name: &str, arguments: Value| {
+            app.post("/mcp/")
+                .header("Authorization", &maintainer)
+                .json(call(name, &arguments))
+        };
+        let not_found = "Resource not found";
+
+        let host = insert_facilitator(events.ours, "host").await?;
+        let theirs = insert_facilitator(events.foreign, "theirs").await?;
+        let changed = outcome(
+            &tool(
+                "update_facilitator",
+                json!({ "sphere_id": 1, "pk": host, "accreditation_type": "guest", "ident": "row-7",
+                    "user_id": STRANGER, "deleted_at": "2030-02-01T10:00:00Z", "event_id": second }),
+            )
+            .await
+            .json(),
+        );
+        assert_eq!(
+            (
+                &changed["accreditation_type"],
+                &changed["ident"],
+                &changed["event_id"],
+                &changed["deleted_at"]
+            ),
+            (
+                &json!("guest"),
+                &json!("row-7"),
+                &json!(second),
+                &json!("2030-02-01T10:00:00Z")
+            )
+        );
+        for refused in [
+            json!({ "sphere_id": 1, "pk": host, "event_id": events.foreign }),
+            json!({ "sphere_id": 1, "pk": theirs, "ident": "taken" }),
+            json!({ "sphere_id": 1, "pk": host, "guild_id": 999 }),
+        ] {
+            tool("update_facilitator", refused)
+                .await
+                .assert_json_path("result.content.0.text", not_found);
+        }
+        assert_eq!(
+            count(
+                "SELECT COUNT(*) FROM facilitator WHERE event_id = $1 AND ident = 'row-7'",
+                second
+            )
+            .await?,
+            1,
+            "the refused calls moved and renamed nothing"
+        );
+        assert_eq!(
+            text_of("SELECT ident FROM facilitator WHERE id = $1", theirs).await?,
+            ""
+        );
+
+        Ok(())
+    }
+
+    /// A category's lengths, claim window and event change as its page keeps them.
+    #[laravel::test(app = mcp_app)]
+    async fn a_categorys_admin_fields_change_within_the_named_sphere(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let second = insert_event(1, "second").await?;
+        let maintainer = maintainer();
+        let tool = |name: &str, arguments: Value| {
+            app.post("/mcp/")
+                .header("Authorization", &maintainer)
+                .json(call(name, &arguments))
+        };
+
+        let category = insert_category(events.ours, "rpg").await?;
+        let lengths = outcome(
+            &tool(
+                "update_proposal_category",
+                json!({ "sphere_id": 1, "pk": category, "durations": ["PT90M", "PT2H", "PT1H30M"],
+                    "offer_claim_window_minutes": 45, "event_id": second }),
+            )
+            .await
+            .json(),
+        );
+        assert_eq!(
+            lengths["durations"],
+            json!(["PT1H30M", "PT2H"]),
+            "as the category page keeps them"
+        );
+        assert_eq!(lengths["offer_claim_window_minutes"], json!(45));
+        assert_eq!(lengths["event_id"], json!(second));
+        for refused in [
+            json!({ "sphere_id": 1, "pk": category, "durations": ["two hours"] }),
+            json!({ "sphere_id": 1, "pk": category, "offer_claim_window_minutes": 0 }),
+        ] {
+            tool("update_proposal_category", refused)
+                .await
+                .assert_json_path("result.isError", true);
+        }
+        assert_eq!(
+            text_of(
+                "SELECT CAST(durations AS TEXT) FROM proposal_category WHERE id = $1",
+                category
+            )
+            .await?
+            .replace(' ', ""),
+            r#"["PT1H30M","PT2H"]"#
+        );
+
+        Ok(())
+    }
+
+    /// A space's slug, orders and event change only for a space of the named sphere.
+    #[laravel::test(app = mcp_app)]
+    async fn a_spaces_placement_changes_within_the_named_sphere(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let second = insert_event(1, "second").await?;
+        let maintainer = maintainer();
+        let tool = |name: &str, arguments: Value| {
+            app.post("/mcp/")
+                .header("Authorization", &maintainer)
+                .json(call(name, &arguments))
+        };
+        let not_found = "Resource not found";
+
+        let room = insert_space(events.ours, "hall").await?;
+        let annex = insert_space(events.foreign, "annex").await?;
+        let placed = outcome(
+            &tool(
+                "admin_update_space",
+                json!({ "sphere_id": 1, "pk": room, "slug": "great-hall", "order": 4, "programme_order": 2,
+                    "event_id": second }),
+            )
+            .await
+            .json(),
+        );
+        assert_eq!(
+            (
+                &placed["slug"],
+                &placed["order"],
+                &placed["programme_order"],
+                &placed["event_id"]
+            ),
+            (&json!("great-hall"), &json!(4), &json!(2), &json!(second))
+        );
+        tool("admin_update_space", json!({ "sphere_id": 1, "pk": annex, "order": 9 }))
+            .await
+            .assert_json_path("result.content.0.text", not_found);
+        assert_eq!(count(r#"SELECT "order" FROM space WHERE id = $1"#, annex).await?, 0);
+        Ok(())
+    }
+
+    /// A session's admin-only fields and its many-to-many sets, an agenda item's session, and
+    /// the rows an admin moves between events and spheres.
+    #[laravel::test(app = mcp_app)]
+    async fn sessions_and_moves_stay_within_the_named_sphere(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let maintainer = maintainer();
+        let tool = |name: &str, arguments: Value| {
+            app.post("/mcp/")
+                .header("Authorization", &maintainer)
+                .json(call(name, &arguments))
+        };
+        let not_found = "Resource not found";
+
+        let talk = insert_session(events.ours, "talk").await?;
+        let foreign = insert_session(events.foreign, "theirs").await?;
+        let host = insert_facilitator(events.ours, "host").await?;
+        let stranger = insert_facilitator(events.foreign, "stranger").await?;
+        let slot = insert_time_slot(events.ours).await?;
+        let track = insert_track(events.ours, "main").await?;
+        let category = insert_category(events.ours, "rpg").await?;
+        let saved = outcome(
+            &tool(
+                "admin_update_session",
+                json!({ "sphere_id": 1, "pk": talk, "title": "Smoki", "slug": "smoki", "status": "on_hold",
+                    "category_id": category, "presenter_id": STRANGER, "contact_email": "a@example.com",
+                    "contact_language": "en", "duration": "PT2H", "participants_limit": 6, "min_age": 16,
+                    "ident": "row-1", "schedule_confirmed": true, "description": "Long",
+                    "acceptance_mailed_at": "2030-03-01T09:00:00Z", "deleted_at": null,
+                    "facilitators": [host, host], "time_slots": [slot], "tracks": [track] }),
+            )
+            .await
+            .json(),
+        );
+        assert_eq!(
+            (
+                &saved["title"],
+                &saved["status"],
+                &saved["category_id"],
+                &saved["min_age"]
+            ),
+            (&json!("Smoki"), &json!("on_hold"), &json!(category), &json!(16))
+        );
+        assert_eq!(
+            (&saved["facilitators"], &saved["time_slots"], &saved["tracks"]),
+            (&json!([host]), &json!([slot]), &json!([track]))
+        );
+        for refused in [
+            json!({ "sphere_id": 1, "pk": talk, "facilitators": [stranger], "title": "Taken" }),
+            json!({ "sphere_id": 1, "pk": foreign, "title": "Taken" }),
+            json!({ "sphere_id": 1, "pk": talk, "event_id": events.foreign }),
+        ] {
+            tool("admin_update_session", refused)
+                .await
+                .assert_json_path("result.content.0.text", not_found);
+        }
+        assert_eq!(text_of("SELECT title FROM session WHERE id = $1", talk).await?, "Smoki");
+        assert_eq!(
+            text_of("SELECT title FROM session WHERE id = $1", foreign).await?,
+            "theirs"
+        );
+        assert_eq!(
+            count(
+                "SELECT facilitator_id FROM session_facilitators WHERE session_id = $1",
+                talk
+            )
+            .await?,
+            host
+        );
+        tool(
+            "admin_update_session",
+            json!({ "sphere_id": 1, "pk": talk, "facilitators": [] }),
+        )
+        .await
+        .assert_json_path("result.isError", false);
+        assert_eq!(
+            count("SELECT COUNT(*) FROM session_facilitators WHERE session_id = $1", talk).await?,
+            0
+        );
+
+        Ok(())
+    }
+
+    /// An agenda item is listed, handed to another session and deleted only within its sphere.
+    #[laravel::test(app = mcp_app)]
+    async fn an_agenda_item_changes_within_the_named_sphere(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let maintainer = maintainer();
+        let tool = |name: &str, arguments: Value| {
+            app.post("/mcp/")
+                .header("Authorization", &maintainer)
+                .json(call(name, &arguments))
+        };
+        let not_found = "Resource not found";
+        let talk = insert_session(events.ours, "talk").await?;
+        let other = insert_session(events.ours, "other").await?;
+        let foreign = insert_session(events.foreign, "theirs").await?;
+        tool(
+            "admin_update_session",
+            json!({ "sphere_id": 1, "pk": other, "slug": "talk" }),
+        )
+        .await
+        .assert_json_path(
+            "result.content.0.text",
+            "A session with this slug and event_id already exists.",
+        );
+        let room = insert_space(events.ours, "hall").await?;
+        let placed = db::query!(
+            "INSERT INTO agenda_item (session_id, space_id, start_time, end_time)
+             VALUES ({talk}, {room}, '2030-05-01 10:00:00', '2030-05-01 12:00:00')
+             RETURNING id"
+        )
+        .insert_returning_id()
+        .await?
+        .unwrap_or_default();
+        let listed = outcome(&tool("list_agenda_items", json!({ "sphere_id": 1 })).await.json());
+        assert_eq!(listed[0]["session_id"], json!(talk));
+        assert_eq!(listed[0]["start_time"], json!("2030-05-01T10:00:00Z"));
+        assert_eq!(
+            outcome(&tool("list_agenda_items", json!({ "sphere_id": 2 })).await.json()),
+            json!([])
+        );
+        for refused in [
+            json!({ "sphere_id": 1, "pk": placed, "session_id": foreign }),
+            json!({ "sphere_id": 2, "pk": placed, "session_id": foreign }),
+        ] {
+            tool("update_agenda_item", refused)
+                .await
+                .assert_json_path("result.content.0.text", not_found);
+        }
+        tool(
+            "update_agenda_item",
+            json!({ "sphere_id": 1, "pk": placed, "session_id": other }),
+        )
+        .await
+        .assert_json_path("result.isError", false);
+        assert_eq!(
+            count("SELECT session_id FROM agenda_item WHERE id = $1", placed).await?,
+            other
+        );
+        tool("delete_agenda_item", json!({ "sphere_id": 2, "pk": placed }))
+            .await
+            .assert_json_path("result.content.0.text", not_found);
+        assert_eq!(
+            count("SELECT COUNT(*) FROM agenda_item WHERE id = $1", placed).await?,
+            1
+        );
+        tool("delete_agenda_item", json!({ "sphere_id": 1, "pk": placed }))
+            .await
+            .assert_json_path("result.isError", false);
+        assert_eq!(
+            count("SELECT COUNT(*) FROM agenda_item WHERE id = $1", placed).await?,
+            0
+        );
+
+        Ok(())
+    }
+
+    /// An enrollment config moves between a sphere's events, and an event between spheres.
+    #[laravel::test(app = mcp_app)]
+    async fn configs_and_events_move_only_where_the_call_may(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let second = insert_event(1, "second").await?;
+        let maintainer = maintainer();
+        let tool = |name: &str, arguments: Value| {
+            app.post("/mcp/")
+                .header("Authorization", &maintainer)
+                .json(call(name, &arguments))
+        };
+        let not_found = "Resource not found";
+
+        let config = insert_enrollment_config(events.ours).await?;
+        tool(
+            "move_enrollment_config",
+            json!({ "sphere_id": 1, "pk": config, "event_id": events.foreign }),
+        )
+        .await
+        .assert_json_path("result.content.0.text", not_found);
+        tool(
+            "move_enrollment_config",
+            json!({ "sphere_id": 1, "pk": config, "event_id": second }),
+        )
+        .await
+        .assert_json_path("result.isError", false);
+        assert_eq!(
+            count("SELECT event_id FROM enrollment_config WHERE id = $1", config).await?,
+            second
+        );
+
+        tool(
+            "move_event",
+            json!({ "sphere_id": 1, "pk": second, "to_sphere_id": 999 }),
+        )
+        .await
+        .assert_json_path("result.content.0.text", not_found);
+        tool("move_event", json!({ "sphere_id": 2, "pk": second, "to_sphere_id": 2 }))
+            .await
+            .assert_json_path("result.content.0.text", not_found);
+        assert_eq!(count("SELECT sphere_id FROM event WHERE id = $1", second).await?, 1);
+        tool("move_event", json!({ "sphere_id": 1, "pk": second, "to_sphere_id": 2 }))
+            .await
+            .assert_json_path("result.isError", false);
+        assert_eq!(count("SELECT sphere_id FROM event WHERE id = $1", second).await?, 2);
+        Ok(())
+    }
+
+    /// A payout account is added, changed and moved, a plan moved, proposal settings listed
+    /// and moved and a ticket type's admin-only fields set, each within its sphere.
+    #[laravel::test(app = mcp_app)]
+    async fn payouts_plans_and_tickets_stay_within_the_named_sphere(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        let maintainer = maintainer();
+        let tool = |name: &str, arguments: Value| {
+            app.post("/mcp/")
+                .header("Authorization", &maintainer)
+                .json(call(name, &arguments))
+        };
+        let not_found = "Resource not found";
+
+        tool("create_payout_account", json!({ "sphere_id": 1 }))
+            .await
+            .assert_json_path("result.isError", true);
+        let account = outcome(
+            &tool(
+                "create_payout_account",
+                json!({ "sphere_id": 1, "stripe_account_id": "acct_one", "charges_enabled": true }),
+            )
+            .await
+            .json(),
+        );
+        assert_eq!(
+            (
+                &account["stripe_account_id"],
+                &account["charges_enabled"],
+                &account["payouts_enabled"]
+            ),
+            (&json!("acct_one"), &json!(true), &json!(false))
+        );
+        tool(
+            "create_payout_account",
+            json!({ "sphere_id": 2, "stripe_account_id": "acct_one" }),
+        )
+        .await
+        .assert_json_path(
+            "result.content.0.text",
+            "A payout account with this stripe_account_id already exists.",
+        );
+        tool(
+            "update_payout_account",
+            json!({ "sphere_id": 2, "pk": account["id"], "payouts_enabled": true }),
+        )
+        .await
+        .assert_json_path("result.content.0.text", not_found);
+        tool(
+            "update_payout_account",
+            json!({ "sphere_id": 1, "pk": account["id"], "to_sphere_id": 2 }),
+        )
+        .await
+        .assert_json_path("result.isError", false);
+        assert_eq!(
+            count(
+                "SELECT COUNT(*) FROM payout_account WHERE payouts_enabled = FALSE AND sphere_id = $1",
+                2
+            )
+            .await?,
+            1,
+            "moved, and the refused call changed nothing"
+        );
+
+        Ok(())
+    }
+
+    /// A plan does not move onto a sphere that has one; proposal settings are listed and moved.
+    #[laravel::test(app = mcp_app)]
+    async fn plans_and_proposal_settings_stay_within_the_named_sphere(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let second = insert_event(1, "second").await?;
+        let maintainer = maintainer();
+        let tool = |name: &str, arguments: Value| {
+            app.post("/mcp/")
+                .header("Authorization", &maintainer)
+                .json(call(name, &arguments))
+        };
+        let not_found = "Resource not found";
+
+        let plan = outcome(&tool("create_sphere_plan", json!({ "sphere_id": 1 })).await.json());
+        tool("create_sphere_plan", json!({ "sphere_id": 2 }))
+            .await
+            .assert_json_path("result.isError", false);
+        tool(
+            "update_sphere_plan",
+            json!({ "sphere_id": 1, "pk": plan["id"], "to_sphere_id": 2 }),
+        )
+        .await
+        .assert_json_path(
+            "result.content.0.text",
+            "A sphere plan with this sphere_id already exists.",
+        );
+        assert_eq!(
+            count("SELECT COUNT(*) FROM sphere_plan WHERE sphere_id = $1", 1).await?,
+            1
+        );
+
+        db::query!(
+            "INSERT INTO event_proposal_settings (description, event_id, allow_anonymous_proposals)
+             VALUES ('Send us games', {events.ours}, TRUE)"
+        )
+        .insert()
+        .await?;
+        let settings = outcome(&tool("list_proposal_settings", json!({ "sphere_id": 1 })).await.json());
+        assert_eq!(
+            (
+                &settings[0]["event_id"],
+                &settings[0]["description"],
+                &settings[0]["allow_anonymous_proposals"]
+            ),
+            (&json!(events.ours), &json!("Send us games"), &json!(true))
+        );
+        assert_eq!(
+            outcome(&tool("list_proposal_settings", json!({ "sphere_id": 2 })).await.json()),
+            json!([])
+        );
+        tool(
+            "move_proposal_settings",
+            json!({ "sphere_id": 1, "pk": settings[0]["id"], "event_id": events.foreign }),
+        )
+        .await
+        .assert_json_path("result.content.0.text", not_found);
+        tool(
+            "move_proposal_settings",
+            json!({ "sphere_id": 1, "pk": settings[0]["id"], "event_id": second }),
+        )
+        .await
+        .assert_json_path("result.isError", false);
+        assert_eq!(
+            count(
+                "SELECT COUNT(*) FROM event_proposal_settings WHERE event_id = $1",
+                second
+            )
+            .await?,
+            1
+        );
+
+        Ok(())
+    }
+
+    /// A ticket type's currency, order and event are the admin's to set, within the sphere.
+    #[laravel::test(app = mcp_app)]
+    async fn a_ticket_types_admin_fields_change_within_the_named_sphere(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let second = insert_event(1, "second").await?;
+        let maintainer = maintainer();
+        let tool = |name: &str, arguments: Value| {
+            app.post("/mcp/")
+                .header("Authorization", &maintainer)
+                .json(call(name, &arguments))
+        };
+        let not_found = "Resource not found";
+
+        let ticket = outcome(
+            &tool(
+                "create_ticket_type",
+                json!({ "sphere_id": 1, "event_id": events.ours, "name": "Day pass", "price": 1000 }),
+            )
+            .await
+            .json(),
+        );
+        tool(
+            "admin_update_ticket_type",
+            json!({ "sphere_id": 2, "pk": ticket["id"], "currency": "EUR" }),
+        )
+        .await
+        .assert_json_path("result.content.0.text", not_found);
+        let priced = outcome(
+            &tool(
+                "admin_update_ticket_type",
+                json!({ "sphere_id": 1, "pk": ticket["id"], "currency": "EUR", "order": 3, "event_id": second }),
+            )
+            .await
+            .json(),
+        );
+        assert_eq!(
+            (&priced["currency"], &priced["order"], &priced["event_id"]),
+            (&json!("EUR"), &json!(3), &json!(second))
+        );
+        Ok(())
+    }
 }
