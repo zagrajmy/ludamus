@@ -1,3 +1,4 @@
+mod account_deletion;
 mod accounts;
 mod admin;
 mod analytics;

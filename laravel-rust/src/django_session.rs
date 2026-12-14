@@ -277,6 +277,33 @@ pub(crate) async fn flush(session_key: &str) -> laravel::Result<()> {
     Ok(())
 }
 
+#[derive(db::FromRow)]
+struct StoredSession {
+    session_key: String,
+    session_data: String,
+}
+
+/// Ends every session signed in as one of `user_ids`, and answers how many ended. A session
+/// names its user only inside its signed data, so each one is read.
+pub(crate) async fn flush_users(user_ids: &std::collections::BTreeSet<i64>) -> laravel::Result<u64> {
+    let secret = laravel::config().section::<Django>().secret_key.clone();
+    let stored = db::query!("SELECT session_key, session_data FROM django_session")
+        .select_as::<StoredSession>()
+        .await?;
+    let mut ended: u64 = 0;
+    for session in stored {
+        let signed_in = decode(&session.session_data, &secret)
+            .ok()
+            .and_then(|payload| payload.user_id)
+            .and_then(|id| id.parse::<i64>().ok());
+        if signed_in.is_some_and(|id| user_ids.contains(&id)) {
+            flush(&session.session_key).await?;
+            ended = ended.saturating_add(1);
+        }
+    }
+    Ok(ended)
+}
+
 const BACKEND: &str = "django.contrib.auth.backends.ModelBackend";
 
 /// `AbstractBaseUser.get_session_auth_hash()` for a password hash.

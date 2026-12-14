@@ -38,6 +38,10 @@ const pythonSources = files(ludamus, /\.py$/).map((file) => ({
 }));
 
 const inRust = (marker) => rustSources.find(({ text }) => text.includes(marker))?.file;
+// The same, for a call rustfmt may have spread over lines.
+const unspaced = (text) => text.replace(/\s+/g, "").replaceAll(",)", ")");
+const inRustSpaced = (marker) =>
+  rustSources.find(({ text }) => unspaced(text).includes(unspaced(marker)))?.file;
 
 // Django's resolver, walked with the test settings; a class-based view answers the
 // methods it defines, a function view the ones its `require_http_methods` closure holds.
@@ -166,6 +170,43 @@ const djangoAdmin = JSON.parse(
   }),
 );
 
+// Every foreign key Django's `Collector` follows when an account is deleted: the keys to the
+// user table, and on down through each key that cascades.
+const cascadeScript = String.raw`
+import json, django
+django.setup()
+from django.apps import apps
+links = {}
+for model in apps.get_models(include_auto_created=True):
+    for field in model._meta.concrete_fields:
+        if field.is_relation and field.related_model is not None:
+            links.setdefault(field.related_model._meta.db_table, []).append((model._meta.db_table, field.column, field.remote_field.on_delete.__name__))
+rows, seen, pending = [], set(), ["user"]
+while pending:
+    parent = pending.pop()
+    if parent in seen:
+        continue
+    seen.add(parent)
+    for table, column, on_delete in links.get(parent, []):
+        rows.append({"table": table, "column": column, "parent": parent, "on_delete": on_delete})
+        if on_delete == "CASCADE":
+            pending.append(table)
+print(json.dumps(rows))
+`;
+const djangoCascade = JSON.parse(
+  execFileSync(python, ["-c", cascadeScript], {
+    cwd: repo,
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      ...environment,
+      DJANGO_SETTINGS_MODULE: "ludamus.edges.settings",
+      PYTHONPATH: path.join(repo, "src"),
+    },
+    stdio: ["ignore", "pipe", "inherit"],
+  }),
+);
+
 // Both sides' patterns in one shape: parameters as {}, a catch-all as {*}, no trailing slash
 // (the Rust router treats a path with and without it as one route).
 const shapeDjango = (pattern) =>
@@ -243,6 +284,16 @@ const adminRows = djangoAdmin
   .map((row) =>
     row.reason === "no Rust counterpart found" ? { ...row, reason: "no MCP tool does it" } : row,
   );
+
+const cascadeRows = djangoCascade.map(({ table, column, parent, on_delete }) => {
+  const key = `cascade ${table}.${column} -> ${parent}`;
+  if (on_delete === "DO_NOTHING") {
+    return { key, detail: on_delete, ...verdict("cascade", key) };
+  }
+  const variant = { CASCADE: "Cascade", SET_NULL: "SetNull" }[on_delete] ?? on_delete;
+  const marker = `link("${table}", "${column}", "${parent}", OnDelete::${variant})`;
+  return { key, detail: on_delete, ...verdict("cascade", key, inRustSpaced(marker)) };
+});
 
 const djangoText = (file) => read(path.join(ludamus, file));
 const sweeps = [...djangoText("inits/sweeps.py").matchAll(/workflow="([a-z_]+)"/g)].map(
@@ -540,6 +591,11 @@ const sections = [
     "Django admin",
     "Every model registered in Django's admin: finding a record, adding one, each field its change form lets staff edit (inline models too), deleting, and each action, against the MCP tool that does it on the maintainer endpoint.",
     adminRows,
+  ],
+  [
+    "Account deletion cascade",
+    "Every foreign key Django's `Collector` follows from a deleted account, with its `on_delete`, against `LINKS` in src/account_deletion.rs.",
+    cascadeRows,
   ],
   [
     "Outbound integrations",

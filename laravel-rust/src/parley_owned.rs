@@ -204,6 +204,25 @@ async fn owners_of(owner: Owner, user_id: i64) -> laravel::Result<Vec<i64>> {
     Ok(rows.into_iter().map(|(owner_id,)| owner_id).collect())
 }
 
+/// Django's `_chats_held_by`: the parties' and encounters' chats that hang on this person, read
+/// before deleting them takes their memberships and signups.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn chats_held_by(user_id: i64) -> laravel::Result<Vec<(Owner, i64)>> {
+    let mut held = Vec::new();
+    for owner in [Owner::Party, Owner::Encounter] {
+        held.extend(
+            owners_of(owner, user_id)
+                .await?
+                .into_iter()
+                .map(|owner_id| (owner, owner_id)),
+        );
+    }
+    Ok(held)
+}
+
 /// Django's `sync_owners_of` for parties, then encounters.
 ///
 /// # Errors

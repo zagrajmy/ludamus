@@ -11,9 +11,10 @@ Verdicts the sources cannot settle live in `scripts/parity-notes.mjs`.
 | Management commands | 0 | 3 | 12 |
 | Service methods | 351 | 2 | 9 |
 | Settings | 40 | 1 | 6 |
-| Django admin | 64 | 200 | 13 |
+| Django admin | 65 | 199 | 13 |
+| Account deletion cascade | 72 | 0 | 2 |
 | Outbound integrations | 11 | 1 | 2 |
-| **All** | 915 | 212 | 225 |
+| **All** | 988 | 211 | 227 |
 
 ## URL patterns
 
@@ -1323,7 +1324,6 @@ action, against the MCP tool that does it on the maintainer endpoint.
 | `admin User change uploaded_avatar` (`user`) | not ported | no MCP tool does it |
 | `admin User change user_type` (`user`) | not ported | no MCP tool does it |
 | `admin User change username` (`user`) | not ported | no MCP tool does it |
-| `admin User delete` (`user`) | not ported | no MCP tool does it |
 | `admin User list` (`user`) | not ported | no MCP tool does it |
 | `admin UserEnrollmentConfig add` (`user_enrollment_config`) | not ported | no MCP tool does it |
 | `admin UserEnrollmentConfig change allowed_slots` (`user_enrollment_config`) | not ported | no MCP tool does it |
@@ -1410,6 +1410,89 @@ action, against the MCP tool that does it on the maintainer endpoint.
 | `admin User change is_active` (`user`) | ported | `src/mcp/tools/mod.rs` set_user_active |
 | `admin User change is_staff` (`user`) | ported | `src/mcp/tools/mod.rs` set_user_staff |
 | `admin User change is_superuser` (`user`) | ported | `src/mcp/tools/mod.rs` set_user_superuser |
+| `admin User delete` (`user`) | ported | `src/mcp/tools/mod.rs` delete_user |
+
+## Account deletion cascade
+
+Every foreign key Django's `Collector` follows from a deleted account, with its
+`on_delete`, against `LINKS` in src/account_deletion.rs.
+
+| Django | Status | Where / why |
+| --- | --- | --- |
+| `cascade parley_conversation.encounter_id -> encounter` (`DO_NOTHING`) | not needed | `DO_NOTHING` with no constraint: the owner's chat is synced after the delete instead |
+| `cascade parley_conversation.party_id -> party` (`DO_NOTHING`) | not needed | `DO_NOTHING` with no constraint: the owner's chat is synced after the delete instead |
+| `cascade agenda_item.session_id -> session` (`CASCADE`) | ported | `src/account_deletion.rs` |
+| `cascade case_email.sent_by_id -> user` (`SET_NULL`) | ported | `src/account_deletion.rs` |
+| `cascade content_change_log.session_id -> session` (`CASCADE`) | ported | `src/account_deletion.rs` |
+| `cascade content_change_log.user_id -> user` (`SET_NULL`) | ported | `src/account_deletion.rs` |
+| `cascade content_notice.reporter_id -> user` (`SET_NULL`) | ported | `src/account_deletion.rs` |
+| `cascade discount.facilitator_id -> facilitator` (`CASCADE`) | ported | `src/account_deletion.rs` |
+| `cascade django_admin_log.user_id -> user` (`CASCADE`) | ported | `src/account_deletion.rs` |
+| `cascade encounter_invite_mailing.creator_id -> user` (`CASCADE`) | ported | `src/account_deletion.rs` |
+| `cascade encounter_invitee.creator_id -> user` (`CASCADE`) | ported | `src/account_deletion.rs` |
+| `cascade encounter_invitee.encounter_id -> encounter` (`SET_NULL`) | ported | `src/account_deletion.rs` |
+| `cascade encounter_rsvp.encounter_id -> encounter` (`CASCADE`) | ported | `src/account_deletion.rs` |
+| `cascade encounter_rsvp.user_id -> user` (`CASCADE`) | ported | `src/account_deletion.rs` |
+| `cascade encounter.creator_id -> user` (`CASCADE`) | ported | `src/account_deletion.rs` |
+| `cascade event_ban.user_id -> user` (`CASCADE`) | ported | `src/account_deletion.rs` |
+| `cascade event_deletion_approval.user_id -> user` (`CASCADE`) | ported | `src/account_deletion.rs` |
+| `cascade facilitator_change_log.facilitator_id -> facilitator` (`CASCADE`) | ported | `src/account_deletion.rs` |
+| `cascade facilitator_change_log.user_id -> user` (`SET_NULL`) | ported | `src/account_deletion.rs` |
+| `cascade facilitator.organizer_id -> user` (`SET_NULL`) | ported | `src/account_deletion.rs` |
+| `cascade facilitator.user_id -> user` (`CASCADE`) | ported | `src/account_deletion.rs` |
+| `cascade guild_membership.member_id -> user` (`CASCADE`) | ported | `src/account_deletion.rs` |
+| `cascade import_log_entry.session_id -> session` (`SET_NULL`) | ported | `src/account_deletion.rs` |
+| `cascade listing_picked_tags.listing_id -> listing` (`CASCADE`) | ported | `src/account_deletion.rs` |
+| `cascade listing_response.listing_id -> listing` (`CASCADE`) | ported | `src/account_deletion.rs` |
+| `cascade listing_response.party_id -> party` (`SET_NULL`) | ported | `src/account_deletion.rs` |
+| `cascade listing_response.user_id -> user` (`CASCADE`) | ported | `src/account_deletion.rs` |
+| `cascade listing.author_id -> user` (`CASCADE`) | ported | `src/account_deletion.rs` |
+| `cascade listing.party_id -> party` (`SET_NULL`) | ported | `src/account_deletion.rs` |
+| `cascade moderation_case.assignee_id -> user` (`SET_NULL`) | ported | `src/account_deletion.rs` |
+| `cascade moderation_case.decided_by_id -> user` (`SET_NULL`) | ported | `src/account_deletion.rs` |
+| `cascade notification_subscription.user_id -> user` (`CASCADE`) | ported | `src/account_deletion.rs` |
+| `cascade notification.recipient_id -> user` (`CASCADE`) | ported | `src/account_deletion.rs` |
+| `cascade parley_block.blocked_id -> user` (`CASCADE`) | ported | `src/account_deletion.rs` |
+| `cascade parley_block.blocker_id -> user` (`CASCADE`) | ported | `src/account_deletion.rs` |
+| `cascade parley_conversation_member.user_id -> user` (`CASCADE`) | ported | `src/account_deletion.rs` |
+| `cascade parley_conversation.created_by_id -> user` (`SET_NULL`) | ported | `src/account_deletion.rs` |
+| `cascade parley_mention_mail.user_id -> user` (`CASCADE`) | ported | `src/account_deletion.rs` |
+| `cascade parley_report.reported_user_id -> user` (`SET_NULL`) | ported | `src/account_deletion.rs` |
+| `cascade parley_report.reporter_id -> user` (`CASCADE`) | ported | `src/account_deletion.rs` |
+| `cascade party_membership.member_id -> user` (`CASCADE`) | ported | `src/account_deletion.rs` |
+| `cascade party_membership.party_id -> party` (`CASCADE`) | ported | `src/account_deletion.rs` |
+| `cascade party.leader_id -> user` (`CASCADE`) | ported | `src/account_deletion.rs` |
+| `cascade personal_data_field_value.facilitator_id -> facilitator` (`CASCADE`) | ported | `src/account_deletion.rs` |
+| `cascade schedule_change_log.acknowledged_by_id -> user` (`SET_NULL`) | ported | `src/account_deletion.rs` |
+| `cascade schedule_change_log.moved_from_id -> schedule_change_log` (`SET_NULL`) | ported | `src/account_deletion.rs` |
+| `cascade schedule_change_log.session_id -> session` (`CASCADE`) | ported | `src/account_deletion.rs` |
+| `cascade schedule_change_log.user_id -> user` (`SET_NULL`) | ported | `src/account_deletion.rs` |
+| `cascade session_availability.session_id -> session` (`CASCADE`) | ported | `src/account_deletion.rs` |
+| `cascade session_bookmark.session_id -> session` (`CASCADE`) | ported | `src/account_deletion.rs` |
+| `cascade session_bookmark.user_id -> user` (`CASCADE`) | ported | `src/account_deletion.rs` |
+| `cascade session_facilitators.facilitator_id -> facilitator` (`CASCADE`) | ported | `src/account_deletion.rs` |
+| `cascade session_facilitators.session_id -> session` (`CASCADE`) | ported | `src/account_deletion.rs` |
+| `cascade session_field_value.session_id -> session` (`CASCADE`) | ported | `src/account_deletion.rs` |
+| `cascade session_participant.enrolled_by_id -> user` (`SET_NULL`) | ported | `src/account_deletion.rs` |
+| `cascade session_participant.party_id -> party` (`SET_NULL`) | ported | `src/account_deletion.rs` |
+| `cascade session_participant.session_id -> session` (`CASCADE`) | ported | `src/account_deletion.rs` |
+| `cascade session_participant.user_id -> user` (`CASCADE`) | ported | `src/account_deletion.rs` |
+| `cascade session_time_slots.session_id -> session` (`CASCADE`) | ported | `src/account_deletion.rs` |
+| `cascade session_tracks.session_id -> session` (`CASCADE`) | ported | `src/account_deletion.rs` |
+| `cascade session.presenter_id -> user` (`CASCADE`) | ported | `src/account_deletion.rs` |
+| `cascade shadowban.owner_id -> user` (`CASCADE`) | ported | `src/account_deletion.rs` |
+| `cascade shadowban.target_id -> user` (`CASCADE`) | ported | `src/account_deletion.rs` |
+| `cascade sphere_invitation.accepted_by_id -> user` (`SET_NULL`) | ported | `src/account_deletion.rs` |
+| `cascade sphere_invitation.created_by_id -> user` (`SET_NULL`) | ported | `src/account_deletion.rs` |
+| `cascade sphere_managers.user_id -> user` (`CASCADE`) | ported | `src/account_deletion.rs` |
+| `cascade sphere_subscription.user_id -> user` (`CASCADE`) | ported | `src/account_deletion.rs` |
+| `cascade statement_of_reasons.user_id -> user` (`SET_NULL`) | ported | `src/account_deletion.rs` |
+| `cascade ticket_order.buyer_id -> user` (`SET_NULL`) | ported | `src/account_deletion.rs` |
+| `cascade ticket.holder_id -> user` (`SET_NULL`) | ported | `src/account_deletion.rs` |
+| `cascade track_managers.user_id -> user` (`CASCADE`) | ported | `src/account_deletion.rs` |
+| `cascade user_groups.user_id -> user` (`CASCADE`) | ported | `src/account_deletion.rs` |
+| `cascade user_user_permissions.user_id -> user` (`CASCADE`) | ported | `src/account_deletion.rs` |
+| `cascade user.manager_id -> user` (`CASCADE`) | ported | `src/account_deletion.rs` |
 
 ## Outbound integrations
 

@@ -127,6 +127,7 @@ const TOOLS: &[(&str, Kind)] = &[
     ("delete_reported_messages", Kind::Maintainer),
     ("send_statement_of_reasons", Kind::Maintainer),
     ("set_user_age_band", Kind::Maintainer),
+    ("delete_user", Kind::Maintainer),
 ];
 
 const MAINTAINER_CATALOG: &str = include_str!("../../../resources/mcp/maintainer.jsonl");
@@ -198,6 +199,7 @@ async fn run(actor: &Actor, name: &str, args: Args) -> Outcome {
         "delete_reported_messages" => admin::delete_reported_messages(args).await,
         "send_statement_of_reasons" => admin::send_statement_of_reasons(args).await,
         "set_user_age_band" => admin::set_user_age_band(args).await,
+        "delete_user" => admin::delete_user(args).await,
         "create_announcement" => sphere::create_announcement(args).await,
         "update_announcement" => sphere::update_announcement(args).await,
         "delete_announcement" => sphere::delete_announcement(args).await,

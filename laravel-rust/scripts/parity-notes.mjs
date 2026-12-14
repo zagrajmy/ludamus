@@ -20,6 +20,12 @@ const sweepRunsHere =
   "the sweep runs in Rust's job runner (`Sweep` in src/jobs.rs); there is no manual floor command";
 
 export const notes = [
+  // Account deletion cascade
+  needless(
+    "cascade",
+    /^cascade parley_conversation\.(party_id|encounter_id) -> (party|encounter)$/,
+    "`DO_NOTHING` with no constraint: the owner's chat is synced after the delete instead",
+  ),
   // Django admin
   tool("admin ContentNotice action decide_notices", "decide_notice"),
   tool("admin ParleyReport action decide_chat_reports", "decide_chat_report"),
@@ -50,6 +56,7 @@ export const notes = [
   tool("admin User change is_superuser", "set_user_superuser"),
   tool("admin User change is_active", "set_user_active"),
   tool("admin User change age_band", "set_user_age_band"),
+  tool("admin User delete", "delete_user"),
   tool("admin User action send_notification", "send_notification"),
   tool("admin User action send_statement_of_reasons", "send_statement_of_reasons"),
   tool("admin Facilitator list", "list_facilitators"),

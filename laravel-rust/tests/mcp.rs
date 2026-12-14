@@ -1977,4 +1977,211 @@ mod mcp {
         );
         Ok(())
     }
+
+    /// What one account leaves across the tables: each key that names it, counted.
+    async fn rows_naming(user_id: i64) -> laravel::Result<i64> {
+        let mut total: i64 = 0;
+        for (table, column) in [
+            ("\"user\"", "id"),
+            ("\"user\"", "manager_id"),
+            ("party", "leader_id"),
+            ("party_membership", "member_id"),
+            ("listing", "author_id"),
+            ("session", "presenter_id"),
+            ("facilitator", "user_id"),
+            ("encounter", "creator_id"),
+            ("encounter_rsvp", "user_id"),
+            ("session_participant", "user_id"),
+            ("session_participant", "enrolled_by_id"),
+            ("notification", "recipient_id"),
+            ("sphere_managers", "user_id"),
+            ("statement_of_reasons", "user_id"),
+            ("ticket_order", "buyer_id"),
+        ] {
+            let found = db::default_connection()?
+                .query(db::sqlx::AssertSqlSafe(format!(
+                    "SELECT COUNT(*) FROM {table} WHERE {column} = {user_id}"
+                )))
+                .scalar::<i64>()
+                .await?
+                .unwrap_or_default();
+            total = total.saturating_add(found);
+        }
+        Ok(total)
+    }
+
+    /// Account 3 with a companion (4), a party, listing, encounter, session it presents, a
+    /// statement, an order and a bell; account 1 with its own of each, and rows tying the two.
+    async fn seed_account(event: i64) -> laravel::Result<()> {
+        insert_user(4, false).await?;
+        db::query!("UPDATE \"user\" SET manager_id = {STRANGER}, user_type = 'connected' WHERE id = 4;")
+            .update()
+            .await?;
+        db::query!(
+            "INSERT INTO party (id, name, created_at, leader_id, invite_token)
+             VALUES (1, 'Theirs', '2030-01-01 00:00:00', 3, 'tok-3'), (2, 'Ours', '2030-01-01 00:00:00', 1, 'tok-1');
+             INSERT INTO party_membership (consent_mode, status, member_id, party_id)
+             VALUES ('ask', 'active', 1, 1), ('ask', 'active', 3, 2), ('ask', 'active', 1, 2);
+             INSERT INTO listing (seeking, title, what, description, medium, place, when_text, contact, status,
+                   header_image, header_image_original_name, creation_time, author_id, sphere_id, party_id)
+             VALUES ('players', 'Theirs', '', '', '', '', 'soon', 'chat', 'draft', '', '', '2030-01-01 00:00:00', 3, 1, NULL),
+                    ('players', 'Ours', '', '', '', '', 'soon', 'chat', 'draft', '', '', '2030-01-01 00:00:00', 1, 1, 1);
+             INSERT INTO encounter (id, title, description, game, start_time, place, max_participants, share_code,
+                   header_image, creation_time, creator_id, sphere_id, header_image_original_name, is_public)
+             VALUES (1, 'Theirs', '', '', '2030-05-01 10:00:00', '', 4, 'AAAAAA', '', '2030-01-01 00:00:00', 3, 1, '', TRUE),
+                    (2, 'Ours', '', '', '2030-05-01 10:00:00', '', 4, 'BBBBBB', '', '2030-01-01 00:00:00', 1, 1, '', TRUE);
+             INSERT INTO encounter_rsvp (creation_time, encounter_id, user_id)
+             VALUES ('2030-01-01 00:00:00', 1, 1), ('2030-01-01 00:00:00', 2, 3);
+             INSERT INTO statement_of_reasons (decision, ground, legal_provision, facts, from_report, automated, created_at, user_id)
+             VALUES ('content_removed', 'terms_4_1_2', '', 'Facts.', FALSE, FALSE, '2030-01-01 00:00:00', 3);
+             INSERT INTO ticket_order (reference, email, guest_client, status, currency, total, platform_fee,
+                   stripe_account_id, stripe_checkout_session_id, stripe_payment_intent_id, hold_until,
+                   creation_time, modification_time, buyer_id, event_id)
+             VALUES ('REF-3', 'three@example.com', '', 'paid', 'pln', 100, 0, '', '', '', '2030-01-01 00:00:00',
+                   '2030-01-01 00:00:00', '2030-01-01 00:00:00', 3, 1);
+             INSERT INTO notification (kind, title, body, url, payload, creation_time, recipient_id)
+             VALUES ('announcement', 'Theirs', '', '', '{{}}', '2030-01-01 00:00:00', 3),
+                    ('announcement', 'Ours', '', '', '{{}}', '2030-01-01 00:00:00', 1);
+             INSERT INTO sphere_managers (sphere_id, user_id, role) VALUES (2, 3, 'manager');"
+        )
+        .unprepared()
+        .await?;
+        let theirs = db::query!(
+            "INSERT INTO session (title, slug, description, creation_time, modification_time, participants_limit,
+                   min_age, presenter_id, status, contact_email, duration, cover_image, event_id, ident,
+                   cover_image_original_name, facilitator_name, schedule_confirmed, contact_language)
+             VALUES ('Theirs', 'theirs', '', '2030-01-01 00:00:00', '2030-01-01 00:00:00', 4, 0, 3, 'accepted', '',
+                   'PT1H', '', {event}, 'theirs', '', '', FALSE, 'en')
+             RETURNING id"
+        )
+        .insert_returning_id()
+        .await?
+        .unwrap_or_default();
+        let ours = db::query!(
+            "INSERT INTO session (title, slug, description, creation_time, modification_time, participants_limit,
+                   min_age, presenter_id, status, contact_email, duration, cover_image, event_id, ident,
+                   cover_image_original_name, facilitator_name, schedule_confirmed, contact_language)
+             VALUES ('Ours', 'ours', '', '2030-01-01 00:00:00', '2030-01-01 00:00:00', 4, 0, 1, 'accepted', '',
+                   'PT1H', '', {event}, 'ours', '', '', FALSE, 'en')
+             RETURNING id"
+        )
+        .insert_returning_id()
+        .await?
+        .unwrap_or_default();
+        db::query!(
+            "INSERT INTO session_participant (creation_time, modification_time, status, session_id, user_id, claim_token, enrolled_by_id)
+             VALUES ('2030-01-01 00:00:00', '2030-01-01 00:00:00', 'confirmed', {theirs}, 1, '', NULL),
+                    ('2030-01-01 00:00:00', '2030-01-01 00:00:00', 'confirmed', {ours}, 4, '', 3),
+                    ('2030-01-01 00:00:00', '2030-01-01 00:00:00', 'confirmed', {ours}, 1, '', 3)"
+        )
+        .insert()
+        .await?;
+        Ok(())
+    }
+
+    /// After account 3 is deleted: what only named it stays without it, what cascaded is gone,
+    /// and only its sign-in sessions ended.
+    async fn assert_cascaded() -> laravel::Result<()> {
+        let left = |sql: &'static str| async move { count(sql, 1).await };
+        assert_eq!(
+            left("SELECT COUNT(*) FROM statement_of_reasons WHERE user_id IS NULL AND $1 = 1").await?,
+            1
+        );
+        assert_eq!(
+            left("SELECT COUNT(*) FROM ticket_order WHERE buyer_id IS NULL AND $1 = 1").await?,
+            1
+        );
+        assert_eq!(
+            left("SELECT COUNT(*) FROM session_participant WHERE enrolled_by_id IS NULL AND user_id = $1").await?,
+            1,
+            "who enrolled whom is cleared, the seat stays"
+        );
+        assert_eq!(
+            left("SELECT COUNT(*) FROM party WHERE $1 = 1").await?,
+            1,
+            "the party it led goes"
+        );
+        assert_eq!(
+            left("SELECT COUNT(*) FROM encounter WHERE $1 = 1").await?,
+            1,
+            "the encounter it made goes"
+        );
+        assert_eq!(
+            left("SELECT COUNT(*) FROM session_participant WHERE session_id IN (SELECT id FROM session WHERE title = 'Theirs') AND $1 = 1").await?,
+            0,
+            "the session it presented goes with its seats"
+        );
+        assert_eq!(
+            count(
+                "SELECT COUNT(*) FROM django_session WHERE session_key = 'session-of-user-3' AND $1 = 1",
+                1
+            )
+            .await?,
+            0,
+            "its sign-in sessions end"
+        );
+        assert_eq!(
+            count(
+                "SELECT COUNT(*) FROM django_session WHERE session_key = 'session-of-user-1' AND $1 = 1",
+                1
+            )
+            .await?,
+            1,
+            "another account stays signed in"
+        );
+        Ok(())
+    }
+
+    /// Django's admin User delete through `delete_user`: the account, the companion it manages
+    /// and every row that cascades from either go in one transaction, with its sign-in sessions;
+    /// rows that only name it stay without it; the other accounts' rows are untouched.
+    #[laravel::test(app = mcp_app)]
+    async fn deleting_an_account_takes_what_cascades_and_nothing_else(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let event = events.ours;
+        let maintainer = format!("Bearer {}", token(&json!({ "user_id": MAINTAINER })));
+        seed_account(events.ours).await?;
+        sign_in(STRANGER).await?;
+        sign_in(MANAGER).await?;
+        let before = rows_naming(MANAGER).await?;
+
+        app.post("/mcp/organizer/")
+            .header(
+                "Authorization",
+                format!("Bearer {}", organizer_token(MANAGER, 1, event)),
+            )
+            .json(call("delete_user", &json!({ "user": "user3" })))
+            .await
+            .assert_json_path("error.code", -32602);
+        app.post("/mcp/")
+            .header("Authorization", &maintainer)
+            .json(call("delete_user", &json!({ "user": "nobody" })))
+            .await
+            .assert_json_path("result.isError", true)
+            .assert_json_path("result.content.0.text", "Resource not found");
+        assert!(rows_naming(STRANGER).await? > 0, "a refused call deletes nothing");
+
+        let deleted = outcome(
+            &app.post("/mcp/")
+                .header("Authorization", &maintainer)
+                .json(call("delete_user", &json!({ "user": "USER3" })))
+                .await
+                .assert_json_path("result.isError", false)
+                .json(),
+        );
+        assert_eq!(
+            deleted["deleted_user_ids"],
+            json!([3, 4]),
+            "the companion goes with its manager"
+        );
+        assert_eq!(rows_naming(STRANGER).await?, 0, "nothing names the account");
+        assert_eq!(rows_naming(4).await?, 0, "nothing names the companion");
+        assert_cascaded().await?;
+        assert_eq!(
+            rows_naming(MANAGER).await?,
+            before.saturating_sub(3),
+            "another account loses only its seat in the deleted session, its place in the deleted party and its signup to the deleted encounter"
+        );
+        Ok(())
+    }
 }

@@ -111,70 +111,9 @@ pub(crate) async fn claim_link(Params(slug): Params<String>, request: Request) -
     Ok(Redirect::to(PARTIES_URL).into_response())
 }
 
-/// The rows whose own children Django's cascade would reach too. A companion never signs in,
-/// so it leads no party, writes no listing and presents nothing; one that does is refused
-/// whole rather than half deleted.
-async fn owns_more(user_id: i64) -> laravel::Result<bool> {
-    let found = db::query!(
-        "SELECT 1 WHERE EXISTS (SELECT 1 FROM party WHERE leader_id = {user_id})
-            OR EXISTS (SELECT 1 FROM listing WHERE author_id = {user_id})
-            OR EXISTS (SELECT 1 FROM facilitator WHERE user_id = {user_id})
-            OR EXISTS (SELECT 1 FROM session WHERE presenter_id = {user_id})
-            OR EXISTS (SELECT 1 FROM encounter WHERE creator_id = {user_id})
-            OR EXISTS (SELECT 1 FROM \"user\" WHERE manager_id = {user_id})"
-    )
-    .scalar::<i64>()
-    .await?;
-    Ok(found.is_some())
-}
-
-/// Django's `User.delete()` on a companion: every row of theirs that cascades goes, and the
-/// rows that only name them (logs, orders, who enrolled whom) keep their place without them.
-async fn erase(user_id: i64) -> laravel::Result<()> {
-    macro_rules! run {
-        ($sql:literal) => {
-            db::query!($sql).update().await?;
-        };
-    }
-    run!("UPDATE content_notice SET reporter_id = NULL WHERE reporter_id = {user_id}");
-    run!("UPDATE statement_of_reasons SET user_id = NULL WHERE user_id = {user_id}");
-    run!("UPDATE parley_report SET reported_user_id = NULL WHERE reported_user_id = {user_id}");
-    run!("UPDATE facilitator SET organizer_id = NULL WHERE organizer_id = {user_id}");
-    run!("UPDATE session_participant SET enrolled_by_id = NULL WHERE enrolled_by_id = {user_id}");
-    run!("UPDATE schedule_change_log SET user_id = NULL WHERE user_id = {user_id}");
-    run!("UPDATE schedule_change_log SET acknowledged_by_id = NULL WHERE acknowledged_by_id = {user_id}");
-    run!("UPDATE content_change_log SET user_id = NULL WHERE user_id = {user_id}");
-    run!("UPDATE facilitator_change_log SET user_id = NULL WHERE user_id = {user_id}");
-    run!("UPDATE ticket_order SET buyer_id = NULL WHERE buyer_id = {user_id}");
-    run!("UPDATE ticket SET holder_id = NULL WHERE holder_id = {user_id}");
-    run!("DELETE FROM django_admin_log WHERE user_id = {user_id}");
-    run!("DELETE FROM shadowban WHERE owner_id = {user_id} OR target_id = {user_id}");
-    run!("DELETE FROM parley_conversation_member WHERE user_id = {user_id}");
-    run!("DELETE FROM parley_block WHERE blocker_id = {user_id} OR blocked_id = {user_id}");
-    run!("DELETE FROM parley_report WHERE reporter_id = {user_id}");
-    run!("DELETE FROM event_ban WHERE user_id = {user_id}");
-    run!("DELETE FROM party_membership WHERE member_id = {user_id}");
-    run!("DELETE FROM listing_response WHERE user_id = {user_id}");
-    run!("DELETE FROM session_bookmark WHERE user_id = {user_id}");
-    run!("DELETE FROM sphere_subscription WHERE user_id = {user_id}");
-    run!("DELETE FROM sphere_managers WHERE user_id = {user_id}");
-    run!("DELETE FROM guild_membership WHERE member_id = {user_id}");
-    run!("DELETE FROM event_deletion_approval WHERE user_id = {user_id}");
-    run!("DELETE FROM session_participant WHERE user_id = {user_id}");
-    run!("DELETE FROM notification WHERE recipient_id = {user_id}");
-    run!("DELETE FROM notification_subscription WHERE user_id = {user_id}");
-    run!("DELETE FROM encounter_rsvp WHERE user_id = {user_id}");
-    run!("DELETE FROM encounter_invitee WHERE creator_id = {user_id}");
-    run!("DELETE FROM encounter_invite_mailing WHERE creator_id = {user_id}");
-    run!("DELETE FROM track_managers WHERE user_id = {user_id}");
-    run!("DELETE FROM \"user\" WHERE id = {user_id}");
-    Ok(())
-}
-
 enum Deleted {
     Done,
     NotTheirs,
-    OwnsMore,
 }
 
 pub(crate) async fn destroy(Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
@@ -203,10 +142,7 @@ pub(crate) async fn destroy(Params(slug): Params<String>, request: Request) -> l
         let Some(user_id) = found else {
             return Ok(Deleted::NotTheirs);
         };
-        if owns_more(user_id).await? {
-            return Ok(Deleted::OwnsMore);
-        }
-        erase(user_id).await?;
+        crate::account_deletion::cascade(user_id).await?;
         Ok(Deleted::Done)
     })
     .await?;
@@ -214,14 +150,6 @@ pub(crate) async fn destroy(Params(slug): Params<String>, request: Request) -> l
         Deleted::NotTheirs => {
             tracing::info!(manager_id, "companion delete refused: not the viewer's companion");
             Err(laravel::abort(404))
-        }
-        Deleted::OwnsMore => {
-            // NOTE: no page offers this; only rows written outside the app (staff, MCP) reach it.
-            tracing::error!(
-                manager_id,
-                "companion delete refused: the companion owns rows that cascade further"
-            );
-            Ok(StatusCode::CONFLICT.into_response())
         }
         Deleted::Done => {
             tracing::info!(manager_id, "companion deleted");
