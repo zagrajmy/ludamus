@@ -334,15 +334,18 @@ _MEDIA_URL_RULE = (
 _EMAIL_FLAGS = {"true": True, "1": True, "false": False, "0": False}
 
 
-def _email_flag(config: dict[str, object], name: str) -> bool:
-    raw = str(config.get(name, False)).lower()
-    if raw not in _EMAIL_FLAGS:
+def _email_flag(
+    config: dict[str, str | bool | int | dict[str, str]], name: str
+) -> bool:
+    if (raw := str(config.get(name, False)).lower()) not in _EMAIL_FLAGS:
         message = f"EMAIL_URL: {name.lower()} must be True or False."
         raise ImproperlyConfigured(message)
     return _EMAIL_FLAGS[raw]
 
 
-def email_encryption(config: dict[str, object]) -> tuple[bool, bool]:
+def email_encryption(
+    config: dict[str, str | bool | int | dict[str, str]],
+) -> tuple[bool, bool]:
     """Return (EMAIL_USE_TLS, EMAIL_USE_SSL) for a parsed EMAIL_URL.
 
     Raises ImproperlyConfigured for a query the mail backend would ignore.
