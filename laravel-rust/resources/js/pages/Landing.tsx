@@ -1138,14 +1138,11 @@ export default function Landing({
           aria-labelledby="objections-heading"
         >
           <div className="max-w-7xl mx-auto px-4 md:px-6 lg:px-8">
-            <p className="reveal text-[0.78rem] font-bold tracking-[0.11em] uppercase text-foreground-muted mb-3">
-              {t("Before you write")}
-            </p>
             <h2
               id="objections-heading"
               className="reveal text-[clamp(1.6rem,3.4vw,2.3rem)] font-extrabold tracking-[-0.02em] leading-[1.12] text-balance"
             >
-              {t("Four questions you probably have in mind")}
+              {t("Frequently asked questions")}
             </h2>
             <div className="mt-9 grid grid-cols-2 max-[52rem]:grid-cols-1 gap-5">
               <div className="reveal bg-bg-tertiary border border-border rounded-[1.1rem] shadow-sm px-6 py-[1.4rem]">
@@ -1223,14 +1220,11 @@ export default function Landing({
           aria-labelledby="quotes-heading"
         >
           <div className="max-w-7xl mx-auto px-4 md:px-6 lg:px-8">
-            <p className="reveal text-[0.78rem] font-bold tracking-[0.11em] uppercase text-foreground-muted mb-3">
-              {t("Organizers' words")}
-            </p>
             <h2
               id="quotes-heading"
               className="reveal text-[clamp(1.6rem,3.4vw,2.3rem)] font-extrabold tracking-[-0.02em] leading-[1.12] max-w-[24ch]"
             >
-              {t("From the people who shipped a programme with it")}
+              {t("What organizers say")}
             </h2>
             <div className="mt-9 grid grid-cols-2 max-[56rem]:grid-cols-1 max-[56rem]:max-w-[40rem] gap-5">
               <figure className="reveal bg-bg-secondary border border-border rounded-[1.1rem] shadow-sm px-6 py-[1.4rem] flex flex-col gap-5">

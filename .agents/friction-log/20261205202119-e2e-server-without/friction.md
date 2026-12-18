@@ -21,4 +21,4 @@ Turn the missing manifest into a start-up error under `.env.e2e`, or have the e2
 
 ## Context
 
-Cost two two-hour baseline runs in the rat-stack experiment before the cause was visible. The experiment's harness now refuses to start Django without the manifest.
+Cost two two-hour baseline runs before the cause was visible. The Rust slice's e2e harness (laravel-rust/harness) now refuses to start Django without the manifest.

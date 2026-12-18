@@ -26,4 +26,4 @@ mise run test:e2e:prep
 
 ## Context
 
-Ran the prep steps by hand (migrate, createcachetable, downloadvendor, compilemessages, bootstrap_*.py, client build) to seed dev.e2e.sqlite3 for the rat-stack experiment; logged this entry by calling the frog binary directly.
+Ran the prep steps by hand (migrate, createcachetable, downloadvendor, compilemessages, bootstrap_*.py, client build) to seed dev.e2e.sqlite3; logged this entry by calling the frog binary directly.
