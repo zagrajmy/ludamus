@@ -87,6 +87,22 @@ export class ParleyConversationAgent extends RoomAgent {
     }
   }
 
+  // The members' inboxes forget the conversation with it, so no unread flag
+  // or mention points at a room that is gone.
+  async erase(): Promise<void> {
+    const members = this.sql<{ user_id: string }>`SELECT user_id FROM members`;
+    await Promise.allSettled(
+      members.map(async ({ user_id }) => {
+        const inbox = await getAgentByName<Env, ParleyInboxAgent>(
+          this.workerEnv.ParleyInboxAgent,
+          user_id,
+        );
+        await inbox.forgetRoom(this.roomId);
+      }),
+    );
+    await super.erase();
+  }
+
   // Not @callable: Django notes a case's events here.
   // False until Django has said this room is a case's thread.
   post(post: ThreadPost): boolean {

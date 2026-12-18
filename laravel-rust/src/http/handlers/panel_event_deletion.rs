@@ -268,18 +268,7 @@ async fn record(panel: &Panel) -> laravel::Result<Decision> {
                 ask(tx, panel, &requester, recipients, *missing).await?;
             }
             Decision::Deleted => {
-                db::query!(
-                    tx,
-                    "UPDATE session SET deleted_at = {now} WHERE event_id = {event_id} AND deleted_at IS NULL"
-                )
-                .update()
-                .await?;
-                db::query!(
-                    tx,
-                    "UPDATE event SET deleted_at = {now} WHERE id = {event_id} AND sphere_id = {sphere_id}"
-                )
-                .update()
-                .await?;
+                crate::admin::soft_delete_event(event_id, sphere_id, &now).await?;
                 crate::note!(event_id, sphere_id, "event deleted");
             }
             Decision::Refused | Decision::AlreadyApproved(_) | Decision::Recorded(_) => {}

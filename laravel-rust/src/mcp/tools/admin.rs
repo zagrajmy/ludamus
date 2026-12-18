@@ -255,28 +255,6 @@ pub(super) async fn send_statement_of_reasons(mut args: Args) -> Outcome {
     Ok(Ok(reported(serde_json::Map::new(), &statements)))
 }
 
-/// Django's Users admin delete: the account and everything its keys cascade to, its chat passes
-/// and its sign-in sessions, in one transaction.
-pub(super) async fn delete_user(mut args: Args) -> Outcome {
-    let identifier = args.string("user");
-    refuse!(args.finish());
-    let Some(user_id) = admin::find_user(&identifier).await? else {
-        return Ok(Err(ToolError::NotFound));
-    };
-    let Some(deleted) = crate::account_deletion::delete_account(user_id).await? else {
-        return Ok(Err(ToolError::NotFound));
-    };
-    let rows: serde_json::Map<String, serde_json::Value> = deleted
-        .rows
-        .iter()
-        .filter(|(_, count)| **count > 0)
-        .map(|(table, count)| ((*table).to_owned(), json!(count)))
-        .collect();
-    Ok(Ok(dumps(
-        &json!({ "deleted_user_ids": deleted.user_ids, "rows": rows }),
-    )))
-}
-
 /// The age range on Django's Users admin, through the profile's own path: a new range takes a
 /// new privacy revision, and below 13 the account is disabled.
 pub(super) async fn set_user_age_band(mut args: Args) -> Outcome {

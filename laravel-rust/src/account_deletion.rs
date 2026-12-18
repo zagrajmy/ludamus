@@ -7,7 +7,8 @@
 //! `UserAdmin.delete_model` does.
 //!
 //! Beyond Django, the account's passes to the chat are taken back and its sign-in sessions end,
-//! in the same transaction.
+//! in the same transaction, and what its rows kept outside the database (an avatar, a header
+//! or cover image, a session's chat room) is removed by the job `cascade::Leftovers` queues.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -15,7 +16,6 @@ use laravel::db::{self, sqlx::AssertSqlSafe};
 
 use crate::django_session;
 use crate::parley_owned::{self, Owner};
-use crate::write;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum OnDelete {
@@ -215,24 +215,29 @@ pub(crate) struct Deleted {
     pub(crate) user_ids: Vec<i64>,
     /// Rows deleted, by table.
     pub(crate) rows: BTreeMap<&'static str, u64>,
+    /// What was queued for removal outside the database.
+    pub(crate) leftovers: crate::cascade::Leftovers,
 }
 
-/// Deletes the account `user_id` and everything Django's cascade takes with it, in one
-/// transaction; `None` when there is no such account.
-pub(crate) async fn delete_account(user_id: i64) -> laravel::Result<Option<Deleted>> {
-    write::transaction(async |_| {
-        if !crate::admin::exists(user_id).await? {
-            return Ok(None);
-        }
-        Ok(Some(cascade(user_id).await?))
-    })
-    .await
+/// What deleting the account `user_id`, which exists, would take: rows by table, and what
+/// they keep outside the database.
+pub(crate) async fn preview(
+    user_id: i64,
+) -> laravel::Result<(BTreeMap<&'static str, usize>, crate::cascade::Leftovers)> {
+    let found = collect(user_id).await?;
+    let leftovers = crate::cascade::leftovers(&found).await?;
+    Ok((
+        found.into_iter().map(|(table, ids)| (table, ids.len())).collect(),
+        leftovers,
+    ))
 }
 
 /// Django's `User.delete()` in the caller's transaction: the account `user_id`, which exists,
 /// and every row that cascades from it.
 pub(crate) async fn cascade(user_id: i64) -> laravel::Result<Deleted> {
     let found = collect(user_id).await?;
+    // NOTE: read while the rows still say which files and rooms are theirs.
+    let leftovers = crate::cascade::leftovers(&found).await?;
     let users = found.get("user").cloned().unwrap_or_default();
     // NOTE: read before the cascade takes their memberships and signups, as Django's
     // `_chats_held_by` does.
@@ -277,6 +282,11 @@ pub(crate) async fn cascade(user_id: i64) -> laravel::Result<Deleted> {
     }
     let mut user_ids = vec![user_id];
     user_ids.extend(users.iter().copied().filter(|&id| id != user_id));
+    leftovers.enqueue().await?;
     tracing::info!(user_id, accounts = user_ids.len(), "account deleted");
-    Ok(Deleted { user_ids, rows })
+    Ok(Deleted {
+        user_ids,
+        rows,
+        leftovers,
+    })
 }

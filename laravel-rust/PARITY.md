@@ -5,7 +5,7 @@ Verdicts the sources cannot settle live in `scripts/parity-notes.mjs`.
 
 | Section | ported | not ported | not needed |
 | --- | ---: | ---: | ---: |
-| URL patterns | 397 | 0 | 181 |
+| URL patterns | 397 | 0 | 180 |
 | Scheduled and after-commit work | 30 | 0 | 1 |
 | Mails and notifications | 28 | 0 | 0 |
 | Management commands | 12 | 0 | 3 |
@@ -14,7 +14,7 @@ Verdicts the sources cannot settle live in `scripts/parity-notes.mjs`.
 | Django admin | 264 | 0 | 13 |
 | Account deletion cascade | 72 | 0 | 2 |
 | Outbound integrations | 12 | 0 | 2 |
-| **All** | 1209 | 0 | 217 |
+| **All** | 1209 | 0 | 216 |
 
 ## URL patterns
 
@@ -192,7 +192,6 @@ src/routes/web.rs.
 | `GET /admin/db_main/userenrollmentconfig/{*}` (`django.views.generic.base.RedirectView`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
 | `GET /admin/sites/site/{*}` (`django.views.generic.base.RedirectView`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
 | `GET /brand` (`django.views.generic.base.TemplateView`) | not needed | a static brand sheet for the team, not linked from the app |
-| `GET /crowd/profile/companions/{}/do/delete` (`user.profile.ProfileCompanionDeleteActionView`) | not needed | Django's generic delete view answers GET with a `_confirm_delete` template that does not exist; the companions page confirms in a dialog and posts |
 | `GET /crowd/profile/companions/{}/do/update` (`user.profile.ProfileCompanionUpdateActionView`) | not needed | Django's generic form view answers GET with the form again; the companions page holds the form, and nothing links the GET |
 | `GET /event/{}/session/{}/parts/modal` (`event.session_modal.SessionModalComponentView`) | not needed | an htmx partial; the React page renders the dialog from the page props |
 | `GET /notifications/{}/parts/modal` (`notifications.NotificationModalComponentView`) | not needed | an htmx partial; the React page renders the dialog from the page props |
@@ -1152,16 +1151,16 @@ action, against the MCP tool that does it on the maintainer endpoint.
 | `admin AgendaItem change session` (`agenda_item`) | ported | `src/mcp/tools/record_models.rs` update_agenda_item |
 | `admin AgendaItem change space` (`agenda_item`) | ported | `src/mcp/tools/mod.rs` assign_session |
 | `admin AgendaItem change start_time` (`agenda_item`) | ported | `src/mcp/tools/mod.rs` assign_session |
-| `admin AgendaItem delete` (`agenda_item`) | ported | `src/mcp/tools/record_models.rs` delete_agenda_item |
+| `admin AgendaItem delete` (`agenda_item`) | ported | `src/mcp/tools/deletes.rs` hard_delete |
 | `admin AgendaItem list` (`agenda_item`) | ported | `src/mcp/tools/record_models.rs` list_agenda_items |
 | `admin ContentNotice action decide_notices` (`content_notice`) | ported | `src/mcp/tools/mod.rs` decide_notice |
-| `admin ContentNotice delete` (`content_notice`) | ported | `src/mcp/tools/records.rs` delete_content_notice |
+| `admin ContentNotice delete` (`content_notice`) | ported | `src/mcp/tools/deletes.rs` hard_delete |
 | `admin ContentNotice list` (`content_notice`) | ported | `src/mcp/tools/records.rs` list_content_notices |
 | `admin DomainEnrollmentConfig add` (`domain_enrollment_config`) | ported | `src/mcp/tools/records.rs` create_domain_enrollment_config |
 | `admin DomainEnrollmentConfig change allowed_slots_per_user` (`domain_enrollment_config`) | ported | `src/mcp/tools/records.rs` update_domain_enrollment_config |
 | `admin DomainEnrollmentConfig change domain` (`domain_enrollment_config`) | ported | `src/mcp/tools/records.rs` update_domain_enrollment_config |
 | `admin DomainEnrollmentConfig change enrollment_config` (`domain_enrollment_config`) | ported | `src/mcp/tools/records.rs` update_domain_enrollment_config |
-| `admin DomainEnrollmentConfig delete` (`domain_enrollment_config`) | ported | `src/mcp/tools/records.rs` delete_domain_enrollment_config |
+| `admin DomainEnrollmentConfig delete` (`domain_enrollment_config`) | ported | `src/mcp/tools/deletes.rs` hard_delete |
 | `admin DomainEnrollmentConfig list` (`domain_enrollment_config`) | ported | `src/mcp/tools/records.rs` list_domain_enrollment_configs |
 | `admin Encounter add` (`encounter`) | ported | `src/mcp/tools/records.rs` create_encounter |
 | `admin Encounter change creator` (`encounter`) | ported | `src/mcp/tools/records.rs` update_encounter |
@@ -1177,12 +1176,12 @@ action, against the MCP tool that does it on the maintainer endpoint.
 | `admin Encounter change sphere` (`encounter`) | ported | `src/mcp/tools/records.rs` update_encounter |
 | `admin Encounter change start_time` (`encounter`) | ported | `src/mcp/tools/records.rs` update_encounter |
 | `admin Encounter change title` (`encounter`) | ported | `src/mcp/tools/records.rs` update_encounter |
-| `admin Encounter delete` (`encounter`) | ported | `src/mcp/tools/mod.rs` delete_encounter |
+| `admin Encounter delete` (`encounter`) | ported | `src/mcp/tools/deletes.rs` hard_delete |
 | `admin Encounter list` (`encounter`) | ported | `src/mcp/tools/records.rs` list_encounters |
 | `admin EncounterRSVP add` (`encounter_rsvp`) | ported | `src/mcp/tools/records.rs` create_encounter_rsvp |
 | `admin EncounterRSVP change encounter` (`encounter_rsvp`) | ported | `src/mcp/tools/records.rs` update_encounter_rsvp |
 | `admin EncounterRSVP change user` (`encounter_rsvp`) | ported | `src/mcp/tools/records.rs` update_encounter_rsvp |
-| `admin EncounterRSVP delete` (`encounter_rsvp`) | ported | `src/mcp/tools/records.rs` delete_encounter_rsvp |
+| `admin EncounterRSVP delete` (`encounter_rsvp`) | ported | `src/mcp/tools/deletes.rs` hard_delete |
 | `admin EncounterRSVP list` (`encounter_rsvp`) | ported | `src/mcp/tools/records.rs` list_encounter_rsvps |
 | `admin EnrollmentConfig add` (`enrollment_config`) | ported | `src/mcp/tools/mod.rs` create_enrollment_config |
 | `admin EnrollmentConfig change allow_anonymous_enrollment` (`enrollment_config`) | ported | `src/mcp/tools/mod.rs` update_enrollment_config |
@@ -1194,7 +1193,7 @@ action, against the MCP tool that does it on the maintainer endpoint.
 | `admin EnrollmentConfig change percentage_slots` (`enrollment_config`) | ported | `src/mcp/tools/mod.rs` update_enrollment_config |
 | `admin EnrollmentConfig change restrict_to_configured_users` (`enrollment_config`) | ported | `src/mcp/tools/mod.rs` update_enrollment_config |
 | `admin EnrollmentConfig change start_time` (`enrollment_config`) | ported | `src/mcp/tools/mod.rs` update_enrollment_config |
-| `admin EnrollmentConfig delete` (`enrollment_config`) | ported | `src/mcp/tools/mod.rs` delete_enrollment_config |
+| `admin EnrollmentConfig delete` (`enrollment_config`) | ported | `src/mcp/tools/deletes.rs` hard_delete |
 | `admin EnrollmentConfig list` (`enrollment_config`) | ported | `src/mcp/tools/mod.rs` list_enrollment_configs |
 | `admin Event action restore_events` (`event`) | ported | `src/mcp/tools/mod.rs` restore_event |
 | `admin Event add` (`event`) | ported | `src/mcp/tools/mod.rs` create_event |
@@ -1219,13 +1218,13 @@ action, against the MCP tool that does it on the maintainer endpoint.
 | `admin Event change use_participants_label` (`event`) | ported | `src/mcp/tools/mod.rs` update_event |
 | `admin Event change use_session_cover_placeholders` (`event`) | ported | `src/mcp/tools/mod.rs` update_event |
 | `admin Event change visibility` (`event`) | ported | `src/mcp/tools/mod.rs` update_event |
-| `admin Event delete` (`event`) | ported | `src/mcp/tools/record_models.rs` delete_event |
+| `admin Event delete` (`event`) | ported | `src/mcp/tools/deletes.rs` hard_delete |
 | `admin Event list` (`event`) | ported | `src/mcp/tools/mod.rs` list_events |
 | `admin EventProposalSettings add` (`event_proposal_settings`) | ported | `src/mcp/tools/mod.rs` update_proposal_settings |
 | `admin EventProposalSettings change allow_anonymous_proposals` (`event_proposal_settings`) | ported | `src/mcp/tools/mod.rs` update_proposal_settings |
 | `admin EventProposalSettings change description` (`event_proposal_settings`) | ported | `src/mcp/tools/mod.rs` update_proposal_settings |
 | `admin EventProposalSettings change event` (`event_proposal_settings`) | ported | `src/mcp/tools/record_models.rs` move_proposal_settings |
-| `admin EventProposalSettings delete` (`event_proposal_settings`) | ported | `src/mcp/tools/mod.rs` delete_proposal_settings |
+| `admin EventProposalSettings delete` (`event_proposal_settings`) | ported | `src/mcp/tools/deletes.rs` hard_delete |
 | `admin EventProposalSettings list` (`event_proposal_settings`) | ported | `src/mcp/tools/record_models.rs` list_proposal_settings |
 | `admin ExternalTool add` (`external_tool`) | ported | `src/mcp/tools/records.rs` create_external_tool |
 | `admin ExternalTool change allowed_domains` (`external_tool`) | ported | `src/mcp/tools/records.rs` update_external_tool |
@@ -1233,7 +1232,7 @@ action, against the MCP tool that does it on the maintainer endpoint.
 | `admin ExternalTool change name` (`external_tool`) | ported | `src/mcp/tools/records.rs` update_external_tool |
 | `admin ExternalTool change slug` (`external_tool`) | ported | `src/mcp/tools/records.rs` update_external_tool |
 | `admin ExternalTool change url` (`external_tool`) | ported | `src/mcp/tools/records.rs` update_external_tool |
-| `admin ExternalTool delete` (`external_tool`) | ported | `src/mcp/tools/records.rs` delete_external_tool |
+| `admin ExternalTool delete` (`external_tool`) | ported | `src/mcp/tools/deletes.rs` hard_delete |
 | `admin ExternalTool list` (`external_tool`) | ported | `src/mcp/tools/records.rs` list_external_tools |
 | `admin Facilitator add` (`facilitator`) | ported | `src/mcp/tools/mod.rs` find_or_create_facilitator |
 | `admin Facilitator change accreditation_type` (`facilitator`) | ported | `src/mcp/tools/records.rs` update_facilitator |
@@ -1247,16 +1246,16 @@ action, against the MCP tool that does it on the maintainer endpoint.
 | `admin Facilitator change organizer` (`facilitator`) | ported | `src/mcp/tools/records.rs` update_facilitator |
 | `admin Facilitator change slug` (`facilitator`) | ported | `src/mcp/tools/records.rs` update_facilitator |
 | `admin Facilitator change user` (`facilitator`) | ported | `src/mcp/tools/records.rs` update_facilitator |
-| `admin Facilitator delete` (`facilitator`) | ported | `src/mcp/tools/records.rs` delete_facilitator |
+| `admin Facilitator delete` (`facilitator`) | ported | `src/mcp/tools/deletes.rs` hard_delete |
 | `admin Facilitator list` (`facilitator`) | ported | `src/mcp/tools/mod.rs` list_facilitators |
 | `admin ParleyReport action decide_chat_reports` (`parley_report`) | ported | `src/mcp/tools/mod.rs` decide_chat_report |
 | `admin ParleyReport action delete_reported_messages` (`parley_report`) | ported | `src/mcp/tools/mod.rs` delete_reported_messages |
 | `admin ParleyReport add` (`parley_report`) | ported | `src/mcp/tools/record_models.rs` create_chat_report |
-| `admin ParleyReport delete` (`parley_report`) | ported | `src/mcp/tools/records.rs` delete_chat_report |
+| `admin ParleyReport delete` (`parley_report`) | ported | `src/mcp/tools/deletes.rs` hard_delete |
 | `admin ParleyReport list` (`parley_report`) | ported | `src/mcp/tools/records.rs` list_chat_reports |
 | `admin PayoutAccount add` (`payout_account`) | ported | `src/mcp/tools/records.rs` create_payout_account |
 | `admin PayoutAccount change sphere` (`payout_account`) | ported | `src/mcp/tools/records.rs` update_payout_account |
-| `admin PayoutAccount delete` (`payout_account`) | ported | `src/mcp/tools/records.rs` delete_payout_account |
+| `admin PayoutAccount delete` (`payout_account`) | ported | `src/mcp/tools/deletes.rs` hard_delete |
 | `admin PayoutAccount list` (`payout_account`) | ported | `src/mcp/tools/records.rs` list_payout_accounts |
 | `admin ProposalCategory add` (`proposal_category`) | ported | `src/mcp/tools/mod.rs` create_proposal_category |
 | `admin ProposalCategory change asks_availability` (`proposal_category`) | ported | `src/mcp/tools/records.rs` update_proposal_category |
@@ -1271,7 +1270,7 @@ action, against the MCP tool that does it on the maintainer endpoint.
 | `admin ProposalCategory change promotion_mode` (`proposal_category`) | ported | `src/mcp/tools/records.rs` update_proposal_category |
 | `admin ProposalCategory change slug` (`proposal_category`) | ported | `src/mcp/tools/records.rs` update_proposal_category |
 | `admin ProposalCategory change start_time` (`proposal_category`) | ported | `src/mcp/tools/records.rs` update_proposal_category |
-| `admin ProposalCategory delete` (`proposal_category`) | ported | `src/mcp/tools/records.rs` delete_proposal_category |
+| `admin ProposalCategory delete` (`proposal_category`) | ported | `src/mcp/tools/deletes.rs` hard_delete |
 | `admin ProposalCategory list` (`proposal_category`) | ported | `src/mcp/tools/mod.rs` list_proposal_categories |
 | `admin Session add` (`session`) | ported | `src/mcp/tools/mod.rs` create_session |
 | `admin Session change acceptance_mailed_at` (`session`) | ported | `src/mcp/tools/record_models.rs` admin_update_session |
@@ -1296,14 +1295,14 @@ action, against the MCP tool that does it on the maintainer endpoint.
 | `admin Session change time_slots` (`session`) | ported | `src/mcp/tools/record_models.rs` admin_update_session |
 | `admin Session change title` (`session`) | ported | `src/mcp/tools/record_models.rs` admin_update_session |
 | `admin Session change tracks` (`session`) | ported | `src/mcp/tools/record_models.rs` admin_update_session |
-| `admin Session delete` (`session`) | ported | `src/mcp/tools/record_models.rs` delete_session |
+| `admin Session delete` (`session`) | ported | `src/mcp/tools/deletes.rs` hard_delete |
 | `admin Session inline SessionFieldValue.field` (`session_field_value`) | ported | `src/mcp/tools/mod.rs` set_session_field_value |
 | `admin Session inline SessionFieldValue.value` (`session_field_value`) | ported | `src/mcp/tools/mod.rs` set_session_field_value |
 | `admin Session list` (`session`) | ported | `src/mcp/tools/mod.rs` list_sessions |
 | `admin Site add` (`django_site`) | ported | `src/mcp/tools/records.rs` create_site |
 | `admin Site change domain` (`django_site`) | ported | `src/mcp/tools/records.rs` update_site |
 | `admin Site change name` (`django_site`) | ported | `src/mcp/tools/records.rs` update_site |
-| `admin Site delete` (`django_site`) | ported | `src/mcp/tools/records.rs` delete_site |
+| `admin Site delete` (`django_site`) | ported | `src/mcp/tools/deletes.rs` hard_delete |
 | `admin Site list` (`django_site`) | ported | `src/mcp/tools/records.rs` list_sites |
 | `admin Space add` (`space`) | ported | `src/mcp/tools/mod.rs` create_space |
 | `admin Space change capacity` (`space`) | ported | `src/mcp/tools/mod.rs` update_space |
@@ -1315,7 +1314,7 @@ action, against the MCP tool that does it on the maintainer endpoint.
 | `admin Space change parent` (`space`) | ported | `src/mcp/tools/mod.rs` update_space |
 | `admin Space change programme_order` (`space`) | ported | `src/mcp/tools/record_models.rs` admin_update_space |
 | `admin Space change slug` (`space`) | ported | `src/mcp/tools/record_models.rs` admin_update_space |
-| `admin Space delete` (`space`) | ported | `src/mcp/tools/record_models.rs` delete_space |
+| `admin Space delete` (`space`) | ported | `src/mcp/tools/deletes.rs` hard_delete |
 | `admin Space list` (`space`) | ported | `src/mcp/tools/mod.rs` list_spaces |
 | `admin Sphere add` (`sphere`) | ported | `src/mcp/tools/record_models.rs` create_sphere |
 | `admin Sphere change allow_facilitator_session_edit` (`sphere`) | ported | `src/mcp/tools/mod.rs` update_sphere_settings |
@@ -1330,7 +1329,7 @@ action, against the MCP tool that does it on the maintainer endpoint.
 | `admin Sphere change require_session_space` (`sphere`) | ported | `src/mcp/tools/mod.rs` update_sphere_settings |
 | `admin Sphere change site` (`sphere`) | ported | `src/mcp/tools/records.rs` update_sphere |
 | `admin Sphere change visibility` (`sphere`) | ported | `src/mcp/tools/mod.rs` update_sphere_settings |
-| `admin Sphere delete` (`sphere`) | ported | `src/mcp/tools/records.rs` delete_sphere |
+| `admin Sphere delete` (`sphere`) | ported | `src/mcp/tools/deletes.rs` hard_delete |
 | `admin Sphere inline SphereMembership.role` (`sphere_managers`) | ported | `src/mcp/tools/mod.rs` set_sphere_role |
 | `admin Sphere inline SphereMembership.sphere` (`sphere_managers`) | ported | `src/mcp/tools/mod.rs` set_sphere_role |
 | `admin Sphere inline SphereMembership.user` (`sphere_managers`) | ported | `src/mcp/tools/mod.rs` set_sphere_role |
@@ -1344,27 +1343,27 @@ action, against the MCP tool that does it on the maintainer endpoint.
 | `admin SpherePlan change technical_partner` (`sphere_plan`) | ported | `src/mcp/tools/records.rs` update_sphere_plan |
 | `admin SpherePlan change ticket_fee_bps` (`sphere_plan`) | ported | `src/mcp/tools/records.rs` update_sphere_plan |
 | `admin SpherePlan change yearly_price` (`sphere_plan`) | ported | `src/mcp/tools/records.rs` update_sphere_plan |
-| `admin SpherePlan delete` (`sphere_plan`) | ported | `src/mcp/tools/records.rs` delete_sphere_plan |
+| `admin SpherePlan delete` (`sphere_plan`) | ported | `src/mcp/tools/deletes.rs` hard_delete |
 | `admin SpherePlan list` (`sphere_plan`) | ported | `src/mcp/tools/records.rs` list_sphere_plans |
-| `admin StatementOfReasons delete` (`statement_of_reasons`) | ported | `src/mcp/tools/records.rs` delete_statement_of_reasons |
+| `admin StatementOfReasons delete` (`statement_of_reasons`) | ported | `src/mcp/tools/deletes.rs` hard_delete |
 | `admin StatementOfReasons list` (`statement_of_reasons`) | ported | `src/mcp/tools/records.rs` list_statements_of_reasons |
 | `admin Tag add` (`tag`) | ported | `src/mcp/tools/records.rs` create_tag |
 | `admin Tag change category` (`tag`) | ported | `src/mcp/tools/records.rs` update_tag |
 | `admin Tag change name` (`tag`) | ported | `src/mcp/tools/records.rs` update_tag |
 | `admin Tag change parent` (`tag`) | ported | `src/mcp/tools/records.rs` update_tag |
 | `admin Tag change slug` (`tag`) | ported | `src/mcp/tools/records.rs` update_tag |
-| `admin Tag delete` (`tag`) | ported | `src/mcp/tools/records.rs` delete_tag |
+| `admin Tag delete` (`tag`) | ported | `src/mcp/tools/deletes.rs` hard_delete |
 | `admin Tag list` (`tag`) | ported | `src/mcp/tools/records.rs` list_tags |
 | `admin TagCategory add` (`tag_category`) | ported | `src/mcp/tools/records.rs` create_tag_category |
 | `admin TagCategory change name` (`tag_category`) | ported | `src/mcp/tools/records.rs` update_tag_category |
 | `admin TagCategory change slug` (`tag_category`) | ported | `src/mcp/tools/records.rs` update_tag_category |
-| `admin TagCategory delete` (`tag_category`) | ported | `src/mcp/tools/records.rs` delete_tag_category |
+| `admin TagCategory delete` (`tag_category`) | ported | `src/mcp/tools/deletes.rs` hard_delete |
 | `admin TagCategory list` (`tag_category`) | ported | `src/mcp/tools/records.rs` list_tag_categories |
 | `admin TicketOrder add` (`ticket_order`) | ported | `src/mcp/tools/record_models.rs` create_ticket_order |
 | `admin TicketOrder change claim_mailed_at` (`ticket_order`) | ported | `src/mcp/tools/records.rs` update_ticket_order |
 | `admin TicketOrder change guest_client` (`ticket_order`) | ported | `src/mcp/tools/records.rs` update_ticket_order |
 | `admin TicketOrder change reference` (`ticket_order`) | ported | `src/mcp/tools/records.rs` update_ticket_order |
-| `admin TicketOrder delete` (`ticket_order`) | ported | `src/mcp/tools/records.rs` delete_ticket_order |
+| `admin TicketOrder delete` (`ticket_order`) | ported | `src/mcp/tools/deletes.rs` hard_delete |
 | `admin TicketOrder list` (`ticket_order`) | ported | `src/mcp/tools/records.rs` list_ticket_orders |
 | `admin TicketType add` (`ticket_type`) | ported | `src/mcp/tools/mod.rs` create_ticket_type |
 | `admin TicketType change currency` (`ticket_type`) | ported | `src/mcp/tools/record_models.rs` admin_update_ticket_type |
@@ -1377,7 +1376,7 @@ action, against the MCP tool that does it on the maintainer endpoint.
 | `admin TicketType change quantity` (`ticket_type`) | ported | `src/mcp/tools/mod.rs` update_ticket_type |
 | `admin TicketType change sales_end` (`ticket_type`) | ported | `src/mcp/tools/mod.rs` update_ticket_type |
 | `admin TicketType change sales_start` (`ticket_type`) | ported | `src/mcp/tools/mod.rs` update_ticket_type |
-| `admin TicketType delete` (`ticket_type`) | ported | `src/mcp/tools/record_models.rs` delete_ticket_type |
+| `admin TicketType delete` (`ticket_type`) | ported | `src/mcp/tools/deletes.rs` hard_delete |
 | `admin TicketType list` (`ticket_type`) | ported | `src/mcp/tools/mod.rs` list_ticket_types |
 | `admin User action send_notification` (`user`) | ported | `src/mcp/tools/mod.rs` send_notification |
 | `admin User action send_statement_of_reasons` (`user`) | ported | `src/mcp/tools/mod.rs` send_statement_of_reasons |
@@ -1401,7 +1400,7 @@ action, against the MCP tool that does it on the maintainer endpoint.
 | `admin User change uploaded_avatar` (`user`) | ported | `src/mcp/tools/records.rs` update_user |
 | `admin User change user_type` (`user`) | ported | `src/mcp/tools/records.rs` update_user |
 | `admin User change username` (`user`) | ported | `src/mcp/tools/records.rs` update_user |
-| `admin User delete` (`user`) | ported | `src/mcp/tools/mod.rs` delete_user |
+| `admin User delete` (`user`) | ported | `src/mcp/tools/deletes.rs` hard_delete |
 | `admin User list` (`user`) | ported | `src/mcp/tools/mod.rs` find_users |
 | `admin UserEnrollmentConfig add` (`user_enrollment_config`) | ported | `src/mcp/tools/records.rs` create_user_enrollment_config |
 | `admin UserEnrollmentConfig change allowed_slots` (`user_enrollment_config`) | ported | `src/mcp/tools/records.rs` update_user_enrollment_config |
@@ -1409,7 +1408,7 @@ action, against the MCP tool that does it on the maintainer endpoint.
 | `admin UserEnrollmentConfig change fetched_from_api` (`user_enrollment_config`) | ported | `src/mcp/tools/records.rs` update_user_enrollment_config |
 | `admin UserEnrollmentConfig change last_check` (`user_enrollment_config`) | ported | `src/mcp/tools/records.rs` update_user_enrollment_config |
 | `admin UserEnrollmentConfig change user_email` (`user_enrollment_config`) | ported | `src/mcp/tools/records.rs` update_user_enrollment_config |
-| `admin UserEnrollmentConfig delete` (`user_enrollment_config`) | ported | `src/mcp/tools/records.rs` delete_user_enrollment_config |
+| `admin UserEnrollmentConfig delete` (`user_enrollment_config`) | ported | `src/mcp/tools/deletes.rs` hard_delete |
 | `admin UserEnrollmentConfig list` (`user_enrollment_config`) | ported | `src/mcp/tools/records.rs` list_user_enrollment_configs |
 
 ## Account deletion cascade
@@ -1528,3 +1527,17 @@ Behaviour that differs from Django on purpose; the owner accepted each.
   allowed host (and its subdomains for a dotted one); Rust builds no such list.
 -`X-Forwarded-Port`: Django in production (`USE_X_FORWARDED_PORT`) takes the
   port from the proxy's header; Rust ignores the header.
+-Deleting as staff: Django's admin has one delete, which removes the row and
+  what cascades from it and leaves their stored files and chat rooms behind.
+  Rust's maintainer tools have two. `soft_delete` (undone by `restore_deleted`)
+  is the app's own reversible form (an event hidden with its sessions, a session
+  or facilitator in the bin, a ticket type archived, an account deactivated) and
+  refuses for a model that has none. `hard_delete` removes the same rows as
+  Django's cascade, only after `confirm` names the row as `preview_hard_delete`
+  returned it, and then a queued job removes every stored file no surviving row
+  uses and deletes the chat rooms of the removed spheres, events, sessions and
+  conversations on the Worker (`POST /rooms/delete`, which Django never calls).
+  A removed encounter's chat goes with it unless a report made in it survives;
+  Django keeps the chat either way. Deleting an account (the tool and the claim
+  flow) also removes its avatar, its listings' and encounters' images and its
+  sessions' covers and rooms.
