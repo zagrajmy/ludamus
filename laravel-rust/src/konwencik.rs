@@ -9,6 +9,7 @@
 //! sync-enabled export of an event that is not long finished.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::task::Poll;
 
 use laravel::db;
 use laravel::http::client;
@@ -654,6 +655,32 @@ fn pad_to_extent(rows: Vec<Vec<String>>, height: usize, width: usize) -> Vec<Vec
     padded
 }
 
+/// Both answers, the two asked for at once; the first is asked first.
+async fn both<A, B>(first: impl Future<Output = A>, second: impl Future<Output = B>) -> (A, B) {
+    let (mut first, mut second) = (std::pin::pin!(first), std::pin::pin!(second));
+    let (mut left, mut right) = (None, None);
+    std::future::poll_fn(|context| {
+        if left.is_none()
+            && let Poll::Ready(answer) = first.as_mut().poll(context)
+        {
+            left = Some(answer);
+        }
+        if right.is_none()
+            && let Poll::Ready(answer) = second.as_mut().poll(context)
+        {
+            right = Some(answer);
+        }
+        match (left.take(), right.take()) {
+            (Some(one), Some(other)) => Poll::Ready((one, other)),
+            (one, other) => {
+                (left, right) = (one, other);
+                Poll::Pending
+            }
+        }
+    })
+    .await
+}
+
 /// Django's `GoogleSheetsWriter.write_rows`: one tab replaced in a single write, so a failed
 /// request leaves the old data whole.
 async fn write_rows(secret: &[u8], spreadsheet_id: &str, rows: Vec<Vec<String>>, tab: &str) -> Result<(), String> {
@@ -664,24 +691,37 @@ async fn write_rows(secret: &[u8], spreadsheet_id: &str, rows: Vec<Vec<String>>,
         .await
         .map_err(|error| format!("Spreadsheet metadata request failed: {error}"))?;
     let sheet = format!("{}/v4/spreadsheets/{spreadsheet_id}", google::api_root("sheets"));
-    let meta = call(
+    let titles = call(
         "Spreadsheet metadata",
         client::get(format!("{sheet}?fields=sheets.properties.title"))
             .timeout(10.seconds())
             .token(&token),
-    )
-    .await?;
-    let meta: Value = meta
+    );
+    let read = |title: &str| {
+        call(
+            "Spreadsheet read",
+            client::get(format!("{sheet}/values/{}", google::quote(title)))
+                .timeout(10.seconds())
+                .token(&token),
+        )
+    };
+    // NOTE: Django asks for the tabs, then for the old data. A named tab's data is asked for
+    // while the tabs are, to save a round trip; the tabs' answer is still judged first, so a
+    // tab that is not there reads as Django says it.
+    let (meta, early) = if tab.is_empty() {
+        (titles.await, None)
+    } else {
+        let (meta, old) = both(titles, read(&a1_quote(tab))).await;
+        (meta, Some(old))
+    };
+    let meta: Value = meta?
         .json()
         .map_err(|error| format!("Spreadsheet metadata request failed: {error}"))?;
     let title = a1_quote(&resolve_tab(&crate::integrations::tab_titles(&meta), tab)?);
-    let old = call(
-        "Spreadsheet read",
-        client::get(format!("{sheet}/values/{}", google::quote(&title)))
-            .timeout(10.seconds())
-            .token(&token),
-    )
-    .await?;
+    let old = match early {
+        Some(old) => old?,
+        None => read(&title).await?,
+    };
     let old: Value = old
         .json()
         .map_err(|error| format!("Spreadsheet read request failed: {error}"))?;
