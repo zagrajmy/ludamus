@@ -4,7 +4,7 @@
 # docker/compose/rust.prod.yaml runs it the way docker/compose/prod.yaml runs Django.
 
 # --- The pages: Polish catalog, client bundle and SSR bundle (`npm run build:ssr`) ---
-FROM node:26.13.1-bookworm-slim AS pages
+FROM node:26.15.1-bookworm-slim AS pages
 WORKDIR /app
 # The pages import Django's client scripts and resolve their packages from the Django
 # client's node_modules, installed as docker/Dockerfile installs them.
@@ -34,8 +34,12 @@ COPY laravel-rust/.cargo ./.cargo
 RUN cargo build --release --locked && strip target/release/zagrajmy-rust
 
 # --- Runtime: the binary, the bundles, and what the server reads beside them ---
-FROM node:26.13.1-bookworm-slim AS prod
+FROM node:26.15.1-bookworm-slim AS prod
 # NOTE: the node image's own `node` user (uid 1000) runs both processes.
+# NOTE: the slim image carries no root certificates, and the server's HTTP clients (the SSR
+# sidecar's included) refuse to build without the system's: every request would panic. The
+# build image has Debian's bundle.
+COPY --from=server /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 WORKDIR /app/laravel-rust
 COPY --from=server --chown=root:root /app/laravel-rust/target/release/zagrajmy-rust /usr/local/bin/zagrajmy-rust
 COPY --from=pages /app/laravel-rust/bootstrap ./bootstrap
@@ -45,6 +49,7 @@ COPY --from=pages /app/laravel-rust/public/build ./public/build
 COPY --from=pages /app/laravel-rust/resources/js/i18n ./resources/js/i18n
 COPY laravel-rust/public/favicon.ico ./public/favicon.ico
 COPY laravel-rust/resources/views ./resources/views
+COPY laravel-rust/scripts/container.mjs ./scripts/container.mjs
 # Django's static files (favicon variants, placeholders) and Markdown pages, where the
 # server finds them in the repository: ../src/ludamus/{static,content}.
 COPY src/ludamus/static ./public/static
@@ -61,9 +66,14 @@ ENV SERVER_HOST=0.0.0.0 \
 EXPOSE 8000
 STOPSIGNAL SIGTERM
 # Django's deploy probes /healthz/ on localhost, which checks the database
-# (`gates/web/django/urls.py`); like Django, it answers only a host ALLOWED_HOSTS lists.
+# (`gates/web/django/urls.py`); like Django, it answers only a host ALLOWED_HOSTS lists. The
+# sidecar is asked too: the server answers without it, but every page would lose its
+# server-rendered HTML.
 HEALTHCHECK --interval=30s --timeout=10s --start-period=20s --retries=3 \
-    CMD ["node", "-e", "fetch('http://localhost:8000/healthz/').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
-# Django's `prod-start` (docker/mise.toml), for Coolify's single container: migrate, then
-# serve; `exec` leaves the server as PID 1, so the stop signal reaches it.
-CMD ["sh", "-c", "zagrajmy-rust migrate --force && exec zagrajmy-rust serve"]
+    CMD ["node", "-e", "Promise.all(['http://localhost:8000/healthz/', 'http://127.0.0.1:13714/health'].map(u => fetch(u).then(r => r.ok))).then(ok => process.exit(ok.every(Boolean) ? 0 : 1), () => process.exit(1))"]
+# One container, as Coolify runs it: scripts/container.mjs starts the server and the sidecar
+# and passes the stop signal on. Migrations are their own command,
+# `zagrajmy-rust migrate --force`, or RUN_MIGRATIONS=1 to run them before the server starts.
+# The root filesystem can be read-only: the server writes only to storage/framework/sessions,
+# storage/mail and MEDIA_ROOT (mount those) and to /tmp.
+CMD ["node", "scripts/container.mjs"]

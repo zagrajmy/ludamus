@@ -51,6 +51,7 @@ export const runAgainst = async (
     const run = await runPlaywright(
       args,
       resultsDirectory,
+      // NOTE: behind the front door the privacy spec keeps the suite's own (Django) server.
       target === "rust" ? rustPrivacyServer : {},
     );
 

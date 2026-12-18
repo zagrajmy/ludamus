@@ -4,6 +4,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { createWriteStream, existsSync, mkdirSync } from "node:fs";
+import { createServer } from "node:http";
 import { connect } from "node:net";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -15,7 +16,13 @@ export const PORT = 8000;
 
 export const BASE_URL = `http://localhost:${PORT}`;
 
-export type Target = "baseline" | "rust";
+// "front-door" is the rollout's shape (laravel-rust/RELEASE.md): the Rust server on :8000 in
+// front of Django on :8002, over one database.
+export type Target = "baseline" | "front-door" | "rust";
+
+export const DJANGO_UPSTREAM_PORT = 8002;
+
+const FLAGS_PORT = 8003;
 
 export type Occupant = "django" | "none" | "rust" | "unknown";
 
@@ -135,14 +142,88 @@ const e2eEnvironment = () => {
   return { file, secretKey };
 };
 
+// Django's own names for the Postgres seed (edges/settings.py), as reseed.sh exports them.
+const djangoDatabaseEnvironment = () => {
+  const postgres = postgresSeed();
+
+  if (postgres === undefined) {
+    return {};
+  }
+
+  const url = new URL(postgres);
+
+  return {
+    DB_HOST: url.hostname,
+    DB_NAME: decodeURIComponent(url.pathname.slice(1)),
+    DB_PASSWORD: decodeURIComponent(url.password),
+    DB_PORT: url.port || "5432",
+    DB_USER: decodeURIComponent(url.username),
+    USE_POSTGRES: "1",
+  };
+};
+
 const djangoEnvironment = () => {
   const { file } = e2eEnvironment();
 
   return {
     ...process.env,
     ...Object.fromEntries(file),
+    ...djangoDatabaseEnvironment(),
     PATH: `${harnessPaths.venvBin}${path.delimiter}${process.env.PATH ?? ""}`,
   };
+};
+
+// NOTE: E2E_ROLLOUT_FORCE (django or rust) forces one backend; E2E_ROLLOUT_RUST_HOSTS (comma
+// separated sphere hosts) turns those spheres on through the flag, served by `startFlags`.
+const rolloutRustHosts = () =>
+  (process.env.E2E_ROLLOUT_RUST_HOSTS ?? "")
+    .split(",")
+    .map((host) => host.trim())
+    .filter((host) => host !== "");
+
+const frontDoorEnvironment = () => ({
+  DJANGO_UPSTREAM: `http://127.0.0.1:${DJANGO_UPSTREAM_PORT}`,
+  ROLLOUT_FORCE: process.env.E2E_ROLLOUT_FORCE ?? "",
+  ROLLOUT_POLL_SECONDS: "1",
+  ...(rolloutRustHosts().length > 0
+    ? {
+        POSTHOG_FEATURE_FLAGS_KEY: "phs_e2e_flags_key",
+        POSTHOG_HOST: `http://127.0.0.1:${FLAGS_PORT}`,
+      }
+    : {}),
+});
+
+// A stand-in for PostHog's local_evaluation endpoint: the `rust-backend` flag with one release
+// condition naming the hosts. Nothing here reaches PostHog.
+const startFlags = async (hosts: readonly string[]) => {
+  const definitions = JSON.stringify({
+    flags: [
+      {
+        active: true,
+        filters: {
+          groups: [
+            {
+              properties: [{ key: "sphere_host", operator: "exact", type: "person", value: hosts }],
+              rollout_percentage: 100,
+            },
+          ],
+        },
+        key: "rust-backend",
+      },
+    ],
+  });
+
+  const server = createServer((request, response) => {
+    const polled = request.url?.startsWith("/api/feature_flag/local_evaluation/") === true;
+
+    response.writeHead(200, { "content-type": "application/json" });
+    response.end(polled ? definitions : "{}");
+  });
+
+  server.listen(FLAGS_PORT, "127.0.0.1");
+  await once(server, "listening");
+
+  return server;
 };
 
 const panelAndWizardWritesNeedReadWrite = "mode=rw";
@@ -236,26 +317,34 @@ const migrateRust = (logFile: string) => {
   }
 };
 
+const djangoCommand = (address: string) => ({
+  args: ["runserver", "--insecure", "--noreload", address],
+  command: path.join(harnessPaths.venvBin, "django-admin"),
+  cwd: harnessPaths.repo,
+  env: djangoEnvironment(),
+});
+
 const commandFor = (target: Target) => {
-  if (target === "rust") {
-    return {
-      args: [],
-      command: harnessPaths.rustBinary,
-      cwd: harnessPaths.rust,
-      env: rustEnvironment(),
-    };
+  if (target === "baseline") {
+    return djangoCommand(`localhost:${PORT}`);
   }
 
   return {
-    args: ["runserver", "--insecure", "--noreload", `localhost:${PORT}`],
-    command: path.join(harnessPaths.venvBin, "django-admin"),
-    cwd: harnessPaths.repo,
-    env: djangoEnvironment(),
+    args: [],
+    command: harnessPaths.rustBinary,
+    cwd: harnessPaths.rust,
+    env:
+      target === "front-door"
+        ? { ...rustEnvironment(), ...frontDoorEnvironment() }
+        : rustEnvironment(),
   };
 };
 
 export interface Server {
   readonly child: ChildProcess | undefined;
+  // Django behind the front door, and the stand-in for PostHog's flag definitions.
+  readonly django?: ChildProcess;
+  readonly flags?: ReturnType<typeof createServer>;
   readonly logFile: string;
   readonly ssrSidecar: ChildProcess | undefined;
   readonly target: Target;
@@ -282,9 +371,11 @@ const stopProcess = async (child: ChildProcess | undefined) => {
   }
 };
 
-export const stopServer = async ({ child, ssrSidecar }: Server) => {
+export const stopServer = async ({ child, django, flags, ssrSidecar }: Server) => {
   await stopProcess(child);
   await stopProcess(ssrSidecar);
+  await stopProcess(django);
+  flags?.close();
 };
 
 const READY_TIMEOUT_MS = 120_000;
@@ -316,10 +407,30 @@ const waitUntilHealthy = async (server: Server, deadline: number): Promise<void>
   await waitUntilHealthy(server, deadline);
 };
 
+// The front door's own health check is the Rust server's; Django behind it is asked directly.
+const waitUntilDjangoAnswers = async (server: Server, deadline: number): Promise<void> => {
+  if ((await statusOf(`http://localhost:${DJANGO_UPSTREAM_PORT}/healthz/`)) === 200) {
+    return;
+  }
+
+  if (Date.now() > deadline || (server.django !== undefined && hasExited(server.django))) {
+    await stopServer(server);
+
+    throw new HarnessError(
+      `Django did not answer on :${DJANGO_UPSTREAM_PORT} behind the front door. See ${server.logFile}.`,
+    );
+  }
+
+  await delay(POLL_MS);
+  await waitUntilDjangoAnswers(server, deadline);
+};
+
 export const startServer = async (target: Target, logDirectory: string): Promise<Server> => {
-  if (target === "rust") {
+  if (target !== "baseline") {
     requireRustBuild();
-  } else {
+  }
+
+  if (target !== "rust") {
     requireDjangoBuild();
   }
 
@@ -327,15 +438,31 @@ export const startServer = async (target: Target, logDirectory: string): Promise
 
   const logFile = path.join(logDirectory, `${target}-server.log`);
 
-  if (target === "rust") {
+  if (target !== "baseline") {
     migrateRust(logFile);
   }
 
   const log = createWriteStream(logFile);
   const { args, command, cwd, env } = commandFor(target);
+  const hosts = target === "front-door" ? rolloutRustHosts() : [];
+  const flags = hosts.length > 0 ? await startFlags(hosts) : undefined;
+
+  const upstream = djangoCommand(`127.0.0.1:${DJANGO_UPSTREAM_PORT}`);
+
+  const django =
+    target === "front-door"
+      ? spawn(upstream.command, upstream.args, {
+          cwd: upstream.cwd,
+          env: upstream.env,
+          stdio: ["ignore", "pipe", "pipe"],
+        })
+      : undefined;
+
+  django?.stdout.pipe(log);
+  django?.stderr.pipe(log);
 
   const ssrSidecar =
-    target === "rust"
+    target !== "baseline"
       ? spawn(process.execPath, [harnessPaths.rustSsr], {
           cwd: harnessPaths.rust,
           env: { ...process.env, NODE_ENV: "production" },
@@ -355,18 +482,24 @@ export const startServer = async (target: Target, logDirectory: string): Promise
   child.stdout.pipe(log);
   child.stderr.pipe(log);
 
-  const server = { child, logFile, ssrSidecar, target };
+  const server = { child, django, flags, logFile, ssrSidecar, target };
 
   await waitUntilHealthy(server, Date.now() + READY_TIMEOUT_MS);
+
+  if (target === "front-door") {
+    await waitUntilDjangoAnswers(server, Date.now() + READY_TIMEOUT_MS);
+  }
 
   return server;
 };
 
 export const acquireServer = async (target: Target, logDirectory: string): Promise<Server> => {
   const occupant = await occupantOf(PORT);
-  const wanted = target === "baseline" ? "django" : target;
+  const wanted = target === "baseline" ? "django" : "rust";
 
-  if (occupant === wanted) {
+  // NOTE: a server already on :8000 says nothing of what is behind it, so the front door is
+  // always started here.
+  if (occupant === wanted && target !== "front-door") {
     process.stdout.write(`Reusing ${occupantName[occupant]} already on :${PORT}.\n`);
 
     return { child: undefined, logFile: "", ssrSidecar: undefined, target };

@@ -134,6 +134,13 @@ pub fn is_own(path: &str) -> bool {
     path == "/healthz/" || path == "/up" || path.starts_with("/build/") || path.starts_with("/rollout/")
 }
 
+/// The paths only Django has: its admin, which is not ported (RELEASE.md, Dropped on purpose),
+/// and the admin's own static files. While Django is there they go to it, whatever is forced.
+#[must_use]
+pub fn is_djangos(path: &str) -> bool {
+    path == "/admin" || path.starts_with("/admin/") || path.starts_with("/static/admin/")
+}
+
 #[derive(Clone, Section)]
 pub(crate) struct Rollout {
     #[env("DJANGO_UPSTREAM")]
@@ -282,6 +289,9 @@ pub fn decide(plan: &Plan, flag: Option<&flag::Flag>, facts: &Facts<'_>) -> Deci
     if is_own(facts.path) {
         return by(Backend::Rust, Reason::Route);
     }
+    if is_djangos(facts.path) {
+        return by(Backend::Django, Reason::Route);
+    }
     if let Some(forced) = plan.force {
         return by(forced, Reason::Force);
     }
@@ -414,8 +424,7 @@ pub(crate) async fn tick() -> laravel::Result<()> {
         return Ok(());
     }
     refresh_spheres().await?;
-    let pollable = !settings.flags_key.trim().is_empty() && !crate::deployment::settings().posthog_api_key.is_empty();
-    if plan.force.is_none() && pollable {
+    if plan.force.is_none() && !settings.flags_key.trim().is_empty() {
         poll(&settings).await;
     }
     Ok(())
@@ -479,6 +488,9 @@ pub(crate) async fn verdict(request: &Request) -> Option<Verdict> {
     })
 }
 
+/// The response header naming the backend that answered, set while there is a Django to proxy to.
+const SERVED_BY: &str = "x-served-by";
+
 /// The front door: sends a request to Django before anything of this server's stack touches it
 /// (no session, no CSRF check, no body limit, no body read), or lets it in.
 #[derive(Debug, Clone, Copy, Default)]
@@ -491,15 +503,24 @@ impl Middleware for FrontDoor {
         };
         crate::wide_event::annotate(&request, "backend", verdict.decision.backend.name());
         crate::wide_event::annotate(&request, "rollout_reason", verdict.decision.reason.name());
-        match (verdict.decision.backend, verdict.plan.upstream.as_deref()) {
-            (Backend::Django, Some(upstream)) => {
+        let Some(upstream) = verdict.plan.upstream.as_deref() else {
+            return Ok(next.run(request).await);
+        };
+        let mut response = match verdict.decision.backend {
+            Backend::Django => {
                 // NOTE: Django names the sphere and the person in its own event; this one keeps the
                 // sphere so the two backends compare per sphere.
                 crate::wide_event::annotate(&request, "sphere_id", verdict.sphere_id);
-                proxy::forward(request, upstream, &verdict.host, verdict.timeout).await
+                proxy::forward(request, upstream, &verdict.host, verdict.timeout).await?
             }
-            (Backend::Rust | Backend::Django, _) => Ok(next.run(request).await),
-        }
+            Backend::Rust => next.run(request).await,
+        };
+        // While two backends share the hosts, every answer says which one made it.
+        response.headers_mut().insert(
+            SERVED_BY,
+            laravel::http::HeaderValue::from_static(verdict.decision.backend.name()),
+        );
+        Ok(response)
     }
 }
 
@@ -611,6 +632,22 @@ mod tests {
                 "{path}"
             );
         }
+    }
+
+    #[test]
+    fn djangos_admin_stays_with_django_even_when_rust_is_forced() {
+        let forced = plan(Some(Backend::Rust), Backend::Rust, &[]);
+        for path in ["/admin", "/admin/auth/user/", "/static/admin/css/base.css"] {
+            assert_eq!(
+                decide(&forced, Some(&council_on()), &facts(path, None, Some(COUNCIL))),
+                decided(Backend::Django, Reason::Route),
+                "{path}"
+            );
+        }
+        assert_eq!(
+            decide(&forced, None, &facts("/administration/", None, Some(COUNCIL))),
+            decided(Backend::Rust, Reason::Force)
+        );
     }
 
     #[test]

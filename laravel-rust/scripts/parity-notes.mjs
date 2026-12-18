@@ -235,7 +235,7 @@ export const notes = [
   needless(
     "url",
     /^[A-Z]+ \/admin(\/|$)/,
-    "Django admin: not ported, admin work goes through the MCP tools",
+    "Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout)",
   ),
   needless("url", /^GET \/(dev\/emails|design)$/, "debug-only"),
   ported(

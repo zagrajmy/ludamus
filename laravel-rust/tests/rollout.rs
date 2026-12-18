@@ -497,6 +497,7 @@ mod rollout {
             "Django's cookies as Django wrote them, and none of this server's"
         );
         assert_eq!(header_lines(answer, "x-answered-by").len(), 1, "{answer}");
+        assert_eq!(header_lines(answer, "x-served-by"), ["x-served-by: django"]);
         assert!(header_lines(answer, "keep-alive").is_empty(), "{answer}");
         assert!(
             header_lines(answer, "content-security-policy").is_empty(),
@@ -641,6 +642,7 @@ mod rollout {
     fn assert_rust_serves_council_and_a_cookie_overrides(port: u16, upstream: &Upstream) {
         let council = get(port, "/about/", "council.root.test", "");
         assert!(council.starts_with("HTTP/1.1 200"), "{council}");
+        assert_eq!(header_lines(&council, "x-served-by"), ["x-served-by: rust"]);
         let health = get(port, "/healthz/", "guild.root.test", "");
         assert!(health.contains(r#"{"status":"ok"}"#), "{health}");
         assert!(!upstream.asked("/healthz/"), "the health check is never proxied");

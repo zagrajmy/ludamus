@@ -1,0 +1,32 @@
+name: Deploy the Rust server to production
+
+# Stages (b) to (e) of the rollout in laravel-rust/RELEASE.md. Run by hand
+# only; nothing dispatches it. Which spheres the Rust server answers is the
+# `rust-backend` flag in PostHog, not this workflow: a deploy changes the
+# code, never who is served by it.
+
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Commit SHA to deploy (the dispatched ref's head when empty)
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-rust-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/deploy-rust-coolify.yml
+    with:
+      environment: production-coolify
+      environment_url: https://zagrajmy.net
+      sha: ${{ inputs.sha || github.sha }}
+    secrets: inherit

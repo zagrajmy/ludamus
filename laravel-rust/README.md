@@ -93,6 +93,41 @@ Each run writes its JSON report, Playwright's artifacts and the server log to
 `harness/results/<time>-<target>/` (git-ignored). The harness is plain
 TypeScript that Node runs as it is; `npm run types:check` covers it.
 
+### Rollout checks
+
+`--front-door` starts the rollout's shape (`RELEASE.md`, Rollout): this server
+on `:8000` and real Django behind it on `:8002`, over one database.
+
+```sh
+# Everything forced to Django: suite specs pass through the proxy untouched.
+E2E_ROLLOUT_FORCE=django mise run rust:e2e -- --front-door \
+  signup-age.auth.spec.ts enroll-states.auth.spec.ts panel-crud.spec.ts \
+  avatar-upload.auth.spec.ts mcp-token.spec.ts
+# One sphere on Rust by the flag, the rest on Django (harness/specs).
+E2E_ROLLOUT_RUST_HOSTS=council.localhost:8000 \
+  E2E_SPECS_DIR="$PWD/laravel-rust/harness/specs" \
+  mise run rust:e2e -- --front-door rollout-front-door.auth.spec.ts
+```
+
+`E2E_ROLLOUT_RUST_HOSTS` makes the harness serve the `rust-backend` flag's
+definition from a stand-in on `:8003`; nothing reaches PostHog. The specs in
+`harness/specs` need both backends, so they are outside `tests/e2e` and
+outside `npm run types:check`. CI's `front-door` job runs both commands on
+Postgres.
+
+Three more checks belong to the rollout:
+
+- `cargo test --test rollout`: the proxy and the decision ladder against
+  socket stand-ins for Django and PostHog.
+- `.venv/bin/python laravel-rust/scripts/rollout_oracle.py --check` (repo
+  root): the flag fixture (`tests/fixtures/rollout-flags.json`) against
+  PostHog's Python SDK, offline. Without `--check` it rewrites the fixture.
+- `bash laravel-rust/scripts/image-check.sh <image>`: runs the production
+  image as Coolify would (non-root, read-only root filesystem), with its own
+  Postgres and a stand-in upstream in Docker. The image's command is
+  `node scripts/container.mjs`, which keeps the server and the SSR sidecar
+  in one container.
+
 ## Integration tests
 
 `tests/` builds each test's database from empty with those migrations.

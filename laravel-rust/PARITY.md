@@ -5,7 +5,7 @@ Verdicts the sources cannot settle live in `scripts/parity-notes.mjs`.
 
 | Section | ported | not ported | not needed |
 | --- | ---: | ---: | ---: |
-| URL patterns | 397 | 0 | 181 |
+| URL patterns | 397 | 0 | 180 |
 | Scheduled and after-commit work | 30 | 0 | 1 |
 | Mails and notifications | 28 | 0 | 0 |
 | Management commands | 12 | 0 | 3 |
@@ -14,7 +14,7 @@ Verdicts the sources cannot settle live in `scripts/parity-notes.mjs`.
 | Django admin | 264 | 0 | 13 |
 | Account deletion cascade | 72 | 0 | 2 |
 | Outbound integrations | 12 | 0 | 2 |
-| **All** | 1209 | 0 | 217 |
+| **All** | 1209 | 0 | 216 |
 
 ## URL patterns
 
@@ -23,176 +23,175 @@ src/routes/web.rs.
 
 | Django | Status | Where / why |
 | --- | --- | --- |
-| `ANY /admin` (`django.contrib.admin.sites.AdminSite.index`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/(?P{}auth\|sites\|db_main)` (`django.contrib.admin.sites.AdminSite.app_index`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/{*}` (`django.contrib.admin.sites.AdminSite.catch_all_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/auth/group` (`django.contrib.admin.options.ModelAdmin.changelist_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/auth/group/{*}/change` (`django.contrib.admin.options.ModelAdmin.change_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/auth/group/{*}/delete` (`django.contrib.admin.options.ModelAdmin.delete_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/auth/group/{*}/history` (`django.contrib.admin.options.ModelAdmin.history_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/auth/group/add` (`django.contrib.admin.options.ModelAdmin.add_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/autocomplete` (`django.contrib.admin.sites.AdminSite.autocomplete_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/agendaitem` (`django.contrib.admin.options.ModelAdmin.changelist_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/agendaitem/{*}/change` (`django.contrib.admin.options.ModelAdmin.change_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/agendaitem/{*}/delete` (`django.contrib.admin.options.ModelAdmin.delete_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/agendaitem/{*}/history` (`django.contrib.admin.options.ModelAdmin.history_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/agendaitem/add` (`django.contrib.admin.options.ModelAdmin.add_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/contentnotice` (`django.contrib.admin.options.ModelAdmin.changelist_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/contentnotice/{*}/change` (`django.contrib.admin.options.ModelAdmin.change_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/contentnotice/{*}/delete` (`django.contrib.admin.options.ModelAdmin.delete_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/contentnotice/{*}/history` (`django.contrib.admin.options.ModelAdmin.history_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/contentnotice/add` (`django.contrib.admin.options.ModelAdmin.add_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/domainenrollmentconfig` (`django.contrib.admin.options.ModelAdmin.changelist_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/domainenrollmentconfig/{*}/change` (`django.contrib.admin.options.ModelAdmin.change_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/domainenrollmentconfig/{*}/delete` (`django.contrib.admin.options.ModelAdmin.delete_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/domainenrollmentconfig/{*}/history` (`django.contrib.admin.options.ModelAdmin.history_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/domainenrollmentconfig/add` (`django.contrib.admin.options.ModelAdmin.add_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/encounter` (`django.contrib.admin.options.ModelAdmin.changelist_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/encounter/{*}/change` (`django.contrib.admin.options.ModelAdmin.change_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/encounter/{*}/delete` (`django.contrib.admin.options.ModelAdmin.delete_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/encounter/{*}/history` (`django.contrib.admin.options.ModelAdmin.history_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/encounter/add` (`django.contrib.admin.options.ModelAdmin.add_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/encounterrsvp` (`django.contrib.admin.options.ModelAdmin.changelist_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/encounterrsvp/{*}/change` (`django.contrib.admin.options.ModelAdmin.change_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/encounterrsvp/{*}/delete` (`django.contrib.admin.options.ModelAdmin.delete_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/encounterrsvp/{*}/history` (`django.contrib.admin.options.ModelAdmin.history_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/encounterrsvp/add` (`django.contrib.admin.options.ModelAdmin.add_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/enrollmentconfig` (`django.contrib.admin.options.ModelAdmin.changelist_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/enrollmentconfig/{*}/change` (`django.contrib.admin.options.ModelAdmin.change_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/enrollmentconfig/{*}/delete` (`django.contrib.admin.options.ModelAdmin.delete_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/enrollmentconfig/{*}/history` (`django.contrib.admin.options.ModelAdmin.history_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/enrollmentconfig/add` (`django.contrib.admin.options.ModelAdmin.add_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/event` (`django.contrib.admin.options.ModelAdmin.changelist_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/event/{*}/change` (`django.contrib.admin.options.ModelAdmin.change_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/event/{*}/delete` (`django.contrib.admin.options.ModelAdmin.delete_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/event/{*}/history` (`django.contrib.admin.options.ModelAdmin.history_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/event/add` (`django.contrib.admin.options.ModelAdmin.add_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/eventproposalsettings` (`django.contrib.admin.options.ModelAdmin.changelist_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/eventproposalsettings/{*}/change` (`django.contrib.admin.options.ModelAdmin.change_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/eventproposalsettings/{*}/delete` (`django.contrib.admin.options.ModelAdmin.delete_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/eventproposalsettings/{*}/history` (`django.contrib.admin.options.ModelAdmin.history_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/eventproposalsettings/add` (`django.contrib.admin.options.ModelAdmin.add_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/externaltool` (`django.contrib.admin.options.ModelAdmin.changelist_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/externaltool/{*}/change` (`django.contrib.admin.options.ModelAdmin.change_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/externaltool/{*}/delete` (`django.contrib.admin.options.ModelAdmin.delete_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/externaltool/{*}/history` (`django.contrib.admin.options.ModelAdmin.history_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/externaltool/add` (`django.contrib.admin.options.ModelAdmin.add_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/facilitator` (`django.contrib.admin.options.ModelAdmin.changelist_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/facilitator/{*}/change` (`django.contrib.admin.options.ModelAdmin.change_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/facilitator/{*}/delete` (`django.contrib.admin.options.ModelAdmin.delete_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/facilitator/{*}/history` (`django.contrib.admin.options.ModelAdmin.history_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/facilitator/add` (`django.contrib.admin.options.ModelAdmin.add_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/parleyreport` (`django.contrib.admin.options.ModelAdmin.changelist_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/parleyreport/{*}/change` (`django.contrib.admin.options.ModelAdmin.change_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/parleyreport/{*}/delete` (`django.contrib.admin.options.ModelAdmin.delete_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/parleyreport/{*}/history` (`django.contrib.admin.options.ModelAdmin.history_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/parleyreport/add` (`django.contrib.admin.options.ModelAdmin.add_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/payoutaccount` (`django.contrib.admin.options.ModelAdmin.changelist_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/payoutaccount/{*}/change` (`django.contrib.admin.options.ModelAdmin.change_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/payoutaccount/{*}/delete` (`django.contrib.admin.options.ModelAdmin.delete_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/payoutaccount/{*}/history` (`django.contrib.admin.options.ModelAdmin.history_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/payoutaccount/add` (`django.contrib.admin.options.ModelAdmin.add_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/proposalcategory` (`django.contrib.admin.options.ModelAdmin.changelist_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/proposalcategory/{*}/change` (`django.contrib.admin.options.ModelAdmin.change_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/proposalcategory/{*}/delete` (`django.contrib.admin.options.ModelAdmin.delete_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/proposalcategory/{*}/history` (`django.contrib.admin.options.ModelAdmin.history_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/proposalcategory/add` (`django.contrib.admin.options.ModelAdmin.add_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/session` (`django.contrib.admin.options.ModelAdmin.changelist_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/session/{*}/change` (`django.contrib.admin.options.ModelAdmin.change_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/session/{*}/delete` (`django.contrib.admin.options.ModelAdmin.delete_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/session/{*}/history` (`django.contrib.admin.options.ModelAdmin.history_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/session/add` (`django.contrib.admin.options.ModelAdmin.add_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/space` (`django.contrib.admin.options.ModelAdmin.changelist_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/space/{*}/change` (`django.contrib.admin.options.ModelAdmin.change_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/space/{*}/delete` (`django.contrib.admin.options.ModelAdmin.delete_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/space/{*}/history` (`django.contrib.admin.options.ModelAdmin.history_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/space/add` (`django.contrib.admin.options.ModelAdmin.add_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/sphere` (`django.contrib.admin.options.ModelAdmin.changelist_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/sphere/{*}/change` (`django.contrib.admin.options.ModelAdmin.change_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/sphere/{*}/delete` (`django.contrib.admin.options.ModelAdmin.delete_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/sphere/{*}/history` (`django.contrib.admin.options.ModelAdmin.history_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/sphere/add` (`django.contrib.admin.options.ModelAdmin.add_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/sphereplan` (`django.contrib.admin.options.ModelAdmin.changelist_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/sphereplan/{*}/change` (`django.contrib.admin.options.ModelAdmin.change_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/sphereplan/{*}/delete` (`django.contrib.admin.options.ModelAdmin.delete_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/sphereplan/{*}/history` (`django.contrib.admin.options.ModelAdmin.history_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/sphereplan/add` (`django.contrib.admin.options.ModelAdmin.add_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/statementofreasons` (`django.contrib.admin.options.ModelAdmin.changelist_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/statementofreasons/{*}/change` (`django.contrib.admin.options.ModelAdmin.change_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/statementofreasons/{*}/delete` (`django.contrib.admin.options.ModelAdmin.delete_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/statementofreasons/{*}/history` (`django.contrib.admin.options.ModelAdmin.history_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/statementofreasons/add` (`django.contrib.admin.options.ModelAdmin.add_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/tag` (`django.contrib.admin.options.ModelAdmin.changelist_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/tag/{*}/change` (`django.contrib.admin.options.ModelAdmin.change_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/tag/{*}/delete` (`django.contrib.admin.options.ModelAdmin.delete_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/tag/{*}/history` (`django.contrib.admin.options.ModelAdmin.history_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/tag/add` (`django.contrib.admin.options.ModelAdmin.add_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/tagcategory` (`django.contrib.admin.options.ModelAdmin.changelist_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/tagcategory/{*}/change` (`django.contrib.admin.options.ModelAdmin.change_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/tagcategory/{*}/delete` (`django.contrib.admin.options.ModelAdmin.delete_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/tagcategory/{*}/history` (`django.contrib.admin.options.ModelAdmin.history_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/tagcategory/add` (`django.contrib.admin.options.ModelAdmin.add_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/ticketorder` (`django.contrib.admin.options.ModelAdmin.changelist_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/ticketorder/{*}/change` (`django.contrib.admin.options.ModelAdmin.change_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/ticketorder/{*}/delete` (`django.contrib.admin.options.ModelAdmin.delete_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/ticketorder/{*}/history` (`django.contrib.admin.options.ModelAdmin.history_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/ticketorder/add` (`django.contrib.admin.options.ModelAdmin.add_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/tickettype` (`django.contrib.admin.options.ModelAdmin.changelist_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/tickettype/{*}/change` (`django.contrib.admin.options.ModelAdmin.change_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/tickettype/{*}/delete` (`django.contrib.admin.options.ModelAdmin.delete_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/tickettype/{*}/history` (`django.contrib.admin.options.ModelAdmin.history_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/tickettype/add` (`django.contrib.admin.options.ModelAdmin.add_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/user` (`django.contrib.admin.options.ModelAdmin.changelist_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/user/{*}/change` (`django.contrib.admin.options.ModelAdmin.change_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/user/{*}/delete` (`django.contrib.admin.options.ModelAdmin.delete_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/user/{*}/history` (`django.contrib.admin.options.ModelAdmin.history_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/user/add` (`django.contrib.admin.options.ModelAdmin.add_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/userenrollmentconfig` (`django.contrib.admin.options.ModelAdmin.changelist_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/userenrollmentconfig/{*}/change` (`django.contrib.admin.options.ModelAdmin.change_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/userenrollmentconfig/{*}/delete` (`django.contrib.admin.options.ModelAdmin.delete_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/userenrollmentconfig/{*}/history` (`django.contrib.admin.options.ModelAdmin.history_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/db_main/userenrollmentconfig/add` (`django.contrib.admin.options.ModelAdmin.add_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/jsi18n` (`django.contrib.admin.sites.AdminSite.i18n_javascript`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/login` (`django.contrib.admin.sites.AdminSite.login`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/logout` (`django.contrib.admin.sites.AdminSite.logout`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/password_change` (`django.contrib.admin.sites.AdminSite.password_change`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/password_change/done` (`django.contrib.admin.sites.AdminSite.password_change_done`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/r/{*}/{*}` (`django.contrib.contenttypes.views.shortcut`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/sites/site` (`django.contrib.admin.options.ModelAdmin.changelist_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/sites/site/{*}/change` (`django.contrib.admin.options.ModelAdmin.change_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/sites/site/{*}/delete` (`django.contrib.admin.options.ModelAdmin.delete_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/sites/site/{*}/history` (`django.contrib.admin.options.ModelAdmin.history_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `ANY /admin/sites/site/add` (`django.contrib.admin.options.ModelAdmin.add_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
+| `ANY /admin` (`django.contrib.admin.sites.AdminSite.index`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/(?P{}auth\|sites\|db_main)` (`django.contrib.admin.sites.AdminSite.app_index`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/{*}` (`django.contrib.admin.sites.AdminSite.catch_all_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/auth/group` (`django.contrib.admin.options.ModelAdmin.changelist_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/auth/group/{*}/change` (`django.contrib.admin.options.ModelAdmin.change_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/auth/group/{*}/delete` (`django.contrib.admin.options.ModelAdmin.delete_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/auth/group/{*}/history` (`django.contrib.admin.options.ModelAdmin.history_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/auth/group/add` (`django.contrib.admin.options.ModelAdmin.add_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/autocomplete` (`django.contrib.admin.sites.AdminSite.autocomplete_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/agendaitem` (`django.contrib.admin.options.ModelAdmin.changelist_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/agendaitem/{*}/change` (`django.contrib.admin.options.ModelAdmin.change_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/agendaitem/{*}/delete` (`django.contrib.admin.options.ModelAdmin.delete_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/agendaitem/{*}/history` (`django.contrib.admin.options.ModelAdmin.history_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/agendaitem/add` (`django.contrib.admin.options.ModelAdmin.add_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/contentnotice` (`django.contrib.admin.options.ModelAdmin.changelist_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/contentnotice/{*}/change` (`django.contrib.admin.options.ModelAdmin.change_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/contentnotice/{*}/delete` (`django.contrib.admin.options.ModelAdmin.delete_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/contentnotice/{*}/history` (`django.contrib.admin.options.ModelAdmin.history_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/contentnotice/add` (`django.contrib.admin.options.ModelAdmin.add_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/domainenrollmentconfig` (`django.contrib.admin.options.ModelAdmin.changelist_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/domainenrollmentconfig/{*}/change` (`django.contrib.admin.options.ModelAdmin.change_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/domainenrollmentconfig/{*}/delete` (`django.contrib.admin.options.ModelAdmin.delete_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/domainenrollmentconfig/{*}/history` (`django.contrib.admin.options.ModelAdmin.history_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/domainenrollmentconfig/add` (`django.contrib.admin.options.ModelAdmin.add_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/encounter` (`django.contrib.admin.options.ModelAdmin.changelist_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/encounter/{*}/change` (`django.contrib.admin.options.ModelAdmin.change_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/encounter/{*}/delete` (`django.contrib.admin.options.ModelAdmin.delete_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/encounter/{*}/history` (`django.contrib.admin.options.ModelAdmin.history_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/encounter/add` (`django.contrib.admin.options.ModelAdmin.add_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/encounterrsvp` (`django.contrib.admin.options.ModelAdmin.changelist_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/encounterrsvp/{*}/change` (`django.contrib.admin.options.ModelAdmin.change_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/encounterrsvp/{*}/delete` (`django.contrib.admin.options.ModelAdmin.delete_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/encounterrsvp/{*}/history` (`django.contrib.admin.options.ModelAdmin.history_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/encounterrsvp/add` (`django.contrib.admin.options.ModelAdmin.add_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/enrollmentconfig` (`django.contrib.admin.options.ModelAdmin.changelist_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/enrollmentconfig/{*}/change` (`django.contrib.admin.options.ModelAdmin.change_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/enrollmentconfig/{*}/delete` (`django.contrib.admin.options.ModelAdmin.delete_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/enrollmentconfig/{*}/history` (`django.contrib.admin.options.ModelAdmin.history_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/enrollmentconfig/add` (`django.contrib.admin.options.ModelAdmin.add_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/event` (`django.contrib.admin.options.ModelAdmin.changelist_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/event/{*}/change` (`django.contrib.admin.options.ModelAdmin.change_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/event/{*}/delete` (`django.contrib.admin.options.ModelAdmin.delete_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/event/{*}/history` (`django.contrib.admin.options.ModelAdmin.history_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/event/add` (`django.contrib.admin.options.ModelAdmin.add_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/eventproposalsettings` (`django.contrib.admin.options.ModelAdmin.changelist_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/eventproposalsettings/{*}/change` (`django.contrib.admin.options.ModelAdmin.change_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/eventproposalsettings/{*}/delete` (`django.contrib.admin.options.ModelAdmin.delete_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/eventproposalsettings/{*}/history` (`django.contrib.admin.options.ModelAdmin.history_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/eventproposalsettings/add` (`django.contrib.admin.options.ModelAdmin.add_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/externaltool` (`django.contrib.admin.options.ModelAdmin.changelist_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/externaltool/{*}/change` (`django.contrib.admin.options.ModelAdmin.change_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/externaltool/{*}/delete` (`django.contrib.admin.options.ModelAdmin.delete_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/externaltool/{*}/history` (`django.contrib.admin.options.ModelAdmin.history_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/externaltool/add` (`django.contrib.admin.options.ModelAdmin.add_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/facilitator` (`django.contrib.admin.options.ModelAdmin.changelist_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/facilitator/{*}/change` (`django.contrib.admin.options.ModelAdmin.change_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/facilitator/{*}/delete` (`django.contrib.admin.options.ModelAdmin.delete_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/facilitator/{*}/history` (`django.contrib.admin.options.ModelAdmin.history_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/facilitator/add` (`django.contrib.admin.options.ModelAdmin.add_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/parleyreport` (`django.contrib.admin.options.ModelAdmin.changelist_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/parleyreport/{*}/change` (`django.contrib.admin.options.ModelAdmin.change_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/parleyreport/{*}/delete` (`django.contrib.admin.options.ModelAdmin.delete_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/parleyreport/{*}/history` (`django.contrib.admin.options.ModelAdmin.history_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/parleyreport/add` (`django.contrib.admin.options.ModelAdmin.add_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/payoutaccount` (`django.contrib.admin.options.ModelAdmin.changelist_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/payoutaccount/{*}/change` (`django.contrib.admin.options.ModelAdmin.change_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/payoutaccount/{*}/delete` (`django.contrib.admin.options.ModelAdmin.delete_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/payoutaccount/{*}/history` (`django.contrib.admin.options.ModelAdmin.history_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/payoutaccount/add` (`django.contrib.admin.options.ModelAdmin.add_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/proposalcategory` (`django.contrib.admin.options.ModelAdmin.changelist_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/proposalcategory/{*}/change` (`django.contrib.admin.options.ModelAdmin.change_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/proposalcategory/{*}/delete` (`django.contrib.admin.options.ModelAdmin.delete_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/proposalcategory/{*}/history` (`django.contrib.admin.options.ModelAdmin.history_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/proposalcategory/add` (`django.contrib.admin.options.ModelAdmin.add_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/session` (`django.contrib.admin.options.ModelAdmin.changelist_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/session/{*}/change` (`django.contrib.admin.options.ModelAdmin.change_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/session/{*}/delete` (`django.contrib.admin.options.ModelAdmin.delete_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/session/{*}/history` (`django.contrib.admin.options.ModelAdmin.history_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/session/add` (`django.contrib.admin.options.ModelAdmin.add_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/space` (`django.contrib.admin.options.ModelAdmin.changelist_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/space/{*}/change` (`django.contrib.admin.options.ModelAdmin.change_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/space/{*}/delete` (`django.contrib.admin.options.ModelAdmin.delete_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/space/{*}/history` (`django.contrib.admin.options.ModelAdmin.history_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/space/add` (`django.contrib.admin.options.ModelAdmin.add_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/sphere` (`django.contrib.admin.options.ModelAdmin.changelist_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/sphere/{*}/change` (`django.contrib.admin.options.ModelAdmin.change_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/sphere/{*}/delete` (`django.contrib.admin.options.ModelAdmin.delete_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/sphere/{*}/history` (`django.contrib.admin.options.ModelAdmin.history_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/sphere/add` (`django.contrib.admin.options.ModelAdmin.add_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/sphereplan` (`django.contrib.admin.options.ModelAdmin.changelist_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/sphereplan/{*}/change` (`django.contrib.admin.options.ModelAdmin.change_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/sphereplan/{*}/delete` (`django.contrib.admin.options.ModelAdmin.delete_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/sphereplan/{*}/history` (`django.contrib.admin.options.ModelAdmin.history_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/sphereplan/add` (`django.contrib.admin.options.ModelAdmin.add_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/statementofreasons` (`django.contrib.admin.options.ModelAdmin.changelist_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/statementofreasons/{*}/change` (`django.contrib.admin.options.ModelAdmin.change_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/statementofreasons/{*}/delete` (`django.contrib.admin.options.ModelAdmin.delete_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/statementofreasons/{*}/history` (`django.contrib.admin.options.ModelAdmin.history_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/statementofreasons/add` (`django.contrib.admin.options.ModelAdmin.add_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/tag` (`django.contrib.admin.options.ModelAdmin.changelist_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/tag/{*}/change` (`django.contrib.admin.options.ModelAdmin.change_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/tag/{*}/delete` (`django.contrib.admin.options.ModelAdmin.delete_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/tag/{*}/history` (`django.contrib.admin.options.ModelAdmin.history_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/tag/add` (`django.contrib.admin.options.ModelAdmin.add_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/tagcategory` (`django.contrib.admin.options.ModelAdmin.changelist_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/tagcategory/{*}/change` (`django.contrib.admin.options.ModelAdmin.change_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/tagcategory/{*}/delete` (`django.contrib.admin.options.ModelAdmin.delete_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/tagcategory/{*}/history` (`django.contrib.admin.options.ModelAdmin.history_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/tagcategory/add` (`django.contrib.admin.options.ModelAdmin.add_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/ticketorder` (`django.contrib.admin.options.ModelAdmin.changelist_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/ticketorder/{*}/change` (`django.contrib.admin.options.ModelAdmin.change_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/ticketorder/{*}/delete` (`django.contrib.admin.options.ModelAdmin.delete_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/ticketorder/{*}/history` (`django.contrib.admin.options.ModelAdmin.history_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/ticketorder/add` (`django.contrib.admin.options.ModelAdmin.add_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/tickettype` (`django.contrib.admin.options.ModelAdmin.changelist_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/tickettype/{*}/change` (`django.contrib.admin.options.ModelAdmin.change_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/tickettype/{*}/delete` (`django.contrib.admin.options.ModelAdmin.delete_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/tickettype/{*}/history` (`django.contrib.admin.options.ModelAdmin.history_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/tickettype/add` (`django.contrib.admin.options.ModelAdmin.add_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/user` (`django.contrib.admin.options.ModelAdmin.changelist_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/user/{*}/change` (`django.contrib.admin.options.ModelAdmin.change_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/user/{*}/delete` (`django.contrib.admin.options.ModelAdmin.delete_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/user/{*}/history` (`django.contrib.admin.options.ModelAdmin.history_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/user/add` (`django.contrib.admin.options.ModelAdmin.add_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/userenrollmentconfig` (`django.contrib.admin.options.ModelAdmin.changelist_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/userenrollmentconfig/{*}/change` (`django.contrib.admin.options.ModelAdmin.change_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/userenrollmentconfig/{*}/delete` (`django.contrib.admin.options.ModelAdmin.delete_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/userenrollmentconfig/{*}/history` (`django.contrib.admin.options.ModelAdmin.history_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/db_main/userenrollmentconfig/add` (`django.contrib.admin.options.ModelAdmin.add_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/jsi18n` (`django.contrib.admin.sites.AdminSite.i18n_javascript`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/login` (`django.contrib.admin.sites.AdminSite.login`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/logout` (`django.contrib.admin.sites.AdminSite.logout`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/password_change` (`django.contrib.admin.sites.AdminSite.password_change`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/password_change/done` (`django.contrib.admin.sites.AdminSite.password_change_done`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/r/{*}/{*}` (`django.contrib.contenttypes.views.shortcut`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/sites/site` (`django.contrib.admin.options.ModelAdmin.changelist_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/sites/site/{*}/change` (`django.contrib.admin.options.ModelAdmin.change_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/sites/site/{*}/delete` (`django.contrib.admin.options.ModelAdmin.delete_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/sites/site/{*}/history` (`django.contrib.admin.options.ModelAdmin.history_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `ANY /admin/sites/site/add` (`django.contrib.admin.options.ModelAdmin.add_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
 | `ANY /auth-error` (`auth_pages.auth_error_page`) | not needed | Rust's Auth0 flow answers its failures on the page that asked (src/auth0.rs); nothing redirects here |
 | `ANY /landing` (`landing.landing_page`) | not needed | the root sphere's `/` is the landing page for visitors (home in src/routes/web.rs) |
-| `GET /admin/auth/group/{*}` (`django.views.generic.base.RedirectView`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `GET /admin/db_main/agendaitem/{*}` (`django.views.generic.base.RedirectView`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `GET /admin/db_main/contentnotice/{*}` (`django.views.generic.base.RedirectView`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `GET /admin/db_main/domainenrollmentconfig/{*}` (`django.views.generic.base.RedirectView`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `GET /admin/db_main/encounter/{*}` (`django.views.generic.base.RedirectView`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `GET /admin/db_main/encounterrsvp/{*}` (`django.views.generic.base.RedirectView`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `GET /admin/db_main/enrollmentconfig/{*}` (`django.views.generic.base.RedirectView`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `GET /admin/db_main/event/{*}` (`django.views.generic.base.RedirectView`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `GET /admin/db_main/eventproposalsettings/{*}` (`django.views.generic.base.RedirectView`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `GET /admin/db_main/externaltool/{*}` (`django.views.generic.base.RedirectView`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `GET /admin/db_main/facilitator/{*}` (`django.views.generic.base.RedirectView`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `GET /admin/db_main/parleyreport/{*}` (`django.views.generic.base.RedirectView`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `GET /admin/db_main/payoutaccount/{*}` (`django.views.generic.base.RedirectView`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `GET /admin/db_main/proposalcategory/{*}` (`django.views.generic.base.RedirectView`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `GET /admin/db_main/session/{*}` (`django.views.generic.base.RedirectView`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `GET /admin/db_main/space/{*}` (`django.views.generic.base.RedirectView`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `GET /admin/db_main/sphere/{*}` (`django.views.generic.base.RedirectView`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `GET /admin/db_main/sphereplan/{*}` (`django.views.generic.base.RedirectView`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `GET /admin/db_main/statementofreasons/{*}` (`django.views.generic.base.RedirectView`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `GET /admin/db_main/tag/{*}` (`django.views.generic.base.RedirectView`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `GET /admin/db_main/tagcategory/{*}` (`django.views.generic.base.RedirectView`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `GET /admin/db_main/ticketorder/{*}` (`django.views.generic.base.RedirectView`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `GET /admin/db_main/tickettype/{*}` (`django.views.generic.base.RedirectView`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `GET /admin/db_main/user/{*}` (`django.views.generic.base.RedirectView`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `GET /admin/db_main/userenrollmentconfig/{*}` (`django.views.generic.base.RedirectView`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
-| `GET /admin/sites/site/{*}` (`django.views.generic.base.RedirectView`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
+| `GET /admin/auth/group/{*}` (`django.views.generic.base.RedirectView`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `GET /admin/db_main/agendaitem/{*}` (`django.views.generic.base.RedirectView`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `GET /admin/db_main/contentnotice/{*}` (`django.views.generic.base.RedirectView`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `GET /admin/db_main/domainenrollmentconfig/{*}` (`django.views.generic.base.RedirectView`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `GET /admin/db_main/encounter/{*}` (`django.views.generic.base.RedirectView`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `GET /admin/db_main/encounterrsvp/{*}` (`django.views.generic.base.RedirectView`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `GET /admin/db_main/enrollmentconfig/{*}` (`django.views.generic.base.RedirectView`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `GET /admin/db_main/event/{*}` (`django.views.generic.base.RedirectView`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `GET /admin/db_main/eventproposalsettings/{*}` (`django.views.generic.base.RedirectView`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `GET /admin/db_main/externaltool/{*}` (`django.views.generic.base.RedirectView`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `GET /admin/db_main/facilitator/{*}` (`django.views.generic.base.RedirectView`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `GET /admin/db_main/parleyreport/{*}` (`django.views.generic.base.RedirectView`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `GET /admin/db_main/payoutaccount/{*}` (`django.views.generic.base.RedirectView`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `GET /admin/db_main/proposalcategory/{*}` (`django.views.generic.base.RedirectView`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `GET /admin/db_main/session/{*}` (`django.views.generic.base.RedirectView`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `GET /admin/db_main/space/{*}` (`django.views.generic.base.RedirectView`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `GET /admin/db_main/sphere/{*}` (`django.views.generic.base.RedirectView`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `GET /admin/db_main/sphereplan/{*}` (`django.views.generic.base.RedirectView`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `GET /admin/db_main/statementofreasons/{*}` (`django.views.generic.base.RedirectView`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `GET /admin/db_main/tag/{*}` (`django.views.generic.base.RedirectView`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `GET /admin/db_main/tagcategory/{*}` (`django.views.generic.base.RedirectView`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `GET /admin/db_main/ticketorder/{*}` (`django.views.generic.base.RedirectView`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `GET /admin/db_main/tickettype/{*}` (`django.views.generic.base.RedirectView`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `GET /admin/db_main/user/{*}` (`django.views.generic.base.RedirectView`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `GET /admin/db_main/userenrollmentconfig/{*}` (`django.views.generic.base.RedirectView`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
+| `GET /admin/sites/site/{*}` (`django.views.generic.base.RedirectView`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
 | `GET /brand` (`django.views.generic.base.TemplateView`) | not needed | a static brand sheet for the team, not linked from the app |
-| `GET /crowd/profile/companions/{}/do/delete` (`user.profile.ProfileCompanionDeleteActionView`) | not needed | Django's generic delete view answers GET with a `_confirm_delete` template that does not exist; the companions page confirms in a dialog and posts |
 | `GET /crowd/profile/companions/{}/do/update` (`user.profile.ProfileCompanionUpdateActionView`) | not needed | Django's generic form view answers GET with the form again; the companions page holds the form, and nothing links the GET |
 | `GET /event/{}/session/{}/parts/modal` (`event.session_modal.SessionModalComponentView`) | not needed | an htmx partial; the React page renders the dialog from the page props |
 | `GET /notifications/{}/parts/modal` (`notifications.NotificationModalComponentView`) | not needed | an htmx partial; the React page renders the dialog from the page props |

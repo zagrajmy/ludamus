@@ -1,13 +1,18 @@
-// Runs the repo's Playwright specs (tests/e2e) against the Laravel Rust server, or with
-// --baseline against Django for comparison:
-//   node laravel-rust/harness/e2e.ts [--baseline] [playwright arguments]
+// Runs the repo's Playwright specs (tests/e2e) against the Laravel Rust server, with
+// --baseline against Django for comparison, or with --front-door against the rollout's shape:
+// the Rust server in front of Django (E2E_ROLLOUT_FORCE, E2E_ROLLOUT_RUST_HOSTS; servers.ts).
+//   node laravel-rust/harness/e2e.ts [--baseline | --front-door] [playwright arguments]
 import path from "node:path";
 
 import { harnessPaths } from "./paths.ts";
 import { timestamp } from "./playwright-run.ts";
 import { reportFailure, runAgainst, summaryLine } from "./session.ts";
 
-const targetFlags = { "--baseline": "baseline", "--rust": "rust" } as const;
+const targetFlags = {
+  "--baseline": "baseline",
+  "--front-door": "front-door",
+  "--rust": "rust",
+} as const;
 
 const isTargetFlag = (arg: string | undefined): arg is keyof typeof targetFlags =>
   arg !== undefined && arg in targetFlags;
