@@ -39,6 +39,18 @@ class TestAnonymousLoadActionView:
             url=event_url,
         )
 
+    def test_no_code_foreign_referer(self, client):
+        response = client.post(
+            self.URL, HTTP_REFERER="https://evil.example/event/phish/"
+        )
+
+        assert_response(
+            response,
+            HTTPStatus.FOUND,
+            messages=[(messages.ERROR, "Please enter a code.")],
+            url=reverse("web:index"),
+        )
+
     def test_user_does_not_exist(self, client):
         response = client.post(self.URL, data={"code": "c1234"})
 
