@@ -11,15 +11,6 @@ const SESSION_SPHERE: &str = "(SELECT e.sphere_id FROM session s JOIN event e ON
 
 const COUNT: Kind = Kind::Int(0, i64::MAX);
 
-const fn update_only(name: &'static str) -> Tools {
-    Tools {
-        list: None,
-        create: None,
-        update: Some(name),
-        delete: None,
-    }
-}
-
 const fn update_and_delete(update: &'static str, delete: &'static str) -> Tools {
     Tools {
         list: None,
@@ -58,22 +49,6 @@ pub(super) fn presets(tool: &str) -> &'static [(&'static str, Preset)] {
             ("event_cover_buttons_at_bottom", Preset::Flag(false)),
             ("visibility", Preset::Text("public")),
             ("encounters_policy", Preset::Text("none")),
-        ],
-        "create_user" => &[
-            ("password", Preset::UnusablePassword),
-            ("is_superuser", Preset::Flag(false)),
-            ("is_staff", Preset::Flag(false)),
-            ("is_active", Preset::Flag(true)),
-            ("date_joined", Preset::Now),
-            ("discord_username", Preset::Text("")),
-            ("avatar_url", Preset::Text("")),
-            ("avatar_source", Preset::Text("provider")),
-            ("uploaded_avatar", Preset::Text("")),
-            ("claim_token", Preset::Text("")),
-            ("email_verified", Preset::Flag(false)),
-            ("pending_email", Preset::Text("")),
-            ("age_band", Preset::Text("unknown")),
-            ("privacy_revision", Preset::Uuid),
         ],
         "create_ticket_order" => &[
             ("guest_client", Preset::Text("")),
@@ -114,31 +89,6 @@ pub(super) const MODELS: &[Model] = &[
         modified_stamp: None,
         unique: &[&["site_id"]],
         tools: create_only("create_sphere"),
-        shown: &[],
-    },
-    Model {
-        table: "user",
-        noun: "account",
-        sphere: None,
-        fields: &[
-            field("username", Kind::Text(150), true, "Unique sign-in name"),
-            field("slug", SLUG, true, "Unique; the profile's address"),
-            field("name", Kind::Text(255), false, "The name others see"),
-            field("email", Kind::Text(254), false, "The account's address"),
-            field("language", Kind::Text(16), false, "The mail language: en, pl, or empty"),
-            field(
-                "user_type",
-                Kind::Choice(&["active", "connected", "anonymous"]),
-                false,
-                "active: signs in; connected: a companion someone manages; anonymous",
-            ),
-            field("manager_id", USER, false, "Who manages this companion, or null"),
-        ],
-        search: &[],
-        created_stamp: None,
-        modified_stamp: None,
-        unique: &[&["username"], &["slug"]],
-        tools: create_only("create_user"),
         shown: &[],
     },
     Model {
@@ -237,7 +187,7 @@ pub(super) const MODELS: &[Model] = &[
         created_stamp: None,
         modified_stamp: None,
         unique: &[&["slug", "sphere_id"]],
-        tools: update_and_delete("move_event", "delete_event"),
+        tools: update_and_delete("move_event", "event"),
         shown: &["name", "slug"],
     },
     Model {
@@ -254,7 +204,7 @@ pub(super) const MODELS: &[Model] = &[
         created_stamp: None,
         modified_stamp: Some("modification_time"),
         unique: &[&["slug", "event_id"]],
-        tools: update_and_delete("admin_update_space", "delete_space"),
+        tools: update_and_delete("admin_update_space", "space"),
         shown: &["name"],
     },
     Model {
@@ -375,7 +325,7 @@ pub(super) const MODELS: &[Model] = &[
         created_stamp: None,
         modified_stamp: Some("modification_time"),
         unique: &[&["slug", "event_id"], &["ident", "event_id"]],
-        tools: update_and_delete("admin_update_session", "delete_session"),
+        tools: update_and_delete("admin_update_session", "session"),
         shown: &[],
     },
     Model {
@@ -399,7 +349,7 @@ pub(super) const MODELS: &[Model] = &[
             list: Some("list_agenda_items"),
             create: None,
             update: Some("update_agenda_item"),
-            delete: Some("delete_agenda_item"),
+            delete: Some("agenda_item"),
         },
         shown: &["space_id", "start_time", "end_time"],
     },
@@ -416,7 +366,7 @@ pub(super) const MODELS: &[Model] = &[
             list: Some("list_proposal_settings"),
             create: None,
             update: Some("move_proposal_settings"),
-            delete: None,
+            delete: Some("proposal_settings"),
         },
         shown: &["description", "allow_anonymous_proposals"],
     },
@@ -429,7 +379,7 @@ pub(super) const MODELS: &[Model] = &[
         created_stamp: None,
         modified_stamp: None,
         unique: &[],
-        tools: update_only("move_enrollment_config"),
+        tools: update_and_delete("move_enrollment_config", "enrollment_config"),
         shown: &["start_time", "end_time"],
     },
     Model {
@@ -450,7 +400,7 @@ pub(super) const MODELS: &[Model] = &[
         created_stamp: None,
         modified_stamp: Some("modification_time"),
         unique: &[],
-        tools: update_and_delete("admin_update_ticket_type", "delete_ticket_type"),
+        tools: update_and_delete("admin_update_ticket_type", "ticket_type"),
         shown: &["name"],
     },
 ];

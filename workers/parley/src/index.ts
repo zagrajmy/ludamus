@@ -4,7 +4,7 @@ import type { ParleyConversationAgent } from "./conversation-agent";
 import type { Env } from "./room-agent";
 import type { ParleySphereAgent } from "./sphere-agent";
 
-import { roomFromId } from "./access";
+import { roomFromId, type Room } from "./access";
 import {
   corsResponse,
   exchangeCapability,
@@ -13,6 +13,7 @@ import {
   MODERATION_AUDIENCE,
   originIsAllowed,
   revocationFromRequest,
+  roomDeletionFromRequest,
   threadPostFromRequest,
 } from "./auth";
 import { roomAgent } from "./room-agent";
@@ -21,6 +22,22 @@ export { ParleyConversationAgent } from "./conversation-agent";
 export { ParleyInboxAgent } from "./inbox-agent";
 export { ParleyEventAgent, ParleyOrganizersAgent, ParleySessionAgent } from "./session-agent";
 export { ParleySphereAgent } from "./sphere-agent";
+
+// Each room goes whole, and its sphere's feed forgets it. A room that never
+// existed is made and deleted at once, so a repeated deletion ends the same.
+async function deleteRooms(env: Env, rooms: Room[]): Promise<void> {
+  const bySphere = new Map<string, string[]>();
+  for (const room of rooms) {
+    await (await roomAgent(env, room)).erase();
+    if (room.kind !== "conversation") {
+      bySphere.set(room.sphere, [...(bySphere.get(room.sphere) ?? []), room.id]);
+    }
+  }
+  for (const [name, roomIds] of bySphere) {
+    const sphere = await getAgentByName<Env, ParleySphereAgent>(env.ParleySphereAgent, name);
+    await sphere.forgetRooms(roomIds);
+  }
+}
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -90,6 +107,14 @@ export default {
       if (room === null) return new Response("Unknown room", { status: 400 });
       const deleted = await (await roomAgent(env, room)).deleteAsStaff(order.messageId);
       return new Response(null, { status: deleted ? 204 : 404 });
+    }
+    if (url.pathname === "/rooms/delete" && request.method === "POST") {
+      const named = await roomDeletionFromRequest(request, env);
+      if (named instanceof Response) return named;
+      const rooms = named.map(roomFromId);
+      if (rooms.includes(null)) return new Response("Unknown room", { status: 400 });
+      await deleteRooms(env, rooms as Room[]);
+      return new Response(null, { status: 204 });
     }
     if (!originIsAllowed(request, env)) return new Response("Forbidden", { status: 403 });
     return (await routeAgentRequest(request, env)) ?? new Response("Not found", { status: 404 });

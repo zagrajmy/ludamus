@@ -138,7 +138,7 @@ fn looks_like_email(name: &str) -> bool {
 }
 
 /// Django's `EmailValidator`, as far as a form ever meets it.
-fn valid_email(address: &str) -> bool {
+pub(crate) fn valid_email(address: &str) -> bool {
     let Some((local, domain)) = address.rsplit_once('@') else {
         return false;
     };

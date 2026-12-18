@@ -1,9 +1,17 @@
-//! Deleting a row as Django's admin deletes one: the ORM's `Collector` walks every foreign key
-//! that reaches the row, deletes the rows whose key cascades (and theirs in turn), clears the
-//! keys set to `SET_NULL`, and refuses while a `PROTECT` key still points at something it would
-//! take. `LINKS` is every key of Django's models with its `on_delete`; the two `DO_NOTHING`
-//! keys (a chat's party and encounter, kept without a constraint) are left out, as Django
-//! leaves them.
+//! Deleting a row for good. The rows go as Django's admin deletes them: the ORM's `Collector`
+//! walks every foreign key that reaches the row, deletes the rows whose key cascades (and
+//! theirs in turn), clears the keys set to `SET_NULL`, and refuses while a `PROTECT` key still
+//! points at something it would take. `LINKS` is every key of Django's models with its
+//! `on_delete`.
+//!
+//! Beyond Django, which leaves them behind, what the removed rows kept outside the database
+//! goes too ([`Leftovers`]): every stored file no surviving row names, and every chat room of
+//! a removed sphere, event, session or conversation. That work is a [`Job::Purge`] queued in
+//! the delete's own transaction, so a crash after the commit cannot lose it.
+//!
+//! A chat names its party or encounter with `DO_NOTHING` and no constraint, so Django keeps it
+//! past its owner. Here a removed owner's chat is removed with it, unless a report made in it
+//! outlives the delete: then the chat stays for the report and only its members go.
 //!
 //! Every constraint is `DEFERRABLE INITIALLY DEFERRED` on both databases, as Django makes
 //! them, so the order of the deletes within the transaction does not matter.
@@ -11,6 +19,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use laravel::db::{self, sqlx::AssertSqlSafe};
+use serde::{Deserialize, Serialize};
+
+use crate::jobs::{self, Job};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum OnDelete {
@@ -322,13 +333,176 @@ async fn children(link: &Link, parents: &BTreeSet<i64>) -> laravel::Result<BTree
     .await
 }
 
-type Found = BTreeMap<&'static str, BTreeSet<i64>>;
+pub(crate) type Found = BTreeMap<&'static str, BTreeSet<i64>>;
 
-/// Django's `Collector.collect`: every row the cascade reaches, by table.
-async fn collect(table: &'static str, id: i64) -> laravel::Result<Found> {
-    let mut found = Found::new();
-    let mut pending: Vec<(&'static str, BTreeSet<i64>)> = vec![(table, BTreeSet::from([id]))];
+/// Every column that names a stored file: Django's `FileField`s and `ImageField`s.
+const MEDIA: &[(&str, &str)] = &[
+    ("cover_design", "preview"),
+    ("cover_design_asset", "image"),
+    ("encounter", "header_image"),
+    ("event", "cover_image"),
+    ("event", "logo"),
+    ("event_map_page", "image"),
+    ("guild", "logo"),
+    ("listing", "header_image"),
+    ("session", "cover_image"),
+    ("sphere", "logo"),
+    ("user", "uploaded_avatar"),
+];
+
+/// The columns through which a chat names the owner it may outlive.
+const CHAT_OWNERS: &[(&str, &str)] = &[("party", "party_id"), ("encounter", "encounter_id")];
+
+/// What removed rows leave outside the database.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Leftovers {
+    /// Stored names no surviving row uses.
+    pub files: Vec<String>,
+    /// Rooms on the chat Worker, by the ids it knows them by.
+    pub rooms: Vec<String>,
+    /// Spheres whose passes are taken back first, so nobody walks back into a deleted room.
+    pub spheres: Vec<i64>,
+}
+
+impl Leftovers {
+    const fn is_empty(&self) -> bool {
+        self.files.is_empty() && self.rooms.is_empty() && self.spheres.is_empty()
+    }
+
+    /// Queues the cleanup in the caller's transaction.
+    ///
+    /// # Errors
+    ///
+    /// Returns the database's error, which rolls the delete back.
+    pub(crate) async fn enqueue(&self) -> laravel::Result<()> {
+        if self.is_empty() {
+            return Ok(());
+        }
+        jobs::dispatch(&Job::Purge(self.clone())).await
+    }
+
+    /// Removes the files and the rooms. Every step repeats harmlessly, so a failed run is
+    /// simply run again.
+    ///
+    /// # Errors
+    ///
+    /// Returns why the storage or the Worker did not do its part, so the job runner retries.
+    pub(crate) async fn purge(&self, now: laravel::time::Timestamp) -> laravel::Result<()> {
+        // SAFETY: asked again here, after the commit: a row saved since the delete may name one
+        // of these files, and a file a row still names is never removed.
+        let named = stored_names(&Found::new()).await?;
+        for file in self.files.iter().filter(|file| !named.contains(*file)) {
+            crate::uploads::remove(file).await?;
+        }
+        for sphere_id in &self.spheres {
+            crate::parley_push::revoke(*sphere_id, crate::parley_push::REVOKE_EVERYONE, now).await?;
+        }
+        crate::parley_push::delete_rooms(&self.rooms, now).await?;
+        crate::note!(
+            files = self.files.len(),
+            rooms = self.rooms.len(),
+            "deleted rows cleaned up"
+        );
+        Ok(())
+    }
+}
+
+async fn texts_in(sql: String) -> laravel::Result<BTreeSet<String>> {
+    let rows = db::default_connection()?
+        .query(AssertSqlSafe(sql))
+        .select_as::<(String,)>()
+        .await?;
+    Ok(rows.into_iter().map(|(text,)| text).collect())
+}
+
+async fn pairs_in(sql: String) -> laravel::Result<Vec<(i64, i64)>> {
+    db::default_connection()?
+        .query(AssertSqlSafe(sql))
+        .select_as::<(i64, i64)>()
+        .await
+}
+
+/// Every stored name a row outside `removed` uses.
+async fn stored_names(removed: &Found) -> laravel::Result<BTreeSet<String>> {
+    let mut names = BTreeSet::new();
+    for (table, column) in MEDIA {
+        let spared = removed.get(table).map_or_else(String::new, |ids| {
+            format!(" AND {} NOT IN ({})", quoted(primary_key(table)), id_list(ids))
+        });
+        names.extend(
+            texts_in(format!(
+                "SELECT DISTINCT {column} FROM {table} WHERE {column} <> ''{spared}",
+                column = quoted(column),
+                table = quoted(table)
+            ))
+            .await?,
+        );
+    }
+    Ok(names)
+}
+
+/// What the rows of `found`, still in the database, would leave behind once deleted.
+pub(crate) async fn leftovers(found: &Found) -> laravel::Result<Leftovers> {
+    let mut files = BTreeSet::new();
+    for (table, column) in MEDIA {
+        if let Some(ids) = found.get(table) {
+            files.extend(
+                texts_in(format!(
+                    "SELECT DISTINCT {column} FROM {table} WHERE {column} <> '' AND {key} IN ({ids})",
+                    column = quoted(column),
+                    table = quoted(table),
+                    key = quoted(primary_key(table)),
+                    ids = id_list(ids)
+                ))
+                .await?,
+            );
+        }
+    }
+    if !files.is_empty() {
+        let kept = stored_names(found).await?;
+        files.retain(|file| !kept.contains(file));
+    }
+    let mut rooms = BTreeSet::new();
+    let mut spheres: BTreeSet<i64> = found.get("sphere").cloned().unwrap_or_default();
+    rooms.extend(spheres.iter().map(|sphere| format!("organizers:{sphere}")));
+    if let Some(events) = found.get("event") {
+        let placed = pairs_in(format!(
+            "SELECT id, sphere_id FROM event WHERE id IN ({})",
+            id_list(events)
+        ))
+        .await?;
+        for (event, sphere) in placed {
+            rooms.insert(format!("event:{sphere}:{event}"));
+            spheres.insert(sphere);
+        }
+    }
+    if let Some(sessions) = found.get("session") {
+        let placed = pairs_in(format!(
+            "SELECT s.id, e.sphere_id FROM session s JOIN event e ON e.id = s.event_id WHERE s.id IN ({})",
+            id_list(sessions)
+        ))
+        .await?;
+        for (session, sphere) in placed {
+            rooms.insert(format!("session:{sphere}:{session}"));
+            spheres.insert(sphere);
+        }
+    }
+    if let Some(chats) = found.get("parley_conversation") {
+        rooms.extend(chats.iter().map(|chat| format!("conversation:{chat}")));
+    }
+    Ok(Leftovers {
+        files: files.into_iter().collect(),
+        rooms: rooms.into_iter().collect(),
+        spheres: spheres.into_iter().collect(),
+    })
+}
+
+/// Django's `Collector.collect` from `pending`: every row the cascade reaches, by table.
+async fn walk(found: &mut Found, mut pending: Vec<(&'static str, BTreeSet<i64>)>) -> laravel::Result<()> {
     while let Some((parent, ids)) = pending.pop() {
+        if ids.is_empty() {
+            continue;
+        }
         let known = found.entry(parent).or_default();
         let fresh: BTreeSet<i64> = ids.difference(known).copied().collect();
         if fresh.is_empty() {
@@ -345,7 +519,39 @@ async fn collect(table: &'static str, id: i64) -> laravel::Result<Found> {
             }
         }
     }
-    Ok(found)
+    Ok(())
+}
+
+/// The chats of the owners the walk reached: those no surviving report was made in join the
+/// walk, and the rest are returned, to be emptied and kept.
+async fn take_chats(found: &mut Found) -> laravel::Result<BTreeSet<i64>> {
+    let mut chats = BTreeSet::new();
+    for (owner, column) in CHAT_OWNERS {
+        if let Some(owners) = found.get(owner) {
+            chats.extend(
+                ids_in(format!(
+                    "SELECT id FROM parley_conversation WHERE {column} IN ({})",
+                    id_list(owners)
+                ))
+                .await?,
+            );
+        }
+    }
+    let (mut taken, mut emptied) = (BTreeSet::new(), BTreeSet::new());
+    for chat in chats {
+        let reports = ids_in(format!("SELECT id FROM parley_report WHERE conversation_id = {chat}")).await?;
+        let going = found.get("parley_report");
+        if reports
+            .iter()
+            .all(|report| going.is_some_and(|going| going.contains(report)))
+        {
+            taken.insert(chat);
+        } else {
+            emptied.insert(chat);
+        }
+    }
+    walk(found, vec![("parley_conversation", taken)]).await?;
+    Ok(emptied)
 }
 
 /// The first table that holds a `PROTECT`ed row the delete would orphan: Django's
@@ -364,19 +570,59 @@ async fn protector(found: &Found) -> laravel::Result<Option<&'static str>> {
     Ok(None)
 }
 
+/// What deleting one row would do, read without changing anything.
+pub(crate) struct Plan {
+    found: Found,
+    /// Chats kept for the reports made in them; their members go.
+    emptied: BTreeSet<i64>,
+    /// The table whose rows refuse the delete, when any does.
+    pub(crate) protected_by: Option<&'static str>,
+    pub(crate) leftovers: Leftovers,
+}
+
+impl Plan {
+    /// Rows the delete would take, by table.
+    pub(crate) fn rows(&self) -> BTreeMap<&'static str, usize> {
+        self.found
+            .iter()
+            .filter(|(_, ids)| !ids.is_empty())
+            .map(|(table, ids)| (*table, ids.len()))
+            .collect()
+    }
+}
+
+/// Plans the delete of the row `id` of `table`, which exists.
+pub(crate) async fn plan(table: &'static str, id: i64) -> laravel::Result<Plan> {
+    let mut found = Found::new();
+    walk(&mut found, vec![(table, BTreeSet::from([id]))]).await?;
+    let emptied = take_chats(&mut found).await?;
+    Ok(Plan {
+        protected_by: protector(&found).await?,
+        leftovers: leftovers(&found).await?,
+        found,
+        emptied,
+    })
+}
+
 /// What a delete did.
 pub(crate) enum Deletion {
-    /// Rows deleted, by table.
-    Deleted(BTreeMap<&'static str, u64>),
+    /// Rows deleted, by table, and what was queued for removal outside the database.
+    Deleted(BTreeMap<&'static str, u64>, Leftovers),
     /// Nothing was deleted: rows of this table are protected from it.
     Protected(&'static str),
 }
 
-/// Deletes the row `id` of `table`, which exists, and everything Django's cascade takes with
-/// it, in the caller's transaction.
+/// Deletes the row `id` of `table`, which exists, everything Django's cascade takes with it
+/// and the chats of the owners it takes, in the caller's transaction, and queues the removal
+/// of what they leave outside the database.
 pub(crate) async fn delete(table: &'static str, id: i64) -> laravel::Result<Deletion> {
-    let found = collect(table, id).await?;
-    if let Some(protecting) = protector(&found).await? {
+    let Plan {
+        found,
+        emptied,
+        protected_by,
+        leftovers,
+    } = plan(table, id).await?;
+    if let Some(protecting) = protected_by {
         return Ok(Deletion::Protected(protecting));
     }
     for link in LINKS.iter().filter(|link| link.on_delete == OnDelete::SetNull) {
@@ -391,8 +637,20 @@ pub(crate) async fn delete(table: &'static str, id: i64) -> laravel::Result<Dele
             .await?;
         }
     }
+    if !emptied.is_empty() {
+        run(format!(
+            "DELETE FROM parley_conversation_member WHERE conversation_id IN ({})",
+            id_list(&emptied)
+        ))
+        .await?;
+        let kept: Vec<i64> = emptied.into_iter().collect();
+        crate::parley_push::sync_conversations(&kept).await?;
+    }
     let mut rows = BTreeMap::new();
     for (reached, ids) in &found {
+        if ids.is_empty() {
+            continue;
+        }
         let deleted = run(format!(
             "DELETE FROM {} WHERE {} IN ({})",
             quoted(reached),
@@ -402,5 +660,6 @@ pub(crate) async fn delete(table: &'static str, id: i64) -> laravel::Result<Dele
         .await?;
         rows.insert(*reached, deleted);
     }
-    Ok(Deletion::Deleted(rows))
+    leftovers.enqueue().await?;
+    Ok(Deletion::Deleted(rows, leftovers))
 }

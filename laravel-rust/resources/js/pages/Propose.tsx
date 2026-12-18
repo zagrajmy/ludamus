@@ -821,7 +821,7 @@ function DetailsStep({
       </div>
       {data.privateFields.length > 0 && (
         <section
-          className="border-t border-border bg-proposal-surface dark:bg-black/25 px-6 py-4"
+          className="border-t border-border bg-proposal-surface dark:bg-neutral-950/25 px-6 py-4"
           aria-labelledby="propose-private-heading"
         >
           <h3

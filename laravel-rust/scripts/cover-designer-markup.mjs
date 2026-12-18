@@ -30,6 +30,15 @@ for language in ("en", "pl"):
         out[language] = str(render_cover_designer("__ID__", designs=Designs(), crop="top-and-bottom"))
 print(json.dumps(out))
 `;
+function withoutLoaders(html) {
+  let current = html;
+  let previous;
+  do {
+    previous = current;
+    current = current.replaceAll(/<\/?(script|link)\b[^>]*>/gi, "");
+  } while (current !== previous);
+  return current;
+}
 const python = path.join(repository, ".venv", "bin", "python");
 const rendered = JSON.parse(
   execFileSync(python, ["-c", render], { cwd: repository, encoding: "utf-8" }),
@@ -37,10 +46,7 @@ const rendered = JSON.parse(
 for (const [language, html] of Object.entries(rendered)) {
   const start = html.indexOf("<dialog");
   const end = html.indexOf("</dialog>") + "</dialog>".length;
-  const markup = html
-    .slice(start, end)
-    .replaceAll(/<(script|link)\b[^>]*>(<\/script>)?/g, "")
-    .replaceAll(/\n\s*\n/g, "\n");
+  const markup = withoutLoaders(html.slice(start, end)).replaceAll(/\n\s*\n/g, "\n");
   writeFileSync(
     path.join(root, "resources/js/cover-designer", `dialog.${language}.html`),
     `${markup}\n`,

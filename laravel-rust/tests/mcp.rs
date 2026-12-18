@@ -86,6 +86,16 @@ mod mcp {
         })
     }
 
+    /// The arguments of a `hard_delete` that names its row back.
+    fn hard(model: &str, sphere_id: Option<i64>, pk: &impl serde::Serialize) -> Value {
+        let pk = json!(pk);
+        let mut arguments = json!({ "model": model, "pk": pk, "confirm": format!("{model} {pk}") });
+        if let Some(sphere_id) = sphere_id {
+            arguments["sphere_id"] = json!(sphere_id);
+        }
+        arguments
+    }
+
     struct Events {
         ours: i64,
         foreign: i64,
@@ -2133,7 +2143,7 @@ mod mcp {
         Ok(())
     }
 
-    /// Django's admin User delete through `delete_user`: the account, the companion it manages
+    /// Django's admin User delete through `hard_delete`: the account, the companion it manages
     /// and every row that cascades from either go in one transaction, with its sign-in sessions;
     /// rows that only name it stay without it; the other accounts' rows are untouched.
     #[laravel::test(app = mcp_app)]
@@ -2151,12 +2161,12 @@ mod mcp {
                 "Authorization",
                 format!("Bearer {}", organizer_token(MANAGER, 1, event)),
             )
-            .json(call("delete_user", &json!({ "user": "user3" })))
+            .json(call("hard_delete", &hard("user", None, &STRANGER)))
             .await
             .assert_json_path("error.code", -32602);
         app.post("/mcp/")
             .header("Authorization", &maintainer)
-            .json(call("delete_user", &json!({ "user": "nobody" })))
+            .json(call("hard_delete", &hard("user", None, &999)))
             .await
             .assert_json_path("result.isError", true)
             .assert_json_path("result.content.0.text", "Resource not found");
@@ -2165,13 +2175,13 @@ mod mcp {
         let deleted = outcome(
             &app.post("/mcp/")
                 .header("Authorization", &maintainer)
-                .json(call("delete_user", &json!({ "user": "USER3" })))
+                .json(call("hard_delete", &hard("user", None, &STRANGER)))
                 .await
                 .assert_json_path("result.isError", false)
                 .json(),
         );
         assert_eq!(
-            deleted["deleted_user_ids"],
+            deleted["accounts"],
             json!([3, 4]),
             "the companion goes with its manager"
         );
@@ -2264,7 +2274,7 @@ mod mcp {
         tool("list_tags", json!({ "search": "MORK" }))
             .await
             .assert_json_path_where::<String>("result.content.0.text", |text| text.contains("Mork Borg"));
-        tool("delete_tag", json!({ "pk": 999 }))
+        tool("hard_delete", hard("tag", None, &999))
             .await
             .assert_json_path("result.content.0.text", "Resource not found");
         Ok(())
@@ -2412,7 +2422,7 @@ mod mcp {
         )
         .await
         .assert_json_path("result.content.0.text", "Resource not found");
-        tool("delete_enrollment_config", with(json!({ "pk": foreign })))
+        tool("hard_delete", hard("enrollment_config", Some(1), &foreign))
             .await
             .assert_json_path("result.content.0.text", "Resource not found");
         let updated = outcome(
@@ -2589,7 +2599,7 @@ mod mcp {
         )
         .insert()
         .await?;
-        tool("delete_encounter", json!({ "sphere_id": 1, "pk": 7 }))
+        tool("hard_delete", hard("encounter", Some(1), &7))
             .await
             .assert_json_path("result.content.0.text", "Resource not found");
         tool(
@@ -2598,7 +2608,7 @@ mod mcp {
         )
         .await
         .assert_json_path("result.isError", false);
-        tool("delete_encounter", json!({ "sphere_id": 2, "pk": 7 }))
+        tool("hard_delete", hard("encounter", Some(2), &7))
             .await
             .assert_json_path("result.isError", false);
         assert_eq!(count("SELECT COUNT(*) FROM encounter WHERE id = $1", 7).await?, 0);
@@ -3049,14 +3059,14 @@ mod mcp {
             count("SELECT session_id FROM agenda_item WHERE id = $1", placed).await?,
             other
         );
-        tool("delete_agenda_item", json!({ "sphere_id": 2, "pk": placed }))
+        tool("hard_delete", hard("agenda_item", Some(2), &placed))
             .await
             .assert_json_path("result.content.0.text", not_found);
         assert_eq!(
             count("SELECT COUNT(*) FROM agenda_item WHERE id = $1", placed).await?,
             1
         );
-        tool("delete_agenda_item", json!({ "sphere_id": 1, "pk": placed }))
+        tool("hard_delete", hard("agenda_item", Some(1), &placed))
             .await
             .assert_json_path("result.isError", false);
         assert_eq!(
@@ -3361,12 +3371,8 @@ mod mcp {
             category,
         } = placed_programme(&events).await?;
 
-        for (name, pk) in [
-            ("delete_session", talk),
-            ("delete_space", room),
-            ("delete_facilitator", host),
-        ] {
-            tool(name, json!({ "sphere_id": 2, "pk": pk }))
+        for (model, pk) in [("session", talk), ("space", room), ("facilitator", host)] {
+            tool("hard_delete", hard(model, Some(2), &pk))
                 .await
                 .assert_json_path("result.content.0.text", not_found);
         }
@@ -3375,7 +3381,7 @@ mod mcp {
             2
         );
 
-        tool("delete_session", json!({ "sphere_id": 1, "pk": talk }))
+        tool("hard_delete", hard("session", Some(1), &talk))
             .await
             .assert_json_path("result.isError", false);
         assert_eq!(count("SELECT COUNT(*) FROM session WHERE id = $1", talk).await?, 0);
@@ -3392,7 +3398,7 @@ mod mcp {
             1,
             "the other session keeps its host"
         );
-        tool("delete_space", json!({ "sphere_id": 1, "pk": room }))
+        tool("hard_delete", hard("space", Some(1), &room))
             .await
             .assert_json_path("result.isError", false);
         assert_eq!(
@@ -3401,14 +3407,14 @@ mod mcp {
             "a room takes its placements, as Django's cascade does"
         );
         assert_eq!(count("SELECT COUNT(*) FROM session WHERE id = $1", kept).await?, 1);
-        tool("delete_facilitator", json!({ "sphere_id": 1, "pk": host }))
+        tool("hard_delete", hard("facilitator", Some(1), &host))
             .await
             .assert_json_path("result.isError", false);
         assert_eq!(
             count("SELECT COUNT(*) FROM session_facilitators WHERE session_id = $1", kept).await?,
             0
         );
-        tool("delete_proposal_category", json!({ "sphere_id": 1, "pk": category }))
+        tool("hard_delete", hard("proposal_category", Some(1), &category))
             .await
             .assert_json_path("result.isError", false);
         assert_eq!(
@@ -3439,26 +3445,26 @@ mod mcp {
             .await
             .json(),
         );
-        tool("delete_site", json!({ "pk": 1 })).await.assert_json_path(
+        tool("hard_delete", hard("site", None, &1)).await.assert_json_path(
             "result.content.0.text",
             "Cannot delete the site: rows of sphere are protected from it.",
         );
         assert_eq!(count("SELECT COUNT(*) FROM django_site WHERE id = $1", 1).await?, 1);
-        tool("delete_event", json!({ "sphere_id": 1, "pk": events.foreign }))
+        tool("hard_delete", hard("event", Some(1), &events.foreign))
             .await
             .assert_json_path("result.content.0.text", not_found);
-        tool("delete_ticket_type", json!({ "sphere_id": 2, "pk": ticket["id"] }))
+        tool("hard_delete", hard("ticket_type", Some(2), &ticket["id"]))
             .await
             .assert_json_path("result.content.0.text", not_found);
         assert_eq!(
             count("SELECT COUNT(*) FROM ticket_type WHERE event_id = $1", events.ours).await?,
             1
         );
-        tool("delete_ticket_type", json!({ "sphere_id": 1, "pk": ticket["id"] }))
+        tool("hard_delete", hard("ticket_type", Some(1), &ticket["id"]))
             .await
             .assert_json_path("result.isError", false);
         insert_space(events.ours, "hall").await?;
-        tool("delete_event", json!({ "sphere_id": 1, "pk": events.ours }))
+        tool("hard_delete", hard("event", Some(1), &events.ours))
             .await
             .assert_json_path("result.isError", false);
         assert_eq!(
@@ -3466,10 +3472,10 @@ mod mcp {
             0
         );
 
-        tool("delete_sphere", json!({ "sphere_id": 1, "pk": 2 }))
+        tool("hard_delete", hard("sphere", Some(1), &2))
             .await
             .assert_json_path("result.content.0.text", not_found);
-        tool("delete_sphere", json!({ "sphere_id": 2, "pk": 2 }))
+        tool("hard_delete", hard("sphere", Some(2), &2))
             .await
             .assert_json_path("result.isError", false);
         assert_eq!(
@@ -3477,7 +3483,7 @@ mod mcp {
             0
         );
         assert_eq!(count("SELECT COUNT(*) FROM sphere WHERE id = $1", 1).await?, 1);
-        tool("delete_site", json!({ "pk": 2 }))
+        tool("hard_delete", hard("site", None, &2))
             .await
             .assert_json_path("result.isError", false);
         Ok(())
@@ -3618,24 +3624,8 @@ mod mcp {
             "public/none"
         );
 
-        let account = outcome(
-            &tool("create_user", json!({ "username": "newcomer", "slug": "newcomer" }))
-                .await
-                .json(),
-        );
+        let account = outcome(&tool("create_user", json!({ "email": "buyer@new.test" })).await.json());
         let account_id = account["id"].as_i64().unwrap_or_default();
-        assert_eq!(
-            count(
-                "SELECT COUNT(*) FROM \"user\" WHERE id = $1 AND is_active AND NOT is_staff AND password LIKE '!%'",
-                account_id
-            )
-            .await?,
-            1,
-            "active, not staff, and with no password to sign in by"
-        );
-        tool("create_user", json!({ "username": "newcomer", "slug": "other" }))
-            .await
-            .assert_json_path("result.content.0.text", "A account with this username already exists.");
 
         let order = |sphere_id: i64, event_id: i64| {
             json!({ "sphere_id": sphere_id, "event_id": event_id, "reference": "ORD-1", "currency": "PLN",
@@ -3662,6 +3652,116 @@ mod mcp {
         assert_eq!(
             count("SELECT COUNT(*) FROM parley_report WHERE sphere_id = $1", 1).await?,
             1
+        );
+        Ok(())
+    }
+
+    /// The address is needed and well formed; a password, a username or a right is not taken.
+    #[laravel::test(app = mcp_app)]
+    async fn an_account_is_not_made_without_an_address_or_with_a_password(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        let maintainer = maintainer();
+        let before = count("SELECT COUNT(*) FROM \"user\" WHERE id > $1", 0).await?;
+        for bad in [
+            json!({}),
+            json!({ "email": "" }),
+            json!({ "email": "not an address" }),
+            json!({ "email": "a@b" }),
+            json!({ "email": "new@panel.test", "password": "hunter2" }),
+            json!({ "email": "new@panel.test", "username": "auth0|someone" }),
+            json!({ "email": "new@panel.test", "is_staff": true }),
+        ] {
+            let body = app
+                .post("/mcp/")
+                .header("Authorization", &maintainer)
+                .json(call("create_user", &bad))
+                .await
+                .json();
+            assert_eq!(body["result"]["isError"], true, "{body}");
+            let message = body["result"]["content"][0]["text"].as_str().unwrap_or_default();
+            assert!(message.starts_with("Invalid arguments"), "{bad}: {message}");
+        }
+        assert_eq!(count("SELECT COUNT(*) FROM \"user\" WHERE id > $1", 0).await?, before);
+        Ok(())
+    }
+
+    /// An account made by staff has no password and no identity: only its claim link leads in.
+    /// The address is needed, well formed and nobody else's in any letter case, a pending
+    /// change included; a password is neither taken nor given back.
+    #[laravel::test(app = mcp_app)]
+    async fn a_made_account_is_reached_by_its_claim_link_only(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        sequences_follow_the_seed().await?;
+        let maintainer = maintainer();
+        let tool = |arguments: Value| {
+            app.post("/mcp/")
+                .header("Authorization", &maintainer)
+                .json(call("create_user", &arguments))
+        };
+        let refused = |body: Value| {
+            assert_eq!(body["result"]["isError"], true, "{body}");
+            body["result"]["content"][0]["text"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned()
+        };
+        let before = count("SELECT COUNT(*) FROM \"user\" WHERE id > $1", 0).await?;
+
+        let made = outcome(
+            &tool(json!({ "email": " New@Panel.test ", "name": "New Person", "language": "pl" }))
+                .await
+                .json(),
+        );
+        let id = made["id"].as_i64().unwrap_or_default();
+        assert_eq!(made["email"], "New@Panel.test");
+        assert_eq!(made["slug"], "new-person");
+        assert!(
+            made.get("password").is_none() && made.get("username").is_none(),
+            "{made}"
+        );
+        assert_eq!(
+            count(
+                "SELECT COUNT(*) FROM \"user\" WHERE id = $1 AND user_type = 'connected' AND password LIKE '!%'
+                    AND username LIKE 'connected|%' AND NOT email_verified AND NOT is_staff AND NOT is_superuser
+                    AND manager_id IS NULL AND language = 'pl' AND name = 'New Person'",
+                id
+            )
+            .await?,
+            1,
+            "no password matches, no identity is named, and no right is given"
+        );
+        let token = db::query!("SELECT claim_token FROM \"user\" WHERE id = {id}")
+            .scalar::<String>()
+            .await?
+            .unwrap_or_default();
+        assert_eq!(token.len(), 64);
+        assert_eq!(made["claim_url"], format!("https://panel.test/crowd/claim/{token}/"));
+        let page = app.get(format!("/crowd/claim/{token}/")).await;
+        assert_eq!(
+            page.assert_inertia().prop("claimable"),
+            Some(&json!({ "name": "New Person", "managerName": "" })),
+            "the link opens the claim page"
+        );
+
+        let duplicate = "An account already has or is confirming this address; see find_users.";
+        assert_eq!(
+            refused(tool(json!({ "email": "NEW@panel.TEST" })).await.json()),
+            duplicate
+        );
+        db::query!(
+            "UPDATE \"user\" SET pending_email = 'Soon@Panel.test', email_verification_sent_at = '2099-01-01 00:00:00'
+              WHERE id = {id}"
+        )
+        .update()
+        .await?;
+        assert_eq!(
+            refused(tool(json!({ "email": "soon@panel.test" })).await.json()),
+            duplicate
+        );
+        assert_eq!(
+            count("SELECT COUNT(*) FROM \"user\" WHERE id > $1", 0).await?,
+            before.saturating_add(1),
+            "a refusal makes no account"
         );
         Ok(())
     }

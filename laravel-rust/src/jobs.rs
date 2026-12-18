@@ -110,6 +110,9 @@ pub enum Job {
         event_id: i64,
         integration_id: i64,
     },
+    /// What hard-deleted rows left outside the database (`cascade.rs`): their stored files
+    /// and their chat rooms.
+    Purge(crate::cascade::Leftovers),
     /// One of Django's periodic sweeps (`inits/sweeps.py`).
     Sweep { sweep: Sweep },
 }
@@ -323,6 +326,7 @@ impl Job {
             Self::FaultReport { .. } => "fault_report",
             Self::Import { .. } => "import",
             Self::KonwencikExport { .. } => "konwencik_export",
+            Self::Purge(_) => "purge",
             Self::Sweep { sweep } => sweep.name(),
         }
     }
@@ -339,7 +343,8 @@ impl Job {
             | Self::PromotionalMail { .. }
             | Self::FaultReport { .. }
             | Self::Import { .. }
-            | Self::KonwencikExport { .. } => true,
+            | Self::KonwencikExport { .. }
+            | Self::Purge(_) => true,
             Self::Sweep { sweep } => sweep.leaves_the_database(),
             Self::AnnouncementFanout { .. } | Self::ExpireOffer { .. } => false,
         }
@@ -358,6 +363,7 @@ impl Job {
             | Self::FaultReport { .. }
             | Self::Import { .. }
             | Self::KonwencikExport { .. }
+            | Self::Purge(_)
             | Self::Sweep { .. } => UnderCron::Queued,
         }
     }
@@ -375,7 +381,8 @@ impl Job {
             | Self::PromotionalMail { .. }
             | Self::FaultReport { .. }
             | Self::Import { .. }
-            | Self::KonwencikExport { .. } => None,
+            | Self::KonwencikExport { .. }
+            | Self::Purge(_) => None,
         }
     }
 }
@@ -804,6 +811,7 @@ async fn perform(job: &Job, now: Timestamp) -> laravel::Result<()> {
             }
         }
         Job::Import { .. } | Job::KonwencikExport { .. } => perform_asked(job).await?,
+        Job::Purge(leftovers) => leftovers.purge(now).await?,
         Job::Sweep { sweep } => {
             let handled = run_sweep(*sweep, now).await?;
             crate::note!(sweep = sweep.name(), handled, "sweep ran");
@@ -836,6 +844,7 @@ async fn perform_asked(job: &Job) -> laravel::Result<()> {
         | Job::StripeRefund { .. }
         | Job::PromotionalMail { .. }
         | Job::FaultReport { .. }
+        | Job::Purge(_)
         | Job::Sweep { .. } => Ok(()),
     }
 }

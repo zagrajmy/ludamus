@@ -6,6 +6,7 @@
 //! own `tools/list`, kept in `resources/mcp/`.
 
 mod admin;
+mod deletes;
 mod events;
 mod imports;
 mod konwencik;
@@ -130,22 +131,19 @@ const TOOLS: &[(&str, Kind)] = &[
     ("delete_reported_messages", Kind::Maintainer),
     ("send_statement_of_reasons", Kind::Maintainer),
     ("set_user_age_band", Kind::Maintainer),
-    ("delete_user", Kind::Maintainer),
+    ("create_user", Kind::Maintainer),
     ("find_users", Kind::Maintainer),
     ("find_events", Kind::Maintainer),
     ("list_enrollment_configs", Kind::Maintainer),
     ("create_enrollment_config", Kind::Maintainer),
     ("update_enrollment_config", Kind::Maintainer),
-    ("delete_enrollment_config", Kind::Maintainer),
     ("update_proposal_settings", Kind::Maintainer),
-    ("delete_proposal_settings", Kind::Maintainer),
     ("list_ticket_types", Kind::Maintainer),
     ("create_ticket_type", Kind::Maintainer),
     ("update_ticket_type", Kind::Maintainer),
     ("refund_ticket_order", Kind::Maintainer),
     ("set_admin_image", Kind::Maintainer),
     ("set_session_field_value", Kind::Maintainer),
-    ("delete_encounter", Kind::Maintainer),
 ];
 
 const MAINTAINER_CATALOG: &str = include_str!("../../../resources/mcp/maintainer.jsonl");
@@ -159,6 +157,7 @@ fn kind(name: &str) -> Option<Kind> {
         .find(|(known, _)| *known == name)
         .map(|(_, kind)| *kind)
         .or_else(|| records::find(name).map(|_| Kind::Maintainer))
+        .or_else(|| deletes::NAMES.contains(&name).then_some(Kind::Maintainer))
 }
 
 /// Whether the tier's endpoint serves the tool at all.
@@ -186,6 +185,7 @@ pub(crate) fn describe(scope: Scope) -> Vec<Value> {
         .collect();
     if scope == Scope::Maintainer {
         tools.extend(records::describe());
+        tools.extend(deletes::describe());
     }
     tools
 }
@@ -225,22 +225,19 @@ async fn run(actor: &Actor, name: &str, args: Args) -> Outcome {
         "delete_reported_messages" => admin::delete_reported_messages(args).await,
         "send_statement_of_reasons" => admin::send_statement_of_reasons(args).await,
         "set_user_age_band" => admin::set_user_age_band(args).await,
-        "delete_user" => admin::delete_user(args).await,
+        "create_user" => admin::create_user(args).await,
         "find_users" => staff::find_users(args).await,
         "find_events" => staff::find_events(args).await,
         "list_enrollment_configs" => staff::list_enrollment_configs(args).await,
         "create_enrollment_config" => staff::create_enrollment_config(args).await,
         "update_enrollment_config" => staff::update_enrollment_config(args).await,
-        "delete_enrollment_config" => staff::delete_enrollment_config(args).await,
         "update_proposal_settings" => staff::update_proposal_settings(args).await,
-        "delete_proposal_settings" => staff::delete_proposal_settings(args).await,
         "list_ticket_types" => staff::list_ticket_types(args).await,
         "create_ticket_type" => staff::create_ticket_type(args).await,
         "update_ticket_type" => staff::update_ticket_type(args).await,
         "refund_ticket_order" => staff::refund_ticket_order(args).await,
         "set_admin_image" => staff::set_admin_image(args).await,
         "set_session_field_value" => staff::set_session_field_value(args).await,
-        "delete_encounter" => staff::delete_encounter(args).await,
         "create_announcement" => sphere::create_announcement(args).await,
         "update_announcement" => sphere::update_announcement(args).await,
         "delete_announcement" => sphere::delete_announcement(args).await,
@@ -282,7 +279,9 @@ async fn run(actor: &Actor, name: &str, args: Args) -> Outcome {
         "delete_map" => programme::delete_map(actor, args).await,
         _ => match records::find(name) {
             Some((model, action)) => records::call(model, action, args).await,
-            None => Ok(Err(ToolError::NotFound)),
+            None => deletes::call(actor, name, args)
+                .await
+                .unwrap_or(Ok(Err(ToolError::NotFound))),
         },
     }
 }
@@ -324,6 +323,7 @@ mod tests {
             .lines()
             .filter_map(|line| line.split('"').nth(3).map(str::to_owned))
             .chain(records::names().map(str::to_owned))
+            .chain(deletes::NAMES.map(str::to_owned))
             .collect();
         let django_end = maintainer.len().saturating_sub(admin.len());
         assert_eq!(maintainer.get(..own.len()), Some(own.map(str::to_owned).as_slice()));
@@ -335,7 +335,10 @@ mod tests {
         );
         assert_eq!(
             organizer.len().saturating_add(own.len()).saturating_add(admin.len()),
-            TOOLS.len().saturating_add(records::names().count())
+            TOOLS
+                .len()
+                .saturating_add(records::names().count())
+                .saturating_add(deletes::NAMES.len())
         );
         let django_order: Vec<&str> = ORGANIZER_CATALOG
             .lines()

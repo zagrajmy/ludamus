@@ -585,12 +585,20 @@ pub(crate) async fn edit(
 
 /// One change-log entry, in the shape Django's `log_facilitator_changes` stores.
 async fn log_changes(panel: &Panel, facilitator_id: i64, changes: &[serde_json::Value]) -> laravel::Result<()> {
+    log_changes_by((panel.event.id, panel.user_id), facilitator_id, changes).await
+}
+
+/// [`log_changes`] for the event and the acting account named outright.
+async fn log_changes_by(
+    (event_id, user_id): (i64, i64),
+    facilitator_id: i64,
+    changes: &[serde_json::Value],
+) -> laravel::Result<()> {
     if changes.is_empty() {
         return Ok(());
     }
     let changes = serde_json::Value::Array(changes.to_vec()).to_string();
     let now = stored(laravel::now().timestamp());
-    let (event_id, user_id) = (panel.event.id, panel.user_id);
     let changes = crate::dialect::JsonText(&changes);
     db::query!(
         "INSERT INTO facilitator_change_log (changes, creation_time, event_id, facilitator_id, user_id)
@@ -702,15 +710,9 @@ fn back(panel: &Panel, request: &Request) -> String {
 }
 
 #[derive(db::FromRow)]
-struct SessionCounts {
-    live: i64,
-    deleted: i64,
-}
-
-enum Deletion {
-    Missing,
-    NamedOn(SessionCounts),
-    Deleted,
+pub(crate) struct SessionCounts {
+    pub(crate) live: i64,
+    pub(crate) deleted: i64,
 }
 
 #[expect(
@@ -741,12 +743,20 @@ fn named_on_message(panel: &Panel, counts: &SessionCounts) -> String {
         .replace("{bin_link}", &locale.t("proposal bin"))
 }
 
-/// Django's `FacilitatorPanelService.delete`: refused while the facilitator is named on any
-/// session, deleted ones included.
-async fn delete_one(panel: &Panel, facilitator_slug: &str) -> laravel::Result<Deletion> {
-    let event_id = panel.event.id;
-    let now = panel.context.now_stored();
+/// What a facilitator's deletion came to.
+pub(crate) enum Deletion {
+    Missing,
+    NamedOn(SessionCounts),
+    Deleted,
+}
 
+/// Django's `FacilitatorPanelService.delete` by `user_id`: refused while the facilitator is
+/// named on any session, deleted ones included.
+pub(crate) async fn soft_delete(
+    (event_id, user_id): (i64, i64),
+    facilitator_slug: &str,
+    now: &Stamp,
+) -> laravel::Result<Deletion> {
     // NOTE: the transaction holds SQLite's write lock from its first statement, so the count
     // and the update see the same rows only because Django's writers queue on that lock too.
     let outcome = write::transaction(async |tx| {
@@ -773,7 +783,7 @@ async fn delete_one(panel: &Panel, facilitator_slug: &str) -> laravel::Result<De
         )
         .update()
         .await?;
-        log_changes(panel, id, &[change("deleted", "", DELETED_LOG_VALUE)]).await?;
+        log_changes_by((event_id, user_id), id, &[change("deleted", "", DELETED_LOG_VALUE)]).await?;
         Ok(Deletion::Deleted)
     })
     .await?;
@@ -782,7 +792,7 @@ async fn delete_one(panel: &Panel, facilitator_slug: &str) -> laravel::Result<De
             crate::note!(event_id, facilitator = %facilitator_slug, live = counts.live, deleted = counts.deleted, "facilitator delete refused");
         }
         Deletion::Deleted => {
-            crate::note!(event_id, facilitator = %facilitator_slug, user_id = panel.user_id, "facilitator deleted");
+            crate::note!(event_id, facilitator = %facilitator_slug, user_id, "facilitator deleted");
         }
         Deletion::Missing => {}
     }
@@ -795,7 +805,8 @@ pub(crate) async fn destroy(
 ) -> laravel::Result<Response> {
     let panel = panel!(request, slug, true);
     let back = back(&panel, &request);
-    match delete_one(&panel, &facilitator_slug).await? {
+    let now = panel.context.now_stored();
+    match soft_delete((panel.event.id, panel.user_id), &facilitator_slug, &now).await? {
         Deletion::Missing => not_found(&panel),
         Deletion::NamedOn(counts) => {
             inertia::flash("error", named_on_message(&panel, &counts))?;
@@ -808,9 +819,9 @@ pub(crate) async fn destroy(
     }
 }
 
-/// Django's `FacilitatorPanelService.restore`: the dead row back, and who did it logged.
-async fn restore_one(panel: &Panel, facilitator_slug: &str) -> laravel::Result<bool> {
-    let event_id = panel.event.id;
+/// Django's `FacilitatorPanelService.restore` by `user_id`: the dead row back, and who did it
+/// logged.
+pub(crate) async fn restore_deleted((event_id, user_id): (i64, i64), facilitator_slug: &str) -> laravel::Result<bool> {
     let restored = write::transaction(async |tx| {
         let Some(row) = facilitator(event_id, facilitator_slug, true).await? else {
             return Ok(false);
@@ -819,12 +830,12 @@ async fn restore_one(panel: &Panel, facilitator_slug: &str) -> laravel::Result<b
         db::query!(tx, "UPDATE facilitator SET deleted_at = NULL WHERE id = {id}")
             .update()
             .await?;
-        log_changes(panel, id, &[change("deleted", DELETED_LOG_VALUE, "")]).await?;
+        log_changes_by((event_id, user_id), id, &[change("deleted", DELETED_LOG_VALUE, "")]).await?;
         Ok(true)
     })
     .await?;
     if restored {
-        crate::note!(event_id, facilitator = %facilitator_slug, user_id = panel.user_id, "facilitator restored");
+        crate::note!(event_id, facilitator = %facilitator_slug, user_id, "facilitator restored");
     }
     Ok(restored)
 }
@@ -835,7 +846,7 @@ pub(crate) async fn restore(
 ) -> laravel::Result<Response> {
     let panel = panel!(request, slug, true);
     let back = back(&panel, &request);
-    if !restore_one(&panel, &facilitator_slug).await? {
+    if !restore_deleted((panel.event.id, panel.user_id), &facilitator_slug).await? {
         return not_found(&panel);
     }
     inertia::flash("success", panel.t("Facilitator restored."))?;
@@ -938,9 +949,15 @@ enum Outcome {
 
 async fn apply(panel: &Panel, action: BulkAction, facilitator_slug: &str) -> laravel::Result<Outcome> {
     let found = match action {
-        BulkAction::Restore => restore_one(panel, facilitator_slug).await?,
+        BulkAction::Restore => restore_deleted((panel.event.id, panel.user_id), facilitator_slug).await?,
         BulkAction::MarkGuest => mark_guest_one(panel, facilitator_slug).await?,
-        BulkAction::Delete => match delete_one(panel, facilitator_slug).await? {
+        BulkAction::Delete => match soft_delete(
+            (panel.event.id, panel.user_id),
+            facilitator_slug,
+            &panel.context.now_stored(),
+        )
+        .await?
+        {
             Deletion::Deleted => true,
             Deletion::Missing => false,
             Deletion::NamedOn(_) => return Ok(Outcome::Refused),

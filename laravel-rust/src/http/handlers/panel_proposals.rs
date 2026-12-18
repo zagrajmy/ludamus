@@ -691,17 +691,15 @@ struct Placed {
     end_time: Stamp,
 }
 
-/// Django's `SessionDeletionService.soft_delete`: a placed session leaves the timetable
-/// first (back to pending, with the unassignment logged), then the row is marked deleted.
-pub(crate) async fn destroy(
-    Params((slug, proposal_id)): Params<(String, i64)>,
-    request: Request,
-) -> laravel::Result<Response> {
-    let panel = panel!(request, slug, true);
-    let back = back_to_list(&panel, &request);
-    let (event_id, user_id) = (panel.event.id, panel.user_id);
-    let now = panel.context.now_stored();
-    let deleted = write::transaction(async |tx| {
+/// Django's `SessionDeletionService.soft_delete` by `user_id`: a placed session leaves the
+/// timetable first (back to pending, with the unassignment logged), then the row is marked
+/// deleted. `false` when the event has no such live session.
+pub(crate) async fn soft_delete(
+    (event_id, user_id): (i64, i64),
+    proposal_id: i64,
+    now: &Stamp,
+) -> laravel::Result<bool> {
+    write::transaction(async |tx| {
         let alive = db::query!(
             tx,
             "SELECT id FROM session WHERE id = {proposal_id} AND event_id = {event_id} AND deleted_at IS NULL"
@@ -749,8 +747,29 @@ pub(crate) async fn destroy(
             .await?;
         Ok(true)
     })
+    .await
+}
+
+/// Django's `SessionDeletionService.restore`: `false` when the event has no such deleted session.
+pub(crate) async fn restore_deleted(event_id: i64, proposal_id: i64) -> laravel::Result<bool> {
+    let restored = db::query!(
+        "UPDATE session SET deleted_at = NULL
+         WHERE id = {proposal_id} AND event_id = {event_id} AND deleted_at IS NOT NULL"
+    )
+    .update()
     .await?;
-    if !deleted {
+    Ok(restored > 0)
+}
+
+pub(crate) async fn destroy(
+    Params((slug, proposal_id)): Params<(String, i64)>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let panel = panel!(request, slug, true);
+    let back = back_to_list(&panel, &request);
+    let (event_id, user_id) = (panel.event.id, panel.user_id);
+    let now = panel.context.now_stored();
+    if !soft_delete((event_id, user_id), proposal_id, &now).await? {
         return not_found(&panel, back);
     }
     crate::note!(event_id, session_id = proposal_id, user_id, "proposal deleted");
@@ -765,13 +784,7 @@ pub(crate) async fn restore(
     let panel = panel!(request, slug, true);
     let back = back_to_list(&panel, &request);
     let event_id = panel.event.id;
-    let restored = db::query!(
-        "UPDATE session SET deleted_at = NULL
-         WHERE id = {proposal_id} AND event_id = {event_id} AND deleted_at IS NOT NULL"
-    )
-    .update()
-    .await?;
-    if restored == 0 {
+    if !restore_deleted(event_id, proposal_id).await? {
         return not_found(&panel, back);
     }
     crate::note!(

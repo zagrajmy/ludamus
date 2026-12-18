@@ -1,14 +1,13 @@
 //! Django admin's change forms for the models no page edits, as maintainer tools: a model is
 //! described once (its table, the sphere a row belongs to, the fields staff may set) and
-//! answers `list_*`, `create_*`, `update_*` and `delete_*` from that description, with its
-//! catalog entry written from it too. Every id a call names is read within the sphere the call
+//! answers `list_*`, `create_*` and `update_*` from that description, with its catalog entry
+//! written from it too. A model staff may delete is named to the delete tools (`deletes.rs`). Every id a call names is read within the sphere the call
 //! names, so a foreign or unknown id is `NotFound` and writes nothing.
 
 use laravel::db::{self, AnyRow, Value as Bound, sqlx::AssertSqlSafe};
 use serde_json::{Map, Value, json};
 
-use crate::cascade::{self, Deletion};
-use crate::dialect::{DjangoDuration, DjangoUuid, JsonText, micros_from_text, on_postgres};
+use crate::dialect::{DjangoDuration, JsonText, micros_from_text, on_postgres};
 use crate::http::context::stored;
 use crate::http::handlers::panel_category_config::normalize;
 use crate::mcp::args::Args;
@@ -94,10 +93,6 @@ pub(super) enum Preset {
     Flag(bool),
     /// The moment the row is made.
     Now,
-    /// A fresh `UUIDField` value.
-    Uuid,
-    /// Django's `make_password(None)`: the account signs in through the provider only.
-    UnusablePassword,
 }
 
 /// Which actions a model answers, by tool name.
@@ -105,6 +100,7 @@ pub(super) struct Tools {
     pub(super) list: Option<&'static str>,
     pub(super) create: Option<&'static str>,
     pub(super) update: Option<&'static str>,
+    /// What the delete tools (`deletes.rs`) call the model, when staff may delete its rows.
     pub(super) delete: Option<&'static str>,
 }
 
@@ -178,7 +174,7 @@ pub(super) const MODELS: &[Model] = &[
             list: Some("list_tag_categories"),
             create: Some("create_tag_category"),
             update: Some("update_tag_category"),
-            delete: Some("delete_tag_category"),
+            delete: Some("tag_category"),
         },
         shown: &[],
     },
@@ -216,7 +212,7 @@ pub(super) const MODELS: &[Model] = &[
             list: Some("list_tags"),
             create: Some("create_tag"),
             update: Some("update_tag"),
-            delete: Some("delete_tag"),
+            delete: Some("tag"),
         },
         shown: &[],
     },
@@ -244,7 +240,7 @@ pub(super) const MODELS: &[Model] = &[
             list: Some("list_external_tools"),
             create: Some("create_external_tool"),
             update: Some("update_external_tool"),
-            delete: Some("delete_external_tool"),
+            delete: Some("external_tool"),
         },
         shown: &[],
     },
@@ -305,7 +301,7 @@ pub(super) const MODELS: &[Model] = &[
             list: Some("list_sphere_plans"),
             create: Some("create_sphere_plan"),
             update: Some("update_sphere_plan"),
-            delete: Some("delete_sphere_plan"),
+            delete: Some("sphere_plan"),
         },
         shown: &[],
     },
@@ -338,7 +334,7 @@ pub(super) const MODELS: &[Model] = &[
             list: Some("list_payout_accounts"),
             create: Some("create_payout_account"),
             update: Some("update_payout_account"),
-            delete: Some("delete_payout_account"),
+            delete: Some("payout_account"),
         },
         shown: &[],
     },
@@ -379,7 +375,7 @@ pub(super) const MODELS: &[Model] = &[
             list: Some("list_user_enrollment_configs"),
             create: Some("create_user_enrollment_config"),
             update: Some("update_user_enrollment_config"),
-            delete: Some("delete_user_enrollment_config"),
+            delete: Some("user_enrollment_config"),
         },
         shown: &[],
     },
@@ -413,7 +409,7 @@ pub(super) const MODELS: &[Model] = &[
             list: Some("list_domain_enrollment_configs"),
             create: Some("create_domain_enrollment_config"),
             update: Some("update_domain_enrollment_config"),
-            delete: Some("delete_domain_enrollment_config"),
+            delete: Some("domain_enrollment_config"),
         },
         shown: &[],
     },
@@ -430,7 +426,7 @@ pub(super) const MODELS: &[Model] = &[
             list: Some("list_statements_of_reasons"),
             create: None,
             update: None,
-            delete: Some("delete_statement_of_reasons"),
+            delete: Some("statement_of_reasons"),
         },
         shown: &[
             "case_id",
@@ -457,7 +453,7 @@ pub(super) const MODELS: &[Model] = &[
             list: Some("list_content_notices"),
             create: None,
             update: None,
-            delete: Some("delete_content_notice"),
+            delete: Some("content_notice"),
         },
         shown: &[
             "case_id",
@@ -483,7 +479,7 @@ pub(super) const MODELS: &[Model] = &[
             list: Some("list_chat_reports"),
             create: None,
             update: None,
-            delete: Some("delete_chat_report"),
+            delete: Some("chat_report"),
         },
         shown: &[
             "created_at",
@@ -529,7 +525,7 @@ pub(super) const MODELS: &[Model] = &[
             list: Some("list_ticket_orders"),
             create: None,
             update: Some("update_ticket_order"),
-            delete: Some("delete_ticket_order"),
+            delete: Some("ticket_order"),
         },
         shown: &[
             "event_id",
@@ -606,7 +602,7 @@ pub(super) const MODELS: &[Model] = &[
             list: None,
             create: None,
             update: Some("update_user"),
-            delete: None,
+            delete: Some("user"),
         },
         shown: &[],
     },
@@ -626,7 +622,7 @@ pub(super) const MODELS: &[Model] = &[
             list: Some("list_sites"),
             create: Some("create_site"),
             update: Some("update_site"),
-            delete: Some("delete_site"),
+            delete: Some("site"),
         },
         shown: &[],
     },
@@ -654,7 +650,7 @@ pub(super) const MODELS: &[Model] = &[
             list: None,
             create: None,
             update: Some("update_sphere"),
-            delete: Some("delete_sphere"),
+            delete: Some("sphere"),
         },
         shown: &[],
     },
@@ -714,7 +710,7 @@ pub(super) const MODELS: &[Model] = &[
             list: None,
             create: None,
             update: Some("update_proposal_category"),
-            delete: Some("delete_proposal_category"),
+            delete: Some("proposal_category"),
         },
         shown: &[],
     },
@@ -782,7 +778,7 @@ pub(super) const MODELS: &[Model] = &[
             list: None,
             create: None,
             update: Some("update_facilitator"),
-            delete: Some("delete_facilitator"),
+            delete: Some("facilitator"),
         },
         shown: &[],
     },
@@ -824,7 +820,7 @@ pub(super) const MODELS: &[Model] = &[
             list: Some("list_encounters"),
             create: Some("create_encounter"),
             update: Some("update_encounter"),
-            delete: None,
+            delete: Some("encounter"),
         },
         shown: &[],
     },
@@ -860,7 +856,7 @@ pub(super) const MODELS: &[Model] = &[
             list: Some("list_encounter_rsvps"),
             create: Some("create_encounter_rsvp"),
             update: Some("update_encounter_rsvp"),
-            delete: Some("delete_encounter_rsvp"),
+            delete: Some("encounter_rsvp"),
         },
         shown: &["creation_time"],
     },
@@ -878,7 +874,6 @@ pub(super) fn find(name: &str) -> Option<(&'static Model, Action)> {
             (tools.list, Action::List),
             (tools.create, Action::Create),
             (tools.update, Action::Update),
-            (tools.delete, Action::Delete),
         ]
         .into_iter()
         .find(|(tool, _)| *tool == Some(name))
@@ -891,21 +886,20 @@ pub(super) enum Action {
     List,
     Create,
     Update,
-    Delete,
 }
 
 /// Every tool name the models answer, in the order the catalog lists them.
 pub(super) fn names() -> impl Iterator<Item = &'static str> {
     models().flat_map(|model| {
-        [
-            model.tools.list,
-            model.tools.create,
-            model.tools.update,
-            model.tools.delete,
-        ]
-        .into_iter()
-        .flatten()
+        [model.tools.list, model.tools.create, model.tools.update]
+            .into_iter()
+            .flatten()
     })
+}
+
+/// The models staff may delete, by the name the delete tools know each by.
+pub(super) fn deletable() -> impl Iterator<Item = (&'static str, &'static Model)> {
+    models().filter_map(|model| model.tools.delete.map(|name| (name, model)))
 }
 
 fn schema_of(kind: Kind) -> Value {
@@ -1007,14 +1001,6 @@ fn describe_tool(model: &Model, action: Action, name: &str) -> Value {
             }
             format!("Change a {noun}: only the fields sent change.")
         }
-        Action::Delete => {
-            properties.insert(
-                "pk".to_owned(),
-                property("pk", json!({ "type": "integer" }), "The row's id"),
-            );
-            required.push("pk");
-            format!("Delete a {noun} and every row that cascades from it, as Django's admin deletes one.")
-        }
     };
     json!({
         "name": name,
@@ -1046,7 +1032,6 @@ enum Typed {
     Json(String),
     /// Microseconds for a `DurationField`.
     Duration(i64),
-    Uuid(DjangoUuid),
 }
 
 impl Typed {
@@ -1059,7 +1044,6 @@ impl Typed {
             Self::Time(None) => <Stamp as db::Nullable>::null(),
             Self::Json(text) => <Bound<'_> as From<&JsonText<&str>>>::from(&JsonText(text.as_str())),
             Self::Duration(micros) => <Bound<'_> as From<&DjangoDuration>>::from(&DjangoDuration(*micros)),
-            Self::Uuid(uuid) => <Bound<'_> as From<&DjangoUuid>>::from(uuid),
         }
     }
 }
@@ -1217,7 +1201,7 @@ async fn exists_in(table: &str, sphere: Option<&str>, id: i64, sphere_id: Option
 }
 
 /// The row `pk` of the model, when it sits in the call's sphere.
-async fn owned(model: &Model, pk: i64, sphere_id: Option<i64>) -> laravel::Result<bool> {
+pub(super) async fn owned(model: &Model, pk: i64, sphere_id: Option<i64>) -> laravel::Result<bool> {
     let mut sql = Sql::new(&format!("SELECT t.id FROM {} t WHERE t.id = ", quoted(model.table)));
     sql.bind(Typed::Int(Some(pk)));
     if let (Some(expression), Some(sphere_id)) = (model.sphere, sphere_id) {
@@ -1500,8 +1484,6 @@ async fn create(model: &Model, sphere_id: Option<i64>, mut values: Vec<(&'static
                 Preset::Text(text) => Typed::Text((*text).to_owned()),
                 Preset::Flag(flag) => Typed::Bool(*flag),
                 Preset::Now => Typed::Time(Some(now.clone())),
-                Preset::Uuid => Typed::Uuid(DjangoUuid::random()),
-                Preset::UnusablePassword => Typed::Text(crate::accounts::unusable_password()),
             },
         ));
     }
@@ -1609,29 +1591,6 @@ async fn replace_sets(pk: i64, sets: &[(&'static Field, Vec<i64>)]) -> laravel::
     Ok(())
 }
 
-async fn delete(model: &'static Model, sphere_id: Option<i64>, args: Args, pk: i64) -> Outcome {
-    refuse!(args.finish());
-    let deleted = write::transaction(async |_| {
-        if !owned(model, pk, sphere_id).await? {
-            return Ok(None);
-        }
-        Ok(Some(cascade::delete(model.table, pk).await?))
-    })
-    .await?;
-    match deleted {
-        None => Ok(Err(ToolError::NotFound)),
-        Some(Deletion::Protected(table)) => Ok(Err(ToolError::Message(format!(
-            "Cannot delete the {}: rows of {table} are protected from it.",
-            model.noun
-        )))),
-        Some(Deletion::Deleted(rows)) => {
-            let taken: u64 = rows.values().sum();
-            tracing::info!(table = model.table, pk, rows = taken, "admin row deleted");
-            Ok(Ok(dumps(&json!({ "deleted": pk }))))
-        }
-    }
-}
-
 async fn save(model: &'static Model, sphere_id: Option<i64>, mut args: Args, pk: Option<i64>) -> Outcome {
     let mut values = Vec::new();
     for field in model.fields {
@@ -1696,10 +1655,6 @@ pub(super) async fn call(model: &'static Model, action: Action, mut args: Args) 
                 return Ok(Err(ToolError::NotFound));
             }
             Ok(Ok(dumps(&list(model, sphere_id, &search).await?)))
-        }
-        Action::Delete => {
-            let pk = args.int("pk");
-            delete(model, sphere_id, args, pk).await
         }
         Action::Create => save(model, sphere_id, args, None).await,
         Action::Update => {

@@ -1947,6 +1947,43 @@ mod integrations {
         Ok(())
     }
 
+    /// A named tab the spreadsheet does not have: the run fails with Django's sentence and
+    /// nothing is written, though the tab's data was asked for along with the tab list.
+    #[laravel::test(app = integrations_app)]
+    async fn a_named_tab_that_is_missing_fails_the_run_and_writes_nothing(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        programme(events.ours).await?;
+        let connection = exporter_connection(&app, "tabless@zagrajmy.iam.gserviceaccount.com").await?;
+        export_integration(
+            (11, events.ours),
+            connection,
+            (r#"{"spreadsheet_id": "sheet-tabless", "tab": "plan"}"#, "{}"),
+        )
+        .await?;
+        export_sheet("sheet-tabless", 200);
+
+        app.post("/panel/event/ours/export/11/run/")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to("/panel/event/ours/export/11/");
+        assert_eq!(work().await?, 1);
+
+        let (settings, last_run) = export_state(11).await?;
+        assert_eq!(last_run["ok"], false);
+        assert_eq!(last_run["error_hint"], "Spreadsheet has no tab named \"plan\".");
+        assert_eq!(settings["export_lock_time"], serde_json::Value::Null);
+        let methods: Vec<String> = export_calls_about("sheet-tabless")
+            .iter()
+            .map(|call| call["method"].as_str().unwrap_or_default().to_owned())
+            .collect();
+        assert_eq!(
+            methods,
+            ["GET", "GET"],
+            "the tabs and the data are read; nothing is written"
+        );
+        Ok(())
+    }
+
     /// An id that is not one of this event's Konwencik exports (a sibling event's export, this
     /// event's importer, nothing at all) queues nothing and reaches no spreadsheet.
     #[laravel::test(app = integrations_app)]

@@ -7,7 +7,7 @@ use laravel::db;
 use serde_json::{Value, json};
 
 use crate::http::context::stored;
-use crate::http::handlers::{encounters, panel_enrollment_windows as windows, panel_proposal_settings, panel_tickets};
+use crate::http::handlers::{panel_enrollment_windows as windows, panel_proposal_settings, panel_tickets};
 use crate::mcp::args::Args;
 use crate::mcp::json::{dumps, iso};
 use crate::mcp::tools::settings::{TOOL_LOCALE, read_upload};
@@ -234,20 +234,6 @@ pub(super) async fn update_enrollment_config(mut args: Args) -> Outcome {
     Ok(Ok(dumps(&saved.as_ref().map_or(Value::Null, window_json))))
 }
 
-pub(super) async fn delete_enrollment_config(mut args: Args) -> Outcome {
-    let event = scoped_event(&mut args).await?;
-    let window_id = args.int("pk");
-    refuse!(args.finish());
-    let Some(event_id) = event else {
-        return Ok(Err(ToolError::NotFound));
-    };
-    if !windows::delete(event_id, window_id).await? {
-        return Ok(Err(ToolError::NotFound));
-    }
-    tracing::info!(event_id, window_id, "enrollment window deleted through MCP");
-    Ok(Ok(dumps(&json!({ "deleted": window_id }))))
-}
-
 #[derive(db::FromRow)]
 struct ProposalSettings {
     description: String,
@@ -283,21 +269,6 @@ pub(super) async fn update_proposal_settings(mut args: Args) -> Outcome {
     .await?;
     tracing::info!(event_id, "proposal settings saved through MCP");
     Ok(Ok(dumps(&saved)))
-}
-
-pub(super) async fn delete_proposal_settings(mut args: Args) -> Outcome {
-    let event = scoped_event(&mut args).await?;
-    refuse!(args.finish());
-    let Some(event_id) = event else {
-        return Ok(Err(ToolError::NotFound));
-    };
-    let deleted = db::query!("DELETE FROM event_proposal_settings WHERE event_id = {event_id}")
-        .delete()
-        .await?;
-    if deleted == 0 {
-        return Ok(Err(ToolError::NotFound));
-    }
-    Ok(Ok(dumps(&json!({ "deleted_for_event": event_id }))))
 }
 
 #[derive(db::FromRow)]
@@ -465,31 +436,6 @@ pub(super) async fn refund_ticket_order(mut args: Args) -> Outcome {
         ))),
         Some(RefundOutcome::Refunded) => Ok(Ok(dumps(&json!({ "refunded": order_id })))),
     }
-}
-
-/// Django's Encounters admin delete, through the same removal the creator's delete runs: its
-/// signups go, its invitations stay without it, its chat empties. Nobody is mailed, as the
-/// admin mails nobody.
-pub(super) async fn delete_encounter(mut args: Args) -> Outcome {
-    let sphere_id = args.int("sphere_id");
-    let encounter_id = args.int("pk");
-    refuse!(args.finish());
-    let deleted = write::transaction(async |_| {
-        let owned = db::query!("SELECT id FROM encounter WHERE id = {encounter_id} AND sphere_id = {sphere_id}")
-            .scalar::<i64>()
-            .await?;
-        if owned.is_none() {
-            return Ok(false);
-        }
-        encounters::remove(encounter_id).await?;
-        Ok(true)
-    })
-    .await?;
-    if !deleted {
-        return Ok(Err(ToolError::NotFound));
-    }
-    tracing::info!(encounter_id, sphere_id, "encounter deleted through MCP");
-    Ok(Ok(dumps(&json!({ "deleted": encounter_id }))))
 }
 
 /// Django admin's image fields on an encounter (its header) and a session (its cover): the

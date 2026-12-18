@@ -274,6 +274,31 @@ pub async fn delete(stored: &str) {
     }
 }
 
+/// Removes a stored file for good; one that is already gone is removed. A name that is not a
+/// plain path below the media folder is refused, whatever a row was made to say.
+///
+/// # Errors
+///
+/// Returns why the disk or the bucket kept the file, so a job can try again.
+pub(crate) async fn remove(stored: &str) -> laravel::Result<()> {
+    let plain = !stored.is_empty()
+        && std::path::Path::new(stored)
+            .components()
+            .all(|part| matches!(part, std::path::Component::Normal(_)));
+    if !plain {
+        tracing::warn!(path = stored, "stored name is not a media path: left alone");
+        return Ok(());
+    }
+    if let Some(bucket) = bucket()? {
+        return bucket.delete(stored).await;
+    }
+    match std::fs::remove_file(media_root().join(stored)) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(laravel::Error::msg(format!("{stored} not removed: {error}"))),
+    }
+}
+
 /// Django's `unique_upload_to`: `<model>s/<uuid hex><suffix>`, the suffix kept only when
 /// it is one an upload may carry; written where `STORAGES["default"]` keeps media.
 ///

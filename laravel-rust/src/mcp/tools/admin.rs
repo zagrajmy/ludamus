@@ -255,28 +255,6 @@ pub(super) async fn send_statement_of_reasons(mut args: Args) -> Outcome {
     Ok(Ok(reported(serde_json::Map::new(), &statements)))
 }
 
-/// Django's Users admin delete: the account and everything its keys cascade to, its chat passes
-/// and its sign-in sessions, in one transaction.
-pub(super) async fn delete_user(mut args: Args) -> Outcome {
-    let identifier = args.string("user");
-    refuse!(args.finish());
-    let Some(user_id) = admin::find_user(&identifier).await? else {
-        return Ok(Err(ToolError::NotFound));
-    };
-    let Some(deleted) = crate::account_deletion::delete_account(user_id).await? else {
-        return Ok(Err(ToolError::NotFound));
-    };
-    let rows: serde_json::Map<String, serde_json::Value> = deleted
-        .rows
-        .iter()
-        .filter(|(_, count)| **count > 0)
-        .map(|(table, count)| ((*table).to_owned(), json!(count)))
-        .collect();
-    Ok(Ok(dumps(
-        &json!({ "deleted_user_ids": deleted.user_ids, "rows": rows }),
-    )))
-}
-
 /// The age range on Django's Users admin, through the profile's own path: a new range takes a
 /// new privacy revision, and below 13 the account is disabled.
 pub(super) async fn set_user_age_band(mut args: Args) -> Outcome {
@@ -296,4 +274,41 @@ pub(super) async fn set_user_age_band(mut args: Args) -> Outcome {
         }
     };
     Ok(Ok(dumps(&result)))
+}
+
+/// Django's `User.email` limit.
+const EMAIL_MAX_LENGTH: usize = 254;
+const CREATE_USER_FIELDS: &[&str] = &["email", "name", "language"];
+
+/// An account made ahead of its person. No password is taken or made: nothing in the app checks
+/// one, and sign-in knows an account by the provider's subject only, so the claim link is the
+/// one way in.
+pub(super) async fn create_user(mut args: Args) -> Outcome {
+    args.forbid_extra(CREATE_USER_FIELDS);
+    let email = args.text("email", EMAIL_MAX_LENGTH).trim().to_owned();
+    let name = args.name("name", false).unwrap_or_default();
+    let language = args.optional_choice("language", &["en", "pl"]).unwrap_or_default();
+    if args.is_string("email") && !crate::http::handlers::crowd_profile::valid_email(&email) {
+        args.problem("email", "value is not a valid email address");
+    }
+    refuse!(args.finish());
+    let invitation = crate::accounts::Invitation {
+        email: &email,
+        name: &name,
+        language: &language,
+    };
+    let now = laravel::now().timestamp().as_second();
+    let Some(invited) = crate::accounts::invite(&invitation, now).await? else {
+        return Ok(Err(ToolError::Message(
+            "An account already has or is confirming this address; see find_users.".to_owned(),
+        )));
+    };
+    let origin = crate::deployment::link_origin(&crate::http::context::root_domain().await?);
+    Ok(Ok(dumps(&json!({
+        "id": invited.id,
+        "slug": invited.slug,
+        "email": email,
+        "email_verified": false,
+        "claim_url": format!("{origin}/crowd/claim/{}/", invited.token),
+    }))))
 }

@@ -521,7 +521,7 @@ export function PanelLayout({
           id="sidebarOverlay"
           aria-label={t("Close navigation")}
           onClick={() => setOpen(false)}
-          className={`transition-opacity duration-300 ease-in-out fixed inset-0 bg-black/50 z-40 lg:hidden w-full h-full cursor-default ${open ? "" : "hidden"}`}
+          className={`transition-opacity duration-300 ease-in-out fixed inset-0 bg-neutral-950/50 z-40 lg:hidden w-full h-full cursor-default ${open ? "" : "hidden"}`}
         />
         <Sidebar chrome={chrome} active={active} open={open} />
         <main

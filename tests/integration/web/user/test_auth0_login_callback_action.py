@@ -538,6 +538,35 @@ class TestAuth0LoginCallbackActionView:
         assert user.email_verified is True
 
     @patch("ludamus.gates.web.django.user.auth.oauth.auth0.authorize_access_token")
+    def test_ok_replaced_address_drops_the_pending_one(
+        self, authorize_access_token_mock, client, complete_user_factory, faker
+    ):
+        sub = faker.uuid4()
+        username = f"auth0|{sub}"
+        complete_user_factory(
+            username=username,
+            slug=slugify(username),
+            email="old@example.com",
+            email_verified=False,
+            pending_email="new@example.com",
+            email_verification_sent_at=datetime.now(UTC),
+        )
+        authorize_access_token_mock.return_value = {
+            "userinfo": {"sub": sub, "email": "new@example.com", "email_verified": True}
+        }
+        state_token = self._setup_valid_state()
+
+        response = client.get(self.URL, {"state": state_token})
+
+        assert_response(
+            response, HTTPStatus.FOUND, url="http://testserver/", messages=[]
+        )
+        user = User.objects.get(username=username)
+        assert user.email == "new@example.com"
+        assert user.email_verified is True
+        assert not user.pending_email
+
+    @patch("ludamus.gates.web.django.user.auth.oauth.auth0.authorize_access_token")
     def test_ok_verified_address_is_not_reverted(
         self, authorize_access_token_mock, client, complete_user_factory, faker
     ):

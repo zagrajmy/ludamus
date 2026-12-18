@@ -162,6 +162,28 @@ pub(crate) async fn set_sphere_role(
     Ok(outcome)
 }
 
+/// Django's `EventDeletionRepository.soft_delete_event`, in the caller's transaction: the event
+/// is hidden with the sessions still alive, which take its stamp so a restore finds them.
+/// Returns whether the sphere has such a live event.
+pub(crate) async fn soft_delete_event(
+    event_id: i64,
+    sphere_id: i64,
+    now: &crate::stamp::Stamp,
+) -> laravel::Result<bool> {
+    let hidden = db::query!(
+        "UPDATE event SET deleted_at = {now} WHERE id = {event_id} AND sphere_id = {sphere_id} AND deleted_at IS NULL"
+    )
+    .update()
+    .await?;
+    if hidden == 0 {
+        return Ok(false);
+    }
+    db::query!("UPDATE session SET deleted_at = {now} WHERE event_id = {event_id} AND deleted_at IS NULL")
+        .update()
+        .await?;
+    Ok(true)
+}
+
 /// Django's `restore_events` admin action over `EventDeletionRepository.restore_event`: a
 /// deleted event comes back with the sessions its deletion hid, and its approvals go, so
 /// deleting it again takes a fresh vote. Returns whether there was a deleted event to restore.

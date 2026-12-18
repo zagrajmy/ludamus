@@ -86,7 +86,7 @@ function OrganizerShare({ encounter, t }: { encounter: EncounterDetail; t: T }) 
         </DisclosureMenu>
         <dialog
           ref={qr}
-          className="modal m-auto rounded-xl bg-white p-6 backdrop:bg-black/50"
+          className="modal m-auto rounded-xl bg-white p-6 backdrop:bg-neutral-950/50"
           onClick={(event) => {
             if (event.target === event.currentTarget) event.currentTarget.close();
           }}

@@ -613,6 +613,71 @@ pub(crate) async fn moderate(room: &str, message: i64, now: Timestamp) -> larave
     Ok(answer.successful() || answer.status().as_u16() == 404)
 }
 
+/// How many rooms one deletion names: the Worker deletes them one after another within a request.
+const ROOMS_PER_DELETION: usize = 50;
+
+/// A room deletion: the rooms the Worker is to delete whole, by its own ids for them.
+#[derive(Serialize)]
+struct RoomDeletionClaims<'a> {
+    iss: &'a str,
+    aud: &'a str,
+    rooms: &'a [String],
+    iat: i64,
+    exp: i64,
+    jti: String,
+}
+
+/// Deletes rooms on the Worker for good: their messages, member lists and schedules, and what
+/// their sphere's feed kept about them. Not Django's: it leaves a deleted row's rooms to the
+/// Worker's own retention. A room the Worker never had is already gone, so repeating a
+/// deletion is harmless. Unconfigured, it is skipped with the reason logged.
+///
+/// # Errors
+///
+/// Returns why the Worker could not be told, so the job runner retries.
+pub(crate) async fn delete_rooms(rooms: &[String], now: Timestamp) -> laravel::Result<bool> {
+    if rooms.is_empty() {
+        return Ok(false);
+    }
+    let settings = match configured() {
+        Ok(settings) => settings,
+        Err(missing) => {
+            crate::note!(
+                rooms = rooms.len(),
+                reason = missing.reason(),
+                "parley room deletion skipped"
+            );
+            return Ok(false);
+        }
+    };
+    let key = load_key(&settings.signing_private_key)?;
+    let issued_at = now.as_second();
+    for batch in rooms.chunks(ROOMS_PER_DELETION) {
+        let token = sign(
+            &key,
+            &RoomDeletionClaims {
+                iss: "ludamus",
+                aud: "parley-room-deletion",
+                rooms: batch,
+                iat: issued_at,
+                exp: issued_at.saturating_add(LOOKUP_LIFETIME_SECONDS),
+                jti: jti()?,
+            },
+        )?;
+        let answer = client::post(format!("{}/rooms/delete", base_url(settings.agent_host.trim())))
+            .timeout(TIMEOUT_SECONDS.seconds())
+            .json(serde_json::json!({ "token": token }))
+            .await?;
+        if !answer.successful() {
+            return Err(laravel::Error::msg(format!(
+                "the chat Worker refused the room deletion: {}",
+                answer.status().as_u16()
+            )));
+        }
+    }
+    Ok(true)
+}
+
 /// Django's `ParleyWorkerClient.post_to_conversation`: a server-written message, signed when it
 /// is sent. Unconfigured, it is skipped as Django's `DisabledStaffThread` drops it.
 ///
