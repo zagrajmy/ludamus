@@ -15,7 +15,7 @@ import {
 } from "../components/icons";
 import { MarkdownTextarea } from "../components/MarkdownTextarea";
 import { translator, type Translate } from "../i18n";
-import { Shell, type ShellProps } from "../layouts/Shell";
+import { Shell, type ShellProps, HEADER_TITLE } from "../layouts/Shell";
 import { readControls, writeControls, type CopyValues } from "../propose-copy";
 
 type Step = "category" | "personal" | "days" | "details" | "review";
@@ -1217,13 +1217,11 @@ export default function Propose(props: Props) {
     );
   }
   return (
-    <Shell shell={props.shell}>
-      <h1 className="text-2xl sm:text-3xl font-bold text-foreground mb-2">
-        {t("Propose Session")}
-      </h1>
-      <p className="text-foreground-muted mb-6">
-        {t("Submit a session proposal for")} {props.event.name}
-      </p>
+    <Shell
+      shell={props.shell}
+      header={<h1 className={HEADER_TITLE}>{t("Propose Session")}</h1>}
+      description={`${t("Submit a session proposal for")} ${props.event.name}`}
+    >
       {body}
       <p className="max-w-2xl mx-auto mt-6 text-sm text-center text-foreground-muted">
         {t(

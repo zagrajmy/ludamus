@@ -32,6 +32,50 @@ impl Middleware for FinishWrites {
     }
 }
 
+/// Keeps a toast, validation errors and old input for the page that shows them.
+///
+/// NOTE: the Inertia layer drops `inertia.flash_data` and `inertia.errors` on any answer that is
+/// neither a page nor a redirect, and `StartSession` ages the session's own flash data on every
+/// request. So a request that answers no page (a JSON or fetch endpoint, media, an error), from
+/// the same tab's scripts or from another tab, used up the toast before the redirected page
+/// read it. Django's messages wait until a template iterates them; this gives the same wait.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct KeepFlash;
+
+/// Where the Inertia layer keeps what one request hands to the next page.
+const HANDOFF_KEYS: [&str; 2] = ["inertia.flash_data", "inertia.errors"];
+
+impl Middleware for KeepFlash {
+    async fn handle(&self, request: Request, next: Next) -> laravel::Result<Response> {
+        let Some(session) = request.session().ok().cloned() else {
+            return Ok(next.run(request).await);
+        };
+        let held = HANDOFF_KEYS.map(|key| session.get::<serde_json::Value>(key));
+        let response = next.run(request).await;
+        if !shows_flash(&response) {
+            session.reflash();
+            for (key, value) in HANDOFF_KEYS.into_iter().zip(held) {
+                if let Some(value) = value
+                    && session.get::<serde_json::Value>(key).is_none()
+                {
+                    session.put(key, value);
+                }
+            }
+        }
+        Ok(response)
+    }
+}
+
+/// A page that renders the flash region: an HTML document or an Inertia page answer.
+fn shows_flash(response: &Response) -> bool {
+    let html = response
+        .headers()
+        .get("content-type")
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|value| value.starts_with("text/html"));
+    response.status().is_success() && (html || response.headers().contains_key("x-inertia"))
+}
+
 /// Django's CSRF header name: a script that read the token from a `csrfmiddlewaretoken`
 /// field sends it as `X-CSRFToken`, which `PreventRequestForgery` checks as `X-CSRF-TOKEN`.
 #[derive(Debug, Clone, Copy, Default)]

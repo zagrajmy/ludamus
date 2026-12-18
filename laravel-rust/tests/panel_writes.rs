@@ -3659,7 +3659,7 @@ mod panel {
         app.get("/panel/event/ours/venues/?tab=a&b=c")
             .header("host", HOST)
             .await
-            .assert_redirect_to("/crowd/auth0/do/login?next=/panel/event/ours/venues/%3Ftab%3Da%26b%3Dc");
+            .assert_redirect_to("/crowd/login-required/?next=/panel/event/ours/venues/%3Ftab%3Da%26b%3Dc");
         Ok(())
     }
 
@@ -3892,6 +3892,63 @@ mod panel {
         Ok(())
     }
 
+    /// A toast waits for the page that shows it. A request the browser makes in between on the
+    /// same session, from this tab's scripts or from another tab, answers no page and must not
+    /// use the toast up.
+    #[laravel::test(app = panel_app)]
+    async fn a_toast_outlives_a_request_that_shows_no_page(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        let own = insert_listing(1).await?;
+        db::query!("UPDATE listing SET status = 'draft', opened_at = NULL WHERE id = {own}")
+            .update()
+            .await?;
+        let published = app
+            .post(format!("/board/{own}/do/publish"))
+            .cookie("sessionid", SESSION_KEY)
+            .cookie("django_language", "en")
+            .await;
+        published.assert_redirect_to(format!("/board/{own}/"));
+        let between = app
+            .get("/command-menu/")
+            .cookie("sessionid", SESSION_KEY)
+            .with_cookies_from(&published)
+            .await;
+        between.assert_status(200);
+        assert!(
+            between
+                .header("set-cookie")
+                .is_none_or(|cookie| !cookie.contains("session")),
+            "the menu's entries leave the session alone, so a slow answer cannot save an older copy over the toast"
+        );
+        let missing = app
+            .get("/pixels-no-such-page/")
+            .cookie("sessionid", SESSION_KEY)
+            .with_cookies_from(&published)
+            .await;
+        missing.assert_status(404);
+        let page = app
+            .get(format!("/board/{own}/"))
+            .cookie("sessionid", SESSION_KEY)
+            .with_cookies_from(&missing)
+            .await;
+        let shown = page.assert_inertia().page().flash.get("success").cloned();
+        assert_eq!(
+            shown.as_ref().and_then(serde_json::Value::as_str),
+            Some("Listing published."),
+            "the page after the redirect still shows the toast"
+        );
+        let again = app
+            .get(format!("/board/{own}/"))
+            .cookie("sessionid", SESSION_KEY)
+            .with_cookies_from(&page)
+            .await;
+        assert!(
+            again.assert_inertia().page().flash.get("success").is_none(),
+            "and shows it once"
+        );
+        Ok(())
+    }
+
     /// Django's `MyListingsPageView`: the viewer's own listings, drafts included, and nobody
     /// else's; a visitor is sent to sign in.
     #[laravel::test(app = panel_app)]
@@ -3912,7 +3969,22 @@ mod panel {
         assert_eq!(ids, [own], "only the viewer's listing, though it is a draft");
         app.get("/board/mine/")
             .await
-            .assert_redirect_to("/crowd/auth0/do/login?next=/board/mine/");
+            .assert_redirect_to("/crowd/login-required/?next=/board/mine/");
+        let asked = app.get("/crowd/login-required/?next=/board/mine/").await;
+        asked.assert_status(200);
+        let asked = asked.assert_inertia().page().clone();
+        assert_eq!(asked.component, "LoginRequired");
+        assert_eq!(
+            asked.props["login"].as_str(),
+            Some("/crowd/auth0/do/login?next=/board/mine/"),
+            "the page's button signs in and comes back to what was asked for"
+        );
+        let bare = app.get("/crowd/login-required/").await;
+        let login = bare.assert_inertia().page().props["login"].as_str().map(str::to_owned);
+        assert!(
+            login.is_some_and(|login| login.ends_with("/crowd/login-required/")),
+            "without next, signing in comes back to this page, as Django's login button does"
+        );
         Ok(())
     }
 

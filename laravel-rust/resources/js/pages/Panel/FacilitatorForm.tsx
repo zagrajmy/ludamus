@@ -77,10 +77,10 @@ export default function FacilitatorForm({
   const cancel = facilitator ? `${base}/${facilitator.slug}/` : `${base}/`;
   const actions = (
     <div className="flex items-center space-x-3">
-      <Link href={cancel} className="btn btn-secondary">
+      <Link href={cancel} className="btn btn-secondary px-4 py-2 text-sm">
         {t("Cancel")}
       </Link>
-      <button type="submit" form={FORM_ID} className="btn btn-primary">
+      <button type="submit" form={FORM_ID} className="btn btn-primary px-4 py-2 text-sm">
         <Icon icon={facilitator ? checkOutline : plusOutline} className="w-4 h-4" />
         <span className="btn-label">{facilitator ? t("Save") : t("Create Facilitator")}</span>
       </button>

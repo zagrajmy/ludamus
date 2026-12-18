@@ -24,7 +24,7 @@ export default function Join({ shell, page }: { shell: ShellProps; page: JoinPag
           </p>
         )}
         <div className="mt-6">
-          <a href="/multiverse/panel/team/" className="btn btn-secondary">
+          <a href="/multiverse/panel/team/" className="btn btn-secondary px-4 py-2 text-sm">
             {t("Go to the team")}
           </a>
         </div>
@@ -71,7 +71,7 @@ export default function Join({ shell, page }: { shell: ShellProps; page: JoinPag
     );
   }
   return (
-    <Shell shell={shell}>
+    <Shell shell={shell} header={null}>
       <div className="max-w-md mx-auto">
         <div className="card">
           <div className="card-body px-6 py-8 sm:px-8 text-center">

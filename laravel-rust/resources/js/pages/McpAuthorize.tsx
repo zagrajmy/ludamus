@@ -18,7 +18,7 @@ export default function McpAuthorize({
   const { t } = translator(shell.locale);
   if (consent.clientError !== null) {
     return (
-      <Shell shell={shell}>
+      <Shell shell={shell} header={null}>
         <div className="w-full max-w-xl mx-auto px-4 py-10">
           <h1 className="text-3xl font-bold mb-3 text-foreground">
             {t("This client can't connect")}
@@ -55,7 +55,7 @@ export default function McpAuthorize({
     );
   }
   return (
-    <Shell shell={shell}>
+    <Shell shell={shell} header={null}>
       <div className="w-full max-w-xl mx-auto px-4 py-10">
         <h1 className="text-3xl font-bold mb-3 text-foreground">
           {t("Connect %(name)s?", { name })}
@@ -107,7 +107,7 @@ export default function McpAuthorize({
               name="decision"
               value="deny"
               formNoValidate
-              className="btn btn-secondary"
+              className="btn btn-secondary px-4 py-2 text-sm"
             >
               {t("Cancel")}
             </button>

@@ -83,6 +83,7 @@ pub fn configure() -> ApplicationBuilder {
             middleware.prepend(crate::http::middleware::FinishWrites);
             middleware.web(|web| {
                 web.prepend(crate::wide_event::NoteRoute);
+                web.append(crate::http::middleware::KeepFlash);
                 web.append(inertia::middleware(HandleInertiaRequests));
                 web.append(crate::analytics::BrowserPrivacy);
             });

@@ -41,7 +41,7 @@ export default function ListExport({
   const search = new URLSearchParams(hidden).toString();
   const query = search === "" ? "" : `?${search}`;
   const download = (
-    <button type="submit" form="export-form" className="btn btn-primary">
+    <button type="submit" form="export-form" className="btn btn-primary px-4 py-2 text-sm">
       <Icon icon={arrowDownTrayOutline} className="w-4 h-4" />
       <span className="btn-label">{t("Download .ods")}</span>
     </button>

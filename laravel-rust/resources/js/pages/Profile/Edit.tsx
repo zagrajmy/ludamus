@@ -31,6 +31,7 @@ function Field({
   /** Django's `label_action_template`: a control on the label's line. */
   labelAction?: ReactNode;
 }) {
+  const { t } = useT();
   const id = `id_${name}`;
   const described = [
     error !== null ? `${id}_error` : "",
@@ -41,8 +42,20 @@ function Field({
   return (
     <div className="mb-4">
       <div className="flex items-baseline justify-between gap-3 mb-1">
-        <label htmlFor={id} className="block text-sm font-medium text-foreground-secondary">
+        <label
+          htmlFor={id}
+          className="block text-sm font-medium text-foreground-secondary first-letter:uppercase"
+        >
           {label}
+          {required && (
+            <>
+              {" "}
+              <span className="text-danger" aria-hidden="true">
+                *
+              </span>
+              <span className="sr-only">({t("required")})</span>
+            </>
+          )}
         </label>
         {labelAction}
       </div>
@@ -75,8 +88,8 @@ function Field({
  * the chosen language. */
 function LanguageSwitcher({ shell, t }: { shell: ShellProps; t: (msgid: string) => string }) {
   const languages = [
-    { code: "en", name: "English" },
-    { code: "pl", name: "Polski" },
+    { code: "pl", name: "Polski", flag: "🇵🇱" },
+    { code: "en", name: "English", flag: "🇬🇧" },
   ] as const;
   return (
     <form method="post" action="/language/" className="mt-8 pt-6 border-t border-border">
@@ -87,7 +100,7 @@ function LanguageSwitcher({ shell, t }: { shell: ShellProps; t: (msgid: string) 
         <p className="text-sm text-foreground-secondary mb-3">
           {t("Used for this site in this browser and for the messages we send you.")}
         </p>
-        <div className="flex flex-wrap gap-2">
+        <div className="inline-flex items-center gap-0.5 rounded-lg p-0.5 bg-bg-tertiary">
           {languages.map((language) => (
             <button
               key={language.code}
@@ -96,8 +109,9 @@ function LanguageSwitcher({ shell, t }: { shell: ShellProps; t: (msgid: string) 
               value={language.code}
               lang={language.code}
               aria-pressed={shell.locale === language.code}
-              className="btn btn-secondary aria-pressed:border-primary aria-pressed:text-primary"
+              className="flex items-center gap-1.5 h-8 px-3 rounded-md text-sm font-medium cursor-pointer text-foreground-muted transition-colors hover:text-foreground aria-pressed:bg-bg-secondary aria-pressed:text-foreground aria-pressed:shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
+              <span aria-hidden="true">{language.flag}</span>
               {language.name}
             </button>
           ))}
@@ -173,7 +187,11 @@ function VerifyDialog({
       <form method="post" action="/crowd/profile/email/do/resend">
         <CsrfField />
         <div className="modal-footer flex flex-wrap justify-end gap-2 border-t border-border px-6 pt-3 pb-4">
-          <button type="button" className="btn btn-secondary" onClick={dialog.close}>
+          <button
+            type="button"
+            className="btn btn-secondary px-4 py-2 text-sm"
+            onClick={dialog.close}
+          >
             <span className="btn-label">{t("Close")}</span>
           </button>
           <button type="submit" className="btn btn-primary">
@@ -212,7 +230,8 @@ export default function Edit({
     next === null ? "/crowd/profile/" : `/crowd/profile/?next=${encodeURIComponent(next)}`;
   return (
     <ProfileLayout
-      shell={shell}
+      // Django's `user/user/edit.html` blanks the email nag: this is the page it sends people to.
+      shell={{ ...shell, emailNag: null }}
       sidebar={sidebar}
       title={t("Personal Information")}
       closeUrl="/crowd/profile/"
@@ -262,7 +281,7 @@ export default function Edit({
           maxLength={150}
           help={t("Your Discord username for session coordination")}
         />
-        <button type="submit" className="btn btn-primary">
+        <button type="submit" className="btn btn-primary px-4 py-2 text-sm">
           <span className="btn-label">{t("Save")}</span>
         </button>
       </form>

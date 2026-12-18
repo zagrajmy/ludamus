@@ -52,11 +52,11 @@ export default function GuildDelete({
             )}
           </p>
           <form onSubmit={submit} className="flex items-center gap-3">
-            <button type="submit" className="btn btn-danger" disabled={busy}>
+            <button type="submit" className="btn btn-danger px-4 py-2 text-sm" disabled={busy}>
               <Icon icon={trashOutline} className="w-4 h-4" />
               <span className="btn-label">{t("Delete guild")}</span>
             </button>
-            <a href="/multiverse/panel/guilds/" className="btn btn-secondary">
+            <a href="/multiverse/panel/guilds/" className="btn btn-secondary px-4 py-2 text-sm">
               <span className="btn-label">{t("Cancel")}</span>
             </a>
           </form>

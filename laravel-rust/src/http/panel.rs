@@ -72,13 +72,66 @@ pub(crate) struct Chrome {
     event: Option<EventOption>,
     // Django's `PARLEY_MODERATES`: the sidebar links the chat moderation page.
     parley_moderates: bool,
+    // What the page header shows of the event unless a page puts its own actions there.
+    event_status: Option<EventStatus>,
 }
 
-/// The sphere's live events, newest first, for the sidebar's picker.
+/// Django's default `header_actions` in `panel/base.html`: the event's dates and whether its
+/// call for proposals is open.
+#[derive(Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub(crate) struct EventStatus {
+    // `d M Y`, or `d M - d M Y` when the event ends on another day.
+    dates: String,
+    proposals_open: bool,
+}
+
+#[derive(db::FromRow)]
+struct EventStatusRow {
+    start_time: crate::stamp::Stamp,
+    end_time: crate::stamp::Stamp,
+    proposals_open: bool,
+}
+
+async fn event_status(context: &Context, event_id: i64) -> laravel::Result<Option<EventStatus>> {
+    let now = context.now_stored();
+    // Django's `is_proposal_active`: the event's pages can be opened and the call's dates have come.
+    let row: Option<EventStatusRow> = db::query!(
+        "SELECT start_time, end_time,
+                ((publication_time IS NOT NULL AND publication_time <= {now}) OR visibility = 'unlisted')
+                  AND proposal_start_time IS NOT NULL AND proposal_end_time IS NOT NULL
+                  AND proposal_start_time <= {now} AND {now} <= proposal_end_time AS proposals_open
+         FROM event WHERE id = {event_id}"
+    )
+    .select_one_as()
+    .await?;
+    Ok(row.and_then(|row| {
+        let start = context.local(&row.start_time)?;
+        let end = context.local(&row.end_time)?;
+        let day = |at| crate::dates::render(context.locale, at, "d M Y");
+        let dates = if start.date() == end.date() {
+            day(&start)
+        } else {
+            format!(
+                "{} - {}",
+                crate::dates::render(context.locale, &start, "d M"),
+                day(&end)
+            )
+        };
+        Some(EventStatus {
+            dates,
+            proposals_open: row.proposals_open,
+        })
+    }))
+}
+
+/// The sphere's live events, newest first, for the sidebar's picker. Two events starting at
+/// the same moment come in the order they were made, as Django's `list_by_sphere` returns them.
 async fn sphere_events(sphere_id: i64) -> laravel::Result<Vec<EventOption>> {
     db::query!(
         "SELECT id, slug, name FROM event
-         WHERE sphere_id = {sphere_id} AND deleted_at IS NULL ORDER BY start_time DESC, id DESC"
+         WHERE sphere_id = {sphere_id} AND deleted_at IS NULL ORDER BY start_time DESC, id"
     )
     .select_as()
     .await
@@ -100,10 +153,18 @@ impl SpherePanel {
     }
 
     pub(crate) async fn chrome(&self) -> laravel::Result<Chrome> {
+        // Django's `sphere_sidebar_context`: the sidebar's event links point at the newest event.
+        let events = self.events().await?;
+        let event = events.first().cloned();
+        let event_status = match &event {
+            Some(event) => event_status(&self.context, event.id).await?,
+            None => None,
+        };
         Ok(Chrome {
-            events: self.events().await?,
-            event: None,
+            events,
+            event,
             parley_moderates: crate::http::handlers::parley::moderates(&self.context).await?,
+            event_status,
         })
     }
 
@@ -157,7 +218,7 @@ impl From<Refusal> for Response {
     fn from(refusal: Refusal) -> Self {
         match refusal {
             Refusal::SignIn(next) => Redirect::to(format!(
-                "/crowd/auth0/do/login?next={}",
+                "/crowd/login-required/?next={}",
                 crate::http::shell::encode_next(&next)
             ))
             .into_response(),
@@ -215,6 +276,7 @@ impl Panel {
             events: sphere_events(self.context.sphere.id).await?,
             event: Some(self.event.clone()),
             parley_moderates: crate::http::handlers::parley::moderates(&self.context).await?,
+            event_status: event_status(&self.context, self.event.id).await?,
         })
     }
 

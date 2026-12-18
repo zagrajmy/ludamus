@@ -235,7 +235,7 @@ export default function ProposalDetail({
           </div>
           <button
             type="button"
-            className="btn btn-danger btn-sm"
+            className="btn btn-danger px-3 py-1.5 text-xs gap-1.5 rounded-xl"
             onClick={() => setConfirming(true)}
           >
             {t("Delete proposal")}
@@ -266,8 +266,13 @@ export default function ProposalDetail({
             </div>
           </div>
           <div className="flex justify-end gap-2 px-6 pb-4">
-            <AlertDialogClose className="btn btn-secondary">{t("Cancel")}</AlertDialogClose>
-            <AlertDialogClose className="btn btn-danger" onClick={remove}>
+            <AlertDialogClose className="btn btn-secondary px-4 py-2 text-sm">
+              {t("Cancel")}
+            </AlertDialogClose>
+            <AlertDialogClose
+              className="btn btn-danger px-3 py-1.5 text-xs gap-1.5 rounded-xl"
+              onClick={remove}
+            >
               {t("Delete proposal")}
             </AlertDialogClose>
           </div>

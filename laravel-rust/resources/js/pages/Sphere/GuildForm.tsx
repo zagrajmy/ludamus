@@ -95,7 +95,7 @@ function DetailsForm({
         </div>
       </div>
       <div className="mt-6">
-        <button type="submit" className="btn btn-primary" disabled={busy}>
+        <button type="submit" className="btn btn-primary px-4 py-2 text-sm" disabled={busy}>
           <Icon icon={guild ? checkOutline : plusOutline} className="w-4 h-4" />
           <span className="btn-label">{guild ? t("Save") : t("Create guild")}</span>
         </button>
@@ -159,7 +159,7 @@ function Roster({
           ))}
         </datalist>
         <div className="mt-3">
-          <button type="submit" className="btn btn-primary">
+          <button type="submit" className="btn btn-primary px-4 py-2 text-sm">
             <Icon icon={plusOutline} className="w-4 h-4" />
             <span className="btn-label">{t("Add presenter")}</span>
           </button>
@@ -219,7 +219,7 @@ export default function GuildForm({
 }) {
   const { t } = translator(shell.locale);
   const back = (
-    <a href={`${BASE}/`} className="btn btn-secondary">
+    <a href={`${BASE}/`} className="btn btn-secondary px-4 py-2 text-sm">
       <span className="btn-label">{t("Back to guilds")}</span>
     </a>
   );

@@ -13,7 +13,7 @@ import {
   mapPinOutline,
 } from "../components/icons";
 import { translator } from "../i18n";
-import { Shell, type ShellProps } from "../layouts/Shell";
+import { Shell, type ShellProps, HEADER_TITLE } from "../layouts/Shell";
 
 type Props = {
   shell: ShellProps;
@@ -72,13 +72,11 @@ export default function Accept(props: Props) {
     router.post(props.action, { space, start_time: start }, { preserveScroll: true });
 
   return (
-    <Shell shell={shell}>
-      <h1 className="text-2xl sm:text-3xl font-bold text-foreground mb-2">
-        {t("Accept Proposal")}
-      </h1>
-      <p className="text-foreground-muted mb-6">
-        {t("Review the proposal, then add it to the agenda.")}
-      </p>
+    <Shell
+      shell={shell}
+      header={<h1 className={HEADER_TITLE}>{t("Accept Proposal")}</h1>}
+      description={t("Review the proposal, then add it to the agenda.")}
+    >
       <div className="max-w-5xl mx-auto w-full grid gap-6 lg:grid-cols-[1fr_22rem] lg:items-start">
         <div className="card">
           {proposal.coverUrl !== null && (
@@ -255,7 +253,10 @@ export default function Accept(props: Props) {
             )}
             <div className="[&_.btn]:w-full space-y-3 pt-5">
               {props.blocked ? (
-                <Link href={`/panel${props.eventUrl}venues/create/`} className="btn btn-primary">
+                <Link
+                  href={`/panel${props.eventUrl}venues/create/`}
+                  className="btn btn-primary px-4 py-2 text-sm"
+                >
                   <Icon icon={mapPinOutline} className="w-4 h-4" />
                   <span className="btn-label">{t("Add a space")}</span>
                 </Link>

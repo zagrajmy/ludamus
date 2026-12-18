@@ -5,7 +5,7 @@ Verdicts the sources cannot settle live in `scripts/parity-notes.mjs`.
 
 | Section | ported | not ported | not needed |
 | --- | ---: | ---: | ---: |
-| URL patterns | 396 | 0 | 182 |
+| URL patterns | 397 | 0 | 181 |
 | Scheduled and after-commit work | 30 | 0 | 1 |
 | Mails and notifications | 28 | 0 | 0 |
 | Management commands | 12 | 0 | 3 |
@@ -14,7 +14,7 @@ Verdicts the sources cannot settle live in `scripts/parity-notes.mjs`.
 | Django admin | 264 | 0 | 13 |
 | Account deletion cascade | 72 | 0 | 2 |
 | Outbound integrations | 12 | 0 | 2 |
-| **All** | 1208 | 0 | 218 |
+| **All** | 1209 | 0 | 217 |
 
 ## URL patterns
 
@@ -164,7 +164,6 @@ src/routes/web.rs.
 | `ANY /admin/sites/site/{*}/history` (`django.contrib.admin.options.ModelAdmin.history_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
 | `ANY /admin/sites/site/add` (`django.contrib.admin.options.ModelAdmin.add_view`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
 | `ANY /auth-error` (`auth_pages.auth_error_page`) | not needed | Rust's Auth0 flow answers its failures on the page that asked (src/auth0.rs); nothing redirects here |
-| `ANY /crowd/login-required` (`auth_pages.login_required_page`) | not needed | Rust's Auth0 flow answers its failures on the page that asked (src/auth0.rs); nothing redirects here |
 | `ANY /landing` (`landing.landing_page`) | not needed | the root sphere's `/` is the landing page for visitors (home in src/routes/web.rs) |
 | `GET /admin/auth/group/{*}` (`django.views.generic.base.RedirectView`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
 | `GET /admin/db_main/agendaitem/{*}` (`django.views.generic.base.RedirectView`) | not needed | Django admin: not ported, admin work goes through the MCP tools |
@@ -207,6 +206,7 @@ src/routes/web.rs.
 | `GET /panel/parts/icon-preview` (`event.panel.views.session_fields.IconPreviewPartView`) | not needed | an htmx partial; the React icon picker previews on the client |
 | `ANY /` (`landing.index_page`) | ported | `src/routes/web.rs` |
 | `ANY /about` (`landing.about_page`) | ported | `src/routes/web.rs` |
+| `ANY /crowd/login-required` (`auth_pages.login_required_page`) | ported | `src/routes/web.rs` |
 | `ANY /healthz` (`urls.healthz`) | ported | `src/routes/web.rs` |
 | `ANY /language` (`django.views.i18n.set_language`) | ported | `src/routes/web.rs` |
 | `ANY /media/{*}` (`django.views.static.serve`) | ported | `src/routes/web.rs` |

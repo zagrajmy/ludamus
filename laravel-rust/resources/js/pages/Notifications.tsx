@@ -4,7 +4,7 @@ import type { Pages } from "../generated/Pages";
 import { NotificationLink } from "../components/NotificationLink";
 import { Pagination } from "../components/Pagination";
 import { translator } from "../i18n";
-import { Shell, type ShellProps } from "../layouts/Shell";
+import { Shell, type ShellProps, HEADER_TITLE } from "../layouts/Shell";
 
 /** Django's `notifications/index.html`: the full history, reached from the bell's View all. */
 export default function Notifications({
@@ -18,9 +18,8 @@ export default function Notifications({
 }) {
   const { t } = translator(shell.locale);
   return (
-    <Shell shell={shell}>
-      <div className="max-w-2xl mx-auto w-full pt-4">
-        <h1 className="text-2xl font-bold mb-4">{t("Notifications")}</h1>
+    <Shell shell={shell} header={<h1 className={HEADER_TITLE}>{t("Notifications")}</h1>}>
+      <div className="max-w-2xl w-full mx-auto">
         {items.length === 0 ? (
           <p className="text-sm text-foreground-secondary">{t("No notifications yet.")}</p>
         ) : (

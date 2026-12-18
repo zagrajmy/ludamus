@@ -1,13 +1,15 @@
 import { router } from "@inertiajs/react";
 import { useState } from "react";
 
+import type { CreateOption } from "../generated/CreateOption";
 import type { DashboardCard } from "../generated/DashboardCard";
 import type { DashboardSphere } from "../generated/DashboardSphere";
 
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { CreateControl } from "../components/CreateControl";
 import { CsrfField } from "../components/CsrfField";
 import { Icon } from "../components/Icon";
-import { bellAlertMini, checkMini } from "../components/icons";
+import { bellAlertOutline, checkMini, megaphoneOutline } from "../components/icons";
 import { translator, useT } from "../i18n";
 import { Shell, type ShellProps } from "../layouts/Shell";
 
@@ -100,7 +102,11 @@ function Card({ card }: { card: DashboardCard }) {
       {card.claimUrl !== null && (
         <form method="post" action={card.claimUrl} className="px-4 pb-4">
           <CsrfField />
-          <button type="submit" className="btn btn-primary btn-sm" aria-describedby={titleId}>
+          <button
+            type="submit"
+            className="btn btn-primary px-3 py-1.5 text-xs gap-1.5 rounded-xl"
+            aria-describedby={titleId}
+          >
             <Icon icon={checkMini} className="w-4 h-4" />
             <span className="btn-label">{t("Claim my spot")}</span>
           </button>
@@ -154,7 +160,10 @@ function SphereCard({
           className="mt-auto"
         >
           <CsrfField />
-          <button type="submit" className="btn btn-secondary btn-sm">
+          <button
+            type="submit"
+            className="btn btn-secondary px-3 py-1.5 text-xs gap-1.5 rounded-xl"
+          >
             <Icon icon={checkMini} className="w-4 h-4" />
             <span className="btn-label">{t("Subscribed")}</span>
           </button>
@@ -162,8 +171,12 @@ function SphereCard({
       )}
       {optionalFeatures && !sphere.isSubscribed && (
         <div className="mt-auto">
-          <button type="button" className="btn btn-primary btn-sm" onClick={() => ask(sphere)}>
-            <Icon icon={bellAlertMini} className="w-4 h-4" />
+          <button
+            type="button"
+            className="btn btn-primary px-3 py-1.5 text-xs gap-1.5 rounded-xl"
+            onClick={() => ask(sphere)}
+          >
+            <Icon icon={bellAlertOutline} className="w-3.5 h-3.5" />
             <span className="btn-label">{t("Subscribe")}</span>
           </button>
         </div>
@@ -185,6 +198,7 @@ export default function Dashboard({
   discover,
   past,
   optionalFeatures,
+  createOptions,
 }: {
   shell: ShellProps;
   agenda: DashboardCard[];
@@ -194,13 +208,21 @@ export default function Dashboard({
   discover: DashboardSphere[];
   past: DashboardCard[];
   optionalFeatures: boolean;
+  createOptions: CreateOption[];
 }) {
   const { t, n } = translator(shell.locale);
   const [asking, setAsking] = useState<DashboardSphere | null>(null);
   return (
-    <Shell shell={shell}>
+    <Shell shell={shell} header={null}>
       <div className="mb-8 flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-3xl font-bold tracking-tight text-foreground">{t("Your dashboard")}</h1>
+        <div className="flex flex-wrap gap-2">
+          <a href="/board/" className="btn btn-secondary px-4 py-2 text-sm">
+            <Icon icon={megaphoneOutline} className="w-4 h-4" />
+            {t("Board")}
+          </a>
+          <CreateControl kinds={createOptions} t={t} />
+        </div>
       </div>
       {/* NOTE: one grid, not two column stacks, so each left section starts on the same line
           as its right neighbour; the source order is the phone order. */}
@@ -287,7 +309,10 @@ export default function Dashboard({
                 <p className="text-sm text-foreground-secondary">
                   {t("Promotional emails are off. You can still browse events and sign up.")}
                 </p>
-                <a href="/crowd/profile/privacy/age/" className="btn btn-secondary btn-sm">
+                <a
+                  href="/crowd/profile/privacy/age/"
+                  className="btn btn-secondary px-3 py-1.5 text-xs gap-1.5 rounded-xl"
+                >
                   <span className="btn-label">{t("Update age range")}</span>
                 </a>
               </div>

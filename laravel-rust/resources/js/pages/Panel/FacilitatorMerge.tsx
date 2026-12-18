@@ -147,7 +147,7 @@ function ConfirmForm({ props, confirm }: { props: Props; confirm: MergeConfirm }
         </Card>
       )}
       <div className="flex items-center gap-3">
-        <button type="submit" className="btn btn-danger">
+        <button type="submit" className="btn btn-danger px-4 py-2 text-sm">
           <span className="btn-label">{t("Merge")}</span>
         </button>
         <a href={`${base}?${slugsQuery(props.basket)}`} className="btn btn-secondary">

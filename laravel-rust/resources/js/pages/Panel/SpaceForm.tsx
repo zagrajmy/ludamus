@@ -162,7 +162,7 @@ export default function SpaceForm({
               </Field>
             )}
             <div className="flex justify-end gap-2 border-t border-border pt-4">
-              <a href={venues} className="btn btn-secondary">
+              <a href={venues} className="btn btn-secondary px-4 py-2 text-sm">
                 <span className="btn-label">{t("Cancel")}</span>
               </a>
               <button type="submit" className="btn btn-primary" disabled={busy}>

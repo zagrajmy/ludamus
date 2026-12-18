@@ -379,7 +379,7 @@ pub(crate) fn gate(context: &Context) -> laravel::Result<()> {
 }
 
 pub(crate) fn sign_in(context: &Context) -> Response {
-    Redirect::to(format!("/crowd/auth0/do/login?next={}", context.path)).into_response()
+    Redirect::to(format!("/crowd/login-required/?next={}", context.path)).into_response()
 }
 
 /// Django's `_search_key`: ASCII and case-folded, so "MORK" finds "Mörk".

@@ -193,7 +193,7 @@ function Filters({ props, base }: { props: Props; base: string }) {
           <button type="submit" className="sr-only">
             {t("Filter")}
           </button>
-          <Link href={`${base}/`} className="btn btn-secondary">
+          <Link href={`${base}/`} className="btn btn-secondary px-4 py-2 text-sm">
             {t("Clear")}
           </Link>
         </div>
@@ -262,7 +262,7 @@ export default function Facilitators(props: Props) {
   );
 
   const newFacilitator = (
-    <Link href={`${base}/create/`} className="btn btn-primary">
+    <Link href={`${base}/create/`} className="btn btn-primary px-4 py-2 text-sm">
       <Icon icon={plusOutline} className="w-4 h-4" />
       <span className="btn-label">{t("New Facilitator")}</span>
     </Link>
@@ -518,7 +518,9 @@ export default function Facilitators(props: Props) {
             </div>
           </div>
           <div className="flex justify-end gap-2 px-6 pb-4">
-            <AlertDialogClose className="btn btn-secondary">{t("Cancel")}</AlertDialogClose>
+            <AlertDialogClose className="btn btn-secondary px-4 py-2 text-sm">
+              {t("Cancel")}
+            </AlertDialogClose>
             <AlertDialogClose
               className="btn btn-danger"
               onClick={() => {

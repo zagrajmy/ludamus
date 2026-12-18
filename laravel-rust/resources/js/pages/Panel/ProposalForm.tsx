@@ -461,10 +461,15 @@ export default function ProposalForm({
 
   const actions = (
     <div className="flex items-center space-x-3">
-      <Link href={cancel} className="btn btn-secondary">
+      <Link href={cancel} className="btn btn-secondary px-4 py-2 text-sm">
         {t("Cancel")}
       </Link>
-      <button type="submit" form={FORM_ID} className="btn btn-primary" disabled={busy}>
+      <button
+        type="submit"
+        form={FORM_ID}
+        className="btn btn-primary px-4 py-2 text-sm"
+        disabled={busy}
+      >
         <Icon icon={proposal ? checkOutline : plusOutline} className="w-4 h-4" />
         <span className="btn-label">{proposal ? t("Save") : t("Create Proposal")}</span>
       </button>

@@ -92,7 +92,7 @@ export default function Billing({
                   href="https://dashboard.stripe.com/"
                   target="_blank"
                   rel="noopener"
-                  className="btn btn-secondary"
+                  className="btn btn-secondary px-4 py-2 text-sm"
                 >
                   <Icon icon={arrowTopRightOnSquareOutline} className="w-4 h-4" />
                   <span className="btn-label">{t("Open Stripe dashboard")}</span>
@@ -179,7 +179,7 @@ export default function Billing({
               {plan.hasBillingHistory && (
                 <form method="post" action="/multiverse/panel/billing/do/portal">
                   <CsrfField />
-                  <button type="submit" className="btn btn-secondary">
+                  <button type="submit" className="btn btn-secondary px-4 py-2 text-sm">
                     <Icon icon={documentTextOutline} className="w-4 h-4" />
                     <span className="btn-label">{t("Invoices and billing")}</span>
                   </button>

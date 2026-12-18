@@ -9,7 +9,7 @@ import type { ShellProps } from "../../layouts/Shell";
 
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Icon } from "../../components/Icon";
-import { clipboardDocumentOutline } from "../../components/icons";
+import { clipboardDocumentOutline, linkOutline } from "../../components/icons";
 import { translator } from "../../i18n";
 import { PanelLayout, type SphereChrome } from "../../layouts/Panel";
 
@@ -199,17 +199,22 @@ export default function Team({
                 <legend className="block text-sm font-medium text-foreground-secondary mb-2">
                   {t("Role")}
                 </legend>
-                {ROLES.map((role) => (
-                  <label key={role} className="flex items-center gap-2 text-sm py-1">
-                    <input
-                      type="radio"
-                      name="role"
-                      value={role}
-                      defaultChecked={role === "manager"}
-                    />
-                    {roleCopy(t, role).choice}
-                  </label>
-                ))}
+                <div className="mt-2 space-y-1">
+                  {ROLES.map((role) => (
+                    <label key={role} className="flex items-center cursor-pointer">
+                      <input
+                        type="radio"
+                        name="role"
+                        value={role}
+                        defaultChecked={role === "manager"}
+                        className="w-4 h-4 rounded border border-border accent-primary focus:ring-1 focus:ring-offset-0"
+                      />
+                      <span className="ml-2 text-sm text-foreground">
+                        {roleCopy(t, role).choice}
+                      </span>
+                    </label>
+                  ))}
+                </div>
               </fieldset>
               <label
                 htmlFor="id_note"
@@ -230,7 +235,8 @@ export default function Team({
                 {t("Only you and other managers see this.")}
               </p>
               <div className="mt-4">
-                <button type="submit" className="btn btn-primary">
+                <button type="submit" className="btn btn-primary px-4 py-2 text-sm">
+                  <Icon icon={linkOutline} className="w-4 h-4" />
                   {t("Create invitation link")}
                 </button>
               </div>

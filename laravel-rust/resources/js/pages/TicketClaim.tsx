@@ -34,7 +34,7 @@ export default function TicketClaim({ shell, page }: { shell: ShellProps; page: 
         </p>
         <button
           type="button"
-          className="btn btn-primary"
+          className="btn btn-primary px-4 py-2 text-sm"
           onClick={() => router.post(window.location.pathname)}
         >
           <Icon icon={ticketMini} className="w-5 h-5" />

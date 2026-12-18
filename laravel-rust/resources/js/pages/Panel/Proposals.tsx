@@ -120,7 +120,7 @@ export default function Proposals(props: Props) {
   };
 
   const create = (
-    <Link href={`${base}/create/`} className="btn btn-primary">
+    <Link href={`${base}/create/`} className="btn btn-primary px-4 py-2 text-sm">
       <Icon icon={plusOutline} className="w-4 h-4" />
       <span className="btn-label">{t("New Proposal")}</span>
     </Link>
@@ -128,7 +128,7 @@ export default function Proposals(props: Props) {
   const actions = (
     <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
       {create}
-      <Link href={`${base}/log/`} className="btn btn-secondary">
+      <Link href={`${base}/log/`} className="btn btn-secondary px-4 py-2 text-sm">
         <Icon icon={clockOutline} className="w-4 h-4" />
         <span className="btn-label">{t("Activity Log")}</span>
       </Link>
@@ -404,7 +404,7 @@ export default function Proposals(props: Props) {
                 {props.statusFiltered && (
                   <Link
                     href={`${base}/?${query({ ...filters, status: "all" }, shownFields)}`}
-                    className="btn btn-secondary"
+                    className="btn btn-secondary px-4 py-2 text-sm"
                   >
                     {t("Show all statuses")}
                   </Link>
@@ -466,7 +466,7 @@ export default function Proposals(props: Props) {
                       <td className="px-6 py-4 whitespace-nowrap text-sm text-right">
                         <button
                           type="button"
-                          className="btn btn-secondary"
+                          className="btn btn-secondary px-4 py-2 text-sm"
                           onClick={() =>
                             router.post(
                               `${base}/${proposal.id}/do/restore`,

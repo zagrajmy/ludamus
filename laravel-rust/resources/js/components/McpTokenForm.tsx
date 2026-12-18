@@ -38,7 +38,7 @@ export function McpTokenForm({
       <>
         <p className="text-foreground-muted mb-6">{intro}</p>
         <form method="post" onSubmit={generate}>
-          <button type="submit" className="btn btn-primary" disabled={busy}>
+          <button type="submit" className="btn btn-primary px-4 py-2 text-sm" disabled={busy}>
             <span className="btn-label">{t("Generate token")}</span>
           </button>
         </form>

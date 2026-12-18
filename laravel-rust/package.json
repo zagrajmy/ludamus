@@ -10,6 +10,7 @@
         "build": "npm run catalog && vp build",
         "build:ssr": "npm run catalog && vp build && vp build --ssr",
         "ssr": "node bootstrap/ssr/app.js",
+        "pixels": "node --no-warnings scripts/pixels.mjs",
         "schema:fixture": "node --no-warnings scripts/schema-fixture.mjs",
         "types:generate": "bash scripts/types.sh generate",
         "types:check": "tsrs --noEmit",
@@ -46,6 +47,9 @@
         "concurrently": "10.0.6",
         "laravel-vite-plugin": "3.2.0",
         "nodemon": "3.1.11",
+        "pixelmatch": "8.0.0",
+        "playwright-core": "1.65.0",
+        "pngjs": "7.0.0",
         "vite-plus": "1.8.0"
     },
     "overrides": {

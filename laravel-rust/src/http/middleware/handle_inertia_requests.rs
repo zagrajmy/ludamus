@@ -13,12 +13,14 @@ impl inertia::Middleware for HandleInertiaRequests {
     /// The session's CSRF token, which the panel's forms carry as Django's
     /// `csrfmiddlewaretoken` field for scripts that send it back as `X-CSRFToken`. A route that
     /// starts no session (the health check, the MCP endpoints) renders no page and has no token.
+    /// The language goes along for the error page, which has no shell to read it from.
     async fn share(&self, request: &Request) -> laravel::Result<Props> {
         if request.extension::<Session>().is_none() {
             return Ok(props! {});
         }
         let csrf_token = laravel::session::csrf_token()?;
-        Ok(props! { csrfToken => csrf_token })
+        let locale = crate::http::context::request_locale(request);
+        Ok(props! { csrfToken => csrf_token, locale => locale })
     }
 
     fn error_page(&self) -> Option<&str> {
@@ -34,6 +36,7 @@ impl inertia::Middleware for HandleInertiaRequests {
         let shell = object.props.get("shell");
         let locale = shell
             .and_then(|shell| shell.get("locale"))
+            .or_else(|| object.props.get("locale"))
             .cloned()
             .unwrap_or(Value::Null);
         let posthog = shell

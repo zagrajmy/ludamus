@@ -110,10 +110,15 @@ export default function SessionFieldForm({
   const title = editing ? t("Edit Session Field") : t("New Session Field");
   const actions = (
     <div className="flex items-center space-x-3">
-      <a href={`${base}/`} className="btn btn-secondary">
+      <a href={`${base}/`} className="btn btn-secondary px-4 py-2 text-sm">
         <span className="btn-label">{t("Cancel")}</span>
       </a>
-      <button type="submit" form="session-field-form" className="btn btn-primary" disabled={busy}>
+      <button
+        type="submit"
+        form="session-field-form"
+        className="btn btn-primary px-4 py-2 text-sm"
+        disabled={busy}
+      >
         <Icon icon={editing ? checkOutline : plusOutline} className="w-4 h-4" />
         <span className="btn-label">{editing ? t("Save") : t("Create")}</span>
       </button>

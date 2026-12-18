@@ -57,7 +57,12 @@ export default function ProposalSettings({
     );
   };
   const save = (
-    <button type="submit" form="proposal-settings-form" className="btn btn-primary" disabled={busy}>
+    <button
+      type="submit"
+      form="proposal-settings-form"
+      className="btn btn-primary px-4 py-2 text-sm"
+      disabled={busy}
+    >
       <Icon icon={checkOutline} className="w-4 h-4" />
       <span className="btn-label">{t("Save Settings")}</span>
     </button>

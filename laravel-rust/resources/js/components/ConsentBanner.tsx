@@ -35,7 +35,10 @@ export function ConsentBanner() {
   const { t } = useT();
   const { bannerHidden } = useConsent();
   return (
-    <div className="pointer-events-none sticky bottom-(--toolbar-cover) z-70 h-0 shrink-0">
+    <div
+      className="pointer-events-none sticky bottom-(--toolbar-cover) z-70 h-0 shrink-0"
+      data-consent-host
+    >
       <section
         id="consent-banner"
         className="consent-banner pointer-events-auto absolute bottom-3 left-3 right-3 sm:bottom-4 sm:left-4 sm:right-auto sm:max-w-sm rounded-2xl border border-border bg-bg-secondary/95 backdrop-blur-lg shadow-lg"
@@ -52,7 +55,7 @@ export function ConsentBanner() {
           <div className="flex flex-row justify-end gap-2">
             <button
               type="button"
-              className="btn btn-secondary"
+              className="btn btn-secondary px-4 py-2 text-sm"
               data-consent-choice="declined"
               onClick={() => chooseConsent("declined")}
             >
@@ -60,7 +63,7 @@ export function ConsentBanner() {
             </button>
             <button
               type="button"
-              className="btn btn-primary"
+              className="btn btn-primary px-4 py-2 text-sm"
               data-consent-choice="accepted"
               onClick={() => chooseConsent("accepted")}
             >

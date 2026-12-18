@@ -511,7 +511,7 @@ function DetailPane({
       <div className="mb-3">
         <a
           href={`/panel/event/${slug}/proposals/${detail.id}/`}
-          className="btn btn-secondary btn-sm"
+          className="btn btn-secondary px-3 py-1.5 text-xs gap-1.5 rounded-xl"
         >
           <Icon icon={documentTextOutline} className="size-4" />
           {t("View proposal")}
@@ -575,7 +575,7 @@ function DetailPane({
                   <div className="text-xs text-success mb-2">✓ {t("Schedule confirmed")}</div>
                   <button
                     type="button"
-                    className="btn btn-secondary btn-sm"
+                    className="btn btn-secondary px-3 py-1.5 text-xs gap-1.5 rounded-xl"
                     onClick={() => actions.confirm(false)}
                   >
                     {t("Undo confirmation")}
@@ -588,7 +588,7 @@ function DetailPane({
                   </div>
                   <button
                     type="button"
-                    className="btn btn-primary btn-sm"
+                    className="btn btn-primary px-3 py-1.5 text-xs gap-1.5 rounded-xl"
                     onClick={() => actions.confirm(true)}
                   >
                     {t("Confirm schedule")}

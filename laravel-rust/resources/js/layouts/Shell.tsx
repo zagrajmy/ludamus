@@ -15,6 +15,7 @@ import { LogoLockup, LogoMark } from "../components/Brand";
 import { ConsentBanner, ConsentReopen } from "../components/ConsentBanner";
 import { CsrfField } from "../components/CsrfField";
 import { DisclosureMenu } from "../components/DisclosureMenu";
+import { EmailNag } from "../components/EmailNag";
 import { FlashRegion } from "../components/FlashRegion";
 import { Icon, type IconData } from "../components/Icon";
 import {
@@ -359,7 +360,7 @@ function Navbar({ shell }: { shell: ShellProps }) {
               )}
             </div>
           </div>
-          <div className="flex items-center gap-2 -translate-y-px">
+          <div className="flex items-center gap-1 -translate-y-px">
             <CommandMenuButton />
             {shell.notifications !== null && (
               <Notifications notifications={shell.notifications} path={shell.path} />
@@ -643,6 +644,11 @@ function ParleyRoot({ pageRoom }: { pageRoom: string }) {
   );
 }
 
+/** The `<h1>` Django's pages put in the `header` block. */
+export const HEADER_TITLE = "text-2xl sm:text-3xl font-bold text-foreground mb-2";
+/** Django's `description` paragraph, for a page that fills `description_text`. */
+export const HEADER_DESCRIPTION = "mt-2 text-sm sm:text-base text-foreground-muted";
+
 /** The page frame Django's `base.html` draws: navbar, main column, footer and command menu. */
 export function Shell({
   shell,
@@ -651,6 +657,8 @@ export function Shell({
   flashRegion = true,
   panel = false,
   parleyRoom = "",
+  header,
+  description,
 }: {
   shell: ShellProps;
   children: ReactNode;
@@ -663,6 +671,14 @@ export function Shell({
   panel?: boolean;
   /** Django's `parley_room` block: the chat this page belongs to. */
   parleyRoom?: string;
+  /**
+   * Django's `header` block inside `header_section`: the centred band above the body. `null`
+   * is a page that leaves the block empty, which still draws the band's margins; leaving the
+   * prop out is a page that drops `header_section` altogether.
+   */
+  header?: ReactNode;
+  /** What replaces the band's `description` paragraph; left out, the paragraph stays, empty. */
+  description?: ReactNode;
 }) {
   const [theme, setThemeState] = useState<Theme>("system");
   const scroller = useRef<HTMLDivElement>(null);
@@ -734,6 +750,12 @@ export function Shell({
         ) : (
           <main className={main}>
             {flashRegion && <FlashRegion />}
+            {header !== undefined && (
+              <div className="mb-6 text-center">
+                {header}
+                {description ?? <p className={HEADER_DESCRIPTION} />}
+              </div>
+            )}
             {children}
           </main>
         )}
@@ -741,6 +763,7 @@ export function Shell({
         {shell.posthog !== null && <ConsentBanner />}
         {shell.notifications !== null && <NotificationOverlay />}
       </div>
+      {shell.emailNag !== null && !panel && <EmailNag kind={shell.emailNag} />}
       {shell.parleyOpen && <ParleyRoot pageRoom={parleyRoom} />}
     </LocaleContext.Provider>
   );

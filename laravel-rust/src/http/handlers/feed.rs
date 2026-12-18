@@ -287,6 +287,25 @@ fn merged(mut items: Vec<Dated>, newest_first: bool) -> Vec<FeedItem> {
     items.into_iter().map(|dated| dated.item).collect()
 }
 
+/// Django's `create_options`: an event takes the panel's write capability and a sphere other
+/// than the root one, an encounter follows the sphere's encounters policy.
+pub(crate) fn create_options(context: &Context) -> Vec<CreateOption> {
+    let role = context
+        .viewer
+        .as_ref()
+        .map(|viewer| (viewer.is_superuser, viewer.sphere_role.as_deref()));
+    let manages = matches!(role, Some((_, Some("manager"))));
+    let mut options = Vec::new();
+    if (manages || matches!(role, Some((true, _)))) && !context.is_root_sphere() {
+        options.push(CreateOption::Event);
+    }
+    let policy = context.sphere.encounters_policy.as_str();
+    if role.is_some() && (policy == "everyone" || (policy == "managers" && manages)) {
+        options.push(CreateOption::Encounter);
+    }
+    options
+}
+
 pub(crate) async fn show(context: Context) -> laravel::Result<Page> {
     let now = context.now.to_zoned_datetime(context.zone.clone());
     let now_stored = context.now_stored();
@@ -310,22 +329,7 @@ pub(crate) async fn show(context: Context) -> laravel::Result<Page> {
     } else {
         (Vec::new(), Vec::new())
     };
-    let can_create_encounter = context.viewer.as_ref().is_some_and(|viewer| {
-        context.sphere.encounters_policy == "everyone"
-            || (context.sphere.encounters_policy == "managers" && viewer.sphere_role.as_deref() == Some("manager"))
-    });
-
-    let writes = context
-        .viewer
-        .as_ref()
-        .is_some_and(|viewer| viewer.is_superuser || viewer.sphere_role.as_deref() == Some("manager"));
-    let mut create_options = Vec::new();
-    if writes && !context.is_root_sphere() {
-        create_options.push(CreateOption::Event);
-    }
-    if can_create_encounter {
-        create_options.push(CreateOption::Encounter);
-    }
+    let create_options = create_options(&context);
 
     let mut past = event_items(&context, &now, past_events.into_iter().rev().collect());
     past.extend(encounter_items(&context, &now, past_encounters));

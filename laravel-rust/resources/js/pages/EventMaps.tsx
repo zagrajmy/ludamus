@@ -264,7 +264,7 @@ function AttachDialog({
           <button type="button" className="btn btn-secondary" onClick={dialog.close}>
             {t("Cancel")}
           </button>
-          <button type="submit" className="btn btn-primary">
+          <button type="submit" className="btn btn-primary px-4 py-2 text-sm">
             {t("Save venues")}
           </button>
         </div>
@@ -535,7 +535,7 @@ export default function EventMaps({
               <p className="text-foreground-muted mb-4">
                 {t("The organizers haven't added any maps yet.")}
               </p>
-              <a href={scheduleUrl} className="btn btn-secondary">
+              <a href={scheduleUrl} className="btn btn-secondary px-4 py-2 text-sm">
                 {t("Back to the program")}
               </a>
             </>

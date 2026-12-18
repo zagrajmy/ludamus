@@ -176,7 +176,7 @@ export default function Detail({
     </button>
   );
   return (
-    <Shell shell={shell}>
+    <Shell shell={shell} header={null}>
       <article className="max-w-3xl w-full mx-auto">
         <Link
           href="/board/"

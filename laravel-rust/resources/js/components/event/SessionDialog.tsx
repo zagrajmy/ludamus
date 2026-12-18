@@ -725,7 +725,7 @@ function EnrollFooter({
           <Icon icon={starMini} className="w-4 h-4" /> {t("You're running this")}
         </span>
         {footer.hosting.enrollUrl !== null && (
-          <a href={footer.hosting.enrollUrl} className="btn btn-secondary">
+          <a href={footer.hosting.enrollUrl} className="btn btn-secondary px-4 py-2 text-sm">
             <Icon icon={userGroupMini} className="w-4 h-4" />
             <span className="btn-label">{t("Enroll others…")}</span>
           </a>

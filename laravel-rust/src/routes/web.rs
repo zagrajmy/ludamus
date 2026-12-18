@@ -49,6 +49,7 @@ async fn home(request: Request) -> laravel::Result<Page> {
 pub(crate) fn routes(route: &mut Router) {
     route.get("/", home);
     route.get("/about/", about::show);
+    route.get("/crowd/login-required/", crate::http::handlers::login_required::show);
     route.get("/privacy-policy/", content::privacy);
     route.get("/terms-of-service/", content::terms);
     route.get("/page/{slug}/", content::legacy);
@@ -245,7 +246,14 @@ fn crowd_routes(route: &mut Router) {
     route.post("/crowd/profile/companions/", parties::create_companion);
     route.post("/crowd/profile/companions/{slug}/do/update", parties::update_companion);
     claim_and_panel_routes(route);
-    route.get("/command-menu/", crate::http::handlers::command_menu::show);
+    // NOTE: every page fetches this on its own, on a pointer over the search button. A request
+    // that saves the session rewrites all of it, so one still in flight when a form post
+    // flashed its toast would save its older copy over the toast. This one neither reads nor
+    // writes the session: the viewer comes from Django's `sessionid`.
+    route
+        .get("/command-menu/", crate::http::handlers::command_menu::show)
+        .without_middleware::<laravel::http::middleware::PreventRequestForgery>()
+        .without_middleware::<laravel::session::StartSession>();
     route.get("/tools/{slug}/", crate::http::handlers::tools::show);
 }
 
@@ -661,7 +669,13 @@ fn team_routes(route: &mut Router) {
 /// Django's `parley_mention_unsubscribe*` URLs and the sphere's chat moderation page.
 fn parley_routes(route: &mut Router) {
     use crate::http::handlers::{parley, parley_api};
-    route.get("/parley/bootstrap/", parley_api::bootstrap);
+    // NOTE: every signed-in page fetches this at load. A request that saves the session rewrites
+    // all of it, so one still in flight when a form post flashed its toast saved its older copy
+    // over the toast (the second tab of `guild-roster.spec.ts`).
+    route
+        .get("/parley/bootstrap/", parley_api::bootstrap)
+        .without_middleware::<laravel::http::middleware::PreventRequestForgery>()
+        .without_middleware::<laravel::session::StartSession>();
     route.get("/parley/people/", parley_api::people);
     route.get("/parley/conversations/", parley_api::conversation_list);
     route.post("/parley/conversations/direct/", parley_api::start_direct);

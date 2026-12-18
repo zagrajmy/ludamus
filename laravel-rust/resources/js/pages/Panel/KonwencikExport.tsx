@@ -312,7 +312,7 @@ export default function KonwencikExport({
     <div className="flex items-center gap-2">
       <form method="post" action={`${action}run/`} onSubmit={run}>
         <CsrfField />
-        <button type="submit" className="btn btn-secondary" disabled={busy}>
+        <button type="submit" className="btn btn-secondary px-4 py-2 text-sm" disabled={busy}>
           <Icon icon={arrowUpTrayOutline} className="w-4 h-4" />
           <span className="btn-label">{t("Export now")}</span>
         </button>
@@ -320,7 +320,7 @@ export default function KonwencikExport({
       <button
         type="submit"
         form="konwencik-settings-form"
-        className="btn btn-primary"
+        className="btn btn-primary px-4 py-2 text-sm"
         disabled={busy}
       >
         <Icon icon={checkOutline} className="w-4 h-4" />

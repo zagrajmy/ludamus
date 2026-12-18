@@ -392,6 +392,7 @@ pub(crate) async fn page(context: &Context) -> laravel::Result<Page> {
             discover,
             past,
             optionalFeatures => optional_features,
+            createOptions => crate::http::handlers::feed::create_options(context),
         },
     ))
 }

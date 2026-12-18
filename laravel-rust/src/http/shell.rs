@@ -57,6 +57,29 @@ pub(crate) struct Notifications {
     unread: i64,
 }
 
+/// Django's `email-verification-banner.html`: which of its two sentences the nag shows.
+#[derive(Serialize, TS)]
+#[serde(rename_all = "lowercase")]
+#[ts(export)]
+pub(crate) enum EmailNag {
+    /// An address is on file, or one is pending: verify it.
+    Verify,
+    /// No address at all: add one.
+    Add,
+}
+
+fn email_nag(context: &Context) -> Option<EmailNag> {
+    let viewer = context.viewer.as_ref()?;
+    if viewer.email_verified || context.email_nag_dismissed {
+        return None;
+    }
+    Some(if viewer.email.is_empty() && viewer.pending_email.is_empty() {
+        EmailNag::Add
+    } else {
+        EmailNag::Verify
+    })
+}
+
 #[derive(Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename = "ShellProps")]
@@ -76,6 +99,8 @@ pub(crate) struct Shell {
     posthog: Option<PosthogConfig>,
     // Django's `PARLEY_OPEN`: the chat's root and launcher are drawn.
     parley_open: bool,
+    // The nag for a signed-in person whose address is not verified, unless they put it off.
+    email_nag: Option<EmailNag>,
 }
 
 /// Django's `display_name`: the name unless it is empty or an email, else the email's local part.
@@ -178,6 +203,7 @@ pub(crate) async fn shell(context: &Context) -> laravel::Result<Shell> {
             .as_ref()
             .and_then(|viewer| analytics::config(viewer.id, &viewer.age_band, &viewer.privacy_revision)),
         parley_open: parley::is_open(context).await?,
+        email_nag: email_nag(context),
     })
 }
 

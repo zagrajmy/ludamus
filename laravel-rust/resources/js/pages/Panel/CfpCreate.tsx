@@ -27,7 +27,7 @@ export default function CfpCreate({ shell, chrome }: { shell: ShellProps; chrome
   };
   const actions = (
     <div className="flex items-center space-x-3">
-      <a href={`${base}/`} className="btn btn-secondary">
+      <a href={`${base}/`} className="btn btn-secondary px-4 py-2 text-sm">
         <span className="btn-label">{t("Cancel")}</span>
       </a>
       <button
@@ -35,7 +35,7 @@ export default function CfpCreate({ shell, chrome }: { shell: ShellProps; chrome
         form="cfp-create-form"
         name="action"
         value="create"
-        className="btn btn-secondary"
+        className="btn btn-secondary px-4 py-2 text-sm"
         disabled={busy}
       >
         <Icon icon={plusOutline} className="w-4 h-4" />
@@ -46,7 +46,7 @@ export default function CfpCreate({ shell, chrome }: { shell: ShellProps; chrome
         form="cfp-create-form"
         name="action"
         value="create_and_configure"
-        className="btn btn-primary"
+        className="btn btn-primary px-4 py-2 text-sm"
         disabled={busy}
       >
         <Icon icon={cog6ToothOutline} className="w-4 h-4" />

@@ -30,7 +30,7 @@ export default function SignupAge({
   ];
   const nameHelp = errors.name === null ? "id_name_help" : "id_name_help id_name_error";
   return (
-    <Shell shell={shell}>
+    <Shell shell={shell} header={null}>
       <div className="max-w-md mx-auto">
         <h1 className="text-2xl font-bold text-foreground">{t("Create your account")}</h1>
         <p className="text-sm text-foreground-secondary mt-3">

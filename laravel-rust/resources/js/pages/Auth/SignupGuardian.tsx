@@ -15,7 +15,7 @@ export default function SignupGuardian({
 }) {
   const { t } = translator(shell.locale);
   return (
-    <Shell shell={shell}>
+    <Shell shell={shell} header={null}>
       <div className="max-w-md mx-auto">
         <h1 className="text-2xl font-bold text-foreground">
           {t("Join with a parent or guardian")}

@@ -72,7 +72,7 @@ export function ContactCta({
             strokeLinecap="round"
             strokeLinejoin="round"
           />
-        </svg>
+        </svg>{" "}
         {t("We reply with a concrete plan for your event, and asking commits you to nothing.")}
       </p>
     </>

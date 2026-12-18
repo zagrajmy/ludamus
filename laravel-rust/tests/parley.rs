@@ -227,9 +227,27 @@ mod chat {
         seed().await?;
         app.get("/parley/bootstrap/").await.assert_status(401);
 
-        let answer = app.get("/parley/bootstrap/").cookie("sessionid", SESSION_KEY).await;
+        let page = app.get("/about/").cookie("sessionid", SESSION_KEY).await;
+        let token = page.assert_inertia().page().props["csrfToken"]
+            .as_str()
+            .map(str::to_owned);
+        let answer = app
+            .get("/parley/bootstrap/")
+            .cookie("sessionid", SESSION_KEY)
+            .with_cookies_from(&page)
+            .await;
         answer.assert_ok();
+        assert!(
+            answer.header("set-cookie").is_none(),
+            "the pass leaves the session alone, so a slow one cannot save an older copy over a toast"
+        );
         let body = answer.json();
+        assert_eq!(
+            body["csrfToken"].as_str().map(str::to_owned),
+            token,
+            "the chat posts with the token the page's session checks"
+        );
+        assert!(token.is_some_and(|token| !token.is_empty()));
         assert_eq!(
             ids(&body["rooms"]),
             ["organizers:1", "event:1:10"],
