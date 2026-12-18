@@ -182,6 +182,7 @@ fn crowd_routes(route: &mut Router) {
         "/crowd/profile/email/do/resend",
         crate::http::handlers::crowd_email::resend,
     );
+    route.get("/language/", profile::language_without_choice);
     route.post("/language/", profile::set_language);
     route.get("/crowd/profile/privacy/", privacy::show);
     route.get("/crowd/profile/privacy/age/", privacy::age);

@@ -4301,4 +4301,141 @@ mod panel {
         );
         Ok(())
     }
+
+    #[laravel::test(app = panel_app)]
+    async fn a_refused_anonymous_code_goes_back_only_to_an_event_page_of_this_host(
+        app: Application,
+    ) -> laravel::Result<()> {
+        seed().await?;
+        let own = format!("http://{HOST}/event/ours/");
+
+        for (referer, back) in [
+            (own.as_str(), "/event/ours/"),
+            ("https://evil.example/event/ours/", "/"),
+            ("//evil.example/event/ours/", "/"),
+        ] {
+            app.post("/anonymous/do/load")
+                .header("host", HOST)
+                .header("referer", referer)
+                .form([("code", "no-such-code")])
+                .await
+                .assert_redirect_to(back);
+        }
+        Ok(())
+    }
+
+    #[laravel::test(app = panel_app)]
+    async fn the_language_address_opened_without_a_choice_goes_to_a_page_of_this_host(
+        app: Application,
+    ) -> laravel::Result<()> {
+        seed().await?;
+        let own = format!("http://{HOST}/events/");
+
+        app.get("/language/").header("host", HOST).await.assert_redirect_to("/");
+        app.get("/language/?next=/events/")
+            .header("host", HOST)
+            .await
+            .assert_redirect_to("/events/");
+        app.get("/language/?next=https://evil.example/")
+            .header("host", HOST)
+            .await
+            .assert_redirect_to("/");
+        app.get("/language/")
+            .header("host", HOST)
+            .header("referer", own.as_str())
+            .await
+            .assert_redirect_to(own.as_str());
+        app.get("/language/")
+            .header("host", HOST)
+            .header("referer", "https://evil.example/events/")
+            .await
+            .assert_redirect_to("/");
+        Ok(())
+    }
+
+    #[laravel::test(app = panel_app)]
+    async fn the_new_availability_window_address_opens_the_list_with_its_form(app: Application) -> laravel::Result<()> {
+        seed().await?;
+
+        app.get("/panel/event/ours/settings/availability/create/")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to("/panel/event/ours/settings/availability/?create=1");
+        app.get("/panel/event/ours/settings/availability/create/?date=2030-05-02")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to("/panel/event/ours/settings/availability/?create=1&date=2030-05-02");
+        app.get("/panel/event/ours/settings/availability/create/?date=tomorrow%26x=1")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to("/panel/event/ours/settings/availability/?create=1");
+        app.get("/panel/event/theirs/settings/availability/create/")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to("/panel/");
+        Ok(())
+    }
+
+    #[laravel::test(app = panel_app)]
+    async fn an_events_chat_setting_is_saved_and_closing_it_queues_the_revocation(
+        app: Application,
+    ) -> laravel::Result<()> {
+        let events = seed().await?;
+        let settings = |chat: &'static str| {
+            [
+                ("name", "ours"),
+                ("slug", "ours"),
+                ("start_time", "2030-05-01T08:00"),
+                ("end_time", "2030-05-03T20:00"),
+                ("publication", "public_now"),
+                ("parley_enabled", chat),
+            ]
+        };
+        let chat_is = "SELECT COUNT(*) FROM event WHERE id = $1 AND parley_enabled";
+        let queued = "SELECT COUNT(*) FROM rust_job WHERE kind = 'parley_revocation' AND $1 = 1";
+
+        app.post("/panel/event/ours/settings/")
+            .cookie("sessionid", SESSION_KEY)
+            .form(settings("true"))
+            .await
+            .assert_redirect_to("/panel/event/ours/settings/");
+        assert_eq!(count(chat_is, events.ours).await?, 1, "the event's chat is on");
+        assert_eq!(count(queued, 1).await?, 0, "opening a chat takes back no pass");
+
+        app.post("/panel/event/ours/settings/")
+            .cookie("sessionid", SESSION_KEY)
+            .form(settings("false"))
+            .await
+            .assert_redirect_to("/panel/event/ours/settings/");
+        assert_eq!(
+            count(
+                "SELECT COUNT(*) FROM event WHERE id = $1 AND parley_enabled = FALSE",
+                events.ours
+            )
+            .await?,
+            1,
+            "the event's chat is off"
+        );
+        assert_eq!(
+            count(queued, 1).await?,
+            1,
+            "closing the chat takes back the sphere's passes"
+        );
+
+        app.post("/panel/event/theirs/settings/")
+            .cookie("sessionid", SESSION_KEY)
+            .form(settings("true"))
+            .await
+            .assert_redirect_to("/panel/");
+        assert_eq!(
+            count(
+                "SELECT COUNT(*) FROM event WHERE id = $1 AND parley_enabled IS NULL",
+                events.foreign
+            )
+            .await?,
+            1,
+            "another sphere's event keeps following its sphere"
+        );
+        Ok(())
+    }
 }
