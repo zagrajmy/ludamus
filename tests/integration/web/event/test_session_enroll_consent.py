@@ -139,6 +139,36 @@ class TestDirectEnrollmentWithPowerOfAttorney:
         assert notification.kind == NotificationKind.PARTY_ENROLLED
         assert active_user.name in notification.title
 
+    @pytest.mark.usefixtures("enrollment_config")
+    def test_post_waitlisting_member_tells_them_they_are_waiting(
+        self, authenticated_client, active_user, agenda_item
+    ):
+        party, member = _led_party_with_member(
+            active_user, consent=PartyConsentMode.ACCEPT_BY_DEFAULT
+        )
+        _reassign_presenter(agenda_item)
+
+        response = authenticated_client.post(
+            _url(agenda_item), data={f"user_{member.pk}": "waitlist"}
+        )
+
+        assert_response(
+            response,
+            HTTPStatus.FOUND,
+            url=f"/event/{agenda_item.session.event.slug}/",
+            messages=[(messages.SUCCESS, f"Added to waiting list: {member.name}")],
+        )
+        participation = SessionParticipation.objects.get(user=member)
+        assert participation.status == SessionParticipationStatus.WAITING
+        assert participation.party_id == party.pk
+        notification = Notification.objects.get(recipient=member)
+        assert notification.kind == NotificationKind.PARTY_ENROLLED
+        assert notification.title == (
+            f"{active_user.name} put you on the waiting list for "
+            f"{agenda_item.session.title}"
+        )
+        assert "confirmed spot" not in notification.body
+
 
 class TestHeldSeatForConsentingMember:
     @pytest.mark.usefixtures("enrollment_config")

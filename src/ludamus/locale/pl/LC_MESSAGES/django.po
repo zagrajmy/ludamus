@@ -6676,6 +6676,19 @@ msgstr "swojej drużyny"
 
 #: src/ludamus/links/db/django/notifications.py
 #, python-format
+msgid "%(leader)s put you on the waiting list for %(session)s"
+msgstr "%(leader)s zapisuje Cię na listę oczekujących na %(session)s"
+
+#: src/ludamus/links/db/django/notifications.py
+msgid ""
+"We will tell you if a spot opens. If it does not fit your plans, you can "
+"leave the list on the session page."
+msgstr ""
+"Damy Ci znać, jeśli zwolni się miejsce. Jeśli nie pasuje do Twoich planów, "
+"możesz opuścić listę na stronie punktu programu."
+
+#: src/ludamus/links/db/django/notifications.py
+#, python-format
 msgid "%(leader)s enrolled you in %(session)s"
 msgstr "%(leader)s zapisuje Cię na %(session)s"
 
