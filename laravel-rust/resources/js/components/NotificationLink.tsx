@@ -48,7 +48,7 @@ export function NotificationOverlay() {
     <dialog
       ref={ref}
       aria-labelledby="notification-overlay-title"
-      className="m-auto w-full max-w-md rounded-2xl border border-border bg-bg-secondary p-6 text-foreground backdrop:bg-black/50"
+      className="m-auto w-full max-w-md rounded-2xl border border-border bg-bg-secondary p-6 text-foreground backdrop:bg-neutral-950/50"
       onClose={() => {
         setItem(null);
       }}

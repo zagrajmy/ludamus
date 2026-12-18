@@ -495,7 +495,7 @@ export default function Facilitators(props: Props) {
         open={pending !== null}
         onOpenChange={(open) => (open ? undefined : setPending(null))}
       >
-        <AlertDialogBackdrop className="fixed inset-0 z-40 bg-black/50" />
+        <AlertDialogBackdrop className="fixed inset-0 z-40 bg-neutral-950/50" />
         <AlertDialogContent className="fixed left-1/2 top-1/3 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 rounded-xl border border-border bg-bg-secondary p-0 shadow-(--shadow-elevated)">
           <div className="flex items-start gap-3 px-6 py-4">
             <span className="mt-0.5 flex-shrink-0 text-danger">
