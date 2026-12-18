@@ -7,18 +7,12 @@ plus a transaction. First feature: claiming a managed profile.
 from __future__ import annotations
 
 import secrets
-from contextlib import suppress
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Literal, assert_never
-from uuid import uuid4
 
 from ludamus.pacts.errors import NotFoundError
 from ludamus.pacts.services import DatabaseConstraintError
-from ludamus.pacts.slugs import unique_slug
 from ludamus.pacts.user import (
-    AgeBand,
-    AgeBandRequiredError,
-    AuthProvisionDTO,
     AvatarPageDTO,
     AvatarSource,
     AvatarSourceUnavailableError,
@@ -27,7 +21,6 @@ from ludamus.pacts.user import (
     ClaimResultDTO,
     ClaimServiceProtocol,
     CompanionsServiceProtocol,
-    CrowdAuthServiceProtocol,
     EmailChangeCompletedNotification,
     EmailChangeRequestedNotification,
     EmailLinkDTO,
@@ -41,7 +34,6 @@ from ludamus.pacts.user import (
     UserType,
     VerificationRequestOutcome,
     avatar_pictures,
-    looks_like_email,
     shown_avatar_source,
 )
 from ludamus.specs.email_verification import (
@@ -50,9 +42,7 @@ from ludamus.specs.email_verification import (
 )
 
 if TYPE_CHECKING:
-    from ludamus.pacts.dashboard import SphereSubscriptionRepositoryProtocol
     from ludamus.pacts.images import UploadedFileProtocol
-    from ludamus.pacts.parley import ParleyRevocationServiceProtocol
     from ludamus.pacts.services import TransactionProtocol
     from ludamus.pacts.user import (
         AvatarUrlProviderProtocol,
@@ -63,7 +53,6 @@ if TYPE_CHECKING:
         EmailTokenCodecProtocol,
         EmailVerificationNotifierProtocol,
         EmailVerificationReminderRepositoryProtocol,
-        SphereDomainRepositoryProtocol,
         UserDTO,
         UserRepositoryProtocol,
     )
@@ -123,190 +112,6 @@ class ClaimService(ClaimServiceProtocol):
             if (slug := self._claims.convert(token=token, username=username)) is None:
                 return ClaimResultDTO(outcome=ClaimOutcome.INVALID)
             return ClaimResultDTO(outcome=ClaimOutcome.CONVERTED, user_slug=slug)
-
-
-class CrowdAuthService(CrowdAuthServiceProtocol):
-    def __init__(
-        self,
-        *,
-        transaction: TransactionProtocol,
-        users: UserRepositoryProtocol,
-        spheres: SphereDomainRepositoryProtocol,
-        claims: ClaimServiceProtocol,
-        subscriptions: SphereSubscriptionRepositoryProtocol,
-        chat: ParleyRevocationServiceProtocol,
-    ) -> None:
-        self._transaction = transaction
-        self._users = users
-        self._spheres = spheres
-        self._claims = claims
-        self._subscriptions = subscriptions
-        self._chat = chat
-
-    def provision_user(
-        self, *, username: str, create_data: UserData, claim_token: str = ""
-    ) -> AuthProvisionDTO:
-        with self._transaction.atomic():
-            self._users.lock_username(username)
-            return self._provision_locked(
-                username=username, create_data=create_data, claim_token=claim_token
-            )
-
-    def _provision_locked(
-        self, *, username: str, create_data: UserData, claim_token: str = ""
-    ) -> AuthProvisionDTO:
-        claim_outcome: ClaimOutcome | None = None
-        if claim_token:
-            with self._transaction.atomic():
-                result = self._claims.redeem(token=claim_token, username=username)
-                claim_outcome = result.outcome
-                if result.outcome == ClaimOutcome.CONVERTED:
-                    # The converted row keeps its own fields, so the age range
-                    # the new owner declared is written onto it here.
-                    self._set_age_band(
-                        result.user_slug, create_data.get("age_band", AgeBand.UNKNOWN)
-                    )
-                    return AuthProvisionDTO(
-                        user=self._users.read(result.user_slug),
-                        claim_outcome=claim_outcome,
-                    )
-        with suppress(NotFoundError):
-            return AuthProvisionDTO(
-                user=self._users.read_by_username(username), claim_outcome=claim_outcome
-            )
-        email_conflict = self._users.email_unavailable(
-            email=create_data.get("email", ""), now=datetime.now(UTC)
-        )
-        data = create_data
-        if email_conflict:
-            data = create_data | UserData(email="", email_verified=False)
-        return AuthProvisionDTO(
-            user=self._create_user(username=username, create_data=data),
-            claim_outcome=claim_outcome,
-            email_conflict=email_conflict,
-        )
-
-    def reject_signup(self, *, username: str, slug: str, password: str) -> None:
-        with self._transaction.atomic():
-            self._users.lock_username(username)
-            result = self._provision_locked(
-                username=username,
-                create_data=UserData(
-                    username=username,
-                    slug=slug,
-                    password=password,
-                    user_type=UserType.ACTIVE,
-                    age_band=AgeBand.UNKNOWN,
-                    is_active=False,
-                ),
-            )
-            self.disable_underage_account(result.user.slug)
-
-    def disable_underage_account(self, user_slug: str) -> None:
-        with self._transaction.atomic():
-            self._set_age_band(user_slug, AgeBand.UNKNOWN)
-            self._users.update(user_slug, UserData(is_active=False))
-            self._chat.revoke_user(user_id=self._users.read(user_slug).pk)
-
-    def confirm_age(self, *, user_slug: str, age_band: AgeBand) -> bool:
-        """Return whether the change dropped promotional subscriptions."""
-        if not age_band.is_confirmed:
-            raise AgeBandRequiredError
-        with self._transaction.atomic():
-            return self._set_age_band(user_slug, age_band)
-
-    def _set_age_band(self, user_slug: str, age_band: AgeBand) -> bool:
-        if (previous := self._users.set_age_band(user_slug, age_band)) != age_band:
-            self._users.update(user_slug, UserData(privacy_revision=uuid4()))
-            self._chat.age_changed(user_id=self._users.read(user_slug).pk)
-        # A subscription made under one age range is no consent under another:
-        # only an account that was and stays 16+ keeps its subscriptions.
-        if previous.allows_optional_features and age_band.allows_optional_features:
-            return False
-        user_id = self._users.read(user_slug).pk
-        return self._subscriptions.unsubscribe_everywhere(user_id) > 0
-
-    def has_account(self, username: str) -> bool:
-        try:
-            self._users.read_by_username(username)
-        except NotFoundError:
-            return False
-        return True
-
-    def _create_user(self, *, username: str, create_data: UserData) -> UserDTO:
-        data = create_data.copy()
-        # NOTE: the slug is unique table-wide, so a CONNECTED or ANONYMOUS
-        # row can own the one the provider sub slugifies to; uniquifying also
-        # caps it to the SlugField width, which an over-long sub would blow.
-        data["slug"] = unique_slug(
-            data.get("slug", ""), exists=self._users.slug_exists, fallback="user"
-        )
-        try:
-            with self._transaction.savepoint():
-                self._users.create(data)
-        except DatabaseConstraintError:
-            # NOTE: a concurrent callback for the same identity may have
-            # inserted the row between our read_by_username miss and this
-            # insert; adopt it. With no such row the insert failed for a real
-            # reason, so let the database error surface, not a NotFoundError.
-            with suppress(NotFoundError):
-                return self._users.read_by_username(username)
-            raise
-        return self._users.read_by_username(username)
-
-    def sync_identity(self, *, user_slug: str, data: UserData) -> UserDTO:
-        user = self._users.read(user_slug)
-        if updates := self._identity_updates(user=user, data=data):
-            with self._transaction.atomic():
-                self._users.update(user_slug, updates)
-            return self._users.read(user_slug)
-        return user
-
-    def _identity_updates(self, *, user: UserDTO, data: UserData) -> UserData:
-        updates = data.copy()
-        # NOTE: a None default would read the same as "" in _email_updates.
-        claim_email = updates.pop("email", "")  # pragma: no mutate
-        claim_verified = updates.pop("email_verified", False)
-        if updates.get("avatar_url") == user.avatar_url:
-            del updates["avatar_url"]
-        # An email stored as `name` is a leak waiting to happen (Auth0
-        # password signup). Allow a later claim to replace it; a real
-        # chosen name is left alone.
-        stored_name = (user.name or "").strip()
-        if "name" in updates and stored_name and not looks_like_email(stored_name):
-            del updates["name"]
-        updates.update(
-            self._email_updates(
-                user=user, claim_email=claim_email, claim_verified=claim_verified
-            )
-        )
-        return updates
-
-    def _email_updates(
-        self, *, user: UserDTO, claim_email: str, claim_verified: bool
-    ) -> UserData:
-        if not claim_email:
-            return UserData()
-        if claim_email == user.email:
-            proves_stored = claim_verified and not user.email_verified
-            return UserData(email_verified=True) if proves_stored else UserData()
-        # A verified stored address is the user's deliberate choice; the
-        # provider's claim must not revert it on the next login.
-        keep_stored = bool(user.email and user.email_verified)
-        taken = self._users.email_unavailable(
-            email=claim_email, now=datetime.now(UTC), exclude_slug=user.slug
-        )
-        if keep_stored or taken:
-            return UserData()
-        # The claim replaces the address, so a confirm link still out for a
-        # pending one is stale — drop the reservation before redeeming it
-        # could overwrite what the provider just proved.
-        return UserData(
-            email=claim_email, email_verified=claim_verified, pending_email=""
-        )
-
-    def is_known_sphere_domain(self, domain: str) -> bool:
-        return self._spheres.domain_exists(domain)
 
 
 class EmailVerificationService(EmailVerificationServiceProtocol):
