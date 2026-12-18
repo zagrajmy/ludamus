@@ -76,6 +76,7 @@ class EventSettingsForm(forms.Form):
     """Form for event settings."""
 
     name = forms.CharField(
+        label=_("Event Name"),
         max_length=255,
         strip=True,
         error_messages={
