@@ -78,13 +78,52 @@ async fn sphere_by_domain(domain: &str) -> laravel::Result<Option<Sphere>> {
     .await
 }
 
+/// The root sphere's site: Django's `SITE_ID`.
+const ROOT_SITE: i64 = 1;
+
+#[derive(db::FromRow)]
+struct Placed {
+    site_id: i64,
+    id: i64,
+    name: String,
+    logo: String,
+    encounters_policy: String,
+    domain: String,
+}
+
+/// The sphere `domain` serves and the root sphere, read together: every page needs both, and on
+/// the root's own domain they are one row.
+async fn sphere_and_root(domain: &str) -> laravel::Result<(Option<Sphere>, Option<Sphere>)> {
+    let placed: Vec<Placed> = db::query!(
+        "SELECT sphere.site_id AS site_id, sphere.id AS id, sphere.name AS name, sphere.logo AS logo, \
+                sphere.encounters_policy AS encounters_policy, django_site.domain AS domain \
+         FROM sphere JOIN django_site ON django_site.id = sphere.site_id \
+         WHERE django_site.domain = {domain} OR sphere.site_id = {ROOT_SITE} LIMIT 2"
+    )
+    .select_as()
+    .await?;
+    let sphere = |wanted: &dyn Fn(&Placed) -> bool| {
+        placed.iter().find(|row| wanted(row)).map(|row| Sphere {
+            id: row.id,
+            name: row.name.clone(),
+            logo: row.logo.clone(),
+            encounters_policy: row.encounters_policy.clone(),
+            domain: row.domain.clone(),
+        })
+    };
+    Ok((
+        sphere(&|row| row.domain == domain),
+        sphere(&|row| row.site_id == ROOT_SITE),
+    ))
+}
+
 /// The root sphere's domain, where links to the site's own pages point.
 ///
 /// # Errors
 ///
 /// Returns the database's error, or a 500 when the root sphere is missing.
 pub(crate) async fn root_domain() -> laravel::Result<String> {
-    Ok(sphere_by_site(1).await?.or_abort(500)?.domain)
+    Ok(sphere_by_site(ROOT_SITE).await?.or_abort(500)?.domain)
 }
 
 async fn sphere_by_site(site_id: i64) -> laravel::Result<Option<Sphere>> {
@@ -238,8 +277,9 @@ pub(crate) async fn unrouted(request: Request) -> laravel::Result<Response> {
 impl Context {
     pub(crate) async fn load(request: &Request) -> laravel::Result<Self> {
         let host = request.header("host").unwrap_or_default().to_owned();
-        let sphere = sphere_by_domain(&host).await?.or_abort(404)?;
-        let root_sphere = sphere_by_site(1).await?.or_abort(500)?;
+        let (sphere, root_sphere) = sphere_and_root(&host).await?;
+        let sphere = sphere.or_abort(404)?;
+        let root_sphere = root_sphere.or_abort(500)?;
         let now = laravel::now().timestamp();
 
         let user_id = match django_session::session_key(request) {

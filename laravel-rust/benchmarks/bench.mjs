@@ -1,10 +1,13 @@
 // One benchmark unit: start one server on a fresh copy of the seed, measure every route at every
 // connection count, stop it, append one JSON line per measurement to --out. BENCHMARKS.md has
 // the method; run.sh seeds and drives the rounds.
-// usage: node bench.mjs --server rust-sqlite|rust-pg|django-pg --round N --label before
+// usage: node bench.mjs --server rust-sqlite|rust-pg|django-pg|front-door-pg --round N --label before
 //        --out file.jsonl [--conns 1,8,64] [--duration 5000] [--routes a,b] [--bin path]
 //        [--env NAME=value ...] [--commit sha]
 // --commit names the commit --bin was built from (default: the checkout's HEAD).
+// front-door-pg is the rollout's "every sphere on Django" stage: gunicorn, and the Rust server in
+// front of it with ROLLOUT_FORCE=django. Each of its routes is measured twice in turn, straight
+// at gunicorn ("django-direct") and through the front door ("django-via-rust").
 import { spawn, spawnSync, execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import {
@@ -14,6 +17,7 @@ import {
   readdirSync,
   rmSync,
   mkdirSync,
+  statSync,
   openSync,
 } from "node:fs";
 import { Agent, request } from "node:http";
@@ -41,13 +45,15 @@ const { values: o } = parseArgs({
   },
 });
 
+const server = o.server;
 const ROOT = path.resolve(import.meta.dirname, "../..");
 const R = process.env.BENCH_WORK ?? path.join(tmpdir(), "zagrajmy-bench");
 const RUST = `${ROOT}/laravel-rust`;
 const BIN = o.bin ?? `${RUST}/target/release/zagrajmy-rust`;
 const PG = process.env.BENCH_POSTGRES ?? "postgres://postgres:postgres@localhost:5432";
-const PORTS = { "rust-sqlite": 8044, "rust-pg": 8045, "django-pg": 8046 };
-const server = o.server;
+const PORTS = { "rust-sqlite": 8044, "rust-pg": 8045, "django-pg": 8046, "front-door-pg": 8047 };
+const UPSTREAM_PORT = 8048;
+const frontDoor = server === "front-door-pg";
 const port = PORTS[server];
 if (port === undefined) throw new Error(`unknown server ${server}`);
 const database = server.endsWith("sqlite") ? "sqlite" : "postgres";
@@ -230,6 +236,9 @@ const rustEnv = () => ({
   SERVER_PORT: String(port),
   SESSION_COOKIE_DOMAIN: e2eEnv.SESSION_COOKIE_DOMAIN,
   SESSION_DRIVER: "file",
+  ...(frontDoor
+    ? { DJANGO_UPSTREAM: `http://127.0.0.1:${UPSTREAM_PORT}`, ROLLOUT_FORCE: "django" }
+    : {}),
   ...extraEnv,
 });
 const djangoEnv = () => ({
@@ -252,9 +261,40 @@ const djangoEnv = () => ({
   ...extraEnv,
 });
 
+const gunicorn = (bind) =>
+  start(
+    "gunicorn",
+    [
+      "--bind",
+      `127.0.0.1:${bind}`,
+      "--workers",
+      "4",
+      "--threads",
+      "2",
+      "--worker-class",
+      "gthread",
+      "--worker-tmp-dir",
+      "/dev/shm",
+      "--keep-alive",
+      "190",
+      "--timeout",
+      "60",
+      "--log-level",
+      "warning",
+      "ludamus.edges.wsgi:application",
+    ],
+    djangoEnv(),
+    ROOT,
+  );
+
 const boot = async () => {
   const facts = {};
-  if (server.startsWith("rust")) {
+  if (frontDoor) {
+    const django = gunicorn(UPSTREAM_PORT);
+    await until(`http://localhost:${UPSTREAM_PORT}/healthz/`, 90000);
+    facts.upstreamPids = [django.pid];
+  }
+  if (server.startsWith("rust") || frontDoor) {
     // A fresh deploy: the container starts with an empty session directory.
     rmSync(`${RUST}/storage/framework/sessions`, { recursive: true, force: true });
     mkdirSync(`${RUST}/storage/framework/sessions`, { recursive: true });
@@ -282,36 +322,18 @@ const boot = async () => {
     const t0 = performance.now();
     const main = start(BIN, [], rustEnv(), RUST);
     facts.coldStartMs = (await until(`${origin}/healthz/`, 60000)) - t0;
-    facts.pids = [main.pid, sidecar.pid];
+    facts.pids = [main.pid, sidecar.pid, ...(facts.upstreamPids ?? [])];
+    facts.frontPid = main.pid;
     const about = await status(`${origin}/about/`);
-    if (extraEnv.INERTIA_SSR !== "false" && !about.body.includes('data-server-rendered="true"'))
+    if (
+      !frontDoor &&
+      extraEnv.INERTIA_SSR !== "false" &&
+      !about.body.includes('data-server-rendered="true"')
+    )
       throw new Error("SSR is off: /about/ was not server-rendered");
   } else {
     const t0 = performance.now();
-    const main = start(
-      "gunicorn",
-      [
-        "--bind",
-        `127.0.0.1:${port}`,
-        "--workers",
-        "4",
-        "--threads",
-        "2",
-        "--worker-class",
-        "gthread",
-        "--worker-tmp-dir",
-        "/dev/shm",
-        "--keep-alive",
-        "190",
-        "--timeout",
-        "60",
-        "--log-level",
-        "warning",
-        "ludamus.edges.wsgi:application",
-      ],
-      djangoEnv(),
-      ROOT,
-    );
+    const main = gunicorn(port);
     facts.coldStartMs = (await until(`${origin}/healthz/`, 90000)) - t0;
     facts.pids = [main.pid];
   }
@@ -377,6 +399,45 @@ const routes = [
   },
   { name: "healthz", path: "/healthz/", expect: [200] },
 ];
+// What the front door is measured on: a small and a large page, a 5 MiB multipart upload, and
+// a small and a large static file. The upload carries a CSRF cookie and no token, so Django's
+// CSRF check reads and parses the whole body looking for one before it answers 403: both doors
+// carry all of it and Django reads all of it.
+const UPLOAD_BYTES = 5 * 2 ** 20;
+const BOUNDARY = "----zagrajmy-bench";
+const upload = Buffer.concat([
+  Buffer.from(
+    `--${BOUNDARY}\r\ncontent-disposition: form-data; name="file"; filename="five.bin"\r\ncontent-type: application/octet-stream\r\n\r\n`,
+  ),
+  Buffer.alloc(UPLOAD_BYTES, "z"),
+  Buffer.from(`\r\n--${BOUNDARY}--\r\n`),
+]);
+const largestAsset = () => {
+  const dir = `${ROOT}/src/ludamus/static/vite/assets`;
+  const sized = readdirSync(dir).map((name) => [statSync(`${dir}/${name}`).size, name]);
+  return `/static/vite/assets/${sized.toSorted((a, b) => b[0] - a[0])[0][1]}`;
+};
+const doorRoutes = () =>
+  [
+    { name: "board", path: "/board/", expect: [200] },
+    { name: "event-dense", path: setup.densePath, expect: [200] },
+    {
+      name: "upload-5mib",
+      method: "POST",
+      path: "/crowd/profile/",
+      body: () => upload,
+      headers: {
+        "content-type": `multipart/form-data; boundary=${BOUNDARY}`,
+        cookie: `csrftoken=${"b".repeat(32)}`,
+      },
+      expect: [403],
+    },
+    { name: "static-small", path: "/static/brand/zagrajmy-mark.svg", expect: [200] },
+    { name: "static-large", path: largestAsset(), expect: [200] },
+  ].flatMap((route) => [
+    { ...route, via: "django-direct", port: UPSTREAM_PORT },
+    { ...route, via: "django-via-rust", port },
+  ]);
 // The token a browser would send: the page's own (Django's form field, the Rust page's
 // csrfToken prop), with the cookies the GET set.
 const primePoster = async (route) => {
@@ -396,11 +457,12 @@ const primePoster = async (route) => {
   route.headers = { ...route.headers, "x-csrftoken": token };
 };
 const variant = (r) => `${r.name}${r.auth ? `:${r.auth === "poster" ? "user" : r.auth}` : ""}`;
+const offered = frontDoor ? doorRoutes() : routes;
 const chosen = o.routes
-  ? routes.filter(
+  ? offered.filter(
       (r) => o.routes.split(",").includes(variant(r)) || o.routes.split(",").includes(r.name),
     )
-  : routes;
+  : offered;
 
 const one = (agent, route, n) =>
   new Promise((resolve) => {
@@ -416,7 +478,14 @@ const one = (agent, route, n) =>
     };
     const t0 = performance.now();
     const r = request(
-      { agent, host: "127.0.0.1", port, method: route.method ?? "GET", path: route.path, headers },
+      {
+        agent,
+        host: "127.0.0.1",
+        port: route.port ?? port,
+        method: route.method ?? "GET",
+        path: route.path,
+        headers,
+      },
       (res) => {
         let bytes = 0;
         let text = route.check ? "" : null;
@@ -445,7 +514,7 @@ const pct = (sorted, f) =>
     ? null
     : sorted[Math.min(sorted.length - 1, Math.max(0, Math.ceil(f * sorted.length) - 1))];
 
-const measure = async (route, conns, pids) => {
+const measure = async (route, conns, pids, frontPid) => {
   const agent = new Agent({ keepAlive: true, maxSockets: conns });
   let n = 0;
   for (let i = 0; i < Number(o.warmup); i++) await one(agent, route, n++);
@@ -454,9 +523,12 @@ const measure = async (route, conns, pids) => {
   let bad = 0;
   let bytes = 0;
   let peakRss = 0;
+  let peakFront = 0;
   const u0 = usage(pids);
+  const front0 = frontPid ? cpuOf(frontPid) : 0;
   const sampler = setInterval(() => {
     peakRss = Math.max(peakRss, usage(pids).rss);
+    if (frontPid) peakFront = Math.max(peakFront, rssOf(frontPid));
   }, 250);
   const deadline = performance.now() + Number(o.duration);
   const t0 = performance.now();
@@ -485,6 +557,14 @@ const measure = async (route, conns, pids) => {
     p95: r2(pct(times, 0.95)),
     p99: r2(pct(times, 0.99)),
     rss: peakRss,
+    ...(frontPid
+      ? {
+          rss_front: peakFront,
+          cpu_front_ms_per_request: times.length
+            ? r2(((cpuOf(frontPid) - front0) * 1000) / times.length)
+            : null,
+        }
+      : {}),
     cpu_ms_per_request: times.length ? r2(((u1.cpu - u0.cpu) * 1000) / times.length) : null,
     bytes: times.length ? Math.round(bytes / times.length) : 0,
     statuses,
@@ -503,7 +583,7 @@ try {
   const load0 = loadavg()[0];
   const common = {
     label: o.label,
-    server: server.startsWith("rust") ? "rust" : "django",
+    server: server.startsWith("rust") ? "rust" : frontDoor ? "front-door" : "django",
     database,
     round: Number(o.round),
     commit,
@@ -514,13 +594,16 @@ try {
     `${JSON.stringify({ ...common, kind: "boot", cold_start_ms: Math.round(facts.coldStartMs), sidecar_start_ms: facts.sidecarStartMs ? Math.round(facts.sidecarStartMs) : null, first_dense_page_ms: Math.round(facts.firstDensePageMs), first_dense_status: facts.firstDenseStatus, idle_rss: usage(facts.pids).rss, load1: load0 })}\n`,
   );
   const sessionFiles = () =>
-    server.startsWith("rust") ? readdirSync(`${RUST}/storage/framework/sessions`).length : null;
+    server.startsWith("rust") || frontDoor
+      ? readdirSync(`${RUST}/storage/framework/sessions`).length
+      : null;
   for (const route of chosen) {
     for (const conns of o.conns.split(",").map(Number)) {
       if (route.prime) await primePoster(route);
-      const result = await measure(route, conns, facts.pids);
+      const result = await measure(route, conns, facts.pids, frontDoor ? facts.frontPid : null);
       const row = {
         ...common,
+        ...(route.via ? { server: route.via } : {}),
         kind: "load",
         route: variant(route),
         method: route.method ?? "GET",
@@ -532,7 +615,7 @@ try {
       };
       appendFileSync(o.out, `${JSON.stringify(row)}\n`);
       console.log(
-        `${server} r${o.round} ${variant(route).padEnd(22)} c${String(conns).padEnd(3)} ${String(result.rps).padStart(8)} rps p50 ${result.p50} p95 ${result.p95} p99 ${result.p99} ${JSON.stringify(result.statuses)}${result.unexpected ? ` UNEXPECTED ${result.unexpected}` : ""}`,
+        `${route.via ?? server} r${o.round} ${variant(route).padEnd(22)} c${String(conns).padEnd(3)} ${String(result.rps).padStart(8)} rps p50 ${result.p50} p95 ${result.p95} p99 ${result.p99} ${JSON.stringify(result.statuses)}${result.unexpected ? ` UNEXPECTED ${result.unexpected}` : ""}`,
       );
     }
   }
@@ -540,7 +623,7 @@ try {
   await stopAll();
 }
 // Per route, what the server's own wide events say: queries, query time, handler time.
-if (server.startsWith("rust")) {
+if (server.startsWith("rust") || frontDoor) {
   const { createInterface } = await import("node:readline");
   const { createReadStream } = await import("node:fs");
   const byPath = new Map();
@@ -550,18 +633,19 @@ if (server.startsWith("rust")) {
     try {
       const f = JSON.parse(line.slice(at + 7));
       const k = `${f.method} ${f.path}`;
-      if (!byPath.has(k)) byPath.set(k, { q: [], dbms: [], ms: [] });
+      if (!byPath.has(k)) byPath.set(k, { q: [], dbms: [], ms: [], up: [] });
       const e = byPath.get(k);
       e.q.push(f.db_queries);
       e.dbms.push(f.db_ms);
       e.ms.push(f.duration_ms);
+      if (f.upstream_ms !== undefined) e.up.push(f.upstream_ms);
     } catch {}
   }
   const med = (xs) => xs.toSorted((a, b) => a - b)[xs.length >> 1];
   for (const [k, e] of byPath) {
     appendFileSync(
       o.out,
-      `${JSON.stringify({ label: o.label, server: "rust", database, round: Number(o.round), commit, kind: "wide", path: k, requests: e.q.length, db_queries: med(e.q), db_ms: med(e.dbms), duration_ms: med(e.ms) })}\n`,
+      `${JSON.stringify({ label: o.label, server: frontDoor ? "front-door" : "rust", database, round: Number(o.round), commit, kind: "wide", path: k, requests: e.q.length, db_queries: med(e.q), db_ms: med(e.dbms), duration_ms: med(e.ms), ...(e.up.length ? { upstream_ms: med(e.up) } : {}) })}\n`,
     );
   }
 }

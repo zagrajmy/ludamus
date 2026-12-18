@@ -538,7 +538,8 @@ async fn windows(event_id: i64) -> laravel::Result<Vec<Window>> {
 }
 
 /// The sessions the schedule lists, as the Node port's `listScheduledCards` reads them: one
-/// statement for the rows and their seat counts, the rest keyed by event.
+/// statement for the rows and their seat counts, the rest keyed by event. Seats, bookmarks and
+/// tracks are counted once for the event and joined, not once per session.
 async fn session_rows(event_id: i64, now: &Stamp, only: Option<i64>) -> laravel::Result<Vec<SessionRow>> {
     let every_session = only.is_none();
     let only = only.unwrap_or(0);
@@ -550,10 +551,8 @@ async fn session_rows(event_id: i64, now: &Stamp, only: Option<i64>) -> laravel:
                 COALESCE(u.email, '') AS host_email,
                 c.name AS category_name, a.space_id AS space_id,
                 a.start_time AS start_time, a.end_time AS end_time,
-                (SELECT COUNT(*) FROM session_participant p
-                  WHERE p.session_id = s.id AND p.status IN ('confirmed', 'offered')) AS enrolled,
-                (SELECT COUNT(*) FROM session_participant p
-                  WHERE p.session_id = s.id AND p.status = 'waiting') AS waiting,
+                COALESCE(seats.enrolled, 0) AS enrolled,
+                COALESCE(seats.waiting, 0) AS waiting,
                 (SELECT MAX(ec.percentage_slots) FROM enrollment_config ec
                   WHERE ec.event_id = s.event_id AND ec.start_time < {now} AND {now} < ec.end_time
                     AND s.participants_limit <> 0
@@ -562,14 +561,30 @@ async fn session_rows(event_id: i64, now: &Stamp, only: Option<i64>) -> laravel:
                   WHERE ec.event_id = s.event_id AND ec.start_time < {now} AND {now} < ec.end_time
                     AND s.participants_limit <> 0
                     AND (ec.limit_to_end_time = FALSE OR a.start_time < ec.end_time)) AS eligible_windows,
-                (SELECT COUNT(*) FROM session_bookmark b WHERE b.session_id = s.id) AS bookmarks,
-                (SELECT string_agg(t.name, {UNIT} ORDER BY t.name, t.id)
-                   FROM session_tracks st JOIN track t ON t.id = st.track_id
-                  WHERE st.session_id = s.id) AS tracks
+                COALESCE(saved.bookmarks, 0) AS bookmarks,
+                listed.tracks AS tracks
            FROM session s
            JOIN agenda_item a ON a.session_id = s.id
            LEFT JOIN proposal_category c ON c.id = s.category_id
            LEFT JOIN \"user\" u ON u.id = s.presenter_id
+           LEFT JOIN (
+             SELECT p.session_id AS session_id,
+                    SUM(CASE WHEN p.status IN ('confirmed', 'offered') THEN 1 ELSE 0 END) AS enrolled,
+                    SUM(CASE WHEN p.status = 'waiting' THEN 1 ELSE 0 END) AS waiting
+               FROM session_participant p JOIN session ps ON ps.id = p.session_id
+              WHERE ps.event_id = {event_id}
+              GROUP BY p.session_id) seats ON seats.session_id = s.id
+           LEFT JOIN (
+             SELECT b.session_id AS session_id, COUNT(*) AS bookmarks
+               FROM session_bookmark b JOIN session bs ON bs.id = b.session_id
+              WHERE bs.event_id = {event_id}
+              GROUP BY b.session_id) saved ON saved.session_id = s.id
+           LEFT JOIN (
+             SELECT st.session_id AS session_id, string_agg(t.name, {UNIT} ORDER BY t.name, t.id) AS tracks
+                FROM session_tracks st JOIN track t ON t.id = st.track_id
+               JOIN session ts ON ts.id = st.session_id
+              WHERE ts.event_id = {event_id}
+              GROUP BY st.session_id) listed ON listed.session_id = s.id
           WHERE s.event_id = {event_id} AND s.deleted_at IS NULL
             AND ({every_session} OR s.id = {only})
             AND NOT EXISTS (

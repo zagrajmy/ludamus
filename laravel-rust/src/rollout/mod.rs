@@ -147,6 +147,8 @@ pub(crate) struct Rollout {
     pub(crate) upstream: String,
     #[env("DJANGO_UPSTREAM_TIMEOUT_MS", default = "60000")]
     pub(crate) upstream_timeout_ms: String,
+    #[env("DJANGO_UPSTREAM_MAX_WAITING", default = "1024")]
+    pub(crate) upstream_max_waiting: String,
     #[env("ROLLOUT_FORCE")]
     pub(crate) force: String,
     #[env("ROLLOUT_DEFAULT", default = "django")]
@@ -235,7 +237,11 @@ pub fn problems(get: impl Fn(&str) -> Option<String>) -> Vec<String> {
             "ROLLOUT_HOOKS must be django, rust, or a list of stripe, mcp, parley, mail, not '{unknown}'."
         ));
     }
-    for key in ["DJANGO_UPSTREAM_TIMEOUT_MS", "ROLLOUT_POLL_SECONDS"] {
+    for key in [
+        "DJANGO_UPSTREAM_TIMEOUT_MS",
+        "DJANGO_UPSTREAM_MAX_WAITING",
+        "ROLLOUT_POLL_SECONDS",
+    ] {
         if let Some(value) = get(key)
             && timeout(&value).is_none()
         {
@@ -450,6 +456,8 @@ pub(crate) struct Verdict {
     pub(crate) sphere_id: Option<i64>,
     plan: Plan,
     timeout: Duration,
+    /// How many proxied requests may wait for Django's answer at once.
+    waiting: usize,
 }
 
 pub(crate) async fn verdict(request: &Request) -> Option<Verdict> {
@@ -484,6 +492,13 @@ pub(crate) async fn verdict(request: &Request) -> Option<Verdict> {
         host,
         sphere_id,
         timeout: timeout(&settings.upstream_timeout_ms).unwrap_or(Duration::from_secs(60)),
+        waiting: settings
+            .upstream_max_waiting
+            .trim()
+            .parse()
+            .ok()
+            .filter(|limit| *limit > 0)
+            .unwrap_or(proxy::MAX_WAITING),
         plan,
     })
 }
@@ -511,7 +526,13 @@ impl Middleware for FrontDoor {
                 // NOTE: Django names the sphere and the person in its own event; this one keeps the
                 // sphere so the two backends compare per sphere.
                 crate::wide_event::annotate(&request, "sphere_id", verdict.sphere_id);
-                proxy::forward(request, upstream, &verdict.host, verdict.timeout).await?
+                let to = proxy::Django {
+                    upstream,
+                    host: &verdict.host,
+                    timeout: verdict.timeout,
+                    waiting: verdict.waiting,
+                };
+                proxy::forward(request, &to).await?
             }
             Backend::Rust => next.run(request).await,
         };

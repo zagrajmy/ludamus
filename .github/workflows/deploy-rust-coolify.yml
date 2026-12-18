@@ -121,6 +121,7 @@ jobs:
           # schema gives them no default.
           DJANGO_UPSTREAM: ${{ vars.DJANGO_UPSTREAM }}
           DJANGO_UPSTREAM_TIMEOUT_MS: ${{ vars.DJANGO_UPSTREAM_TIMEOUT_MS }}
+          DJANGO_UPSTREAM_MAX_WAITING: ${{ vars.DJANGO_UPSTREAM_MAX_WAITING }}
           ROLLOUT_FORCE: ${{ vars.ROLLOUT_FORCE }}
           ROLLOUT_DEFAULT: ${{ vars.ROLLOUT_DEFAULT }}
           ROLLOUT_HOOKS: ${{ vars.ROLLOUT_HOOKS }}

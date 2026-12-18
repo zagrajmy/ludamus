@@ -100,10 +100,25 @@ struct SessionRow {
 struct UserRow {
     id: i64,
     password: String,
+    age_band: String,
+    privacy_revision: String,
+}
+
+/// The active user a session cookie belongs to, with what the browser's privacy cookie is
+/// decided by.
+pub(crate) struct Member {
+    pub(crate) id: i64,
+    pub(crate) age_band: String,
+    pub(crate) privacy_revision: String,
 }
 
 /// The id of the active user the session cookie belongs to, if it is valid and unexpired.
 pub(crate) async fn user_id(session_key: &str, secret: &str, now: &Stamp) -> laravel::Result<Option<i64>> {
+    Ok(member(session_key, secret, now).await?.map(|member| member.id))
+}
+
+/// The active user the session cookie belongs to, if it is valid and unexpired.
+pub(crate) async fn member(session_key: &str, secret: &str, now: &Stamp) -> laravel::Result<Option<Member>> {
     let session: Option<SessionRow> =
         db::query!("SELECT session_data FROM django_session WHERE session_key = {session_key} AND expire_date > {now}")
             .select_one_as()
@@ -125,14 +140,20 @@ pub(crate) async fn user_id(session_key: &str, secret: &str, now: &Stamp) -> lar
         return Ok(None);
     };
 
-    let user: Option<UserRow> =
-        db::query!("SELECT id, password FROM \"user\" WHERE id = {user_id} AND is_active = TRUE")
-            .select_one_as()
-            .await?;
+    let user: Option<UserRow> = db::query!(
+        "SELECT id, password, age_band, CAST(privacy_revision AS TEXT) AS privacy_revision
+           FROM \"user\" WHERE id = {user_id} AND is_active = TRUE"
+    )
+    .select_one_as()
+    .await?;
 
     Ok(user.and_then(|user| {
         let expected = auth_hash(&user.password, secret);
-        (!expected.is_empty() && payload.user_hash.as_deref() == Some(expected.as_str())).then_some(user.id)
+        (!expected.is_empty() && payload.user_hash.as_deref() == Some(expected.as_str())).then_some(Member {
+            id: user.id,
+            age_band: user.age_band,
+            privacy_revision: user.privacy_revision,
+        })
     }))
 }
 

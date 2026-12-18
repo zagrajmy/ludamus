@@ -2,7 +2,6 @@
 //! 16 or older (`inits/context_processors.analytics`), and the `ludamus.privacy` cookie that tells
 //! the browser whose consent a stored choice is (`inits/browser_privacy`).
 
-use laravel::db;
 use laravel::http::{Middleware, Next};
 use laravel::prelude::*;
 use serde::Serialize;
@@ -124,13 +123,6 @@ pub(crate) fn config(user_id: i64, age_band: &str, privacy_revision: &str) -> Op
     })
 }
 
-#[derive(db::FromRow)]
-struct Standing {
-    is_active: bool,
-    age_band: String,
-    privacy_revision: String,
-}
-
 /// The revision the browser may hold consent under: the person's own when they are active and
 /// 16 or older, else `off`.
 async fn revision(session_key: Option<String>) -> laravel::Result<String> {
@@ -138,15 +130,9 @@ async fn revision(session_key: Option<String>) -> laravel::Result<String> {
         return Ok("off".to_owned());
     };
     let secret = laravel::config().section::<django_session::Django>().secret_key.clone();
-    let Some(user_id) = django_session::user_id(&key, &secret, &stored(laravel::now().timestamp())).await? else {
-        return Ok("off".to_owned());
-    };
-    let row: Option<Standing> =
-        db::query!("SELECT is_active, age_band, privacy_revision FROM \"user\" WHERE id = {user_id}")
-            .select_one_as()
-            .await?;
-    Ok(match row {
-        Some(row) if row.is_active && row.age_band == OPTIONAL_FEATURES_BAND => dashed(&row.privacy_revision),
+    let member = django_session::member(&key, &secret, &stored(laravel::now().timestamp())).await?;
+    Ok(match member {
+        Some(member) if member.age_band == OPTIONAL_FEATURES_BAND => dashed(&member.privacy_revision),
         _ => "off".to_owned(),
     })
 }

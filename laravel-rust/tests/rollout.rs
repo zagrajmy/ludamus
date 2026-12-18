@@ -136,6 +136,8 @@ mod rollout {
         uploaded: AtomicUsize,
         /// Lets `/download` send its second half.
         release: AtomicBool,
+        /// Requests that arrived on a connection `/kept/` left open, which was then closed on them.
+        dropped: Mutex<Vec<Seen>>,
     }
 
     impl Upstream {
@@ -201,6 +203,17 @@ mod rollout {
                 b"HTTP/1.1 302 Found\r\nLocation: https://elsewhere.test/landing\r\n\
                   Set-Cookie: seen=1; Path=/\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
             ),
+            "/kept/" => {
+                // Django closing a kept connection just as the proxy reuses it: a worker recycled,
+                // or its keep-alive running out.
+                stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\nkept")?;
+                stream.flush()?;
+                let mut reused = BufReader::new(stream);
+                if let (Some(next), Ok(mut dropped)) = (read_head(&mut reused), upstream.dropped.lock()) {
+                    dropped.push(next);
+                }
+                Ok(())
+            }
             "/download/" => {
                 stream.write_all(
                     b"HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\n\
@@ -792,6 +805,128 @@ mod rollout {
         assert_eq!(refused["error_type"], "UpstreamUnreachable");
         assert_eq!(refused["backend"], "django");
         assert_eq!(refused["rollout_reason"], "force");
+        Ok(())
+    }
+
+    fn dropped(upstream: &Upstream) -> Vec<(String, String)> {
+        upstream.dropped.lock().map_or_else(
+            |_| Vec::new(),
+            |dropped| {
+                dropped
+                    .iter()
+                    .map(|seen| (seen.method.clone(), seen.target.clone()))
+                    .collect()
+            },
+        )
+    }
+
+    #[laravel::test(app = seeding_app)]
+    async fn a_kept_connection_django_closes_costs_a_read_one_more_try_and_a_write_a_502(
+        _app: Application,
+    ) -> laravel::Result<()> {
+        let database = database();
+        let dir = workdir("rollout-kept");
+        let port = free_port();
+        migrate_and_seed(&dir, &database, port).await?;
+        let (django_port, upstream) = start_django();
+        let mut command = command(&dir, &database, port);
+        command.envs([
+            ("DJANGO_UPSTREAM", format!("http://127.0.0.1:{django_port}")),
+            ("ROLLOUT_FORCE", "django".to_owned()),
+        ]);
+        let server = spawn_server(command, port);
+
+        let kept = get(port, "/kept/", "guild.root.test", "");
+        let read = get(port, "/events/", "guild.root.test", "");
+        let kept_again = get(port, "/kept/", "guild.root.test", "");
+        let write = exchange(
+            port,
+            b"POST /enroll/ HTTP/1.1\r\nHost: internal:8000\r\nX-Forwarded-Host: guild.root.test\r\n\
+              X-Forwarded-Proto: https\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}",
+        );
+        let (status, stdout) = stopped(server);
+        drop(std::fs::remove_dir_all(&dir));
+
+        assert!(kept.ends_with("kept"), "{kept}");
+        assert!(
+            read.ends_with("django answered /events/ with 0 bytes read"),
+            "a read Django never answered is asked once more, on a new connection: {read}"
+        );
+        assert!(kept_again.ends_with("kept"), "{kept_again}");
+        assert!(
+            write.starts_with("HTTP/1.1 502"),
+            "a write may have been taken, so it is never sent twice: {write}"
+        );
+        assert_eq!(
+            dropped(&upstream),
+            [
+                ("GET".to_owned(), "/events/".to_owned()),
+                ("POST".to_owned(), "/enroll/".to_owned())
+            ],
+            "both met the closed connection"
+        );
+        assert!(
+            !upstream.asked("/enroll/"),
+            "the write reached Django only on the connection that closed"
+        );
+        assert!(status.success(), "{status:?}");
+        let events = wide_events(&stdout);
+        assert_eq!(event(&events, "/events/")["status"], 200);
+        assert_eq!(event(&events, "/events/")["upstream_retries"], 1);
+        assert_eq!(event(&events, "/enroll/")["status"], 502);
+        assert_eq!(event(&events, "/enroll/")["error_type"], "UpstreamUnreachable");
+        Ok(())
+    }
+
+    #[laravel::test(app = seeding_app)]
+    async fn past_the_waiting_limit_a_request_is_refused_at_once_and_the_next_is_served(
+        _app: Application,
+    ) -> laravel::Result<()> {
+        let database = database();
+        let dir = workdir("rollout-busy");
+        let port = free_port();
+        migrate_and_seed(&dir, &database, port).await?;
+        let (django_port, upstream) = start_django();
+        let mut command = command(&dir, &database, port);
+        command.envs([
+            ("DJANGO_UPSTREAM", format!("http://127.0.0.1:{django_port}")),
+            ("DJANGO_UPSTREAM_TIMEOUT_MS", "1500".to_owned()),
+            ("DJANGO_UPSTREAM_MAX_WAITING", "1".to_owned()),
+            ("ROLLOUT_FORCE", "django".to_owned()),
+        ]);
+        let server = spawn_server(command, port);
+
+        let held = std::thread::spawn(move || get(port, "/slow/", "guild.root.test", ""));
+        wait_for("Django to be asked for the slow page", || upstream.asked("/slow/"));
+        let asked = Instant::now();
+        let refused = get(port, "/events/", "guild.root.test", "");
+        let refused_after = asked.elapsed();
+        let health = get(port, "/healthz/", "guild.root.test", "");
+        let slow = held.join().unwrap_or_else(|_| panic!("the slow request's thread"));
+        let after = get(port, "/events/", "guild.root.test", "");
+        let (status, stdout) = stopped(server);
+        drop(std::fs::remove_dir_all(&dir));
+
+        assert!(refused.starts_with("HTTP/1.1 503"), "{refused}");
+        assert!(
+            refused_after < Duration::from_millis(1000),
+            "refused at once, not after the timeout: {refused_after:?}"
+        );
+        assert!(
+            health.starts_with("HTTP/1.1 200"),
+            "this server's own pages wait for no one: {health}"
+        );
+        assert!(slow.starts_with("HTTP/1.1 504"), "{slow}");
+        assert!(
+            after.ends_with("django answered /events/ with 0 bytes read"),
+            "the place is free again: {after}"
+        );
+        assert!(status.success(), "{status:?}");
+        let events = wide_events(&stdout);
+        let busy = event(&events, "/events/");
+        assert_eq!(busy["status"], 503);
+        assert_eq!(busy["error_type"], "UpstreamBusy");
+        assert_eq!(busy["backend"], "django");
         Ok(())
     }
 
