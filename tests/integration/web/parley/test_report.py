@@ -36,6 +36,29 @@ def test_report_is_scoped_to_an_accessible_room(
     assert report.reason == "Spam"
 
 
+def test_without_a_signing_key_a_report_is_kept_without_its_message(
+    authenticated_client, active_user, settings, sphere
+):
+    settings.PARLEY_AGENT_HOST = ""
+    settings.PARLEY_SIGNING_PRIVATE_KEY = ""
+    sphere.managers.add(active_user)
+
+    response = authenticated_client.post(
+        reverse("parley_report"),
+        data={
+            "good_faith": "1",
+            "message_id": MESSAGE_ID,
+            "reason": "Spam",
+            "room_id": f"organizers:{sphere.pk}",
+        },
+    )
+
+    assert_response(response, HTTPStatus.CREATED)
+    report = ParleyReport.objects.get()
+    assert report.message_id == MESSAGE_ID
+    assert not report.body
+
+
 def test_report_rejects_a_foreign_room_without_side_effects(
     authenticated_client, active_user, sphere
 ):
