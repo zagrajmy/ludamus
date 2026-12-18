@@ -5,13 +5,13 @@ import type { CreateOption } from "../generated/CreateOption";
 import type { DashboardCard } from "../generated/DashboardCard";
 import type { DashboardSphere } from "../generated/DashboardSphere";
 
-import { ConfirmDialog } from "../components/ConfirmDialog";
 import { CreateControl } from "../components/CreateControl";
 import { CsrfField } from "../components/CsrfField";
 import { Icon } from "../components/Icon";
 import { bellAlertOutline, checkMini, megaphoneOutline } from "../components/icons";
 import { translator, useT } from "../i18n";
 import { Shell, type ShellProps } from "../layouts/Shell";
+import { ConfirmDialog } from "../tessera/Dialog";
 
 const ROLE_LINE = "mt-1 text-xs font-semibold";
 

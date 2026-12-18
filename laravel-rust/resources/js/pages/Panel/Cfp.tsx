@@ -4,11 +4,11 @@ import { useState } from "react";
 import type { CfpCategory as Category } from "../../generated/CfpCategory";
 import type { ShellProps } from "../../layouts/Shell";
 
-import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Icon } from "../../components/Icon";
 import { plusOutline } from "../../components/icons";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout, TabShell, cfpTabs } from "../../layouts/Panel";
+import { ConfirmDialog } from "../../tessera/Dialog";
 
 const BADGE = {
   muted: "bg-bg-tertiary text-foreground-muted",

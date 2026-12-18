@@ -35,6 +35,12 @@ await loadCatalog(import.meta.env.SSR ? "pl" : initialLocale());
 // prologue reloads holds the module here instead: booting would navigate before the reload.
 if (!import.meta.env.SSR && initPrologue()) await new Promise<never>(() => {});
 
+// NOTE: only a browser with WebMCP (`document.modelContext`) loads the agent bridge; for
+// everyone else it is not even downloaded.
+if (!import.meta.env.SSR && "modelContext" in document) {
+  void import("./tessera/agent").then(({ exposeToBrowserAgent }) => exposeToBrowserAgent());
+}
+
 void createInertiaApp({
   serverHead: true,
   progress: {

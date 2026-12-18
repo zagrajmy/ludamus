@@ -14,7 +14,6 @@ import { Avatar } from "../components/Avatar";
 import { LogoLockup, LogoMark } from "../components/Brand";
 import { ConsentBanner, ConsentReopen } from "../components/ConsentBanner";
 import { CsrfField } from "../components/CsrfField";
-import { DisclosureMenu } from "../components/DisclosureMenu";
 import { EmailNag } from "../components/EmailNag";
 import { FlashRegion } from "../components/FlashRegion";
 import { Icon, type IconData } from "../components/Icon";
@@ -44,6 +43,7 @@ import { LocaleContext, loadCatalog, type Locale, type Translate, translator, us
 import { adoptParley, parleyLive } from "../parley";
 import { releaseEarlySessionClicks } from "../session-early";
 import { installSound, isEnabled as isSoundEnabled, setEnabled as setSoundEnabled } from "../sound";
+import { DisclosureMenu } from "../tessera/ActionDropdown";
 
 export type { ShellProps };
 

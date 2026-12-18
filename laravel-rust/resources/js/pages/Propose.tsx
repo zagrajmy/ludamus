@@ -2,7 +2,6 @@ import { router } from "@inertiajs/react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { CoverDesignerLink } from "../components/CoverDesignerLink";
-import { Dropzone } from "../components/Dropzone";
 import { FIELD_ICONS } from "../components/field-icons";
 import { Icon, type IconData } from "../components/Icon";
 import {
@@ -17,6 +16,7 @@ import { MarkdownTextarea } from "../components/MarkdownTextarea";
 import { translator, type Translate } from "../i18n";
 import { Shell, type ShellProps, HEADER_TITLE } from "../layouts/Shell";
 import { readControls, writeControls, type CopyValues } from "../propose-copy";
+import { Dropzone } from "../tessera/FileInput";
 
 type Step = "category" | "personal" | "days" | "details" | "review";
 

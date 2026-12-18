@@ -5,11 +5,11 @@ import type { GuildDetail } from "../../generated/GuildDetail";
 import type { RosterRow } from "../../generated/RosterRow";
 import type { ShellProps } from "../../layouts/Shell";
 
-import { Dropzone, type Picked } from "../../components/Dropzone";
 import { Icon } from "../../components/Icon";
 import { checkOutline, plusOutline, xMarkOutline } from "../../components/icons";
 import { type Translate, translator } from "../../i18n";
 import { PanelLayout, type SphereChrome } from "../../layouts/Panel";
+import { Dropzone, type Picked } from "../../tessera/FileInput";
 
 type T = Translate["t"];
 

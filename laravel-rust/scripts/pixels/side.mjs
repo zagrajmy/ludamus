@@ -13,6 +13,8 @@ import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
 import { chromium } from "playwright-core";
 
+import { installRecorder, recordMotion } from "../motion/record.mjs";
+
 const [side, out] = process.argv.slice(2);
 const repo = path.resolve(import.meta.dirname, "../../..");
 const rust = path.join(repo, "laravel-rust");
@@ -374,7 +376,8 @@ const capture = async (browser, job) => {
     colorScheme: job.theme,
     deviceScaleFactor: 1,
     locale: job.lang === "pl" ? "pl-PL" : "en-GB",
-    reducedMotion: "reduce",
+    // A motion job (scripts/motion.mjs) is about the animations a pixel job switches off.
+    reducedMotion: job.kind === "motion" ? "no-preference" : "reduce",
     storageState: state === null ? undefined : path.join(authDirectory, state),
     timezoneId: "Europe/Warsaw",
     viewport: { height: job.height, width: job.width },
@@ -398,6 +401,12 @@ const capture = async (browser, job) => {
     const url = new URL(job.url, origin).href;
     if (job.kind === "fetch") {
       return await bodyOf(context, url);
+    }
+    if (job.kind === "motion") {
+      await context.addInitScript(installRecorder, {
+        roleless: job.roleless === true,
+        scope: job.scope ?? null,
+      });
     }
     const page = await context.newPage();
     const errors = [];
@@ -435,6 +444,12 @@ const capture = async (browser, job) => {
       return await bodyOf(context, url);
     }
     await settle(page);
+    if (job.kind === "motion") {
+      return {
+        ...(await recordMotion(page, job, { runStep, settle })),
+        errors: errors.slice(0, 5),
+      };
+    }
     let stepProblem = null;
     for (const step of job.steps ?? []) {
       stepProblem = await runStep(page, step).catch(

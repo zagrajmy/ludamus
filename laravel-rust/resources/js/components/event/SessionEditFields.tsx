@@ -3,7 +3,7 @@ import { useState } from "react";
 import type { SessionEditForm } from "../../generated/SessionEditForm";
 
 import { useT } from "../../i18n";
-import { Dropzone } from "../Dropzone";
+import { Dropzone } from "../../tessera/FileInput";
 import { MarkdownTextarea } from "../MarkdownTextarea";
 import { PersonalFields } from "../PersonalFields";
 

@@ -3,7 +3,7 @@ import { router, usePage } from "@inertiajs/react";
 import type { GuildMark } from "../generated/GuildMark";
 
 import { type Translate } from "../i18n";
-import { DisclosureMenu } from "./DisclosureMenu";
+import { DisclosureMenu } from "../tessera/ActionDropdown";
 import { Icon } from "./Icon";
 import { plusOutline } from "./icons";
 

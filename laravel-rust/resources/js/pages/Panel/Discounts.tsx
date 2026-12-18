@@ -5,7 +5,6 @@ import type { Choice } from "../../generated/Choice";
 import type { DiscountRow } from "../../generated/DiscountRow";
 import type { ShellProps } from "../../layouts/Shell";
 
-import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Icon } from "../../components/Icon";
 import {
   adjustmentsHorizontalOutline,
@@ -15,6 +14,7 @@ import {
 } from "../../components/icons";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout } from "../../layouts/Panel";
+import { ConfirmDialog } from "../../tessera/Dialog";
 
 const th = "px-6 py-3 text-left text-xs font-medium text-foreground-muted uppercase tracking-wider";
 const control =

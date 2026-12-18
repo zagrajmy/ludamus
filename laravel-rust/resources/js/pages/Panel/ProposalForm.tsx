@@ -8,12 +8,12 @@ import type { ProposalFormValues as Values } from "../../generated/ProposalFormV
 import type { Translate } from "../../i18n";
 import type { ShellProps } from "../../layouts/Shell";
 
-import { Dropzone, type Picked } from "../../components/Dropzone";
 import { Icon } from "../../components/Icon";
 import { checkOutline, minusMini, plusMini, plusOutline } from "../../components/icons";
 import { PersonalFields } from "../../components/PersonalFields";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout } from "../../layouts/Panel";
+import { Dropzone, type Picked } from "../../tessera/FileInput";
 
 const FORM_ID = "proposal-form";
 const CUSTOM = "custom";

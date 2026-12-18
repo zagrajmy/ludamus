@@ -7,10 +7,10 @@ import { LogoMark } from "../components/Brand";
 import { Card } from "../components/event/CardGrid";
 import { pushFlash } from "../components/FlashRegion";
 import { listBulletOutline, mapOutline, squares2x2Outline } from "../components/icons";
-import { Switcher } from "../components/Switcher";
-import { TesseraCombobox } from "../components/TesseraCombobox";
 import { useT } from "../i18n";
 import { Shell, type ShellProps, HEADER_TITLE } from "../layouts/Shell";
+import { TesseraCombobox } from "../tessera/Combobox";
+import { Switcher } from "../tessera/Switcher";
 
 /** Django's `design_fixtures.py`: two select fields that overflow the card's tags cloud. */
 const OVERFLOW_SYSTEMS = [

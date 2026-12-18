@@ -4,12 +4,12 @@ import { type FormEvent, useState } from "react";
 import type { BanRow } from "../../generated/BanRow";
 import type { ShellProps } from "../../layouts/Shell";
 
-import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Icon } from "../../components/Icon";
 import { noSymbolOutline } from "../../components/icons";
-import { InfoPopover } from "../../components/InfoPopover";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout } from "../../layouts/Panel";
+import { ConfirmDialog } from "../../tessera/Dialog";
+import { InfoPopover } from "../../tessera/InfoPopover";
 
 const th = "px-6 py-3 text-left text-xs font-medium text-foreground-muted uppercase tracking-wider";
 const field =

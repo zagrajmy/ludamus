@@ -2,22 +2,23 @@ import { Form } from "@inertiajs/react";
 
 import type { ReportCategory } from "../generated/ReportCategory";
 
-import { Icon } from "../components/Icon";
 import { arrowLeftOutline } from "../components/icons";
 import { translator } from "../i18n";
 import { Shell, type ShellProps } from "../layouts/Shell";
+import { Button } from "../tessera/Button";
+import { Checkbox } from "../tessera/Checkbox";
+import { FieldError, FieldScope, HelpText } from "../tessera/Field";
+import { Input } from "../tessera/Input";
+import { Label } from "../tessera/Label";
+import { Select } from "../tessera/Select";
+import { Textarea } from "../tessera/Textarea";
 
+// NOTE: Django's `report.html` writes these controls by hand, so their classes are the look.
 const input =
   "w-full border border-border rounded-lg px-4 py-2 bg-bg-secondary focus:outline-none focus:ring-2 focus:ring-primary";
 const labelClass = "block text-sm font-medium text-foreground-secondary mb-1";
-
-function FieldError({ id, message }: { id: string; message: string | undefined }) {
-  return message ? (
-    <p id={`${id}_error`} className="mt-1 text-sm text-danger">
-      {message}
-    </p>
-  ) : null;
-}
+const helpClass = "mt-1 text-xs text-foreground-muted";
+const errorClass = "mt-1 text-sm text-danger";
 
 /** Django's `report.html`: the notice form, or its receipt once sent. */
 export default function Report({
@@ -48,10 +49,9 @@ export default function Report({
             {after}
           </p>
           <div className="mt-6">
-            <a href="/" className="btn btn-secondary">
-              <Icon icon={arrowLeftOutline} className="w-4 h-4" />
-              <span className="btn-label">{t("Back to Home")}</span>
-            </a>
+            <Button href="/" variant="secondary" size="btn" icon={arrowLeftOutline}>
+              {t("Back to Home")}
+            </Button>
           </div>
         </div>
       </Shell>
@@ -81,121 +81,99 @@ export default function Report({
                 </p>
               )}
               <div>
-                <label htmlFor="id_url" className={labelClass}>
-                  {t("Address of the content")}
-                </label>
-                <input
-                  id="id_url"
+                <FieldScope
                   name="url"
-                  type="url"
-                  required
-                  maxLength={2048}
-                  defaultValue={url}
-                  aria-invalid={errors.url ? true : undefined}
-                  aria-describedby="id_url_help"
-                  className={input}
-                />
-                <p id="id_url_help" className="mt-1 text-xs text-foreground-muted">
-                  {t(
+                  error={errors.url}
+                  help={t(
                     "Copy it from your browser's address bar, or use a message's “Copy message link”.",
                   )}
-                </p>
-                <FieldError id="id_url" message={errors.url} />
-              </div>
-              <div>
-                <label htmlFor="id_category" className={labelClass}>
-                  {t("What is wrong with it")}
-                </label>
-                <select
-                  id="id_category"
-                  name="category"
-                  required
-                  defaultValue=""
-                  aria-invalid={errors.category ? true : undefined}
-                  className={input}
                 >
-                  <option value="">---------</option>
-                  {categories.map((category) => (
-                    <option key={category.value} value={category.value}>
-                      {category.label}
-                    </option>
-                  ))}
-                </select>
-                <FieldError id="id_category" message={errors.category} />
+                  <Label bare className={labelClass}>
+                    {t("Address of the content")}
+                  </Label>
+                  <Input
+                    bare
+                    className={input}
+                    type="url"
+                    required
+                    maxLength={2048}
+                    defaultValue={url}
+                  />
+                  <HelpText bare className={helpClass} />
+                  <FieldError bare className={errorClass} />
+                </FieldScope>
               </div>
               <div>
-                <label htmlFor="id_explanation" className={labelClass}>
-                  {t("Why it is illegal")}
-                </label>
-                <textarea
-                  id="id_explanation"
+                <FieldScope name="category" error={errors.category}>
+                  <Label bare className={labelClass}>
+                    {t("What is wrong with it")}
+                  </Label>
+                  <Select bare className={input} required defaultValue="">
+                    <option value="">---------</option>
+                    {categories.map((category) => (
+                      <option key={category.value} value={category.value}>
+                        {category.label}
+                      </option>
+                    ))}
+                  </Select>
+                  <FieldError bare className={errorClass} />
+                </FieldScope>
+              </div>
+              <div>
+                <FieldScope
                   name="explanation"
-                  rows={5}
-                  required
-                  maxLength={5000}
-                  aria-invalid={errors.explanation ? true : undefined}
-                  aria-describedby="id_explanation_help"
-                  className={input}
-                />
-                <p id="id_explanation_help" className="mt-1 text-xs text-foreground-muted">
-                  {t(
+                  error={errors.explanation}
+                  help={t(
                     "Say what the content shows or says and why you think it breaks the law. On a long page, point to the exact place.",
                   )}
-                </p>
-                <FieldError id="id_explanation" message={errors.explanation} />
+                >
+                  <Label bare className={labelClass}>
+                    {t("Why it is illegal")}
+                  </Label>
+                  <Textarea bare className={input} rows={5} required maxLength={5000} />
+                  <HelpText bare className={helpClass} />
+                  <FieldError bare className={errorClass} />
+                </FieldScope>
               </div>
               <div>
-                <label htmlFor="id_reporter_name" className={labelClass}>
-                  {t("Your name")}
-                </label>
-                <input
-                  id="id_reporter_name"
-                  name="reporter_name"
-                  type="text"
-                  maxLength={255}
-                  aria-invalid={errors.reporter_name ? true : undefined}
-                  className={input}
-                />
-                <FieldError id="id_reporter_name" message={errors.reporter_name} />
+                <FieldScope name="reporter_name" error={errors.reporter_name}>
+                  <Label bare className={labelClass}>
+                    {t("Your name")}
+                  </Label>
+                  <Input bare className={input} maxLength={255} />
+                  <FieldError bare className={errorClass} />
+                </FieldScope>
               </div>
               <div>
-                <label htmlFor="id_reporter_email" className={labelClass}>
-                  {t("Your email")}
-                </label>
-                <input
-                  id="id_reporter_email"
+                <FieldScope
                   name="reporter_email"
-                  type="email"
-                  aria-invalid={errors.reporter_email ? true : undefined}
-                  aria-describedby="id_reporter_email_help"
-                  className={input}
-                />
-                <p id="id_reporter_email_help" className="mt-1 text-xs text-foreground-muted">
-                  {t(
+                  error={errors.reporter_email}
+                  help={t(
                     "We confirm the report and send the decision here. Name and email may be left out only when the report is about the sexual abuse or grooming of a child.",
                   )}
-                </p>
-                <FieldError id="id_reporter_email" message={errors.reporter_email} />
+                >
+                  <Label bare className={labelClass}>
+                    {t("Your email")}
+                  </Label>
+                  <Input bare className={input} type="email" />
+                  <HelpText bare className={helpClass} />
+                  <FieldError bare className={errorClass} />
+                </FieldScope>
               </div>
-              <div className="flex items-start gap-3">
-                <input
-                  id="id_good_faith"
-                  name="good_faith"
-                  type="checkbox"
-                  value="on"
-                  required
-                  className="mt-1 size-4"
-                />
-                <label htmlFor="id_good_faith" className="text-sm text-foreground-secondary">
-                  {t(
-                    "I am making this report in good faith, and what I wrote is accurate and complete.",
-                  )}
-                </label>
-              </div>
-              <FieldError id="id_good_faith" message={errors.good_faith} />
-              <button type="submit" className="btn btn-primary w-full">
+              <FieldScope name="good_faith" error={errors.good_faith}>
+                <div className="flex items-start gap-3">
+                  <Checkbox bare className="mt-1 size-4" value="on" required />
+                  <Label bare className="text-sm text-foreground-secondary">
+                    {t(
+                      "I am making this report in good faith, and what I wrote is accurate and complete.",
+                    )}
+                  </Label>
+                </div>
+                <FieldError bare className={errorClass} />
+              </FieldScope>
+              <Button size="btn" className="w-full">
                 {t("Send report")}
-              </button>
+              </Button>
             </>
           )}
         </Form>

@@ -9,7 +9,6 @@ import type { TrackOption } from "../../generated/TrackOption";
 import type { Translate } from "../../i18n";
 import type { ShellProps } from "../../layouts/Shell";
 
-import { CopyChip } from "../../components/CopyChip";
 import { CsrfField } from "../../components/CsrfField";
 import { Icon } from "../../components/Icon";
 import {
@@ -21,6 +20,7 @@ import {
 import { StatusBadge } from "../../components/StatusBadge";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout, TabShell } from "../../layouts/Panel";
+import { CopyChip } from "../../tessera/Copy";
 import { timetableTabs } from "../../timetable-tabs";
 
 type Tr = Translate;

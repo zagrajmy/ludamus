@@ -3,9 +3,9 @@ import { useState } from "react";
 
 import type { OfferClaimPage } from "../generated/OfferClaimPage";
 
-import { ConfirmDialog } from "../components/ConfirmDialog";
 import { translator } from "../i18n";
 import { Shell, type ShellProps } from "../layouts/Shell";
+import { ConfirmDialog } from "../tessera/Dialog";
 
 /** Django's `event/offer_claim.html`: a held seat, claimed or declined from its token link. */
 export default function OfferClaim({ shell, page }: { shell: ShellProps; page: OfferClaimPage }) {

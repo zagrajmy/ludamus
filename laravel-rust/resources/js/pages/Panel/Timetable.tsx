@@ -9,7 +9,6 @@ import type { TimetableSessionList as SessionList } from "../../generated/Timeta
 import type { Translate } from "../../i18n";
 import type { ShellProps } from "../../layouts/Shell";
 
-import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Icon } from "../../components/Icon";
 import {
   clockOutline,
@@ -18,10 +17,11 @@ import {
   shieldExclamationOutline,
   usersOutline,
 } from "../../components/icons";
-import { MultiselectFilter } from "../../components/MultiselectFilter";
 import { Grid } from "../../components/timetable/Grid";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout, TabShell } from "../../layouts/Panel";
+import { ConfirmDialog } from "../../tessera/Dialog";
+import { MultiselectFilter } from "../../tessera/MultiselectFilter";
 import { gridChanged, install, paneChanged } from "../../timetable-grid";
 import { timetableTabs } from "../../timetable-tabs";
 

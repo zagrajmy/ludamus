@@ -4,8 +4,8 @@ import type { MultiselectOption as Option } from "../generated/MultiselectOption
 import type { TimetableFacilitatorOptions as Found } from "../generated/TimetableFacilitatorOptions";
 import type { Translate } from "../i18n";
 
-import { Icon } from "./Icon";
-import { chevronDownMini } from "./icons";
+import { Icon } from "../components/Icon";
+import { chevronDownMini } from "../components/icons";
 
 const DEBOUNCE_MS = 300;
 

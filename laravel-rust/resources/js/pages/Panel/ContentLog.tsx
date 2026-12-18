@@ -5,9 +5,9 @@ import type { ChangeLogEntry } from "../../generated/ChangeLogEntry";
 import type { ShellProps } from "../../layouts/Shell";
 
 import { ChangeLogTable } from "../../components/ChangeLogTable";
-import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout } from "../../layouts/Panel";
+import { ConfirmDialog } from "../../tessera/Dialog";
 
 /** Django's `panel/content-log.html`: the event's session edits, each latest one revertible. */
 export default function ContentLog({

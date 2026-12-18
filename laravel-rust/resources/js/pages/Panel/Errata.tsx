@@ -7,10 +7,10 @@ import type { ShellProps } from "../../layouts/Shell";
 
 import { Icon } from "../../components/Icon";
 import { megaphoneOutline, starOutline, starSolid } from "../../components/icons";
-import { InfoPopover } from "../../components/InfoPopover";
 import { Pagination } from "../../components/Pagination";
 import { type Translate, translator } from "../../i18n";
 import { type Chrome, PanelLayout } from "../../layouts/Panel";
+import { InfoPopover } from "../../tessera/InfoPopover";
 
 const th = "px-6 py-3 text-left text-xs font-medium text-foreground-muted uppercase tracking-wider";
 const TITLE = "<strong>%(title)s</strong>";

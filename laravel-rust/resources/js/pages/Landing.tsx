@@ -4,10 +4,10 @@ import type { Convention } from "../generated/Convention";
 import type { SiteStats } from "../generated/SiteStats";
 
 import { ContactCta } from "../components/ContactCta";
-import { CopyChip } from "../components/CopyChip";
 import { EncounterCard, type FeedItem } from "../components/FeedCard";
 import { translator, useT } from "../i18n";
 import { Shell, type ShellProps } from "../layouts/Shell";
+import { CopyChip } from "../tessera/Copy";
 
 type Props = {
   shell: ShellProps;

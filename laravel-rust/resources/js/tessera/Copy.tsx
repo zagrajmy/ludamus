@@ -1,8 +1,8 @@
 import { useState } from "react";
 
+import { Icon } from "../components/Icon";
+import { clipboardDocumentOutline } from "../components/icons";
 import { useT } from "../i18n";
-import { Icon } from "./Icon";
-import { clipboardDocumentOutline } from "./icons";
 
 /** Django's `tessera_copy_chip`: inline code that copies itself, with a "Copied!" bubble. */
 export function CopyChip({ text }: { text: string }) {

@@ -8,11 +8,11 @@ import type { Publication } from "../../generated/Publication";
 import type { ShellProps } from "../../layouts/Shell";
 
 import { CoverDesignerLink } from "../../components/CoverDesignerLink";
-import { Dropzone, type Picked } from "../../components/Dropzone";
 import { Icon } from "../../components/Icon";
 import { checkOutline, trashMini } from "../../components/icons";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout, TabShell, settingsTabs } from "../../layouts/Panel";
+import { Dropzone, type Picked } from "../../tessera/FileInput";
 
 type Props = {
   shell: ShellProps;

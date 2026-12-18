@@ -6,11 +6,11 @@ import type { TimeSlotEntry as Entry } from "../../generated/TimeSlotEntry";
 import type { TimeSlotPages as Pages } from "../../generated/TimeSlotPages";
 import type { ShellProps } from "../../layouts/Shell";
 
-import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Icon } from "../../components/Icon";
 import { chevronLeftMini, chevronRightMini, plusOutline } from "../../components/icons";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout, TabShell, settingsTabs } from "../../layouts/Panel";
+import { ConfirmDialog } from "../../tessera/Dialog";
 
 type Errors = Record<string, string | undefined>;
 
