@@ -723,7 +723,9 @@ pub(crate) async fn bootstrap(request: Request) -> laravel::Result<Response> {
         "agentHost": signer.agent_host,
         "moderationUrl": has_moderated_rooms.then_some("/multiverse/panel/chats/"),
         "copy": copy(context.locale),
-        "csrfToken": laravel::session::csrf_token()?,
+        // NOTE: the page that fetches this was given the session's token in `XSRF-TOKEN`. Reading
+        // it there keeps this route off the session, which a request rewrites whole when it ends.
+        "csrfToken": request.cookie("XSRF-TOKEN").unwrap_or_default(),
         "ageUrl": "/crowd/profile/privacy/",
     }))
     .into_response();
