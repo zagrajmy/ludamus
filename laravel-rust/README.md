@@ -31,7 +31,7 @@ read it.
 
 ### Faster builds with flint
 
-`scripts/flint-setup.sh` installs [flint](https://github.com/Ataraxy-Labs/flint),
+`mise run flint:setup` (`scripts/flint-setup.sh`) installs [flint](https://github.com/Ataraxy-Labs/flint),
 which runs the same cargo commands through an LLVM-free backend and a
 content-addressed store shared by every checkout on the machine. Use
 `flint build --release`, `flint run --release` and `flint test` in place of
