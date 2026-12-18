@@ -3624,24 +3624,8 @@ mod mcp {
             "public/none"
         );
 
-        let account = outcome(
-            &tool("create_user", json!({ "username": "newcomer", "slug": "newcomer" }))
-                .await
-                .json(),
-        );
+        let account = outcome(&tool("create_user", json!({ "email": "buyer@new.test" })).await.json());
         let account_id = account["id"].as_i64().unwrap_or_default();
-        assert_eq!(
-            count(
-                "SELECT COUNT(*) FROM \"user\" WHERE id = $1 AND is_active AND NOT is_staff AND password LIKE '!%'",
-                account_id
-            )
-            .await?,
-            1,
-            "active, not staff, and with no password to sign in by"
-        );
-        tool("create_user", json!({ "username": "newcomer", "slug": "other" }))
-            .await
-            .assert_json_path("result.content.0.text", "A account with this username already exists.");
 
         let order = |sphere_id: i64, event_id: i64| {
             json!({ "sphere_id": sphere_id, "event_id": event_id, "reference": "ORD-1", "currency": "PLN",
@@ -3668,6 +3652,116 @@ mod mcp {
         assert_eq!(
             count("SELECT COUNT(*) FROM parley_report WHERE sphere_id = $1", 1).await?,
             1
+        );
+        Ok(())
+    }
+
+    /// The address is needed and well formed; a password, a username or a right is not taken.
+    #[laravel::test(app = mcp_app)]
+    async fn an_account_is_not_made_without_an_address_or_with_a_password(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        let maintainer = maintainer();
+        let before = count("SELECT COUNT(*) FROM \"user\" WHERE id > $1", 0).await?;
+        for bad in [
+            json!({}),
+            json!({ "email": "" }),
+            json!({ "email": "not an address" }),
+            json!({ "email": "a@b" }),
+            json!({ "email": "new@panel.test", "password": "hunter2" }),
+            json!({ "email": "new@panel.test", "username": "auth0|someone" }),
+            json!({ "email": "new@panel.test", "is_staff": true }),
+        ] {
+            let body = app
+                .post("/mcp/")
+                .header("Authorization", &maintainer)
+                .json(call("create_user", &bad))
+                .await
+                .json();
+            assert_eq!(body["result"]["isError"], true, "{body}");
+            let message = body["result"]["content"][0]["text"].as_str().unwrap_or_default();
+            assert!(message.starts_with("Invalid arguments"), "{bad}: {message}");
+        }
+        assert_eq!(count("SELECT COUNT(*) FROM \"user\" WHERE id > $1", 0).await?, before);
+        Ok(())
+    }
+
+    /// An account made by staff has no password and no identity: only its claim link leads in.
+    /// The address is needed, well formed and nobody else's in any letter case, a pending
+    /// change included; a password is neither taken nor given back.
+    #[laravel::test(app = mcp_app)]
+    async fn a_made_account_is_reached_by_its_claim_link_only(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        sequences_follow_the_seed().await?;
+        let maintainer = maintainer();
+        let tool = |arguments: Value| {
+            app.post("/mcp/")
+                .header("Authorization", &maintainer)
+                .json(call("create_user", &arguments))
+        };
+        let refused = |body: Value| {
+            assert_eq!(body["result"]["isError"], true, "{body}");
+            body["result"]["content"][0]["text"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned()
+        };
+        let before = count("SELECT COUNT(*) FROM \"user\" WHERE id > $1", 0).await?;
+
+        let made = outcome(
+            &tool(json!({ "email": " New@Panel.test ", "name": "New Person", "language": "pl" }))
+                .await
+                .json(),
+        );
+        let id = made["id"].as_i64().unwrap_or_default();
+        assert_eq!(made["email"], "New@Panel.test");
+        assert_eq!(made["slug"], "new-person");
+        assert!(
+            made.get("password").is_none() && made.get("username").is_none(),
+            "{made}"
+        );
+        assert_eq!(
+            count(
+                "SELECT COUNT(*) FROM \"user\" WHERE id = $1 AND user_type = 'connected' AND password LIKE '!%'
+                    AND username LIKE 'connected|%' AND NOT email_verified AND NOT is_staff AND NOT is_superuser
+                    AND manager_id IS NULL AND language = 'pl' AND name = 'New Person'",
+                id
+            )
+            .await?,
+            1,
+            "no password matches, no identity is named, and no right is given"
+        );
+        let token = db::query!("SELECT claim_token FROM \"user\" WHERE id = {id}")
+            .scalar::<String>()
+            .await?
+            .unwrap_or_default();
+        assert_eq!(token.len(), 64);
+        assert_eq!(made["claim_url"], format!("https://panel.test/crowd/claim/{token}/"));
+        let page = app.get(format!("/crowd/claim/{token}/")).await;
+        assert_eq!(
+            page.assert_inertia().prop("claimable"),
+            Some(&json!({ "name": "New Person", "managerName": "" })),
+            "the link opens the claim page"
+        );
+
+        let duplicate = "An account already has or is confirming this address; see find_users.";
+        assert_eq!(
+            refused(tool(json!({ "email": "NEW@panel.TEST" })).await.json()),
+            duplicate
+        );
+        db::query!(
+            "UPDATE \"user\" SET pending_email = 'Soon@Panel.test', email_verification_sent_at = '2099-01-01 00:00:00'
+              WHERE id = {id}"
+        )
+        .update()
+        .await?;
+        assert_eq!(
+            refused(tool(json!({ "email": "soon@panel.test" })).await.json()),
+            duplicate
+        );
+        assert_eq!(
+            count("SELECT COUNT(*) FROM \"user\" WHERE id > $1", 0).await?,
+            before.saturating_add(1),
+            "a refusal makes no account"
         );
         Ok(())
     }

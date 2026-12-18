@@ -210,6 +210,72 @@ async fn redeem(
     Ok((Claim::Converted, Some(account)))
 }
 
+/// An account made for someone who has yet to sign in, and the link's token that hands it over.
+pub(crate) struct Invited {
+    pub(crate) id: i64,
+    pub(crate) slug: String,
+    pub(crate) token: String,
+}
+
+/// Who an account is made for.
+pub(crate) struct Invitation<'a> {
+    pub(crate) email: &'a str,
+    pub(crate) name: &'a str,
+    pub(crate) language: &'a str,
+}
+
+/// An account nobody can sign in to until its claim link is opened: sign-in finds an account by
+/// the provider's subject alone, so only [`redeem`] can tie this row to a person. `None` when
+/// the address is another account's, or reserved by a pending change, in any letter case.
+pub(crate) async fn invite(invitation: &Invitation<'_>, now: i64) -> laravel::Result<Option<Invited>> {
+    let token = laravel::str::random(crate::http::handlers::offers::TOKEN_LENGTH);
+    let username = format!("connected|{}", laravel::str::random(67));
+    write::transaction(async |tx| {
+        let (email, name, language) = (invitation.email, invitation.name, invitation.language);
+        if tx.driver() == db::Driver::Postgres {
+            let address = email.to_lowercase();
+            db::query!(
+                tx,
+                "SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtext('ludamus.invited-address'), hashtext({address})))
+                   AS locked"
+            )
+            .scalar::<i64>()
+            .await?;
+        }
+        if email_unavailable(tx, email, now, None).await? {
+            return Ok(None);
+        }
+        let slug = unique_slug(tx, name).await?;
+        let password = unusable_password();
+        let joined = crate::http::context::stored(
+            laravel::time::Timestamp::from_second(now).unwrap_or(laravel::time::Timestamp::MIN),
+        );
+        let revision = crate::dialect::DjangoUuid::random();
+        db::query!(
+            tx,
+            "INSERT INTO \"user\" (password, last_login, is_superuser, date_joined, email, is_active, is_staff, name,
+                 slug, user_type, username, discord_username, avatar_url, claim_token, email_verified,
+                 email_verification_sent_at, pending_email, age_band, privacy_revision, language, avatar_source,
+                 uploaded_avatar, manager_id)
+             VALUES ({password}, NULL, FALSE, {joined}, {email}, TRUE, FALSE, {name}, {slug}, 'connected', {username}, '',
+                 '', {token}, FALSE, NULL, '', {UNKNOWN}, {revision}, {language}, 'provider', '', NULL)"
+        )
+        .update()
+        .await?;
+        let id = db::query!(tx, "SELECT id FROM \"user\" WHERE username = {username}")
+            .scalar::<i64>()
+            .await?
+            .ok_or_else(|| laravel::abort(500))?;
+        crate::note!(user_id = id, "account made by staff; it waits for its claim link");
+        Ok(Some(Invited {
+            id,
+            slug,
+            token: token.clone(),
+        }))
+    })
+    .await
+}
+
 /// What a new account starts with.
 #[derive(Debug)]
 pub(crate) struct NewAccount<'a> {

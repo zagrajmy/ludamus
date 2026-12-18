@@ -7,7 +7,7 @@
 use laravel::db::{self, AnyRow, Value as Bound, sqlx::AssertSqlSafe};
 use serde_json::{Map, Value, json};
 
-use crate::dialect::{DjangoDuration, DjangoUuid, JsonText, micros_from_text, on_postgres};
+use crate::dialect::{DjangoDuration, JsonText, micros_from_text, on_postgres};
 use crate::http::context::stored;
 use crate::http::handlers::panel_category_config::normalize;
 use crate::mcp::args::Args;
@@ -93,10 +93,6 @@ pub(super) enum Preset {
     Flag(bool),
     /// The moment the row is made.
     Now,
-    /// A fresh `UUIDField` value.
-    Uuid,
-    /// Django's `make_password(None)`: the account signs in through the provider only.
-    UnusablePassword,
 }
 
 /// Which actions a model answers, by tool name.
@@ -1036,7 +1032,6 @@ enum Typed {
     Json(String),
     /// Microseconds for a `DurationField`.
     Duration(i64),
-    Uuid(DjangoUuid),
 }
 
 impl Typed {
@@ -1049,7 +1044,6 @@ impl Typed {
             Self::Time(None) => <Stamp as db::Nullable>::null(),
             Self::Json(text) => <Bound<'_> as From<&JsonText<&str>>>::from(&JsonText(text.as_str())),
             Self::Duration(micros) => <Bound<'_> as From<&DjangoDuration>>::from(&DjangoDuration(*micros)),
-            Self::Uuid(uuid) => <Bound<'_> as From<&DjangoUuid>>::from(uuid),
         }
     }
 }
@@ -1490,8 +1484,6 @@ async fn create(model: &Model, sphere_id: Option<i64>, mut values: Vec<(&'static
                 Preset::Text(text) => Typed::Text((*text).to_owned()),
                 Preset::Flag(flag) => Typed::Bool(*flag),
                 Preset::Now => Typed::Time(Some(now.clone())),
-                Preset::Uuid => Typed::Uuid(DjangoUuid::random()),
-                Preset::UnusablePassword => Typed::Text(crate::accounts::unusable_password()),
             },
         ));
     }

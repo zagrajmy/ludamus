@@ -1380,7 +1380,7 @@ action, against the MCP tool that does it on the maintainer endpoint.
 | `admin TicketType list` (`ticket_type`) | ported | `src/mcp/tools/mod.rs` list_ticket_types |
 | `admin User action send_notification` (`user`) | ported | `src/mcp/tools/mod.rs` send_notification |
 | `admin User action send_statement_of_reasons` (`user`) | ported | `src/mcp/tools/mod.rs` send_statement_of_reasons |
-| `admin User add` (`user`) | ported | `src/mcp/tools/record_models.rs` create_user |
+| `admin User add` (`user`) | ported | `src/mcp/tools/mod.rs` create_user |
 | `admin User change age_band` (`user`) | ported | `src/mcp/tools/mod.rs` set_user_age_band |
 | `admin User change avatar_source` (`user`) | ported | `src/mcp/tools/records.rs` update_user |
 | `admin User change avatar_url` (`user`) | ported | `src/mcp/tools/records.rs` update_user |
@@ -1541,3 +1541,11 @@ Behaviour that differs from Django on purpose; the owner accepted each.
   Django keeps the chat either way. Deleting an account (the tool and the claim
   flow) also removes its avatar, its listings' and encounters' images and its
   sessions' covers and rooms.
+-Adding an account as staff: Django's admin add form makes an active account
+  with any username and an unusable password, which nobody can sign in to
+  (sign-in finds an account by the provider's subject, `auth0|<sub>`, and by
+  nothing else) and which keeps its address from the person's real account.
+  Rust's `create_user` takes the address (needed, well formed, no other
+  account's or pending change's in any letter case), never a password, and makes
+  a claimable account: the returned claim link, opened once, ties it to whoever
+  signs in.
