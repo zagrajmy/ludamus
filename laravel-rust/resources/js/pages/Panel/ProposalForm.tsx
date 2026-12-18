@@ -12,6 +12,7 @@ import { Dropzone, type Picked } from "../../components/Dropzone";
 import { Icon } from "../../components/Icon";
 import { checkOutline, minusMini, plusMini, plusOutline } from "../../components/icons";
 import { PersonalFields } from "../../components/PersonalFields";
+import { required } from "../../components/RequiredMark";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout } from "../../layouts/Panel";
 
@@ -56,14 +57,12 @@ function Field({
   name,
   label,
   errors,
-  required = false,
   help,
   children,
 }: {
   name: string;
-  label: string;
+  label: React.ReactNode;
   errors: Errors;
-  required?: boolean;
   help?: string;
   children: (describedBy: string | undefined, invalid: boolean) => React.ReactNode;
 }) {
@@ -73,7 +72,6 @@ function Field({
     <div>
       <label htmlFor={`id_${name}`} className={labelClass}>
         {label}
-        {required && <span className="text-danger ml-0.5">*</span>}
       </label>
       {children(ids.length > 0 ? ids.join(" ") : undefined, error !== undefined)}
       {help && (
@@ -509,7 +507,7 @@ export default function ProposalForm({
           <div className="card-body">
             <h3 className="text-lg font-semibold text-foreground mb-2">{t("Proposal Details")}</h3>
             <div className="space-y-6">
-              <Field name="title" label={t("Title")} errors={errors} required>
+              <Field name="title" label={required(t, t("Title"))} errors={errors}>
                 {(describedBy, invalid) => (
                   <input
                     type="text"
@@ -525,7 +523,7 @@ export default function ProposalForm({
                 )}
               </Field>
               {categories.length > 0 && (
-                <Field name="category_id" label={t("Category")} errors={errors} required>
+                <Field name="category_id" label={required(t, t("Category"))} errors={errors}>
                   {(describedBy, invalid) => (
                     <select
                       id="id_category_id"
@@ -570,7 +568,11 @@ export default function ProposalForm({
                 </p>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <Field name="facilitator_name" label={t("Presenter name")} errors={errors} required>
+                <Field
+                  name="facilitator_name"
+                  label={required(t, t("Presenter name"))}
+                  errors={errors}
+                >
                   {(describedBy, invalid) => (
                     <input
                       type="text"

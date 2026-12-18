@@ -6,7 +6,8 @@ import type { PanelConnection as Connection } from "../generated/PanelConnection
 import { Icon } from "../components/Icon";
 import { checkCircleOutline, exclamationTriangleOutline } from "../components/icons";
 import { translator } from "../i18n";
-import { Shell, type ShellProps } from "../layouts/Shell";
+import { PanelLayout, type SphereChrome } from "../layouts/Panel";
+import { type ShellProps } from "../layouts/Shell";
 
 const BASE = "/multiverse/panel/connections";
 const field = "w-full rounded-lg border border-border bg-bg-secondary px-3 py-2 text-sm";
@@ -24,9 +25,11 @@ function FieldErrors({ id, error }: { id: string; error: string | undefined }) {
  * back: on a failed save it is pasted again. */
 export default function SphereConnectionForm({
   shell,
+  chrome,
   connection,
 }: {
   shell: ShellProps;
+  chrome: SphereChrome;
   connection: Connection | null;
 }) {
   const { t } = translator(shell.locale);
@@ -72,80 +75,84 @@ export default function SphereConnectionForm({
     </>
   );
   return (
-    <Shell shell={shell}>
-      <header className="mb-6">
-        <h1 className="text-xl font-bold text-foreground">
-          {creating ? t("New connection") : t("Edit connection")}
-        </h1>
-        {!creating && (
-          <p className="mt-1 text-foreground-muted text-sm">{connection.displayName}</p>
-        )}
-      </header>
-      <form onSubmit={submit} className="card card-body max-w-xl space-y-4" noValidate>
-        <div className="space-y-1">
-          <label className="block text-sm font-medium text-foreground" htmlFor="id_display_name">
-            {t("Display name")}
-          </label>
-          <input
-            id="id_display_name"
-            name="display_name"
-            className={field}
-            required
-            maxLength={255}
-            defaultValue={connection?.displayName ?? ""}
-            aria-invalid={errors.display_name !== undefined}
-            aria-describedby="id_display_name_errors"
-          />
-          <FieldErrors id="id_display_name_errors" error={errors.display_name} />
-        </div>
-        {creating ? (
-          <div className="space-y-1 pt-2 border-t border-border">{secretField}</div>
-        ) : (
-          <div className="space-y-2 pt-2 border-t border-border">
-            <p className="flex items-center gap-2 text-sm">
-              {connection.hasSecret ? (
-                <>
-                  <Icon icon={checkCircleOutline} className="w-4 h-4 flex-shrink-0 text-success" />
-                  <span className="text-foreground-secondary">{t("Secret configured")}</span>
-                </>
-              ) : (
-                <>
-                  <Icon
-                    icon={exclamationTriangleOutline}
-                    className="w-4 h-4 flex-shrink-0 text-foreground-muted"
-                  />
-                  <span className="text-foreground-muted">{t("No secret configured yet.")}</span>
-                </>
-              )}
-            </p>
-            <div className="flex items-center gap-2">
-              <input
-                id="id_replace_secret"
-                type="checkbox"
-                name="replace_secret"
-                checked={replace}
-                onChange={(event) => setReplace(event.currentTarget.checked)}
-                aria-controls="secret-section"
-                aria-expanded={replace}
-              />
-              <label htmlFor="id_replace_secret" className="text-sm font-medium text-foreground">
-                {t("Replace secret")}
-              </label>
-            </div>
-            <div id="secret-section" hidden={!replace} className="space-y-1">
-              {secretField}
-            </div>
+    <PanelLayout
+      shell={shell}
+      chrome={chrome}
+      active="sphere-settings"
+      title={creating ? t("New connection") : t("Edit connection")}
+      subtitle={creating ? shell.sphereName : connection.displayName}
+      actions={false}
+    >
+      <div className="panel-bleed">
+        <form onSubmit={submit} className="card card-body max-w-xl space-y-4" noValidate>
+          <div className="space-y-1">
+            <label className="block text-sm font-medium text-foreground" htmlFor="id_display_name">
+              {t("Display name")}
+            </label>
+            <input
+              id="id_display_name"
+              name="display_name"
+              className={field}
+              required
+              maxLength={255}
+              defaultValue={connection?.displayName ?? ""}
+              aria-invalid={errors.display_name !== undefined}
+              aria-describedby="id_display_name_errors"
+            />
+            <FieldErrors id="id_display_name_errors" error={errors.display_name} />
           </div>
-        )}
-        <div className="flex justify-end gap-2 pt-4 border-t border-border">
-          <Link href={`${BASE}/`} className="btn btn-secondary">
-            {t("Cancel")}
-          </Link>
-          <button type="submit" className="btn btn-primary" disabled={busy}>
-            {creating ? t("Create") : t("Save")}
-          </button>
-        </div>
-      </form>
-    </Shell>
+          {creating ? (
+            <div className="space-y-1 pt-2 border-t border-border">{secretField}</div>
+          ) : (
+            <div className="space-y-2 pt-2 border-t border-border">
+              <p className="flex items-center gap-2 text-sm">
+                {connection.hasSecret ? (
+                  <>
+                    <Icon
+                      icon={checkCircleOutline}
+                      className="w-4 h-4 flex-shrink-0 text-success"
+                    />
+                    <span className="text-foreground-secondary">{t("Secret configured")}</span>
+                  </>
+                ) : (
+                  <>
+                    <Icon
+                      icon={exclamationTriangleOutline}
+                      className="w-4 h-4 flex-shrink-0 text-foreground-muted"
+                    />
+                    <span className="text-foreground-muted">{t("No secret configured yet.")}</span>
+                  </>
+                )}
+              </p>
+              <div className="flex items-center gap-2">
+                <input
+                  id="id_replace_secret"
+                  type="checkbox"
+                  name="replace_secret"
+                  checked={replace}
+                  onChange={(event) => setReplace(event.currentTarget.checked)}
+                  aria-controls="secret-section"
+                  aria-expanded={replace}
+                />
+                <label htmlFor="id_replace_secret" className="text-sm font-medium text-foreground">
+                  {t("Replace secret")}
+                </label>
+              </div>
+              <div id="secret-section" hidden={!replace} className="space-y-1">
+                {secretField}
+              </div>
+            </div>
+          )}
+          <div className="flex justify-end gap-2 pt-4 border-t border-border">
+            <Link href={`${BASE}/`} className="btn btn-secondary">
+              {t("Cancel")}
+            </Link>
+            <button type="submit" className="btn btn-primary" disabled={busy}>
+              {creating ? t("Create") : t("Save")}
+            </button>
+          </div>
+        </form>
+      </div>
+    </PanelLayout>
   );
 }

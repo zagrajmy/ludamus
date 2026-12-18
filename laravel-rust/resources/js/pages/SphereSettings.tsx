@@ -165,8 +165,9 @@ export default function SphereSettings({
       active="sphere-settings"
       title={t("Sphere settings")}
       subtitle={settings.name}
+      actions={false}
     >
-      <TabShell tabs={sphereTabs("general", t)}>
+      <TabShell tabs={sphereTabs("general", t)} label={t("Sphere settings sections")}>
         <div>
           <div className="card overflow-hidden max-w-2xl">
             <dl className="divide-y divide-border">

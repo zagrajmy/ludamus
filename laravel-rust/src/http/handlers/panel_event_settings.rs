@@ -1,11 +1,8 @@
 //! The panel's event settings, General tab (Django's `EventSettingsPageView`): name, slug,
 //! description, address, the cover image and logo, and the per-event overrides of the
 //! sphere's defaults.
-//!
-//! TODO: the chat switch is left out, so an event's chat stays as stored. Turning it off
-//! takes back every pass on the sphere, which `parley_push::revoke_sphere` can now queue;
-//! the form field is what is missing. Django's sweep that announces an event to its
-//! followers once its publication time has passed is not ported either.
+//! sphere's defaults, the event chat among them: closing it takes back every pass on the
+//! sphere in the same transaction (`parley_push::revoke_sphere`).
 
 use crate::write;
 use laravel::db;
@@ -46,6 +43,7 @@ struct SettingsRow {
     auto_confirm_sessions: bool,
     use_session_cover_placeholders: bool,
     use_participants_label: bool,
+    parley_enabled: Option<bool>,
     #[serde(skip)]
     start_time: Stamp,
     #[serde(skip)]
@@ -60,6 +58,7 @@ struct SettingsRow {
 struct SphereDefaults {
     allow_facilitator_session_edit: bool,
     require_session_space: bool,
+    parley_events_enabled: bool,
 }
 
 /// Django's `_follow_sphere_choices`: the empty choice names what the sphere decides now.
@@ -145,17 +144,19 @@ pub(crate) async fn show(Params(slug): Params<String>, request: Request) -> lara
         "SELECT name, slug, description, address, cover_image, cover_image_original_name, logo,
                 logo_original_name, allow_facilitator_session_edit, require_session_space,
                 auto_confirm_sessions, use_session_cover_placeholders, use_participants_label,
-                start_time, end_time, visibility, publication_time
+                parley_enabled, start_time, end_time, visibility, publication_time
          FROM event WHERE id = {event_id}"
     )
     .select_one_as()
     .await?;
     let settings = settings.ok_or_else(|| laravel::abort(404))?;
     let sphere_id = panel.context.sphere.id;
-    let defaults: Option<SphereDefaults> =
-        db::query!("SELECT allow_facilitator_session_edit, require_session_space FROM sphere WHERE id = {sphere_id}")
-            .select_one_as()
-            .await?;
+    let defaults: Option<SphereDefaults> = db::query!(
+        "SELECT allow_facilitator_session_edit, require_session_space, parley_events_enabled
+           FROM sphere WHERE id = {sphere_id}"
+    )
+    .select_one_as()
+    .await?;
     let defaults = defaults.ok_or_else(|| laravel::abort(404))?;
     let edit_choices = override_choices(
         &panel,
@@ -177,6 +178,7 @@ pub(crate) async fn show(Params(slug): Params<String>, request: Request) -> lara
         "Required",
         "Optional",
     );
+    let chat_default = defaults.parley_events_enabled;
     let cover_url = media_url(&settings.cover_image);
     let logo_url = media_url(&settings.logo);
     let start_time = panel.context.local_input(&settings.start_time);
@@ -205,7 +207,7 @@ pub(crate) async fn show(Params(slug): Params<String>, request: Request) -> lara
             startTime => start_time, endTime => end_time,
             publication, publicationTime => publication_time, publicationChoices => publication_choices,
             coverUrl => cover_url, logoUrl => logo_url,
-            editChoices => edit_choices, spaceChoices => space_choices,
+            editChoices => edit_choices, spaceChoices => space_choices, chatDefault => chat_default,
             coverAccept => COVER_ACCEPT, logoAccept => LOGO_ACCEPT,
         },
     )
@@ -226,6 +228,7 @@ pub(crate) struct SettingsInput {
     auto_confirm_sessions: Option<String>,
     use_session_cover_placeholders: Option<String>,
     use_participants_label: Option<String>,
+    parley_enabled: Option<String>,
     start_time: Option<String>,
     end_time: Option<String>,
     publication: Option<String>,
@@ -430,6 +433,7 @@ struct Cleaned {
     address: String,
     allow_edit: Option<bool>,
     require_space: Option<bool>,
+    chat: Option<bool>,
     dates: Option<(Stamp, Stamp)>,
 }
 
@@ -476,6 +480,7 @@ fn clean(panel: &Panel, input: &SettingsInput, errors: &mut InvalidInput) -> Cle
             "require_session_space",
             input.require_session_space.as_deref(),
         ),
+        chat: override_value(panel, errors, "parley_enabled", input.parley_enabled.as_deref()),
         dates: clean_dates(panel, errors, input),
     }
 }
@@ -484,6 +489,7 @@ fn clean(panel: &Panel, input: &SettingsInput, errors: &mut InvalidInput) -> Cle
 struct StoredPublication {
     visibility: String,
     publication_time: Option<Stamp>,
+    parley_enabled: Option<bool>,
 }
 
 /// Django's `resolve_publication`: the visibility and publication time to store. Only
@@ -735,6 +741,40 @@ pub(crate) async fn patch_event(
     Ok(Ok(()))
 }
 
+/// Django's unique `(sphere, slug)`: another event of the sphere already has this address.
+async fn slug_taken(sphere_id: i64, event_id: i64, slug: &str) -> laravel::Result<bool> {
+    let others =
+        db::query!("SELECT COUNT(*) FROM event WHERE sphere_id = {sphere_id} AND slug = {slug} AND id != {event_id}")
+            .scalar::<i64>()
+            .await?;
+    Ok(others.unwrap_or(0) > 0)
+}
+
+async fn stored_publication(event_id: i64) -> laravel::Result<StoredPublication> {
+    let stored: Option<StoredPublication> =
+        db::query!("SELECT visibility, publication_time, parley_enabled FROM event WHERE id = {event_id}")
+            .select_one_as()
+            .await?;
+    stored.ok_or_else(|| laravel::abort(404))
+}
+
+/// What a settings save uploads, checked and stored: a new cover, a new logo, and the design
+/// the cover was drawn from.
+struct Files {
+    cover: Option<(String, String)>,
+    logo: Option<(String, String)>,
+    design: Option<PostedDesign>,
+}
+
+async fn clean_files(panel: &Panel, input: &SettingsInput, errors: &mut InvalidInput) -> laravel::Result<Files> {
+    let cover_upload = (input.cover_image.as_ref(), checked(input.cover_image_clear.as_deref()));
+    let cover = file_change(panel, errors, COVER, cover_upload, uploads::check_image).await?;
+    let logo_upload = (input.logo.as_ref(), checked(input.logo_clear.as_deref()));
+    let logo = file_change(panel, errors, LOGO, logo_upload, uploads::check_logo).await?;
+    let design = clean_design(panel, input, errors).await?;
+    Ok(Files { cover, logo, design })
+}
+
 pub(crate) async fn update(Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
     let panel = panel!(request, slug, true);
     let input: SettingsInput = request.validate().await?;
@@ -742,23 +782,13 @@ pub(crate) async fn update(Params(slug): Params<String>, request: Request) -> la
     let cleaned = clean(&panel, &input, &mut errors);
     let (event_id, sphere_id) = (panel.event.id, panel.context.sphere.id);
     let new_slug = cleaned.slug.clone();
-    let taken = db::query!(
-        "SELECT COUNT(*) FROM event WHERE sphere_id = {sphere_id} AND slug = {new_slug} AND id != {event_id}"
-    )
-    .scalar::<i64>()
-    .await?
-    .unwrap_or(0);
-    if errors.is_empty() && taken > 0 {
+    if errors.is_empty() && slug_taken(sphere_id, event_id, &new_slug).await? {
         errors.add("slug", panel.t("An event with this slug already exists."));
     }
     if !errors.is_empty() {
         return Err(errors.into());
     }
-    let cover_upload = (input.cover_image.as_ref(), checked(input.cover_image_clear.as_deref()));
-    let cover = file_change(&panel, &mut errors, COVER, cover_upload, uploads::check_image).await?;
-    let logo_upload = (input.logo.as_ref(), checked(input.logo_clear.as_deref()));
-    let logo = file_change(&panel, &mut errors, LOGO, logo_upload, uploads::check_logo).await?;
-    let design = clean_design(&panel, &input, &mut errors).await?;
+    let Files { cover, logo, design } = clean_files(&panel, &input, &mut errors).await?;
     if !errors.is_empty() {
         return Err(errors.into());
     }
@@ -768,15 +798,12 @@ pub(crate) async fn update(Params(slug): Params<String>, request: Request) -> la
         address,
         allow_edit,
         require_space,
+        chat,
         dates,
         ..
     } = cleaned;
     let (start_time, end_time) = dates.ok_or_else(|| laravel::abort(500))?;
-    let stored: Option<StoredPublication> =
-        db::query!("SELECT visibility, publication_time FROM event WHERE id = {event_id}")
-            .select_one_as()
-            .await?;
-    let stored = stored.ok_or_else(|| laravel::abort(404))?;
+    let stored = stored_publication(event_id).await?;
     let (visibility, publication_time) = resolve_publication(&panel, &input, &stored, &start_time, &mut errors);
     let publication_time = publication_time.as_deref().and_then(parse_stored).map(Stamp::at);
     if !errors.is_empty() {
@@ -788,20 +815,29 @@ pub(crate) async fn update(Params(slug): Params<String>, request: Request) -> la
     let (replaces_cover, replaces_logo) = (cover.is_some(), logo.is_some());
     let (cover_path, cover_name) = cover.unwrap_or_default();
     let (logo_path, logo_name) = logo.unwrap_or_default();
-    db::query!(
-        "UPDATE event SET name = {name}, slug = {new_slug}, description = {description}, address = {address},
-             allow_facilitator_session_edit = {allow_edit}, require_session_space = {require_space},
-             auto_confirm_sessions = {auto_confirm}, use_session_cover_placeholders = {placeholders},
-             use_participants_label = {participants},
-             start_time = {start_time}, end_time = {end_time},
-             visibility = {visibility}, publication_time = {publication_time},
-             cover_image = CASE WHEN {replaces_cover} THEN {cover_path} ELSE cover_image END,
-             cover_image_original_name = CASE WHEN {replaces_cover} THEN {cover_name} ELSE cover_image_original_name END,
-             logo = CASE WHEN {replaces_logo} THEN {logo_path} ELSE logo END,
-             logo_original_name = CASE WHEN {replaces_logo} THEN {logo_name} ELSE logo_original_name END
-         WHERE id = {event_id} AND sphere_id = {sphere_id}"
-    )
-    .update()
+    let closes_chat = event_chat_may_close(stored.parley_enabled, chat);
+    write::transaction(async |_tx| {
+        db::query!(
+            "UPDATE event SET name = {name}, slug = {new_slug}, description = {description}, address = {address},
+                 allow_facilitator_session_edit = {allow_edit}, require_session_space = {require_space},
+                 auto_confirm_sessions = {auto_confirm}, use_session_cover_placeholders = {placeholders},
+                 use_participants_label = {participants}, parley_enabled = {chat},
+                 start_time = {start_time}, end_time = {end_time},
+                 visibility = {visibility}, publication_time = {publication_time},
+                 cover_image = CASE WHEN {replaces_cover} THEN {cover_path} ELSE cover_image END,
+                 cover_image_original_name = CASE WHEN {replaces_cover} THEN {cover_name} ELSE cover_image_original_name END,
+                 logo = CASE WHEN {replaces_logo} THEN {logo_path} ELSE logo END,
+                 logo_original_name = CASE WHEN {replaces_logo} THEN {logo_name} ELSE logo_original_name END
+             WHERE id = {event_id} AND sphere_id = {sphere_id}"
+        )
+        .update()
+        .await?;
+        if closes_chat {
+            crate::note!(event_id, to = ?chat, "parley event chat changed");
+            crate::parley_push::revoke_sphere(sphere_id).await?;
+        }
+        Ok(())
+    })
     .await?;
     let new_cover = input.cover_image.as_ref().filter(|_| replaces_cover);
     keep_design(event_id, design, new_cover, (&cover_name, &panel.context.now_stored())).await?;

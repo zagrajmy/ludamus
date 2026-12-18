@@ -8,6 +8,7 @@ import type { ShellProps } from "../../layouts/Shell";
 import { CsrfField } from "../../components/CsrfField";
 import { Icon } from "../../components/Icon";
 import { checkOutline } from "../../components/icons";
+import { required } from "../../components/RequiredMark";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout, TabShell, settingsTabs } from "../../layouts/Panel";
 
@@ -27,7 +28,7 @@ function NumberField({
   errors,
 }: {
   name: string;
-  label: string;
+  label: ReactNode;
   help: string;
   value: string;
   min: number;
@@ -172,7 +173,7 @@ export default function DiscountRuleForm({
             </fieldset>
             <NumberField
               name="quantity"
-              label={t("At least")}
+              label={required(t, t("At least"))}
               help={t("How many hours or program points the creator has to reach.")}
               value={form.quantity}
               min={1}
@@ -182,7 +183,7 @@ export default function DiscountRuleForm({
           <Card title={t("What the creator gets")}>
             <NumberField
               name="percent"
-              label={t("Discount")}
+              label={required(t, t("Discount"))}
               help={t("Percentage taken off the ticket price.")}
               value={form.percent}
               min={0}
@@ -192,7 +193,7 @@ export default function DiscountRuleForm({
             />
             <NumberField
               name="order"
-              label={t("Order")}
+              label={required(t, t("Order"))}
               help={t("Rules are checked from the lowest number; the first match wins.")}
               value={form.order}
               min={0}

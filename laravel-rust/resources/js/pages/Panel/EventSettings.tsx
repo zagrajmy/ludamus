@@ -11,6 +11,7 @@ import { CoverDesignerLink } from "../../components/CoverDesignerLink";
 import { Dropzone, type Picked } from "../../components/Dropzone";
 import { Icon } from "../../components/Icon";
 import { checkOutline, trashMini } from "../../components/icons";
+import { RequiredMark, required } from "../../components/RequiredMark";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout, TabShell, settingsTabs } from "../../layouts/Panel";
 
@@ -27,6 +28,7 @@ type Props = {
   logoUrl: string | null;
   editChoices: Choice[];
   spaceChoices: Choice[];
+  chatDefault: boolean;
   coverAccept: string;
   logoAccept: string;
   deletion: DeletionBallot;
@@ -156,7 +158,7 @@ function TextField({
   rows,
 }: {
   name: string;
-  label: string;
+  label: ReactNode;
   value: string;
   help?: string;
   error: string | undefined;
@@ -194,7 +196,7 @@ function DateField({
   error,
 }: {
   name: string;
-  label: string;
+  label: ReactNode;
   value: string;
   error: string | undefined;
 }) {
@@ -291,13 +293,13 @@ function Dates({
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
         <DateField
           name="start_time"
-          label={t("Start time")}
+          label={required(t, t("Start time"))}
           value={props.startTime}
           error={errors.start_time}
         />
         <DateField
           name="end_time"
-          label={t("End time")}
+          label={required(t, t("End time"))}
           value={props.endTime}
           error={errors.end_time}
         />
@@ -355,7 +357,7 @@ function Basics({
         </div>
         <TextField
           name="slug"
-          label={t("Slug")}
+          label={required(t, t("Slug"))}
           value={settings.slug}
           help={t("URL identifier for this event. Must be unique.")}
           error={errors.slug}
@@ -403,10 +405,12 @@ function Defaults({
   props,
   errors,
   t,
+  tc,
 }: {
   props: Props;
   errors: Errors;
   t: (msgid: string) => string;
+  tc: (context: string, msgid: string) => string;
 }) {
   const { settings } = props;
   return (
@@ -458,6 +462,28 @@ function Defaults({
             "Turn on for non-gaming events so the public page counts participants rather than players.",
           )}
           checked={settings.useParticipantsLabel}
+        />
+      </Card>
+      <Card title={t("Chat")}>
+        <Override
+          name="parley_enabled"
+          label={t("Event chat")}
+          help={t(
+            "When on, everyone with a place or on a waitlist, the hosts and the organizers share one chat. Turning it off closes it at once.",
+          )}
+          choices={[
+            {
+              value: "",
+              label: t("Use sphere default (currently: {})").replace(
+                "{}",
+                props.chatDefault ? tc("event chat", "on") : tc("event chat", "off"),
+              ),
+            },
+            { value: "true", label: tc("event chat", "On") },
+            { value: "false", label: tc("event chat", "Off") },
+          ]}
+          value={settings.parleyEnabled}
+          error={errors.parley_enabled}
         />
       </Card>
     </>
@@ -584,6 +610,7 @@ function DeletionCard({
             <div>
               <label htmlFor="id_event_name" className={LABEL}>
                 {label}
+                <RequiredMark t={t} />
               </label>
               <input
                 id="id_event_name"
@@ -611,7 +638,7 @@ function DeletionCard({
 
 export default function EventSettings(props: Props) {
   const { shell, chrome } = props;
-  const { t, n } = translator(shell.locale);
+  const { t, n, tc } = translator(shell.locale);
   const errors = (usePage().props.errors ?? {}) as Errors;
   const [cover, setCover] = useState<Picked>(UNPICKED);
   // Django reloads the page after a save; remounting the fields drops what the last save sent
@@ -680,7 +707,7 @@ export default function EventSettings(props: Props) {
           />
           <Visibility props={props} errors={errors} t={t} />
           <Dates props={props} errors={errors} t={t} />
-          <Defaults props={props} errors={errors} t={t} />
+          <Defaults props={props} errors={errors} t={t} tc={tc} />
         </form>
         <DeletionCard
           ballot={props.deletion}

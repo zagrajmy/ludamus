@@ -6,6 +6,7 @@ import type { SpaceFields as Fields } from "../../generated/SpaceFields";
 import type { ShellProps } from "../../layouts/Shell";
 
 import { CsrfField } from "../../components/CsrfField";
+import { required } from "../../components/RequiredMark";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout } from "../../layouts/Panel";
 
@@ -23,7 +24,7 @@ function Field({
   children,
 }: {
   name: string;
-  label: string;
+  label: ReactNode;
   help?: string;
   error: string | undefined;
   children: (props: {
@@ -115,7 +116,7 @@ export default function SpaceForm({
                 {errors[""]}
               </p>
             )}
-            <Field name="name" label={t("Name")} error={errors.name}>
+            <Field name="name" label={required(t, t("Name"))} error={errors.name}>
               {(props) => (
                 <input type="text" required maxLength={255} defaultValue={fields.name} {...props} />
               )}

@@ -5,8 +5,8 @@ import type { PanelConnection as Connection } from "../generated/PanelConnection
 import { Icon } from "../components/Icon";
 import { pencilSquareOutline, plusOutline, trashOutline } from "../components/icons";
 import { translator } from "../i18n";
-import { TabShell, sphereTabs } from "../layouts/Panel";
-import { Shell, type ShellProps } from "../layouts/Shell";
+import { PanelLayout, type SphereChrome, TabShell, sphereTabs } from "../layouts/Panel";
+import { type ShellProps } from "../layouts/Shell";
 
 const BASE = "/multiverse/panel/connections";
 const th = "px-6 py-3 text-xs font-semibold text-foreground uppercase tracking-wider";
@@ -14,11 +14,11 @@ const th = "px-6 py-3 text-xs font-semibold text-foreground uppercase tracking-w
 /** Django's `sphere/panel/connections/list.html`. */
 export default function SphereConnections({
   shell,
-  sphereName,
+  chrome,
   connections,
 }: {
   shell: ShellProps;
-  sphereName: string;
+  chrome: SphereChrome;
   connections: Connection[];
 }) {
   const { t } = translator(shell.locale);
@@ -29,15 +29,20 @@ export default function SphereConnections({
     </Link>
   );
   return (
-    <Shell shell={shell}>
-      <header className="mb-6 flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-bold text-foreground">{t("Import connections")}</h1>
-          <p className="mt-1 text-foreground-muted text-sm">{sphereName}</p>
-        </div>
-        {create}
-      </header>
-      <TabShell tabs={sphereTabs("connections", t)}>
+    <PanelLayout
+      shell={shell}
+      chrome={chrome}
+      active="sphere-settings"
+      title={t("Import connections")}
+      subtitle={shell.sphereName}
+      actions={
+        <a href={`${BASE}/create/`} className="btn btn-primary px-4 py-2 text-sm">
+          <Icon icon={plusOutline} className="w-4 h-4" />
+          <span className="btn-label">{t("New connection")}</span>
+        </a>
+      }
+    >
+      <TabShell tabs={sphereTabs("connections", t)} label={t("Sphere settings sections")}>
         {connections.length > 0 ? (
           <div className="card overflow-hidden">
             <table className="min-w-full divide-y divide-border">
@@ -89,6 +94,6 @@ export default function SphereConnections({
           </div>
         )}
       </TabShell>
-    </Shell>
+    </PanelLayout>
   );
 }

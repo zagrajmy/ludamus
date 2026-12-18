@@ -1,5 +1,5 @@
 import { router, usePage } from "@inertiajs/react";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 
 import type { TimeSlotDay as Day } from "../../generated/TimeSlotDay";
 import type { TimeSlotEntry as Entry } from "../../generated/TimeSlotEntry";
@@ -9,6 +9,7 @@ import type { ShellProps } from "../../layouts/Shell";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Icon } from "../../components/Icon";
 import { chevronLeftMini, chevronRightMini, plusOutline } from "../../components/icons";
+import { required } from "../../components/RequiredMark";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout, TabShell, settingsTabs } from "../../layouts/Panel";
 
@@ -30,7 +31,7 @@ function Input({
   error,
 }: {
   name: string;
-  label: string;
+  label: ReactNode;
   type: "date" | "time";
   value?: string;
   error: string | undefined;
@@ -100,6 +101,10 @@ export default function TimeSlots({
           dialog.current?.close();
         }
       },
+      // NOTE: Django answers a refused window at the address it was posted to; a reload of
+      // that address opens the list with an empty form, here as there.
+      onError: () =>
+        router.replace({ url: `${base}/create/`, preserveState: true, preserveScroll: true }),
     });
   };
   const actions = (entry: Entry) => (
@@ -285,21 +290,32 @@ export default function TimeSlots({
               </p>
             )}
             <div className="mt-4 space-y-4">
-              <Input name="date" label={t("Date")} type="date" value={date} error={errors.date} />
+              <Input
+                name="date"
+                label={required(t, t("Date"))}
+                type="date"
+                value={date}
+                error={errors.date}
+              />
               <Input
                 name="end_date"
-                label={t("End date")}
+                label={required(t, t("End date"))}
                 type="date"
                 value={date}
                 error={errors.end_date}
               />
               <Input
                 name="start_time"
-                label={t("Start time")}
+                label={required(t, t("Start time"))}
                 type="time"
                 error={errors.start_time}
               />
-              <Input name="end_time" label={t("End time")} type="time" error={errors.end_time} />
+              <Input
+                name="end_time"
+                label={required(t, t("End time"))}
+                type="time"
+                error={errors.end_time}
+              />
             </div>
           </div>
           <div className="modal-footer flex justify-end gap-2 border-t border-border px-6 py-3">

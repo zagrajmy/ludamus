@@ -285,15 +285,33 @@ pub(crate) async fn update(request: Request) -> laravel::Result<Response> {
     Ok(Redirect::to(safe_next(&context).unwrap_or_else(|| PROFILE_URL.to_owned())).into_response())
 }
 
+/// Where Django's `set_language` goes afterwards: `next` when it is a path of this site, else
+/// the page the request came from when `Referer` names this host, else the home page.
+fn language_next(request: &Request, next: Option<&String>) -> String {
+    next.filter(|next| next.starts_with('/') && !next.starts_with("//") && !next.starts_with("/\\"))
+        .cloned()
+        .or_else(|| crate::http::handlers::auth0::same_site_referer(request))
+        .unwrap_or_else(|| "/".to_owned())
+}
+
+#[laravel::query]
+pub(crate) struct LanguageQuery {
+    next: Option<String>,
+}
+
+/// Django's `set_language` answering a GET: nothing is chosen, so no cookie; the visitor goes
+/// where a POST would have sent them.
+pub(crate) async fn language_without_choice(
+    Query(asked): Query<LanguageQuery>,
+    request: Request,
+) -> laravel::Result<Response> {
+    Ok(Redirect::to(language_next(&request, asked.next.as_ref())).into_response())
+}
+
 /// Django's `set_language`: the language cookie, then back to the page the form was on.
 pub(crate) async fn set_language(request: Request) -> laravel::Result<Response> {
     let input = fields(&request)?;
-    let next = input
-        .get("next")
-        .filter(|next| next.starts_with('/') && !next.starts_with("//"))
-        .cloned()
-        .unwrap_or_else(|| "/".to_owned());
-    let redirect = Redirect::to(next);
+    let redirect = Redirect::to(language_next(&request, input.get("next")));
     let code = match input.get("language").map(String::as_str) {
         Some("en") => Locale::En,
         Some("pl") => Locale::Pl,

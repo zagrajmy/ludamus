@@ -5,7 +5,7 @@
 
 use crate::write;
 use laravel::db;
-use laravel::http::Redirect;
+use laravel::http::{Redirect, UploadedFile};
 use laravel::inertia::{self, props};
 use laravel::prelude::*;
 use laravel::rate_limit::Limit;
@@ -16,10 +16,11 @@ use ts_rs::TS;
 
 use crate::encounter_mail;
 use crate::http::context::{Context, parse_stored, stored};
-use crate::http::handlers::crowd::{fields, signed_in};
+use crate::http::handlers::crowd::signed_in;
 use crate::http::shell::{display_name, encode_next, gravatar, set_title, shell};
 use crate::markdown;
 use crate::stamp::Stamp;
+use crate::uploads;
 
 const SHARE_CODE_LENGTH: usize = 6;
 const SHARE_CODE_ATTEMPTS: usize = 8;
@@ -69,6 +70,67 @@ pub(crate) struct EncounterFormValues {
     pub(super) max_participants: String,
     pub(super) is_public: bool,
     pub(super) invitees: String,
+    pub(super) header_image_url: String,
+    pub(super) header_image_name: String,
+}
+
+/// The form as posted. NOTE: read through `request.validate()`, the only reader that carries
+/// uploaded files; the handlers have already checked who may submit it.
+#[derive(serde::Deserialize, laravel::validation::Validate)]
+#[validate(anyone)]
+pub(super) struct EncounterInput {
+    title: Option<String>,
+    description: Option<String>,
+    game: Option<String>,
+    start_time: Option<String>,
+    end_time: Option<String>,
+    place: Option<String>,
+    max_participants: Option<String>,
+    is_public: Option<String>,
+    invitees: Option<String>,
+    header_image: Option<UploadedFile>,
+    #[serde(rename = "header_image-clear")]
+    header_image_clear: Option<String>,
+}
+
+impl EncounterInput {
+    /// The typed fields by name, a blank one as empty text.
+    pub(super) fn text(&self) -> std::collections::HashMap<String, String> {
+        [
+            ("title", &self.title),
+            ("description", &self.description),
+            ("game", &self.game),
+            ("start_time", &self.start_time),
+            ("end_time", &self.end_time),
+            ("place", &self.place),
+            ("max_participants", &self.max_participants),
+            ("is_public", &self.is_public),
+            ("invitees", &self.invitees),
+        ]
+        .into_iter()
+        .map(|(name, value)| (name.to_owned(), value.clone().unwrap_or_default()))
+        .collect()
+    }
+
+    /// Django's `header_image` field: a checked upload stored under `encounters/`,
+    /// `Some(("", ""))` to remove the stored one, or `None` to keep it.
+    pub(super) async fn cover(&self, context: &Context) -> laravel::Result<Option<(String, String)>> {
+        let Some(file) = self.header_image.as_ref() else {
+            let clear = matches!(self.header_image_clear.as_deref(), Some("on" | "true" | "1"));
+            return Ok(clear.then(|| (String::new(), String::new())));
+        };
+        let bytes = file.bytes().await.map_err(|error| {
+            tracing::warn!(%error, "encounter cover upload unreadable");
+            laravel::abort(400)
+        })?;
+        if let Err(problem) = uploads::check_image(&bytes) {
+            let mut errors = InvalidInput::new();
+            errors.add("header_image", uploads::problem(context.locale, problem));
+            return Err(errors.into());
+        }
+        let name = file.client_name().chars().take(255).collect::<String>();
+        Ok(Some((uploads::store("encounters", &name, &bytes).await?, name)))
+    }
 }
 
 pub(crate) async fn create(request: Request) -> laravel::Result<Response> {
@@ -235,11 +297,12 @@ pub(crate) async fn store(request: Request) -> laravel::Result<Response> {
         Ok(viewer) => (viewer.id, viewer.email.to_lowercase()),
         Err(response) => return Ok(response),
     };
-    let input = fields(&request)?;
-    let cleaned = match clean(&context, &input) {
+    let input: EncounterInput = request.validate().await?;
+    let cleaned = match clean(&context, &input.text()) {
         Ok(cleaned) => cleaned,
         Err(errors) => return Err(errors.into()),
     };
+    let (cover_path, cover_name) = input.cover(&context).await?.unwrap_or_default();
     let sphere_id = context.sphere.id;
     let now = context.now_stored();
     let Cleaned {
@@ -271,8 +334,8 @@ pub(crate) async fn store(request: Request) -> laravel::Result<Response> {
                 "INSERT INTO encounter (title, description, game, start_time, end_time, place, max_participants,
                      share_code, header_image, creation_time, creator_id, sphere_id, header_image_original_name,
                      is_public)
-                 VALUES ({title}, {description}, {game}, {start}, {end}, {place}, {max_participants}, {code}, '',
-                     {now}, {creator_id}, {sphere_id}, '', {is_public})
+                 VALUES ({title}, {description}, {game}, {start}, {end}, {place}, {max_participants}, {code},
+                     {cover_path}, {now}, {creator_id}, {sphere_id}, {cover_name}, {is_public})
                  RETURNING id"
             )
             .insert_returning_id()
@@ -451,6 +514,8 @@ pub(super) struct EncounterRow {
     pub(super) max_participants: i64,
     pub(super) share_code: String,
     pub(super) is_public: bool,
+    pub(super) header_image: String,
+    pub(super) header_image_original_name: String,
     pub(super) creator_id: i64,
     pub(super) creator_name: String,
     pub(super) creator_email: String,
@@ -469,6 +534,7 @@ pub(super) async fn encounter_in(sphere_id: i64, code: &str) -> laravel::Result<
         "SELECT e.id AS id, e.title AS title, e.description AS description, e.game AS game,
                 e.start_time AS start_time, e.end_time AS end_time, e.place AS place,
                 e.max_participants AS max_participants, e.share_code AS share_code, e.is_public AS is_public,
+                e.header_image AS header_image, e.header_image_original_name AS header_image_original_name,
                 e.creator_id AS creator_id, u.name AS creator_name, u.email AS creator_email
            FROM encounter e JOIN \"user\" u ON u.id = e.creator_id
           WHERE e.share_code = {code} AND e.sphere_id = {sphere_id}"
@@ -545,6 +611,7 @@ pub(crate) struct EncounterDetail {
     when: String,
     start_iso: String,
     is_public: bool,
+    header_image_url: Option<String>,
     description_html: String,
     creator: EncounterPerson,
     attendees: Vec<EncounterPerson>,
@@ -781,6 +848,7 @@ pub(crate) async fn show(Params(code): Params<String>, request: Request) -> lara
         start_iso: context.local(&row.start_time).map_or_default(|start| start.to_string()),
         when,
         is_public: row.is_public,
+        header_image_url: (!row.header_image.is_empty()).then(|| uploads::url(&row.header_image)),
         title: row.title,
         game: row.game,
         place: row.place,

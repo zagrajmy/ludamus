@@ -1,8 +1,9 @@
 import { router, usePage } from "@inertiajs/react";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, type ReactNode, useState } from "react";
 
 import type { ShellProps } from "../../layouts/Shell";
 
+import { required } from "../../components/RequiredMark";
 import { translator } from "../../i18n";
 import { PanelLayout, type SphereChrome } from "../../layouts/Panel";
 
@@ -21,7 +22,7 @@ function Field({
   required,
 }: {
   name: string;
-  label: string;
+  label: ReactNode;
   type: "text" | "datetime-local";
   help?: string;
   error: string | undefined;
@@ -98,7 +99,7 @@ export default function EventCreate({
           <form onSubmit={submit} className="space-y-4">
             <Field
               name="name"
-              label={tc("place", "Name")}
+              label={required(t, tc("place", "Name"))}
               type="text"
               error={errors.name}
               required
@@ -113,14 +114,14 @@ export default function EventCreate({
             <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-x-3 gap-y-4">
               <Field
                 name="start_time"
-                label={t("Start time")}
+                label={required(t, t("Start time"))}
                 type="datetime-local"
                 error={errors.start_time}
                 required
               />
               <Field
                 name="end_time"
-                label={t("End time")}
+                label={required(t, t("End time"))}
                 type="datetime-local"
                 error={errors.end_time}
                 required

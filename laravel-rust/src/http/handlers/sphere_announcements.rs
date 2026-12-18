@@ -12,6 +12,7 @@ use ts_rs::TS;
 
 use crate::http::context::{Context, stored};
 use crate::http::handlers::sphere_settings::refusal;
+use crate::http::panel::SpherePanel;
 use crate::http::shell::{set_title, shell};
 use crate::jobs::{self, Job};
 
@@ -54,23 +55,20 @@ pub(crate) async fn index(request: Request) -> laravel::Result<Response> {
     .await?;
     set_title(&context, &context.locale.t("Organization announcements"), false);
     let shell = shell(&context).await?;
-    let sphere_name = context.sphere.name.clone();
-    Ok(inertia::render(
-        "SphereAnnouncements",
-        props! { shell, sphereName => sphere_name, announcements },
-    )
-    .into_response())
+    let chrome = SpherePanel { context }.chrome().await?;
+    Ok(inertia::render("SphereAnnouncements", props! { shell, chrome, announcements }).into_response())
 }
 
-async fn form_page(context: &Context, announcement: Option<AnnouncementRow>) -> laravel::Result<Response> {
+async fn form_page(context: Context, announcement: Option<AnnouncementRow>) -> laravel::Result<Response> {
     let title = if announcement.is_some() {
         "Edit announcement"
     } else {
         "New announcement"
     };
-    set_title(context, &context.locale.t(title), false);
-    let shell = shell(context).await?;
-    Ok(inertia::render("SphereAnnouncementForm", props! { shell, announcement }).into_response())
+    set_title(&context, &context.locale.t(title), false);
+    let shell = shell(&context).await?;
+    let chrome = SpherePanel { context }.chrome().await?;
+    Ok(inertia::render("SphereAnnouncementForm", props! { shell, chrome, announcement }).into_response())
 }
 
 pub(crate) async fn create(request: Request) -> laravel::Result<Response> {
@@ -78,7 +76,7 @@ pub(crate) async fn create(request: Request) -> laravel::Result<Response> {
     if let Some(response) = refusal(&context, &request, false)? {
         return Ok(response);
     }
-    form_page(&context, None).await
+    form_page(context, None).await
 }
 
 pub(crate) async fn edit(Params(id): Params<i64>, request: Request) -> laravel::Result<Response> {
@@ -87,7 +85,7 @@ pub(crate) async fn edit(Params(id): Params<i64>, request: Request) -> laravel::
         return Ok(response);
     }
     match find(context.sphere.id, id).await? {
-        Some(announcement) => form_page(&context, Some(announcement)).await,
+        Some(announcement) => form_page(context, Some(announcement)).await,
         None => not_found(&context),
     }
 }
@@ -102,7 +100,8 @@ pub(crate) async fn confirm_delete(Params(id): Params<i64>, request: Request) ->
     };
     set_title(&context, &context.locale.t("Delete announcement"), false);
     let shell = shell(&context).await?;
-    Ok(inertia::render("SphereAnnouncementDelete", props! { shell, announcement }).into_response())
+    let chrome = SpherePanel { context }.chrome().await?;
+    Ok(inertia::render("SphereAnnouncementDelete", props! { shell, chrome, announcement }).into_response())
 }
 
 #[laravel::input]

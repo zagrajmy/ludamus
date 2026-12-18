@@ -4,6 +4,7 @@ import type { ReportCategory } from "../generated/ReportCategory";
 
 import { Icon } from "../components/Icon";
 import { arrowLeftOutline } from "../components/icons";
+import { RequiredMark } from "../components/RequiredMark";
 import { translator } from "../i18n";
 import { Shell, type ShellProps } from "../layouts/Shell";
 
@@ -83,6 +84,7 @@ export default function Report({
               <div>
                 <label htmlFor="id_url" className={labelClass}>
                   {t("Address of the content")}
+                  <RequiredMark t={t} />
                 </label>
                 <input
                   id="id_url"
@@ -105,6 +107,7 @@ export default function Report({
               <div>
                 <label htmlFor="id_category" className={labelClass}>
                   {t("What is wrong with it")}
+                  <RequiredMark t={t} />
                 </label>
                 <select
                   id="id_category"
@@ -126,6 +129,7 @@ export default function Report({
               <div>
                 <label htmlFor="id_explanation" className={labelClass}>
                   {t("Why it is illegal")}
+                  <RequiredMark t={t} />
                 </label>
                 <textarea
                   id="id_explanation"

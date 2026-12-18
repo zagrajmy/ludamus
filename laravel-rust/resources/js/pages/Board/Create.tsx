@@ -8,12 +8,15 @@ import type { ListingTagCategory } from "../../generated/ListingTagCategory";
 import { Icon } from "../../components/Icon";
 import { arrowLeftMini } from "../../components/icons";
 import { MarkdownTextarea } from "../../components/MarkdownTextarea";
+import { RequiredMark } from "../../components/RequiredMark";
 import { TesseraCombobox } from "../../components/TesseraCombobox";
 import { translator } from "../../i18n";
 import { INPUT } from "../../layouts/Profile";
 import { Shell, type ShellProps } from "../../layouts/Shell";
 
 const LABEL = "block mb-1 text-sm font-medium text-foreground";
+/** Django's `ListingForm`: the text fields a listing cannot go without. */
+const MARKED = new Set<keyof ListingFormValues>(["title", "what"]);
 const RADIO = "flex items-center gap-2 text-sm text-foreground";
 
 /** Django's `board/create.html` and `board/edit.html`, without the header image. */
@@ -71,6 +74,7 @@ export default function Create({
     <div>
       <label htmlFor={`id_${field(key)}`} className={LABEL}>
         {label}
+        {MARKED.has(key) && <RequiredMark t={t} />}
       </label>
       <input
         id={`id_${field(key)}`}
@@ -99,7 +103,10 @@ export default function Create({
         </h1>
         <form onSubmit={submit} className="flex flex-col gap-5">
           <fieldset>
-            <legend className={LABEL}>{t("Looking for")}</legend>
+            <legend className={LABEL}>
+              {t("Looking for")}
+              <RequiredMark t={t} />
+            </legend>
             <div className="flex flex-wrap gap-4">
               <label className={RADIO}>
                 <input

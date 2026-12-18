@@ -111,7 +111,7 @@ fn days_between(first: Date, last: Date) -> laravel::Result<Vec<Date>> {
 
 /// Django's `_time_slots_context`: the visible page of event days, each with the windows
 /// that start or end on it, and the windows outside the event's dates.
-async fn render_list(panel: &Panel, query: &ListQuery, open: bool) -> laravel::Result<Response> {
+async fn render_list(panel: &Panel, query: &ListQuery) -> laravel::Result<Response> {
     let event_id = panel.event.id;
     let times = event_times(event_id).await?;
     let context = &panel.context;
@@ -175,7 +175,7 @@ async fn render_list(panel: &Panel, query: &ListQuery, open: bool) -> laravel::R
         .clone()
         .filter(|raw| raw.parse::<Date>().is_ok())
         .unwrap_or_default();
-    let create = open || query.create.is_some();
+    let create = query.create.is_some();
     let pages = Pages { page, total };
     panel.set_title("Availability windows");
     let chrome = panel.chrome().await?;
@@ -193,18 +193,24 @@ pub(crate) async fn index(
     request: Request,
 ) -> laravel::Result<Response> {
     let panel = panel!(request, slug, false);
-    render_list(&panel, &query, false).await
+    render_list(&panel, &query).await
 }
 
-/// Django redirects this GET to the list with its dialog open; rendering the list here keeps
-/// the dialog's address, so a refused window comes back to it.
+/// Django's `TimeSlotCreatePageView.get`: the list with its dialog open, on the day asked for
+/// when that is a date.
 pub(crate) async fn create(
     Params(slug): Params<String>,
     Query(query): Query<ListQuery>,
     request: Request,
 ) -> laravel::Result<Response> {
-    let panel = panel!(request, slug, true);
-    render_list(&panel, &query, true).await
+    let panel = panel!(request, slug, false);
+    let list = format!("/panel/event/{}/settings/availability/", panel.event.slug);
+    let day = query.date.filter(|raw| raw.parse::<Date>().is_ok());
+    let to = day.map_or_else(
+        || format!("{list}?create=1"),
+        |day| format!("{list}?create=1&date={day}"),
+    );
+    Ok(Redirect::to(to).into_response())
 }
 
 #[laravel::input]

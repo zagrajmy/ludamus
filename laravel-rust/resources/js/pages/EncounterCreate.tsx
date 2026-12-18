@@ -4,7 +4,9 @@ import { type FormEvent, useState } from "react";
 import type { EncounterEditing } from "../generated/EncounterEditing";
 import type { EncounterFormValues } from "../generated/EncounterFormValues";
 
+import { Dropzone, type Picked } from "../components/Dropzone";
 import { MarkdownTextarea } from "../components/MarkdownTextarea";
+import { RequiredMark } from "../components/RequiredMark";
 import { translator } from "../i18n";
 import { Shell, type ShellProps, HEADER_TITLE } from "../layouts/Shell";
 
@@ -14,6 +16,8 @@ const LABEL = "block text-sm font-medium text-foreground-secondary mb-1";
 const INPUT = (invalid: boolean) =>
   `w-full border ${invalid ? "border-danger" : "border-border"} rounded-lg px-4 py-2 bg-bg-secondary focus:outline-none focus:ring-2 focus:ring-primary`;
 
+const REQUIRED = new Set(["title", "start_time"]);
+
 function Field({
   name,
   label,
@@ -22,7 +26,7 @@ function Field({
   children,
 }: {
   name: string;
-  label: string;
+  label: React.ReactNode;
   errors: Errors;
   help?: string;
   children: (describedBy: string | undefined, invalid: boolean) => React.ReactNode;
@@ -67,12 +71,17 @@ export default function EncounterCreate({
   const { t } = translator(shell.locale);
   const errors = (usePage().props.errors ?? {}) as Errors;
   const [busy, setBusy] = useState(false);
+  const [cover, setCover] = useState<Picked>({ file: null, clear: false });
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const data = Object.fromEntries(
-      [...new FormData(event.currentTarget)].map(([name, value]) => [name, String(value)]),
-    );
+    const data = new FormData();
+    for (const [name, value] of new FormData(event.currentTarget)) {
+      if (typeof value === "string") data.set(name, value);
+    }
+    if (cover.file) data.set("header_image", cover.file);
+    else if (cover.clear) data.set("header_image-clear", "on");
     router.post(editing?.action ?? "/encounters/create/", data, {
+      forceFormData: true,
       preserveState: true,
       onStart: () => setBusy(true),
       onFinish: () => setBusy(false),
@@ -82,14 +91,17 @@ export default function EncounterCreate({
     <Field
       name={name}
       label={
-        {
-          title: t("Title"),
-          game: t("Game"),
-          place: t("Place"),
-          start_time: t("Start time"),
-          end_time: t("End time"),
-          max_participants: t("Max participants"),
-        }[name] ?? name
+        <>
+          {{
+            title: t("Title"),
+            game: t("Game"),
+            place: t("Place"),
+            start_time: t("Start time"),
+            end_time: t("End time"),
+            max_participants: t("Max participants"),
+          }[name] ?? name}
+          {REQUIRED.has(name) && <RequiredMark t={t} />}
+        </>
       }
       errors={errors}
     >
@@ -100,6 +112,7 @@ export default function EncounterCreate({
           type={type}
           defaultValue={value}
           min={type === "number" ? 0 : undefined}
+          required={REQUIRED.has(name)}
           aria-invalid={invalid || undefined}
           aria-describedby={describedBy}
           className={INPUT(invalid)}
@@ -121,6 +134,26 @@ export default function EncounterCreate({
               <div className="flex max-md:flex-col gap-4 md:gap-x-6">
                 <div className="flex-1">
                   {input("title", values.title)}
+                  <div className="mb-4">
+                    <p className={LABEL}>{t("Cover image")}</p>
+                    <Dropzone
+                      id="id_header_image"
+                      name="header_image"
+                      label={t("Cover image")}
+                      accept="image/jpeg,image/png,image/webp,image/avif"
+                      initialUrl={values.headerImageUrl}
+                      initialName={values.headerImageName}
+                      error={errors.header_image}
+                      crop="top-and-bottom"
+                      onPick={setCover}
+                      t={t}
+                    />
+                    <p className="text-xs mt-1 text-foreground-muted">
+                      {t(
+                        "1920×1080 (16:9) works best. We crop the top and bottom, so keep the subject in the middle and leave text out. Max 8 MB. JPG, PNG, WebP, or AVIF.",
+                      )}
+                    </p>
+                  </div>
                   <Field
                     name="description"
                     label={t("Description")}
