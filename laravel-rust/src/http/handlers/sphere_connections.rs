@@ -14,6 +14,7 @@ use ts_rs::TS;
 
 use crate::http::context::Context;
 use crate::http::handlers::sphere_settings::refusal;
+use crate::http::panel::SpherePanel;
 use crate::http::shell::{set_title, shell};
 
 const LIST_URL: &str = "/multiverse/panel/connections/";
@@ -99,23 +100,20 @@ pub(crate) async fn index(request: Request) -> laravel::Result<Response> {
     let connections = list(context.sphere.id).await?;
     set_title(&context, &context.locale.t("Import connections"), false);
     let shell = shell(&context).await?;
-    let sphere_name = context.sphere.name.clone();
-    Ok(inertia::render(
-        "SphereConnections",
-        props! { shell, sphereName => sphere_name, connections },
-    )
-    .into_response())
+    let chrome = SpherePanel { context }.chrome().await?;
+    Ok(inertia::render("SphereConnections", props! { shell, chrome, connections }).into_response())
 }
 
-async fn form_page(context: &Context, connection: Option<ConnectionRow>) -> laravel::Result<Response> {
+async fn form_page(context: Context, connection: Option<ConnectionRow>) -> laravel::Result<Response> {
     let title = if connection.is_some() {
         "Edit connection"
     } else {
         "New connection"
     };
-    set_title(context, &context.locale.t(title), false);
-    let shell = shell(context).await?;
-    Ok(inertia::render("SphereConnectionForm", props! { shell, connection }).into_response())
+    set_title(&context, &context.locale.t(title), false);
+    let shell = shell(&context).await?;
+    let chrome = SpherePanel { context }.chrome().await?;
+    Ok(inertia::render("SphereConnectionForm", props! { shell, chrome, connection }).into_response())
 }
 
 pub(crate) async fn create(request: Request) -> laravel::Result<Response> {
@@ -123,7 +121,7 @@ pub(crate) async fn create(request: Request) -> laravel::Result<Response> {
     if let Some(response) = refusal(&context, &request, false)? {
         return Ok(response);
     }
-    form_page(&context, None).await
+    form_page(context, None).await
 }
 
 pub(crate) async fn edit(Params(id): Params<i64>, request: Request) -> laravel::Result<Response> {
@@ -132,7 +130,7 @@ pub(crate) async fn edit(Params(id): Params<i64>, request: Request) -> laravel::
         return Ok(response);
     }
     match find(context.sphere.id, id).await? {
-        Some(connection) => form_page(&context, Some(connection)).await,
+        Some(connection) => form_page(context, Some(connection)).await,
         None => not_found(&context),
     }
 }
@@ -147,7 +145,8 @@ pub(crate) async fn confirm_delete(Params(id): Params<i64>, request: Request) ->
     };
     set_title(&context, &context.locale.t("Delete connection"), false);
     let shell = shell(&context).await?;
-    Ok(inertia::render("SphereConnectionDelete", props! { shell, connection }).into_response())
+    let chrome = SpherePanel { context }.chrome().await?;
+    Ok(inertia::render("SphereConnectionDelete", props! { shell, chrome, connection }).into_response())
 }
 
 #[laravel::input]

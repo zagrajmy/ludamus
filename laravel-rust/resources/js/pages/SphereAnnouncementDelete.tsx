@@ -4,7 +4,8 @@ import type { PanelAnnouncement as Announcement } from "../generated/PanelAnnoun
 
 import { CsrfField } from "../components/CsrfField";
 import { translator } from "../i18n";
-import { Shell, type ShellProps } from "../layouts/Shell";
+import { PanelLayout, type SphereChrome } from "../layouts/Panel";
+import { type ShellProps } from "../layouts/Shell";
 
 const BASE = "/multiverse/panel/announcements";
 
@@ -12,36 +13,43 @@ const BASE = "/multiverse/panel/announcements";
  * whatever the browser does next. */
 export default function SphereAnnouncementDelete({
   shell,
+  chrome,
   announcement,
 }: {
   shell: ShellProps;
+  chrome: SphereChrome;
   announcement: Announcement;
 }) {
   const { t } = translator(shell.locale);
   return (
-    <Shell shell={shell}>
-      <header className="mb-6">
-        <h1 className="text-xl font-bold text-foreground">{t("Delete announcement")}</h1>
-        <p className="mt-1 text-foreground-muted text-sm">{announcement.title}</p>
-      </header>
-      <div className="card card-body max-w-xl">
-        <p className="text-foreground-secondary mb-4">
-          {t('Are you sure you want to delete announcement "%(title)s"?', {
-            title: announcement.title,
-          })}
-        </p>
-        <form method="post" action={`${BASE}/${announcement.id}/do/delete/`}>
-          <CsrfField />
-          <div className="flex justify-end gap-2">
-            <Link href={`${BASE}/`} className="btn btn-secondary">
-              {t("Cancel")}
-            </Link>
-            <button type="submit" className="btn btn-danger">
-              {t("Delete")}
-            </button>
-          </div>
-        </form>
+    <PanelLayout
+      shell={shell}
+      chrome={chrome}
+      active="sphere-settings"
+      title={t("Delete announcement")}
+      subtitle={announcement.title}
+      actions={false}
+    >
+      <div className="panel-bleed">
+        <div className="card card-body max-w-xl">
+          <p className="text-foreground-secondary mb-4">
+            {t('Are you sure you want to delete announcement "%(title)s"?', {
+              title: announcement.title,
+            })}
+          </p>
+          <form method="post" action={`${BASE}/${announcement.id}/do/delete/`}>
+            <CsrfField />
+            <div className="flex justify-end gap-2">
+              <Link href={`${BASE}/`} className="btn btn-secondary">
+                {t("Cancel")}
+              </Link>
+              <button type="submit" className="btn btn-danger">
+                {t("Delete")}
+              </button>
+            </div>
+          </form>
+        </div>
       </div>
-    </Shell>
+    </PanelLayout>
   );
 }

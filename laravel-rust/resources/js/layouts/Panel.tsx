@@ -565,16 +565,19 @@ export function PanelLayout({
 /** Django's tab shell: a strip of link tabs over the page body. */
 export function TabShell({
   tabs,
+  label,
   children,
 }: {
   tabs: { key: string; href: string; label: string; active: boolean }[];
+  // Django's `{% tabs aria_label=... %}`: what the strip of tabs is called.
+  label?: string;
   children: ReactNode;
 }) {
   return (
     <div className="tab-shell flex min-h-0 flex-1 flex-col overflow-hidden">
       <div className="tab-shell-bar bg-warm-150 px-3 pt-1.5 border-b border-border dark:bg-bg-tertiary">
         <div className="tab-nav-scroll">
-          <nav className="tab-nav flex items-end gap-1" role="tablist">
+          <nav className="tab-nav flex items-end gap-1" role="tablist" aria-label={label}>
             {tabs.map((tab) => (
               <Link
                 key={tab.key}
