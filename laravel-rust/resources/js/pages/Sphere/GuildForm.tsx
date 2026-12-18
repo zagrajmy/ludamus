@@ -8,6 +8,7 @@ import type { ShellProps } from "../../layouts/Shell";
 import { Dropzone, type Picked } from "../../components/Dropzone";
 import { Icon } from "../../components/Icon";
 import { checkOutline, plusOutline, xMarkOutline } from "../../components/icons";
+import { RequiredMark } from "../../components/RequiredMark";
 import { type Translate, translator } from "../../i18n";
 import { PanelLayout, type SphereChrome } from "../../layouts/Panel";
 
@@ -55,6 +56,7 @@ function DetailsForm({
         <div>
           <label htmlFor="id_name" className={LABEL}>
             {t("Guild name")}
+            <RequiredMark t={t} />
           </label>
           <input
             id="id_name"

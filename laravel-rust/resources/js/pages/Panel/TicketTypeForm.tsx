@@ -7,6 +7,7 @@ import type { ShellProps } from "../../layouts/Shell";
 import { CsrfField } from "../../components/CsrfField";
 import { Icon } from "../../components/Icon";
 import { checkOutline } from "../../components/icons";
+import { required } from "../../components/RequiredMark";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout } from "../../layouts/Panel";
 
@@ -23,7 +24,7 @@ function Field({
   children,
 }: {
   name: string;
-  label: string;
+  label: ReactNode;
   help?: string;
   errors: Errors;
   children: (props: {
@@ -130,7 +131,7 @@ export default function TicketTypeForm({
           <div className="card-body space-y-6">
             <Field
               name="name"
-              label={tc("ticket type", "Name")}
+              label={required(t, tc("ticket type", "Name"))}
               help={t("What the buyer picks, e.g. “Weekend pass” or “Saturday only”.")}
               errors={errors}
             >
@@ -149,7 +150,7 @@ export default function TicketTypeForm({
               )}
             </Field>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-              <Field name="price" label={t("Price (zł)")} errors={errors}>
+              <Field name="price" label={required(t, t("Price (zł)"))} errors={errors}>
                 {(props) => (
                   <input
                     type="number"

@@ -7,6 +7,7 @@ import type { ShellProps } from "../../layouts/Shell";
 import { CsrfField } from "../../components/CsrfField";
 import { Icon } from "../../components/Icon";
 import { checkOutline } from "../../components/icons";
+import { required } from "../../components/RequiredMark";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout, TabShell, settingsTabs } from "../../layouts/Panel";
 
@@ -31,7 +32,7 @@ function Field({
   children,
 }: {
   name: string;
-  label: string;
+  label: ReactNode;
   help?: string;
   errors: Errors;
   children: (props: FieldProps) => ReactNode;
@@ -189,12 +190,12 @@ export default function EnrollmentWindowForm({
             intro={t("Participants can enroll while this window is active.")}
           >
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-              <Field name="start_time" label={t("Enrollment opens")} errors={errors}>
+              <Field name="start_time" label={required(t, t("Enrollment opens"))} errors={errors}>
                 {(props) => (
                   <input type="datetime-local" required defaultValue={form.startTime} {...props} />
                 )}
               </Field>
-              <Field name="end_time" label={t("Enrollment closes")} errors={errors}>
+              <Field name="end_time" label={required(t, t("Enrollment closes"))} errors={errors}>
                 {(props) => (
                   <input type="datetime-local" required defaultValue={form.endTime} {...props} />
                 )}
@@ -215,7 +216,7 @@ export default function EnrollmentWindowForm({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
               <Field
                 name="percentage_slots"
-                label={t("Seats available during this window")}
+                label={required(t, t("Seats available during this window"))}
                 help={t("Percentage of each session's capacity available for enrollment.")}
                 errors={errors}
               >
@@ -232,7 +233,7 @@ export default function EnrollmentWindowForm({
               </Field>
               <Field
                 name="max_waitlist_sessions"
-                label={t("Waiting-list limit per person")}
+                label={required(t, t("Waiting-list limit per person"))}
                 help={t("Use 0 to disable waiting lists during this window.")}
                 errors={errors}
               >
