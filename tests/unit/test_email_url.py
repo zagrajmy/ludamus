@@ -35,15 +35,15 @@ class TestEmailEncryption:
     ):
         assert encryption(f"smtp://user:secret@mail.example:587?{query}") == expected
 
-    @pytest.mark.parametrize(
-        "query",
-        (
-            "tls=True",
-            "ssl=True",
-            "email_use_tls=yes",
-            "email_use_tls=1&email_use_ssl=1",
-        ),
-    )
-    def test_refuses_a_query_the_backend_would_ignore(self, query: str):
+    @pytest.mark.parametrize("query", ("tls=True", "sslmode=require"))
+    def test_an_option_the_backend_ignores_changes_nothing(self, query: str):
+        assert encryption(f"smtp+tls://user:secret@mail.example:587?{query}") == (
+            True,
+            False,
+        )
+
+    def test_refuses_tls_and_ssl_together(self):
         with pytest.raises(ImproperlyConfigured):
-            encryption(f"smtp://user:secret@mail.example:587?{query}")
+            encryption(
+                "smtp://user:secret@mail.example:587?email_use_tls=1&email_use_ssl=1"
+            )

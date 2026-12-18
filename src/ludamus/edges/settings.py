@@ -331,16 +331,13 @@ _MEDIA_URL_RULE = (
 )
 
 
-_EMAIL_FLAGS = {"true": True, "1": True, "false": False, "0": False}
+_EMAIL_FLAG_OFF = frozenset({"", "false", "0", "no", "off"})
 
 
 def _email_flag(
     config: dict[str, str | bool | int | dict[str, str]], name: str
 ) -> bool:
-    if (raw := str(config.get(name, False)).lower()) not in _EMAIL_FLAGS:
-        message = f"EMAIL_URL: {name.lower()} must be True or False."
-        raise ImproperlyConfigured(message)
-    return _EMAIL_FLAGS[raw]
+    return str(config.get(name, False)).lower() not in _EMAIL_FLAG_OFF
 
 
 def email_encryption(
@@ -348,16 +345,8 @@ def email_encryption(
 ) -> tuple[bool, bool]:
     """Return (EMAIL_USE_TLS, EMAIL_USE_SSL) for a parsed EMAIL_URL.
 
-    Raises ImproperlyConfigured for a query the mail backend would ignore.
+    Raises ImproperlyConfigured when the URL asks for both.
     """
-    options = config.get("OPTIONS")
-    if isinstance(options, dict) and options:
-        names = ", ".join(sorted(str(name).lower() for name in options))
-        message = (
-            f"EMAIL_URL: unknown options ({names}); "
-            "use email_use_tls or email_use_ssl."
-        )
-        raise ImproperlyConfigured(message)
     use_tls = _email_flag(config, "EMAIL_USE_TLS")
     use_ssl = _email_flag(config, "EMAIL_USE_SSL")
     if use_tls and use_ssl:
