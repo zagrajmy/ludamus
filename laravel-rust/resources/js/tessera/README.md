@@ -1,0 +1,275 @@
+# Tessera for React
+
+Django's Tessera (`src/ludamus/gates/web/django/templatetags/tessera/`, partials
+in `src/ludamus/templates/components/`) is the specification. This folder is the
+same design system for the pages React renders: one component per Tessera tag,
+with the tag's arguments as props, emitting the classes and data attributes
+Django emits, so the stylesheets and keyframes in `resources/css` (copies of
+Django's) apply unchanged.
+
+Controls are written here and nowhere else. `scripts/tessera-lint.mjs` (part of
+`scripts/lint.sh`) fails on a raw `<button>`, `<input>`, `<select>`,
+`<textarea>` or `<dialog>` outside this folder. `scripts/tessera-allowlist.txt`
+names the files not migrated yet; it only shrinks.
+
+## Three rules
+
+1. **The look lives in the component.** `className` on a Tessera component is
+   Django's `extra_class`: page layout (width, margin, grid placement), never
+   colour, border or type.
+2. **`bare` is for what Django hand-rolls.** Many Django templates write a
+   control by hand (`report.html`'s inputs, a `class="text-danger"` row action).
+   The React page must paint the same pixels, so it passes those classes with
+   `bare`, and they are the whole look. A `bare` control still goes through the
+   component: it gets the field wiring, the accessible name and the agent
+   bridge. `node scripts/tessera-lint.mjs --stats` counts `bare` per file; each
+   one is a Django template that could use its Tessera tag, not a reason to add
+   a variant here.
+3. **`@ui-sdk/react` under the component where it renders Django's element; the
+   native element where it cannot.** The table says which, and why.
+
+## Components
+
+| Component (file) | Django | Built on | Emits |
+| --- | --- | --- | --- |
+| `Button` (`Button.tsx`) | `{% tessera_button %}` | `@ui-sdk/react/button` (a native `<button>`; `render={<a>}` with `href`) | `btn btn-{primary,secondary,danger}` or the `link` look, size classes, `max-md:w-full` when it stretches, label in `.btn-label`; `size="btn"` is `.btn` alone |
+| `Pressable` (`Button.tsx`) | a `<button>` a template writes by hand | `@ui-sdk/react/button` | the caller's classes; `type="button"` |
+| `IconButton` (`Button.tsx`) | `{% tessera_icon_button %}` | `@ui-sdk/react/button` | the icon-button look, `aria-label` (required) |
+| `DialogCloseButton` (`Button.tsx`) | `{% tessera_dialog_close_button %}` | `@ui-sdk/react/button` | `icon-btn icon-btn-clear size-11`, `data-modal-close` |
+| `Input`, `HiddenInput` (`Input.tsx`) | `components/text-field.html` | `@ui-sdk/react/input` (a native `<input>`); hidden is native | the field look, `aria-invalid:border-danger`, `inputmode` and `spellcheck` by type |
+| `Textarea` (`Textarea.tsx`) | `components/textarea.html` | `@ui-sdk/react/textarea` | the field look; `components/MarkdownTextarea` wraps it for `markdown` |
+| `Label`, `Legend`, `RequiredMark` (`Label.tsx`) | `components/label.html` | `@ui-sdk/react/label`; `<legend>` native | label look, `*` (`aria-hidden`) and "(required)" (`sr-only`) |
+| `Field`, `FieldScope`, `HelpText`, `FieldError`, `FormErrors` (`Field.tsx`) | `{% tessera_field %}`, `render_help_text`, `render_errors`, `{% tessera_errors %}` | own context (`field-context.ts`) | `flex gap-y-0.5 not-last:mb-4`; ids `id_<name>`, `id_<name>_help`, `id_<name>_error` |
+| `Select` (`Select.tsx`) | `{% select %}`, `render_select` | native `<select>` | the field look; `<optgroup>` for groups |
+| `Combobox` (`Combobox.tsx`) | `{% tessera_combobox %}` | Django's own `@ui-sdk/web/combobox` custom elements and `combobox-chips.ts` | Django's markup, byte for byte |
+| `Checkbox`, `CheckboxToggle`, `IconToggle` (`Checkbox.tsx`) | `components/checkbox-field.html`, `{% tessera_checkbox_toggle %}`, `{% tessera_icon_toggle %}` | native `<input type="checkbox">` | `accent-primary` box; `has-checked:` on the label |
+| `Radio`, `Swatch`, `ChoiceButton` (`Radio.tsx`) | `{% radio %}`, `{% tessera_swatch %}`, `components/choice-group.html` | native `<input type="radio">` | as Django |
+| `Switcher` (`Switcher.tsx`) | `{% tessera_switcher %}` | native radios in a `role="radiogroup"` | `peer-checked:` segments |
+| `Range` (`Range.tsx`) | `{% tessera_range %}` | native `<input type="range">` | `data-range`, `--fill` |
+| `Dropzone` (`FileInput.tsx`) | `render_file_input`, `components/file-dropzone.html` | native `<input type="file">` | `data-dropzone`, `data-state` |
+| `Tabs`, `Tab`, `TabShell` (`Tabs.tsx`) | `{% tabs %}`, `{% tab %}`, `{% tab_shell %}` | Inertia `<Link role="tab">` | `tab-nav-scroll`, `tab-nav`, `tab-nav-link`, `aria-selected`, `tab-shell*` (`tabs.css`) |
+| `Table` (`Table.tsx`) | `{% tessera_table %}` | native `<table>` | `card overflow-hidden` or the flush wrapper |
+| `Dialog`, `ConfirmDialog` (`Dialog.tsx`) | `<dialog class="modal">`, `components/confirm-dialog.html` | native `<dialog>` | `modal`, `modal-capped`, `[open]`, `::backdrop`, `vt-page-live` (`modal.css`) |
+| `BottomSheet` (`BottomSheet.tsx`) | `{% bottom_sheet %}` | `bottom-sheet.ts` on a `<section>` | `bottom-sheet*`, `data-bottom-sheet`, `data-height`, `data-open` |
+| `ActionDropdown`, `ActionDropdownItem`, `DisclosureMenu` (`ActionDropdown.tsx`) | `{% tessera_action_dropdown %}`, `components/menu_surface.html` | Django's `menu.ts` behaviour on a native button | `data-menu*`, `aria-expanded`, `data-menu-visible` |
+| `InfoPopover` (`InfoPopover.tsx`) | `components/info_popover.html` | `<details>` | `data-info-popover` |
+| `MultiselectFilter` (`MultiselectFilter.tsx`) | `components/multiselect-filter.html` | native | as Django |
+| `CopyChip` (`Copy.tsx`) | `{% tessera_copy_chip %}` | native button | `icon-btn`, the `data-[show]` bubble |
+| `LinkTile` (`LinkTile.tsx`) | `{% tessera_link_tile %}` | `<a>` | as Django |
+| `inplaceLook`, `InplaceUnit` (`Inplace.tsx`) | `{% tessera_inplace %}`, `inplace_look` | a `bare` `Input`, `Textarea` or `Select` | the in-place look per shape |
+| `Icon` (`../components/Icon.tsx`) | `{% icon %}` | `<svg>` | Heroicon paths |
+
+Not here yet: `{% dynamic_field %}` (it is `DynamicField` inside
+`pages/Propose.tsx`), the `menu-item` and `button` variants of `{% tessera_copy
+%}`, `{% tessera_choice_buttons %}`. `Icon` and `icons.ts` stay in `components/`
+until the pages that import them (124 files) are migrated; moving them is one
+rename.
+
+## Where ui-sdk is not the element, and why
+
+- **`Select`, `Checkbox`, `Radio`, `Range`**: Django shows the browser's own
+  controls (`accent-primary`, the platform's picker, `::-webkit-slider-*`).
+  `@ui-sdk/react`'s are a `<button role="checkbox">` beside a hidden input, a
+  listbox it draws, a track of `<div>`s. No CSS makes them the same pixels.
+- **`Field`**: `@ui-sdk/react/field` points its label at an id it generates, so
+  a control given Django's `id_<name>` is no longer the label's target, and its
+  error part replaces the browser's validation bubble, which Django's pages
+  show. `FieldScope` does the wiring instead.
+- **`Dialog`**: `modal.css` selects `dialog[open]` and `::backdrop` and animates
+  the exit on a view transition; `@ui-sdk/react/dialog` renders a `<div
+  role="dialog">`. (`ConfirmDialog` was on `@ui-sdk/react/alert-dialog` and had
+  none of Django's motion; `npm run motion` shows it.)
+- **`ActionDropdown`**: the surface animates on `data-menu-visible` and the
+  panel hides after the exit transition; a `role="menu"` would also change what
+  a screen reader hears.
+- **`Tabs`**: these tabs are links to pages. `@ui-sdk/react/tabs` switches
+  panels on one page.
+- **`Combobox`**: it already is ui-sdk, the web-component build Django's pages
+  use, loaded from Django's source. Moving it to `@ui-sdk/react/combobox` would
+  make it visible to the agent bridge; it needs the chips behaviour of
+  `combobox-chips.ts` rebuilt and `npm run motion`.
+
+`@ui-sdk/react` stays at 0.1.0-beta.24, the version Django's client pins. No
+primitive needed here is missing from it.
+
+## A field
+
+```tsx
+// Tessera's own layout: label, control, help text, error.
+<Field
+  name="email"
+  label={t("Email")}
+  help={t("We never show it.")}
+  error={errors.email}
+  required
+>
+  <Input type="email" />
+</Field>
+
+// A page whose Django template lays the field out by hand: the same wiring,
+// the page's classes.
+<FieldScope name="url" help={t("Copy it from the address bar.")} error={errors.url}>
+  <Label bare className={labelClass}>{t("Address")}</Label>
+  <Input bare className={inputClass} type="url" required />
+  <HelpText bare className={helpClass} />
+  <FieldError bare className={errorClass} />
+</FieldScope>
+```
+
+Inside a `Field` or `FieldScope` the control takes `id="id_<name>"`, `name`,
+`required`, `aria-invalid` while there is an error, and `aria-describedby`
+naming the help text and the error that are on the page; the label points at it.
+What the caller passes wins.
+
+## Accessibility contract
+
+- Every control has an accessible name: a `Label`, `label` (`Checkbox`,
+  `IconToggle`, `IconButton`, where the type requires it) or `aria-label`.
+- An error is tied to its control (`aria-describedby`, `aria-invalid`); a
+  required field says so (`required` on the control, "(required)" in the label).
+- `Dialog` returns focus to its opener (the browser does, for `showModal()`),
+  closes on Escape and on a press outside; `ConfirmDialog` focuses Cancel.
+  `ActionDropdown` returns focus to its trigger on Escape.
+
+## Agents (WebMCP)
+
+`agent.ts` registers `@ui-sdk/react/agent`'s three tools (`snapshot`, `act`,
+`query`) on `document.modelContext`; `app.tsx` loads it only in a browser that
+has that API. Django's pages expose nothing to agents today, so this is all new.
+
+- Seen by the agent: everything built on a ui-sdk primitive, so `Button`,
+  `Pressable`, `IconButton`, `Input`, `Textarea`. It names them by their
+  accessible name.
+- Not seen: `Select`, `Checkbox`, `Radio`, `Range`, `Dropzone`, `Combobox`
+  (native elements, or the web-component build). Exposing them takes a
+  `definePrimitive` wrapper with an `agent` key around the native element; that
+  is the next step, not a restyle.
+- Left to the person: a `danger` `Button` and the buttons of a `ConfirmDialog`
+  carry `data-agent-confirm`, and the registered `allow` refuses any step that
+  needs confirming. A password `Input` is `data-agent-secret`.
+- A page author passes: an accessible name on every control (the lint cannot see
+  a missing one), `data-agent-confirm="what it does"` on anything else that
+  spends, sends or deletes, and `data-agent-hidden` around what an agent must
+  not read.
+
+## Motion
+
+`npm run motion` (`scripts/motion.mjs`) opens and closes each animated control
+on Django and on this server and compares what `document.getAnimations()`
+reports. A component counts as migrated when its scenario is equal. It also
+fails when a stylesheet in `resources/css` that is a copy of Django's has
+drifted; the known differences are pinned in `scripts/motion/scenarios.mjs`.
+
+## Migrating a file (phase 2)
+
+State at handoff: 589 raw controls in 123 files, all on
+`scripts/tessera-allowlist.txt`. Migrated: `pages/Report.tsx` (public form),
+`pages/Panel/Tracks.tsx` (panel list with a confirm dialog),
+`pages/Board/Create.tsx` (form with a combobox), `components/CsrfField.tsx`,
+`components/MarkdownTextarea.tsx`, and everything in this folder. Read those
+three pages first.
+
+### Raw pattern → component
+
+| Raw | Tessera |
+| --- | --- |
+| `<button type="submit" className="btn btn-primary px-4 py-2 text-sm">` | `<Button fullWidthMobile={false}>` (add `variant`, `disabled`, `name`, `value` as they were) |
+| the same with `max-md:w-full` | `<Button>` |
+| `className="btn btn-secondary"` and nothing else | `<Button variant="secondary" size="btn">` |
+| `px-3 py-1.5 text-xs gap-1.5 rounded-xl` / `px-6 py-3 text-base` | `size="sm"` / `size="lg"` |
+| `<a className="btn …"><Icon …/><span className="btn-label">…` | `<Button href={…} icon={…}>` |
+| any other `<button>` (row action, card, chip remove) | `<Pressable className="…same classes…">` |
+| `<button aria-label=…><Icon/></button>` with `icon-btn …` classes | `<IconButton bare className="…" icon={…} label={…}>` |
+| `<input type="hidden">` | `<HiddenInput>` |
+| `<label htmlFor>` + `<input>` + help `<p>` + error `<p>` | `<FieldScope name help error>` with `<Label bare>`, `<Input bare>`, `<HelpText bare>`, `<FieldError bare>`, each keeping the page's classes; or `<Field>` when the classes are Tessera's own (compare with `Input.tsx`'s `LOOK`) |
+| `<select>` / `<textarea>` | `<Select bare className>` / `<Textarea bare className>` (drop `bare` when the classes equal the component's `LOOK`) |
+| `<input type="checkbox">` / `type="radio"` | `<Checkbox bare className>` / `<Radio bare className>`; `sr-only peer` radios in a pill row are `Switcher` or `ChoiceButton` |
+| `<input type="range">` / `type="file"` | `<Range>` / `<Dropzone>` |
+| `<dialog className="modal …">` with `showModal()`/`close()` in an effect | `<Dialog open onClose labelledBy className="…size…">`; delete the effect and the `onCancel`/`onClick` handlers |
+| `<legend>` | `<Legend bare className>` |
+| a local `function Field`/`FieldError` helper | delete it; use `FieldScope` and its parts |
+
+### Traps
+
+- Tessera's `md` `Button` stretches on a phone (`max-md:w-full`) and a
+  hand-written `btn … px-4 py-2 text-sm` does not: pass
+  `fullWidthMobile={false}`, or pixels differ at 390px.
+- `Button` wraps its label in `.btn-label`; do not also write the span.
+- Inside a `FieldScope` do not pass `id`, `name`, `aria-invalid` or
+  `aria-describedby` for the field's own help and error: the scope adds them,
+  and a hand-written `aria-describedby` is kept and then listed twice. The help
+  id is `id_<name>_help` (some pages wrote `_helptext`).
+- `HelpText` and `FieldError` draw only when the scope has `help` / `error`; an
+  error for a group (radios) goes in a `FieldScope` of its own under the
+  `fieldset`.
+- A `<dialog>`'s content must not change in the render that closes it: the exit
+  animation snapshots it. `ConfirmDialog` keeps its last message for that
+  reason.
+- `ConfirmDialog` is a native `<dialog>` now and stays in the DOM while shut; a
+  spec that counts dialogs or reads text must look for visible ones (none needed
+  changing so far).
+- The commit hook runs `oxfmt` and `oxlint` on staged files: run `aube exec
+  --no-install oxfmt <files>` from the repo root, and remove imports the
+  migration orphaned (`Icon`, icon names), or the commit is refused.
+- Controls inside HTML strings (`cover-designer/*.html`, `Combobox.tsx`) are not
+  JSX; leave them.
+- Django's side of `npm run pixels`/`motion` needs
+  `src/ludamus/static/vendor/htmx.min.js` (git-ignored; copy it from a checkout
+  that has it) and `src/ludamus/client` built (`npx vite build` there). The
+  pixel numbers recorded so far were taken without htmx on Django.
+
+### Checking one file
+
+```sh
+cd laravel-rust
+# first delete the file's line from scripts/tessera-allowlist.txt
+node scripts/tessera-lint.mjs
+npm run types:check
+npm run build:ssr
+npm run pixels -- --roles <role> --langs en,pl --viewports 1280x800,390x844 /the/page
+# compare each ratio with the same command run before the change: it must not rise
+# when the file has a dialog, menu, sheet or flash
+npm run motion
+# the specs that cover the page: grep tests/e2e/tests for its URL or copy
+mise run rust:e2e -- <specs>
+```
+
+### Batches (independent; counts are files on the allowlist)
+
+`node scripts/tessera-lint.mjs --stats` prints the raw count per file.
+
+- **easy, mechanical** (buttons, hidden inputs, one confirm dialog):
+  `pages/Panel/*` list pages (those without `Form` in the name),
+  `pages/Profile/*` except `Parties`, `PartyDetail`, `Edit`; `pages/Staff/*`;
+  `components/` small ones (`EmailNag`, `McpTokenForm`, `Pagination`,
+  `ContactCta`, `ConsentBanner`, `NotificationLink`, `GuildAttach`,
+  `event/Bookmark`).
+- **medium** (forms with a local `Field` helper: replace it with `FieldScope`):
+  `pages/Panel/*Form.tsx`, `Panel/EventSettings`, `Panel/EventCreate`,
+  `Panel/ProposalSettings`, `Panel/KonwencikExport`, `pages/EncounterCreate`,
+  `SphereConnectionForm`, `SphereSettings`, `Sphere/*`, `Profile/Edit`,
+  `components/PersonalFields`, `components/event/SessionEditFields`.
+- **hard**: `pages/Propose.tsx` (in-place controls, `DynamicField` to extract
+  here, write-in chips); `components/event/Filters.tsx`, `Combobox.tsx`,
+  `SessionDialog.tsx` (session-morph view transition; needs a `dialog` motion
+  scenario on the event page); `pages/Profile/Parties.tsx`, `PartyDetail.tsx`
+  (hand-written dialogs; then drop `known` from the `dialog` scenario);
+  `pages/Panel/Venues.tsx`, `Facilitators.tsx`, `ProposalDetail.tsx` (use
+  `@ui-sdk/react` alert-dialog/popover directly: move to `Dialog`);
+  `layouts/Shell.tsx`, `layouts/Panel.tsx` (theme radios, sidebar, tabs →
+  `Tabs`/`TabShell`; another branch edits these, merge first);
+  `components/timetable/Grid.tsx`, `event/RoomLanes.tsx`, `VenueTree.tsx`,
+  `CategoryConfig.tsx`, `ProgrammeOrder.tsx`, `ColumnPicker.tsx`.
+
+### Not done in phase 1
+
+- Accessibility specs under `tests/e2e/tests` (label/error wiring, focus
+  return): not written.
+- `origin/laravel-rust` not merged since 459627ebf; its `RequiredMark` component
+  should become this folder's `RequiredMark` (`Label.tsx`).
+- `cargo test`, Clippy and `scripts/lint.sh` as a whole were not run (no Rust
+  changed; the disk had about 1 GB free). The whole Playwright suite was not
+  run, only the slice's specs.
+- `session-tags.css` and `filters.css` differ from Django's by a stale comment
+  path; copying Django's comment is a safe one-line change each (then update the
+  pins in `scenarios.mjs`).

@@ -229,3 +229,12 @@ env = { _.file = '.env.e2e' }
 description = "Run the window-policy properties through CrossHair's solver instead of random examples"
 run = "pytest -n 0 -q tests/unit/test_enrollment_policy_properties.py"
 env = { _.file = '.env.test', HYPOTHESIS_PROFILE = "crosshair" }
+
+["rust:e2e"]
+description = "Run Playwright specs (chromium + chromium-auth) against the Laravel Rust server, or Django with -- --baseline; reuses one on :8000, else starts and stops it (e.g. mise run rust:e2e -- feed-cards.spec.ts). Needs the seed (test:e2e:prep), laravel-rust's `npm run build:ssr` and `cargo build --release`"
+run = "node laravel-rust/harness/e2e.ts"
+raw_args = true
+
+["rust:e2e:reseed"]
+description = "Recreate the e2e seed the way test:e2e:prep does; with E2E_DATABASE_URL=postgres://... seed that Postgres database for rust:e2e instead"
+run = "bash laravel-rust/scripts/reseed.sh"

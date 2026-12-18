@@ -1,0 +1,124 @@
+[package]
+name = "zagrajmy-rust"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+publish = false
+
+# Keep `app` as the library name when renaming the package.
+[lib]
+name = "app"
+
+[dependencies]
+laravel-rust = { version = "=0.2.0", features = ["database-sqlite", "database-postgres"] }
+base64 = "=0.22.1"
+flate2 = "=1.1.11"
+hmac = "=0.13.0"
+mimalloc = "0.1"
+serde = { version = "1", features = ["derive"] }
+ts-rs = "=12.0.1"
+serde_json = "1"
+sha2 = "=0.11.3"
+tracing = "0.1"
+# The PostHog log shipping layer (`log_shipping`); already in the tree via laravel-rust.
+tracing-subscriber = { version = "=0.3.23", default-features = false, features = ["registry"] }
+comrak = { version = "=1.3.0", default-features = false }
+ammonia = "=4.2.6"
+roxmltree = "=0.21.2"
+qrcode = { version = "=0.14.1", default-features = false, features = ["svg"] }
+# RS256 for the chat Worker's signed pushes (Django's `JwtSigner`); already in the tree via rustls.
+ring = "=0.17.14"
+reqwest = { version = "=0.13.5", default-features = false, features = ["rustls-no-provider"] }
+tokio = { version = "=1.54.1", features = ["net", "rt", "sync", "time", "io-util"] }
+# SMTP for `EMAIL_URL=smtp://…`, over the ring provider rustls already uses here.
+lettre = { version = "=0.11.26", default-features = false, features = ["smtp-transport", "tokio1", "tokio1-rustls", "ring", "rustls-platform-verifier"] }
+url = "=2.5.9"
+# The proxy to Django streams the server's request body into reqwest; already in the tree via hyper.
+http-body = "=1.1.0"
+# Fernet for connection secrets (Django's `FernetEncryptor`); both already in the tree via lettre.
+aes = "=0.9.4"
+cbc = { version = "=0.2.1", features = ["alloc"] }
+percent-encoding = "=2.3.2"
+# The import recipe keeps its questions in the order the form gives them, as pydantic does.
+indexmap = { version = "=2.14.2", features = ["serde"] }
+
+# Line tables keep panic and backtrace locations while making builds faster and binaries smaller.
+[lints.rust]
+unsafe_code = "forbid"
+unused_must_use = "deny"
+missing_debug_implementations = "warn"
+unreachable_pub = "warn"
+unused_qualifications = "warn"
+rust_2018_idioms = { level = "warn", priority = -1 }
+future_incompatible = { level = "warn", priority = -1 }
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+nursery = { level = "warn", priority = -1 }
+cargo = { level = "warn", priority = -1 }
+# Contradicts rustc's unreachable_pub, which this table keeps: items in private modules are
+# pub(crate), which this nursery lint calls redundant. Clippy documents the conflict.
+redundant_pub_crate = "allow"
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+todo = "warn"
+unimplemented = "warn"
+unreachable = "warn"
+dbg_macro = "warn"
+print_stdout = "warn"
+print_stderr = "warn"
+exit = "warn"
+indexing_slicing = "warn"
+string_slice = "warn"
+get_unwrap = "warn"
+unwrap_in_result = "warn"
+panic_in_result_fn = "warn"
+as_conversions = "warn"
+arithmetic_side_effects = "warn"
+float_cmp_const = "warn"
+lossy_float_literal = "warn"
+let_underscore_must_use = "warn"
+map_err_ignore = "warn"
+unused_result_ok = "warn"
+clone_on_ref_ptr = "warn"
+rc_buffer = "warn"
+rc_mutex = "warn"
+mem_forget = "warn"
+mutex_atomic = "warn"
+str_to_string = "warn"
+string_lit_chars_any = "warn"
+if_then_some_else_none = "warn"
+rest_pat_in_fully_bound_structs = "warn"
+same_name_method = "warn"
+try_err = "warn"
+verbose_file_reads = "warn"
+error_impl_error = "warn"
+infinite_loop = "warn"
+needless_raw_strings = "warn"
+redundant_type_annotations = "warn"
+renamed_function_params = "warn"
+semicolon_inside_block = "warn"
+tests_outside_test_module = "warn"
+undocumented_unsafe_blocks = "warn"
+multiple_unsafe_ops_per_block = "warn"
+allow_attributes = "warn"
+allow_attributes_without_reason = "warn"
+wildcard_enum_match_arm = "warn"
+shadow_unrelated = "warn"
+self_named_module_files = "warn"
+empty_drop = "warn"
+empty_enum_variants_with_brackets = "warn"
+empty_structs_with_brackets = "warn"
+fn_to_numeric_cast_any = "warn"
+format_push_string = "warn"
+pub_without_shorthand = "warn"
+unneeded_field_pattern = "warn"
+missing_assert_message = "warn"
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false

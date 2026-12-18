@@ -1,0 +1,128 @@
+---
+x-app-defaults: &app-defaults
+  build:
+    context: ../../
+    dockerfile: docker/rust.Dockerfile
+    target: prod
+  image: zagrajmy-rust:${GIT_COMMIT_SHA:-local}
+  env_file:
+    - ../../.env.production
+    - ../../.env.local
+  environment:
+    GIT_COMMIT_SHA: ${GIT_COMMIT_SHA:-1}
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+name: ludamus
+
+services:
+  db:
+    image: postgres:16-alpine
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    environment:
+      POSTGRES_DB: ${DB_NAME}
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    networks:
+      - backend
+    restart: always
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETGID
+      - SETUID
+    cap_drop:
+      - ALL
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 384M
+    security_opt:
+      - no-new-privileges:true
+
+  migrations:
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - backend
+    command: [ "zagrajmy-rust", "migrate", "--force" ]
+    restart: "no"
+    healthcheck:
+      disable: true
+    <<: *app-defaults
+
+  ssr:
+    depends_on:
+      - web
+    network_mode: "service:web"
+    command: [ "node", "bootstrap/ssr/app.js" ]
+    restart: always
+    healthcheck:
+      test: [ "CMD", "node", "-e", "fetch('http://127.0.0.1:13714/health').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))" ]
+      interval: 30s
+      timeout: 10s
+      start_period: 10s
+      retries: 3
+    <<: *app-defaults
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 512M
+
+  web:
+    depends_on:
+      db:
+        condition: service_healthy
+      migrations:
+        condition: service_completed_successfully
+    volumes:
+      - media_volume:/app/media
+      - sessions_volume:/app/laravel-rust/storage/framework/sessions
+    ports:
+      - '127.0.0.1:${WEB_PORT:-8000}:8000'
+    networks:
+      - backend
+    command: [ "zagrajmy-rust", "serve" ]
+    restart: always
+    <<: *app-defaults
+    deploy:
+      resources:
+        limits:
+          cpus: "1"
+          memory: 1G
+    # On SIGTERM in-flight requests finish (SERVER_SHUTDOWN_TIMEOUT, 20 s) before the exit; a
+    # job cut off mid-run keeps its lease and is claimed again when the lease lapses.
+    stop_grace_period: 30s
+
+networks:
+  backend:
+    driver: bridge
+
+volumes:
+  postgres_data:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${POSTGRES_DATA_PATH:-/var/lib/ludamus/postgres_data}
+  media_volume:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${MEDIA_DATA_PATH:-/var/lib/ludamus/media}
+  # The framework's own sessions (the CSRF token, the proposal wizard's state), kept across
+  # deploys as Django keeps `django_session` in the database.
+  sessions_volume:
+    driver: local

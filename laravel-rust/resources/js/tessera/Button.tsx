@@ -1,0 +1,191 @@
+import type { ComponentProps, ReactNode } from "react";
+
+import { Button as Press } from "@ui-sdk/react/button";
+
+import { Icon, type IconData } from "../components/Icon";
+import { xMarkOutline } from "../components/icons";
+import { useT } from "../i18n";
+import { cx, look } from "./cx";
+
+type Size = "sm" | "md" | "lg";
+type Variant = "primary" | "secondary" | "danger" | "link";
+
+const SIZES = {
+  sm: "px-3 py-1.5 text-xs gap-1.5 rounded-xl",
+  md: "px-4 py-2 text-sm",
+  lg: "px-6 py-3 text-base",
+} as const;
+const ICON_SIZES = { sm: "w-3.5 h-3.5", md: "w-4 h-4", lg: "w-5 h-5" } as const;
+
+const LOOKS = {
+  primary: { classes: "btn btn-primary", sizes: SIZES, icon: "", stretches: true },
+  secondary: { classes: "btn btn-secondary", sizes: SIZES, icon: "", stretches: true },
+  danger: { classes: "btn btn-danger", sizes: SIZES, icon: "", stretches: true },
+  link: {
+    classes:
+      "group cursor-pointer whitespace-nowrap rounded-sm text-foreground-muted transition-colors hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [&_.btn-label]:underline [&_.btn-label]:underline-offset-3 [&_.btn-label]:decoration-foreground-muted/40 group-hover:[&_.btn-label]:decoration-current",
+    sizes: { sm: "text-xs", md: "text-sm", lg: "text-base" },
+    icon: "inline align-[-0.2em]",
+    stretches: false,
+  },
+} as const;
+
+const DANGER_CONFIRM = "This cannot be undone";
+
+type PressProps = Omit<ComponentProps<typeof Press>, "render" | "type" | "className" | "children">;
+
+export type ButtonProps = PressProps & {
+  /** Renders an `<a>`; a link button does not stretch on a phone unless told to. */
+  href?: string;
+  /** Django's `button_type`; `submit` as in `{% tessera_button %}`. */
+  type?: "submit" | "button" | "reset";
+  variant?: Variant;
+  /**
+   * `btn` is `.btn`'s own size and nothing else: what a Django template that writes
+   * `class="btn btn-primary"` by hand gets.
+   */
+  size?: Size | "btn";
+  icon?: IconData;
+  fullWidthMobile?: boolean;
+  /** Django's `extra_class`: page layout around the button, never its look. */
+  className?: string;
+  children: ReactNode;
+};
+
+/**
+ * Django's `{% tessera_button %}`: a `<button>`, or an `<a>` with `href`, in one of Tessera's
+ * looks. The label sits in `.btn-label`, as a surface can only hide what it can select.
+ */
+export function Button({
+  href,
+  type = "submit",
+  variant = "primary",
+  size = "md",
+  icon,
+  fullWidthMobile,
+  disabled = false,
+  className,
+  children,
+  ...rest
+}: ButtonProps) {
+  const chosen = LOOKS[variant];
+  const sized = size === "btn" ? undefined : size;
+  const stretch =
+    fullWidthMobile ?? (sized !== undefined && href === undefined && chosen.stretches);
+  const classes = cx(
+    chosen.classes,
+    sized && chosen.sizes[sized],
+    stretch && "max-md:w-full",
+    disabled && sized !== undefined && "opacity-50 cursor-not-allowed",
+    className,
+  );
+  const body = (
+    <>
+      {icon && <Icon icon={icon} className={cx(ICON_SIZES[sized ?? "md"], chosen.icon)} />}
+      <span className="btn-label">{children}</span>
+    </>
+  );
+  // SAFETY: a browser agent does not press a danger button; the person does (agent.ts).
+  const guarded = variant === "danger" ? { "data-agent-confirm": DANGER_CONFIRM } : undefined;
+  if (href !== undefined) {
+    return (
+      <Press
+        {...guarded}
+        {...rest}
+        disabled={disabled}
+        className={classes}
+        render={<a href={href} />}
+      >
+        {body}
+      </Press>
+    );
+  }
+  return (
+    <Press {...guarded} {...rest} type={type} disabled={disabled} className={classes}>
+      {body}
+    </Press>
+  );
+}
+
+/**
+ * A `<button>` that is not one of Tessera's: the page's own classes are its look. For a control
+ * Django's template writes by hand (a card that opens, a row that toggles, a chip's remove).
+ * `type` is `button` unless given.
+ */
+export function Pressable({
+  type = "button",
+  ...rest
+}: PressProps & {
+  type?: "submit" | "button" | "reset";
+  className?: string;
+  children?: ReactNode;
+}) {
+  return <Press {...rest} type={type} />;
+}
+
+const ICON_BUTTON =
+  "inline-flex items-center justify-center shrink-0 rounded-lg cursor-pointer text-foreground-muted bg-transparent border border-transparent transition-[color,background-color,opacity] duration-150 hover:text-foreground hover:bg-bg-tertiary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50 disabled:cursor-not-allowed";
+const ICON_BUTTON_PAD = { sm: "p-1.5", md: "p-2", lg: "p-2.5" } as const;
+const ICON_BUTTON_ICON = { sm: "w-4 h-4", md: "w-5 h-5", lg: "w-6 h-6" } as const;
+
+/**
+ * Django's `{% tessera_icon_button %}`: an action whose whole label is its icon. `label` is the
+ * accessible name, and is required: an icon cannot supply one.
+ */
+export function IconButton({
+  icon,
+  label,
+  size = "md",
+  type = "button",
+  className,
+  bare,
+  iconClassName,
+  ...rest
+}: PressProps & {
+  icon: IconData;
+  label: string;
+  size?: Size;
+  type?: "submit" | "button" | "reset";
+  className?: string;
+  /** The page's own classes are the look (Django's `.icon-btn` buttons, written by hand). */
+  bare?: boolean;
+  iconClassName?: string;
+}) {
+  return (
+    <Press
+      {...rest}
+      type={type}
+      aria-label={label}
+      className={look(cx(ICON_BUTTON, ICON_BUTTON_PAD[size]), className, bare)}
+    >
+      <Icon icon={icon} className={iconClassName ?? ICON_BUTTON_ICON[size]} />
+    </Press>
+  );
+}
+
+/**
+ * Django's `{% tessera_dialog_close_button %}`: the × in a dialog's header, a 44px touch target.
+ * `onCover` draws it white, for a button on a cover picture.
+ */
+export function DialogCloseButton({
+  dialogId,
+  onCover = false,
+  ...rest
+}: PressProps & { dialogId: string; onCover?: boolean }) {
+  const { t } = useT();
+  return (
+    <Press
+      {...rest}
+      type="button"
+      className={cx(
+        "icon-btn icon-btn-clear size-11 shrink-0 justify-center",
+        onCover &&
+          "text-white hover:text-white hover:bg-white/15 drop-shadow-[0_1px_2px_rgba(0,0,0,0.7)]",
+      )}
+      data-modal-close={dialogId}
+      aria-label={t("Close")}
+    >
+      <Icon icon={xMarkOutline} className="w-5 h-5" />
+    </Press>
+  );
+}

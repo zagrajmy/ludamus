@@ -1,0 +1,103 @@
+//! The server owns its schema (RELEASE.md, Data and schema ownership): its migrations build an
+//! empty database into Django's schema as Django's own migrations make it on that database
+//! (`tests/fixtures/schema.sql` and `schema.pg.sql`, generated from Django), plus the server's
+//! own tables. Runs on Postgres as well with `TEST_POSTGRES_URL` (`tests/support`).
+
+#[cfg(test)]
+mod support;
+
+#[cfg(test)]
+#[path = "support/fixture.rs"]
+mod fixture;
+
+#[cfg(test)]
+mod schema {
+    use std::cell::RefCell;
+
+    use laravel::db;
+    use laravel::testing::prelude::*;
+
+    use crate::fixture::{fixture_database, load_django_schema, schema_of};
+    use crate::support::Database;
+
+    thread_local! {
+        /// The running test's database, which its application uses.
+        static DATABASE: RefCell<Option<Database>> = const { RefCell::new(None) };
+    }
+
+    fn own_database() -> laravel::Result<Database> {
+        DATABASE
+            .with_borrow(Clone::clone)
+            .ok_or_else(|| laravel::Error::msg("the test's database is made with its application"))
+    }
+
+    fn schema_app() -> Application {
+        let database = crate::support::database("schema", "");
+        DATABASE.with_borrow_mut(|own| *own = Some(database.clone()));
+        let app = app::configure()
+            .for_testing(env!("CARGO_MANIFEST_DIR"))
+            .with_envs([
+                ("APP_URL", "http://schema.test".to_owned()),
+                ("DB_CONNECTION", database.connection),
+                ("DATABASE_URL", database.url),
+                ("MAIL_FILE_DIR", database.mail_dir),
+                ("DJANGO_SECRET_KEY", "schema-test-secret".to_owned()),
+                ("INERTIA_SSR", "false".to_owned()),
+                ("LOG_LEVEL", "error".to_owned()),
+            ])
+            .create();
+        crate::support::remember(app)
+    }
+
+    /// The server's tables, which Django's schema has not.
+    const OWN_TABLES: [&str; 2] = ["migrations", "rust_job"];
+
+    #[laravel::test(app = schema_app)]
+    async fn an_empty_database_migrates_to_djangos_schema(_app: Application) -> laravel::Result<()> {
+        crate::support::build_schema().await?;
+        let django = fixture_database("schema_django").await?;
+
+        let migrated = schema_of(&own_database()?, &OWN_TABLES).await?;
+        let django = schema_of(&django, &[]).await?;
+
+        let missing: Vec<&String> = django.iter().filter(|line| !migrated.contains(line)).collect();
+        let extra: Vec<&String> = migrated.iter().filter(|line| !django.contains(line)).collect();
+        assert!(
+            missing.is_empty() && extra.is_empty(),
+            "the baseline differs from Django's schema; missing {missing:#?}, extra {extra:#?}"
+        );
+        assert!(django.len() > 100, "Django's schema was read: {} lines", django.len());
+        Ok(())
+    }
+
+    /// Migrating again runs nothing; a database Django's migrations built gets the server's own
+    /// tables and keeps Django's as they are.
+    #[laravel::test(app = schema_app)]
+    async fn a_django_database_keeps_its_schema_and_gains_the_servers_tables(_app: Application) -> laravel::Result<()> {
+        load_django_schema().await?;
+        let own = own_database()?;
+        let django = schema_of(&own, &[]).await?;
+
+        crate::support::build_schema().await?;
+        crate::support::build_schema().await?;
+
+        assert_eq!(
+            schema_of(&own, &OWN_TABLES).await?,
+            django,
+            "Django's tables are as they were"
+        );
+        assert_eq!(
+            db::query!("SELECT COUNT(*) FROM migrations").scalar::<i64>().await?,
+            Some(2),
+            "the baseline and the job table are recorded once each"
+        );
+        let run_at = app::stamp::Stamp::at(laravel::now().timestamp());
+        db::query!(
+            "INSERT INTO rust_job (kind, payload, state, attempts, run_at, created_at)
+             VALUES ('mail', '{{}}', 'pending', 0, {run_at}, {run_at})"
+        )
+        .insert()
+        .await?;
+        Ok(())
+    }
+}

@@ -1,0 +1,15 @@
+include = [{ path = "config.local.toml", optional = true }]
+
+[build]
+build-dir = "{cargo-cache-home}/build/laravel-rust"
+
+[env]
+TS_RS_EXPORT_DIR = { value = "resources/js/generated", relative = true }
+TS_RS_LARGE_INT = "number"
+# SQLx clears a cached statement's bindings before each run, and SQLite then re-prepares any
+# statement whose plan looked at a bound value: most of a page's CPU went to the SQL parser. With
+# the query planner stability guarantee a plan never depends on bound values, so a cached
+# statement stays prepared. Memory statistics take one process-wide mutex on every SQLite
+# allocation, which the pool's connection threads queued on; nothing here reads them. The bundled
+# SQLite reads these when libsqlite3-sys builds it.
+LIBSQLITE3_FLAGS = "-DSQLITE_ENABLE_QPSG -DSQLITE_DEFAULT_MEMSTATUS=0"

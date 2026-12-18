@@ -23,7 +23,13 @@ local linters = new Mapping<String, Step> {
   // string; the Polish catalog crossed the line once Parley's copy joined
   // main's.
   ["check-added-large-files"] = (Builtins.check_added_large_files) {
-    exclude = List("poetry.lock", "src/ludamus/locale/*/LC_MESSAGES/django.po")
+    // The differential fixtures are a few hundred Hypothesis cases per rule
+    // drawn from Django's Python, replayed by laravel-rust/src/enrollment.rs.
+    exclude = List(
+      "poetry.lock",
+      "src/ludamus/locale/*/LC_MESSAGES/django.po",
+      "laravel-rust/tests/fixtures/differential/*.json",
+    )
   }
   ["check-merge-conflict"] = Builtins.check_merge_conflict
   // The chat's dev signing key is committed on purpose; deployments refuse it.
@@ -43,6 +49,8 @@ local linters = new Mapping<String, Step> {
       "**/node_modules/**",
       "tests/e2e/**",
       "**/*.po",
+      "laravel-rust/src/dates.rs",
+      "laravel-rust/tests/fixtures/differential/*.json",
       "**/*.lock",
       "**/package-lock.json",
       "**/vendor/**",
@@ -79,6 +87,7 @@ local linters = new Mapping<String, Step> {
       "**/*.cjs",
       "**/*.css",
     )
+    exclude = List("laravel-rust/resources/js/generated/**")
   }
 
   // Frontend — oxlint, run as an aube devDep like oxfmt
@@ -86,7 +95,7 @@ local linters = new Mapping<String, Step> {
     prefix = "aube exec --no-install"
     // Bend's compiler output, kept in step with its .bend source by
     // formal/check.sh; it carries the whole runtime, used or not.
-    exclude = List("formal/**/*.gen.mjs")
+    exclude = List("formal/**/*.gen.mjs", "laravel-rust/resources/js/generated/**")
   }
 
   // Config / infra

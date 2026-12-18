@@ -158,6 +158,12 @@ export class ParleyInboxAgent extends Agent<Env> {
     });
   }
 
+  // Not @callable: a conversation deleted for good tells its members.
+  forgetRoom(roomId: string): void {
+    void this.sql`DELETE FROM unread_mentions WHERE room_id = ${roomId}`;
+    void this.sql`DELETE FROM room_activity WHERE room_id = ${roomId}`;
+  }
+
   async mailMentions(): Promise<void> {
     this.purgeExpiredActivity();
     const now = Date.now();

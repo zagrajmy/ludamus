@@ -1,0 +1,646 @@
+//! Signups that race for seats. Django proves these laws for its own lock order
+//! (`.claude/skills/verify-enrollment-seats`): no session seats more people than its limit, and
+//! nobody holds seats in two sessions whose agenda items overlap. Here the requests go to the
+//! enroll page's one-click footer at the same time.
+//!
+//! On SQLite the write lock lets one seat decision run at a time. With `TEST_POSTGRES_URL` set
+//! (`postgres://user:password@host/database`) the same tests run on Postgres, each in a schema of
+//! its own built from `tests/fixtures/schema.pg.sql`, where only row locks keep the laws.
+
+#[cfg(test)]
+mod support;
+
+#[cfg(test)]
+mod seats {
+    use base64::Engine;
+    use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+    use hmac::{Hmac, KeyInit, Mac};
+    use laravel::db;
+    use laravel::testing::TestResponse;
+    use laravel::testing::prelude::*;
+    use sha2::{Digest, Sha256};
+
+    const SECRET: &str = "seats-test-secret";
+    const HOST: &str = "seats.test";
+    const PASSWORD: &str = "pbkdf2_sha256$1$salt$hash";
+    /// People who race; each signs in with a session of their own. Six, as the last-seat race
+    /// joins six requests.
+    const RACERS: i64 = 6;
+
+    fn seats_app() -> Application {
+        let database = crate::support::database("seats", "&journal_mode=wal");
+        let app = app::configure()
+            .for_testing(env!("CARGO_MANIFEST_DIR"))
+            .with_envs([
+                ("APP_URL", format!("http://{HOST}")),
+                ("DB_CONNECTION", database.connection),
+                ("DATABASE_URL", database.url),
+                ("MAIL_FILE_DIR", database.mail_dir),
+                ("DJANGO_SECRET_KEY", SECRET.to_owned()),
+                ("INERTIA_SSR", "false".to_owned()),
+                ("LOG_LEVEL", "error".to_owned()),
+            ])
+            .create();
+        crate::support::remember(app)
+    }
+
+    async fn build_schema() -> laravel::Result<()> {
+        crate::support::build_schema().await?;
+        let connection = db::default_connection()?;
+        if connection.driver() == db::Driver::Postgres {
+            // NOTE: a seat's write waits before it lands, so every racer reads the seats while
+            // the first holder's write is still open: only a lock decides who gets in then.
+            connection
+                .query(
+                    "CREATE FUNCTION slow_seat() RETURNS trigger LANGUAGE plpgsql AS
+                       $$ BEGIN PERFORM pg_sleep(0.3); RETURN NEW; END $$;
+                     CREATE TRIGGER slow_seat BEFORE INSERT ON session_participant
+                       FOR EACH ROW EXECUTE FUNCTION slow_seat();",
+                )
+                .unprepared()
+                .await?;
+        }
+        Ok(())
+    }
+
+    fn salted_hmac(salt: &str, value: &[u8]) -> Vec<u8> {
+        let key = Sha256::digest(format!("{salt}{SECRET}").as_bytes());
+        let mut mac = Hmac::<Sha256>::new_from_slice(&key).expect("HMAC takes a key of any length");
+        mac.update(value);
+        mac.finalize().into_bytes().to_vec()
+    }
+
+    fn hex(bytes: &[u8]) -> String {
+        bytes
+            .iter()
+            .flat_map(|byte| [byte >> 4, byte & 0x0f])
+            .filter_map(|nibble| char::from_digit(u32::from(nibble), 16))
+            .collect()
+    }
+
+    /// What `django.contrib.sessions` stores for a signed-in user, signed as Django signs it.
+    fn session_data(user_id: i64) -> String {
+        let auth_hash = hex(&salted_hmac(
+            "django.contrib.auth.models.AbstractBaseUser.get_session_auth_hash",
+            PASSWORD.as_bytes(),
+        ));
+        let payload = format!(r#"{{"_auth_user_id":"{user_id}","_auth_user_hash":"{auth_hash}"}}"#);
+        let value = format!("{}:1tUZ7a", URL_SAFE_NO_PAD.encode(payload));
+        let signature = URL_SAFE_NO_PAD.encode(salted_hmac(
+            "django.contrib.sessions.SessionStoresigner",
+            value.as_bytes(),
+        ));
+        format!("{value}:{signature}")
+    }
+
+    fn session_key(user_id: i64) -> String {
+        format!("racer-{user_id}-session-key")
+    }
+
+    /// A sphere with one event whose enrollment is open, and the people who race.
+    async fn seed() -> laravel::Result<()> {
+        build_schema().await?;
+        db::query!(
+            "INSERT INTO django_site (id, name, domain) VALUES (1, 'Seats', 'seats.test');
+             INSERT INTO sphere (id, name, site_id, allow_facilitator_session_edit, logo, logo_original_name,
+                   encounters_policy, event_cover_buttons_at_bottom, visibility, parley_enabled,
+                   parley_events_enabled, parley_organizers_enabled, require_session_space)
+             VALUES (1, 'Seats', 1, FALSE, '', '', 'disabled', FALSE, 'public', FALSE, FALSE, FALSE, FALSE);
+             INSERT INTO event (id, name, slug, description, start_time, end_time, sphere_id, cover_image, logo,
+                   auto_confirm_sessions, use_session_cover_placeholders, use_participants_label,
+                   cover_image_original_name, logo_original_name, address, visibility)
+             VALUES (1, 'Con', 'con', '', '2998-05-01 08:00:00', '2998-05-03 20:00:00', 1, '', '',
+                   FALSE, FALSE, FALSE, '', '', '', 'public');
+             INSERT INTO enrollment_config (id, start_time, end_time, percentage_slots, event_id, limit_to_end_time,
+                   banner_text, max_waitlist_sessions, restrict_to_configured_users, allow_anonymous_enrollment)
+             VALUES (1, '2000-01-01 00:00:00', '2998-04-30 00:00:00', 100, 1, FALSE, '', 0, FALSE, FALSE);"
+        )
+        .unprepared()
+        .await?;
+        for id in 1..=RACERS {
+            let (email, username, key, data) = (
+                format!("racer{id}@seats.test"),
+                format!("racer{id}"),
+                session_key(id),
+                session_data(id),
+            );
+            db::query!(
+                "INSERT INTO \"user\" (id, password, is_superuser, date_joined, email, is_active, is_staff, name, slug,
+                       user_type, username, discord_username, avatar_url, claim_token, email_verified,
+                       pending_email, age_band, privacy_revision, language, avatar_source, uploaded_avatar)
+                 VALUES ({id}, {PASSWORD}, FALSE, '2000-01-01 00:00:00', {email}, TRUE, FALSE, {username},
+                       {username}, 'active', {username}, '', '', '', TRUE, '', '',
+                       '00000000-0000-0000-0000-000000000000', 'en', 'gravatar', '')"
+            )
+            .insert()
+            .await?;
+            db::query!(
+                "INSERT INTO django_session (session_key, session_data, expire_date)
+                 VALUES ({key}, {data}, '2999-01-01 00:00:00')"
+            )
+            .insert()
+            .await?;
+        }
+        Ok(())
+    }
+
+    /// An accepted session of the event with `limit` seats, on the agenda from `start` to `end`.
+    async fn insert_session(id: i64, limit: i64, start: &str, end: &str) -> laravel::Result<()> {
+        let slug = format!("session-{id}");
+        db::query!(
+            "INSERT INTO session (id, title, slug, description, creation_time, modification_time, participants_limit,
+                 min_age, status, contact_email, duration, cover_image, event_id, ident, cover_image_original_name,
+                 facilitator_name, schedule_confirmed, contact_language)
+             VALUES ({id}, {slug}, {slug}, '', '2000-01-01 00:00:00', '2000-01-01 00:00:00', {limit}, 0,
+                 'accepted', '', '', '', 1, {slug}, '', '', TRUE, 'en')"
+        )
+        .insert()
+        .await?;
+        // NOTE: literals, which either database reads as a time; a text parameter is no time to Postgres.
+        let sql = format!(
+            "INSERT INTO agenda_item (id, session_id, start_time, end_time) VALUES ({id}, {id}, '{start}', '{end}')"
+        );
+        db::default_connection()?
+            .query(db::sqlx::AssertSqlSafe(sql))
+            .insert()
+            .await?;
+        Ok(())
+    }
+
+    /// The enroll page's one-click footer: `user_id` asks for a seat in `session_id`.
+    async fn enroll(app: &Application, session_id: i64, user_id: i64) -> TestResponse {
+        app.post(format!("/event/con/session/{session_id}/enrollment/"))
+            .cookie("sessionid", session_key(user_id))
+            .header("x-enroll-footer", "1")
+            .form([(format!("user_{user_id}"), "enroll")])
+            .await
+    }
+
+    async fn confirmed(sql: &'static str, id: i64) -> laravel::Result<i64> {
+        let found = db::default_connection()?.query(sql).bind(id).scalar::<i64>().await?;
+        Ok(found.unwrap_or_default())
+    }
+
+    #[laravel::test(app = seats_app)]
+    async fn the_last_seat_goes_to_one_of_many_at_once(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_session(1, 1, "2998-05-01 10:00:00", "2998-05-01 11:00:00").await?;
+
+        let responses = tokio::join!(
+            enroll(&app, 1, 1),
+            enroll(&app, 1, 2),
+            enroll(&app, 1, 3),
+            enroll(&app, 1, 4),
+            enroll(&app, 1, 5),
+            enroll(&app, 1, 6),
+        );
+        for response in [
+            responses.0,
+            responses.1,
+            responses.2,
+            responses.3,
+            responses.4,
+            responses.5,
+        ] {
+            response.assert_status(200);
+        }
+
+        let seated = confirmed(
+            "SELECT COUNT(*) FROM session_participant WHERE session_id = $1 AND status = 'confirmed'",
+            1,
+        )
+        .await?;
+        assert_eq!(seated, 1, "one seat, one person in it");
+        Ok(())
+    }
+
+    #[laravel::test(app = seats_app)]
+    async fn one_person_racing_into_two_overlapping_sessions_gets_one_seat(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_session(1, 5, "2998-05-01 10:00:00", "2998-05-01 12:00:00").await?;
+        insert_session(2, 5, "2998-05-01 11:00:00", "2998-05-01 13:00:00").await?;
+
+        for user_id in 1..=RACERS {
+            let (first, second) = tokio::join!(enroll(&app, 1, user_id), enroll(&app, 2, user_id));
+            first.assert_status(200);
+            second.assert_status(200);
+        }
+
+        for user_id in 1..=RACERS {
+            let seats = confirmed(
+                "SELECT COUNT(*) FROM session_participant WHERE user_id = $1 AND status = 'confirmed'",
+                user_id,
+            )
+            .await?;
+            assert_eq!(seats, 1, "racer {user_id} holds one of the two overlapping seats");
+        }
+        Ok(())
+    }
+
+    async fn shadowban(owner: i64, target: i64) -> laravel::Result<()> {
+        db::query!(
+            "INSERT INTO shadowban (created_at, owner_id, target_id) VALUES ('2000-01-01 00:00:00', {owner}, {target})"
+        )
+        .insert()
+        .await?;
+        Ok(())
+    }
+
+    /// `owner`'s two login-less companions, 11 and 12, and one pass for the whole household.
+    async fn insert_companions_with_one_pass(owner: i64) -> laravel::Result<()> {
+        for id in [11, 12] {
+            let username = format!("companion{id}");
+            db::query!(
+                "INSERT INTO \"user\" (id, password, is_superuser, date_joined, email, is_active, is_staff, name, slug,
+                       user_type, username, discord_username, avatar_url, claim_token, email_verified,
+                       pending_email, age_band, privacy_revision, language, avatar_source, uploaded_avatar, manager_id)
+                 VALUES ({id}, {PASSWORD}, FALSE, '2000-01-01 00:00:00', '', TRUE, FALSE, {username},
+                       {username}, 'connected', {username}, '', '', '', FALSE, '', '',
+                       '00000000-0000-0000-0000-000000000000', 'en', 'gravatar', '', {owner})"
+            )
+            .insert()
+            .await?;
+        }
+        let email = format!("racer{owner}@seats.test");
+        db::query!(
+            "INSERT INTO user_enrollment_config (id, user_email, allowed_slots, fetched_from_api, enrollment_config_id)
+             VALUES (1, {email}, 1, FALSE, 1)"
+        )
+        .insert()
+        .await?;
+        Ok(())
+    }
+
+    async fn told(recipient: i64) -> laravel::Result<Vec<String>> {
+        let rows: Vec<(String,)> = db::default_connection()?
+            .query(
+                "SELECT title FROM notification WHERE kind = 'shadowbanned_signup' AND recipient_id = $1 ORDER BY id",
+            )
+            .bind(recipient)
+            .select_as()
+            .await?;
+        Ok(rows.into_iter().map(|(title,)| title).collect())
+    }
+
+    /// Django's `notify_signups`: a fresh signup warns whoever shadowbanned the person and presents
+    /// a scheduled session in the event or plays in the session; nobody else, and not again on a
+    /// second submit. (A ban by the session's own host refuses the signup instead.)
+    #[laravel::test(app = seats_app)]
+    async fn a_signup_warns_who_shadowbanned_them_once(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_session(1, 5, "2998-05-01 10:00:00", "2998-05-01 11:00:00").await?;
+        insert_session(2, 5, "2998-05-02 10:00:00", "2998-05-02 11:00:00").await?;
+        db::query!("UPDATE session SET presenter_id = 1 WHERE id = 2")
+            .update()
+            .await?;
+        for owner in [1, 3, 4] {
+            shadowban(owner, 2).await?;
+        }
+        enroll(&app, 1, 3).await.assert_status(200);
+
+        enroll(&app, 1, 2).await.assert_status(200);
+        enroll(&app, 1, 2).await.assert_status(200);
+
+        assert_eq!(told(1).await?, ["A shadowbanned player joined Con"], "the presenter");
+        assert_eq!(
+            told(3).await?,
+            ["A shadowbanned player joined session-1 with you"],
+            "a player in the session"
+        );
+        assert!(told(4).await?.is_empty(), "nobody outside the event");
+        assert!(told(2).await?.is_empty(), "nor the player who signed up");
+        let mails = confirmed("SELECT COUNT(*) FROM rust_job WHERE kind = 'mail' AND $1 = 1", 1).await?;
+        assert_eq!(mails, 2, "a mail each to a proven address");
+        Ok(())
+    }
+
+    /// A `status` row for `user_id` in `session_id`.
+    async fn insert_participant(session_id: i64, user_id: i64, status: &str) -> laravel::Result<()> {
+        db::query!(
+            "INSERT INTO session_participant (creation_time, modification_time, status, session_id, user_id, claim_token)
+             VALUES ('2000-01-01 00:00:00', '2000-01-01 00:00:00', {status}, {session_id}, {user_id}, '')"
+        )
+        .insert()
+        .await?;
+        Ok(())
+    }
+
+    /// On Postgres a promotion waits before it lands, so the other refill reads the household's
+    /// seats while this one's write is still open: only a lock on the pass owner orders them.
+    async fn slow_promotions() -> laravel::Result<()> {
+        let connection = db::default_connection()?;
+        if connection.driver() == db::Driver::Postgres {
+            connection
+                .query(
+                    "CREATE FUNCTION slow_promotion() RETURNS trigger LANGUAGE plpgsql AS
+                       $$ BEGIN PERFORM pg_sleep(0.3); RETURN NEW; END $$;
+                     CREATE TRIGGER slow_promotion BEFORE UPDATE ON session_participant
+                       FOR EACH ROW WHEN (OLD.status = 'waiting' AND NEW.status = 'confirmed')
+                       EXECUTE FUNCTION slow_promotion();",
+                )
+                .unprepared()
+                .await?;
+        }
+        Ok(())
+    }
+
+    /// The one-click footer: `user_id` gives up their seat in `session_id`.
+    async fn cancel(app: &Application, session_id: i64, user_id: i64) -> TestResponse {
+        app.post(format!("/event/con/session/{session_id}/enrollment/"))
+            .cookie("sessionid", session_key(user_id))
+            .header("x-enroll-footer", "1")
+            .form([(format!("user_{user_id}"), "cancel")])
+            .await
+    }
+
+    /// Two seats freed at once in two sessions each go to a waiting companion of one owner who
+    /// holds one pass: the refills spend that pass once, since each locks the pass owner as well
+    /// as the waiter.
+    #[laravel::test(app = seats_app)]
+    async fn two_freed_seats_do_not_spend_one_pass_twice(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_companions_with_one_pass(1).await?;
+        insert_session(1, 1, "2998-05-01 10:00:00", "2998-05-01 11:00:00").await?;
+        insert_session(2, 1, "2998-05-02 10:00:00", "2998-05-02 11:00:00").await?;
+        insert_participant(1, 2, "confirmed").await?;
+        insert_participant(2, 3, "confirmed").await?;
+        insert_participant(1, 11, "waiting").await?;
+        insert_participant(2, 12, "waiting").await?;
+        slow_promotions().await?;
+
+        let (first, second) = tokio::join!(cancel(&app, 1, 2), cancel(&app, 2, 3));
+
+        first.assert_status(200);
+        second.assert_status(200);
+        let promoted = confirmed(
+            "SELECT COUNT(*) FROM session_participant WHERE user_id IN (11, 12) AND status = 'confirmed' AND $1 = 1",
+            1,
+        )
+        .await?;
+        assert_eq!(promoted, 1, "the owner's one pass seats one companion");
+        Ok(())
+    }
+
+    /// Racer `leader`'s party 1, with `members` joined as `(user id, consent mode)`.
+    async fn insert_party(leader: i64, members: &[(i64, &str)]) -> laravel::Result<()> {
+        db::query!(
+            "INSERT INTO party (id, name, created_at, leader_id, invite_token)
+             VALUES (1, 'Crew', '2000-01-01 00:00:00', {leader}, 'crew-token')"
+        )
+        .insert()
+        .await?;
+        for &(member, consent) in members {
+            db::query!(
+                "INSERT INTO party_membership (consent_mode, status, member_id, party_id)
+                 VALUES ({consent}, 'active', {member}, 1)"
+            )
+            .insert()
+            .await?;
+        }
+        Ok(())
+    }
+
+    /// The enroll page's desired-state form, as `leader` sends it with only `members` ticked.
+    async fn enroll_members(app: &Application, session_id: i64, leader: i64, members: &[i64]) -> TestResponse {
+        let mut form = vec![("enroll_mode".to_owned(), "desired".to_owned())];
+        form.extend(
+            members
+                .iter()
+                .map(|member| (format!("user_{member}"), "include".to_owned())),
+        );
+        app.post(format!("/event/con/session/{session_id}/enrollment/"))
+            .cookie("sessionid", session_key(leader))
+            .form(form)
+            .await
+    }
+
+    async fn statuses_of(session_id: i64) -> laravel::Result<Vec<(i64, String, Option<i64>, String)>> {
+        db::default_connection()?
+            .query(
+                "SELECT user_id, status, party_id, claim_token FROM session_participant
+                  WHERE session_id = $1 ORDER BY user_id",
+            )
+            .bind(session_id)
+            .select_as()
+            .await
+    }
+
+    async fn bells(recipient: i64) -> laravel::Result<Vec<(String, String, String)>> {
+        db::default_connection()?
+            .query("SELECT kind, title, url FROM notification WHERE recipient_id = $1 ORDER BY id")
+            .bind(recipient)
+            .select_as()
+            .await
+    }
+
+    /// The held seat's claim window in whole minutes, from its offer to its deadline.
+    async fn held_minutes(session_id: i64, user_id: i64) -> laravel::Result<i64> {
+        let row: Option<(app::stamp::Stamp, app::stamp::Stamp)> = db::default_connection()?
+            .query(
+                "SELECT offered_at, offer_expires_at FROM session_participant
+                  WHERE session_id = $1 AND user_id = $2 AND status = 'offered'",
+            )
+            .bind(session_id)
+            .bind(user_id)
+            .select_one_as()
+            .await?;
+        let (offered, expires) = row.ok_or_else(|| laravel::Error::msg("no held seat"))?;
+        let instant = |stamp: &app::stamp::Stamp| format!("{stamp}Z").parse::<laravel::time::Timestamp>();
+        let (from, to) = (instant(&offered), instant(&expires));
+        let span = from.and_then(|from| to.map(|to| to.duration_since(from).as_secs() / 60));
+        span.map_err(|error| laravel::Error::msg(error.to_string()))
+    }
+
+    /// Django's `read_offer_claim_window`: a held seat lasts its category's
+    /// `offer_claim_window`, and a session without a category the 24 hours default.
+    #[laravel::test(app = seats_app)]
+    async fn a_held_seat_lasts_its_categorys_claim_window(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_session(1, 5, "2998-05-01 10:00:00", "2998-05-01 11:00:00").await?;
+        insert_session(2, 5, "2998-05-02 10:00:00", "2998-05-02 11:00:00").await?;
+        db::query!(
+            "INSERT INTO proposal_category (id, name, slug, max_participants_limit, min_participants_limit, event_id,
+                   durations, description, offer_claim_window, promotion_mode, asks_availability)
+             VALUES (1, 'RPG', 'rpg', 6, 1, 1, '[]', '', CAST('7200000000 microseconds' AS INTERVAL), 'auto', FALSE);
+             UPDATE session SET category_id = 1 WHERE id = 2;"
+        )
+        .unprepared()
+        .await?;
+        insert_party(1, &[(3, "accept_invites")]).await?;
+
+        for session_id in [1, 2] {
+            enroll_members(&app, session_id, 1, &[3])
+                .await
+                .assert_redirect_to("/event/con/");
+        }
+
+        assert_eq!(held_minutes(1, 3).await?, 24 * 60, "no category: Django's default day");
+        assert_eq!(held_minutes(2, 3).await?, 120, "the category's two hours");
+        Ok(())
+    }
+
+    /// Django's fixed `notify_party_enrolled`: a member the leader puts on the waiting list is
+    /// told so, in their own language, and never that they have a confirmed spot.
+    #[laravel::test(app = seats_app)]
+    async fn a_waitlisted_member_is_told_they_wait(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_session(1, 5, "2998-05-01 10:00:00", "2998-05-01 11:00:00").await?;
+        insert_party(1, &[(2, "accept_by_default"), (3, "accept_by_default")]).await?;
+        db::query!("UPDATE \"user\" SET language = 'pl' WHERE id = 3")
+            .update()
+            .await?;
+
+        app.post("/event/con/session/1/enrollment/")
+            .cookie("sessionid", session_key(1))
+            .form([("user_2", "enroll"), ("user_3", "waitlist")])
+            .await
+            .assert_redirect_to("/event/con/");
+
+        let rows = statuses_of(1).await?;
+        assert_eq!((rows[1].0, rows[1].1.as_str()), (3, "waiting"), "{rows:?}");
+        assert_eq!(
+            bells(2).await?.first().map(|bell| bell.1.clone()),
+            Some("racer1 enrolled you in session-1".to_owned()),
+            "the seated member hears of their seat"
+        );
+        assert_eq!(
+            bells(3).await?.first().map(|bell| bell.1.clone()),
+            Some("racer1 zapisuje Cię na listę oczekujących na session-1".to_owned()),
+            "the waiting member hears they wait"
+        );
+        let body = db::default_connection()?
+            .query("SELECT body FROM notification WHERE recipient_id = $1")
+            .bind(3)
+            .scalar::<String>()
+            .await?
+            .unwrap_or_default();
+        assert!(body.starts_with("Damy Ci znać"), "{body}");
+        Ok(())
+    }
+
+    /// Django's `MemberEnrollmentService` for a led party: a member who lets the leader sign
+    /// them up is seated and told; one who asks first gets a seat held under a claim token, is
+    /// told how to claim it, and the claim seats them.
+    #[laravel::test(app = seats_app)]
+    async fn a_leader_seats_one_member_and_holds_a_seat_for_the_other(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_session(1, 5, "2998-05-01 10:00:00", "2998-05-01 11:00:00").await?;
+        insert_party(1, &[(2, "accept_by_default"), (3, "accept_invites")]).await?;
+
+        enroll_members(&app, 1, 1, &[2, 3])
+            .await
+            .assert_redirect_to("/event/con/");
+
+        let rows = statuses_of(1).await?;
+        assert_eq!(rows.len(), 2, "the two members, not the leader: {rows:?}");
+        assert_eq!((rows[0].0, rows[0].1.as_str(), rows[0].2), (2, "confirmed", Some(1)));
+        assert_eq!((rows[1].0, rows[1].1.as_str(), rows[1].2), (3, "offered", Some(1)));
+        let token = rows[1].3.clone();
+        assert_eq!(token.len(), 64, "a claim token of Django's length");
+        assert_eq!(
+            bells(2).await?,
+            [(
+                "party_enrolled".to_owned(),
+                "racer1 enrolled you in session-1".to_owned(),
+                "http://seats.test/event/con/?session=1".to_owned()
+            )]
+        );
+        assert_eq!(
+            bells(3).await?,
+            [(
+                "party_seat_held".to_owned(),
+                "racer1 saved you a seat in session-1".to_owned(),
+                format!("http://seats.test/offer/{token}/claim/")
+            )]
+        );
+        let deadline = confirmed(
+            "SELECT COUNT(*) FROM rust_job WHERE kind = 'expire_offer' AND $1 = 1",
+            1,
+        )
+        .await?;
+        assert_eq!(deadline, 1, "the hold's deadline is queued");
+
+        app.post(format!("/offer/{token}/claim/"))
+            .cookie("sessionid", session_key(3))
+            .await
+            .assert_redirect();
+        assert_eq!(statuses_of(1).await?[1].1, "confirmed", "the claim seats the member");
+        Ok(())
+    }
+
+    /// A party the viewer neither leads nor belongs to is refused, and nothing is written.
+    #[laravel::test(app = seats_app)]
+    async fn a_party_not_the_viewers_is_refused(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_session(1, 5, "2998-05-01 10:00:00", "2998-05-01 11:00:00").await?;
+        insert_party(1, &[(2, "accept_by_default")]).await?;
+
+        let response = app
+            .post("/event/con/session/1/enrollment/")
+            .cookie("sessionid", session_key(4))
+            .form([("enroll_mode", "desired"), ("party", "1"), ("user_2", "include")])
+            .await;
+
+        response.assert_redirect_to("/event/con/session/1/enrollment/");
+        assert!(
+            statuses_of(1).await?.is_empty(),
+            "nobody seated through someone else's party"
+        );
+        Ok(())
+    }
+
+    /// A held seat takes a seat under the same lock as a signup: with one seat left, a leader
+    /// holding it for a member and someone else taking it at once leave one person in it.
+    #[laravel::test(app = seats_app)]
+    async fn a_held_seat_and_a_signup_race_for_the_last_seat(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_session(1, 1, "2998-05-01 10:00:00", "2998-05-01 11:00:00").await?;
+        insert_party(1, &[(3, "accept_invites")]).await?;
+
+        let (held, taken) = tokio::join!(enroll_members(&app, 1, 1, &[3]), enroll(&app, 1, 4));
+
+        held.assert_redirect();
+        taken.assert_status(200);
+        let occupied = confirmed(
+            "SELECT COUNT(*) FROM session_participant WHERE session_id = $1 AND status IN ('confirmed', 'offered')",
+            1,
+        )
+        .await?;
+        assert_eq!(occupied, 1, "one seat, one person in it or held for them");
+        Ok(())
+    }
+
+    /// The footer's Cancel answers at once on the page, so the browser may leave before the
+    /// server does: a closed tab or a navigation drops the connection while the write is open.
+    /// Django finishes a request whatever its client does; so does this server. On Postgres the
+    /// seat's delete waits before it lands, so the client is gone mid-transaction.
+    #[laravel::test(app = seats_app)]
+    async fn a_cancel_whose_client_leaves_mid_write_still_lands(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_session(1, 5, "2998-05-01 10:00:00", "2998-05-01 11:00:00").await?;
+        insert_participant(1, 1, "confirmed").await?;
+        let connection = db::default_connection()?;
+        if connection.driver() == db::Driver::Postgres {
+            connection
+                .query(
+                    "CREATE FUNCTION slow_release() RETURNS trigger LANGUAGE plpgsql AS
+                       $$ BEGIN PERFORM pg_sleep(0.3); RETURN OLD; END $$;
+                     CREATE TRIGGER slow_release BEFORE DELETE ON session_participant
+                       FOR EACH ROW EXECUTE FUNCTION slow_release();",
+                )
+                .unprepared()
+                .await?;
+        }
+
+        let left = tokio::time::timeout(std::time::Duration::from_millis(100), cancel(&app, 1, 1)).await;
+        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+
+        let held = confirmed(
+            "SELECT COUNT(*) FROM session_participant WHERE session_id = $1 AND user_id = 1",
+            1,
+        )
+        .await?;
+        assert_eq!(held, 0, "the seat is given back (client left first: {})", left.is_err());
+        Ok(())
+    }
+}
