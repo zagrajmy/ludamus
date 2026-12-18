@@ -331,6 +331,29 @@ _MEDIA_URL_RULE = (
 )
 
 
+_EMAIL_FLAG_OFF = frozenset({"", "false", "0", "no", "off"})
+
+
+def _email_flag(
+    config: dict[str, str | bool | int | dict[str, str]], name: str
+) -> bool:
+    return str(config.get(name, False)).lower() not in _EMAIL_FLAG_OFF
+
+
+def email_encryption(
+    config: dict[str, str | bool | int | dict[str, str]],
+) -> tuple[bool, bool]:
+    """Return (EMAIL_USE_TLS, EMAIL_USE_SSL) for a parsed EMAIL_URL.
+
+    Raises ImproperlyConfigured when the URL asks for both.
+    """
+    use_tls = _email_flag(config, "EMAIL_USE_TLS")
+    use_ssl = _email_flag(config, "EMAIL_USE_SSL")
+    if use_tls and use_ssl:
+        raise ImproperlyConfigured("EMAIL_URL: choose one of TLS and SSL, not both.")
+    return use_tls, use_ssl
+
+
 def media_url_is_local(media_url: str) -> bool:
     """Say whether this process serves the media itself, off its own domain."""
     parts = urlsplit(media_url)
@@ -624,7 +647,7 @@ EMAIL_HOST = _EMAIL_CONFIG.get("EMAIL_HOST", "")
 EMAIL_PORT = _EMAIL_CONFIG.get("EMAIL_PORT", 25)
 EMAIL_HOST_USER = _EMAIL_CONFIG.get("EMAIL_HOST_USER", "")
 EMAIL_HOST_PASSWORD = _EMAIL_CONFIG.get("EMAIL_HOST_PASSWORD", "")
-EMAIL_USE_TLS = _EMAIL_CONFIG.get("EMAIL_USE_TLS", False)
+EMAIL_USE_TLS, EMAIL_USE_SSL = email_encryption(_EMAIL_CONFIG)
 # Set only by the filemail:// (file-based) dev transport; ignored otherwise.
 EMAIL_FILE_PATH = _EMAIL_CONFIG.get("EMAIL_FILE_PATH")
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL")

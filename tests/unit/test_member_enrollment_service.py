@@ -798,6 +798,24 @@ class TestSubmitExplicit:
                 session_id=_SESSION_ID,
                 session_title="Smoki",
                 event_slug="konwent",
+                waitlisted=False,
+            )
+        )
+
+    def test_a_member_put_on_the_waiting_list_is_told_so(self):
+        peers = _peers(parties=_led_party())
+
+        outcome = _submit(FakeSeats(), peers, {_MEMBER.pk: "waitlist"})
+
+        assert outcome == MemberEnrollOutcome(waitlisted=["Mira"])
+        peers.parties.announce_member_enrolled.assert_called_once_with(
+            PartyEnrolledNotification(
+                recipient_user_id=_MEMBER.pk,
+                actor_name="Vera",
+                session_id=_SESSION_ID,
+                session_title="Smoki",
+                event_slug="konwent",
+                waitlisted=True,
             )
         )
 
