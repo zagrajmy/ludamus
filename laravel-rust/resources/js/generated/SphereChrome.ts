@@ -2,9 +2,4 @@
 import type { EventOption } from "./EventOption";
 import type { EventStatus } from "./EventStatus";
 
-export type SphereChrome = {
-  events: Array<EventOption>;
-  event: EventOption | null;
-  parleyModerates: boolean;
-  eventStatus: EventStatus | null;
-};
+export type SphereChrome = { events: Array<EventOption>, event: EventOption | null, parleyModerates: boolean, eventStatus: EventStatus | null, };

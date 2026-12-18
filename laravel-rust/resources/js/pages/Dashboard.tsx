@@ -9,7 +9,7 @@ import { ConfirmDialog } from "../components/ConfirmDialog";
 import { CreateControl } from "../components/CreateControl";
 import { CsrfField } from "../components/CsrfField";
 import { Icon } from "../components/Icon";
-import { bellAlertMini, checkMini, megaphoneOutline } from "../components/icons";
+import { bellAlertOutline, checkMini, megaphoneOutline } from "../components/icons";
 import { translator, useT } from "../i18n";
 import { Shell, type ShellProps } from "../layouts/Shell";
 
@@ -176,7 +176,7 @@ function SphereCard({
             className="btn btn-primary px-3 py-1.5 text-xs gap-1.5 rounded-xl"
             onClick={() => ask(sphere)}
           >
-            <Icon icon={bellAlertMini} className="w-4 h-4" />
+            <Icon icon={bellAlertOutline} className="w-3.5 h-3.5" />
             <span className="btn-label">{t("Subscribe")}</span>
           </button>
         </div>

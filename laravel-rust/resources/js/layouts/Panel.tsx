@@ -25,6 +25,7 @@ import {
   printerOutline,
   rectangleStackOutline,
   shieldCheckOutline,
+  receiptPercentOutline,
   tagOutline,
   ticketOutline,
   userGroupOutline,
@@ -252,7 +253,12 @@ function eventCategories(
           label: t("Facilitators"),
           nav: "facilitators",
         },
-        { href: `${base}/discounts/`, icon: tagOutline, label: t("Discounts"), nav: "discounts" },
+        {
+          href: `${base}/discounts/`,
+          icon: receiptPercentOutline,
+          label: t("Discounts"),
+          nav: "discounts",
+        },
         {
           href: `${base}/import/`,
           icon: arrowDownTrayOutline,

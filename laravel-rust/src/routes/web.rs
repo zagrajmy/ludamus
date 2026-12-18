@@ -246,7 +246,14 @@ fn crowd_routes(route: &mut Router) {
     route.post("/crowd/profile/companions/", parties::create_companion);
     route.post("/crowd/profile/companions/{slug}/do/update", parties::update_companion);
     claim_and_panel_routes(route);
-    route.get("/command-menu/", crate::http::handlers::command_menu::show);
+    // NOTE: every page fetches this on its own, on a pointer over the search button. A request
+    // that saves the session rewrites all of it, so one still in flight when a form post
+    // flashed its toast would save its older copy over the toast. This one neither reads nor
+    // writes the session: the viewer comes from Django's `sessionid`.
+    route
+        .get("/command-menu/", crate::http::handlers::command_menu::show)
+        .without_middleware::<laravel::http::middleware::PreventRequestForgery>()
+        .without_middleware::<laravel::session::StartSession>();
     route.get("/tools/{slug}/", crate::http::handlers::tools::show);
 }
 
