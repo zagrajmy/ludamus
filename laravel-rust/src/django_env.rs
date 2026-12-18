@@ -151,6 +151,7 @@ pub fn check(env: &Env) -> Result<(), Vec<String>> {
         // Django's `inits.config.scheduler_mode`; the value is the operator's own typo.
         problems.push(format!("SCHEDULER_MODE must be one of dbos, cron, not '{mode}'."));
     }
+    problems.extend(crate::rollout::problems(|key| get(env, key)));
     if let Some(rate) = get(env, "LOG_SAMPLE_RATE")
         && let Err(problem) = crate::log_shipping::parse_rate(&rate)
     {

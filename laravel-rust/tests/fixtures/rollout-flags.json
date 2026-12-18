@@ -1,0 +1,798 @@
+{
+  "spheres": [
+    {
+      "id": 1,
+      "host": "zagrajmy.net"
+    },
+    {
+      "id": 7,
+      "host": "council.zagrajmy.net"
+    },
+    {
+      "id": 8,
+      "host": "Guild.Zagrajmy.net"
+    },
+    {
+      "id": 12,
+      "host": "konwent.example.org"
+    },
+    {
+      "id": 70,
+      "host": "ludamus.localhost:8000"
+    }
+  ],
+  "cases": [
+    {
+      "name": "one host",
+      "flag": {
+        "key": "rust-backend",
+        "active": true,
+        "filters": {
+          "groups": [
+            {
+              "properties": [
+                {
+                  "key": "sphere_host",
+                  "type": "person",
+                  "operator": "exact",
+                  "value": [
+                    "council.zagrajmy.net"
+                  ]
+                }
+              ],
+              "rollout_percentage": 100
+            }
+          ]
+        }
+      },
+      "sdk": [
+        false,
+        true,
+        false,
+        false,
+        false
+      ]
+    },
+    {
+      "name": "two hosts",
+      "flag": {
+        "key": "rust-backend",
+        "active": true,
+        "filters": {
+          "groups": [
+            {
+              "properties": [
+                {
+                  "key": "sphere_host",
+                  "type": "person",
+                  "operator": "exact",
+                  "value": [
+                    "council.zagrajmy.net",
+                    "konwent.example.org"
+                  ]
+                }
+              ],
+              "rollout_percentage": 100
+            }
+          ]
+        }
+      },
+      "sdk": [
+        false,
+        true,
+        false,
+        true,
+        false
+      ]
+    },
+    {
+      "name": "a host as plain text",
+      "flag": {
+        "key": "rust-backend",
+        "active": true,
+        "filters": {
+          "groups": [
+            {
+              "properties": [
+                {
+                  "key": "sphere_host",
+                  "type": "person",
+                  "operator": "exact",
+                  "value": "zagrajmy.net"
+                }
+              ],
+              "rollout_percentage": 100
+            }
+          ]
+        }
+      },
+      "sdk": [
+        true,
+        false,
+        false,
+        false,
+        false
+      ]
+    },
+    {
+      "name": "a host in another letter case",
+      "flag": {
+        "key": "rust-backend",
+        "active": true,
+        "filters": {
+          "groups": [
+            {
+              "properties": [
+                {
+                  "key": "sphere_host",
+                  "type": "person",
+                  "operator": "exact",
+                  "value": [
+                    "GUILD.zagrajmy.NET"
+                  ]
+                }
+              ],
+              "rollout_percentage": 100
+            }
+          ]
+        }
+      },
+      "sdk": [
+        false,
+        false,
+        true,
+        false,
+        false
+      ]
+    },
+    {
+      "name": "a host with a port",
+      "flag": {
+        "key": "rust-backend",
+        "active": true,
+        "filters": {
+          "groups": [
+            {
+              "properties": [
+                {
+                  "key": "sphere_host",
+                  "type": "person",
+                  "operator": "exact",
+                  "value": [
+                    "ludamus.localhost:8000"
+                  ]
+                }
+              ],
+              "rollout_percentage": 100
+            }
+          ]
+        }
+      },
+      "sdk": [
+        false,
+        false,
+        false,
+        false,
+        true
+      ]
+    },
+    {
+      "name": "an id as a number",
+      "flag": {
+        "key": "rust-backend",
+        "active": true,
+        "filters": {
+          "groups": [
+            {
+              "properties": [
+                {
+                  "key": "sphere_id",
+                  "type": "person",
+                  "operator": "exact",
+                  "value": 7
+                }
+              ],
+              "rollout_percentage": 100
+            }
+          ]
+        }
+      },
+      "sdk": [
+        false,
+        true,
+        false,
+        false,
+        false
+      ]
+    },
+    {
+      "name": "ids as text",
+      "flag": {
+        "key": "rust-backend",
+        "active": true,
+        "filters": {
+          "groups": [
+            {
+              "properties": [
+                {
+                  "key": "sphere_id",
+                  "type": "person",
+                  "operator": "exact",
+                  "value": [
+                    "7",
+                    "12"
+                  ]
+                }
+              ],
+              "rollout_percentage": 100
+            }
+          ]
+        }
+      },
+      "sdk": [
+        false,
+        true,
+        false,
+        true,
+        false
+      ]
+    },
+    {
+      "name": "an id is not a prefix of another",
+      "flag": {
+        "key": "rust-backend",
+        "active": true,
+        "filters": {
+          "groups": [
+            {
+              "properties": [
+                {
+                  "key": "sphere_id",
+                  "type": "person",
+                  "operator": "exact",
+                  "value": [
+                    "70"
+                  ]
+                }
+              ],
+              "rollout_percentage": 100
+            }
+          ]
+        }
+      },
+      "sdk": [
+        false,
+        false,
+        false,
+        false,
+        true
+      ]
+    },
+    {
+      "name": "every host but one",
+      "flag": {
+        "key": "rust-backend",
+        "active": true,
+        "filters": {
+          "groups": [
+            {
+              "properties": [
+                {
+                  "key": "sphere_host",
+                  "type": "person",
+                  "operator": "is_not",
+                  "value": [
+                    "zagrajmy.net"
+                  ]
+                }
+              ],
+              "rollout_percentage": 100
+            }
+          ]
+        }
+      },
+      "sdk": [
+        false,
+        true,
+        true,
+        true,
+        true
+      ]
+    },
+    {
+      "name": "hosts containing",
+      "flag": {
+        "key": "rust-backend",
+        "active": true,
+        "filters": {
+          "groups": [
+            {
+              "properties": [
+                {
+                  "key": "sphere_host",
+                  "type": "person",
+                  "operator": "icontains",
+                  "value": "ZAGRAJMY"
+                }
+              ],
+              "rollout_percentage": 100
+            }
+          ]
+        }
+      },
+      "sdk": [
+        true,
+        true,
+        true,
+        false,
+        false
+      ]
+    },
+    {
+      "name": "hosts not containing",
+      "flag": {
+        "key": "rust-backend",
+        "active": true,
+        "filters": {
+          "groups": [
+            {
+              "properties": [
+                {
+                  "key": "sphere_host",
+                  "type": "person",
+                  "operator": "not_icontains",
+                  "value": "zagrajmy"
+                }
+              ],
+              "rollout_percentage": 100
+            }
+          ]
+        }
+      },
+      "sdk": [
+        false,
+        false,
+        false,
+        true,
+        true
+      ]
+    },
+    {
+      "name": "no operator means exact",
+      "flag": {
+        "key": "rust-backend",
+        "active": true,
+        "filters": {
+          "groups": [
+            {
+              "properties": [
+                {
+                  "key": "sphere_host",
+                  "type": "person",
+                  "value": [
+                    "council.zagrajmy.net"
+                  ]
+                }
+              ],
+              "rollout_percentage": 100
+            }
+          ]
+        }
+      },
+      "sdk": [
+        false,
+        true,
+        false,
+        false,
+        false
+      ]
+    },
+    {
+      "name": "no percentage means everyone matched",
+      "flag": {
+        "key": "rust-backend",
+        "active": true,
+        "filters": {
+          "groups": [
+            {
+              "properties": [
+                {
+                  "key": "sphere_host",
+                  "type": "person",
+                  "operator": "exact",
+                  "value": [
+                    "council.zagrajmy.net"
+                  ]
+                }
+              ],
+              "rollout_percentage": null
+            }
+          ]
+        }
+      },
+      "sdk": [
+        false,
+        true,
+        false,
+        false,
+        false
+      ]
+    },
+    {
+      "name": "everyone",
+      "flag": {
+        "key": "rust-backend",
+        "active": true,
+        "filters": {
+          "groups": [
+            {
+              "properties": [],
+              "rollout_percentage": 100
+            }
+          ]
+        }
+      },
+      "sdk": [
+        true,
+        true,
+        true,
+        true,
+        true
+      ]
+    },
+    {
+      "name": "everyone, no percentage",
+      "flag": {
+        "key": "rust-backend",
+        "active": true,
+        "filters": {
+          "groups": [
+            {
+              "properties": [],
+              "rollout_percentage": null
+            }
+          ]
+        }
+      },
+      "sdk": [
+        true,
+        true,
+        true,
+        true,
+        true
+      ]
+    },
+    {
+      "name": "a host or an id",
+      "flag": {
+        "key": "rust-backend",
+        "active": true,
+        "filters": {
+          "groups": [
+            {
+              "properties": [
+                {
+                  "key": "sphere_host",
+                  "type": "person",
+                  "operator": "exact",
+                  "value": [
+                    "council.zagrajmy.net"
+                  ]
+                }
+              ],
+              "rollout_percentage": 100
+            },
+            {
+              "properties": [
+                {
+                  "key": "sphere_id",
+                  "type": "person",
+                  "operator": "exact",
+                  "value": [
+                    12
+                  ]
+                }
+              ],
+              "rollout_percentage": 100
+            }
+          ]
+        }
+      },
+      "sdk": [
+        false,
+        true,
+        false,
+        true,
+        false
+      ]
+    },
+    {
+      "name": "a host and an id",
+      "flag": {
+        "key": "rust-backend",
+        "active": true,
+        "filters": {
+          "groups": [
+            {
+              "properties": [
+                {
+                  "key": "sphere_host",
+                  "type": "person",
+                  "operator": "icontains",
+                  "value": "zagrajmy.net"
+                },
+                {
+                  "key": "sphere_id",
+                  "type": "person",
+                  "operator": "is_not",
+                  "value": [
+                    1
+                  ]
+                }
+              ],
+              "rollout_percentage": 100
+            }
+          ]
+        }
+      },
+      "sdk": [
+        false,
+        true,
+        true,
+        false,
+        false
+      ]
+    },
+    {
+      "name": "switched off",
+      "flag": {
+        "key": "rust-backend",
+        "active": false,
+        "filters": {
+          "groups": [
+            {
+              "properties": [],
+              "rollout_percentage": 100
+            }
+          ]
+        }
+      },
+      "sdk": [
+        false,
+        false,
+        false,
+        false,
+        false
+      ]
+    },
+    {
+      "name": "no conditions",
+      "flag": {
+        "key": "rust-backend",
+        "active": true,
+        "filters": {
+          "groups": []
+        }
+      },
+      "sdk": [
+        false,
+        false,
+        false,
+        false,
+        false
+      ]
+    },
+    {
+      "name": "half of everyone",
+      "flag": {
+        "key": "rust-backend",
+        "active": true,
+        "filters": {
+          "groups": [
+            {
+              "properties": [],
+              "rollout_percentage": 50
+            }
+          ]
+        }
+      },
+      "sdk": [
+        true,
+        false,
+        false,
+        true,
+        true
+      ]
+    },
+    {
+      "name": "nobody by percentage",
+      "flag": {
+        "key": "rust-backend",
+        "active": true,
+        "filters": {
+          "groups": [
+            {
+              "properties": [],
+              "rollout_percentage": 0
+            }
+          ]
+        }
+      },
+      "sdk": [
+        false,
+        false,
+        false,
+        false,
+        false
+      ]
+    },
+    {
+      "name": "a variant",
+      "flag": {
+        "key": "rust-backend",
+        "active": true,
+        "filters": {
+          "groups": [
+            {
+              "properties": [],
+              "rollout_percentage": 100
+            }
+          ],
+          "multivariate": {
+            "variants": [
+              {
+                "key": "control",
+                "rollout_percentage": 50
+              },
+              {
+                "key": "rust",
+                "rollout_percentage": 50
+              }
+            ]
+          }
+        }
+      },
+      "sdk": [
+        "control",
+        "rust",
+        "rust",
+        "rust",
+        "control"
+      ]
+    },
+    {
+      "name": "a cohort",
+      "flag": {
+        "key": "rust-backend",
+        "active": true,
+        "filters": {
+          "groups": [
+            {
+              "properties": [
+                {
+                  "key": "id",
+                  "type": "cohort",
+                  "value": 3
+                }
+              ],
+              "rollout_percentage": 100
+            }
+          ]
+        }
+      },
+      "sdk": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ]
+    },
+    {
+      "name": "a regex",
+      "flag": {
+        "key": "rust-backend",
+        "active": true,
+        "filters": {
+          "groups": [
+            {
+              "properties": [
+                {
+                  "key": "sphere_host",
+                  "type": "person",
+                  "operator": "regex",
+                  "value": ".*\\.zagrajmy\\.net"
+                }
+              ],
+              "rollout_percentage": 100
+            }
+          ]
+        }
+      },
+      "sdk": [
+        false,
+        true,
+        false,
+        false,
+        false
+      ]
+    },
+    {
+      "name": "another property",
+      "flag": {
+        "key": "rust-backend",
+        "active": true,
+        "filters": {
+          "groups": [
+            {
+              "properties": [
+                {
+                  "key": "email",
+                  "type": "person",
+                  "operator": "exact",
+                  "value": [
+                    "a@example.org"
+                  ]
+                }
+              ],
+              "rollout_percentage": 100
+            }
+          ]
+        }
+      },
+      "sdk": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ]
+    },
+    {
+      "name": "a group flag",
+      "flag": {
+        "key": "rust-backend",
+        "active": true,
+        "filters": {
+          "groups": [
+            {
+              "properties": [],
+              "rollout_percentage": 100
+            }
+          ],
+          "aggregation_group_type_index": 0
+        }
+      },
+      "sdk": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ]
+    },
+    {
+      "name": "experience continuity",
+      "flag": {
+        "key": "rust-backend",
+        "active": true,
+        "filters": {
+          "groups": [
+            {
+              "properties": [],
+              "rollout_percentage": 100
+            }
+          ]
+        },
+        "ensure_experience_continuity": true
+      },
+      "sdk": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ]
+    }
+  ]
+}

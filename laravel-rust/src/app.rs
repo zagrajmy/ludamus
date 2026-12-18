@@ -42,7 +42,7 @@ pub fn configure() -> ApplicationBuilder {
             errors.report_all(crate::analytics::keep_fault);
         })
         .with_migrations(migrations())
-        .with_ticks(|ticks, _| schedule_ticks(ticks))
+        .with_ticks(|ticks, config| schedule_ticks(ticks, crate::rollout::poll_interval(config)))
         .with_commands(|commands, _| crate::console::register(commands))
         .with_routing(|routing, _| {
             routing.web(routes::web::routes).health("/up");
@@ -71,6 +71,7 @@ pub fn configure() -> ApplicationBuilder {
                 "django_language",
                 "csrftoken",
                 "ludamus.privacy",
+                "rollout",
             ]));
             middleware.prepend(crate::http::middleware::ParleyBody);
             middleware.prepend(crate::http::middleware::DjangoCsrfCookie);
@@ -78,6 +79,9 @@ pub fn configure() -> ApplicationBuilder {
             middleware.prepend(crate::http::middleware::ImmutableBuildAssets);
             middleware.prepend(crate::http::middleware::SecurityHeaders);
             middleware.prepend(crate::analytics::ReportFaults);
+            // NOTE: outside everything but the event and the write task: a request for Django
+            // meets none of this server's checks, and Django's faults are Django's to report.
+            middleware.prepend(crate::rollout::FrontDoor);
             middleware.prepend(crate::wide_event::WideEvent);
             // NOTE: outermost, so the whole stack (the wide event included) outlives a departed client.
             middleware.prepend(crate::http::middleware::FinishWrites);
@@ -95,7 +99,7 @@ pub fn create() -> Application {
     configure().create()
 }
 
-fn schedule_ticks(ticks: &mut laravel::task::Ticks) {
+fn schedule_ticks(ticks: &mut laravel::task::Ticks, rollout_poll: laravel::time::SignedDuration) {
     // The job worker: every serving process claims due jobs (a commit that enqueues one
     // also wakes it at once); claims are atomic, so several processes are safe.
     ticks
@@ -108,6 +112,11 @@ fn schedule_ticks(ticks: &mut laravel::task::Ticks) {
         .every(laravel::time::SignedDuration::from_secs(1), crate::log_shipping::tick)
         .name("log-shipping")
         .run_on_shutdown()
+        .when(laravel::foundation::Host::is_server);
+    ticks
+        .every(rollout_poll, crate::rollout::tick)
+        .name("rollout")
+        .immediately()
         .when(laravel::foundation::Host::is_server);
     ticks
         .every(laravel::time::SignedDuration::from_mins(5), crate::session_files::tick)

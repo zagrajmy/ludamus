@@ -270,8 +270,17 @@ mod log_shipping {
     }
 
     /// What the Rust event carries that Django's does not: the framework's own request id, the
-    /// tail sampler's verdict, and the build and host Django keeps on the resource only.
-    const RUST_ONLY: [&str; 5] = ["request_id", "sample_rate", "keep_reason", "version", "instance"];
+    /// tail sampler's verdict, the build and host Django keeps on the resource only, and which
+    /// backend the rollout's front door chose, and why.
+    const RUST_ONLY: [&str; 7] = [
+        "request_id",
+        "sample_rate",
+        "keep_reason",
+        "version",
+        "instance",
+        "backend",
+        "rollout_reason",
+    ];
 
     #[laravel::test(app = shipping_app)]
     async fn a_page_ships_the_wide_event_django_ships_for_it(app: Application) -> laravel::Result<()> {
