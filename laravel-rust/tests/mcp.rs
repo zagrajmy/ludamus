@@ -3565,4 +3565,104 @@ mod mcp {
         );
         Ok(())
     }
+
+    /// NOTE: the seed names its spheres' and accounts' ids, which leaves Postgres's sequences
+    /// behind them; a row the application adds would take an id the seed already used.
+    async fn sequences_follow_the_seed() -> laravel::Result<()> {
+        let connection = db::default_connection()?;
+        if connection.driver() == db::Driver::Postgres {
+            for sql in [
+                r#"SELECT setval(pg_get_serial_sequence('"sphere"', 'id'), (SELECT MAX(id) FROM "sphere"))"#,
+                r#"SELECT setval(pg_get_serial_sequence('"user"', 'id'), (SELECT MAX(id) FROM "user"))"#,
+            ] {
+                connection.query(sql).scalar::<i64>().await?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Django admin's add forms for a sphere, an account, a ticket order and a chat report: the
+    /// columns the form leaves alone take Django's defaults, and what a new row names must be
+    /// there, in the sphere the call names where it sits in one.
+    #[laravel::test(app = mcp_app)]
+    async fn the_admins_add_forms_make_rows_with_djangos_defaults(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        sequences_follow_the_seed().await?;
+        let maintainer = maintainer();
+        let tool = |name: &str, arguments: Value| {
+            app.post("/mcp/")
+                .header("Authorization", &maintainer)
+                .json(call(name, &arguments))
+        };
+        let not_found = "Resource not found";
+
+        tool("create_sphere", json!({ "name": "Twin", "site_id": 1 }))
+            .await
+            .assert_json_path("result.content.0.text", "A sphere with this site_id already exists.");
+        let site = outcome(
+            &tool("create_site", json!({ "domain": "new.test", "name": "New" }))
+                .await
+                .json(),
+        );
+        let sphere = outcome(
+            &tool("create_sphere", json!({ "name": "New", "site_id": site["id"] }))
+                .await
+                .json(),
+        );
+        assert_eq!(
+            text_of(
+                "SELECT visibility || '/' || encounters_policy FROM sphere WHERE id = $1",
+                sphere["id"].as_i64().unwrap_or_default()
+            )
+            .await?,
+            "public/none"
+        );
+
+        let account = outcome(
+            &tool("create_user", json!({ "username": "newcomer", "slug": "newcomer" }))
+                .await
+                .json(),
+        );
+        let account_id = account["id"].as_i64().unwrap_or_default();
+        assert_eq!(
+            count(
+                "SELECT COUNT(*) FROM \"user\" WHERE id = $1 AND is_active AND NOT is_staff AND password LIKE '!%'",
+                account_id
+            )
+            .await?,
+            1,
+            "active, not staff, and with no password to sign in by"
+        );
+        tool("create_user", json!({ "username": "newcomer", "slug": "other" }))
+            .await
+            .assert_json_path("result.content.0.text", "A account with this username already exists.");
+
+        let order = |sphere_id: i64, event_id: i64| {
+            json!({ "sphere_id": sphere_id, "event_id": event_id, "reference": "ORD-1", "currency": "PLN",
+                "total": 5000, "platform_fee": 175, "stripe_account_id": "acct_one",
+                "hold_until": "2030-05-01T10:00:00Z", "buyer_id": account_id })
+        };
+        tool("create_ticket_order", order(1, events.foreign))
+            .await
+            .assert_json_path("result.content.0.text", not_found);
+        assert_eq!(
+            count("SELECT COUNT(*) FROM ticket_order WHERE total = $1", 5000).await?,
+            0
+        );
+        let made = outcome(&tool("create_ticket_order", order(1, events.ours)).await.json());
+        assert_eq!((&made["status"], &made["total"]), (&json!("pending"), &json!(5000)));
+
+        let report =
+            |reporter: i64| json!({ "sphere_id": 1, "reporter_id": reporter, "room_id": "room", "message_id": 7 });
+        tool("create_chat_report", report(999))
+            .await
+            .assert_json_path("result.content.0.text", not_found);
+        let reported = outcome(&tool("create_chat_report", report(STRANGER)).await.json());
+        assert_eq!(reported["status"], json!("open"));
+        assert_eq!(
+            count("SELECT COUNT(*) FROM parley_report WHERE sphere_id = $1", 1).await?,
+            1
+        );
+        Ok(())
+    }
 }

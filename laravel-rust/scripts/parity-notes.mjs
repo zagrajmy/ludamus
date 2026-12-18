@@ -207,6 +207,10 @@ export const notes = [
     "set_admin_image",
   ),
   tool(/^admin Session inline SessionFieldValue\.(field|value)$/, "set_session_field_value"),
+  tool("admin Sphere add", "create_sphere"),
+  tool("admin User add", "create_user"),
+  tool("admin TicketOrder add", "create_ticket_order"),
+  tool("admin ParleyReport add", "create_chat_report"),
   adminNeedless(
     /^admin Group /,
     "Django's permission groups: nothing outside Django's admin reads them, and the MCP tiers stand on superuser and sphere roles",

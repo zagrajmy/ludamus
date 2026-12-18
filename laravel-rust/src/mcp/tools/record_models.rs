@@ -3,7 +3,7 @@
 //! describes its own. Django's tools keep their schemas, so these stand beside them.
 
 use crate::mcp::tools::records::{
-    CONFIG_REF_SPHERE, EVENT, EVENT_ABOUT, EVENT_SPHERE, Kind, Model, SLUG, Tools, field,
+    CONFIG_REF_SPHERE, EVENT, EVENT_ABOUT, EVENT_SPHERE, Kind, Model, Preset, SLUG, Tools, field,
 };
 
 const SESSION_SPHERE: &str = "(SELECT e.sphere_id FROM session s JOIN event e ON e.id = s.event_id
@@ -29,7 +29,200 @@ const fn update_and_delete(update: &'static str, delete: &'static str) -> Tools 
     }
 }
 
+const fn create_only(name: &'static str) -> Tools {
+    Tools {
+        list: None,
+        create: Some(name),
+        update: None,
+        delete: None,
+    }
+}
+
+const USER: Kind = Kind::OptionalRef {
+    table: "user",
+    sphere: None,
+};
+
+/// The columns a new row of the tool's model holds beyond its fields: Django's defaults for
+/// what the admin's add form leaves alone. Nullable columns are left out, and so null.
+pub(super) fn presets(tool: &str) -> &'static [(&'static str, Preset)] {
+    match tool {
+        "create_sphere" => &[
+            ("logo", Preset::Text("")),
+            ("logo_original_name", Preset::Text("")),
+            ("allow_facilitator_session_edit", Preset::Flag(true)),
+            ("require_session_space", Preset::Flag(false)),
+            ("parley_enabled", Preset::Flag(true)),
+            ("parley_organizers_enabled", Preset::Flag(true)),
+            ("parley_events_enabled", Preset::Flag(false)),
+            ("event_cover_buttons_at_bottom", Preset::Flag(false)),
+            ("visibility", Preset::Text("public")),
+            ("encounters_policy", Preset::Text("none")),
+        ],
+        "create_user" => &[
+            ("password", Preset::UnusablePassword),
+            ("is_superuser", Preset::Flag(false)),
+            ("is_staff", Preset::Flag(false)),
+            ("is_active", Preset::Flag(true)),
+            ("date_joined", Preset::Now),
+            ("discord_username", Preset::Text("")),
+            ("avatar_url", Preset::Text("")),
+            ("avatar_source", Preset::Text("provider")),
+            ("uploaded_avatar", Preset::Text("")),
+            ("claim_token", Preset::Text("")),
+            ("email_verified", Preset::Flag(false)),
+            ("pending_email", Preset::Text("")),
+            ("age_band", Preset::Text("unknown")),
+            ("privacy_revision", Preset::Uuid),
+        ],
+        "create_ticket_order" => &[
+            ("guest_client", Preset::Text("")),
+            ("stripe_checkout_session_id", Preset::Text("")),
+            ("stripe_payment_intent_id", Preset::Text("")),
+        ],
+        "create_chat_report" => &[
+            ("created_at", Preset::Now),
+            ("decision", Preset::Text("")),
+            ("decision_text", Preset::Text("")),
+            ("ground", Preset::Text("")),
+            ("legal_provision", Preset::Text("")),
+            ("status", Preset::Text("open")),
+        ],
+        _ => &[],
+    }
+}
+
 pub(super) const MODELS: &[Model] = &[
+    Model {
+        table: "sphere",
+        noun: "sphere",
+        sphere: None,
+        fields: &[
+            field("name", Kind::Text(255), true, "The sphere's name"),
+            field(
+                "site_id",
+                Kind::Ref {
+                    table: "django_site",
+                    sphere: None,
+                },
+                true,
+                "The site it answers on (see list_sites, create_site); one sphere a site",
+            ),
+        ],
+        search: &[],
+        created_stamp: None,
+        modified_stamp: None,
+        unique: &[&["site_id"]],
+        tools: create_only("create_sphere"),
+        shown: &[],
+    },
+    Model {
+        table: "user",
+        noun: "account",
+        sphere: None,
+        fields: &[
+            field("username", Kind::Text(150), true, "Unique sign-in name"),
+            field("slug", SLUG, true, "Unique; the profile's address"),
+            field("name", Kind::Text(255), false, "The name others see"),
+            field("email", Kind::Text(254), false, "The account's address"),
+            field("language", Kind::Text(16), false, "The mail language: en, pl, or empty"),
+            field(
+                "user_type",
+                Kind::Choice(&["active", "connected", "anonymous"]),
+                false,
+                "active: signs in; connected: a companion someone manages; anonymous",
+            ),
+            field("manager_id", USER, false, "Who manages this companion, or null"),
+        ],
+        search: &[],
+        created_stamp: None,
+        modified_stamp: None,
+        unique: &[&["username"], &["slug"]],
+        tools: create_only("create_user"),
+        shown: &[],
+    },
+    Model {
+        table: "ticket_order",
+        noun: "ticket order",
+        sphere: Some(EVENT_SPHERE),
+        fields: &[
+            field("event_id", EVENT, true, EVENT_ABOUT),
+            field("reference", Kind::Text(32), true, "The order's reference, unique"),
+            field(
+                "currency",
+                Kind::Text(3),
+                true,
+                "The ISO 4217 code it is paid in, e.g. PLN",
+            ),
+            field(
+                "total",
+                COUNT,
+                true,
+                "What the buyer pays, in the currency's minor unit",
+            ),
+            field("platform_fee", COUNT, true, "The platform's share of the total"),
+            field(
+                "stripe_account_id",
+                Kind::Text(255),
+                true,
+                "The connected Stripe account that is paid",
+            ),
+            field("hold_until", Kind::Time, true, "Until when its seats are held unpaid"),
+            field(
+                "status",
+                Kind::Choice(&["pending", "awaiting_payment", "paid", "expired", "failed", "refunded"]),
+                false,
+                "Where the order stands; no payment is taken or given back by setting it",
+            ),
+            field("email", Kind::Text(254), false, "Where the buyer is written to"),
+            field("buyer_id", USER, false, "The buyer's account (see find_users), or null"),
+        ],
+        search: &[],
+        created_stamp: Some("creation_time"),
+        modified_stamp: Some("modification_time"),
+        unique: &[&["reference"]],
+        tools: create_only("create_ticket_order"),
+        shown: &[],
+    },
+    Model {
+        table: "parley_report",
+        noun: "chat report",
+        sphere: Some("t.sphere_id"),
+        fields: &[
+            field(
+                "reporter_id",
+                Kind::Ref {
+                    table: "user",
+                    sphere: None,
+                },
+                true,
+                "The account that reports (see find_users)",
+            ),
+            field("room_id", Kind::Text(64), true, "The chat room the message is in"),
+            field("message_id", COUNT, true, "The message's id within its room"),
+            field("reason", Kind::Text(255), false, "Why it is reported"),
+            field("reported_user_id", USER, false, "The message's author, or null"),
+            field(
+                "author_name",
+                Kind::Text(255),
+                false,
+                "The author's name as the chat showed it",
+            ),
+            field("body", Kind::LongText, false, "The message as reported"),
+            field(
+                "written_at",
+                Kind::OptionalTime,
+                false,
+                "When the message was written, or null",
+            ),
+        ],
+        search: &[],
+        created_stamp: None,
+        modified_stamp: None,
+        unique: &[],
+        tools: create_only("create_chat_report"),
+        shown: &["status"],
+    },
     Model {
         table: "event",
         noun: "event",
