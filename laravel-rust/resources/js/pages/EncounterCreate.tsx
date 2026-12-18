@@ -4,11 +4,11 @@ import { type FormEvent, useState } from "react";
 import type { EncounterEditing } from "../generated/EncounterEditing";
 import type { EncounterFormValues } from "../generated/EncounterFormValues";
 
-import { Dropzone, type Picked } from "../components/Dropzone";
 import { MarkdownTextarea } from "../components/MarkdownTextarea";
 import { RequiredMark } from "../components/RequiredMark";
 import { translator } from "../i18n";
 import { Shell, type ShellProps, HEADER_TITLE } from "../layouts/Shell";
+import { Dropzone, type Picked } from "../tessera/FileInput";
 
 type Errors = Record<string, string | undefined>;
 
