@@ -210,6 +210,62 @@ function CalendarMenu({ encounter, t }: { encounter: EncounterDetail; t: T }) {
   );
 }
 
+/** Who the page speaks to, and the title: printed over the cover when the encounter has one. */
+function Heading({ encounter, t }: { encounter: EncounterDetail; t: T }) {
+  const covered = encounter.headerImageUrl !== null;
+  const lead = (
+    <p className={`text-sm italic ${covered ? "text-white/90" : "text-foreground-secondary"}`}>
+      {encounter.standing === "creator" ? (
+        t("Your encounter")
+      ) : encounter.standing === "attendee" ? (
+        t("You're attending this encounter")
+      ) : (
+        <>
+          <span data-ph-mask>{encounter.creator.name}</span> {t("invites you to an encounter")}
+        </>
+      )}
+    </p>
+  );
+  const title = (
+    <h1 className={`text-2xl font-bold mt-1 ${covered ? "text-white" : "text-foreground"}`}>
+      {encounter.title}
+      {encounter.isPublic && (
+        <>
+          {" "}
+          <span
+            className={`align-middle text-xs uppercase tracking-wider font-semibold px-1.5 py-0.5 rounded-full ${covered ? "text-white/90 bg-white/20" : "text-foreground-muted bg-bg-tertiary"}`}
+          >
+            {t("Public")}
+          </span>
+        </>
+      )}
+    </h1>
+  );
+  if (encounter.headerImageUrl === null) {
+    return (
+      <div>
+        {lead}
+        {title}
+      </div>
+    );
+  }
+  return (
+    <div className="relative aspect-[2/1] overflow-hidden rounded-t-2xl">
+      <img
+        src={encounter.headerImageUrl}
+        alt={encounter.title}
+        width={800}
+        height={400}
+        className="w-full h-full object-cover"
+      />
+      <div className="absolute inset-x-0 bottom-0 flex h-3/4 flex-col justify-end px-6 pb-6 scrim-t">
+        {lead}
+        {title}
+      </div>
+    </div>
+  );
+}
+
 const post = (url: string) => router.post(url, {}, { preserveScroll: true });
 
 /** Django's `encounter/_rsvp_inline.html`. */
@@ -329,31 +385,7 @@ export default function Encounter({
     <Shell shell={shell} parleyRoom={parleyRoom} header={null}>
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 max-w-5xl mx-auto">
         <div className="lg:col-span-2 card card-body flex flex-col gap-4">
-          <div>
-            <p className="text-sm italic text-foreground-secondary">
-              {encounter.standing === "creator" ? (
-                t("Your encounter")
-              ) : encounter.standing === "attendee" ? (
-                t("You're attending this encounter")
-              ) : (
-                <>
-                  <span data-ph-mask>{encounter.creator.name}</span>{" "}
-                  {t("invites you to an encounter")}
-                </>
-              )}
-            </p>
-            <h1 className="text-2xl font-bold text-foreground mt-1">
-              {encounter.title}
-              {encounter.isPublic && (
-                <>
-                  {" "}
-                  <span className="align-middle text-xs uppercase tracking-wider font-semibold text-foreground-muted px-1.5 py-0.5 rounded-full bg-bg-tertiary">
-                    {t("Public")}
-                  </span>
-                </>
-              )}
-            </h1>
-          </div>
+          <Heading encounter={encounter} t={t} />
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {encounter.game !== "" && (
               <Fact icon={puzzlePieceMini} label={t("Game")}>

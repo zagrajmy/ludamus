@@ -15,10 +15,10 @@ use ts_rs::TS;
 
 use crate::encounter_mail::{self, Guest, OverBudget, Reason};
 use crate::http::context::Context;
-use crate::http::handlers::crowd::{fields, signed_in};
+use crate::http::handlers::crowd::signed_in;
 use crate::http::handlers::encounters::{
-    Cleaned, EncounterFormValues, EncounterRow, calendar_encounter, can_create, check_invite_limit, clean, enabled,
-    encounter, limit_error,
+    Cleaned, EncounterFormValues, EncounterInput, EncounterRow, calendar_encounter, can_create, check_invite_limit,
+    clean, enabled, encounter, limit_error,
 };
 use crate::http::shell::{set_title, shell};
 use crate::write;
@@ -92,6 +92,12 @@ pub(crate) async fn edit(Params(encounter_id): Params<i64>, request: Request) ->
         max_participants: row.max_participants.to_string(),
         is_public: row.is_public,
         invitees: asked.join("\n"),
+        header_image_url: if row.header_image.is_empty() {
+            String::new()
+        } else {
+            crate::uploads::url(&row.header_image)
+        },
+        header_image_name: row.header_image_original_name.clone(),
     };
     let editing = EncounterEditing {
         action: format!("/encounters/{encounter_id}/edit/"),
@@ -143,7 +149,9 @@ pub(crate) async fn update(Params(encounter_id): Params<i64>, request: Request) 
     let Some(before) = owned(&context, encounter_id, user_id).await? else {
         return Err(laravel::abort(404));
     };
-    let cleaned = clean(&context, &fields(&request)?).map_err(laravel::Error::from)?;
+    let input: EncounterInput = request.validate().await?;
+    let cleaned = clean(&context, &input.text()).map_err(laravel::Error::from)?;
+    let cover = input.cover(&context).await?;
     // NOTE: inviting mails strangers from our domain, so it follows the policy that governs
     // creating, like publishing does.
     let may_create = can_create(&context);
@@ -173,6 +181,14 @@ pub(crate) async fn update(Params(encounter_id): Params<i64>, request: Request) 
             .filter(|guest| guest.invited_only && removed.contains(&&guest.email))
             .collect();
         save(encounter_id, &cleaned, may_create).await?;
+        if let Some((path, name)) = &cover {
+            db::query!(
+                "UPDATE encounter SET header_image = {path}, header_image_original_name = {name}
+                  WHERE id = {encounter_id}"
+            )
+            .update()
+            .await?;
+        }
         replace_invitees(&context, encounter_id, user_id, (&added, &removed)).await?;
         let Some(after) = encounter(&context, &code).await? else {
             return Err(laravel::abort(404));
