@@ -10,7 +10,9 @@ use crate::http::context::stored;
 use crate::http::handlers::{encounters, panel_enrollment_windows as windows, panel_proposal_settings, panel_tickets};
 use crate::mcp::args::Args;
 use crate::mcp::json::{dumps, iso};
+use crate::mcp::tools::settings::{TOOL_LOCALE, read_upload};
 use crate::mcp::tools::{Outcome, ToolError, refuse};
+use crate::mcp::upload;
 use crate::stamp::Stamp;
 use crate::write;
 
@@ -488,4 +490,102 @@ pub(super) async fn delete_encounter(mut args: Args) -> Outcome {
     }
     tracing::info!(encounter_id, sphere_id, "encounter deleted through MCP");
     Ok(Ok(dumps(&json!({ "deleted": encounter_id }))))
+}
+
+/// Django admin's image fields on an encounter (its header) and a session (its cover): the
+/// file is checked and kept as the pages keep an upload, and the row of the named sphere takes
+/// it with its original name.
+pub(super) async fn set_admin_image(mut args: Args) -> Outcome {
+    let sphere_id = args.int("sphere_id");
+    let kind = args.choice("kind", &["encounter_header", "session_cover"]);
+    let pk = args.int("pk");
+    let (filename, content) = read_upload(&mut args);
+    refuse!(args.finish());
+    let bytes = refuse!(upload::decode(&content, crate::uploads::check_image, TOOL_LOCALE));
+    let session = kind == "session_cover";
+    let owned = if session {
+        db::query!(
+            "SELECT s.id FROM session s JOIN event e ON e.id = s.event_id
+              WHERE s.id = {pk} AND e.sphere_id = {sphere_id}"
+        )
+        .scalar::<i64>()
+        .await?
+    } else {
+        db::query!("SELECT id FROM encounter WHERE id = {pk} AND sphere_id = {sphere_id}")
+            .scalar::<i64>()
+            .await?
+    };
+    if owned.is_none() {
+        return Ok(Err(ToolError::NotFound));
+    }
+    let (path, name) = upload::store(if session { "sessions" } else { "encounters" }, &filename, &bytes).await?;
+    write::transaction(async |_| {
+        if session {
+            let now = stored(laravel::now().timestamp());
+            db::query!(
+                "UPDATE session SET cover_image = {path}, cover_image_original_name = {name},
+                        modification_time = {now}
+                  WHERE id = {pk}"
+            )
+            .update()
+            .await?;
+        } else {
+            db::query!(
+                "UPDATE encounter SET header_image = {path}, header_image_original_name = {name} WHERE id = {pk}"
+            )
+            .update()
+            .await?;
+        }
+        Ok(())
+    })
+    .await?;
+    tracing::info!(sphere_id, kind, pk, "admin image set through MCP");
+    Ok(Ok(dumps(&json!({ "id": pk, "image": path, "original_name": name }))))
+}
+
+/// Django admin's `SessionFieldValue` inline: one answer of a session to one of its event's
+/// fields, set, changed, or with `null` taken away.
+pub(super) async fn set_session_field_value(mut args: Args) -> Outcome {
+    let sphere_id = args.int("sphere_id");
+    let session_id = args.int("session_id");
+    let field_id = args.int("field_id");
+    let value = args.raw("value");
+    if !args.sent("value") {
+        args.problem("value", "Field required");
+    }
+    refuse!(args.finish());
+    let text = value.filter(|value| !value.is_null()).map(|value| value.to_string());
+    let found = write::transaction(async |_| {
+        let pair = db::query!(
+            "SELECT s.id FROM session s JOIN event e ON e.id = s.event_id
+               JOIN session_field f ON f.event_id = s.event_id
+              WHERE s.id = {session_id} AND f.id = {field_id} AND e.sphere_id = {sphere_id}"
+        )
+        .scalar::<i64>()
+        .await?;
+        if pair.is_none() {
+            return Ok(false);
+        }
+        db::query!("DELETE FROM session_field_value WHERE session_id = {session_id} AND field_id = {field_id}")
+            .delete()
+            .await?;
+        if let Some(text) = &text {
+            let (now, json) = (stored(laravel::now().timestamp()), crate::dialect::JsonText(text));
+            db::query!(
+                "INSERT INTO session_field_value (creation_time, modification_time, field_id, session_id, value)
+                 VALUES ({now}, {now}, {field_id}, {session_id}, {json})"
+            )
+            .insert()
+            .await?;
+        }
+        Ok(true)
+    })
+    .await?;
+    if !found {
+        return Ok(Err(ToolError::NotFound));
+    }
+    tracing::info!(sphere_id, session_id, field_id, "session field value set through MCP");
+    Ok(Ok(dumps(
+        &json!({ "session_id": session_id, "field_id": field_id, "set": text.is_some() }),
+    )))
 }

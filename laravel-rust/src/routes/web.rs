@@ -799,8 +799,10 @@ fn integration_routes(route: &mut Router) {
 fn konwencik_routes(route: &mut Router) {
     use crate::http::handlers::panel_konwencik;
     route.get("/panel/event/{slug}/export/", panel_konwencik::index);
+    route.post("/panel/event/{slug}/export/", panel_konwencik::update_first);
     route.get("/panel/event/{slug}/export/{pk}/", panel_konwencik::show);
     route.post("/panel/event/{slug}/export/{pk}/", panel_konwencik::update);
+    route.post("/panel/event/{slug}/export/{pk}/run/", panel_konwencik::run);
 }
 
 /// Django's `panel:event-cover-designs` and `panel:event-cover-design-asset`.

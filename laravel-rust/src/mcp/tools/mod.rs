@@ -10,6 +10,7 @@ mod events;
 mod imports;
 mod konwencik;
 mod programme;
+mod record_models;
 mod records;
 mod sessions;
 mod settings;
@@ -142,6 +143,8 @@ const TOOLS: &[(&str, Kind)] = &[
     ("create_ticket_type", Kind::Maintainer),
     ("update_ticket_type", Kind::Maintainer),
     ("refund_ticket_order", Kind::Maintainer),
+    ("set_admin_image", Kind::Maintainer),
+    ("set_session_field_value", Kind::Maintainer),
     ("delete_encounter", Kind::Maintainer),
 ];
 
@@ -235,6 +238,8 @@ async fn run(actor: &Actor, name: &str, args: Args) -> Outcome {
         "create_ticket_type" => staff::create_ticket_type(args).await,
         "update_ticket_type" => staff::update_ticket_type(args).await,
         "refund_ticket_order" => staff::refund_ticket_order(args).await,
+        "set_admin_image" => staff::set_admin_image(args).await,
+        "set_session_field_value" => staff::set_session_field_value(args).await,
         "delete_encounter" => staff::delete_encounter(args).await,
         "create_announcement" => sphere::create_announcement(args).await,
         "update_announcement" => sphere::update_announcement(args).await,

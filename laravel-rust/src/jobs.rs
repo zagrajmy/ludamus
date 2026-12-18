@@ -103,6 +103,13 @@ pub enum Job {
         integration_id: i64,
         action: crate::import::ImportAction,
     },
+    /// The panel's "Export now" (Django's `KonwencikExportService.export_now`): the tab is
+    /// written with no transaction open.
+    KonwencikExport {
+        ticket: String,
+        event_id: i64,
+        integration_id: i64,
+    },
     /// One of Django's periodic sweeps (`inits/sweeps.py`).
     Sweep { sweep: Sweep },
 }
@@ -194,10 +201,12 @@ pub enum Sweep {
     VerificationReminders,
     /// `sphere_announcements_tick`, hourly at ten past.
     SphereAnnouncements,
+    /// `konwencik_export_tick`, every fifteen minutes.
+    KonwencikExport,
 }
 
 impl Sweep {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::ExpireOffers,
         Self::AnnouncementFanout,
         Self::CloseStaleListings,
@@ -207,6 +216,7 @@ impl Sweep {
         Self::PrintablesReminders,
         Self::VerificationReminders,
         Self::SphereAnnouncements,
+        Self::KonwencikExport,
     ];
 
     const fn name(self) -> &'static str {
@@ -220,6 +230,7 @@ impl Sweep {
             Self::PrintablesReminders => "printables_reminders_tick",
             Self::VerificationReminders => "verification_reminders_tick",
             Self::SphereAnnouncements => "sphere_announcements_tick",
+            Self::KonwencikExport => "konwencik_export_tick",
         }
     }
 
@@ -235,6 +246,7 @@ impl Sweep {
             Self::PrintablesReminders => (DAY_MINUTES, 7 * HOUR_MINUTES),
             Self::VerificationReminders => (DAY_MINUTES, 7 * HOUR_MINUTES + 30),
             Self::SphereAnnouncements => (HOUR_MINUTES, 10),
+            Self::KonwencikExport => (15, 0),
         }
     }
 
@@ -252,6 +264,12 @@ impl Sweep {
         format!("sweep:{}", self.name())
     }
 
+    /// Whether the sweep's work is calls to another service: it runs with no transaction open
+    /// and commits what it writes as it goes.
+    const fn leaves_the_database(self) -> bool {
+        matches!(self, Self::KonwencikExport)
+    }
+
     /// Django's management command for the sweep, the one an external cron runs under
     /// `SCHEDULER_MODE=cron`.
     #[must_use]
@@ -266,6 +284,7 @@ impl Sweep {
             Self::PrintablesReminders => "send_printables_reminders",
             Self::VerificationReminders => "send_verification_reminders",
             Self::SphereAnnouncements => "announce_published_events",
+            Self::KonwencikExport => "export_konwencik",
         }
     }
 
@@ -284,6 +303,7 @@ impl Sweep {
             Self::PrintablesReminders => format!("Sent printables reminders for {handled} event(s)."),
             Self::VerificationReminders => format!("Sent verification reminders to {handled} user(s)."),
             Self::SphereAnnouncements => format!("Announced {handled} event(s) to subscribers."),
+            Self::KonwencikExport => format!("Exported {handled} integration(s) to Konwencik."),
         }
     }
 }
@@ -302,6 +322,7 @@ impl Job {
             Self::PromotionalMail { .. } => "promotional_mail",
             Self::FaultReport { .. } => "fault_report",
             Self::Import { .. } => "import",
+            Self::KonwencikExport { .. } => "konwencik_export",
             Self::Sweep { sweep } => sweep.name(),
         }
     }
@@ -317,8 +338,27 @@ impl Job {
             | Self::StripeRefund { .. }
             | Self::PromotionalMail { .. }
             | Self::FaultReport { .. }
-            | Self::Import { .. } => true,
-            Self::AnnouncementFanout { .. } | Self::ExpireOffer { .. } | Self::Sweep { .. } => false,
+            | Self::Import { .. }
+            | Self::KonwencikExport { .. } => true,
+            Self::Sweep { sweep } => sweep.leaves_the_database(),
+            Self::AnnouncementFanout { .. } | Self::ExpireOffer { .. } => false,
+        }
+    }
+
+    /// What Django's `SCHEDULER_MODE=cron` does with the job, where it has no durable queue.
+    const fn under_cron(&self) -> UnderCron {
+        match self {
+            Self::AnnouncementFanout { .. } | Self::ExpireOffer { .. } => UnderCron::LeftToItsSweep,
+            Self::ParleyRevocation { .. } | Self::ParleyMembership { .. } | Self::StaffThreadPost { .. } => {
+                UnderCron::TriedOnce
+            }
+            Self::Mail(_)
+            | Self::StripeRefund { .. }
+            | Self::PromotionalMail { .. }
+            | Self::FaultReport { .. }
+            | Self::Import { .. }
+            | Self::KonwencikExport { .. }
+            | Self::Sweep { .. } => UnderCron::Queued,
         }
     }
 
@@ -334,9 +374,23 @@ impl Job {
             | Self::StripeRefund { .. }
             | Self::PromotionalMail { .. }
             | Self::FaultReport { .. }
-            | Self::Import { .. } => None,
+            | Self::Import { .. }
+            | Self::KonwencikExport { .. } => None,
         }
     }
+}
+
+/// How a job runs under Django's `SCHEDULER_MODE=cron`.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum UnderCron {
+    /// As in any mode: queued, and retried until it goes through.
+    Queued,
+    /// Django's `CronSweepOfferScheduler` and `CronSweepAnnouncementFanout`: nothing is
+    /// scheduled, and the next `expire_offers` or `fanout_announcements` run does the work.
+    LeftToItsSweep,
+    /// Django's inline chat outboxes: delivered once after the commit; a failure is logged and
+    /// the pass or the member list waits for the next change.
+    TriedOnce,
 }
 
 /// One error of a fault, as posthog-python's `$exception_list` names it.
@@ -366,6 +420,10 @@ pub async fn enqueue(job: &Job, now: Timestamp) -> laravel::Result<()> {
 /// Returns the database's error, which rolls the surrounding write back.
 pub async fn enqueue_at(job: &Job, run_at: Timestamp, now: Timestamp) -> laravel::Result<()> {
     let (kind, payload) = (job.kind(), serde_json::to_string(job)?);
+    if crate::deployment::sweeps_run_by_cron() && job.under_cron() == UnderCron::LeftToItsSweep {
+        crate::note!(kind, "left to the cron sweep");
+        return Ok(());
+    }
     let (run_at, created_at) = (stored(run_at), stored(now));
     db::query!(
         "INSERT INTO rust_job (kind, payload, state, attempts, run_at, created_at)
@@ -445,7 +503,11 @@ pub async fn enqueue_mails(mails: Vec<Mail>, now: Timestamp) -> laravel::Result<
 ///
 /// Returns the sweep's database error; nothing it wrote is kept.
 pub async fn run_sweep_now(sweep: Sweep, now: Timestamp) -> laravel::Result<String> {
-    let handled = write::transaction(async |_| Box::pin(run_sweep(sweep, now)).await).await?;
+    let handled = if sweep.leaves_the_database() {
+        Box::pin(run_sweep(sweep, now)).await?
+    } else {
+        write::transaction(async |_| Box::pin(run_sweep(sweep, now)).await).await?
+    };
     let summary = sweep.summary(handled);
     tracing::info!(sweep = sweep.name(), handled, "{summary}");
     Ok(summary)
@@ -639,6 +701,18 @@ async fn retry(claimed: &Claimed, worker: &str, job: &Job, error: &str, now: Tim
         .await?;
         return Ok(());
     }
+    if crate::deployment::sweeps_run_by_cron() && job.under_cron() == UnderCron::TriedOnce {
+        tracing::error!(
+            job = id,
+            kind = job.kind(),
+            error,
+            "delivery failed; cron mode tries once"
+        );
+        db::query!("DELETE FROM rust_job WHERE id = {id} AND locked_by = {worker}")
+            .update()
+            .await?;
+        return Ok(());
+    }
     if attempts >= MAX_ATTEMPTS {
         tracing::error!(job = id, kind = job.kind(), attempts, error, "job is dead");
         return bury(id, worker, error).await;
@@ -728,21 +802,41 @@ async fn perform(job: &Job, now: Timestamp) -> laravel::Result<()> {
                 crate::note!(path, status, "fault reported to PostHog");
             }
         }
-        Job::Import {
-            ticket,
-            sphere_id,
-            event_id,
-            integration_id,
-            action,
-        } => {
-            crate::import::perform(ticket, (*sphere_id, *event_id, *integration_id), action).await?;
-        }
+        Job::Import { .. } | Job::KonwencikExport { .. } => perform_asked(job).await?,
         Job::Sweep { sweep } => {
             let handled = run_sweep(*sweep, now).await?;
             crate::note!(sweep = sweep.name(), handled, "sweep ran");
         }
     }
     Ok(())
+}
+
+/// The jobs a page queued and waits on: each records what it ended with under its ticket.
+async fn perform_asked(job: &Job) -> laravel::Result<()> {
+    match job {
+        Job::Import {
+            ticket,
+            sphere_id,
+            event_id,
+            integration_id,
+            action,
+        } => crate::import::perform(ticket, (*sphere_id, *event_id, *integration_id), action).await,
+        Job::KonwencikExport {
+            ticket,
+            event_id,
+            integration_id,
+        } => crate::konwencik::perform(ticket, *event_id, *integration_id).await,
+        Job::Mail(_)
+        | Job::AnnouncementFanout { .. }
+        | Job::ExpireOffer { .. }
+        | Job::ParleyRevocation { .. }
+        | Job::ParleyMembership { .. }
+        | Job::StaffThreadPost { .. }
+        | Job::StripeRefund { .. }
+        | Job::PromotionalMail { .. }
+        | Job::FaultReport { .. }
+        | Job::Sweep { .. } => Ok(()),
+    }
 }
 
 /// Django's `AnnouncementFanoutService.fanout`: the `notified_at` stamp is the
@@ -842,6 +936,7 @@ async fn run_sweep(sweep: Sweep, now: Timestamp) -> laravel::Result<u64> {
         Sweep::PrintablesReminders => printables_reminders(now).await,
         Sweep::VerificationReminders => crate::http::handlers::crowd_email::send_due_reminders(now).await,
         Sweep::SphereAnnouncements => crate::http::handlers::sphere_mail::announce_published_events(now).await,
+        Sweep::KonwencikExport => crate::konwencik::run_sweep(now).await,
     }
 }
 
@@ -1071,17 +1166,17 @@ mod tests {
     #[test]
     fn a_five_minute_sweep_runs_on_the_next_multiple_of_five() {
         let next = Sweep::AnnouncementFanout.next_after(at("2026-12-13 10:02:30"));
-        assert_eq!(stored(next), "2026-12-13 10:05:00.000000", "the next five-minute mark");
+        assert_eq!(stored(next), "2026-12-13 10:05:00", "the next five-minute mark");
         let on_the_mark = Sweep::AnnouncementFanout.next_after(at("2026-12-13 10:05:00"));
-        assert_eq!(stored(on_the_mark), "2026-12-13 10:10:00.000000", "strictly after");
+        assert_eq!(stored(on_the_mark), "2026-12-13 10:10:00", "strictly after");
     }
 
     #[test]
     fn a_daily_sweep_runs_at_its_minute_of_the_day() {
         let before = Sweep::CloseStaleListings.next_after(at("2026-12-13 01:00:00"));
-        assert_eq!(stored(before), "2026-12-13 03:50:00.000000", "later the same day");
+        assert_eq!(stored(before), "2026-12-13 03:50:00", "later the same day");
         let after = Sweep::CloseStaleListings.next_after(at("2026-12-13 04:00:00"));
-        assert_eq!(stored(after), "2026-12-14 03:50:00.000000", "the next day");
+        assert_eq!(stored(after), "2026-12-14 03:50:00", "the next day");
     }
 
     #[test]

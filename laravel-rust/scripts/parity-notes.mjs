@@ -14,14 +14,6 @@ const needless = (section, match, reason) => ({
   status: "not needed",
   reason,
 });
-const missing = (section, match, reason) => ({
-  section,
-  match,
-  status: "not ported",
-  reason,
-});
-
-const otherWorktree = "taken by the other worktree this round";
 // An admin row the maintainer endpoint covers: the marker is the tool's name in
 // src/mcp/tools/mod.rs or the record table in src/mcp/tools/records.rs.
 const tool = (match, name) => ported("admin", match, `"${name}"`, name);
@@ -177,6 +169,48 @@ export const notes = [
     /^admin User change (avatar_source|avatar_url|claim_token|discord_username|email|email_verification_sent_at|email_verified|language|manager|name|pending_email|slug|uploaded_avatar|user_type|username)$/,
     "update_user",
   ),
+  tool("admin AgendaItem list", "list_agenda_items"),
+  tool("admin AgendaItem change session", "update_agenda_item"),
+  tool("admin AgendaItem delete", "delete_agenda_item"),
+  tool("admin Encounter change sphere", "update_encounter"),
+  tool("admin SpherePlan change sphere", "update_sphere_plan"),
+  tool("admin Event change sphere", "move_event"),
+  tool("admin EnrollmentConfig change event", "move_enrollment_config"),
+  tool("admin EventProposalSettings list", "list_proposal_settings"),
+  tool("admin EventProposalSettings change event", "move_proposal_settings"),
+  tool(
+    /^admin Facilitator change (accreditation_type|deleted_at|event|guild|ident|user)$/,
+    "update_facilitator",
+  ),
+  tool("admin PayoutAccount add", "create_payout_account"),
+  tool("admin PayoutAccount change sphere", "update_payout_account"),
+  tool(
+    /^admin ProposalCategory change (durations|event|offer_claim_window)$/,
+    "update_proposal_category",
+  ),
+  tool(
+    /^admin Session change (acceptance_mailed_at|category|contact_email|contact_language|deleted_at|description|duration|event|facilitators|ident|min_age|participants_limit|presenter|schedule_confirmed|slug|status|time_slots|title|tracks)$/,
+    "admin_update_session",
+  ),
+  tool(/^admin Space change (event|order|programme_order|slug)$/, "admin_update_space"),
+  tool(/^admin TicketType change (currency|event|order)$/, "admin_update_ticket_type"),
+  tool("admin Event delete", "delete_event"),
+  tool("admin Facilitator delete", "delete_facilitator"),
+  tool("admin ProposalCategory delete", "delete_proposal_category"),
+  tool("admin Session delete", "delete_session"),
+  tool("admin Space delete", "delete_space"),
+  tool("admin TicketType delete", "delete_ticket_type"),
+  tool("admin Site delete", "delete_site"),
+  tool("admin Sphere delete", "delete_sphere"),
+  tool(
+    /^admin (Encounter change header_image|Session change cover_image)(_original_name)?$/,
+    "set_admin_image",
+  ),
+  tool(/^admin Session inline SessionFieldValue\.(field|value)$/, "set_session_field_value"),
+  tool("admin Sphere add", "create_sphere"),
+  tool("admin User add", "create_user"),
+  tool("admin TicketOrder add", "create_ticket_order"),
+  tool("admin ParleyReport add", "create_chat_report"),
   adminNeedless(
     /^admin Group /,
     "Django's permission groups: nothing outside Django's admin reads them, and the MCP tiers stand on superuser and sphere roles",
@@ -312,11 +346,6 @@ export const notes = [
     "ANY /landing",
     "the root sphere's `/` is the landing page for visitors (home in src/routes/web.rs)",
   ),
-  missing(
-    "url",
-    /^POST \/panel\/event\/\{\}\/export(\/\{\}\/run)?$/,
-    `Konwencik export: ${otherWorktree}`,
-  ),
   ported(
     "url",
     /^(GET|POST) \/panel\/event\/\{\}\/settings\/display$/,
@@ -340,7 +369,6 @@ export const notes = [
   ported("job", "workflow _parley_membership_workflow", "ParleyMembership {"),
   ported("job", "workflow _parley_revocation_workflow", "ParleyRevocation {"),
   ported("job", "workflow _staff_thread_workflow", "StaffThreadPost {"),
-  missing("job", "sweep konwencik_export_tick", `Konwencik export: ${otherWorktree}`),
   ported(
     "job",
     /^on_commit src\/ludamus\/inits\/(dbos_scheduler|parley)\.py:(post)$/,
@@ -418,7 +446,7 @@ export const notes = [
     "downloadvendor",
     "fetches Django's vendored static files; the Rust build bundles its own",
   ),
-  missing("command", "export_konwencik", otherWorktree),
+  sweepCommand("export_konwencik"),
   ported(
     "command",
     "import_tags",

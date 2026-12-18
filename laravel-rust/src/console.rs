@@ -17,6 +17,7 @@ pub(crate) fn register(commands: &mut Commands) {
     commands.add::<send_printables_reminders>();
     commands.add::<send_verification_reminders>();
     commands.add::<announce_published_events>();
+    commands.add::<export_konwencik>();
     commands.add::<import_tags>();
     commands.add::<monthly_active_recipients>();
 }
@@ -76,6 +77,7 @@ sweep_commands! {
     send_printables_reminders "send_printables_reminders" = PrintablesReminders: "Email organizers to print their materials before the event starts.";
     send_verification_reminders "send_verification_reminders" = VerificationReminders: "Email unverified users a fresh email-verification link.";
     announce_published_events "announce_published_events" = SphereAnnouncements: "Notify sphere subscribers about newly published events.";
+    export_konwencik "export_konwencik" = KonwencikExport: "Export the agenda of every sync-enabled event to Konwencik.";
 }
 
 /// Import global tags from a CSV file (category,name,slug,parent).

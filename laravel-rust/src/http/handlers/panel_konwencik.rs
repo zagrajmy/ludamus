@@ -5,7 +5,7 @@
 //! form posts is scoped to the event before it reaches the blob, and the integration to
 //! the event's own Konwencik exports.
 //!
-//! Not ported: the run itself (the call out to the spreadsheet), and the periodic sync.
+//! The run itself is `crate::konwencik`: "Export now" queues it and says what it ended with.
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -28,20 +28,20 @@ pub(crate) const KONWENCIK: &str = "konwencik-sheet-pusher";
 
 /// Django's `KonwencikExportSettings`, keyed on pk throughout.
 #[derive(Deserialize, Serialize, Default)]
-struct Settings {
+pub(crate) struct Settings {
     #[serde(default)]
-    category_icons: BTreeMap<i64, String>,
+    pub(crate) category_icons: BTreeMap<i64, String>,
     #[serde(default)]
-    track_colors: BTreeMap<i64, String>,
+    pub(crate) track_colors: BTreeMap<i64, String>,
     #[serde(default)]
-    photo_url_field_pk: Option<i64>,
+    pub(crate) photo_url_field_pk: Option<i64>,
     #[serde(default)]
-    icon_field_pk: Option<i64>,
+    pub(crate) icon_field_pk: Option<i64>,
     #[serde(default)]
-    sync_enabled: bool,
+    pub(crate) sync_enabled: bool,
     // Held here, not in a column, so a wedged lock is hand-editable; saving clears it.
     #[serde(default)]
-    export_lock_time: Option<String>,
+    pub(crate) export_lock_time: Option<String>,
 }
 
 #[derive(Serialize, TS)]
@@ -315,15 +315,29 @@ fn hex_color(value: &str) -> bool {
 /// offered (another event's category, an internal track, a foreign field) are dropped.
 pub(crate) async fn update(Params((slug, pk)): Params<(String, i64)>, request: Request) -> laravel::Result<Response> {
     let panel = panel!(request, slug, true);
+    save(&panel, &request, Some(pk)).await
+}
+
+/// Django's `KonwencikExportSettingsPageView.post` without a pk: the first export's settings,
+/// or the empty state where the event has none.
+pub(crate) async fn update_first(Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
+    let panel = panel!(request, slug, true);
+    save(&panel, &request, None).await
+}
+
+async fn save(panel: &Panel, request: &Request, pk: Option<i64>) -> laravel::Result<Response> {
     let event_id = panel.event.id;
-    let Some(row) = integration(event_id, Some(pk)).await? else {
+    let Some(row) = integration(event_id, pk).await? else {
+        if pk.is_none() {
+            return render(panel, None).await;
+        }
         inertia::flash("error", panel.t("Integration not found."))?;
         return Ok(Redirect::to(format!("/panel/event/{}/export/", panel.event.slug)).into_response());
     };
-    let form = fields(&request)?;
+    let form = fields(request)?;
     let mut errors = InvalidInput::new();
-    let icons = formset(&panel, &form, ("icons", "icon"), &mut errors);
-    let colors = formset(&panel, &form, ("colors", "color"), &mut errors);
+    let icons = formset(panel, &form, ("icons", "icon"), &mut errors);
+    let colors = formset(panel, &form, ("colors", "color"), &mut errors);
     let allowed_fields: Vec<i64> = session_fields(event_id).await?.iter().map(|field| field.id).collect();
     let mut override_of = |name: &str| -> Option<i64> {
         let raw = form.get(name).map_or("", |raw| raw.trim());
@@ -368,4 +382,74 @@ pub(crate) async fn update(Params((slug, pk)): Params<(String, i64)>, request: R
     crate::note!(integration = id, event_id, "konwencik export settings saved");
     inertia::flash("success", panel.t("Export settings saved."))?;
     Ok(Redirect::to(format!("/panel/event/{}/export/{id}/", panel.event.slug)).into_response())
+}
+
+/// Django's `SKIP_MESSAGES` and the run's success line, in the reader's plural.
+fn report(panel: &Panel, exported: &crate::konwencik::Exported) -> laravel::Result<()> {
+    let counted = |one: &str, many: &str, count: i64| {
+        panel
+            .context
+            .locale
+            .n(one, many, u64::try_from(count).unwrap_or_default())
+            .replace("%(count)d", &count.to_string())
+    };
+    let written = i64::try_from(exported.rows_written).unwrap_or(i64::MAX);
+    inertia::flash(
+        "success",
+        counted("Exported %(count)d session.", "Exported %(count)d sessions.", written),
+    )?;
+    if exported.too_long > 0 {
+        inertia::flash(
+            "warning",
+            counted(
+                "%(count)d session skipped: longer than a day.",
+                "%(count)d sessions skipped: longer than a day.",
+                exported.too_long,
+            ),
+        )?;
+    }
+    if exported.internal_tracks > 0 {
+        inertia::flash(
+            "warning",
+            counted(
+                "%(count)d session skipped: every block it is in is internal.",
+                "%(count)d sessions skipped: every block they are in is internal.",
+                exported.internal_tracks,
+            ),
+        )?;
+    }
+    Ok(())
+}
+
+/// Django's `KonwencikExportActionView`: the tab rebuilt from the current schedule, and what
+/// came of it said on the settings page.
+pub(crate) async fn run(Params((slug, pk)): Params<(String, i64)>, request: Request) -> laravel::Result<Response> {
+    use crate::konwencik::Outcome;
+    let panel = panel!(request, slug, true);
+    let event_id = panel.event.id;
+    let missing = || -> laravel::Result<Response> {
+        inertia::flash("error", panel.t("Integration not found."))?;
+        Ok(Redirect::to(format!("/panel/event/{}/export/", panel.event.slug)).into_response())
+    };
+    if integration(event_id, Some(pk)).await?.is_none() {
+        return missing();
+    }
+    crate::note!(
+        integration = pk,
+        event_id,
+        user_id = panel.user_id,
+        "konwencik export asked"
+    );
+    match crate::konwencik::export_now(event_id, pk).await? {
+        Some(Outcome::NotFound) => return missing(),
+        Some(Outcome::Exported(exported)) => report(&panel, &exported)?,
+        Some(Outcome::InProgress) => {
+            inertia::flash("error", panel.t("An export is already running, try again shortly."))?;
+        }
+        Some(Outcome::Failed(hint)) => {
+            inertia::flash("error", panel.t("Export failed: %(error)s").replace("%(error)s", &hint))?;
+        }
+        None => inertia::flash("info", panel.t("In progress"))?,
+    }
+    Ok(Redirect::to(format!("/panel/event/{}/export/{pk}/", panel.event.slug)).into_response())
 }

@@ -150,7 +150,7 @@ fn parse_iso(iso: &str) -> Option<(i64, i64)> {
 }
 
 /// Django's `normalize_duration`: a readable length rebuilt as `PT<h>H<m>M`, or nothing.
-fn normalize(iso: &str) -> Option<String> {
+pub(crate) fn normalize(iso: &str) -> Option<String> {
     let (hours, minutes) = parse_iso(iso.trim())?;
     let hours = hours.checked_add(minutes.checked_div(MINUTES_PER_HOUR)?)?;
     let minutes = minutes.checked_rem(MINUTES_PER_HOUR)?;

@@ -86,7 +86,7 @@ async fn lock_identity(tx: &mut db::AnyTransaction<'_>, username: &str) -> larav
 }
 
 /// Django's `make_password(None)`: a hash no password matches.
-fn unusable_password() -> String {
+pub(crate) fn unusable_password() -> String {
     format!("!{}", laravel::str::random(40))
 }
 

@@ -23,7 +23,7 @@ pub(crate) fn id_list<'a>(ids: impl IntoIterator<Item = &'a i64>) -> Vec<i64> {
 
 /// A new value for a Django `UUIDField`, such as the user's `privacy_revision`: Django keeps one as
 /// 32 hex digits on SQLite and as a `uuid` on Postgres, which takes no text parameter.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct DjangoUuid(laravel::str::Uuid);
 
 impl DjangoUuid {

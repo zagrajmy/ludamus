@@ -300,13 +300,23 @@ export default function KonwencikExport({
       },
     );
   };
+  const run = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    router.post(
+      `${action}run/`,
+      {},
+      { onStart: () => setBusy(true), onFinish: () => setBusy(false) },
+    );
+  };
   const actions = (
     <div className="flex items-center gap-2">
-      {/* The run (the call out to the spreadsheet) is not ported. */}
-      <button type="button" className="btn btn-secondary px-4 py-2 text-sm" disabled>
-        <Icon icon={arrowUpTrayOutline} className="w-4 h-4" />
-        <span className="btn-label">{t("Export now")}</span>
-      </button>
+      <form method="post" action={`${action}run/`} onSubmit={run}>
+        <CsrfField />
+        <button type="submit" className="btn btn-secondary px-4 py-2 text-sm" disabled={busy}>
+          <Icon icon={arrowUpTrayOutline} className="w-4 h-4" />
+          <span className="btn-label">{t("Export now")}</span>
+        </button>
+      </form>
       <button
         type="submit"
         form="konwencik-settings-form"

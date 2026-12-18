@@ -10,14 +10,13 @@ use serde_json::{Map, Value, json};
 use crate::http::handlers::panel_konwencik::{
     self, KONWENCIK, Named, categories, combinations, public_tracks, session_fields,
 };
+use crate::konwencik::ZONE;
 use crate::mcp::args::Args;
 use crate::mcp::json::pretty;
 use crate::mcp::tools::events::token_event;
 use crate::mcp::tools::{Actor, Outcome, ToolError, refuse};
 
 const ICON_MAX_LENGTH: usize = 64;
-/// Django's `TIME_ZONE`, the zone Konwencik's one-midnight rule is read in.
-const ZONE: &str = "Europe/Warsaw";
 
 fn named(items: &[Named]) -> Value {
     Value::Array(
