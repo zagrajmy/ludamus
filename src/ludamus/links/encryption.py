@@ -16,6 +16,7 @@ from cryptography.fernet import Fernet, InvalidToken
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
+from ludamus.pacts.parley import ParleySigningKeyMissingError
 from ludamus.pacts.sphere import DecryptionError
 
 if TYPE_CHECKING:
@@ -63,6 +64,8 @@ class JwtSigner:
             | StaffThreadPostClaims
         ),
     ) -> str:
+        if not self._private_key_pem.strip():
+            raise ParleySigningKeyMissingError
         loaded = serialization.load_pem_private_key(
             self._private_key_pem, password=None
         )
