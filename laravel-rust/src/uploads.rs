@@ -329,7 +329,6 @@ mod tests {
         format!("{XLINK}{body}</svg>")
     }
 
-    /// The Node rewrite's table in `experiment/packages/core/test/panel-uploads.test.ts`.
     fn unsafe_logos() -> Vec<(&'static str, String)> {
         vec![
             ("a script element", with_child("<script>alert(1)</script>")),

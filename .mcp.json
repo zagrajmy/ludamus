@@ -7,10 +7,6 @@
     "zagrajmy-cloudflare": {
       "type": "http",
       "url": "https://mcp.cloudflare.com/mcp"
-    },
-    "rat-stack": {
-      "type": "http",
-      "url": "https://ratstack.sh/mcp"
     }
   }
 }

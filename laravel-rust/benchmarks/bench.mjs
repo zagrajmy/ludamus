@@ -245,7 +245,7 @@ const djangoEnv = () => ({
   DB_HOST: "localhost",
   DB_PORT: "5432",
   DJANGO_SETTINGS_MODULE: "django_bench_settings",
-  PYTHONPATH: `${ROOT}/src:${ROOT}/experiment/evals/benchmarks`,
+  PYTHONPATH: `${ROOT}/src:${RUST}/benchmarks`,
   PATH: `${ROOT}/.venv/bin:${process.env.PATH}`,
   ROOT_DOMAIN: `localhost:${port}`,
   EMAIL_URL: `filemail://${R}/run/mail`,

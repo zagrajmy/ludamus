@@ -8,17 +8,13 @@ FROM node:26.13.1-bookworm-slim AS pages
 WORKDIR /app
 # The pages import Django's client scripts and resolve their packages from the Django
 # client's node_modules, installed as docker/Dockerfile installs them.
-RUN npm install --global @endevco/aube@2.10.1 pnpm@11.3.0
+RUN npm install --global @endevco/aube@2.10.1
 COPY .npmrc aube-workspace.yaml aube-lock.yaml package.json ./
 COPY patches ./patches
 COPY tests/e2e/package.json ./tests/e2e/
 COPY workers/parley/package.json ./workers/parley/
 COPY src/ludamus/client/package.json ./src/ludamus/client/
 RUN aube install --filter ./src/ludamus/client --frozen-lockfile --no-optional
-# scripts/catalog.mjs reads Django's catalog with the Node rewrite's parser.
-COPY experiment ./experiment
-WORKDIR /app/experiment
-RUN pnpm install --frozen-lockfile --filter zagrajmy-experiment --filter @zagrajmy/i18n
 WORKDIR /app/laravel-rust
 COPY laravel-rust/package.json laravel-rust/package-lock.json ./
 RUN npm ci

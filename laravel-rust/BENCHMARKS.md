@@ -39,7 +39,7 @@ has three.
 ## Method
 
 `benchmarks/run.sh seed` builds the data with Django's own end-to-end
-preparation (`experiment/scripts/reseed.sh`), once for SQLite and once for
+preparation (`scripts/reseed.sh`), once for SQLite and once for
 PostgreSQL, then runs `VACUUM ANALYZE` on the PostgreSQL copy: a production
 database has planner statistics and a fresh seed has none (see
 [Planner statistics](#planner-statistics)). `benchmarks/run.sh measure`
@@ -111,8 +111,8 @@ and handler time per path and unit, over all three connection counts.
 
 ### How this differs from the earlier benchmark
 
-`experiment/evals/benchmarks` (`bench-all.ts`) measured the slice before.
-This round keeps its idea (closed loop, keep-alive, warm-up, several rounds)
+An earlier benchmark script measured the slice before. This round keeps its
+idea (closed loop, keep-alive, warm-up, several rounds)
 and changes:
 
 - Django runs on PostgreSQL with production flags and `IN_TESTS=False`;

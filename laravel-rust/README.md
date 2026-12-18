@@ -1,8 +1,8 @@
 # Zagrajmy on Laravel Rust (benchmark slice)
 
 A port of a slice of Zagrajmy to Laravel Rust 0.2 with Inertia v3, React 19,
-`@ui-sdk/react` and Tailwind, built to compare against Django and the Node
-rewrite in `experiment/`. It reads Django's SQLite tables and Django's
+`@ui-sdk/react` and Tailwind, built to compare against Django. It reads
+Django's SQLite tables and Django's
 `sessionid` cookie. The public pages only read; the panel's facilitator pages
 write Django's tables (one transaction per write, with Django's change-log
 rows), and the proposal wizard's entry page creates the event's
@@ -25,9 +25,9 @@ CARGO_BUILD_JOBS=2 cargo run --release -- migrate --force   # the server's own t
 CARGO_BUILD_JOBS=2 cargo run --release
 ```
 
-`npm run catalog` writes `resources/js/i18n/pl.json` from the Node rewrite's
-export of Django's catalog. Both the pages and the Rust handlers (for titles)
-read it.
+`npm run catalog` writes `resources/js/i18n/pl.json` from Django's catalog
+(`scripts/po.mjs` parses `src/ludamus/locale/pl/LC_MESSAGES/django.po`). Both
+the pages and the Rust handlers (for titles) read it.
 
 ### Faster builds with flint
 
@@ -72,6 +72,26 @@ leave it (`database/schema/django-baseline.{sqlite,pgsql}.sql`), which an
 empty database gets and a database Django built only records; the second
 makes the job queue, `rust_job`. Run `zagrajmy-rust migrate --force` before a
 server starts; the e2e harness does.
+
+## End-to-end suite
+
+`harness/e2e.ts` runs the repository's Playwright specs (`tests/e2e`,
+unmodified) against the release server: it migrates, starts the server and
+the SSR sidecar on `:8000`, runs the `chromium` and `chromium-auth` projects
+and stops both. From the repo root, with the seed (`mise run test:e2e:prep`),
+`npm run build:ssr` and `cargo build --release` done:
+
+```sh
+mise run rust:e2e -- feed-cards.spec.ts panel-bans.spec.ts
+mise run rust:e2e -- --baseline feed-cards.spec.ts   # the same specs on Django
+```
+
+With `E2E_DATABASE_URL=postgres://user:password@host:5432/name` the server
+runs on that Postgres database; `mise run rust:e2e:reseed`
+(`scripts/reseed.sh`) with the same variable seeds it with Django's prep.
+Each run writes its JSON report, Playwright's artifacts and the server log to
+`harness/results/<time>-<target>/` (git-ignored). The harness is plain
+TypeScript that Node runs as it is; `npm run types:check` covers it.
 
 ## Integration tests
 
@@ -139,9 +159,5 @@ TypeScript stays hand-written.
 ## Benchmark
 
 [BENCHMARKS.md](BENCHMARKS.md) has the latest numbers against Django and how
-`benchmarks/run.sh` produces them. The older comparison follows.
-
-`node experiment/evals/benchmarks/bench-all.ts --only rust` from the repo root
-builds nothing: build the release binary and the SSR bundle first. Variants:
-`rust-ssr-capped` (`TOKIO_WORKER_THREADS=2`), `rust-ssr` (default threads) and
-`rust-csr-capped` (no sidecar: an empty shell until JavaScript runs).
+`benchmarks/run.sh` produces them. It builds nothing: build the release binary
+and the SSR bundle first.

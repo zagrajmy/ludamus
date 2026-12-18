@@ -1,7 +1,7 @@
 ---
 # The Laravel Rust slice (laravel-rust/): its own gates, then the repo's
 # unmodified Playwright suite against the release server, the way
-# `node experiment/evals/harness/e2e.ts --rust` runs it on a workstation.
+# `mise run rust:e2e` (laravel-rust/harness/e2e.ts) runs it on a workstation.
 name: Laravel Rust
 
 on:
@@ -10,7 +10,6 @@ on:
   pull_request:
     paths:
       - "laravel-rust/**"
-      - "experiment/evals/**"
       - "tests/e2e/**"
       - ".github/workflows/laravel-rust.yml"
   workflow_dispatch:
@@ -78,12 +77,6 @@ jobs:
       # and resolve their packages from its node_modules.
       - name: Django client packages
         run: aube install
-      # scripts/catalog.mjs reads Django's catalog with the Node rewrite's
-      # parser, which imports effect from experiment/.
-      - name: Catalog parser packages
-        working-directory: experiment
-        run: npx --yes pnpm@11.3.0 install --frozen-lockfile
-          --filter zagrajmy-experiment --filter @zagrajmy/i18n
       - working-directory: laravel-rust
         run: npm ci
       - name: Build (catalog, client, SSR)
@@ -172,7 +165,7 @@ jobs:
           --health-timeout 5s
           --health-retries 5
     env:
-      # The harness's Postgres mode (evals/harness/servers.ts): Django's prep
+      # The harness's Postgres mode (laravel-rust/harness/servers.ts): Django's prep
       # seeds this database and the Rust server runs on it.
       E2E_DATABASE_URL: ${{ matrix.database == 'postgres'
         && 'postgres://postgres:postgres@localhost:5432/e2e' || '' }}
@@ -205,11 +198,7 @@ jobs:
       - name: Seed on Postgres
         if: matrix.database == 'postgres'
         timeout-minutes: 10
-        run: mise exec -- bash experiment/scripts/reseed.sh
-      - name: Harness packages
-        working-directory: experiment
-        run: npx --yes pnpm@11.3.0 install --frozen-lockfile
-          --filter zagrajmy-experiment --filter @zagrajmy/i18n
+        run: mise exec -- bash laravel-rust/scripts/reseed.sh
       - name: Build the pages and the SSR bundle
         working-directory: laravel-rust
         run: |
@@ -232,10 +221,9 @@ jobs:
           echo "127.0.0.1$names" | sudo tee -a /etc/hosts
           getent hosts another.ludamus.localhost
       - name: Playwright against the Rust server
-        working-directory: experiment
         # NOTE: the harness hands the privacy spec its :8001 server command
-        # (evals/harness/privacy-server.ts).
-        run: node evals/harness/e2e.ts --rust --shard=${{ matrix.shard }}
+        # (laravel-rust/harness/privacy-server.ts).
+        run: node laravel-rust/harness/e2e.ts --rust --shard=${{ matrix.shard }}
       - name: Name the results
         if: failure()
         id: results
@@ -249,5 +237,5 @@ jobs:
         if: failure()
         with:
           name: ${{ steps.results.outputs.name }}
-          path: experiment/evals/results/e2e/
+          path: laravel-rust/harness/results/
           retention-days: 14

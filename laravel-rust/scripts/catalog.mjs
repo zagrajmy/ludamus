@@ -1,11 +1,11 @@
 // Writes resources/js/i18n/pl.json: the Polish strings from Django's catalog
-// (src/ludamus/locale/pl/LC_MESSAGES/django.po, read with the Node rewrite's
-// parser) that the pages and the Rust handlers name in t(...) and n(...) calls.
+// (src/ludamus/locale/pl/LC_MESSAGES/django.po, read by scripts/po.mjs)
+// that the pages and the Rust handlers name in t(...) and n(...) calls.
 // The server reads the same file for page titles.
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { parsePo } from "../../experiment/packages/i18n/src/po.ts";
+import { PoSyntaxError, parsePo } from "./po.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
 const source = path.resolve(root, "../src/ludamus/locale/pl/LC_MESSAGES/django.po");
@@ -41,12 +41,17 @@ for (const file of [
   }
 }
 
-const parsed = parsePo(readFileSync(source, "utf-8"));
-if (parsed._tag !== "Success") {
-  console.error(`${source}: ${parsed.failure.message}`);
-  process.exit(1);
-}
-const catalog = parsed.success;
+const catalog = (() => {
+  try {
+    return parsePo(readFileSync(source, "utf-8"));
+  } catch (error) {
+    if (error instanceof PoSyntaxError) {
+      console.error(`${source}: ${error.message}`);
+      process.exit(1);
+    }
+    throw error;
+  }
+})();
 // Django matches a template's msgid exactly; where two msgids differ only in
 // whitespace, the one already trimmed is the one an exact lookup finds.
 const trimmedLast = (record) =>

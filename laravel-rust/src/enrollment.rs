@@ -430,17 +430,14 @@ pub(crate) fn select_promotable_parties<'a>(
 
 #[cfg(test)]
 mod differential {
-    //! Replays `experiment/packages/core/test/fixtures/differential/*.json`, the cases
-    //! `experiment/evals/differential/export_cases.py` drew from the Python rules.
+    //! Replays `tests/fixtures/differential/*.json`: inputs Hypothesis drew and what
+    //! Django's Python rules returned for them.
 
     use super::*;
     use serde_json::Value;
 
     fn cases(name: &str) -> Vec<Value> {
-        let path = format!(
-            "{}/../experiment/packages/core/test/fixtures/differential/{name}.json",
-            env!("CARGO_MANIFEST_DIR")
-        );
+        let path = format!("{}/tests/fixtures/differential/{name}.json", env!("CARGO_MANIFEST_DIR"));
         let file: Value = serde_json::from_str(&std::fs::read_to_string(&path).expect("fixture exists")).expect("json");
         file["cases"].as_array().expect("cases").clone()
     }

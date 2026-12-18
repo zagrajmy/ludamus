@@ -15,12 +15,12 @@ mkdir -p "$WORK"
 
 seed() {
   cd "$ROOT"
-  bash experiment/scripts/reseed.sh
+  bash laravel-rust/scripts/reseed.sh
   mkdir -p "$WORK/seed-sqlite" "$WORK/seed-pg"
   cp dev.e2e.sqlite3 "$WORK/seed-sqlite/db.sqlite3"
   cp tests/e2e/.auth-state*.json "$WORK/seed-sqlite/"
   psql -q "$PG/postgres" -c 'DROP DATABASE IF EXISTS bench44_pg_pristine WITH (FORCE)'
-  E2E_DATABASE_URL=$PG/bench44_pg bash experiment/scripts/reseed.sh
+  E2E_DATABASE_URL=$PG/bench44_pg bash laravel-rust/scripts/reseed.sh
   psql -q "$PG/postgres" -c 'CREATE DATABASE bench44_pg_pristine TEMPLATE bench44_pg' \
     -c 'DROP DATABASE bench44_pg WITH (FORCE)'
   # NOTE: a production database has planner statistics; a fresh seed has none until autovacuum.
