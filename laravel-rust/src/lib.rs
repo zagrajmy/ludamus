@@ -43,6 +43,7 @@ pub mod parley_push;
 mod passes;
 mod printing;
 mod propose_form;
+pub mod rollout;
 mod session_files;
 mod shadowban_notice;
 mod sklep_kapitularz;

@@ -98,6 +98,8 @@ pub(crate) fn routes(route: &mut Router) {
         .without_middleware::<laravel::http::middleware::PreventRequestForgery>()
         .without_middleware::<laravel::session::StartSession>();
 
+    route.get("/rollout/", crate::rollout::page::show);
+    route.post("/rollout/", crate::rollout::page::choose);
     route.fallback(crate::http::context::unrouted);
 }
 

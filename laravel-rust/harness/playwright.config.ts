@@ -23,6 +23,7 @@ export default {
   globalTeardown: path.join(harnessPaths.e2e, "global-teardown.ts"),
   outputDir: path.join(resultsDirectory, "artifacts"),
   reporter: [["line"], ["json", { outputFile: path.join(resultsDirectory, "report.json") }]],
-  testDir: harnessPaths.specs,
+  // NOTE: the rollout's own specs (harness/specs) need two backends, so they live outside the suite.
+  testDir: process.env.E2E_SPECS_DIR ?? harnessPaths.specs,
   webServer: undefined,
 };

@@ -33,6 +33,8 @@ tokio = { version = "=1.54.1", features = ["net", "rt", "sync", "time", "io-util
 # SMTP for `EMAIL_URL=smtp://…`, over the ring provider rustls already uses here.
 lettre = { version = "=0.11.26", default-features = false, features = ["smtp-transport", "tokio1", "tokio1-rustls", "ring", "rustls-platform-verifier"] }
 url = "=2.5.9"
+# The proxy to Django streams the server's request body into reqwest; already in the tree via hyper.
+http-body = "=1.1.0"
 # Fernet for connection secrets (Django's `FernetEncryptor`); both already in the tree via lettre.
 aes = "=0.9.4"
 cbc = { version = "=0.2.1", features = ["alloc"] }

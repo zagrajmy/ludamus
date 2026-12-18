@@ -4610,6 +4610,7 @@ dependencies = [
  "comrak",
  "flate2",
  "hmac",
+ "http-body",
  "indexmap",
  "laravel-rust",
  "lettre",

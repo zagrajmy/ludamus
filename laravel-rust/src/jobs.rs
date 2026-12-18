@@ -522,15 +522,16 @@ pub async fn run_sweep_now(sweep: Sweep, now: Timestamp) -> laravel::Result<Stri
 
 /// What a serving process does with the sweeps when it starts.
 ///
-/// Under `SCHEDULER_MODE=cron` they are an external cron's to run, so their pending rows go and
-/// no serving process runs one too; otherwise each is put in place, and switching back from
-/// cron restores them.
+/// Under `SCHEDULER_MODE=cron` they are an external cron's to run, and during the rollout they
+/// are Django's until `ROLLOUT_SWEEPS=rust` (`crate::rollout`): either way their pending rows go
+/// and no serving process runs one too. Otherwise each is put in place, and switching back
+/// restores them. Jobs that requests enqueue are not sweeps: they always run here.
 ///
 /// # Errors
 ///
 /// Returns the database's error.
 pub async fn place_sweeps(now: Timestamp) -> laravel::Result<()> {
-    if crate::deployment::sweeps_run_by_cron() {
+    if crate::deployment::sweeps_run_by_cron() || !crate::rollout::sweeps_run_here() {
         db::query!("DELETE FROM rust_job WHERE dedupe_key LIKE 'sweep:%' AND state = 'pending'")
             .update()
             .await?;
