@@ -8,16 +8,23 @@ import type { ListingTagCategory } from "../../generated/ListingTagCategory";
 import { Icon } from "../../components/Icon";
 import { arrowLeftMini } from "../../components/icons";
 import { MarkdownTextarea } from "../../components/MarkdownTextarea";
-import { RequiredMark } from "../../components/RequiredMark";
-import { TesseraCombobox } from "../../components/TesseraCombobox";
 import { translator } from "../../i18n";
 import { INPUT } from "../../layouts/Profile";
 import { Shell, type ShellProps } from "../../layouts/Shell";
+import { Button } from "../../tessera/Button";
+import { TesseraCombobox } from "../../tessera/Combobox";
+import { FieldError, FieldScope, HelpText } from "../../tessera/Field";
+import { Input } from "../../tessera/Input";
+import { Label, Legend } from "../../tessera/Label";
+import { Radio } from "../../tessera/Radio";
+import { Select } from "../../tessera/Select";
 
 const LABEL = "block mb-1 text-sm font-medium text-foreground";
 /** Django's `ListingForm`: the text fields a listing cannot go without. */
 const MARKED = new Set<keyof ListingFormValues>(["title", "what"]);
 const RADIO = "flex items-center gap-2 text-sm text-foreground";
+const ERROR = "mt-1 text-sm text-danger";
+const HELP = "mt-1 text-xs text-foreground-muted";
 
 /** Django's `board/create.html` and `board/edit.html`, without the header image. */
 export default function Create({
@@ -58,13 +65,6 @@ export default function Create({
       },
     );
   };
-  const error = (key: string) =>
-    errors[key] ? (
-      <p id={`id_${key}_error`} className="mt-1 text-sm text-danger">
-        {errors[key]}
-      </p>
-    ) : null;
-  const described = (key: string) => (errors[key] ? `id_${key}_error` : undefined);
   const field = (key: string) => (key === "whenText" ? "when_text" : key);
   const initial = (key: keyof ListingFormValues) => {
     const value = values?.[key];
@@ -72,20 +72,13 @@ export default function Create({
   };
   const text = (key: keyof ListingFormValues, label: string, maxLength = 255) => (
     <div>
-      <label htmlFor={`id_${field(key)}`} className={LABEL}>
-        {label}
-        {MARKED.has(key) && <RequiredMark t={t} />}
-      </label>
-      <input
-        id={`id_${field(key)}`}
-        name={field(key)}
-        defaultValue={initial(key)}
-        maxLength={maxLength}
-        aria-invalid={errors[field(key)] ? true : undefined}
-        aria-describedby={described(field(key))}
-        className={INPUT}
-      />
-      {error(field(key))}
+      <FieldScope name={field(key)} error={errors[field(key)]}>
+        <Label bare required={MARKED.has(key)} className={LABEL}>
+          {label}
+        </Label>
+        <Input bare className={INPUT} defaultValue={initial(key)} maxLength={maxLength} />
+        <FieldError bare className={ERROR} />
+      </FieldScope>
     </div>
   );
   return (
@@ -102,15 +95,14 @@ export default function Create({
           {values ? t("Edit listing") : t("Add listing")}
         </h1>
         <form onSubmit={submit} className="flex flex-col gap-5">
-          <fieldset>
-            <legend className={LABEL}>
+          <fieldset aria-describedby={errors.seeking ? "id_seeking_error" : undefined}>
+            <Legend bare required className={LABEL}>
               {t("Looking for")}
-              <RequiredMark t={t} />
-            </legend>
+            </Legend>
             <div className="flex flex-wrap gap-4">
               <label className={RADIO}>
-                <input
-                  type="radio"
+                <Radio
+                  bare
                   name="seeking"
                   value="players"
                   defaultChecked={values?.seeking === "players"}
@@ -118,66 +110,65 @@ export default function Create({
                 {t("Players")}
               </label>
               <label className={RADIO}>
-                <input
-                  type="radio"
-                  name="seeking"
-                  value="gm"
-                  defaultChecked={values?.seeking === "gm"}
-                />
+                <Radio bare name="seeking" value="gm" defaultChecked={values?.seeking === "gm"} />
                 {t("GM")}
               </label>
             </div>
-            {error("seeking")}
+            <FieldScope name="seeking" error={errors.seeking}>
+              <FieldError bare className={ERROR} />
+            </FieldScope>
           </fieldset>
           {text("title", t("Title"))}
           {text("what", t("What we'll do"))}
           <fieldset aria-describedby="id_when_help" className="flex flex-col gap-3">
-            <legend className={LABEL}>{t("When")}</legend>
+            <Legend bare className={LABEL}>
+              {t("When")}
+            </Legend>
             <p id="id_when_help" className="-mt-1 text-sm text-foreground-secondary">
               {t("Required, drafts too: give a date and time, describe it in your words, or both.")}
             </p>
             <div>
-              <label htmlFor="id_starts_at" className={LABEL}>
-                {t("Date and time")}
-              </label>
-              <input
-                id="id_starts_at"
-                name="starts_at"
-                type="datetime-local"
-                defaultValue={values?.startsAt ?? ""}
-                aria-invalid={errors.starts_at ? true : undefined}
-                aria-describedby={described("starts_at")}
-                className={INPUT}
-              />
-              {error("starts_at")}
+              <FieldScope name="starts_at" error={errors.starts_at}>
+                <Label bare className={LABEL}>
+                  {t("Date and time")}
+                </Label>
+                <Input
+                  bare
+                  className={INPUT}
+                  type="datetime-local"
+                  defaultValue={values?.startsAt ?? ""}
+                />
+                <FieldError bare className={ERROR} />
+              </FieldScope>
             </div>
             {text("whenText", t("When, in your words"))}
           </fieldset>
           {text("medium", t("Format"))}
           {text("place", t("Where"))}
           <div>
-            <label htmlFor="id_seats" className={LABEL}>
-              {t("Seats")}
-            </label>
-            <input
-              id="id_seats"
-              name="seats"
-              type="number"
-              defaultValue={values?.seats ?? ""}
-              min={1}
-              aria-invalid={errors.seats ? true : undefined}
-              aria-describedby={described("seats")}
-              className={INPUT}
-            />
-            {error("seats")}
+            <FieldScope name="seats" error={errors.seats}>
+              <Label bare className={LABEL}>
+                {t("Seats")}
+              </Label>
+              <Input
+                bare
+                className={INPUT}
+                type="number"
+                defaultValue={values?.seats ?? ""}
+                min={1}
+              />
+              <FieldError bare className={ERROR} />
+            </FieldScope>
           </div>
-          <fieldset>
-            <legend className={LABEL}>{t("How the party reaches you")}</legend>
+          <fieldset aria-describedby={errors.contact ? "id_contact_error" : undefined}>
+            <Legend bare className={LABEL}>
+              {t("How the party reaches you")}
+            </Legend>
             <div className="flex flex-wrap gap-4">
               {contacts.map((choice) => (
                 <label key={choice.value} className={RADIO}>
-                  <input
-                    type="radio"
+                  <Radio
+                    bare
                     name="contact"
                     value={choice.value}
                     defaultChecked={
@@ -195,41 +186,42 @@ export default function Create({
                 {t("Add a contact channel to your profile before publishing.")}
               </p>
             )}
-            {error("contact")}
+            <FieldScope name="contact" error={errors.contact}>
+              <FieldError bare className={ERROR} />
+            </FieldScope>
           </fieldset>
           {parties.length > 0 && (
             <div>
-              <label htmlFor="id_party" className={LABEL}>
-                {t("Your party")}
-              </label>
-              <select
-                id="id_party"
+              <FieldScope
                 name="party"
-                defaultValue={values?.party ?? ""}
-                aria-invalid={errors.party ? true : undefined}
-                aria-describedby={[described("party"), "id_party_help"].filter(Boolean).join(" ")}
-                className={INPUT}
+                error={errors.party}
+                help={t(
+                  "Its members show on the listing. Otherwise the party you form stays private.",
+                )}
               >
-                <option value="">{t("Don't show a party")}</option>
-                {parties.map((party) => (
-                  <option key={party.value} value={party.value}>
-                    {party.label}
-                  </option>
-                ))}
-              </select>
-              <p id="id_party_help" className="mt-1 text-xs text-foreground-muted">
-                {t("Its members show on the listing. Otherwise the party you form stays private.")}
-              </p>
-              {error("party")}
+                <Label bare className={LABEL}>
+                  {t("Your party")}
+                </Label>
+                <Select bare className={INPUT} defaultValue={values?.party ?? ""}>
+                  <option value="">{t("Don't show a party")}</option>
+                  {parties.map((party) => (
+                    <option key={party.value} value={party.value}>
+                      {party.label}
+                    </option>
+                  ))}
+                </Select>
+                <HelpText bare className={HELP} />
+                <FieldError bare className={ERROR} />
+              </FieldScope>
             </div>
           )}
           {tagCategories
             .filter((category) => category.options.length > 0)
             .map((category) => (
               <div key={category.slug}>
-                <label htmlFor={`listing-tags-${category.slug}`} className={LABEL}>
+                <Label bare htmlFor={`listing-tags-${category.slug}`} className={LABEL}>
                   {category.name}
-                </label>
+                </Label>
                 <TesseraCombobox
                   id={`listing-tags-${category.slug}`}
                   name="tags"
@@ -242,54 +234,50 @@ export default function Create({
                 />
               </div>
             ))}
-          {error("tags")}
+          <FieldScope name="tags" error={errors.tags}>
+            <FieldError bare className={ERROR} />
+          </FieldScope>
           <div>
-            <label htmlFor="id_description" className={LABEL}>
-              {t("Description")}
-            </label>
-            <MarkdownTextarea
-              id="id_description"
+            <FieldScope
               name="description"
-              defaultValue={values?.description ?? ""}
-              rows={5}
-              invalid={Boolean(errors.description)}
-              describedBy={[described("description"), "id_description_help"]
-                .filter(Boolean)
-                .join(" ")}
-            />
-            <p id="id_description_help" className="mt-1 text-xs text-foreground-muted">
-              {t("Supports Markdown formatting.")}
-            </p>
-            {error("description")}
+              error={errors.description}
+              help={t("Supports Markdown formatting.")}
+            >
+              <Label bare className={LABEL}>
+                {t("Description")}
+              </Label>
+              <MarkdownTextarea
+                id="id_description"
+                name="description"
+                defaultValue={values?.description ?? ""}
+                rows={5}
+              />
+              <HelpText bare className={HELP} />
+              <FieldError bare className={ERROR} />
+            </FieldScope>
           </div>
           <div className="flex flex-wrap justify-end gap-2">
             <Link href={values?.cancelUrl ?? "/board/"} className="btn btn-ghost px-4 py-2 text-sm">
               {t("Cancel")}
             </Link>
             {values ? (
-              <button type="submit" disabled={busy} className="btn btn-primary px-4 py-2 text-sm">
+              <Button disabled={busy} fullWidthMobile={false}>
                 {t("Save changes")}
-              </button>
+              </Button>
             ) : (
               <>
-                <button
-                  type="submit"
+                <Button
                   name="draft"
                   value="1"
+                  variant="secondary"
                   disabled={busy}
-                  className="btn btn-secondary px-4 py-2 text-sm"
+                  fullWidthMobile={false}
                 >
                   {t("Save draft")}
-                </button>
-                <button
-                  type="submit"
-                  name="publish"
-                  value="1"
-                  disabled={busy}
-                  className="btn btn-primary px-4 py-2 text-sm"
-                >
+                </Button>
+                <Button name="publish" value="1" disabled={busy} fullWidthMobile={false}>
                   {t("Publish listing")}
-                </button>
+                </Button>
               </>
             )}
           </div>

@@ -1,5 +1,5 @@
-import { Icon } from "./Icon";
-import { informationCircleOutline } from "./icons";
+import { Icon } from "../components/Icon";
+import { informationCircleOutline } from "../components/icons";
 
 /** Django's `components/info_popover.html`: an info icon that opens a short explanation. */
 export function InfoPopover({ title, body }: { title: string; body: string }) {

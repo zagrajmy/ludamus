@@ -6,7 +6,6 @@ import type { ProfileSidebar } from "../../generated/ProfileSidebar";
 import type { ShellProps } from "../../layouts/Shell";
 
 import { Avatar } from "../../components/Avatar";
-import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Icon } from "../../components/Icon";
 import {
   rectangleStackOutline,
@@ -15,6 +14,7 @@ import {
 } from "../../components/icons";
 import { type Translate, translator } from "../../i18n";
 import { INPUT, ProfileLayout, postForm } from "../../layouts/Profile";
+import { ConfirmDialog } from "../../tessera/Dialog";
 
 const SAFETY_URL = "/crowd/profile/safety/";
 

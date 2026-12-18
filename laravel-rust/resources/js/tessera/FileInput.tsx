@@ -1,7 +1,7 @@
 import { type MouseEvent, useEffect, useRef, useState } from "react";
 
-import { Icon } from "./Icon";
-import { arrowUpTrayOutline, documentOutline, xMarkOutline } from "./icons";
+import { Icon } from "../components/Icon";
+import { arrowUpTrayOutline, documentOutline, xMarkOutline } from "../components/icons";
 
 const KIB = 1024;
 

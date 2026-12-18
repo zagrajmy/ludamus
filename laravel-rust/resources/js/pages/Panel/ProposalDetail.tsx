@@ -14,7 +14,6 @@ import type { ProposalDetailData as Proposal } from "../../generated/ProposalDet
 import type { ProposalFieldAnswer } from "../../generated/ProposalFieldAnswer";
 import type { ShellProps } from "../../layouts/Shell";
 
-import { DisclosureMenu } from "../../components/DisclosureMenu";
 import { HeaderCrumbs } from "../../components/HeaderCrumbs";
 import { Icon } from "../../components/Icon";
 import {
@@ -25,6 +24,7 @@ import {
 import { StatusBadge } from "../../components/StatusBadge";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout, TabShell } from "../../layouts/Panel";
+import { DisclosureMenu } from "../../tessera/ActionDropdown";
 
 type Props = {
   shell: ShellProps;

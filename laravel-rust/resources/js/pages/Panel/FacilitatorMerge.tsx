@@ -6,9 +6,9 @@ import type { MergeConfirm } from "../../generated/MergeConfirm";
 import type { MergePick } from "../../generated/MergePick";
 import type { ShellProps } from "../../layouts/Shell";
 
-import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout, TabShell } from "../../layouts/Panel";
+import { ConfirmDialog } from "../../tessera/Dialog";
 import { facilitatorTabs } from "./Facilitators";
 
 type Props = {

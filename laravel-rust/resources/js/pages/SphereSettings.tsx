@@ -5,11 +5,11 @@ import type { SphereChatSettings } from "../generated/SphereChatSettings";
 import type { SphereSettings as Settings } from "../generated/SphereSettings";
 import type { ShellProps } from "../layouts/Shell";
 
-import { Dropzone, type Picked } from "../components/Dropzone";
 import { Icon } from "../components/Icon";
 import { checkOutline } from "../components/icons";
 import { translator } from "../i18n";
 import { PanelLayout, type SphereChrome, TabShell, sphereTabs } from "../layouts/Panel";
+import { Dropzone, type Picked } from "../tessera/FileInput";
 
 type Props = {
   shell: ShellProps;

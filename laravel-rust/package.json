@@ -11,6 +11,8 @@
         "build:ssr": "npm run catalog && vp build && vp build --ssr",
         "ssr": "node bootstrap/ssr/app.js",
         "pixels": "node --no-warnings scripts/pixels.mjs",
+        "motion": "node --no-warnings scripts/motion.mjs",
+        "lint:tessera": "node scripts/tessera-lint.mjs",
         "schema:fixture": "node --no-warnings scripts/schema-fixture.mjs",
         "types:generate": "bash scripts/types.sh generate",
         "types:check": "tsrs --noEmit",

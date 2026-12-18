@@ -7,11 +7,11 @@ import type { TeamRole } from "../../generated/TeamRole";
 import type { Translate } from "../../i18n";
 import type { ShellProps } from "../../layouts/Shell";
 
-import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Icon } from "../../components/Icon";
 import { clipboardDocumentOutline, linkOutline } from "../../components/icons";
 import { translator } from "../../i18n";
 import { PanelLayout, type SphereChrome } from "../../layouts/Panel";
+import { ConfirmDialog } from "../../tessera/Dialog";
 
 const BASE = "/multiverse/panel/team";
 

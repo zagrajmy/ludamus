@@ -5,7 +5,6 @@ import type { EncounterDetail } from "../generated/EncounterDetail";
 import type { Translate } from "../i18n";
 
 import { Avatar } from "../components/Avatar";
-import { DisclosureMenu } from "../components/DisclosureMenu";
 import { Icon } from "../components/Icon";
 import {
   arrowDownTrayMini,
@@ -24,6 +23,7 @@ import {
 import { translator } from "../i18n";
 import { useConfirm } from "../layouts/Profile";
 import { Shell, type ShellProps } from "../layouts/Shell";
+import { DisclosureMenu } from "../tessera/ActionDropdown";
 
 type T = Translate["t"];
 

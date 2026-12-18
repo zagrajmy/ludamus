@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useState } from "react";
 
 import { markdownKey } from "../markdown-editor";
 import { highlightMarkdown, type MarkdownPiece } from "../markdown-highlight";
+import { Textarea } from "../tessera/Textarea";
 
 const LOOK =
   "w-full px-3 py-2 rounded-lg border border-border aria-invalid:border-danger bg-bg-secondary text-foreground placeholder:text-foreground-muted disabled:opacity-50 disabled:cursor-not-allowed text-base sm:text-sm leading-relaxed";
@@ -32,7 +33,8 @@ function Piece({ piece }: { piece: MarkdownPiece }): ReactNode {
 }
 
 /** Django's `components/textarea.html` with `markdown`: the text painted highlighted in a
- * `<pre>` sharing the textarea's grid cell, the textarea's own glyphs gone transparent. */
+ * `<pre>` sharing the textarea's grid cell, the textarea's own glyphs gone transparent. Inside a
+ * `FieldScope` it is described by the field's help text and error, as any Tessera control. */
 export function MarkdownTextarea({
   id,
   name,
@@ -50,7 +52,8 @@ export function MarkdownTextarea({
   useEffect(() => setReady(true), []);
   return (
     <div className="group/markdown grid grid-cols-1" data-ready={ready ? "" : undefined}>
-      <textarea
+      <Textarea
+        bare
         id={id}
         name={name}
         rows={rows}

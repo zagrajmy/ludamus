@@ -9,12 +9,12 @@ import type { SalesSummary } from "../../generated/SalesSummary";
 import type { TicketTypeRow } from "../../generated/TicketTypeRow";
 import type { ShellProps } from "../../layouts/Shell";
 
-import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { CsrfField } from "../../components/CsrfField";
 import { Icon } from "../../components/Icon";
 import { plusOutline } from "../../components/icons";
 import { type Translate, translator } from "../../i18n";
 import { type Chrome, PanelLayout } from "../../layouts/Panel";
+import { ConfirmDialog } from "../../tessera/Dialog";
 
 const th = "px-4 py-3 text-sm font-medium text-foreground-secondary";
 const cell = "px-4 py-4 text-sm";

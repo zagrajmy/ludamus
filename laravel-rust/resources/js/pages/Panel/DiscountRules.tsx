@@ -4,11 +4,11 @@ import { useState } from "react";
 import type { DiscountRuleRow } from "../../generated/DiscountRuleRow";
 import type { ShellProps } from "../../layouts/Shell";
 
-import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Icon } from "../../components/Icon";
 import { plusOutline } from "../../components/icons";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout, TabShell, settingsTabs } from "../../layouts/Panel";
+import { ConfirmDialog } from "../../tessera/Dialog";
 
 const th = "px-4 py-3 text-left text-sm font-medium text-foreground-secondary";
 

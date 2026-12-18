@@ -5,9 +5,9 @@ import type { Named } from "../../generated/Named";
 import type { TimetableLogEntry as Entry } from "../../generated/TimetableLogEntry";
 import type { ShellProps } from "../../layouts/Shell";
 
-import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout, TabShell } from "../../layouts/Panel";
+import { ConfirmDialog } from "../../tessera/Dialog";
 import { timetableTabs } from "../../timetable-tabs";
 
 const th = "py-2 pr-4 font-medium text-foreground-secondary";

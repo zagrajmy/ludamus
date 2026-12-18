@@ -237,6 +237,35 @@ Routes with `{}` take ids from the seed (`scripts/pixels/routes.mjs`); GETs
 that change state, routes this server does not have and routes the seed has
 no row for are listed as skipped.
 
+## Motion comparison
+
+`npm run motion` opens and closes each animated control (dialog, confirm dialog,
+bottom sheet, menu, combobox, tabs, sidebar, popover, flash) on Django and on
+this server, and compares what the browser animated: `document.getAnimations()`
+sampled on every frame, so which transitions and keyframes ran, on what, for how
+long, with which easing, over which properties, and whether the element was
+still shown while its exit ran. It needs what the pixel comparison needs and
+reads the same `PIXELS_*` variables.
+
+```sh
+npm run motion                 # every scenario in scripts/motion/scenarios.mjs
+npm run motion -- dialog menu  # these two
+npm run motion -- --css        # only the stylesheet check
+```
+
+It exits 1 when a scenario differs or a step could not be played, and when a
+stylesheet in `resources/css` that has a namesake in `src/ludamus/client/src` is
+no longer the same file; a difference that is meant is pinned, with its reason,
+in `KNOWN_CSS_DIFFERENCES`. The report is `storage/motion/report.json`.
+
+## Tessera
+
+Controls come from `resources/js/tessera/`
+([README](resources/js/tessera/README.md)). `npm run lint:tessera` (in
+`scripts/lint.sh`) fails on a raw `<button>`, `<input>`, `<select>`,
+`<textarea>` or `<dialog>` anywhere else in `resources/js`, except in the files
+`scripts/tessera-allowlist.txt` still lists; that list only shrinks.
+
 ## Benchmark
 
 [BENCHMARKS.md](BENCHMARKS.md) has the latest numbers against Django and how

@@ -4,12 +4,12 @@ import { useState } from "react";
 import type { SessionFieldSummary as Field } from "../../generated/SessionFieldSummary";
 import type { ShellProps } from "../../layouts/Shell";
 
-import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { FIELD_ICONS } from "../../components/field-icons";
 import { Icon } from "../../components/Icon";
 import { lockClosedMicro, plusOutline } from "../../components/icons";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout, TabShell, cfpTabs } from "../../layouts/Panel";
+import { ConfirmDialog } from "../../tessera/Dialog";
 
 const th = "px-6 py-3 text-left text-xs font-medium text-foreground-muted uppercase tracking-wider";
 const tag = "ml-1 inline-flex items-center px-2 py-0.5 rounded text-xs font-medium";

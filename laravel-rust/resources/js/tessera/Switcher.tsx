@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import { Icon, type IconData } from "./Icon";
+import { Icon, type IconData } from "../components/Icon";
 
 export type Segment = { value: string; label: ReactNode; title?: string; icon?: IconData };
 

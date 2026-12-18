@@ -5,7 +5,6 @@ import type { ImportIntegration } from "../../generated/ImportIntegration";
 import type { ImportRunState } from "../../generated/ImportRunState";
 import type { ShellProps } from "../../layouts/Shell";
 
-import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Icon } from "../../components/Icon";
 import {
   arrowDownTrayOutline,
@@ -18,6 +17,7 @@ import {
 import { ImportShell, formFields } from "../../components/ImportShell";
 import { type Translate, translator } from "../../i18n";
 import { type Chrome } from "../../layouts/Panel";
+import { ConfirmDialog } from "../../tessera/Dialog";
 
 /** Django's `panel/_column_key_picker.html`: chips for a set of sheet columns. */
 function ColumnKeyPicker({

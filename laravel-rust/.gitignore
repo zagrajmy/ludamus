@@ -17,6 +17,7 @@
 /public/hot
 /storage/framework/sessions/
 /storage/pixels/
+/storage/motion/
 /target
 Thumbs.db
 /resources/js/i18n/pl.json

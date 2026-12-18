@@ -1,8 +1,8 @@
 import { memo, useEffect, useRef } from "react";
 
+import { Icon } from "../components/Icon";
+import { checkMini, chevronUpDownMini, xMarkMini } from "../components/icons";
 import { useT } from "../i18n";
-import { Icon } from "./Icon";
-import { checkMini, chevronUpDownMini, xMarkMini } from "./icons";
 
 export type TesseraOption = {
   value: string;
