@@ -14,10 +14,10 @@
     "dclint": "3.1.0",
     "fallow": "3.34.0",
     "oxfmt": "0.56.0",
-    "oxlint": "1.70.0",
-    "oxlint-tsgolint": "7.0.2005",
+    "oxlint": "1.94.0",
     "portless": "0.13.0",
     "tailwindcss": "4.1.16",
+    "tsrs": "0.25.0-ts7.1.0-beta",
     "typescript": "5.9.3",
     "varlock": "1.12.0"
   },

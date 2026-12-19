@@ -86,7 +86,14 @@ local linters = new Mapping<String, Step> {
     prefix = "aube exec --no-install"
     // Bend's compiler output, kept in step with its .bend source by
     // formal/check.sh; it carries the whole runtime, used or not.
-    exclude = List("formal/**/*.gen.mjs")
+    exclude = List("formal/**/*.gen.mjs", "src/ludamus/client/**")
+  }
+  // Oxlint 1.94 only accepts typeAware in the root config of a lint run.
+  ["oxlint-client"] = (Builtins.ox_lint) {
+    prefix = "aube exec --no-install"
+    dir = "src/ludamus/client"
+    check = "oxlint -c oxlint.config.ts --deny-warnings {{files}}"
+    fix = "oxlint -c oxlint.config.ts --deny-warnings --fix {{files}}"
   }
 
   // Config / infra
