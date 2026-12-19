@@ -15,6 +15,7 @@ pub(crate) mod handlers {
     pub(crate) mod board_facets;
     pub(crate) mod board_responses;
     pub(crate) mod bookmark;
+    pub(crate) mod brand;
     pub(crate) mod command_menu;
     pub(crate) mod content;
     pub(crate) mod crowd;

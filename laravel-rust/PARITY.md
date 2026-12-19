@@ -5,7 +5,7 @@ Verdicts the sources cannot settle live in `scripts/parity-notes.mjs`.
 
 | Section | ported | not ported | not needed |
 | --- | ---: | ---: | ---: |
-| URL patterns | 397 | 0 | 180 |
+| URL patterns | 398 | 0 | 179 |
 | Scheduled and after-commit work | 30 | 0 | 1 |
 | Mails and notifications | 28 | 0 | 0 |
 | Management commands | 12 | 0 | 3 |
@@ -14,13 +14,13 @@ Verdicts the sources cannot settle live in `scripts/parity-notes.mjs`.
 | Django admin | 264 | 0 | 13 |
 | Account deletion cascade | 72 | 0 | 2 |
 | Outbound integrations | 12 | 0 | 2 |
-| **All** | 1209 | 0 | 216 |
+| **All** | 1210 | 0 | 215 |
 
 A row is one thing Django has: a route and method, a job, a mail, a command, a
 service method, a setting, an admin action, a cascade link or an outbound call.
 "ported" means its counterpart exists here. It does not mean the counterpart
 behaves the same: the Playwright suite and code review check behaviour, and
-RELEASE.md lists what a review left open. Of the 216 rows not needed, 166 are
+RELEASE.md lists what a review left open. Of the 215 rows not needed, 166 are
 pages of the Django admin, whose work goes through the MCP tools. The chat
 Worker stays on Cloudflare Workers as it is; its code is not a row here.
 
@@ -199,7 +199,6 @@ src/routes/web.rs.
 | `GET /admin/db_main/user/{*}` (`django.views.generic.base.RedirectView`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
 | `GET /admin/db_main/userenrollmentconfig/{*}` (`django.views.generic.base.RedirectView`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
 | `GET /admin/sites/site/{*}` (`django.views.generic.base.RedirectView`) | not needed | Django admin: not ported, admin work goes through the MCP tools; proxied to Django during the rollout (src/rollout) |
-| `GET /brand` (`django.views.generic.base.TemplateView`) | not needed | a static brand sheet for the team, not linked from the app |
 | `GET /crowd/profile/companions/{}/do/update` (`user.profile.ProfileCompanionUpdateActionView`) | not needed | Django's generic form view answers GET with the form again; the companions page holds the form, and nothing links the GET |
 | `GET /event/{}/session/{}/parts/modal` (`event.session_modal.SessionModalComponentView`) | not needed | an htmx partial; the React page renders the dialog from the page props |
 | `GET /notifications/{}/parts/modal` (`notifications.NotificationModalComponentView`) | not needed | an htmx partial; the React page renders the dialog from the page props |
@@ -232,6 +231,7 @@ src/routes/web.rs.
 | `GET /board/{}/responses` (`board.views.ListingResponsesPageView`) | ported | `src/routes/web.rs` |
 | `GET /board/create` (`board.views.ListingCreatePageView`) | ported | `src/routes/web.rs` |
 | `GET /board/mine` (`board.views.MyListingsPageView`) | ported | `src/routes/web.rs` |
+| `GET /brand` (`django.views.generic.base.TemplateView`) | ported | `src/routes/web.rs` |
 | `GET /chronology/{*}` (`django.views.generic.base.RedirectView`) | ported | `src/routes/web.rs` |
 | `GET /command-menu` (`command_menu.command_menu_entries`) | ported | `src/routes/web.rs` |
 | `GET /crowd/auth0/do/login` (`user.auth.Auth0LoginActionView`) | ported | `src/routes/web.rs` |

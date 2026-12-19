@@ -335,7 +335,6 @@ export const notes = [
     /^GET \/panel\/event\/\{\}\/(print|timetable\/print\/(timetable|door-cards))$/,
     "legacy print links Django redirects to `/event/<slug>/print/`; no page links them",
   ),
-  needless("url", "GET /brand", "a static brand sheet for the team, not linked from the app"),
   needless(
     "url",
     "ANY /auth-error",

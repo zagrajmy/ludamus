@@ -66,10 +66,15 @@ export function LogoMark({ className }: { className: string }) {
   );
 }
 
-/** The mark with the "zagrajmy" wordmark. */
-export function LogoLockup({ className }: { className: string }) {
+/** The mark with the "zagrajmy" wordmark; `mono` is the one-ink variant. */
+export function LogoLockup({ className, mono = false }: { className: string; mono?: boolean }) {
   return (
-    <svg viewBox="0 0 258 76" fill="none" role="img" className={`logo-lockup ${className}`}>
+    <svg
+      viewBox="0 0 258 76"
+      fill="none"
+      role="img"
+      className={`logo-lockup${mono ? " mono" : ""} ${className}`}
+    >
       <title>zagrajmy</title>
       <g className="lockup-icon">
         <MarkPaths />
