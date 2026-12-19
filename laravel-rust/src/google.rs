@@ -46,6 +46,26 @@ pub(crate) fn api_root(service: &str) -> String {
     }
 }
 
+/// Google's token endpoints, as its key files name them.
+const TOKEN_ENDPOINTS: [&str; 2] = [TOKEN_URI, "https://accounts.google.com/o/oauth2/token"];
+
+/// Whether an uploaded key may name `token_uri` as where its signed grant is posted.
+///
+/// SAFETY: the key is a sphere manager's upload, and the server posts to this address. Any other
+/// address would let a manager make the server call a host of their choosing.
+fn is_token_endpoint(token_uri: &str, emulator: &str) -> bool {
+    if TOKEN_ENDPOINTS.contains(&token_uri) {
+        return true;
+    }
+    let emulator = emulator.trim().trim_end_matches('/');
+    let emulator = emulator.split_once("://").map_or(emulator, |(_, host)| host);
+    !emulator.is_empty()
+        && token_uri
+            .strip_prefix("http://")
+            .and_then(|rest| rest.strip_prefix(emulator))
+            .is_some_and(|path| path.starts_with('/'))
+}
+
 /// A service-account key, the fields the token exchange needs.
 #[derive(Clone, Deserialize)]
 pub(crate) struct ServiceAccount {
@@ -88,6 +108,14 @@ pub(crate) fn account_from_secret(secret: &[u8]) -> Result<ServiceAccount, Crede
     }
     let account: ServiceAccount = serde_json::from_value(info)
         .map_err(|error| CredentialsError(format!("Invalid service-account credentials: {error}")))?;
+    let emulator = laravel::config().section::<GoogleApis>().emulator_host.clone();
+    if let Some(token_uri) = &account.token_uri
+        && !is_token_endpoint(token_uri, &emulator)
+    {
+        return Err(CredentialsError(
+            "Invalid service-account credentials: the token address is not Google's.".to_owned(),
+        ));
+    }
     crate::parley_push::load_key(&account.private_key)
         .map_err(|error| CredentialsError(format!("Invalid service-account credentials: {error}")))?;
     Ok(account)
@@ -290,6 +318,29 @@ const QUOTE: &percent_encoding::AsciiSet = &percent_encoding::NON_ALPHANUMERIC
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_uploaded_key_may_only_name_googles_token_address() {
+        assert!(is_token_endpoint("https://oauth2.googleapis.com/token", ""));
+        assert!(is_token_endpoint("https://accounts.google.com/o/oauth2/token", ""));
+        assert!(!is_token_endpoint("http://169.254.169.254/latest/meta-data", ""));
+        assert!(!is_token_endpoint(
+            "https://oauth2.googleapis.com.evil.example/token",
+            ""
+        ));
+        assert!(!is_token_endpoint("http://127.0.0.1:9000/token", ""));
+    }
+
+    #[test]
+    fn the_emulator_a_test_runs_is_a_token_address_too() {
+        assert!(is_token_endpoint("http://127.0.0.1:9000/token", "127.0.0.1:9000"));
+        assert!(is_token_endpoint(
+            "http://127.0.0.1:9000/token",
+            "http://127.0.0.1:9000/"
+        ));
+        assert!(!is_token_endpoint("http://127.0.0.1:90001/token", "127.0.0.1:9000"));
+        assert!(!is_token_endpoint("http://10.0.0.1/token", "127.0.0.1:9000"));
+    }
 
     #[test]
     fn probes_read_as_django_reads_them() {
