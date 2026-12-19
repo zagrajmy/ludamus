@@ -8,7 +8,7 @@ use ts_rs::TS;
 
 use crate::dates::{self, DateLeaf};
 use crate::http::context::Context;
-use crate::http::shell::{Preview, page_title, set_preview, shell, show_title};
+use crate::http::shell::{Preview, default_description, page_title, set_preview, shell, show_title};
 use crate::markdown;
 use crate::stamp::Stamp;
 
@@ -347,7 +347,7 @@ pub(crate) async fn show(context: Context) -> laravel::Result<Page> {
         &context,
         &Preview {
             title: &title,
-            description: "",
+            description: &default_description(&context),
             image: None,
         },
     );

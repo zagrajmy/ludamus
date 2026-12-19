@@ -68,9 +68,14 @@ export default function Report({
             )}
           </p>
           <p>{t("If someone is in immediate danger, call 112 first.")}</p>
-          <p>
-            {t("Questions go to")} <a href={`mailto:${staffEmail}`}>{staffEmail}</a>.
-          </p>
+          <p
+            dangerouslySetInnerHTML={{
+              __html: t(
+                'How reports are decided is set out in the <a href="%(terms_url)s">Terms of Service</a>. Questions go to <a href="mailto:%(staff_email)s">%(staff_email)s</a>.',
+                { terms_url: "/terms-of-service/", staff_email: staffEmail },
+              ),
+            }}
+          />
         </div>
         <Form method="post" action="/report/" className="mt-6 space-y-4">
           {({ errors }) => (

@@ -137,6 +137,7 @@ fn timetable_routes(route: &mut Router) {
 fn public_routes(route: &mut Router) {
     route.get("/event/{slug}/print/", print::show);
     route.get("/design/", design::show);
+    route.get("/brand/", crate::http::handlers::brand::show);
     route.get(
         "/event/{slug}/session/{session}/enrollment/anonymous",
         anonymous_enroll::show,

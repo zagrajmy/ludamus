@@ -17,7 +17,9 @@ use ts_rs::TS;
 use crate::encounter_mail;
 use crate::http::context::{Context, parse_stored, stored};
 use crate::http::handlers::crowd::signed_in;
-use crate::http::shell::{display_name, encode_next, gravatar, set_title, shell};
+use crate::http::shell::{
+    Preview, display_name, encode_next, gravatar, page_title, set_preview, set_title, shell, summary,
+};
 use crate::markdown;
 use crate::stamp::Stamp;
 use crate::uploads;
@@ -610,10 +612,14 @@ pub(crate) struct EncounterDetail {
     place: String,
     when: String,
     start_iso: String,
+    // Django's countdown `data-start-time`: the start as an instant a browser parses.
+    start_utc: String,
     is_public: bool,
     header_image_url: Option<String>,
     description_html: String,
     creator: EncounterPerson,
+    // Django's `creator.discord_username` under "Organized by"; empty when they gave none.
+    creator_discord: String,
     attendees: Vec<EncounterPerson>,
     rsvp_count: i64,
     max_participants: i64,
@@ -813,8 +819,10 @@ pub(crate) async fn show(Params(code): Params<String>, request: Request) -> lara
     let (google_url, outlook_url) = calendar_links(&row, &share_url);
     let when = when(&context, &row);
     set_title(&context, &row.title, false);
+    set_encounter_preview(&context, &row);
     let shell = shell(&context).await?;
     let encounter = EncounterDetail {
+        creator_discord: discord_username(row.creator_id).await?,
         share_info: share_info(&row, &when, &share_url),
         qr_url: format!("/e/{}/qr.svg", row.share_code),
         edit_url: format!("/encounters/{}/edit/", row.id),
@@ -846,6 +854,7 @@ pub(crate) async fn show(Params(code): Params<String>, request: Request) -> lara
         ),
         share_url,
         start_iso: context.local(&row.start_time).map_or_default(|start| start.to_string()),
+        start_utc: parse_stored(&row.start_time).map_or_default(|start| start.to_string()),
         when,
         is_public: row.is_public,
         header_image_url: (!row.header_image.is_empty()).then(|| uploads::url(&row.header_image)),
@@ -855,6 +864,47 @@ pub(crate) async fn show(Params(code): Params<String>, request: Request) -> lara
     };
     let parley_room = chat_room(encounter_id, &standing).await?;
     Ok(inertia::render("Encounter", props! { shell, encounter, parleyRoom => parley_room }).into_response())
+}
+
+async fn discord_username(user_id: i64) -> laravel::Result<String> {
+    Ok(db::query!("SELECT discord_username FROM \"user\" WHERE id = {user_id}")
+        .scalar::<String>()
+        .await?
+        .unwrap_or_default())
+}
+
+/// Django's `encounter_description`: when, where, then the description's opening words.
+fn preview_description(context: &Context, row: &EncounterRow) -> String {
+    let locale = context.locale;
+    let mut parts = Vec::new();
+    if let Some(start) = context.local(&row.start_time) {
+        parts.push(format!(
+            "{}, {}",
+            crate::dates::render(locale, &start, crate::dates::date_format(locale)),
+            crate::dates::render(locale, &start, crate::dates::time_format(locale)),
+        ));
+    }
+    if !row.place.is_empty() {
+        parts.push(format!("— {}", row.place));
+    }
+    let words = summary(&markdown::to_plain_text(&row.description));
+    if !words.is_empty() {
+        parts.push(format!("| {words}"));
+    }
+    parts.join(" ")
+}
+
+/// Django's `encounter/detail.html` link preview: the description above and the cover.
+fn set_encounter_preview(context: &Context, row: &EncounterRow) {
+    let image = (!row.header_image.is_empty()).then(|| uploads::url(&row.header_image));
+    set_preview(
+        context,
+        &Preview {
+            title: &page_title(context, &row.title, false),
+            description: &preview_description(context, row),
+            image: image.as_deref(),
+        },
+    );
 }
 
 /// Django's `chat_id`: the encounter's chat, for its creator and those signed up.

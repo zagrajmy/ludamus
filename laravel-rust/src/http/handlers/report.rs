@@ -5,6 +5,7 @@
 
 use crate::write;
 use laravel::db;
+use laravel::head::{self, Head};
 use laravel::http::Redirect;
 use laravel::inertia::{self, props};
 use laravel::prelude::*;
@@ -98,6 +99,7 @@ pub(crate) async fn show(Query(query): Query<ReportQuery>, request: Request) -> 
         })
         .collect();
     set_title(&context, &context.locale.t("Report illegal content"), false);
+    head::merge(Head::new().meta("robots", "noindex"));
     let shell = shell(&context).await?;
     Ok(inertia::render(
         "Report",

@@ -1,6 +1,7 @@
 use laravel::db;
 use laravel::head::{self, Head};
-use laravel::inertia::{self, Page, props};
+use laravel::http::Redirect;
+use laravel::inertia::{self, props};
 use laravel::prelude::*;
 use serde::Serialize;
 use ts_rs::TS;
@@ -66,8 +67,15 @@ pub(crate) async fn stats() -> laravel::Result<Stats> {
     .or_abort(500)
 }
 
-pub(crate) async fn show(request: Request) -> laravel::Result<Page> {
+/// On a convention's domain Django's `about` answers with a permanent redirect to the root
+/// domain's copy: the page is about Zagrajmy, and one address keeps it out of every sphere.
+pub(crate) async fn show(request: Request) -> laravel::Result<Response> {
     let context = Context::load(&request).await?;
+    if !context.is_root_sphere() {
+        return Ok(Redirect::to(format!("{}/about/", context.root_origin()))
+            .permanent()
+            .into_response());
+    }
     let shell = shell(&context).await?;
     let conventions = conventions(&context).await?;
     let stats = stats().await?;
@@ -89,5 +97,6 @@ pub(crate) async fn show(request: Request) -> laravel::Result<Page> {
     Ok(inertia::render(
         "About",
         props! { shell, conventions, stats, contactEmail => CONTACT_EMAIL },
-    ))
+    )
+    .into_response())
 }

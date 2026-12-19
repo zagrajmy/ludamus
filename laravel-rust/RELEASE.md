@@ -96,12 +96,11 @@ area:
   message time, the author's age band and the account's age. The
   notifications page has no "Mark all read", unread marker or time.
   `/auth-error/` answers 404.
-- **Public pages.** The encounter page lacks "Copy details", the
-  countdown and the organizer's Discord name; its form does not fill the
-  end time. Most pages send no description or link-preview tags. The
-  board form lacks its help texts and preselects a contact. `/brand/`,
-  which the footer links, answers 404. The board's pagination drops the
-  filters.
+- **Public pages.** Most pages send no description or link-preview tags
+  (the landing, the feed, the about page, the event and the encounter
+  do). The board's pagination drops the filters. The 404 page has no
+  navbar or footer, and the 404 and 500 pages always tell the same joke.
+  The account and command menus have no staging-only "Board" entry.
 - **Behaviour.** Back leaves the page instead of closing a dialog.
   Write-in chips work only on the public proposal form. The Markdown
   editor is missing on two descriptions. The landing walkthrough does not

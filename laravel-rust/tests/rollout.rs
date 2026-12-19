@@ -598,7 +598,7 @@ mod rollout {
         assert_eq!(slow["outcome"], "error");
         let reasons: Vec<(&str, &str)> = events
             .iter()
-            .filter(|event| event["path"] == "/about/")
+            .filter(|event| event["path"] == "/brand/")
             .filter_map(|event| Some((event["backend"].as_str()?, event["rollout_reason"].as_str()?)))
             .collect();
         assert_eq!(
@@ -653,7 +653,7 @@ mod rollout {
     /// Council is on the flag; the health check is always this server's; and a maintainer's
     /// cookie beats the flag both ways.
     fn assert_rust_serves_council_and_a_cookie_overrides(port: u16, upstream: &Upstream) {
-        let council = get(port, "/about/", "council.root.test", "");
+        let council = get(port, "/brand/", "council.root.test", "");
         assert!(council.starts_with("HTTP/1.1 200"), "{council}");
         assert_eq!(header_lines(&council, "x-served-by"), ["x-served-by: rust"]);
         let health = get(port, "/healthz/", "guild.root.test", "");
@@ -665,13 +665,13 @@ mod rollout {
         let django = app::rollout::cookie::signed(app::rollout::Backend::Django, SECRET, now);
         let peeked = get(
             port,
-            "/about/",
+            "/brand/",
             "guild.root.test",
             &format!("Cookie: rollout={rust}\r\n"),
         );
         assert!(peeked.starts_with("HTTP/1.1 200"), "{peeked}");
         assert!(
-            !upstream.asked("/about/"),
+            !upstream.asked("/brand/"),
             "Django was asked for no page this server serves"
         );
         let stepped_back = get(
@@ -696,13 +696,13 @@ mod rollout {
         wait_for("guild to move to this server", || {
             !get(port, "/turned-on/", "guild.root.test", "").contains("django answered")
         });
-        let turned_on = get(port, "/about/", "guild.root.test", "");
+        let turned_on = get(port, "/brand/", "guild.root.test", "");
         flags.failing.store(true, Ordering::SeqCst);
         std::thread::sleep(Duration::from_millis(2500));
-        let during_outage = get(port, "/about/", "guild.root.test", "");
+        let during_outage = get(port, "/brand/", "guild.root.test", "");
         assert!(turned_on.starts_with("HTTP/1.1 200"), "{turned_on}");
         assert!(during_outage.starts_with("HTTP/1.1 200"), "{during_outage}");
-        assert!(!upstream.asked("/about/"), "the last good definitions are kept");
+        assert!(!upstream.asked("/brand/"), "the last good definitions are kept");
 
         let poll = flags
             .polls
@@ -780,7 +780,7 @@ mod rollout {
         ]);
         let server = spawn_server(command, port);
 
-        let page = get(port, "/about/", "council.root.test", "");
+        let page = get(port, "/brand/", "council.root.test", "");
         let health = get(port, "/healthz/", "council.root.test", "");
         let started = Instant::now();
         while sweep_rows().await? < 10 {
@@ -799,7 +799,7 @@ mod rollout {
         assert_eq!(sweeps, 10, "ROLLOUT_SWEEPS=rust: every sweep is this server's");
         assert!(status.success(), "{status:?}");
         let events = wide_events(&stdout);
-        let refused = event(&events, "/about/");
+        let refused = event(&events, "/brand/");
         assert_eq!(refused["status"], 502);
         assert_eq!(refused["outcome"], "error");
         assert_eq!(refused["error_type"], "UpstreamUnreachable");
@@ -943,7 +943,7 @@ mod rollout {
             .output()
             .unwrap_or_else(|error| panic!("{error}"));
         let server = spawn_server(command(&dir, &database, port), port);
-        let page = get(port, "/about/", "guild.root.test", "");
+        let page = get(port, "/brand/", "guild.root.test", "");
         let (status, stdout) = stopped(server);
         drop(std::fs::remove_dir_all(&dir));
 
@@ -956,9 +956,9 @@ mod rollout {
         assert!(page.starts_with("HTTP/1.1 200"), "{page}");
         assert!(status.success(), "{status:?}");
         let events = wide_events(&stdout);
-        let about = event(&events, "/about/");
-        assert_eq!(about["backend"], "rust");
-        assert_eq!(about["rollout_reason"], "force");
+        let brand = event(&events, "/brand/");
+        assert_eq!(brand["backend"], "rust");
+        assert_eq!(brand["rollout_reason"], "force");
         Ok(())
     }
 }

@@ -3297,6 +3297,19 @@ def main() -> None:
         max_participants=4,
         share_code="ENCQR1",
     )
+    # An encounter under way, for the countdown's "has started" state. Not
+    # listed and not the tester's, so no feed or dashboard shows it.
+    Encounter.objects.create(
+        sphere=sphere,
+        creator=empty_manager,
+        title="Already Rolling",
+        game="Memoir '44",
+        start_time=timezone.now() - timedelta(hours=1),
+        end_time=timezone.now() + timedelta(hours=2),
+        place="The back room",
+        max_participants=4,
+        share_code="ENCGO1",
+    )
 
     for domain, name in zip(
         settings.LANDING_CONVENTION_DOMAINS,

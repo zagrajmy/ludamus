@@ -129,7 +129,16 @@ const fn abbreviated_month_format(locale: Locale, with_year: bool) -> &'static s
     }
 }
 
-const fn time_format(locale: Locale) -> &'static str {
+/// Django's `DATE_FORMAT`.
+pub(crate) const fn date_format(locale: Locale) -> &'static str {
+    match locale {
+        Locale::En => "N j, Y",
+        Locale::Pl => "j E Y",
+    }
+}
+
+/// Django's `TIME_FORMAT`.
+pub(crate) const fn time_format(locale: Locale) -> &'static str {
     match locale {
         Locale::En => "P",
         Locale::Pl => "H:i",
