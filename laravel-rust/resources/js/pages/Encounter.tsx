@@ -1,5 +1,5 @@
 import { router } from "@inertiajs/react";
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import type { EncounterDetail } from "../generated/EncounterDetail";
 import type { Translate } from "../i18n";
@@ -11,6 +11,7 @@ import {
   calendarDaysMini,
   calendarMini,
   checkCircleMini,
+  checkMini,
   clipboardDocumentSolid,
   mapPinMini,
   pencilSquareMini,
@@ -24,6 +25,8 @@ import { translator } from "../i18n";
 import { useConfirm } from "../layouts/Profile";
 import { Shell, type ShellProps } from "../layouts/Shell";
 import { DisclosureMenu } from "../tessera/ActionDropdown";
+import { Pressable } from "../tessera/Button";
+import { CopyChip } from "../tessera/Copy";
 
 type T = Translate["t"];
 
@@ -151,11 +154,22 @@ function Invitees({ encounter, t }: { encounter: EncounterDetail; t: T }) {
 }
 
 /** Django's `encounter/_calendar_inline.html`: Google, Outlook or a file, behind one button. */
-function CalendarMenu({ encounter, t }: { encounter: EncounterDetail; t: T }) {
+function CalendarMenu({
+  encounter,
+  t,
+  onPick,
+}: {
+  encounter: EncounterDetail;
+  t: T;
+  onPick?: () => void;
+}) {
   const [open, setOpen] = useState(false);
   const menuId = useId();
   // NOTE: a picked entry closes the menu, so it no longer covers the card below it.
-  const close = () => setOpen(false);
+  const close = () => {
+    setOpen(false);
+    if (onPick) window.setTimeout(onPick, SAVE_COLLAPSE_DELAY_MS);
+  };
   const item =
     "flex items-center gap-2 px-3 py-2 text-sm text-foreground rounded-lg hover:bg-bg-tertiary";
   return (
@@ -206,6 +220,116 @@ function CalendarMenu({ encounter, t }: { encounter: EncounterDetail; t: T }) {
           </a>
         </li>
       </ul>
+    </div>
+  );
+}
+
+/** Django's `encounter-detail.ts`: a picked calendar collapses the save prompt this much later. */
+const SAVE_COLLAPSE_DELAY_MS = 300;
+/** Django's `copy.ts` `FEEDBACK_MS`: how long "Copied!" stays up. */
+const COPY_FEEDBACK_MS = 1500;
+
+/**
+ * Django's `encounter/_rsvp_copy_details.html`: the encounter's lines on the clipboard. `onDone`
+ * runs when the "Copied!" bubble goes, so never after a failed copy.
+ */
+function CopyDetails({
+  encounter,
+  t,
+  onDone,
+}: {
+  encounter: EncounterDetail;
+  t: T;
+  onDone?: () => void;
+}) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <Pressable
+      className="btn btn-secondary text-sm w-full"
+      onClick={() => {
+        void navigator.clipboard.writeText(encounter.shareInfo).then(() => {
+          setCopied(true);
+          window.setTimeout(() => {
+            setCopied(false);
+            onDone?.();
+          }, COPY_FEEDBACK_MS);
+        });
+      }}
+    >
+      <Icon icon={clipboardDocumentSolid} className="h-5 w-5" />
+      {t("Copy details")}
+      <span
+        role="status"
+        aria-live="polite"
+        data-show={copied ? "" : undefined}
+        className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-2 -translate-x-1/2 whitespace-nowrap rounded-md bg-bg-secondary px-2 py-1 text-xs font-medium tracking-[0.01em] text-foreground shadow-(--shadow-card) ring-1 ring-border origin-bottom opacity-0 scale-90 translate-y-0.5 transition duration-150 ease-out data-[show]:opacity-100 data-[show]:scale-100 data-[show]:translate-y-0 data-[show]:duration-300 data-[show]:ease-spring-a-bit"
+      >
+        {copied ? t("Copied!") : ""}
+      </span>
+    </Pressable>
+  );
+}
+
+const pad = (value: number) => String(value).padStart(2, "0");
+
+const STARTED = -1;
+
+/**
+ * Django's countdown card (`encounter-detail.ts` `startCountdown`), checked each frame. The
+ * state holds whole seconds, so a frame within the same second renders nothing.
+ */
+function Countdown({ startUtc, t }: { startUtc: string; t: T }) {
+  const [left, setLeft] = useState<number | null>(null);
+  useEffect(() => {
+    const start = new Date(startUtc).getTime();
+    let frame = 0;
+    const tick = () => {
+      const diff = start - Date.now();
+      setLeft(diff > 0 ? Math.floor(diff / 1000) : STARTED);
+      if (diff > 0) frame = requestAnimationFrame(tick);
+    };
+    tick();
+    return () => cancelAnimationFrame(frame);
+  }, [startUtc]);
+  const units: [string, number | null][] =
+    left === null
+      ? [
+          ["d", null],
+          ["h", null],
+          ["m", null],
+          ["s", null],
+        ]
+      : [
+          ["d", Math.floor(left / 86_400)],
+          ["h", Math.floor((left % 86_400) / 3600)],
+          ["m", Math.floor((left % 3600) / 60)],
+          ["s", left % 60],
+        ];
+  return (
+    <div className="card">
+      <div className="card-body text-center py-4">
+        <div className="text-xs text-foreground-secondary uppercase tracking-wide mb-2">
+          {t("Time until encounter")}
+        </div>
+        {left === STARTED ? (
+          <div className="text-center text-sm text-foreground-secondary">
+            {t("The encounter has started!")}
+          </div>
+        ) : (
+          <div className="grid grid-cols-4 gap-1">
+            {units.map(([unit, value]) => (
+              <div key={unit} className="flex flex-col items-center">
+                <span className="text-xl font-bold text-foreground tabular-nums">
+                  {value === null ? "--" : pad(value)}
+                </span>
+                <span className="text-xs uppercase tracking-wider text-foreground-secondary">
+                  {unit}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
@@ -269,35 +393,51 @@ function Heading({ encounter, t }: { encounter: EncounterDetail; t: T }) {
 const post = (url: string) => router.post(url, {}, { preserveScroll: true });
 
 /** Django's `encounter/_rsvp_inline.html`. */
-function Rsvp({ encounter, t }: { encounter: EncounterDetail; t: T }) {
-  if (encounter.standing === "creator") return null;
-  if (encounter.standing === "attendee") {
-    return (
-      <div className="card">
-        <div className="card-body py-4">
-          <div className="flex items-center justify-center gap-2 text-success">
-            <Icon icon={checkCircleMini} className="h-5 w-5" />
-            <span className="font-medium text-sm">{t("You're signed up!")}</span>
-          </div>
-          <div className="mt-3">
-            <p className="text-xs text-foreground-secondary text-center mb-2">
-              {t("Save the date so you don't forget:")}
-            </p>
-            <CalendarMenu encounter={encounter} t={t} />
-          </div>
-          <div className="text-center mt-3 pt-3 border-t border-border">
-            <button
-              type="button"
-              className="text-xs text-foreground-secondary hover:text-danger transition-colors"
-              onClick={() => post(encounter.cancelUrl)}
-            >
-              {t("Cancel signup")}
-            </button>
+function SignedUp({ encounter, t }: { encounter: EncounterDetail; t: T }) {
+  const [saved, setSaved] = useState(false);
+  const save = () => setSaved(true);
+  return (
+    <div className="card">
+      <div className="card-body py-4">
+        <div className="flex items-center justify-center gap-2 text-success">
+          <Icon icon={checkCircleMini} className="h-5 w-5" />
+          <span className="font-medium text-sm">{t("You're signed up!")}</span>
+        </div>
+        <div className="mt-3" hidden={saved}>
+          <p className="text-xs text-foreground-secondary text-center mb-2">
+            {t("Save the date so you don't forget:")}
+          </p>
+          <div className="grid grid-cols-2 gap-2">
+            <CalendarMenu encounter={encounter} t={t} onPick={save} />
+            <CopyDetails encounter={encounter} t={t} onDone={save} />
           </div>
         </div>
+        <div className="mt-3" hidden={!saved}>
+          <Pressable
+            className="w-full text-xs text-success text-center flex items-center justify-center gap-1 hover:text-success-text transition-colors cursor-pointer underline decoration-dotted"
+            onClick={() => setSaved(false)}
+          >
+            <Icon icon={checkMini} className="h-3.5 w-3.5" />
+            {t("Saved")}
+          </Pressable>
+        </div>
+        <div className="text-center mt-3 pt-3 border-t border-border">
+          <button
+            type="button"
+            className="text-xs text-foreground-secondary hover:text-danger transition-colors"
+            onClick={() => post(encounter.cancelUrl)}
+          >
+            {t("Cancel signup")}
+          </button>
+        </div>
       </div>
-    );
-  }
+    </div>
+  );
+}
+
+function Rsvp({ encounter, t }: { encounter: EncounterDetail; t: T }) {
+  if (encounter.standing === "creator") return null;
+  if (encounter.standing === "attendee") return <SignedUp encounter={encounter} t={t} />;
   if (encounter.isFull) {
     return (
       <div className="card">
@@ -326,7 +466,10 @@ function Rsvp({ encounter, t }: { encounter: EncounterDetail; t: T }) {
             <p className="text-xs text-foreground-secondary text-center">
               {t("Don't want to log in? Save the date instead:")}
             </p>
-            <CalendarMenu encounter={encounter} t={t} />
+            <div className="grid grid-cols-2 gap-2">
+              <CalendarMenu encounter={encounter} t={t} />
+              <CopyDetails encounter={encounter} t={t} />
+            </div>
           </div>
         )}
       </div>
@@ -458,12 +601,20 @@ export default function Encounter({
                   url={encounter.creator.avatar}
                   size="size-10"
                 />
-                <div className="font-medium text-foreground" data-ph-mask>
-                  {encounter.creator.name}
+                <div>
+                  <div className="font-medium text-foreground" data-ph-mask>
+                    {encounter.creator.name}
+                  </div>
+                  {encounter.creatorDiscord !== "" && (
+                    <div className="mt-1">
+                      <CopyChip text={`@${encounter.creatorDiscord}`} />
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
           </div>
+          <Countdown startUtc={encounter.startUtc} t={t} />
         </div>
       </div>
     </Shell>

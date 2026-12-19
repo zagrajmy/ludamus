@@ -1,5 +1,5 @@
 import { router, usePage } from "@inertiajs/react";
-import { type FormEvent, useState } from "react";
+import { type ChangeEvent, type FormEvent, useState } from "react";
 
 import type { EncounterEditing } from "../generated/EncounterEditing";
 import type { EncounterFormValues } from "../generated/EncounterFormValues";
@@ -57,6 +57,24 @@ function Field({
  * Django's `encounter/create.html` and `encounter/edit.html` with `_form.html`. An owner the
  * sphere's policy no longer lets create edits without the listing and invitee fields.
  */
+/** Django's `encounter-form.ts`: an encounter with no end yet runs this long from its start. */
+const DEFAULT_DURATION_HOURS = 3;
+
+const pad = (value: number) => String(value).padStart(2, "0");
+
+/** Django's `encounter-form.ts`: picking a start fills an empty end with start + 3 h. */
+const fillEnd = (event: ChangeEvent<HTMLInputElement>) => {
+  const start = event.currentTarget;
+  const end = start.form?.elements.namedItem("end_time");
+  if (!(end instanceof HTMLInputElement) || end.value || !start.value) return;
+  const at = new Date(start.value);
+  if (Number.isNaN(at.getTime())) return;
+  at.setHours(at.getHours() + DEFAULT_DURATION_HOURS);
+  end.value =
+    `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}` +
+    `T${pad(at.getHours())}:${pad(at.getMinutes())}`;
+};
+
 export default function EncounterCreate({
   shell,
   values,
@@ -87,7 +105,12 @@ export default function EncounterCreate({
       onFinish: () => setBusy(false),
     });
   };
-  const input = (name: string, value: string, type = "text") => (
+  const input = (
+    name: string,
+    value: string,
+    type = "text",
+    onChange?: (event: ChangeEvent<HTMLInputElement>) => void,
+  ) => (
     <Field
       name={name}
       label={
@@ -111,6 +134,7 @@ export default function EncounterCreate({
           name={name}
           type={type}
           defaultValue={value}
+          onChange={onChange}
           min={type === "number" ? 0 : undefined}
           required={REQUIRED.has(name)}
           aria-invalid={invalid || undefined}
@@ -200,7 +224,7 @@ export default function EncounterCreate({
                   {input("game", values.game)}
                   {input("place", values.place)}
                   <div className="flex max-md:flex-col gap-2">
-                    {input("start_time", values.startTime, "datetime-local")}
+                    {input("start_time", values.startTime, "datetime-local", fillEnd)}
                     {input("end_time", values.endTime, "datetime-local")}
                   </div>
                   {input("max_participants", values.maxParticipants, "number")}
