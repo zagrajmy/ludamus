@@ -15,10 +15,11 @@ use ts_rs::TS;
 use crate::http::context::Context;
 use crate::http::handlers::board::{
     BOARD_URL, Cleaned, ListingInput, ListingRow, OPEN_FOR_DAYS, clean, contact_channels, contact_choices,
-    contact_missing, contact_name, gate, led_parties, read, sign_in, tag_categories, tag_ids,
+    contact_missing, contact_name, discard_header, gate, led_parties, read, sign_in, tag_categories, tag_ids,
 };
 use crate::http::handlers::board_responses::waiting_user_ids;
 use crate::http::handlers::offers;
+use crate::http::handlers::panel_event_settings::media_url;
 use crate::http::shell::{set_title, shell};
 use crate::jobs::{NOTIFICATION_TITLE_MAX_LENGTH, root_origin};
 use crate::write;
@@ -43,6 +44,9 @@ pub(crate) struct ListingFormValues {
     tags: Vec<String>,
     // The party shown on the listing, or "" for none.
     party: String,
+    // The stored header image's URL and the name it was uploaded under; "" for none.
+    header_image_url: String,
+    header_image_name: String,
 }
 
 /// The author's own listing of this sphere, or `None`.
@@ -84,6 +88,8 @@ pub(crate) async fn edit(Params(id): Params<i64>, request: Request) -> laravel::
         seats: listing.seats.map_or_default(|seats| seats.to_string()),
         tags: picked_tags(id).await?.iter().map(ToString::to_string).collect(),
         party: listing.party_id.map_or_default(|party| party.to_string()),
+        header_image_url: media_url(&listing.header_image).unwrap_or_default(),
+        header_image_name: listing.header_image_original_name,
         seeking: listing.seeking,
         title: listing.title,
         what: listing.what,
@@ -135,10 +141,11 @@ pub(crate) async fn update(Params(id): Params<i64>, request: Request) -> laravel
     };
     let input: ListingInput = request.validate().await?;
     let led = led_parties(&context, author_id).await?;
-    let listing = clean(&context, &input, (&tag_ids().await?, &led))?;
+    let listing = clean(&context, &input, (&tag_ids().await?, &led)).await??;
     if before.status != "draft" {
         let channels = contact_channels(author_id).await?;
         if !channels.iter().any(|contact| contact_name(*contact) == listing.contact) {
+            discard_header(&listing).await;
             let mut errors = InvalidInput::new();
             errors.add("contact", contact_missing(&context, listing.contact));
             return Err(errors.into());
@@ -147,13 +154,18 @@ pub(crate) async fn update(Params(id): Params<i64>, request: Request) -> laravel
     let before_tags = picked_tags(id).await?;
     let changed = changes(&before, &before_tags, &listing);
     let sphere_id = context.sphere.id;
+    let replaces_header = listing.header.is_some();
+    let (header_image, header_name) = listing.header.clone().unwrap_or_default();
     let rung = write::transaction(async |tx| {
         db::query!(
             tx,
             "UPDATE listing SET seeking = {listing.seeking}, title = {listing.title}, what = {listing.what},
                     description = {listing.description}, seats = {listing.seats}, medium = {listing.medium},
                     place = {listing.place}, starts_at = {listing.starts_at}, when_text = {listing.when_text},
-                    contact = {listing.contact}, party_id = {listing.party_id}
+                    contact = {listing.contact}, party_id = {listing.party_id},
+                    header_image = CASE WHEN {replaces_header} THEN {header_image} ELSE header_image END,
+                    header_image_original_name = CASE WHEN {replaces_header} THEN {header_name}
+                                                      ELSE header_image_original_name END
               WHERE id = {id} AND author_id = {author_id} AND sphere_id = {sphere_id}"
         )
         .update()
@@ -175,6 +187,10 @@ pub(crate) async fn update(Params(id): Params<i64>, request: Request) -> laravel
         ring_waiting(id, &listing.title).await
     })
     .await?;
+    // Django's `save_replacing_files`: the replaced blob goes once the row no longer names it.
+    if replaces_header && !before.header_image.is_empty() && before.header_image != header_image {
+        crate::uploads::delete(&before.header_image).await;
+    }
     crate::note!(listing = id, author = author_id, changed, rung, "listing updated");
     inertia::flash("success", context.locale.t("Listing updated."))?;
     Ok(Redirect::to(format!("{BOARD_URL}{id}/")).into_response())

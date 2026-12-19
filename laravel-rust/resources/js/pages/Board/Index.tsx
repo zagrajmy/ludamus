@@ -1,12 +1,15 @@
 import { Link, router } from "@inertiajs/react";
 import { type FormEvent, useRef } from "react";
 
+import type { BoardCategoryFacet } from "../../generated/BoardCategoryFacet";
 import type { BoardFilters } from "../../generated/BoardFilters";
+import type { BoardTagFacet } from "../../generated/BoardTagFacet";
 import type { ListingCard } from "../../generated/ListingCard";
 import type { Translate } from "../../i18n";
 
 import { Icon } from "../../components/Icon";
 import {
+  chevronRightOutline,
   clockMini,
   magnifyingGlassOutline,
   mapPinMini,
@@ -16,6 +19,7 @@ import {
 } from "../../components/icons";
 import { translator } from "../../i18n";
 import { Shell, type ShellProps } from "../../layouts/Shell";
+import { Checkbox } from "../../tessera/Checkbox";
 
 type T = Translate["t"];
 
@@ -109,11 +113,55 @@ export function Card({
 
 const RADIO = "flex items-center gap-2 text-sm text-foreground";
 
+/** Django's `board/_tag_facet_label.html`: a tag's box, name and count of matching listings. */
+function TagFacetLabel({ tag }: { tag: BoardTagFacet }) {
+  return (
+    <label className="flex min-w-0 grow cursor-pointer items-center gap-2 px-1 py-1">
+      <Checkbox name="tag" value={String(tag.id)} defaultChecked={tag.selected} />{" "}
+      <span className="truncate text-sm text-foreground">{tag.name}</span>{" "}
+      <span className="ml-auto text-xs tabular-nums text-foreground-muted">{tag.count}</span>
+    </label>
+  );
+}
+
+/**
+ * Django's `board/_tag_facet.html`: one tag among the board filters, recursing through the
+ * tags under it. Ticking a tag finds its descendants too, so the count rolls them up.
+ */
+function TagFacet({ tag }: { tag: BoardTagFacet }) {
+  return (
+    <li>
+      {tag.children.length > 0 ? (
+        <details className="group" open={tag.expanded}>
+          <summary className="flex cursor-pointer list-none items-center rounded-md hover:bg-bg-tertiary [&::-webkit-details-marker]:hidden">
+            <Icon
+              icon={chevronRightOutline}
+              className="size-4 shrink-0 text-foreground-muted transition-transform group-open:rotate-90"
+            />
+            <TagFacetLabel tag={tag} />
+          </summary>
+          <ul className="ml-2 flex flex-col gap-0.5 border-l border-border pl-2">
+            {tag.children.map((child) => (
+              <TagFacet key={child.id} tag={child} />
+            ))}
+          </ul>
+        </details>
+      ) : (
+        <div className="flex items-center rounded-md hover:bg-bg-tertiary">
+          <span className="size-4 shrink-0" />
+          <TagFacetLabel tag={tag} />
+        </div>
+      )}
+    </li>
+  );
+}
+
 /** Django's `board/index.html`: the filters submit themselves as they change. */
 export default function Index({
   shell,
   listings,
   filters,
+  facets,
   filtered,
   page,
   pages,
@@ -122,6 +170,7 @@ export default function Index({
   shell: ShellProps;
   listings: ListingCard[];
   filters: BoardFilters;
+  facets: BoardCategoryFacet[];
   filtered: boolean;
   page: number;
   pages: number;
@@ -130,15 +179,21 @@ export default function Index({
   const { t } = translator(shell.locale);
   const typing = useRef<number | undefined>(undefined);
   const submit = (form: HTMLFormElement) => {
-    const data: Record<string, string> = {};
+    // The ticked tags travel as Django reads them, one repeated `tag` each.
+    const query = new URLSearchParams();
     for (const [key, value] of new FormData(form)) {
-      if (typeof value === "string" && value !== "") data[key] = value;
+      if (typeof value === "string" && value !== "") query.append(key, value);
     }
-    router.get("/board/", data, {
-      preserveState: true,
-      preserveScroll: true,
-      replace: true,
-    });
+    const search = query.toString();
+    router.get(
+      search ? `/board/?${search}` : "/board/",
+      {},
+      {
+        preserveState: true,
+        preserveScroll: true,
+        replace: true,
+      },
+    );
   };
   const onChange = (event: FormEvent<HTMLFormElement>) => {
     const form = event.currentTarget;
@@ -226,6 +281,18 @@ export default function Index({
               <input type="checkbox" name="closed" defaultChecked={filters.closed} />
               {t("Show closed")}
             </label>
+            <div className="flex flex-col gap-5">
+              {facets.map((category) => (
+                <fieldset key={category.slug}>
+                  <legend className="text-sm font-medium text-foreground">{category.name}</legend>
+                  <ul className="mt-2 flex flex-col gap-0.5">
+                    {category.tags.map((tag) => (
+                      <TagFacet key={tag.id} tag={tag} />
+                    ))}
+                  </ul>
+                </fieldset>
+              ))}
+            </div>
             <button type="submit" className="sr-only">
               {t("Filter")}
             </button>

@@ -4,16 +4,14 @@
 //! is a 404. Every listing id a write names is read back against the sphere and the
 //! signed-in author; anyone else's listing reads as not there.
 //!
-//! Responding, the responses page and party invites live in `board_responses`.
-//!
-//! Not ported yet: the tag facets, the header image, the party picker, editing and
-//! "My listings".
+//! Responding, the responses page and party invites live in `board_responses`; editing in
+//! `board_edit`; the tag facets in `board_facets`.
 
 use crate::write;
 use std::collections::BTreeMap;
 
 use laravel::db;
-use laravel::http::Redirect;
+use laravel::http::{Redirect, UploadedFile};
 use laravel::inertia::{self, props};
 use laravel::prelude::*;
 use laravel::validation::InvalidInput;
@@ -21,10 +19,12 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use crate::http::context::Context;
-use crate::http::handlers::board_responses;
-use crate::http::panel::Choice;
-use crate::http::shell::{set_title, shell};
+use crate::http::handlers::panel_event_settings::{checked, media_url};
+use crate::http::handlers::{board_facets, board_responses};
+use crate::http::panel::{Choice, query_pairs};
+use crate::http::shell::{Preview, page_title, set_preview, set_title, shell};
 use crate::stamp::Stamp;
+use crate::uploads;
 
 pub(crate) const BOARD_URL: &str = "/board/";
 const TITLE_MAX_LENGTH: usize = 255;
@@ -32,6 +32,8 @@ const TEXT_MAX_LENGTH: usize = 255;
 const SEARCH_MAX_LENGTH: usize = 100;
 pub(crate) const OPEN_FOR_DAYS: i64 = 30;
 const PAGE_SIZE: i64 = 20;
+/// Django's `unique_upload_to` folder for a `Listing`'s files.
+const HEADER_IMAGE: (&str, &str) = ("header_image", "listings");
 
 /// Django's `ListingSeeking`.
 #[derive(Serialize, TS, Clone, Copy, PartialEq, Eq)]
@@ -125,6 +127,8 @@ pub(crate) struct ListingDetail {
     description: String,
     seats: Option<i64>,
     contact: Contact,
+    // Django's `header_image_url`; `None` when the listing has none.
+    header_image_url: Option<String>,
     is_author: bool,
     own_response: Option<board_responses::OwnResponse>,
     can_respond: bool,
@@ -160,6 +164,8 @@ pub(crate) struct ListingRow {
     pub(crate) party_id: Option<i64>,
     pub(crate) author_id: i64,
     pub(crate) author_name: String,
+    pub(crate) header_image: String,
+    pub(crate) header_image_original_name: String,
 }
 
 macro_rules! listing_select {
@@ -174,7 +180,8 @@ macro_rules! listing_select {
           AS party_formed,
         l.title AS title, l.what AS what, l.description AS description, l.seats AS seats, l.medium AS medium,
         l.place AS place, l.starts_at AS starts_at, l.when_text AS when_text, l.contact AS contact,
-        l.party_id AS party_id, l.author_id AS author_id, u.name AS author_name
+        l.party_id AS party_id, l.author_id AS author_id, u.name AS author_name,
+        l.header_image AS header_image, l.header_image_original_name AS header_image_original_name
    FROM listing l JOIN \"user\" u ON u.id = l.author_id ",
             $where
         )
@@ -413,6 +420,7 @@ pub(crate) async fn index(Query(query): Query<BoardQuery>, request: Request) -> 
         .take(SEARCH_MAX_LENGTH)
         .collect();
     let closed = matches!(query.closed.as_deref(), Some("on" | "true" | "1"));
+    let tag_ids = board_facets::picked_tag_ids(&query_pairs(context.query.as_deref()));
     let sphere_id = context.sphere.id;
     let rows: Vec<ListingRow> = db::default_connection()?
         .query(listing_select!(
@@ -427,12 +435,20 @@ pub(crate) async fn index(Query(query): Query<BoardQuery>, request: Request) -> 
         .select_as()
         .await?;
     let words: Vec<String> = search_key(&q).split_whitespace().map(str::to_owned).collect();
-    let matching: Vec<&ListingRow> = rows
+    let searched: Vec<i64> = rows
         .iter()
         .filter(|row| {
             let haystack = search_key(&format!("{} {}", row.title, row.what));
             words.iter().all(|word| haystack.contains(word.as_str()))
         })
+        .map(|row| row.id)
+        .collect();
+    let found = board_facets::search(sphere_id, &searched, &tag_ids).await?;
+    let by_id: BTreeMap<i64, &ListingRow> = rows.iter().map(|row| (row.id, row)).collect();
+    let matching: Vec<&ListingRow> = found
+        .listing_ids
+        .iter()
+        .filter_map(|id| by_id.get(id).copied())
         .collect();
     let total = i64::try_from(matching.len()).unwrap_or(i64::MAX);
     let pages = total.saturating_add(PAGE_SIZE - 1) / PAGE_SIZE;
@@ -445,7 +461,8 @@ pub(crate) async fn index(Query(query): Query<BoardQuery>, request: Request) -> 
         .take(usize::try_from(PAGE_SIZE).unwrap_or_default())
         .map(|row| card(&context, row, &mut tags))
         .collect();
-    let filtered = seeking.is_some() || !q.is_empty() || closed;
+    let filtered = seeking.is_some() || !q.is_empty() || closed || !tag_ids.is_empty();
+    let facets = found.facets;
     let filters = BoardFilters {
         looking_for: if seeking.is_some() {
             looking_for
@@ -460,7 +477,7 @@ pub(crate) async fn index(Query(query): Query<BoardQuery>, request: Request) -> 
     let shell = shell(&context).await?;
     Ok(inertia::render(
         "Board/Index",
-        props! { shell, listings, filters, filtered, page, pages, signedIn => signed_in },
+        props! { shell, listings, filters, facets, filtered, page, pages, signedIn => signed_in },
     )
     .into_response())
 }
@@ -565,6 +582,9 @@ pub(crate) struct ListingInput {
     tags: Option<Vec<String>>,
     party: Option<String>,
     publish: Option<String>,
+    header_image: Option<UploadedFile>,
+    #[serde(rename = "header_image-clear")]
+    header_image_clear: Option<String>,
 }
 
 pub(crate) struct Cleaned {
@@ -580,6 +600,8 @@ pub(crate) struct Cleaned {
     pub(crate) contact: &'static str,
     pub(crate) tags: Vec<i64>,
     pub(crate) party_id: Option<i64>,
+    // A new header image stored, or `("", "")` to remove it; `None` keeps the stored one.
+    pub(crate) header: Option<(String, String)>,
 }
 
 fn text(value: Option<&String>) -> String {
@@ -602,12 +624,25 @@ fn seats(context: &Context, value: Option<&String>, errors: &mut InvalidInput) -
     None
 }
 
-/// Django's `ListingForm`, with its rule that a listing says when, drafts too.
-pub(crate) fn clean(
+/// Django's `DateTimeField` for when the listing starts; empty is none.
+fn starts_at(context: &Context, raw: &str, errors: &mut InvalidInput) -> Option<Stamp> {
+    if raw.is_empty() {
+        return None;
+    }
+    let parsed = context.stored_from_input(raw);
+    if parsed.is_none() {
+        errors.add("starts_at", context.locale.t("Enter a valid date/time."));
+    }
+    parsed
+}
+
+/// Django's `ListingForm`, with its rule that a listing says when, drafts too. The header
+/// image is checked with the other fields and stored only when they all pass.
+pub(crate) async fn clean(
     context: &Context,
     input: &ListingInput,
     (known_tags, led): (&[i64], &[Choice]),
-) -> Result<Cleaned, InvalidInput> {
+) -> laravel::Result<Result<Cleaned, InvalidInput>> {
     let t = |msgid: &str| context.locale.t(msgid);
     let mut errors = InvalidInput::new();
     let required = t("This field is required.");
@@ -625,28 +660,21 @@ pub(crate) fn clean(
     if what.is_empty() {
         errors.add("what", required.clone());
     }
-    let mut long = |key: &str, value: &str| {
-        if value.chars().count() > TEXT_MAX_LENGTH {
-            errors.add(key, t("Ensure this value has at most 255 characters."));
-        }
-    };
     let when_text = text(input.when_text.as_ref());
     let medium = text(input.medium.as_ref());
     let place = text(input.place.as_ref());
-    long("what", &what);
-    long("when_text", &when_text);
-    long("medium", &medium);
-    long("place", &place);
-    let raw_start = text(input.starts_at.as_ref());
-    let starts_at = if raw_start.is_empty() {
-        None
-    } else {
-        let parsed = context.stored_from_input(&raw_start);
-        if parsed.is_none() {
-            errors.add("starts_at", t("Enter a valid date/time."));
+    for (key, value) in [
+        ("what", &what),
+        ("when_text", &when_text),
+        ("medium", &medium),
+        ("place", &place),
+    ] {
+        if value.chars().count() > TEXT_MAX_LENGTH {
+            errors.add(key, t("Ensure this value has at most 255 characters."));
         }
-        parsed
-    };
+    }
+    let raw_start = text(input.starts_at.as_ref());
+    let starts_at = starts_at(context, &raw_start, &mut errors);
     let seats = seats(context, input.seats.as_ref(), &mut errors);
     let tags = clean_tags(
         context,
@@ -666,13 +694,18 @@ pub(crate) fn clean(
     if raw_start.is_empty() && when_text.is_empty() {
         errors.add("when_text", t("Give a date and time, or describe when."));
     }
+    let upload = (
+        input.header_image.as_ref(),
+        checked(input.header_image_clear.as_deref()),
+    );
+    let header = uploads::file_change(context.locale, &mut errors, HEADER_IMAGE, upload, uploads::check_image).await?;
     let (Some(seeking), Some(contact)) = (seeking, contact) else {
-        return Err(errors);
+        return Ok(Err(errors));
     };
     if !errors.is_empty() {
-        return Err(errors);
+        return Ok(Err(errors));
     }
-    Ok(Cleaned {
+    Ok(Ok(Cleaned {
         seeking,
         title,
         what,
@@ -685,7 +718,15 @@ pub(crate) fn clean(
         contact,
         tags,
         party_id,
-    })
+        header,
+    }))
+}
+
+/// Removes a header image stored for a write that was then refused, as no row names it.
+pub(crate) async fn discard_header(listing: &Cleaned) {
+    if let Some((stored, _)) = listing.header.as_ref().filter(|(stored, _)| !stored.is_empty()) {
+        uploads::delete(stored).await;
+    }
 }
 
 pub(crate) fn contact_missing(context: &Context, contact: &str) -> String {
@@ -715,18 +756,20 @@ pub(crate) async fn store(request: Request) -> laravel::Result<Response> {
     };
     let input: ListingInput = request.validate().await?;
     let led = led_parties(&context, viewer.id).await?;
-    let listing = clean(&context, &input, (&tag_ids().await?, &led))?;
+    let listing = clean(&context, &input, (&tag_ids().await?, &led)).await??;
     let tags = &listing.tags;
     let publish = input.publish.is_some();
     let author_id = viewer.id;
     if publish {
         let channels = contact_channels(author_id).await?;
         if !channels.iter().any(|contact| contact_name(*contact) == listing.contact) {
+            discard_header(&listing).await;
             let mut errors = InvalidInput::new();
             errors.add("contact", contact_missing(&context, listing.contact));
             return Err(errors.into());
         }
     }
+    let (header_image, header_name) = listing.header.clone().unwrap_or_default();
     let now = context.now_stored();
     let (status, opened_at) = if publish {
         ("open", Some(now.clone()))
@@ -742,7 +785,8 @@ pub(crate) async fn store(request: Request) -> laravel::Result<Response> {
                sphere_id, party_id)
          VALUES ({listing.seeking}, {listing.title}, {listing.what}, {listing.description}, {listing.seats},
                {listing.medium}, {listing.place}, {listing.starts_at}, {listing.when_text}, {listing.contact},
-               {status}, {opened_at}, '', '', {now}, {author_id}, {sphere_id}, {listing.party_id})
+               {status}, {opened_at}, {header_image}, {header_name}, {now}, {author_id}, {sphere_id},
+               {listing.party_id})
          RETURNING id"
         )
         .insert_returning_id()
@@ -804,8 +848,10 @@ pub(crate) async fn show(Params(id): Params<i64>, request: Request) -> laravel::
         None
     };
     let party_members = board_responses::party_members(row.party_id).await?;
+    let header_image_url = media_url(&row.header_image);
     let listing = ListingDetail {
         card: card(&context, &row, &mut picked_tags(context.sphere.id, Some(id)).await?),
+        header_image_url: header_image_url.clone(),
         description: crate::markdown::to_html(&row.description),
         seats: row.seats,
         contact: if row.contact == "discord" {
@@ -820,6 +866,19 @@ pub(crate) async fn show(Params(id): Params<i64>, request: Request) -> laravel::
         party_members,
     };
     set_title(&context, &row.title, false);
+    // Django's `board/detail.html`: the header image is the link preview's, beside the root
+    // sphere's own description.
+    let description = context.locale.t(
+        "A convention without spreadsheet chaos. Programme proposals, a schedule of rooms and tracks, sign-ups with seat limits and a waitlist.",
+    );
+    set_preview(
+        &context,
+        &Preview {
+            title: &page_title(&context, &row.title, false),
+            description: &description,
+            image: header_image_url.as_deref(),
+        },
+    );
     let signed_in = viewer_id.is_some();
     let shell = shell(&context).await?;
     Ok(inertia::render(
