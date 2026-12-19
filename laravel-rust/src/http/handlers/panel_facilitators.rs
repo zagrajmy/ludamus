@@ -764,6 +764,7 @@ pub(crate) async fn soft_delete(
             return Ok(Deletion::Missing);
         };
         let id = row.id;
+        write::lock_row("facilitator", id).await?;
         let counts: SessionCounts = db::query!(
             tx,
             "SELECT COUNT(DISTINCT CASE WHEN s.deleted_at IS NULL THEN s.id END) AS live,

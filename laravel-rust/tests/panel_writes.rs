@@ -3127,6 +3127,42 @@ mod panel {
         Ok(())
     }
 
+    /// Django's `add_to_party` locks the response: a double click on Invite makes one party
+    /// and rings the responder once.
+    #[laravel::test(app = panel_app)]
+    async fn two_invites_at_once_make_one_party(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_person(2, "Waiting", "active", None).await?;
+        let listing = insert_listing(1).await?;
+        let response = db::query!(
+            "INSERT INTO listing_response (message, contact, status, decline_message, creation_time, listing_id,
+                   user_id, party_id)
+             VALUES ('', 'email', 'waiting', '', '2030-01-01 00:00:00', {listing}, 2, NULL) RETURNING id"
+        )
+        .insert_returning_id()
+        .await?
+        .unwrap_or_default();
+        let invite = || {
+            app.post(format!("/board/{listing}/responses/{response}/do/invite"))
+                .cookie("sessionid", SESSION_KEY)
+        };
+
+        let (first, second) = tokio::join!(invite(), invite());
+
+        first.assert_redirect_to(format!("/board/{listing}/responses/"));
+        second.assert_redirect_to(format!("/board/{listing}/responses/"));
+        assert_eq!(count("SELECT COUNT(*) FROM party WHERE leader_id = $1", 1).await?, 1);
+        assert_eq!(
+            count(
+                "SELECT COUNT(*) FROM notification WHERE recipient_id = $1 AND kind = 'party_invite'",
+                2
+            )
+            .await?,
+            1
+        );
+        Ok(())
+    }
+
     const LISTING_FORM: [(&str, &str); 5] = [
         ("seeking", "players"),
         ("title", "Table"),

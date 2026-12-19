@@ -473,9 +473,16 @@ pub(crate) async fn withdraw(Params(id): Params<i64>, request: Request) -> larav
         return Ok(to_detail(id));
     };
     let response_id = row.id;
-    db::query!("DELETE FROM listing_response WHERE id = {response_id} AND listing_id = {id} AND user_id = {user_id}")
-        .update()
-        .await?;
+    let withdrawn = db::query!(
+        "DELETE FROM listing_response
+          WHERE id = {response_id} AND listing_id = {id} AND user_id = {user_id} AND status = 'waiting'"
+    )
+    .update()
+    .await?;
+    if withdrawn == 0 {
+        stale(&context)?;
+        return Ok(to_detail(id));
+    }
     crate::note!(listing = id, user = user_id, "listing response withdrawn");
     inertia::flash("success", context.locale.t("Your response is withdrawn."))?;
     Ok(to_detail(id))
@@ -620,12 +627,16 @@ pub(crate) async fn decline(
         stale(&context)?;
         return Ok(to_responses(id));
     }
-    db::query!(
+    let declined = db::query!(
         "UPDATE listing_response SET status = 'declined', decline_message = {message}
-          WHERE id = {response_id} AND listing_id = {id}"
+          WHERE id = {response_id} AND listing_id = {id} AND status = 'waiting'"
     )
     .update()
     .await?;
+    if declined == 0 {
+        stale(&context)?;
+        return Ok(to_responses(id));
+    }
     let speaks = language(response.user_id).await?;
     let title = speaks
         .t("Not this time: %(listing)s")
@@ -689,8 +700,12 @@ pub(crate) async fn invite(
     }
     let now = context.now_stored();
     let member_id = response.user_id;
-    let (party_id, party_name, already_member) =
-        join_party(&listing, party, (id, response_id, member_id), &now).await?;
+    let Some((party_id, party_name, already_member)) =
+        join_party(&listing, party, (id, response_id, member_id), &now).await?
+    else {
+        stale(&context)?;
+        return Ok(to_responses(id));
+    };
     if !already_member {
         ring_invited(&context, &listing, member_id, party_name, &now).await?;
     }
@@ -709,16 +724,27 @@ pub(crate) async fn invite(
 
 /// The party a responder is invited to: one the author leads, or a new one named after the
 /// listing with the author as its active leader. Returns it with whether the responder
-/// was already an active member.
+/// was already an active member. `None` when the response no longer waits: another request
+/// answered it since this one read it, as Django's row lock on the response would show.
 async fn join_party(
     listing: &board::ListingRow,
     party: Option<LedParty>,
     (id, response_id, member_id): (i64, i64, i64),
     now: &Stamp,
-) -> laravel::Result<(i64, String, bool)> {
+) -> laravel::Result<Option<(i64, String, bool)>> {
     let author_id = listing.author_id;
     let title = listing.title.clone();
     write::transaction(async |tx| {
+        let claimed = db::query!(
+            tx,
+            "UPDATE listing_response SET status = 'invited'
+              WHERE id = {response_id} AND listing_id = {id} AND status = 'waiting'"
+        )
+        .update()
+        .await?;
+        if claimed == 0 {
+            return Ok(None);
+        }
         let (party_id, party_name) = if let Some(party) = party {
             (party.id, party.name)
         } else {
@@ -742,8 +768,7 @@ async fn join_party(
         };
         db::query!(
             tx,
-            "UPDATE listing_response SET status = 'invited', party_id = {party_id}
-              WHERE id = {response_id} AND listing_id = {id}"
+            "UPDATE listing_response SET party_id = {party_id} WHERE id = {response_id} AND listing_id = {id}"
         )
         .update()
         .await?;
@@ -762,7 +787,7 @@ async fn join_party(
         )
         .update()
         .await?;
-        Ok((party_id, party_name, active))
+        Ok(Some((party_id, party_name, active)))
     })
     .await
 }

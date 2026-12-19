@@ -194,6 +194,7 @@ pub(crate) async fn place(event_id: i64, user_id: i64, target: &Target) -> larav
     let (session_id, space_id) = (target.session_id, target.space_id);
     let (start, end) = (stored(target.start), stored(target.end));
     write::transaction(async |tx| {
+        write::lock_row("session", session_id).await?;
         if let Some(refused) = refusal(event_id, target).await? {
             return Ok(Some(refused));
         }
@@ -293,7 +294,11 @@ pub(crate) async fn unassign(Params(slug): Params<String>, request: Request) -> 
         return Ok(unprocessable());
     }
     let user_id = panel.user_id;
-    let logged = write::transaction(async |tx| take_off(tx, event_id, session_id, user_id).await).await?;
+    let logged = write::transaction(async |tx| {
+        write::lock_row("session", session_id).await?;
+        take_off(tx, event_id, session_id, user_id).await
+    })
+    .await?;
     if logged.is_none() {
         return Ok(unprocessable());
     }
@@ -355,6 +360,7 @@ async fn revert(panel: &Panel, log: &LogRow) -> laravel::Result<bool> {
     let now = stored(laravel::now().timestamp());
     let undo_assign = log.action == "assign";
     write::transaction(async |tx| {
+        write::lock_row("session", session_id).await?;
         if !revertible(panel, log).await? {
             return Ok(false);
         }

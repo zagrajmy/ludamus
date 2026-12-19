@@ -239,6 +239,8 @@ async fn record(panel: &Panel) -> laravel::Result<Decision> {
     let (event_id, sphere_id, user_id) = (panel.event.id, panel.context.sphere.id, panel.user_id);
     let now = panel.context.now_stored();
     write::transaction(async |tx| {
+        // SAFETY: two managers approving at once must not both read a vote without the other.
+        write::lock_row("event", event_id).await?;
         let managers = manager_ids(sphere_id).await?;
         let approvers: Vec<(i64,)> = db::query!(
             tx,

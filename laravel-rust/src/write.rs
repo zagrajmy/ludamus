@@ -10,7 +10,7 @@
 //! changes nothing. On Postgres the statement is a no-op too, and row locks (`FOR UPDATE`) do
 //! what the lock does here.
 
-use laravel::db;
+use laravel::db::{self, sqlx::AssertSqlSafe};
 
 /// Takes the write lock: an UPDATE takes it when it compiles, even one that matches no row.
 async fn reserve(tx: &mut db::AnyTransaction<'_>) -> laravel::Result<()> {
@@ -51,4 +51,26 @@ where
         callback(tx).await
     })
     .await
+}
+
+/// Django's `select_for_update` on one row, first in a transaction that reads and then decides:
+/// on Postgres the row's lock, so a second request about the same row waits and then reads what
+/// the first one wrote. On SQLite the transaction holds the write lock already.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn lock_row(table: &'static str, id: i64) -> laravel::Result<()> {
+    let connection = db::default_connection()?;
+    if connection.driver() != db::Driver::Postgres {
+        return Ok(());
+    }
+    connection
+        .query(AssertSqlSafe(format!(
+            "SELECT id FROM \"{table}\" WHERE id = $1 FOR UPDATE"
+        )))
+        .bind(id)
+        .select_as::<(i64,)>()
+        .await?;
+    Ok(())
 }
