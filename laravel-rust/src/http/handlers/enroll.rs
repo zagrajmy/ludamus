@@ -29,7 +29,7 @@ use ts_rs::TS;
 
 use crate::enrollment::{self as rules, Choice, Policy, Skip, Window};
 use crate::http::context::{Context, Locale, stored};
-use crate::http::handlers::event::{Face, Mask, SIMULACRA_FILL, face, seats};
+use crate::http::handlers::event::{Mask, RosterSeat, SIMULACRA_FILL, roster_seat, seats, viewer_seat};
 use crate::http::handlers::feed::placeholder_cover_url;
 use crate::http::handlers::offers;
 use crate::http::shell::{display_name, gravatar, set_title, shell};
@@ -2075,14 +2075,15 @@ pub(crate) struct Sync {
     enrolled: i64,
     waiting: i64,
     limit: i64,
-    confirmed: Vec<Face>,
-    queue: Vec<Face>,
+    confirmed: Vec<RosterSeat>,
+    queue: Vec<RosterSeat>,
     error: String,
     // Django's footer `notice`: what the action did, for a footer left with nothing else.
     notice: String,
 }
 
-async fn sync(session: &SessionRow, viewer_id: i64, now: &Stamp, error: String) -> laravel::Result<Sync> {
+async fn sync(context: &Context, session: &SessionRow, viewer_id: i64, error: String) -> laravel::Result<Sync> {
+    let now = &context.now_stored();
     let windows = eligible_windows(session, now).await?;
     let (enrolled, waiting) = counts(session.id).await?;
     let status = statuses(session.id, &[viewer_id]).await?.remove(&viewer_id);
@@ -2096,12 +2097,12 @@ async fn sync(session: &SessionRow, viewer_id: i64, now: &Stamp, error: String) 
         confirmed: seated
             .iter()
             .filter(|seat| seat.status != "waiting")
-            .map(face)
+            .map(|seat| roster_seat(context, seat))
             .collect(),
         queue: seated
             .iter()
             .filter(|seat| seat.status == "waiting")
-            .map(face)
+            .map(|seat| roster_seat(context, seat))
             .collect(),
         error,
         notice: String::new(),
@@ -2178,8 +2179,7 @@ pub(crate) async fn submit(
     }
     let lines = outcome.lines(context.locale);
     if footer {
-        let now = context.now_stored();
-        let mut answer = sync(&page.session, viewer_id, &now, String::new()).await?;
+        let mut answer = sync(&context, &page.session, viewer_id, String::new()).await?;
         answer.notice = lines.join(" ");
         return Ok(Json(answer).into_response());
     }
@@ -2220,8 +2220,7 @@ async fn refuse(
     let (level, message) = refusal.message(context.locale);
     crate::note!(level, %message, "enrollment refused");
     if let (true, Some(session)) = (footer, session) {
-        let now = context.now_stored();
-        return Ok(Json(sync(session, viewer_id, &now, message).await?).into_response());
+        return Ok(Json(sync(context, session, viewer_id, message).await?).into_response());
     }
     inertia::flash(if level == "warning" { "error" } else { level }, message)?;
     let to = match (refusal, session) {
@@ -2243,7 +2242,7 @@ pub(crate) struct Footer {
     full: bool,
     ended: bool,
     viewer_id: i64,
-    viewer: Face,
+    viewer: RosterSeat,
     // Django's `hosting`: set when the viewer runs the session and holds no seat in it.
     hosting: Option<Hosting>,
     action: FooterAction,
@@ -2261,6 +2260,12 @@ enum FooterAction {
 }
 
 impl Footer {
+    /// Django's `build_enroll_actions` answering `None` outside the host's own row: no way in
+    /// and no seat to give back.
+    pub(crate) const fn offers_nothing(&self) -> bool {
+        self.hosting.is_none() && !self.available && (self.ended || self.status.is_none())
+    }
+
     /// Django's `fake_full_card` for the modal's footer: a full session the viewer holds
     /// nothing in.
     pub(crate) fn pretending_full(self) -> Self {
@@ -2338,7 +2343,12 @@ pub(crate) async fn footer(context: &Context, slug: &str, session_id: i64) -> la
     let policy = Policy::for_actor(&windows, configured);
     let (enrolled, _) = counts(session.id).await?;
     let status = statuses(session.id, &[viewer.id]).await?.remove(&viewer.id);
-    let viewer_face = crate::http::handlers::event::viewer_face(viewer);
+    let viewer_id = viewer.id;
+    let discord = db::query!("SELECT discord_username FROM \"user\" WHERE id = {viewer_id}")
+        .scalar::<String>()
+        .await?
+        .unwrap_or_default();
+    let viewer_face = viewer_seat(context, viewer, discord);
     let hosting =
         host_ids(&session).await?.contains(&viewer.id) && !matches!(status.as_deref(), Some("confirmed" | "waiting"));
     let hosting = if !hosting {

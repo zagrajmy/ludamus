@@ -1,13 +1,15 @@
 import { Popover, PopoverContent, PopoverTrigger } from "@ui-sdk/react/popover";
 import { type FormEvent, useLayoutEffect, useRef, useState } from "react";
 
+import type { RosterSeat } from "../../generated/RosterSeat";
 import type { Sync } from "../../generated/Sync";
-import type { EnrollFooterState, Face, Roster, Session } from "./schedule";
+import type { EnrollFooterState, Roster, Session } from "./schedule";
 
 import { csrfToken } from "../../csrf";
 import { useT } from "../../i18n";
 import { closeSessionDialog, releaseCards, resetScroll, suppressCard } from "../../session-morph";
 import { Button } from "../../tessera/Button";
+import { CopyChip } from "../../tessera/Copy";
 import { Avatar } from "../Avatar";
 import { Icon } from "../Icon";
 import {
@@ -35,12 +37,48 @@ import {
 /** Faces the roster button stacks before the count. */
 const STACKED_FACES = 4;
 
-function RosterRow({ face }: { face: Face }) {
+const ROSTER_ROW = "flex items-center justify-between p-3 rounded-xl";
+const OWN_ROW = "bg-coral-50 dark:bg-coral-950 border border-coral-200 dark:border-coral-800";
+const OTHER_ROW = "bg-warm-100 dark:bg-neutral-800";
+
+function You() {
+  const { t } = useT();
+  return <span className="text-xs font-medium text-coral-600">{t("You")}</span>;
+}
+
+/** Django's `_roster_confirmed_row.html`. */
+function ConfirmedRow({ seat }: { seat: RosterSeat }) {
   return (
-    <div className="flex items-center justify-between p-3 rounded-xl bg-warm-100 dark:bg-neutral-800">
+    <div className={`${ROSTER_ROW} ${seat.me ? OWN_ROW : OTHER_ROW}`}>
       <div className="flex items-center gap-3">
-        <Avatar name={face.name} url={face.url} />
-        <span className="font-medium text-foreground">{face.name}</span>
+        <Avatar name={seat.name} url={seat.url} />
+        <span className="font-medium text-foreground">{seat.name}</span>
+      </div>
+      <div className="flex items-center gap-2">
+        {seat.discord !== null && <CopyChip text={`@${seat.discord}`} />}
+        {seat.me && <You />}
+      </div>
+    </div>
+  );
+}
+
+/** Django's `_roster_waiting_row.html`: the place in the queue, and when the person took it. */
+function WaitingRow({ seat, position }: { seat: RosterSeat; position: number }) {
+  const { t } = useT();
+  return (
+    <div className={`${ROSTER_ROW} ${seat.me ? OWN_ROW : OTHER_ROW}`}>
+      <div className="flex items-center gap-3">
+        <span
+          className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-semibold bg-warning-light text-warning-text"
+          aria-label={`${t("Waiting list position")} ${position}`}
+        >
+          {position}
+        </span>
+        <span className="font-medium text-foreground">{seat.name}</span>
+      </div>
+      <div className="flex items-center gap-2">
+        {seat.me && <You />}
+        <span className="text-xs text-foreground-muted">{seat.joined}</span>
       </div>
     </div>
   );
@@ -106,8 +144,8 @@ function SessionRoster({ session, live }: { session: Session; live: Live }) {
               {tc("session roster playing", "Enrolled")} ({count})
             </h3>
             <div className="space-y-2 mb-4">
-              {confirmed.map((face, index) => (
-                <RosterRow key={`${index}-${face.name}`} face={face} />
+              {confirmed.map((seat, index) => (
+                <ConfirmedRow key={`${index}-${seat.name}`} seat={seat} />
               ))}
             </div>
           </section>
@@ -116,8 +154,8 @@ function SessionRoster({ session, live }: { session: Session; live: Live }) {
           <section>
             <h3 className="font-semibold mb-3 text-foreground-secondary">{t("Waiting List")}</h3>
             <div className="space-y-2">
-              {waiting.map((face, index) => (
-                <RosterRow key={`${index}-${face.name}`} face={face} />
+              {waiting.map((seat, index) => (
+                <WaitingRow key={`${index}-${seat.name}`} seat={seat} position={index + 1} />
               ))}
             </div>
           </section>
@@ -336,8 +374,18 @@ function Body({
                 <span className="shrink-0 relative" data-morph="avatar">
                   <Avatar name={session.host} url={session.hostAvatar} size="size-9" />
                 </span>
-                <div className="font-medium text-foreground" data-morph="host">
-                  {session.host}
+                <div className="flex items-center gap-x-3 gap-y-0.5 flex-wrap min-w-0">
+                  <div className="font-medium text-foreground" data-morph="host">
+                    {session.host}
+                  </div>
+                  {roster?.hostDiscord != null && (
+                    <>
+                      <span className="text-foreground-muted/70 select-none" aria-hidden="true">
+                        ·
+                      </span>
+                      <CopyChip text={`@${roster.hostDiscord}`} />
+                    </>
+                  )}
                 </div>
               </div>
             )}
@@ -556,9 +604,19 @@ export function SessionDialog({
           session={session}
           slug={slug}
           footer={loaded.footer}
+          opensLabel={loaded.opensLabel}
           live={live}
           setLive={setLive}
         />
+      )}
+      {editing === null && !signedIn && loaded?.opensLabel && (
+        <div
+          className="modal-footer-lg px-6 pt-4 flex items-center justify-end gap-2 border-t border-border shrink-0 bg-bg-secondary"
+          data-morph="footer"
+          data-session-footer={session.id}
+        >
+          <OpensLater sessionId={session.id} label={loaded.opensLabel} />
+        </div>
       )}
       {session.takesEnrollment && session.enrollmentOpen && !signedIn && (
         <div
@@ -669,13 +727,13 @@ function EditPane({ form, onCancel }: { form: SessionEditForm; onCancel: () => v
   );
 }
 
-const without = (faces: Face[], face: Face) => {
-  const at = faces.findIndex((other) => other.name === face.name);
+const withoutViewer = (faces: RosterSeat[]) => {
+  const at = faces.findIndex((other) => other.me);
   return at === -1 ? faces : [...faces.slice(0, at), ...faces.slice(at + 1)];
 };
 
 /** What the viewer's click will do to the seats, shown before the server answers. */
-function optimistic(live: Live, value: string, viewer: Face): Live {
+function optimistic(live: Live, value: string, viewer: RosterSeat): Live {
   if (value === "enroll") {
     return { ...live, enrolled: live.enrolled + 1, confirmed: [...live.confirmed, viewer] };
   }
@@ -683,9 +741,9 @@ function optimistic(live: Live, value: string, viewer: Face): Live {
     return { ...live, waiting: live.waiting + 1, queue: [...live.queue, viewer] };
   }
   if (live.status === "waiting") {
-    return { ...live, waiting: live.waiting - 1, queue: without(live.queue, viewer) };
+    return { ...live, waiting: live.waiting - 1, queue: withoutViewer(live.queue) };
   }
-  return { ...live, enrolled: live.enrolled - 1, confirmed: without(live.confirmed, viewer) };
+  return { ...live, enrolled: live.enrolled - 1, confirmed: withoutViewer(live.confirmed) };
 }
 
 const isSync = (value: unknown): value is Sync =>
@@ -694,17 +752,42 @@ const isSync = (value: unknown): value is Sync =>
   typeof (value as Sync).enrolled === "number" &&
   Array.isArray((value as Sync).confirmed);
 
+/** Django's `enroll_opens_at`: the way in drawn where it will appear, shut, beside the date. */
+function OpensLater({ sessionId, label }: { sessionId: number; label: string }) {
+  const { t } = useT();
+  const id = `enroll-opens-${sessionId}`;
+  return (
+    <div className="flex items-center gap-2.5">
+      <span id={id} className="text-xs text-right text-foreground-muted">
+        {label}
+      </span>
+      <Button
+        type="button"
+        size="btn"
+        icon={userPlusMini}
+        disabled
+        className="text-sm"
+        aria-describedby={id}
+      >
+        {t("Enroll")}
+      </Button>
+    </div>
+  );
+}
+
 /** Django's `session-enroll-actions.html`: one click in or out, the group page beside it. */
 function EnrollFooter({
   session,
   slug,
   footer,
+  opensLabel,
   live,
   setLive,
 }: {
   session: Session;
   slug: string;
   footer: EnrollFooterState;
+  opensLabel: string | null;
   live: Live;
   setLive: (live: Live) => void;
 }) {
@@ -758,20 +841,25 @@ function EnrollFooter({
   }
   if (!footer.available && (footer.ended || !(enrolled || waiting))) {
     // Django's `notice`: an action that leaves the viewer holding nothing still says so.
-    return notice === "" ? null : (
+    return notice === "" && opensLabel === null ? null : (
       <div
         className="modal-footer-lg px-6 pt-4 flex items-center justify-end gap-2 border-t border-border shrink-0 bg-bg-secondary"
         data-morph="footer"
         data-session-footer={session.id}
       >
-        <p
-          className="text-xs text-foreground-muted flex items-center gap-1 text-right"
-          role="status"
-          aria-live="polite"
-        >
-          <Icon icon={checkCircleMini} className="w-3.5 h-3.5 shrink-0" />
-          <span>{notice}</span>
-        </p>
+        <div className="flex flex-col items-end gap-1.5">
+          {notice !== "" && (
+            <p
+              className="text-xs text-foreground-muted flex items-center gap-1 text-right"
+              role="status"
+              aria-live="polite"
+            >
+              <Icon icon={checkCircleMini} className="w-3.5 h-3.5 shrink-0" />
+              <span>{notice}</span>
+            </p>
+          )}
+          {opensLabel !== null && <OpensLater sessionId={session.id} label={opensLabel} />}
+        </div>
       </div>
     );
   }

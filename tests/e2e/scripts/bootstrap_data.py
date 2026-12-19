@@ -956,6 +956,96 @@ def _create_past_enrollment_scenario(sphere: Sphere, *, tester: User) -> None:
     _seat(never_promoted, tester, SessionParticipationStatus.WAITING)
 
 
+# Who sits where, as the session dialog's roster lists them: the viewer's own
+# row, Discord handles, and the order of the waiting list. No window is open,
+# so nothing here moves. Driven by session-roster-details.auth.spec.ts.
+def _create_roster_details_scenario(sphere: Sphere) -> None:
+    event = _create_event(
+        sphere,
+        name="Roster Details Convention",
+        slug="roster-details",
+        description="Seats and a waiting list to read.",
+        start_offset=timedelta(days=23),
+        duration_hours=8,
+        publication_offset=timedelta(days=1),
+    )
+    venue = _create_venue(event, name="Roster Venue", slug="roster-venue")
+    area = _create_area(venue, name="Roster Area", slug="roster-area")
+    space = _create_space(area, name="Roster Room", slug="roster-room", capacity=5)
+    viewer = _flow_user_state("e2e-roster-viewer", name="Vera Viewer")
+    host = _flow_user("e2e-roster-host", name="Hugo Host")
+    host.discord_username = "hugo_host"
+    host.save(update_fields=["discord_username"])
+    friend = _flow_user("e2e-roster-friend", name="Freya Friend")
+    friend.discord_username = "freya_friend"
+    friend.save(update_fields=["discord_username"])
+    first = _flow_user("e2e-roster-first", name="Finn First")
+
+    seated = _scheduled_session(
+        event,
+        space,
+        title="Roster Seats Demo",
+        slug="roster-seats-demo",
+        presenter=host.name,
+        description="A session with two seats taken.",
+        seats=5,
+        hour=0,
+    )
+    seated.presenter = host
+    seated.save(update_fields=["presenter"])
+    _seat(seated, friend, SessionParticipationStatus.CONFIRMED)
+    _seat(seated, viewer, SessionParticipationStatus.CONFIRMED)
+
+    queued = _scheduled_session(
+        event,
+        space,
+        title="Roster Queue Demo",
+        slug="roster-queue-demo",
+        presenter=host.name,
+        description="A full session with two people waiting.",
+        seats=1,
+        hour=3,
+    )
+    _seat(queued, friend, SessionParticipationStatus.CONFIRMED)
+    _seat(queued, first, SessionParticipationStatus.WAITING)
+    _seat(queued, viewer, SessionParticipationStatus.WAITING)
+
+
+# A window that has not opened yet: the session dialog draws the way in where
+# it will appear, shut, beside the opening date. Driven by
+# session-dialog-opens-later.spec.ts.
+def _create_upcoming_enrollment_scenario(sphere: Sphere) -> None:
+    event = _create_event(
+        sphere,
+        name="Opens Soon Convention",
+        slug="opens-soon",
+        description="Enrollment opens in a few days.",
+        start_offset=timedelta(days=25),
+        duration_hours=8,
+        publication_offset=timedelta(days=1),
+    )
+    now = timezone.now()
+    EnrollmentConfig.objects.create(
+        event=event,
+        start_time=now + timedelta(days=3),
+        end_time=now + timedelta(days=20),
+        percentage_slots=100,
+    )
+    venue = _create_venue(event, name="Soon Venue", slug="soon-venue")
+    area = _create_area(venue, name="Soon Area", slug="soon-area")
+    space = _create_space(area, name="Soon Room", slug="soon-room", capacity=5)
+    _scheduled_session(
+        event,
+        space,
+        title="Doors Not Open Demo",
+        slug="doors-not-open-demo",
+        presenter="Soon GM",
+        description="A session whose enrollment window has not opened.",
+        seats=5,
+        hour=0,
+    )
+
+
 # A session whose stored host label is a raw email — public UI must show the
 # local-part only. Driven by public-host-name.spec.ts.
 def _create_privacy_host_scenario(sphere: Sphere) -> None:
@@ -2659,6 +2749,8 @@ def main() -> None:
 
     # A half-seating window the reader is not in, for the seat-count e2e.
     _create_early_access_scenario(sphere)
+    _create_upcoming_enrollment_scenario(sphere)
+    _create_roster_details_scenario(sphere)
 
     # A session description full of hostile markup, for the sanitiser e2e.
     _create_markdown_sanitising_scenario(sphere)

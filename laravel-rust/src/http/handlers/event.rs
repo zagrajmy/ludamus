@@ -168,11 +168,14 @@ async fn held(event_id: i64, user_id: i64) -> laravel::Result<Held> {
 #[derive(db::FromRow)]
 pub(crate) struct SeatRow {
     session_id: i64,
+    user_id: i64,
     pub(crate) status: String,
     name: String,
     email: String,
     avatar_url: String,
     use_gravatar: bool,
+    discord: String,
+    joined: Stamp,
 }
 
 #[derive(Serialize, TS)]
@@ -205,6 +208,21 @@ struct Tag {
 pub(crate) struct Face {
     name: String,
     url: Option<String>,
+}
+
+/// One row of the dialog's roster: Django's `_roster_confirmed_row.html` and
+/// `_roster_waiting_row.html`.
+#[derive(Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub(crate) struct RosterSeat {
+    #[serde(flatten)]
+    face: Face,
+    // The viewer's own row, which says "You".
+    me: bool,
+    discord: Option<String>,
+    // When the person took the place, as the waiting list shows it.
+    joined: String,
 }
 
 /// One session as it sits on one programme day, clipped to it.
@@ -360,8 +378,10 @@ struct Roster {
     session_id: i64,
     description_html: String,
     fields: Vec<(String, Vec<String>)>,
-    confirmed: Vec<Face>,
-    waiting: Vec<Face>,
+    confirmed: Vec<RosterSeat>,
+    waiting: Vec<RosterSeat>,
+    // Django's dialog host row: the presenter's Discord handle, when they have an account.
+    host_discord: Option<String>,
     // The seats as this read found them: the page's own counts may be older than the roster.
     seats: RosterSeats,
     report_url: String,
@@ -369,6 +389,8 @@ struct Roster {
     footer: Option<crate::http::handlers::enroll::Footer>,
     // Whether the visitor's anonymous code holds a seat or a place in the queue here.
     anonymous_seat: bool,
+    // Django's `enroll_opens_at`: "Your enrollment opens …", when that is all the footer has.
+    opens_label: Option<String>,
     // Django's `can_edit`: the presenter's edit form, when facilitators may edit.
     edit_url: Option<String>,
 }
@@ -664,7 +686,8 @@ pub(crate) async fn seats(event_id: i64, session_id: Option<i64>) -> laravel::Re
     let any_session = session_id.is_none();
     let session_id = session_id.unwrap_or(0);
     db::query!(
-        "SELECT p.session_id AS session_id, p.status AS status,
+        "SELECT p.session_id AS session_id, p.user_id AS user_id, p.status AS status,
+                u.discord_username AS discord, p.creation_time AS joined,
                 COALESCE(NULLIF(u.name, ''), u.username, '') AS name, u.email AS email,
                 CASE
                   WHEN u.avatar_source = 'uploaded' AND u.uploaded_avatar <> '' THEN '/media/' || u.uploaded_avatar
@@ -710,6 +733,31 @@ pub(crate) fn face(seat: &SeatRow) -> Face {
     }
 }
 
+/// Django's `|date:"M j, G:i"` on a participation's creation time.
+fn joined_label(context: &Context, at: Timestamp) -> String {
+    dates::render(context.locale, &at.to_zoned_datetime(context.zone.clone()), "M j, G:i")
+}
+
+pub(crate) fn roster_seat(context: &Context, seat: &SeatRow) -> RosterSeat {
+    RosterSeat {
+        face: face(seat),
+        me: context.viewer.as_ref().is_some_and(|viewer| viewer.id == seat.user_id),
+        discord: (!seat.discord.is_empty()).then(|| seat.discord.clone()),
+        joined: joined_label(context, timestamp(&seat.joined)),
+    }
+}
+
+/// Django's `data-roster-self-template`: the row the viewer's own click adds before the server
+/// answers, joined "now".
+pub(crate) fn viewer_seat(context: &Context, viewer: &crate::http::context::Viewer, discord: String) -> RosterSeat {
+    RosterSeat {
+        face: viewer_face(viewer),
+        me: true,
+        discord: (!discord.is_empty()).then_some(discord),
+        joined: joined_label(context, context.now),
+    }
+}
+
 /// Django's `viewer_access`: the windows this viewer may use (open to everyone, or restricted
 /// to pass holders and `configured` holds a pass there), and the next of them to open.
 fn access(windows: &[Window], now: Timestamp, configured: &HashSet<i64>) -> Access {
@@ -739,6 +787,15 @@ fn access(windows: &[Window], now: Timestamp, configured: &HashSet<i64>) -> Acce
     }
 }
 
+fn opens_label(context: &Context, opens_at: Timestamp) -> String {
+    let local = opens_at.to_zoned_datetime(context.zone.clone());
+    context
+        .locale
+        .t("Your enrollment opens %(day)s at %(time)s")
+        .replace("%(day)s", &short_date(context.locale, &local))
+        .replace("%(time)s", &format!("{}:{:02}", local.hour(), local.minute()))
+}
+
 fn status_pills(context: &Context, is_live: bool, is_ended: bool, proposals: bool, access: &Access) -> Vec<StatusPill> {
     let locale = context.locale;
     let mut pills = Vec::new();
@@ -762,13 +819,8 @@ fn status_pills(context: &Context, is_live: bool, is_ended: bool, proposals: boo
             icon: Some("user-plus"),
         });
     } else if let Some(opens_at) = access.opens_at {
-        let local = opens_at.to_zoned_datetime(context.zone.clone());
-        let label = locale
-            .t("Your enrollment opens %(day)s at %(time)s")
-            .replace("%(day)s", &short_date(locale, &local))
-            .replace("%(time)s", &format!("{}:{:02}", local.hour(), local.minute()));
         pills.push(StatusPill {
-            label,
+            label: opens_label(context, opens_at),
             tone: "upcoming",
             icon: Some("clock"),
         });
@@ -1168,11 +1220,14 @@ impl Mask {
             .take(usize::try_from(fill).unwrap_or(usize::MAX))
             .map(|name| SeatRow {
                 session_id: row.id,
+                user_id: 0,
                 status: "confirmed".to_owned(),
                 name: (*name).to_owned(),
                 email: String::new(),
                 avatar_url: String::new(),
                 use_gravatar: false,
+                discord: String::new(),
+                joined: Stamp::at(Timestamp::UNIX_EPOCH),
             })
             .collect()
     }
@@ -1752,6 +1807,43 @@ pub(crate) async fn show(Params(slug): Params<String>, request: Request) -> lara
 
 /// The dialog's roster and rendered description for `?session=<id>`, scoped to this event's
 /// listed sessions so a foreign or unlisted id reads as nothing.
+async fn host_discord(presenter_id: Option<i64>) -> laravel::Result<Option<String>> {
+    let Some(presenter_id) = presenter_id else {
+        return Ok(None);
+    };
+    let handle = db::query!("SELECT discord_username FROM \"user\" WHERE id = {presenter_id}")
+        .scalar::<String>()
+        .await?;
+    Ok(handle.filter(|handle| !handle.is_empty()))
+}
+
+/// Django's `build_enroll_footer`: when the viewer's next window opens, for a session that
+/// takes enrollment, has not ended, and whose footer has nothing else to offer.
+async fn opening(
+    context: &Context,
+    event_id: i64,
+    row: &SessionRow,
+    footer: Option<&crate::http::handlers::enroll::Footer>,
+) -> laravel::Result<Option<String>> {
+    let ended = timestamp(&row.end_time) <= context.now;
+    if row.participants_limit <= 0 || ended {
+        return Ok(None);
+    }
+    let windows = windows(event_id).await?;
+    let access = access(
+        &windows,
+        context.now,
+        &windows_holding_passes(context, event_id, &windows).await?,
+    );
+    let open = row
+        .eligible_windows
+        .split(',')
+        .filter_map(|id| id.parse::<i64>().ok())
+        .any(|id| access.open_window_ids.contains(&id));
+    let idle = footer.map_or(!open, crate::http::handlers::enroll::Footer::offers_nothing);
+    Ok(access.opens_at.filter(|_| idle).map(|at| opens_label(context, at)))
+}
+
 async fn roster(context: &Context, event: &EventRow, code: Option<&str>) -> laravel::Result<Option<Roster>> {
     let Some(session_id) = query_param(context, "session").and_then(|raw| raw.parse::<i64>().ok()) else {
         return Ok(None);
@@ -1784,6 +1876,19 @@ async fn roster(context: &Context, event: &EventRow, code: Option<&str>) -> lara
         }
         None => false,
     };
+    // Django's modal: a viewer banned from the event gets no action at all.
+    let footer = if mask.event_banned {
+        None
+    } else {
+        crate::http::handlers::enroll::footer(context, &event.slug, session_id)
+            .await?
+            .map(|footer| if masked { footer.pretending_full() } else { footer })
+    };
+    let opens_label = if mask.event_banned || masked {
+        None
+    } else {
+        opening(context, event.id, &row, footer.as_ref()).await?
+    };
     Ok(Some(Roster {
         session_id,
         description_html: markdown::to_html(&row.description),
@@ -1791,9 +1896,14 @@ async fn roster(context: &Context, event: &EventRow, code: Option<&str>) -> lara
         confirmed: seats
             .iter()
             .filter(|seat| seat.status == "confirmed" || seat.status == "offered")
-            .map(face)
+            .map(|seat| roster_seat(context, seat))
             .collect(),
-        waiting: seats.iter().filter(|seat| seat.status == "waiting").map(face).collect(),
+        waiting: seats
+            .iter()
+            .filter(|seat| seat.status == "waiting")
+            .map(|seat| roster_seat(context, seat))
+            .collect(),
+        host_discord: host_discord(row.presenter_id).await?,
         seats: RosterSeats {
             enrolled: row.enrolled,
             waiting: row.waiting,
@@ -1804,15 +1914,9 @@ async fn roster(context: &Context, event: &EventRow, code: Option<&str>) -> lara
             "/crowd/auth0/do/login?next=/event/{}/%3Fsession%3D{session_id}",
             event.slug
         ),
-        // Django's modal: a viewer banned from the event gets no action at all.
-        footer: if mask.event_banned {
-            None
-        } else {
-            crate::http::handlers::enroll::footer(context, &event.slug, session_id)
-                .await?
-                .map(|footer| if masked { footer.pretending_full() } else { footer })
-        },
+        footer,
         anonymous_seat,
+        opens_label,
         edit_url: crate::http::handlers::session_edit::edit_url(context, &event.slug, session_id).await?,
     }))
 }
