@@ -866,4 +866,48 @@ mod deletes {
         drop(http);
         Ok(())
     }
+    /// An encounter the account created goes with it, and so does the chat of that encounter:
+    /// its rows and its room on the Worker.
+    #[laravel::test(app = disk_app)]
+    async fn a_deleted_account_takes_the_chat_of_the_encounter_it_created(app: Application) -> laravel::Result<()> {
+        let world = Shared::default();
+        seed(&world).await?;
+        let http = faked(&world);
+        insert_encounter(42, 1, "").await?;
+        db::query!("UPDATE encounter SET creator_id = 3 WHERE id = 42")
+            .update()
+            .await?;
+        with(&world, |held| held.rooms.insert("conversation:42".to_owned()));
+
+        let preview = outcome(&tool(&app, "preview_hard_delete", json!({ "model": "user", "pk": 3 })).await);
+        let deleted = tool(
+            &app,
+            "hard_delete",
+            json!({ "model": "user", "pk": 3, "confirm": "user 3" }),
+        )
+        .await;
+        app::jobs::run_due("test", laravel::now().timestamp()).await?;
+
+        assert_eq!(preview["rooms"], json!(["conversation:42"]), "{preview}");
+        assert_eq!(deleted["result"]["isError"], false, "{deleted}");
+        assert_eq!(count("SELECT COUNT(*) FROM encounter WHERE id = 42").await?, 0);
+        assert_eq!(
+            count("SELECT COUNT(*) FROM parley_conversation WHERE id = 42").await?,
+            0
+        );
+        assert_eq!(
+            count("SELECT COUNT(*) FROM parley_conversation_member WHERE conversation_id = 42").await?,
+            0
+        );
+        assert!(
+            !with(&world, |held| held.rooms.contains("conversation:42")),
+            "the room is deleted on the Worker"
+        );
+        assert!(
+            with(&world, |held| held.rooms.contains("conversation:40")),
+            "the chat of someone else's encounter stays"
+        );
+        drop(http);
+        Ok(())
+    }
 }

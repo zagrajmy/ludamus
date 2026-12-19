@@ -522,12 +522,12 @@ async fn walk(found: &mut Found, mut pending: Vec<(&'static str, BTreeSet<i64>)>
     Ok(())
 }
 
-/// The chats of the owners the walk reached: those no surviving report was made in join the
-/// walk, and the rest are returned, to be emptied and kept.
-async fn take_chats(found: &mut Found) -> laravel::Result<BTreeSet<i64>> {
+/// The chats of the owners in `found`, which Django leaves behind: first those no surviving
+/// report was made in, to be deleted, then the rest, to be emptied and kept for their reports.
+pub(crate) async fn orphaned_chats(found: &Found) -> laravel::Result<(BTreeSet<i64>, BTreeSet<i64>)> {
     let mut chats = BTreeSet::new();
     for (owner, column) in CHAT_OWNERS {
-        if let Some(owners) = found.get(owner) {
+        if let Some(owners) = found.get(owner).filter(|owners| !owners.is_empty()) {
             chats.extend(
                 ids_in(format!(
                     "SELECT id FROM parley_conversation WHERE {column} IN ({})",
@@ -550,8 +550,28 @@ async fn take_chats(found: &mut Found) -> laravel::Result<BTreeSet<i64>> {
             emptied.insert(chat);
         }
     }
+    Ok((taken, emptied))
+}
+
+/// The orphaned chats to delete join the walk; those to empty are returned.
+async fn take_chats(found: &mut Found) -> laravel::Result<BTreeSet<i64>> {
+    let (taken, emptied) = orphaned_chats(found).await?;
     walk(found, vec![("parley_conversation", taken)]).await?;
     Ok(emptied)
+}
+
+/// Takes everyone out of chats that are kept for the reports made in them.
+pub(crate) async fn empty_chats(chats: BTreeSet<i64>) -> laravel::Result<()> {
+    if chats.is_empty() {
+        return Ok(());
+    }
+    run(format!(
+        "DELETE FROM parley_conversation_member WHERE conversation_id IN ({})",
+        id_list(&chats)
+    ))
+    .await?;
+    let kept: Vec<i64> = chats.into_iter().collect();
+    crate::parley_push::sync_conversations(&kept).await
 }
 
 /// The first table that holds a `PROTECT`ed row the delete would orphan: Django's
@@ -637,15 +657,7 @@ pub(crate) async fn delete(table: &'static str, id: i64) -> laravel::Result<Dele
             .await?;
         }
     }
-    if !emptied.is_empty() {
-        run(format!(
-            "DELETE FROM parley_conversation_member WHERE conversation_id IN ({})",
-            id_list(&emptied)
-        ))
-        .await?;
-        let kept: Vec<i64> = emptied.into_iter().collect();
-        crate::parley_push::sync_conversations(&kept).await?;
-    }
+    empty_chats(emptied).await?;
     let mut rows = BTreeMap::new();
     for (reached, ids) in &found {
         if ids.is_empty() {
