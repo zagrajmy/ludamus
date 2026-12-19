@@ -18,7 +18,8 @@ Codebase map. The `glimpse` plugin owns layer/import/slicing rules
 ## Repository Pattern
 
 Repositories implement pacts protocols, translate adapter failures into
-domain errors, and return DTOs. ORM models stay internal to links.
+domain errors, and return DTOs for entity data (scalars such as `bool` are
+fine). ORM models stay internal to links.
 
 ## Links Layout
 

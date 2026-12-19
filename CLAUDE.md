@@ -12,10 +12,11 @@ Django event management. Python 3.14, Poetry, mise.
   check/validation/verification.
 - Lint suppressions (including noqa, type ignore, pylint directives) require
   explicit per-case approval; no global lint disables.
-- Prefer settings or MCP operations over unnecessary migrations. Never edit
-  migrations on main. Resolve conflicts by renumbering branch migrations in
-  order, repointing the first dependency to main's leaf and dropping branch
-  merge migrations. Resolve `django.po` conflicts with `mise run messages-resolve`.
+- Prefer settings or MCP operations over unnecessary migrations. Never rename,
+  renumber or edit migrations on main. Resolve conflicts by renumbering branch
+  migrations in order, repointing the first dependency to main's leaf and
+  dropping branch merge migrations. Resolve `django.po` conflicts with
+  `mise run messages-resolve`.
 - Report meaningful toolchain friction via [Frog](.agents/friction-log/README.md)
   (`mise run frog -- list`, `mise run frog -- log`).
 
@@ -54,11 +55,12 @@ Django event management. Python 3.14, Poetry, mise.
   semantic HTML, authorization and no new secrets.
 - [Testing strategy](docs/TESTING_STRATEGY.md) and
   [assertion conventions](docs/agents/testing-assertions.md) govern tests.
-  Prefer E2E for behavior, integration for IO, isolated tests for failure
-  modes the other suites miss. Test behavior, not implementation details.
-  Put rendered HTML assertions in Playwright, not Python view tests; remove
-  legacy markup assertions in tests you touch. E2E uses accessible locators,
-  not CSS/IDs; screenshots belong in PRs, not test code.
+  Never write unit tests after the code they test. Prefer E2E for behavior,
+  integration for IO, isolated tests for failure modes the other suites miss.
+  Test behavior, not implementation details. Put rendered HTML assertions in
+  Playwright, not Python view tests; remove legacy markup assertions in tests
+  you touch. E2E uses accessible locators, not CSS/IDs; screenshots belong in
+  PRs, not test code.
 - Run affected E2E specs with
   `mise run test:e2e -- tests/<name>.spec.ts --project=chromium`, not the
   hour-long full suite (CI runs it). Report checks run and gaps in the PR.
