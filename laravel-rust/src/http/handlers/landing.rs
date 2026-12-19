@@ -29,7 +29,9 @@ pub(crate) async fn show(context: Context) -> laravel::Result<Page> {
         &context,
         &Preview {
             title: &title,
-            description: "",
+            description: &context.locale.t(
+                "Zagrajmy runs your event programme: proposals, review, the schedule, the event page, enrollment with waiting lists, and print. Write to us: kontakt@zagrajmy.net",
+            ),
             image: None,
         },
     );

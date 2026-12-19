@@ -238,6 +238,22 @@ pub(crate) struct Preview<'a> {
     pub(crate) image: Option<&'a str>,
 }
 
+/// Django's `default_description` in `base.html`: a sphere's programme, or the product's pitch
+/// on the root sphere.
+#[must_use]
+pub(crate) fn default_description(context: &Context) -> String {
+    if context.is_root_sphere() {
+        context.locale.t(
+            "A convention without spreadsheet chaos. Programme proposals, a schedule of rooms and tracks, sign-ups with seat limits and a waitlist.",
+        )
+    } else {
+        context
+            .locale
+            .t("Programme and sign-ups for %(sphere)s.")
+            .replace("%(sphere)s", &context.sphere.name)
+    }
+}
+
 pub(crate) fn set_preview(context: &Context, preview: &Preview<'_>) {
     let origin = context.sphere_origin();
     let image = match preview.image.filter(|url| !url.is_empty()) {
