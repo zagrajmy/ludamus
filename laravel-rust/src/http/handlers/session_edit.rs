@@ -29,6 +29,8 @@ const TEXT_MAX_LENGTH: usize = 255;
 const MAX_DURATION_HOURS: i64 = 23;
 const MAX_DURATION_MINUTES: i64 = 59;
 const MAX_STORED_PARTICIPANTS_LIMIT: i64 = 2_147_483_647;
+/// The table's check on a minimum age: 0 to 80.
+const MAX_MIN_AGE: i64 = 80;
 
 #[derive(db::FromRow)]
 struct EditRow {
@@ -245,13 +247,7 @@ fn clean(locale: Locale, input: &std::collections::HashMap<String, String>) -> R
         input.get("participants_limit"),
         MAX_STORED_PARTICIPANTS_LIMIT,
     );
-    let min_age = whole_number(
-        locale,
-        &mut errors,
-        "min_age",
-        input.get("min_age"),
-        MAX_STORED_PARTICIPANTS_LIMIT,
-    );
+    let min_age = whole_number(locale, &mut errors, "min_age", input.get("min_age"), MAX_MIN_AGE);
     let hours = whole_number(
         locale,
         &mut errors,

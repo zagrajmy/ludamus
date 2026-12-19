@@ -498,6 +498,9 @@ async fn place(context: &Context, slug: &str, row: &SessionRow, placement: &Plac
     let confirmed = row.auto_confirm;
     let url = format!("{}/event/{slug}/?session={session_id}", context.sphere_origin());
     write::transaction(async |tx| {
+        // SAFETY: the second of two organizers accepting at once waits here, then reads
+        // `accepted` and stops, where it would insert a second agenda item and fail.
+        write::lock_row("session", session_id).await?;
         let status = db::query!(
             tx,
             "SELECT status FROM session WHERE id = {session_id} AND deleted_at IS NULL"

@@ -125,7 +125,11 @@ mod auth0 {
     }
 
     async fn start(app: &Application) -> Started {
-        let response = app.get("/crowd/auth0/do/login").await;
+        start_at(app, "/crowd/auth0/do/login").await
+    }
+
+    async fn start_at(app: &Application, login: &str) -> Started {
+        let response = app.get(login).await;
         response.assert_redirect_contains(&format!("https://{TENANT}/authorize?"));
         let location = response.header("location").unwrap_or_default().to_owned();
         Started {
@@ -412,6 +416,43 @@ mod auth0 {
             1,
             "one account for the identity"
         );
+        Ok(())
+    }
+
+    /// An account with no name goes to its profile first, on the host its return address names:
+    /// this host for a path, the named host for an address with or without a scheme.
+    #[laravel::test(app = auth_app)]
+    async fn a_nameless_account_lands_on_the_profile_of_the_host_it_came_from(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_returning_user("returning").await?;
+        db::query!("UPDATE \"user\" SET name = ''").update().await?;
+        let tenant = Tenant::default();
+        let _http = tenant.fake();
+
+        for (code, next, landing) in [
+            ("path", "/a/b/c", format!("http://{HOST}/crowd/profile/?next=%2F")),
+            (
+                "full",
+                "https://sphere.root.test/a",
+                "https://sphere.root.test/crowd/profile/?next=%2F".to_owned(),
+            ),
+            (
+                "bare",
+                "//sphere.root.test/a",
+                "http://sphere.root.test/crowd/profile/?next=%2F".to_owned(),
+            ),
+        ] {
+            let login = format!("/crowd/auth0/do/login?next={next}");
+            let started = start_at(&app, &login).await;
+            tenant.issue_for(code, &started, &json!({"sub": "returning"}));
+            app.get(format!(
+                "/crowd/auth0/do/login/callback?state={}&code={code}",
+                started.state
+            ))
+            .cookie("sessionid", &started.session)
+            .await
+            .assert_redirect_to(landing);
+        }
         Ok(())
     }
 

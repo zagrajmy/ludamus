@@ -721,7 +721,10 @@ pub(crate) async fn duplicate(
     let space = space!(panel, space_id);
     let event_id = panel.event.id;
     let spaces = event_spaces(event_id).await?;
-    let copy = clone_subtree(&spaces, &space, event_id, space.parent_id, copy_name(&space.name)).await?;
+    let copy = write::transaction(async |_tx| {
+        clone_subtree(&spaces, &space, event_id, space.parent_id, copy_name(&space.name)).await
+    })
+    .await?;
     crate::note!(event_id, space_id, copy, user_id = panel.user_id, "space duplicated");
     inertia::flash("success", panel.t("Space duplicated successfully."))?;
     Ok(Redirect::to(panel.url("venues/")).into_response())
@@ -789,7 +792,7 @@ pub(crate) async fn copy(
         laravel::abort(400)
     })?;
     let spaces = event_spaces(panel.event.id).await?;
-    clone_subtree(&spaces, &space, target_id, None, space.name.clone()).await?;
+    write::transaction(async |_tx| clone_subtree(&spaces, &space, target_id, None, space.name.clone()).await).await?;
     crate::note!(
         event_id = panel.event.id,
         space_id,

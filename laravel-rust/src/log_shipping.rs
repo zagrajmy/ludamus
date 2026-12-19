@@ -42,6 +42,8 @@ const OWN_TARGETS: [&str; 3] = ["app::log_shipping", "wide_event", "laravel::req
 pub(crate) const DEBUG_HEADER: &str = "x-debug-log";
 
 static ENABLED: AtomicBool = AtomicBool::new(false);
+/// OTLP's severity number of ERROR.
+const ERROR_SEVERITY: u64 = 17;
 static QUEUE: Mutex<VecDeque<Record>> = Mutex::new(VecDeque::new());
 static DROPPED: AtomicU64 = AtomicU64::new(0);
 
@@ -251,7 +253,28 @@ pub(crate) fn enabled() -> bool {
     ENABLED.load(Ordering::Relaxed)
 }
 
-/// Queues records for the next tick; past the queue's bound the newest are dropped and counted.
+/// An error: a record logged at ERROR, or the finished event of a request or job that failed.
+/// These are the records the sampling promises never to drop.
+fn is_error(record: &Record) -> bool {
+    record.severity_number >= ERROR_SEVERITY
+        || record.attributes.iter().any(|(key, value)| {
+            key == "keep_reason"
+                && matches!(value, Scalar::Text(reason) if reason == "server_error" || reason == "error")
+        })
+}
+
+/// Makes room in a full queue for an error by giving up the oldest record that is not one.
+/// False when the queue holds nothing but errors.
+fn make_room(queue: &mut VecDeque<Record>) -> bool {
+    let Some(spare) = queue.iter().position(|held| !is_error(held)) else {
+        return false;
+    };
+    drop(queue.remove(spare));
+    true
+}
+
+/// Queues records for the next tick. Past the queue's bound the newest are dropped and counted,
+/// except an error, which takes the place of the oldest record that is not one.
 pub(crate) fn enqueue(records: impl IntoIterator<Item = Record>) {
     if !enabled() {
         return;
@@ -260,10 +283,28 @@ pub(crate) fn enqueue(records: impl IntoIterator<Item = Record>) {
         return;
     };
     for record in records {
-        if queue.len() >= MAX_QUEUE {
-            DROPPED.fetch_add(1, Ordering::Relaxed);
-        } else {
+        if queue.len() < MAX_QUEUE {
             queue.push_back(record);
+            continue;
+        }
+        DROPPED.fetch_add(1, Ordering::Relaxed);
+        if is_error(&record) && make_room(&mut queue) {
+            queue.push_back(record);
+        }
+    }
+}
+
+/// The errors of a batch `PostHog` did not take go back to the head of the queue, oldest first,
+/// for the next tick; within the queue's bound, as [`enqueue`] keeps it.
+fn keep_errors(batch: Vec<Record>) {
+    let Ok(mut queue) = QUEUE.lock() else {
+        return;
+    };
+    for record in batch.into_iter().rev().filter(is_error) {
+        if queue.len() < MAX_QUEUE || make_room(&mut queue) {
+            queue.push_front(record);
+        } else {
+            DROPPED.fetch_add(1, Ordering::Relaxed);
         }
     }
 }
@@ -316,7 +357,7 @@ pub(crate) fn event_record(logger: &str, message: &str, event: &Map<String, Valu
 /// Django's `_SEVERITIES`.
 const fn severity(level: tracing::Level) -> (u64, &'static str) {
     match level {
-        tracing::Level::ERROR => (17, "ERROR"),
+        tracing::Level::ERROR => (ERROR_SEVERITY, "ERROR"),
         tracing::Level::WARN => (13, "WARNING"),
         tracing::Level::INFO => (9, "INFO"),
         tracing::Level::DEBUG => (5, "DEBUG"),
@@ -449,8 +490,8 @@ async fn export(batch: &[Record]) -> Result<(), String> {
     }
 }
 
-/// The exporter: posts what the queue holds, a batch at a time. A failed batch is dropped, as
-/// Django's processor drops it; the next one is tried all the same.
+/// The exporter: posts what the queue holds, a batch at a time. Of a failed batch the errors
+/// are kept for the next tick and the rest is dropped, as Django's processor drops it.
 ///
 /// # Errors
 ///
@@ -467,6 +508,9 @@ pub async fn tick() -> laravel::Result<()> {
         }
         if let Err(error) = EXPORTING.scope((), export(&batch)).await {
             tracing::warn!(records = batch.len(), error, "log export to PostHog failed");
+            keep_errors(batch);
+            // The next tick tries again; another batch now would only fail the same way.
+            break;
         }
     }
     let dropped = DROPPED.swap(0, Ordering::Relaxed);
@@ -575,6 +619,30 @@ mod tests {
         assert!(parse_slow_ms("-5").is_err());
         assert!(parse_ids("LOG_KEEP_USER_IDS", "1, x").is_err());
         assert_eq!(parse_ids("LOG_KEEP_USER_IDS", "1, 2,"), Ok(vec![1, 2]));
+    }
+
+    fn finished(reason: &str) -> Record {
+        event_record(
+            "wide_event",
+            "GET /",
+            &json!({"keep_reason": reason}).as_object().cloned().unwrap_or_default(),
+        )
+    }
+
+    #[test]
+    fn a_full_queue_gives_up_an_ordinary_record_for_an_error_and_never_an_error() {
+        assert!(is_error(&finished("server_error")), "a failed request");
+        assert!(is_error(&finished("error")), "a failed job");
+        assert!(!is_error(&finished("sampled")), "an ordinary request");
+
+        let mut queue: VecDeque<Record> = [finished("error"), finished("sampled"), finished("slow")].into();
+        assert!(make_room(&mut queue), "there is a record to give up");
+        let kept: Vec<bool> = queue.iter().map(is_error).collect();
+        assert_eq!(kept, [true, false], "the oldest ordinary record went, the error stayed");
+
+        let mut errors: VecDeque<Record> = [finished("error"), finished("server_error")].into();
+        assert!(!make_room(&mut errors), "errors are not given up for one another");
+        assert_eq!(errors.len(), 2);
     }
 
     #[test]

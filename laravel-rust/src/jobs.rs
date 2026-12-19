@@ -640,7 +640,7 @@ pub async fn run_due(worker: &str, start: Timestamp) -> laravel::Result<usize> {
         };
         let kind = job.kind();
         let started = std::time::Instant::now();
-        let (outcome, meter) = crate::wide_event::scoped(async {
+        let work = crate::wide_event::scoped(async {
             if job.leaves_the_database() {
                 // SAFETY: no transaction is open while the provider or the Worker answers, or
                 // every other writer would wait on the network for the write lock.
@@ -655,8 +655,11 @@ pub async fn run_due(worker: &str, start: Timestamp) -> laravel::Result<usize> {
                 })
                 .await
             }
-        })
-        .await;
+        });
+        let (outcome, meter) = tokio::select! {
+            done = work => done,
+            never = keep_lease(id, worker, start, began) => match never {},
+        };
         let error = outcome.as_ref().err().map(ToString::to_string);
         crate::wide_event::job(
             &crate::wide_event::JobRun {
@@ -674,6 +677,47 @@ pub async fn run_due(worker: &str, start: Timestamp) -> laravel::Result<usize> {
         }
     }
     Ok(finished)
+}
+
+/// How often a running job's lease is moved forward: well inside [`LEASE`], so one missed
+/// renewal does not hand the job to another worker.
+const RENEW_EVERY: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// Moves the lease of `worker`'s running job to [`LEASE`] after `now`. Whether the row is still
+/// this worker's.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub async fn renew_lease(id: i64, worker: &str, now: Timestamp) -> laravel::Result<bool> {
+    let until = stored(now.checked_add(LEASE).unwrap_or(now));
+    let renewed = db::query!(
+        "UPDATE rust_job SET locked_until = {until} WHERE id = {id} AND locked_by = {worker} AND state = 'running'"
+    )
+    .update()
+    .await?;
+    Ok(renewed > 0)
+}
+
+/// Renews the lease for as long as the job runs, so a job longer than [`LEASE`] (an import, an
+/// export) is not claimed a second time while it still runs. It never returns: the job's own
+/// end drops it.
+async fn keep_lease(id: i64, worker: &str, start: Timestamp, began: std::time::Instant) -> ! {
+    loop {
+        tokio::time::sleep(RENEW_EVERY).await;
+        let now = SignedDuration::try_from(began.elapsed())
+            .ok()
+            .and_then(|spent| start.checked_add(spent).ok())
+            .unwrap_or(start);
+        match renew_lease(id, worker, now).await {
+            Ok(true) => {}
+            Ok(false) => tracing::warn!(
+                job = id,
+                "the lease was not renewed: the row is no longer this worker's"
+            ),
+            Err(error) => tracing::warn!(job = id, %error, "the lease was not renewed"),
+        }
+    }
 }
 
 /// A finished one-off job goes; a sweep waits for its next tick.

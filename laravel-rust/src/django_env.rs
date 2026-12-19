@@ -152,6 +152,13 @@ pub fn check(env: &Env) -> Result<(), Vec<String>> {
         problems.push(format!("SCHEDULER_MODE must be one of dbos, cron, not '{mode}'."));
     }
     problems.extend(crate::rollout::problems(|key| get(env, key)));
+    if laravel::time::tz::TimeZone::get(crate::konwencik::ZONE).is_err() {
+        // NOTE: every page falls back to UTC without it, an hour or two off, and says nothing.
+        problems.push(format!(
+            "The time zone database has no {}; install tzdata in the image.",
+            crate::konwencik::ZONE
+        ));
+    }
     if let Some(rate) = get(env, "LOG_SAMPLE_RATE")
         && let Err(problem) = crate::log_shipping::parse_rate(&rate)
     {

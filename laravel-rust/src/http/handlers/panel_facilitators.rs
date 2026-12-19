@@ -610,7 +610,7 @@ async fn log_changes_by(
 }
 
 /// [`log_changes`] inside the transaction that makes the changes.
-async fn log_changes_in(
+pub(crate) async fn log_changes_in(
     tx: &mut db::AnyTransaction<'_>,
     (panel, facilitator_id): (&Panel, i64),
     changes: &[serde_json::Value],

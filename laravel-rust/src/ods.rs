@@ -6,8 +6,14 @@
 const MIMETYPE: &str = "application/vnd.oasis.opendocument.spreadsheet";
 const FALLBACK_SHEET_NAME: &str = "Sheet1";
 
+/// XML 1.0 has no way to carry a control character other than tab, line feed and carriage
+/// return, not even escaped: a reader refuses the whole file. They are dropped.
 fn escape(text: &str) -> String {
-    text.replace('&', "&amp;")
+    text.chars()
+        .filter(|c| !c.is_control() || matches!(c, '\t' | '\n' | '\r'))
+        .filter(|c| !matches!(c, '\u{FFFE}' | '\u{FFFF}'))
+        .collect::<String>()
+        .replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
         .replace('"', "&quot;")
@@ -128,6 +134,11 @@ mod tests {
         let bytes = spreadsheet_bytes(&[vec!["=1+1".to_owned()]], "Proposals");
         assert_eq!(&bytes[30..38], b"mimetype");
         assert_eq!(&bytes[38..38 + MIMETYPE.len()], MIMETYPE.as_bytes());
+    }
+
+    #[test]
+    fn a_control_character_does_not_reach_the_file() {
+        assert_eq!(escape("a\u{b}b\u{0}c\td <e>"), "abc\td &lt;e&gt;");
     }
 
     #[test]

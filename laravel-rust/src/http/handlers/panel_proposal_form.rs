@@ -32,6 +32,8 @@ const MAX_DURATION_HOURS: i64 = 23;
 const MAX_DURATION_MINUTES: i64 = 59;
 const MINUTES_PER_HOUR: i64 = 60;
 const MAX_STORED_PARTICIPANTS_LIMIT: i64 = 2_147_483_647;
+/// The table's check on a minimum age: 0 to 80.
+const MAX_MIN_AGE: i64 = 80;
 const TEXT_MAX_LENGTH: usize = 255;
 const NON_FIELD: &str = "form";
 
@@ -566,7 +568,7 @@ async fn clean(panel: &Panel, input: ProposalInput, typed: &Input) -> laravel::R
         input.participants_limit.as_deref(),
         MAX_STORED_PARTICIPANTS_LIMIT,
     );
-    let min_age = whole_number(panel, &mut errors, "min_age", input.min_age.as_deref(), i64::MAX);
+    let min_age = whole_number(panel, &mut errors, "min_age", input.min_age.as_deref(), MAX_MIN_AGE);
     let duration = clean_duration(panel, &mut errors, category, &input);
     let fields = answers::asked_by(event_id, category.map(|category| category.id)).await?;
     let mut refused = Errors::new();

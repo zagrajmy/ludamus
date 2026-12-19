@@ -478,10 +478,12 @@ async fn finish_login(
     if accounts::name(account.id).await?.trim().is_empty() {
         inertia::flash("success", locale.t("Please complete your profile."))?;
         let onboarding = format!("/crowd/profile/?{}", auth0::query(&[("next", "/")]));
-        let destination = if finish.redirect_to.is_empty() {
+        let parts = split(finish.redirect_to);
+        let destination = if parts.netloc.is_empty() {
             absolute(request, &onboarding)
+        } else if parts.scheme.is_empty() {
+            format!("{}://{}{onboarding}", scheme(request), parts.netloc)
         } else {
-            let parts = split(finish.redirect_to);
             format!("{}://{}{onboarding}", parts.scheme, parts.netloc)
         };
         return Ok(Finished { destination, cookie });

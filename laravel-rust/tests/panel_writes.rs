@@ -546,6 +546,65 @@ mod panel {
         Ok(id.unwrap_or_default())
     }
 
+    /// Django's merge: the one guild the absorbed rows agree on moves to the target, and the
+    /// change log names who was absorbed.
+    #[laravel::test(app = panel_app)]
+    async fn a_merge_keeps_the_guild_and_leaves_a_trail(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let ada = insert_facilitator(events.ours, "ada").await?;
+        let bea = insert_facilitator(events.ours, "bea").await?;
+        let guild = db::query!(
+            "INSERT INTO guild (name, slug, logo, creation_time, modification_time, sphere_id, logo_original_name)
+             VALUES ('Home', 'home', '', '2030-01-01 00:00:00', '2030-01-01 00:00:00', 1, '')
+             RETURNING id"
+        )
+        .insert_returning_id()
+        .await?
+        .unwrap_or_default();
+        db::query!("UPDATE facilitator SET guild_id = {guild} WHERE id = {bea}")
+            .update()
+            .await?;
+
+        app.post("/panel/event/ours/facilitators/merge/")
+            .cookie("sessionid", SESSION_KEY)
+            .json(serde_json::json!({
+                "facilitator_slugs": ["ada", "bea"],
+                "target_slug": "ada",
+                "display_name": "Ada Lovelace",
+                "accreditation_type": "none",
+                "keep": {},
+            }))
+            .await
+            .assert_redirect();
+
+        assert_eq!(
+            count("SELECT COUNT(*) FROM facilitator WHERE id = $1", bea).await?,
+            0,
+            "the source is gone"
+        );
+        assert_eq!(
+            count("SELECT guild_id FROM facilitator WHERE id = $1", ada).await?,
+            guild,
+            "the target took the guild the source held"
+        );
+        let trail = db::default_connection()?
+            .query("SELECT CAST(changes AS TEXT) FROM facilitator_change_log WHERE facilitator_id = $1")
+            .bind(ada)
+            .scalar::<String>()
+            .await?
+            .unwrap_or_default();
+        let trail: serde_json::Value = serde_json::from_str(&trail).unwrap_or_default();
+        assert_eq!(
+            trail,
+            serde_json::json!([
+                {"field": "merged_from", "field_id": null, "old": "bea", "new": ""},
+                {"field": "display_name", "field_id": null, "old": "ada", "new": "Ada Lovelace"},
+            ]),
+            "the change log says who was absorbed and what changed"
+        );
+        Ok(())
+    }
+
     #[laravel::test(app = panel_app)]
     async fn a_facilitator_of_another_event_is_not_merged(app: Application) -> laravel::Result<()> {
         let events = seed().await?;
@@ -2149,6 +2208,33 @@ mod panel {
         assert_eq!(count(changed, own).await?, 1, "the presenter's own session is renamed");
         let logged = "SELECT COUNT(*) FROM content_change_log WHERE session_id = $1";
         assert_eq!(count(logged, own).await?, 1, "the edit is in the change log");
+        Ok(())
+    }
+
+    /// The table refuses a minimum age above 80, so the form must refuse it first.
+    #[laravel::test(app = panel_app)]
+    async fn a_minimum_age_above_the_limit_is_refused_by_the_form(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        db::query!("UPDATE event SET allow_facilitator_session_edit = TRUE")
+            .update()
+            .await?;
+        let own = insert_presented_session(events.ours, "own", Some(1)).await?;
+
+        app.post(format!("/event/ours/session/{own}/edit/"))
+            .cookie("sessionid", SESSION_KEY)
+            .header("hx-request", "true")
+            .form([("title", "Renamed"), ("facilitator_name", "Host"), ("min_age", "81")])
+            .await
+            .assert_status(302);
+
+        app.post(format!("/panel/event/ours/proposals/{own}/edit/"))
+            .cookie("sessionid", SESSION_KEY)
+            .form([("title", "Renamed"), ("facilitator_name", "Host"), ("min_age", "81")])
+            .await
+            .assert_status(302);
+
+        let renamed = "SELECT COUNT(*) FROM session WHERE id = $1 AND title = 'Renamed'";
+        assert_eq!(count(renamed, own).await?, 0, "nothing was saved");
         Ok(())
     }
 

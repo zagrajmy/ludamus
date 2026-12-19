@@ -320,6 +320,39 @@ mod runner {
         Ok(())
     }
 
+    /// A job longer than the lease keeps its lease while it runs, so no second worker takes it.
+    #[laravel::test(app = jobs_app)]
+    async fn a_renewed_lease_keeps_a_long_job_from_a_second_worker(_app: Application) -> laravel::Result<()> {
+        seed().await?;
+        jobs::enqueue(&mail_to("player@example.com"), at(0)).await?;
+        db::query!(
+            "UPDATE rust_job SET state = 'running', attempts = 1, locked_by = 'long-worker',
+                    locked_until = '2030-03-17 17:51:40.000000'"
+        )
+        .update()
+        .await?;
+        let id = rows("SELECT id FROM rust_job").await?;
+
+        assert!(
+            !jobs::renew_lease(id, "other-worker", at(6)).await?,
+            "only the owner renews"
+        );
+        assert!(jobs::renew_lease(id, "long-worker", at(6)).await?, "the owner renews");
+
+        assert_eq!(
+            jobs::run_due("other-worker", at(8)).await?,
+            0,
+            "the job is not taken while its owner still runs it"
+        );
+        assert_eq!(sent().await?, 0, "so the mail does not go twice");
+        assert_eq!(
+            jobs::run_due("other-worker", at(12)).await?,
+            1,
+            "it is taken once the renewed lease lapses"
+        );
+        Ok(())
+    }
+
     #[laravel::test(app = jobs_app)]
     async fn a_sweep_reschedules_itself_and_keeps_one_row(_app: Application) -> laravel::Result<()> {
         seed().await?;

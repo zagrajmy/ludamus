@@ -473,7 +473,10 @@ async fn redeem(link: &EmailLink, root_domain: &str, now: Timestamp) -> laravel:
             Ok(())
         })
         .await;
-        if promoted.is_err() {
+        if let Err(error) = promoted {
+            if !db::is_unique_violation(&error) {
+                return Err(error);
+            }
             // NOTE: two accounts reserved the same address and the other promoted first; the
             // unique index refuses this one, and the reservation is dead.
             write::transaction(async |tx| {

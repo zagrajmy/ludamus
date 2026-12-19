@@ -368,17 +368,21 @@ pub(crate) async fn create_slot(
     start: &Stamp,
     end: &Stamp,
 ) -> laravel::Result<Result<(i64, bool), Vec<SlotRefusal>>> {
-    let widened = match check_and_widen_slot(event_id, None, (start, end)).await? {
-        Ok(widened) => widened,
-        Err(refusals) => return Ok(Err(refusals)),
-    };
-    let slot_id = db::query!(
-        "INSERT INTO time_slot (start_time, end_time, event_id) VALUES ({start}, {end}, {event_id}) RETURNING id"
-    )
-    .insert_returning_id()
-    .await?
-    .unwrap_or_default();
-    Ok(Ok((slot_id, widened)))
+    crate::write::transaction(async |_tx| {
+        crate::write::lock_row("event", event_id).await?;
+        let widened = match check_and_widen_slot(event_id, None, (start, end)).await? {
+            Ok(widened) => widened,
+            Err(refusals) => return Ok(Err(refusals)),
+        };
+        let slot_id = db::query!(
+            "INSERT INTO time_slot (start_time, end_time, event_id) VALUES ({start}, {end}, {event_id}) RETURNING id"
+        )
+        .insert_returning_id()
+        .await?
+        .unwrap_or_default();
+        Ok(Ok((slot_id, widened)))
+    })
+    .await
 }
 
 async fn check_and_widen(panel: &Panel, except: Option<i64>, window: (&Stamp, &Stamp)) -> laravel::Result<bool> {
@@ -484,12 +488,17 @@ pub(crate) async fn update(
     };
     let input: SlotInput = request.parse()?;
     let (start, end) = clean(&panel, &input)?;
-    let widened = check_and_widen(&panel, Some(slot.id), (&start, &end)).await?;
     let event_id = panel.event.id;
-    db::query!(
-        "UPDATE time_slot SET start_time = {start}, end_time = {end} WHERE id = {slot_id} AND event_id = {event_id}"
-    )
-    .update()
+    let widened = crate::write::transaction(async |_tx| {
+        crate::write::lock_row("event", event_id).await?;
+        let widened = check_and_widen(&panel, Some(slot.id), (&start, &end)).await?;
+        db::query!(
+            "UPDATE time_slot SET start_time = {start}, end_time = {end} WHERE id = {slot_id} AND event_id = {event_id}"
+        )
+        .update()
+        .await?;
+        Ok(widened)
+    })
     .await?;
     crate::note!(
         event_id,

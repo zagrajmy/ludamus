@@ -173,15 +173,18 @@ pub(crate) async fn populate_snapshot(
 async fn refetch(ids: (i64, i64, i64)) -> laravel::Result<usize> {
     let (_, event_id, integration_id) = ids;
     let questions = populate_snapshot(ids).await?;
-    let raw = stored_settings(event_id, integration_id).await?.unwrap_or_default();
-    let mut settings = ImportSettings::read(&raw);
-    settings
-        .questions
-        .retain(|title, _| questions.iter().any(|question| &question.title == title));
-    for target in settings.questions.values_mut() {
-        target.confirmed = false;
-    }
-    save_settings(event_id, integration_id, &settings.dump()).await?;
+    crate::write::transaction(async |_tx| {
+        let raw = stored_settings(event_id, integration_id).await?.unwrap_or_default();
+        let mut settings = ImportSettings::read(&raw);
+        settings
+            .questions
+            .retain(|title, _| questions.iter().any(|question| &question.title == title));
+        for target in settings.questions.values_mut() {
+            target.confirmed = false;
+        }
+        save_settings(event_id, integration_id, &settings.dump()).await
+    })
+    .await?;
     Ok(questions.len())
 }
 
@@ -371,7 +374,7 @@ async fn reimport(ids: (i64, i64, i64), entry_id: i64) -> laravel::Result<bool> 
     crate::write::transaction(async |tx| {
         let (field_ids, _) = engine::provision_fields(tx, event_id, &settings).await?;
         db::query!(tx, "SAVEPOINT import_row").update().await?;
-        let applied = engine::update_proposal(tx, (event_id, session_id), (&settings, &row), &field_ids, &now).await;
+        let applied = engine::update_proposal(tx, (event_id, session_id), (&settings, &row), &field_ids, &now).await?;
         let reason = match &applied {
             Ok(()) => {
                 db::query!(tx, "RELEASE SAVEPOINT import_row").update().await?;

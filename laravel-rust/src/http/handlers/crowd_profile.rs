@@ -237,39 +237,45 @@ pub(crate) async fn update(request: Request) -> laravel::Result<Response> {
     }
     let (user_id, now) = (viewer.id, context.now_stored());
     let (name, discord) = (form.name.clone(), form.discord_username.clone());
-    db::query!("UPDATE \"user\" SET name = {name}, discord_username = {discord} WHERE id = {user_id}")
-        .update()
-        .await?;
-    let message = match change {
-        EmailChange::Unchanged => locale.t("Profile updated successfully!"),
-        EmailChange::Cleared => {
-            db::query!(
-                "UPDATE \"user\" SET email = '', email_verified = FALSE, pending_email = '', email_verification_sent_at = NULL
-                  WHERE id = {user_id}"
-            )
+    // NOTE: one transaction, as Django's profile save: the name does not change without the
+    // address change that was sent with it.
+    let message = crate::write::transaction(async |_tx| {
+        db::query!("UPDATE \"user\" SET name = {name}, discord_username = {discord} WHERE id = {user_id}")
             .update()
             .await?;
-            locale.t("Profile updated successfully!")
-        }
-        EmailChange::Requested => {
-            db::query!(
-                "UPDATE \"user\" SET pending_email = {address}, email_verification_sent_at = {now} WHERE id = {user_id}"
-            )
-            .update()
-            .await?;
-            crowd_email::send_confirm_link(
-                &context.root_sphere.domain,
-                context.now,
-                user_id,
-                (&address, &viewer.language),
-            )
-            .await?;
-            crowd_email::notify_change_requested(&context.root_sphere.domain, context.now, user_id, &address).await?;
-            locale
-                .t("Profile updated. We sent a confirmation link to %(email)s — the address changes once you confirm it.")
-                .replace("%(email)s", &address)
-        }
-    };
+        let message = match change {
+            EmailChange::Unchanged => locale.t("Profile updated successfully!"),
+            EmailChange::Cleared => {
+                db::query!(
+                    "UPDATE \"user\" SET email = '', email_verified = FALSE, pending_email = '', email_verification_sent_at = NULL
+                      WHERE id = {user_id}"
+                )
+                .update()
+                .await?;
+                locale.t("Profile updated successfully!")
+            }
+            EmailChange::Requested => {
+                db::query!(
+                    "UPDATE \"user\" SET pending_email = {address}, email_verification_sent_at = {now} WHERE id = {user_id}"
+                )
+                .update()
+                .await?;
+                crowd_email::send_confirm_link(
+                    &context.root_sphere.domain,
+                    context.now,
+                    user_id,
+                    (&address, &viewer.language),
+                )
+                .await?;
+                crowd_email::notify_change_requested(&context.root_sphere.domain, context.now, user_id, &address).await?;
+                locale
+                    .t("Profile updated. We sent a confirmation link to %(email)s — the address changes once you confirm it.")
+                    .replace("%(email)s", &address)
+            }
+        };
+        Ok(message)
+    })
+    .await?;
     crate::note!(user_id, slug = %row.slug, "profile updated");
     inertia::flash("success", message)?;
     Ok(Redirect::to(safe_next(&context).unwrap_or_else(|| PROFILE_URL.to_owned())).into_response())

@@ -7,11 +7,14 @@ use laravel::http::Redirect;
 use laravel::inertia::{self, props};
 use laravel::prelude::*;
 use serde::Serialize;
+use serde_json::json;
 use ts_rs::TS;
 
-use crate::http::handlers::panel_facilitators::ACCREDITATION_TYPES;
+use crate::http::handlers::panel_facilitators::{ACCREDITATION_TYPES, log_changes_in};
 use crate::http::handlers::panel_proposals::value_text;
+use crate::http::handlers::sphere_guilds::place_user;
 use crate::http::panel::{Panel, panel, query_pairs, query_value};
+use crate::stamp::Stamp;
 
 /// Django's `MIN_MERGE_FACILITATORS`.
 const MIN_MERGE: usize = 2;
@@ -24,6 +27,7 @@ struct Row {
     user_id: Option<i64>,
     accreditation_type: String,
     organizer_id: Option<i64>,
+    guild_id: Option<i64>,
 }
 
 /// A facilitator as the basket and the search results list it.
@@ -79,7 +83,7 @@ struct Confirm {
 
 async fn event_rows(event_id: i64, slugs: &[String]) -> laravel::Result<Vec<Row>> {
     let rows: Vec<Row> = db::query!(
-        "SELECT id, slug, display_name, user_id, accreditation_type, organizer_id FROM facilitator
+        "SELECT id, slug, display_name, user_id, accreditation_type, organizer_id, guild_id FROM facilitator
          WHERE event_id = {event_id} AND deleted_at IS NULL ORDER BY display_name, id"
     )
     .select_as()
@@ -380,6 +384,8 @@ struct Merge {
     display_name: String,
     accreditation: String,
     user_id: Option<i64>,
+    /// The one linked account among the merged rows, the target's own included.
+    linked_user: Option<i64>,
     organizer_id: Option<i64>,
     kept: Vec<(i64, i64, String)>,
 }
@@ -452,6 +458,7 @@ async fn plan(panel: &Panel, input: MergeInput) -> laravel::Result<Result<Merge,
     }
     Ok(Ok(Merge {
         user_id: linked.first().copied().filter(|_| target.user_id.is_none()),
+        linked_user: linked.first().copied(),
         target,
         sources,
         display_name,
@@ -461,13 +468,148 @@ async fn plan(panel: &Panel, input: MergeInput) -> laravel::Result<Result<Merge,
     }))
 }
 
+/// Django's `_guild_to_place`: the guild the merge writes, if any. None when the surviving
+/// account already has a membership (it is never moved), or when a target without an account
+/// already holds a guild. Otherwise the target's guild (to move onto a membership) or the one
+/// guild the sources agree on.
+fn guild_to_place(merge: &Merge, has_membership: bool) -> Option<i64> {
+    if has_membership {
+        return None;
+    }
+    if let Some(held) = merge.target.guild_id {
+        return merge.linked_user.map(|_| held);
+    }
+    let mut agreed = merge.sources.iter().filter_map(|source| source.guild_id);
+    let first = agreed.next()?;
+    agreed.all(|other| other == first).then_some(first)
+}
+
+/// Django's `_place_guild` after the target's update: an account joins the guild as a sphere
+/// member, a row without an account takes the guild on itself.
+async fn place_guild(panel: &Panel, merge: &Merge, now: &Stamp) -> laravel::Result<()> {
+    let sphere_id = panel.context.sphere.id;
+    let has_membership = match merge.linked_user {
+        Some(user_id) => {
+            db::query!("SELECT COUNT(*) FROM guild_membership WHERE sphere_id = {sphere_id} AND member_id = {user_id}")
+                .scalar::<i64>()
+                .await?
+                .is_some_and(|found| found > 0)
+        }
+        None => false,
+    };
+    let Some(guild_id) = guild_to_place(merge, has_membership) else {
+        return Ok(());
+    };
+    if let Some(user_id) = merge.linked_user {
+        place_user(sphere_id, guild_id, user_id, now).await?;
+    } else {
+        let target_id = merge.target.id;
+        db::query!(
+            "UPDATE facilitator SET guild_id = {guild_id}
+              WHERE id = {target_id} AND user_id IS NULL
+                AND EXISTS (SELECT 1 FROM guild WHERE id = {guild_id} AND sphere_id = {sphere_id})"
+        )
+        .update()
+        .await?;
+    }
+    Ok(())
+}
+
+/// The sources' sessions go to the target; the sources and everything hanging off them go.
+async fn absorb(tx: &mut db::AnyTransaction<'_>, merge: &Merge, event_id: i64) -> laravel::Result<()> {
+    let target_id = merge.target.id;
+    for source in &merge.sources {
+        let source_id = source.id;
+        db::query!(
+            tx,
+            "INSERT INTO session_facilitators (session_id, facilitator_id)
+             SELECT DISTINCT sf.session_id, {target_id} FROM session_facilitators sf
+             WHERE sf.facilitator_id = {source_id} AND NOT EXISTS (
+                 SELECT 1 FROM session_facilitators mine
+                 WHERE mine.session_id = sf.session_id AND mine.facilitator_id = {target_id})"
+        )
+        .insert()
+        .await?;
+        db::query!(
+            tx,
+            "DELETE FROM session_facilitators WHERE facilitator_id = {source_id}"
+        )
+        .delete()
+        .await?;
+        db::query!(
+            tx,
+            "DELETE FROM personal_data_field_value WHERE facilitator_id = {source_id}"
+        )
+        .delete()
+        .await?;
+        db::query!(
+            tx,
+            "DELETE FROM facilitator_change_log WHERE facilitator_id = {source_id}"
+        )
+        .delete()
+        .await?;
+        db::query!(tx, "DELETE FROM discount WHERE facilitator_id = {source_id}")
+            .delete()
+            .await?;
+        db::query!(
+            tx,
+            "DELETE FROM facilitator WHERE id = {source_id} AND event_id = {event_id}"
+        )
+        .delete()
+        .await?;
+    }
+    Ok(())
+}
+
+/// Django's `_log_merge`: the trail an edit leaves, plus who the target absorbed. `old` is
+/// the target's answers as they were before the merge wrote over them.
+fn merge_changes(merge: &Merge, old: &[ValueRow]) -> Vec<serde_json::Value> {
+    let absorbed: Vec<&str> = merge
+        .sources
+        .iter()
+        .map(|source| source.display_name.as_str())
+        .collect();
+    let mut changes = vec![json!({"field": "merged_from", "field_id": null, "old": absorbed.join(", "), "new": ""})];
+    let target = &merge.target;
+    if target.display_name != merge.display_name {
+        changes.push(
+            json!({"field": "display_name", "field_id": null, "old": target.display_name, "new": merge.display_name}),
+        );
+    }
+    if target.accreditation_type != merge.accreditation {
+        changes.push(json!({
+            "field": "accreditation_type", "field_id": null,
+            "old": target.accreditation_type, "new": merge.accreditation,
+        }));
+    }
+    for (field_id, _, value) in &merge.kept {
+        let new: serde_json::Value = serde_json::from_str(value).unwrap_or_default();
+        let before = old
+            .iter()
+            .find(|held| held.field_id == *field_id)
+            .and_then(|held| serde_json::from_str::<serde_json::Value>(&held.value).ok())
+            .unwrap_or_default();
+        if before != new {
+            changes.push(json!({"field": "", "field_id": field_id, "old": before, "new": new}));
+        }
+    }
+    changes
+}
+
 /// The merge's writes, in one transaction: the target takes the reconciled values and the
-/// sources' sessions; the sources and everything hanging off them go.
+/// sources' sessions; the sources and everything hanging off them go; the change log says so.
 async fn apply(panel: &Panel, merge: &Merge) -> laravel::Result<()> {
     let event_id = panel.event.id;
     let now = panel.context.now_stored();
     let target_id = merge.target.id;
     write::transaction(async |tx| {
+        let old: Vec<ValueRow> = db::query!(
+            tx,
+            "SELECT facilitator_id, field_id, CAST(value AS TEXT) AS value FROM personal_data_field_value
+             WHERE facilitator_id = {target_id} AND event_id = {event_id}"
+        )
+        .select_as()
+        .await?;
         db::query!(
             tx,
             "UPDATE facilitator SET display_name = {merge.display_name}, accreditation_type = {merge.accreditation},
@@ -478,6 +620,7 @@ async fn apply(panel: &Panel, merge: &Merge) -> laravel::Result<()> {
         )
         .update()
         .await?;
+        place_guild(panel, merge, &now).await?;
         db::query!(
             tx,
             "DELETE FROM personal_data_field_value WHERE facilitator_id = {target_id} AND event_id = {event_id}"
@@ -495,47 +638,8 @@ async fn apply(panel: &Panel, merge: &Merge) -> laravel::Result<()> {
             .insert()
             .await?;
         }
-        for source in &merge.sources {
-            let source_id = source.id;
-            db::query!(
-                tx,
-                "INSERT INTO session_facilitators (session_id, facilitator_id)
-                 SELECT DISTINCT sf.session_id, {target_id} FROM session_facilitators sf
-                 WHERE sf.facilitator_id = {source_id} AND NOT EXISTS (
-                     SELECT 1 FROM session_facilitators mine
-                     WHERE mine.session_id = sf.session_id AND mine.facilitator_id = {target_id})"
-            )
-            .insert()
-            .await?;
-            db::query!(
-                tx,
-                "DELETE FROM session_facilitators WHERE facilitator_id = {source_id}"
-            )
-            .delete()
-            .await?;
-            db::query!(
-                tx,
-                "DELETE FROM personal_data_field_value WHERE facilitator_id = {source_id}"
-            )
-            .delete()
-            .await?;
-            db::query!(
-                tx,
-                "DELETE FROM facilitator_change_log WHERE facilitator_id = {source_id}"
-            )
-            .delete()
-            .await?;
-            db::query!(tx, "DELETE FROM discount WHERE facilitator_id = {source_id}")
-                .delete()
-                .await?;
-            db::query!(
-                tx,
-                "DELETE FROM facilitator WHERE id = {source_id} AND event_id = {event_id}"
-            )
-            .delete()
-            .await?;
-        }
-        Ok(())
+        absorb(tx, merge, event_id).await?;
+        log_changes_in(tx, (panel, target_id), &merge_changes(merge, &old), &now).await
     })
     .await?;
     Ok(())

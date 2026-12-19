@@ -105,8 +105,18 @@ pub(crate) struct FieldIds {
 /// `DatabaseConstraintError`.
 pub(crate) enum RowRefusal {
     Skip(Skip),
-    Duplicate { session_id: i64, adopt_ident: String },
+    Duplicate {
+        session_id: i64,
+        adopt_ident: String,
+    },
     Database(String),
+    /// Not the row's doing (a lost connection, a broken statement): the import stops.
+    Fault(laravel::Error),
+}
+
+/// Django's `IntegrityError`: the database refused the row's own values.
+fn broke_a_constraint(error: &laravel::Error) -> bool {
+    db::is_unique_violation(error) || db::is_foreign_key_violation(error) || db::is_check_violation(error)
 }
 
 impl From<Skip> for RowRefusal {
@@ -117,7 +127,11 @@ impl From<Skip> for RowRefusal {
 
 impl From<laravel::Error> for RowRefusal {
     fn from(error: laravel::Error) -> Self {
-        Self::Database(error.to_string())
+        if broke_a_constraint(&error) {
+            Self::Database(error.to_string())
+        } else {
+            Self::Fault(error)
+        }
     }
 }
 
@@ -211,6 +225,7 @@ pub(crate) async fn import_rows(
                 entry.session_id = Some(session_id);
                 result.duplicates = result.duplicates.saturating_add(1);
             }
+            Err(RowRefusal::Fault(error)) => return Err(error),
             Err(RowRefusal::Skip(Skip(why)) | RowRefusal::Database(why)) => {
                 savepoint(tx, "rollback").await?;
                 savepoint(tx, "release").await?;
@@ -859,20 +874,21 @@ async fn answered_fields(tx: Tx<'_, '_>, session_id: i64) -> laravel::Result<Vec
 ///
 /// # Errors
 ///
-/// Why the row cannot be applied, or the database's refusal.
+/// Returns the database's error for anything but the row's own failure; inside, why the row
+/// cannot be applied.
 pub(crate) async fn update_proposal(
     tx: Tx<'_, '_>,
     (event_id, session_id): (i64, i64),
     (settings, row): (&ImportSettings, &ImportRow),
     field_ids: &FieldIds,
     now: &Stamp,
-) -> Result<(), String> {
-    update_inner(tx, (event_id, session_id), (settings, row), field_ids, now)
-        .await
-        .map_err(|refusal| match refusal {
-            RowRefusal::Skip(Skip(why)) | RowRefusal::Database(why) => why,
-            RowRefusal::Duplicate { .. } => String::new(),
-        })
+) -> laravel::Result<Result<(), String>> {
+    match update_inner(tx, (event_id, session_id), (settings, row), field_ids, now).await {
+        Ok(()) => Ok(Ok(())),
+        Err(RowRefusal::Fault(error)) => Err(error),
+        Err(RowRefusal::Skip(Skip(why)) | RowRefusal::Database(why)) => Ok(Err(why)),
+        Err(RowRefusal::Duplicate { .. }) => Ok(Err(String::new())),
+    }
 }
 
 async fn update_inner(
