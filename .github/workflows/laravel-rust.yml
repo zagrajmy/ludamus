@@ -70,15 +70,16 @@ jobs:
       # tests/jobs.rs makes a throwaway RSA key with it.
       - name: openssl is on the runner
         run: openssl version
-      - name: Lint (rustfmt, Clippy, generated types)
-        working-directory: laravel-rust
-        run: bash scripts/lint.sh
       # The pages import Django's client scripts from src/ludamus/client/src
       # and resolve their packages from its node_modules.
       - name: Django client packages
         run: aube install
       - working-directory: laravel-rust
         run: npm ci
+      # The Tessera lint parses the pages with the parser npm ci installs.
+      - name: Lint (Tessera, rustfmt, Clippy, generated types)
+        working-directory: laravel-rust
+        run: bash scripts/lint.sh
       - name: Build (catalog, client, SSR)
         working-directory: laravel-rust
         run: npm run build:ssr

@@ -70,6 +70,10 @@ HARDENED=(
 
 in_app() { docker exec "$NAME-app" "$@"; }
 
+# NOTE: reads every line. `grep -q` leaves at the first match, `docker logs` then dies of
+# SIGPIPE, and pipefail turns a line that was found into a failure.
+logged() { docker logs "$NAME-app" 2>&1 | grep -c -- "$1" > /dev/null; }
+
 # NOTE: production answers plain HTTP with a redirect to HTTPS; the proxy in front says so.
 page() { curl -sS --max-time 20 -H 'X-Forwarded-Proto: https' "$@"; }
 
@@ -167,8 +171,7 @@ in_app node -e 'process.kill(Number(process.argv[1]), "SIGKILL")' "$before"
 wait_for "a new sidecar answering" 30 sidecar_answers
 after="$(sidecar_pid)"
 [ "$before" != "$after" ] || fail "the sidecar's pid did not change ($before)"
-docker logs "$NAME-app" 2>&1 | grep -q '"event":"container.sidecar_exited"' \
-  || fail "the restart was not logged"
+logged '"event":"container.sidecar_exited"' || fail "the restart was not logged"
 
 say "SIGTERM"
 started=$SECONDS
@@ -177,6 +180,6 @@ took=$((SECONDS - started))
 code="$(docker inspect -f '{{.State.ExitCode}}' "$NAME-app")"
 [ "$code" = 0 ] || fail "the container exited $code on SIGTERM"
 [ "$took" -lt "$GRACE_SECONDS" ] || fail "the stop took ${took}s: the grace period killed it"
-docker logs "$NAME-app" 2>&1 | grep -q '"logger":"wide_event"' || fail "no wide event on stdout"
+logged '"logger":"wide_event"' || fail "no wide event on stdout"
 
 printf '\nimage check passed: uid 1000, read-only root, migrated, healthy, SSR, proxy, sidecar restart, exit 0 on SIGTERM in %ss\n' "$took"
