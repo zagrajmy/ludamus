@@ -1,5 +1,5 @@
 import { Link, router, usePage } from "@inertiajs/react";
-import { type FormEvent, type KeyboardEvent, useState } from "react";
+import { type FormEvent, useState } from "react";
 
 import type { CategoryOption as Category } from "../../generated/CategoryOption";
 import type { Named } from "../../generated/Named";
@@ -9,17 +9,17 @@ import type { Translate } from "../../i18n";
 import type { ShellProps } from "../../layouts/Shell";
 
 import { Icon } from "../../components/Icon";
-import { checkOutline, minusMini, plusMini, plusOutline } from "../../components/icons";
+import { checkOutline, plusOutline } from "../../components/icons";
 import { PersonalFields } from "../../components/PersonalFields";
 import { required } from "../../components/RequiredMark";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout } from "../../layouts/Panel";
 import { Dropzone, type Picked } from "../../tessera/FileInput";
+import { Stepper } from "../../tessera/Stepper";
 
 const FORM_ID = "proposal-form";
 const CUSTOM = "custom";
 const LIST_KEYS = new Set(["facilitator_ids", "track_ids", "remove_field_ids"]);
-const PAGE_STEP = 10;
 const COVER_ACCEPT = "image/jpeg,image/png,image/webp,image/avif";
 const UNPICKED: Picked = { file: null, clear: false };
 
@@ -86,8 +86,8 @@ function Field({
 
 const border = (invalid: boolean) => (invalid ? "border-danger" : "border-border");
 
-/** Django's `components/stepper-field.html`: a number field between − and + buttons. */
-function Stepper({
+/** A labelled `Stepper`, as `parts/proposal-duration.html` stacks them. */
+function StepperField({
   name,
   label,
   initial,
@@ -102,84 +102,20 @@ function Stepper({
   invalid: boolean;
   t: T;
 }) {
-  const min = 0;
-  const [value, setValue] = useState(initial);
-  const id = `id_${name}`;
-  const number = value.trim() === "" ? null : Number(value);
-  const known = number !== null && Number.isFinite(number);
-  const clamp = (next: number) => String(Math.min(max, Math.max(min, Math.round(next))));
-  const step = (by: number) => setValue(clamp((known ? number : min) + by));
-  const commit = () => {
-    if (value.trim() === "") return;
-    setValue(known ? clamp(number) : "");
-  };
-  const keys: Record<string, () => void> = {
-    ArrowUp: () => step(1),
-    ArrowDown: () => step(-1),
-    PageUp: () => step(PAGE_STEP),
-    PageDown: () => step(-PAGE_STEP),
-    Home: () => setValue(String(min)),
-    End: () => setValue(String(max)),
-  };
-  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    const action = keys[event.key];
-    if (action) {
-      event.preventDefault();
-      action();
-    }
-  };
-  const button =
-    "w-8 grid place-items-center bg-bg-tertiary text-foreground-secondary hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40";
   return (
     <div className="flex flex-col gap-1">
-      <label htmlFor={id} className={labelClass}>
+      <label htmlFor={`id_${name}`} className={labelClass}>
         {label}
       </label>
-      <div
-        className={`inline-flex self-start items-stretch rounded-lg border ${border(invalid)} overflow-hidden`}
-      >
-        <button
-          type="button"
-          tabIndex={-1}
-          aria-controls={id}
-          aria-label={t("Decrease: %(label)s").replace("%(label)s", label)}
-          disabled={known && number <= min}
-          onClick={() => step(-1)}
-          className={button}
-        >
-          <Icon icon={minusMini} className="w-4 h-4" />
-        </button>
-        <input
-          type="text"
-          role="spinbutton"
-          inputMode="numeric"
-          id={id}
-          name={name}
-          value={value}
-          min={min}
-          max={max}
-          aria-valuemin={min}
-          aria-valuemax={max}
-          aria-valuenow={known ? number : undefined}
-          aria-invalid={invalid || undefined}
-          aria-describedby={invalid ? `${id}_errors` : undefined}
-          onChange={(event) => setValue(event.target.value)}
-          onBlur={commit}
-          onKeyDown={onKeyDown}
-          className="w-10 py-1.5 text-center text-base sm:text-sm border-0 bg-bg-secondary text-foreground tabular-nums focus:ring-0"
-        />
-        <button
-          type="button"
-          tabIndex={-1}
-          aria-controls={id}
-          aria-label={t("Increase: %(label)s").replace("%(label)s", label)}
-          disabled={known && number >= max}
-          onClick={() => step(1)}
-          className={button}
-        >
-          <Icon icon={plusMini} className="w-4 h-4" />
-        </button>
-      </div>
+      <Stepper
+        name={name}
+        label={label}
+        initial={initial}
+        max={max}
+        invalid={invalid}
+        describedBy={invalid ? `id_${name}_errors` : undefined}
+        t={t}
+      />
     </div>
   );
 }
@@ -262,7 +198,7 @@ function SessionFields({
                   {offered.length > 0 ? t("Custom duration") : t("Duration")}
                 </legend>
                 <div className="flex items-end gap-3">
-                  <Stepper
+                  <StepperField
                     name="duration_hours"
                     label={t("Hours")}
                     initial={sameCategory ? values.durationHours : ""}
@@ -270,7 +206,7 @@ function SessionFields({
                     invalid={errors.duration_hours !== undefined}
                     t={t}
                   />
-                  <Stepper
+                  <StepperField
                     name="duration_minutes"
                     label={t("Minutes")}
                     initial={sameCategory ? values.durationMinutes : ""}

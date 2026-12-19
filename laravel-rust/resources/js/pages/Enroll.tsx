@@ -8,6 +8,7 @@ import { Icon } from "../components/Icon";
 import { arrowLeftMini, clockMini, mapPinMini } from "../components/icons";
 import { translator } from "../i18n";
 import { Shell, type ShellProps } from "../layouts/Shell";
+import { Stepper } from "../tessera/Stepper";
 
 type Props = {
   shell: ShellProps;
@@ -19,6 +20,9 @@ type Props = {
   card: EnrollCard;
   // The party the form enrolls as ("none" for just the viewer), when the viewer has parties.
   party: string | null;
+  // The guests the viewer brings; null when no open window takes people without an account.
+  guests: number | null;
+  maxGuests: number;
 };
 
 type Hint = "seat" | "wait" | "leave" | null;
@@ -167,6 +171,8 @@ export default function Enroll({
   rows,
   card,
   party,
+  guests,
+  maxGuests,
   parleyRoom,
 }: Props) {
   const { t } = translator(shell.locale);
@@ -260,6 +266,24 @@ export default function Enroll({
                     );
                   })}
                 </ul>
+                {guests !== null && (
+                  <div className="border-t border-border px-4 py-3 flex items-center justify-between gap-3">
+                    <label htmlFor="id_guests" className="min-w-0">
+                      <span className="block text-sm font-medium">
+                        {t("Guests without an account")}
+                      </span>
+                    </label>
+                    <span className="shrink-0">
+                      <Stepper
+                        name="guests"
+                        label={t("Guests without an account")}
+                        initial={String(guests)}
+                        max={maxGuests}
+                        t={t}
+                      />
+                    </span>
+                  </div>
+                )}
                 <div className="border-t border-border px-4 py-3 flex items-center justify-between gap-3">
                   <a
                     href={`/event/${event.slug}/`}

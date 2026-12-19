@@ -962,4 +962,154 @@ mod seats {
         assert_eq!(held, 0, "the seat is given back (client left first: {})", left.is_err());
         Ok(())
     }
+
+    /// The enroll page's own post: nobody ticked, and `guests` in the stepper.
+    async fn bring(app: &Application, user_id: i64, guests: &str) -> TestResponse {
+        app.post("/event/con/session/1/enrollment/")
+            .cookie("sessionid", session_key(user_id))
+            .form([("enroll_mode", "desired"), ("guests", guests)])
+            .await
+    }
+
+    /// The names of the guests `host` brings to session 1, oldest first.
+    async fn guests_of(host: i64) -> laravel::Result<Vec<String>> {
+        #[derive(db::FromRow)]
+        struct Guest {
+            name: String,
+        }
+        Ok(db::query!(
+            "SELECT u.name AS name FROM session_participant p JOIN \"user\" u ON u.id = p.user_id
+              WHERE p.session_id = 1 AND p.enrolled_by_id = {host} AND p.status = 'confirmed'
+                AND u.user_type = 'anonymous' AND u.is_active = FALSE AND u.slug LIKE 'guest-%'
+              ORDER BY p.id"
+        )
+        .select_as::<Guest>()
+        .await?
+        .into_iter()
+        .map(|guest| guest.name)
+        .collect())
+    }
+
+    async fn anonymous_users() -> laravel::Result<i64> {
+        Ok(
+            db::query!("SELECT COUNT(*) FROM \"user\" WHERE user_type = 'anonymous'")
+                .scalar::<i64>()
+                .await?
+                .unwrap_or_default(),
+        )
+    }
+
+    /// Opens the event to people without an account.
+    ///
+    /// NOTE: the seed names its accounts' ids, which leaves Postgres's sequence behind them; a
+    /// guest's account would take an id the seed already used.
+    async fn allow_guests() -> laravel::Result<()> {
+        db::query!("UPDATE enrollment_config SET allow_anonymous_enrollment = TRUE")
+            .update()
+            .await?;
+        let connection = db::default_connection()?;
+        if connection.driver() == db::Driver::Postgres {
+            connection
+                .query(r#"SELECT setval(pg_get_serial_sequence('"user"', 'id'), (SELECT MAX(id) FROM "user"))"#)
+                .scalar::<i64>()
+                .await?;
+        }
+        Ok(())
+    }
+
+    /// Django's +N guests: the count is the total the member brings, so a replayed post adds
+    /// nobody, and a lower count removes the newest guests with their throwaway users.
+    #[laravel::test(app = seats_app)]
+    async fn guests_sit_under_the_member_and_the_count_is_a_total(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        allow_guests().await?;
+        insert_session(1, 3, "2998-05-01 10:00:00", "2998-05-01 11:00:00").await?;
+
+        bring(&app, 1, "2")
+            .await
+            .assert_redirect_to(format!("http://{HOST}/event/con/"));
+        assert_eq!(guests_of(1).await?, ["racer1 +1", "racer1 +1"]);
+
+        bring(&app, 1, "2").await.assert_status(302);
+        assert_eq!(guests_of(1).await?.len(), 2, "the same total again changes nothing");
+
+        bring(&app, 1, "").await.assert_status(302);
+        assert_eq!(
+            guests_of(1).await?.len(),
+            2,
+            "an empty box leaves the guests as they are"
+        );
+
+        bring(&app, 1, "1")
+            .await
+            .assert_redirect_to(format!("http://{HOST}/event/con/"));
+        assert_eq!(guests_of(1).await?.len(), 1);
+        assert_eq!(
+            anonymous_users().await?,
+            1,
+            "the removed guest's user went with the seat"
+        );
+
+        bring(&app, 1, "0").await.assert_status(302);
+        assert_eq!(guests_of(1).await?.len(), 0);
+        assert_eq!(anonymous_users().await?, 0);
+        Ok(())
+    }
+
+    /// Guests never wait: a count the seats do not cover is refused whole, the member with it.
+    #[laravel::test(app = seats_app)]
+    async fn guests_beyond_the_seats_are_refused(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        allow_guests().await?;
+        insert_session(1, 2, "2998-05-01 10:00:00", "2998-05-01 11:00:00").await?;
+        insert_participant(1, 2, "confirmed").await?;
+
+        bring(&app, 1, "2")
+            .await
+            .assert_redirect_to(format!("http://{HOST}/event/con/session/1/enrollment/"));
+        assert_eq!(guests_of(1).await?.len(), 0);
+
+        app.post("/event/con/session/1/enrollment/")
+            .cookie("sessionid", session_key(1))
+            .form([("enroll_mode", "desired"), ("user_1", "include"), ("guests", "1")])
+            .await
+            .assert_redirect_to(format!("http://{HOST}/event/con/session/1/enrollment/"));
+        assert_eq!(guests_of(1).await?.len(), 0);
+        let seated = confirmed("SELECT COUNT(*) FROM session_participant WHERE session_id = $1", 1).await?;
+        assert_eq!(seated, 1, "the member is not seated either");
+
+        bring(&app, 1, "1")
+            .await
+            .assert_redirect_to(format!("http://{HOST}/event/con/"));
+        assert_eq!(guests_of(1).await?.len(), 1, "one guest fits the last seat");
+        Ok(())
+    }
+
+    /// The stepper exists only while a window takes people without an account, and holds ten.
+    #[laravel::test(app = seats_app)]
+    async fn guests_need_a_window_for_people_without_an_account(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_session(1, 20, "2998-05-01 10:00:00", "2998-05-01 11:00:00").await?;
+
+        bring(&app, 1, "2").await.assert_status(302);
+        assert_eq!(anonymous_users().await?, 0, "no such window: the count is ignored");
+
+        allow_guests().await?;
+        for refused in ["11", "-1", "two"] {
+            bring(&app, 1, refused)
+                .await
+                .assert_redirect_to(format!("http://{HOST}/event/con/session/1/enrollment/"));
+        }
+        assert_eq!(anonymous_users().await?, 0);
+
+        let page = app
+            .get("/event/con/session/1/enrollment/")
+            .cookie("sessionid", session_key(1))
+            .await;
+        assert_eq!(
+            page.assert_inertia().prop("guests").and_then(serde_json::Value::as_i64),
+            Some(0)
+        );
+        Ok(())
+    }
 }

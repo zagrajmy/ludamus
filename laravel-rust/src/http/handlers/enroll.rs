@@ -13,7 +13,8 @@
 //! and told (`announce_member_enrolled`); one who asks first gets a seat held under a claim
 //! token until the offer window closes (`hold_seat`), claimed on the offer page.
 //!
-//! Not ported: +N guests.
+//! +N guests (`guests` in the form) are people without an account the viewer brings: each is a
+//! confirmed seat of a throwaway anonymous user, counted as a total, never waitlisted.
 
 use crate::write;
 use std::collections::{HashMap, HashSet};
@@ -147,6 +148,9 @@ struct Page {
     actor_configured: bool,
     enrolled: i64,
     waiting: i64,
+    /// The guests the viewer brings; `None` when no open window takes people without an
+    /// account, and the stepper is not shown.
+    guest_count: Option<i64>,
 }
 
 /// Django's `_read_session` for someone enrolling: the session, unless the public programme
@@ -369,6 +373,26 @@ async fn counts(session_id: i64) -> laravel::Result<(i64, i64)> {
     Ok((enrolled, waiting))
 }
 
+/// Django's `guest_count`: the seats of anonymous users that `host_id` brought to the session.
+async fn guests_brought(session_id: i64, host_id: i64) -> laravel::Result<i64> {
+    Ok(db::query!(
+        "SELECT COUNT(*) FROM session_participant p JOIN \"user\" u ON u.id = p.user_id
+          WHERE p.session_id = {session_id} AND p.enrolled_by_id = {host_id} AND u.user_type = 'anonymous'"
+    )
+    .scalar::<i64>()
+    .await?
+    .unwrap_or(0))
+}
+
+/// Django's `_guest_count`: what the stepper starts at, or `None` when no open window takes
+/// people without an account.
+async fn guests_offered(windows: &[Window], session_id: i64, viewer_id: i64) -> laravel::Result<Option<i64>> {
+    if windows.iter().any(|window| window.allow_anonymous_enrollment) {
+        return Ok(Some(guests_brought(session_id, viewer_id).await?));
+    }
+    Ok(None)
+}
+
 /// Seats on offer: the most liberal share among the windows that can seat the session.
 fn seat_limit(session: &SessionRow, windows: &[Window]) -> i64 {
     if windows.is_empty() {
@@ -485,7 +509,9 @@ async fn read_page(
         })
         .collect();
     let (enrolled, waiting) = counts(session.id).await?;
+    let guest_count = guests_offered(&windows, session.id, viewer_id).await?;
     Ok(Some(Page {
+        guest_count,
         actor_configured: !viewer.email.is_empty() && passes > 0,
         session,
         windows,
@@ -696,6 +722,14 @@ enum Refusal {
     SeatsShort {
         requested: i64,
         available: i64,
+        /// The members fit and the guests do not.
+        blame_guests: bool,
+    },
+    /// The guests box holds something other than a count from 0 to `MAX_GUESTS`, in the words
+    /// of Django's `IntegerField`.
+    InvalidGuests {
+        message: &'static str,
+        limit: i64,
     },
     PassesSpent {
         name: String,
@@ -718,13 +752,20 @@ impl Refusal {
             Self::InvalidParty => ("error", locale.t("Choose one of your parties or enroll by yourself.")),
             Self::Nothing { quiet: true } => ("warning", locale.t("No changes.")),
             Self::Nothing { quiet: false } => ("warning", locale.t("Please select at least one user to enroll.")),
-            Self::SeatsShort { requested, available } => (
+            Self::SeatsShort { requested, available, blame_guests } => (
                 "error",
                 locale
-                    .t("Not enough spots available. {} spots requested, {} available. Please use waiting list for some users.")
+                    .t(if *blame_guests {
+                        "Not enough spots available. {} spots requested, {} available. Bring fewer guests or use the waiting list for account holders."
+                    } else {
+                        "Not enough spots available. {} spots requested, {} available. Please use waiting list for some users."
+                    })
                     .replacen("{}", &requested.to_string(), 1)
                     .replacen("{}", &available.to_string(), 1),
             ),
+            Self::InvalidGuests { message, limit } => {
+                ("error", locale.t(message).replace("%(limit_value)s", &limit.to_string()))
+            }
             Self::PassesSpent { name, used, allowed } => (
                 "error",
                 locale
@@ -750,6 +791,8 @@ struct Outcome {
     cancelled: Vec<String>,
     skipped: Vec<String>,
     freed_seat: bool,
+    /// The guests the viewer brings after a submit that changed their number.
+    guest_total: Option<i64>,
 }
 
 impl Outcome {
@@ -765,6 +808,10 @@ impl Outcome {
         .into_iter()
         .filter(|(names, _)| !names.is_empty())
         .map(|(names, message)| locale.t(message).replacen("{}", &names.join(", "), 1))
+        .chain(
+            self.guest_total
+                .map(|total| locale.t("Guests you bring: {}").replacen("{}", &total.to_string(), 1)),
+        )
         .collect()
     }
 }
@@ -982,6 +1029,93 @@ fn count(items: usize) -> i64 {
     i64::try_from(items).unwrap_or(i64::MAX)
 }
 
+/// Django's `MAX_GUESTS`.
+const MAX_GUESTS: i64 = 10;
+
+/// How a submit changes the guests the viewer brings.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+struct Guests {
+    joining: i64,
+    leaving: i64,
+}
+
+impl Guests {
+    /// The change from what the viewer brings now to `target`, read under the session's lock,
+    /// so a replayed submit adds nobody.
+    async fn toward(target: Option<i64>, session_id: i64, host_id: i64) -> laravel::Result<Self> {
+        let Some(target) = target else {
+            return Ok(Self::default());
+        };
+        let delta = target.saturating_sub(guests_brought(session_id, host_id).await?);
+        Ok(Self {
+            joining: delta.max(0),
+            leaving: delta.saturating_neg().max(0),
+        })
+    }
+}
+
+/// Django's `_adjust_guests`: new guests are confirmed seats of throwaway anonymous users named
+/// after the viewer; the most recent guests leave, their users with them. The outcome takes
+/// the new total.
+async fn adjust_guests(
+    tx: &mut db::AnyTransaction<'_>,
+    page: &Page,
+    guests: Guests,
+    outcome: &mut Outcome,
+) -> laravel::Result<()> {
+    if guests == Guests::default() {
+        return Ok(());
+    }
+    let (session_id, host_id) = (page.session.id, page.viewer.id);
+    let party_id = page.party.as_ref().map(|party| party.id);
+    let name = format!("{} +1", display_name(&page.viewer.name, &page.viewer.email));
+    let now = stored(laravel::time::Timestamp::now());
+    for _ in 0..guests.joining {
+        let slug = format!("guest-{}", laravel::str::random(11).to_lowercase());
+        let username = format!("anon_{}", laravel::str::random(11).to_lowercase());
+        let revision = crate::dialect::DjangoUuid::random();
+        db::query!(
+            tx,
+            "INSERT INTO \"user\" (password, last_login, is_superuser, date_joined, email, is_active, is_staff, name,
+                 slug, user_type, username, discord_username, avatar_url, claim_token, email_verified,
+                 email_verification_sent_at, pending_email, age_band, privacy_revision, language, avatar_source,
+                 uploaded_avatar, manager_id)
+             VALUES ('', NULL, FALSE, {now}, '', FALSE, FALSE, {name}, {slug}, 'anonymous', {username}, '', '', '',
+                 FALSE, NULL, '', 'unknown', {revision}, '', 'provider', '', NULL)"
+        )
+        .insert()
+        .await?;
+        db::query!(
+            tx,
+            "INSERT INTO session_participant
+               (creation_time, modification_time, status, session_id, user_id, claim_token, party_id, enrolled_by_id)
+             SELECT {now}, {now}, 'confirmed', {session_id}, id, '', {party_id}, {host_id}
+               FROM \"user\" WHERE slug = {slug}"
+        )
+        .insert()
+        .await?;
+    }
+    if guests.leaving > 0 {
+        let leaving = guests.leaving;
+        let newest = db::query!(
+            tx,
+            "SELECT p.user_id AS id FROM session_participant p JOIN \"user\" u ON u.id = p.user_id
+              WHERE p.session_id = {session_id} AND p.enrolled_by_id = {host_id} AND u.user_type = 'anonymous'
+              ORDER BY p.id DESC LIMIT {leaving}"
+        )
+        .select_as::<Id>()
+        .await?;
+        for guest in newest {
+            if let crate::cascade::Deletion::Protected(by) = crate::cascade::delete("user", guest.id).await? {
+                return Err(laravel::Error::msg(format!("guest {} is kept by {by}", guest.id)));
+            }
+        }
+    }
+    outcome.guest_total = Some(guests_brought(session_id, host_id).await?);
+    outcome.freed_seat |= guests.leaving > 0;
+    Ok(())
+}
+
 /// The asked changes that would change something, with everyone's current status.
 struct Requests {
     changes: Vec<(i64, Choice)>,
@@ -993,7 +1127,7 @@ async fn checked_requests(
     tx: &mut db::AnyTransaction<'_>,
     page: &Page,
     submitted: &HashMap<i64, String>,
-    asked: &[(i64, Choice)],
+    (asked, guests): (&[(i64, Choice)], Guests),
 ) -> laravel::Result<Result<Requests, Refusal>> {
     let session_id = page.session.id;
     let enrolled = seats_taken(tx, session_id).await?;
@@ -1009,26 +1143,43 @@ async fn checked_requests(
         .copied()
         .filter(|(user_id, choice)| status_of(*choice).is_none_or(|wanted| status(user_id) != Some(wanted)))
         .collect();
-    if !asked.is_empty() && changes.is_empty() {
+    if !asked.is_empty() && changes.is_empty() && guests == Guests::default() {
         return Ok(Err(Refusal::Nothing { quiet: true }));
     }
-    let freed = count(
-        changes
-            .iter()
-            .filter(|(user_id, choice)| {
-                *choice == Choice::Cancel && matches!(status(user_id), Some("confirmed" | "offered"))
-            })
-            .count(),
-    );
+    let cancelled = changes
+        .iter()
+        .filter(|(user_id, choice)| {
+            *choice == Choice::Cancel && matches!(status(user_id), Some("confirmed" | "offered"))
+        })
+        .count();
+    let freed = guests.leaving.saturating_add(count(cancelled));
     let members = count(changes.iter().filter(|(_, choice)| *choice == Choice::Enroll).count());
-    if members > 0 {
-        let room = Policy::for_actor(&page.windows, page.actor_configured)
-            .available_slots(page.session.participants_limit, enrolled.saturating_sub(freed));
-        if members > room {
-            crate::note!(session_id, members, room, "enroll refused: seats short");
+    let wanted = members.saturating_add(guests.joining);
+    if wanted > 0 {
+        let taken = enrolled.saturating_sub(freed);
+        let limit = page.session.participants_limit;
+        let room = Policy::for_actor(&page.windows, page.actor_configured).available_slots(limit, taken);
+        // Account holders take seats under their own windows; guests under any window that can
+        // seat the session at all.
+        let anyone = Policy::for_actor(&page.windows, true);
+        let available = if anyone.can_enroll() {
+            anyone.available_slots(limit, taken)
+        } else {
+            freed
+        };
+        let short = if members > room {
+            Some((members, room, false))
+        } else if wanted > available {
+            Some((wanted, available, true))
+        } else {
+            None
+        };
+        if let Some((requested, open, blame_guests)) = short {
+            crate::note!(session_id, requested, open, blame_guests, "enroll refused: seats short");
             return Ok(Err(Refusal::SeatsShort {
-                requested: members,
-                available: room,
+                requested,
+                available: open,
+                blame_guests,
             }));
         }
     }
@@ -1073,11 +1224,17 @@ struct Standings {
 }
 
 impl Standings {
-    async fn read(tx: &mut db::AnyTransaction<'_>, page: &Page, enrolling: &[i64]) -> laravel::Result<Self> {
+    /// For the people among `changes` who ask for a seat.
+    async fn read(tx: &mut db::AnyTransaction<'_>, page: &Page, changes: &[(i64, Choice)]) -> laravel::Result<Self> {
+        let enrolling: Vec<i64> = changes
+            .iter()
+            .filter(|(_, choice)| *choice == Choice::Enroll)
+            .map(|(id, _)| *id)
+            .collect();
         Ok(Self {
             hosts: page.host_ids.clone(),
             shadowbanned: shadowbanned(tx, &page.session).await?,
-            conflicted: overlapping(&page.session, enrolling, false).await?,
+            conflicted: overlapping(&page.session, &enrolling, false).await?,
             needs_accept: page
                 .members
                 .iter()
@@ -1105,7 +1262,7 @@ impl Standings {
 async fn take(
     (page, origin): (&Page, &str),
     submitted: &HashMap<i64, String>,
-    asked: &[(i64, Choice)],
+    (asked, guests_target): (&[(i64, Choice)], Option<i64>),
 ) -> laravel::Result<Result<Outcome, Refusal>> {
     let names: HashMap<i64, String> = page
         .household
@@ -1118,16 +1275,12 @@ async fn take(
         lock_session(tx, session_id).await?;
         let household: Vec<i64> = page.household.iter().map(|person| person.id).collect();
         lock_people(tx, &household).await?;
-        let Requests { changes, current } = match checked_requests(tx, page, submitted, asked).await? {
+        let guests = Guests::toward(guests_target, session_id, page.viewer.id).await?;
+        let Requests { changes, current } = match checked_requests(tx, page, submitted, (asked, guests)).await? {
             Ok(requests) => requests,
             Err(refusal) => return Ok(Err(refusal)),
         };
-        let enrolling: Vec<i64> = changes
-            .iter()
-            .filter(|(_, c)| *c == Choice::Enroll)
-            .map(|(id, _)| *id)
-            .collect();
-        let standings = Standings::read(tx, page, &enrolling).await?;
+        let standings = Standings::read(tx, page, &changes).await?;
         let party_id = page.party.as_ref().map(|party| party.id);
         let leader = display_name(&page.viewer.name, &page.viewer.email);
         let mut outcome = Outcome::default();
@@ -1173,8 +1326,10 @@ async fn take(
                 }
             }
         }
+        adjust_guests(tx, page, guests, &mut outcome).await?;
         crate::note!(
             session_id,
+            guests = outcome.guest_total,
             enrolled = outcome.enrolled.len(),
             waitlisted = outcome.waitlisted.len(),
             held = outcome.held.len(),
@@ -1790,6 +1945,8 @@ pub(crate) async fn show(
             rows,
             card,
             party => page.party_field,
+            guests => page.guest_count,
+            maxGuests => MAX_GUESTS,
             parleyRoom => format!("session:{}:{}", context.sphere.id, page.session.id),
         },
     )
@@ -1994,17 +2151,25 @@ pub(crate) async fn submit(
     if !all_cancels && page.windows.is_empty() {
         return refuse(&context, Some(&page.session), &Refusal::NoWindow, footer, viewer_id).await;
     }
-    if asked.is_empty() {
+    // An empty guests box leaves the count as it is; no stepper, no guests.
+    let guests_target = match (page.guest_count, guests_field(&form)) {
+        (None, _) => None,
+        (Some(_), Ok(target)) => target,
+        (Some(_), Err(refusal)) => return refuse(&context, Some(&page.session), &refusal, footer, viewer_id).await,
+    };
+    if asked.is_empty() && (guests_target.is_none() || guests_target == page.guest_count) {
         return refuse(
             &context,
             Some(&page.session),
-            &Refusal::Nothing { quiet: desired },
+            &Refusal::Nothing {
+                quiet: desired || guests_target.is_some(),
+            },
             footer,
             viewer_id,
         )
         .await;
     }
-    let outcome = match take((&page, &context.sphere_origin()), &submitted, &asked).await? {
+    let outcome = match take((&page, &context.sphere_origin()), &submitted, (&asked, guests_target)).await? {
         Ok(outcome) => outcome,
         Err(refusal) => return refuse(&context, Some(&page.session), &refusal, footer, viewer_id).await,
     };
@@ -2022,6 +2187,27 @@ pub(crate) async fn submit(
         inertia::flash("success", lines.join(" "))?;
     }
     Ok(Redirect::to(format!("/event/{}/", page.session.event_slug)).into_response())
+}
+
+/// Django's `guests` field: an optional whole number from 0 to `MAX_GUESTS`.
+fn guests_field(form: &HashMap<String, String>) -> Result<Option<i64>, Refusal> {
+    let raw = form.get("guests").map_or("", |value| value.trim());
+    if raw.is_empty() {
+        return Ok(None);
+    }
+    let invalid = |message, limit| Refusal::InvalidGuests { message, limit };
+    match raw.parse::<i64>() {
+        Err(_) => Err(invalid("Enter a whole number.", 0)),
+        Ok(count) if count < 0 => Err(invalid(
+            "Ensure this value is greater than or equal to %(limit_value)s.",
+            0,
+        )),
+        Ok(count) if count > MAX_GUESTS => Err(invalid(
+            "Ensure this value is less than or equal to %(limit_value)s.",
+            MAX_GUESTS,
+        )),
+        Ok(count) => Ok(Some(count)),
+    }
 }
 
 async fn refuse(
