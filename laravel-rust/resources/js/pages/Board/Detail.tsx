@@ -249,6 +249,12 @@ export default function Detail({
               <dd className="min-w-0 break-words">{listing.partyMembers.join(", ")}</dd>
             </div>
           )}
+          {listing.isAuthor && (
+            <div className="flex gap-2">
+              <dt>{t("Contact for your party")}:</dt>
+              <dd>{listing.contact === "discord" ? t("Discord") : t("Account email")}</dd>
+            </div>
+          )}
         </dl>
         {listing.description && (
           <div

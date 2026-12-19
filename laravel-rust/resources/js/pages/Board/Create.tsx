@@ -15,7 +15,7 @@ import { Button } from "../../tessera/Button";
 import { TesseraCombobox } from "../../tessera/Combobox";
 import { FieldError, FieldScope, HelpText } from "../../tessera/Field";
 import { Dropzone, type Picked } from "../../tessera/FileInput";
-import { Input } from "../../tessera/Input";
+import { HiddenInput, Input } from "../../tessera/Input";
 import { Label, Legend } from "../../tessera/Label";
 import { Radio } from "../../tessera/Radio";
 import { Select } from "../../tessera/Select";
@@ -34,6 +34,7 @@ export default function Create({
   tagCategories,
   hasContact,
   parties,
+  openForDays,
   values,
 }: {
   shell: ShellProps;
@@ -45,7 +46,7 @@ export default function Create({
   openForDays: number;
   values: ListingFormValues | null;
 }) {
-  const { t } = translator(shell.locale);
+  const { t, n } = translator(shell.locale);
   const errors = (usePage().props.errors ?? {}) as Record<string, string>;
   const [busy, setBusy] = useState(false);
   const [header, setHeader] = useState<Picked>({ file: null, clear: false });
@@ -76,13 +77,14 @@ export default function Create({
     const value = values?.[key];
     return typeof value === "string" ? value : "";
   };
-  const text = (key: keyof ListingFormValues, label: string, maxLength = 255) => (
+  const text = (key: keyof ListingFormValues, label: string, help?: string) => (
     <div>
-      <FieldScope name={field(key)} error={errors[field(key)]}>
+      <FieldScope name={field(key)} error={errors[field(key)]} help={help}>
         <Label bare required={MARKED.has(key)} className={LABEL}>
           {label}
         </Label>
-        <Input bare className={INPUT} defaultValue={initial(key)} maxLength={maxLength} />
+        <Input bare className={INPUT} defaultValue={initial(key)} maxLength={255} />
+        <HelpText bare className={HELP} />
         <FieldError bare className={ERROR} />
       </FieldScope>
     </div>
@@ -125,7 +127,11 @@ export default function Create({
             </FieldScope>
           </fieldset>
           {text("title", t("Title"))}
-          {text("what", t("What we'll do"))}
+          {text(
+            "what",
+            t("What we'll do"),
+            t("For example: a Mörk Borg campaign, or painting D&D minis."),
+          )}
           <fieldset aria-describedby="id_when_help" className="flex flex-col gap-3">
             <Legend bare className={LABEL}>
               {t("When")}
@@ -147,12 +153,24 @@ export default function Create({
                 <FieldError bare className={ERROR} />
               </FieldScope>
             </div>
-            {text("whenText", t("When, in your words"))}
+            {text(
+              "whenText",
+              t("When, in your words"),
+              t("For example: every other Friday evening, or to be agreed."),
+            )}
           </fieldset>
-          {text("medium", t("Format"))}
-          {text("place", t("Where"))}
+          {text("medium", t("Format"), t("For example: online, or in person."))}
+          {text(
+            "place",
+            t("Where"),
+            t("For example: our Discord server, a café in Kraków, or my place."),
+          )}
           <div>
-            <FieldScope name="seats" error={errors.seats}>
+            <FieldScope
+              name="seats"
+              error={errors.seats}
+              help={t("Only informs; nobody is turned away when they fill up.")}
+            >
               <Label bare className={LABEL}>
                 {t("Seats")}
               </Label>
@@ -162,40 +180,50 @@ export default function Create({
                 type="number"
                 defaultValue={values?.seats ?? ""}
                 min={1}
+                max={99}
               />
+              <HelpText bare className={HELP} />
               <FieldError bare className={ERROR} />
             </FieldScope>
           </div>
-          <fieldset aria-describedby={errors.contact ? "id_contact_error" : undefined}>
-            <Legend bare className={LABEL}>
-              {t("How the party reaches you")}
-            </Legend>
-            <div className="flex flex-wrap gap-4">
-              {contacts.map((choice) => (
-                <label key={choice.value} className={RADIO}>
-                  <Radio
-                    bare
-                    name="contact"
-                    value={choice.value}
-                    defaultChecked={
-                      values
-                        ? values.contact === choice.value
-                        : contacts.length === 1 || choice.value === "email"
-                    }
-                  />
-                  {choice.label}
-                </label>
-              ))}
-            </div>
-            {!hasContact && (
-              <p className="mt-1 text-sm text-foreground-secondary">
-                {t("Add a contact channel to your profile before publishing.")}
+          {contacts.length === 1 ? (
+            // Django's `_sole_choice_input`: one channel is not a question, so the form answers it.
+            <>
+              <HiddenInput name="contact" value={contacts[0].value} />
+              <FieldScope name="contact" error={errors.contact}>
+                <FieldError bare className={ERROR} />
+              </FieldScope>
+            </>
+          ) : (
+            <fieldset aria-describedby={errors.contact ? "id_contact_error" : undefined}>
+              <Legend bare required className={LABEL}>
+                {t("Contact")}
+              </Legend>
+              <div className="flex flex-wrap gap-4">
+                {contacts.map((choice) => (
+                  <label key={choice.value} className={RADIO}>
+                    <Radio
+                      bare
+                      name="contact"
+                      value={choice.value}
+                      defaultChecked={values?.contact === choice.value}
+                    />
+                    {choice.label}
+                  </label>
+                ))}
+              </div>
+              <p className={HELP}>
+                {hasContact
+                  ? t("Shown only to the people in the party you form.")
+                  : t(
+                      "Add your Discord username or an email address to your profile before you publish.",
+                    )}
               </p>
-            )}
-            <FieldScope name="contact" error={errors.contact}>
-              <FieldError bare className={ERROR} />
-            </FieldScope>
-          </fieldset>
+              <FieldScope name="contact" error={errors.contact}>
+                <FieldError bare className={ERROR} />
+              </FieldScope>
+            </fieldset>
+          )}
           {parties.length > 0 && (
             <div>
               <FieldScope
@@ -284,6 +312,16 @@ export default function Create({
               )}
             </p>
           </div>
+          {!values && (
+            <p className="text-xs text-foreground-muted">
+              {n(
+                "Drafts stay private. A published listing closes after %(days)s day; you can reopen it.",
+                "Drafts stay private. A published listing closes after %(days)s days; you can reopen it.",
+                openForDays,
+                { days: openForDays },
+              )}
+            </p>
+          )}
           <div className="flex flex-wrap justify-end gap-2">
             <Link href={values?.cancelUrl ?? "/board/"} className="btn btn-ghost px-4 py-2 text-sm">
               {t("Cancel")}
