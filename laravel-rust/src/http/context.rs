@@ -271,6 +271,9 @@ pub(crate) async fn unrouted(request: Request) -> laravel::Result<Response> {
         request.header("accept-language"),
     );
     crate::wide_event::annotate(&request, "language", locale.code());
+    if let Some(recovered) = crate::http::url_recovery::recover(&request).await? {
+        return Ok(recovered);
+    }
     Err(laravel::abort(404))
 }
 

@@ -2,6 +2,7 @@ pub(crate) mod context;
 pub(crate) mod middleware;
 pub(crate) mod panel;
 pub(crate) mod shell;
+pub(crate) mod url_recovery;
 
 pub(crate) mod handlers {
     pub(crate) mod about;

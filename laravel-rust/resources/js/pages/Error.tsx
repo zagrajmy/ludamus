@@ -21,6 +21,8 @@ interface Props {
 
 const NOT_FOUND = 404;
 const SERVER_ERROR = 500;
+/** Django's `SUPPORT_EMAIL`, which `500_dynamic.html` offers. */
+const SUPPORT_EMAIL = "support@zagrajmy.net";
 
 /**
  * Django's `404_dynamic.html` and `500_dynamic.html`, self-contained as the latter is: the
@@ -29,6 +31,7 @@ const SERVER_ERROR = 500;
  */
 export default function Error({ error, locale = "pl" }: Props) {
   const { t } = translator(locale);
+  const serverError = error.status >= SERVER_ERROR;
   const copy =
     error.status === NOT_FOUND
       ? {
@@ -37,7 +40,7 @@ export default function Error({ error, locale = "pl" }: Props) {
           lead: t("You rolled a nat 1 on your Navigation check!"),
           subtitle: t("The path you seek has vanished into the mists."),
         }
-      : error.status >= SERVER_ERROR
+      : serverError
         ? {
             guidance: t("Our best people are on it."),
             heading: t("Total Server Kill!"),
@@ -61,7 +64,17 @@ export default function Error({ error, locale = "pl" }: Props) {
           {copy.subtitle !== "" && (
             <p className="text-sm mb-4 text-foreground-muted">{copy.subtitle}</p>
           )}
-          {copy.guidance !== "" && <p className="mb-6 text-foreground">{copy.guidance}</p>}
+          {copy.guidance !== "" && (
+            <p className={`${serverError ? "mb-2" : "mb-6"} text-foreground`}>{copy.guidance}</p>
+          )}
+          {serverError && (
+            <p className="mb-6 text-sm text-foreground-muted">
+              {t("Still stuck? Email us at")}{" "}
+              <a href={`mailto:${SUPPORT_EMAIL}`} className="text-primary underline">
+                {SUPPORT_EMAIL}
+              </a>
+            </p>
+          )}
           <div className={`flex flex-col sm:flex-row gap-3 ${copy.guidance === "" ? "mt-6" : ""}`}>
             <button
               type="button"
