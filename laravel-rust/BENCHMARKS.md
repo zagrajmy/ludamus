@@ -7,6 +7,9 @@ from `benchmarks/results.json`; the tables are medians of the rounds (three
 before, five after and for Django) with the minimum and maximum in
 brackets. Where the spread is wide, believe the spread, not the median.
 
+The code review fixes were measured again on 2026-12-19; see
+[Re-run after the review fixes](#re-run-after-the-review-fixes-2026-12-19).
+
 ## Machine
 
 - 4 vCPU (Intel Xeon @ 2.30 GHz, model not exposed), 16 GB RAM, Linux
@@ -372,6 +375,105 @@ viewer, and Django writes the same tables with no way to tell a Rust cache.
 The enrolment POST is the slowest write at 33 queries, and the timetable
 the slowest panel page at 28; both are within 2 to 3 times their read-only
 neighbours.
+
+## Re-run after the review fixes (2026-12-19)
+
+Commit `09b512bdb`, which holds the fixes for the code review (ban reads on
+the event page, row locks on PostgreSQL, the two-tier session files, the
+moderation and enrollment fixes). Same machine type, same seed, same method;
+three rounds per server, labelled `after-review` in
+`benchmarks/results-2026-12-19.json` (a second file, same shape as
+`results.json`). Each unit
+started with a one-minute load under 1.5. During round 1 of the Rust server
+on PostgreSQL a Python test run and a `git push` hook ran on the machine for
+about two minutes; rounds 2 and 3 had no other work.
+
+Requests per second at 8 connections, median of three rounds (min–max):
+
+| Route | Rust on SQLite | Rust on PostgreSQL | Django on PostgreSQL |
+| --- | --- | --- | --- |
+| feed | 1118 (904–1222) | 666 (573–723) | 130 (125–168) |
+| event-3 | 603 (503–645) | 373 (363–449) | 56 (52–87) |
+| event-3:user | 456 (374–478) | 250 (226–278) | 26 (14–37) |
+| event-dense | 173 (129–183) | 125 (95–136) | 45 (43–46) |
+| event-dense:user | 143 (124–155) | 97 (94–105) | 24 (23–27) |
+| session:user | 646 (578–654) | 293 (198–336) | 49 (40–54) |
+| enroll-post:user | 845 (696–858) | 415 (402–443) | 44 (40–47) (333 unexpected) |
+| panel-facilitators:manager | 512 (412–533) | 288 (279–327) | 49 (39–55) |
+| timetable:manager | 317 (238–321) | 191 (159–197) | 33 (25–36) |
+| proposals:manager | 600 (490–621) | 329 (313–362) | 61 (49–62) |
+| board | 1184 (1016–1250) | 901 (898–914) | 222 (198–255) |
+| board:user | 770 (765–821) | 497 (494–516) | 112 (82–121) |
+| profile:user | 717 (700–725) | 440 (432–447) | 93 (78–93) |
+| mcp-read | 3591 (3300–4090) | 2167 (2084–2301) | 192 (190–253) |
+| mcp-write | 974 (847–1113) | 948 (919–1026) | 135 (128–145) |
+| healthz | 11499 (10469–13670) | 10338 (9540–11244) | 2420 (2326–2479) |
+
+Latency at 8 connections, p50 / p95 / p99 in ms, median of rounds:
+
+| Route | Rust on SQLite | Rust on PostgreSQL | Django on PostgreSQL |
+| --- | --- | --- | --- |
+| feed | 6.7 / 10.7 / 13.4 | 11.3 / 17.3 / 22.9 | 53.3 / 81.3 / 111 |
+| event-3 | 12.8 / 19.6 / 23.8 | 20.2 / 32.9 / 51.8 | 106 / 279 / 315 |
+| event-3:user | 17.0 / 25.0 / 30.4 | 30.9 / 45.6 / 56.3 | 343 / 502 / 552 |
+| event-dense | 44.5 / 67.8 / 81.2 | 59.7 / 108 / 134 | 97.3 / 379 / 475 |
+| event-dense:user | 54.2 / 78.1 / 93.9 | 78.6 / 126 / 153 | 247 / 603 / 639 |
+| session:user | 12.1 / 17.7 / 21.9 | 26.8 / 38.0 / 44.4 | 86.8 / 334 / 364 |
+| enroll-post:user | 7.5 / 16.4 / 46.3 | 18.3 / 29.5 / 35.7 | 135 / 321 / 355 |
+| panel-facilitators:manager | 14.7 / 24.2 / 31.0 | 26.6 / 41.5 / 52.9 | 85.0 / 397 / 622 |
+| timetable:manager | 24.0 / 37.2 / 47.1 | 40.2 / 61.2 / 72.5 | 183 / 530 / 585 |
+| proposals:manager | 13.0 / 19.0 / 22.9 | 23.8 / 34.4 / 40.0 | 103 / 263 / 293 |
+| board | 6.4 / 10.2 / 13.5 | 8.5 / 13.1 / 16.1 | 31.2 / 65.2 / 80.6 |
+| board:user | 10.0 / 15.6 / 19.1 | 15.4 / 23.3 / 27.4 | 60.7 / 141 / 162 |
+| profile:user | 10.6 / 17.1 / 21.7 | 17.3 / 27.6 / 35.8 | 50.3 / 207 / 217 |
+| mcp-read | 1.9 / 4.0 / 6.4 | 3.4 / 6.0 / 8.3 | 25.3 / 85.0 / 94.8 |
+| mcp-write | 3.0 / 22.4 / 106 | 8.0 / 12.8 / 16.2 | 45.5 / 95.6 / 114 |
+| healthz | 0.6 / 1.4 / 2.3 | 0.7 / 1.6 / 2.5 | 2.8 / 6.2 / 8.6 |
+
+Start-up, median of three: the Rust server answers in 33 ms (SQLite) and
+43 ms (PostgreSQL) and its SSR sidecar is up after about 0.6 s; Django
+takes 2.1 s. Idle memory is about 570 MB for Rust with its four SSR workers
+and 700 MB for Django.
+
+### These numbers are lower than the 2026-12-14 run, and most of that is the machine
+
+Against the "PG after" column above, the Rust server on PostgreSQL is 15 to
+50% lower, and Django is up to 40% lower (one route is higher). A different
+container served this run, so the two runs cannot be compared directly.
+
+To separate the code from the machine, the old binary (`1582d84db`) and the
+new one (`09b512bdb`) were measured in turn on this machine, on PostgreSQL,
+at 8 connections only, three rounds each (labels `ab-old` and `ab-new`):
+
+| Route | `1582d84db` | `09b512bdb` |
+| --- | --- | --- |
+| feed | 657 (598–758) | 737 (684–775) |
+| event-3 | 451 (394–480) | 411 (409–460) |
+| event-3:user | 296 (268–307) | 273 (251–292) |
+| board | 1024 (986–1088) | 1021 (1000–1103) |
+| board:user | 624 (560–636) | 619 (597–622) |
+| mcp-read | 2969 (2535–2979) | 2624 (2475–2788) |
+| mcp-write | 1251 (1194–1265) | 1190 (1104–1225) |
+| healthz | 15057 (14884–16695) | 13932 (12765–13994) |
+
+The new binary is 0 to 10% slower: about 7% on `/healthz/`, 5 to 12% on the
+MCP endpoints, 8% on the event page, and nothing measurable on the board.
+The feed went the other way, which is noise (its rounds overlap). Server CPU
+per request rose from 0.14 to 0.16 ms on `/healthz/` and from 7.1 to 8.1 ms
+on the signed-in event page. The number of queries per page did not rise
+(the event page makes 10 on both binaries, the feed and the board one
+fewer on the new one), so the cost is in the server's own work per
+request. It was not profiled, and nothing was optimised for this run.
+
+The A/B numbers are also higher than the full run on the same day (for
+example `/healthz/` 13,932 against 10,338). The full run measures 16 routes
+at 1, 8 and 64 connections back to back and the load average stays high
+between units; the A/B measured 8 routes at one level. Read the full-run
+table as the conservative figure.
+
+The ratio to Django holds: 4 to 11 times on every route except the dense
+event page (2.8 times), where Node server-side rendering is about half of
+the time.
 
 ## Not measured
 

@@ -1337,6 +1337,39 @@ mod mcp {
         Ok(())
     }
 
+    /// Django's `AnnouncementService`: a published announcement is fanned out to subscribers at
+    /// once, a draft is not.
+    #[laravel::test(app = mcp_app)]
+    async fn a_published_announcement_made_over_mcp_is_fanned_out(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        let queued = "SELECT COUNT(*) FROM rust_job WHERE kind = 'announcement_fanout' AND $1 > 0";
+        let create = |published: bool| {
+            call(
+                "create_announcement",
+                &json!({ "sphere_id": 1, "title": "Doors open", "content": "At nine.", "is_published": published }),
+            )
+        };
+
+        app.post("/mcp/")
+            .header("Authorization", maintainer())
+            .json(create(false))
+            .await
+            .assert_json_path("result.isError", false);
+        assert_eq!(count(queued, 1).await?, 0, "a draft rings nobody");
+
+        app.post("/mcp/")
+            .header("Authorization", maintainer())
+            .json(create(true))
+            .await
+            .assert_json_path("result.isError", false);
+        assert_eq!(
+            count(queued, 1).await?,
+            1,
+            "a published one is queued for its subscribers"
+        );
+        Ok(())
+    }
+
     #[laravel::test(app = mcp_app)]
     async fn a_placement_names_only_the_token_events_session_and_room(app: Application) -> laravel::Result<()> {
         let events = seed().await?;

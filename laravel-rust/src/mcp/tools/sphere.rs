@@ -198,8 +198,8 @@ async fn sphere_exists(sphere_id: i64) -> laravel::Result<bool> {
     Ok(sphere_row(sphere_id).await?.is_some())
 }
 
-/// Django's `CreateAnnouncementTool` (maintainers). Django then schedules the subscriber
-/// fanout for a published one; that reaction is not ported.
+/// Django's `CreateAnnouncementTool` (maintainers): a published one is fanned out to the
+/// sphere's subscribers, by the insert itself.
 pub(super) async fn create_announcement(mut args: Args) -> Outcome {
     let (title, content, published) = announcement_body(&mut args);
     let sphere_id = args.int("sphere_id");

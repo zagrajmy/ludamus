@@ -546,6 +546,18 @@ mod panel {
         Ok(id.unwrap_or_default())
     }
 
+    #[laravel::test(app = panel_app)]
+    async fn the_merge_page_searches_facilitators_by_name(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        insert_facilitator(events.ours, "ada").await?;
+
+        app.get("/panel/event/ours/facilitators/merge/?q=ad")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_successful();
+        Ok(())
+    }
+
     /// Django's merge: the one guild the absorbed rows agree on moves to the target, and the
     /// change log names who was absorbed.
     #[laravel::test(app = panel_app)]

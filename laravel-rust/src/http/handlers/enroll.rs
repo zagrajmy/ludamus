@@ -13,7 +13,7 @@
 //! and told (`announce_member_enrolled`); one who asks first gets a seat held under a claim
 //! token until the offer window closes (`hold_seat`), claimed on the offer page.
 //!
-//! Not ported: +N guests, the ticketing API behind passes.
+//! Not ported: +N guests.
 
 use crate::write;
 use std::collections::{HashMap, HashSet};
