@@ -114,7 +114,9 @@ class _Batch:
     freed_seat: bool = False
     signed_up: list[tuple[UserId, str]] = field(default_factory=list)
     held: list[UserDTO] = field(default_factory=list)
-    enrolled_members: list[UserDTO] = field(default_factory=list)
+    seated_members: list[tuple[UserDTO, SessionParticipationStatus]] = field(
+        default_factory=list
+    )
 
 
 class MemberEnrollmentService(MemberEnrollmentServiceProtocol):
@@ -631,7 +633,7 @@ class MemberEnrollmentService(MemberEnrollmentServiceProtocol):
             party_id=page.party_id,
         )
         if req.is_party_member and is_fresh:
-            batch.enrolled_members.append(req.user)
+            batch.seated_members.append((req.user, status))
         (
             batch.outcome.enrolled
             if status == SessionParticipationStatus.CONFIRMED
@@ -684,7 +686,7 @@ class MemberEnrollmentService(MemberEnrollmentServiceProtocol):
         self._peers.shadowban.notify_signups(
             session_id=SessionId(session.pk), signed_up=batch.signed_up
         )
-        for member in batch.enrolled_members:
+        for member, status in batch.seated_members:
             self._peers.parties.announce_member_enrolled(
                 PartyEnrolledNotification(
                     recipient_user_id=member.pk,
@@ -692,6 +694,7 @@ class MemberEnrollmentService(MemberEnrollmentServiceProtocol):
                     session_id=session.pk,
                     session_title=session.title,
                     event_slug=session.event.slug,
+                    waitlisted=status == SessionParticipationStatus.WAITING,
                 )
             )
 
