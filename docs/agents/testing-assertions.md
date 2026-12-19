@@ -26,8 +26,8 @@ Always use for view tests. Never manual status/template assertions.
 ```python
 assert_response(
     response,
-    status=200,
-    template="namespace/page.html",
+    HTTPStatus.OK,
+    template_name=["namespace/page.html"],
     context_data={...},  # ALL keys, exact equality
     messages=[(messages.SUCCESS, "Saved.")],  # optional
 )
