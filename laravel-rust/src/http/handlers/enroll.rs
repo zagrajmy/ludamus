@@ -53,6 +53,15 @@ pub(crate) struct SessionRow {
     pub(crate) start_time: Option<Stamp>,
     pub(crate) end_time: Option<Stamp>,
     host: String,
+    on_private_track: bool,
+}
+
+impl SessionRow {
+    /// Django's `is_publicly_scheduled` turned around: on the agenda, but on a track the public
+    /// programme leaves out. Such a session is not found by anyone enrolling.
+    const fn hidden(&self) -> bool {
+        self.start_time.is_some() && self.on_private_track
+    }
 }
 
 #[derive(Clone, db::FromRow)]
@@ -140,6 +149,27 @@ struct Page {
     waiting: i64,
 }
 
+/// Django's `_read_session` for someone enrolling: the session, unless the public programme
+/// hides it.
+pub(crate) async fn read_listed_session(
+    context: &Context,
+    slug: &str,
+    session_id: i64,
+) -> laravel::Result<Option<SessionRow>> {
+    Ok(read_session(context, slug, session_id)
+        .await?
+        .filter(|session| !session.hidden()))
+}
+
+/// Django's `NO_ENROLLMENT_CONFIG` for a session off the agenda: only someone who already holds
+/// a row in it has anything to do on its enroll page.
+async fn off_agenda_for(session: &SessionRow, viewer_id: i64) -> laravel::Result<bool> {
+    if session.start_time.is_some() {
+        return Ok(false);
+    }
+    Ok(statuses(session.id, &[viewer_id]).await?.is_empty())
+}
+
 pub(crate) async fn read_session(
     context: &Context,
     slug: &str,
@@ -151,7 +181,9 @@ pub(crate) async fn read_session(
                 s.participants_limit AS participants_limit, s.presenter_id AS presenter_id,
                 e.id AS event_id, e.slug AS event_slug, e.name AS event_name,
                 a.start_time AS start_time, a.end_time AS end_time,
-                COALESCE(NULLIF(u.name, ''), u.username, '') AS host
+                COALESCE(NULLIF(u.name, ''), u.username, '') AS host,
+                EXISTS (SELECT 1 FROM session_tracks pst JOIN track pt ON pt.id = pst.track_id
+                         WHERE pst.session_id = s.id AND pt.is_public = FALSE) AS on_private_track
            FROM session s
            JOIN event e ON e.id = s.event_id
            LEFT JOIN agenda_item a ON a.session_id = s.id
@@ -171,7 +203,9 @@ pub(crate) async fn read_session_anywhere(session_id: i64) -> laravel::Result<Op
                 s.participants_limit AS participants_limit, s.presenter_id AS presenter_id,
                 e.id AS event_id, e.slug AS event_slug, e.name AS event_name,
                 a.start_time AS start_time, a.end_time AS end_time,
-                COALESCE(NULLIF(u.name, ''), u.username, '') AS host
+                COALESCE(NULLIF(u.name, ''), u.username, '') AS host,
+                EXISTS (SELECT 1 FROM session_tracks pst JOIN track pt ON pt.id = pst.track_id
+                         WHERE pst.session_id = s.id AND pt.is_public = FALSE) AS on_private_track
            FROM session s
            JOIN event e ON e.id = s.event_id
            LEFT JOIN agenda_item a ON a.session_id = s.id
@@ -683,9 +717,24 @@ enum Refusal {
     NotFound,
     NoWindow,
     InvalidParty,
-    Nothing { quiet: bool },
-    SeatsShort { requested: i64, available: i64 },
-    PassesSpent { name: String, used: i64, allowed: i64 },
+    Nothing {
+        quiet: bool,
+    },
+    SeatsShort {
+        requested: i64,
+        available: i64,
+    },
+    PassesSpent {
+        name: String,
+        used: i64,
+        allowed: i64,
+    },
+    /// A move the person's row does not offer, in the words of Django's `PersonChoiceField`.
+    NotOffered {
+        message: &'static str,
+        name: String,
+        value: String,
+    },
 }
 
 impl Refusal {
@@ -712,6 +761,10 @@ impl Refusal {
                     .replace("%(allowed)s", &allowed.to_string())
                     .replace("%(available)s", &allowed.saturating_sub(*used).max(0).to_string()),
             ),
+            Self::NotOffered { message, name, value } => (
+                "error",
+                locale.t(message).replace("%(user)s", name).replace("%(value)s", value),
+            ),
         }
     }
 }
@@ -726,12 +779,65 @@ struct Outcome {
     freed_seat: bool,
 }
 
+impl Outcome {
+    /// Django's `_send_messages`: one line per kind of change, naming who it happened to.
+    fn lines(&self, locale: Locale) -> Vec<String> {
+        [
+            (&self.enrolled, "Enrolled: {}"),
+            (&self.waitlisted, "Added to waiting list: {}"),
+            (&self.held, "Seat held (awaiting their approval): {}"),
+            (&self.cancelled, "Cancelled: {}"),
+            (&self.skipped, "Skipped (already enrolled or conflicts): {}"),
+        ]
+        .into_iter()
+        .filter(|(names, _)| !names.is_empty())
+        .map(|(names, message)| locale.t(message).replacen("{}", &names.join(", "), 1))
+        .collect()
+    }
+}
+
 const fn status_of(choice: Choice) -> Option<&'static str> {
     match choice {
         Choice::Enroll => Some("confirmed"),
         Choice::Waitlist => Some("waiting"),
         Choice::Cancel => None,
     }
+}
+
+/// Django's `PersonChoiceField.validate` for the footer's explicit moves: a move is taken only
+/// when the person's row offers it, so what the windows, the waiting-list cap, a host's own
+/// session or a member's own say rule out cannot be posted past the page.
+fn unoffered(page: &Page, submitted: &HashMap<i64, String>) -> Option<Refusal> {
+    page.household
+        .iter()
+        .filter(|person| person.is_active)
+        .find_map(|person| {
+            let value = submitted.get(&person.id).filter(|value| !value.is_empty())?;
+            let field = page.fields.get(&person.id);
+            let choice = Choice::parse(value);
+            if choice.is_some_and(|choice| field.is_some_and(|field| field.choices.contains(&choice))) {
+                return None;
+            }
+            let help = field.map(|field| field.help);
+            let message = match (choice, help) {
+                (Some(Choice::Enroll | Choice::Waitlist), Some(rules::Help::SessionHost)) => {
+                    "%(user)s runs this session and cannot take a seat in it"
+                }
+                (Some(Choice::Enroll), Some(rules::Help::EmailRequired)) => {
+                    "%(user)s cannot enroll: email address required"
+                }
+                (Some(Choice::Enroll), Some(rules::Help::AccessRequired)) => {
+                    "%(user)s cannot enroll: enrollment access permission required"
+                }
+                (Some(Choice::Enroll), _) => "%(user)s cannot enroll: enrollment not available",
+                _ => "Invalid choice for %(user)s: %(value)s",
+            };
+            Some(Refusal::NotOffered {
+                message,
+                name: person.name.clone(),
+                value: value.clone(),
+            })
+        })
 }
 
 /// Django's `_desired_requests` (the page's include boxes) or `_explicit_requests` (the footer).
@@ -1599,7 +1705,7 @@ pub(crate) async fn show(
     if context.viewer.is_none() {
         return Ok(Redirect::to(format!("/crowd/login-required/?next={}", context.path)).into_response());
     }
-    let Some(session) = read_session(&context, &slug, session_id).await? else {
+    let Some(session) = read_listed_session(&context, &slug, session_id).await? else {
         inertia::flash("error", context.locale.t("Session not found."))?;
         return Ok(Redirect::to("/".to_owned()).into_response());
     };
@@ -1607,6 +1713,11 @@ pub(crate) async fn show(
         && banned(session.event_id, viewer.id).await?
     {
         return Ok(Redirect::to(format!("/event/{slug}/")).into_response());
+    }
+    if let Some(viewer) = context.viewer.as_ref()
+        && off_agenda_for(&session, viewer.id).await?
+    {
+        return refuse(&context, Some(&session), &Refusal::NoWindow, false, viewer.id).await;
     }
     let requested = context.query.as_deref().and_then(|query| {
         query.split('&').find_map(|pair| {
@@ -1819,7 +1930,7 @@ pub(crate) async fn submit(
     let Some(viewer_id) = context.viewer.as_ref().map(|viewer| viewer.id) else {
         return Ok(Redirect::to(format!("/crowd/auth0/do/login?next={}", context.path)).into_response());
     };
-    let Some(session) = read_session(&context, &slug, session_id).await? else {
+    let Some(session) = read_listed_session(&context, &slug, session_id).await? else {
         return refuse(&context, None, &Refusal::NotFound, footer, viewer_id).await;
     };
     if banned(session.event_id, viewer_id).await? {
@@ -1829,6 +1940,9 @@ pub(crate) async fn submit(
             "enrollment refused: banned from the event"
         );
         return Ok(Redirect::to(format!("/event/{slug}/")).into_response());
+    }
+    if off_agenda_for(&session, viewer_id).await? {
+        return refuse(&context, Some(&session), &Refusal::NoWindow, footer, viewer_id).await;
     }
     let form: HashMap<String, String> = request.parse()?;
     let desired = form.get("enroll_mode").map(String::as_str) == Some("desired");
@@ -1840,6 +1954,9 @@ pub(crate) async fn submit(
         return refuse(&context, Some(&session), &Refusal::InvalidParty, footer, viewer_id).await;
     };
     if let Some(refusal) = allowance_refusal(&page, &submitted).await? {
+        return refuse(&context, Some(&page.session), &refusal, footer, viewer_id).await;
+    }
+    if !desired && let Some(refusal) = unoffered(&page, &submitted) {
         return refuse(&context, Some(&page.session), &refusal, footer, viewer_id).await;
     }
     let asked = requests(&page, &submitted, desired);
@@ -1864,19 +1981,7 @@ pub(crate) async fn submit(
     if outcome.freed_seat {
         fill_freed_seats(&page.session, &context.sphere.domain).await?;
     }
-    let locale = context.locale;
-    let mut lines = Vec::new();
-    for (names, message) in [
-        (&outcome.enrolled, "Enrolled: {}"),
-        (&outcome.waitlisted, "Added to waiting list: {}"),
-        (&outcome.held, "Seat held (awaiting their approval): {}"),
-        (&outcome.cancelled, "Cancelled: {}"),
-        (&outcome.skipped, "Skipped (already enrolled or conflicts): {}"),
-    ] {
-        if !names.is_empty() {
-            lines.push(locale.t(message).replacen("{}", &names.join(", "), 1));
-        }
-    }
+    let lines = outcome.lines(context.locale);
     if footer {
         let now = context.now_stored();
         let mut answer = sync(&page.session, viewer_id, &now, String::new()).await?;
@@ -1982,7 +2087,7 @@ pub(crate) async fn footer(context: &Context, slug: &str, session_id: i64) -> la
     let Some(viewer) = context.viewer.as_ref() else {
         return Ok(None);
     };
-    let Some(session) = read_session(context, slug, session_id).await? else {
+    let Some(session) = read_listed_session(context, slug, session_id).await? else {
         return Ok(None);
     };
     let now = context.now_stored();

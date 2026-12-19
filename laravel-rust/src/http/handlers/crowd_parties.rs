@@ -548,6 +548,12 @@ pub(crate) async fn destroy(Params(party_id): Params<i64>, request: Request) -> 
         )
         .update()
         .await?;
+        db::query!(
+            tx,
+            "UPDATE session_participant SET party_id = NULL WHERE party_id = {party_id}"
+        )
+        .update()
+        .await?;
         db::query!(tx, "DELETE FROM party_membership WHERE party_id = {party_id}")
             .delete()
             .await?;

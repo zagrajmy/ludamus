@@ -237,6 +237,59 @@ mod seats {
         Ok(())
     }
 
+    /// The same race for an anonymous code: each submit locks the person before it reads their
+    /// other seats, so two overlapping sessions cannot both find them free.
+    #[laravel::test(app = seats_app)]
+    async fn one_code_racing_into_two_overlapping_sessions_gets_one_seat(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        db::query!("UPDATE enrollment_config SET allow_anonymous_enrollment = TRUE")
+            .update()
+            .await?;
+        insert_session(1, 50, "2998-05-01 10:00:00", "2998-05-01 12:00:00").await?;
+        insert_session(2, 50, "2998-05-01 11:00:00", "2998-05-01 13:00:00").await?;
+        let codes = 100..100 + RACERS;
+        for id in codes.clone() {
+            let slug = format!("code_race{id}");
+            db::query!(
+                "INSERT INTO \"user\" (id, password, is_superuser, date_joined, email, is_active, is_staff, name, slug,
+                       user_type, username, discord_username, avatar_url, claim_token, email_verified,
+                       pending_email, age_band, privacy_revision, language, avatar_source, uploaded_avatar)
+                 VALUES ({id}, '', FALSE, '2000-01-01 00:00:00', '', TRUE, FALSE, '', {slug}, 'anonymous',
+                       {slug}, '', '', '', FALSE, '', '', '00000000-0000-0000-0000-000000000000', 'en',
+                       'gravatar', '')"
+            )
+            .insert()
+            .await?;
+        }
+
+        for id in codes.clone() {
+            let state = serde_json::json!({
+                "anonymous_enrollment_active": true,
+                "anonymous_site_id": 1,
+                "anonymous_event_id": 1,
+                "anonymous_user_code": format!("race{id}"),
+            });
+            let submit = |session_id: i64| {
+                app.post(format!("/event/con/session/{session_id}/enrollment/anonymous"))
+                    .with_session(state.clone())
+                    .form(serde_json::json!({ "action": "enroll", "name": "Wren" }))
+            };
+            let (first, second) = tokio::join!(submit(1), submit(2));
+            first.assert_redirect();
+            second.assert_redirect();
+        }
+
+        for id in codes {
+            let seats = confirmed(
+                "SELECT COUNT(*) FROM session_participant WHERE user_id = $1 AND status = 'confirmed'",
+                id,
+            )
+            .await?;
+            assert_eq!(seats, 1, "code {id} holds one of the two overlapping seats");
+        }
+        Ok(())
+    }
+
     async fn shadowban(owner: i64, target: i64) -> laravel::Result<()> {
         db::query!(
             "INSERT INTO shadowban (created_at, owner_id, target_id) VALUES ('2000-01-01 00:00:00', {owner}, {target})"
@@ -489,6 +542,10 @@ mod seats {
         db::query!("UPDATE \"user\" SET language = 'pl' WHERE id = 3")
             .update()
             .await?;
+        // Django offers the waiting list only under the window's cap, and the seed's cap is none.
+        db::query!("UPDATE enrollment_config SET max_waitlist_sessions = 5")
+            .update()
+            .await?;
 
         app.post("/event/con/session/1/enrollment/")
             .cookie("sessionid", session_key(1))
@@ -565,6 +622,116 @@ mod seats {
             .await
             .assert_redirect();
         assert_eq!(statuses_of(1).await?[1].1, "confirmed", "the claim seats the member");
+        Ok(())
+    }
+
+    /// Django's `PersonChoiceField`: a posted move the person's row does not offer is refused
+    /// whole. A member who asks first is offered a held seat only while one is free, so a
+    /// leader posting `waitlist` for them into a full session holds nothing.
+    #[laravel::test(app = seats_app)]
+    async fn a_move_the_row_does_not_offer_is_refused(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_session(1, 1, "2998-05-01 10:00:00", "2998-05-01 11:00:00").await?;
+        insert_party(1, &[(3, "accept_invites")]).await?;
+        insert_participant(1, 5, "confirmed").await?;
+
+        app.post("/event/con/session/1/enrollment/")
+            .cookie("sessionid", session_key(1))
+            .form([("user_3", "waitlist")])
+            .await
+            .assert_redirect_to("/event/con/session/1/enrollment/");
+
+        let rows = statuses_of(1).await?;
+        assert_eq!(rows.len(), 1, "the full session stays at its one seat: {rows:?}");
+        assert_eq!(rows[0].0, 5);
+        Ok(())
+    }
+
+    /// A member who holds their own row manages it: their leader cannot post it away.
+    #[laravel::test(app = seats_app)]
+    async fn a_leader_cannot_cancel_a_member_who_enrolled_themselves(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_session(1, 5, "2998-05-01 10:00:00", "2998-05-01 11:00:00").await?;
+        insert_party(1, &[(2, "accept_by_default")]).await?;
+        insert_participant(1, 2, "confirmed").await?;
+
+        app.post("/event/con/session/1/enrollment/")
+            .cookie("sessionid", session_key(1))
+            .form([("user_2", "cancel")])
+            .await
+            .assert_redirect_to("/event/con/session/1/enrollment/");
+
+        let rows = statuses_of(1).await?;
+        assert_eq!(rows.len(), 1, "the member keeps their seat: {rows:?}");
+        assert_eq!((rows[0].0, rows[0].1.as_str()), (2, "confirmed"));
+        Ok(())
+    }
+
+    /// Django's `is_publicly_scheduled`: a session on a track the public programme leaves out is
+    /// not found by someone who posts its id.
+    #[laravel::test(app = seats_app)]
+    async fn a_session_on_a_private_track_takes_no_signup(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_session(1, 5, "2998-05-01 10:00:00", "2998-05-01 11:00:00").await?;
+        db::query!(
+            "INSERT INTO track (id, name, slug, is_public, creation_time, modification_time, event_id)
+             VALUES (1, 'Crew only', 'crew-only', FALSE, '2000-01-01 00:00:00', '2000-01-01 00:00:00', 1);
+             INSERT INTO session_tracks (session_id, track_id) VALUES (1, 1);"
+        )
+        .unprepared()
+        .await?;
+
+        app.post("/event/con/session/1/enrollment/")
+            .cookie("sessionid", session_key(1))
+            .form([("user_1", "enroll")])
+            .await
+            .assert_redirect_to("/");
+
+        assert!(statuses_of(1).await?.is_empty(), "nobody seated in a hidden session");
+        Ok(())
+    }
+
+    /// Django's `NO_ENROLLMENT_CONFIG`: a session that is not on the agenda takes no signup.
+    #[laravel::test(app = seats_app)]
+    async fn a_session_off_the_agenda_takes_no_signup(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_session(1, 5, "2998-05-01 10:00:00", "2998-05-01 11:00:00").await?;
+        db::query!("DELETE FROM agenda_item WHERE session_id = 1")
+            .delete()
+            .await?;
+
+        app.post("/event/con/session/1/enrollment/")
+            .cookie("sessionid", session_key(1))
+            .form([("user_1", "enroll")])
+            .await
+            .assert_redirect_to("/event/con/");
+
+        assert!(
+            statuses_of(1).await?.is_empty(),
+            "nobody seated in an unscheduled session"
+        );
+        Ok(())
+    }
+
+    /// Django's `SET_NULL` on `SessionParticipation.party`: a party that seated its members can
+    /// still be deleted, and they keep their seats.
+    #[laravel::test(app = seats_app)]
+    async fn a_party_that_enrolled_can_be_deleted_and_its_seats_stay(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_session(1, 5, "2998-05-01 10:00:00", "2998-05-01 11:00:00").await?;
+        insert_party(1, &[(2, "accept_by_default")]).await?;
+        enroll_members(&app, 1, 1, &[2]).await.assert_redirect_to("/event/con/");
+
+        app.post("/crowd/profile/parties/1/do/delete")
+            .cookie("sessionid", session_key(1))
+            .await
+            .assert_redirect();
+
+        let parties = confirmed("SELECT COUNT(*) FROM party WHERE id = $1", 1).await?;
+        assert_eq!(parties, 0, "the party is gone");
+        let rows = statuses_of(1).await?;
+        assert_eq!(rows.len(), 1, "the member keeps the seat: {rows:?}");
+        assert_eq!((rows[0].0, rows[0].1.as_str(), rows[0].2), (2, "confirmed", None));
         Ok(())
     }
 

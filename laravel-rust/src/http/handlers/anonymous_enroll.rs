@@ -15,8 +15,8 @@ use ts_rs::TS;
 use crate::enrollment::Policy;
 use crate::http::context::Context;
 use crate::http::handlers::enroll::{
-    SessionRow, eligible_windows, fill_freed_seats, lock_session, overlapping, read_session, seats_taken, statuses,
-    write_status,
+    SessionRow, eligible_windows, fill_freed_seats, lock_people, lock_session, overlapping, read_listed_session,
+    seats_taken, statuses, write_status,
 };
 use crate::http::shell::{set_title, shell};
 
@@ -118,7 +118,7 @@ async fn target(
     }
     let anonymous_event: Option<i64> = state.get("anonymous_event_id");
     let code: Option<String> = state.get("anonymous_user_code");
-    let Some(session) = read_session(context, slug, session_id).await? else {
+    let Some(session) = read_listed_session(context, slug, session_id).await? else {
         return Ok(Err(Refusal::SessionNotFound));
     };
     if anonymous_event != Some(session.event_id) {
@@ -301,11 +301,14 @@ async fn enroll(context: &Context, target: &Target, name: &str) -> laravel::Resu
     let now = context.now_stored();
     let session = &target.session;
     let user_id = target.user.id;
-    let windows = eligible_windows(session, &now).await?;
-    let conflicted = overlapping(session, &[user_id], false).await?;
     let session_id = session.id;
     write::transaction_with_attempts(LOCK_ATTEMPTS, async |tx| {
         lock_session(tx, session_id).await?;
+        // SAFETY: the code's seats in other sessions are read only once this person is locked,
+        // or two submits of one code into overlapping sessions would both find none.
+        lock_people(tx, &[user_id]).await?;
+        let windows = eligible_windows(session, &now).await?;
+        let conflicted = overlapping(session, &[user_id], false).await?;
         rename(tx, user_id, name).await?;
         if conflicted.contains(&user_id) {
             return Ok(Enrolled::Conflict);
