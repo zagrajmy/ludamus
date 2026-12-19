@@ -147,6 +147,25 @@ class TestAuth0LoginCallbackActionView:
         )
 
     @patch("ludamus.gates.web.django.user.auth.oauth.auth0.authorize_access_token")
+    def test_nameless_user_with_relative_redirect_to_lands_on_profile(
+        self, authorize_access_token_mock, client, complete_user_factory, faker
+    ):
+        sub = faker.uuid4()
+        authorize_access_token_mock.return_value = {"userinfo": {"sub": sub}}
+        username = f"auth0|{sub}"
+        complete_user_factory(username=username, slug=slugify(username), name="")
+        state_token = self._setup_valid_state("/a/b/c")
+
+        response = client.get(self.URL, {"state": state_token})
+
+        assert_response(
+            response,
+            HTTPStatus.FOUND,
+            url="http://testserver/crowd/profile/?next=%2F",
+            messages=[(messages.SUCCESS, "Please complete your profile.")],
+        )
+
+    @patch("ludamus.gates.web.django.user.auth.oauth.auth0.authorize_access_token")
     def test_ok_long_sub_truncates_slug(self, authorize_access_token_mock, client):
         # A long provider sub makes the raw slug overflow the 50-char field; the
         # login must still succeed with a truncated slug.

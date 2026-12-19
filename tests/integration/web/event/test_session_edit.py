@@ -458,6 +458,31 @@ class TestSessionEditViewPost:
         owned_session.refresh_from_db()
         assert owned_session.title == original
 
+    def test_post_with_min_age_above_the_limit_is_refused(
+        self, authenticated_client, event, owned_session
+    ):
+        url = _url(event, owned_session)
+
+        response = authenticated_client.post(
+            url, data=self._data(min_age="81"), headers={"hx-request": "true"}
+        )
+
+        assert_response(
+            response,
+            HTTPStatus.OK,
+            template_name=FRAGMENT,
+            context_data={
+                "page": False,
+                "event": EventDTO.model_validate(event),
+                "session": _expected_session(owned_session),
+                "form": ANY,
+                "field_descriptors": [],
+                "post_url": url,
+            },
+        )
+        owned_session.refresh_from_db()
+        assert owned_session.min_age == 0
+
     def test_invalid_post_keeps_existing_cover_preview(
         self, authenticated_client, event, owned_session
     ):

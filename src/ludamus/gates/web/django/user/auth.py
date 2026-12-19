@@ -268,8 +268,8 @@ def _finish_login(
         messages.success(request, _("Please complete your profile."))
         profile_path = reverse("web:crowd:profile")
         onboarding = f"{profile_path}?{urlencode({'next': reverse('web:index')})}"
-        if redirect_to:
-            parsed = urlparse(redirect_to)
+        parsed = urlparse(redirect_to)
+        if parsed.scheme and parsed.netloc:
             return f"{parsed.scheme}://{parsed.netloc}{onboarding}"
         return request.build_absolute_uri(onboarding)
 

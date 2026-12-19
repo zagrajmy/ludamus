@@ -560,7 +560,10 @@ class _CreateSessionInput(BaseModel):
         default=0, description="Seat cap for enrollment; 0 means no limit"
     )
     min_age: int = Field(
-        default=0, description="Minimum attendee age; 0 means no restriction"
+        default=0,
+        ge=0,
+        le=80,
+        description="Minimum attendee age; 0 means no restriction",
     )
 
 
