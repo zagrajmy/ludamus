@@ -17,7 +17,7 @@ struct Catalog {
 }
 
 /// Polish has four plural forms; the catalog's Plural-Forms header picks them this way.
-fn polish_form(n: u64) -> usize {
+pub(crate) fn polish_form(n: u64) -> usize {
     let (tens, hundreds) = (n % 10, n % 100);
     if n == 1 {
         0

@@ -1,15 +1,18 @@
 import { Link, router } from "@inertiajs/react";
 import { type FormEvent, useState } from "react";
 
+import type { CaseChatReport } from "../../generated/CaseChatReport";
 import type { CaseDetail } from "../../generated/CaseDetail";
 import type { CaseKind } from "../../generated/CaseKind";
 import type { CaseStatus } from "../../generated/CaseStatus";
 import type { CaseTab } from "../../generated/CaseTab";
 import type { InboxCase } from "../../generated/InboxCase";
+import type { Pages } from "../../generated/Pages";
 import type { Translate } from "../../i18n";
 
 import { Icon } from "../../components/Icon";
 import { arrowLeftMini, inboxOutline } from "../../components/icons";
+import { Pagination } from "../../components/Pagination";
 import { translator } from "../../i18n";
 import { INPUT } from "../../layouts/Profile";
 import { Shell, type ShellProps } from "../../layouts/Shell";
@@ -27,6 +30,9 @@ const kindLabel = (kind: CaseKind, t: T): string =>
     statement: t("Own decision"),
   })[kind];
 
+const ageBandLabel = (band: CaseChatReport["authorAgeBand"], t: T): string =>
+  band === "13_15" ? t("13–15") : band === "16_plus" ? t("16+") : t("age not confirmed");
+
 const statusLabel = (status: CaseStatus, t: T): string =>
   ({ open: t("Open"), waiting: t("Waiting"), closed: t("Closed") })[status];
 
@@ -43,19 +49,20 @@ function CaseList({
   tabs,
   status,
   cases,
-  page,
   pages,
+  fullPath,
   opened,
-  t,
+  translate,
 }: {
   tabs: CaseTab[];
   status: CaseStatus;
   cases: InboxCase[];
-  page: number;
-  pages: number;
+  pages: Pages;
+  fullPath: string;
   opened: number | null;
-  t: T;
+  translate: Translate;
 }) {
+  const { t } = translate;
   return (
     <section aria-labelledby="cases-heading" className="flex flex-col gap-3">
       <h1 id="cases-heading" className="text-2xl font-bold text-foreground">
@@ -99,7 +106,9 @@ function CaseList({
                     <span className="rounded-md bg-bg-tertiary px-1.5 py-0.5 font-semibold text-foreground-secondary">
                       {kindLabel(row.kind, t)}
                     </span>
-                    <time className="ms-auto text-foreground-muted">{row.created}</time>
+                    <time className="ms-auto text-foreground-muted" dateTime={row.createdAt}>
+                      {row.age}
+                    </time>
                   </span>
                   <span className="font-semibold text-foreground text-pretty" data-ph-no-capture="">
                     {row.title || kindLabel(row.kind, t)}
@@ -113,18 +122,7 @@ function CaseList({
               </li>
             ))}
           </ul>
-          {pages > 1 && (
-            <nav aria-label={t("Pagination")} className="flex justify-between text-sm">
-              {page > 1 ? (
-                <Link href={`${BASE}?status=${status}&page=${page - 1}`}>{t("Previous")}</Link>
-              ) : (
-                <span />
-              )}
-              {page < pages && (
-                <Link href={`${BASE}?status=${status}&page=${page + 1}`}>{t("Next")}</Link>
-              )}
-            </nav>
-          )}
+          <Pagination pages={pages} path={fullPath} translate={translate} />
         </>
       ) : (
         <div className="flex flex-col items-center gap-2 rounded-2xl bg-bg-secondary p-8 text-center">
@@ -466,12 +464,28 @@ function Detail({ detail, t }: { detail: CaseDetail; t: T }) {
             <h3 className="text-sm font-semibold text-foreground-secondary">
               {t("Reported content")}
             </h3>
-            <p className="text-xs text-foreground-muted">{report.roomId}</p>
+            <p className="text-xs text-foreground-muted">
+              {report.roomId}
+              {report.writtenAt !== "" && (
+                <>
+                  {" · "}
+                  <time dateTime={report.writtenAt}>{report.written}</time>
+                </>
+              )}
+            </p>
             <blockquote className="rounded-xl bg-bg-tertiary px-3 py-2 text-sm leading-relaxed whitespace-pre-line text-foreground">
               {report.body || t("The chat no longer holds this message.")}
             </blockquote>
             <p className="text-sm text-foreground" data-ph-block="">
               {t("Author: %(name)s", { name: report.authorName || "—" })}
+              {" · "}
+              {ageBandLabel(report.authorAgeBand, t)}
+              {report.authorAccountAge !== "" && (
+                <>
+                  {" · "}
+                  {t("account %(since)s old", { since: report.authorAccountAge })}
+                </>
+              )}
             </p>
             {report.reason && (
               <p className="text-sm text-foreground-secondary" data-ph-no-capture="">
@@ -535,8 +549,8 @@ export default function Cases({
   tabs,
   status,
   cases,
-  page,
   pages,
+  fullPath,
   faq,
   detail,
   parleyRoom,
@@ -545,8 +559,8 @@ export default function Cases({
   tabs: CaseTab[];
   status: CaseStatus;
   cases: InboxCase[];
-  page: number;
-  pages: number;
+  pages: Pages;
+  fullPath: string;
   faq: string;
   detail: CaseDetail | null;
   parleyRoom: string;
@@ -560,10 +574,10 @@ export default function Cases({
             tabs={tabs}
             status={status}
             cases={cases}
-            page={page}
             pages={pages}
+            fullPath={fullPath}
             opened={detail?.id ?? null}
-            t={t}
+            translate={translator(shell.locale)}
           />
         </div>
         {detail && <Detail detail={detail} t={t} />}

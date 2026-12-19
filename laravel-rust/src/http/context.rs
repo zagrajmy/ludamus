@@ -362,6 +362,14 @@ impl Context {
         )
     }
 
+    /// Django's `request.get_full_path`: the path with its query string.
+    #[must_use]
+    pub(crate) fn full_path(&self) -> String {
+        self.query
+            .as_ref()
+            .map_or_else(|| self.path.clone(), |query| format!("{}?{query}", self.path))
+    }
+
     #[must_use]
     pub(crate) fn local(&self, stored: &str) -> Option<laravel::time::ZonedDateTime> {
         parse_stored(stored).map(|timestamp| timestamp.to_zoned_datetime(self.zone.clone()))
