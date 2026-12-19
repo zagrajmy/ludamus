@@ -34,6 +34,36 @@ claude plugin install issue-maker@cabinet
 Inside a Claude Code session the same commands work as `/plugin marketplace add`
 and `/plugin install`.
 
+## Raylight product design
+
+Optional design canvas for exploring HTML screens and interaction states
+before implementation. Follow the [Raylight skill](../.claude/skills/raylight/SKILL.md)
+alongside the existing product-design skill.
+
+The remote MCP server is registered in `.mcp.json` (Claude Code) and
+`.codex/config.toml` (Codex, trusted projects). No app dependencies, API keys
+or environment variables are needed. Approve the project server when your
+client prompts, then sign in to Raylight using OAuth:
+
+- Claude Code: open `/mcp`, select `raylight`, and authenticate.
+- Codex: from the trusted checkout, run `codex mcp login raylight`;
+  verify with `codex mcp list` or `/mcp`. If your client does not load
+  project MCP configuration, register it once with
+  `codex mcp add raylight --url https://api.raylight.app/mcp`.
+- In hosted sessions that cannot authenticate project MCP servers, use the
+  client's custom connector settings if available; otherwise use the normal
+  product-design workflow.
+
+Open a design project in [Raylight](https://www.raylight.app/product-design)
+and keep the browser tab open while the agent works. Smoke check: ask the
+agent to call `get_editor_status` and report the connected project, without
+changing it. Then try: "Use Raylight to prototype a simpler enrollment flow
+with our existing tessera patterns."
+
+Use seeded local data only. Design works without a paid video plan; linked
+screen CLI capture/writeback is optional and still described as upcoming
+in the [screen documentation](https://www.raylight.app/docs/screens).
+
 ## Rituals
 
 `vekna cast` runs cabinet's rituals against this repo. Install vekna once per

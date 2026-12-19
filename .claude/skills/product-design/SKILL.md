@@ -61,6 +61,13 @@ treat it the same as shipping without running the linters.
 7. **Preserve mental models.** Change an established pattern only to fix a
    verified problem, not because a fresh take feels nicer.
 
+## Visual exploration in Raylight
+
+For explicit Raylight requests, clickable prototypes, or substantial visual
+alternatives where canvas feedback would help, load the
+[raylight skill](../raylight/SKILL.md). Raylight is optional for routine fixes
+and never supersedes tessera or the verification checklist.
+
 ## Request modes
 
 Pick the mode that matches the task. Each routes to the references it needs.
