@@ -959,6 +959,59 @@ mod chat {
     }
 
     #[laravel::test(app = parley_app)]
+    async fn a_case_gives_its_author_one_statement_and_mails_no_unproven_reporter(
+        app: Application,
+    ) -> laravel::Result<()> {
+        seed().await?;
+        db::query!(
+            "UPDATE \"user\" SET is_staff = TRUE WHERE id = 1;
+             UPDATE \"user\" SET email = 'reporter@example.test', email_verified = FALSE WHERE id = 5;
+             UPDATE \"user\" SET email = 'author@example.test' WHERE id = 2;
+             INSERT INTO moderation_case (id, created_at, status) VALUES (52, '2030-01-01 00:00:00', 'open');
+             INSERT INTO parley_report (room_id, message_id, reason, created_at, reporter_id, sphere_id, author_name,
+                   body, conversation_id, reported_user_id, decision, decision_text, ground, legal_provision,
+                   status, case_id)
+             VALUES ('conversation:8', 9, '', '2030-01-01 00:00:00', 5, NULL, 'Kuba', 'rude', 8, 2, '', '', '',
+                   '', 'open', 52),
+                    ('conversation:8', 10, '', '2030-01-01 00:00:00', 5, NULL, 'Kuba', 'ruder', 8, 2, '', '', '',
+                   '', 'open', 52);"
+        )
+        .unprepared()
+        .await?;
+
+        app.post("/staff/cases/52/do/decide")
+            .cookie("sessionid", SESSION_KEY)
+            .form([
+                ("decision", "warning"),
+                ("ground", "terms_unlawful_content"),
+                ("decision_text", "Insults."),
+            ])
+            .await
+            .assert_redirect_to("/staff/cases/52/");
+
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM parley_report WHERE case_id = 52 AND status = 'actioned'").await?,
+            2
+        );
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM statement_of_reasons WHERE user_id = 2 AND case_id = 52").await?,
+            1,
+            "one statement of reasons for the account in a case"
+        );
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM rust_job WHERE kind = 'mail'").await?,
+            1,
+            "the author's statement; the reporter's address is not proven"
+        );
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM moderation_case WHERE id = 52 AND status = 'closed' AND decided_by_id = 1")
+                .await?,
+            1
+        );
+        Ok(())
+    }
+
+    #[laravel::test(app = parley_app)]
     async fn a_removal_decides_a_chat_report_only_once_its_message_is_gone(app: Application) -> laravel::Result<()> {
         seed().await?;
         db::query!(

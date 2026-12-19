@@ -17,6 +17,7 @@ use crate::http::context::{Context, Locale};
 use crate::http::handlers::staff_thread::{self, Post};
 use crate::http::panel::Choice;
 use crate::http::shell::{set_title, shell};
+use crate::moderation_decide::{self, Verdict};
 use crate::moderation_mail::{self, Statement, reference};
 use crate::stamp::Stamp;
 
@@ -231,7 +232,6 @@ struct NoticeRow {
     explanation: String,
     reporter_name: String,
     reporter_email: String,
-    language: String,
     status: String,
     decision: String,
     ground: String,
@@ -388,7 +388,7 @@ fn inbox_row(row: CaseRow) -> InboxCase {
 
 async fn notices_of(case_id: i64) -> laravel::Result<Vec<NoticeRow>> {
     db::query!(
-        "SELECT id, url, explanation, reporter_name, reporter_email, language, status, decision, ground,
+        "SELECT id, url, explanation, reporter_name, reporter_email, status, decision, ground,
                 decision_text
            FROM content_notice WHERE case_id = {case_id} ORDER BY id"
     )
@@ -933,68 +933,17 @@ async fn find_account(identifier: &str) -> laravel::Result<Option<i64>> {
     })
 }
 
-#[derive(db::FromRow)]
-struct AccountRow {
-    email: String,
-    language: String,
-}
-
-/// What a decision writes onto each notice it settles; "no action" clears the rest.
-struct Ruling {
-    rejected: bool,
-    status: &'static str,
-    decision: String,
-    ground: String,
-    provision: String,
-    until: Option<laravel::time::civil::Date>,
-    text: String,
-    // The account a statement of reasons goes to; "no action" explains nothing.
-    explained: Option<i64>,
-    now: Stamp,
-}
-
-impl Ruling {
-    fn of(form: &DecisionEcho, affected: Option<i64>, now: Stamp) -> Self {
-        let rejected = form.decision == "no_action";
-        let kept = |value: &String| if rejected { String::new() } else { value.clone() };
-        Self {
-            rejected,
-            status: if rejected { "rejected" } else { "actioned" },
-            decision: if rejected {
-                "no_action".to_owned()
-            } else {
-                form.decision.clone()
-            },
-            ground: kept(&form.ground),
-            provision: kept(&form.legal_provision),
-            until: if rejected {
-                None
-            } else {
-                form.suspended_until.parse().ok()
-            },
-            text: form.decision_text.clone(),
-            explained: affected.filter(|_| !rejected),
-            now,
-        }
-    }
-}
-
-/// A case's chat report still open, with whom its decision reaches.
+/// A case's chat report still open.
 #[derive(db::FromRow, Clone)]
 struct OpenReport {
     id: i64,
     room_id: String,
     message_id: i64,
-    reported_user_id: Option<i64>,
-    reporter_email: String,
-    reporter_language: String,
 }
 
 async fn open_reports(case_id: i64) -> laravel::Result<Vec<OpenReport>> {
     db::query!(
-        "SELECT r.id, r.room_id, r.message_id, r.reported_user_id, ru.email AS reporter_email,
-                ru.language AS reporter_language
-           FROM parley_report r JOIN \"user\" ru ON ru.id = r.reporter_id
+        "SELECT r.id, r.room_id, r.message_id FROM parley_report r
           WHERE r.case_id = {case_id} AND r.status = 'open' ORDER BY r.id"
     )
     .select_as()
@@ -1009,181 +958,66 @@ async fn delete_reported(reports: &[OpenReport], now: laravel::time::Timestamp) 
         .iter()
         .map(|report| (report.room_id.clone(), report.message_id))
         .collect();
-    Ok(crate::moderation_decide::delete_messages(messages, now).await?.failed)
+    Ok(moderation_decide::delete_messages(messages, now).await?.failed)
 }
 
-/// What a decision settled.
-#[derive(Default)]
+/// What a decision settled: notices, then chat reports.
 struct Decided {
-    notices: Vec<i64>,
-    reports: Vec<i64>,
+    notices: usize,
+    reports: usize,
 }
 
-impl Decided {
-    const fn is_empty(&self) -> bool {
-        self.notices.is_empty() && self.reports.is_empty()
+fn verdict_of(form: &DecisionEcho) -> Verdict {
+    Verdict {
+        actioned: form.decision != "no_action",
+        decision: form.decision.clone(),
+        ground: form.ground.clone(),
+        legal_provision: form.legal_provision.clone(),
+        suspended_until: (!form.suspended_until.is_empty()).then(|| form.suspended_until.clone()),
+        decision_text: form.decision_text.clone(),
     }
 }
 
-/// Settles the still-open notices and chat reports, files the statement of reasons and closes
-/// the case.
-async fn record(
-    case_id: i64,
-    staff_id: i64,
-    (notice_ids, report_ids): (&[i64], &[i64]),
-    ruling: &Ruling,
-) -> laravel::Result<Decided> {
-    let status = ruling.status;
-    let (decision, ground, provision, until) = (&ruling.decision, &ruling.ground, &ruling.provision, &ruling.until);
-    let (text, now) = (&ruling.text, &ruling.now);
+/// Django's `StaffCaseService.decide`, its transaction: the open chat reports and notices are
+/// closed as the admin closes them, and the case with them. `None` when another request
+/// decided them since this one read the case.
+async fn decide_and_tell(
+    context: &Context,
+    (case_id, staff): (i64, &StaffRow),
+    (open_notices, open_reports): (&[NoticeRow], &[OpenReport]),
+    (verdict, affected): (&Verdict, Option<i64>),
+) -> laravel::Result<Option<Decided>> {
+    let now = context.now;
+    let at = context.now_stored();
+    let notice_ids: Vec<i64> = open_notices.iter().map(|notice| notice.id).collect();
+    let report_ids: Vec<i64> = open_reports.iter().map(|report| report.id).collect();
     write::transaction(async |tx| {
-        let mut decided = Decided::default();
-        for id in notice_ids {
-            let changed = db::query!(
-                tx,
-                "UPDATE content_notice SET status = {status}, decision = {decision}, ground = {ground},
-                        legal_provision = {provision}, suspended_until = {until}, decision_text = {text},
-                        resolved_at = {now}
-                  WHERE id = {id} AND status = 'open'"
-            )
-            .update()
-            .await?;
-            if changed > 0 {
-                decided.notices.push(*id);
-            }
+        let reports = Box::pin(moderation_decide::decide_chat_reports(&report_ids, verdict, now))
+            .await?
+            .map_err(laravel::Error::msg)?
+            .decided;
+        let notices = Box::pin(moderation_decide::decide_notices(&notice_ids, verdict, affected, now))
+            .await?
+            .map_err(laravel::Error::msg)?
+            .decided;
+        if reports == 0 && notices == 0 {
+            return Ok(None);
         }
-        for id in report_ids {
-            let changed = db::query!(
-                tx,
-                "UPDATE parley_report SET status = {status}, decision = {decision}, ground = {ground},
-                        legal_provision = {provision}, suspended_until = {until}, decision_text = {text},
-                        resolved_at = {now}
-                  WHERE id = {id} AND status = 'open'"
-            )
-            .update()
-            .await?;
-            if changed > 0 {
-                decided.reports.push(*id);
-            }
-        }
-        if decided.is_empty() {
-            return Ok(decided);
-        }
-        if let Some(user_id) = ruling.explained.filter(|_| !decided.notices.is_empty()) {
-            db::query!(
-                tx,
-                "INSERT INTO statement_of_reasons (decision, ground, legal_provision, suspended_until, facts,
-                       from_report, automated, created_at, case_id, user_id)
-                 VALUES ({decision}, {ground}, {provision}, {until}, {text}, TRUE, FALSE, {now}, {case_id}, {user_id})"
-            )
-            .insert()
-            .await?;
-        }
+        let staff_id = staff.id;
         db::query!(
             tx,
             "UPDATE moderation_case SET decided_by_id = {staff_id}, status = 'closed' WHERE id = {case_id}"
         )
         .update()
         .await?;
-        Ok(decided)
-    })
-    .await
-}
-
-/// Django's `decide_chat_reports` statements: each reported author hears once per message,
-/// where content was acted on under a ground.
-async fn explain_reported(
-    context: &Context,
-    case_id: i64,
-    reports: &[&OpenReport],
-    (ruling, form): (&Ruling, &DecisionEcho),
-) -> laravel::Result<()> {
-    if ruling.rejected || ruling.ground.is_empty() {
-        return Ok(());
-    }
-    let (decision, ground, provision, until) = (&ruling.decision, &ruling.ground, &ruling.provision, &ruling.until);
-    let (text, now) = (&ruling.text, &ruling.now);
-    let mut explained: Vec<(i64, &str, i64)> = Vec::new();
-    for report in reports {
-        let Some(user_id) = report.reported_user_id else {
-            continue;
-        };
-        let key = (user_id, report.room_id.as_str(), report.message_id);
-        if explained.contains(&key) {
-            continue;
-        }
-        explained.push(key);
-        db::query!(
-            "INSERT INTO statement_of_reasons (decision, ground, legal_provision, suspended_until, facts,
-                   from_report, automated, created_at, case_id, user_id)
-             VALUES ({decision}, {ground}, {provision}, {until}, {text}, TRUE, FALSE, {now}, {case_id}, {user_id})"
-        )
-        .insert()
-        .await?;
-        explain(context, case_id, user_id, form).await?;
-    }
-    Ok(())
-}
-
-/// Mails the affected account its statement of reasons.
-async fn explain(context: &Context, case_id: i64, user_id: i64, form: &DecisionEcho) -> laravel::Result<()> {
-    let account: Option<AccountRow> = db::query!("SELECT email, language FROM \"user\" WHERE id = {user_id}")
-        .select_one_as()
-        .await?;
-    if let Some(account) = account.filter(|account| !account.email.is_empty()) {
-        moderation_mail::send_statement(case_id, &account.email, &account.language, &statement_of(context, form))
-            .await?;
-    } else {
-        tracing::warn!(case = %reference(case_id), user_id, "statement of reasons not mailed: no address");
-    }
-    Ok(())
-}
-
-/// Records the decision and queues the mails it owes in one transaction (`record`'s nests):
-/// each reporter's outcome, and the affected accounts' statements of reasons.
-async fn decide_and_tell(
-    context: &Context,
-    (case_id, staff): (i64, &StaffRow),
-    (notices, reports): (&[NoticeRow], &[OpenReport]),
-    ruling: &Ruling,
-    form: &DecisionEcho,
-) -> laravel::Result<Decided> {
-    let notice_ids: Vec<i64> = notices.iter().map(|notice| notice.id).collect();
-    let report_ids: Vec<i64> = reports.iter().map(|report| report.id).collect();
-    write::transaction(async |_| {
-        let decided = record(case_id, staff.id, (&notice_ids, &report_ids), ruling).await?;
-        if decided.is_empty() {
-            return Ok(decided);
-        }
         let decision = Post::Decision {
             staff: &staff.name,
-            actioned: !ruling.rejected,
-            text: &ruling.text,
+            actioned: verdict.actioned,
+            text: &verdict.decision_text,
         };
         let nonce = laravel::str::uuid().simple().to_string();
-        staff_thread::post(case_id, &decision, &nonce, &ruling.now).await?;
-        let outcomes = notices
-            .iter()
-            .filter(|notice| decided.notices.contains(&notice.id))
-            .map(|notice| (&notice.reporter_email, &notice.language))
-            .chain(
-                reports
-                    .iter()
-                    .filter(|report| decided.reports.contains(&report.id))
-                    .map(|report| (&report.reporter_email, &report.reporter_language)),
-            );
-        for (address, language) in outcomes.filter(|(address, _)| !address.is_empty()) {
-            moderation_mail::send_outcome(case_id, address, language, !ruling.rejected, &form.decision_text).await?;
-        }
-        if let Some(user_id) = ruling.explained.filter(|_| !decided.notices.is_empty()) {
-            explain(context, case_id, user_id, form).await?;
-        }
-        let settled: Vec<&OpenReport> = reports
-            .iter()
-            .filter(|report| decided.reports.contains(&report.id))
-            .collect();
-        explain_reported(context, case_id, &settled, (ruling, form)).await?;
-        Ok(decided)
+        staff_thread::post(case_id, &decision, &nonce, &at).await?;
+        Ok(Some(Decided { notices, reports }))
     })
     .await
 }
@@ -1237,7 +1071,7 @@ pub(crate) async fn decide(Params(case_id): Params<i64>, request: Request) -> la
         }
         Some(user_id)
     };
-    let ruling = Ruling::of(&form, affected, context.now_stored());
+    let verdict = verdict_of(&form);
     // NOTE: deleted before the decision commits; a miss leaves it open.
     if !reports.is_empty() && form.decision == "content_removed" && delete_reported(&reports, context.now).await? > 0 {
         inertia::flash(
@@ -1246,17 +1080,23 @@ pub(crate) async fn decide(Params(case_id): Params<i64>, request: Request) -> la
         )?;
         return Ok(to_case(case_id));
     }
-    let decided = decide_and_tell(&context, (case_id, &staff), (&notices, &reports), &ruling, &form).await?;
-    if decided.is_empty() {
+    let decided = Box::pin(decide_and_tell(
+        &context,
+        (case_id, &staff),
+        (&notices, &reports),
+        (&verdict, affected),
+    ))
+    .await?;
+    let Some(decided) = decided else {
         inertia::flash("error", locale.t("Nothing in this case is waiting for a decision."))?;
         return Ok(to_case(case_id));
-    }
+    };
     crate::note!(
         case = %reference(case_id),
-        status = ruling.status,
+        status = if verdict.actioned { "actioned" } else { "rejected" },
         decision = %form.decision,
-        notices = decided.notices.len(),
-        reports = decided.reports.len(),
+        notices = decided.notices,
+        reports = decided.reports,
         "staff case decided"
     );
     inertia::flash("success", locale.t("Decision recorded. The case is closed."))?;

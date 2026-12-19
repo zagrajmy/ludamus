@@ -404,6 +404,7 @@ struct ReportRow {
     room_id: String,
     message_id: i64,
     reported_user_id: Option<i64>,
+    /// Empty unless proven: Django's `send_outcome` mails an account only at a proven address.
     reporter_email: String,
     reporter_language: String,
 }
@@ -441,7 +442,8 @@ pub(crate) async fn decide_chat_reports(
             let report: Option<ReportRow> = db::query!(
                 tx,
                 "SELECT r.case_id AS case_id, r.room_id AS room_id, r.message_id AS message_id,
-                        r.reported_user_id AS reported_user_id, ru.email AS reporter_email,
+                        r.reported_user_id AS reported_user_id,
+                        CASE WHEN ru.email_verified THEN ru.email ELSE '' END AS reporter_email,
                         ru.language AS reporter_language
                    FROM parley_report r JOIN \"user\" ru ON ru.id = r.reporter_id
                   WHERE r.id = {id}"
