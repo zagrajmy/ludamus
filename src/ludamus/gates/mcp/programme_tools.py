@@ -66,6 +66,8 @@ _SESSION_LIST = TypeAdapter(list[SessionListItemDTO])
 _FACILITATOR_LIST = TypeAdapter(list[FacilitatorListItemDTO])
 _TRACK_LIST = TypeAdapter(list["_TrackListItem"])
 _PERSONAL_FIELD_LIST = TypeAdapter(list[OrganizerFieldDTO])
+_MAX_MIN_AGE = 80
+_MIN_AGE_OUT_OF_RANGE = f"min_age must be between 0 and {_MAX_MIN_AGE}"
 _JSON_OBJECT: TypeAdapter[JsonDict] = TypeAdapter(JsonDict)
 
 
@@ -560,7 +562,7 @@ class _CreateSessionInput(BaseModel):
         default=0, description="Seat cap for enrollment; 0 means no limit"
     )
     min_age: int = Field(
-        default=0, description="Minimum attendee age; 0 means no restriction"
+        default=0, description="Minimum attendee age, 0 to 80; 0 means no restriction"
     )
 
 
@@ -568,6 +570,10 @@ def _create_session(
     *, services: ServicesProtocol, event: EventDTO, data: _CreateSessionInput
 ) -> str:
     title = data.title
+    # NOTE: checked per row, not on the input model, so one bad row fails
+    # alone in a create_sessions batch.
+    if not 0 <= data.min_age <= _MAX_MIN_AGE:
+        raise ToolError(_MIN_AGE_OUT_OF_RANGE)
     try:
         session_id = services.proposal_panel.create_accepted_session(
             event_id=event.pk,
