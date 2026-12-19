@@ -401,31 +401,6 @@ fn clean_address(panel: &Panel, errors: &mut InvalidInput, value: Option<&str>) 
     address
 }
 
-/// The file to store for one upload field: a checked upload, `""` to remove the stored
-/// one, or `None` to keep it.
-pub(crate) async fn file_change(
-    panel: &Panel,
-    errors: &mut InvalidInput,
-    (field, folder): (&str, &str),
-    upload: (Option<&UploadedFile>, bool),
-    check: fn(&[u8]) -> Result<(), &'static str>,
-) -> laravel::Result<Option<(String, String)>> {
-    let (file, clear) = upload;
-    if let Some(file) = file {
-        let bytes = file.bytes().await.map_err(|error| {
-            tracing::warn!(%error, field, "event settings upload unreadable");
-            laravel::abort(400)
-        })?;
-        if let Err(problem) = check(&bytes) {
-            errors.add(field, uploads::problem(panel.context.locale, problem));
-            return Ok(None);
-        }
-        let name = file.client_name().chars().take(255).collect::<String>();
-        return Ok(Some((uploads::store(folder, &name, &bytes).await?, name)));
-    }
-    Ok(clear.then(|| (String::new(), String::new())))
-}
-
 struct Cleaned {
     name: String,
     slug: String,
@@ -768,9 +743,9 @@ struct Files {
 
 async fn clean_files(panel: &Panel, input: &SettingsInput, errors: &mut InvalidInput) -> laravel::Result<Files> {
     let cover_upload = (input.cover_image.as_ref(), checked(input.cover_image_clear.as_deref()));
-    let cover = file_change(panel, errors, COVER, cover_upload, uploads::check_image).await?;
+    let cover = uploads::file_change(panel.context.locale, errors, COVER, cover_upload, uploads::check_image).await?;
     let logo_upload = (input.logo.as_ref(), checked(input.logo_clear.as_deref()));
-    let logo = file_change(panel, errors, LOGO, logo_upload, uploads::check_logo).await?;
+    let logo = uploads::file_change(panel.context.locale, errors, LOGO, logo_upload, uploads::check_logo).await?;
     let design = clean_design(panel, input, errors).await?;
     Ok(Files { cover, logo, design })
 }
