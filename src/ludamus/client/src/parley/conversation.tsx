@@ -723,10 +723,12 @@ export function Conversation({
                       setError(null);
                       outbox.discard(item.nonce);
                     },
-                    retry: () => {
-                      setError(null);
-                      outbox.retry(item.nonce);
-                    },
+                    retry: room.canWrite
+                      ? () => {
+                          setError(null);
+                          outbox.retry(item.nonce);
+                        }
+                      : null,
                   }}
                   copy={copy}
                   first={index === 0 && messages.at(-1)?.authorId !== bootstrap.user.id}
