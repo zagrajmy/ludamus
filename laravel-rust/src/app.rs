@@ -22,6 +22,12 @@ pub fn configure() -> ApplicationBuilder {
             config.session.lottery = laravel::lottery::Lottery::odds(0, 1);
         })
         .with_services(|app| {
+            app.sessions().extend("file", async |container| {
+                let config = container.config();
+                Ok(crate::session_files::Visits::new(
+                    config.app.base_path.join(&config.session.files),
+                ))
+            });
             app.mail().extend("file", async |_app, definition| {
                 Ok(crate::mail_file::FileTransport {
                     directory: definition.settings::<crate::mail_url::MailDirectory>()?.0.clone(),

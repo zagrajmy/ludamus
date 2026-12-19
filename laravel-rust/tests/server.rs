@@ -313,6 +313,39 @@ mod server {
         }
     }
 
+    /// One page load without a cookie, then a second with the session cookie the first one set.
+    fn visit_twice(port: u16) {
+        let first = get(port, "/about/", "root.test", "X-Forwarded-Proto: https\r\n");
+        let cookie = first
+            .lines()
+            .filter_map(|line| line.split_once(": "))
+            .filter(|(name, _)| name.eq_ignore_ascii_case("set-cookie"))
+            .filter_map(|(_, value)| value.split(';').next())
+            .find(|pair| pair.starts_with("zagrajmy_session="))
+            .unwrap_or_else(|| panic!("the first load sets the session cookie: {first}"))
+            .to_owned();
+        drop(get(
+            port,
+            "/about/",
+            "root.test",
+            &format!("X-Forwarded-Proto: https\r\nCookie: {cookie}\r\n"),
+        ));
+    }
+
+    /// The session files kept for the whole lifetime, and those kept a day.
+    fn session_files(dir: &Path) -> (usize, usize) {
+        let count = |folder: PathBuf| {
+            std::fs::read_dir(folder).map_or(0, |entries| {
+                entries
+                    .filter_map(Result::ok)
+                    .filter(|entry| !entry.file_name().to_string_lossy().starts_with('.'))
+                    .count()
+            })
+        };
+        let sessions = dir.join("storage/framework/sessions");
+        (count(sessions.clone()), count(sessions.join(".fresh")))
+    }
+
     fn assert_nothing_secret(output: &str) {
         assert!(
             !output.contains(TOKEN),
@@ -350,6 +383,8 @@ mod server {
         ));
         drop(get(port, "/about/", "root.test", "X-Forwarded-Proto: https\r\n"));
         send_secrets(port);
+        visit_twice(port);
+        let (kept, fresh) = session_files(&dir);
         // A form post whose body is still on its way when the deploy stops the container.
         let mut in_flight = TcpStream::connect(("127.0.0.1", port)).unwrap_or_else(|error| panic!("{error}"));
         in_flight
@@ -372,6 +407,11 @@ mod server {
         drop(std::fs::remove_dir_all(&dir));
 
         assert_djangos_healthz(&health, &stranger);
+        assert_eq!(
+            kept, 1,
+            "only the visitor who came back has a session kept for the year"
+        );
+        assert!(fresh >= 1, "a load without a cookie leaves a session kept for a day");
         assert!(signalled.success(), "SIGTERM sent");
         assert!(
             finished.starts_with("HTTP/1.1 "),

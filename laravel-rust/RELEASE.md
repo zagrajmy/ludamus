@@ -214,7 +214,10 @@ their sphere like any page.
   Flip quiet spheres first and outside event hours.
 - **Wizard state** (`zagrajmy_session`, files) is this server's alone; a
   proposal wizard in progress when a sphere moves back to Django starts
-  again.
+  again. A session is kept a year once a request came back with its cookie,
+  and one day until then (`src/session_files.rs`), so requests without
+  cookies do not fill the volume. Someone who loads one page and submits its
+  form more than a day later, with no request between, is asked to try again.
 
 ### What a proxied request goes through
 
