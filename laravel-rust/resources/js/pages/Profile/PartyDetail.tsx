@@ -26,6 +26,7 @@ import {
   useConfirm,
   useUrlDialog,
 } from "../../layouts/Profile";
+import { CopyLinkButton } from "../../tessera/Copy";
 
 type T = (msgid: string, vars?: Record<string, string | number>) => string;
 
@@ -61,6 +62,36 @@ function MemberActions({
   ask: (confirmation: Confirmation) => void;
 }) {
   const base = `/crowd/profile/parties/${party.id}`;
+  if (member.isManagedByViewer && !party.isLeader) {
+    return (
+      <>
+        {member.claimToken !== "" && (
+          <CopyLinkButton
+            path={`/crowd/claim/${member.claimToken}/`}
+            label={t("Copy claim link")}
+            iconClassName="w-3.5 h-3.5"
+          />
+        )}
+        <button
+          type="button"
+          className="icon-btn"
+          onClick={() =>
+            ask({
+              action: `/crowd/profile/companions/${member.slug}/do/delete`,
+              message: t(
+                "Delete companion %(name)s? This also removes their party memberships and enrollments.",
+                { name: member.name },
+              ),
+              confirm: t("Delete companion"),
+            })
+          }
+        >
+          <Icon icon={trashOutline} className="w-3.5 h-3.5" />
+          <span className="sr-only">{t("Delete companion")}</span>
+        </button>
+      </>
+    );
+  }
   if (!party.isLeader && member.isViewer && !member.isLoginLess) {
     const next = member.consentMode === "accept_invites" ? "accept_by_default" : "accept_invites";
     return (
@@ -415,13 +446,21 @@ export default function PartyDetail({
                     {t("or share a link")}
                     <span className="h-px flex-1 bg-border" />
                   </div>
-                  <input
-                    type="text"
-                    readOnly
-                    value={joinUrl}
-                    aria-label={t("Copy invite link")}
-                    className="w-full min-w-0 rounded-lg border border-border bg-bg-tertiary px-3 py-2 text-sm text-foreground-muted"
-                  />
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      data-ph-no-capture=""
+                      readOnly
+                      value={joinUrl}
+                      className="w-full min-w-0 rounded-lg border border-border bg-bg-tertiary px-3 py-2 text-sm text-foreground-muted"
+                    />
+                    <CopyLinkButton
+                      path={new URL(joinUrl).pathname}
+                      label={t("Copy invite link")}
+                      iconClassName="w-4 h-4"
+                      className="shrink-0"
+                    />
+                  </div>
                   <p className="mt-2 text-xs text-foreground-muted">
                     {t("Anyone signed in who opens this link joins the party.")}
                   </p>

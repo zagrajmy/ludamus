@@ -6,12 +6,47 @@ use laravel::db;
 use laravel::http::Redirect;
 use laravel::inertia::{self, props};
 use laravel::prelude::*;
+use serde::Serialize;
+use ts_rs::TS;
 
-use crate::http::context::Context;
+use crate::http::context::{Context, Locale};
 use crate::http::handlers::crowd::signed_in;
 use crate::http::panel::{pages, query_pairs, safe_next};
-use crate::http::shell::{Notification, set_title, shell};
+use crate::http::shell::{set_title, shell};
+use crate::stamp::Stamp;
 use crate::write;
+
+#[derive(db::FromRow)]
+struct HistoryRow {
+    id: i64,
+    title: String,
+    body: String,
+    is_read: bool,
+    has_url: bool,
+    creation_time: Stamp,
+}
+
+/// One row of Django's `notifications/index.html`: the bell's entry and when it was sent.
+#[derive(Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub(crate) struct HistoryNotification {
+    id: i64,
+    title: String,
+    body: String,
+    is_read: bool,
+    has_url: bool,
+    /// Django's `creation_time|date:"DATETIME_FORMAT"`.
+    sent: String,
+}
+
+/// Django's `DATETIME_FORMAT` in the reader's language.
+const fn datetime_format(locale: Locale) -> &'static str {
+    match locale {
+        Locale::En => "N j, Y, P",
+        Locale::Pl => "j E Y H:i",
+    }
+}
 
 pub(crate) async fn index(request: Request) -> laravel::Result<Response> {
     let context = Context::load(&request).await?;
@@ -27,16 +62,31 @@ pub(crate) async fn index(request: Request) -> laravel::Result<Response> {
     let pages = pages(&query_pairs(request.uri().query()), total);
     let limit = pages.per_page();
     let offset = pages.offset();
-    let items: Vec<Notification> = db::query!(
-        "SELECT id, title, body, (read_at IS NOT NULL) AS is_read, url <> '' AS has_url FROM notification
-         WHERE recipient_id = {user_id} ORDER BY creation_time DESC, id DESC
+    let rows: Vec<HistoryRow> = db::query!(
+        "SELECT id, title, body, (read_at IS NOT NULL) AS is_read, url <> '' AS has_url, creation_time
+         FROM notification WHERE recipient_id = {user_id} ORDER BY creation_time DESC, id DESC
          LIMIT {limit} OFFSET {offset}"
     )
     .select_as()
     .await?;
+    let format = datetime_format(context.locale);
+    let items: Vec<HistoryNotification> = rows
+        .into_iter()
+        .map(|row| HistoryNotification {
+            sent: context
+                .local(row.creation_time.as_str())
+                .map_or_default(|at| crate::dates::render(context.locale, &at, format)),
+            id: row.id,
+            title: row.title,
+            body: row.body,
+            is_read: row.is_read,
+            has_url: row.has_url,
+        })
+        .collect();
     set_title(&context, &context.locale.t("Notifications"), false);
     let shell = shell(&context).await?;
-    Ok(inertia::render("Notifications", props! { shell, items, pages }).into_response())
+    let full_path = context.full_path();
+    Ok(inertia::render("Notifications", props! { shell, items, pages, fullPath => full_path }).into_response())
 }
 
 /// Django's `NotificationsMarkReadView`: every unread entry of the viewer's is read now,

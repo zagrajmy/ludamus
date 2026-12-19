@@ -50,6 +50,7 @@ pub(crate) fn routes(route: &mut Router) {
     route.get("/", home);
     route.get("/about/", about::show);
     route.get("/crowd/login-required/", crate::http::handlers::login_required::show);
+    route.get("/auth-error/", crate::http::handlers::login_required::auth_error);
     route.get("/privacy-policy/", content::privacy);
     route.get("/terms-of-service/", content::terms);
     route.get("/page/{slug}/", content::legacy);

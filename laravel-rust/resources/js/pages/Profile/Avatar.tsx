@@ -104,10 +104,26 @@ export default function Avatar({
             }
           >
             <div className="relative z-10 flex flex-col items-center gap-1">
+              {/* NOTE: the file input fills the circle, so a photo dropped on it lands
+                  in the input (Django's `avatar-dropzone.html`). */}
               <label
                 htmlFor="id_uploaded_avatar"
                 className="relative flex size-20 cursor-pointer items-center justify-center overflow-hidden rounded-full border border-dashed border-border bg-bg-tertiary"
               >
+                <input
+                  id="id_uploaded_avatar"
+                  type="file"
+                  name="uploaded_avatar"
+                  accept={ACCEPT}
+                  aria-label={t("Upload a photo")}
+                  className="absolute inset-0 z-10 size-full cursor-pointer opacity-0"
+                  aria-invalid={error !== null}
+                  aria-describedby={error !== null ? "id_uploaded_avatar_error" : undefined}
+                  onChange={(event) => {
+                    const file = event.currentTarget.files?.[0];
+                    if (file !== undefined) send({ uploaded_avatar: file });
+                  }}
+                />
                 {avatar.uploaded !== null ? (
                   <img
                     src={avatar.uploaded}
@@ -119,21 +135,7 @@ export default function Avatar({
                 ) : (
                   <Icon icon={arrowUpTrayOutline} className="w-6 h-6 text-foreground-muted" />
                 )}
-                <span className="sr-only">{t("Upload a photo")}</span>
               </label>
-              <input
-                id="id_uploaded_avatar"
-                type="file"
-                name="uploaded_avatar"
-                accept={ACCEPT}
-                className="sr-only"
-                aria-invalid={error !== null}
-                aria-describedby={error !== null ? "id_uploaded_avatar_error" : undefined}
-                onChange={(event) => {
-                  const file = event.currentTarget.files?.[0];
-                  if (file !== undefined) send({ uploaded_avatar: file });
-                }}
-              />
               {error !== null && (
                 <p id="id_uploaded_avatar_error" className="text-xs text-danger">
                   {error}

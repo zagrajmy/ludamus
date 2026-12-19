@@ -15,13 +15,12 @@ use ts_rs::TS;
 
 use crate::http::context::{Context, Locale};
 use crate::http::handlers::staff_thread::{self, Post};
-use crate::http::panel::Choice;
+use crate::http::panel::{Choice, pages, query_pairs};
 use crate::http::shell::{set_title, shell};
 use crate::moderation_decide::{self, Verdict};
 use crate::moderation_mail::{self, Statement, reference};
 use crate::stamp::Stamp;
 
-const PAGE_SIZE: i64 = 20;
 const REPLY_MAX_LENGTH: usize = 10_000;
 const DECISION_TEXT_MAX_LENGTH: usize = 5000;
 const LEGAL_PROVISION_MAX_LENGTH: usize = 255;
@@ -104,8 +103,10 @@ pub(crate) struct InboxCase {
     title: String,
     child_safety: bool,
     assignee_name: String,
-    // When it opened, as "YYYY-MM-DD HH:MM" in UTC.
-    created: String,
+    /// When it opened, for `<time datetime>`.
+    created_at: String,
+    /// Django's `created_at|timesince`.
+    age: String,
 }
 
 #[derive(Serialize, TS)]
@@ -136,8 +137,17 @@ pub(crate) struct CaseNotice {
 #[ts(export)]
 pub(crate) struct CaseChatReport {
     room_id: String,
+    /// When the message was written, for `<time datetime>`; empty when unknown.
+    written_at: String,
+    /// The same as Django's `SHORT_DATETIME_FORMAT`.
+    written: String,
     body: String,
     author_name: String,
+    /// Django's `AgeBand` of the author; empty when the author's account is gone.
+    #[ts(type = "\"13_15\" | \"16_plus\" | \"unknown\" | \"\"")]
+    author_age_band: String,
+    /// Django's `author_joined_at|timesince`; empty when the author's account is gone.
+    author_account_age: String,
     reporter_name: String,
     reason: String,
 }
@@ -241,8 +251,11 @@ struct NoticeRow {
 #[derive(db::FromRow)]
 struct ReportRow {
     room_id: String,
+    written_at: Option<Stamp>,
     body: String,
     author_name: String,
+    author_age_band: Option<String>,
+    author_joined_at: Option<Stamp>,
     reporter_name: String,
     reporter_email: String,
     reason: String,
@@ -374,7 +387,8 @@ pub(crate) async fn heading(case_id: i64) -> laravel::Result<(Option<i64>, Strin
     Ok((thread.and_then(|(thread_id,)| thread_id), case.kind, case.title))
 }
 
-fn inbox_row(row: CaseRow) -> InboxCase {
+fn inbox_row(context: &Context, row: CaseRow) -> InboxCase {
+    let created = row.created_at.timestamp();
     InboxCase {
         kind: kind_of(&row),
         reference: reference(row.id),
@@ -382,7 +396,38 @@ fn inbox_row(row: CaseRow) -> InboxCase {
         title: row.title,
         child_safety: row.child_safety,
         assignee_name: row.assignee_name.unwrap_or_default(),
-        created: minutes(&row.created_at),
+        created_at: created.map_or_default(|at| at.to_string()),
+        age: created.map_or_default(|at| crate::dates::timesince(context.locale, at, context.now)),
+    }
+}
+
+/// Django's `SHORT_DATETIME_FORMAT` in the reader's language and zone.
+fn short_datetime(context: &Context, stored: &Stamp) -> String {
+    let format = match context.locale {
+        Locale::Pl => "d-m-Y H:i",
+        Locale::En => "m/d/Y P",
+    };
+    context
+        .local(stored.as_str())
+        .map_or_default(|at| crate::dates::render(context.locale, &at, format))
+}
+
+fn chat_report(context: &Context, report: ReportRow) -> CaseChatReport {
+    let written = report.written_at.as_ref();
+    CaseChatReport {
+        written_at: written.and_then(Stamp::timestamp).map_or_default(|at| at.to_string()),
+        written: written.map_or_default(|at| short_datetime(context, at)),
+        author_account_age: report
+            .author_joined_at
+            .as_ref()
+            .and_then(Stamp::timestamp)
+            .map_or_default(|at| crate::dates::timesince(context.locale, at, context.now)),
+        author_age_band: report.author_age_band.unwrap_or_default(),
+        room_id: report.room_id,
+        body: report.body,
+        author_name: report.author_name,
+        reporter_name: report.reporter_name,
+        reason: report.reason,
     }
 }
 
@@ -398,7 +443,9 @@ async fn notices_of(case_id: i64) -> laravel::Result<Vec<NoticeRow>> {
 
 async fn reports_of(case_id: i64) -> laravel::Result<Vec<ReportRow>> {
     db::query!(
-        "SELECT r.room_id AS room_id, r.body AS body, COALESCE(NULLIF(r.author_name, ''), au.name, '') AS author_name,
+        "SELECT r.room_id AS room_id, r.written_at AS written_at, r.body AS body,
+                COALESCE(NULLIF(r.author_name, ''), au.name, '') AS author_name,
+                au.age_band AS author_age_band, au.date_joined AS author_joined_at,
                 ru.name AS reporter_name, ru.email AS reporter_email, r.reason AS reason, r.status AS status,
                 r.decision AS decision, r.ground AS ground, r.decision_text AS decision_text
            FROM parley_report r JOIN \"user\" ru ON ru.id = r.reporter_id
@@ -613,16 +660,7 @@ async fn detail(
                 reporter_name: notice.reporter_name,
             })
             .collect(),
-        chat_reports: reports
-            .into_iter()
-            .map(|report| CaseChatReport {
-                room_id: report.room_id,
-                body: report.body,
-                author_name: report.author_name,
-                reporter_name: report.reporter_name,
-                reason: report.reason,
-            })
-            .collect(),
+        chat_reports: reports.into_iter().map(|report| chat_report(context, report)).collect(),
         decidable,
         decisions: choices(locale, &DECISIONS, decision_label),
         grounds: choices(locale, &GROUNDS, ground_label),
@@ -635,15 +673,9 @@ async fn detail(
 #[laravel::query]
 pub(crate) struct InboxQuery {
     status: Option<String>,
-    page: Option<i64>,
 }
 
-async fn render(
-    context: &Context,
-    status: CaseStatus,
-    page: i64,
-    detail: Option<CaseDetail>,
-) -> laravel::Result<Response> {
+async fn render(context: &Context, status: CaseStatus, detail: Option<CaseDetail>) -> laravel::Result<Response> {
     let counts: Vec<(String, i64)> = {
         #[derive(db::FromRow)]
         struct Count {
@@ -666,20 +698,19 @@ async fn render(
         })
         .collect();
     let total = tabs.iter().find(|tab| tab.status == status).map_or(0, |tab| tab.count);
-    let pages = total.saturating_add(PAGE_SIZE - 1) / PAGE_SIZE;
-    let page = page.clamp(1, pages.max(1));
-    let offset = page.saturating_sub(1).saturating_mul(PAGE_SIZE);
+    // Django's `windowed_pagination_context`: this request's `page` and `page_size`.
+    let pages = pages(&query_pairs(context.query.as_deref()), total);
     let wanted = status.as_str();
     let rows: Vec<CaseRow> = db::default_connection()?
         .query(case_select!(
             "WHERE c.status = $1 ORDER BY child_safety DESC, c.created_at DESC, c.id DESC LIMIT $2 OFFSET $3"
         ))
         .bind(wanted)
-        .bind(PAGE_SIZE)
-        .bind(offset)
+        .bind(pages.per_page())
+        .bind(pages.offset())
         .select_as()
         .await?;
-    let cases: Vec<InboxCase> = rows.into_iter().map(inbox_row).collect();
+    let cases: Vec<InboxCase> = rows.into_iter().map(|row| inbox_row(context, row)).collect();
     let faq = crate::markdown::to_html(
         &std::fs::read_to_string("../src/ludamus/content/moderation-faq.md").unwrap_or_default(),
     );
@@ -696,9 +727,10 @@ async fn render(
         None => String::new(),
     };
     let shell = shell(context).await?;
+    let full_path = context.full_path();
     Ok(inertia::render(
         "Staff/Cases",
-        props! { shell, tabs, status, cases, page, pages, faq, detail, parleyRoom => parley_room },
+        props! { shell, tabs, status, cases, pages, fullPath => full_path, faq, detail, parleyRoom => parley_room },
     )
     .into_response())
 }
@@ -707,7 +739,7 @@ pub(crate) async fn index(Query(query): Query<InboxQuery>, request: Request) -> 
     let context = Context::load(&request).await?;
     staff_member(&context).await?;
     let status = CaseStatus::parse(query.status.as_deref().unwrap_or_default());
-    render(&context, status, query.page.unwrap_or(1), None).await
+    render(&context, status, None).await
 }
 
 /// The decision form's choices so far, which the statement preview reads.
@@ -746,7 +778,7 @@ pub(crate) async fn show(
     let form = echo_from(&values);
     let detail = detail(&context, case_id, form, None).await?;
     let status = detail.status;
-    render(&context, status, 1, Some(detail)).await
+    render(&context, status, Some(detail)).await
 }
 
 fn to_case(case_id: i64) -> Response {
@@ -768,7 +800,7 @@ pub(crate) async fn reply(Params(case_id): Params<i64>, request: Request) -> lar
         };
         let detail = detail(&context, case_id, echo_from(&HashMap::new()), Some(message)).await?;
         let status = detail.status;
-        return render(&context, status, 1, Some(detail)).await;
+        return render(&context, status, Some(detail)).await;
     }
     let case = read_case(case_id).await?;
     let notices = notices_of(case_id).await?;
@@ -1031,7 +1063,7 @@ pub(crate) async fn decide(Params(case_id): Params<i64>, request: Request) -> la
     if !form.errors.is_empty() {
         let detail = detail(&context, case_id, form, None).await?;
         let status = detail.status;
-        return render(&context, status, 1, Some(detail)).await;
+        return render(&context, status, Some(detail)).await;
     }
     read_case(case_id).await?;
     let notices: Vec<NoticeRow> = notices_of(case_id)
@@ -1067,7 +1099,7 @@ pub(crate) async fn decide(Params(case_id): Params<i64>, request: Request) -> la
             );
             let detail = detail(&context, case_id, form, None).await?;
             let status = detail.status;
-            return render(&context, status, 1, Some(detail)).await;
+            return render(&context, status, Some(detail)).await;
         }
         Some(user_id)
     };

@@ -7,7 +7,7 @@ import io
 import json
 import os
 import sys
-from datetime import datetime, time, timedelta
+from datetime import UTC, datetime, time, timedelta
 from importlib import import_module
 from pathlib import Path
 from urllib.parse import urlparse
@@ -47,7 +47,9 @@ from ludamus.links.db.django.models import (
     EventIntegration,
     EventProposalSettings,
     Facilitator,
+    ModerationCase,
     Notification,
+    ParleyReport,
     PayoutAccount,
     PersonalDataField,
     ProposalCategory,
@@ -341,6 +343,23 @@ def _create_avatar_upload_scenario() -> None:
     )
 
 
+def _create_avatar_drop_scenario() -> None:
+    """Seed a user of its own for avatar-drop.auth.spec, which sets their photo."""
+    dropper = User.objects.create_user(
+        username="e2e-avatar-drop",
+        email="e2e-avatar-drop@test.local",
+        password="e2e-avatar-drop-123",
+        name="Juno Drift",
+        slug="e2e-avatar-drop",
+        age_band=AgeBand.SIXTEEN_PLUS,
+    )
+    _write_storage_state(
+        dropper,
+        domain=_cookie_domain(),
+        path=REPO_ROOT / "tests" / "e2e" / ".auth-state-avatar-drop.json",
+    )
+
+
 def _create_party_companion_scenario() -> None:
     """Seed a party leader with one companion, for party-companion.auth.spec.
 
@@ -365,6 +384,34 @@ def _create_party_companion_scenario() -> None:
         leader,
         domain=_cookie_domain(),
         path=REPO_ROOT / "tests" / "e2e" / ".auth-state-party-host.json",
+    )
+
+
+def _create_party_guest_companion_scenario() -> None:
+    """Seed a member with a claimable companion, for party-guest-companion.auth.spec.
+
+    The spec joins a party Oona Brisk founds for the run and brings this
+    companion along, so the guest manages someone in a party they do not lead.
+    """
+    guest = User.objects.create_user(
+        username="e2e-party-guest",
+        email="e2e-party-guest@test.local",
+        password="e2e-party-guest-123",
+        name="Wren Hollis",
+        slug="e2e-party-guest",
+    )
+    User.objects.create_user(
+        username="connected|e2e-party-guest-companion",
+        slug="e2e-party-guest-companion",
+        name="Fennel Hollis",
+        user_type=UserType.CONNECTED,
+        manager=guest,
+        claim_token="e2e-party-guest-companion-claim",
+    )
+    _write_storage_state(
+        guest,
+        domain=_cookie_domain(),
+        path=REPO_ROOT / "tests" / "e2e" / ".auth-state-party-guest.json",
     )
 
 
@@ -640,6 +687,85 @@ def _create_notifications_scenario() -> None:
         body="Bring your badge. Coffee is by the entrance.",
         url="",
     )
+
+
+def _create_notification_history_scenario() -> None:
+    """Seed a user with one unread and one read notification at known times.
+
+    Its own account, so the history spec's "Mark all read" touches no other
+    spec's bell.
+    """
+    user = User.objects.create_user(
+        username="e2e-notification-history",
+        email="e2e-notification-history@test.local",
+        password="e2e-notification-history-123",
+        name="E2E Notification History",
+        slug="e2e-notification-history",
+    )
+    _write_storage_state(
+        user,
+        domain=_cookie_domain(),
+        path=REPO_ROOT / "tests" / "e2e" / ".auth-state-notification-history.json",
+    )
+    unread = Notification.objects.create(
+        recipient=user,
+        kind=NotificationKind.WAITLIST_PROMOTED.value,
+        title="Harbour Night: your table moved to room 4",
+        body="",
+        url="",
+    )
+    read = Notification.objects.create(
+        recipient=user,
+        kind=NotificationKind.WAITLIST_PROMOTED.value,
+        title="Harbour Night: thanks for coming",
+        body="",
+        url="/events/",
+    )
+    sent = datetime(2026, 3, 14, 18, 30, tzinfo=UTC)
+    Notification.objects.filter(pk=unread.pk).update(
+        creation_time=sent + timedelta(days=1)
+    )
+    Notification.objects.filter(pk=read.pk).update(creation_time=sent, read_at=sent)
+
+
+def _create_staff_waiting_cases_scenario(sphere: Sphere) -> None:
+    """Seed the Waiting tab: one chat-report case and a page's worth more.
+
+    Waiting, so the specs that file and close open cases see none of these.
+    The chat report's author has an unconfirmed age and a fixed join date.
+    """
+    reporter = User.objects.create_user(
+        username="e2e-chat-reporter",
+        email="e2e-chat-reporter@test.local",
+        password="e2e-chat-reporter-123",
+        name="Ilse Marsh",
+        slug="e2e-chat-reporter",
+    )
+    author = User.objects.create_user(
+        username="e2e-chat-author",
+        email="e2e-chat-author@test.local",
+        password="e2e-chat-author-123",
+        name="Rook Tallow",
+        slug="e2e-chat-author",
+    )
+    User.objects.filter(pk=author.pk).update(
+        date_joined=datetime(2025, 1, 10, 12, 0, tzinfo=UTC)
+    )
+    case = ModerationCase.objects.create(status="waiting")
+    ParleyReport.objects.create(
+        sphere=sphere,
+        reporter=reporter,
+        room_id="sphere-e2e-lobby",
+        message_id=4242,
+        reason="Keeps asking players for their home address.",
+        reported_user=author,
+        author_name="Rook Tallow",
+        body="Where do you live? Send me your address.",
+        written_at=datetime(2026, 3, 14, 18, 30, tzinfo=UTC),
+        case=case,
+    )
+    for _ in range(11):
+        ModerationCase.objects.create(status="waiting")
 
 
 def _create_mention_mail_scenario() -> None:
@@ -2640,12 +2766,16 @@ def main() -> None:
     # A dedicated user with content + destination notifications, for the
     # notification overlay + list e2e.
     _create_notifications_scenario()
+    _create_notification_history_scenario()
+    _create_staff_waiting_cases_scenario(sphere)
     _create_mention_mail_scenario()
     _create_unlisted_and_team_scenario(sphere)
     _create_event_deletion_scenario()
 
     _create_party_companion_scenario()
+    _create_party_guest_companion_scenario()
     _create_avatar_upload_scenario()
+    _create_avatar_drop_scenario()
 
     # Seats held after the enrollment window shut, for the late-resignation e2e.
     _create_closed_enrollment_scenario(sphere, tester=tester)

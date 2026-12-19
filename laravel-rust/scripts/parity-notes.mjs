@@ -338,11 +338,6 @@ export const notes = [
   needless("url", "GET /brand", "a static brand sheet for the team, not linked from the app"),
   needless(
     "url",
-    "ANY /auth-error",
-    "Rust's Auth0 flow answers its failures on the page that asked (src/auth0.rs); nothing redirects here",
-  ),
-  needless(
-    "url",
     "ANY /landing",
     "the root sphere's `/` is the landing page for visitors (home in src/routes/web.rs)",
   ),

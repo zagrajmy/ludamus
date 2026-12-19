@@ -33,6 +33,8 @@ import {
   useConfirm,
   useUrlDialog,
 } from "../../layouts/Profile";
+import { Button } from "../../tessera/Button";
+import { Input } from "../../tessera/Input";
 
 const FOOTER = "modal-footer flex justify-end gap-2 border-t border-border px-6 py-3";
 
@@ -95,6 +97,82 @@ export function CreatePartyDialog({ t }: { t: (msgid: string) => string }) {
   );
 }
 
+/** Django's `invite-modal-<pk>` and `rename-modal-<pk>` on the parties list. */
+function LeaderDialogs({
+  party,
+  invite,
+  rename,
+  t,
+}: {
+  party: PartySummary;
+  invite: ReturnType<typeof useUrlDialog>;
+  rename: ReturnType<typeof useUrlDialog>;
+  t: (msgid: string) => string;
+}) {
+  const base = `/crowd/profile/parties/${party.id}`;
+  return (
+    <>
+      <dialog
+        ref={invite.ref}
+        id={`invite-modal-${party.id}`}
+        className={DIALOG}
+        aria-labelledby={`invite-modal-${party.id}-title`}
+        onClose={invite.onClose}
+      >
+        <form action={`${base}/do/invite`} method="post" onSubmit={postForm}>
+          <div className="px-6 pt-5 pb-4">
+            <h3 id={`invite-modal-${party.id}-title`} className="font-semibold text-foreground">
+              {t("Invite a member")}
+            </h3>
+            <label className="mt-4 block">
+              <span className="block text-sm font-medium text-foreground mb-1.5">
+                {t("Email or Discord username")}
+              </span>
+              <Input name="identifier" required />
+              <span className="block text-xs text-foreground-muted mt-1.5">
+                {t("Their account email, or the Discord username they signed up with.")}
+              </span>
+            </label>
+          </div>
+          <div className={FOOTER}>
+            <Button variant="secondary" size="btn" type="button" onClick={invite.close}>
+              {t("Cancel")}
+            </Button>
+            <Button size="btn">{t("Send invite")}</Button>
+          </div>
+        </form>
+      </dialog>
+      <dialog
+        ref={rename.ref}
+        id={`rename-modal-${party.id}`}
+        className={DIALOG}
+        aria-labelledby={`rename-modal-${party.id}-title`}
+        onClose={rename.onClose}
+      >
+        <form action={`${base}/do/rename`} method="post" onSubmit={postForm}>
+          <div className="px-6 pt-5 pb-4">
+            <h3 id={`rename-modal-${party.id}-title`} className="font-semibold text-foreground">
+              {t("Rename party")}
+            </h3>
+            <label className="mt-4 block">
+              <span className="block text-sm font-medium text-foreground mb-1.5">
+                {t("Party name")}
+              </span>
+              <Input name="name" defaultValue={party.name} maxLength={255} required />
+            </label>
+          </div>
+          <div className={FOOTER}>
+            <Button variant="secondary" size="btn" type="button" onClick={rename.close}>
+              {t("Cancel")}
+            </Button>
+            <Button size="btn">{t("Save name")}</Button>
+          </div>
+        </form>
+      </dialog>
+    </>
+  );
+}
+
 function PartyCard({
   party,
   stackLimit,
@@ -109,6 +187,8 @@ function PartyCard({
   onDelete: () => void;
 }) {
   const [menu, setMenu] = useState(false);
+  const invite = useUrlDialog("invite", String(party.id));
+  const rename = useUrlDialog("rename", String(party.id));
   const active = party.members.filter((member) => member.status === "active");
   const stack = active.slice(0, stackLimit);
   const overflow = Math.max(0, active.length - stackLimit);
@@ -151,7 +231,16 @@ function PartyCard({
         <div className="order-2 flex items-start gap-1.5 justify-end sm:order-3 sm:items-center">
           {party.isLeader ? (
             <>
-              <a href={url} className="btn btn-secondary px-3 py-2 text-sm rounded-xl">
+              <a
+                href={`?invite=${party.id}`}
+                className="btn btn-secondary px-3 py-2 text-sm rounded-xl"
+                aria-controls={`invite-modal-${party.id}`}
+                aria-haspopup="dialog"
+                onClick={(event) => {
+                  event.preventDefault();
+                  invite.open();
+                }}
+              >
                 <Icon icon={userPlusOutline} className="w-4 h-4" />
                 {t("Invite")}
               </a>
@@ -173,8 +262,15 @@ function PartyCard({
                 >
                   <div className="w-44 rounded-lg border border-border bg-bg-secondary overflow-hidden shadow-(--shadow-elevated)">
                     <a
-                      href={`${url}?rename=1`}
+                      href={`?rename=${party.id}`}
                       className="flex w-full items-center gap-2 px-3.5 py-2.5 text-sm text-left text-foreground-secondary hover:bg-bg-tertiary"
+                      aria-controls={`rename-modal-${party.id}`}
+                      aria-haspopup="dialog"
+                      onClick={(event) => {
+                        event.preventDefault();
+                        setMenu(false);
+                        rename.open();
+                      }}
                     >
                       <Icon icon={pencilOutline} className="w-4 h-4 opacity-60" />
                       {t("Rename")}
@@ -209,6 +305,7 @@ function PartyCard({
           )}
         </div>
       </div>
+      {party.isLeader && <LeaderDialogs party={party} invite={invite} rename={rename} t={t} />}
     </div>
   );
 }
