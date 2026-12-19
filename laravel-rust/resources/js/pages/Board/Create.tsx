@@ -14,6 +14,7 @@ import { Shell, type ShellProps } from "../../layouts/Shell";
 import { Button } from "../../tessera/Button";
 import { TesseraCombobox } from "../../tessera/Combobox";
 import { FieldError, FieldScope, HelpText } from "../../tessera/Field";
+import { Dropzone, type Picked } from "../../tessera/FileInput";
 import { Input } from "../../tessera/Input";
 import { Label, Legend } from "../../tessera/Label";
 import { Radio } from "../../tessera/Radio";
@@ -26,7 +27,7 @@ const RADIO = "flex items-center gap-2 text-sm text-foreground";
 const ERROR = "mt-1 text-sm text-danger";
 const HELP = "mt-1 text-xs text-foreground-muted";
 
-/** Django's `board/create.html` and `board/edit.html`, without the header image. */
+/** Django's `board/create.html` and `board/edit.html`. */
 export default function Create({
   shell,
   contacts,
@@ -47,23 +48,28 @@ export default function Create({
   const { t } = translator(shell.locale);
   const errors = (usePage().props.errors ?? {}) as Record<string, string>;
   const [busy, setBusy] = useState(false);
+  const [header, setHeader] = useState<Picked>({ file: null, clear: false });
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = event.currentTarget;
     const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
     const data = new FormData(form);
     if (submitter?.name) data.set(submitter.name, submitter.value);
+    const payload: Record<string, string | string[] | File> = {};
+    for (const [key, value] of data) {
+      if (typeof value === "string" && key !== "tags") payload[key] = value;
+    }
     // The picked tags post as one repeated field.
-    router.post(
-      values?.action ?? "/board/create/",
-      { ...Object.fromEntries(data), tags: data.getAll("tags") },
-      {
-        preserveState: true,
-        preserveScroll: true,
-        onStart: () => setBusy(true),
-        onFinish: () => setBusy(false),
-      },
-    );
+    payload.tags = data.getAll("tags").filter((tag): tag is string => typeof tag === "string");
+    if (header.file) payload.header_image = header.file;
+    else if (header.clear) payload["header_image-clear"] = "on";
+    router.post(values?.action ?? "/board/create/", payload, {
+      forceFormData: true,
+      preserveState: true,
+      preserveScroll: true,
+      onStart: () => setBusy(true),
+      onFinish: () => setBusy(false),
+    });
   };
   const field = (key: string) => (key === "whenText" ? "when_text" : key);
   const initial = (key: keyof ListingFormValues) => {
@@ -255,6 +261,28 @@ export default function Create({
               <HelpText bare className={HELP} />
               <FieldError bare className={ERROR} />
             </FieldScope>
+          </div>
+          <div>
+            <Label bare htmlFor="id_header_image" className={LABEL}>
+              {t("Cover image")}
+            </Label>
+            <Dropzone
+              id="id_header_image"
+              name="header_image"
+              label={t("Cover image")}
+              accept="image/jpeg,image/png,image/webp,image/avif"
+              initialUrl={values?.headerImageUrl ?? ""}
+              initialName={values?.headerImageName ?? ""}
+              error={errors.header_image}
+              crop="top-and-bottom"
+              onPick={setHeader}
+              t={t}
+            />
+            <p className={HELP}>
+              {t(
+                "1920×1080 (16:9) works best. We crop the top and bottom, so keep the subject in the middle and leave text out. Max 8 MB. JPG, PNG, WebP, or AVIF.",
+              )}
+            </p>
           </div>
           <div className="flex flex-wrap justify-end gap-2">
             <Link href={values?.cancelUrl ?? "/board/"} className="btn btn-ghost px-4 py-2 text-sm">

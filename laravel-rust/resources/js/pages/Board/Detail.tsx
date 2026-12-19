@@ -142,7 +142,7 @@ function RespondForm({ id, contacts, t }: { id: number; contacts: Choice[]; t: T
   );
 }
 
-/** Django's `board/detail.html`, without the party picker and editing. */
+/** Django's `board/detail.html`. */
 export default function Detail({
   shell,
   listing,
@@ -185,6 +185,15 @@ export default function Detail({
           <Icon icon={arrowLeftMini} className="size-4" />
           {t("Board")}
         </Link>
+        {listing.headerImageUrl && (
+          <img
+            src={listing.headerImageUrl}
+            alt=""
+            width={800}
+            height={400}
+            className="mt-4 aspect-[2/1] w-full rounded-2xl object-cover"
+          />
+        )}
         <p className="mt-4 flex flex-wrap items-center gap-3 text-sm font-medium text-coral-700 dark:text-coral-300">
           {seekingLabel(card, t)}
           <StatusBadge card={card} t={t} />

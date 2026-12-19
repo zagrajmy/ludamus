@@ -4,6 +4,8 @@
 use std::path::PathBuf;
 
 use laravel::config::Section;
+use laravel::http::UploadedFile;
+use laravel::validation::InvalidInput;
 
 use crate::gcs::Bucket;
 
@@ -192,6 +194,35 @@ pub(crate) fn problem(locale: crate::http::context::Locale, problem: &str) -> St
         }
         other => locale.t(other),
     }
+}
+
+/// The file to store for one upload field: a checked upload, `""` to remove the stored
+/// one, or `None` to keep it. A form that already failed stores nothing: the check still
+/// runs, so its refusal shows beside the others.
+pub(crate) async fn file_change(
+    locale: crate::http::context::Locale,
+    errors: &mut InvalidInput,
+    (field, folder): (&str, &str),
+    upload: (Option<&UploadedFile>, bool),
+    check: fn(&[u8]) -> Result<(), &'static str>,
+) -> laravel::Result<Option<(String, String)>> {
+    let (file, clear) = upload;
+    if let Some(file) = file {
+        let bytes = file.bytes().await.map_err(|error| {
+            tracing::warn!(%error, field, "upload unreadable");
+            laravel::abort(400)
+        })?;
+        if let Err(refusal) = check(&bytes) {
+            errors.add(field, problem(locale, refusal));
+            return Ok(None);
+        }
+        if !errors.is_empty() {
+            return Ok(None);
+        }
+        let name = file.client_name().chars().take(255).collect::<String>();
+        return Ok(Some((store(folder, &name, &bytes).await?, name)));
+    }
+    Ok(clear.then(|| (String::new(), String::new())))
 }
 
 /// Django's media settings: `MEDIA_ROOT` on disk, or the bucket the three `GS_` settings name.

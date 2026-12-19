@@ -18,7 +18,7 @@ use crate::http::context::parse_stored;
 use crate::http::context::stored;
 use crate::http::handlers::enroll;
 use crate::http::handlers::event::duration_label;
-use crate::http::handlers::panel_event_settings::{checked, file_change, media_url};
+use crate::http::handlers::panel_event_settings::{checked, media_url};
 use crate::http::handlers::panel_proposal_answers as answers;
 use crate::http::panel::{Named, Panel, panel, safe_next};
 use crate::http::shell::encode_next;
@@ -579,8 +579,8 @@ async fn clean(panel: &Panel, input: ProposalInput, typed: &Input) -> laravel::R
     let facilitator_ids = owned_ids(&input.facilitator_ids, &facilitators(event_id).await?);
     let track_ids = owned_ids(&input.track_ids, &tracks(event_id).await?);
     let upload = (input.cover_image.as_ref(), checked(input.cover_image_clear.as_deref()));
-    let cover = file_change(
-        panel,
+    let cover = uploads::file_change(
+        panel.context.locale,
         &mut errors,
         ("cover_image", "sessions"),
         upload,

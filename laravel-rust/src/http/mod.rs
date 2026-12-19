@@ -12,6 +12,7 @@ pub(crate) mod handlers {
     pub(crate) mod billing_hook;
     pub(crate) mod board;
     pub(crate) mod board_edit;
+    pub(crate) mod board_facets;
     pub(crate) mod board_responses;
     pub(crate) mod bookmark;
     pub(crate) mod command_menu;
