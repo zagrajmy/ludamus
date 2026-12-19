@@ -6,6 +6,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use laravel::db;
+use laravel::head::{self, Head};
 use laravel::inertia::props;
 use laravel::prelude::*;
 use laravel::time::civil::Date;
@@ -250,12 +251,8 @@ struct Card {
     status: &'static str,
     #[ts(type = "\"available\" | \"ended\" | \"full\" | \"in-progress\" | \"no-enrollment\" | \"unavailable\"")]
     availability: &'static str,
-    takes_enrollment: bool,
-    enrolled: i64,
-    waiting: i64,
-    limit: i64,
-    spots_left: i64,
-    scarce: bool,
+    #[serde(flatten)]
+    seating: Seating,
     ended: bool,
     bookmarks: i64,
     faces: Vec<Face>,
@@ -1276,6 +1273,21 @@ fn track_names(row: &SessionRow) -> Vec<String> {
         .map_or_default(|tracks| tracks.split(UNIT).map(str::to_owned).collect())
 }
 
+/// The seats of a session and whether the viewer may take one now.
+#[derive(Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+struct Seating {
+    takes_enrollment: bool,
+    /// Django's `is_enrollment_available`: a window that can seat the session is open to the
+    /// viewer now.
+    enrollment_open: bool,
+    enrolled: i64,
+    waiting: i64,
+    limit: i64,
+    spots_left: i64,
+    scarce: bool,
+}
+
 /// Where a session sits, as the card shows it and the rooms grid orders it.
 #[derive(Serialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -1332,15 +1344,20 @@ impl<'a> CardShaper<'a> {
         }
     }
 
+    /// Django's `access.seats(...)`: one of the windows that can seat the session is open to
+    /// the viewer now.
+    fn enrollment_open(&self, row: &SessionRow) -> bool {
+        row.eligible_windows
+            .split(',')
+            .filter_map(|id| id.parse::<i64>().ok())
+            .any(|id| self.programme.access.open_window_ids.contains(&id))
+    }
+
     /// Django's `session_availability`: what the card's enrollment control says.
     fn availability(&self, row: &SessionRow, limit: i64, ended: bool, is_ongoing: bool) -> &'static str {
         let access = &self.programme.access;
         let takes_enrollment = row.participants_limit > 0;
-        let open = row
-            .eligible_windows
-            .split(',')
-            .filter_map(|id| id.parse::<i64>().ok())
-            .any(|id| access.open_window_ids.contains(&id));
+        let open = self.enrollment_open(row);
         if ended {
             "ended"
         } else if access.limits_to_end_time && is_ongoing {
@@ -1448,12 +1465,15 @@ impl<'a> CardShaper<'a> {
             when_label: dates::render(locale, &local_start, "l, j F"),
             status,
             availability,
-            takes_enrollment,
-            enrolled: row.enrolled,
-            waiting: row.waiting,
-            limit,
-            spots_left,
-            scarce: limit != 0 && spots_left.saturating_mul(SCARCE_ONE_IN) < limit,
+            seating: Seating {
+                takes_enrollment,
+                enrollment_open: self.enrollment_open(&row),
+                enrolled: row.enrolled,
+                waiting: row.waiting,
+                limit,
+                spots_left,
+                scarce: limit != 0 && spots_left.saturating_mul(SCARCE_ONE_IN) < limit,
+            },
             ended,
             bookmarks: if self.programme.compact { row.bookmarks } else { 0 },
             faces: self.faces(row.id),
@@ -1614,6 +1634,10 @@ fn hero(context: &Context, event: &EventRow, moment: &EventMoment, access: &Acce
 /// The link preview: the shared session's when one is named, else the event's.
 fn preview_page(context: &Context, event: &EventRow, title: &str, shared: Option<&Card>, hero: &Hero) {
     let locale = context.locale;
+    if event.visibility == "unlisted" {
+        // Django's `event.html`: a link-only event stays out of search results.
+        head::merge(Head::new().meta("robots", "noindex"));
+    }
     if let Some(card) = shared {
         let description = session_preview(locale, &context.zone, card);
         set_preview(
@@ -1682,7 +1706,7 @@ pub(crate) async fn show(Params(slug): Params<String>, request: Request) -> lara
         .and_then(|roster| cards.iter().find(|card| card.id == roster.session_id));
     preview_page(&context, &event, &title, shared, &hero);
     let shell = shell(&context).await?;
-    let has_enrollable_sessions = cards.iter().any(|card| card.takes_enrollment);
+    let has_enrollable_sessions = cards.iter().any(|card| card.seating.takes_enrollment);
     let signed_in = context.viewer.is_some();
     let notices = programme.access.banners;
     let queue_event = QueueEvent {

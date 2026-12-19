@@ -560,7 +560,7 @@ export function SessionDialog({
           setLive={setLive}
         />
       )}
-      {session.takesEnrollment && !signedIn && (
+      {session.takesEnrollment && session.enrollmentOpen && !signedIn && (
         <div
           className="modal-footer-lg px-6 pt-4 flex items-center justify-between gap-2 border-t border-border shrink-0 bg-bg-secondary"
           data-morph="footer"

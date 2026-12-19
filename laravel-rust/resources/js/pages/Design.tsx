@@ -85,6 +85,7 @@ function overflowSession(): Session {
     status: "available",
     availability: "available",
     takesEnrollment: true,
+    enrollmentOpen: true,
     enrolled: 2,
     waiting: 0,
     limit: 6,

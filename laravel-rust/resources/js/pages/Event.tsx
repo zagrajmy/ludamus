@@ -128,6 +128,27 @@ function replaceParam(name: string, value: string | null) {
   globalThis.history.replaceState(globalThis.history.state, "", url);
 }
 
+const EDITING_TAGS = new Set(["INPUT", "SELECT", "TEXTAREA"]);
+
+/**
+ * Django's `event-print.ts`: Ctrl/Cmd+P goes to the print-ready schedule, since the
+ * interactive page prints badly. Not while the visitor types, which would drop the input.
+ */
+function usePrintShortcut(printUrl: string) {
+  useEffect(() => {
+    const onKeydown = (event: KeyboardEvent) => {
+      const combo = (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "p";
+      if (!combo || event.altKey || event.shiftKey) return;
+      const target = event.target instanceof HTMLElement ? event.target : null;
+      if (target && (target.isContentEditable || EDITING_TAGS.has(target.tagName))) return;
+      event.preventDefault();
+      globalThis.location.assign(printUrl);
+    };
+    document.addEventListener("keydown", onKeydown);
+    return () => document.removeEventListener("keydown", onKeydown);
+  }, [printUrl]);
+}
+
 function ProposeCta({ slug }: { slug: string }) {
   const { t } = useT();
   const [question, invitation] = t(
@@ -225,6 +246,7 @@ export default function Event({
       stop();
     };
   }, [compact, nowLabel]);
+  usePrintShortcut(hero.printUrl);
   useEffect(() => {
     document.dispatchEvent(new CustomEvent("schedule:filtered"));
   }, [visible, shownView]);
