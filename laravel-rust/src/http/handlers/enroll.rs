@@ -285,33 +285,6 @@ async fn passes(event_id: i64, email: &str, now: &Stamp) -> laravel::Result<i64>
     Ok(total)
 }
 
-/// The passes the open windows grant this address as stored, with no shop asked: what Django's
-/// promotion reads (`_slots_remaining`).
-async fn stored_passes(event_id: i64, email: &str, now: &Stamp) -> laravel::Result<i64> {
-    let domain = email
-        .rsplit_once('@')
-        .map_or_default(|(_, domain)| domain.to_lowercase());
-    let user: i64 = db::query!(
-        "SELECT COALESCE(SUM(uc.allowed_slots), 0) FROM user_enrollment_config uc
-           JOIN enrollment_config ec ON ec.id = uc.enrollment_config_id
-          WHERE ec.event_id = {event_id} AND ec.start_time <= {now} AND {now} < ec.end_time
-            AND uc.user_email = {email}"
-    )
-    .scalar::<i64>()
-    .await?
-    .unwrap_or(0);
-    let by_domain: i64 = db::query!(
-        "SELECT COALESCE(SUM(dc.allowed_slots_per_user), 0) FROM domain_enrollment_config dc
-           JOIN enrollment_config ec ON ec.id = dc.enrollment_config_id
-          WHERE ec.event_id = {event_id} AND ec.start_time <= {now} AND {now} < ec.end_time
-            AND dc.domain = {domain}"
-    )
-    .scalar::<i64>()
-    .await?
-    .unwrap_or(0);
-    Ok(user.saturating_add(by_domain))
-}
-
 async fn people(viewer_id: i64) -> laravel::Result<Vec<PersonRow>> {
     db::query!(
         "SELECT id, COALESCE(NULLIF(name, ''), username, '') AS name, email, is_active FROM \"user\"
@@ -886,14 +859,20 @@ fn requests(page: &Page, submitted: &HashMap<i64, String>, desired: bool) -> Vec
     cancels
 }
 
+/// Django's `_allowance` payers: the viewer and the companions they sponsor. A real party
+/// member's seat spends that member's own passes, never the viewer's.
+fn payers(page: &Page) -> impl Iterator<Item = &PersonRow> {
+    page.household
+        .iter()
+        .filter(|person| !page.members.contains_key(&person.id))
+}
+
 /// Django's `_allowance`: who would spend a pass, if the seating window asks for passes.
 fn newcomers<'a>(page: &'a Page, submitted: &HashMap<i64, String>) -> Option<Vec<&'a PersonRow>> {
     if !Policy::for_actor(&page.windows, page.actor_configured).requires_slot_allowance() {
         return None;
     }
-    let fresh: Vec<&PersonRow> = page
-        .household
-        .iter()
+    let fresh: Vec<&PersonRow> = payers(page)
         .filter(|person| match submitted.get(&person.id).map(String::as_str) {
             Some("enroll") => true,
             Some(INCLUDE) => !page.statuses.contains_key(&person.id),
@@ -910,7 +889,7 @@ async fn allowance_refusal(page: &Page, submitted: &HashMap<i64, String>) -> lar
     };
     let (event_id, payers) = (
         page.session.event_id,
-        page.household.iter().map(|p| p.id).collect::<Vec<_>>(),
+        payers(page).map(|person| person.id).collect::<Vec<_>>(),
     );
     let seated: Vec<i64> = db::query!(
         "SELECT DISTINCT p.user_id AS id FROM session_participant p JOIN session s ON s.id = p.session_id
@@ -1451,8 +1430,32 @@ async fn seated_among(tx: &mut db::AnyTransaction<'_>, event_id: i64, people: &[
     .collect())
 }
 
-/// Django's `slots_remaining` for one owner: unlimited unless a seating window lists their
-/// email, else their passes less the household members already seated.
+/// Django's `allowance_windows`: the windows whose passes a promotion spends. Those open now;
+/// once every one has closed, the last to end, so a waiter keeps the allowance they joined
+/// under. `[0]` when there is none, which matches no window.
+async fn allowance_windows(tx: &mut db::AnyTransaction<'_>, event_id: i64, now: &Stamp) -> laravel::Result<Vec<i64>> {
+    let open: Vec<Id> = db::query!(
+        tx,
+        "SELECT id FROM enrollment_config
+          WHERE event_id = {event_id} AND start_time <= {now} AND {now} < end_time ORDER BY id"
+    )
+    .select_as()
+    .await?;
+    if !open.is_empty() {
+        return Ok(open.into_iter().map(|row| row.id).collect());
+    }
+    let last: Option<Id> = db::query!(
+        tx,
+        "SELECT id FROM enrollment_config WHERE event_id = {event_id} AND end_time <= {now}
+          ORDER BY end_time DESC, id DESC LIMIT 1"
+    )
+    .select_one_as()
+    .await?;
+    Ok(vec![last.map_or(0, |row| row.id)])
+}
+
+/// Django's `slots_remaining` for one owner: unlimited unless a window grants passes to their
+/// address or its domain, else those passes less the household members already seated.
 async fn owner_slots(
     tx: &mut db::AnyTransaction<'_>,
     owner: i64,
@@ -1470,18 +1473,34 @@ async fn owner_slots(
     if email.is_empty() {
         return Ok(UNLIMITED_SLOTS);
     }
-    let configured = db::query!(
+    let windows = allowance_windows(tx, event_id, now).await?;
+    let by_address: Vec<(i64,)> = db::query!(
         tx,
-        "SELECT COUNT(*) FROM user_enrollment_config uc JOIN enrollment_config ec ON ec.id = uc.enrollment_config_id
-          WHERE ec.event_id = {event_id} AND ec.start_time <= {now} AND {now} < ec.end_time AND uc.user_email = {email}"
+        "SELECT allowed_slots FROM user_enrollment_config
+          WHERE enrollment_config_id IN ({...windows}) AND user_email = {email}"
     )
-    .scalar::<i64>()
-    .await?
-    .unwrap_or(0);
-    if configured == 0 {
+    .select_as()
+    .await?;
+    // Django's `email_domain`: what follows the first `@`, as typed.
+    let domain = email.split('@').nth(1).unwrap_or_default();
+    let by_domain: Vec<(i64,)> = if domain.is_empty() {
+        Vec::new()
+    } else {
+        db::query!(
+            tx,
+            "SELECT allowed_slots_per_user FROM domain_enrollment_config
+              WHERE enrollment_config_id IN ({...windows}) AND domain = {domain}"
+        )
+        .select_as()
+        .await?
+    };
+    if by_address.is_empty() && by_domain.is_empty() {
         return Ok(UNLIMITED_SLOTS);
     }
-    let allowed = stored_passes(event_id, &email, now).await?;
+    let allowed = by_address
+        .iter()
+        .chain(&by_domain)
+        .fold(0_i64, |sum, (slots,)| sum.saturating_add(*slots));
     let household: Vec<Id> = db::query!(
         tx,
         "SELECT id FROM \"user\" WHERE id = {owner} OR (user_type = 'connected' AND manager_id = {owner})"

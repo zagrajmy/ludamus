@@ -502,6 +502,90 @@ mod seats {
         Ok(())
     }
 
+    /// Racer 1's two companions (no passes stored yet): 11 holds a seat in session 2 and 12
+    /// waits in session 1, whose one seat racer 2 holds.
+    async fn one_companion_seated_and_one_waiting() -> laravel::Result<()> {
+        insert_companions_with_one_pass(1).await?;
+        db::query!("DELETE FROM user_enrollment_config").update().await?;
+        insert_session(1, 1, "2998-05-01 10:00:00", "2998-05-01 11:00:00").await?;
+        insert_session(2, 1, "2998-05-02 10:00:00", "2998-05-02 11:00:00").await?;
+        insert_participant(1, 2, "confirmed").await?;
+        insert_participant(2, 11, "confirmed").await?;
+        insert_participant(1, 12, "waiting").await
+    }
+
+    async fn status_of_the_waiter() -> laravel::Result<i64> {
+        confirmed(
+            "SELECT COUNT(*) FROM session_participant WHERE user_id = 12 AND status = 'confirmed' AND $1 = 1",
+            1,
+        )
+        .await
+    }
+
+    /// Django's `_allowance`: the leader's passes cover the leader and their companions. A real
+    /// member's seat does not spend them, so a leader whose one pass is in use still seats a member.
+    #[laravel::test(app = seats_app)]
+    async fn a_leader_out_of_passes_still_seats_a_real_member(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_session(1, 5, "2998-05-01 10:00:00", "2998-05-01 11:00:00").await?;
+        insert_session(2, 5, "2998-05-02 10:00:00", "2998-05-02 11:00:00").await?;
+        db::query!(
+            "INSERT INTO user_enrollment_config (id, user_email, allowed_slots, fetched_from_api, enrollment_config_id)
+             VALUES (1, 'racer1@seats.test', 1, FALSE, 1), (2, 'racer2@seats.test', 1, FALSE, 1);
+             UPDATE enrollment_config SET restrict_to_configured_users = TRUE WHERE id = 1;"
+        )
+        .unprepared()
+        .await?;
+        insert_participant(2, 1, "confirmed").await?;
+        insert_party(1, &[(2, "accept_by_default")]).await?;
+
+        enroll_members(&app, 1, 1, &[2]).await.assert_redirect_to("/event/con/");
+
+        let rows = statuses_of(1).await?;
+        assert_eq!(rows.len(), 1, "{rows:?}");
+        assert_eq!((rows[0].0, rows[0].1.as_str()), (2, "confirmed"));
+        Ok(())
+    }
+
+    /// Django's `_allowed_slots`: passes granted to an email domain count as the owner's, so a
+    /// freed seat does not go to a companion of an owner whose one pass is in use.
+    #[laravel::test(app = seats_app)]
+    async fn a_freed_seat_respects_passes_granted_to_a_domain(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        one_companion_seated_and_one_waiting().await?;
+        db::query!(
+            "INSERT INTO domain_enrollment_config (id, domain, allowed_slots_per_user, enrollment_config_id)
+             VALUES (1, 'seats.test', 1, 1)"
+        )
+        .insert()
+        .await?;
+
+        cancel(&app, 1, 2).await.assert_status(200);
+
+        assert_eq!(status_of_the_waiter().await?, 0, "the owner's one pass is in use");
+        Ok(())
+    }
+
+    /// Django's `allowance_windows`: once every window has closed, the last to end still sets
+    /// the passes a promotion spends.
+    #[laravel::test(app = seats_app)]
+    async fn a_freed_seat_respects_the_last_window_after_it_closed(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        one_companion_seated_and_one_waiting().await?;
+        db::query!(
+            "INSERT INTO user_enrollment_config (id, user_email, allowed_slots, fetched_from_api, enrollment_config_id)
+             VALUES (1, 'racer1@seats.test', 1, FALSE, 1);
+             UPDATE enrollment_config SET end_time = '2001-01-01 00:00:00' WHERE id = 1;"
+        )
+        .unprepared()
+        .await?;
+
+        cancel(&app, 1, 2).await.assert_status(200);
+
+        assert_eq!(status_of_the_waiter().await?, 0, "the owner's one pass is in use");
+        Ok(())
+    }
+
     /// Racer `leader`'s party 1, with `members` joined as `(user id, consent mode)`.
     async fn insert_party(leader: i64, members: &[(i64, &str)]) -> laravel::Result<()> {
         db::query!(
