@@ -584,6 +584,7 @@ async fn claim(worker: &str, now: Timestamp) -> laravel::Result<Option<Claimed>>
     if due == 0 {
         return Ok(None);
     }
+    bury_spent(&at).await?;
     let until = stored(now.checked_add(LEASE).unwrap_or(now));
     if db::default_connection()?.driver() == db::Driver::Postgres {
         // NOTE: a row another worker is claiming is passed over, not waited on and then lost.
@@ -609,15 +610,26 @@ async fn claim(worker: &str, now: Timestamp) -> laravel::Result<Option<Claimed>>
     .await
 }
 
-/// Runs every job due at `now`, one at a time, and returns how many it finished.
+/// Runs every job due at `start`, one at a time, and returns how many it finished.
 ///
 /// # Errors
 ///
 /// Returns a database error from claiming or settling a job; a job's own failure is recorded on
 /// its row instead.
-pub async fn run_due(worker: &str, now: Timestamp) -> laravel::Result<usize> {
+pub async fn run_due(worker: &str, start: Timestamp) -> laravel::Result<usize> {
     let mut finished: usize = 0;
-    while let Some(claimed) = claim(worker, now).await? {
+    let began = std::time::Instant::now();
+    loop {
+        // SAFETY: the drain's clock moves with the work. A lease counted from the moment the
+        // drain began is already over for every job claimed five minutes in, and another tick
+        // would run each of them a second time while this one still does.
+        let now = SignedDuration::try_from(began.elapsed())
+            .ok()
+            .and_then(|spent| start.checked_add(spent).ok())
+            .unwrap_or(start);
+        let Some(claimed) = claim(worker, now).await? else {
+            break;
+        };
         let id = claimed.id;
         let job: Job = match serde_json::from_str(&claimed.payload) {
             Ok(job) => job,
@@ -734,6 +746,23 @@ async fn retry(claimed: &Claimed, worker: &str, job: &Job, error: &str, now: Tim
     )
     .update()
     .await?;
+    Ok(())
+}
+
+/// A job whose lease lapsed on its last attempt took its process down each time, or outran the
+/// lease each time: it is buried, not handed to one more worker. Sweeps are never buried.
+async fn bury_spent(at: &Stamp) -> laravel::Result<()> {
+    let buried = db::query!(
+        "UPDATE rust_job SET state = 'dead', locked_by = NULL, locked_until = NULL,
+                last_error = 'the lease lapsed on the last attempt'
+          WHERE state = 'running' AND locked_until <= {at} AND attempts >= {MAX_ATTEMPTS}
+            AND (dedupe_key IS NULL OR dedupe_key NOT LIKE 'sweep:%')"
+    )
+    .update()
+    .await?;
+    if buried > 0 {
+        tracing::error!(buried, "jobs are dead: the lease lapsed on the last attempt");
+    }
     Ok(())
 }
 
@@ -978,7 +1007,7 @@ async fn printables_reminders(now: Timestamp) -> laravel::Result<u64> {
     let due: Vec<PrintablesDue> = db::query!(
         "SELECT e.id AS id, e.name AS name, e.slug AS slug, d.domain AS domain
            FROM event e JOIN sphere s ON s.id = e.sphere_id JOIN django_site d ON d.id = s.site_id
-          WHERE e.start_time > {at} AND e.start_time <= {until}
+          WHERE e.start_time > {at} AND e.start_time <= {until} AND e.deleted_at IS NULL
             AND e.printables_last_printed_at IS NULL AND e.printables_reminder_sent_at IS NULL
             AND EXISTS (SELECT 1 FROM sphere_managers m WHERE m.sphere_id = e.sphere_id AND m.role = 'manager')
           ORDER BY e.id"
@@ -1056,7 +1085,7 @@ struct Waiting {
 }
 
 /// Django's `ListingService.close_stale`: open listings past their 30 days close, and everyone
-/// still waiting on one hears they weren't chosen (in the bell only, as Django's `_ring_board`).
+/// still waiting on one hears they weren't chosen.
 async fn close_stale_listings(now: Timestamp) -> laravel::Result<u64> {
     let cutoff = days_before(now, LISTING_OPEN_DAYS);
     let at = stored(now);
@@ -1074,6 +1103,13 @@ async fn close_stale_listings(now: Timestamp) -> laravel::Result<u64> {
     db::query!("UPDATE listing SET status = 'closed' WHERE id IN ({...ids})")
         .update()
         .await?;
+    dismiss_waiting_responders(ids, &at).await?;
+    Ok(u64::try_from(closed.len()).unwrap_or(u64::MAX))
+}
+
+/// Django's `_dismiss_waiting`: everyone still waiting on these closed listings is marked not
+/// chosen and hears so (in the bell only, as Django's `_ring_board`).
+pub(crate) async fn dismiss_waiting_responders(ids: &[i64], at: &Stamp) -> laravel::Result<()> {
     let waiting: Vec<Waiting> = db::query!(
         "SELECT r.user_id AS user_id, r.listing_id AS listing_id, l.title AS title, u.language AS language
            FROM listing_response r JOIN listing l ON l.id = r.listing_id JOIN \"user\" u ON u.id = r.user_id
@@ -1109,7 +1145,7 @@ async fn close_stale_listings(now: Timestamp) -> laravel::Result<u64> {
         .insert()
         .await?;
     }
-    Ok(u64::try_from(closed.len()).unwrap_or(u64::MAX))
+    Ok(())
 }
 
 /// Django's `absolute_url(…, domain=ROOT_DOMAIN)`: the first site's domain.

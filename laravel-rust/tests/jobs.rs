@@ -296,6 +296,30 @@ mod runner {
         Ok(())
     }
 
+    /// A job that took its worker down on every attempt is not handed to one more worker.
+    #[laravel::test(app = jobs_app)]
+    async fn a_job_whose_lease_lapsed_on_the_last_attempt_is_dead(_app: Application) -> laravel::Result<()> {
+        seed().await?;
+        jobs::enqueue(&mail_to("player@example.com"), at(0)).await?;
+        let spent = MAX_ATTEMPTS;
+        db::query!(
+            "UPDATE rust_job SET state = 'running', attempts = {spent}, locked_by = 'dead-worker',
+                    locked_until = '2030-03-17 17:51:40.000000'"
+        )
+        .update()
+        .await?;
+
+        assert_eq!(jobs::run_due("worker", at(6)).await?, 0, "nobody runs it again");
+
+        let dead = db::query!("SELECT COUNT(*) FROM rust_job WHERE state = 'dead'")
+            .scalar::<i64>()
+            .await?
+            .unwrap_or(0);
+        assert_eq!(dead, 1, "the row is kept as dead");
+        assert_eq!(sent().await?, 0, "and no mail goes");
+        Ok(())
+    }
+
     #[laravel::test(app = jobs_app)]
     async fn a_sweep_reschedules_itself_and_keeps_one_row(_app: Application) -> laravel::Result<()> {
         seed().await?;

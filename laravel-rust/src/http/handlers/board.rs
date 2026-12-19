@@ -863,11 +863,21 @@ async fn act(request: &Request, id: i64, from: &str, to: &str) -> laravel::Resul
         .update()
         .await?;
     } else {
-        db::query!(
-            "UPDATE listing SET status = {to}
-              WHERE id = {id} AND sphere_id = {sphere_id} AND author_id = {author_id} AND status = {from}"
-        )
-        .update()
+        let now = context.now_stored();
+        write::transaction(async |tx| {
+            let changed = db::query!(
+                tx,
+                "UPDATE listing SET status = {to}
+                  WHERE id = {id} AND sphere_id = {sphere_id} AND author_id = {author_id} AND status = {from}"
+            )
+            .update()
+            .await?;
+            // Django's `ListingService.close`: whoever still waits hears the listing closed.
+            if changed > 0 && to == "closed" {
+                crate::jobs::dismiss_waiting_responders(&[id], &now).await?;
+            }
+            Ok(())
+        })
         .await?;
     }
     crate::note!(listing = id, from, to, "listing status changed by its author");
