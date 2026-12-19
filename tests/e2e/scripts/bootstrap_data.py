@@ -1156,6 +1156,74 @@ def _create_map_link_scenario(sphere: Sphere) -> None:
     )
 
 
+# A proposal that answers the event's own questions: the organizer reads the
+# answers on the card in the review queue and in full before accepting. One
+# question is not public, so only the review page shows it. Driven by
+# proposal-answers.auth.spec.ts.
+def _create_proposal_answers_scenario(sphere: Sphere) -> None:
+    event = _create_event(
+        sphere,
+        name="Answers Lab Convention",
+        slug="answers-lab",
+        description="A proposal with answers to read.",
+        start_offset=timedelta(days=21),
+        duration_hours=8,
+        publication_offset=timedelta(days=1),
+        proposals_open=True,
+    )
+    category = ProposalCategory.objects.create(
+        event=event,
+        name="Tabletop",
+        slug="tabletop",
+        min_participants_limit=1,
+        max_participants_limit=8,
+        durations=["PT2H"],
+    )
+    venue = _create_venue(event, name="Answers Hall", slug="answers-hall")
+    area = _create_area(venue, name="Answers Floor", slug="answers-floor")
+    _create_space(area, name="Answers Room", slug="answers-room", capacity=8)
+    system = SessionField.objects.create(
+        event=event,
+        name="Game system",
+        question="Which system do you run?",
+        slug="game-system",
+        field_type="select",
+        is_multiple=True,
+        is_public=True,
+        order=0,
+    )
+    for order, value in enumerate(("Blades in the Dark", "Mothership", "Wanderhome")):
+        SessionFieldOption.objects.create(
+            field=system, value=value, label=value, order=order
+        )
+    needs = SessionField.objects.create(
+        event=event,
+        name="Table needs",
+        question="What does your table need?",
+        slug="table-needs",
+        field_type="text",
+        order=1,
+    )
+    session = Session.objects.create(
+        event=event,
+        category=category,
+        facilitator_name="Answers GM",
+        title="Answered Proposal Demo",
+        slug="answered-proposal-demo",
+        description="A proposal whose answers the organizer reads.",
+        duration="PT2H",
+        participants_limit=4,
+        min_age=16,
+        status=SessionStatus.PENDING,
+    )
+    SessionFieldValue.objects.create(
+        session=session, field=system, value=["Blades in the Dark", "Wanderhome"]
+    )
+    SessionFieldValue.objects.create(
+        session=session, field=needs, value="A projector and a whiteboard"
+    )
+
+
 # A window that has not opened yet: the session dialog draws the way in where
 # it will appear, shut, beside the opening date. Driven by
 # session-dialog-opens-later.spec.ts.
@@ -2899,6 +2967,7 @@ def main() -> None:
     _create_shadowban_flags_scenario(sphere)
     _create_guild_marks_scenario(sphere)
     _create_map_link_scenario(sphere)
+    _create_proposal_answers_scenario(sphere)
 
     # A session description full of hostile markup, for the sanitiser e2e.
     _create_markdown_sanitising_scenario(sphere)

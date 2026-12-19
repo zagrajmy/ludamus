@@ -37,6 +37,7 @@ pub(crate) mod handlers {
     pub(crate) mod event_maps;
     pub(crate) mod event_setup;
     pub(crate) mod feed;
+    pub(crate) mod field_answers;
     pub(crate) mod healthz;
     pub(crate) mod landing;
     pub(crate) mod login_required;

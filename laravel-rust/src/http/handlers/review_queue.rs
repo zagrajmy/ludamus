@@ -13,7 +13,7 @@ use ts_rs::TS;
 
 use crate::dates;
 use crate::http::context::{Context, parse_stored};
-use crate::http::handlers::event::duration_label;
+use crate::http::handlers::event::{Pill, card_pills, duration_label};
 use crate::http::handlers::feed::placeholder_cover_url;
 use crate::http::handlers::propose::{DAY_PARTS, part_window, programme_day};
 use crate::http::shell::{display_name, gravatar};
@@ -25,6 +25,7 @@ struct ProposalRow {
     title: String,
     description: String,
     participants_limit: i64,
+    min_age: i64,
     duration: String,
     cover_image: String,
     host: String,
@@ -64,6 +65,10 @@ pub(crate) struct ProposalCard {
     cover_url: Option<String>,
     duration: String,
     limit: i64,
+    // Django's `session_tags_cloud.html`: the answers shown on cards, and the age pill.
+    pills: Vec<Pill>,
+    overflow: Vec<Pill>,
+    min_age: i64,
     // The review screen for an organizer; the edit page for an author who may edit.
     url: Option<String>,
     // The earliest time offered, as the card's meta row prints it; empty for "Any time".
@@ -174,8 +179,8 @@ pub(crate) async fn offers_of(
 async fn pending_proposals(event_id: i64, presenter: Option<i64>) -> laravel::Result<Vec<ProposalRow>> {
     db::query!(
         "SELECT s.id AS id, s.title AS title, s.description AS description,
-                s.participants_limit AS participants_limit, s.duration AS duration,
-                s.cover_image AS cover_image,
+                s.participants_limit AS participants_limit, s.min_age AS min_age,
+                s.duration AS duration, s.cover_image AS cover_image,
                 COALESCE(NULLIF(u.name, ''), s.facilitator_name, '') AS host,
                 COALESCE(u.email, '') AS host_email
            FROM session s
@@ -213,6 +218,7 @@ async fn cards(
     .select_as()
     .await?;
     let mut offers = offered_times(context, parts, slots);
+    let mut pills = card_pills(event_id).await?;
     Ok(rows
         .into_iter()
         .map(|row| {
@@ -222,6 +228,7 @@ async fn cards(
                 .next()
                 .map_or_default(|offer| offer_label(context, offer, "D, j M"));
             let more_offers = labels.map(|offer| offer_label(context, offer, "l, j E")).collect();
+            let (shown, overflow) = pills.remove(&row.id).unwrap_or_default();
             let cover_url = if !row.cover_image.is_empty() {
                 Some(crate::uploads::url(&row.cover_image))
             } else if event.placeholder_covers {
@@ -239,6 +246,9 @@ async fn cards(
                 cover_url,
                 duration: duration_label(&row.duration),
                 limit: row.participants_limit,
+                pills: shown,
+                overflow,
+                min_age: row.min_age,
                 url: url(row.id),
                 first_offer,
                 more_offers,

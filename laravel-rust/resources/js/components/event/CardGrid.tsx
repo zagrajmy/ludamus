@@ -31,7 +31,12 @@ function FieldPill({ pill }: { pill: Pill }) {
   );
 }
 
-function TagsCloud({ session }: { session: Session }) {
+/** Django's `session_tags_cloud.html`: the answers shown on cards, the age pill, and "+N". */
+export function TagsCloud({
+  session,
+}: {
+  session: { pills: Pill[]; overflow: Pill[]; minAge: number };
+}) {
   const { t } = useT();
   if (session.pills.length === 0 && session.minAge <= 0) {
     return null;

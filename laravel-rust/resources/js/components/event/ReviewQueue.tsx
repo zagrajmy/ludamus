@@ -5,6 +5,7 @@ import { useT } from "../../i18n";
 import { Avatar } from "../Avatar";
 import { Icon } from "../Icon";
 import { calendarDaysMini, clockMini, inboxMini, lightBulbMini } from "../icons";
+import { TagsCloud } from "./CardGrid";
 import { CoverHeading } from "./SessionDialog";
 
 export type { ProposalCard, ReviewQueueProps };
@@ -77,6 +78,9 @@ function Proposal({ card, own }: { card: ProposalCard; own: boolean }) {
               {card.description}
             </p>
           )}
+          <div className="relative">
+            <TagsCloud session={card} />
+          </div>
           <div className="flex-1" />
           <div className="mt-auto pt-4 flex items-center justify-between gap-3 min-w-0">
             <div className="flex items-center gap-1.5 text-sm text-foreground-secondary min-w-0 overflow-hidden">

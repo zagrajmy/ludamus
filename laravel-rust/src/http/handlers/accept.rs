@@ -88,6 +88,8 @@ struct Proposal {
     min_age: i64,
     submitted: String,
     offers: Vec<String>,
+    // Django's `field_values`: every answer, the ones the public programme hides too.
+    fields: Vec<crate::http::handlers::field_answers::FieldAnswer>,
 }
 
 /// Django's `duration_minutes`: `PT1H30M` is 90; anything else the default hour.
@@ -280,6 +282,7 @@ pub(crate) async fn show(
         min_age: row.min_age,
         submitted: created,
         offers: offers.into_iter().map(|(_, label)| label).collect(),
+        fields: crate::http::handlers::field_answers::read(context.locale, row.id, false).await?,
     };
     set_title(
         &context,

@@ -11,6 +11,7 @@ import { closeSessionDialog, releaseCards, resetScroll, suppressCard } from "../
 import { Button } from "../../tessera/Button";
 import { CopyChip } from "../../tessera/Copy";
 import { Avatar } from "../Avatar";
+import { FieldAnswers } from "../FieldAnswers";
 import { GuildNotch } from "../GuildMark";
 import { Icon } from "../Icon";
 import {
@@ -248,18 +249,9 @@ function About({ session, roster }: { session: Session; roster: Roster | null })
           )}
         </div>
       )}
-      {roster !== null && roster.fields.some(([, values]) => values.length > 0) && (
+      {roster !== null && roster.fields.length > 0 && (
         <div className="mb-6" data-session-fields>
-          <dl className="grid gap-2 text-sm">
-            {roster.fields
-              .filter(([, values]) => values.length > 0)
-              .map(([name, values]) => (
-                <div key={name}>
-                  <dt className="font-semibold text-foreground-secondary">{name}</dt>
-                  <dd className="text-foreground">{values.join(", ")}</dd>
-                </div>
-              ))}
-          </dl>
+          <FieldAnswers answers={roster.fields} />
         </div>
       )}
     </>

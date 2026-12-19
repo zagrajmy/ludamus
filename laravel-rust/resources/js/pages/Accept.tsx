@@ -5,6 +5,7 @@ import type { AcceptProposal as Proposal } from "../generated/AcceptProposal";
 import type { AcceptSpace as Space } from "../generated/AcceptSpace";
 
 import { Avatar } from "../components/Avatar";
+import { FieldAnswers } from "../components/FieldAnswers";
 import { Icon } from "../components/Icon";
 import {
   arrowLeftOutline,
@@ -119,6 +120,11 @@ export default function Accept(props: Props) {
                   // NOTE: the server renders and sanitizes the markdown, as Django's filter does.
                   dangerouslySetInnerHTML={{ __html: proposal.description }}
                 />
+              </div>
+            )}
+            {proposal.fields.length > 0 && (
+              <div className="mb-6">
+                <FieldAnswers answers={proposal.fields} />
               </div>
             )}
             <div className="grid grid-cols-2 gap-3">

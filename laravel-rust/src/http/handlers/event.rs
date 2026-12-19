@@ -100,7 +100,6 @@ struct LocationRow {
 struct FieldValueRow {
     session_id: i64,
     field_slug: String,
-    field_name: String,
     field_type: String,
     field_icon: String,
     show_on_cards: bool,
@@ -189,9 +188,26 @@ struct Crumb {
 #[derive(Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
-struct Pill {
+pub(crate) struct Pill {
     value: String,
     icon: String,
+}
+
+/// Django's `displayed_field_rows` and `cloud_overflow` for every session of the event: the
+/// pills a card shows, and the ones behind its "+N".
+pub(crate) async fn card_pills(event_id: i64) -> laravel::Result<HashMap<i64, (Vec<Pill>, Vec<Pill>)>> {
+    let values = field_values(event_id, None).await?;
+    let mut by_session: HashMap<i64, Vec<&FieldValueRow>> = HashMap::new();
+    for value in &values {
+        by_session.entry(value.session_id).or_default().push(value);
+    }
+    Ok(by_session
+        .into_iter()
+        .map(|(session_id, rows)| {
+            let answers = answers(&rows);
+            (session_id, (answers.pills, answers.overflow))
+        })
+        .collect())
 }
 
 #[derive(Serialize, TS)]
@@ -435,7 +451,7 @@ struct RosterSeats {
 struct Roster {
     session_id: i64,
     description_html: String,
-    fields: Vec<(String, Vec<String>)>,
+    fields: Vec<crate::http::handlers::field_answers::FieldAnswer>,
     confirmed: Vec<RosterSeat>,
     waiting: Vec<RosterSeat>,
     // Django's dialog host row: the presenter's Discord handle, when they have an account.
@@ -715,7 +731,7 @@ async fn field_values(event_id: i64, only: Option<i64>) -> laravel::Result<Vec<F
     let every_session = only.is_none();
     let only = only.unwrap_or(0);
     db::query!(
-        "SELECT v.session_id AS session_id, f.slug AS field_slug, f.name AS field_name,
+        "SELECT v.session_id AS session_id, f.slug AS field_slug,
                 f.field_type AS field_type, f.icon AS field_icon, f.show_on_cards AS show_on_cards,
                 CAST(v.value AS TEXT) AS value
            FROM session_field_value v
@@ -1138,7 +1154,6 @@ struct Answers {
     tags: Vec<Tag>,
     pills: Vec<Pill>,
     overflow: Vec<Pill>,
-    fields: Vec<(String, Vec<String>)>,
 }
 
 fn answers(rows: &[&FieldValueRow]) -> Answers {
@@ -1146,7 +1161,6 @@ fn answers(rows: &[&FieldValueRow]) -> Answers {
         tags: Vec::new(),
         pills: Vec::new(),
         overflow: Vec::new(),
-        fields: Vec::new(),
     };
     for row in rows {
         let parsed: serde_json::Value = serde_json::from_str(&row.value).unwrap_or(serde_json::Value::Null);
@@ -1180,7 +1194,6 @@ fn answers(rows: &[&FieldValueRow]) -> Answers {
                 }
             }
         }
-        answers.fields.push((row.field_name.clone(), values));
     }
     answers
 }
@@ -2006,8 +2019,6 @@ async fn roster(context: &Context, event: &EventRow, code: Option<&str>) -> lara
     let Some(mut row) = listed.into_iter().next() else {
         return Ok(None);
     };
-    let values = field_values(event.id, Some(session_id)).await?;
-    let own: Vec<&FieldValueRow> = values.iter().collect();
     let mask = Mask::for_viewer(context, event.id).await?;
     let masked = mask.hides(row.presenter_id);
     let seats = if masked {
@@ -2046,7 +2057,7 @@ async fn roster(context: &Context, event: &EventRow, code: Option<&str>) -> lara
     Ok(Some(Roster {
         session_id,
         description_html: markdown::to_html(&row.description),
-        fields: answers(&own).fields,
+        fields: crate::http::handlers::field_answers::read(context.locale, session_id, true).await?,
         confirmed: seats
             .iter()
             .filter(|seat| seat.status == "confirmed" || seat.status == "offered")
