@@ -43,10 +43,14 @@ from ludamus.links.db.django.models import (
     Encounter,
     EnrollmentConfig,
     Event,
+    EventMap,
+    EventMapPage,
     ExternalTool,
     EventIntegration,
     EventProposalSettings,
     Facilitator,
+    Guild,
+    GuildMembership,
     Notification,
     PayoutAccount,
     PersonalDataField,
@@ -1058,6 +1062,98 @@ def _create_shadowban_flags_scenario(sphere: Sphere) -> None:
         hour=3,
     )
     _seat(seated, flagged, SessionParticipationStatus.CONFIRMED)
+
+
+# A guild's mark rides on the cards of the people in it: on the presenter's
+# avatar when the session has a presenter with an account, else on the first
+# co-facilitator who has one. Driven by event-guild-marks.spec.ts.
+def _create_guild_marks_scenario(sphere: Sphere) -> None:
+    event = _create_event(
+        sphere,
+        name="Crest Lab Convention",
+        slug="crest-lab",
+        description="Sessions run by people of one guild.",
+        start_offset=timedelta(days=28),
+        duration_hours=8,
+        publication_offset=timedelta(days=1),
+    )
+    venue = _create_venue(event, name="Crest Venue", slug="crest-venue")
+    area = _create_area(venue, name="Crest Area", slug="crest-area")
+    space = _create_space(area, name="Crest Room", slug="crest-room", capacity=5)
+    guild = Guild.objects.create(sphere=sphere, name="Iron Quill", slug="iron-quill")
+    guild.logo.save("iron-quill.png", _cover_png())
+    member = _flow_user("e2e-crest-member", name="Greta Guildhand")
+    GuildMembership.objects.create(sphere=sphere, guild=guild, member=member)
+
+    hosted = _scheduled_session(
+        event,
+        space,
+        title="Guild Host Demo",
+        slug="guild-host-demo",
+        presenter=member.name,
+        description="A session whose presenter is in a guild.",
+        seats=5,
+        hour=0,
+    )
+    hosted.presenter = member
+    hosted.save(update_fields=["presenter"])
+
+    crewed = _scheduled_session(
+        event,
+        space,
+        title="Guild Crew Demo",
+        slug="guild-crew-demo",
+        presenter="Cass Crew",
+        description="A session whose co-facilitator names a guild.",
+        seats=5,
+        hour=3,
+    )
+    crew = Facilitator.objects.create(
+        event=event, slug="cass-crew", display_name="Cass Crew", guild=guild
+    )
+    crewed.facilitators.add(crew)
+
+    _scheduled_session(
+        event,
+        space,
+        title="No Guild Demo",
+        slug="no-guild-demo",
+        presenter="Solo Sam",
+        description="A session nobody of a guild runs.",
+        seats=5,
+        hour=6,
+    )
+
+
+# A venue drawn on a plan: the session dialog links a room to the plan of the
+# nearest thing above it that has one. Driven by session-dialog-map-link.spec.ts.
+def _create_map_link_scenario(sphere: Sphere) -> None:
+    event = _create_event(
+        sphere,
+        name="Plan Lab Convention",
+        slug="plan-lab",
+        description="A venue with a floor plan.",
+        start_offset=timedelta(days=29),
+        duration_hours=8,
+        publication_offset=timedelta(days=1),
+    )
+    venue = _create_venue(event, name="Plan Venue", slug="plan-venue")
+    area = _create_area(venue, name="Plan Area", slug="plan-area")
+    space = _create_space(area, name="Plan Room", slug="plan-room", capacity=5)
+    plan = EventMap.objects.create(event=event, name="Ground floor")
+    plan.spaces.add(venue)
+    page = EventMapPage(event_map=plan, order=0)
+    page.image.save("ground-floor.png", _cover_png())
+    _scheduled_session(
+        event,
+        space,
+        title="Mapped Room Demo",
+        slug="mapped-room-demo",
+        presenter="Plan GM",
+        description="A session in a room whose venue is on a plan.",
+        seats=5,
+        hour=0,
+    )
 
 
 # A window that has not opened yet: the session dialog draws the way in where
@@ -2801,6 +2897,8 @@ def main() -> None:
     _create_upcoming_enrollment_scenario(sphere)
     _create_roster_details_scenario(sphere)
     _create_shadowban_flags_scenario(sphere)
+    _create_guild_marks_scenario(sphere)
+    _create_map_link_scenario(sphere)
 
     # A session description full of hostile markup, for the sanitiser e2e.
     _create_markdown_sanitising_scenario(sphere)

@@ -3,6 +3,7 @@ import { memo, useLayoutEffect, useMemo, useRef } from "react";
 import { useT } from "../../i18n";
 import { mountRoomLanes } from "../../room-lanes";
 import { Avatar } from "../Avatar";
+import { GuildMark } from "../GuildMark";
 import { Icon } from "../Icon";
 import { chevronDownMini } from "../icons";
 import { AgeMark, CompactAvailability } from "./Availability";
@@ -418,6 +419,7 @@ const TileCard = memo(function TileCard({
                   flagged={session.hostFlagged}
                 />
               </span>
+              <GuildMark guild={session.guild} size="size-4" className="relative" />
               <span className="truncate">{session.host}</span>
             </div>
           )}

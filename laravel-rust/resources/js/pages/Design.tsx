@@ -65,6 +65,7 @@ function overflowSession(): Session {
     host: "Alex Designer",
     hostAvatar: null,
     hostFlagged: false,
+    guild: null,
     description: "Two overflowing fields share one +N on the tags cloud.",
     coverUrl: null,
     minAge: 12,

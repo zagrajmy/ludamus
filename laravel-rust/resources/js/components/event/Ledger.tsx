@@ -2,6 +2,7 @@ import { memo, useEffect, useMemo, useRef } from "react";
 
 import { useBookmark } from "../../bookmarks";
 import { useT } from "../../i18n";
+import { GuildMark } from "../GuildMark";
 import { AgeMark, CompactAvailability } from "./Availability";
 import { Bookmark } from "./Bookmark";
 import { DayFold, useDayFolds } from "./DayFold";
@@ -59,6 +60,7 @@ const LedgerRow = memo(function LedgerRow({
         </span>
         <span className="flex min-w-0 flex-1 items-baseline gap-x-1.5">
           <span className="truncate text-sm font-semibold text-foreground">{session.title}</span>
+          <GuildMark guild={session.guild} size="size-4" className="self-center relative" />
           <span className="truncate text-xs text-foreground-muted">{session.host}</span>
         </span>
         <span

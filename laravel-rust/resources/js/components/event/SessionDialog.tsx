@@ -11,6 +11,7 @@ import { closeSessionDialog, releaseCards, resetScroll, suppressCard } from "../
 import { Button } from "../../tessera/Button";
 import { CopyChip } from "../../tessera/Copy";
 import { Avatar } from "../Avatar";
+import { GuildNotch } from "../GuildMark";
 import { Icon } from "../Icon";
 import {
   arrowRightOnRectangleMini,
@@ -177,7 +178,7 @@ function SessionRoster({ session, live }: { session: Session; live: Live }) {
   );
 }
 
-function Facts({ session, slug }: { session: Session; slug: string }) {
+function Facts({ session, slug, mapId }: { session: Session; slug: string; mapId: number | null }) {
   const { t } = useT();
   return (
     <div className="flex items-end gap-3 mb-6" data-session-facts="">
@@ -194,7 +195,7 @@ function Facts({ session, slug }: { session: Session; slug: string }) {
         {session.crumbs.length > 0 && (
           <span className="flex items-center gap-1.5 min-w-0" data-morph="venue">
             <Icon icon={mapPinMini} className="size-4 text-foreground-muted/80" />
-            <Location session={session} slug={slug} />
+            <Location session={session} slug={slug} mapId={mapId} />
           </span>
         )}
         {session.duration !== "" && (
@@ -378,6 +379,11 @@ function Body({
                     size="size-9"
                     flagged={session.hostFlagged}
                   />
+                  <GuildNotch
+                    guild={session.guild}
+                    flagged={session.hostFlagged}
+                    ring="ring-2 ring-bg-secondary"
+                  />
                 </span>
                 <div className="flex items-center gap-x-3 gap-y-0.5 flex-wrap min-w-0">
                   <div className="font-medium text-foreground" data-morph="host">
@@ -398,7 +404,7 @@ function Body({
               <SessionRoster session={session} live={live} />
             )}
           </div>
-          <Facts session={session} slug={slug} />
+          <Facts session={session} slug={slug} mapId={roster?.mapId ?? null} />
           <About session={session} roster={roster} />
         </div>
         {roster?.footer &&

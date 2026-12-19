@@ -212,6 +212,59 @@ pub(crate) struct Face {
     flagged: bool,
 }
 
+/// Django's `GuildMarkDTO` on a card, kept only when the guild has a mark to draw.
+#[derive(Serialize, TS, Clone, db::FromRow)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+struct CardGuild {
+    #[serde(skip)]
+    session_id: i64,
+    name: String,
+    logo_url: String,
+}
+
+/// Django's `marks_for_sessions`: the guild of the presenter's account in this sphere; for a
+/// session without one, the guild of its first co-facilitator that has any, by name.
+async fn guild_marks(sphere_id: i64, event_id: i64) -> laravel::Result<HashMap<i64, CardGuild>> {
+    let presenters: Vec<CardGuild> = db::query!(
+        "SELECT s.id AS session_id, g.name AS name, g.logo AS logo_url
+           FROM session s
+           JOIN guild_membership gm ON gm.member_id = s.presenter_id AND gm.sphere_id = {sphere_id}
+           JOIN guild g ON g.id = gm.guild_id AND g.sphere_id = {sphere_id}
+          WHERE s.event_id = {event_id} AND s.presenter_id IS NOT NULL"
+    )
+    .select_as()
+    .await?;
+    // NOTE: as Django's `_facilitators_in_sphere`, a row naming another sphere's guild is
+    // left out whole, account or not.
+    let crews: Vec<CardGuild> = db::query!(
+        "SELECT sf.session_id AS session_id, g.name AS name, g.logo AS logo_url
+           FROM session_facilitators sf
+           JOIN session s ON s.id = sf.session_id
+           JOIN facilitator f ON f.id = sf.facilitator_id AND f.deleted_at IS NULL
+           JOIN event fe ON fe.id = f.event_id AND fe.sphere_id = {sphere_id}
+           LEFT JOIN guild own ON own.id = f.guild_id
+           LEFT JOIN guild_membership gm
+                  ON f.user_id IS NOT NULL AND gm.member_id = f.user_id AND gm.sphere_id = {sphere_id}
+           JOIN guild g ON g.sphere_id = {sphere_id}
+                AND g.id = CASE WHEN f.user_id IS NULL THEN f.guild_id ELSE gm.guild_id END
+          WHERE s.event_id = {event_id} AND s.presenter_id IS NULL
+            AND (f.guild_id IS NULL OR own.sphere_id = {sphere_id})
+          ORDER BY f.display_name, f.id"
+    )
+    .select_as()
+    .await?;
+    let mut marks = HashMap::new();
+    for mark in presenters.into_iter().chain(crews) {
+        marks.entry(mark.session_id).or_insert(mark);
+    }
+    marks.retain(|_, mark| !mark.logo_url.is_empty());
+    for mark in marks.values_mut() {
+        mark.logo_url = crate::uploads::url(&mark.logo_url);
+    }
+    Ok(marks)
+}
+
 /// One row of the dialog's roster: Django's `_roster_confirmed_row.html` and
 /// `_roster_waiting_row.html`.
 #[derive(Serialize, TS)]
@@ -252,6 +305,7 @@ struct Card {
     host_avatar: Option<String>,
     // Django's `presenter_is_shadowbanned`: the viewer shadowbanned the presenter.
     host_flagged: bool,
+    guild: Option<CardGuild>,
     description: String,
     cover_url: Option<String>,
     min_age: i64,
@@ -395,6 +449,8 @@ struct Roster {
     anonymous_seat: bool,
     // Django's `enroll_opens_at`: "Your enrollment opens …", when that is all the footer has.
     opens_label: Option<String>,
+    // Django's `map_pk`: the plan the room is drawn on.
+    map_id: Option<i64>,
     // Django's `can_edit`: the presenter's edit form, when facilitators may edit.
     edit_url: Option<String>,
 }
@@ -1312,6 +1368,7 @@ struct Programme {
     values: Vec<FieldValueRow>,
     seats: HashMap<i64, Vec<SeatRow>>,
     flags: Flags,
+    guilds: HashMap<i64, CardGuild>,
 }
 
 /// Django's `_windows_holding_passes`: the restricted windows, open or not, where the viewer
@@ -1379,6 +1436,7 @@ async fn programme(context: &Context, event_id: i64) -> laravel::Result<Programm
         values: field_values(event_id, None).await?,
         seats: seats_by_session,
         flags: mask.flags,
+        guilds: guild_marks(context.sphere.id, event_id).await?,
     })
 }
 
@@ -1569,6 +1627,7 @@ impl<'a> CardShaper<'a> {
         Card {
             data,
             id: row.id,
+            guild: self.programme.guilds.get(&row.id).cloned(),
             host_flagged: row
                 .presenter_id
                 .is_some_and(|presenter| self.programme.flags.contains_key(&presenter)),
@@ -1880,6 +1939,28 @@ pub(crate) async fn show(Params(slug): Params<String>, request: Request) -> lara
 
 /// The dialog's roster and rendered description for `?session=<id>`, scoped to this event's
 /// listed sessions so a foreign or unlisted id reads as nothing.
+/// Django's `map_pk_for_space`: the plan the room is attached to, else the plan of the nearest
+/// space above it that has one; the oldest plan when several show the same space.
+async fn map_for_space(event_id: i64, space_id: i64) -> laravel::Result<Option<i64>> {
+    db::query!(
+        "WITH RECURSIVE up(id, parent_id, depth) AS (
+           SELECT id, parent_id, 0 FROM space WHERE id = {space_id} AND event_id = {event_id}
+           UNION ALL
+           SELECT p.id, p.parent_id, up.depth + 1
+             FROM up JOIN space p ON p.id = up.parent_id
+            WHERE up.depth < 32
+         )
+         SELECT ms.eventmap_id
+           FROM up
+           JOIN event_map_spaces ms ON ms.space_id = up.id
+           JOIN event_map m ON m.id = ms.eventmap_id AND m.event_id = {event_id}
+          ORDER BY up.depth, ms.eventmap_id
+          LIMIT 1"
+    )
+    .scalar::<i64>()
+    .await
+}
+
 async fn host_discord(presenter_id: Option<i64>) -> laravel::Result<Option<String>> {
     let Some(presenter_id) = presenter_id else {
         return Ok(None);
@@ -1990,6 +2071,10 @@ async fn roster(context: &Context, event: &EventRow, code: Option<&str>) -> lara
         footer,
         anonymous_seat,
         opens_label,
+        map_id: match row.space_id {
+            Some(space_id) => map_for_space(event.id, space_id).await?,
+            None => None,
+        },
         edit_url: crate::http::handlers::session_edit::edit_url(context, &event.slug, session_id).await?,
     }))
 }

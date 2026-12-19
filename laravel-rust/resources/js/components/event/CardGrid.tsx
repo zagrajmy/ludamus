@@ -1,6 +1,7 @@
 import { useT } from "../../i18n";
 import { Avatar } from "../Avatar";
 import { FIELD_ICONS } from "../field-icons";
+import { GuildNotch } from "../GuildMark";
 import { Icon } from "../Icon";
 import { clockMini, mapPinMini, plusMini } from "../icons";
 import { CardAvailability } from "./Availability";
@@ -115,6 +116,11 @@ export function Card({
                         name={session.host}
                         url={session.hostAvatar}
                         flagged={session.hostFlagged}
+                      />
+                      <GuildNotch
+                        guild={session.guild}
+                        flagged={session.hostFlagged}
+                        ring="ring-2 ring-(--card-surface)"
                       />
                     </span>
                     <span
