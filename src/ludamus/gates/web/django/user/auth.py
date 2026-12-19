@@ -269,8 +269,9 @@ def _finish_login(
         profile_path = reverse("web:crowd:profile")
         onboarding = f"{profile_path}?{urlencode({'next': reverse('web:index')})}"
         parsed = urlparse(redirect_to)
-        if parsed.scheme and parsed.netloc:
-            return f"{parsed.scheme}://{parsed.netloc}{onboarding}"
+        if parsed.netloc:
+            scheme = parsed.scheme or request.scheme
+            return f"{scheme}://{parsed.netloc}{onboarding}"
         return request.build_absolute_uri(onboarding)
 
     return redirect_to or index_url
