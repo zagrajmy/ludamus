@@ -67,6 +67,7 @@ struct SessionRow {
     title: String,
     description: String,
     participants_limit: i64,
+    presenter_id: Option<i64>,
     min_age: i64,
     duration: String,
     cover_image: String,
@@ -545,8 +546,8 @@ async fn session_rows(event_id: i64, now: &Stamp, only: Option<i64>) -> laravel:
     let only = only.unwrap_or(0);
     db::query!(
         "SELECT s.id AS id, s.title AS title, s.description AS description,
-                s.participants_limit AS participants_limit, s.min_age AS min_age,
-                s.duration AS duration, s.cover_image AS cover_image,
+                s.participants_limit AS participants_limit, s.presenter_id AS presenter_id,
+                s.min_age AS min_age, s.duration AS duration, s.cover_image AS cover_image,
                 COALESCE(NULLIF(u.name, ''), s.facilitator_name, '') AS host,
                 COALESCE(u.email, '') AS host_email,
                 c.name AS category_name, a.space_id AS space_id,
@@ -1101,8 +1102,79 @@ fn event_moment(context: &Context, event: &EventRow) -> EventMoment {
 }
 
 /// Everything the session cards are built from, read in one pass per page.
+/// Django's `_SIMULACRA_FILL`: the seats a masked session with no limit pretends to have.
+pub(crate) const SIMULACRA_FILL: i64 = 8;
+/// Django's `_SIMULACRA_NAMES`: who a masked session pretends is seated.
+const SIMULACRA_NAMES: [&str; 3] = ["Aleksandra Nowak", "Piotr Kowalski", "Maria Wiśniewska"];
+
+/// Django's `mask_session_card`: a viewer banned from the event sees every session full, and a
+/// viewer a presenter shadowbanned sees that presenter's sessions full, with made-up people in
+/// the seats, so neither can tell from the page that they were banned.
+pub(crate) struct Mask {
+    event_banned: bool,
+    banned_by: HashSet<i64>,
+}
+
+impl Mask {
+    pub(crate) async fn for_viewer(context: &Context, event_id: i64) -> laravel::Result<Self> {
+        let Some(viewer_id) = context.viewer.as_ref().map(|viewer| viewer.id) else {
+            return Ok(Self {
+                event_banned: false,
+                banned_by: HashSet::new(),
+            });
+        };
+        let event_banned =
+            db::query!("SELECT COUNT(*) FROM event_ban WHERE event_id = {event_id} AND user_id = {viewer_id}")
+                .scalar::<i64>()
+                .await?
+                .unwrap_or(0)
+                > 0;
+        let banned_by = db::query!("SELECT owner_id FROM shadowban WHERE target_id = {viewer_id}")
+            .select_as::<(i64,)>()
+            .await?
+            .into_iter()
+            .map(|(owner_id,)| owner_id)
+            .collect();
+        Ok(Self {
+            event_banned,
+            banned_by,
+        })
+    }
+
+    pub(crate) fn hides(&self, presenter_id: Option<i64>) -> bool {
+        self.event_banned || presenter_id.is_some_and(|presenter| self.banned_by.contains(&presenter))
+    }
+
+    /// Django's `fake_full_card` on the row: every seat taken, nobody waiting, and a session
+    /// without a limit filled to `SIMULACRA_FILL`. Returns the people who pretend to sit there.
+    fn fill(row: &mut SessionRow) -> Vec<SeatRow> {
+        let fill = match effective_limit(row) {
+            0 => SIMULACRA_FILL,
+            limit => limit,
+        };
+        row.participants_limit = fill;
+        row.max_percentage = None;
+        row.enrolled = fill;
+        row.waiting = 0;
+        SIMULACRA_NAMES
+            .iter()
+            .take(usize::try_from(fill).unwrap_or(usize::MAX))
+            .map(|name| SeatRow {
+                session_id: row.id,
+                status: "confirmed".to_owned(),
+                name: (*name).to_owned(),
+                email: String::new(),
+                avatar_url: String::new(),
+                use_gravatar: false,
+            })
+            .collect()
+    }
+}
+
 struct Programme {
     rows: Vec<SessionRow>,
+    /// The sessions the viewer sees through the mask.
+    masked: HashSet<i64>,
     access: Access,
     held: Held,
     compact: bool,
@@ -1139,11 +1211,12 @@ async fn windows_holding_passes(context: &Context, event_id: i64, windows: &[Win
 
 async fn programme(context: &Context, event_id: i64) -> laravel::Result<Programme> {
     let windows = windows(event_id).await?;
-    let rows = session_rows(event_id, &context.now_stored(), None).await?;
-    let held = match &context.viewer {
+    let mut rows = session_rows(event_id, &context.now_stored(), None).await?;
+    let mut held = match &context.viewer {
         Some(viewer) => held(event_id, viewer.id).await?,
         None => Held::default(),
     };
+    let mask = Mask::for_viewer(context, event_id).await?;
     let compact = rows.len() >= COMPACT_MIN_SESSIONS;
     let mut seats_by_session: HashMap<i64, Vec<SeatRow>> = HashMap::new();
     if !compact {
@@ -1151,8 +1224,19 @@ async fn programme(context: &Context, event_id: i64) -> laravel::Result<Programm
             seats_by_session.entry(seat.session_id).or_default().push(seat);
         }
     }
+    let mut masked = HashSet::new();
+    for row in rows.iter_mut().filter(|row| mask.hides(row.presenter_id)) {
+        let simulacra = Mask::fill(row);
+        if !compact {
+            seats_by_session.insert(row.id, simulacra);
+        }
+        held.enrolled.remove(&row.id);
+        held.waiting.remove(&row.id);
+        masked.insert(row.id);
+    }
     Ok(Programme {
         rows,
+        masked,
         access: access(
             &windows,
             context.now,
@@ -1251,6 +1335,10 @@ impl<'a> CardShaper<'a> {
             "ended"
         } else if access.limits_to_end_time && is_ongoing {
             "in-progress"
+        } else if self.programme.masked.contains(&row.id) {
+            // Django's mask sets `is_enrollment_available` with `is_full`: the card says Full,
+            // whatever the windows say.
+            "full"
         } else if !takes_enrollment {
             "no-enrollment"
         } else if !open {
@@ -1635,12 +1723,18 @@ async fn roster(context: &Context, event: &EventRow, code: Option<&str>) -> lara
         return Ok(None);
     };
     let listed = session_rows(event.id, &context.now_stored(), Some(session_id)).await?;
-    let Some(row) = listed.into_iter().next() else {
+    let Some(mut row) = listed.into_iter().next() else {
         return Ok(None);
     };
     let values = field_values(event.id, Some(session_id)).await?;
     let own: Vec<&FieldValueRow> = values.iter().collect();
-    let seats = seats(event.id, Some(session_id)).await?;
+    let mask = Mask::for_viewer(context, event.id).await?;
+    let masked = mask.hides(row.presenter_id);
+    let seats = if masked {
+        Mask::fill(&mut row)
+    } else {
+        seats(event.id, Some(session_id)).await?
+    };
     let session_url = format!("{}/event/{}/?session={session_id}", context.sphere_origin(), event.slug);
     let anonymous_seat = match code {
         Some(code) => {
@@ -1671,7 +1765,14 @@ async fn roster(context: &Context, event: &EventRow, code: Option<&str>) -> lara
             "/crowd/auth0/do/login?next=/event/{}/%3Fsession%3D{session_id}",
             event.slug
         ),
-        footer: crate::http::handlers::enroll::footer(context, &event.slug, session_id).await?,
+        // Django's modal: a viewer banned from the event gets no action at all.
+        footer: if mask.event_banned {
+            None
+        } else {
+            crate::http::handlers::enroll::footer(context, &event.slug, session_id)
+                .await?
+                .map(|footer| if masked { footer.pretending_full() } else { footer })
+        },
         anonymous_seat,
         edit_url: crate::http::handlers::session_edit::edit_url(context, &event.slug, session_id).await?,
     }))

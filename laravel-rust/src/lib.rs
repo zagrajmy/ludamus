@@ -16,6 +16,7 @@ mod discount_sync;
 mod django_cookie;
 pub mod django_env;
 mod django_session;
+mod email;
 mod encounter_mail;
 mod enrollment;
 mod gcs;

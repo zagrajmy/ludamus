@@ -7,6 +7,7 @@ import type { EnrollFooterState, Face, Roster, Session } from "./schedule";
 import { csrfToken } from "../../csrf";
 import { useT } from "../../i18n";
 import { closeSessionDialog, releaseCards, resetScroll, suppressCard } from "../../session-morph";
+import { Button } from "../../tessera/Button";
 import { Avatar } from "../Avatar";
 import { Icon } from "../Icon";
 import {
@@ -714,6 +715,26 @@ function EnrollFooter({
   const enrolled = live.status === "confirmed";
   const waiting = live.status === "waiting";
   const full = live.limit > 0 && live.enrolled >= live.limit;
+  if (footer.action === "session-full") {
+    return (
+      <div
+        className="modal-footer-lg px-6 pt-4 flex items-center justify-end gap-2 border-t border-border shrink-0 bg-bg-secondary"
+        data-morph="footer"
+        data-session-footer={session.id}
+      >
+        <Button
+          type="button"
+          variant="secondary"
+          size="btn"
+          icon={userPlusMini}
+          disabled
+          className="text-sm"
+        >
+          {t("Session full")}
+        </Button>
+      </div>
+    );
+  }
   if (footer.hosting !== null && !(enrolled || waiting)) {
     return (
       <div

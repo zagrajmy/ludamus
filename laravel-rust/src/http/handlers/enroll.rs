@@ -28,7 +28,7 @@ use ts_rs::TS;
 
 use crate::enrollment::{self as rules, Choice, Policy, Skip, Window};
 use crate::http::context::{Context, Locale, stored};
-use crate::http::handlers::event::{Face, face, seats};
+use crate::http::handlers::event::{Face, Mask, SIMULACRA_FILL, face, seats};
 use crate::http::handlers::feed::placeholder_cover_url;
 use crate::http::handlers::offers;
 use crate::http::shell::{display_name, gravatar, set_title, shell};
@@ -353,7 +353,7 @@ pub(crate) async fn overlapping(
         "SELECT DISTINCT p.user_id AS id FROM session_participant p
            JOIN session s ON s.id = p.session_id
            JOIN agenda_item a ON a.session_id = s.id
-          WHERE s.event_id = {event_id} AND p.session_id <> {session_id}
+          WHERE s.event_id = {event_id} AND p.session_id <> {session_id} AND s.deleted_at IS NULL
             AND a.start_time < {end} AND a.end_time > {start}
             AND ({any_status} OR p.status IN ('confirmed', 'offered'))
             AND p.user_id IN ({...user_ids})"
@@ -1740,6 +1740,17 @@ pub(crate) async fn show(
         .collect();
     let limit = seat_limit(&page.session, &page.windows);
     let card = card(&context, &page.session).await?;
+    // Django's `fake_full_seats`: a viewer the presenter shadowbanned sees every seat taken
+    // and nobody waiting, and is never told why.
+    let masked = Mask::for_viewer(&context, page.session.event_id)
+        .await?
+        .hides(page.session.presenter_id);
+    let (limit, enrolled, waiting) = if masked {
+        let fill = if limit == 0 { SIMULACRA_FILL } else { limit };
+        (fill, fill, 0)
+    } else {
+        (limit, page.enrolled, page.waiting)
+    };
     set_title(&context, &page.session.title, true);
     let shell = shell(&context).await?;
     Ok(inertia::render(
@@ -1752,10 +1763,10 @@ pub(crate) async fn show(
             }),
             event => serde_json::json!({ "slug": page.session.event_slug, "name": page.session.event_name }),
             seats => serde_json::json!({
-                "enrolled": page.enrolled,
-                "waiting": page.waiting,
+                "enrolled": enrolled,
+                "waiting": waiting,
                 "limit": limit,
-                "left": limit.saturating_sub(page.enrolled).max(0),
+                "left": limit.saturating_sub(enrolled).max(0),
             }),
             rows,
             card,
@@ -2030,6 +2041,32 @@ pub(crate) struct Footer {
     viewer: Face,
     // Django's `hosting`: set when the viewer runs the session and holds no seat in it.
     hosting: Option<Hosting>,
+    action: FooterAction,
+}
+
+/// What the footer offers the viewer.
+#[derive(Serialize, TS)]
+#[serde(rename_all = "kebab-case")]
+#[ts(export, rename = "EnrollFooterAction")]
+enum FooterAction {
+    /// The moves the other fields describe.
+    Enroll,
+    /// Django's `pretend_full`: the mask a shadowbanned viewer sees, a shut "Session full".
+    SessionFull,
+}
+
+impl Footer {
+    /// Django's `fake_full_card` for the modal's footer: a full session the viewer holds
+    /// nothing in.
+    pub(crate) fn pretending_full(self) -> Self {
+        Self {
+            status: None,
+            full: true,
+            hosting: None,
+            action: FooterAction::SessionFull,
+            ..self
+        }
+    }
 }
 
 #[derive(Serialize, TS)]
@@ -2116,5 +2153,6 @@ pub(crate) async fn footer(context: &Context, slug: &str, session_id: i64) -> la
         viewer_id: viewer.id,
         viewer: viewer_face,
         hosting,
+        action: FooterAction::Enroll,
     }))
 }

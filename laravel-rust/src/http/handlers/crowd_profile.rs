@@ -139,17 +139,7 @@ fn looks_like_email(name: &str) -> bool {
 
 /// Django's `EmailValidator`, as far as a form ever meets it.
 pub(crate) fn valid_email(address: &str) -> bool {
-    let Some((local, domain)) = address.rsplit_once('@') else {
-        return false;
-    };
-    !local.is_empty()
-        && !local.contains(char::is_whitespace)
-        && domain.contains('.')
-        && !domain.starts_with('.')
-        && !domain.ends_with('.')
-        && domain
-            .chars()
-            .all(|character| character.is_alphanumeric() || character == '-' || character == '.')
+    crate::email::is_valid(address)
 }
 
 enum EmailChange {

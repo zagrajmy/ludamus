@@ -264,17 +264,9 @@ pub(crate) fn seats(typed: &str) -> Result<Option<i64>, &'static str> {
     normalized.parse::<i64>().ok().map(Some).ok_or("Enter a whole number.")
 }
 
-/// Django's `EmailField` check, loosely: one `@`, a dot in the domain, no spaces.
+/// Django's `EmailField` check.
 pub(crate) fn is_email(value: &str) -> bool {
-    let Some((local, domain)) = value.split_once('@') else {
-        return false;
-    };
-    !local.is_empty()
-        && !domain.contains('@')
-        && domain.contains('.')
-        && !domain.starts_with('.')
-        && !domain.ends_with('.')
-        && !value.chars().any(char::is_whitespace)
+    crate::email::is_valid(value)
 }
 
 /// Django's `format_field_value`: a list joined with commas, a flag as yes or no.

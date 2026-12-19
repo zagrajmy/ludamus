@@ -56,8 +56,15 @@ fn body(text: &str) -> (&'static str, String) {
 
 /// RFC 2047: a header word outside ASCII travels base64-encoded.
 fn header_text(text: &str) -> String {
+    // SAFETY: a line break in a header value starts a header of the writer's choosing, and a
+    // subject can carry an event's name. Django refuses such a value (`BadHeaderError`); here
+    // the mail still goes, on one line.
+    let text: String = text
+        .chars()
+        .map(|character| if character.is_control() { ' ' } else { character })
+        .collect();
     if text.is_ascii() {
-        return text.to_owned();
+        return text;
     }
     format!("=?utf-8?b?{}?=", base64::engine::general_purpose::STANDARD.encode(text))
 }
@@ -151,6 +158,15 @@ mod tests {
     #[test]
     fn a_short_body_goes_as_it_is() {
         assert_eq!(body("Zażółć\nhttps://x/"), ("8bit", "Zażółć\r\nhttps://x/".to_owned()));
+    }
+
+    #[test]
+    fn a_line_break_in_a_header_value_starts_no_header() {
+        assert_eq!(
+            header_text("Tickets for Con\r\nBcc: x@evil.example"),
+            "Tickets for Con  Bcc: x@evil.example"
+        );
+        assert!(!header_text("Zażółć\nBcc: x").contains('\n'));
     }
 
     #[test]

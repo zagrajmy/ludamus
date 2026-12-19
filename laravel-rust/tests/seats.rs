@@ -299,6 +299,74 @@ mod seats {
         Ok(())
     }
 
+    /// What the event page with session 1's dialog open tells `viewer`: the card's seats taken
+    /// and its limit, the names in the dialog's seats, and what its footer offers (`None` when
+    /// the dialog has no footer).
+    async fn seen_by(app: &Application, viewer: i64) -> (Option<i64>, Option<i64>, Vec<String>, Option<String>) {
+        let response = app
+            .get("/event/con/?session=1")
+            .cookie("sessionid", session_key(viewer))
+            .await;
+        let page = response.assert_inertia();
+        let names = page
+            .prop("roster.confirmed")
+            .and_then(serde_json::Value::as_array)
+            .map_or_default(|faces| {
+                faces
+                    .iter()
+                    .filter_map(|face| face["name"].as_str().map(str::to_owned))
+                    .collect()
+            });
+        (
+            page.prop("sessions.0.enrolled").and_then(serde_json::Value::as_i64),
+            page.prop("sessions.0.limit").and_then(serde_json::Value::as_i64),
+            names,
+            page.prop("roster.footer.action")
+                .and_then(serde_json::Value::as_str)
+                .map(str::to_owned),
+        )
+    }
+
+    /// Django's `mask_session_card`: someone the presenter shadowbanned, and someone banned
+    /// from the event, see the session full of made-up people, so the page does not tell them;
+    /// the first gets a shut "Session full", the second no action. Anyone else sees the truth.
+    #[laravel::test(app = seats_app)]
+    async fn a_banned_viewer_sees_a_full_session_of_made_up_people(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_session(1, 5, "2998-05-01 10:00:00", "2998-05-01 11:00:00").await?;
+        db::query!(
+            "UPDATE session SET presenter_id = 2 WHERE id = 1;
+             UPDATE event SET publication_time = '2000-01-01 00:00:00' WHERE id = 1;"
+        )
+        .unprepared()
+        .await?;
+        insert_participant(1, 5, "confirmed").await?;
+        shadowban(2, 1).await?;
+        db::query!(
+            "INSERT INTO event_ban (reason, created_at, event_id, user_id) VALUES ('', '2000-01-01 00:00:00', 1, 3)"
+        )
+        .insert()
+        .await?;
+        let made_up = ["Aleksandra Nowak", "Piotr Kowalski", "Maria Wiśniewska"].map(str::to_owned);
+
+        assert_eq!(
+            seen_by(&app, 4).await,
+            (Some(1), Some(5), vec!["racer5".to_owned()], Some("enroll".to_owned())),
+            "someone nobody banned sees the one real seat"
+        );
+        assert_eq!(
+            seen_by(&app, 1).await,
+            (Some(5), Some(5), made_up.to_vec(), Some("session-full".to_owned())),
+            "the shadowbanned viewer sees it full and shut"
+        );
+        assert_eq!(
+            seen_by(&app, 3).await,
+            (Some(5), Some(5), made_up.to_vec(), None),
+            "the banned viewer sees it full, with no action"
+        );
+        Ok(())
+    }
+
     /// `owner`'s two login-less companions, 11 and 12, and one pass for the whole household.
     async fn insert_companions_with_one_pass(owner: i64) -> laravel::Result<()> {
         for id in [11, 12] {

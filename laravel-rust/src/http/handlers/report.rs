@@ -132,9 +132,7 @@ fn clean_url(value: &str) -> Option<String> {
 }
 
 fn looks_like_email(value: &str) -> bool {
-    value
-        .split_once('@')
-        .is_some_and(|(local, domain)| !local.is_empty() && domain.contains('.') && !domain.starts_with('.'))
+    crate::email::is_valid(value)
 }
 
 struct Cleaned {
