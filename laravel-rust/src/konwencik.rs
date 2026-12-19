@@ -168,6 +168,7 @@ pub(crate) async fn run_sweep(now: Timestamp) -> laravel::Result<u64> {
         "SELECT i.id AS id, i.event_id AS event_id, i.settings_json AS settings_json
            FROM event_integration i JOIN event e ON e.id = i.event_id
           WHERE i.kind = 'export' AND i.implementation = {KONWENCIK} AND e.end_time >= {cutoff}
+            AND e.deleted_at IS NULL
           ORDER BY i.event_id, i.display_name"
     )
     .select_as()

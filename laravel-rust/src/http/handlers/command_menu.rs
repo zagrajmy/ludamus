@@ -85,7 +85,7 @@ pub(crate) async fn show(request: Request) -> laravel::Result<Response> {
     let events = if context.has_panel_access() {
         db::query!(
             "SELECT name AS label, slug AS code, start_time FROM event
-              WHERE sphere_id = {sphere_id} ORDER BY start_time DESC"
+              WHERE sphere_id = {sphere_id} AND deleted_at IS NULL ORDER BY start_time DESC"
         )
         .select_as::<Row>()
         .await?

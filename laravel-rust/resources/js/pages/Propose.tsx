@@ -112,6 +112,14 @@ const card = "border border-border rounded-2xl p-5";
 
 const describedBy = (...ids: string[]) => ids.filter(Boolean).join(" ") || undefined;
 
+// HACK: Django names every box of a checkbox group alike; the form parser here keeps only the
+// last of a repeated name, so a group posts as `name[]`. Every wizard form with a multi-select
+// field needs it, the personal step as much as the details step.
+function postGroupsAsLists(form: HTMLFormElement) {
+  for (const box of form.querySelectorAll<HTMLInputElement>("input[data-multi]")) {
+    if (!box.name.endsWith("[]")) box.name = `${box.name}[]`;
+  }
+}
 function stepLabel(t: Translate, step: Step) {
   switch (step) {
     case "category":
@@ -598,15 +606,7 @@ function DetailsStep({
       method="post"
       action={action}
       encType="multipart/form-data"
-      onSubmit={(event) => {
-        // HACK: Django names every box of a checkbox group alike; the form parser here keeps
-        // only the last of a repeated name, so the group posts as `name[]`.
-        for (const box of event.currentTarget.querySelectorAll<HTMLInputElement>(
-          "input[data-multi]",
-        )) {
-          if (!box.name.endsWith("[]")) box.name = `${box.name}[]`;
-        }
-      }}
+      onSubmit={(event) => postGroupsAsLists(event.currentTarget)}
       className="bg-bg-secondary border border-border rounded-2xl shadow-lg text-foreground"
     >
       <h2 className="sr-only">{t.t("Session Details")}</h2>
@@ -1088,7 +1088,11 @@ export default function Propose(props: Props) {
           <p className="text-sm text-foreground-muted mb-5">
             {t("Your details — private by default. An 👁 marks what attendees will see.")}
           </p>
-          <form method="post" action={`${parts}/personal`}>
+          <form
+            method="post"
+            action={`${parts}/personal`}
+            onSubmit={(event) => postGroupsAsLists(event.currentTarget)}
+          >
             <div className="space-y-6">
               <div>
                 <label

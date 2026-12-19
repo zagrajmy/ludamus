@@ -125,13 +125,12 @@ pub(crate) async fn destroy(
         if proposals > 0 {
             return Ok(Some(false));
         }
-        db::query!(
-            tx,
-            "DELETE FROM proposal_category WHERE id = {category_id} AND event_id = {event_id}"
-        )
-        .delete()
-        .await?;
-        Ok(Some(true))
+        // NOTE: Django's cascade: the category's field and time-slot requirements go with it,
+        // and so do its sessions in the bin, which the count above leaves out.
+        Ok(Some(matches!(
+            crate::cascade::delete("proposal_category", category_id).await?,
+            crate::cascade::Deletion::Deleted(..)
+        )))
     })
     .await?;
     let (kind, message) = match outcome {

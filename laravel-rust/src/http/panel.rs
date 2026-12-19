@@ -378,11 +378,18 @@ pub(crate) struct NextInput {
     next: Option<String>,
 }
 
+/// Django's `url_has_allowed_host_and_scheme` for a path: it starts with one slash and names
+/// no host. Browsers read `\` as `/` and drop tabs and line breaks, so `/\host` and
+/// `/<tab>/host` are another site's address, not a path.
+pub(crate) fn is_same_site_path(path: &str) -> bool {
+    let mut letters = path.chars();
+    letters.next() == Some('/') && !matches!(letters.next(), Some('/' | '\\')) && !path.chars().any(char::is_control)
+}
+
 /// Django's `safe_next_url`: a same-site path from the form, else `fallback`.
 pub(crate) fn safe_next(request: &Request, fallback: String) -> String {
     let next = request.parse::<NextInput>().ok().and_then(|input| input.next);
-    next.filter(|path| path.starts_with('/') && !path.starts_with("//"))
-        .unwrap_or(fallback)
+    next.filter(|path| is_same_site_path(path)).unwrap_or(fallback)
 }
 
 /// A query string's pairs in order, repeated keys kept (Django's `QueryDict.getlist`),
@@ -433,4 +440,27 @@ pub(crate) fn query_value(pairs: &[(String, String)], key: &str) -> String {
         .rev()
         .find(|(name, _)| name == key)
         .map_or_default(|(_, value)| value.trim().to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_same_site_path;
+
+    #[test]
+    fn a_path_that_a_browser_reads_as_another_host_is_not_same_site() {
+        for path in ["/", "/event/con/", "/panel/?next=/a", "/a\\b"] {
+            assert!(is_same_site_path(path), "{path:?} stays on the site");
+        }
+        for path in [
+            "",
+            "event",
+            "//evil.example",
+            "/\\evil.example",
+            "/\t/evil.example",
+            "/\n/evil.example",
+            "https://evil.example/",
+        ] {
+            assert!(!is_same_site_path(path), "{path:?} leaves the site");
+        }
+    }
 }

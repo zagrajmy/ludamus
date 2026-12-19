@@ -116,6 +116,7 @@ pub(crate) async fn announce_published_events(now: Timestamp) -> laravel::Result
            FROM event e JOIN sphere s ON s.id = e.sphere_id JOIN django_site d ON d.id = s.site_id
           WHERE e.publication_time IS NOT NULL AND e.publication_time <= {at} AND e.visibility = 'public'
             AND e.subscribers_announced_at IS NULL AND e.end_time >= {at} AND s.visibility <> 'private'
+            AND e.deleted_at IS NULL
           ORDER BY e.publication_time, e.id"
     )
     .select_as()

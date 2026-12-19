@@ -788,6 +788,7 @@ async fn reusable(wizard: &Wizard, fields: &[OrgField], with_duration: bool) -> 
                   ROW_NUMBER() OVER (PARTITION BY LOWER(TRIM(s.title)) ORDER BY e.start_time DESC, s.creation_time DESC) AS title_rank
            FROM session s JOIN event e ON e.id = s.event_id
            WHERE e.sphere_id = {sphere_id} AND s.event_id <> {event_id} AND s.deleted_at IS NULL
+             AND e.deleted_at IS NULL
              AND (s.presenter_id = {user_id} OR s.id IN (
                SELECT sf.session_id FROM session_facilitators sf JOIN facilitator f ON f.id = sf.facilitator_id
                WHERE f.user_id = {user_id}))

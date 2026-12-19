@@ -807,7 +807,7 @@ pub(crate) async fn update(
     let next = input
         .next
         .clone()
-        .filter(|path| path.starts_with('/') && !path.starts_with("//"))
+        .filter(|path| crate::http::panel::is_same_site_path(path))
         .unwrap_or_default();
     let typed: Input = request.parse()?;
     let cleaned = match clean(&panel, input, &typed).await? {

@@ -85,7 +85,7 @@ async fn editable(context: &Context, slug: &str, session_id: i64, viewer_id: i64
            JOIN event e ON e.id = s.event_id
            JOIN sphere sp ON sp.id = e.sphere_id
           WHERE s.id = {session_id} AND e.slug = {slug} AND e.sphere_id = {sphere_id}
-            AND s.deleted_at IS NULL AND s.presenter_id = {viewer_id}
+            AND s.deleted_at IS NULL AND e.deleted_at IS NULL AND s.presenter_id = {viewer_id}
             AND COALESCE(e.allow_facilitator_session_edit, sp.allow_facilitator_session_edit)"
     )
     .select_one_as()

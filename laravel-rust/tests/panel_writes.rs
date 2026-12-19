@@ -248,6 +248,46 @@ mod panel {
         Ok(())
     }
 
+    /// Django's cascade: a category takes its field requirements with it when it goes.
+    #[laravel::test(app = panel_app)]
+    async fn a_category_with_field_requirements_is_deleted_with_them(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let ours = events.ours;
+        let category = insert_category(ours, "rpg").await?;
+        let field = db::query!(
+            r#"INSERT INTO session_field (name, slug, field_type, "order", event_id, is_multiple, allow_custom,
+                   help_text, question, max_length, icon, is_public, show_on_cards)
+               VALUES ('Genre', 'genre', 'select', 0, {ours}, FALSE, FALSE, '', 'Genre?', 0, '', TRUE, TRUE)
+               RETURNING id"#
+        )
+        .insert_returning_id()
+        .await?
+        .unwrap_or_default();
+        db::query!(
+            r#"INSERT INTO session_field_requirement (is_required, category_id, field_id, "order")
+               VALUES (TRUE, {category}, {field}, 0)"#
+        )
+        .insert()
+        .await?;
+
+        app.post("/panel/event/ours/cfp/rpg/do/delete")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to("/panel/event/ours/cfp/");
+
+        let kept = count("SELECT COUNT(*) FROM proposal_category WHERE id = $1", category).await?;
+        assert_eq!(kept, 0, "the category is gone");
+        let requirements = count(
+            "SELECT COUNT(*) FROM session_field_requirement WHERE category_id = $1",
+            category,
+        )
+        .await?;
+        assert_eq!(requirements, 0, "and its requirements with it");
+        let fields = count("SELECT COUNT(*) FROM session_field WHERE id = $1", field).await?;
+        assert_eq!(fields, 1, "the field itself stays");
+        Ok(())
+    }
+
     #[laravel::test(app = panel_app)]
     async fn a_category_of_another_event_is_not_deleted(app: Application) -> laravel::Result<()> {
         let events = seed().await?;
@@ -3053,6 +3093,37 @@ mod panel {
         assert_eq!(open, 1, "someone else's listing stays open");
         let closed = count("SELECT COUNT(*) FROM listing WHERE id = $1 AND status = 'closed'", own).await?;
         assert_eq!(closed, 1, "the author's own listing closes");
+        Ok(())
+    }
+
+    /// Django's `ListingService.close`: whoever still waits on the listing is marked not chosen
+    /// and hears so in the bell; someone already declined is left alone.
+    #[laravel::test(app = panel_app)]
+    async fn closing_a_listing_dismisses_who_still_waits(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_person(2, "Waiting", "active", None).await?;
+        insert_person(3, "Declined", "active", None).await?;
+        let listing = insert_listing(1).await?;
+        db::query!(
+            "INSERT INTO listing_response (message, contact, status, decline_message, creation_time, listing_id,
+                   user_id, party_id)
+             VALUES ('', 'email', 'waiting', '', '2030-01-01 00:00:00', {listing}, 2, NULL),
+                    ('', 'email', 'declined', '', '2030-01-01 00:00:00', {listing}, 3, NULL)"
+        )
+        .insert()
+        .await?;
+
+        app.post(format!("/board/{listing}/do/close"))
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to(format!("/board/{listing}/"));
+
+        let status = "SELECT COUNT(*) FROM listing_response WHERE user_id = $1 AND status = 'not_chosen'";
+        assert_eq!(count(status, 2).await?, 1, "the waiting responder is not chosen");
+        assert_eq!(count(status, 3).await?, 0, "the declined responder stays declined");
+        let bell = "SELECT COUNT(*) FROM notification WHERE recipient_id = $1 AND kind = 'listing_not_chosen'";
+        assert_eq!(count(bell, 2).await?, 1, "and hears so");
+        assert_eq!(count(bell, 3).await?, 0, "nobody else does");
         Ok(())
     }
 

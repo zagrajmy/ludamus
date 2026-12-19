@@ -38,7 +38,8 @@ pub(crate) async fn toggle(Params(session_id): Params<i64>, request: Request) ->
     let sphere_id = context.sphere.id;
     let visible = db::query!(
         "SELECT session.id FROM session JOIN event ON event.id = session.event_id
-          WHERE session.id = {session_id} AND event.sphere_id = {sphere_id}"
+          WHERE session.id = {session_id} AND event.sphere_id = {sphere_id}
+            AND session.deleted_at IS NULL AND event.deleted_at IS NULL"
     )
     .scalar::<i64>()
     .await?;

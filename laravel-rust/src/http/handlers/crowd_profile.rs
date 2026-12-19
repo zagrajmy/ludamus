@@ -54,7 +54,7 @@ fn safe_next(context: &Context) -> Option<String> {
     let query = context.query.as_deref()?;
     let next = query.split('&').find_map(|pair| pair.strip_prefix("next="))?;
     let next = percent_decode(next);
-    (next.starts_with('/') && !next.starts_with("//")).then_some(next)
+    crate::http::panel::is_same_site_path(&next).then_some(next)
 }
 
 fn percent_decode(raw: &str) -> String {
@@ -288,7 +288,7 @@ pub(crate) async fn update(request: Request) -> laravel::Result<Response> {
 /// Where Django's `set_language` goes afterwards: `next` when it is a path of this site, else
 /// the page the request came from when `Referer` names this host, else the home page.
 fn language_next(request: &Request, next: Option<&String>) -> String {
-    next.filter(|next| next.starts_with('/') && !next.starts_with("//") && !next.starts_with("/\\"))
+    next.filter(|next| crate::http::panel::is_same_site_path(next))
         .cloned()
         .or_else(|| crate::http::handlers::auth0::same_site_referer(request))
         .unwrap_or_else(|| "/".to_owned())

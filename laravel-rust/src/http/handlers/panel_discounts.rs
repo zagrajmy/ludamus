@@ -366,7 +366,7 @@ pub(crate) async fn update(
     let kind = kind.value();
     let now = panel.context.now_stored();
     let changed = db::query!(
-        "UPDATE discount SET kind = {kind}, value = {value}, note = {note}, from_rules = FALSE,
+        "UPDATE discount SET kind = {kind}, value = CAST({value} AS NUMERIC), note = {note}, from_rules = FALSE,
                 modification_time = {now}
           WHERE id = {discount_id} AND event_id = {event_id} AND deleted_at IS NULL"
     )

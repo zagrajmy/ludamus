@@ -232,7 +232,7 @@ async fn events(sphere_id: i64) -> laravel::Result<Vec<EventRow>> {
                       SELECT 1 FROM session_tracks JOIN track ON track.id = session_tracks.track_id
                        WHERE session_tracks.session_id = session.id AND track.is_public = FALSE)
                 ) AS session_count
-           FROM event WHERE event.sphere_id = {sphere_id}
+           FROM event WHERE event.sphere_id = {sphere_id} AND event.deleted_at IS NULL
           ORDER BY event.start_time ASC LIMIT 500"
     )
     .select_as()

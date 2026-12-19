@@ -52,7 +52,7 @@ pub(crate) async fn is_open(context: &Context) -> laravel::Result<bool> {
                              AND s.parley_enabled AND s.parley_organizers_enabled)
                OR EXISTS (
                     SELECT 1 FROM event e JOIN sphere s ON s.id = e.sphere_id
-                     WHERE s.parley_enabled AND e.end_time > {retained_after}
+                     WHERE s.parley_enabled AND e.end_time > {retained_after} AND e.deleted_at IS NULL
                        AND e.id NOT IN (SELECT event_id FROM event_ban WHERE user_id = u.id)
                        AND ((e.sphere_id = {sphere_id} AND EXISTS (
                                SELECT 1 FROM sphere_managers sm

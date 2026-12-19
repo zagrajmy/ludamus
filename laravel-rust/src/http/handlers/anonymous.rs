@@ -97,9 +97,10 @@ pub(crate) async fn activate(Params(slug): Params<String>, request: Request) -> 
     if context.viewer.is_some() {
         return Ok(go(event_url(&slug)));
     }
-    let event: Option<EventRef> = db::query!("SELECT id, slug FROM event WHERE slug = {slug} LIMIT 1")
-        .select_one_as()
-        .await?;
+    let event: Option<EventRef> =
+        db::query!("SELECT id, slug FROM event WHERE slug = {slug} AND deleted_at IS NULL LIMIT 1")
+            .select_one_as()
+            .await?;
     let Some(event) = event else {
         inertia::flash("error", context.locale.t("Event not found."))?;
         return Ok(go("/"));

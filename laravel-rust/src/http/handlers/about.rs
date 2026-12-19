@@ -45,6 +45,7 @@ pub(crate) async fn conventions(context: &Context) -> laravel::Result<Vec<Conven
            SELECT event.id FROM event
            WHERE event.sphere_id = sphere.id AND event.publication_time IS NOT NULL
              AND event.publication_time <= {now} AND event.visibility = 'public'
+             AND event.deleted_at IS NULL
            ORDER BY event.start_time DESC LIMIT 1
          )
          WHERE sphere.visibility = 'public' AND django_site.domain IN ({...domains})"
@@ -57,7 +58,7 @@ pub(crate) async fn conventions(context: &Context) -> laravel::Result<Vec<Conven
 
 pub(crate) async fn stats() -> laravel::Result<Stats> {
     db::query!(
-        "SELECT (SELECT COUNT(*) FROM event) AS events,
+        "SELECT (SELECT COUNT(*) FROM event WHERE deleted_at IS NULL) AS events,
                 (SELECT COUNT(*) FROM session WHERE deleted_at IS NULL) AS sessions"
     )
     .select_one_as()
