@@ -163,12 +163,13 @@ async fn offered_party(token: &str) -> laravel::Result<Vec<OfferedRow>> {
     .await
 }
 
-async fn drop_rows(rows: &[OfferedRow]) -> laravel::Result<()> {
+/// Drops the offer's rows that are still offered and answers how many went: none when a claim
+/// landed since they were read, and then nobody is told and no seat rolls on.
+async fn drop_rows(rows: &[OfferedRow]) -> laravel::Result<u64> {
     let ids = crate::dialect::id_list(rows.iter().map(|row| &row.id));
     db::query!("DELETE FROM session_participant WHERE id IN ({...ids}) AND status = 'offered'")
         .delete()
-        .await?;
-    Ok(())
+        .await
 }
 
 /// Rolls a session's freed seats on, as Django re-enters `fill_freed_seats`.
@@ -203,7 +204,9 @@ pub(crate) async fn expire_offer(participation_id: i64, now: Timestamp) -> larav
         return Ok(0);
     }
     let session_id = first.session_id;
-    drop_rows(&rows).await?;
+    if drop_rows(&rows).await? == 0 {
+        return Ok(0);
+    }
     let (title, slug, domain) = match enroll::read_session_anywhere(session_id).await? {
         Some((session, domain)) => (session.title, session.event_slug, domain),
         None => return Ok(rows.len()),
@@ -345,7 +348,9 @@ pub(crate) async fn decline(Params(token): Params<String>, request: Request) -> 
     let Some(session_id) = rows.first().map(|row| row.session_id) else {
         return gone(&context);
     };
-    drop_rows(&rows).await?;
+    if drop_rows(&rows).await? == 0 {
+        return gone(&context);
+    }
     crate::note!(session_id, dropped = rows.len(), "offer declined");
     roll_on(session_id).await?;
     let slug = enroll::read_session_anywhere(session_id)

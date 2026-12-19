@@ -1050,6 +1050,8 @@ pub(crate) async fn rsvp(Params(code): Params<String>, request: Request) -> lara
     let now = context.now_stored();
     let max = row.max_participants;
     let outcome = write::transaction(async |tx| {
+        // SAFETY: two signups at once must not both count a free place and overbook.
+        write::lock_row("encounter", encounter_id).await?;
         let already = db::query!(
             tx,
             "SELECT COUNT(*) FROM encounter_rsvp WHERE encounter_id = {encounter_id} AND user_id = {user_id}"

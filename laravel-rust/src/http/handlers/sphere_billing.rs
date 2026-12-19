@@ -11,7 +11,7 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use crate::deployment::request_origin;
-use crate::http::panel::{SpherePanel, safe_next};
+use crate::http::panel::{SpherePanel, Writes, safe_next};
 use crate::http::shell::{set_title, shell};
 use crate::stamp::Stamp;
 use crate::stripe::{self, AccountState};
@@ -62,7 +62,7 @@ async fn account(sphere_id: i64) -> laravel::Result<Option<Account>> {
         .await
 }
 
-async fn admitted(request: &Request, writes: bool) -> laravel::Result<Result<SpherePanel, Response>> {
+async fn admitted(request: &Request, writes: impl Into<Writes>) -> laravel::Result<Result<SpherePanel, Response>> {
     Ok(SpherePanel::load(request, writes).await?.map_err(Response::from))
 }
 
@@ -193,7 +193,7 @@ pub(crate) async fn connect(request: Request) -> laravel::Result<Response> {
 /// Django's `BillingResumeActionView`: where Stripe sends a manager whose onboarding link went
 /// stale. A GET, since Stripe only redirects, so it makes nothing.
 pub(crate) async fn resume(request: Request) -> laravel::Result<Response> {
-    let panel = match admitted(&request, true).await? {
+    let panel = match admitted(&request, Writes::ManagerOnAnyMethod).await? {
         Ok(panel) => panel,
         Err(response) => return Ok(response),
     };
@@ -216,7 +216,7 @@ pub(crate) async fn resume(request: Request) -> laravel::Result<Response> {
 /// Django's `BillingReturnActionView`: Stripe's onboarding hands the manager back; its webhook
 /// may lag the browser, so the account is read once here.
 pub(crate) async fn finish(request: Request) -> laravel::Result<Response> {
-    let panel = match admitted(&request, true).await? {
+    let panel = match admitted(&request, Writes::ManagerOnAnyMethod).await? {
         Ok(panel) => panel,
         Err(response) => return Ok(response),
     };

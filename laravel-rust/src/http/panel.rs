@@ -21,6 +21,9 @@ pub(crate) enum Writes {
     Not,
     Manager,
     Errata,
+    /// The manager on any method: a GET that changes something, such as the address Stripe
+    /// sends the browser back to (Django's `_ManagerOnlyMixin`).
+    ManagerOnAnyMethod,
 }
 
 impl From<bool> for Writes {
@@ -33,7 +36,7 @@ impl Writes {
     fn admits(self, role: Option<&str>) -> bool {
         match self {
             Self::Not => true,
-            Self::Manager => role == Some(MANAGER_ROLE),
+            Self::Manager | Self::ManagerOnAnyMethod => role == Some(MANAGER_ROLE),
             Self::Errata => matches!(role, Some(MANAGER_ROLE | "comms")),
         }
     }
@@ -143,7 +146,7 @@ pub(crate) struct SpherePanel {
 }
 
 impl SpherePanel {
-    pub(crate) async fn load(request: &Request, writes: bool) -> laravel::Result<Result<Self, Refusal>> {
+    pub(crate) async fn load(request: &Request, writes: impl Into<Writes>) -> laravel::Result<Result<Self, Refusal>> {
         let context = Context::load(request).await?;
         Ok(admit(request, context, writes.into())?.map(|(context, _)| Self { context }))
     }
@@ -191,7 +194,13 @@ fn admit(request: &Request, context: Context, writes: Writes) -> laravel::Result
             .t("You don't have permission to access the backoffice panel.");
         return refuse(message, "/").map(Err);
     }
-    if !viewer.is_superuser && !writes.admits(viewer.sphere_role.as_deref()) {
+    // Django's `passes_panel_access`: a safe method reads, whatever the page's write asks for.
+    let asked = if request.method().is_safe() && !matches!(writes, Writes::ManagerOnAnyMethod) {
+        Writes::Not
+    } else {
+        writes
+    };
+    if !viewer.is_superuser && !asked.admits(viewer.sphere_role.as_deref()) {
         let message = context
             .locale
             .t("Your role can read the panel, but not make changes here.");

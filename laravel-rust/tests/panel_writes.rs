@@ -3958,6 +3958,37 @@ mod panel {
         Ok(())
     }
 
+    /// Django's `passes_panel_access`: any sphere role reads a panel page, a form page included,
+    /// and only its write needs the manager role. Stripe's return addresses are the exception:
+    /// those GETs change money settings.
+    #[laravel::test(app = panel_app)]
+    async fn a_reader_opens_a_form_page_but_cannot_post_it(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        db::query!("UPDATE sphere_managers SET role = 'comms' WHERE user_id = 1")
+            .update()
+            .await?;
+
+        app.get("/panel/event/ours/venues/create/")
+            .header("host", HOST)
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_ok();
+        app.post("/panel/event/ours/venues/create/")
+            .header("host", HOST)
+            .cookie("sessionid", SESSION_KEY)
+            .form([("name", "Hall")])
+            .await
+            .assert_redirect_to("/");
+        app.get("/multiverse/panel/billing/do/resume")
+            .header("host", HOST)
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to("/");
+        let made = count("SELECT COUNT(*) FROM space WHERE name = 'Hall' AND $1 = 1", 1).await?;
+        assert_eq!(made, 0, "a reader's post changes nothing");
+        Ok(())
+    }
+
     /// Django's `ERRATUM_ACK`: a comms member ticks off errata, the one write their role has.
     #[laravel::test(app = panel_app)]
     async fn a_comms_member_ticks_off_errata_but_changes_nothing_else(app: Application) -> laravel::Result<()> {
