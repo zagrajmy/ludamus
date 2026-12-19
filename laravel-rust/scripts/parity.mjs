@@ -642,6 +642,15 @@ for (const [title, , rows] of sections) {
 }
 const sum = totals(all);
 out.push(`| **All** | ${sum.ported} | ${sum.not} | ${sum.needless} |`);
+const adminPages = all.filter(
+  (row) => row.status === "not needed" && (row.reason ?? "").startsWith("Django admin:"),
+).length;
+out.push("");
+out.push(
+  ...fold(
+    `A row is one thing Django has: a route and method, a job, a mail, a command, a service method, a setting, an admin action, a cascade link or an outbound call. "ported" means its counterpart exists here. It does not mean the counterpart behaves the same: the Playwright suite and code review check behaviour, and RELEASE.md lists what a review left open. Of the ${sum.needless} rows not needed, ${adminPages} are pages of the Django admin, whose work goes through the MCP tools. The chat Worker stays on Cloudflare Workers as it is; its code is not a row here.`,
+  ),
+);
 for (const [title, about, rows] of sections) {
   out.push("");
   out.push(`## ${title}`);

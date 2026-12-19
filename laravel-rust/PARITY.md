@@ -16,6 +16,14 @@ Verdicts the sources cannot settle live in `scripts/parity-notes.mjs`.
 | Outbound integrations | 12 | 0 | 2 |
 | **All** | 1209 | 0 | 216 |
 
+A row is one thing Django has: a route and method, a job, a mail, a command, a
+service method, a setting, an admin action, a cascade link or an outbound call.
+"ported" means its counterpart exists here. It does not mean the counterpart
+behaves the same: the Playwright suite and code review check behaviour, and
+RELEASE.md lists what a review left open. Of the 216 rows not needed, 166 are
+pages of the Django admin, whose work goes through the MCP tools. The chat
+Worker stays on Cloudflare Workers as it is; its code is not a row here.
+
 ## URL patterns
 
 Django's resolver, one row per method the view answers, against
