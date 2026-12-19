@@ -51,7 +51,7 @@ function ConfirmedRow({ seat }: { seat: RosterSeat }) {
   return (
     <div className={`${ROSTER_ROW} ${seat.me ? OWN_ROW : OTHER_ROW}`}>
       <div className="flex items-center gap-3">
-        <Avatar name={seat.name} url={seat.url} />
+        <Avatar name={seat.name} url={seat.url} flagged={seat.flagged} />
         <span className="font-medium text-foreground">{seat.name}</span>
       </div>
       <div className="flex items-center gap-2">
@@ -112,7 +112,7 @@ function SessionRoster({ session, live }: { session: Session; live: Live }) {
         <span className="flex -space-x-2" aria-hidden="true">
           {confirmed.slice(0, STACKED_FACES).map((face, index) => (
             <span key={`${index}-${face.name}`} className="relative shrink-0">
-              <Avatar name={face.name} url={face.url} size="size-7" />
+              <Avatar name={face.name} url={face.url} size="size-7" flagged={face.flagged} />
             </span>
           ))}
         </span>
@@ -372,7 +372,12 @@ function Body({
             {session.host !== "" && (
               <div className="flex items-center gap-3 min-w-0">
                 <span className="shrink-0 relative" data-morph="avatar">
-                  <Avatar name={session.host} url={session.hostAvatar} size="size-9" />
+                  <Avatar
+                    name={session.host}
+                    url={session.hostAvatar}
+                    size="size-9"
+                    flagged={session.hostFlagged}
+                  />
                 </span>
                 <div className="flex items-center gap-x-3 gap-y-0.5 flex-wrap min-w-0">
                   <div className="font-medium text-foreground" data-morph="host">

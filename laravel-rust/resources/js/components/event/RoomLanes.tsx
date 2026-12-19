@@ -411,7 +411,12 @@ const TileCard = memo(function TileCard({
           {session.host !== "" && (
             <div className="flex min-w-0 items-center gap-0.75 text-xs text-foreground-muted">
               <span className="shrink-0">
-                <Avatar name={session.host} url={session.hostAvatar} size="size-5" />
+                <Avatar
+                  name={session.host}
+                  url={session.hostAvatar}
+                  size="size-5"
+                  flagged={session.hostFlagged}
+                />
               </span>
               <span className="truncate">{session.host}</span>
             </div>

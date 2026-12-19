@@ -111,7 +111,11 @@ export function Card({
                 {session.host !== "" && (
                   <>
                     <span className="shrink-0 relative" data-morph="avatar">
-                      <Avatar name={session.host} url={session.hostAvatar} />
+                      <Avatar
+                        name={session.host}
+                        url={session.hostAvatar}
+                        flagged={session.hostFlagged}
+                      />
                     </span>
                     <span
                       className="shrink-0 max-w-[12rem] truncate text-base font-medium text-foreground-secondary"
@@ -137,6 +141,7 @@ export function Card({
                         name={face.name}
                         url={face.url}
                         size="w-7 h-7"
+                        flagged={face.flagged}
                       />
                     ))}
                   </span>

@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import type { EnrollCard } from "../generated/EnrollCard";
 import type { EnrollRow as Row } from "../generated/EnrollRow";
+import type { ShadowbanWarning } from "../generated/ShadowbanWarning";
 
 import { Avatar } from "../components/Avatar";
 import { Icon } from "../components/Icon";
@@ -23,6 +24,8 @@ type Props = {
   // The guests the viewer brings; null when no open window takes people without an account.
   guests: number | null;
   maxGuests: number;
+  // The people signed up here whom the viewer shadowbanned.
+  shadowbanWarnings: ShadowbanWarning[];
 };
 
 type Hint = "seat" | "wait" | "leave" | null;
@@ -173,6 +176,7 @@ export default function Enroll({
   party,
   guests,
   maxGuests,
+  shadowbanWarnings,
   parleyRoom,
 }: Props) {
   const { t } = translator(shell.locale);
@@ -198,6 +202,27 @@ export default function Enroll({
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-10 items-start">
           <SessionCard title={session.title} seats={seats} card={card} t={t} />
           <div id="enrollment">
+            {shadowbanWarnings.length > 0 && (
+              <div className="mb-6">
+                <h2 className="font-semibold mb-3">
+                  {t("Players you shadowbanned are already signed up here")}
+                </h2>
+                <ul className="flex flex-col gap-2">
+                  {shadowbanWarnings.map((warning, index) => (
+                    <li
+                      key={`${index}-${warning.name}`}
+                      className="flex flex-wrap items-center gap-2"
+                    >
+                      <Avatar name={warning.name} url={warning.url} flagged />
+                      <span className="font-medium">{warning.name}</span>
+                      <span className="text-sm text-foreground-muted">
+                        {t("shadowbanned on %(date)s").replace("%(date)s", warning.since)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
             <form method="post" action={`/event/${event.slug}/session/${session.id}/enrollment/`}>
               <input type="hidden" name="enroll_mode" value="desired" />
               {party !== null && <input type="hidden" name="party" value={party} />}

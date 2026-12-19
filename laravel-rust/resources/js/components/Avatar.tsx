@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 
+import { useT } from "../i18n";
+import { Icon } from "./Icon";
+import { exclamationTriangleMini } from "./icons";
+
 const palette = (name: string) => {
   const length = [...name].length;
   if (length % 4 === 0) {
@@ -14,16 +18,22 @@ const palette = (name: string) => {
   return ["bg-warm-400 dark:bg-warm-800", "text-neutral-900 dark:text-neutral-50"];
 };
 
-/** Django's avatar partial: initials on a colour picked from the name, the picture over them. */
+/**
+ * Django's avatar partial: initials on a colour picked from the name, the picture over them.
+ * `flagged` is Django's `danger_ring`: a red ring and a warning badge, named in the label.
+ */
 export function Avatar({
   name,
   url,
   size = "size-8",
+  flagged = false,
 }: {
   name: string;
   url: string | null;
   size?: string;
+  flagged?: boolean;
 }) {
+  const { t } = useT();
   const [background, text] = palette(name);
   const image = useRef<HTMLImageElement>(null);
   const [failed, setFailed] = useState(false);
@@ -39,12 +49,16 @@ export function Avatar({
       fail();
     }
   }, [url]);
-  if (name === "" && url === null) {
+  // NOTE: a flagged avatar still renders: the warning badge must never be what goes missing.
+  if (name === "" && url === null && !flagged) {
     return null;
   }
+  const label = flagged ? t("%(name_value)s (flagged)").replace("%(name_value)s", name) : name;
   return (
-    <div className={`${size} shrink-0 relative`} role="img" aria-label={name}>
-      <div className="absolute inset-0 border border-white/80 dark:border-neutral-900 rounded-full overflow-hidden">
+    <div className={`${size} shrink-0 relative`} role="img" aria-label={label}>
+      <div
+        className={`absolute inset-0 border border-white/80 dark:border-neutral-900 ${flagged ? "ring-2 ring-danger " : ""}rounded-full overflow-hidden`}
+      >
         <div
           className={`absolute inset-0 ${background} flex items-center justify-center`}
           aria-hidden="true"
@@ -66,6 +80,14 @@ export function Avatar({
           />
         )}
       </div>
+      {flagged && (
+        <span
+          className="absolute -bottom-[5px] -right-[5px] z-10 rounded-full bg-danger p-0.5 ring-2 ring-white dark:ring-neutral-900"
+          aria-hidden="true"
+        >
+          <Icon icon={exclamationTriangleMini} className="size-2.5 text-white" />
+        </span>
+      )}
     </div>
   );
 }

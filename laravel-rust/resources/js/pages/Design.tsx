@@ -64,6 +64,7 @@ function overflowSession(): Session {
     title: "Overflow Tags (Design Preview)",
     host: "Alex Designer",
     hostAvatar: null,
+    hostFlagged: false,
     description: "Two overflowing fields share one +N on the tags cloud.",
     coverUrl: null,
     minAge: 12,
@@ -94,8 +95,8 @@ function overflowSession(): Session {
     ended: false,
     bookmarks: 0,
     faces: [
-      { name: "Sam Player", url: null },
-      { name: "Jordan Gamer", url: null },
+      { name: "Sam Player", url: null, flagged: false },
+      { name: "Jordan Gamer", url: null, flagged: false },
     ],
     tiles: [],
     room: "Table 1",

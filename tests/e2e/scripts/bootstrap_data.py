@@ -58,6 +58,7 @@ from ludamus.links.db.django.models import (
     SessionFieldRequirement,
     SessionFieldValue,
     SessionParticipation,
+    Shadowban,
     Space,
     Sphere,
     SessionAvailability,
@@ -1009,6 +1010,54 @@ def _create_roster_details_scenario(sphere: Sphere) -> None:
     _seat(queued, friend, SessionParticipationStatus.CONFIRMED)
     _seat(queued, first, SessionParticipationStatus.WAITING)
     _seat(queued, viewer, SessionParticipationStatus.WAITING)
+
+
+# A viewer who shadowbanned someone meets that person again: as the host of
+# one session and in a seat of another. The viewer's pages flag the person's
+# avatar and the enrollment page warns before the viewer signs up. Driven by
+# shadowban-flags.auth.spec.ts.
+def _create_shadowban_flags_scenario(sphere: Sphere) -> None:
+    event = _create_event(
+        sphere,
+        name="Flag Lab Convention",
+        slug="flag-lab",
+        description="Sessions that hold someone the viewer shadowbanned.",
+        start_offset=timedelta(days=24),
+        duration_hours=8,
+        publication_offset=timedelta(days=1),
+        enrollment_banner="Enrollment is open",
+    )
+    venue = _create_venue(event, name="Flag Venue", slug="flag-venue")
+    area = _create_area(venue, name="Flag Area", slug="flag-area")
+    space = _create_space(area, name="Flag Room", slug="flag-room", capacity=5)
+    viewer = _flow_user_state("e2e-flag-viewer", name="Wanda Wary")
+    flagged = _flow_user("e2e-flag-target", name="Sly Shade")
+    Shadowban.objects.create(owner=viewer, target=flagged)
+
+    hosted = _scheduled_session(
+        event,
+        space,
+        title="Flagged Host Demo",
+        slug="flagged-host-demo",
+        presenter=flagged.name,
+        description="A session run by someone the viewer shadowbanned.",
+        seats=5,
+        hour=0,
+    )
+    hosted.presenter = flagged
+    hosted.save(update_fields=["presenter"])
+
+    seated = _scheduled_session(
+        event,
+        space,
+        title="Flagged Seat Demo",
+        slug="flagged-seat-demo",
+        presenter="Flag GM",
+        description="A session someone the viewer shadowbanned signed up for.",
+        seats=5,
+        hour=3,
+    )
+    _seat(seated, flagged, SessionParticipationStatus.CONFIRMED)
 
 
 # A window that has not opened yet: the session dialog draws the way in where
@@ -2751,6 +2800,7 @@ def main() -> None:
     _create_early_access_scenario(sphere)
     _create_upcoming_enrollment_scenario(sphere)
     _create_roster_details_scenario(sphere)
+    _create_shadowban_flags_scenario(sphere)
 
     # A session description full of hostile markup, for the sanitiser e2e.
     _create_markdown_sanitising_scenario(sphere)

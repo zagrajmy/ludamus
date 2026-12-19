@@ -29,7 +29,9 @@ use ts_rs::TS;
 
 use crate::enrollment::{self as rules, Choice, Policy, Skip, Window};
 use crate::http::context::{Context, Locale, stored};
-use crate::http::handlers::event::{Mask, RosterSeat, SIMULACRA_FILL, roster_seat, seats, viewer_seat};
+use crate::http::handlers::event::{
+    Mask, RosterSeat, SIMULACRA_FILL, flags, roster_seat, seats, shadowban_warnings, viewer_seat,
+};
 use crate::http::handlers::feed::placeholder_cover_url;
 use crate::http::handlers::offers;
 use crate::http::shell::{display_name, gravatar, set_title, shell};
@@ -1947,6 +1949,7 @@ pub(crate) async fn show(
             party => page.party_field,
             guests => page.guest_count,
             maxGuests => MAX_GUESTS,
+            shadowbanWarnings => shadowban_warnings(&context, page.session.event_id, page.session.id).await?,
             parleyRoom => format!("session:{}:{}", context.sphere.id, page.session.id),
         },
     )
@@ -2088,6 +2091,7 @@ async fn sync(context: &Context, session: &SessionRow, viewer_id: i64, error: St
     let (enrolled, waiting) = counts(session.id).await?;
     let status = statuses(session.id, &[viewer_id]).await?.remove(&viewer_id);
     let seated = seats(session.event_id, Some(session.id)).await?;
+    let flags = flags(viewer_id).await?;
     Ok(Sync {
         session: session.id,
         status,
@@ -2097,12 +2101,12 @@ async fn sync(context: &Context, session: &SessionRow, viewer_id: i64, error: St
         confirmed: seated
             .iter()
             .filter(|seat| seat.status != "waiting")
-            .map(|seat| roster_seat(context, seat))
+            .map(|seat| roster_seat(context, seat, &flags))
             .collect(),
         queue: seated
             .iter()
             .filter(|seat| seat.status == "waiting")
-            .map(|seat| roster_seat(context, seat))
+            .map(|seat| roster_seat(context, seat, &flags))
             .collect(),
         error,
         notice: String::new(),

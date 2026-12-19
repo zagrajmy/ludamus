@@ -208,6 +208,8 @@ struct Tag {
 pub(crate) struct Face {
     name: String,
     url: Option<String>,
+    // Django's `danger_ring`: the viewer shadowbanned this person.
+    flagged: bool,
 }
 
 /// One row of the dialog's roster: Django's `_roster_confirmed_row.html` and
@@ -248,6 +250,8 @@ struct Card {
     title: String,
     host: String,
     host_avatar: Option<String>,
+    // Django's `presenter_is_shadowbanned`: the viewer shadowbanned the presenter.
+    host_flagged: bool,
     description: String,
     cover_url: Option<String>,
     min_age: i64,
@@ -718,10 +722,11 @@ pub(crate) fn viewer_face(viewer: &crate::http::context::Viewer) -> Face {
         } else {
             Some(viewer.avatar_url.clone())
         },
+        flagged: false,
     }
 }
 
-pub(crate) fn face(seat: &SeatRow) -> Face {
+pub(crate) fn face(seat: &SeatRow, flagged: bool) -> Face {
     let name = display_name(&seat.name, &seat.email);
     Face {
         url: if seat.use_gravatar || seat.avatar_url.is_empty() {
@@ -730,6 +735,7 @@ pub(crate) fn face(seat: &SeatRow) -> Face {
             Some(seat.avatar_url.clone())
         },
         name,
+        flagged,
     }
 }
 
@@ -738,9 +744,9 @@ fn joined_label(context: &Context, at: Timestamp) -> String {
     dates::render(context.locale, &at.to_zoned_datetime(context.zone.clone()), "M j, G:i")
 }
 
-pub(crate) fn roster_seat(context: &Context, seat: &SeatRow) -> RosterSeat {
+pub(crate) fn roster_seat(context: &Context, seat: &SeatRow, flags: &Flags) -> RosterSeat {
     RosterSeat {
-        face: face(seat),
+        face: face(seat, flags.contains_key(&seat.user_id)),
         me: context.viewer.as_ref().is_some_and(|viewer| viewer.id == seat.user_id),
         discord: (!seat.discord.is_empty()).then(|| seat.discord.clone()),
         joined: joined_label(context, timestamp(&seat.joined)),
@@ -1172,6 +1178,66 @@ const SIMULACRA_NAMES: [&str; 3] = ["Aleksandra Nowak", "Piotr Kowalski", "Maria
 pub(crate) struct Mask {
     event_banned: bool,
     banned_by: HashSet<i64>,
+    pub(crate) flags: Flags,
+}
+
+/// The people the viewer shadowbanned, and when. Only the viewer's own pages flag them.
+pub(crate) type Flags = HashMap<i64, Stamp>;
+
+pub(crate) async fn flags(viewer_id: i64) -> laravel::Result<Flags> {
+    Ok(
+        db::query!("SELECT target_id, created_at FROM shadowban WHERE owner_id = {viewer_id}")
+            .select_as::<(i64, Stamp)>()
+            .await?
+            .into_iter()
+            .collect(),
+    )
+}
+
+/// Django's `SessionShadowbanWarningDTO`: someone on the session the viewer shadowbanned.
+#[derive(Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub(crate) struct ShadowbanWarning {
+    #[serde(flatten)]
+    face: Face,
+    // Django's `date:"SHORT_DATE_FORMAT"` on the day of the shadowban.
+    since: String,
+}
+
+/// Django's `list_session_warnings`: the people signed up here, seated or waiting, whom the
+/// viewer shadowbanned, by name.
+pub(crate) async fn shadowban_warnings(
+    context: &Context,
+    event_id: i64,
+    session_id: i64,
+) -> laravel::Result<Vec<ShadowbanWarning>> {
+    let Some(viewer_id) = context.viewer.as_ref().map(|viewer| viewer.id) else {
+        return Ok(Vec::new());
+    };
+    let flags = flags(viewer_id).await?;
+    if flags.is_empty() {
+        return Ok(Vec::new());
+    }
+    let format = match context.locale {
+        Locale::Pl => "d.m.Y",
+        Locale::En => "m/d/Y",
+    };
+    let mut seen = HashSet::new();
+    let mut warnings: Vec<ShadowbanWarning> = seats(event_id, Some(session_id))
+        .await?
+        .iter()
+        .filter(|seat| seen.insert(seat.user_id))
+        .filter_map(|seat| {
+            let since = timestamp(flags.get(&seat.user_id)?).to_zoned_datetime(context.zone.clone());
+            Some(ShadowbanWarning {
+                face: face(seat, true),
+                since: dates::render(context.locale, &since, format),
+            })
+        })
+        .collect();
+    warnings.sort_by(|left, right| left.face.name.cmp(&right.face.name));
+    Ok(warnings)
 }
 
 impl Mask {
@@ -1180,6 +1246,7 @@ impl Mask {
             return Ok(Self {
                 event_banned: false,
                 banned_by: HashSet::new(),
+                flags: Flags::new(),
             });
         };
         let event_banned =
@@ -1197,6 +1264,7 @@ impl Mask {
         Ok(Self {
             event_banned,
             banned_by,
+            flags: flags(viewer_id).await?,
         })
     }
 
@@ -1243,6 +1311,7 @@ struct Programme {
     locations: HashMap<i64, Location>,
     values: Vec<FieldValueRow>,
     seats: HashMap<i64, Vec<SeatRow>>,
+    flags: Flags,
 }
 
 /// Django's `_windows_holding_passes`: the restricted windows, open or not, where the viewer
@@ -1309,6 +1378,7 @@ async fn programme(context: &Context, event_id: i64) -> laravel::Result<Programm
         locations: location_map(locations(event_id).await?),
         values: field_values(event_id, None).await?,
         seats: seats_by_session,
+        flags: mask.flags,
     })
 }
 
@@ -1440,7 +1510,7 @@ impl<'a> CardShaper<'a> {
                 .into_iter()
                 .take(CARD_FACES)
                 .filter(|seat| seat.status == "confirmed")
-                .map(face)
+                .map(|seat| face(seat, self.programme.flags.contains_key(&seat.user_id)))
                 .collect()
         })
     }
@@ -1499,6 +1569,9 @@ impl<'a> CardShaper<'a> {
         Card {
             data,
             id: row.id,
+            host_flagged: row
+                .presenter_id
+                .is_some_and(|presenter| self.programme.flags.contains_key(&presenter)),
             host_avatar: (!row.host_email.is_empty())
                 .then(|| gravatar(&row.host_email))
                 .flatten(),
@@ -1896,12 +1969,12 @@ async fn roster(context: &Context, event: &EventRow, code: Option<&str>) -> lara
         confirmed: seats
             .iter()
             .filter(|seat| seat.status == "confirmed" || seat.status == "offered")
-            .map(|seat| roster_seat(context, seat))
+            .map(|seat| roster_seat(context, seat, &mask.flags))
             .collect(),
         waiting: seats
             .iter()
             .filter(|seat| seat.status == "waiting")
-            .map(|seat| roster_seat(context, seat))
+            .map(|seat| roster_seat(context, seat, &mask.flags))
             .collect(),
         host_discord: host_discord(row.presenter_id).await?,
         seats: RosterSeats {
