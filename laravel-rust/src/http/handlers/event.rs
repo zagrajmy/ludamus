@@ -350,6 +350,14 @@ struct HeroWhen {
 
 #[derive(Serialize, TS)]
 #[serde(rename_all = "camelCase")]
+struct RosterSeats {
+    enrolled: i64,
+    waiting: i64,
+    limit: i64,
+}
+
+#[derive(Serialize, TS)]
+#[serde(rename_all = "camelCase")]
 #[ts(export)]
 struct Roster {
     session_id: i64,
@@ -357,6 +365,8 @@ struct Roster {
     fields: Vec<(String, Vec<String>)>,
     confirmed: Vec<Face>,
     waiting: Vec<Face>,
+    // The seats as this read found them: the page's own counts may be older than the roster.
+    seats: RosterSeats,
     report_url: String,
     login_url: String,
     footer: Option<crate::http::handlers::enroll::Footer>,
@@ -1760,6 +1770,11 @@ async fn roster(context: &Context, event: &EventRow, code: Option<&str>) -> lara
             .map(face)
             .collect(),
         waiting: seats.iter().filter(|seat| seat.status == "waiting").map(face).collect(),
+        seats: RosterSeats {
+            enrolled: row.enrolled,
+            waiting: row.waiting,
+            limit: effective_limit(&row),
+        },
         report_url: format!("/report/?url={}", form_encode(&session_url)),
         login_url: format!(
             "/crowd/auth0/do/login?next=/event/{}/%3Fsession%3D{session_id}",

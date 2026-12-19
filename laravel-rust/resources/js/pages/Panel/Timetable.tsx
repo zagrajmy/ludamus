@@ -44,6 +44,16 @@ function withQuery(base: string, search: string, changes: Record<string, string 
 
 const currentSearch = () => (typeof window === "undefined" ? "" : window.location.search);
 
+/** The query for a link drawn during render: the server has no `window`, so it reads the page's address. */
+function useSearch(): string {
+  const { url } = usePage();
+  if (typeof window !== "undefined") {
+    return window.location.search;
+  }
+  const at = url.indexOf("?");
+  return at === -1 ? "" : url.slice(at);
+}
+
 async function getJson<T>(url: string): Promise<T | null> {
   try {
     const response = await fetch(url, {
@@ -245,7 +255,7 @@ function FilterBar({
   t: Translate["t"];
   chips: React.ReactNode;
 }) {
-  const search = currentSearch();
+  const search = useSearch();
   const submit = (event: React.ChangeEvent<HTMLSelectElement>) =>
     event.currentTarget.form?.requestSubmit();
   const print = filters.printUrl;
@@ -638,6 +648,7 @@ export default function Timetable({
   const slug = chrome.event.slug;
   const base = `/panel/event/${slug}/timetable`;
   const token = (usePage().props.csrfToken ?? "") as string;
+  const renderedSearch = useSearch();
   const [grid, setGrid] = useState(firstGrid);
   const [conflicts, setConflicts] = useState(firstConflicts);
   const [list, setList] = useState<SessionList | null>(null);
@@ -810,7 +821,7 @@ export default function Timetable({
                 <Grid
                   grid={grid}
                   t={t}
-                  hourLink={(changes) => withQuery(`${base}/`, currentSearch(), changes)}
+                  hourLink={(changes) => withQuery(`${base}/`, renderedSearch, changes)}
                   goTo={goTo}
                   onOpen={openSession}
                 />

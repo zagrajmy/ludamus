@@ -62,6 +62,8 @@ export function Dropzone({
     const file = input.current?.files?.[0];
     revoke();
     if (!file) {
+      // The picker was cancelled and the input holds no file: the form must not post the earlier one.
+      onPick({ file: null, clear: false });
       setSrc("");
       setState("empty");
       return;

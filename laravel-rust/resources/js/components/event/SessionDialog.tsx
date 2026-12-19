@@ -409,9 +409,9 @@ export function SessionDialog({
   const loaded = roster?.sessionId === session.id ? roster : null;
   const fromProps = (): Live => ({
     status: loaded?.footer?.status ?? null,
-    enrolled: session.enrolled,
-    waiting: session.waiting,
-    limit: session.limit,
+    enrolled: loaded?.seats.enrolled ?? session.enrolled,
+    waiting: loaded?.seats.waiting ?? session.waiting,
+    limit: loaded?.seats.limit ?? session.limit,
     confirmed: loaded?.confirmed ?? [],
     queue: loaded?.waiting ?? [],
   });
@@ -711,6 +711,8 @@ function EnrollFooter({
   const { t } = useT();
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  // One click, one post: a second click while the first is on its way does nothing.
+  const busy = useRef(false);
   const url = `/event/${slug}/session/${session.id}/enrollment/`;
   const enrolled = live.status === "confirmed";
   const waiting = live.status === "waiting";
@@ -774,9 +776,10 @@ function EnrollFooter({
     );
   }
   const act = async (value: string, confirmation: string) => {
-    if (confirmation !== "" && !globalThis.confirm(confirmation)) {
+    if (busy.current || (confirmation !== "" && !globalThis.confirm(confirmation))) {
       return;
     }
+    busy.current = true;
     const before = live;
     setLive(optimistic(before, value, footer.viewer));
     setError("");
@@ -792,6 +795,11 @@ function EnrollFooter({
         },
         body: new URLSearchParams({ [`user_${footer.viewerId}`]: value }),
       });
+      if (response.redirected) {
+        // A sign-in that lapsed or a refusal answers with a page, not seats: show that page.
+        globalThis.location.assign(url);
+        return;
+      }
       const answer: unknown = await response.json();
       if (!isSync(answer)) {
         throw new Error("the answer carries no seats");
@@ -808,6 +816,9 @@ function EnrollFooter({
       setNotice(answer.notice);
     } catch {
       setLive(before);
+      setError(t("Something went wrong. Try again."));
+    } finally {
+      busy.current = false;
     }
   };
   const groupLabel = footer.available
