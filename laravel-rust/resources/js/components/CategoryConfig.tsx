@@ -1,3 +1,5 @@
+import { Button as Press } from "@ui-sdk/react/button";
+import { NumberInput, NumberInputControl } from "@ui-sdk/react/number-input";
 import { Toggle } from "@ui-sdk/react/toggle";
 import { useState } from "react";
 
@@ -5,13 +7,12 @@ import type { CategoryPromotionMode as PromotionMode } from "../generated/Catego
 import type { CategorySessionField as PickerField } from "../generated/CategorySessionField";
 import type { SessionFieldRequirement as Requirement } from "../generated/SessionFieldRequirement";
 
-import { Pressable } from "../tessera/Button";
+import { Button } from "../tessera/Button";
 import { Field } from "../tessera/Field";
 import { HiddenInput, Input } from "../tessera/Input";
 import { Legend } from "../tessera/Label";
 import { ChoiceList, ChoiceOption } from "../tessera/Radio";
-import { Select } from "../tessera/Select";
-import { Icon } from "./Icon";
+import { Icon, type IconData } from "./Icon";
 import { chevronDownMini, chevronUpMini, plusMini, plusOutline, xMarkMini } from "./icons";
 
 type T = (msgid: string) => string;
@@ -19,9 +20,6 @@ type T = (msgid: string) => string;
 const BADGE = "text-xs px-2 py-1 rounded border";
 const BADGE_ON = `${BADGE} border-primary/30 bg-primary/10 text-primary`;
 const BADGE_OFF = `${BADGE} border-border bg-bg-tertiary text-foreground-muted`;
-const MOVE = "p-1 text-foreground-muted hover:text-foreground transition disabled:opacity-30";
-const STEPPER =
-  "w-16 border border-border rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary text-center";
 
 /** Django's `format_duration`: `PT2H30M` as "2h 30min". */
 export function durationLabel(iso: string): string {
@@ -99,13 +97,151 @@ export function WaitingList({
   );
 }
 
+/**
+ * One part of a new duration (`cfp-edit.html`'s `#duration-hours`, `#duration-minutes`): a whole
+ * number the arrow keys step and a commit clamps to `max`.
+ */
+function DurationPart({
+  id,
+  label,
+  max,
+  initial,
+  onValue,
+}: {
+  id: string;
+  label: string;
+  max: number;
+  initial: number;
+  onValue: (value: number) => void;
+}) {
+  const [value, setValue] = useState<number | null>(initial);
+  return (
+    <NumberInput
+      defaultValue={initial}
+      min={0}
+      max={max}
+      onValueChange={(next) => {
+        setValue(next);
+        onValue(next ?? 0);
+      }}
+    >
+      <NumberInputControl
+        id={id}
+        role="spinbutton"
+        aria-valuemin={0}
+        aria-valuemax={max}
+        aria-valuenow={value ?? undefined}
+        aria-label={label}
+        className="w-16 border border-border rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary text-center"
+      />
+    </NumberInput>
+  );
+}
+
+/** `duration-item.html`'s ×, which takes one length off the list. */
+function RemoveDuration({ label, onRemove }: { label: string; onRemove: () => void }) {
+  return (
+    <Press
+      aria-label={label}
+      onClick={onRemove}
+      className="text-foreground-muted hover:text-danger transition"
+    >
+      <Icon icon={xMarkMini} className="w-4 h-4" />
+    </Press>
+  );
+}
+
+/** `field-picker.ts`'s up and down arrows on a chosen field. */
+function MoveButton({
+  icon,
+  label,
+  disabled,
+  onMove,
+}: {
+  icon: IconData;
+  label: string;
+  disabled: boolean;
+  onMove: () => void;
+}) {
+  return (
+    <Press
+      aria-label={label}
+      disabled={disabled}
+      onClick={onMove}
+      className="p-1 text-foreground-muted hover:text-foreground transition disabled:opacity-30"
+    >
+      <Icon icon={icon} className="w-4 h-4" />
+    </Press>
+  );
+}
+
+const PICK = {
+  add: {
+    icon: plusMini,
+    className: "add-field p-1 text-foreground-muted hover:text-primary transition",
+  },
+  remove: {
+    icon: xMarkMini,
+    className: "remove-field p-1 text-foreground-muted hover:text-danger transition",
+  },
+} as const;
+
+/** `field-picker.ts`'s + on an available field and × on a chosen one. */
+function FieldPickButton({
+  kind,
+  label,
+  onPick,
+}: {
+  kind: keyof typeof PICK;
+  label: string;
+  onPick: () => void;
+}) {
+  return (
+    <Press aria-label={label} onClick={onPick} className={PICK[kind].className}>
+      <Icon icon={PICK[kind].icon} className="w-4 h-4" />
+    </Press>
+  );
+}
+
+/**
+ * The select `field-picker.ts` keeps out of sight for each field: what posts its requirement.
+ * The visible controls drive it.
+ */
+function RequirementSelect({
+  field,
+  value,
+  onChoose,
+  t,
+}: {
+  field: PickerField;
+  value: Requirement;
+  onChoose: (value: Requirement) => void;
+  t: T;
+}) {
+  return (
+    /* tessera-lint: native — a hidden carrier no one sees or tabs to; Django's picker posts it as a
+       `<select>`, and the specs read and extend its options. */
+    <select
+      name={`session_field_${field.id}`}
+      data-field-select=""
+      className="hidden"
+      value={value}
+      onChange={(event) => onChoose(event.target.value as Requirement)}
+    >
+      <option value="none">{t("Not included")}</option>
+      {field.canBeRequired && <option value="required">{t("Required")}</option>}
+      <option value="optional">{t("Optional")}</option>
+    </select>
+  );
+}
+
 /** Django's "Allowed Durations" card: each length posts as a `durations` value. */
 export function Durations({ t, initial }: { t: T; initial: string[] }) {
   const [durations, setDurations] = useState(initial);
-  const [hours, setHours] = useState("1");
-  const [minutes, setMinutes] = useState("0");
+  const [hours, setHours] = useState(1);
+  const [minutes, setMinutes] = useState(0);
   const add = () => {
-    const iso = buildDuration(Number(hours || 0), Number(minutes || 0));
+    const iso = buildDuration(hours, minutes);
     if (iso && !durations.includes(iso)) setDurations([...durations, iso]);
   };
   return (
@@ -116,38 +252,31 @@ export function Durations({ t, initial }: { t: T; initial: string[] }) {
           {t("Define how long sessions of this category can be.")}
         </p>
         <div className="flex items-center gap-2 mb-4">
-          <Input
-            bare
-            type="number"
+          <DurationPart
             id="duration-hours"
-            min={0}
+            label={t("h")}
             max={24}
-            value={hours}
-            onChange={(event) => setHours(event.target.value)}
-            aria-label={t("h")}
-            className={STEPPER}
+            initial={hours}
+            onValue={setHours}
           />
           <span className="text-sm text-foreground-muted">{t("h")}</span>
-          <Input
-            bare
-            type="number"
+          <DurationPart
             id="duration-minutes"
-            min={0}
+            label={t("min")}
             max={59}
-            value={minutes}
-            onChange={(event) => setMinutes(event.target.value)}
-            aria-label={t("min")}
-            className={STEPPER}
+            initial={minutes}
+            onValue={setMinutes}
           />
           <span className="text-sm text-foreground-muted">{t("min")}</span>
-          <Pressable
+          <Button
             id="add-duration-btn"
+            type="button"
+            size="btn-sm"
+            icon={plusOutline}
             onClick={add}
-            className="btn btn-primary text-sm flex items-center"
           >
-            <Icon icon={plusOutline} className="w-4 h-4 mr-1" />
             {t("Add")}
-          </Pressable>
+          </Button>
         </div>
         <div id="durations-list" className="space-y-2">
           {durations.length === 0 && (
@@ -163,13 +292,10 @@ export function Durations({ t, initial }: { t: T; initial: string[] }) {
             >
               <span className="text-sm text-foreground-secondary">{durationLabel(iso)}</span>
               <HiddenInput name="durations" value={iso} />
-              <Pressable
-                aria-label={`${t("Remove")} ${durationLabel(iso)}`}
-                onClick={() => setDurations(durations.filter((other) => other !== iso))}
-                className="text-foreground-muted hover:text-danger transition"
-              >
-                <Icon icon={xMarkMini} className="w-4 h-4" />
-              </Pressable>
+              <RemoveDuration
+                label={`${t("Remove")} ${durationLabel(iso)}`}
+                onRemove={() => setDurations(durations.filter((other) => other !== iso))}
+              />
             </div>
           ))}
         </div>
@@ -232,18 +358,12 @@ export function SessionFieldPicker({
     setOrder(next);
   };
   const select = (field: PickerField) => (
-    <Select
-      bare
-      name={`session_field_${field.id}`}
-      data-field-select=""
-      className="hidden"
+    <RequirementSelect
+      field={field}
       value={asked[field.id] ?? "none"}
-      onChange={(event) => choose(field, event.target.value as Requirement)}
-    >
-      <option value="none">{t("Not included")}</option>
-      {field.canBeRequired && <option value="required">{t("Required")}</option>}
-      <option value="optional">{t("Optional")}</option>
-    </Select>
+      onChoose={(value) => choose(field, value)}
+      t={t}
+    />
   );
   const heading = (label: string, count: number, extra: string) => (
     <div className={`flex items-center gap-2 mb-2${extra}`}>
@@ -300,29 +420,23 @@ export function SessionFieldPicker({
                     ) : (
                       <span className={`optional-label ${BADGE_OFF}`}>{t("Optional")}</span>
                     )}
-                    <Pressable
-                      aria-label={`${t("Move up")}: ${field.name}`}
+                    <MoveButton
+                      icon={chevronUpMini}
+                      label={`${t("Move up")}: ${field.name}`}
                       disabled={index === 0}
-                      onClick={() => move(index, -1)}
-                      className={MOVE}
-                    >
-                      <Icon icon={chevronUpMini} className="w-4 h-4" />
-                    </Pressable>
-                    <Pressable
-                      aria-label={`${t("Move down")}: ${field.name}`}
+                      onMove={() => move(index, -1)}
+                    />
+                    <MoveButton
+                      icon={chevronDownMini}
+                      label={`${t("Move down")}: ${field.name}`}
                       disabled={index === chosen.length - 1}
-                      onClick={() => move(index, 1)}
-                      className={MOVE}
-                    >
-                      <Icon icon={chevronDownMini} className="w-4 h-4" />
-                    </Pressable>
-                    <Pressable
-                      aria-label={`${t("Remove")}: ${field.name}`}
-                      onClick={() => choose(field, "none")}
-                      className="remove-field p-1 text-foreground-muted hover:text-danger transition"
-                    >
-                      <Icon icon={xMarkMini} className="w-4 h-4" />
-                    </Pressable>
+                      onMove={() => move(index, 1)}
+                    />
+                    <FieldPickButton
+                      kind="remove"
+                      label={`${t("Remove")}: ${field.name}`}
+                      onPick={() => choose(field, "none")}
+                    />
                   </div>
                 </div>
               );
@@ -337,13 +451,11 @@ export function SessionFieldPicker({
                 </span>
                 {select(field)}
                 <div className="field-controls flex items-center gap-1">
-                  <Pressable
-                    aria-label={`${t("Add")}: ${field.name}`}
-                    onClick={() => choose(field, field.canBeRequired ? "required" : "optional")}
-                    className="add-field p-1 text-foreground-muted hover:text-primary transition"
-                  >
-                    <Icon icon={plusMini} className="w-4 h-4" />
-                  </Pressable>
+                  <FieldPickButton
+                    kind="add"
+                    label={`${t("Add")}: ${field.name}`}
+                    onPick={() => choose(field, field.canBeRequired ? "required" : "optional")}
+                  />
                 </div>
               </div>
             ))}
