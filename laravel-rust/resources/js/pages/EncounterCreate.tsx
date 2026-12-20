@@ -8,8 +8,8 @@ import { MarkdownTextarea } from "../components/MarkdownTextarea";
 import { translator } from "../i18n";
 import { Shell, type ShellProps, HEADER_TITLE } from "../layouts/Shell";
 import { Button, Pressable } from "../tessera/Button";
-import { Checkbox } from "../tessera/Checkbox";
-import { Field, FieldScope, HelpText } from "../tessera/Field";
+import { CheckboxField } from "../tessera/Checkbox";
+import { Field } from "../tessera/Field";
 import { Dropzone, type Picked } from "../tessera/FileInput";
 import { Input } from "../tessera/Input";
 import { Textarea } from "../tessera/Textarea";
@@ -167,17 +167,14 @@ export default function EncounterCreate({
                   </div>
                   {input("max_participants", values.maxParticipants, "number")}
                   {canPublish && (
-                    <div className="mb-4">
-                      <FieldScope
-                        name="is_public"
-                        help={t(
-                          "Listed for everyone on the events page. Anyone with the link can always view it.",
-                        )}
-                      >
-                        <Checkbox label={t("Public encounter")} defaultChecked={values.isPublic} />
-                        <HelpText bare className="text-xs mt-1 text-foreground-muted" />
-                      </FieldScope>
-                    </div>
+                    <CheckboxField
+                      name="is_public"
+                      label={t("Public encounter")}
+                      help={t(
+                        "Listed for everyone on the events page. Anyone with the link can always view it.",
+                      )}
+                      defaultChecked={values.isPublic}
+                    />
                   )}
                   <div className="mt-2 md:mt-auto md:ml-auto md:pt-4">
                     <Button fullWidthMobile={false} disabled={busy}>

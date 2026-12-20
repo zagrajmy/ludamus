@@ -148,7 +148,7 @@ export default function AnonymousEnroll({
                           {t("Name")} <span className="text-danger">*</span>
                         </Label>
                         <Input defaultValue={userName} />
-                        <HelpText bare className="mt-1 text-xs text-foreground-muted" />
+                        <HelpText />
                       </FieldScope>
                     </div>
                   </>

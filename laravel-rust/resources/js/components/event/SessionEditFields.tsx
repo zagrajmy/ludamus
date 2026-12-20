@@ -65,7 +65,7 @@ function TextField({
           min={type === "number" ? 0 : undefined}
           className={inputClass(error !== undefined)}
         />
-        <HelpText bare className="mt-1 text-xs text-foreground-muted" />
+        <HelpText />
         <FieldError bare className={errorClass} />
       </div>
     </FieldScope>

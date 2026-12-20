@@ -6,19 +6,11 @@ import { arrowLeftOutline } from "../components/icons";
 import { translator } from "../i18n";
 import { Shell, type ShellProps } from "../layouts/Shell";
 import { Button } from "../tessera/Button";
-import { Checkbox } from "../tessera/Checkbox";
-import { FieldError, FieldScope, HelpText } from "../tessera/Field";
+import { CheckboxField } from "../tessera/Checkbox";
+import { Field, FormErrors } from "../tessera/Field";
 import { Input } from "../tessera/Input";
-import { Label } from "../tessera/Label";
 import { Select } from "../tessera/Select";
 import { Textarea } from "../tessera/Textarea";
-
-// NOTE: Django's `report.html` writes these controls by hand, so their classes are the look.
-const input =
-  "w-full border border-border rounded-lg px-4 py-2 bg-bg-secondary focus:outline-none focus:ring-2 focus:ring-primary";
-const labelClass = "block text-sm font-medium text-foreground-secondary mb-1";
-const helpClass = "mt-1 text-xs text-foreground-muted";
-const errorClass = "mt-1 text-sm text-danger";
 
 /** Django's `report.html`: the notice form, or its receipt once sent. */
 export default function Report({
@@ -49,7 +41,7 @@ export default function Report({
             {after}
           </p>
           <div className="mt-6">
-            <Button href="/" variant="secondary" size="btn" icon={arrowLeftOutline}>
+            <Button href="/" variant="secondary" icon={arrowLeftOutline}>
               {t("Back to Home")}
             </Button>
           </div>
@@ -80,105 +72,66 @@ export default function Report({
         <Form method="post" action="/report/" className="mt-6 space-y-4">
           {({ errors }) => (
             <>
-              {errors.form && (
-                <p className="text-sm text-danger" role="alert">
-                  {errors.form}
-                </p>
-              )}
-              <div>
-                <FieldScope
-                  name="url"
-                  error={errors.url}
-                  help={t(
-                    "Copy it from your browser's address bar, or use a message's “Copy message link”.",
-                  )}
-                >
-                  <Label bare required className={labelClass}>
-                    {t("Address of the content")}
-                  </Label>
-                  <Input
-                    bare
-                    className={input}
-                    type="url"
-                    required
-                    maxLength={2048}
-                    defaultValue={url}
-                  />
-                  <HelpText bare className={helpClass} />
-                  <FieldError bare className={errorClass} />
-                </FieldScope>
-              </div>
-              <div>
-                <FieldScope name="category" error={errors.category}>
-                  <Label bare required className={labelClass}>
-                    {t("What is wrong with it")}
-                  </Label>
-                  <Select bare className={input} required defaultValue="">
-                    <option value="">---------</option>
-                    {categories.map((category) => (
-                      <option key={category.value} value={category.value}>
-                        {category.label}
-                      </option>
-                    ))}
-                  </Select>
-                  <FieldError bare className={errorClass} />
-                </FieldScope>
-              </div>
-              <div>
-                <FieldScope
-                  name="explanation"
-                  error={errors.explanation}
-                  help={t(
-                    "Say what the content shows or says and why you think it breaks the law. On a long page, point to the exact place.",
-                  )}
-                >
-                  <Label bare required className={labelClass}>
-                    {t("Why it is illegal")}
-                  </Label>
-                  <Textarea bare className={input} rows={5} required maxLength={5000} />
-                  <HelpText bare className={helpClass} />
-                  <FieldError bare className={errorClass} />
-                </FieldScope>
-              </div>
-              <div>
-                <FieldScope name="reporter_name" error={errors.reporter_name}>
-                  <Label bare className={labelClass}>
-                    {t("Your name")}
-                  </Label>
-                  <Input bare className={input} maxLength={255} />
-                  <FieldError bare className={errorClass} />
-                </FieldScope>
-              </div>
-              <div>
-                <FieldScope
-                  name="reporter_email"
-                  error={errors.reporter_email}
-                  help={t(
-                    "We confirm the report and send the decision here. Name and email may be left out only when the report is about the sexual abuse or grooming of a child.",
-                  )}
-                >
-                  <Label bare className={labelClass}>
-                    {t("Your email")}
-                  </Label>
-                  <Input bare className={input} type="email" />
-                  <HelpText bare className={helpClass} />
-                  <FieldError bare className={errorClass} />
-                </FieldScope>
-              </div>
-              <FieldScope name="good_faith" error={errors.good_faith}>
-                <div className="flex items-start gap-3">
-                  <Checkbox bare className="mt-1 size-4" value="on" required />
-                  <Label bare className="text-sm text-foreground-secondary">
-                    {t(
-                      "I am making this report in good faith, and what I wrote is accurate and complete.",
-                    )}
-                  </Label>
-                </div>
-                <FieldError bare className={errorClass} />
-              </FieldScope>
-              <Button size="btn" className="w-full">
-                {t("Send report")}
-              </Button>
+              <FormErrors errors={[errors.form]} />
+              <Field
+                name="url"
+                label={t("Address of the content")}
+                required
+                help={t(
+                  "Copy it from your browser's address bar, or use a message's “Copy message link”.",
+                )}
+                error={errors.url}
+              >
+                <Input type="url" maxLength={2048} defaultValue={url} />
+              </Field>
+              <Field
+                name="category"
+                label={t("What is wrong with it")}
+                required
+                error={errors.category}
+              >
+                <Select
+                  defaultValue=""
+                  options={[
+                    { value: "", label: "---------" },
+                    ...categories.map(({ value, label }) => ({ value, label })),
+                  ]}
+                />
+              </Field>
+              <Field
+                name="explanation"
+                label={t("Why it is illegal")}
+                required
+                help={t(
+                  "Say what the content shows or says and why you think it breaks the law. On a long page, point to the exact place.",
+                )}
+                error={errors.explanation}
+              >
+                <Textarea rows={5} maxLength={5000} />
+              </Field>
+              <Field name="reporter_name" label={t("Your name")} error={errors.reporter_name}>
+                <Input maxLength={255} />
+              </Field>
+              <Field
+                name="reporter_email"
+                label={t("Your email")}
+                help={t(
+                  "We confirm the report and send the decision here. Name and email may be left out only when the report is about the sexual abuse or grooming of a child.",
+                )}
+                error={errors.reporter_email}
+              >
+                <Input type="email" />
+              </Field>
+              <CheckboxField
+                name="good_faith"
+                label={t(
+                  "I am making this report in good faith, and what I wrote is accurate and complete.",
+                )}
+                value="on"
+                required
+                error={errors.good_faith}
+              />
+              <Button className="w-full">{t("Send report")}</Button>
             </>
           )}
         </Form>

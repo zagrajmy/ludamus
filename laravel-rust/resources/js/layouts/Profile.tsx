@@ -248,6 +248,3 @@ export function useConfirm(): {
     ),
   };
 }
-
-export const INPUT =
-  "w-full border border-border aria-invalid:border-danger rounded-lg px-4 py-2 bg-bg-primary focus:outline-none focus:ring-2 focus:ring-primary";
