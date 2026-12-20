@@ -427,3 +427,32 @@ export function FileField({
     </FieldScope>
   );
 }
+
+/**
+ * Django's `_HiddenImagesInput`: a file input a script fills and nobody picks from (the cover
+ * designer puts the images of its design here). Hidden and out of the tab order; `id_<name>`.
+ *
+ * NOTE: native, not `@ui-sdk/react/file-input`: there is nothing to press or name, only files a
+ * script sets through `input.files` for the form to post.
+ */
+export function HiddenFileInput({
+  name,
+  accept,
+  multiple = false,
+}: {
+  name: string;
+  accept?: string;
+  multiple?: boolean;
+}) {
+  return (
+    <input
+      type="file"
+      id={`id_${name}`}
+      name={name}
+      accept={accept}
+      multiple={multiple}
+      hidden
+      tabIndex={-1}
+    />
+  );
+}

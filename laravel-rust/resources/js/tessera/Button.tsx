@@ -1,5 +1,6 @@
 import type { ComponentProps, ReactNode } from "react";
 
+import { Link } from "@inertiajs/react";
 import { Button as Press } from "@ui-sdk/react/button";
 
 import { Icon, type IconData } from "../components/Icon";
@@ -37,6 +38,15 @@ type PressProps = Omit<ComponentProps<typeof Press>, "render" | "type" | "classN
 export type ButtonProps = PressProps & {
   /** Renders an `<a>`; a link button does not stretch on a phone unless told to. */
   href?: string;
+  /**
+   * With `href`, an Inertia visit (`<Link>`): the next page of this app loads in place, as a
+   * page's own `<Link>` does. Without it the link is a plain `<a>` and the browser loads the
+   * page, which an address outside Inertia (sign-in, a download, another site) needs.
+   */
+  visit?: boolean;
+  /** With `href`: the `<a>`'s `target` and `rel` (`_blank`, `noopener`). */
+  target?: string;
+  rel?: string;
   /** Django's `button_type`; `submit` as in `{% tessera_button %}`. */
   type?: "submit" | "button" | "reset";
   variant?: Variant;
@@ -53,11 +63,15 @@ export type ButtonProps = PressProps & {
 };
 
 /**
- * Django's `{% tessera_button %}`: a `<button>`, or an `<a>` with `href`, in one of Tessera's
- * looks. The label sits in `.btn-label`, as a surface can only hide what it can select.
+ * Django's `{% tessera_button %}`: a `<button>`, or an `<a>` with `href` (an Inertia `<Link>`
+ * with `visit`), in one of Tessera's looks. The label sits in `.btn-label`, as a surface can
+ * only hide what it can select.
  */
 export function Button({
   href,
+  visit = false,
+  target,
+  rel,
   type = "submit",
   variant = "primary",
   size = "md",
@@ -94,7 +108,7 @@ export function Button({
         {...rest}
         disabled={disabled}
         className={classes}
-        render={<a href={href} />}
+        render={visit ? <Link href={href} /> : <a href={href} target={target} rel={rel} />}
       >
         {body}
       </Press>

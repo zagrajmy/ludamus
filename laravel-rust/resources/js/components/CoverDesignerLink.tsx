@@ -5,6 +5,7 @@ import type { Crop } from "../cover-designer/designer";
 import type { Locale } from "../generated/Locale";
 
 import { Button } from "../tessera/Button";
+import { paintBrushOutline } from "./icons";
 
 type Designer = typeof import("../cover-designer/designer");
 
@@ -77,6 +78,7 @@ export function CoverDesignerLink({
         type="button"
         variant="link"
         size="sm"
+        icon={paintBrushOutline}
         aria-haspopup="dialog"
         onPointerOver={warm}
         onFocus={warm}

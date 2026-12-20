@@ -1,4 +1,11 @@
-import { type ComponentProps, type ReactNode, type RefObject, useEffect, useRef } from "react";
+import {
+  type ComponentProps,
+  type MouseEvent as ReactMouseEvent,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useRef,
+} from "react";
 
 import { Icon, type IconData } from "../components/Icon";
 import { arrowTopRightOnSquareMicro } from "../components/icons";
@@ -277,7 +284,8 @@ function ItemBody({ icon, detail, children }: ItemProps) {
 /**
  * Django's `{% tessera_action_dropdown_item %}`: one row of an action dropdown. With `href` a
  * link (`external` opens a new tab), with `form` a submit button of that form, with neither a
- * plain button.
+ * plain button. `onClick` runs on a link too, before the browser follows it (Django's page
+ * scripts listen there: the encounter page collapses its save prompt on a picked calendar).
  */
 export function ActionDropdownItem({
   href,
@@ -285,18 +293,21 @@ export function ActionDropdownItem({
   external = false,
   icon,
   detail,
+  onClick,
   children,
   ...rest
 }: ItemProps &
-  Omit<ComponentProps<"button">, "type" | "className" | "form" | "children"> & {
+  Omit<ComponentProps<"button">, "type" | "className" | "form" | "children" | "onClick"> & {
     href?: string;
     form?: string;
     external?: boolean;
+    onClick?: (event: ReactMouseEvent<HTMLElement>) => void;
   }) {
   if (href !== undefined) {
     return (
       <a
         href={href}
+        onClick={onClick}
         className={ITEM}
         target={external ? "_blank" : undefined}
         rel={external ? "noopener" : undefined}
@@ -315,6 +326,7 @@ export function ActionDropdownItem({
   return (
     <button
       {...rest}
+      onClick={onClick}
       type={form ? "submit" : "button"}
       form={form}
       className={`${ITEM} w-full text-left`}
