@@ -757,17 +757,19 @@ fn when(context: &Context, row: &EncounterRow) -> String {
     let Some(start) = context.local(&row.start_time) else {
         return String::new();
     };
-    match row.end_time.as_deref().and_then(|end| context.local(end)) {
-        Some(end) => {
+    row.end_time.as_deref().and_then(|end| context.local(end)).map_or_else(
+        || {
+            format!(
+                "{}, {}",
+                crate::dates::render(locale, &start, crate::dates::date_format(locale)),
+                crate::dates::render(locale, &start, crate::dates::time_format(locale)),
+            )
+        },
+        |end| {
             let now = context.now.to_zoned_datetime(context.zone.clone());
             crate::dates::range_label(locale, &start, &end, &now)
-        }
-        None => format!(
-            "{}, {}",
-            crate::dates::render(locale, &start, crate::dates::date_format(locale)),
-            crate::dates::render(locale, &start, crate::dates::time_format(locale)),
-        ),
-    }
+        },
+    )
 }
 
 /// Django's `start_time|date:"DATETIME_FORMAT"`, the time line of the "Copy info" text.
