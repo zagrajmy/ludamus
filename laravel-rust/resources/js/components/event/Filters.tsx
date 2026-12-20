@@ -3,20 +3,12 @@ import { type KeyboardEvent, type ReactNode, type RefObject, useLayoutEffect, us
 import type { TagField } from "./schedule";
 
 import { useT } from "../../i18n";
-import { Button, IconButton, Pressable } from "../../tessera/Button";
+import { Button, IconButton } from "../../tessera/Button";
 import { CheckboxToggle } from "../../tessera/Checkbox";
 import { Input } from "../../tessera/Input";
-import { Label } from "../../tessera/Label";
 import { Select } from "../../tessera/Select";
 import { Tab, Tabs } from "../../tessera/Tabs";
-import { Icon } from "../Icon";
-import {
-  adjustmentsHorizontalMini,
-  listBulletOutline,
-  magnifyingGlassMini,
-  tableCellsOutline,
-  xMarkMini,
-} from "../icons";
+import { listBulletOutline, tableCellsOutline, xMarkMini } from "../icons";
 import { Combobox } from "./Combobox";
 import {
   type Choices,
@@ -26,10 +18,17 @@ import {
   type Option,
   STATUSES,
 } from "./filtering";
+import {
+  ClearFilters,
+  FILTER_LABEL,
+  FilterChip,
+  FilterLabel,
+  FilterToggle,
+  ScheduleSearch,
+} from "./FilterParts";
 
 export type View = "list" | "rooms";
 
-const LABEL = "text-xs font-bold uppercase tracking-widest text-foreground-muted";
 const FILTER_INPUT = "filter-input transition-[border-color,box-shadow] duration-150";
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled], [type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -60,9 +59,9 @@ function Field({
       id={groupId}
       className={`flex flex-col gap-1.5${grow ? " grow" : ""}${hidden ? " hidden" : ""}`}
     >
-      <Label bare className={LABEL} htmlFor={id} id={`${id.replace(/-input$/, "")}-label`}>
+      <FilterLabel htmlFor={id} id={`${id.replace(/-input$/, "")}-label`}>
         {label}
-      </Label>
+      </FilterLabel>
       {children}
     </div>
   );
@@ -337,23 +336,17 @@ function ChipsBar({
       <div className="overflow-hidden">
         <div className="filter-chips-bar-inner" data-filter-chips-inner="">
           {chips.map((chip) => (
-            <span key={chip.key} className="filter-chip">
-              {chip.label}
-              <Pressable
-                aria-label={`${removeLabel}: ${chip.label}`}
-                onClick={() => setFilters(chip.clear)}
-              >
-                ×
-              </Pressable>
-            </span>
+            <FilterChip
+              key={chip.key}
+              label={chip.label}
+              removeLabel={removeLabel}
+              onRemove={() => setFilters(chip.clear)}
+            />
           ))}
           {chips.length > 0 && (
-            <Pressable
-              className="filter-chips-clear"
-              onClick={() => setFilters(() => ({ ...emptyFilters }))}
-            >
+            <ClearFilters onClear={() => setFilters(() => ({ ...emptyFilters }))}>
               {t("Clear all")}
-            </Pressable>
+            </ClearFilters>
           )}
         </div>
       </div>
@@ -549,43 +542,19 @@ export function ScheduleControls({
   return (
     <div className="mb-3 print:hidden">
       <div className="flex gap-1 sm:gap-2 items-stretch">
-        <div className="relative flex-1">
-          <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-foreground-muted">
-            <Icon icon={magnifyingGlassMini} className="size-5" />
-          </span>
-          <Input
-            bare
-            className="filter-input w-full pl-11 pr-4 py-2.5 sm:py-3 rounded-2xl border border-border text-sm font-medium bg-bg-secondary text-foreground placeholder:text-foreground-muted placeholder:font-normal transition-[border-color,box-shadow] duration-150"
-            id="session-filter"
-            placeholder={t("Search by name or text...")}
-            aria-label={t("Search by name or text...")}
-            autoComplete="off"
-            value={filters.q}
-            onChange={(event) => {
-              const q = event.target.value;
-              setFilters((current) => ({ ...current, q }));
-            }}
-          />
-        </div>
+        <ScheduleSearch
+          label={t("Search by name or text...")}
+          value={filters.q}
+          onSearch={(q) => setFilters((current) => ({ ...current, q }))}
+        />
         <div ref={wrapper} className="filters-popover-wrapper relative overflow-visible">
-          <Pressable
+          <FilterToggle
             ref={toggle}
-            id="filter-toggle"
-            className="filter-toggle filter-toggle-anchor inline-flex h-full items-center gap-2 p-2.5 sm:p-3 rounded-2xl text-sm font-semibold border border-border whitespace-nowrap cursor-pointer bg-bg-secondary text-foreground-muted transition-[color,background-color,border-color,box-shadow] duration-150"
-            aria-expanded={open}
-            aria-controls="filter-panel"
-            aria-label={t("Filters")}
-            onClick={() => setOpen(!open)}
-          >
-            <span className="hidden sm:inline">{t("Filters")}</span>
-            <Icon icon={adjustmentsHorizontalMini} className="w-5 h-5" />
-            <span
-              id="active-filter-count"
-              className={`filter-badge${chipCount > 0 ? " is-visible" : ""} hidden min-w-5 h-5 px-1.5 rounded-full text-[0.6875rem] font-bold leading-5 text-center bg-primary text-white`}
-            >
-              {chipCount > 0 ? chipCount : ""}
-            </span>
-          </Pressable>
+            label={t("Filters")}
+            open={open}
+            count={chipCount}
+            onToggle={() => setOpen(!open)}
+          />
           <div
             ref={panel}
             id="filter-panel"
@@ -593,7 +562,7 @@ export function ScheduleControls({
             onKeyDown={holdTab}
           >
             <div className="filter-sheet-header items-center justify-between gap-3 px-6 py-4 border-b border-border">
-              <h2 id="filter-sheet-title" className={LABEL}>
+              <h2 id="filter-sheet-title" className={FILTER_LABEL}>
                 {t("Filters")}
               </h2>
               <IconButton
