@@ -80,11 +80,7 @@ export function AnonymousMode({ code }: { code: string }) {
           <div className="px-6 py-4">
             <CsrfField />
             <div className="mb-3">
-              <Label
-                bare
-                htmlFor="modalCode"
-                className="block text-sm font-medium text-foreground-secondary mb-1"
-              >
+              <Label look="legacy" htmlFor="modalCode">
                 {t("Anonymous Code")}
               </Label>
               <Input

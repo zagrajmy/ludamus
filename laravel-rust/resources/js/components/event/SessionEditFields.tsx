@@ -27,12 +27,6 @@ export const editBody = (form: HTMLFormElement): FormData => {
 
 const COVER_ACCEPT = "image/jpeg,image/png,image/webp,image/avif";
 
-// NOTE: Django's `session-edit-form.html` writes these fields by hand, so their classes are the look.
-const labelClass = "block text-sm font-medium text-foreground-secondary mb-1";
-const inputClass = (invalid: boolean) =>
-  `w-full border ${invalid ? "border-danger" : "border-border"} rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-primary`;
-const errorClass = "mt-1 text-sm text-danger";
-
 function TextField({
   name,
   label,
@@ -54,19 +48,16 @@ function TextField({
   return (
     <FieldScope name={name} help={help} error={error}>
       <div>
-        <Label bare className={labelClass}>
-          {label}
-        </Label>
+        <Label look="legacy">{label}</Label>
         <Input
-          bare
+          look="legacy"
           type={type}
           defaultValue={value}
           autoFocus={autoFocus}
           min={type === "number" ? 0 : undefined}
-          className={inputClass(error !== undefined)}
         />
         <HelpText />
-        <FieldError bare className={errorClass} />
+        <FieldError look="legacy" />
       </div>
     </FieldScope>
   );
@@ -156,9 +147,7 @@ export function SessionEditFields({
       <div>
         <div className="group">
           <fieldset>
-            <Legend bare className={labelClass}>
-              {t("Duration")}
-            </Legend>
+            <Legend look="legacy">{t("Duration")}</Legend>
             <div className="flex items-end gap-3">
               <FieldScope name="duration_hours" error={errors.duration_hours}>
                 <div className="flex flex-col gap-1">

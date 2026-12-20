@@ -11,10 +11,9 @@ import { translator } from "../i18n";
 import { PanelLayout, type SphereChrome, TabShell, sphereTabs } from "../layouts/Panel";
 import { Pressable } from "../tessera/Button";
 import { Checkbox } from "../tessera/Checkbox";
-import { FieldError, FieldScope, HelpText } from "../tessera/Field";
+import { FieldScope, HelpText } from "../tessera/Field";
 import { Dropzone, type Picked } from "../tessera/FileInput";
-import { Legend } from "../tessera/Label";
-import { Radio } from "../tessera/Radio";
+import { ChoiceField } from "../tessera/Radio";
 
 type Props = {
   shell: ShellProps;
@@ -33,43 +32,46 @@ function Toggle({
   label,
   help,
   checked,
-  bare = false,
 }: {
   name: string;
   label: string;
   help: string;
   checked: boolean;
-  bare?: boolean;
 }) {
-  if (!bare) {
-    return (
-      <FieldScope name={name} help={help}>
-        <div className="flex gap-y-0.5 not-last:mb-4 flex-col">
-          <Checkbox label={label} defaultChecked={checked} />
-          <HelpText />
-        </div>
-      </FieldScope>
-    );
-  }
   return (
-    <div className="flex items-start gap-3">
-      <Checkbox
-        bare
-        id={`id_${name}`}
-        name={name}
-        defaultChecked={checked}
-        aria-describedby={`id_${name}_help`}
-        className="mt-1 size-4 rounded border-border"
-      />
-      <div>
-        <label htmlFor={`id_${name}`} className="text-sm font-medium text-foreground-secondary">
-          {label}
-        </label>
-        <p id={`id_${name}_help`} className="text-xs text-foreground-muted">
-          {help}
-        </p>
+    <FieldScope name={name} help={help}>
+      <div className="flex gap-y-0.5 not-last:mb-4 flex-col">
+        <Checkbox label={label} defaultChecked={checked} />
+        <HelpText />
       </div>
-    </div>
+    </FieldScope>
+  );
+}
+
+function FacilitatorEditToggle({
+  label,
+  help,
+  checked,
+}: {
+  label: string;
+  help: string;
+  checked: boolean;
+}) {
+  return (
+    <label className="flex items-start gap-3 text-sm">
+      {/* tessera-lint: native — the one checkbox Django's sphere settings write by hand, in no Tessera look */}
+      <input
+        type="checkbox"
+        name="allow_facilitator_session_edit"
+        value="on"
+        defaultChecked={checked}
+        className="mt-0.5 rounded border-border"
+      />
+      <span>
+        <span className="font-medium text-foreground">{label}</span>
+        <span className="block text-foreground-muted">{help}</span>
+      </span>
+    </label>
   );
 }
 
@@ -80,12 +82,10 @@ function Heading({ children }: { children: string }) {
 function Toggles({ settings, chat, t }: { settings: Settings; chat: SphereChatSettings; t: T }) {
   return (
     <>
-      <Toggle
-        name="allow_facilitator_session_edit"
+      <FacilitatorEditToggle
         label={t("Allow facilitators to edit their own sessions")}
         help={t("Default for the whole sphere. Events can override this setting.")}
         checked={settings.allowFacilitatorSessionEdit}
-        bare
       />
       <Heading>{t("Chat")}</Heading>
       <div className="mt-4">
@@ -215,33 +215,20 @@ export default function SphereSettings({
                 />
               </div>
               <Heading>{t("Encounters")}</Heading>
-              <fieldset className="mt-4">
-                <Legend>{t("Who may organize encounters")}</Legend>
-                <div className="mt-2 space-y-1">
-                  {policies.map((policy) => (
-                    <label key={policy.value} className="flex items-center cursor-pointer">
-                      <Radio
-                        bare
-                        name="encounters_policy"
-                        value={policy.value}
-                        defaultChecked={settings.encountersPolicy === policy.value}
-                        className="w-4 h-4 rounded border border-border accent-primary focus:ring-1 focus:ring-offset-0"
-                      />
-                      <span className="ml-2 text-sm text-foreground">{policy.label}</span>
-                    </label>
-                  ))}
-                </div>
-                <FieldScope
+              <div className="mt-4">
+                <ChoiceField
+                  type="radio"
                   name="encounters_policy"
+                  label={t("Who may organize encounters")}
+                  required
+                  options={policies}
+                  checked={[settings.encountersPolicy]}
                   help={t(
                     "Encounters are small meetups organized by hand. Public ones are listed for everyone on the events page.",
                   )}
                   error={errors.encounters_policy || undefined}
-                >
-                  <HelpText />
-                  <FieldError />
-                </FieldScope>
-              </fieldset>
+                />
+              </div>
               {confirming && (
                 <div className="mt-6 text-sm" role="alert">
                   <p className="font-medium">{t("This sphere already has encounters.")}</p>
