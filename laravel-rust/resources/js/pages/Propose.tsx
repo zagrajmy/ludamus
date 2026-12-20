@@ -508,7 +508,6 @@ function DetailsStep({
                   crop="card"
                   inplace
                   onPick={(picked) => setCoverCleared(picked.clear)}
-                  t={t.t}
                 />
                 <FileHelp
                   designer={

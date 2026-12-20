@@ -124,7 +124,6 @@ type Props = {
   /** Django's `{% tessera_inplace %}` dropzone: the strip a card shows while it has no cover. */
   inplace?: boolean;
   onPick?: (picked: Picked) => void;
-  t?: (msgid: string) => string;
 };
 
 /**
@@ -149,11 +148,9 @@ export function Dropzone({
   required,
   inplace = false,
   onPick,
-  t: given,
 }: Props) {
   const field = useContext(FieldContext);
-  const { t: own } = useT();
-  const t = given ?? own;
+  const { t } = useT();
   const controlId = id ?? field?.id ?? `id_${name ?? ""}`;
   const pick = usePick({
     accept,

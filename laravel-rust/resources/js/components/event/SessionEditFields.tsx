@@ -72,14 +72,6 @@ function TextField({
   );
 }
 
-function DurationError({ id, message }: { id: string; message: string | undefined }) {
-  return message === undefined ? null : (
-    <div id={id} role="alert">
-      <p className="text-xs mt-1 text-danger">{message}</p>
-    </div>
-  );
-}
-
 /** Django's `event/parts/session-edit-form.html` fields: what a presenter may change. */
 export function SessionEditFields({
   form,
@@ -119,7 +111,6 @@ export function SessionEditFields({
             <CoverDesignerLink inputId="id_cover_image" locale={locale} crop="card" t={t} />
           }
           onPick={(picked) => setCoverCleared(picked.clear)}
-          t={t}
         />
         {coverCleared && <HiddenInput name="cover_image-clear" value="on" />}
       </div>
@@ -170,33 +161,29 @@ export function SessionEditFields({
               {t("Duration")}
             </Legend>
             <div className="flex items-end gap-3">
-              <div className="flex flex-col gap-1">
-                <Label htmlFor="id_duration_hours">{t("Hours")}</Label>
-                <Stepper
-                  name="duration_hours"
-                  label={t("Hours")}
-                  initial={form.durationHours}
-                  max={form.maxHours}
-                  invalid={errors.duration_hours !== undefined}
-                  describedBy={errors.duration_hours ? "id_duration_hours_errors" : undefined}
-                  t={t}
-                />
-              </div>
-              <div className="flex flex-col gap-1">
-                <Label htmlFor="id_duration_minutes">{t("Minutes")}</Label>
-                <Stepper
-                  name="duration_minutes"
-                  label={t("Minutes")}
-                  initial={form.durationMinutes}
-                  max={form.maxMinutes}
-                  invalid={errors.duration_minutes !== undefined}
-                  describedBy={errors.duration_minutes ? "id_duration_minutes_errors" : undefined}
-                  t={t}
-                />
-              </div>
+              <FieldScope name="duration_hours" error={errors.duration_hours}>
+                <div className="flex flex-col gap-1">
+                  <Label>{t("Hours")}</Label>
+                  <Stepper label={t("Hours")} initial={form.durationHours} max={form.maxHours} />
+                </div>
+              </FieldScope>
+              <FieldScope name="duration_minutes" error={errors.duration_minutes}>
+                <div className="flex flex-col gap-1">
+                  <Label>{t("Minutes")}</Label>
+                  <Stepper
+                    label={t("Minutes")}
+                    initial={form.durationMinutes}
+                    max={form.maxMinutes}
+                  />
+                </div>
+              </FieldScope>
             </div>
-            <DurationError id="id_duration_hours_errors" message={errors.duration_hours} />
-            <DurationError id="id_duration_minutes_errors" message={errors.duration_minutes} />
+            <FieldScope name="duration_hours" error={errors.duration_hours}>
+              <FieldError announce />
+            </FieldScope>
+            <FieldScope name="duration_minutes" error={errors.duration_minutes}>
+              <FieldError announce />
+            </FieldScope>
           </fieldset>
         </div>
       </div>

@@ -14,10 +14,15 @@ type ScopeProps = {
   disabled?: boolean;
   /** The help text `HelpText` shows; the control's `aria-describedby` names it. */
   help?: string | undefined;
-  /** The error `FieldError` shows; the control is `aria-invalid` and described by it. */
-  error?: string | undefined;
+  /** The error, or errors, `FieldError` shows; the control is `aria-invalid` and described by it. */
+  error?: string | string[] | undefined;
   children: ReactNode;
 };
+
+const listOf = (error: string | string[] | undefined) =>
+  (Array.isArray(error) ? error : [error]).filter(
+    (text): text is string => text !== undefined && text !== "",
+  );
 
 /**
  * Wires a control to its label, help text and error without drawing anything: for a page whose
@@ -37,10 +42,11 @@ export function FieldScope({
   error,
   children,
 }: ScopeProps) {
-  const wiring = useMemo(
-    () => ({ id, name, required, disabled, help, error }),
-    [id, name, required, disabled, help, error],
-  );
+  const key = listOf(error).join("\n");
+  const wiring = useMemo(() => {
+    const errors = key === "" ? [] : key.split("\n");
+    return { id, name, required, disabled, help, errors, error: errors.join(" ") || undefined };
+  }, [id, name, required, disabled, help, key]);
   return <FieldContext value={wiring}>{children}</FieldContext>;
 }
 
@@ -67,26 +73,55 @@ export function HelpText({
   );
 }
 
-/** Django's `render_errors`: the field's error, which its control is described by. */
+const ERROR_LOOKS = {
+  /** `render_errors`: what `{% tessera_field %}` prints. */
+  tessera: "text-xs mt-1 text-danger",
+  /** `components/dynamic-field.html`'s error lines. */
+  dynamic: "text-sm text-danger",
+} as const;
+
+/**
+ * Django's `render_errors`: the field's errors, which its control is described by. One error is
+ * one `<p>`; several, or `announce`, sit in a `<div>` that carries the id. `announce` is the
+ * `role="alert"` block a Django template writes by hand under a group of controls (the
+ * duration steppers), read out as soon as it shows.
+ */
 export function FieldError({
   className,
   bare,
+  look: shape = "tessera",
+  announce = false,
   children,
   ...rest
-}: ComponentProps<"p"> & { bare?: boolean }) {
+}: Omit<ComponentProps<"p">, "children"> & {
+  bare?: boolean;
+  look?: keyof typeof ERROR_LOOKS;
+  announce?: boolean;
+  children?: ReactNode;
+}) {
   const field = useContext(FieldContext);
-  const text = children ?? field?.error;
-  if (text === undefined || text === null || text === "") {
+  const own = children === undefined || children === null || children === "";
+  const errors = own ? (field?.errors ?? []) : [children];
+  if (errors.length === 0) {
     return null;
   }
+  const id = field ? errorId(field.id) : undefined;
+  const line = look(ERROR_LOOKS[shape], className, bare);
+  if (errors.length === 1 && !announce && shape === "tessera") {
+    return (
+      <p id={id} {...rest} className={line}>
+        {errors[0]}
+      </p>
+    );
+  }
   return (
-    <p
-      id={field ? errorId(field.id) : undefined}
-      {...rest}
-      className={look("text-xs mt-1 text-danger", className, bare)}
-    >
-      {text}
-    </p>
+    <div id={id} role={announce ? "alert" : undefined}>
+      {errors.map((error, at) => (
+        <p key={at} {...rest} className={line}>
+          {error}
+        </p>
+      ))}
+    </div>
   );
 }
 
@@ -141,7 +176,7 @@ export function Field({
     </>
   );
   return (
-    <FieldScope {...scope} help={scope.error === undefined ? scope.help : undefined}>
+    <FieldScope {...scope} help={listOf(scope.error).length === 0 ? scope.help : undefined}>
       <div
         className={cx(
           "flex gap-y-0.5 not-last:mb-4",

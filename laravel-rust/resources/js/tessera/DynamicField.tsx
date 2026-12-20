@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useContext } from "react";
 
 import { FIELD_ICONS } from "../components/field-icons";
 import { Icon } from "../components/Icon";
@@ -6,8 +6,11 @@ import { lockClosedMini } from "../components/icons";
 import { WriteInChips } from "../components/WriteInChips";
 import { useT } from "../i18n";
 import { Checkbox } from "./Checkbox";
+import { FieldError, FieldScope } from "./Field";
+import { FieldContext, helpId, useDescribedBy } from "./field-context";
 import { Input, INPUT_LOOK } from "./Input";
 import { Label, Legend, RequiredMark } from "./Label";
+import { ChoiceList, ChoiceOption } from "./Radio";
 import { Select } from "./Select";
 
 /** Django's `OrganizerFieldDTO` with its `FieldAnswer`: one organizer-defined field, answered. */
@@ -100,25 +103,43 @@ function FieldLabel({ field, badge }: { field: DynamicFieldData; badge: boolean 
 const LABEL =
   "flex flex-wrap items-baseline justify-between gap-x-4 w-full text-sm font-medium text-foreground-secondary first-letter:uppercase";
 
-const described = (...ids: (string | false)[]) => ids.filter(Boolean).join(" ") || undefined;
-
-function Errors({ id, errors }: { id: string; errors: string[] }) {
-  if (errors.length === 0) return null;
-  return (
-    <div id={id}>
-      {errors.map((error) => (
-        <p key={error} className="text-sm text-danger">
-          {error}
-        </p>
-      ))}
+/** Django's help under the field: Markdown rendered to HTML, so a `<div>`, not `HelpText`'s `<p>`. */
+function DynamicHelp({ field }: { field: DynamicFieldData }) {
+  const scope = useContext(FieldContext);
+  const id = scope ? helpId(scope.id) : undefined;
+  if (field.helpHtml) {
+    return (
+      <div
+        id={id}
+        className="text-xs text-foreground-muted"
+        dangerouslySetInnerHTML={{ __html: field.helpHtml }}
+      />
+    );
+  }
+  return field.helpText ? (
+    <div id={id} className="text-xs text-foreground-muted">
+      {field.helpText}
     </div>
+  ) : null;
+}
+
+/** The checkbox group's `<fieldset>`, described by the field's help text and error. */
+function ChoiceGroup({ legend, children }: { legend: ReactNode; children: ReactNode }) {
+  return (
+    <fieldset aria-describedby={useDescribedBy()}>
+      <Legend bare className={LABEL}>
+        {legend}
+      </Legend>
+      {children}
+    </fieldset>
   );
 }
 
 /**
  * Django's `{% dynamic_field %}` (`components/dynamic-field.html`): one organizer-defined field,
  * switched on its type, with its write-in, help text and errors. Every page that asks one goes
- * through here, so a change to one shape reaches all of them.
+ * through here, so a change to one shape reaches all of them. The field and its write-in are each
+ * a `FieldScope`, so ids and descriptions come from one place.
  *
  * `listNames` names a checkbox group `<key>[]`, as this server's form parser reads a list;
  * without it the boxes share `<key>` and carry `data-multi`, for a form that renames them on
@@ -139,11 +160,8 @@ export function DynamicField({
   const inputId = `id_${field.key}`;
   const customId = `${inputId}_custom`;
   const customErrors = field.customErrors ?? [];
-  const hasHelp = Boolean(field.helpHtml || field.helpText);
-  const helpId = hasHelp && `${inputId}_help`;
+  const help = field.helpHtml || field.helpText || undefined;
   const invalid = field.errors.length > 0;
-  const errorId = invalid && `${inputId}_error`;
-  const customErrorId = customErrors.length > 0 && `${customId}_error`;
   const selected = Array.isArray(field.value)
     ? field.value
     : typeof field.value === "string" && field.value !== ""
@@ -154,79 +172,64 @@ export function DynamicField({
   let main: ReactNode;
   if (field.fieldType === "select" && field.isMultiple) {
     main = (
-      <fieldset aria-describedby={described(helpId, errorId)}>
-        <Legend bare className={LABEL}>
-          {label}
-        </Legend>
-        <div className="mt-2 space-y-1" aria-invalid={invalid || undefined}>
+      <ChoiceGroup legend={label}>
+        <ChoiceList invalid={invalid}>
           {field.options.map((option, index) => (
-            <label key={option.value} className="flex items-center cursor-pointer">
-              <Checkbox
-                bare
-                id={`${inputId}_${index}`}
-                name={listNames ? `${field.key}[]` : field.key}
-                data-multi=""
-                value={option.value}
-                defaultChecked={selected.includes(option.value)}
-                className={`w-4 h-4 rounded border ${invalid ? "border-danger" : "border-border"} accent-primary focus:ring-1 focus:ring-offset-0`}
-              />
-              <span className="ml-2 text-sm text-foreground">{option.label}</span>
-            </label>
+            <ChoiceOption
+              key={option.value}
+              type="checkbox"
+              id={`${inputId}_${index}`}
+              name={listNames ? `${field.key}[]` : field.key}
+              data-multi=""
+              value={option.value}
+              defaultChecked={selected.includes(option.value)}
+              invalid={invalid}
+            >
+              {option.label}
+            </ChoiceOption>
           ))}
-        </div>
-      </fieldset>
+        </ChoiceList>
+      </ChoiceGroup>
     );
   } else if (field.fieldType === "checkbox") {
     main = (
       <label className="inline-flex items-center cursor-pointer">
-        <Checkbox
-          id={inputId}
-          name={field.key}
-          value="true"
-          defaultChecked={field.value === true}
-          aria-describedby={described(helpId, errorId)}
-        />
+        <Checkbox value="true" defaultChecked={field.value === true} />
         <span className="ml-2 text-sm text-foreground first-letter:uppercase">{label}</span>
       </label>
     );
   } else {
-    const control =
-      field.fieldType === "select" ? (
-        <Select
-          id={inputId}
-          name={field.key}
-          defaultValue={selected[0] ?? ""}
-          required={field.controlRequired || undefined}
-          aria-invalid={invalid || undefined}
-          aria-describedby={described(helpId, errorId)}
-          options={[{ value: "", label: "—" }, ...field.options]}
-        />
-      ) : (
-        <Input
-          id={inputId}
-          name={field.key}
-          defaultValue={selected[0] ?? ""}
-          maxLength={limit}
-          required={field.controlRequired || undefined}
-          aria-invalid={invalid || undefined}
-          aria-describedby={described(helpId, errorId)}
-        />
-      );
     main = (
       <>
-        <Label bare htmlFor={inputId} className={LABEL}>
+        <Label bare className={LABEL}>
           {label}
         </Label>
-        {control}
+        {field.fieldType === "select" ? (
+          <Select
+            defaultValue={selected[0] ?? ""}
+            options={[{ value: "", label: "—" }, ...field.options]}
+          />
+        ) : (
+          <Input defaultValue={selected[0] ?? ""} maxLength={limit} />
+        )}
       </>
     );
   }
   const customLabel = t("Custom value for: %(question)s", {
     question: field.question || field.name,
   });
+  const helpOnly = help === undefined ? undefined : helpId(inputId);
   return (
     <div className="flex flex-col gap-y-1 mb-4">
-      {main}
+      <FieldScope
+        name={field.key}
+        id={inputId}
+        required={field.fieldType !== "checkbox" && field.controlRequired === true}
+        help={help}
+        error={field.errors}
+      >
+        {main}
+      </FieldScope>
       {field.offersCustom &&
         (field.isMultiple ? (
           <WriteInChips
@@ -237,39 +240,26 @@ export function DynamicField({
               maxLength: field.maxLength,
               label: customLabel,
               errors: customErrors,
-              describedBy: described(helpId),
+              describedBy: helpOnly,
               className: INPUT_LOOK,
             }}
           />
         ) : (
-          <>
+          <FieldScope name={`${field.key}_custom`} id={customId} error={customErrors}>
             <Input
-              id={customId}
-              name={`${field.key}_custom`}
               defaultValue={field.customValue}
               placeholder={t("Or type a custom value")}
               maxLength={limit}
               aria-label={customLabel}
-              aria-invalid={customErrors.length > 0 || undefined}
-              aria-describedby={described(helpId, customErrorId)}
+              aria-describedby={helpOnly}
             />
-            {customErrorId && <Errors id={customErrorId} errors={customErrors} />}
-          </>
+            <FieldError look="dynamic" />
+          </FieldScope>
         ))}
-      {field.helpHtml ? (
-        <div
-          id={`${inputId}_help`}
-          className="text-xs text-foreground-muted"
-          dangerouslySetInnerHTML={{ __html: field.helpHtml }}
-        />
-      ) : (
-        field.helpText && (
-          <div id={`${inputId}_help`} className="text-xs text-foreground-muted">
-            {field.helpText}
-          </div>
-        )
-      )}
-      {errorId && <Errors id={errorId} errors={field.errors} />}
+      <FieldScope name={field.key} id={inputId} help={help} error={field.errors}>
+        <DynamicHelp field={field} />
+        <FieldError look="dynamic" />
+      </FieldScope>
     </div>
   );
 }

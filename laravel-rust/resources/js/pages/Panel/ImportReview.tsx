@@ -459,7 +459,6 @@ function RecipeRow({
                   initial={String(duration.hours)}
                   min={0}
                   max={maxHours}
-                  t={t}
                 />
                 <span className="text-sm text-foreground-muted">{t("h")}</span>
                 <Stepper
@@ -469,7 +468,6 @@ function RecipeRow({
                   initial={String(duration.minutes)}
                   min={0}
                   max={maxMinutes}
-                  t={t}
                 />
                 <span className="text-sm text-foreground-muted">{t("min")}</span>
               </div>

@@ -299,7 +299,6 @@ export default function Create({
               error={errors.header_image}
               crop="top-and-bottom"
               onPick={setHeader}
-              t={t}
             />
             <p className={HELP}>
               {t(

@@ -109,7 +109,6 @@ function MapDialog({
               error={echo?.imageError ?? undefined}
               accept={imageAccept}
               multiple
-              t={t}
             />
           </div>
         </div>

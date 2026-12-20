@@ -314,7 +314,6 @@ export default function Enroll({
                         initial={String(guests)}
                         max={maxGuests}
                         onValue={readGuests}
-                        t={t}
                       />
                     </span>
                   </div>

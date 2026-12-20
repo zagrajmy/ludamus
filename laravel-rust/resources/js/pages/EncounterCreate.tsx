@@ -125,7 +125,6 @@ export default function EncounterCreate({
                       error={errors.header_image}
                       crop="top-and-bottom"
                       onPick={setCover}
-                      t={t}
                     />
                     <p className="text-xs mt-1 text-foreground-muted">
                       {t(

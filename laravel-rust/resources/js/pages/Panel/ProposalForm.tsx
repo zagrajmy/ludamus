@@ -20,7 +20,7 @@ import { type Chrome, PanelLayout } from "../../layouts/Panel";
 import { Button } from "../../tessera/Button";
 import { Checkbox, CheckboxToggle } from "../../tessera/Checkbox";
 import { DynamicField } from "../../tessera/DynamicField";
-import { Field, FormErrors } from "../../tessera/Field";
+import { Field, FieldError, FieldScope, FormErrors } from "../../tessera/Field";
 import { FileField, type Picked } from "../../tessera/FileInput";
 import { HiddenInput, Input } from "../../tessera/Input";
 import { Label, Legend } from "../../tessera/Label";
@@ -64,37 +64,21 @@ function StepperField({
   label,
   initial,
   max,
-  invalid,
-  t,
+  error,
 }: {
   name: string;
   label: string;
   initial: string;
   max: number;
-  invalid: boolean;
-  t: T;
+  error: string | undefined;
 }) {
   return (
-    <div className="flex flex-col gap-1">
-      <Label htmlFor={`id_${name}`}>{label}</Label>
-      <Stepper
-        name={name}
-        label={label}
-        initial={initial}
-        max={max}
-        invalid={invalid}
-        describedBy={invalid ? `id_${name}_errors` : undefined}
-        t={t}
-      />
-    </div>
-  );
-}
-
-function StepperError({ name, message }: { name: string; message: string | undefined }) {
-  return message === undefined ? null : (
-    <div id={`id_${name}_errors`} role="alert">
-      <p className="text-xs mt-1 text-danger">{message}</p>
-    </div>
+    <FieldScope name={name} error={error}>
+      <div className="flex flex-col gap-1">
+        <Label>{label}</Label>
+        <Stepper label={label} initial={initial} max={max} />
+      </div>
+    </FieldScope>
   );
 }
 
@@ -170,20 +154,22 @@ function SessionFields({
                     label={t("Hours")}
                     initial={sameCategory ? values.durationHours : ""}
                     max={maxHours}
-                    invalid={errors.duration_hours !== undefined}
-                    t={t}
+                    error={errors.duration_hours}
                   />
                   <StepperField
                     name="duration_minutes"
                     label={t("Minutes")}
                     initial={sameCategory ? values.durationMinutes : ""}
                     max={maxMinutes}
-                    invalid={errors.duration_minutes !== undefined}
-                    t={t}
+                    error={errors.duration_minutes}
                   />
                 </div>
-                <StepperError name="duration_hours" message={errors.duration_hours} />
-                <StepperError name="duration_minutes" message={errors.duration_minutes} />
+                <FieldScope name="duration_hours" error={errors.duration_hours}>
+                  <FieldError announce />
+                </FieldScope>
+                <FieldScope name="duration_minutes" error={errors.duration_minutes}>
+                  <FieldError announce />
+                </FieldScope>
               </fieldset>
             </div>
           </div>
@@ -524,7 +510,6 @@ export default function ProposalForm({
                     />
                   }
                   onPick={setCover}
-                  t={t}
                 />
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

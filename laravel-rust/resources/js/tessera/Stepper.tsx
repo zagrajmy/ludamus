@@ -1,18 +1,28 @@
-import { type KeyboardEvent, useEffect, useState } from "react";
-
-import type { Translate } from "../i18n";
-
-type T = Translate["t"];
+import {
+  NumberInput,
+  NumberInputControl,
+  NumberInputDecrement,
+  NumberInputGroup,
+  NumberInputIncrement,
+} from "@ui-sdk/react/number-input";
+import { useEffect, useState } from "react";
 
 import { Icon } from "../components/Icon";
 import { minusMini, plusMini } from "../components/icons";
+import { useT } from "../i18n";
+import { useControl } from "./field-context";
 
-const PAGE_STEP = 10;
 const BUTTON =
   "w-8 grid place-items-center bg-bg-tertiary text-foreground-secondary hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:text-foreground-secondary";
+const INPUT =
+  "w-10 py-1.5 text-center text-base sm:text-sm border-0 bg-bg-secondary text-foreground tabular-nums focus:ring-0 focus-visible:shadow-none! disabled:opacity-50 disabled:cursor-not-allowed";
+/** Django's `stepper.ts`: the posted text stays a bare number, never "12 345". */
+const PLAIN = { useGrouping: false, maximumFractionDigits: 0 } as const;
 
 export type StepperProps = {
-  name: string;
+  /** The name it posts under; inside a `FieldScope` the field's own. */
+  name?: string;
+  /** Django's `id_<name>`; inside a `FieldScope` the field's own. */
   id?: string;
   /**
    * Names the − / + buttons after their field ("Decrease: Hours"); the field's own label is the
@@ -25,106 +35,76 @@ export type StepperProps = {
   initial: string;
   min?: number;
   max: number;
-  invalid?: boolean;
-  describedBy?: string;
+  required?: boolean;
+  disabled?: boolean;
   /** Told the value as it changes, for a page that counts with it. */
   onValue?: (value: string) => void;
-  t: T;
+};
+
+const parse = (text: string) => {
+  const number = text.trim() === "" ? null : Number(text);
+  return number !== null && Number.isFinite(number) ? number : null;
 };
 
 /**
- * Django's `components/stepper-field.html`: a whole number between − and + buttons. It steps,
- * clamps to its bounds on blur, disables a button at its bound, and posts a bare number.
+ * Django's `components/stepper-field.html`: a whole number between − and + buttons, on ui-sdk's
+ * number input as Django's is on its web build. It steps, repeats while a button is held,
+ * clamps to its bounds when committed, disables a button at its bound, and posts a bare number.
+ * Inside a `FieldScope` it takes the field's id, name, `aria-invalid` and `aria-describedby`.
  */
 export function Stepper({
-  name,
-  id = `id_${name}`,
   label,
   ariaLabel,
   initial,
   min = 0,
   max,
-  invalid = false,
-  describedBy,
   onValue,
-  t,
+  ...rest
 }: StepperProps) {
-  const [value, setValue] = useState(initial);
+  const { t } = useT();
+  const control = useControl<
+    typeof rest & { "aria-invalid"?: boolean; "aria-describedby"?: string }
+  >(rest);
+  const [start] = useState(() => parse(initial));
+  const [value, setValue] = useState(start);
+  useEffect(() => onValue?.(value === null ? "" : String(value)), [value, onValue]);
   const named = label ?? ariaLabel;
-  const decrease =
-    named === undefined ? t("Decrease") : t("Decrease: %(label)s").replace("%(label)s", named);
-  const increase =
-    named === undefined ? t("Increase") : t("Increase: %(label)s").replace("%(label)s", named);
-  useEffect(() => onValue?.(value), [value, onValue]);
-  const number = value.trim() === "" ? null : Number(value);
-  const known = number !== null && Number.isFinite(number);
-  const clamp = (next: number) => String(Math.min(max, Math.max(min, Math.round(next))));
-  const step = (by: number) => setValue(clamp((known ? number : min) + by));
-  const commit = () => {
-    if (value.trim() === "") return;
-    setValue(known ? clamp(number) : "");
-  };
-  const keys: Record<string, () => void> = {
-    ArrowUp: () => step(1),
-    ArrowDown: () => step(-1),
-    PageUp: () => step(PAGE_STEP),
-    PageDown: () => step(-PAGE_STEP),
-    Home: () => setValue(String(min)),
-    End: () => setValue(String(max)),
-  };
-  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    const action = keys[event.key];
-    if (action) {
-      event.preventDefault();
-      action();
-    }
-  };
+  const decrease = named === undefined ? t("Decrease") : t("Decrease: %(label)s", { label: named });
+  const increase = named === undefined ? t("Increase") : t("Increase: %(label)s", { label: named });
   return (
-    <div
-      className={`inline-flex self-start items-stretch rounded-lg border ${invalid ? "border-danger" : "border-border"} overflow-hidden has-[input:focus-visible]:border-border-focus has-[input:focus-visible]:shadow-[0_0_0_2px_var(--color-background),0_0_0_4px_var(--color-primary)]`}
+    <NumberInput
+      className="inline-flex self-start"
+      name={control.name}
+      defaultValue={start}
+      min={min}
+      max={max}
+      format={PLAIN}
+      required={control.required}
+      disabled={control.disabled}
+      onValueChange={setValue}
     >
-      <button
-        type="button"
-        tabIndex={-1}
-        aria-controls={id}
-        aria-label={decrease}
-        disabled={known && number <= min}
-        onClick={() => step(-1)}
-        className={BUTTON}
+      <NumberInputGroup
+        className={`inline-flex items-stretch rounded-lg border ${control["aria-invalid"] ? "border-danger" : "border-border"} overflow-hidden has-[input:focus-visible]:border-border-focus has-[input:focus-visible]:shadow-[0_0_0_2px_var(--color-background),0_0_0_4px_var(--color-primary)]`}
       >
-        <Icon icon={minusMini} className="w-4 h-4" />
-      </button>
-      <input
-        type="text"
-        role="spinbutton"
-        inputMode="numeric"
-        id={id}
-        name={name}
-        value={value}
-        min={min}
-        max={max}
-        aria-valuemin={min}
-        aria-valuemax={max}
-        aria-valuenow={known ? number : undefined}
-        aria-label={ariaLabel}
-        aria-invalid={invalid || undefined}
-        aria-describedby={describedBy}
-        onChange={(event) => setValue(event.target.value)}
-        onBlur={commit}
-        onKeyDown={onKeyDown}
-        className="w-10 py-1.5 text-center text-base sm:text-sm border-0 bg-bg-secondary text-foreground tabular-nums focus:ring-0 focus-visible:shadow-none! disabled:opacity-50 disabled:cursor-not-allowed"
-      />
-      <button
-        type="button"
-        tabIndex={-1}
-        aria-controls={id}
-        aria-label={increase}
-        disabled={known && number >= max}
-        onClick={() => step(1)}
-        className={BUTTON}
-      >
-        <Icon icon={plusMini} className="w-4 h-4" />
-      </button>
-    </div>
+        <NumberInputDecrement aria-label={decrease} className={BUTTON}>
+          <Icon icon={minusMini} className="w-4 h-4" />
+        </NumberInputDecrement>
+        <NumberInputControl
+          id={control.id}
+          role="spinbutton"
+          inputMode="numeric"
+          aria-valuemin={min}
+          aria-valuemax={max}
+          aria-valuenow={value ?? undefined}
+          aria-label={ariaLabel}
+          aria-invalid={control["aria-invalid"] ? true : undefined}
+          aria-describedby={control["aria-describedby"]}
+          className={INPUT}
+        />
+        <NumberInputIncrement aria-label={increase} className={BUTTON}>
+          <Icon icon={plusMini} className="w-4 h-4" />
+        </NumberInputIncrement>
+      </NumberInputGroup>
+    </NumberInput>
   );
 }

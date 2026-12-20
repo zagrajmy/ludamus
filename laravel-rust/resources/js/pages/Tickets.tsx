@@ -132,7 +132,6 @@ export default function Tickets({ shell, page }: { shell: ShellProps; page: Shop
                     min={0}
                     max={offer.maxQuantity}
                     ariaLabel={t("How many: %(name)s", { name: offer.name })}
-                    t={t}
                   />
                 )}
               </li>
