@@ -1,6 +1,9 @@
 from datetime import UTC, datetime, timedelta
 
+import pytest
+
 from ludamus.links.db.django.repositories import EncounterRepository
+from ludamus.pacts.errors import NotFoundError
 from tests.integration.conftest import EncounterFactory, EncounterRSVPFactory
 
 
@@ -134,3 +137,11 @@ def test_list_visible_hides_private_encounters_from_anonymous(sphere):
     EncounterFactory(sphere=sphere, is_public=False, start_time=now + timedelta(days=1))
 
     assert EncounterRepository.list_visible_upcoming(sphere.pk, None) == []
+
+
+def test_lock_reads_the_encounter_and_refuses_a_missing_one(sphere):
+    encounter = EncounterFactory(sphere=sphere)
+
+    assert EncounterRepository.lock(encounter.pk).pk == encounter.pk
+    with pytest.raises(NotFoundError):
+        EncounterRepository.lock(encounter.pk + 1)
