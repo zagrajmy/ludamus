@@ -5,7 +5,7 @@ import { arrowUpTrayOutline, documentOutline, xMarkOutline } from "../components
 import { useT } from "../i18n";
 import { Pressable } from "./Button";
 import { cx } from "./cx";
-import { FieldContext } from "./field-context";
+import { errorId, FieldContext, helpId } from "./field-context";
 import { INPLACE_DROPZONE_LOOK } from "./Inplace";
 
 const KIB = 1024;
@@ -162,6 +162,9 @@ export function Dropzone({
   });
   const invalid = pick.serverError !== undefined;
   const needed = (required ?? field?.required ?? false) && !initialUrl;
+  const described = [field?.help !== undefined && helpId(controlId), invalid && errorId(controlId)]
+    .filter(Boolean)
+    .join(" ");
   return (
     <>
       <label
@@ -184,7 +187,7 @@ export function Dropzone({
           data-dropzone-input=""
           aria-label={label}
           aria-invalid={invalid}
-          aria-describedby={invalid ? `${controlId}_error` : undefined}
+          aria-describedby={described || undefined}
           accept={accept || undefined}
           multiple={multiple || undefined}
           required={needed || undefined}
@@ -268,7 +271,7 @@ export function Dropzone({
       </label>
       {/* Outside the label: a dropzone showing its file hides its empty state, and the error must show in both. */}
       {invalid && (
-        <p id={`${controlId}_error`} data-dropzone-error="" className="text-xs mt-1 text-danger">
+        <p id={errorId(controlId)} data-dropzone-error="" className="text-xs mt-1 text-danger">
           {pick.serverError}
         </p>
       )}
