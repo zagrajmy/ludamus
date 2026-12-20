@@ -5,53 +5,19 @@ import type { EncounterEditing } from "../generated/EncounterEditing";
 import type { EncounterFormValues } from "../generated/EncounterFormValues";
 
 import { MarkdownTextarea } from "../components/MarkdownTextarea";
-import { RequiredMark } from "../components/RequiredMark";
 import { translator } from "../i18n";
 import { Shell, type ShellProps, HEADER_TITLE } from "../layouts/Shell";
+import { Button, Pressable } from "../tessera/Button";
+import { Checkbox } from "../tessera/Checkbox";
+import { Field, FieldScope, HelpText } from "../tessera/Field";
 import { Dropzone, type Picked } from "../tessera/FileInput";
+import { Input } from "../tessera/Input";
+import { Textarea } from "../tessera/Textarea";
 
 type Errors = Record<string, string | undefined>;
 
 const LABEL = "block text-sm font-medium text-foreground-secondary mb-1";
-const INPUT = (invalid: boolean) =>
-  `w-full border ${invalid ? "border-danger" : "border-border"} rounded-lg px-4 py-2 bg-bg-secondary focus:outline-none focus:ring-2 focus:ring-primary`;
-
 const REQUIRED = new Set(["title", "start_time"]);
-
-function Field({
-  name,
-  label,
-  errors,
-  help,
-  children,
-}: {
-  name: string;
-  label: React.ReactNode;
-  errors: Errors;
-  help?: string;
-  children: (describedBy: string | undefined, invalid: boolean) => React.ReactNode;
-}) {
-  const error = errors[name];
-  const ids = [help ? `id_${name}_help` : "", error ? `id_${name}_errors` : ""].filter(Boolean);
-  return (
-    <div className="mb-4">
-      <label htmlFor={`id_${name}`} className={LABEL}>
-        {label}
-      </label>
-      {children(ids.length > 0 ? ids.join(" ") : undefined, error !== undefined)}
-      {help && (
-        <p id={`id_${name}_help`} className="text-xs mt-1 text-foreground-muted">
-          {help}
-        </p>
-      )}
-      {error && (
-        <p id={`id_${name}_errors`} className="text-xs mt-1 text-danger">
-          {error}
-        </p>
-      )}
-    </div>
-  );
-}
 
 /**
  * Django's `encounter/create.html` and `encounter/edit.html` with `_form.html`. An owner the
@@ -105,43 +71,32 @@ export default function EncounterCreate({
       onFinish: () => setBusy(false),
     });
   };
+  const labels: Record<string, string> = {
+    title: t("Title"),
+    game: t("Game"),
+    place: t("Place"),
+    start_time: t("Start time"),
+    end_time: t("End time"),
+    max_participants: t("Max participants"),
+  };
   const input = (
     name: string,
     value: string,
-    type = "text",
+    type: "text" | "datetime-local" | "number" = "text",
     onChange?: (event: ChangeEvent<HTMLInputElement>) => void,
   ) => (
     <Field
       name={name}
-      label={
-        <>
-          {{
-            title: t("Title"),
-            game: t("Game"),
-            place: t("Place"),
-            start_time: t("Start time"),
-            end_time: t("End time"),
-            max_participants: t("Max participants"),
-          }[name] ?? name}
-          {REQUIRED.has(name) && <RequiredMark t={t} />}
-        </>
-      }
-      errors={errors}
+      label={labels[name] ?? name}
+      error={errors[name]}
+      required={REQUIRED.has(name)}
     >
-      {(describedBy, invalid) => (
-        <input
-          id={`id_${name}`}
-          name={name}
-          type={type}
-          defaultValue={value}
-          onChange={onChange}
-          min={type === "number" ? 0 : undefined}
-          required={REQUIRED.has(name)}
-          aria-invalid={invalid || undefined}
-          aria-describedby={describedBy}
-          className={INPUT(invalid)}
-        />
-      )}
+      <Input
+        type={type}
+        defaultValue={value}
+        onChange={onChange}
+        min={type === "number" ? 0 : undefined}
+      />
     </Field>
   );
   return (
@@ -181,42 +136,31 @@ export default function EncounterCreate({
                   <Field
                     name="description"
                     label={t("Description")}
-                    errors={errors}
+                    error={errors.description}
                     help={t("Supports Markdown formatting.")}
                   >
-                    {(describedBy, invalid) => (
-                      <MarkdownTextarea
-                        id="id_description"
-                        name="description"
-                        defaultValue={values.description}
-                        describedBy={describedBy}
-                        invalid={invalid}
-                        published
-                      />
-                    )}
+                    <MarkdownTextarea
+                      id="id_description"
+                      name="description"
+                      defaultValue={values.description}
+                      published
+                    />
                   </Field>
                   {canPublish && (
                     <Field
                       name="invitees"
                       label={t("Invite by email")}
-                      errors={errors}
+                      error={errors.invitees}
                       help={t(
                         "Separate addresses with commas or new lines. Each person gets a calendar invite and can accept it from their calendar.",
                       )}
                     >
-                      {(describedBy, invalid) => (
-                        <textarea
-                          id="id_invitees"
-                          name="invitees"
-                          rows={3}
-                          autoComplete="off"
-                          spellCheck={false}
-                          defaultValue={values.invitees}
-                          aria-invalid={invalid || undefined}
-                          aria-describedby={describedBy}
-                          className={INPUT(invalid)}
-                        />
-                      )}
+                      <Textarea
+                        rows={3}
+                        autoComplete="off"
+                        spellCheck={false}
+                        defaultValue={values.invitees}
+                      />
                     </Field>
                   )}
                 </div>
@@ -230,31 +174,21 @@ export default function EncounterCreate({
                   {input("max_participants", values.maxParticipants, "number")}
                   {canPublish && (
                     <div className="mb-4">
-                      <label className="flex items-start gap-2 text-sm text-foreground">
-                        <input
-                          type="checkbox"
-                          name="is_public"
-                          defaultChecked={values.isPublic}
-                          aria-describedby="id_is_public_help"
-                          className="mt-0.5 size-4"
-                        />
-                        {t("Public encounter")}
-                      </label>
-                      <p id="id_is_public_help" className="text-xs mt-1 text-foreground-muted">
-                        {t(
+                      <FieldScope
+                        name="is_public"
+                        help={t(
                           "Listed for everyone on the events page. Anyone with the link can always view it.",
                         )}
-                      </p>
+                      >
+                        <Checkbox label={t("Public encounter")} defaultChecked={values.isPublic} />
+                        <HelpText bare className="text-xs mt-1 text-foreground-muted" />
+                      </FieldScope>
                     </div>
                   )}
                   <div className="mt-2 md:mt-auto md:ml-auto md:pt-4">
-                    <button
-                      type="submit"
-                      className="btn btn-primary px-4 py-2 text-sm"
-                      disabled={busy}
-                    >
+                    <Button fullWidthMobile={false} disabled={busy}>
                       {editing ? t("Save changes") : t("Create encounter")}
-                    </button>
+                    </Button>
                   </div>
                 </div>
               </div>
@@ -271,12 +205,12 @@ export default function EncounterCreate({
                     }
                   }}
                 >
-                  <button
+                  <Pressable
                     type="submit"
                     className="text-xs text-foreground-secondary hover:text-danger transition-colors"
                   >
                     {t("Delete encounter")}
-                  </button>
+                  </Pressable>
                 </form>
               </div>
             )}

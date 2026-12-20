@@ -11,6 +11,7 @@ import { Icon } from "../components/Icon";
 import { bellAlertOutline, checkMini, megaphoneOutline } from "../components/icons";
 import { translator, useT } from "../i18n";
 import { Shell, type ShellProps } from "../layouts/Shell";
+import { Button } from "../tessera/Button";
 import { ConfirmDialog } from "../tessera/Dialog";
 
 const ROLE_LINE = "mt-1 text-xs font-semibold";
@@ -102,14 +103,9 @@ function Card({ card }: { card: DashboardCard }) {
       {card.claimUrl !== null && (
         <form method="post" action={card.claimUrl} className="px-4 pb-4">
           <CsrfField />
-          <button
-            type="submit"
-            className="btn btn-primary px-3 py-1.5 text-xs gap-1.5 rounded-xl"
-            aria-describedby={titleId}
-          >
-            <Icon icon={checkMini} className="w-4 h-4" />
-            <span className="btn-label">{t("Claim my spot")}</span>
-          </button>
+          <Button size="sm" fullWidthMobile={false} icon={checkMini} aria-describedby={titleId}>
+            {t("Claim my spot")}
+          </Button>
         </form>
       )}
     </article>
@@ -160,25 +156,22 @@ function SphereCard({
           className="mt-auto"
         >
           <CsrfField />
-          <button
-            type="submit"
-            className="btn btn-secondary px-3 py-1.5 text-xs gap-1.5 rounded-xl"
-          >
-            <Icon icon={checkMini} className="w-4 h-4" />
-            <span className="btn-label">{t("Subscribed")}</span>
-          </button>
+          <Button variant="secondary" size="sm" fullWidthMobile={false} icon={checkMini}>
+            {t("Subscribed")}
+          </Button>
         </form>
       )}
       {optionalFeatures && !sphere.isSubscribed && (
         <div className="mt-auto">
-          <button
+          <Button
             type="button"
-            className="btn btn-primary px-3 py-1.5 text-xs gap-1.5 rounded-xl"
+            size="sm"
+            fullWidthMobile={false}
+            icon={bellAlertOutline}
             onClick={() => ask(sphere)}
           >
-            <Icon icon={bellAlertOutline} className="w-3.5 h-3.5" />
-            <span className="btn-label">{t("Subscribe")}</span>
-          </button>
+            {t("Subscribe")}
+          </Button>
         </div>
       )}
     </article>
@@ -309,12 +302,9 @@ export default function Dashboard({
                 <p className="text-sm text-foreground-secondary">
                   {t("Promotional emails are off. You can still browse events and sign up.")}
                 </p>
-                <a
-                  href="/crowd/profile/privacy/age/"
-                  className="btn btn-secondary px-3 py-1.5 text-xs gap-1.5 rounded-xl"
-                >
-                  <span className="btn-label">{t("Update age range")}</span>
-                </a>
+                <Button href="/crowd/profile/privacy/age/" variant="secondary" size="sm">
+                  {t("Update age range")}
+                </Button>
               </div>
             )}
             <div className={TILE_GRID}>
