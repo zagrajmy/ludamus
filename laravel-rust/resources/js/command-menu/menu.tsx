@@ -16,6 +16,7 @@ import {
   chevronRightMini,
   magnifyingGlassMini,
 } from "../components/icons";
+import { Pressable } from "../tessera/Button";
 
 type Entry = { label: string; hint?: string; glyph: IconData | string; keywords?: string[] };
 
@@ -221,14 +222,13 @@ function Palette({
           says what Enter runs. */}
       <div className="m-1 mb-0 flex h-9 items-center gap-2 rounded-lg border border-border/60 bg-bg-tertiary px-2.5">
         {page ? (
-          <button
+          <Pressable
             aria-label={copy.back}
             className="-ml-1 grid size-6 shrink-0 cursor-pointer place-items-center rounded-md text-foreground-secondary hover:bg-bg-secondary"
             onClick={leave}
-            type="button"
           >
             <Glyph className="size-4" glyph={arrowLeftMini} />
-          </button>
+          </Pressable>
         ) : (
           <Glyph className="size-4 shrink-0 opacity-50" glyph={magnifyingGlassMini} />
         )}
