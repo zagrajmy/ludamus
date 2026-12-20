@@ -2,28 +2,14 @@
 # scripts/tessera-lint.mjs reads this. The list only shrinks: migrate a file to
 # resources/js/tessera/ and delete its line. Never add one.
 command-menu/menu.tsx
-components/CategoryConfig.tsx
-components/ColumnPicker.tsx
-components/ProgrammeOrder.tsx
-components/event/AnonymousMode.tsx
-components/event/Bookmark.tsx
-components/event/Combobox.tsx
-components/event/DayFold.tsx
-components/event/Filters.tsx
-components/event/Hero.tsx
-components/event/RoomLanes.tsx
 components/event/SessionDialog.tsx
-components/timetable/Grid.tsx
 layouts/Panel.tsx
 layouts/Shell.tsx
 pages/Design.tsx
-pages/Event.tsx
 pages/Panel/EventSettings.tsx
 pages/Panel/Facilitators.tsx
 pages/Panel/ProposalDetail.tsx
 pages/Panel/Proposals.tsx
-pages/Panel/Timetable.tsx
-pages/Panel/TimetableConfirmations.tsx
 pages/Panel/Venues.tsx
 pages/Profile/Parties.tsx
 pages/Profile/PartyDetail.tsx
