@@ -25,7 +25,7 @@ import { translator } from "../i18n";
 import { useConfirm } from "../layouts/Profile";
 import { Shell, type ShellProps } from "../layouts/Shell";
 import { ActionDropdown, ActionDropdownItem } from "../tessera/ActionDropdown";
-import { Pressable } from "../tessera/Button";
+import { Button, Pressable } from "../tessera/Button";
 import { Copy, CopyChip } from "../tessera/Copy";
 import { Dialog } from "../tessera/Dialog";
 
@@ -87,10 +87,9 @@ function OrganizerShare({ encounter, t }: { encounter: EncounterDetail; t: T }) 
             });
           }}
         >
-          <Pressable type="submit" className="btn text-sm w-full text-danger hover:bg-danger-bg">
-            <Icon icon={trashMini} className="h-4 w-4" />
+          <Button variant="danger-quiet" size="btn-sm" icon={trashMini} className="w-full">
             {t("Delete encounter")}
-          </Pressable>
+          </Button>
         </form>
         {confirm.dialog}
       </div>

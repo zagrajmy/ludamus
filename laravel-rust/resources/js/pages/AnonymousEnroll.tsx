@@ -12,7 +12,7 @@ import {
 } from "../components/icons";
 import { translator } from "../i18n";
 import { Shell, type ShellProps, HEADER_TITLE } from "../layouts/Shell";
-import { Pressable } from "../tessera/Button";
+import { Button } from "../tessera/Button";
 import { FieldScope, HelpText } from "../tessera/Field";
 import { Input } from "../tessera/Input";
 import { Label } from "../tessera/Label";
@@ -160,15 +160,19 @@ export default function AnonymousEnroll({
                   {t("Back to Event")}
                 </a>
                 {enrolled ? (
-                  <Pressable type="submit" name="action" value="cancel" className="btn btn-danger">
-                    <Icon icon={userMinusMini} className="w-4 h-4" />
+                  <Button
+                    variant="danger"
+                    size="btn"
+                    name="action"
+                    value="cancel"
+                    icon={userMinusMini}
+                  >
                     {t("Cancel Enrollment")}
-                  </Pressable>
+                  </Button>
                 ) : (
-                  <Pressable type="submit" name="action" value="enroll" className="btn btn-primary">
-                    <Icon icon={userPlusMini} className="w-4 h-4" />
+                  <Button size="btn" name="action" value="enroll" icon={userPlusMini}>
                     {needsName ? t("Complete Enrollment") : t("Enroll Now")}
-                  </Pressable>
+                  </Button>
                 )}
               </div>
             </form>

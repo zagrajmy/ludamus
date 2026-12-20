@@ -9,7 +9,7 @@ import { useT } from "../i18n";
 import { cx, look } from "./cx";
 
 type Size = "sm" | "md" | "lg";
-type Variant = "primary" | "secondary" | "danger" | "link";
+type Variant = "primary" | "secondary" | "danger" | "danger-quiet" | "link";
 
 const SIZES = {
   sm: "px-3 py-1.5 text-xs gap-1.5 rounded-xl",
@@ -22,6 +22,13 @@ const LOOKS = {
   primary: { classes: "btn btn-primary", sizes: SIZES, icon: "", stretches: true },
   secondary: { classes: "btn btn-secondary", sizes: SIZES, icon: "", stretches: true },
   danger: { classes: "btn btn-danger", sizes: SIZES, icon: "", stretches: true },
+  /** `encounter/_organizer_actions.html`'s delete: `.btn` with the danger text and a danger wash on hover. */
+  "danger-quiet": {
+    classes: "btn text-danger hover:bg-danger-bg",
+    sizes: SIZES,
+    icon: "",
+    stretches: true,
+  },
   link: {
     classes:
       "group cursor-pointer whitespace-nowrap rounded-sm text-foreground-muted transition-colors hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [&_.btn-label]:underline [&_.btn-label]:underline-offset-3 [&_.btn-label]:decoration-foreground-muted/40 group-hover:[&_.btn-label]:decoration-current",
@@ -31,7 +38,7 @@ const LOOKS = {
   },
 } as const;
 
-const DANGER_CONFIRM = "This cannot be undone";
+export const DANGER_CONFIRM = "This cannot be undone";
 
 type PressProps = Omit<ComponentProps<typeof Press>, "render" | "type" | "className" | "children">;
 
@@ -52,9 +59,10 @@ export type ButtonProps = PressProps & {
   variant?: Variant;
   /**
    * `btn` is `.btn`'s own size and nothing else: what a Django template that writes
-   * `class="btn btn-primary"` by hand gets.
+   * `class="btn btn-primary"` by hand gets. `btn-sm` is the same with `text-sm`, the panel's
+   * hand-written `class="btn btn-secondary text-sm"`.
    */
-  size?: Size | "btn";
+  size?: Size | "btn" | "btn-sm";
   icon?: IconData;
   fullWidthMobile?: boolean;
   /** Django's `extra_class`: page layout around the button, never its look. */
@@ -83,12 +91,13 @@ export function Button({
   ...rest
 }: ButtonProps) {
   const chosen = LOOKS[variant];
-  const sized = size === "btn" ? undefined : size;
+  const sized = size === "btn" || size === "btn-sm" ? undefined : size;
   const stretch =
     fullWidthMobile ?? (sized !== undefined && href === undefined && chosen.stretches);
   const classes = cx(
     chosen.classes,
     sized && chosen.sizes[sized],
+    size === "btn-sm" && "text-sm",
     stretch && "max-md:w-full",
     disabled && sized !== undefined && "opacity-50 cursor-not-allowed",
     className,
@@ -100,7 +109,9 @@ export function Button({
     </>
   );
   // SAFETY: a browser agent does not press a danger button; the person does (agent.ts).
-  const guarded = variant === "danger" ? { "data-agent-confirm": DANGER_CONFIRM } : undefined;
+  const guarded = variant.startsWith("danger")
+    ? { "data-agent-confirm": DANGER_CONFIRM }
+    : undefined;
   if (href !== undefined) {
     return (
       <Press

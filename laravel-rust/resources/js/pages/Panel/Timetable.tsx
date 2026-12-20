@@ -554,9 +554,9 @@ function DetailPane({
         {placement === null ? (
           <>
             <div className="text-sm text-neutral-400 mb-2">{t("Not assigned")}</div>
-            <Pressable className="btn btn-secondary text-sm w-full" {...armData}>
+            <Button type="button" variant="secondary" size="btn-sm" className="w-full" {...armData}>
               {t("Assign")}
-            </Pressable>
+            </Button>
           </>
         ) : (
           <>
@@ -567,12 +567,24 @@ function DetailPane({
               </div>
             </div>
             <div className="flex gap-2">
-              <Pressable className="btn btn-secondary text-sm flex-1" {...armData}>
+              <Button
+                type="button"
+                variant="secondary"
+                size="btn-sm"
+                className="flex-1"
+                {...armData}
+              >
                 {t("Reassign")}
-              </Pressable>
-              <Pressable className="btn btn-danger text-sm flex-1" onClick={actions.unassign}>
+              </Button>
+              <Button
+                type="button"
+                variant="danger"
+                size="btn-sm"
+                className="flex-1"
+                onClick={actions.unassign}
+              >
                 {t("Unassign")}
-              </Pressable>
+              </Button>
             </div>
             <div className="mt-2">
               {placement.confirmed ? (

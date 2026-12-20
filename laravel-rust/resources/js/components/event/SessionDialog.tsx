@@ -926,12 +926,16 @@ function EnrollFooter({
           {enrolled ? t("You're enrolled") : t("On the waiting list")}
         </span>
         <div className="flex items-center gap-1">
-          <Pressable
-            className="btn btn-secondary text-sm"
+          <Button
+            type="button"
+            variant="secondary"
+            size="btn-sm"
+            icon={xMarkMini}
+            data-agent-confirm={confirmation || (enrolled ? t("Cancel") : t("Leave"))}
             onClick={() => void act("cancel", confirmation)}
           >
-            <Icon icon={xMarkMini} className="w-4 h-4" /> {enrolled ? t("Cancel") : t("Leave")}
-          </Pressable>
+            {enrolled ? t("Cancel") : t("Leave")}
+          </Button>
           <a href={url} className="btn btn-secondary text-sm px-2.5" title={groupLabel}>
             <Icon icon={userGroupMini} className="w-4 h-4" />
             <span className="sr-only">{groupLabel}</span>
