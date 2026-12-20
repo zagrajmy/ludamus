@@ -7,15 +7,15 @@ import type { ShellProps } from "../../layouts/Shell";
 
 import { Icon } from "../../components/Icon";
 import { checkOutline, plusOutline, xMarkOutline } from "../../components/icons";
-import { RequiredMark } from "../../components/RequiredMark";
 import { type Translate, translator } from "../../i18n";
 import { PanelLayout, type SphereChrome } from "../../layouts/Panel";
+import { Button, Pressable } from "../../tessera/Button";
+import { Field, FormErrors } from "../../tessera/Field";
 import { Dropzone, type Picked } from "../../tessera/FileInput";
+import { Input } from "../../tessera/Input";
 
 type T = Translate["t"];
 
-const INPUT =
-  "w-full border border-border rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-primary";
 const LABEL = "block text-sm font-medium text-foreground-secondary mb-1";
 const BASE = "/multiverse/panel/guilds";
 
@@ -52,29 +52,11 @@ function DetailsForm({
       {guild && (
         <h2 className="text-lg font-semibold text-foreground mb-4">{t("Guild details")}</h2>
       )}
+      <FormErrors errors={[errors.__all__]} />
       <div className="space-y-6">
-        <div>
-          <label htmlFor="id_name" className={LABEL}>
-            {t("Guild name")}
-            <RequiredMark t={t} />
-          </label>
-          <input
-            id="id_name"
-            name="name"
-            type="text"
-            required
-            maxLength={255}
-            defaultValue={guild?.name ?? ""}
-            aria-invalid={errors.name ? true : undefined}
-            aria-describedby={errors.name ? "id_name_error" : undefined}
-            className={INPUT}
-          />
-          {errors.name && (
-            <p id="id_name_error" className="mt-1 text-sm text-danger">
-              {errors.name}
-            </p>
-          )}
-        </div>
+        <Field name="name" label={t("Guild name")} error={errors.name || undefined} required>
+          <Input maxLength={255} defaultValue={guild?.name ?? ""} />
+        </Field>
         <div>
           <p className={LABEL}>{t("Logo")}</p>
           <Dropzone
@@ -97,10 +79,9 @@ function DetailsForm({
         </div>
       </div>
       <div className="mt-6">
-        <button type="submit" className="btn btn-primary px-4 py-2 text-sm" disabled={busy}>
-          <Icon icon={guild ? checkOutline : plusOutline} className="w-4 h-4" />
-          <span className="btn-label">{guild ? t("Save") : t("Create guild")}</span>
-        </button>
+        <Button icon={guild ? checkOutline : plusOutline} fullWidthMobile={false} disabled={busy}>
+          {guild ? t("Save") : t("Create guild")}
+        </Button>
       </div>
     </form>
   );
@@ -137,34 +118,28 @@ function Roster({
         {t("This guild's mark appears beside these people on every programme card they present.")}
       </p>
       <form onSubmit={add} className="mb-6">
-        <label htmlFor="id_identifier" className={LABEL}>
-          {t("Name, email or Discord username")}
-        </label>
-        <input
-          id="id_identifier"
+        <Field
           name="identifier"
-          type="text"
-          required
-          autoComplete="off"
-          list="guild-presenter-suggestions"
-          value={identifier}
-          onChange={(event) => setIdentifier(event.target.value)}
-          aria-describedby="id_identifier_help"
-          className={INPUT}
-        />
-        <p id="id_identifier_help" className="mt-1 text-xs text-foreground-muted">
-          {t("Imported presenters have no account — pick them by the name on the programme.")}
-        </p>
+          label={t("Name, email or Discord username")}
+          help={t("Imported presenters have no account — pick them by the name on the programme.")}
+        >
+          <Input
+            required
+            autoComplete="off"
+            list="guild-presenter-suggestions"
+            value={identifier}
+            onChange={(event) => setIdentifier(event.target.value)}
+          />
+        </Field>
         <datalist id="guild-presenter-suggestions">
           {presenterNames.map((name) => (
             <option key={name} value={name} />
           ))}
         </datalist>
         <div className="mt-3">
-          <button type="submit" className="btn btn-primary px-4 py-2 text-sm">
-            <Icon icon={plusOutline} className="w-4 h-4" />
-            <span className="btn-label">{t("Add presenter")}</span>
-          </button>
+          <Button icon={plusOutline} fullWidthMobile={false}>
+            {t("Add presenter")}
+          </Button>
         </div>
       </form>
       {roster.length > 0 ? (
@@ -181,8 +156,7 @@ function Roster({
                   </span>
                 )}
               </span>
-              <button
-                type="button"
+              <Pressable
                 onClick={() => remove(row)}
                 className="icon-btn text-danger hover:text-danger/80"
               >
@@ -190,7 +164,7 @@ function Roster({
                 <span className="sr-only">
                   {t("Remove %(name)s from this guild", { name: row.name })}
                 </span>
-              </button>
+              </Pressable>
             </li>
           ))}
         </ul>
@@ -221,9 +195,9 @@ export default function GuildForm({
 }) {
   const { t } = translator(shell.locale);
   const back = (
-    <a href={`${BASE}/`} className="btn btn-secondary px-4 py-2 text-sm">
-      <span className="btn-label">{t("Back to guilds")}</span>
-    </a>
+    <Button href={`${BASE}/`} variant="secondary">
+      {t("Back to guilds")}
+    </Button>
   );
   return (
     <PanelLayout

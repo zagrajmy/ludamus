@@ -12,6 +12,7 @@ import {
 } from "../../components/icons";
 import { translator } from "../../i18n";
 import { PanelLayout, type SphereChrome } from "../../layouts/Panel";
+import { Button } from "../../tessera/Button";
 
 const badge = "shrink-0 rounded-full px-2.5 py-1 text-xs font-medium";
 
@@ -100,10 +101,7 @@ export default function Billing({
               ) : (
                 <form method="post" action="/multiverse/panel/billing/do/connect">
                   <CsrfField />
-                  <button type="submit" className="btn btn-primary">
-                    <Icon icon={banknotesOutline} className="w-4 h-4" />
-                    <span className="btn-label">{connectLabel}</span>
-                  </button>
+                  <Button icon={banknotesOutline}>{connectLabel}</Button>
                 </form>
               )}
             </div>
@@ -170,19 +168,15 @@ export default function Billing({
           )}
           {canManage && (
             <div className="mt-5 flex flex-wrap gap-3">
-              <a href={`mailto:${supportEmail}`} className="btn btn-secondary">
-                <Icon icon={envelopeOutline} className="w-4 h-4" />
-                <span className="btn-label">
-                  {plan.hasDeal ? t("Ask about your terms") : t("Talk to us about partnering")}
-                </span>
-              </a>
+              <Button href={`mailto:${supportEmail}`} variant="secondary" icon={envelopeOutline}>
+                {plan.hasDeal ? t("Ask about your terms") : t("Talk to us about partnering")}
+              </Button>
               {plan.hasBillingHistory && (
                 <form method="post" action="/multiverse/panel/billing/do/portal">
                   <CsrfField />
-                  <button type="submit" className="btn btn-secondary px-4 py-2 text-sm">
-                    <Icon icon={documentTextOutline} className="w-4 h-4" />
-                    <span className="btn-label">{t("Invoices and billing")}</span>
-                  </button>
+                  <Button variant="secondary" icon={documentTextOutline}>
+                    {t("Invoices and billing")}
+                  </Button>
                 </form>
               )}
             </div>

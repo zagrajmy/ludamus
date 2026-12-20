@@ -11,7 +11,12 @@ import { Icon } from "../../components/Icon";
 import { clipboardDocumentOutline, linkOutline } from "../../components/icons";
 import { translator } from "../../i18n";
 import { PanelLayout, type SphereChrome } from "../../layouts/Panel";
+import { Button, Pressable } from "../../tessera/Button";
 import { ConfirmDialog } from "../../tessera/Dialog";
+import { Field } from "../../tessera/Field";
+import { Input } from "../../tessera/Input";
+import { Legend } from "../../tessera/Label";
+import { Radio } from "../../tessera/Radio";
 
 const BASE = "/multiverse/panel/team";
 
@@ -63,15 +68,14 @@ function Invitation({
       {invitation.link && (
         <>
           <div className="mt-2 flex items-center gap-2">
-            <input
-              type="text"
+            <Input
+              bare
               readOnly
               aria-label={t("Invitation link for %(label)s", { label })}
               value={invitation.link}
               className="w-full min-w-0 rounded-lg border border-border bg-bg-tertiary px-3 py-2 text-sm text-foreground-muted"
             />
-            <button
-              type="button"
+            <Pressable
               // oxlint-disable-next-line jsx-a11y/no-autofocus -- Django's template focuses it: the one thing to do next.
               autoFocus
               className="icon-btn relative shrink-0"
@@ -82,7 +86,7 @@ function Invitation({
               <span className="sr-only">
                 {t("Copy the invitation link for %(label)s", { label })}
               </span>
-            </button>
+            </Pressable>
           </div>
           <p className="mt-2 text-xs font-medium text-foreground-secondary">
             {t("Copy it now: it won't be shown again.")}
@@ -96,23 +100,21 @@ function Invitation({
         )}
         <div className="ml-auto flex items-center gap-x-3">
           {!invitation.link && (
-            <button
-              type="button"
+            <Pressable
               className="text-foreground-secondary hover:text-foreground font-medium"
               aria-label={t("Get a new link for %(label)s", { label })}
               onClick={() => ask({ kind: "reissue", id: invitation.id })}
             >
               {t("New link")}
-            </button>
+            </Pressable>
           )}
-          <button
-            type="button"
+          <Pressable
             className="text-danger hover:text-danger/80 font-medium"
             aria-label={t("Withdraw the invitation for %(label)s", { label })}
             onClick={() => ask({ kind: "revoke", id: invitation.id })}
           >
             {t("Withdraw")}
-          </button>
+          </Pressable>
         </div>
       </div>
     </li>
@@ -196,14 +198,12 @@ export default function Team({
             </p>
             <Form action={`${BASE}/do/invite`} method="post" resetOnSuccess>
               <fieldset className="mb-4">
-                <legend className="block text-sm font-medium text-foreground-secondary mb-2">
-                  {t("Role")}
-                </legend>
+                <Legend>{t("Role")}</Legend>
                 <div className="mt-2 space-y-1">
                   {ROLES.map((role) => (
                     <label key={role} className="flex items-center cursor-pointer">
-                      <input
-                        type="radio"
+                      <Radio
+                        bare
                         name="role"
                         value={role}
                         defaultChecked={role === "manager"}
@@ -216,29 +216,17 @@ export default function Team({
                   ))}
                 </div>
               </fieldset>
-              <label
-                htmlFor="id_note"
-                className="block text-sm font-medium text-foreground-secondary mb-1"
-              >
-                {t("Who is it for?")}
-              </label>
-              <input
-                id="id_note"
+              <Field
                 name="note"
-                type="text"
-                maxLength={100}
-                aria-describedby="id_note_help"
-                placeholder={t("e.g. Kasia, programme")}
-                className="w-full border border-border rounded-lg px-4 py-2 bg-bg-secondary"
-              />
-              <p id="id_note_help" className="mt-1 text-xs text-foreground-muted">
-                {t("Only you and other managers see this.")}
-              </p>
+                label={t("Who is it for?")}
+                help={t("Only you and other managers see this.")}
+              >
+                <Input maxLength={100} placeholder={t("e.g. Kasia, programme")} />
+              </Field>
               <div className="mt-4">
-                <button type="submit" className="btn btn-primary px-4 py-2 text-sm">
-                  <Icon icon={linkOutline} className="w-4 h-4" />
+                <Button icon={linkOutline} fullWidthMobile={false}>
                   {t("Create invitation link")}
-                </button>
+                </Button>
               </div>
             </Form>
             <h3 className="text-base font-semibold text-foreground mt-8 mb-1">
