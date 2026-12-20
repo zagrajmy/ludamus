@@ -1,12 +1,4 @@
 import { Link, router } from "@inertiajs/react";
-import {
-  AlertDialog,
-  AlertDialogBackdrop,
-  AlertDialogClose,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogTitle,
-} from "@ui-sdk/react/alert-dialog";
 import { type ReactNode, useState } from "react";
 
 import type { FacilitatorLink } from "../../generated/FacilitatorLink";
@@ -18,15 +10,13 @@ import type { ShellProps } from "../../layouts/Shell";
 
 import { HeaderCrumbs } from "../../components/HeaderCrumbs";
 import { Icon } from "../../components/Icon";
-import {
-  bellAlertOutline,
-  ellipsisVerticalOutline,
-  exclamationTriangleOutline,
-} from "../../components/icons";
+import { ellipsisVerticalOutline } from "../../components/icons";
 import { StatusBadge } from "../../components/StatusBadge";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout, TabShell } from "../../layouts/Panel";
-import { DisclosureMenu } from "../../tessera/ActionDropdown";
+import { ActionDropdown, ActionDropdownItem } from "../../tessera/ActionDropdown";
+import { Button } from "../../tessera/Button";
+import { ConfirmDialog } from "../../tessera/Dialog";
 
 type Props = {
   shell: ShellProps;
@@ -125,23 +115,22 @@ export default function ProposalDetail({
   const actions = (
     <div className="flex flex-wrap items-center gap-2">
       <StatusBadge t={t} status={proposal.status} isScheduled={proposal.scheduled !== null} />
-      <Link href={`${here}/edit/?next=${encodeURIComponent(back)}`} className="btn btn-secondary">
+      <Button href={`${here}/edit/?next=${encodeURIComponent(back)}`} visit variant="secondary">
         {t("Edit")}
-      </Link>
+      </Button>
       {proposal.scheduled === null && (
         <>
           {primary !== null && (
-            <button type="button" className="btn btn-primary" onClick={() => transition(primary)}>
-              <span className="btn-label">{labels[primary]}</span>
-            </button>
+            <Button type="button" onClick={() => transition(primary)}>
+              {labels[primary]}
+            </Button>
           )}
-          <DisclosureMenu
+          <ActionDropdown
             key={proposal.status}
             id="proposal-actions-menu"
-            label={t("More")}
-            buttonClass="btn btn-secondary"
-            surfaceClass="min-w-40 rounded-lg border border-border bg-bg-secondary py-1"
-            button={
+            hover={false}
+            triggerVariant="secondary"
+            trigger={
               <>
                 <span className="btn-label">{t("More")}</span>
                 <Icon icon={ellipsisVerticalOutline} className="w-4 h-4" />
@@ -149,16 +138,11 @@ export default function ProposalDetail({
             }
           >
             {more.map((action) => (
-              <button
-                key={action}
-                type="button"
-                onClick={() => transition(action)}
-                className="block w-full px-3 py-2 text-left text-sm text-foreground hover:bg-bg-tertiary focus-visible:bg-bg-tertiary"
-              >
+              <ActionDropdownItem key={action} onClick={() => transition(action)}>
                 {labels[action]}
-              </button>
+              </ActionDropdownItem>
             ))}
-          </DisclosureMenu>
+          </ActionDropdown>
         </>
       )}
     </div>
@@ -190,12 +174,14 @@ export default function ProposalDetail({
             <div className="card-body flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               <p className="text-sm text-foreground">{proposal.scheduled}</p>
               {cards.timetableDate !== null && (
-                <Link
+                <Button
                   href={`${base}/timetable/?date=${cards.timetableDate}`}
-                  className="btn btn-secondary px-3 py-1.5 text-xs gap-1.5 rounded-xl"
+                  visit
+                  variant="secondary"
+                  size="sm"
                 >
-                  <span className="btn-label">{t("View on timetable")}</span>
-                </Link>
+                  {t("View on timetable")}
+                </Button>
               )}
             </div>
           </div>
@@ -204,9 +190,15 @@ export default function ProposalDetail({
           <div className="card mb-6">
             <div className="card-body flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               <p className="text-sm text-foreground-muted">{cards.imported.text}</p>
-              <Link className="btn btn-secondary text-sm" href={`${base}/${cards.imported.path}`}>
+              <Button
+                href={`${base}/${cards.imported.path}`}
+                visit
+                variant="secondary"
+                size="btn"
+                className="text-sm"
+              >
                 {t("View import log")}
-              </Link>
+              </Button>
             </div>
           </div>
         )}
@@ -332,51 +324,30 @@ export default function ProposalDetail({
               )}
             </p>
           </div>
-          <button
+          <Button
             type="button"
-            className="btn btn-danger px-3 py-1.5 text-xs gap-1.5 rounded-xl"
+            variant="danger"
+            size="sm"
+            fullWidthMobile={false}
             onClick={() => setConfirming(true)}
           >
             {t("Delete proposal")}
-          </button>
+          </Button>
         </section>
       </TabShell>
-      <AlertDialog open={confirming} onOpenChange={setConfirming}>
-        <AlertDialogBackdrop className="fixed inset-0 z-40 bg-neutral-950/50" />
-        <AlertDialogContent className="fixed left-1/2 top-1/3 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 rounded-xl border border-border bg-bg-secondary p-0 shadow-(--shadow-elevated)">
-          <div className="flex items-start gap-3 px-6 py-4">
-            <span className="mt-0.5 flex-shrink-0 text-danger">
-              <span data-confirm-icon="exclamation-triangle">
-                <Icon icon={exclamationTriangleOutline} className="w-6 h-6" />
-              </span>
-              <span data-confirm-icon="bell-alert" hidden>
-                <Icon icon={bellAlertOutline} className="w-6 h-6" />
-              </span>
-            </span>
-            <div>
-              <AlertDialogTitle className="font-semibold text-foreground text-base">
-                {t("Please confirm")}
-              </AlertDialogTitle>
-              <AlertDialogDescription className="mt-1 text-sm text-foreground-secondary text-pretty">
-                {t(
-                  "Are you sure you want to delete this proposal? It will disappear from the event and timetable.",
-                )}
-              </AlertDialogDescription>
-            </div>
-          </div>
-          <div className="flex justify-end gap-2 px-6 pb-4">
-            <AlertDialogClose className="btn btn-secondary px-4 py-2 text-sm">
-              {t("Cancel")}
-            </AlertDialogClose>
-            <AlertDialogClose
-              className="btn btn-danger px-3 py-1.5 text-xs gap-1.5 rounded-xl"
-              onClick={remove}
-            >
-              {t("Delete proposal")}
-            </AlertDialogClose>
-          </div>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog
+        open={confirming}
+        message={t(
+          "Are you sure you want to delete this proposal? It will disappear from the event and timetable.",
+        )}
+        labels={{
+          title: t("Please confirm"),
+          cancel: t("Cancel"),
+          confirm: t("Delete proposal"),
+        }}
+        onClose={() => setConfirming(false)}
+        onConfirm={remove}
+      />
     </PanelLayout>
   );
 }
