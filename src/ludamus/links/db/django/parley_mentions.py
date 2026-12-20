@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from django.db.models import Q
+
 from ludamus.links.db.django.models import ParleyMentionMail, User
 from ludamus.pacts.parley_mentions import (
     ParleyMentionRecipientDTO,
@@ -10,7 +12,7 @@ from ludamus.pacts.parley_mentions import (
 from ludamus.pacts.user import UserType
 
 if TYPE_CHECKING:
-    from datetime import datetime
+    from datetime import datetime, timedelta
 
 
 class ParleyMentionRepository(ParleyMentionRepositoryProtocol):
@@ -38,25 +40,25 @@ class ParleyMentionRepository(ParleyMentionRepositoryProtocol):
             for user in User.objects.filter(pk__in=user_ids).only("name", "email")
         }
 
-    # NOTE: the lock is on the user's row, which always exists; the mail row
-    # appears only with the first mail sent or the first switch-off.
+    # NOTE: one conditional UPDATE, or the insert of the first row, moves the
+    # stamp; of two calls at once only one finds the slot free.
     @staticmethod
-    def lock_last_sent(user_id: int) -> datetime | None:
-        list(
-            User.objects.select_for_update(of=("self",), no_key=True)
-            .filter(pk=user_id)
-            .values_list("pk", flat=True)
-        )
-        return (
-            ParleyMentionMail.objects.filter(user_id=user_id)
-            .values_list("last_sent_at", flat=True)
-            .first()
-        )
-
-    @staticmethod
-    def record_sent(*, user_id: int, at: datetime) -> None:
-        ParleyMentionMail.objects.update_or_create(
+    def reserve_send(*, user_id: int, at: datetime, interval: timedelta) -> bool:
+        free = Q(last_sent_at__isnull=True) | Q(last_sent_at__lte=at - interval)
+        if ParleyMentionMail.objects.filter(free, user_id=user_id).update(
+            last_sent_at=at
+        ):
+            return True
+        _, created = ParleyMentionMail.objects.get_or_create(
             user_id=user_id, defaults={"last_sent_at": at}
+        )
+        return created
+
+    # NOTE: only the reservation made at `at` is undone; a later one stays.
+    @staticmethod
+    def release_send(*, user_id: int, at: datetime, previous: datetime | None) -> None:
+        ParleyMentionMail.objects.filter(user_id=user_id, last_sent_at=at).update(
+            last_sent_at=previous
         )
 
     @staticmethod

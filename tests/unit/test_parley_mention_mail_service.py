@@ -79,6 +79,7 @@ class Repository:
         self.recipient = recipient
         self.names = {OLA: "Ola", KUBA: "Kuba Now", ADA: "Ada"}
         self.sent: list[tuple[int, datetime]] = []
+        self.reserves = True
         self.enabled: dict[int, bool] = {}
 
     def read_recipient(self, user_id):
@@ -87,11 +88,12 @@ class Repository:
     def read_names(self, user_ids):
         return {pk: name for pk, name in self.names.items() if pk in user_ids}
 
-    def lock_last_sent(self, user_id):
-        return self.recipient.last_sent_at if user_id == OLA else None
-
-    def record_sent(self, *, user_id, at):
+    def reserve_send(self, *, user_id, at, interval):
         self.sent.append((user_id, at))
+        return self.reserves
+
+    def release_send(self, *, user_id, at, previous):
+        self.sent.remove((user_id, at))
 
     def read_enabled(self, user_id):
         return self.enabled.get(user_id, True)
@@ -266,6 +268,16 @@ def test_mails_again_once_the_hour_is_up():
 
     assert service.deliver(token="signed", now=NOW) == SENT
     assert len(mailer.digests) == 1
+
+
+def test_a_delivery_that_loses_the_slot_to_another_is_throttled():
+    service, repository, mailer = _service([_mention("conversation:20", KUBA, "hi")])
+    repository.reserves = False
+
+    assert service.deliver(token="signed", now=NOW) == ParleyMentionDelivery(
+        status=ParleyMentionDeliveryStatus.THROTTLED, retry_after=3600
+    )
+    assert not mailer.digests
 
 
 def test_a_mail_the_server_refused_is_not_counted():

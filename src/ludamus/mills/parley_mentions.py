@@ -101,27 +101,39 @@ class ParleyMentionMailService(ParleyMentionMailServiceProtocol):
         names = self._names(kept)
         if not (chats := self._chats(user_id=user_id, mentions=kept, names=names)):
             return _skipped("nothing_left")
-        # NOTE: the lock makes deliveries to one person take turns, so a
-        # report the Worker sends twice at once mails once.
+        if recipient.last_sent_at is not None:
+            wait = recipient.last_sent_at + PARLEY_MENTION_MAIL_INTERVAL - now
+            if wait.total_seconds() > 0:
+                return ParleyMentionDelivery(
+                    status=ParleyMentionDeliveryStatus.THROTTLED,
+                    retry_after=math.ceil(wait.total_seconds()),
+                )
+        # NOTE: two deliveries at once both pass the check above; the slot is
+        # taken in one statement, so only one of them goes on to send. The
+        # mail goes out after the transaction, so no lock is held meanwhile.
         with self._transaction.atomic():
-            if (last_sent_at := self._repository.lock_last_sent(user_id)) is not None:
-                wait = last_sent_at + PARLEY_MENTION_MAIL_INTERVAL - now
-                if wait.total_seconds() > 0:
-                    return ParleyMentionDelivery(
-                        status=ParleyMentionDeliveryStatus.THROTTLED,
-                        retry_after=math.ceil(wait.total_seconds()),
-                    )
-            digest = ParleyMentionDigest(
-                user_id=user_id,
-                chats=chats,
-                names=names,
-                unsubscribe_token=self._tokens.dumps(
-                    ParleyMentionUnsubscribePayload(user_id=user_id)
-                ),
+            reserved = self._repository.reserve_send(
+                user_id=user_id, at=now, interval=PARLEY_MENTION_MAIL_INTERVAL
             )
-            if not self._mailer.send(digest):
-                return _skipped("unsent")
-            self._repository.record_sent(user_id=user_id, at=now)
+        if not reserved:
+            return ParleyMentionDelivery(
+                status=ParleyMentionDeliveryStatus.THROTTLED,
+                retry_after=math.ceil(PARLEY_MENTION_MAIL_INTERVAL.total_seconds()),
+            )
+        digest = ParleyMentionDigest(
+            user_id=user_id,
+            chats=chats,
+            names=names,
+            unsubscribe_token=self._tokens.dumps(
+                ParleyMentionUnsubscribePayload(user_id=user_id)
+            ),
+        )
+        if not self._mailer.send(digest):
+            with self._transaction.atomic():
+                self._repository.release_send(
+                    user_id=user_id, at=now, previous=recipient.last_sent_at
+                )
+            return _skipped("unsent")
         return ParleyMentionDelivery(status=ParleyMentionDeliveryStatus.SENT)
 
     def _kept(self, user_id: int, mentions: list[ParleyMention]) -> list[ParleyMention]:

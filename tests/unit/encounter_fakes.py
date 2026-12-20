@@ -131,6 +131,8 @@ class FakeEncounters:
         raise NotFoundError
 
     def lock(self, pk):
+        if pk not in self.rows:
+            raise NotFoundError
         return self.rows[pk]
 
     def update(self, pk, data):

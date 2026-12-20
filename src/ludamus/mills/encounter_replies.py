@@ -84,9 +84,7 @@ class EncounterReplyService(EncounterReplyServiceProtocol):
             match reply.partstat:
                 case PartStat.ACCEPTED:
                     return self._accept(
-                        encounter=self._encounters.lock(encounter.pk),
-                        email=reply.attendee_email,
-                        user=user,
+                        encounter=encounter, email=reply.attendee_email, user=user
                     )
                 case PartStat.DECLINED:
                     return self._decline(
@@ -98,6 +96,10 @@ class EncounterReplyService(EncounterReplyServiceProtocol):
     def _accept(
         self, *, encounter: EncounterDTO, email: str, user: UserDTO | None
     ) -> ReplyOutcome:
+        try:
+            encounter = self._encounters.lock(encounter.pk)
+        except NotFoundError:
+            return ReplyOutcome.IGNORED
         if user and (
             user.pk == encounter.creator_id
             or self._rsvps.user_has_rsvpd(encounter.pk, user.pk)
