@@ -39,6 +39,7 @@ import { Shell, type ShellProps } from "../layouts/Shell";
 import { mountScheduleNow } from "../schedule-now";
 import { takeEarlySessionClick } from "../session-early";
 import { closeSessionDialog, openSessionDialog } from "../session-morph";
+import { Pressable } from "../tessera/Button";
 
 type Props = {
   shell: ShellProps;
@@ -500,13 +501,12 @@ export default function Event({
           <div className="text-center py-12 px-4 text-foreground-muted">
             <Icon icon={funnelOutline} className="w-10 h-10 mx-auto mb-3 opacity-60" />
             <p className="font-medium">{t("No sessions match your filters")}</p>
-            <button
-              type="button"
+            <Pressable
               className="text-sm mt-2 font-semibold text-primary cursor-pointer"
               onClick={() => setFilters(() => emptyFilters)}
             >
               {t("Clear all filters")}
-            </button>
+            </Pressable>
           </div>
         )}
         {visible.size > 0 && layout}
