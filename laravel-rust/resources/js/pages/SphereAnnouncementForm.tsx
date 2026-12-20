@@ -6,8 +6,15 @@ import type { PanelAnnouncement as Announcement } from "../generated/PanelAnnoun
 import { translator } from "../i18n";
 import { PanelLayout, type SphereChrome } from "../layouts/Panel";
 import { type ShellProps } from "../layouts/Shell";
+import { Button } from "../tessera/Button";
+import { Checkbox } from "../tessera/Checkbox";
+import { FormErrors } from "../tessera/Field";
+import { Input } from "../tessera/Input";
+import { Label } from "../tessera/Label";
+import { Textarea } from "../tessera/Textarea";
 
 const BASE = "/multiverse/panel/announcements";
+const LABEL = "block text-sm font-medium text-foreground";
 
 /** Django's `sphere/panel/announcements/create.html` and `edit.html`. */
 export default function SphereAnnouncementForm({
@@ -36,7 +43,6 @@ export default function SphereAnnouncementForm({
       { preserveState: true, onStart: () => setBusy(true), onFinish: () => setBusy(false) },
     );
   };
-  const field = "w-full rounded-lg border border-border bg-bg-secondary px-3 py-2 text-sm";
   return (
     <PanelLayout
       shell={shell}
@@ -48,14 +54,14 @@ export default function SphereAnnouncementForm({
     >
       <div className="panel-bleed">
         <form onSubmit={submit} className="card card-body max-w-xl space-y-4" noValidate>
+          <FormErrors errors={[errors.__all__]} />
           <div className="space-y-1">
-            <label className="block text-sm font-medium text-foreground" htmlFor="id_title">
+            <Label bare className={LABEL} htmlFor="id_title">
               {t("Title")}
-            </label>
-            <input
+            </Label>
+            <Input
               id="id_title"
               name="title"
-              className={field}
               required
               maxLength={255}
               defaultValue={announcement?.title ?? ""}
@@ -69,14 +75,13 @@ export default function SphereAnnouncementForm({
             )}
           </div>
           <div className="space-y-1">
-            <label className="block text-sm font-medium text-foreground" htmlFor="id_content">
+            <Label bare className={LABEL} htmlFor="id_content">
               {t("Content")}
-            </label>
-            <textarea
+            </Label>
+            <Textarea
               id="id_content"
               name="content"
               rows={8}
-              className={field}
               required
               defaultValue={announcement?.content ?? ""}
               aria-invalid={errors.content !== undefined}
@@ -89,18 +94,13 @@ export default function SphereAnnouncementForm({
             )}
           </div>
           <div className="space-y-1 pt-2 border-t border-border">
-            <div className="flex items-center gap-2">
-              <input
-                id="id_is_published"
-                type="checkbox"
-                name="is_published"
-                defaultChecked={announcement?.isPublished ?? true}
-                aria-describedby="id_is_published_help"
-              />
-              <label htmlFor="id_is_published" className="text-sm font-medium text-foreground">
-                {t("Published")}
-              </label>
-            </div>
+            <Checkbox
+              id="id_is_published"
+              name="is_published"
+              label={t("Published")}
+              defaultChecked={announcement?.isPublished ?? true}
+              aria-describedby="id_is_published_help"
+            />
             <p id="id_is_published_help" className="text-xs text-foreground-muted">
               {t("Visible on the public page. Uncheck to keep it as a draft.")}
             </p>
@@ -109,9 +109,9 @@ export default function SphereAnnouncementForm({
             <Link href={`${BASE}/`} className="btn btn-secondary">
               {t("Cancel")}
             </Link>
-            <button type="submit" className="btn btn-primary" disabled={busy}>
+            <Button size="btn" disabled={busy}>
               {announcement === null ? t("Create") : t("Save")}
-            </button>
+            </Button>
           </div>
         </form>
       </div>

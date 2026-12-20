@@ -9,7 +9,12 @@ import { Icon } from "../components/Icon";
 import { checkOutline } from "../components/icons";
 import { translator } from "../i18n";
 import { PanelLayout, type SphereChrome, TabShell, sphereTabs } from "../layouts/Panel";
+import { Pressable } from "../tessera/Button";
+import { Checkbox } from "../tessera/Checkbox";
+import { FieldError, FieldScope, HelpText } from "../tessera/Field";
 import { Dropzone, type Picked } from "../tessera/FileInput";
+import { Legend } from "../tessera/Label";
+import { Radio } from "../tessera/Radio";
 
 type Props = {
   shell: ShellProps;
@@ -28,18 +33,30 @@ function Toggle({
   label,
   help,
   checked,
+  bare = false,
 }: {
   name: string;
   label: string;
   help: string;
   checked: boolean;
+  bare?: boolean;
 }) {
+  if (!bare) {
+    return (
+      <FieldScope name={name} help={help}>
+        <div className="flex gap-y-0.5 not-last:mb-4 flex-col">
+          <Checkbox label={label} defaultChecked={checked} />
+          <HelpText />
+        </div>
+      </FieldScope>
+    );
+  }
   return (
     <div className="flex items-start gap-3">
-      <input
+      <Checkbox
+        bare
         id={`id_${name}`}
         name={name}
-        type="checkbox"
         defaultChecked={checked}
         aria-describedby={`id_${name}_help`}
         className="mt-1 size-4 rounded border-border"
@@ -68,6 +85,7 @@ function Toggles({ settings, chat, t }: { settings: Settings; chat: SphereChatSe
         label={t("Allow facilitators to edit their own sessions")}
         help={t("Default for the whole sphere. Events can override this setting.")}
         checked={settings.allowFacilitatorSessionEdit}
+        bare
       />
       <Heading>{t("Chat")}</Heading>
       <div className="mt-4">
@@ -199,30 +217,31 @@ export default function SphereSettings({
               </div>
               <Heading>{t("Encounters")}</Heading>
               <fieldset className="mt-4">
-                <legend className="text-sm font-medium text-foreground-secondary mb-1">
-                  {t("Who may organize encounters")}
-                </legend>
-                <div className="space-y-2">
+                <Legend>{t("Who may organize encounters")}</Legend>
+                <div className="mt-2 space-y-1">
                   {policies.map((policy) => (
-                    <label key={policy.value} className="flex items-center gap-2 text-sm">
-                      <input
-                        type="radio"
+                    <label key={policy.value} className="flex items-center cursor-pointer">
+                      <Radio
+                        bare
                         name="encounters_policy"
                         value={policy.value}
                         defaultChecked={settings.encountersPolicy === policy.value}
+                        className="w-4 h-4 rounded border border-border accent-primary focus:ring-1 focus:ring-offset-0"
                       />
-                      {policy.label}
+                      <span className="ml-2 text-sm text-foreground">{policy.label}</span>
                     </label>
                   ))}
                 </div>
-                <p className="text-xs text-foreground-muted mt-1">
-                  {t(
+                <FieldScope
+                  name="encounters_policy"
+                  help={t(
                     "Encounters are small meetups organized by hand. Public ones are listed for everyone on the events page.",
                   )}
-                </p>
-                {errors.encounters_policy && (
-                  <p className="text-xs mt-1 text-danger">{errors.encounters_policy}</p>
-                )}
+                  error={errors.encounters_policy || undefined}
+                >
+                  <HelpText />
+                  <FieldError />
+                </FieldScope>
               </fieldset>
               {confirming && (
                 <div className="mt-6 text-sm" role="alert">
@@ -231,10 +250,10 @@ export default function SphereSettings({
                 </div>
               )}
               <div className="mt-6">
-                <button type="submit" className="btn btn-primary" disabled={busy}>
+                <Pressable type="submit" className="btn btn-primary" disabled={busy}>
                   <Icon icon={checkOutline} className="w-4 h-4 mr-2" />
                   {confirming ? t("Save anyway") : t("Save Settings")}
-                </button>
+                </Pressable>
               </div>
             </div>
           </form>

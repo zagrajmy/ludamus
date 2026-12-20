@@ -8,9 +8,15 @@ import { checkCircleOutline, exclamationTriangleOutline } from "../components/ic
 import { translator } from "../i18n";
 import { PanelLayout, type SphereChrome } from "../layouts/Panel";
 import { type ShellProps } from "../layouts/Shell";
+import { Button } from "../tessera/Button";
+import { Checkbox } from "../tessera/Checkbox";
+import { FormErrors } from "../tessera/Field";
+import { Input } from "../tessera/Input";
+import { Label } from "../tessera/Label";
+import { Textarea } from "../tessera/Textarea";
 
 const BASE = "/multiverse/panel/connections";
-const field = "w-full rounded-lg border border-border bg-bg-secondary px-3 py-2 text-sm";
+const LABEL = "block text-sm font-medium text-foreground";
 
 function FieldErrors({ id, error }: { id: string; error: string | undefined }) {
   if (error === undefined) return null;
@@ -53,14 +59,14 @@ export default function SphereConnectionForm({
   };
   const secretField = (
     <>
-      <label className="block text-sm font-medium text-foreground" htmlFor="id_secret">
+      <Label bare className={LABEL} htmlFor="id_secret">
         {t("Secret")}
-      </label>
-      <textarea
+      </Label>
+      <Textarea
         id="id_secret"
         name="secret"
         rows={8}
-        className={`${field} font-mono`}
+        monospace
         required={creating || replace}
         autoComplete="off"
         spellCheck={false}
@@ -85,14 +91,14 @@ export default function SphereConnectionForm({
     >
       <div className="panel-bleed">
         <form onSubmit={submit} className="card card-body max-w-xl space-y-4" noValidate>
+          <FormErrors errors={[errors.__all__]} />
           <div className="space-y-1">
-            <label className="block text-sm font-medium text-foreground" htmlFor="id_display_name">
+            <Label bare className={LABEL} htmlFor="id_display_name">
               {t("Display name")}
-            </label>
-            <input
+            </Label>
+            <Input
               id="id_display_name"
               name="display_name"
-              className={field}
               required
               maxLength={255}
               defaultValue={connection?.displayName ?? ""}
@@ -124,20 +130,15 @@ export default function SphereConnectionForm({
                   </>
                 )}
               </p>
-              <div className="flex items-center gap-2">
-                <input
-                  id="id_replace_secret"
-                  type="checkbox"
-                  name="replace_secret"
-                  checked={replace}
-                  onChange={(event) => setReplace(event.currentTarget.checked)}
-                  aria-controls="secret-section"
-                  aria-expanded={replace}
-                />
-                <label htmlFor="id_replace_secret" className="text-sm font-medium text-foreground">
-                  {t("Replace secret")}
-                </label>
-              </div>
+              <Checkbox
+                id="id_replace_secret"
+                name="replace_secret"
+                label={t("Replace secret")}
+                checked={replace}
+                onChange={(event) => setReplace(event.currentTarget.checked)}
+                aria-controls="secret-section"
+                aria-expanded={replace}
+              />
               <div id="secret-section" hidden={!replace} className="space-y-1">
                 {secretField}
               </div>
@@ -147,9 +148,9 @@ export default function SphereConnectionForm({
             <Link href={`${BASE}/`} className="btn btn-secondary">
               {t("Cancel")}
             </Link>
-            <button type="submit" className="btn btn-primary" disabled={busy}>
+            <Button size="btn" disabled={busy}>
               {creating ? t("Create") : t("Save")}
-            </button>
+            </Button>
           </div>
         </form>
       </div>
