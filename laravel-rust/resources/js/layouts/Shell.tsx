@@ -29,6 +29,8 @@ import {
   languageMini,
   magnifyingGlassOutline,
   moonMini,
+  speakerWaveOutline,
+  speakerXMarkOutline,
   squares2x2Mini,
   squares2x2Outline,
   sunMini,
@@ -44,6 +46,10 @@ import { adoptParley, parleyLive } from "../parley";
 import { releaseEarlySessionClicks } from "../session-early";
 import { installSound, isEnabled as isSoundEnabled, setEnabled as setSoundEnabled } from "../sound";
 import { DisclosureMenu } from "../tessera/ActionDropdown";
+import { Pressable } from "../tessera/Button";
+import { IconToggle } from "../tessera/Checkbox";
+import { HiddenInput } from "../tessera/Input";
+import { Radio } from "../tessera/Radio";
 
 export type { ShellProps };
 
@@ -88,13 +94,13 @@ function Notifications({
         {notifications.items.length > 0 && (
           <form method="post" action="/notifications/do/mark-read">
             <CsrfField />
-            <input type="hidden" name="next" value={path} />
-            <button
+            <HiddenInput name="next" value={path} />
+            <Pressable
               type="submit"
               className="text-xs transition-colors duration-150 text-foreground-secondary hover:text-foreground-primary"
             >
               {t("Mark all read")}
-            </button>
+            </Pressable>
           </form>
         )}
       </div>
@@ -295,8 +301,7 @@ function CommandMenuButton() {
     if (/Mac|iPhone|iPad/.test(navigator.userAgent)) setShortcut("⌘K");
   }, []);
   return (
-    <button
-      type="button"
+    <Pressable
       aria-haspopup="dialog"
       aria-keyshortcuts="Control+K Meta+K"
       onClick={toggleCommandMenu}
@@ -315,7 +320,7 @@ function CommandMenuButton() {
       >
         {shortcut}
       </kbd>
-    </button>
+    </Pressable>
   );
 }
 
@@ -460,8 +465,8 @@ function ThemeSwitcher({ theme, setTheme }: { theme: Theme; setTheme: (theme: Th
       />
       {themes.map((choice) => (
         <span key={choice} className="relative h-full z-10">
-          <input
-            type="radio"
+          <Radio
+            bare
             name="theme"
             value={choice}
             id={`theme-${choice}`}
@@ -509,51 +514,15 @@ function SoundToggle() {
     setOn(!on);
   };
   return (
-    <label
-      className="group inline-flex items-center justify-center p-1.5 rounded-full cursor-pointer bg-bg-tertiary text-foreground-muted transition-colors hover:text-foreground border border-transparent hover:border-border has-checked:text-foreground has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-primary"
+    <IconToggle
+      onIcon={speakerWaveOutline}
+      offIcon={speakerXMarkOutline}
+      label={t("Toggle interface sound")}
       title={on ? t("Mute interface sounds") : t("Enable interface sounds")}
-    >
-      <input
-        type="checkbox"
-        className="peer sr-only"
-        data-sound-toggle
-        checked={on}
-        onChange={toggle}
-      />
-      <span className="sr-only">{t("Toggle interface sound")}</span>
-      <svg
-        fill="none"
-        viewBox="0 0 24 24"
-        strokeWidth="1.5"
-        stroke="currentColor"
-        aria-hidden="true"
-        width="24"
-        height="24"
-        className="shrink-0 w-4 h-4 hidden peer-checked:block"
-      >
-        <path
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          d="M19.114 5.636a9 9 0 0 1 0 12.728M16.463 8.288a5.25 5.25 0 0 1 0 7.424M6.75 8.25l4.72-4.72a.75.75 0 0 1 1.28.53v15.88a.75.75 0 0 1-1.28.53l-4.72-4.72H4.51c-.88 0-1.704-.507-1.938-1.354A9.009 9.009 0 0 1 2.25 12c0-.83.112-1.633.322-2.396C2.806 8.756 3.63 8.25 4.51 8.25H6.75Z"
-        />
-      </svg>
-      <svg
-        fill="none"
-        viewBox="0 0 24 24"
-        strokeWidth="1.5"
-        stroke="currentColor"
-        aria-hidden="true"
-        width="24"
-        height="24"
-        className="shrink-0 w-4 h-4 peer-checked:hidden"
-      >
-        <path
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          d="M17.25 9.75 19.5 12m0 0 2.25 2.25M19.5 12l2.25-2.25M19.5 12l-2.25 2.25m-10.5-6 4.72-4.72a.75.75 0 0 1 1.28.53v15.88a.75.75 0 0 1-1.28.53l-4.72-4.72H4.51c-.88 0-1.704-.507-1.938-1.354A9.009 9.009 0 0 1 2.25 12c0-.83.112-1.633.322-2.396C2.806 8.756 3.63 8.25 4.51 8.25H6.75Z"
-        />
-      </svg>
-    </label>
+      data-sound-toggle=""
+      checked={on}
+      onChange={toggle}
+    />
   );
 }
 
@@ -630,8 +599,7 @@ function ParleyRoot({ pageRoom }: { pageRoom: string }) {
       data-retry={t("Try again")}
       data-page-room={pageRoom}
     >
-      <button
-        type="button"
+      <Pressable
         data-parley-launcher
         aria-controls="parley-panel"
         aria-expanded="false"
@@ -639,7 +607,7 @@ function ParleyRoot({ pageRoom }: { pageRoom: string }) {
         aria-label={t("Open chat")}
       >
         <Icon icon={chatBubbleOvalLeftEllipsisMini} className="shrink-0 size-5.5" />
-      </button>
+      </Pressable>
     </div>
   );
 }
