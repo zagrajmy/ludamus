@@ -9,6 +9,8 @@ import {
 } from "../../components/icons";
 import { translator } from "../../i18n";
 import { Shell, type ShellProps } from "../../layouts/Shell";
+import { Button } from "../../tessera/Button";
+import { HiddenInput } from "../../tessera/Input";
 
 const SETTINGS_URL = "/crowd/profile/notifications/";
 
@@ -76,10 +78,10 @@ export default function MentionUnsubscribe({
                 </p>
                 <form method="post" data-ph-no-capture action={action} className="mt-6">
                   <CsrfField />
-                  <input type="hidden" name="List-Unsubscribe" value="One-Click" />
-                  <button type="submit" className="btn btn-primary w-full">
+                  <HiddenInput name="List-Unsubscribe" value="One-Click" />
+                  <Button size="btn" className="w-full">
                     {t("Turn off mention emails")}
-                  </button>
+                  </Button>
                 </form>
               </>
             )}

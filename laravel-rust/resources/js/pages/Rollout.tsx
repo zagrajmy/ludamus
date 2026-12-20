@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { RolloutChoice } from "../generated/RolloutChoice";
 
 import { Shell, type ShellProps } from "../layouts/Shell";
+import { Button } from "../tessera/Button";
 
 const BACKENDS = { rust: "Rust", django: "Django" } as const;
 
@@ -44,30 +45,32 @@ export default function Rollout({ shell, choice }: { shell: ShellProps; choice: 
               affected.
             </p>
             <div className="flex flex-wrap gap-3">
-              <button
+              <Button
                 type="button"
-                className="btn btn-primary px-4 py-2 text-sm"
+                fullWidthMobile={false}
                 disabled={busy || (choice.reason === "cookie" && choice.backend === "rust")}
                 onClick={() => choose("rust")}
               >
-                <span className="btn-label">Use Rust here</span>
-              </button>
-              <button
+                Use Rust here
+              </Button>
+              <Button
                 type="button"
-                className="btn btn-secondary px-4 py-2 text-sm"
+                variant="secondary"
+                fullWidthMobile={false}
                 disabled={busy || (choice.reason === "cookie" && choice.backend === "django")}
                 onClick={() => choose("django")}
               >
-                <span className="btn-label">Use Django here</span>
-              </button>
-              <button
+                Use Django here
+              </Button>
+              <Button
                 type="button"
-                className="btn btn-secondary px-4 py-2 text-sm"
+                variant="secondary"
+                fullWidthMobile={false}
                 disabled={busy || choice.reason !== "cookie"}
                 onClick={() => choose("flag")}
               >
-                <span className="btn-label">Follow the rollout</span>
-              </button>
+                Follow the rollout
+              </Button>
             </div>
           </>
         ) : null}

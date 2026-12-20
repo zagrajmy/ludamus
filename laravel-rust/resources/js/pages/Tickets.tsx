@@ -6,6 +6,8 @@ import { Icon } from "../components/Icon";
 import { checkCircleMini, lockClosedMini } from "../components/icons";
 import { type Translate, translator } from "../i18n";
 import { Shell, type ShellProps, HEADER_DESCRIPTION, HEADER_TITLE } from "../layouts/Shell";
+import { Button } from "../tessera/Button";
+import { Input } from "../tessera/Input";
 
 function Availability({ offer, tr }: { offer: ShopOffer; tr: Translate }) {
   if (offer.state === "sold_out") {
@@ -123,7 +125,8 @@ export default function Tickets({ shell, page }: { shell: ShellProps; page: Shop
                   </p>
                 </div>
                 {buyable(offer) && (
-                  <input
+                  <Input
+                    bare
                     type="number"
                     id={`quantity-${offer.id}`}
                     name={`quantity-${offer.id}`}
@@ -140,10 +143,9 @@ export default function Tickets({ shell, page }: { shell: ShellProps; page: Shop
           </ul>
           {page.onSale ? (
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-              <button type="submit" className="btn btn-primary btn-lg">
-                <Icon icon={lockClosedMini} className="w-5 h-5" />
-                <span className="btn-label">{t("Continue to payment")}</span>
-              </button>
+              <Button size="lg" icon={lockClosedMini}>
+                {t("Continue to payment")}
+              </Button>
               <p className="text-sm text-foreground-muted">
                 {t(
                   "Payment by card, BLIK or bank transfer on Stripe's secure page. Up to %(limit)s tickets per order.",

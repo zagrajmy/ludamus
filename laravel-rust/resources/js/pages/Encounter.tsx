@@ -1,5 +1,5 @@
 import { router } from "@inertiajs/react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useState } from "react";
 
 import type { EncounterDetail } from "../generated/EncounterDetail";
 import type { Translate } from "../i18n";
@@ -27,6 +27,7 @@ import { Shell, type ShellProps } from "../layouts/Shell";
 import { DisclosureMenu } from "../tessera/ActionDropdown";
 import { Pressable } from "../tessera/Button";
 import { CopyChip } from "../tessera/Copy";
+import { Dialog } from "../tessera/Dialog";
 
 type T = Translate["t"];
 
@@ -37,8 +38,7 @@ const MENU_ITEM =
 function CopyItem({ text, label, t }: { text: string; label: string; t: T }) {
   const [copied, setCopied] = useState(false);
   return (
-    <button
-      type="button"
+    <Pressable
       className={MENU_ITEM}
       onClick={() => {
         void navigator.clipboard.writeText(text).then(() => {
@@ -57,14 +57,14 @@ function CopyItem({ text, label, t }: { text: string; label: string; t: T }) {
       >
         {copied ? t("Copied!") : ""}
       </span>
-    </button>
+    </Pressable>
   );
 }
 
 /** Django's `encounter/_organizer_actions.html`: the share menu with its QR dialog, edit and delete. */
 function OrganizerShare({ encounter, t }: { encounter: EncounterDetail; t: T }) {
   const confirm = useConfirm();
-  const qr = useRef<HTMLDialogElement>(null);
+  const [qrOpen, setQrOpen] = useState(false);
   return (
     <div className="card">
       <div className="card-body space-y-2">
@@ -82,20 +82,20 @@ function OrganizerShare({ encounter, t }: { encounter: EncounterDetail; t: T }) 
         >
           <CopyItem text={encounter.shareUrl} label={t("Copy link")} t={t} />
           <CopyItem text={encounter.shareInfo} label={t("Copy info")} t={t} />
-          <button type="button" className={MENU_ITEM} onClick={() => qr.current?.showModal()}>
+          <Pressable className={MENU_ITEM} onClick={() => setQrOpen(true)}>
             <Icon icon={qrCodeMini} className="h-4 w-4" />
             {t("Show QR code")}
-          </button>
+          </Pressable>
         </DisclosureMenu>
-        <dialog
-          ref={qr}
-          className="modal m-auto rounded-xl bg-white p-6 backdrop:bg-neutral-950/50"
-          onClick={(event) => {
-            if (event.target === event.currentTarget) event.currentTarget.close();
-          }}
+        <Dialog
+          id="qr-modal"
+          open={qrOpen}
+          onClose={() => setQrOpen(false)}
+          labelledBy="qr-modal-image"
+          className="rounded-2xl p-6"
         >
-          <img src={encounter.qrUrl} alt={t("QR Code")} className="size-64" />
-        </dialog>
+          <img id="qr-modal-image" src={encounter.qrUrl} alt={t("QR Code")} className="size-64" />
+        </Dialog>
         <a href={encounter.editUrl} className="btn btn-secondary text-sm w-full text-center">
           <Icon icon={pencilSquareMini} className="h-4 w-4" />
           {t("Edit encounter")}
@@ -112,10 +112,10 @@ function OrganizerShare({ encounter, t }: { encounter: EncounterDetail; t: T }) 
             });
           }}
         >
-          <button type="submit" className="btn text-sm w-full text-danger hover:bg-danger-bg">
+          <Pressable type="submit" className="btn text-sm w-full text-danger hover:bg-danger-bg">
             <Icon icon={trashMini} className="h-4 w-4" />
             {t("Delete encounter")}
-          </button>
+          </Pressable>
         </form>
         {confirm.dialog}
       </div>
@@ -174,8 +174,7 @@ function CalendarMenu({
     "flex items-center gap-2 px-3 py-2 text-sm text-foreground rounded-lg hover:bg-bg-tertiary";
   return (
     <div className="relative">
-      <button
-        type="button"
+      <Pressable
         className="btn btn-secondary w-full"
         aria-expanded={open}
         aria-controls={menuId}
@@ -183,7 +182,7 @@ function CalendarMenu({
       >
         <Icon icon={calendarMini} className="h-4 w-4" />
         {t("Add to calendar")}
-      </button>
+      </Pressable>
       <ul
         id={menuId}
         hidden={!open}
@@ -422,13 +421,12 @@ function SignedUp({ encounter, t }: { encounter: EncounterDetail; t: T }) {
           </Pressable>
         </div>
         <div className="text-center mt-3 pt-3 border-t border-border">
-          <button
-            type="button"
+          <Pressable
             className="text-xs text-foreground-secondary hover:text-danger transition-colors"
             onClick={() => post(encounter.cancelUrl)}
           >
             {t("Cancel signup")}
-          </button>
+          </Pressable>
         </div>
       </div>
     </div>
@@ -451,13 +449,9 @@ function Rsvp({ encounter, t }: { encounter: EncounterDetail; t: T }) {
     <div className="card">
       <div className="card-body p-5">
         {encounter.standing !== "guest" ? (
-          <button
-            type="button"
-            className="btn btn-primary w-full"
-            onClick={() => post(encounter.rsvpUrl)}
-          >
+          <Pressable className="btn btn-primary w-full" onClick={() => post(encounter.rsvpUrl)}>
             {t("Join")}
-          </button>
+          </Pressable>
         ) : (
           <div className="space-y-3">
             <a href={encounter.loginUrl} className="btn btn-primary w-full text-center">

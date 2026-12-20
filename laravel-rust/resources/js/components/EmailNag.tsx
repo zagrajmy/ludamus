@@ -3,6 +3,7 @@ import { useState } from "react";
 import type { EmailNag as Kind } from "../generated/EmailNag";
 
 import { useT } from "../i18n";
+import { Button } from "../tessera/Button";
 import { Icon } from "./Icon";
 import { envelopeOutline } from "./icons";
 
@@ -44,12 +45,10 @@ export function EmailNag({ kind }: { kind: Kind }) {
           </p>
         </div>
         <div className="flex flex-row justify-end gap-2">
-          <button type="button" className="btn btn-secondary px-4 py-2 text-sm" onClick={dismiss}>
-            <span className="btn-label">{t("Later")}</span>
-          </button>
-          <a href="/crowd/profile/#personal" className="btn btn-primary px-4 py-2 text-sm">
-            <span className="btn-label">{t("Go to profile")}</span>
-          </a>
+          <Button type="button" variant="secondary" fullWidthMobile={false} onClick={dismiss}>
+            {t("Later")}
+          </Button>
+          <Button href="/crowd/profile/#personal">{t("Go to profile")}</Button>
         </div>
       </div>
     </section>

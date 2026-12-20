@@ -6,10 +6,11 @@ import { Icon } from "../../components/Icon";
 import { bellOutline, bellSlashOutline } from "../../components/icons";
 import { translator } from "../../i18n";
 import { ProfileLayout, postForm } from "../../layouts/Profile";
+import { Button } from "../../tessera/Button";
+import { HiddenInput } from "../../tessera/Input";
 
 const BADGE =
   "inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-bg-tertiary text-foreground-muted";
-const SMALL = "btn btn-secondary text-sm px-3 py-1.5";
 
 /** Django's `user/user/notifications.html`: chat mention mail and the spheres followed. */
 export default function Notifications({
@@ -58,10 +59,10 @@ export default function Notifications({
             className="shrink-0"
             onSubmit={postForm}
           >
-            <input type="hidden" name="enabled" value={mentionMailEnabled ? "false" : "true"} />
-            <button type="submit" className={SMALL}>
+            <HiddenInput name="enabled" value={mentionMailEnabled ? "false" : "true"} />
+            <Button variant="secondary" size="sm" fullWidthMobile={false}>
               {mentionMailEnabled ? t("Turn off mention emails") : t("Turn on mention emails")}
-            </button>
+            </Button>
           </form>
         </div>
       </section>
@@ -101,10 +102,10 @@ export default function Notifications({
                 className="shrink-0"
                 onSubmit={postForm}
               >
-                <input type="hidden" name="muted" value={subscription.muted ? "false" : "true"} />
-                <button type="submit" className={SMALL}>
+                <HiddenInput name="muted" value={subscription.muted ? "false" : "true"} />
+                <Button variant="secondary" size="sm" fullWidthMobile={false}>
                   {subscription.muted ? t("Unmute") : t("Mute")}
-                </button>
+                </Button>
               </form>
             </div>
           ))

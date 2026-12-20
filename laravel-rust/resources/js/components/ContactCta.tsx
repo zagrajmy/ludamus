@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import { useT } from "../i18n";
+import { Pressable } from "../tessera/Button";
 import { Icon } from "./Icon";
 import { clipboardOutline } from "./icons";
 
@@ -32,8 +33,7 @@ export function ContactCta({
           <span className="max-sm:hidden">{t("Run your event with Zagrajmy")}</span>
           <span className="sm:hidden">{t("Run your event")}</span>
         </a>{" "}
-        <button
-          type="button"
+        <Pressable
           onClick={copy}
           className="btn btn-secondary text-sm w-full w-auto! max-sm:grow max-sm:min-h-12 relative"
         >
@@ -48,7 +48,7 @@ export function ContactCta({
           >
             {copied ? t("Copied!") : ""}
           </span>
-        </button>
+        </Pressable>
       </div>
       <p className={`mt-4 text-[0.95rem] text-foreground-muted ${noteClassName}`}>
         <svg

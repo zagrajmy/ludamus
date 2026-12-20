@@ -2,6 +2,7 @@ import { usePage } from "@inertiajs/react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { useT } from "../i18n";
+import { Pressable } from "../tessera/Button";
 import { Icon } from "./Icon";
 import {
   checkCircleOutline,
@@ -225,15 +226,14 @@ export function FlashRegion() {
           <span className="text-sm" data-flash-text>
             {toast.text}
           </span>
-          <button
-            type="button"
+          <Pressable
             data-flash-dismiss
             className="ml-auto pl-3 shrink-0 opacity-70 hover:opacity-100 transition-opacity cursor-pointer"
             aria-label={t("Dismiss")}
             onClick={() => dismiss(toast.id)}
           >
             <Icon icon={xMarkOutline} className="w-4 h-4" />
-          </button>
+          </Pressable>
         </div>
       ))}
     </div>

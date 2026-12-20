@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 
 import type { CreateOption } from "../generated/CreateOption";
 import type { IconData } from "./Icon";
 
-import { Icon } from "./Icon";
-import { calendarDaysOutline, plusOutline, userGroupOutline, xMarkMini } from "./icons";
+import { Button, DialogCloseButton } from "../tessera/Button";
+import { Dialog } from "../tessera/Dialog";
+import { LinkTile } from "../tessera/LinkTile";
+import { calendarDaysOutline, plusOutline, userGroupOutline } from "./icons";
 
 type Option = {
   href: string;
@@ -52,22 +54,8 @@ export function CreateControl({
   t: (msgid: string) => string;
   className?: string;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(wantsDialog);
   const choices = options(kinds, t);
-
-  useEffect(() => {
-    const element = dialog.current;
-    if (element === null) {
-      return;
-    }
-    if (open && !element.open) {
-      element.showModal();
-    }
-    if (!open && element.open) {
-      element.close();
-    }
-  }, [open]);
 
   const [only] = choices;
   if (only === undefined) {
@@ -75,17 +63,17 @@ export function CreateControl({
   }
   if (choices.length === 1) {
     return (
-      <a href={only.href} className={`btn btn-primary px-4 py-2 text-sm ${className}`}>
-        <Icon icon={plusOutline} className="w-4 h-4" />
+      <Button href={only.href} icon={plusOutline} className={className}>
         {only.button}
-      </a>
+      </Button>
     );
   }
   return (
     <>
-      <a
+      <Button
         href={`?${PARAM}=1`}
-        className={`btn btn-primary px-4 py-2 text-sm ${className}`}
+        icon={plusOutline}
+        className={className}
         aria-controls="organize-modal"
         aria-haspopup="dialog"
         onClick={(event) => {
@@ -93,67 +81,34 @@ export function CreateControl({
           setOpen(true);
         }}
       >
-        <Icon icon={plusOutline} className="w-4 h-4" />
         {t("Organize")}
-      </a>
-      <dialog
-        ref={dialog}
+      </Button>
+      <Dialog
         id="organize-modal"
-        className="modal w-[calc(100%-2rem)] max-w-2xl p-0"
-        aria-labelledby="organize-modal-title"
-        onCancel={(event) => {
-          event.preventDefault();
-          setOpen(false);
-        }}
-        onClick={(event) => {
-          if (event.target === event.currentTarget) {
-            setOpen(false);
-          }
-        }}
+        open={open}
+        onClose={() => setOpen(false)}
+        labelledBy="organize-modal-title"
+        className="w-[calc(100%-2rem)] max-w-2xl p-0"
       >
         <div className="flex items-center justify-between gap-3 px-6 pt-5">
           <h2 id="organize-modal-title" className="text-lg font-semibold text-foreground">
             {t("What do you want to organize?")}
           </h2>
-          <button
-            type="button"
-            className="icon-btn icon-btn-clear size-11 shrink-0 justify-center"
-            aria-label={t("Close")}
-            onClick={() => setOpen(false)}
-          >
-            <Icon icon={xMarkMini} className="w-5 h-5" />
-          </button>
+          <DialogCloseButton dialogId="organize-modal" onClick={() => setOpen(false)} />
         </div>
         <div className="grid gap-3 px-6 pt-4 pb-6 sm:grid-cols-2">
           {choices.map((choice, index) => (
-            <a
+            <LinkTile
               key={choice.href}
+              idPrefix={`organize-${index}`}
               href={choice.href}
-              aria-labelledby={`organize-${index}-title`}
-              aria-describedby={`organize-${index}-description`}
-              className="group flex flex-col gap-2 rounded-xl border border-border bg-bg-secondary p-5 text-left transition-colors duration-150 hover:border-primary hover:bg-bg-tertiary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-            >
-              <span className="flex items-center justify-between gap-3">
-                <span
-                  id={`organize-${index}-title`}
-                  className="text-lg font-semibold text-foreground text-box-trim-both"
-                >
-                  {choice.title}
-                </span>
-                <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-proposal-surface text-foreground-secondary ring-1 ring-inset ring-border transition-colors duration-150 group-hover:bg-primary-light group-hover:text-primary group-hover:ring-primary/30 group-focus-visible:bg-primary-light group-focus-visible:text-primary group-focus-visible:ring-primary/30">
-                  <Icon icon={choice.icon} className="size-5" />
-                </span>
-              </span>
-              <span
-                id={`organize-${index}-description`}
-                className="text-sm text-foreground-secondary text-pretty"
-              >
-                {choice.description}
-              </span>
-            </a>
+              title={choice.title}
+              description={choice.description}
+              icon={choice.icon}
+            />
           ))}
         </div>
-      </dialog>
+      </Dialog>
     </>
   );
 }

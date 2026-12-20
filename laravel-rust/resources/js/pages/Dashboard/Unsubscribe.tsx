@@ -9,6 +9,8 @@ import {
 } from "../../components/icons";
 import { translator } from "../../i18n";
 import { Shell, type ShellProps } from "../../layouts/Shell";
+import { Button } from "../../tessera/Button";
+import { HiddenInput } from "../../tessera/Input";
 
 const DASHBOARD_URL = "/dashboard/";
 const NAMED = "<strong>%(sphere_name)s</strong>";
@@ -57,9 +59,9 @@ export default function Unsubscribe({
                     "It may have been cut off when the email was copied. You can manage what you follow on your dashboard.",
                   )}
                 </p>
-                <a href={DASHBOARD_URL} className="btn btn-primary w-full mt-6">
+                <Button href={DASHBOARD_URL} size="btn" className="w-full mt-6">
                   {t("Go to dashboard")}
-                </a>
+                </Button>
               </>
             )}
             {state === "done" && (
@@ -94,10 +96,10 @@ export default function Unsubscribe({
                 </p>
                 <form method="post" data-ph-no-capture action={action} className="mt-6">
                   <CsrfField />
-                  <input type="hidden" name="List-Unsubscribe" value="One-Click" />
-                  <button type="submit" className="btn btn-primary w-full">
+                  <HiddenInput name="List-Unsubscribe" value="One-Click" />
+                  <Button size="btn" className="w-full">
                     {t("Unsubscribe")}
-                  </button>
+                  </Button>
                 </form>
               </>
             )}

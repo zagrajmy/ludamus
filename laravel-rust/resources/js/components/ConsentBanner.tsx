@@ -1,5 +1,6 @@
 import { useT } from "../i18n";
 import { chooseConsent, reopenConsent, useConsent } from "../prologue";
+import { Button, Pressable } from "../tessera/Button";
 
 /** Django's `consent-copy.html`: the one explainer the banner and the Privacy tab share. */
 export function ConsentCopy() {
@@ -20,9 +21,9 @@ export function ConsentReopen({ className, label }: { className: string; label: 
   const { state } = useConsent();
   if (state === "ineligible") return null;
   return (
-    <button type="button" className={className} onClick={reopenConsent}>
+    <Pressable className={className} onClick={reopenConsent}>
       {label}
-    </button>
+    </Pressable>
   );
 }
 
@@ -53,22 +54,23 @@ export function ConsentBanner() {
             <ConsentCopy />
           </div>
           <div className="flex flex-row justify-end gap-2">
-            <button
+            <Button
               type="button"
-              className="btn btn-secondary px-4 py-2 text-sm"
+              variant="secondary"
+              fullWidthMobile={false}
               data-consent-choice="declined"
               onClick={() => chooseConsent("declined")}
             >
-              <span className="btn-label">{t("No cookies!")}</span>
-            </button>
-            <button
+              {t("No cookies!")}
+            </Button>
+            <Button
               type="button"
-              className="btn btn-primary px-4 py-2 text-sm"
+              fullWidthMobile={false}
               data-consent-choice="accepted"
               onClick={() => chooseConsent("accepted")}
             >
-              <span className="btn-label">{t("Cool")}</span>
-            </button>
+              {t("Cool")}
+            </Button>
           </div>
         </div>
       </section>

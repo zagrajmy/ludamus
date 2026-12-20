@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 import type { Notification } from "../generated/Notification";
 
-import { useT } from "../i18n";
+import { DialogCloseButton } from "../tessera/Button";
+import { Dialog } from "../tessera/Dialog";
 
 const OPEN_EVENT = "notification:open";
 const OVERLAY_ID = "notification-overlay";
@@ -51,44 +52,45 @@ export function NotificationLink({
 
 /** The one overlay the shell mounts for every notification link on the page. */
 export function NotificationOverlay() {
-  const { t } = useT();
-  const ref = useRef<HTMLDialogElement>(null);
   const [item, setItem] = useState<Notification | null>(null);
+  const [open, setOpen] = useState(false);
   useEffect(() => {
-    const open = (event: Event) => {
+    const show = (event: Event) => {
       setItem((event as CustomEvent<Notification>).detail);
+      setOpen(true);
     };
-    window.addEventListener(OPEN_EVENT, open);
+    window.addEventListener(OPEN_EVENT, show);
     return () => {
-      window.removeEventListener(OPEN_EVENT, open);
+      window.removeEventListener(OPEN_EVENT, show);
     };
   }, []);
-  useEffect(() => {
-    if (item !== null && ref.current !== null && !ref.current.open) ref.current.showModal();
-  }, [item]);
   return (
-    <dialog
-      ref={ref}
+    <Dialog
       id={OVERLAY_ID}
-      aria-labelledby="notification-overlay-title"
-      className="m-auto w-full max-w-md rounded-2xl border border-border bg-bg-secondary p-6 text-foreground backdrop:bg-neutral-950/50"
-      onClose={() => {
-        setItem(null);
-      }}
+      open={open}
+      onClose={() => setOpen(false)}
+      labelledBy="notification-overlay-title"
+      capped
+      className="max-w-lg w-[calc(100%-1rem)]"
     >
       {item !== null && (
         <>
-          <h2 id="notification-overlay-title" className="text-lg font-semibold">
-            {item.title}
-          </h2>
-          <p className="mt-3 text-sm text-foreground-secondary whitespace-pre-line">{item.body}</p>
-          <form method="dialog" className="mt-6 flex justify-end">
-            <button type="submit" className="btn btn-secondary">
-              {t("Close")}
-            </button>
-          </form>
+          <div className="px-6 py-4 border-b border-border flex items-start justify-between gap-3 shrink-0">
+            <h3
+              id="notification-overlay-title"
+              className="min-w-0 wrap-break-word text-lg font-semibold text-foreground"
+            >
+              {item.title}
+            </h3>
+            <DialogCloseButton dialogId={OVERLAY_ID} onClick={() => setOpen(false)} />
+          </div>
+          {item.body !== "" && (
+            <div className="px-6 py-5 overflow-y-auto text-foreground-secondary whitespace-pre-line">
+              {item.body}
+            </div>
+          )}
         </>
       )}
-    </dialog>
+    </Dialog>
   );
 }

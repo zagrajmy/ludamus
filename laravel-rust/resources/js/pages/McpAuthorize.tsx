@@ -2,6 +2,10 @@ import type { McpConsent } from "../generated/McpConsent";
 
 import { translator } from "../i18n";
 import { Shell, type ShellProps } from "../layouts/Shell";
+import { Button } from "../tessera/Button";
+import { Field } from "../tessera/Field";
+import { HiddenInput } from "../tessera/Input";
+import { Select } from "../tessera/Select";
 
 /**
  * Django's `mcp/authorize.html`: why a client cannot connect, or the consent page that
@@ -66,51 +70,27 @@ export default function McpAuthorize({
         </p>
         <p className="text-foreground-muted mb-6">{explanation}</p>
         <form method="post" action="/mcp/oauth/authorize/" className="flex flex-col gap-4">
-          <input type="hidden" name="pending" value={consent.pending} />
+          <HiddenInput name="pending" value={consent.pending} />
           {consent.wantsEvent && consent.events.length > 0 && (
-            <div>
-              <label
-                htmlFor="id_event"
-                className="block text-sm font-medium text-foreground-secondary mb-1"
-              >
-                {t("Event")}
-              </label>
-              <select
-                id="id_event"
-                name="event"
-                required
-                aria-invalid={consent.eventError !== null}
-                aria-describedby={consent.eventError === null ? undefined : "id_event_error"}
-                className="w-full border border-border rounded-lg px-4 py-2"
-              >
+            <Field name="event" label={t("Event")} error={consent.eventError ?? undefined}>
+              <Select required>
                 {consent.events.map((event) => (
                   <option key={event.id} value={event.id}>
                     {event.name}
                   </option>
                 ))}
-              </select>
-              {consent.eventError !== null && (
-                <p id="id_event_error" className="text-sm text-danger mt-1">
-                  {consent.eventError}
-                </p>
-              )}
-            </div>
+              </Select>
+            </Field>
           )}
           <div className="flex flex-wrap gap-3">
             {consent.canApprove && (
-              <button type="submit" name="decision" value="approve" className="btn btn-primary">
+              <Button name="decision" value="approve">
                 {t("Connect %(name)s", { name })}
-              </button>
+              </Button>
             )}
-            <button
-              type="submit"
-              name="decision"
-              value="deny"
-              formNoValidate
-              className="btn btn-secondary px-4 py-2 text-sm"
-            >
+            <Button variant="secondary" name="decision" value="deny" formNoValidate>
               {t("Cancel")}
-            </button>
+            </Button>
           </div>
         </form>
       </div>

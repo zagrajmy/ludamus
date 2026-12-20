@@ -21,7 +21,12 @@ import {
 import { Pagination } from "../../components/Pagination";
 import { translator } from "../../i18n";
 import { Shell, type ShellProps } from "../../layouts/Shell";
+import { Pressable } from "../../tessera/Button";
 import { Checkbox } from "../../tessera/Checkbox";
+import { Field } from "../../tessera/Field";
+import { HiddenInput, Input } from "../../tessera/Input";
+import { Legend } from "../../tessera/Label";
+import { Radio } from "../../tessera/Radio";
 
 type T = Translate["t"];
 
@@ -112,8 +117,6 @@ export function Card({
     </li>
   );
 }
-
-const RADIO = "flex items-center gap-2 text-sm text-foreground";
 
 /** Django's `board/_tag_facet_label.html`: a tag's box, name and count of matching listings. */
 function TagFacetLabel({ tag }: { tag: BoardTagFacet }) {
@@ -243,11 +246,9 @@ export default function Index({
             }}
             className="flex flex-col gap-5 lg:w-72 lg:shrink-0"
           >
-            {pageSize !== null && <input type="hidden" name="page_size" value={pageSize} />}
+            {pageSize !== null && <HiddenInput name="page_size" value={pageSize} />}
             <fieldset>
-              <legend className="text-sm font-medium text-foreground">
-                {t("What are you looking for?")}
-              </legend>
+              <Legend>{t("What are you looking for?")}</Legend>
               <div className="mt-2 flex flex-wrap gap-3">
                 {(
                   [
@@ -256,40 +257,30 @@ export default function Index({
                     ["players", t("Players")],
                   ] as const
                 ).map(([value, label]) => (
-                  <label key={value} className={RADIO}>
-                    <input
-                      type="radio"
-                      name="looking_for"
-                      value={value}
-                      defaultChecked={filters.lookingFor === value}
-                    />
+                  <Radio
+                    key={value}
+                    name="looking_for"
+                    value={value}
+                    defaultChecked={filters.lookingFor === value}
+                  >
                     {label}
-                  </label>
+                  </Radio>
                 ))}
               </div>
             </fieldset>
-            <div>
-              <label htmlFor="id_q" className="block mb-1 text-sm font-medium text-foreground">
-                {t("Search")}
-              </label>
-              <input
-                id="id_q"
-                name="q"
+            <Field name="q" label={t("Search")}>
+              <Input
                 type="search"
                 maxLength={100}
                 defaultValue={filters.q}
                 placeholder={t("Title or what you'll do")}
-                className="w-full border border-border rounded-lg px-4 py-2"
               />
-            </div>
-            <label className={RADIO}>
-              <input type="checkbox" name="closed" defaultChecked={filters.closed} />
-              {t("Show closed")}
-            </label>
+            </Field>
+            <Checkbox name="closed" defaultChecked={filters.closed} label={t("Show closed")} />
             <div className="flex flex-col gap-5">
               {facets.map((category) => (
                 <fieldset key={category.slug}>
-                  <legend className="text-sm font-medium text-foreground">{category.name}</legend>
+                  <Legend>{category.name}</Legend>
                   <ul className="mt-2 flex flex-col gap-0.5">
                     {category.tags.map((tag) => (
                       <TagFacet key={tag.id} tag={tag} />
@@ -298,9 +289,9 @@ export default function Index({
                 </fieldset>
               ))}
             </div>
-            <button type="submit" className="sr-only">
+            <Pressable type="submit" className="sr-only">
               {t("Filter")}
-            </button>
+            </Pressable>
           </form>
           <div className="min-w-0 grow">
             {listings.length > 0 ? (

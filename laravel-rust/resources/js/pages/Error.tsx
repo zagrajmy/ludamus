@@ -10,6 +10,7 @@ import {
 import { StatusHero } from "../components/StatusHero";
 import { translator } from "../i18n";
 import { Shell, type ShellProps } from "../layouts/Shell";
+import { Pressable } from "../tessera/Button";
 
 interface Props {
   error: {
@@ -75,14 +76,10 @@ export default function Error({ error, locale = "pl", shell }: Props) {
         </p>
       )}
       <div className={`flex flex-col sm:flex-row gap-3 ${copy.guidance === "" ? "mt-6" : ""}`}>
-        <button
-          type="button"
-          className="btn btn-secondary"
-          onClick={() => globalThis.history.back()}
-        >
+        <Pressable className="btn btn-secondary" onClick={() => globalThis.history.back()}>
           <Icon icon={arrowLeftOutline} className="w-5 h-5" />
           {t("Go Back")}
-        </button>
+        </Pressable>
         <a href="/" className="btn btn-primary">
           <Icon icon={homeOutline} className="w-5 h-5" />
           {t("Go to Home")}

@@ -10,8 +10,13 @@ import type { ResponseCounts } from "../../generated/ResponseCounts";
 import { Icon } from "../../components/Icon";
 import { arrowLeftMini } from "../../components/icons";
 import { type Translate, translator } from "../../i18n";
-import { INPUT } from "../../layouts/Profile";
 import { Shell, type ShellProps } from "../../layouts/Shell";
+import { Button } from "../../tessera/Button";
+import { Field } from "../../tessera/Field";
+import { HiddenInput } from "../../tessera/Input";
+import { Select } from "../../tessera/Select";
+import { Tab, Tabs } from "../../tessera/Tabs";
+import { Textarea } from "../../tessera/Textarea";
 
 type T = Translate["t"];
 
@@ -52,26 +57,23 @@ function Answer({
     <>
       <form onSubmit={submit("invite")} className="flex flex-col gap-2">
         {parties.length > 0 ? (
-          <div>
-            <label htmlFor={pickerId} className="block mb-1 text-sm font-medium text-foreground">
-              {t("Party")}
-            </label>
-            <select id={pickerId} name="party" className={INPUT} defaultValue="">
+          <Field id={pickerId} name="party" label={t("Party")}>
+            <Select defaultValue="">
               <option value="">{t("A new party")}</option>
               {parties.map((party) => (
                 <option key={party.value} value={party.value}>
                   {party.label}
                 </option>
               ))}
-            </select>
-          </div>
+            </Select>
+          </Field>
         ) : (
-          <input type="hidden" name="party" value="" />
+          <HiddenInput name="party" value="" />
         )}
         <div>
-          <button type="submit" disabled={busy} className="btn btn-primary px-4 py-2 text-sm">
+          <Button disabled={busy} fullWidthMobile={false}>
             {parties.length > 0 ? t("Add to party") : t("Add to a new party")}
-          </button>
+          </Button>
         </div>
       </form>
       <details>
@@ -79,24 +81,18 @@ function Answer({
           {t("Not this time")}
         </summary>
         <form onSubmit={submit("decline")} className="mt-3 flex flex-col gap-2">
-          <label htmlFor={messageId} className="block text-sm font-medium text-foreground">
-            {t("Message")}
-          </label>
-          <textarea
+          <Field
             id={messageId}
             name="message"
-            rows={2}
-            maxLength={1000}
-            aria-describedby={`${messageId}-help`}
-            className={INPUT}
-          />
-          <p id={`${messageId}-help`} className="text-xs text-foreground-muted">
-            {t("Optional. They see it in their notifications.")}
-          </p>
+            label={t("Message")}
+            help={t("Optional. They see it in their notifications.")}
+          >
+            <Textarea rows={2} maxLength={1000} />
+          </Field>
           <div>
-            <button type="submit" disabled={busy} className="btn btn-secondary px-4 py-2 text-sm">
+            <Button variant="secondary" disabled={busy} fullWidthMobile={false}>
               {t("Send “Not this time”")}
-            </button>
+            </Button>
           </div>
         </form>
       </details>
@@ -192,23 +188,13 @@ export default function Responses({
         <p className="mb-6 text-sm text-foreground-secondary">
           {t("Contacts are shared once someone joins your party.")}
         </p>
-        <div
-          role="tablist"
-          aria-label={t("Responses")}
-          className="flex flex-wrap gap-1 rounded-xl bg-bg-tertiary p-1"
-        >
+        <Tabs label={t("Responses")}>
           {tabs.map(([key, label]) => (
-            <Link
-              key={key}
-              href={`${base}?tab=${key}`}
-              role="tab"
-              aria-selected={key === tab}
-              className="flex-1 rounded-lg px-3 py-1.5 text-center text-sm font-semibold text-foreground-secondary aria-selected:bg-bg-secondary aria-selected:text-foreground aria-selected:shadow-sm"
-            >
+            <Tab key={key} tabKey={key} href={`${base}?tab=${key}`} active={key === tab}>
               {label}
-            </Link>
+            </Tab>
           ))}
-        </div>
+        </Tabs>
         {responses.length > 0 ? (
           <ul className="mt-4 rounded-lg border border-border bg-bg-secondary divide-y divide-border overflow-hidden">
             {responses.map((response) => (

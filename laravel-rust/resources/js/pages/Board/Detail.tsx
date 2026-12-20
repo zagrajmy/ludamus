@@ -8,12 +8,13 @@ import type { OwnResponse } from "../../generated/OwnResponse";
 import { Icon } from "../../components/Icon";
 import { arrowLeftMini, clockMini, mapPinMini, userMini } from "../../components/icons";
 import { type Translate, translator } from "../../i18n";
-import { INPUT } from "../../layouts/Profile";
 import { Shell, type ShellProps } from "../../layouts/Shell";
+import { Button } from "../../tessera/Button";
+import { Field, FieldError, FieldScope, HelpText } from "../../tessera/Field";
+import { Legend } from "../../tessera/Label";
+import { Radio } from "../../tessera/Radio";
+import { Textarea } from "../../tessera/Textarea";
 import { StatusBadge, TagPill, seekingLabel } from "./Index";
-
-const LABEL = "block mb-1 text-sm font-medium text-foreground";
-const HELP = "mt-1 text-xs text-foreground-muted";
 
 /** Django's `board/_respond.html`: the viewer's side of a listing they did not write. */
 function OwnResponseNote({ id, own, t }: { id: number; own: OwnResponse; t: Translate["t"] }) {
@@ -49,8 +50,10 @@ function OwnResponseNote({ id, own, t }: { id: number; own: OwnResponse; t: Tran
     return (
       <>
         {note(t("You're interested. The author will add you to their party or let you know."))}
-        <button
+        <Button
           type="button"
+          variant="secondary"
+          fullWidthMobile={false}
           disabled={busy}
           onClick={() =>
             router.post(`/board/${id}/do/withdraw`, undefined, {
@@ -59,10 +62,9 @@ function OwnResponseNote({ id, own, t }: { id: number; own: OwnResponse; t: Tran
               onFinish: () => setBusy(false),
             })
           }
-          className="btn btn-secondary px-4 py-2 text-sm"
         >
           {t("Withdraw response")}
-        </button>
+        </Button>
       </>
     );
   }
@@ -93,51 +95,40 @@ function RespondForm({ id, contacts, t }: { id: number; contacts: Choice[]; t: T
   };
   return (
     <form onSubmit={submit} className="flex flex-col gap-4">
-      <div>
-        <label htmlFor="id_message" className={LABEL}>
-          {t("Message")}
-        </label>
-        <textarea
-          id="id_message"
-          name="message"
-          rows={3}
-          maxLength={1000}
-          aria-invalid={errors.message ? true : undefined}
-          aria-describedby={errors.message ? "id_message_error id_message_help" : "id_message_help"}
-          className={INPUT}
-        />
-        <p id="id_message_help" className={HELP}>
-          {t("Optional. Say a few words about yourself.")}
-        </p>
-        {errors.message && (
-          <p id="id_message_error" className="mt-1 text-sm text-danger">
-            {errors.message}
-          </p>
-        )}
-      </div>
+      <Field
+        name="message"
+        label={t("Message")}
+        help={t("Optional. Say a few words about yourself.")}
+        error={errors.message}
+      >
+        <Textarea rows={3} maxLength={1000} />
+      </Field>
       <fieldset aria-describedby="id_contact_help">
-        <legend className={LABEL}>{t("Contact")}</legend>
+        <Legend>{t("Contact")}</Legend>
         <div className="flex flex-wrap gap-4">
           {contacts.map((choice) => (
-            <label key={choice.value} className="flex items-center gap-2 text-sm text-foreground">
-              <input
-                type="radio"
-                name="contact"
-                value={choice.value}
-                defaultChecked={contacts.length === 1}
-              />
+            <Radio
+              key={choice.value}
+              name="contact"
+              value={choice.value}
+              defaultChecked={contacts.length === 1}
+            >
               {choice.label}
-            </label>
+            </Radio>
           ))}
         </div>
-        <p id="id_contact_help" className={HELP}>
-          {t("Shown to the author once you join their party.")}
-        </p>
-        {errors.contact && <p className="mt-1 text-sm text-danger">{errors.contact}</p>}
+        <FieldScope
+          name="contact"
+          help={t("Shown to the author once you join their party.")}
+          error={errors.contact}
+        >
+          <HelpText />
+          <FieldError />
+        </FieldScope>
       </fieldset>
-      <button type="submit" disabled={busy} className="btn btn-primary px-4 py-2 text-sm">
+      <Button disabled={busy} fullWidthMobile={false}>
         {t("I'm interested")}
-      </button>
+      </Button>
     </form>
   );
 }
@@ -166,14 +157,15 @@ export default function Detail({
       onFinish: () => setBusy(false),
     });
   const button = (verb: string, label: string, primary = false) => (
-    <button
+    <Button
       type="button"
+      variant={primary ? "primary" : "secondary"}
+      fullWidthMobile={false}
       disabled={busy}
       onClick={() => act(verb)}
-      className={`btn ${primary ? "btn-primary" : "btn-secondary"} px-4 py-2 text-sm`}
     >
       {label}
-    </button>
+    </Button>
   );
   return (
     <Shell shell={shell} header={null}>

@@ -1,5 +1,6 @@
 import { translator } from "../../i18n";
 import { Shell, type ShellProps } from "../../layouts/Shell";
+import { Button } from "../../tessera/Button";
 
 const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
 
@@ -27,9 +28,9 @@ export default function SignupGuardian({
           )}
         </p>
         <div className="mt-6">
-          <a href={guardianUrl} className="btn btn-primary w-full">
-            <span className="btn-label">{t("Continue with a parent or guardian")}</span>
-          </a>
+          <Button href={guardianUrl} className="w-full">
+            {t("Continue with a parent or guardian")}
+          </Button>
         </div>
         <p
           className="text-sm text-foreground-muted mt-4 [&_a]:text-primary [&_a]:hover:underline"
