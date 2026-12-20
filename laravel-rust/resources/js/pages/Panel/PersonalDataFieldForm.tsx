@@ -5,10 +5,16 @@ import type { PersonalDataFieldForm as Field } from "../../generated/PersonalDat
 import type { ShellProps } from "../../layouts/Shell";
 
 import { CsrfField } from "../../components/CsrfField";
-import { Icon } from "../../components/Icon";
 import { checkOutline, plusOutline } from "../../components/icons";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout } from "../../layouts/Panel";
+import { Button } from "../../tessera/Button";
+import { Checkbox } from "../../tessera/Checkbox";
+import { FieldError, FieldScope, FormErrors } from "../../tessera/Field";
+import { Input } from "../../tessera/Input";
+import { Label } from "../../tessera/Label";
+import { Select } from "../../tessera/Select";
+import { Textarea } from "../../tessera/Textarea";
 
 const input =
   "w-full border rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-primary aria-invalid:border-danger border-border";
@@ -17,14 +23,7 @@ const hint = "mt-1 text-sm text-foreground-muted";
 const box = "rounded border-border text-primary focus:ring-primary";
 const TEXT_KINDS = ["text", "discord"];
 
-function FieldError({ id, message }: { id: string; message: string | undefined }) {
-  if (message === undefined) return null;
-  return (
-    <p id={`${id}_error`} className="mt-1 text-sm text-danger">
-      {message}
-    </p>
-  );
-}
+const errorClass = "mt-1 text-sm text-danger";
 
 function Check({
   name,
@@ -37,13 +36,7 @@ function Check({
 }) {
   return (
     <label className="flex items-center">
-      <input
-        type="checkbox"
-        name={name}
-        id={`id_${name}`}
-        defaultChecked={checked}
-        className={box}
-      />
+      <Checkbox bare name={name} id={`id_${name}`} defaultChecked={checked} className={box} />
       <span className="ml-2 text-sm text-foreground-secondary">{children}</span>
     </label>
   );
@@ -87,25 +80,19 @@ export default function PersonalDataFieldForm({
       onFinish: () => setBusy(false),
     });
   };
-  const invalid = (name: string) =>
-    errors[name] === undefined
-      ? {}
-      : { "aria-invalid": true, "aria-describedby": `id_${name}_error` };
   const title = editing ? t("Edit Personal Data Field") : t("New Personal Data Field");
   const actions = (
     <div className="flex items-center space-x-3">
-      <a href={`${base}/`} className="btn btn-secondary px-4 py-2 text-sm">
-        <span className="btn-label">{t("Cancel")}</span>
-      </a>
-      <button
-        type="submit"
+      <Button href={`${base}/`} variant="secondary">
+        {t("Cancel")}
+      </Button>
+      <Button
         form="personal-data-field-form"
-        className="btn btn-primary px-4 py-2 text-sm"
+        icon={editing ? checkOutline : plusOutline}
         disabled={busy}
       >
-        <Icon icon={editing ? checkOutline : plusOutline} className="w-4 h-4" />
-        <span className="btn-label">{editing ? t("Save") : t("Create")}</span>
-      </button>
+        {editing ? t("Save") : t("Create")}
+      </Button>
     </div>
   );
   const isSelect = fieldType === "select";
@@ -125,76 +112,61 @@ export default function PersonalDataFieldForm({
           <div className="card">
             <div className="card-body">
               <h3 className="text-lg font-semibold text-foreground mb-6">{t("Field Details")}</h3>
-              {errors.is_required !== undefined && isCheckbox && (
-                <div
-                  role="alert"
-                  className="mb-4 rounded-lg bg-danger-bg p-3 text-sm text-danger-text"
-                >
-                  {errors.is_required}
-                </div>
-              )}
+              <FormErrors errors={[isCheckbox ? errors.is_required : undefined]} />
               <div className="space-y-6">
-                <div>
-                  <label className={label} htmlFor="id_name">
-                    {tc("place", "Name")}
-                  </label>
-                  <input
-                    type="text"
-                    name="name"
-                    id="id_name"
-                    defaultValue={field.name}
-                    className={input}
-                    placeholder={t("e.g., Email, Phone, Bio")}
-                    {...invalid("name")}
-                  />
-                  <FieldError id="id_name" message={errors.name} />
-                </div>
-                <div>
-                  <label className={label} htmlFor="id_question">
-                    {t("Question")}
-                  </label>
-                  <textarea
-                    name="question"
-                    id="id_question"
-                    rows={2}
-                    defaultValue={field.question}
-                    className={input}
-                    placeholder={t("e.g., What is your email address?")}
-                    {...invalid("question")}
-                  />
-                  <p className={hint}>
-                    {t("Full question text shown as the form label in the proposal wizard.")}
-                  </p>
-                  <FieldError id="id_question" message={errors.question} />
-                </div>
-                {switchable ? (
+                <FieldScope name="name" error={errors.name}>
                   <div>
-                    <label className={label} htmlFor="id_field_type">
-                      {t("Field Type")}
-                    </label>
-                    <select
-                      name="field_type"
-                      id="id_field_type"
-                      value={fieldType}
-                      onChange={(event) => setFieldType(event.target.value)}
-                      className="w-full px-3 py-2 text-base sm:text-sm rounded-lg border border-border aria-invalid:border-danger bg-bg-secondary text-foreground"
-                      {...invalid("field_type")}
-                    >
-                      {choices.map(([value, text]) => (
-                        <option key={value} value={value}>
-                          {text}
-                        </option>
-                      ))}
-                    </select>
-                    <FieldError id="id_field_type" message={errors.field_type} />
-                    {editing && (
-                      <p className={hint}>
-                        {t(
-                          "Discord username fields are prefilled from the proposer's profile. Answers already given are kept.",
-                        )}
-                      </p>
-                    )}
+                    <Label bare className={label}>
+                      {tc("place", "Name")}
+                    </Label>
+                    <Input
+                      bare
+                      defaultValue={field.name}
+                      className={input}
+                      placeholder={t("e.g., Email, Phone, Bio")}
+                    />
+                    <FieldError bare className={errorClass} />
                   </div>
+                </FieldScope>
+                <FieldScope name="question" error={errors.question}>
+                  <div>
+                    <Label bare className={label}>
+                      {t("Question")}
+                    </Label>
+                    <Textarea
+                      bare
+                      rows={2}
+                      defaultValue={field.question}
+                      className={input}
+                      placeholder={t("e.g., What is your email address?")}
+                    />
+                    <p className={hint}>
+                      {t("Full question text shown as the form label in the proposal wizard.")}
+                    </p>
+                    <FieldError bare className={errorClass} />
+                  </div>
+                </FieldScope>
+                {switchable ? (
+                  <FieldScope name="field_type" error={errors.field_type}>
+                    <div>
+                      <Label bare className={label}>
+                        {t("Field Type")}
+                      </Label>
+                      <Select
+                        value={fieldType}
+                        onChange={(event) => setFieldType(event.target.value)}
+                        options={choices.map(([value, text]) => ({ value, label: text }))}
+                      />
+                      <FieldError bare className={errorClass} />
+                      {editing && (
+                        <p className={hint}>
+                          {t(
+                            "Discord username fields are prefilled from the proposer's profile. Answers already given are kept.",
+                          )}
+                        </p>
+                      )}
+                    </div>
+                  </FieldScope>
                 ) : (
                   <div>
                     <span className={label}>{t("Field Type")}</span>
@@ -205,20 +177,20 @@ export default function PersonalDataFieldForm({
                   </div>
                 )}
                 <div id="options-container" hidden={!isSelect}>
-                  <label className={label} htmlFor="id_options">
-                    {t("Options")}
-                  </label>
-                  <textarea
-                    name="options"
-                    id="id_options"
-                    rows={5}
-                    defaultValue={field.options}
-                    disabled={!isSelect}
-                    className={input}
-                    placeholder={t("One option per line")}
-                    {...invalid("options")}
-                  />
-                  <FieldError id="id_options" message={errors.options} />
+                  <FieldScope name="options" error={errors.options}>
+                    <Label bare className={label}>
+                      {t("Options")}
+                    </Label>
+                    <Textarea
+                      bare
+                      rows={5}
+                      defaultValue={field.options}
+                      disabled={!isSelect}
+                      className={input}
+                      placeholder={t("One option per line")}
+                    />
+                    <FieldError bare className={errorClass} />
+                  </FieldScope>
                   <p className={hint}>{t("Enter one option per line (for Select fields only).")}</p>
                   <fieldset className="mt-4 space-y-3" disabled={!isSelect}>
                     <Check name="is_multiple" checked={field.flags.includes("multiple")}>
@@ -230,44 +202,45 @@ export default function PersonalDataFieldForm({
                   </fieldset>
                 </div>
                 <div id="max-length-container" hidden={isCheckbox}>
-                  <label className={label} htmlFor="id_max_length">
-                    {t("Max Length")}
-                  </label>
-                  <input
-                    type="number"
-                    name="max_length"
-                    id="id_max_length"
-                    min={0}
-                    defaultValue={field.maxLength}
-                    disabled={isCheckbox}
-                    className={input}
-                    {...invalid("max_length")}
-                  />
-                  <p className={hint}>
-                    {t(
-                      "Maximum number of characters allowed (0 = no limit). Applies to text fields and custom value inputs.",
-                    )}
-                  </p>
-                  <FieldError id="id_max_length" message={errors.max_length} />
+                  <FieldScope name="max_length" error={errors.max_length}>
+                    <Label bare className={label}>
+                      {t("Max Length")}
+                    </Label>
+                    <Input
+                      bare
+                      type="number"
+                      min={0}
+                      defaultValue={String(field.maxLength)}
+                      disabled={isCheckbox}
+                      className={input}
+                    />
+                    <p className={hint}>
+                      {t(
+                        "Maximum number of characters allowed (0 = no limit). Applies to text fields and custom value inputs.",
+                      )}
+                    </p>
+                    <FieldError bare className={errorClass} />
+                  </FieldScope>
                 </div>
-                <div>
-                  <label className={label} htmlFor="id_help_text">
-                    {t("Help Text")}
-                  </label>
-                  <textarea
-                    name="help_text"
-                    id="id_help_text"
-                    rows={2}
-                    defaultValue={field.helpText}
-                    className={input}
-                    placeholder={t("Optional guidance for proposal submitters")}
-                  />
-                  <p className={hint}>
-                    {t(
-                      "Supports markdown (links, bold). Shown below the field in the proposal form.",
-                    )}
-                  </p>
-                </div>
+                <FieldScope name="help_text">
+                  <div>
+                    <Label bare className={label}>
+                      {t("Help Text")}
+                    </Label>
+                    <Textarea
+                      bare
+                      rows={2}
+                      defaultValue={field.helpText}
+                      className={input}
+                      placeholder={t("Optional guidance for proposal submitters")}
+                    />
+                    <p className={hint}>
+                      {t(
+                        "Supports markdown (links, bold). Shown below the field in the proposal form.",
+                      )}
+                    </p>
+                  </div>
+                </FieldScope>
                 <Check name="is_public" checked={field.flags.includes("public")}>
                   {t("Show on public session card")}
                 </Check>
@@ -275,24 +248,26 @@ export default function PersonalDataFieldForm({
                   <Check name="is_required" checked={field.flags.includes("required")}>
                     {t("Required")}
                   </Check>
-                  <FieldError id="id_is_required" message={errors.is_required} />
+                  <FieldScope name="is_required" error={errors.is_required}>
+                    <FieldError bare className={errorClass} />
+                  </FieldScope>
                 </fieldset>
-                <div>
-                  <label className={label} htmlFor="id_order">
-                    {t("Order")}
-                  </label>
-                  <input
-                    type="number"
-                    name="order"
-                    id="id_order"
-                    min={0}
-                    defaultValue={field.order}
-                    className="w-32 border border-border rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-primary aria-invalid:border-danger"
-                    {...invalid("order")}
-                  />
-                  <p className={hint}>{t("Lower numbers are asked first.")}</p>
-                  <FieldError id="id_order" message={errors.order} />
-                </div>
+                <FieldScope name="order" error={errors.order}>
+                  <div>
+                    <Label bare className={label}>
+                      {t("Order")}
+                    </Label>
+                    <Input
+                      bare
+                      type="number"
+                      min={0}
+                      defaultValue={String(field.order)}
+                      className="w-32 border border-border rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-primary aria-invalid:border-danger"
+                    />
+                    <p className={hint}>{t("Lower numbers are asked first.")}</p>
+                    <FieldError bare className={errorClass} />
+                  </div>
+                </FieldScope>
               </div>
             </div>
           </div>

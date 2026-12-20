@@ -1,4 +1,4 @@
-import { Link, router, usePage } from "@inertiajs/react";
+import { router, usePage } from "@inertiajs/react";
 import { type FormEvent, useState } from "react";
 
 import type { CheckAnswer } from "../../generated/CheckAnswer";
@@ -11,8 +11,14 @@ import { checkOutline, playOutline, plusOutline } from "../../components/icons";
 import { csrfToken } from "../../csrf";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout } from "../../layouts/Panel";
+import { Button, Pressable } from "../../tessera/Button";
+import { FormErrors } from "../../tessera/Field";
+import { Input } from "../../tessera/Input";
+import { Label } from "../../tessera/Label";
+import { Select } from "../../tessera/Select";
+import { Textarea } from "../../tessera/Textarea";
 
-const field = "w-full rounded-lg border border-border bg-bg-secondary px-3 py-2 text-sm";
+const label = "block text-sm font-medium text-foreground";
 
 function FieldErrors({ id, error }: { id: string; error: string | undefined }) {
   if (error === undefined) return null;
@@ -94,30 +100,28 @@ export default function IntegrationForm({
   };
   const header = (
     <div className="flex items-center gap-3">
-      <Link href={`${base}/`} className="btn btn-secondary">
-        <span className="btn-label">{t("Cancel")}</span>
-      </Link>
-      <button type="submit" form="integration-form" className="btn btn-primary" disabled={busy}>
-        <Icon icon={creating ? plusOutline : checkOutline} className="w-4 h-4" />
-        <span className="btn-label">{creating ? t("Create") : t("Save")}</span>
-      </button>
+      <Button href={`${base}/`} variant="secondary">
+        {t("Cancel")}
+      </Button>
+      <Button form="integration-form" icon={creating ? plusOutline : checkOutline} disabled={busy}>
+        {creating ? t("Create") : t("Save")}
+      </Button>
     </div>
   );
   const select = (
     name: string,
-    label: string,
+    text: string,
     choices: { value: string; label: string }[],
     selected: string,
     disabled = false,
   ) => (
     <div className="space-y-1">
-      <label className="block text-sm font-medium text-foreground" htmlFor={`id_${name}`}>
-        {label}
-      </label>
-      <select
+      <Label bare className={label} htmlFor={`id_${name}`}>
+        {text}
+      </Label>
+      <Select
         id={`id_${name}`}
         name={name}
-        className={field}
         required
         disabled={disabled}
         defaultValue={selected}
@@ -130,7 +134,7 @@ export default function IntegrationForm({
             {choice.label}
           </option>
         ))}
-      </select>
+      </Select>
       {disabled && (
         <p id={`id_${name}_help`} className="mt-1 text-xs text-foreground-muted">
           {t("Implementation cannot change after creation.")}
@@ -151,22 +155,14 @@ export default function IntegrationForm({
       <form id="integration-form" onSubmit={submit} className="max-w-3xl p-3 sm:p-4" noValidate>
         <div className="card">
           <div className="card-body space-y-4">
-            {errors.__all__ !== undefined && (
-              <div role="alert" className="rounded-lg border border-danger/40 bg-danger/10 p-3">
-                <p className="text-sm text-danger">{errors.__all__}</p>
-              </div>
-            )}
+            <FormErrors errors={[errors.__all__]} />
             <div className="space-y-1">
-              <label
-                className="block text-sm font-medium text-foreground"
-                htmlFor="id_display_name"
-              >
+              <Label bare className={label} htmlFor="id_display_name">
                 {t("Display name")}
-              </label>
-              <input
+              </Label>
+              <Input
                 id="id_display_name"
                 name="display_name"
-                className={field}
                 required
                 maxLength={255}
                 defaultValue={integration?.displayName ?? ""}
@@ -189,14 +185,14 @@ export default function IntegrationForm({
               integration === null ? "" : String(integration.connectionId),
             )}
             <div className="space-y-1">
-              <label className="block text-sm font-medium text-foreground" htmlFor="id_config_json">
+              <Label bare className={label} htmlFor="id_config_json">
                 {t("Configuration (JSON)")}
-              </label>
-              <textarea
+              </Label>
+              <Textarea
                 id="id_config_json"
                 name="config_json"
                 rows={12}
-                className={`${field} font-mono`}
+                monospace
                 required
                 spellCheck={false}
                 defaultValue={integration?.configJson ?? "{}"}
@@ -211,16 +207,15 @@ export default function IntegrationForm({
               <FieldErrors id="id_config_json_errors" error={errors.config_json} />
             </div>
             <div className="flex items-center justify-between gap-3 pt-4 border-t border-border sticky bottom-0 bg-bg-secondary py-3">
-              <button
-                type="button"
+              <Pressable
                 className="btn btn-secondary flex items-center"
                 disabled={checking}
-                onClick={(event) => void check(event.currentTarget.form)}
+                onClick={(event) => void check(event.currentTarget.closest("form"))}
               >
                 <Icon icon={playOutline} className="w-4 h-4 mr-2" />
                 {t("Check integration")}
                 {checking && <span className="ml-2">{t("Checking…")}</span>}
-              </button>
+              </Pressable>
               <div className="text-sm flex-1 mx-4" aria-live="polite">
                 {result !== null &&
                   (result.passed ? (

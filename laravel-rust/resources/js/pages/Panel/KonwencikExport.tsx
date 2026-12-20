@@ -17,21 +17,23 @@ import {
 } from "../../components/icons";
 import { type Translate, translator } from "../../i18n";
 import { type Chrome, PanelLayout } from "../../layouts/Panel";
+import { Button } from "../../tessera/Button";
+import { Checkbox } from "../../tessera/Checkbox";
+import { Field, FieldError, FieldScope, HelpText } from "../../tessera/Field";
+import { HiddenInput, Input } from "../../tessera/Input";
+import { Label } from "../../tessera/Label";
+import { Select } from "../../tessera/Select";
 
 const validColor = /^#[0-9a-f]{6}$/i;
-const field =
-  "w-full px-3 py-2 text-base sm:text-sm rounded-lg border border-border aria-invalid:border-danger bg-bg-secondary text-foreground placeholder:text-foreground-muted disabled:opacity-50 disabled:cursor-not-allowed";
-const label = "block text-sm font-medium text-foreground-secondary mb-1";
 
 type IconClass = (icon: string) => string;
 type Errors = Record<string, string | undefined>;
 
-function FieldError({ id, error }: { id: string; error: string | undefined }) {
-  if (error === undefined) return null;
+function RowError({ id, error }: { id: string; error: string | undefined }) {
   return (
-    <p id={id} className="mt-1 text-xs text-danger" role="alert">
+    <FieldError bare id={id} className="mt-1 text-xs text-danger" role="alert">
       {error}
-    </p>
+    </FieldError>
   );
 }
 
@@ -51,7 +53,6 @@ function IconField({
   error: string | undefined;
   t: (msgid: string) => string;
 }) {
-  const id = `id_icons-${index}-icon`;
   const icon = value.trim();
   const className = iconClass === null ? "" : iconClass(icon);
   const status =
@@ -61,10 +62,7 @@ function IconField({
         ? t("No icon")
         : t("Preview unavailable for this icon");
   return (
-    <div>
-      <label htmlFor={id} className={label}>
-        {t("Icon")}
-      </label>
+    <Field name={`icons-${index}-icon`} label={t("Icon")} error={error}>
       <div data-icon-field>
         <div className="relative">
           <span
@@ -73,25 +71,19 @@ function IconField({
           >
             <i data-icon-field-glyph className={className} />
           </span>
-          <input
-            type="text"
-            id={id}
-            name={`icons-${index}-icon`}
+          <Input
             value={value}
             maxLength={64}
             spellCheck={false}
-            aria-invalid={error === undefined ? undefined : true}
-            aria-describedby={error === undefined ? undefined : `${id}-error`}
             onChange={(event) => onChange(event.target.value)}
-            className={`${field} h-11 pr-11`}
+            className="h-11 pr-11"
           />
         </div>
         <p className="mt-1 text-xs text-foreground-secondary" data-icon-field-status role="status">
           {status}
         </p>
       </div>
-      <FieldError id={`${id}-error`} error={error} />
-    </div>
+    </Field>
   );
 }
 
@@ -112,28 +104,24 @@ function ColorField({
   error: string | undefined;
   t: (msgid: string) => string;
 }) {
-  const id = `id_colors-${index}-color`;
+  const name = `colors-${index}-color`;
   const valid = validColor.test(value.trim());
   return (
-    <div>
-      <label htmlFor={id} className={label}>
-        {t("Background")}
-      </label>
+    <div className="flex flex-col gap-y-0.5 not-last:mb-4">
+      <Label htmlFor={`id_${name}`}>{t("Background")}</Label>
       <div className="relative" data-color-field>
-        <input
-          type="text"
-          id={id}
-          name={`colors-${index}-color`}
-          value={value}
-          placeholder="#rrggbb"
-          spellCheck={false}
-          autoComplete="off"
-          aria-invalid={error === undefined ? undefined : true}
-          aria-describedby={error === undefined ? undefined : `${id}-error`}
-          onChange={(event) => onChange(event.target.value)}
-          className={`${field} h-11 pr-14 placeholder:text-foreground-secondary`}
-        />
-        <input
+        <FieldScope name={name} error={error}>
+          <Input
+            value={value}
+            placeholder="#rrggbb"
+            spellCheck={false}
+            autoComplete="off"
+            onChange={(event) => onChange(event.target.value)}
+            className="h-11 pr-14 placeholder:text-foreground-secondary"
+          />
+        </FieldScope>
+        <Input
+          bare
           type="color"
           className="absolute inset-y-0 right-0 size-11 cursor-pointer rounded-r-lg border-0 bg-transparent p-1 [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:rounded-md [&::-webkit-color-swatch]:border-0 [&::-moz-color-swatch]:rounded-md [&::-moz-color-swatch]:border-0"
           aria-label={`${t("Background")} — ${t("Color picker")}`}
@@ -143,12 +131,14 @@ function ColorField({
           hidden={!scripted}
         />
       </div>
-      <FieldError id={`${id}-error`} error={error} />
+      <FieldScope name={name} error={error}>
+        <FieldError />
+      </FieldScope>
     </div>
   );
 }
 
-function Select({
+function OverrideSelect({
   name,
   title,
   choices,
@@ -161,27 +151,10 @@ function Select({
   chosen: string;
   error: string | undefined;
 }) {
-  const id = `id_${name}`;
   return (
-    <div>
-      <label htmlFor={id} className={label}>
-        {title}
-      </label>
-      <select
-        id={id}
-        name={name}
-        defaultValue={chosen}
-        aria-invalid={error === undefined ? undefined : true}
-        className={field}
-      >
-        {choices.map((choice) => (
-          <option key={choice.value} value={choice.value}>
-            {choice.label}
-          </option>
-        ))}
-      </select>
-      <FieldError id={`${id}-error`} error={error} />
-    </div>
+    <Field name={name} label={title} error={error}>
+      <Select defaultValue={chosen} options={choices} />
+    </Field>
   );
 }
 
@@ -312,20 +285,13 @@ export default function KonwencikExport({
     <div className="flex items-center gap-2">
       <form method="post" action={`${action}run/`} onSubmit={run}>
         <CsrfField />
-        <button type="submit" className="btn btn-secondary px-4 py-2 text-sm" disabled={busy}>
-          <Icon icon={arrowUpTrayOutline} className="w-4 h-4" />
-          <span className="btn-label">{t("Export now")}</span>
-        </button>
+        <Button variant="secondary" icon={arrowUpTrayOutline} disabled={busy}>
+          {t("Export now")}
+        </Button>
       </form>
-      <button
-        type="submit"
-        form="konwencik-settings-form"
-        className="btn btn-primary px-4 py-2 text-sm"
-        disabled={busy}
-      >
-        <Icon icon={checkOutline} className="w-4 h-4" />
-        <span className="btn-label">{t("Save")}</span>
-      </button>
+      <Button form="konwencik-settings-form" icon={checkOutline} disabled={busy}>
+        {t("Save")}
+      </Button>
     </div>
   );
   return (
@@ -365,8 +331,8 @@ export default function KonwencikExport({
                 <p className="text-sm text-foreground-secondary">
                   {t("Konwencik's own notation, for example fa.gamepad.")}
                 </p>
-                <input type="hidden" name="icons-TOTAL_FORMS" value={icons.length} />
-                <input type="hidden" name="icons-INITIAL_FORMS" value={icons.length} />
+                <HiddenInput name="icons-TOTAL_FORMS" value={icons.length} />
+                <HiddenInput name="icons-INITIAL_FORMS" value={icons.length} />
                 {icons.length === 0 && (
                   <p className="text-sm text-foreground-secondary">
                     {t(
@@ -389,8 +355,8 @@ export default function KonwencikExport({
                       {row.name}
                     </p>
                     <div className="sm:col-span-2">
-                      <input type="hidden" name={`icons-${index}-pk`} value={row.pk} />
-                      <FieldError
+                      <HiddenInput name={`icons-${index}-pk`} value={row.pk} />
+                      <RowError
                         id={`id_icons-${index}-pk-error`}
                         error={errors[`icons-${index}-pk`]}
                       />
@@ -414,8 +380,8 @@ export default function KonwencikExport({
             <div className="card">
               <div className="card-body space-y-4">
                 <h2 className="text-lg font-medium text-foreground">{t("Tracks")}</h2>
-                <input type="hidden" name="colors-TOTAL_FORMS" value={colors.length} />
-                <input type="hidden" name="colors-INITIAL_FORMS" value={colors.length} />
+                <HiddenInput name="colors-TOTAL_FORMS" value={colors.length} />
+                <HiddenInput name="colors-INITIAL_FORMS" value={colors.length} />
                 {colors.length === 0 && (
                   <p className="text-sm text-foreground-secondary">
                     {t(
@@ -441,8 +407,8 @@ export default function KonwencikExport({
                         {row.name}
                       </p>
                       <div className="sm:col-span-2">
-                        <input type="hidden" name={`colors-${trackIndex}-pk`} value={row.pk} />
-                        <FieldError
+                        <HiddenInput name={`colors-${trackIndex}-pk`} value={row.pk} />
+                        <RowError
                           id={`id_colors-${trackIndex}-pk-error`}
                           error={errors[`colors-${trackIndex}-pk`]}
                         />
@@ -523,14 +489,14 @@ export default function KonwencikExport({
                     "A session field whose answer replaces the value the export would otherwise write.",
                   )}
                 </p>
-                <Select
+                <OverrideSelect
                   name="photo_url_field"
                   title={t("Photo link field")}
                   choices={fieldChoices}
                   chosen={photoUrlField}
                   error={errors.photo_url_field}
                 />
-                <Select
+                <OverrideSelect
                   name="icon_field"
                   title={t("Icon field")}
                   choices={fieldChoices}
@@ -542,27 +508,20 @@ export default function KonwencikExport({
             <div className="card">
               <div className="card-body space-y-4">
                 <h2 className="text-lg font-medium text-foreground">{t("Synchronisation")}</h2>
-                <div className="flex items-start gap-2">
-                  <input
-                    type="checkbox"
-                    id="id_sync_enabled"
-                    name="sync_enabled"
-                    defaultChecked={syncEnabled}
-                    aria-describedby="id_sync_enabled_help"
-                    className="mt-0.5 w-4 h-4 rounded border-border text-primary focus:ring-primary"
-                  />
-                  <div>
-                    <label
-                      htmlFor="id_sync_enabled"
-                      className="text-sm font-medium text-foreground"
-                    >
-                      {t("Keep the Konwencik tab in sync")}
-                    </label>
-                    <p id="id_sync_enabled_help" className="text-xs text-foreground-secondary">
-                      {t("Re-exports the schedule periodically until the event is over.")}
-                    </p>
+                <FieldScope
+                  name="sync_enabled"
+                  help={t("Re-exports the schedule periodically until the event is over.")}
+                  error={errors.sync_enabled}
+                >
+                  <div className="flex flex-col gap-y-0.5 not-last:mb-4">
+                    <Checkbox
+                      label={t("Keep the Konwencik tab in sync")}
+                      defaultChecked={syncEnabled}
+                    />
+                    <HelpText />
+                    <FieldError />
                   </div>
-                </div>
+                </FieldScope>
               </div>
             </div>
           </form>
