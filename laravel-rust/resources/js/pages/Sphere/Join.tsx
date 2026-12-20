@@ -52,7 +52,7 @@ export default function Join({ shell, page }: { shell: ShellProps; page: JoinPag
         <p className="text-sm text-foreground-muted mt-1">{role.duty}</p>
         {page.joiningAs ? (
           <>
-            <p className="text-sm text-foreground-muted mt-4">
+            <p className="text-sm text-foreground-muted mt-4" data-ph-no-capture="">
               {t("You'll join as %(name)s.", { name: page.joiningAs })}
             </p>
             <Form method="post" action={shell.path} className="mt-6">

@@ -205,13 +205,16 @@ export default function ProposalDetail({
         <Card title={t("Presenter")}>
           <p className="text-foreground">{proposal.host}</p>
           {proposal.presenter !== null && (
-            <p className="text-foreground-muted text-sm mt-1">{proposal.presenter}</p>
+            <p className="text-foreground-muted text-sm mt-1" data-ph-mask="">
+              {proposal.presenter}
+            </p>
           )}
           {proposal.contactEmail !== "" && (
             <dl className="mt-3">
               <Term label={t("Contact Email")}>
                 <a
                   href={`mailto:${proposal.contactEmail}`}
+                  data-ph-block=""
                   className="text-primary hover:underline"
                 >
                   {proposal.contactEmail}

@@ -107,6 +107,7 @@ export default function Accept(props: Props) {
                 {proposal.contactEmail !== "" && (
                   <a
                     href={`mailto:${proposal.contactEmail}`}
+                    data-ph-block=""
                     className="text-sm text-primary hover:underline truncate"
                   >
                     {proposal.contactEmail}

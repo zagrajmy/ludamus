@@ -281,7 +281,8 @@ function Detail({ detail, t }: { detail: CaseDetail; t: T }) {
           </h2>
           <p className="text-sm text-foreground-muted">
             {kindLabel(detail.kind, t)}
-            {detail.childSafety && ` · ${t("Child safety")}`} · <time>{detail.created}</time>
+            {detail.childSafety && ` · ${t("Child safety")}`} ·{" "}
+            <time dateTime={detail.createdAt}>{detail.created}</time>
             {detail.replyTo && (
               <>
                 {" · "}
@@ -314,6 +315,11 @@ function Detail({ detail, t }: { detail: CaseDetail; t: T }) {
           <h3 id="thread-heading" className="text-base font-semibold text-foreground">
             {t("Thread")}
           </h3>
+          <p className="text-sm text-foreground-secondary">
+            {t(
+              "Talk the case over in the chat: its thread, with every event and email noted, is pinned on top under “On this page”.",
+            )}
+          </p>
           {detail.emails.length > 0 && (
             <ol className="flex flex-col gap-3">
               {detail.emails.map((email, index) => (
@@ -332,7 +338,9 @@ function Detail({ detail, t }: { detail: CaseDetail; t: T }) {
                             name: email.name || email.address,
                           })}
                     </span>
-                    <time className="text-xs text-foreground-muted">{email.created}</time>
+                    <time className="text-xs text-foreground-muted" dateTime={email.createdAt}>
+                      {email.created}
+                    </time>
                   </span>
                   <span className="text-sm font-medium text-foreground" data-ph-no-capture="">
                     {email.subject}
@@ -397,7 +405,11 @@ function Detail({ detail, t }: { detail: CaseDetail; t: T }) {
             >
               {notice.url}
             </a>
-            <blockquote className="rounded-xl bg-bg-tertiary px-3 py-2 text-sm leading-relaxed whitespace-pre-line text-foreground">
+            <blockquote
+              className="rounded-xl bg-bg-tertiary px-3 py-2 text-sm leading-relaxed whitespace-pre-line text-foreground"
+              data-ph-no-capture=""
+              data-ph-block=""
+            >
               {notice.explanation}
             </blockquote>
             {notice.reporterName && (
@@ -425,7 +437,11 @@ function Detail({ detail, t }: { detail: CaseDetail; t: T }) {
                 </>
               )}
             </p>
-            <blockquote className="rounded-xl bg-bg-tertiary px-3 py-2 text-sm leading-relaxed whitespace-pre-line text-foreground">
+            <blockquote
+              className="rounded-xl bg-bg-tertiary px-3 py-2 text-sm leading-relaxed whitespace-pre-line text-foreground"
+              data-ph-no-capture=""
+              data-ph-block=""
+            >
               {report.body || t("The chat no longer holds this message.")}
             </blockquote>
             <p className="text-sm text-foreground" data-ph-block="">

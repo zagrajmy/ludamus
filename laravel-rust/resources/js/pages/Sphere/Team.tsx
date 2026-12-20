@@ -60,7 +60,9 @@ function Invitation({
     >
       <div className="flex flex-wrap items-center gap-2">
         {invitation.note && (
-          <p className="text-sm font-medium text-foreground min-w-0 truncate">{invitation.note}</p>
+          <p className="text-sm font-medium text-foreground min-w-0 truncate" data-ph-no-capture="">
+            {invitation.note}
+          </p>
         )}
         <span className="rounded-full bg-bg-tertiary px-2.5 py-0.5 text-xs font-medium text-foreground-secondary">
           {roleCopy(t, invitation.role).label}
@@ -152,14 +154,25 @@ export default function Team({
               {members.map((member) => (
                 <li key={member.userId} className="flex items-center justify-between gap-4 py-3">
                   <div className="min-w-0">
-                    <p className="text-sm font-medium text-foreground truncate">
+                    <p
+                      className="text-sm font-medium text-foreground truncate"
+                      data-ph-no-capture=""
+                      data-ph-block=""
+                      title={member.name || member.email || undefined}
+                    >
                       {member.name || member.email}
                       {member.userId === viewerId && (
                         <span className="font-normal text-foreground-muted"> {t("(you)")}</span>
                       )}
                     </p>
                     {member.name && member.email && (
-                      <p className="text-sm text-foreground-muted truncate">{member.email}</p>
+                      <p
+                        className="text-sm text-foreground-muted truncate"
+                        data-ph-block=""
+                        title={member.email}
+                      >
+                        {member.email}
+                      </p>
                     )}
                   </div>
                   <span className={pill}>{roleCopy(t, member.role).label}</span>

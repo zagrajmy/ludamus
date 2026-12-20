@@ -151,10 +151,18 @@ function AccountMenu({ shell }: { shell: ShellProps }) {
       }
     >
       <div className="px-3.5 py-2.5 border-b rounded-t-lg border-border">
-        <p className="text-sm font-medium truncate text-foreground-primary" title={viewer.name}>
+        <p
+          className="text-sm font-medium truncate text-foreground-primary"
+          data-ph-block=""
+          title={viewer.name}
+        >
           {viewer.name}
         </p>
-        <p className="text-xs truncate mt-0.5 text-foreground-secondary" title={viewer.email}>
+        <p
+          className="text-xs truncate mt-0.5 text-foreground-secondary"
+          data-ph-block=""
+          title={viewer.email}
+        >
           {viewer.email}
         </p>
       </div>

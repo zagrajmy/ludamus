@@ -56,7 +56,9 @@ function ConfirmedRow({ seat }: { seat: RosterSeat }) {
     <div className={`${ROSTER_ROW} ${seat.me ? OWN_ROW : OTHER_ROW}`}>
       <div className="flex items-center gap-3">
         <Avatar name={seat.name} url={seat.url} flagged={seat.flagged} />
-        <span className="font-medium text-foreground">{seat.name}</span>
+        <span className="font-medium text-foreground" data-ph-mask="">
+          {seat.name}
+        </span>
       </div>
       <div className="flex items-center gap-2">
         {seat.discord !== null && <Copy variant="chip" text={`@${seat.discord}`} />}
@@ -78,7 +80,9 @@ function WaitingRow({ seat, position }: { seat: RosterSeat; position: number }) 
         >
           {position}
         </span>
-        <span className="font-medium text-foreground">{seat.name}</span>
+        <span className="font-medium text-foreground" data-ph-mask="">
+          {seat.name}
+        </span>
       </div>
       <div className="flex items-center gap-2">
         {seat.me && <You />}
@@ -356,7 +360,7 @@ function Body({
                   />
                 </span>
                 <div className="flex items-center gap-x-3 gap-y-0.5 flex-wrap min-w-0">
-                  <div className="font-medium text-foreground" data-morph="host">
+                  <div className="font-medium text-foreground" data-morph="host" data-ph-mask="">
                     {session.host}
                   </div>
                   {roster?.hostDiscord != null && (

@@ -69,7 +69,7 @@ export default function Report({
             }}
           />
         </div>
-        <Form method="post" action="/report/" className="mt-6 space-y-4">
+        <Form method="post" action="/report/" className="mt-6 space-y-4" data-ph-no-capture="">
           {({ errors }) => (
             <>
               <FormErrors errors={[errors.form]} />

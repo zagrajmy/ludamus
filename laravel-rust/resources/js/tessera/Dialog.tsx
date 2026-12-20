@@ -191,19 +191,25 @@ export function ConfirmDialog({
           <Icon icon={ICONS[icon].icon} className="w-6 h-6" />
         </span>
         <div>
-          <h3 id={`${id}-title`} className="font-semibold text-foreground">
+          <h3 id={`${id}-title`} className="font-semibold text-foreground" data-ph-mask="">
             {labels.title}
           </h3>
           <p
             id={`${id}-message`}
             className="mt-1 text-sm text-foreground-secondary whitespace-pre-line text-pretty"
+            data-ph-mask=""
           >
             {shown}
           </p>
         </div>
       </div>
-      {/* SAFETY: a browser agent leaves the answer to the person (agent.ts). */}
-      <div className="modal-footer-lg flex justify-end gap-2 px-6" data-agent-confirm={shown}>
+      {/* SAFETY: a browser agent leaves the answer to the person (agent.ts). The message in
+          data-agent-confirm can name someone, and replay records attributes verbatim. */}
+      <div
+        className="modal-footer-lg flex justify-end gap-2 px-6"
+        data-agent-confirm={shown}
+        data-ph-block=""
+      >
         <Button type="button" variant="secondary" size="btn" autoFocus onClick={onClose}>
           {labels.cancel}
         </Button>

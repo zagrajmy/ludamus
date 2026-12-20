@@ -226,7 +226,9 @@ export default function Enroll({
                       className="flex flex-wrap items-center gap-2"
                     >
                       <Avatar name={warning.name} url={warning.url} flagged />
-                      <span className="font-medium">{warning.name}</span>
+                      <span className="font-medium" data-ph-mask="">
+                        {warning.name}
+                      </span>
                       <span className="text-sm text-foreground-muted">
                         {t("shadowbanned on %(date)s").replace("%(date)s", warning.since)}
                       </span>
@@ -255,6 +257,7 @@ export default function Enroll({
                             <span
                               className="block font-medium truncate"
                               id={`enroll-name-${row.userId}`}
+                              data-ph-mask=""
                             >
                               {row.isViewer ? `${t("You")} · ${row.name}` : row.name}
                             </span>

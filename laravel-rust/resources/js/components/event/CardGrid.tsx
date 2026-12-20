@@ -133,6 +133,7 @@ export function Card({
                     <span
                       className="shrink-0 max-w-[12rem] truncate text-base font-medium text-foreground-secondary"
                       data-morph="host"
+                      data-ph-mask=""
                     >
                       {session.host}
                     </span>

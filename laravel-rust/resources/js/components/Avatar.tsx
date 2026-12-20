@@ -54,8 +54,9 @@ export function Avatar({
     return null;
   }
   const label = flagged ? t("%(name_value)s (flagged)").replace("%(name_value)s", name) : name;
+  // NOTE: data-ph-block, because session replay records the name in aria-label verbatim.
   return (
-    <div className={`${size} shrink-0 relative`} role="img" aria-label={label}>
+    <div className={`${size} shrink-0 relative`} role="img" data-ph-block="" aria-label={label}>
       <div
         className={`absolute inset-0 border border-white/80 dark:border-neutral-900 ${flagged ? "ring-2 ring-danger " : ""}rounded-full overflow-hidden`}
       >
@@ -63,7 +64,7 @@ export function Avatar({
           className={`absolute inset-0 ${background} flex items-center justify-center`}
           aria-hidden="true"
         >
-          <span className={`text-xs font-semibold ${text}`}>
+          <span className={`text-xs font-semibold ${text}`} data-ph-mask="">
             {[...name].slice(0, 2).join("").toUpperCase()}
           </span>
         </div>

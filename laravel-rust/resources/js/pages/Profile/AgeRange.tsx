@@ -68,6 +68,7 @@ export default function AgeRange({
             method="post"
             action="/crowd/profile/privacy/age/"
             className="mt-4 flex flex-wrap gap-3"
+            data-ph-no-capture
             onSubmit={postForm}
           >
             <HiddenInput name="age_band" value="under_13" />
@@ -83,6 +84,7 @@ export default function AgeRange({
           method="post"
           action="/crowd/profile/privacy/age/"
           className="mt-6 space-y-4"
+          data-ph-no-capture
           onSubmit={postForm}
         >
           <fieldset aria-describedby={error !== null ? "id_age_band_error" : undefined}>
