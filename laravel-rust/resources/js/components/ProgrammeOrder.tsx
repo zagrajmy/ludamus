@@ -46,7 +46,13 @@ export function ProgrammeOrder({ rows, base, t }: { rows: Row[]; base: string; t
   const dragged = useRef<number | null>(null);
   const movable = order.length > 1;
 
-  const save = async (next: Row[]) => {
+  // One save at a time, in the order of the moves: the server keeps the last order it gets.
+  const saving = useRef<Promise<void>>(Promise.resolve());
+  const save = (next: Row[]) => {
+    saving.current = saving.current.then(() => post(next));
+    return saving.current;
+  };
+  const post = async (next: Row[]) => {
     try {
       const response = await fetch(`${base}/do/reorder-programme`, {
         method: "POST",

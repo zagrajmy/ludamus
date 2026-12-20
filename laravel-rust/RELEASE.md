@@ -46,19 +46,12 @@ a test. Still open:
 - **A page that waits on a job run by another process gets no answer**
   (`src/job_outcomes.rs`). It matters only with more than one process;
   Coolify runs one (row 10). Fix it with row 10.
-- **No test covers a page request while the server-rendering sidecar is down
-  or hung.** `scripts/image-check.sh` kills the sidecar and sees it come
-  back; what a request gets in between is not checked.
-- **A slow response can overwrite a newer one** in the multiselect filter,
-  the timetable and the programme order. The page shows the server's state
-  again after a reload.
-- **Seat decisions read the session's limit and its windows before they take
-  the lock.** An organizer who changes a limit in the same instant as a
-  signup can leave the session one decision out of date. Django reads them
-  under the lock.
-- **Small costs:** with cloud storage every image URL parses the
-  service-account key again, and the OAuth code store runs
-  `CREATE TABLE IF NOT EXISTS` on every token call.
+- **A hung server-rendering sidecar delays each first visit by 5 s**, the
+  framework's own timeout, before the browser renders the page instead. A
+  sidecar that is down costs no wait. `tests/server.rs` covers both; that
+  test needs port 13714 free, so it fails beside a running sidecar.
+- **The OAuth code store runs `CREATE TABLE IF NOT EXISTS` on every token
+  call.** Token calls are rare; it stays as it is.
 - **Structure:** business rules live in HTTP handler files that jobs, MCP
   tools and console commands import; more than ten files are over 1,000 lines;
   several helpers exist in drifting copies (notification inserts, avatar

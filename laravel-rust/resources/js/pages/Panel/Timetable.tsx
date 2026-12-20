@@ -663,19 +663,26 @@ export default function Timetable({
   const firstOpen = useRef(firstConflicts.length > 0);
   useEffect(() => setGrid(firstGrid), [firstGrid]);
   useEffect(() => setConflicts(firstConflicts), [firstConflicts]);
+  // An answer to an earlier read must not replace what a later one showed.
+  const listRead = useRef(0);
+  const detailRead = useRef(0);
   const loadList = useCallback(async () => {
+    listRead.current += 1;
+    const read = listRead.current;
     const url = withQuery(`${base}/parts/sessions/`, currentSearch(), {
       search: query.search === "" ? null : query.search,
       category: query.category === null ? null : String(query.category),
       max_duration: query.maxDuration === null ? null : String(query.maxDuration),
     });
     const found = await getJson<SessionList>(url);
-    if (found !== null) setList(found);
+    if (found !== null && read === listRead.current) setList(found);
   }, [base, query]);
   const loadDetail = useCallback(
     async (id: number) => {
+      detailRead.current += 1;
+      const read = detailRead.current;
       const found = await getJson<Detail>(`${base}/parts/session/${id}/`);
-      if (found !== null) setDetail(found);
+      if (found !== null && read === detailRead.current) setDetail(found);
     },
     [base],
   );
@@ -718,12 +725,19 @@ export default function Timetable({
   );
   const post = async (path: string, fields: Record<string, string>) => {
     const body = new URLSearchParams({ ...fields, csrfmiddlewaretoken: token });
-    const response = await fetch(`${base}/do/${path}/`, {
-      method: "POST",
-      credentials: "same-origin",
-      headers: { "X-CSRFToken": token },
-      body,
-    });
+    let response: Response;
+    try {
+      response = await fetch(`${base}/do/${path}/`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "X-CSRFToken": token },
+        body,
+      });
+    } catch (error) {
+      console.warn("Timetable: the change did not reach the server.", error);
+      alert(t("Network error saving the change. Please try again."));
+      return false;
+    }
     if (!response.ok) {
       alert(
         t("Could not save the change (server returned %(status)s).", { status: response.status }),

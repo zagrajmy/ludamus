@@ -73,6 +73,8 @@ export function MultiselectFilter({
   }, [open]);
   useEffect(() => {
     if (searchUrl === undefined || query.trim() === "") return undefined;
+    // An answer to an earlier search must not replace the rows of a later one.
+    let superseded = false;
     const timer = setTimeout(() => {
       const params = new URLSearchParams({ q: query.trim() });
       for (const value of checked) params.append(name, String(value));
@@ -82,13 +84,16 @@ export function MultiselectFilter({
       })
         .then(async (response) => (response.ok ? ((await response.json()) as Found) : null))
         .then((result) => {
-          if (result === null) return;
+          if (result === null || superseded) return;
           setRows(result.options);
           setFound({ hasMore: result.hasMore, searched: result.searched });
         })
         .catch((error: unknown) => console.warn("Filter search did not reach the server.", error));
     }, DEBOUNCE_MS);
-    return () => clearTimeout(timer);
+    return () => {
+      superseded = true;
+      clearTimeout(timer);
+    };
     // NOTE: the ticks ride along with a search but do not start one.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [query, searchUrl, name]);

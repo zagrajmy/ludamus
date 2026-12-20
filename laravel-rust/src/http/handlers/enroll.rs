@@ -1125,9 +1125,53 @@ struct Requests {
 }
 
 /// Django's checks in `_take` before anything is written: passes, no-op submits, seats short.
+#[derive(db::FromRow)]
+struct SeatingRow {
+    participants_limit: i64,
+    start_time: Option<Stamp>,
+}
+
+/// What the seat decision reads beside the seats taken: the session's limit and the windows
+/// open to it now.
+struct Seating {
+    limit: i64,
+    windows: Vec<Window>,
+}
+
+impl Seating {
+    /// Django's `SeatDesk` reads these after `lock_session`: an organizer may have changed the
+    /// limit, the session's time or a window since the page was read.
+    async fn under_lock(tx: &mut db::AnyTransaction<'_>, session: &SessionRow) -> laravel::Result<Self> {
+        let session_id = session.id;
+        let row: Option<SeatingRow> = db::query!(
+            tx,
+            "SELECT s.participants_limit AS participants_limit, a.start_time AS start_time
+               FROM session s LEFT JOIN agenda_item a ON a.session_id = s.id
+              WHERE s.id = {session_id}"
+        )
+        .select_as()
+        .await?
+        .into_iter()
+        .next();
+        let fresh = row.map_or_else(
+            || session.clone(),
+            |row| SessionRow {
+                participants_limit: row.participants_limit,
+                start_time: row.start_time,
+                ..session.clone()
+            },
+        );
+        let now = stored(laravel::time::Timestamp::now());
+        Ok(Self {
+            limit: fresh.participants_limit,
+            windows: eligible_windows(&fresh, &now).await?,
+        })
+    }
+}
+
 async fn checked_requests(
     tx: &mut db::AnyTransaction<'_>,
-    page: &Page,
+    (page, seating): (&Page, &Seating),
     submitted: &HashMap<i64, String>,
     (asked, guests): (&[(i64, Choice)], Guests),
 ) -> laravel::Result<Result<Requests, Refusal>> {
@@ -1159,11 +1203,15 @@ async fn checked_requests(
     let wanted = members.saturating_add(guests.joining);
     if wanted > 0 {
         let taken = enrolled.saturating_sub(freed);
-        let limit = page.session.participants_limit;
-        let room = Policy::for_actor(&page.windows, page.actor_configured).available_slots(limit, taken);
+        if seating.windows.is_empty() {
+            crate::note!(session_id, "enroll refused under the lock: no window is open any more");
+            return Ok(Err(Refusal::NoWindow));
+        }
+        let limit = seating.limit;
+        let room = Policy::for_actor(&seating.windows, page.actor_configured).available_slots(limit, taken);
         // Account holders take seats under their own windows; guests under any window that can
         // seat the session at all.
-        let anyone = Policy::for_actor(&page.windows, true);
+        let anyone = Policy::for_actor(&seating.windows, true);
         let available = if anyone.can_enroll() {
             anyone.available_slots(limit, taken)
         } else {
@@ -1278,10 +1326,12 @@ async fn take(
         let household: Vec<i64> = page.household.iter().map(|person| person.id).collect();
         lock_people(tx, &household).await?;
         let guests = Guests::toward(guests_target, session_id, page.viewer.id).await?;
-        let Requests { changes, current } = match checked_requests(tx, page, submitted, (asked, guests)).await? {
-            Ok(requests) => requests,
-            Err(refusal) => return Ok(Err(refusal)),
-        };
+        let seating = Seating::under_lock(tx, session).await?;
+        let Requests { changes, current } =
+            match checked_requests(tx, (page, &seating), submitted, (asked, guests)).await? {
+                Ok(requests) => requests,
+                Err(refusal) => return Ok(Err(refusal)),
+            };
         let standings = Standings::read(tx, page, &changes).await?;
         let party_id = page.party.as_ref().map(|party| party.id);
         let leader = display_name(&page.viewer.name, &page.viewer.email);

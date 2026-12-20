@@ -2,6 +2,7 @@
 //! passes, and `unique_upload_to`, which names the stored file.
 
 use std::path::PathBuf;
+use std::sync::{Mutex, PoisonError};
 
 use laravel::config::Section;
 use laravel::http::UploadedFile;
@@ -240,16 +241,45 @@ pub(crate) struct MediaSettings {
     emulator: String,
 }
 
+/// The bucket last read, beside the settings that named it.
+struct KeptBucket {
+    named: [String; 4],
+    bucket: Option<Bucket>,
+}
+
+static BUCKET: Mutex<Option<KeptBucket>> = Mutex::new(None);
+
 /// Django's `STORAGES["default"]`: GCS when all three `GS_` settings are set, else the disk.
 fn bucket() -> laravel::Result<Option<Bucket>> {
-    let settings = laravel::config().section::<MediaSettings>().clone();
-    Bucket::from_settings(
-        &settings.bucket,
-        &settings.credentials,
-        &settings.location,
-        &settings.emulator,
-    )
-    .map_err(laravel::Error::msg)
+    let config = laravel::config();
+    let settings = config.section::<MediaSettings>();
+    if settings.bucket.trim().is_empty() {
+        return Ok(None);
+    }
+    let named = [
+        settings.bucket.clone(),
+        settings.credentials.clone(),
+        settings.location.clone(),
+        settings.emulator.clone(),
+    ];
+    // Every image URL asks for the bucket; reading the service-account key each time parses
+    // an RSA key. The settings name the bucket, so the last one read is kept beside them.
+    let known = BUCKET
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .filter(|kept| kept.named == named)
+        .map(|kept| kept.bucket.clone());
+    if let Some(bucket) = known {
+        return Ok(bucket);
+    }
+    let [name, credentials, location, emulator] = &named;
+    let bucket = Bucket::from_settings(name, credentials, location, emulator).map_err(laravel::Error::msg)?;
+    *BUCKET.lock().unwrap_or_else(PoisonError::into_inner) = Some(KeptBucket {
+        named,
+        bucket: bucket.clone(),
+    });
+    Ok(bucket)
 }
 
 pub(crate) fn media_root() -> PathBuf {

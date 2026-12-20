@@ -38,21 +38,23 @@ mod server {
         dir
     }
 
-    /// The database the test's app and the spawned server share.
-    static DATABASE: std::sync::Mutex<Option<crate::support::Database>> = std::sync::Mutex::new(None);
+    /// The database a test's app and its spawned server share.
+    type Kept = std::sync::Mutex<Option<crate::support::Database>>;
 
-    fn database() -> crate::support::Database {
-        DATABASE
-            .lock()
+    static DATABASE: Kept = std::sync::Mutex::new(None);
+    static SIDECAR_DATABASE: Kept = std::sync::Mutex::new(None);
+
+    fn kept(slot: &Kept) -> crate::support::Database {
+        slot.lock()
             .ok()
             .and_then(|held| held.clone())
             .unwrap_or_else(|| panic!("the app made the database"))
     }
 
-    /// The app this test seeds through; the server under test is the spawned binary.
-    fn seeding_app() -> Application {
-        let database = crate::support::database("server", "");
-        if let Ok(mut held) = DATABASE.lock() {
+    /// The app a test seeds through; the server under test is the spawned binary.
+    fn seeding(name: &str, slot: &Kept) -> Application {
+        let database = crate::support::database(name, "");
+        if let Ok(mut held) = slot.lock() {
             *held = Some(database.clone());
         }
         let app = app::configure()
@@ -68,6 +70,14 @@ mod server {
             ])
             .create();
         crate::support::remember(app)
+    }
+
+    fn seeding_app() -> Application {
+        seeding("server", &DATABASE)
+    }
+
+    fn sidecar_app() -> Application {
+        seeding("sidecar", &SIDECAR_DATABASE)
     }
 
     async fn seed_root_sphere() -> laravel::Result<()> {
@@ -366,7 +376,7 @@ mod server {
     async fn production_logs_one_django_shaped_event_per_request_and_drains_on_sigterm(
         _app: Application,
     ) -> laravel::Result<()> {
-        let database = database();
+        let database = kept(&DATABASE);
         let dir = workdir("server");
         let port = free_port();
         migrate_and_seed(&dir, &database, port).await?;
@@ -444,6 +454,74 @@ mod server {
         assert_secret_requests_logged(&events);
         assert_nothing_secret(&stdout);
         assert_nothing_secret(&stderr);
+        Ok(())
+    }
+
+    /// The framework asks the rendering sidecar on this port and no other.
+    const SIDECAR_PORT: u16 = 13714;
+
+    /// The run folder with a bundle of its own, so the server asks the sidecar whatever was built.
+    fn workdir_with_bundle(name: &str) -> PathBuf {
+        let dir = workdir(name);
+        std::fs::remove_file(dir.join("bootstrap")).unwrap_or_else(|error| panic!("{error}"));
+        std::fs::create_dir_all(dir.join("bootstrap/ssr")).unwrap_or_else(|error| panic!("{error}"));
+        std::fs::write(dir.join("bootstrap/ssr/app.js"), "").unwrap_or_else(|error| panic!("{error}"));
+        dir
+    }
+
+    fn timed_about(port: u16) -> (String, Duration) {
+        let started = Instant::now();
+        let answer = get(port, "/about/", "root.test", "X-Forwarded-Proto: https\r\n");
+        (answer, started.elapsed())
+    }
+
+    fn assert_rendered_by_the_browser(answer: &str, when: &str) {
+        assert!(
+            answer.starts_with("HTTP/1.1 200"),
+            "{when}: the page is answered: {answer}"
+        );
+        assert!(
+            answer.contains("data-page"),
+            "{when}: the answer carries the page for the browser to render: {answer}"
+        );
+    }
+
+    #[laravel::test(app = sidecar_app)]
+    async fn a_page_is_answered_while_the_rendering_sidecar_hangs_or_is_down(_app: Application) -> laravel::Result<()> {
+        let database = kept(&SIDECAR_DATABASE);
+        let dir = workdir_with_bundle("sidecar");
+        let port = free_port();
+        migrate_and_seed(&dir, &database, port).await?;
+        // A sidecar that takes the connection and never answers.
+        let silent = TcpListener::bind(("127.0.0.1", SIDECAR_PORT)).unwrap_or_else(|error| {
+            panic!("port {SIDECAR_PORT} must be free: stop any running rendering sidecar ({error})")
+        });
+        let mut command = command(&dir, &database, port);
+        command.env("INERTIA_SSR", "true");
+        let mut server = command
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap_or_else(|error| panic!("{error}"));
+        wait_until_up(port, &mut server);
+
+        let (hung, waited) = timed_about(port);
+        drop(silent);
+        let (down, refused) = timed_about(port);
+        drop(server.kill());
+        drop(server.wait());
+        drop(std::fs::remove_dir_all(&dir));
+
+        assert_rendered_by_the_browser(&hung, "sidecar hung");
+        assert!(
+            waited < Duration::from_secs(15),
+            "a hung sidecar delays the page, it does not hold it: {waited:?}"
+        );
+        assert_rendered_by_the_browser(&down, "sidecar down");
+        assert!(
+            refused < Duration::from_secs(5),
+            "a missing sidecar costs no wait: {refused:?}"
+        );
         Ok(())
     }
 }
