@@ -843,7 +843,8 @@ mod seats {
         Ok(())
     }
 
-    /// Django's `NO_ENROLLMENT_CONFIG`: a session that is not on the agenda takes no signup.
+    /// Django's `NO_ENROLLMENT_CONFIG`: a session that is not on the agenda takes no signup, and
+    /// its visitor goes home.
     #[laravel::test(app = seats_app)]
     async fn a_session_off_the_agenda_takes_no_signup(app: Application) -> laravel::Result<()> {
         seed().await?;
@@ -856,7 +857,7 @@ mod seats {
             .cookie("sessionid", session_key(1))
             .form([("user_1", "enroll")])
             .await
-            .assert_redirect_to("/event/con/");
+            .assert_redirect_to("/");
 
         assert!(
             statuses_of(1).await?.is_empty(),

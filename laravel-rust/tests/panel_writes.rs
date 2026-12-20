@@ -1597,6 +1597,12 @@ mod panel {
         .await?
         .unwrap_or_default();
         db::query!(
+            "INSERT INTO agenda_item (session_id, start_time, end_time, space_id)
+             VALUES ({session}, '2030-05-01 10:00:00', '2030-05-01 12:00:00', NULL)"
+        )
+        .insert()
+        .await?;
+        db::query!(
             "INSERT INTO event_ban (reason, created_at, event_id, user_id)
              VALUES ('', '2030-01-01 00:00:00', {ours}, 1)"
         )
