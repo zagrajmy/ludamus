@@ -1150,42 +1150,22 @@ export default function Landing({
             >
               {t("Frequently asked questions")}
             </h2>
-            <div className="mt-9 grid grid-cols-2 max-[52rem]:grid-cols-1 gap-5">
-              <div className="reveal bg-bg-tertiary border border-border rounded-[1.1rem] shadow-sm px-6 py-[1.4rem]">
+            <div className="mt-4 max-w-2xl divide-y divide-border">
+              <div className="reveal py-5">
                 <h3 className="text-[1.08rem] font-bold tracking-[-0.01em]">
                   {t("What happens after the email?")}
                 </h3>
-                <ol className="mt-3 grid gap-[0.55rem] list-none p-0">
-                  <li className="flex gap-[0.7rem] items-start text-[0.92rem] text-foreground-secondary">
-                    <span
-                      className="flex-none w-[1.1rem] text-right text-[0.8rem] font-semibold tabular-nums text-foreground-muted"
-                      aria-hidden="true"
-                    >
-                      {"1"}
-                    </span>{" "}
-                    {t("We reply and set up a short call about how your event works.")}
-                  </li>
-                  <li className="flex gap-[0.7rem] items-start text-[0.92rem] text-foreground-secondary">
-                    <span
-                      className="flex-none w-[1.1rem] text-right text-[0.8rem] font-semibold tabular-nums text-foreground-muted"
-                      aria-hidden="true"
-                    >
-                      {"2"}
-                    </span>{" "}
+                <ol className="mt-3 list-decimal space-y-2 ps-5 text-[0.95rem] text-foreground-secondary">
+                  <li>{t("We reply and set up a short call about how your event works.")}</li>
+                  <li>
                     {t("We set up the first version: proposals, rooms, time slots, the page.")}
                   </li>
-                  <li className="flex gap-[0.7rem] items-start text-[0.92rem] text-foreground-secondary">
-                    <span
-                      className="flex-none w-[1.1rem] text-right text-[0.8rem] font-semibold tabular-nums text-foreground-muted"
-                      aria-hidden="true"
-                    >
-                      {"3"}
-                    </span>{" "}
+                  <li>
                     {t("You click through it with us and we publish when you decide it is ready.")}
                   </li>
                 </ol>
               </div>
-              <div className="reveal bg-bg-tertiary border border-border rounded-[1.1rem] shadow-sm px-6 py-[1.4rem]">
+              <div className="reveal py-5">
                 <h3 className="text-[1.08rem] font-bold tracking-[-0.01em]">
                   {t("Do I have to retype everything from spreadsheets?")}
                 </h3>
@@ -1195,7 +1175,7 @@ export default function Landing({
                   )}
                 </p>
               </div>
-              <div className="reveal bg-bg-tertiary border border-border rounded-[1.1rem] shadow-sm px-6 py-[1.4rem]">
+              <div className="reveal py-5">
                 <h3 className="text-[1.08rem] font-bold tracking-[-0.01em]">
                   {t("And if I run a small meetup?")}
                 </h3>
@@ -1205,7 +1185,7 @@ export default function Landing({
                   )}
                 </p>
               </div>
-              <div className="reveal bg-bg-tertiary border border-border rounded-[1.1rem] shadow-sm px-6 py-[1.4rem]">
+              <div className="reveal pt-5">
                 <h3 className="text-[1.08rem] font-bold tracking-[-0.01em]">
                   {t("How much does it cost?")}
                 </h3>
