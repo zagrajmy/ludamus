@@ -69,6 +69,16 @@ class EncounterRepository(EncounterRepositoryProtocol):
             raise NotFoundError from exception
         return EncounterDTO.model_validate(encounter)
 
+    # NOTE: by pk alone; the caller has already read the encounter through a
+    # scoped lookup and holds the lock for the rest of its transaction.
+    @staticmethod
+    def lock(pk: int) -> EncounterDTO:
+        try:
+            encounter = Encounter.objects.select_for_update(of=("self",)).get(pk=pk)
+        except Encounter.DoesNotExist as exception:
+            raise NotFoundError from exception
+        return EncounterDTO.model_validate(encounter)
+
     # What a given visitor may see of a sphere's encounters: the listed ones,
     # plus the ones they organise or hold an RSVP to. An anonymous visitor has
     # neither, so they see the listed ones alone.

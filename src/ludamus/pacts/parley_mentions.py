@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from enum import StrEnum
 from typing import Protocol
 
@@ -100,7 +100,12 @@ class ParleyMentionRepositoryProtocol(Protocol):
     def read_names(user_ids: set[int]) -> dict[int, str]: ...
 
     @staticmethod
-    def record_sent(*, user_id: int, at: datetime) -> None: ...
+    def reserve_send(*, user_id: int, at: datetime, interval: timedelta) -> bool: ...
+
+    @staticmethod
+    def release_send(
+        *, user_id: int, at: datetime, previous: datetime | None
+    ) -> None: ...
 
     @staticmethod
     def read_enabled(user_id: int) -> bool: ...

@@ -3,10 +3,13 @@ import hashlib
 import hmac
 import json
 import re
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from http import HTTPStatus
 
 import pytest
+from django.db import connection
+from django.test import Client
 from django.urls import reverse
 from freezegun import freeze_time
 
@@ -16,8 +19,10 @@ from ludamus.links.db.django.models import (
     ParleyConversationMember,
     ParleyMentionMail,
 )
+from ludamus.links.db.django.parley_mention_mail import DjangoParleyMentionMailer
 from ludamus.pacts.parley_mentions import ParleyMentionUnsubscribePayload
 from tests.integration.conftest import UserFactory
+from tests.integration.rendezvous import Rendezvous
 from tests.integration.utils import assert_response
 
 SECRET = "test-mentions-secret"
@@ -449,3 +454,71 @@ class TestUnsubscribe:
             context_data={"payload": None, "token": "broken", "done": method == "post"},
         )
         assert not ParleyMentionMail.objects.exists()
+
+
+def _hold_mails(monkeypatch, rendezvous):
+    # Every mail waits at the rendezvous first, after its throttle check has run.
+    send = DjangoParleyMentionMailer.send
+
+    def held_send(digest):
+        rendezvous()
+        return send(digest)
+
+    monkeypatch.setattr(DjangoParleyMentionMailer, "send", staticmethod(held_send))
+
+
+def _post_at_once(tokens):
+    def post(token):
+        try:
+            return _post(Client(), token)
+        finally:
+            connection.close()
+
+    with ThreadPoolExecutor(max_workers=len(tokens)) as pool:
+        futures = [pool.submit(post, token) for token in tokens]
+        return [future.result() for future in futures]
+
+
+@pytest.mark.postgres
+@pytest.mark.usefixtures("transactional_db", "mentions_secret")
+class TestDeliveriesSerialisePerRecipient:
+    def test_two_deliveries_at_once_mail_once(self, monkeypatch, mailoutbox, ola, kuba):
+        crew = _group("Friday crew", ola, kuba)
+        token = _sign(_claims(ola, [_mention(crew, kuba, f"<@{ola.pk}> dice?")]))
+        _hold_mails(monkeypatch, Rendezvous())
+
+        responses = _post_at_once([token, token])
+
+        assert len(mailoutbox) == 1
+        assert sorted(response.status_code for response in responses) == [
+            HTTPStatus.NO_CONTENT,
+            HTTPStatus.TOO_MANY_REQUESTS,
+        ]
+
+    def test_the_slot_is_committed_before_the_mail_goes_out(
+        self, monkeypatch, client, ola, kuba
+    ):
+        crew = _group("Friday crew", ola, kuba)
+        token = _sign(_claims(ola, [_mention(crew, kuba, f"<@{ola.pk}> dice?")]))
+        seen_by_others = []
+
+        def slot_taken():
+            try:
+                return ParleyMentionMail.objects.filter(
+                    user=ola, last_sent_at__isnull=False
+                ).exists()
+            finally:
+                connection.close()
+
+        def watched_send(_digest):
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                seen_by_others.append(pool.submit(slot_taken).result())
+            return True
+
+        monkeypatch.setattr(
+            DjangoParleyMentionMailer, "send", staticmethod(watched_send)
+        )
+
+        _post(client, token)
+
+        assert seen_by_others == [True]
