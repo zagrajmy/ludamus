@@ -17,7 +17,7 @@ import { SortTh } from "../../components/SortTh";
 import { StatusBadge } from "../../components/StatusBadge";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout, TabShell } from "../../layouts/Panel";
-import { Button, Pressable } from "../../tessera/Button";
+import { Button, HiddenSubmit } from "../../tessera/Button";
 import { Checkbox } from "../../tessera/Checkbox";
 import { Input } from "../../tessera/Input";
 import { Label } from "../../tessera/Label";
@@ -179,12 +179,12 @@ export default function Proposals(props: Props) {
             {t("Track")}
           </Label>
           <Select
-            bare
+            size="sm"
             id="track-scope"
             name="track"
             value={filters.track}
             onChange={(event) => visit({ track: event.target.value })}
-            className="min-w-0 max-w-full sm:max-w-xs px-3 py-1.5 border border-border rounded-lg text-sm bg-bg-secondary text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+            className="min-w-0 max-w-full sm:max-w-xs"
           >
             <option value="">{t("All tracks")}</option>
             <option value="multi">{t("Multiple tracks")}</option>
@@ -320,9 +320,7 @@ export default function Proposals(props: Props) {
               </div>
             ))}
             <div className="flex items-center gap-2">
-              <Pressable type="submit" className="sr-only">
-                {t("Filter")}
-              </Pressable>
+              <HiddenSubmit>{t("Filter")}</HiddenSubmit>
               <Link
                 href={`${base}/?status=all`}
                 className="px-4 py-2 text-foreground-muted hover:text-foreground-secondary text-sm"
@@ -343,8 +341,7 @@ export default function Proposals(props: Props) {
                 key={action}
                 type="button"
                 variant={variant}
-                size="btn"
-                className="text-sm"
+                size="btn-sm"
                 disabled={selected.length === 0 || busy}
                 onClick={() => bulk(action)}
               >

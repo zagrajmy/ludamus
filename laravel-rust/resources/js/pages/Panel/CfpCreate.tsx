@@ -73,15 +73,9 @@ export default function CfpCreate({ shell, chrome }: { shell: ShellProps; chrome
                 {t("Category Details")}
               </h3>
               <FieldScope name="name" error={error}>
-                <Label bare className="block text-sm font-medium text-foreground-secondary mb-1">
-                  {tc("place", "Name")}
-                </Label>
-                <Input
-                  bare
-                  className={`w-full border ${error !== undefined ? "border-danger" : "border-border"} rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-primary`}
-                  placeholder={t("e.g., RPG Sessions, Workshops, Lectures")}
-                />
-                <FieldError bare className="mt-1 text-sm text-danger" />
+                <Label look="legacy">{tc("place", "Name")}</Label>
+                <Input look="legacy" placeholder={t("e.g., RPG Sessions, Workshops, Lectures")} />
+                <FieldError look="legacy" />
               </FieldScope>
             </div>
           </div>

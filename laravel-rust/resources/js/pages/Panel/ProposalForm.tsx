@@ -137,14 +137,7 @@ function SessionFields({
                 </Field>
               )}
               <fieldset hidden={offered.length > 0 && duration !== CUSTOM}>
-                <Legend
-                  bare
-                  className={
-                    offered.length > 0
-                      ? "sr-only"
-                      : "block text-sm font-medium text-foreground-secondary mb-1"
-                  }
-                >
+                <Legend look="legacy" visuallyHidden={offered.length > 0}>
                   {offered.length > 0 ? t("Custom duration") : t("Duration")}
                 </Legend>
                 <div className="flex items-end gap-3">

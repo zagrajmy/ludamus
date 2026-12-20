@@ -12,10 +12,6 @@ import { FieldError, FieldScope, FormErrors } from "../../tessera/Field";
 import { Input } from "../../tessera/Input";
 import { Label } from "../../tessera/Label";
 
-const INPUT =
-  "w-full border border-border aria-invalid:border-danger rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-primary";
-const LABEL = "block text-sm font-medium text-foreground-secondary mb-1";
-
 /** Django's `panel/time-slot-edit.html`: one availability window's dates and times. */
 export default function TimeSlotEdit({
   shell,
@@ -82,11 +78,9 @@ export default function TimeSlotEdit({
                 {fields.map(([key, name, label, type]) => (
                   <FieldScope key={name} name={name} error={errors[name]}>
                     <div>
-                      <Label bare className={LABEL}>
-                        {label}
-                      </Label>
-                      <Input bare type={type} defaultValue={String(form[key])} className={INPUT} />
-                      <FieldError bare className="mt-1 text-sm text-danger" />
+                      <Label look="legacy">{label}</Label>
+                      <Input look="legacy" type={type} defaultValue={String(form[key])} />
+                      <FieldError look="legacy" />
                     </div>
                   </FieldScope>
                 ))}

@@ -17,7 +17,7 @@ import {
 import { ImportShell, formFields } from "../../components/ImportShell";
 import { type Translate, translator } from "../../i18n";
 import { type Chrome } from "../../layouts/Panel";
-import { Pressable } from "../../tessera/Button";
+import { Button, Pressable } from "../../tessera/Button";
 import { ConfirmDialog } from "../../tessera/Dialog";
 import { HiddenInput, Input } from "../../tessera/Input";
 import { Select } from "../../tessera/Select";
@@ -88,17 +88,20 @@ function ColumnKeyPicker({
                 </option>
               ))}
             </Select>
-            <Pressable
-              className="btn btn-secondary inline-flex items-center"
+            <Button
+              type="button"
+              variant="secondary"
+              size="btn"
+              icon={plusOutline}
+              className="gap-3"
               onClick={() => {
                 if (picked === "" || chosen.includes(picked)) return;
                 setChosen((held) => [...held, picked]);
                 setPicked("");
               }}
             >
-              <Icon icon={plusOutline} className="w-4 h-4 mr-1" />
               {t("Add")}
-            </Pressable>
+            </Button>
           </div>
         </div>
       )}
@@ -157,14 +160,17 @@ function RunTab({
     icon: typeof checkOutline,
     { primary = false, confirm = null }: { primary?: boolean; confirm?: string | null } = {},
   ) => (
-    <Pressable
+    <Button
+      type="button"
+      variant={primary ? "primary" : "secondary"}
+      size="btn"
+      icon={icon}
       disabled={busy}
-      className={`btn ${primary ? "btn-primary" : "btn-secondary"} flex items-center`}
+      className="flex gap-4"
       onClick={() => (confirm === null ? post(action) : setAsking({ action, message: confirm }))}
     >
-      <Icon icon={icon} className="w-4 h-4 mr-2" />
       {label}
-    </Pressable>
+    </Button>
   );
   return (
     <div className="space-y-6">
@@ -221,14 +227,9 @@ function RunTab({
           t={t}
         />
         <div className="flex justify-end">
-          <Pressable
-            type="submit"
-            disabled={busy}
-            className="btn btn-primary inline-flex items-center"
-          >
-            <Icon icon={checkOutline} className="w-4 h-4 mr-1" />
+          <Button size="btn" icon={checkOutline} disabled={busy} className="gap-3">
             {t("Save settings")}
-          </Pressable>
+          </Button>
         </div>
       </form>
       <div className="card max-w-3xl divide-y divide-border">

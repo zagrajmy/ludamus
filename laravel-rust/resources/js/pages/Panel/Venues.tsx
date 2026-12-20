@@ -9,7 +9,6 @@ import type { ShellProps } from "../../layouts/Shell";
 import { CsrfField } from "../../components/CsrfField";
 import { Icon } from "../../components/Icon";
 import {
-  bars3Outline,
   buildingOffice2Outline,
   clipboardDocumentOutline,
   documentDuplicateOutline,
@@ -33,14 +32,15 @@ import {
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout, TabShell } from "../../layouts/Panel";
 import { ActionDropdown } from "../../tessera/ActionDropdown";
-import { Button, Pressable } from "../../tessera/Button";
+import { Button, DragHandle, IconButton, Pressable } from "../../tessera/Button";
 import { ConfirmDialog } from "../../tessera/Dialog";
 import { InfoPopover } from "../../tessera/InfoPopover";
 
 type T = ReturnType<typeof translator>;
 
-const ICON_BUTTON =
-  "icon-btn icon-btn-clear text-foreground-muted group-hover:text-foreground-secondary group-focus-within:text-foreground-secondary hover:text-foreground";
+const ICON_TONE =
+  "text-foreground-muted group-hover:text-foreground-secondary group-focus-within:text-foreground-secondary hover:text-foreground";
+const ICON_BUTTON = `icon-btn icon-btn-clear ${ICON_TONE}`;
 
 function fill(template: string, values: Record<string, string>) {
   return Object.entries(values).reduce(
@@ -129,8 +129,6 @@ type TreeContext = {
 
 const ROW_CLASS =
   "block data-[grabbed]:rounded-lg data-[grabbed]:bg-bg-tertiary data-[grabbed]:ring-2 data-[grabbed]:ring-primary data-[dragging]:relative data-[dragging]:z-10 data-[dragging]:opacity-80";
-const HANDLE_CLASS =
-  "icon-btn icon-btn-clear cursor-grab touch-none text-foreground-muted active:cursor-grabbing";
 
 function SpaceNode({
   node,
@@ -162,28 +160,24 @@ function SpaceNode({
       <div className="group flex items-center justify-between gap-2 rounded-lg px-1.5 py-1 hover:bg-bg-tertiary">
         <div className="flex min-w-0 flex-1 items-center gap-2">
           {isLeaf ? (
-            <Pressable
+            <DragHandle
               data-drag-handle
-              className={HANDLE_CLASS}
+              pointerDrag
               aria-describedby="space-reorder-keys"
-              aria-label={fill(t.t("Reorder %(name)s"), { name: node.name })}
+              label={fill(t.t("Reorder %(name)s"), { name: node.name })}
               {...keys}
-            >
-              <Icon icon={bars3Outline} className="w-4 h-4" />
-            </Pressable>
+            />
           ) : (
-            <Pressable
+            <DragHandle
               data-drag-handle
-              className={HANDLE_CLASS}
+              pointerDrag
               aria-expanded={expanded}
               aria-controls={childrenId}
               aria-describedby="space-branch-keys"
-              aria-label={fill(t.t("Reorder or toggle %(name)s"), { name: node.name })}
+              label={fill(t.t("Reorder or toggle %(name)s"), { name: node.name })}
               onClick={() => setExpanded(!expanded)}
               {...keys}
-            >
-              <Icon icon={bars3Outline} className="w-4 h-4" />
-            </Pressable>
+            />
           )}
           {isLeaf ? (
             <>
@@ -255,16 +249,17 @@ function SpaceNode({
             </a>
           ) : (
             <>
-              <Pressable
-                className={ICON_BUTTON}
+              <IconButton
+                look="clear"
+                icon={plusOutline}
+                iconClassName="w-4 h-4"
+                className={ICON_TONE}
                 disabled
                 focusableWhenDisabled
                 title={context.noChildrenReason}
                 aria-describedby={`no-children-${node.id}`}
-                aria-label={fill(t.t("Add a space inside %(name)s"), { name: node.name })}
-              >
-                <Icon icon={plusOutline} className="w-4 h-4" />
-              </Pressable>
+                label={fill(t.t("Add a space inside %(name)s"), { name: node.name })}
+              />
               <span id={`no-children-${node.id}`} className="sr-only">
                 {context.noChildrenReason}
               </span>

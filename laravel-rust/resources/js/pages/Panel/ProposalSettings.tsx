@@ -14,10 +14,6 @@ import { Field } from "../../tessera/Field";
 import { Input } from "../../tessera/Input";
 import { Label } from "../../tessera/Label";
 
-const LABEL = "block text-sm font-medium text-foreground-secondary mb-1";
-const INPUT =
-  "w-full border border-border rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-primary";
-
 /** Django's `panel/proposal-settings.html`: the Call for proposals tab. */
 export default function ProposalSettings({
   shell,
@@ -79,29 +75,27 @@ export default function ProposalSettings({
                 <div className="space-y-6">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
                     <div>
-                      <Label bare className={LABEL} htmlFor="id_proposal_start_time">
+                      <Label look="legacy" htmlFor="id_proposal_start_time">
                         {t("Proposals Open")}
                       </Label>
                       <Input
-                        bare
+                        look="legacy"
                         id="id_proposal_start_time"
                         name="proposal_start_time"
                         type="datetime-local"
                         defaultValue={settings.startTime}
-                        className={INPUT}
                       />
                     </div>
                     <div>
-                      <Label bare className={LABEL} htmlFor="id_proposal_end_time">
+                      <Label look="legacy" htmlFor="id_proposal_end_time">
                         {t("Proposals Close")}
                       </Label>
                       <Input
-                        bare
+                        look="legacy"
                         id="id_proposal_end_time"
                         name="proposal_end_time"
                         type="datetime-local"
                         defaultValue={settings.endTime}
-                        className={INPUT}
                       />
                     </div>
                   </div>

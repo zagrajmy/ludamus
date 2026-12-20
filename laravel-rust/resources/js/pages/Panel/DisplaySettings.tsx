@@ -1,4 +1,4 @@
-import { Link, router } from "@inertiajs/react";
+import { router } from "@inertiajs/react";
 import { type FormEvent, useState } from "react";
 
 import type { DisplayField } from "../../generated/DisplayField";
@@ -92,12 +92,14 @@ export default function DisplaySettings({
                       "Every session field is private. Mark a field as shown on the public session card to make it available here.",
                     )}
                   </p>
-                  <Link
-                    className="btn btn-secondary text-sm"
+                  <Button
                     href={`/panel/event/${slug}/cfp/session-fields/`}
+                    visit
+                    variant="secondary"
+                    size="btn-sm"
                   >
                     {t("Go to session fields")}
-                  </Link>
+                  </Button>
                 </>
               ) : (
                 <p className="text-sm text-foreground-muted italic">

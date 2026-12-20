@@ -6,12 +6,11 @@ import type { ImportLogItem } from "../../generated/ImportLogItem";
 import type { ImportLogState } from "../../generated/ImportLogState";
 import type { ShellProps } from "../../layouts/Shell";
 
-import { Icon } from "../../components/Icon";
 import { arrowPathOutline } from "../../components/icons";
 import { ImportShell } from "../../components/ImportShell";
 import { type Translate, translator } from "../../i18n";
 import { type Chrome } from "../../layouts/Panel";
-import { Button, Pressable } from "../../tessera/Button";
+import { Button } from "../../tessera/Button";
 import { Input } from "../../tessera/Input";
 
 const STATUSES = ["all", "skipped", "success"] as const;
@@ -71,14 +70,17 @@ function LogTab({
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <nav className="flex flex-wrap gap-2" aria-label={t("Status filter")}>
           {STATUSES.map((status) => (
-            <Link
+            <Button
               key={status}
               href={pillUrl(base, status, state.search)}
+              visit
+              variant="secondary"
+              size="btn-sm"
               aria-current={state.status === status ? "page" : undefined}
-              className={`btn btn-secondary text-sm ${state.status === status ? "font-semibold underline" : ""}`}
+              className={state.status === status ? "font-semibold underline" : undefined}
             >
               {labels[status]}
-            </Link>
+            </Button>
           ))}
         </nav>
         <form method="get" onSubmit={search} className="flex items-center gap-2" role="search">
@@ -93,7 +95,7 @@ function LogTab({
             placeholder={t("Search title or display name")}
             className="w-auto"
           />
-          <Button variant="secondary" size="btn" className="text-sm">
+          <Button variant="secondary" size="btn-sm">
             {t("Search")}
           </Button>
           {state.search !== "" && (
@@ -141,14 +143,17 @@ function LogTab({
                       </pre>
                     </details>
                   </div>
-                  <Pressable
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="btn"
+                    icon={arrowPathOutline}
                     disabled={busy}
                     onClick={() => act("retry-entry", entry)}
-                    className="btn btn-secondary inline-flex shrink-0 items-center"
+                    className="shrink-0 gap-3"
                   >
-                    <Icon icon={arrowPathOutline} className="w-4 h-4 mr-1" />
                     {t("Retry")}
-                  </Pressable>
+                  </Button>
                 </div>
               </li>
             ))}
@@ -180,20 +185,25 @@ function LogTab({
                   </div>
                   {entry.sessionId !== null && (
                     <div className="flex flex-wrap items-center gap-2 shrink-0">
-                      <Link
-                        className="btn btn-secondary inline-flex items-center"
+                      <Button
                         href={`/panel/event/${slug}/proposals/${entry.sessionId}/`}
+                        visit
+                        variant="secondary"
+                        size="btn"
                       >
                         {t("View proposal")}
-                      </Link>
-                      <Pressable
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="btn"
+                        icon={arrowPathOutline}
                         disabled={busy}
                         onClick={() => act("reimport-entry", entry)}
-                        className="btn btn-secondary inline-flex items-center"
+                        className="gap-3"
                       >
-                        <Icon icon={arrowPathOutline} className="w-4 h-4 mr-1" />
                         {t("Reimport")}
-                      </Pressable>
+                      </Button>
                     </div>
                   )}
                 </div>
