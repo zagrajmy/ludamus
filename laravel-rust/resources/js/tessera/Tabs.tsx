@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { MouseEvent, ReactNode } from "react";
 
 import { Link } from "@inertiajs/react";
 
@@ -60,13 +60,18 @@ export function Tabs({
   );
 }
 
-/** Django's `{% tab %}`: one tab of `Tabs`, a link to the tab's page. */
+/**
+ * Django's `{% tab %}`: one tab of `Tabs`, a link to the tab's page, an Inertia visit. A tab that
+ * switches a view in place (`pushState`) passes `onClick` and calls `preventDefault()`, which
+ * stops the visit.
+ */
 export function Tab({
   tabKey,
   href,
   active,
   variant = "underline",
   icon,
+  onClick,
   children,
 }: {
   tabKey: string;
@@ -74,10 +79,18 @@ export function Tab({
   active: boolean;
   variant?: Variant;
   icon?: IconData;
+  onClick?: (event: MouseEvent) => void;
   children: ReactNode;
 }) {
   return (
-    <Link href={href} role="tab" aria-selected={active} data-tab={tabKey} className={TAB[variant]}>
+    <Link
+      href={href}
+      role="tab"
+      aria-selected={active}
+      data-tab={tabKey}
+      className={TAB[variant]}
+      onClick={onClick}
+    >
       {icon && <Icon icon={icon} className="w-4 h-4" />}
       {children}
     </Link>

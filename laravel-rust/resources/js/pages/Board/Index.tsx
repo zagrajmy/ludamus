@@ -15,13 +15,13 @@ import {
   magnifyingGlassOutline,
   mapPinMini,
   megaphoneOutline,
-  plusMini,
+  plusOutline,
   userMini,
 } from "../../components/icons";
 import { Pagination } from "../../components/Pagination";
 import { translator } from "../../i18n";
 import { Shell, type ShellProps } from "../../layouts/Shell";
-import { Pressable } from "../../tessera/Button";
+import { Button, Pressable } from "../../tessera/Button";
 import { Checkbox } from "../../tessera/Checkbox";
 import { Field } from "../../tessera/Field";
 import { HiddenInput, Input } from "../../tessera/Input";
@@ -223,14 +223,13 @@ export default function Index({
           </div>
           <div className="flex flex-wrap gap-2">
             {signedIn && (
-              <Link href="/board/mine/" className="btn btn-secondary px-4 py-2 text-sm">
+              <Button href="/board/mine/" visit variant="secondary">
                 {t("My listings")}
-              </Link>
+              </Button>
             )}
-            <Link href="/board/create/" className="btn btn-primary px-4 py-2 text-sm">
-              <Icon icon={plusMini} className="size-4" />
+            <Button href="/board/create/" visit icon={plusOutline}>
               {t("Add listing")}
-            </Link>
+            </Button>
           </div>
         </div>
         <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
@@ -309,9 +308,9 @@ export default function Index({
                 <p className="font-semibold text-foreground">
                   {t("No listings match these filters")}
                 </p>
-                <Link href="/board/" className="btn btn-secondary px-4 py-2 text-sm">
+                <Button href="/board/" visit variant="secondary">
                   {t("Clear filters")}
-                </Link>
+                </Button>
               </div>
             ) : (
               <div className="flex flex-col items-center gap-3 rounded-2xl bg-bg-secondary p-8 text-center">

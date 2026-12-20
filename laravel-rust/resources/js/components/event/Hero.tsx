@@ -12,12 +12,12 @@ import {
   checkCircleMini,
   clockMini,
   lightBulbMini,
-  mapPinMini,
   mapMini,
+  mapPinMini,
   printerMini,
   queueListMini,
+  ticketOutline,
   userPlusMini,
-  ticketMini,
 } from "../icons";
 
 export type { Hero, StatusPill };
@@ -237,7 +237,7 @@ export function EventHero({
             </div>
             <div className="flex flex-wrap gap-3 [&>.btn]:whitespace-nowrap max-sm:[&>.btn]:grow max-sm:[&>.btn]:basis-44 lg:row-start-3 print:hidden">
               {hero.tickets.onSale && (
-                <Button href={`/event/${hero.slug}/tickets/`} size="lg" icon={ticketMini}>
+                <Button href={`/event/${hero.slug}/tickets/`} size="lg" icon={ticketOutline}>
                   {t("Buy tickets")}
                 </Button>
               )}
@@ -253,7 +253,7 @@ export function EventHero({
                   href="/crowd/profile/tickets/"
                   size="lg"
                   variant="secondary"
-                  icon={ticketMini}
+                  icon={ticketOutline}
                 >
                   {n("Your ticket", "Your tickets (%(counter)s)", hero.tickets.viewerTickets, {
                     counter: hero.tickets.viewerTickets,
@@ -266,7 +266,7 @@ export function EventHero({
                     href={`/event/${hero.slug}/tickets/`}
                     size="lg"
                     variant="secondary"
-                    icon={ticketMini}
+                    icon={ticketOutline}
                   >
                     {t("Tickets")}
                   </Button>

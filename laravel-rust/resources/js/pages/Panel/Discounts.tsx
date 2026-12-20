@@ -282,7 +282,7 @@ export default function Discounts({
                 <p className="text-foreground-muted mb-4">
                   {t("No facilitators match your filters.")}
                 </p>
-                <Button href={`${base}/`} variant="secondary">
+                <Button href={`${base}/`} visit variant="secondary">
                   {t("Clear filters")}
                 </Button>
               </>

@@ -37,12 +37,9 @@ function OwnResponseNote({ id, own, t }: { id: number; own: OwnResponse; t: Tran
     return (
       <>
         {note(t("The author invited you to their party. Accept the invitation to swap contacts."))}
-        <Link
-          href="/crowd/profile/parties/"
-          className="btn btn-primary px-4 py-2 text-sm justify-center"
-        >
+        <Button href="/crowd/profile/parties/" visit className="w-full justify-center">
           {t("See the invitation")}
-        </Link>
+        </Button>
       </>
     );
   }
@@ -272,21 +269,25 @@ export default function Detail({
             )}
             {card.status === "closed" && <div>{button("reopen", t("Reopen listing"))}</div>}
             <div>
-              <Link
+              <Button
                 href={`/board/${card.id}/edit/`}
-                className="btn btn-secondary px-4 py-2 text-sm"
+                visit
+                variant="secondary"
+                className="w-full justify-center"
               >
                 {t("Edit listing")}
-              </Link>
+              </Button>
             </div>
             {card.status !== "draft" && (
               <div>
-                <Link
+                <Button
                   href={`/board/${card.id}/responses/`}
-                  className="btn btn-secondary px-4 py-2 text-sm"
+                  visit
+                  variant="secondary"
+                  className="w-full justify-center"
                 >
                   {t("Interested (%(count)s)", { count: listing.waitingCount ?? 0 })}
-                </Link>
+                </Button>
               </div>
             )}
           </section>

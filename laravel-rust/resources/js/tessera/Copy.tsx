@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 
 import { Icon } from "../components/Icon";
 import { clipboardDocumentOutline } from "../components/icons";
@@ -9,27 +9,63 @@ import { cx } from "./cx";
 const POPOVER =
   "pointer-events-none absolute bottom-full left-1/2 z-10 mb-2 -translate-x-1/2 whitespace-nowrap rounded-md bg-bg-secondary px-2 py-1 text-xs font-medium tracking-[0.01em] text-foreground shadow-(--shadow-card) ring-1 ring-border origin-bottom opacity-0 scale-90 translate-y-0.5 transition duration-150 ease-out data-[show]:opacity-100 data-[show]:scale-100 data-[show]:translate-y-0 data-[show]:duration-300 data-[show]:ease-spring-a-bit";
 
-/** Django's `tessera_copy_popover`: the "Copied!" bubble a copy control announces. */
+/** Django's `copy.ts` `FEEDBACK_MS`: how long "Copied!" stays up. */
+const FEEDBACK_MS = 1500;
+
+/**
+ * Django's `tessera_copy_popover`: the "Copied!" bubble a copy control announces. The words stay
+ * through the fade-out, as `copy.ts` keeps them, and go once it ends, so the next copy is
+ * announced again.
+ */
 function CopyPopover({ copied }: { copied: boolean }) {
   const { t } = useT();
+  const [said, setSaid] = useState(false);
+  if (copied && !said) {
+    setSaid(true);
+  }
   return (
-    <span role="status" aria-live="polite" data-show={copied ? "" : undefined} className={POPOVER}>
-      {copied ? t("Copied!") : ""}
+    <span
+      role="status"
+      aria-live="polite"
+      data-show={copied ? "" : undefined}
+      className={POPOVER}
+      onTransitionEnd={() => {
+        if (!copied) setSaid(false);
+      }}
+    >
+      {said ? t("Copied!") : ""}
     </span>
   );
 }
 
-function useCopy(): [boolean, (text: string) => void] {
+/**
+ * Django's `copy.ts`: write to the clipboard, then show the bubble for `FEEDBACK_MS`; a copy
+ * while it shows starts the time again. A clipboard that is missing (an insecure context) or
+ * refuses shows nothing and leaves a trace in the console. `onDone` runs when the bubble goes.
+ */
+function useCopy(onDone?: () => void): [boolean, (text: string) => void] {
   const [copied, setCopied] = useState(false);
-  return [
-    copied,
-    (text) => {
-      void navigator.clipboard.writeText(text).then(() => {
+  const timer = useRef<number | undefined>(undefined);
+  const copy = (text: string) => {
+    if (!("clipboard" in navigator)) {
+      console.error("Clipboard API unavailable");
+      return;
+    }
+    navigator.clipboard.writeText(text).then(
+      () => {
         setCopied(true);
-        window.setTimeout(() => setCopied(false), 1600);
-      });
-    },
-  ];
+        window.clearTimeout(timer.current);
+        timer.current = window.setTimeout(() => {
+          setCopied(false);
+          onDone?.();
+        }, FEEDBACK_MS);
+      },
+      (error: unknown) => {
+        console.error("Copy failed:", error);
+      },
+    );
+  };
+  return [copied, copy];
 }
 
 /**
@@ -102,17 +138,20 @@ export function Copy({
   text,
   variant = "button",
   origin = false,
+  onDone,
   className,
   children,
 }: {
   text: string;
   variant?: keyof typeof COPY_LOOKS;
   origin?: boolean;
+  /** Runs when the "Copied!" bubble goes, so never after a failed copy (Django's save prompt). */
+  onDone?: () => void;
   /** Django's `class`: page layout around the control (`w-auto`). */
   className?: string;
   children: ReactNode;
 }) {
-  const [copied, copy] = useCopy();
+  const [copied, copy] = useCopy(onDone);
   return (
     <Pressable
       className={cx(COPY_LOOKS[variant], className)}

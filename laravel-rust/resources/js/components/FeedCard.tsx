@@ -1,12 +1,10 @@
-import { useState } from "react";
-
 import type { Attendance } from "../generated/Attendance";
 import type { DateLeaf } from "../generated/DateLeaf";
 import type { FeedItem } from "../generated/FeedItem";
 import type { IconData } from "./Icon";
 
 import { useT } from "../i18n";
-import { Pressable } from "../tessera/Button";
+import { Copy } from "../tessera/Copy";
 import { Icon } from "./Icon";
 import {
   clipboardDocumentSolid,
@@ -205,29 +203,11 @@ function attendanceLabel(attendance: Attendance, { t, n }: ReturnType<typeof use
 }
 
 function CopyShareLink({ path }: { path: string }) {
-  const { t } = useT();
-  const [copied, setCopied] = useState(false);
   return (
-    <Pressable
-      className="btn btn-secondary text-sm w-full"
-      onClick={() => {
-        void navigator.clipboard.writeText(`${window.location.origin}${path}`).then(() => {
-          setCopied(true);
-          window.setTimeout(() => setCopied(false), 1600);
-        });
-      }}
-    >
+    <Copy text={path} origin>
       <Icon icon={clipboardDocumentSolid} className="h-4 w-4 flex-shrink-0" />
       <span className="truncate">{path}</span>
-      <span
-        role="status"
-        aria-live="polite"
-        data-show={copied ? "" : undefined}
-        className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-2 -translate-x-1/2 whitespace-nowrap rounded-md bg-bg-secondary px-2 py-1 text-xs font-medium tracking-[0.01em] text-foreground shadow-(--shadow-card) ring-1 ring-border origin-bottom opacity-0 scale-90 translate-y-0.5 transition duration-150 ease-out data-[show]:opacity-100 data-[show]:scale-100 data-[show]:translate-y-0 data-[show]:duration-300 data-[show]:ease-spring-a-bit"
-      >
-        {copied ? t("Copied!") : ""}
-      </span>
-    </Pressable>
+    </Copy>
   );
 }
 

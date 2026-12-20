@@ -8,13 +8,13 @@ import { CheckboxToggle } from "../../tessera/Checkbox";
 import { Input } from "../../tessera/Input";
 import { Label } from "../../tessera/Label";
 import { Select } from "../../tessera/Select";
-import { Tabs } from "../../tessera/Tabs";
+import { Tab, Tabs } from "../../tessera/Tabs";
 import { Icon } from "../Icon";
 import {
   adjustmentsHorizontalMini,
-  listBulletMini,
+  listBulletOutline,
   magnifyingGlassMini,
-  tableCellsMini,
+  tableCellsOutline,
   xMarkMini,
 } from "../icons";
 import { Combobox } from "./Combobox";
@@ -31,9 +31,6 @@ export type View = "list" | "rooms";
 
 const LABEL = "text-xs font-bold uppercase tracking-widest text-foreground-muted";
 const FILTER_INPUT = "filter-input transition-[border-color,box-shadow] duration-150";
-const TAB =
-  "flex items-center gap-1.5 rounded-xl px-3 py-1.5 sm:py-2 text-sm font-semibold whitespace-nowrap text-foreground-muted transition-colors hover:text-foreground aria-selected:bg-bg-secondary aria-selected:text-foreground aria-selected:shadow-sm";
-
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled], [type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -374,28 +371,33 @@ function ViewTabs({
   onView: (view: View) => void;
 }) {
   const { t } = useT();
-  const tabs: { key: View; href: string; label: string; icon: typeof listBulletMini }[] = [
-    { key: "list", href: `/event/${slug}/`, label: t("List"), icon: listBulletMini },
-    { key: "rooms", href: `/event/${slug}/?view=rooms`, label: t("Rooms"), icon: tableCellsMini },
+  const tabs: { key: View; href: string; label: string; icon: typeof listBulletOutline }[] = [
+    { key: "list", href: `/event/${slug}/`, label: t("List"), icon: listBulletOutline },
+    {
+      key: "rooms",
+      href: `/event/${slug}/?view=rooms`,
+      label: t("Rooms"),
+      icon: tableCellsOutline,
+    },
   ];
   return (
     <div className="flex">
       <Tabs variant="segment" label={t("Schedule view")}>
         {tabs.map((tab) => (
-          <a
+          <Tab
             key={tab.key}
-            className={TAB}
-            role="tab"
+            tabKey={tab.key}
+            variant="segment"
             href={tab.href}
-            aria-selected={view === tab.key}
+            active={view === tab.key}
+            icon={tab.icon}
             onClick={(event) => {
               event.preventDefault();
               onView(tab.key);
             }}
           >
-            <Icon icon={tab.icon} className="size-4" />
             <span className="sr-only sm:not-sr-only">{tab.label}</span>
-          </a>
+          </Tab>
         ))}
       </Tabs>
     </div>

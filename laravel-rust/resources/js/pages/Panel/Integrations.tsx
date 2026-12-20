@@ -26,7 +26,7 @@ export default function Integrations({
   const slug = chrome.event.slug;
   const base = `/panel/event/${slug}/settings/integrations`;
   const create = (
-    <Button href={`${base}/add/`} icon={plusOutline}>
+    <Button href={`${base}/add/`} visit icon={plusOutline}>
       {t("New integration")}
     </Button>
   );

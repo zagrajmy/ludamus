@@ -10,16 +10,33 @@ import type { InboxCase } from "../../generated/InboxCase";
 import type { Pages } from "../../generated/Pages";
 import type { Translate } from "../../i18n";
 
-import { Icon } from "../../components/Icon";
-import { arrowLeftMini, inboxOutline } from "../../components/icons";
+import { Icon, type IconData } from "../../components/Icon";
+import {
+  arrowLeftMini,
+  checkCircleOutline,
+  clockOutline,
+  inboxOutline,
+  paperAirplaneOutline,
+} from "../../components/icons";
 import { Pagination } from "../../components/Pagination";
 import { translator } from "../../i18n";
-import { INPUT } from "../../layouts/Profile";
 import { Shell, type ShellProps } from "../../layouts/Shell";
+import { Button } from "../../tessera/Button";
+import { Field, FormErrors } from "../../tessera/Field";
+import { Input } from "../../tessera/Input";
+import { Legend } from "../../tessera/Label";
+import { ChoiceList, ChoiceOption } from "../../tessera/Radio";
+import { Select } from "../../tessera/Select";
+import { Tab, Tabs } from "../../tessera/Tabs";
+import { Textarea } from "../../tessera/Textarea";
 
 type T = Translate["t"];
 
-const LABEL = "block text-sm font-medium text-foreground-secondary mb-1";
+const TAB_ICONS: Record<CaseStatus, IconData> = {
+  open: inboxOutline,
+  waiting: clockOutline,
+  closed: checkCircleOutline,
+};
 const BASE = "/staff/cases/";
 
 const kindLabel = (kind: CaseKind, t: T): string =>
@@ -68,24 +85,21 @@ function CaseList({
       <h1 id="cases-heading" className="text-2xl font-bold text-foreground">
         {t("Cases")}
       </h1>
-      <div
-        role="tablist"
-        aria-label={t("Case status")}
-        className="flex gap-1 rounded-xl bg-bg-tertiary p-1"
-      >
+      <Tabs variant="segment" label={t("Case status")}>
         {tabs.map((tab) => (
-          <Link
+          <Tab
             key={tab.status}
+            tabKey={tab.status}
+            variant="segment"
             href={`${BASE}?status=${tab.status}`}
-            role="tab"
-            aria-selected={tab.status === status}
-            className="flex-1 rounded-lg px-3 py-1.5 text-center text-sm font-semibold text-foreground-secondary aria-selected:bg-bg-secondary aria-selected:text-foreground aria-selected:shadow-sm"
+            active={tab.status === status}
+            icon={TAB_ICONS[tab.status]}
           >
             {statusLabel(tab.status, t)}{" "}
             <span className="font-normal text-foreground-muted">{tab.count}</span>
-          </Link>
+          </Tab>
         ))}
-      </div>
+      </Tabs>
       {cases.length > 0 ? (
         <>
           <ul className="flex flex-col gap-1">
@@ -145,8 +159,6 @@ function DecisionForm({ detail, t }: { detail: CaseDetail; t: T }) {
       typeof router.reload
     >[0]);
   };
-  const error = (key: string) =>
-    form.errors[key] ? <p className="mt-1 text-sm text-danger">{form.errors[key]}</p> : null;
   return (
     <form
       method="post"
@@ -155,116 +167,74 @@ function DecisionForm({ detail, t }: { detail: CaseDetail; t: T }) {
       onChange={preview}
       className="flex flex-col gap-3"
     >
-      {form.errors.__all__ && (
-        <p role="alert" className="text-sm text-danger">
-          {form.errors.__all__}
-        </p>
-      )}
-      <fieldset>
-        <legend className={LABEL}>{t("Decision")}</legend>
-        <div className="flex flex-col gap-1">
-          {detail.decisions.map((choice) => (
-            <label key={choice.value} className="flex items-center gap-2 text-sm">
-              <input
+      <FormErrors errors={[form.errors.__all__]} />
+      <div className="flex gap-y-0.5 not-last:mb-4 flex-col">
+        <fieldset>
+          <Legend>{t("Decision")}</Legend>
+          <ChoiceList>
+            {detail.decisions.map((choice, index) => (
+              <ChoiceOption
+                key={choice.value}
                 type="radio"
+                id={`id_decision_${index}`}
                 name="decision"
                 value={choice.value}
                 checked={decision === choice.value}
                 onChange={() => setDecision(choice.value)}
-              />
-              {choice.label}
-            </label>
-          ))}
-        </div>
-      </fieldset>
-      <div>
-        <label htmlFor="id_ground" className={LABEL}>
-          {t("Ground")}
-        </label>
-        <select id="id_ground" name="ground" defaultValue={form.ground} className={INPUT}>
+              >
+                {choice.label}
+              </ChoiceOption>
+            ))}
+          </ChoiceList>
+        </fieldset>
+      </div>
+      <Field name="ground" label={t("Ground")}>
+        <Select defaultValue={form.ground}>
           <option value="">{t("None: no action")}</option>
           {detail.grounds.map((choice) => (
             <option key={choice.value} value={choice.value}>
               {choice.label}
             </option>
           ))}
-        </select>
-      </div>
-      <div>
-        <label htmlFor="id_legal_provision" className={LABEL}>
-          {t("Provision of law")}
-        </label>
-        <input
-          id="id_legal_provision"
-          name="legal_provision"
-          defaultValue={form.legalProvision}
-          maxLength={255}
-          aria-describedby="id_legal_provision_help"
-          className={INPUT}
-        />
-        {error("legal_provision")}
-        <p id="id_legal_provision_help" className="mt-1 text-xs text-foreground-muted">
-          {t("With illegal content as the ground, e.g. art. 190 § 1 k.k.")}
-        </p>
-      </div>
-      <div>
-        <label htmlFor="id_suspended_until" className={LABEL}>
-          {t("Suspended until")}
-        </label>
-        <input
-          id="id_suspended_until"
-          name="suspended_until"
-          type="date"
-          defaultValue={form.suspendedUntil}
-          aria-describedby="id_suspended_until_help"
-          className={INPUT}
-        />
-        {error("suspended_until")}
-        <p id="id_suspended_until_help" className="mt-1 text-xs text-foreground-muted">
-          {t("For a suspension: its last day.")}
-        </p>
-      </div>
-      <div>
-        <label htmlFor="id_decision_text" className={LABEL}>
-          {t("Decision text")}
-        </label>
-        <textarea
-          id="id_decision_text"
-          name="decision_text"
-          rows={4}
-          required
-          maxLength={5000}
-          defaultValue={form.decisionText}
-          aria-invalid={form.errors.decision_text ? true : undefined}
-          aria-describedby="id_decision_text_help"
-          className={INPUT}
-        />
-        {error("decision_text")}
-        <p id="id_decision_text_help" className="mt-1 text-xs text-foreground-muted">
-          {t(
-            "The reporter and the person affected both read it. Give the facts; never name the reporter.",
-          )}
-        </p>
-      </div>
+        </Select>
+      </Field>
+      <Field
+        name="legal_provision"
+        label={t("Provision of law")}
+        help={t("With illegal content as the ground, e.g. art. 190 § 1 k.k.")}
+        error={form.errors.legal_provision}
+      >
+        <Input defaultValue={form.legalProvision} maxLength={255} />
+      </Field>
+      <Field
+        name="suspended_until"
+        label={t("Suspended until")}
+        help={t("For a suspension: its last day.")}
+        error={form.errors.suspended_until}
+      >
+        <Input type="date" defaultValue={form.suspendedUntil} />
+      </Field>
+      <Field
+        name="decision_text"
+        label={t("Decision text")}
+        required
+        help={t(
+          "The reporter and the person affected both read it. Give the facts; never name the reporter.",
+        )}
+        error={form.errors.decision_text}
+      >
+        <Textarea maxLength={5000} defaultValue={form.decisionText} />
+      </Field>
       {detail.notices.length > 0 && (
-        <div>
-          <label htmlFor="id_affected_account" className={LABEL}>
-            {t("Account affected")}
-          </label>
-          <input
-            id="id_affected_account"
-            name="affected_account"
-            defaultValue={form.affectedAccount}
-            maxLength={255}
-            aria-describedby="id_affected_account_help"
-            className={INPUT}
-          />
-          <p id="id_affected_account_help" className="mt-1 text-xs text-foreground-muted">
-            {t(
-              "Username, slug or email of the account whose content this is; it gets the statement of reasons.",
-            )}
-          </p>
-        </div>
+        <Field
+          name="affected_account"
+          label={t("Account affected")}
+          help={t(
+            "Username, slug or email of the account whose content this is; it gets the statement of reasons.",
+          )}
+        >
+          <Input defaultValue={form.affectedAccount} maxLength={255} />
+        </Field>
       )}
       <div
         aria-live="polite"
@@ -279,9 +249,7 @@ function DecisionForm({ detail, t }: { detail: CaseDetail; t: T }) {
           <p>{t("None: with no action taken, only the reporters hear the outcome.")}</p>
         )}
       </div>
-      <button type="submit" className="btn btn-primary px-4 py-2 text-sm">
-        {t("Confirm decision")}
-      </button>
+      <Button>{t("Confirm decision")}</Button>
       <p className="text-xs text-foreground-muted">
         {t(
           "Reporters hear the outcome and the person affected gets the statement of reasons by email, as from the admin. Removed chat messages are deleted for everyone.",
@@ -327,30 +295,19 @@ function Detail({ detail, t }: { detail: CaseDetail; t: T }) {
             onSubmit={post}
             className="flex flex-wrap items-end gap-2"
           >
-            <div>
-              <label htmlFor="id_assignee" className={LABEL}>
-                {t("Handled by")}
-              </label>
-              <select
-                id="id_assignee"
-                name="assignee"
-                defaultValue={detail.assigneeId === null ? "" : String(detail.assigneeId)}
-                className={INPUT}
-              >
+            <Field name="assignee" label={t("Handled by")}>
+              <Select defaultValue={detail.assigneeId === null ? "" : String(detail.assigneeId)}>
                 <option value="">{t("Nobody")}</option>
                 {detail.staff.map((member) => (
                   <option key={member.value} value={member.value}>
                     {member.label}
                   </option>
                 ))}
-              </select>
-            </div>
-            <button
-              type="submit"
-              className="btn btn-secondary px-3 py-1.5 text-xs gap-1.5 rounded-xl"
-            >
+              </Select>
+            </Field>
+            <Button variant="secondary" size="sm" fullWidthMobile={false}>
               {t("Assign case")}
-            </button>
+            </Button>
           </form>
         </header>
         <section aria-labelledby="thread-heading" className="flex flex-col gap-3">
@@ -405,23 +362,18 @@ function Detail({ detail, t }: { detail: CaseDetail; t: T }) {
               onSubmit={post}
               className="flex flex-col gap-2 rounded-2xl border border-border bg-bg-secondary p-3"
             >
-              <label htmlFor="id_body" className={LABEL}>
-                {t("Reply as the staff address")}
-              </label>
-              <textarea
-                id="id_body"
+              <Field
                 name="body"
-                rows={4}
+                label={t("Reply as the staff address")}
                 required
-                maxLength={10000}
-                aria-invalid={detail.replyError ? true : undefined}
-                className={INPUT}
-              />
-              {detail.replyError && <p className="text-sm text-danger">{detail.replyError}</p>}
+                error={detail.replyError || undefined}
+              >
+                <Textarea maxLength={10000} />
+              </Field>
               <div className="flex flex-wrap justify-end gap-2">
-                <button type="submit" className="btn btn-primary px-4 py-2 text-sm">
+                <Button icon={paperAirplaneOutline} fullWidthMobile={false}>
                   {t("Send by email")}
-                </button>
+                </Button>
               </div>
             </form>
           )}
@@ -526,9 +478,9 @@ function Detail({ detail, t }: { detail: CaseDetail; t: T }) {
             <DecisionForm key={detail.id} detail={detail} t={t} />
           ) : detail.status !== "closed" ? (
             <form method="post" action={`${BASE}${detail.id}/do/close`} onSubmit={post}>
-              <button type="submit" className="btn btn-secondary px-4 py-2 text-sm">
+              <Button variant="secondary" fullWidthMobile={false}>
                 {t("Close case")}
-              </button>
+              </Button>
             </form>
           ) : (
             !detail.verdict && (

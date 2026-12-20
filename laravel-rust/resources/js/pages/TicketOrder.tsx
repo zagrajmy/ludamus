@@ -3,8 +3,7 @@ import { useEffect } from "react";
 
 import type { OrderPage } from "../generated/OrderPage";
 
-import { Icon } from "../components/Icon";
-import { ticketMini, userPlusMini } from "../components/icons";
+import { ticketMini, ticketOutline, userPlusOutline } from "../components/icons";
 import { TicketCard } from "../components/TicketCard";
 import { type Translate, translator } from "../i18n";
 import { Shell, type ShellProps } from "../layouts/Shell";
@@ -72,12 +71,7 @@ function Explanation({ page, tr }: { page: OrderPage; tr: Translate }) {
       return (
         <>
           {line(t("Nothing was charged and the tickets went back on sale."))}
-          <a
-            href={`/event/${page.eventSlug}/tickets/`}
-            className="btn btn-primary px-4 py-2 text-sm"
-          >
-            <span className="btn-label">{t("Choose tickets again")}</span>
-          </a>
+          <Button href={`/event/${page.eventSlug}/tickets/`}>{t("Choose tickets again")}</Button>
         </>
       );
   }
@@ -124,13 +118,12 @@ function Keep({ page, tr }: { page: OrderPage; tr: Translate }) {
           )}
         </p>
         <div className="flex flex-wrap gap-3">
-          <a href={page.signUpUrl} className="btn btn-primary px-4 py-2 text-sm">
-            <Icon icon={userPlusMini} className="w-5 h-5" />
-            <span className="btn-label">{t("Create an account")}</span>
-          </a>
-          <a href={page.signInUrl} className="btn btn-secondary">
-            <span className="btn-label">{t("Log in")}</span>
-          </a>
+          <Button href={page.signUpUrl} icon={userPlusOutline}>
+            {t("Create an account")}
+          </Button>
+          <Button href={page.signInUrl} variant="secondary">
+            {t("Log in")}
+          </Button>
         </div>
       </div>
     </section>
@@ -189,10 +182,9 @@ export default function TicketOrder({ shell, page }: { shell: ShellProps; page: 
           </div>
         </section>
         {page.state === "paid" && !page.isGuest && (
-          <a href="/crowd/profile/tickets/" className="btn btn-primary px-4 py-2 text-sm">
-            <Icon icon={ticketMini} className="w-5 h-5" />
-            <span className="btn-label">{t("Show my tickets")}</span>
-          </a>
+          <Button href="/crowd/profile/tickets/" icon={ticketOutline}>
+            {t("Show my tickets")}
+          </Button>
         )}
       </div>
     </Shell>

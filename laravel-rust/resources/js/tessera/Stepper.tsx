@@ -14,8 +14,13 @@ const BUTTON =
 export type StepperProps = {
   name: string;
   id?: string;
-  /** Names the − / + buttons after their field; the field's own label is the caller's. */
-  label: string;
+  /**
+   * Names the − / + buttons after their field ("Decrease: Hours"); the field's own label is the
+   * caller's. Without it the buttons take `ariaLabel`.
+   */
+  label?: string;
+  /** Django's `aria_label`: the input's accessible name, for a stepper with no `<label>`. */
+  ariaLabel?: string;
   /** The value the server holds, as text; empty when there is none. */
   initial: string;
   min?: number;
@@ -35,6 +40,7 @@ export function Stepper({
   name,
   id = `id_${name}`,
   label,
+  ariaLabel,
   initial,
   min = 0,
   max,
@@ -44,6 +50,11 @@ export function Stepper({
   t,
 }: StepperProps) {
   const [value, setValue] = useState(initial);
+  const named = label ?? ariaLabel;
+  const decrease =
+    named === undefined ? t("Decrease") : t("Decrease: %(label)s").replace("%(label)s", named);
+  const increase =
+    named === undefined ? t("Increase") : t("Increase: %(label)s").replace("%(label)s", named);
   useEffect(() => onValue?.(value), [value, onValue]);
   const number = value.trim() === "" ? null : Number(value);
   const known = number !== null && Number.isFinite(number);
@@ -76,7 +87,7 @@ export function Stepper({
         type="button"
         tabIndex={-1}
         aria-controls={id}
-        aria-label={t("Decrease: %(label)s").replace("%(label)s", label)}
+        aria-label={decrease}
         disabled={known && number <= min}
         onClick={() => step(-1)}
         className={BUTTON}
@@ -95,6 +106,7 @@ export function Stepper({
         aria-valuemin={min}
         aria-valuemax={max}
         aria-valuenow={known ? number : undefined}
+        aria-label={ariaLabel}
         aria-invalid={invalid || undefined}
         aria-describedby={describedBy}
         onChange={(event) => setValue(event.target.value)}
@@ -106,7 +118,7 @@ export function Stepper({
         type="button"
         tabIndex={-1}
         aria-controls={id}
-        aria-label={t("Increase: %(label)s").replace("%(label)s", label)}
+        aria-label={increase}
         disabled={known && number >= max}
         onClick={() => step(1)}
         className={BUTTON}

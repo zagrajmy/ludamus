@@ -5,6 +5,7 @@ import type { ShellProps } from "../../layouts/Shell";
 import { TicketCard } from "../../components/TicketCard";
 import { translator } from "../../i18n";
 import { ProfileLayout } from "../../layouts/Profile";
+import { Button } from "../../tessera/Button";
 
 /** Django's `user/user/tickets.html`: the tickets held for this sphere's events, by event. */
 export default function Tickets({
@@ -62,9 +63,9 @@ export default function Tickets({
             )}
           </p>
           <div className="mt-4">
-            <a href="/" className="btn btn-secondary">
-              <span className="btn-label">{t("Browse events")}</span>
-            </a>
+            <Button href="/" variant="secondary">
+              {t("Browse events")}
+            </Button>
           </div>
         </>
       )}

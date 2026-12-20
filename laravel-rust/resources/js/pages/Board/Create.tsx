@@ -323,9 +323,9 @@ export default function Create({
             </p>
           )}
           <div className="flex flex-wrap justify-end gap-2">
-            <Link href={values?.cancelUrl ?? "/board/"} className="btn btn-ghost px-4 py-2 text-sm">
+            <Button href={values?.cancelUrl ?? "/board/"} visit variant="secondary">
               {t("Cancel")}
-            </Link>
+            </Button>
             {values ? (
               <Button disabled={busy} fullWidthMobile={false}>
                 {t("Save changes")}

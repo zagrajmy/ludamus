@@ -1,4 +1,4 @@
-import { Link, router } from "@inertiajs/react";
+import { router } from "@inertiajs/react";
 import { type ReactNode, useEffect, useState } from "react";
 
 import type { EventOption } from "../generated/EventOption";
@@ -31,6 +31,9 @@ import {
   userGroupOutline,
 } from "../components/icons";
 import { translator, useT } from "../i18n";
+import { Pressable } from "../tessera/Button";
+import { Select } from "../tessera/Select";
+import { Tab, Tabs, TabShell as Shelled } from "../tessera/Tabs";
 import { Shell, type ShellProps } from "./Shell";
 
 /** The chrome of a page inside one event: the generated one, with the event chosen. */
@@ -127,8 +130,7 @@ function SidebarCategory({
   return (
     <div className={className} data-cat={foldable ? name : undefined}>
       {foldable ? (
-        <button
-          type="button"
+        <Pressable
           aria-controls={bodyId}
           aria-expanded={!folded}
           onClick={() => onToggle(name)}
@@ -140,7 +142,7 @@ function SidebarCategory({
           >
             <Icon icon={chevronDownOutline} className="w-4 h-4" />
           </span>
-        </button>
+        </Pressable>
       ) : (
         <p className="lg:folded:hidden px-2 pt-2 pb-1 text-xs font-semibold uppercase tracking-wider text-foreground-muted">
           {label}
@@ -191,7 +193,8 @@ function EventSelector({ chrome }: { chrome: SphereChrome }) {
       <label htmlFor="eventSelector" className="sr-only">
         {t("Event")}
       </label>
-      <select
+      <Select
+        bare
         id="eventSelector"
         className="w-full appearance-none text-ellipsis bg-bg-secondary border border-border text-foreground rounded-lg pl-3 pr-8 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary dark:bg-bg-tertiary"
         value={chrome.event?.slug ?? ""}
@@ -207,7 +210,7 @@ function EventSelector({ chrome }: { chrome: SphereChrome }) {
             {option.name}
           </option>
         ))}
-      </select>
+      </Select>
       <svg
         className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-foreground-muted"
         viewBox="0 0 20 20"
@@ -404,16 +407,15 @@ function Sidebar({
           <Icon icon={plusOutline} className="size-5" />
           {!iconOnly && <span className="lg:folded:hidden">{newEvent}</span>}
         </a>
-        <button
+        <Pressable
           id="sidebarFoldBtn"
-          type="button"
           title={t("Toggle sidebar")}
           aria-label={t("Toggle sidebar")}
           onClick={fold}
           className="hidden lg:inline-flex items-center justify-center p-2 text-foreground-muted hover:text-foreground hover:bg-bg-secondary dark:hover:bg-bg-tertiary rounded-lg transition flex-shrink-0"
         >
           <SidebarGlyph className="size-5" />
-        </button>
+        </Pressable>
       </div>
       <nav aria-label={t("Panel sections")} className="px-2 pb-2 gap-0.5 flex flex-col">
         {chrome.event !== null && (
@@ -516,8 +518,7 @@ export function PanelLayout({
   return (
     <Shell shell={shell} main={null} panel parleyRoom={parleyRoom}>
       <div className="flex flex-1">
-        <button
-          type="button"
+        <Pressable
           id="sidebarOverlay"
           aria-label={t("Close navigation")}
           onClick={() => setOpen(false)}
@@ -530,14 +531,13 @@ export function PanelLayout({
         >
           <header className="btn-strip-compact bg-bg-secondary border-border border-b px-3 sm:px-4 py-2 sm:py-3 sticky top-0 z-10">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <button
-                type="button"
+              <Pressable
                 aria-label={t("Open navigation")}
                 onClick={() => setOpen(true)}
                 className="lg:hidden p-2 -ml-2 text-foreground-secondary hover:text-foreground hover:bg-bg-tertiary rounded-lg flex-shrink-0"
               >
                 <SidebarGlyph className="size-6" />
-              </button>
+              </Pressable>
               <div className="min-w-0 grow basis-48">
                 <div className="flex items-center gap-2 min-w-0">
                   <h2 className="text-[1.0625rem]/tight sm:text-xl font-bold text-foreground line-clamp-2 wrap-anywhere">
@@ -562,7 +562,11 @@ export function PanelLayout({
   );
 }
 
-/** Django's tab shell: a strip of link tabs over the page body. */
+/**
+ * Django's `{% tab_shell %}` of a panel page: Tessera's `TabShell` with a `Tabs` strip of link
+ * tabs over the page body. `PanelLayout`'s `<main>` takes off the shell's rounded top, as
+ * `panel/base.html` does.
+ */
 export function TabShell({
   tabs,
   label,
@@ -574,28 +578,19 @@ export function TabShell({
   children: ReactNode;
 }) {
   return (
-    <div className="tab-shell flex min-h-0 flex-1 flex-col overflow-hidden">
-      <div className="tab-shell-bar bg-warm-150 px-3 pt-1.5 border-b border-border dark:bg-bg-tertiary">
-        <div className="tab-nav-scroll">
-          <nav className="tab-nav flex items-end gap-1" role="tablist" aria-label={label}>
-            {tabs.map((tab) => (
-              <Link
-                key={tab.key}
-                href={tab.href}
-                role="tab"
-                aria-selected={tab.active}
-                className="tab-nav-link inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-t-lg px-4 py-2 text-sm font-medium text-foreground-muted transition-colors aria-[selected=false]:hover:bg-warm-100 aria-[selected=false]:hover:text-foreground aria-selected:relative aria-selected:z-10 aria-selected:-mb-px aria-selected:border aria-selected:border-b-0 aria-selected:border-border aria-selected:bg-bg-secondary aria-selected:py-2.5 aria-selected:text-foreground"
-              >
-                {tab.label}
-              </Link>
-            ))}
-          </nav>
-        </div>
-      </div>
-      <div className="tab-shell-body flex-1 bg-bg-secondary px-3 py-4 sm:px-4 sm:py-6 lg:px-6">
-        {children}
-      </div>
-    </div>
+    <Shelled
+      tabs={
+        <Tabs label={label}>
+          {tabs.map((tab) => (
+            <Tab key={tab.key} tabKey={tab.key} href={tab.href} active={tab.active}>
+              {tab.label}
+            </Tab>
+          ))}
+        </Tabs>
+      }
+    >
+      {children}
+    </Shelled>
   );
 }
 

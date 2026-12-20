@@ -7,7 +7,7 @@ import { checkCircleMini, lockClosedMini } from "../components/icons";
 import { type Translate, translator } from "../i18n";
 import { Shell, type ShellProps, HEADER_DESCRIPTION, HEADER_TITLE } from "../layouts/Shell";
 import { Button } from "../tessera/Button";
-import { Input } from "../tessera/Input";
+import { Stepper } from "../tessera/Stepper";
 
 function Availability({ offer, tr }: { offer: ShopOffer; tr: Translate }) {
   if (offer.state === "sold_out") {
@@ -125,17 +125,14 @@ export default function Tickets({ shell, page }: { shell: ShellProps; page: Shop
                   </p>
                 </div>
                 {buyable(offer) && (
-                  <Input
-                    bare
-                    type="number"
-                    id={`quantity-${offer.id}`}
+                  <Stepper
                     name={`quantity-${offer.id}`}
-                    defaultValue="0"
-                    min="0"
+                    id={`quantity-${offer.id}`}
+                    initial="0"
+                    min={0}
                     max={offer.maxQuantity}
-                    inputMode="numeric"
-                    aria-label={t("How many: %(name)s", { name: offer.name })}
-                    className="w-24 border border-border rounded-lg px-3 py-2 bg-bg-primary text-center tabular-nums focus:outline-none focus:ring-2 focus:ring-primary"
+                    ariaLabel={t("How many: %(name)s", { name: offer.name })}
+                    t={t}
                   />
                 )}
               </li>

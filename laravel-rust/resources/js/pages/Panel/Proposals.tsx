@@ -11,13 +11,18 @@ import type { ProposalListItem as Proposal } from "../../generated/ProposalListI
 import type { TrackOption } from "../../generated/TrackOption";
 import type { ShellProps } from "../../layouts/Shell";
 
-import { Icon } from "../../components/Icon";
 import { clockOutline, plusOutline } from "../../components/icons";
 import { Pagination } from "../../components/Pagination";
 import { SortTh } from "../../components/SortTh";
 import { StatusBadge } from "../../components/StatusBadge";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout, TabShell } from "../../layouts/Panel";
+import { Button, Pressable } from "../../tessera/Button";
+import { Checkbox } from "../../tessera/Checkbox";
+import { Input } from "../../tessera/Input";
+import { Label } from "../../tessera/Label";
+import { Select } from "../../tessera/Select";
+import { Table } from "../../tessera/Table";
 
 type Props = {
   shell: ShellProps;
@@ -126,11 +131,11 @@ export default function Proposals(props: Props) {
         onSuccess: () => setSelected([]),
       },
     );
-  const bulkButtons: [string, string, string][] = [
-    ["accept", t("Accept"), "btn-primary"],
-    ["hold", t("Hold"), "btn-secondary"],
-    ["pending", t("Move to pending"), "btn-secondary"],
-    ["reject", t("Reject"), "btn-danger"],
+  const bulkButtons: [string, string, "primary" | "secondary" | "danger"][] = [
+    ["accept", t("Accept"), "primary"],
+    ["hold", t("Hold"), "secondary"],
+    ["pending", t("Move to pending"), "secondary"],
+    ["reject", t("Reject"), "danger"],
   ];
   const shownFields = Object.fromEntries(
     props.sessionFields.map((sessionField) => [`field_${sessionField.id}`, sessionField.value]),
@@ -154,32 +159,32 @@ export default function Proposals(props: Props) {
   };
 
   const create = (
-    <Link href={`${base}/create/`} className="btn btn-primary px-4 py-2 text-sm">
-      <Icon icon={plusOutline} className="w-4 h-4" />
-      <span className="btn-label">{t("New Proposal")}</span>
-    </Link>
+    <Button href={`${base}/create/`} visit icon={plusOutline}>
+      {t("New Proposal")}
+    </Button>
   );
   const actions = (
     <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
       {create}
-      <Link href={`${base}/log/`} className="btn btn-secondary px-4 py-2 text-sm">
-        <Icon icon={clockOutline} className="w-4 h-4" />
-        <span className="btn-label">{t("Activity Log")}</span>
-      </Link>
+      <Button href={`${base}/log/`} visit variant="secondary" icon={clockOutline}>
+        {t("Activity Log")}
+      </Button>
       {props.tracks.length > 0 && (
         <div className="flex min-w-0 max-w-full items-center gap-2">
-          <label
+          <Label
+            bare
             htmlFor="track-scope"
             className="text-xs text-foreground-muted whitespace-nowrap hidden sm:inline"
           >
             {t("Track")}
-          </label>
-          <select
+          </Label>
+          <Select
+            bare
             id="track-scope"
             name="track"
             value={filters.track}
             onChange={(event) => visit({ track: event.target.value })}
-            className="min-w-0 max-w-full sm:max-w-xs px-3 py-1.5 border border-border rounded-lg text-sm bg-bg-secondary text-foreground"
+            className="min-w-0 max-w-full sm:max-w-xs px-3 py-1.5 border border-border rounded-lg text-sm bg-bg-secondary text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
           >
             <option value="">{t("All tracks")}</option>
             <option value="multi">{t("Multiple tracks")}</option>
@@ -192,7 +197,7 @@ export default function Proposals(props: Props) {
                 {track.managed ? `★ ${track.name}` : track.name}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
       )}
     </div>
@@ -222,11 +227,11 @@ export default function Proposals(props: Props) {
             }}
           >
             <div className="w-full sm:w-48 min-w-0">
-              <label htmlFor="filter-search" className={label}>
+              <Label bare htmlFor="filter-search" className={label}>
                 {t("Search")}
-              </label>
-              <input
-                type="text"
+              </Label>
+              <Input
+                bare
                 id="filter-search"
                 name="search"
                 defaultValue={filters.search}
@@ -236,10 +241,11 @@ export default function Proposals(props: Props) {
             </div>
             {props.categories.length > 0 && (
               <div className="w-full sm:w-48 min-w-0">
-                <label htmlFor="filter-category" className={label}>
+                <Label bare htmlFor="filter-category" className={label}>
                   {t("Category")}
-                </label>
-                <select
+                </Label>
+                <Select
+                  bare
                   id="filter-category"
                   name="category"
                   defaultValue={filters.category}
@@ -251,14 +257,15 @@ export default function Proposals(props: Props) {
                       {category.name}
                     </option>
                   ))}
-                </select>
+                </Select>
               </div>
             )}
             <div className="w-full sm:w-48 min-w-0">
-              <label htmlFor="filter-status" className={label}>
+              <Label bare htmlFor="filter-status" className={label}>
                 {t("Status")}
-              </label>
-              <select
+              </Label>
+              <Select
+                bare
                 id="filter-status"
                 name="status"
                 defaultValue={filters.status}
@@ -283,19 +290,21 @@ export default function Proposals(props: Props) {
                       </option>
                     ))}
                 </optgroup>
-              </select>
+              </Select>
             </div>
             {props.sessionFields.map((sessionField) => (
               <div key={sessionField.id} className="w-full sm:w-48 min-w-0">
-                <label
+                <Label
+                  bare
                   htmlFor={`filter-field-${sessionField.id}`}
                   title={sessionField.name}
                   className={label}
                 >
                   {sessionField.name}
-                </label>
+                </Label>
                 {/* NOTE: only select fields are filterable, so every field here is one. */}
-                <select
+                <Select
+                  bare
                   id={`filter-field-${sessionField.id}`}
                   name={`field_${sessionField.id}`}
                   defaultValue={sessionField.value}
@@ -307,13 +316,13 @@ export default function Proposals(props: Props) {
                       {option.label}
                     </option>
                   ))}
-                </select>
+                </Select>
               </div>
             ))}
             <div className="flex items-center gap-2">
-              <button type="submit" className="sr-only">
+              <Pressable type="submit" className="sr-only">
                 {t("Filter")}
-              </button>
+              </Pressable>
               <Link
                 href={`${base}/?status=all`}
                 className="px-4 py-2 text-foreground-muted hover:text-foreground-secondary text-sm"
@@ -330,84 +339,82 @@ export default function Proposals(props: Props) {
             </span>
             <span className="text-sm text-foreground-muted">{t("Set status:")}</span>
             {bulkButtons.map(([action, label, variant]) => (
-              <button
+              <Button
                 key={action}
                 type="button"
-                className={`btn ${variant} text-sm`}
+                variant={variant}
+                size="btn"
+                className="text-sm"
                 disabled={selected.length === 0 || busy}
                 onClick={() => bulk(action)}
               >
                 {label}
-              </button>
+              </Button>
             ))}
           </div>
         )}
         {proposals.length > 0 ? (
-          <div className="card overflow-x-auto">
-            <table className="min-w-full divide-y divide-border">
-              <thead className="bg-bg-tertiary">
-                <tr>
-                  <th scope="col" className="px-6 py-3 w-12">
-                    <input
-                      type="checkbox"
-                      aria-label={t("Select all proposals")}
-                      checked={selected.length === proposals.length}
-                      onChange={(event) =>
-                        setSelected(
-                          event.target.checked ? proposals.map((proposal) => proposal.id) : [],
-                        )
-                      }
+          <Table>
+            <thead className="bg-bg-tertiary">
+              <tr>
+                <th scope="col" className="px-6 py-3 w-12">
+                  <Checkbox
+                    aria-label={t("Select all proposals")}
+                    checked={selected.length === proposals.length}
+                    onChange={(event) =>
+                      setSelected(
+                        event.target.checked ? proposals.map((proposal) => proposal.id) : [],
+                      )
+                    }
+                  />
+                </th>
+                {props.columns.map((column) => (
+                  <SortTh
+                    key={column.key}
+                    column={column.key}
+                    label={column.label}
+                    sort={filters.sort}
+                    path={props.fullPath}
+                  />
+                ))}
+              </tr>
+            </thead>
+            <tbody className="bg-bg-secondary divide-y divide-border">
+              {proposals.map((proposal) => (
+                <tr key={proposal.id} className="hover:bg-bg-tertiary">
+                  <td className="px-6 py-4">
+                    <Checkbox
+                      aria-label={t("Select %(title)s", {
+                        title: proposal.title,
+                      })}
+                      checked={selected.includes(proposal.id)}
+                      onChange={(event) => toggle(proposal.id, event.target.checked)}
                     />
-                  </th>
-                  {props.columns.map((column) => (
-                    <SortTh
+                  </td>
+                  {props.columns.map((column, index) => (
+                    // The first column carries the link, whichever column the organizer put there.
+                    <td
                       key={column.key}
-                      column={column.key}
-                      label={column.label}
-                      sort={filters.sort}
-                      path={props.fullPath}
-                    />
+                      className={`px-6 py-4 max-w-xs truncate text-sm ${index === 0 ? "font-medium text-foreground" : "text-foreground-muted"}`}
+                      title={cellText(proposal, column.key) || undefined}
+                    >
+                      {index === 0 ? (
+                        <Link
+                          href={`${base}/${proposal.id}/?next=${encodeURIComponent(props.fullPath)}`}
+                          aria-label={proposal.title}
+                          className="text-primary hover:text-primary/80"
+                        >
+                          {cellContent(proposal, column.key)}
+                        </Link>
+                      ) : (
+                        cellContent(proposal, column.key)
+                      )}
+                    </td>
                   ))}
                 </tr>
-              </thead>
-              <tbody className="bg-bg-secondary divide-y divide-border">
-                {proposals.map((proposal) => (
-                  <tr key={proposal.id} className="hover:bg-bg-tertiary">
-                    <td className="px-6 py-4">
-                      <input
-                        type="checkbox"
-                        aria-label={t("Select %(title)s", {
-                          title: proposal.title,
-                        })}
-                        checked={selected.includes(proposal.id)}
-                        onChange={(event) => toggle(proposal.id, event.target.checked)}
-                      />
-                    </td>
-                    {props.columns.map((column, index) => (
-                      // The first column carries the link, whichever column the organizer put there.
-                      <td
-                        key={column.key}
-                        className={`px-6 py-4 max-w-xs truncate text-sm ${index === 0 ? "font-medium text-foreground" : "text-foreground-muted"}`}
-                        title={cellText(proposal, column.key) || undefined}
-                      >
-                        {index === 0 ? (
-                          <Link
-                            href={`${base}/${proposal.id}/?next=${encodeURIComponent(props.fullPath)}`}
-                            aria-label={proposal.title}
-                            className="text-primary hover:text-primary/80"
-                          >
-                            {cellContent(proposal, column.key)}
-                          </Link>
-                        ) : (
-                          cellContent(proposal, column.key)
-                        )}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+              ))}
+            </tbody>
+          </Table>
         ) : null}
         {proposals.length > 0 ? (
           <Pagination pages={props.pages} path={props.fullPath} translate={translate} />
@@ -419,12 +426,13 @@ export default function Proposals(props: Props) {
                   {t("No proposals match the current filters.")}
                 </p>
                 {props.statusFiltered && (
-                  <Link
+                  <Button
                     href={`${base}/?${query({ ...filters, status: "all" }, shownFields)}`}
-                    className="btn btn-secondary px-4 py-2 text-sm"
+                    visit
+                    variant="secondary"
                   >
                     {t("Show all statuses")}
-                  </Link>
+                  </Button>
                 )}
               </>
             ) : (
@@ -443,63 +451,61 @@ export default function Proposals(props: Props) {
             >
               {t("Recently deleted")}
             </h2>
-            <div className="card overflow-x-auto">
-              <table className="min-w-full divide-y divide-border">
-                <thead className="bg-bg-tertiary">
-                  <tr>
-                    <th scope="col" className={th}>
-                      {t("Title")}
-                    </th>
-                    <th scope="col" className={th}>
-                      {t("Presenter name")}
-                    </th>
-                    <th scope="col" className={th}>
-                      {t("Status")}
-                    </th>
-                    <th scope="col" className={`${th} text-right`}>
-                      {t("Actions")}
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="bg-bg-secondary divide-y divide-border">
-                  {deleted.map((proposal) => (
-                    <tr key={proposal.id}>
-                      <td className="px-6 py-4 text-sm font-medium text-foreground max-w-xs truncate">
-                        {proposal.title}
-                      </td>
-                      <td
-                        className="px-6 py-4 max-w-xs truncate text-sm text-foreground-muted"
-                        title={proposal.host}
+            <Table>
+              <thead className="bg-bg-tertiary">
+                <tr>
+                  <th scope="col" className={th}>
+                    {t("Title")}
+                  </th>
+                  <th scope="col" className={th}>
+                    {t("Presenter name")}
+                  </th>
+                  <th scope="col" className={th}>
+                    {t("Status")}
+                  </th>
+                  <th scope="col" className={`${th} text-right`}>
+                    {t("Actions")}
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="bg-bg-secondary divide-y divide-border">
+                {deleted.map((proposal) => (
+                  <tr key={proposal.id}>
+                    <td className="px-6 py-4 text-sm font-medium text-foreground max-w-xs truncate">
+                      {proposal.title}
+                    </td>
+                    <td
+                      className="px-6 py-4 max-w-xs truncate text-sm text-foreground-muted"
+                      title={proposal.host}
+                    >
+                      {proposal.host}
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap text-sm">
+                      <StatusBadge
+                        t={t}
+                        status={proposal.status}
+                        isScheduled={proposal.isScheduled}
+                      />
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap text-sm text-right">
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        onClick={() =>
+                          router.post(
+                            `${base}/${proposal.id}/do/restore`,
+                            { next: props.fullPath },
+                            { preserveScroll: true },
+                          )
+                        }
                       >
-                        {proposal.host}
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm">
-                        <StatusBadge
-                          t={t}
-                          status={proposal.status}
-                          isScheduled={proposal.isScheduled}
-                        />
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm text-right">
-                        <button
-                          type="button"
-                          className="btn btn-secondary px-4 py-2 text-sm"
-                          onClick={() =>
-                            router.post(
-                              `${base}/${proposal.id}/do/restore`,
-                              { next: props.fullPath },
-                              { preserveScroll: true },
-                            )
-                          }
-                        >
-                          {t("Restore")}
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                        {t("Restore")}
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
           </>
         )}
       </TabShell>

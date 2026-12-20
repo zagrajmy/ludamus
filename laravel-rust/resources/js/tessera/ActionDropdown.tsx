@@ -1,7 +1,16 @@
-import { type ComponentProps, type ReactNode, type RefObject, useEffect, useRef } from "react";
+import { router } from "@inertiajs/react";
+import {
+  type ComponentProps,
+  type MouseEvent as ReactMouseEvent,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useRef,
+} from "react";
 
 import { Icon, type IconData } from "../components/Icon";
 import { arrowTopRightOnSquareMicro } from "../components/icons";
+import { pinIfClipped } from "../menu-pin";
 import { cx } from "./cx";
 
 const FOCUSABLE =
@@ -13,10 +22,24 @@ const surfaceMotion =
 
 type Parts = { root: HTMLElement; button: HTMLElement; panel: HTMLElement; surface: HTMLElement };
 
-function toggle({ button, panel, surface }: Parts, open: boolean, animate: boolean) {
+const unpins = new WeakMap<HTMLElement, () => void>();
+
+/** Undoes `menu-pin.ts`'s pinning of an open panel, if it was pinned. */
+function release(panel: HTMLElement) {
+  unpins.get(panel)?.();
+  unpins.delete(panel);
+}
+
+function toggle(parts: Parts, open: boolean, animate: boolean) {
+  const { button, panel, surface } = parts;
   button.setAttribute("aria-expanded", open ? "true" : "false");
   if (open) {
     panel.hidden = false;
+    release(panel);
+    unpins.set(
+      panel,
+      pinIfClipped(panel, button, () => toggle(parts, false, false)),
+    );
   }
   if (animate) {
     surface.style.removeProperty("transition-duration");
@@ -29,6 +52,7 @@ function toggle({ button, panel, surface }: Parts, open: boolean, animate: boole
   surface.toggleAttribute("data-menu-visible", open);
   if (!animate) {
     panel.hidden = !open;
+    if (!open) release(panel);
     requestAnimationFrame(() => surface.style.removeProperty("transition-duration"));
   } else if (!open) {
     surface.addEventListener(
@@ -36,6 +60,7 @@ function toggle({ button, panel, surface }: Parts, open: boolean, animate: boole
       () => {
         if (button.getAttribute("aria-expanded") !== "true") {
           panel.hidden = true;
+          release(panel);
           if (panel.contains(document.activeElement)) {
             button.focus();
           }
@@ -46,7 +71,10 @@ function toggle({ button, panel, surface }: Parts, open: boolean, animate: boole
   }
 }
 
-/** Wires Django's `menu.ts` behaviour onto the rendered menu; returns the cleanup. */
+/**
+ * Wires Django's `menu.ts` behaviour onto the rendered menu, its pinning of a panel a card would
+ * cut off included (`menu-pin.ts`); returns the cleanup.
+ */
 function wire(parts: Parts, hover: boolean) {
   const { root, button, panel } = parts;
   const isOpen = () => button.getAttribute("aria-expanded") === "true";
@@ -55,7 +83,11 @@ function wire(parts: Parts, hover: boolean) {
     const open = !isOpen();
     toggle(parts, open, event.detail > 0);
     if (open) {
-      panel.querySelector<HTMLElement>(FOCUSABLE)?.focus();
+      // NOTE: a pinned panel no longer moves with the page, so scrolling to the focused item
+      // would leave it hanging away from its trigger.
+      panel
+        .querySelector<HTMLElement>(FOCUSABLE)
+        ?.focus({ preventScroll: panel.hasAttribute("popover") });
     }
   };
   const onEnter = () => {
@@ -88,6 +120,13 @@ function wire(parts: Parts, hover: boolean) {
       toggle(parts, false, false);
     }
   };
+  // NOTE: Django's menus close when the next page loads; an Inertia visit keeps this one mounted.
+  const onVisit = () => {
+    if (!isOpen()) return;
+    if (panel.contains(document.activeElement)) button.focus({ preventScroll: true });
+    toggle(parts, false, false);
+  };
+  const stopListening = router.on("start", onVisit);
   button.addEventListener("click", onClick);
   button.addEventListener("pointerenter", onEnter);
   root.addEventListener("pointerleave", onLeave);
@@ -101,6 +140,8 @@ function wire(parts: Parts, hover: boolean) {
     document.removeEventListener("keydown", onKey);
     document.removeEventListener("click", onOutsideClick);
     document.removeEventListener("focusin", onFocusIn);
+    stopListening();
+    release(panel);
   };
 }
 
@@ -126,12 +167,21 @@ function useMenu(hover: boolean) {
 }
 
 type Props = {
-  id: string;
+  /** The panel's id, which the button's `aria-controls` names; Django's row menus give none. */
+  id?: string;
   label: string;
   buttonClass: string;
   button: ReactNode;
   surfaceClass: string;
   origin?: string;
+  /** Where the panel sits under the button; `absolute right-0 top-full mt-2 z-50` unless given. */
+  panelClass?: string;
+  /** The wrapper's classes; `relative` unless given. */
+  rootClass?: string;
+  /** Django's `aria-haspopup="true"` on the button, which some templates write. */
+  haspopup?: boolean;
+  /** The surface's `--shadow-elevated`; off where the template gives the surface its own. */
+  elevated?: boolean;
   /** Opens on hover-capable pointers; `corridor` bridges the gap down to the panel. */
   hover?: boolean;
   corridor?: ReactNode;
@@ -145,23 +195,29 @@ type Props = {
 export function DisclosureMenu(props: Props) {
   const { rootRef, buttonRef, panelRef, surfaceRef } = useMenu(props.hover ?? false);
   return (
-    <div ref={rootRef} className="relative">
+    <div ref={rootRef} className={props.rootClass ?? "relative"}>
       <button
         ref={buttonRef}
         type="button"
         aria-controls={props.id}
+        aria-haspopup={props.haspopup ? "true" : undefined}
         aria-expanded="false"
         aria-label={props.label}
         className={props.buttonClass}
       >
         {props.button}
       </button>
-      <div ref={panelRef} id={props.id} hidden className="absolute right-0 top-full mt-2 z-50">
+      <div
+        ref={panelRef}
+        id={props.id}
+        hidden
+        className={props.panelClass ?? "absolute right-0 top-full mt-2 z-50"}
+      >
         {props.corridor}
         <div
           ref={surfaceRef}
           data-menu-surface=""
-          style={{ boxShadow: "var(--shadow-elevated)" }}
+          style={props.elevated === false ? undefined : { boxShadow: "var(--shadow-elevated)" }}
           className={`${props.surfaceClass} ${props.origin ?? "origin-top-right"} ${surfaceMotion}`}
         >
           {props.children}
@@ -277,7 +333,8 @@ function ItemBody({ icon, detail, children }: ItemProps) {
 /**
  * Django's `{% tessera_action_dropdown_item %}`: one row of an action dropdown. With `href` a
  * link (`external` opens a new tab), with `form` a submit button of that form, with neither a
- * plain button.
+ * plain button. `onClick` runs on a link too, before the browser follows it (Django's page
+ * scripts listen there: the encounter page collapses its save prompt on a picked calendar).
  */
 export function ActionDropdownItem({
   href,
@@ -285,18 +342,21 @@ export function ActionDropdownItem({
   external = false,
   icon,
   detail,
+  onClick,
   children,
   ...rest
 }: ItemProps &
-  Omit<ComponentProps<"button">, "type" | "className" | "form" | "children"> & {
+  Omit<ComponentProps<"button">, "type" | "className" | "form" | "children" | "onClick"> & {
     href?: string;
     form?: string;
     external?: boolean;
+    onClick?: (event: ReactMouseEvent<HTMLElement>) => void;
   }) {
   if (href !== undefined) {
     return (
       <a
         href={href}
+        onClick={onClick}
         className={ITEM}
         target={external ? "_blank" : undefined}
         rel={external ? "noopener" : undefined}
@@ -315,6 +375,7 @@ export function ActionDropdownItem({
   return (
     <button
       {...rest}
+      onClick={onClick}
       type={form ? "submit" : "button"}
       form={form}
       className={`${ITEM} w-full text-left`}

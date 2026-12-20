@@ -1,4 +1,4 @@
-import { Link, router, usePage } from "@inertiajs/react";
+import { router, usePage } from "@inertiajs/react";
 import { type FormEvent, useState } from "react";
 
 import {
@@ -52,9 +52,9 @@ export default function SessionEdit({
             <SessionEditFields form={form} errors={errors} autoFocus />
           </div>
           <div className="modal-footer-lg px-6 pt-4 flex items-center justify-end gap-2 border-t border-border shrink-0">
-            <Link href={form.eventUrl} className="btn btn-secondary px-4 py-2 text-sm">
+            <Button href={form.eventUrl} visit variant="secondary" fullWidthMobile={false}>
               {t("Cancel")}
-            </Link>
+            </Button>
             <Button fullWidthMobile={false} disabled={busy}>
               {t("Save changes")}
             </Button>
