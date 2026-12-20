@@ -9,6 +9,7 @@ import {
 
 import { Icon, type IconData } from "../components/Icon";
 import { arrowTopRightOnSquareMicro } from "../components/icons";
+import { pinIfClipped } from "../menu-pin";
 import { cx } from "./cx";
 
 const FOCUSABLE =
@@ -20,10 +21,24 @@ const surfaceMotion =
 
 type Parts = { root: HTMLElement; button: HTMLElement; panel: HTMLElement; surface: HTMLElement };
 
-function toggle({ button, panel, surface }: Parts, open: boolean, animate: boolean) {
+const unpins = new WeakMap<HTMLElement, () => void>();
+
+/** Undoes `menu-pin.ts`'s pinning of an open panel, if it was pinned. */
+function release(panel: HTMLElement) {
+  unpins.get(panel)?.();
+  unpins.delete(panel);
+}
+
+function toggle(parts: Parts, open: boolean, animate: boolean) {
+  const { button, panel, surface } = parts;
   button.setAttribute("aria-expanded", open ? "true" : "false");
   if (open) {
     panel.hidden = false;
+    release(panel);
+    unpins.set(
+      panel,
+      pinIfClipped(panel, button, () => toggle(parts, false, false)),
+    );
   }
   if (animate) {
     surface.style.removeProperty("transition-duration");
@@ -36,6 +51,7 @@ function toggle({ button, panel, surface }: Parts, open: boolean, animate: boole
   surface.toggleAttribute("data-menu-visible", open);
   if (!animate) {
     panel.hidden = !open;
+    if (!open) release(panel);
     requestAnimationFrame(() => surface.style.removeProperty("transition-duration"));
   } else if (!open) {
     surface.addEventListener(
@@ -43,6 +59,7 @@ function toggle({ button, panel, surface }: Parts, open: boolean, animate: boole
       () => {
         if (button.getAttribute("aria-expanded") !== "true") {
           panel.hidden = true;
+          release(panel);
           if (panel.contains(document.activeElement)) {
             button.focus();
           }
@@ -53,7 +70,10 @@ function toggle({ button, panel, surface }: Parts, open: boolean, animate: boole
   }
 }
 
-/** Wires Django's `menu.ts` behaviour onto the rendered menu; returns the cleanup. */
+/**
+ * Wires Django's `menu.ts` behaviour onto the rendered menu, its pinning of a panel a card would
+ * cut off included (`menu-pin.ts`); returns the cleanup.
+ */
 function wire(parts: Parts, hover: boolean) {
   const { root, button, panel } = parts;
   const isOpen = () => button.getAttribute("aria-expanded") === "true";
@@ -62,7 +82,11 @@ function wire(parts: Parts, hover: boolean) {
     const open = !isOpen();
     toggle(parts, open, event.detail > 0);
     if (open) {
-      panel.querySelector<HTMLElement>(FOCUSABLE)?.focus();
+      // NOTE: a pinned panel no longer moves with the page, so scrolling to the focused item
+      // would leave it hanging away from its trigger.
+      panel
+        .querySelector<HTMLElement>(FOCUSABLE)
+        ?.focus({ preventScroll: panel.hasAttribute("popover") });
     }
   };
   const onEnter = () => {
@@ -108,6 +132,7 @@ function wire(parts: Parts, hover: boolean) {
     document.removeEventListener("keydown", onKey);
     document.removeEventListener("click", onOutsideClick);
     document.removeEventListener("focusin", onFocusIn);
+    release(panel);
   };
 }
 
