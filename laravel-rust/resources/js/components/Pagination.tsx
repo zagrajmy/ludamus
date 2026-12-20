@@ -1,6 +1,8 @@
 import type { Pages } from "../generated/Pages";
 import type { Translate } from "../i18n";
 
+import { Select } from "../tessera/Select";
+
 /** Django's `querystring` tag: this page's address with some parameters replaced. */
 const withQuery = (path: string, changes: Record<string, number>): string => {
   const url = new URL(path, "http://localhost");
@@ -27,8 +29,8 @@ export function Pagination({
       <div className="flex items-center gap-3">
         <label className="flex items-center gap-2 text-foreground-muted">
           {t("Per page:")}
-          <select
-            className="text-sm rounded-lg border border-border bg-bg-secondary px-2 py-1 text-foreground"
+          <Select
+            className="text-sm"
             value={withQuery(path, { page_size: pages.perPage, page: 1 })}
             onChange={(event) => globalThis.location.assign(event.currentTarget.value)}
           >
@@ -37,7 +39,7 @@ export function Pagination({
                 {size}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
         {pages.number > 1 && (
           <a

@@ -6,6 +6,7 @@ import type { FeedItem } from "../generated/FeedItem";
 import type { IconData } from "./Icon";
 
 import { useT } from "../i18n";
+import { Pressable } from "../tessera/Button";
 import { Icon } from "./Icon";
 import {
   clipboardDocumentSolid,
@@ -207,8 +208,7 @@ function CopyShareLink({ path }: { path: string }) {
   const { t } = useT();
   const [copied, setCopied] = useState(false);
   return (
-    <button
-      type="button"
+    <Pressable
       className="btn btn-secondary text-sm w-full"
       onClick={() => {
         void navigator.clipboard.writeText(`${window.location.origin}${path}`).then(() => {
@@ -227,7 +227,7 @@ function CopyShareLink({ path }: { path: string }) {
       >
         {copied ? t("Copied!") : ""}
       </span>
-    </button>
+    </Pressable>
   );
 }
 

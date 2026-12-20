@@ -4,6 +4,7 @@ import type { GuildMark } from "../generated/GuildMark";
 
 import { type Translate } from "../i18n";
 import { DisclosureMenu } from "../tessera/ActionDropdown";
+import { Pressable } from "../tessera/Button";
 import { Icon } from "./Icon";
 import { plusOutline } from "./icons";
 
@@ -61,15 +62,14 @@ export function GuildAttach({
       {options.length > 0 ? (
         options.map((option) => (
           // A button rather than a form: the edit page renders this inside its own form.
-          <button
+          <Pressable
             key={option.id}
-            type="button"
             className={ITEM}
             onClick={() => router.post(action, { guild_pk: String(option.id), next })}
           >
             <GuildMarkImage guild={option} size="size-4" t={t} />
             {option.name}
-          </button>
+          </Pressable>
         ))
       ) : (
         <p className="px-4 py-2 text-sm text-foreground-muted">

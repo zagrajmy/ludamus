@@ -3,6 +3,8 @@ import { type FormEvent, useState } from "react";
 
 import type { McpAccess } from "../generated/McpAccess";
 
+import { Button } from "../tessera/Button";
+
 /**
  * Django's `mcp/_token_reveal.html` and the form before it: a token is shown once, with the
  * command that connects Claude Code to the endpoint; until then, a button mints one.
@@ -38,9 +40,7 @@ export function McpTokenForm({
       <>
         <p className="text-foreground-muted mb-6">{intro}</p>
         <form method="post" onSubmit={generate}>
-          <button type="submit" className="btn btn-primary px-4 py-2 text-sm" disabled={busy}>
-            <span className="btn-label">{t("Generate token")}</span>
-          </button>
+          <Button disabled={busy}>{t("Generate token")}</Button>
         </form>
       </>
     );

@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import type { Crop } from "../cover-designer/designer";
 import type { Locale } from "../generated/Locale";
 
+import { Button } from "../tessera/Button";
+
 type Designer = typeof import("../cover-designer/designer");
 
 let loading: Promise<Designer> | undefined;
@@ -71,16 +73,17 @@ export function CoverDesignerLink({
   };
   return (
     <>
-      <button
+      <Button
         type="button"
+        variant="link"
+        size="sm"
         aria-haspopup="dialog"
         onPointerOver={warm}
         onFocus={warm}
         onClick={open}
-        className="inline font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
       >
         {t("Design a cover")}
-      </button>
+      </Button>
       {failed && (
         <span role="alert" className="mt-1 block text-sm text-danger">
           {t("The cover designer did not load. Check your connection and try again.")}
