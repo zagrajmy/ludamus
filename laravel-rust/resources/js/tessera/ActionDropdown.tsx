@@ -139,6 +139,8 @@ type Props = {
   button: ReactNode;
   surfaceClass: string;
   origin?: string;
+  /** Where the panel sits under the button; `absolute right-0 top-full mt-2 z-50` unless given. */
+  panelClass?: string;
   /** Opens on hover-capable pointers; `corridor` bridges the gap down to the panel. */
   hover?: boolean;
   corridor?: ReactNode;
@@ -163,7 +165,12 @@ export function DisclosureMenu(props: Props) {
       >
         {props.button}
       </button>
-      <div ref={panelRef} id={props.id} hidden className="absolute right-0 top-full mt-2 z-50">
+      <div
+        ref={panelRef}
+        id={props.id}
+        hidden
+        className={props.panelClass ?? "absolute right-0 top-full mt-2 z-50"}
+      >
         {props.corridor}
         <div
           ref={surfaceRef}

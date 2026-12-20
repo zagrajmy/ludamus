@@ -21,18 +21,26 @@ import {
 import { translator } from "../../i18n";
 import {
   type Confirmation,
-  DIALOG,
-  INPUT,
   ProfileLayout,
   postForm,
   useConfirm,
   useUrlDialog,
 } from "../../layouts/Profile";
+import { Button, IconButton, Pressable } from "../../tessera/Button";
 import { CopyLinkButton } from "../../tessera/Copy";
+import { Dialog, dismissDialog } from "../../tessera/Dialog";
+import { Field } from "../../tessera/Field";
+import { HiddenInput, Input } from "../../tessera/Input";
 
 type T = (msgid: string, vars?: Record<string, string | number>) => string;
 
-const FOOTER = "modal-footer flex justify-end gap-2 border-t border-border px-6 py-3";
+const FOOTER = "modal-footer flex justify-end gap-2 border-t border-border px-6 pt-3";
+const DIALOG_SIZE = "w-[calc(100%-2rem)] max-w-md p-0";
+
+/** Closes a dialog its address opened, with Django's exit motion (`data-modal-close`). */
+const shut = (dialog: ReturnType<typeof useUrlDialog>) => () => {
+  if (dialog.ref.current !== null) dismissDialog(dialog.ref.current);
+};
 const SMALL_BUTTON = "btn btn-secondary px-3 py-2 text-sm rounded-xl";
 
 /** The cards here are plain links to the event page; nothing opens in place. */
@@ -77,9 +85,12 @@ function MemberActions({
             iconClassName="w-3.5 h-3.5"
           />
         )}
-        <button
-          type="button"
+        <IconButton
+          bare
           className="icon-btn"
+          icon={trashOutline}
+          iconClassName="w-3.5 h-3.5"
+          label={t("Delete companion")}
           onClick={() =>
             ask({
               action: `/crowd/profile/companions/${member.slug}/do/delete`,
@@ -90,10 +101,7 @@ function MemberActions({
               confirm: t("Delete companion"),
             })
           }
-        >
-          <Icon icon={trashOutline} className="w-3.5 h-3.5" />
-          <span className="sr-only">{t("Delete companion")}</span>
-        </button>
+        />
       </>
     );
   }
@@ -101,10 +109,10 @@ function MemberActions({
     const next = member.consentMode === "accept_invites" ? "accept_by_default" : "accept_invites";
     return (
       <form method="post" action={`${base}/do/consent`} onSubmit={postForm}>
-        <input type="hidden" name="mode" value={next} />
-        <button type="submit" className={SMALL_BUTTON}>
+        <HiddenInput name="mode" value={next} />
+        <Pressable type="submit" className={SMALL_BUTTON}>
           {next === "accept_by_default" ? t("Allow direct signup") : t("Ask me before each signup")}
-        </button>
+        </Pressable>
       </form>
     );
   }
@@ -112,9 +120,12 @@ function MemberActions({
     const invited = member.status === "invited";
     const label = invited ? t("Withdraw invitation") : t("Remove member");
     return (
-      <button
-        type="button"
+      <IconButton
+        bare
         className="icon-btn"
+        icon={userMinusOutline}
+        iconClassName="w-3.5 h-3.5"
+        label={label}
         onClick={() =>
           ask({
             action: `${base}/members/${member.membershipId}/do/remove`,
@@ -124,10 +135,7 @@ function MemberActions({
             confirm: label,
           })
         }
-      >
-        <Icon icon={userMinusOutline} className="w-3.5 h-3.5" />
-        <span className="sr-only">{label}</span>
-      </button>
+      />
     );
   }
   return null;
@@ -168,7 +176,7 @@ export default function PartyDetail({
   const inviteDialog = useUrlDialog("invite");
   const base = `/crowd/profile/parties/${party.id}`;
   const title = party.name === "" ? t("Your party") : party.name;
-  const companionError = companion?.error ?? null;
+  const companionError = companion?.error ?? undefined;
   return (
     <ProfileLayout
       shell={shell}
@@ -203,9 +211,12 @@ export default function PartyDetail({
                   <Icon icon={pencilOutline} className="w-3.5 h-3.5" />
                   <span className="sr-only">{t("Rename party")}</span>
                 </a>
-                <button
-                  type="button"
+                <IconButton
+                  bare
                   className="icon-btn"
+                  icon={trashOutline}
+                  iconClassName="w-3.5 h-3.5"
+                  label={t("Delete party")}
                   onClick={() =>
                     confirm.ask({
                       action: `${base}/do/delete`,
@@ -213,14 +224,10 @@ export default function PartyDetail({
                       confirm: t("Delete party"),
                     })
                   }
-                >
-                  <Icon icon={trashOutline} className="w-3.5 h-3.5" />
-                  <span className="sr-only">{t("Delete party")}</span>
-                </button>
+                />
               </>
             ) : (
-              <button
-                type="button"
+              <Pressable
                 className={SMALL_BUTTON}
                 onClick={() =>
                   confirm.ask({
@@ -231,7 +238,7 @@ export default function PartyDetail({
                 }
               >
                 {t("Leave party")}
-              </button>
+              </Pressable>
             )}
           </div>
         </div>
@@ -308,11 +315,11 @@ export default function PartyDetail({
         </ul>
       </div>
       {party.isLeader && (
-        <dialog
+        <Dialog
           ref={renameDialog.ref}
           id="party-rename-modal"
-          className={DIALOG}
-          aria-labelledby="party-rename-modal-title"
+          className={DIALOG_SIZE}
+          labelledBy="party-rename-modal-title"
           onClose={renameDialog.onClose}
         >
           <form method="post" action={`${base}/do/rename`} onSubmit={postForm}>
@@ -321,40 +328,27 @@ export default function PartyDetail({
                 {t("Rename party")}
               </h3>
               <div className="mt-4">
-                <label
-                  htmlFor={`rename_${party.id}_name`}
-                  className="block text-sm font-medium text-foreground-secondary mb-1"
-                >
-                  {t("Party name")}
-                </label>
-                <input
-                  id={`rename_${party.id}_name`}
-                  name="name"
-                  maxLength={255}
-                  required
-                  defaultValue={party.name}
-                  className={INPUT}
-                />
+                <Field name="name" id={`rename_${party.id}_name`} label={t("Party name")} required>
+                  <Input maxLength={255} defaultValue={party.name} />
+                </Field>
               </div>
             </div>
             <div className={FOOTER}>
-              <button type="button" className="btn btn-secondary" onClick={renameDialog.close}>
+              <Button type="button" variant="secondary" size="btn" onClick={shut(renameDialog)}>
                 {t("Cancel")}
-              </button>
-              <button type="submit" className="btn btn-primary">
-                {t("Save name")}
-              </button>
+              </Button>
+              <Button size="btn">{t("Save name")}</Button>
             </div>
           </form>
-        </dialog>
+        </Dialog>
       )}
       {party.isActiveMember && (
         <>
-          <dialog
+          <Dialog
             ref={companionDialog.ref}
             id="party-companion-modal"
-            className={DIALOG}
-            aria-labelledby="party-companion-modal-title"
+            className={DIALOG_SIZE}
+            labelledBy="party-companion-modal-title"
             onClose={companionDialog.onClose}
           >
             <form
@@ -370,48 +364,36 @@ export default function PartyDetail({
                   {t("Add one of your companions to this party by their display name.")}
                 </p>
                 <div className="mt-4">
-                  <label
-                    htmlFor={`companion_${party.id}_display_name`}
-                    className="block text-sm font-medium text-foreground-secondary mb-1"
-                  >
-                    {t("Companion display name")}
-                  </label>
-                  <input
-                    id={`companion_${party.id}_display_name`}
+                  <Field
                     name="display_name"
-                    maxLength={255}
+                    id={`companion_${party.id}_display_name`}
+                    label={t("Companion display name")}
                     required
-                    defaultValue={companion?.value ?? ""}
-                    aria-invalid={companionError !== null}
-                    aria-describedby={`companion_${party.id}_display_name_helptext`}
-                    className={INPUT}
-                  />
-                  {companionError !== null && (
-                    <p className="mt-1 text-sm text-danger">{companionError}</p>
-                  )}
-                  <p
-                    id={`companion_${party.id}_display_name_helptext`}
-                    className="mt-1 text-xs text-foreground-muted"
+                    help={t("Enter one of your companions exactly as they are named.")}
+                    error={companionError}
                   >
-                    {t("Enter one of your companions exactly as they are named.")}
-                  </p>
+                    <Input maxLength={255} defaultValue={companion?.value ?? ""} />
+                  </Field>
                 </div>
               </div>
               <div className={FOOTER}>
-                <button type="button" className="btn btn-secondary" onClick={companionDialog.close}>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="btn"
+                  onClick={shut(companionDialog)}
+                >
                   {t("Cancel")}
-                </button>
-                <button type="submit" className="btn btn-primary">
-                  {t("Add companion")}
-                </button>
+                </Button>
+                <Button size="btn">{t("Add companion")}</Button>
               </div>
             </form>
-          </dialog>
-          <dialog
+          </Dialog>
+          <Dialog
             ref={inviteDialog.ref}
             id="party-invite-modal"
-            className={DIALOG}
-            aria-labelledby="party-invite-modal-title"
+            className={DIALOG_SIZE}
+            labelledBy="party-invite-modal-title"
             onClose={inviteDialog.onClose}
           >
             <div className="px-6 pt-5 pb-4">
@@ -419,31 +401,19 @@ export default function PartyDetail({
                 {t("Invite a member")}
               </h3>
               <form action={`${base}/do/invite`} method="post" className="mt-4" onSubmit={postForm}>
-                <label
-                  htmlFor={`invite_${party.id}_identifier`}
-                  className="block text-sm font-medium text-foreground-secondary mb-1"
-                >
-                  {t("Email or Discord username")}
-                </label>
-                <input
-                  id={`invite_${party.id}_identifier`}
+                <Field
                   name="identifier"
+                  id={`invite_${party.id}_identifier`}
+                  label={t("Email or Discord username")}
                   required
-                  aria-describedby={`invite_${party.id}_identifier_helptext`}
-                  className={INPUT}
-                />
-                <p
-                  id={`invite_${party.id}_identifier_helptext`}
-                  className="mt-1 text-xs text-foreground-muted"
-                >
-                  {t(
+                  help={t(
                     "Their account email, or the Discord username they signed up with. They need a Zagrajmy account.",
                   )}
-                </p>
+                >
+                  <Input />
+                </Field>
                 <div className="mt-3 flex justify-end">
-                  <button type="submit" className="btn btn-primary">
-                    {t("Send invite")}
-                  </button>
+                  <Button size="btn">{t("Send invite")}</Button>
                 </div>
               </form>
               {joinUrl !== null && (
@@ -454,8 +424,8 @@ export default function PartyDetail({
                     <span className="h-px flex-1 bg-border" />
                   </div>
                   <div className="flex items-center gap-2">
-                    <input
-                      type="text"
+                    <Input
+                      bare
                       data-ph-no-capture=""
                       readOnly
                       value={joinUrl}
@@ -471,31 +441,27 @@ export default function PartyDetail({
                   <p className="mt-2 text-xs text-foreground-muted">
                     {t("Anyone signed in who opens this link joins the party.")}
                   </p>
-                  <button
-                    type="button"
+                  <Pressable
                     className="mt-2 text-xs font-medium text-foreground-muted hover:text-foreground-secondary hover:underline"
-                    onClick={() => {
-                      // NOTE: the confirmation is not a <dialog>, so it can't stack on
-                      // this modal one; the invite dialog steps aside first.
-                      inviteDialog.close();
+                    onClick={() =>
                       confirm.ask({
                         action: `${base}/do/invite-link`,
                         message: t("Make a new link? The current one stops working."),
                         confirm: t("Regenerate link"),
-                      });
-                    }}
+                      })
+                    }
                   >
                     {t("Regenerate link")}
-                  </button>
+                  </Pressable>
                 </>
               )}
             </div>
-            <div className="modal-footer flex justify-end border-t border-border px-6 py-3">
-              <button type="button" className="btn btn-secondary" onClick={inviteDialog.close}>
+            <div className="modal-footer flex justify-end border-t border-border px-6 pt-3">
+              <Button type="button" variant="secondary" size="btn" onClick={shut(inviteDialog)}>
                 {t("Close")}
-              </button>
+              </Button>
             </div>
-          </dialog>
+          </Dialog>
         </>
       )}
       {listings.length > 0 && (

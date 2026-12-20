@@ -12,7 +12,6 @@ import { Avatar } from "../../components/Avatar";
 import { Icon } from "../../components/Icon";
 import {
   arrowPathOutline,
-  clipboardDocumentOutline,
   clockOutline,
   ellipsisHorizontalOutline,
   envelopeOutline,
@@ -25,29 +24,32 @@ import {
   xMarkOutline,
 } from "../../components/icons";
 import { type Translate, translator } from "../../i18n";
-import {
-  DIALOG,
-  INPUT,
-  ProfileLayout,
-  postForm,
-  useConfirm,
-  useUrlDialog,
-} from "../../layouts/Profile";
-import { Button } from "../../tessera/Button";
+import { ProfileLayout, postForm, useConfirm, useUrlDialog } from "../../layouts/Profile";
+import { DisclosureMenu } from "../../tessera/ActionDropdown";
+import { Button, IconButton, Pressable } from "../../tessera/Button";
+import { CopyLinkButton } from "../../tessera/Copy";
+import { Dialog, dismissDialog } from "../../tessera/Dialog";
+import { Field } from "../../tessera/Field";
 import { Input } from "../../tessera/Input";
 
-const FOOTER = "modal-footer flex justify-end gap-2 border-t border-border px-6 py-3";
+const FOOTER = "modal-footer flex justify-end gap-2 border-t border-border px-6 pt-3";
+const DIALOG_SIZE = "w-[calc(100%-2rem)] max-w-md p-0";
+
+/** Closes a dialog its address opened, with Django's exit motion (`data-modal-close`). */
+const shut = (dialog: ReturnType<typeof useUrlDialog>) => () => {
+  if (dialog.ref.current !== null) dismissDialog(dialog.ref.current);
+};
 
 /** Django's `_party_create_modal.html`. */
 export function CreatePartyDialog({ t }: { t: (msgid: string) => string }) {
   const dialog = useUrlDialog("new-party");
   return (
     <>
-      <dialog
+      <Dialog
         ref={dialog.ref}
         id="new-party-modal"
-        className={DIALOG}
-        aria-labelledby="new-party-modal-title"
+        className={DIALOG_SIZE}
+        labelledBy="new-party-modal-title"
         onClose={dialog.onClose}
       >
         <form action="/crowd/profile/parties/do/create" method="post" onSubmit={postForm}>
@@ -61,38 +63,32 @@ export function CreatePartyDialog({ t }: { t: (msgid: string) => string }) {
               )}
             </p>
             <div className="mt-4">
-              <label
-                htmlFor="party_name"
-                className="block text-sm font-medium text-foreground-secondary mb-1"
-              >
-                {t("Party name")}
-              </label>
-              <input id="party_name" name="name" maxLength={255} required className={INPUT} />
+              <Field name="name" id="party_name" label={t("Party name")} required>
+                <Input maxLength={255} />
+              </Field>
             </div>
           </div>
           <div className={FOOTER}>
-            <button type="button" className="btn btn-secondary" onClick={dialog.close}>
+            <Button type="button" variant="secondary" size="btn" onClick={shut(dialog)}>
               {t("Cancel")}
-            </button>
-            <button type="submit" className="btn btn-primary">
-              {t("Create party")}
-            </button>
+            </Button>
+            <Button size="btn">{t("Create party")}</Button>
           </div>
         </form>
-      </dialog>
-      <a
+      </Dialog>
+      <Button
         href="?new-party=1"
-        className="btn btn-primary shrink-0"
+        icon={plusCircleOutline}
         aria-controls="new-party-modal"
         aria-haspopup="dialog"
+        className="shrink-0"
         onClick={(event) => {
           event.preventDefault();
           dialog.open();
         }}
       >
-        <Icon icon={plusCircleOutline} className="w-4 h-4" />
-        <span className="btn-label">{t("Create party")}</span>
-      </a>
+        {t("Create party")}
+      </Button>
     </>
   );
 }
@@ -112,11 +108,11 @@ function LeaderDialogs({
   const base = `/crowd/profile/parties/${party.id}`;
   return (
     <>
-      <dialog
+      <Dialog
         ref={invite.ref}
         id={`invite-modal-${party.id}`}
-        className={DIALOG}
-        aria-labelledby={`invite-modal-${party.id}-title`}
+        className={DIALOG_SIZE}
+        labelledBy={`invite-modal-${party.id}-title`}
         onClose={invite.onClose}
       >
         <form action={`${base}/do/invite`} method="post" onSubmit={postForm}>
@@ -135,18 +131,18 @@ function LeaderDialogs({
             </label>
           </div>
           <div className={FOOTER}>
-            <Button variant="secondary" size="btn" type="button" onClick={invite.close}>
+            <Button variant="secondary" size="btn" type="button" onClick={shut(invite)}>
               {t("Cancel")}
             </Button>
             <Button size="btn">{t("Send invite")}</Button>
           </div>
         </form>
-      </dialog>
-      <dialog
+      </Dialog>
+      <Dialog
         ref={rename.ref}
         id={`rename-modal-${party.id}`}
-        className={DIALOG}
-        aria-labelledby={`rename-modal-${party.id}-title`}
+        className={DIALOG_SIZE}
+        labelledBy={`rename-modal-${party.id}-title`}
         onClose={rename.onClose}
       >
         <form action={`${base}/do/rename`} method="post" onSubmit={postForm}>
@@ -162,13 +158,13 @@ function LeaderDialogs({
             </label>
           </div>
           <div className={FOOTER}>
-            <Button variant="secondary" size="btn" type="button" onClick={rename.close}>
+            <Button variant="secondary" size="btn" type="button" onClick={shut(rename)}>
               {t("Cancel")}
             </Button>
             <Button size="btn">{t("Save name")}</Button>
           </div>
         </form>
-      </dialog>
+      </Dialog>
     </>
   );
 }
@@ -186,7 +182,6 @@ function PartyCard({
   n: (singular: string, plural: string, count: number) => string;
   onDelete: () => void;
 }) {
-  const [menu, setMenu] = useState(false);
   const invite = useUrlDialog("invite", String(party.id));
   const rename = useUrlDialog("rename", String(party.id));
   const active = party.members.filter((member) => member.status === "active");
@@ -244,58 +239,42 @@ function PartyCard({
                 <Icon icon={userPlusOutline} className="w-4 h-4" />
                 {t("Invite")}
               </a>
-              <div className="relative">
-                <button
-                  type="button"
-                  className="btn btn-secondary px-2 py-2 text-sm rounded-xl"
-                  aria-controls={`party-menu-${party.id}`}
-                  aria-expanded={menu}
-                  aria-label={t("More actions")}
-                  onClick={() => setMenu(!menu)}
+              <DisclosureMenu
+                id={`party-menu-${party.id}`}
+                label={t("More actions")}
+                buttonClass="btn btn-secondary px-2 py-2 text-sm rounded-xl"
+                button={<Icon icon={ellipsisHorizontalOutline} className="w-5 h-5" />}
+                panelClass="absolute right-0 top-full mt-1 z-50"
+                surfaceClass="w-44 rounded-lg border border-border bg-bg-secondary overflow-hidden shadow-(--shadow-elevated)"
+              >
+                <a
+                  href={`?rename=${party.id}`}
+                  className="flex w-full items-center gap-2 px-3.5 py-2.5 text-sm text-left text-foreground-secondary hover:bg-bg-tertiary"
+                  aria-controls={`rename-modal-${party.id}`}
+                  aria-haspopup="dialog"
+                  onClick={(event) => {
+                    event.preventDefault();
+                    rename.open();
+                  }}
                 >
-                  <Icon icon={ellipsisHorizontalOutline} className="w-5 h-5" />
-                </button>
-                <div
-                  id={`party-menu-${party.id}`}
-                  hidden={!menu}
-                  className="absolute right-0 top-full mt-1 z-50"
+                  <Icon icon={pencilOutline} className="w-4 h-4 opacity-60" />
+                  {t("Rename")}
+                </a>
+                <a
+                  href={url}
+                  className="flex items-center gap-2 px-3.5 py-2.5 text-sm text-foreground-secondary hover:bg-bg-tertiary"
                 >
-                  <div className="w-44 rounded-lg border border-border bg-bg-secondary overflow-hidden shadow-(--shadow-elevated)">
-                    <a
-                      href={`?rename=${party.id}`}
-                      className="flex w-full items-center gap-2 px-3.5 py-2.5 text-sm text-left text-foreground-secondary hover:bg-bg-tertiary"
-                      aria-controls={`rename-modal-${party.id}`}
-                      aria-haspopup="dialog"
-                      onClick={(event) => {
-                        event.preventDefault();
-                        setMenu(false);
-                        rename.open();
-                      }}
-                    >
-                      <Icon icon={pencilOutline} className="w-4 h-4 opacity-60" />
-                      {t("Rename")}
-                    </a>
-                    <a
-                      href={url}
-                      className="flex items-center gap-2 px-3.5 py-2.5 text-sm text-foreground-secondary hover:bg-bg-tertiary"
-                    >
-                      <Icon icon={clockOutline} className="w-4 h-4 opacity-60" />
-                      {t("History")}
-                    </a>
-                    <button
-                      type="button"
-                      className="flex w-full items-center gap-2 px-3.5 py-2.5 text-sm text-left border-t border-border text-danger hover:bg-danger-bg"
-                      onClick={() => {
-                        setMenu(false);
-                        onDelete();
-                      }}
-                    >
-                      <Icon icon={trashOutline} className="w-4 h-4" />
-                      {t("Remove")}
-                    </button>
-                  </div>
-                </div>
-              </div>
+                  <Icon icon={clockOutline} className="w-4 h-4 opacity-60" />
+                  {t("History")}
+                </a>
+                <Pressable
+                  className="flex w-full items-center gap-2 px-3.5 py-2.5 text-sm text-left border-t border-border text-danger hover:bg-danger-bg"
+                  onClick={onDelete}
+                >
+                  <Icon icon={trashOutline} className="w-4 h-4" />
+                  {t("Remove")}
+                </Pressable>
+              </DisclosureMenu>
             </>
           ) : (
             <a href={url} className="btn btn-secondary px-3 py-2 text-sm rounded-xl">
@@ -324,10 +303,8 @@ function CompanionCard({
   ask: ReturnType<typeof useConfirm>["ask"];
 }) {
   const claimLink = `/crowd/profile/companions/${row.slug}/do/claim-link`;
-  const [copied, setCopied] = useState(false);
   const [editing, setEditing] = useState(echo !== null);
-  const field = `companion_${row.slug}_name`;
-  const error = echo?.error ?? null;
+  const error = echo?.error ?? undefined;
   return (
     <div className="rounded-lg bg-bg-tertiary/60 p-3">
       {editing ? (
@@ -336,37 +313,29 @@ function CompanionCard({
           action={`/crowd/profile/companions/${row.slug}/do/update`}
           onSubmit={postForm}
         >
-          <div className="mb-4">
-            <label
-              htmlFor={field}
-              className="block text-sm font-medium text-foreground-secondary mb-1"
-            >
-              {t("Display name")}
-            </label>
-            <input
-              id={field}
-              name="name"
-              required
-              defaultValue={echo?.value ?? row.name}
-              aria-invalid={error !== null}
-              aria-describedby={`${field}_helptext`}
-              className={INPUT}
-            />
-            {error !== null && <p className="mt-1 text-sm text-danger">{error}</p>}
-            <p id={`${field}_helptext`} className="mt-1 text-xs text-foreground-muted">
-              {t(
-                "Your public display name that others will see. This can be a nickname and does not need to be your legal name.",
-              )}
-            </p>
-          </div>
+          <Field
+            name="name"
+            id={`edit_${row.slug}_name`}
+            label={t("Display name")}
+            required
+            help={t(
+              "Your public display name that others will see. This can be a nickname and does not need to be your legal name.",
+            )}
+            error={error}
+          >
+            <Input defaultValue={echo?.value ?? row.name} />
+          </Field>
           <div className="flex flex-col gap-2 sm:flex-row">
-            <button type="submit" className="btn btn-primary">
-              {t("Save changes")}
-            </button>
-            <button type="button" className="btn btn-secondary" onClick={() => setEditing(false)}>
-              <Icon icon={xMarkOutline} className="w-4 h-4" />
+            <Button size="btn">{t("Save changes")}</Button>
+            <Button
+              type="button"
+              variant="secondary"
+              size="btn"
+              icon={xMarkOutline}
+              onClick={() => setEditing(false)}
+            >
               {t("Cancel")}
-            </button>
+            </Button>
           </div>
         </form>
       ) : (
@@ -380,51 +349,40 @@ function CompanionCard({
             </p>
           </div>
           <div className="flex gap-1 shrink-0 -mr-1 -mt-1">
-            <button type="button" className="icon-btn" onClick={() => setEditing(true)}>
-              <Icon icon={pencilOutline} className="w-3.5 h-3.5" />
-              <span className="sr-only">{t("Edit")}</span>
-            </button>
+            <IconButton
+              bare
+              className="icon-btn"
+              icon={pencilOutline}
+              iconClassName="w-3.5 h-3.5"
+              label={t("Edit")}
+              onClick={() => setEditing(true)}
+            />
             {row.claimToken !== "" && (
-              <button
-                type="button"
-                className="icon-btn relative"
-                data-ph-no-capture=""
-                title={t("Copy claim link")}
-                onClick={() => {
-                  const link = `${window.location.origin}/crowd/claim/${row.claimToken}/`;
-                  void navigator.clipboard.writeText(link).then(() => {
-                    setCopied(true);
-                    window.setTimeout(() => setCopied(false), 1600);
-                  });
-                }}
-              >
-                <Icon icon={clipboardDocumentOutline} className="w-3.5 h-3.5" />
-                <span className="sr-only">{t("Copy claim link")}</span>
-                <span
-                  role="status"
-                  aria-live="polite"
-                  data-show={copied ? "" : undefined}
-                  className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-2 -translate-x-1/2 whitespace-nowrap rounded-md bg-bg-secondary px-2 py-1 text-xs font-medium text-foreground shadow-(--shadow-card) ring-1 ring-border opacity-0 data-[show]:opacity-100"
-                >
-                  {copied ? t("Copied!") : ""}
-                </span>
-              </button>
+              <CopyLinkButton
+                path={`/crowd/claim/${row.claimToken}/`}
+                label={t("Copy claim link")}
+                iconClassName="w-3.5 h-3.5"
+              />
             )}
             {row.claimToken === "" ? (
               <form method="post" action={claimLink} onSubmit={postForm}>
-                <button
+                <IconButton
+                  bare
                   type="submit"
                   className="icon-btn"
+                  icon={linkOutline}
+                  iconClassName="w-3.5 h-3.5"
+                  label={t("Create claim link")}
                   title={t("Create a link so they can claim their profile")}
-                >
-                  <Icon icon={linkOutline} className="w-3.5 h-3.5" />
-                  <span className="sr-only">{t("Create claim link")}</span>
-                </button>
+                />
               </form>
             ) : (
-              <button
-                type="button"
+              <IconButton
+                bare
                 className="icon-btn"
+                icon={arrowPathOutline}
+                iconClassName="w-3.5 h-3.5"
+                label={t("Generate a new claim link")}
                 title={t("Generate a new claim link. The old one stops working.")}
                 onClick={() =>
                   ask({
@@ -433,14 +391,14 @@ function CompanionCard({
                     confirm: t("Generate new link"),
                   })
                 }
-              >
-                <Icon icon={arrowPathOutline} className="w-3.5 h-3.5" />
-                <span className="sr-only">{t("Generate a new claim link")}</span>
-              </button>
+              />
             )}
-            <button
-              type="button"
+            <IconButton
+              bare
               className="icon-btn"
+              icon={trashOutline}
+              iconClassName="w-3.5 h-3.5"
+              label={t("Delete companion")}
               onClick={() =>
                 ask({
                   action: `/crowd/profile/companions/${row.slug}/do/delete`,
@@ -451,10 +409,7 @@ function CompanionCard({
                   confirm: t("Delete companion"),
                 })
               }
-            >
-              <Icon icon={trashOutline} className="w-3.5 h-3.5" />
-              <span className="sr-only">{t("Delete companion")}</span>
-            </button>
+            />
           </div>
         </div>
       )}
@@ -537,18 +492,16 @@ export default function Parties({
                     action={`/crowd/profile/party-invites/${invite.membershipId}/do/accept`}
                     onSubmit={postForm}
                   >
-                    <button type="submit" className="btn btn-primary">
-                      {t("Join party")}
-                    </button>
+                    <Button size="btn">{t("Join party")}</Button>
                   </form>
                   <form
                     method="post"
                     action={`/crowd/profile/party-invites/${invite.membershipId}/do/decline`}
                     onSubmit={postForm}
                   >
-                    <button type="submit" className="btn btn-secondary">
+                    <Button variant="secondary" size="btn">
                       {t("Decline")}
-                    </button>
+                    </Button>
                   </form>
                 </div>
               </li>
@@ -624,11 +577,11 @@ export default function Parties({
             })}
           </p>
         )}
-        <dialog
+        <Dialog
           ref={companionDialog.ref}
           id="add-companion-modal"
-          className={DIALOG}
-          aria-labelledby="add-companion-modal-title"
+          className={DIALOG_SIZE}
+          labelledBy="add-companion-modal-title"
           onClose={companionDialog.onClose}
         >
           <form
@@ -646,41 +599,28 @@ export default function Parties({
                 )}
               </p>
               <div className="mt-4">
-                <label
-                  htmlFor="companion_name"
-                  className="block text-sm font-medium text-foreground-secondary mb-1"
-                >
-                  {t("Display name")}
-                </label>
-                <input
-                  id="companion_name"
+                <Field
                   name="name"
+                  id="companion_name"
+                  label={t("Display name")}
                   required
-                  defaultValue={companion?.value ?? ""}
-                  aria-invalid={companion?.error !== null && companion?.error !== undefined}
-                  aria-describedby="companion_name_helptext"
-                  className={INPUT}
-                />
-                {companion?.error !== null && companion?.error !== undefined && (
-                  <p className="mt-1 text-sm text-danger">{companion.error}</p>
-                )}
-                <p id="companion_name_helptext" className="mt-1 text-xs text-foreground-muted">
-                  {t(
+                  help={t(
                     "Your public display name that others will see. This can be a nickname and does not need to be your legal name.",
                   )}
-                </p>
+                  error={companion?.error ?? undefined}
+                >
+                  <Input defaultValue={companion?.value ?? ""} />
+                </Field>
               </div>
             </div>
             <div className={FOOTER}>
-              <button type="button" className="btn btn-secondary" onClick={companionDialog.close}>
+              <Button type="button" variant="secondary" size="btn" onClick={shut(companionDialog)}>
                 {t("Cancel")}
-              </button>
-              <button type="submit" className="btn btn-primary">
-                {t("Add companion")}
-              </button>
+              </Button>
+              <Button size="btn">{t("Add companion")}</Button>
             </div>
           </form>
-        </dialog>
+        </Dialog>
         <div className="grid gap-2 sm:grid-cols-2">
           {companions.length === 0 ? (
             <p className="text-sm text-foreground-muted sm:col-span-2">{t("No companions yet.")}</p>
