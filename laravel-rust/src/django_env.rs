@@ -107,6 +107,14 @@ pub fn derived(env: &Env) -> Vec<(String, String)> {
     if production {
         vars.push(("LOG_FORMAT", "json".to_owned()));
     }
+    if matches!(django_env.as_str(), "development" | "test") {
+        // NOTE: Django's settings sign chat passes with the committed pair on a laptop and in
+        // e2e, so both need no setup; `check` refuses that pair in a deployment.
+        if let Ok(pem) = std::fs::read_to_string(PARLEY_DEV_KEY_PATH) {
+            vars.push(("PARLEY_SIGNING_PRIVATE_KEY", pem));
+        }
+        vars.push(("PARLEY_MENTIONS_SECRET", PARLEY_DEV_MENTIONS_SECRET.to_owned()));
+    }
     vars.into_iter()
         .filter(|(key, _)| get(env, key).is_none())
         .map(|(key, value)| (key.to_owned(), value))
@@ -119,6 +127,8 @@ const CSRF_COOKIE_AGE_MINUTES: u32 = 60 * 24 * 7 * 52;
 /// `workers/parley/dev-signing-key.pem`'s public key, as Django's settings fingerprint it.
 const PARLEY_DEV_KEY_FINGERPRINT: &str = "ea6891a6b117bb28a671edec882ab38b8a26a404ad2a8832fb247bcb7f35ab4e";
 const PARLEY_DEV_MENTIONS_SECRET: &str = "parley-dev-mentions-secret-not-for-production";
+/// Django's `_PARLEY_DEV_KEY`, in the checkout this server was built from.
+const PARLEY_DEV_KEY_PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../workers/parley/dev-signing-key.pem");
 
 /// Django's settings for a person's laptop or the test suite, and Django's own machinery: read by
 /// nothing here.
@@ -341,6 +351,21 @@ mod tests {
     }
 
     #[test]
+    fn a_laptop_and_the_test_suite_sign_chat_passes_with_the_committed_pair() {
+        for django_env in ["development", "test"] {
+            let vars = derived(&env(&[("ENV", django_env)]));
+            let pem = value(&vars, "PARLEY_SIGNING_PRIVATE_KEY").unwrap_or_default();
+            assert_eq!(parley_fingerprint(pem).as_deref(), Some(PARLEY_DEV_KEY_FINGERPRINT));
+            assert_eq!(value(&vars, "PARLEY_MENTIONS_SECRET"), Some(PARLEY_DEV_MENTIONS_SECRET));
+        }
+        let deployed = derived(&env(&[("ENV", "production")]));
+        assert_eq!(value(&deployed, "PARLEY_SIGNING_PRIVATE_KEY"), None);
+        assert_eq!(value(&deployed, "PARLEY_MENTIONS_SECRET"), None);
+        let own = derived(&env(&[("ENV", "development"), ("PARLEY_MENTIONS_SECRET", "own")]));
+        assert_eq!(value(&own, "PARLEY_MENTIONS_SECRET"), None);
+    }
+
+    #[test]
     fn a_malformed_log_sampling_setting_stops_the_server() {
         let problems = check(&env(&[
             ("ENV", "development"),
@@ -420,11 +445,7 @@ mod tests {
 
     #[test]
     fn the_committed_parley_key_is_refused_outside_development() {
-        let pem = std::fs::read_to_string(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../workers/parley/dev-signing-key.pem"
-        ))
-        .unwrap_or_default();
+        let pem = std::fs::read_to_string(PARLEY_DEV_KEY_PATH).unwrap_or_default();
         assert_eq!(parley_fingerprint(&pem).as_deref(), Some(PARLEY_DEV_KEY_FINGERPRINT));
         let deployed = env(&[
             ("ENV", "production"),
