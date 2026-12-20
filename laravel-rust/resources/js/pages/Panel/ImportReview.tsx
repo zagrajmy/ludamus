@@ -13,22 +13,22 @@ import {
   chevronLeftOutline,
   chevronRightOutline,
   plusOutline,
-  xMarkOutline,
 } from "../../components/icons";
+import {
+  RecipeInput,
+  RecipeSelect,
+  RecipeTextarea,
+  RemoveRow,
+} from "../../components/import/RecipeFields";
 import { ImportShell, formFields } from "../../components/ImportShell";
 import { type Translate, translator } from "../../i18n";
 import { type Chrome } from "../../layouts/Panel";
-import { Pressable } from "../../tessera/Button";
+import { Button, Pressable, TextAction } from "../../tessera/Button";
 import { Checkbox } from "../../tessera/Checkbox";
 import { HiddenInput, Input } from "../../tessera/Input";
 import { Select } from "../../tessera/Select";
 import { Stepper } from "../../tessera/Stepper";
-import { Textarea } from "../../tessera/Textarea";
 
-const input =
-  "w-full rounded-lg border border-border bg-bg-secondary px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary";
-const small =
-  "min-w-0 flex-1 rounded-lg border border-border bg-bg-secondary px-2 py-1 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary";
 const NEW_FIELD = new Set(["personal-field", "session-field"]);
 const ENTITIES = new Set(["track", "category"]);
 
@@ -76,23 +76,21 @@ function NameSlug({
   if (layout === "inline") {
     return (
       <div className="flex items-center gap-2">
-        <Input
-          bare
+        <RecipeInput
+          compact
           name={names[0]}
           value={name}
           onChange={(event) => onName(event.target.value)}
           aria-label={t("Field name")}
           placeholder={t("Field name")}
-          className={small}
         />
-        <Input
-          bare
+        <RecipeInput
+          compact
           name={names[1]}
           value={slug}
           onChange={(event) => onSlug(event.target.value)}
           aria-label={t("Slug")}
           placeholder={t("Slug")}
-          className={small}
         />
       </div>
     );
@@ -106,14 +104,12 @@ function NameSlug({
         >
           {t("Field name")}
         </label>
-        <Input
-          bare
+        <RecipeInput
           id={names[0]}
           name={names[0]}
           value={name}
           onChange={(event) => onName(event.target.value)}
           placeholder={t("Field name")}
-          className={input}
         />
       </div>
       <div>
@@ -123,14 +119,12 @@ function NameSlug({
         >
           {t("Slug")}
         </label>
-        <Input
-          bare
+        <RecipeInput
           id={names[1]}
           name={names[1]}
           value={slug}
           onChange={(event) => onSlug(event.target.value)}
           placeholder={t("Slug")}
-          className={input}
         />
       </div>
     </>
@@ -196,23 +190,14 @@ function TimeOption({
                 <option value="night">{t("Night")}</option>
               </Select>
             </div>
-            <Pressable
-              onClick={() => remove(key)}
-              className="shrink-0 text-foreground-muted hover:text-foreground"
-              aria-label={t("Remove time")}
-            >
-              <Icon icon={xMarkOutline} className="w-4 h-4" />
-            </Pressable>
+            <RemoveRow label={t("Remove time")} onRemove={() => remove(key)} />
           </div>
         ))}
       </div>
-      <Pressable
-        onClick={add}
-        className="mt-2 inline-flex items-center text-sm text-primary hover:underline"
-      >
+      <TextAction tone="primary" size="sm" onClick={add} className="mt-2 inline-flex items-center">
         <Icon icon={plusOutline} className="w-4 h-4 mr-1" />
         {t("Add time")}
-      </Pressable>
+      </TextAction>
     </fieldset>
   );
 }
@@ -224,42 +209,31 @@ function Overrides({ row, t }: { row: ImportRecipeRow; t: Translate["t"] }) {
       <div className="space-y-2">
         {rows.map(({ key, row: override }) => (
           <div key={key} className="flex items-center gap-2">
-            <Input
-              bare
+            <RecipeInput
+              compact
               name={`ovraw_${row.index}`}
               defaultValue={override.raw}
               aria-label={t("Raw answer")}
               placeholder={t("Raw answer")}
-              className={small}
             />
             <span className="shrink-0 text-foreground-muted" aria-hidden="true">
               →
             </span>
-            <Input
-              bare
+            <RecipeInput
+              compact
               name={`ovreplacement_${row.index}`}
               defaultValue={override.replacement}
               aria-label={t("Replacement")}
               placeholder={t("Replacement")}
-              className={small}
             />
-            <Pressable
-              onClick={() => remove(key)}
-              className="shrink-0 text-foreground-muted hover:text-foreground"
-              aria-label={t("Remove override")}
-            >
-              <Icon icon={xMarkOutline} className="w-4 h-4" />
-            </Pressable>
+            <RemoveRow label={t("Remove override")} onRemove={() => remove(key)} />
           </div>
         ))}
       </div>
-      <Pressable
-        onClick={add}
-        className="inline-flex items-center text-sm text-primary hover:underline"
-      >
+      <TextAction tone="primary" size="sm" onClick={add} className="inline-flex items-center">
         <Icon icon={plusOutline} className="w-4 h-4 mr-1" />
         {t("Add override")}
-      </Pressable>
+      </TextAction>
     </>
   );
 }
@@ -293,13 +267,12 @@ function RecipeRow({
         >
           {t("Maps to")}
         </label>
-        <Select
-          bare
+        <RecipeSelect
           id={`target_${index}`}
           name={`target_${index}`}
           value={target}
           onChange={(event) => setTarget(event.target.value)}
-          className={`${input} sm:max-w-xs`}
+          className="w-full sm:max-w-xs"
         >
           <option value="ignore">{t("Don't import")}</option>
           {sessionColumns.map((column) => (
@@ -313,7 +286,7 @@ function RecipeRow({
           <option value="category">{t("Category")}</option>
           <option value="personal-field">{t("New personal field…")}</option>
           <option value="session-field">{t("New session field…")}</option>
-        </Select>
+        </RecipeSelect>
       </div>
       {NEW_FIELD.has(target) && (
         <div className="mt-3 max-w-md space-y-3 rounded-lg border border-border bg-bg-tertiary p-4 sm:ml-20">
@@ -332,28 +305,25 @@ function RecipeRow({
             >
               {t("Field type")}
             </label>
-            <Select
-              bare
+            <RecipeSelect
               id={`fieldtype_${index}`}
               name={`fieldtype_${index}`}
               value={fieldType}
               onChange={(event) => setFieldType(event.target.value)}
-              className={input}
+              className="w-full"
             >
               <option value="text">{t("Text")}</option>
               <option value="select">{t("Select")}</option>
               <option value="checkbox">{t("Checkbox")}</option>
-            </Select>
+            </RecipeSelect>
           </div>
           <div className={`${fieldType === "text" ? "hidden" : ""} space-y-3`}>
-            <Textarea
-              bare
+            <RecipeTextarea
               name={`options_${index}`}
               rows={3}
               aria-label={t("One option per line")}
               placeholder={t("One option per line")}
               defaultValue={row.options}
-              className={input}
             />
             <label className="flex items-center">
               <Checkbox
@@ -539,12 +509,11 @@ function Editor({
         >
           <Icon icon={chevronLeftOutline} className="w-4 h-4" />
         </Pressable>
-        <Select
-          bare
+        <RecipeSelect
           aria-label={t("Jump to question")}
           value={nav.index}
           onChange={(event) => go(Number(event.target.value))}
-          className="min-w-0 flex-1 rounded-lg border border-border bg-bg-secondary px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+          className="min-w-0 flex-1"
         >
           {nav.options.map((option) => (
             <option key={option.index} value={option.index}>
@@ -555,7 +524,7 @@ function Editor({
               })}
             </option>
           ))}
-        </Select>
+        </RecipeSelect>
         <Pressable
           disabled={nav.nextIndex === null}
           onClick={() => nav.nextIndex !== null && go(nav.nextIndex)}
@@ -565,26 +534,20 @@ function Editor({
         >
           <Icon icon={chevronRightOutline} className="w-4 h-4" />
         </Pressable>
-        <Pressable
-          type="submit"
+        <Button
+          variant="secondary"
+          size="btn"
+          icon={checkOutline}
           form="review-row-form"
           name="stay"
           value="1"
           disabled={busy}
-          className="btn btn-secondary inline-flex items-center"
         >
-          <Icon icon={checkOutline} className="w-4 h-4 mr-1" />
           {t("Save")}
-        </Pressable>
-        <Pressable
-          type="submit"
-          form="review-row-form"
-          disabled={busy}
-          className="btn btn-primary inline-flex items-center"
-        >
-          <Icon icon={checkOutline} className="w-4 h-4 mr-1" />
+        </Button>
+        <Button size="btn" icon={checkOutline} form="review-row-form" disabled={busy}>
           {nav.nextIndex === null ? t("Save and finish") : t("Save and next")}
-        </Pressable>
+        </Button>
       </div>
       <form id="review-row-form" method="post" onSubmit={save}>
         <HiddenInput name="index" value={row.index} />

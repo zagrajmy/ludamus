@@ -18,13 +18,12 @@ import {
   exclamationTriangleOutline,
 } from "../../components/icons";
 import { StatusBadge } from "../../components/StatusBadge";
+import { ScheduleConfirmedBox, ToolbarLabel } from "../../components/timetable/Controls";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout, TabShell } from "../../layouts/Panel";
 import { Button } from "../../tessera/Button";
-import { Checkbox } from "../../tessera/Checkbox";
 import { Copy } from "../../tessera/Copy";
 import { HiddenInput } from "../../tessera/Input";
-import { Label } from "../../tessera/Label";
 import { Select } from "../../tessera/Select";
 import { timetableTabs } from "../../timetable-tabs";
 
@@ -280,18 +279,16 @@ function Group({
               className="flex items-start gap-2.5 rounded-xl px-2.5 py-2 hover:bg-bg-tertiary"
             >
               {session.isScheduled && (
-                <Checkbox
+                <ScheduleConfirmedBox
                   // Left to the browser while the write is in flight; the answer remounts it.
                   key={String(session.isConfirmed)}
-                  bare
-                  className="mt-0.5 size-4 accent-primary"
-                  aria-label={t("Schedule confirmed")}
-                  defaultChecked={session.isConfirmed}
-                  onChange={(event) =>
+                  label={t("Schedule confirmed")}
+                  confirmed={session.isConfirmed}
+                  onConfirm={(confirmed) =>
                     confirm({
                       scope: "session",
                       session_pk: String(session.id),
-                      ...(event.currentTarget.checked ? { confirmed: "true" } : {}),
+                      ...(confirmed ? { confirmed: "true" } : {}),
                     })
                   }
                 />
@@ -527,9 +524,7 @@ export default function TimetableConfirmations({
         <div className="mb-5 flex flex-wrap items-center gap-3">
           {tracks.length > 0 && (
             <form method="get" action={base} className="flex items-center gap-2">
-              <Label bare htmlFor="confirmations-track" className="text-sm text-foreground-muted">
-                {t("Track:")}
-              </Label>
+              <ToolbarLabel htmlFor="confirmations-track">{t("Track:")}</ToolbarLabel>
               <Select
                 id="confirmations-track"
                 name="track"

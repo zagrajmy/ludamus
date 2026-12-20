@@ -17,19 +17,27 @@ import {
   shieldExclamationOutline,
   usersOutline,
 } from "../../components/icons";
+import {
+  AssignModeCancel,
+  ConflictLink,
+  FilterChips,
+  SessionSearch,
+  ToolbarLabel,
+  UnplacedCard,
+} from "../../components/timetable/Controls";
 import { Grid } from "../../components/timetable/Grid";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout, TabShell } from "../../layouts/Panel";
-import { Button, Pressable } from "../../tessera/Button";
+import { Button, TextAction } from "../../tessera/Button";
 import { ConfirmDialog } from "../../tessera/Dialog";
-import { HiddenInput, Input } from "../../tessera/Input";
-import { Label } from "../../tessera/Label";
+import { HiddenInput } from "../../tessera/Input";
 import { MultiselectFilter } from "../../tessera/MultiselectFilter";
 import { Select } from "../../tessera/Select";
 import { gridChanged, install, paneChanged } from "../../timetable-grid";
 import { timetableTabs } from "../../timetable-tabs";
 
 const DURATION_CHIPS = [30, 60, 90];
+const ALL = "";
 const SEARCH_DELAY_MS = 300;
 
 type ListQuery = { search: string; category: number | null; maxDuration: number | null };
@@ -146,12 +154,9 @@ function ConflictPanel({
                             )}
                           </div>
                         )}
-                        <Pressable
-                          className={`mt-1 text-xs underline ${error ? "text-danger hover:text-danger-text" : "text-warning hover:text-warning-text"}`}
-                          onClick={() => onOpen(conflict.subjectId)}
-                        >
+                        <ConflictLink error={error} onOpen={() => onOpen(conflict.subjectId)}>
                           {t("Show session")}
-                        </Pressable>
+                        </ConflictLink>
                       </div>
                     </div>
                   </div>
@@ -195,48 +200,40 @@ function Chips({
   setQuery: (query: ListQuery) => void;
   t: Translate["t"];
 }) {
-  const chip = (active: boolean, on: string) =>
-    `px-2 py-0.5 rounded-full text-xs cursor-pointer ${active ? on : "bg-bg-tertiary text-foreground-secondary hover:bg-bg-tertiary/70"}`;
   return (
     <div id="filter-chips" className="flex items-center gap-4 flex-wrap">
       {filters.categories.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1">
-          <span className="text-xs text-foreground-muted mr-1">{t("Category:")}</span>
-          <Pressable
-            className={chip(query.category === null, "bg-primary text-white")}
-            onClick={() => setQuery({ ...query, category: null })}
-          >
-            {t("All")}
-          </Pressable>
-          {filters.categories.map((category) => (
-            <Pressable
-              key={category.id}
-              className={chip(query.category === category.id, "bg-primary text-white")}
-              onClick={() => setQuery({ ...query, category: category.id })}
-            >
-              {category.name}
-            </Pressable>
-          ))}
-        </div>
+        <FilterChips
+          id="filter-chips-category"
+          label={t("Category:")}
+          tone="bg-primary text-white"
+          options={[
+            { value: ALL, label: t("All") },
+            ...filters.categories.map((category) => ({
+              value: String(category.id),
+              label: category.name,
+            })),
+          ]}
+          value={query.category === null ? ALL : String(query.category)}
+          onPick={(value) => setQuery({ ...query, category: value === ALL ? null : Number(value) })}
+        />
       )}
-      <div className="flex flex-wrap items-center gap-1">
-        <span className="text-xs text-foreground-muted mr-1">{t("Duration:")}</span>
-        <Pressable
-          className={chip(query.maxDuration === null, "bg-secondary text-background")}
-          onClick={() => setQuery({ ...query, maxDuration: null })}
-        >
-          {t("Any")}
-        </Pressable>
-        {DURATION_CHIPS.map((minutes) => (
-          <Pressable
-            key={minutes}
-            className={chip(query.maxDuration === minutes, "bg-secondary text-background")}
-            onClick={() => setQuery({ ...query, maxDuration: minutes })}
-          >
-            ≤{minutes} min
-          </Pressable>
-        ))}
-      </div>
+      <FilterChips
+        id="filter-chips-duration"
+        label={t("Duration:")}
+        tone="bg-secondary text-background"
+        options={[
+          { value: ALL, label: t("Any") },
+          ...DURATION_CHIPS.map((minutes) => ({
+            value: String(minutes),
+            label: `≤${minutes} min`,
+          })),
+        ]}
+        value={query.maxDuration === null ? ALL : String(query.maxDuration)}
+        onPick={(value) =>
+          setQuery({ ...query, maxDuration: value === ALL ? null : Number(value) })
+        }
+      />
     </div>
   );
 }
@@ -268,9 +265,7 @@ function FilterBar({
         {filters.roomPage > 1 && <HiddenInput name="room_page" value={filters.roomPage} />}
         {filters.tracks.length > 0 && (
           <>
-            <Label bare htmlFor="timetable-track" className="text-sm text-foreground-muted">
-              {t("Track:")}
-            </Label>
+            <ToolbarLabel htmlFor="timetable-track">{t("Track:")}</ToolbarLabel>
             <Select
               id="timetable-track"
               name="track"
@@ -290,13 +285,12 @@ function FilterBar({
         )}
         {grid.dates.length > 1 && (
           <>
-            <Label
-              bare
+            <ToolbarLabel
               htmlFor="timetable-date"
-              className={`text-sm text-foreground-muted ${filters.tracks.length > 0 ? "sm:ml-2" : ""}`}
+              className={filters.tracks.length > 0 ? "sm:ml-2" : undefined}
             >
               {t("Day:")}
-            </Label>
+            </ToolbarLabel>
             <Select
               id="timetable-date"
               name="date"
@@ -377,14 +371,11 @@ function BrowsePane({
   return (
     <div id="left-pane" className="card w-full lg:w-72 flex-none p-3 flex flex-col gap-2">
       <div className="font-medium text-sm text-foreground-secondary">{t("Sessions to assign")}</div>
-      <Input
-        bare
-        name="search"
-        value={typed}
-        aria-label={t("Search sessions")}
+      <SessionSearch
+        label={t("Search sessions")}
         placeholder={t("Search…")}
-        onChange={(event) => setTyped(event.currentTarget.value)}
-        className="w-full text-sm border border-border rounded-lg px-2 py-1 focus:outline-none focus:ring-2 focus:ring-primary"
+        value={typed}
+        onSearch={setTyped}
       />
       <div id="session-list" role="region" aria-live="polite" aria-label={t("Sessions to assign")}>
         {list === null ? (
@@ -424,14 +415,12 @@ function SessionCards({
       ) : (
         <div className="space-y-2">
           {list.sessions.map((session) => (
-            <Pressable
+            <UnplacedCard
               key={session.id}
-              className="card p-3 cursor-pointer transition block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-              draggable
-              data-session-pk={session.id}
-              data-duration={session.minutes}
-              data-participants-limit={session.participantsLimit}
-              onClick={() => onOpen(session.id)}
+              sessionId={session.id}
+              minutes={session.minutes}
+              participantsLimit={session.participantsLimit}
+              onOpen={() => onOpen(session.id)}
             >
               <span className="block text-sm font-medium text-foreground truncate">
                 {session.title}
@@ -458,7 +447,7 @@ function SessionCards({
                   </>
                 )}
               </span>
-            </Pressable>
+            </UnplacedCard>
           ))}
         </div>
       )}
@@ -496,12 +485,9 @@ function DetailPane({
   return (
     <div id="left-pane" className="card w-full lg:w-72 flex-none p-3">
       <div className="flex items-center justify-between mb-3">
-        <Pressable
-          className="text-sm text-foreground-muted hover:text-foreground"
-          onClick={actions.back}
-        >
+        <TextAction size="sm" onClick={actions.back}>
           ← {t("Back")}
-        </Pressable>
+        </TextAction>
         <h3 className="font-semibold text-foreground text-sm">{t("Session details")}</h3>
       </div>
       <div className="mb-3">
@@ -786,12 +772,7 @@ export default function Timetable({
           <span className="text-sm font-medium">
             {t("Click a position on the grid to place the session")}
           </span>
-          <Pressable
-            id="assign-mode-cancel"
-            className="whitespace-nowrap rounded border border-primary/40 px-2 py-1 text-xs font-medium hover:bg-primary/20 transition"
-          >
-            {t("Cancel")} (Esc)
-          </Pressable>
+          <AssignModeCancel>{t("Cancel")} (Esc)</AssignModeCancel>
         </div>
       }
     >

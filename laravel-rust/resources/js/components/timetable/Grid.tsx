@@ -6,11 +6,11 @@ import type { TimetableGrid as GridData } from "../../generated/TimetableGrid";
 import type { TimetableGridDay as Day } from "../../generated/TimetableGridDay";
 import type { Translate } from "../../i18n";
 
-import { Pressable } from "../../tessera/Button";
-import { Label } from "../../tessera/Label";
+import { IconButton } from "../../tessera/Button";
 import { Range } from "../../tessera/Range";
 import { Icon } from "../Icon";
 import { chevronLeftMini, chevronRightMini, lockClosedMini } from "../icons";
+import { ToolbarLabel } from "./Controls";
 
 type Vars = CSSProperties & Record<`--${string}`, string | number>;
 
@@ -54,7 +54,10 @@ function SessionBlock({
     "--lane-width": `${block.laneWidth}%`,
   };
   return (
-    <Pressable
+    /* tessera-lint: native — one per scheduled session (up to ~240) and draggable: a native
+       button renders ~10x cheaper than ui-sdk's and leaves dragstart and pointerdown untouched. */
+    <button
+      type="button"
       className={`timetable-session absolute flex flex-col text-left rounded-md overflow-hidden cursor-pointer border text-xs opacity-85 hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${tone.surface}`}
       draggable
       data-session-pk={block.sessionId}
@@ -88,7 +91,7 @@ function SessionBlock({
           {block.duration} min
         </div>
       </div>
-    </Pressable>
+    </button>
   );
 }
 
@@ -225,21 +228,21 @@ function Pager({
 }) {
   return (
     <div className="mb-4 flex items-center gap-2">
-      <Label bare htmlFor="timetable-room-page" className="text-sm text-foreground-muted">
+      <ToolbarLabel htmlFor="timetable-room-page">
         {t("Rooms %(first)s–%(last)s of %(total)s", {
           first: grid.firstSpaceNumber,
           last: grid.lastSpaceNumber,
           total: grid.totalSpaces,
         })}
-      </Label>
-      <Pressable
-        className="icon-btn"
+      </ToolbarLabel>
+      <IconButton
+        look="plain"
+        icon={chevronLeftMini}
+        iconClassName="size-4"
+        label={t("Previous rooms")}
         disabled={grid.page === 1}
         onClick={() => goTo(grid.page - 1)}
-      >
-        <Icon icon={chevronLeftMini} className="size-4" />
-        <span className="sr-only">{t("Previous rooms")}</span>
-      </Pressable>
+      />
       <Range
         id="timetable-room-page"
         name="room_page"
@@ -250,14 +253,14 @@ function Pager({
         className="w-40 max-w-full"
         onChange={(event) => goTo(Number(event.currentTarget.value))}
       />
-      <Pressable
-        className="icon-btn"
+      <IconButton
+        look="plain"
+        icon={chevronRightMini}
+        iconClassName="size-4"
+        label={t("Next rooms")}
         disabled={grid.page === grid.totalPages}
         onClick={() => goTo(grid.page + 1)}
-      >
-        <Icon icon={chevronRightMini} className="size-4" />
-        <span className="sr-only">{t("Next rooms")}</span>
-      </Pressable>
+      />
     </div>
   );
 }
