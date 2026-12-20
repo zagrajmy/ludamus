@@ -243,8 +243,10 @@ const settle = async (page) => {
 
 const MAX_HEIGHT = 12_000;
 
+// NOTE: rows with `content-visibility: auto` take their real height only once the taller
+// viewport shows them, so a long page can grow on each pass; it stops when the height holds.
 const fitHeight = async (page, job) => {
-  for (let pass = 0; pass < 2; pass += 1) {
+  for (let pass = 0; pass < 6; pass += 1) {
     const wanted = Math.min(MAX_HEIGHT, await page.evaluate(heightWithoutScrolling));
     if (wanted <= page.viewportSize().height) {
       return;
