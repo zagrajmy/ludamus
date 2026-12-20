@@ -158,10 +158,10 @@
                                class="text-sm break-all underline"
                                rel="noreferrer"
                                data-ph-no-capture>{{ notice.url }}</a>
-                            <blockquote class="rounded-xl bg-bg-tertiary px-3 py-2 text-sm leading-relaxed whitespace-pre-line text-foreground"
+                            <blockquote class="rounded-xl bg-bg-tertiary px-3 py-2 text-sm leading-relaxed text-foreground"
                                         data-ph-no-capture
                                         data-ph-block>
-                                {{ notice.explanation }}
+                                <p class="whitespace-pre-line">{{ notice.explanation }}</p>
                             </blockquote>
                             {% if notice.reporter_name %}
                                 <p class="text-sm text-foreground-secondary" data-ph-block>
@@ -180,14 +180,11 @@
                                     · <time datetime="{{ report.written_at|date:'c' }}">{{ report.written_at|date:"SHORT_DATETIME_FORMAT" }}</time>
                                 {% endif %}
                             </p>
-                            <blockquote class="rounded-xl bg-bg-tertiary px-3 py-2 text-sm leading-relaxed whitespace-pre-line text-foreground"
+                            {% translate "The chat no longer holds this message." as t_gone %}
+                            <blockquote class="rounded-xl bg-bg-tertiary px-3 py-2 text-sm leading-relaxed text-foreground"
                                         data-ph-no-capture
                                         data-ph-block>
-                                {% if report.body %}
-                                    {{ report.body }}
-                                {% else %}
-                                    {% translate "The chat no longer holds this message." %}
-                                {% endif %}
+                                <p class="whitespace-pre-line">{% firstof report.body t_gone %}</p>
                             </blockquote>
                             <p class="text-sm text-foreground" data-ph-block>
                                 {% blocktranslate with name=report.author_name|default:"—" %}Author: {{ name }}{% endblocktranslate %}
