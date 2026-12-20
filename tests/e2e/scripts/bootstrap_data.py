@@ -1397,6 +1397,40 @@ _ROSTER_LAB = (
 )
 
 
+def _create_answer_lab_scenario(sphere: Sphere) -> None:
+    event = _create_event(
+        sphere,
+        name="Answer Lab Convention",
+        slug="answer-lab",
+        description="A facilitator whose answer holds several choices.",
+        start_offset=timedelta(days=26),
+        duration_hours=8,
+        publication_offset=timedelta(days=1),
+    )
+    languages = PersonalDataField.objects.create(
+        event=event,
+        name="Languages",
+        question="Which languages do you run games in?",
+        slug="languages",
+        field_type="select",
+        is_multiple=True,
+        order=0,
+    )
+    for order, language in enumerate(("Polish", "English", "German")):
+        PersonalDataFieldOption.objects.create(
+            field=languages, value=language, label=language, order=order
+        )
+    facilitator = Facilitator.objects.create(
+        event=event, slug="nora-vex", display_name="Nora Vex"
+    )
+    PersonalDataFieldValue.objects.create(
+        facilitator=facilitator,
+        event=event,
+        field=languages,
+        value=["Polish", "English"],
+    )
+
+
 def _create_roster_lab_scenario(sphere: Sphere) -> None:
     event = _create_event(
         sphere,
@@ -3514,6 +3548,7 @@ def main() -> None:
     _create_map_link_scenario(sphere)
     _create_proposal_answers_scenario(sphere)
     _create_roster_lab_scenario(sphere)
+    _create_answer_lab_scenario(sphere)
     _create_proposal_cards_scenario(sphere, tester=tester)
     _create_chip_lab_scenario(sphere)
 
