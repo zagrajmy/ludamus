@@ -121,6 +121,13 @@ export function Dialog({
       }}
       onClick={(event) => {
         if (event.target !== event.currentTarget) return;
+        const box = event.currentTarget.getBoundingClientRect();
+        const inside =
+          event.clientX >= box.left &&
+          event.clientX <= box.right &&
+          event.clientY >= box.top &&
+          event.clientY <= box.bottom;
+        if (inside) return;
         if (open === undefined) onDismiss(event.currentTarget);
         else onClose();
       }}
