@@ -50,6 +50,14 @@ test.describe("Landing", () => {
     await expect(faq).toBeVisible();
     await expect(testimonials).toBeVisible();
 
+    const faqSection = page.getByRole("region", { name: "Frequently asked questions" });
+    await expect(faqSection.getByRole("heading", { level: 3 })).toHaveCount(4);
+    await expect(faqSection.getByRole("list").getByRole("listitem")).toHaveText([
+      "We reply and set up a short call about how your event works.",
+      "We set up the first version: proposals, rooms, time slots, the page.",
+      "You click through it with us and we publish when you decide it is ready.",
+    ]);
+
     const mamert = page.getByRole("figure", { name: "Mamert · Bachanalia Fantastyczne" });
     await expect(mamert).toContainText("Widzę jaki potencjał i pomoc jest w takiej aplikacji.");
     await expect(mamert.locator("img[src*='bachanalia-mark']")).toBeVisible();

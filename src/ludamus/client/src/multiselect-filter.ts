@@ -50,6 +50,10 @@ const wire = (root: HTMLElement): void => {
   if (url === undefined) {
     search.addEventListener("input", filterInPlace);
     list.addEventListener("change", filterInPlace);
+    // NOTE: this module loads deferred, so a query typed (or restored by the
+    // browser) before wiring fired no handled input event. Apply it now, or
+    // search-first rows stay hidden until the next keystroke.
+    filterInPlace();
     return;
   }
 

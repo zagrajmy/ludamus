@@ -96,6 +96,10 @@ class EncounterReplyService(EncounterReplyServiceProtocol):
     def _accept(
         self, *, encounter: EncounterDTO, email: str, user: UserDTO | None
     ) -> ReplyOutcome:
+        try:
+            encounter = self._encounters.lock(encounter.pk)
+        except NotFoundError:
+            return ReplyOutcome.IGNORED
         if user and (
             user.pk == encounter.creator_id
             or self._rsvps.user_has_rsvpd(encounter.pk, user.pk)

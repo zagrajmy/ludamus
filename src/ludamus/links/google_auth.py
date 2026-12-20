@@ -19,6 +19,15 @@ if TYPE_CHECKING:
     from ludamus.pacts.integrations import CheckResult
 
 
+# Where Google's own key files send the signed grant.
+GOOGLE_TOKEN_URIS = frozenset(
+    {
+        "https://oauth2.googleapis.com/token",
+        "https://accounts.google.com/o/oauth2/token",
+    }
+)
+
+
 class _CredentialsFactory(Protocol):
     def __call__(
         self, info: Mapping[str, object], *, scopes: list[str]
@@ -40,6 +49,13 @@ def build_session(secret: bytes, scopes: Sequence[str]) -> AuthorizedSession:
         raise CredentialsError(msg) from exc
     if not isinstance(info, dict):
         msg = "Connection secret must be a JSON object (service-account key)."
+        raise CredentialsError(msg)
+    # SAFETY: a sphere manager uploads the key, and google-auth posts the
+    # signed grant to whatever `token_uri` it names. Any other address would
+    # let a manager make this server call a host of their choosing.
+    token_uri = info.get("token_uri")
+    if token_uri is not None and token_uri not in GOOGLE_TOKEN_URIS:
+        msg = "Invalid service-account credentials: the token address is not Google's."
         raise CredentialsError(msg)
     # google-auth ships no type stubs, so its callables read as untyped.
     # Bind them to typed locals (binding, unlike calling, doesn't trip

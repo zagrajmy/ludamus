@@ -172,6 +172,36 @@ class TestGoogleSheetsWriter:
                 secret=SECRET, spreadsheet_id="sheet-1", rows=EXPORT_ROWS
             )
 
+    def test_key_naming_a_foreign_token_address_is_refused(self, google):
+        secret = (
+            b'{"type": "service_account",'
+            b' "token_uri": "http://169.254.169.254/latest/meta-data"}'
+        )
+
+        with pytest.raises(SheetExportError, match="the token address is not Google's"):
+            GoogleSheetsWriter().write_rows(
+                secret=secret, spreadsheet_id="sheet-1", rows=EXPORT_ROWS
+            )
+
+        google.creds.assert_not_called()
+        google.session.get.assert_not_called()
+
+    def test_key_naming_googles_token_address_is_used(self, google):
+        secret = (
+            b'{"type": "service_account",'
+            b' "token_uri": "https://oauth2.googleapis.com/token"}'
+        )
+        google.session.get.side_effect = _route_get(
+            values=[["x", "y"]] * len(EXPORT_ROWS)
+        )
+        google.session.put.return_value = _resp(ok=True)
+
+        GoogleSheetsWriter().write_rows(
+            secret=secret, spreadsheet_id="sheet-1", rows=EXPORT_ROWS
+        )
+
+        google.session.put.assert_called_once()
+
     def test_metadata_failure_raises_before_writing(self, google):
         google.session.get.return_value = _resp(ok=False, status_code=403, text="deny")
 

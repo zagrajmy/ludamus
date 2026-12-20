@@ -91,7 +91,7 @@
                             </div>
                             <div>
                                 <dt class="text-xs text-foreground-muted">{% translate "Organizer" %}</dt>
-                                <dd class="text-foreground">
+                                <dd class="text-foreground" data-ph-mask>
                                     {% if facilitator.organizer_name %}
                                         {{ facilitator.organizer_name }}
                                     {% else %}
@@ -111,7 +111,7 @@
                             {% if facilitator.internal_comment %}
                                 <div>
                                     <dt class="text-xs text-foreground-muted">{% translate "Internal comment" %}</dt>
-                                    <dd class="text-foreground whitespace-pre-line break-words">
+                                    <dd class="text-foreground whitespace-pre-line break-words" data-ph-mask>
                                         {{ facilitator.internal_comment }}
                                     </dd>
                                     <p class="mt-1 text-xs text-foreground-muted">{% translate "Visible to organizers only." %}</p>
@@ -153,7 +153,7 @@
                                     {% for field, value in personal_data_items %}
                                         <div>
                                             <dt class="text-xs text-foreground-muted">{{ field.name }}</dt>
-                                            <dd class="text-foreground">
+                                            <dd class="text-foreground" data-ph-mask>
                                                 {% if value == True %}
                                                     {% translate "Yes" %}
                                                 {% elif value == False or value is None %}

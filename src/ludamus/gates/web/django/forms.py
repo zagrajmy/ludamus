@@ -666,7 +666,9 @@ class SessionEditForm(forms.Form):
         label=_("Participants Limit"),
         help_text=_("Empty or 0 = no enrollment"),
     )
-    min_age = forms.IntegerField(required=False, min_value=0, label=_("Minimum Age"))
+    min_age = forms.IntegerField(
+        required=False, min_value=0, max_value=80, label=_("Minimum Age")
+    )
     # Not a field: the name a subclass's picker takes. Declared so the shared
     # duration partial can ask whether there is one to render.
     duration = None
