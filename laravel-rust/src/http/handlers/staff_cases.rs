@@ -121,6 +121,8 @@ pub(crate) struct CaseEmailRow {
     attachments: usize,
     sent_by_name: String,
     created: String,
+    /// The `datetime` of `created`.
+    created_at: String,
 }
 
 #[derive(Serialize, TS)]
@@ -187,6 +189,8 @@ pub(crate) struct CaseDetail {
     title: String,
     child_safety: bool,
     created: String,
+    /// The `datetime` of `created`.
+    created_at: String,
     // Whom a reply goes to, by name or address.
     reply_to: Option<String>,
     assignee_id: Option<i64>,
@@ -310,8 +314,9 @@ fn kind_of(row: &CaseRow) -> CaseKind {
     }
 }
 
-fn minutes(stored: &str) -> String {
-    stored.chars().take(16).collect()
+/// Django's `|date:'c'` for a `<time datetime>`.
+fn iso(stored: &Stamp) -> String {
+    stored.timestamp().map_or_default(|at| at.to_string())
 }
 
 /// Django's `DECISION_LABELS`, each in its own `t` call so the catalog script finds it.
@@ -595,7 +600,7 @@ async fn staff_choices() -> laravel::Result<Vec<Choice>> {
         .collect())
 }
 
-async fn thread_of(case_id: i64) -> laravel::Result<Vec<CaseEmailRow>> {
+async fn thread_of(context: &Context, case_id: i64) -> laravel::Result<Vec<CaseEmailRow>> {
     let emails: Vec<EmailRow> = db::query!(
         "SELECT e.direction AS direction, e.address AS address, e.name AS name, e.subject AS subject,
                 e.body AS body, CAST(e.attachments AS TEXT) AS attachments, u.name AS sent_by_name, e.created_at AS created_at
@@ -614,7 +619,8 @@ async fn thread_of(case_id: i64) -> laravel::Result<Vec<CaseEmailRow>> {
             subject: email.subject,
             body: email.body,
             sent_by_name: email.sent_by_name.unwrap_or_default(),
-            created: minutes(&email.created_at),
+            created: short_datetime(context, &email.created_at),
+            created_at: iso(&email.created_at),
         })
         .collect())
 }
@@ -640,7 +646,8 @@ async fn detail(
         kind: kind_of(&case),
         title: case.title.clone(),
         child_safety: case.child_safety,
-        created: minutes(&case.created_at),
+        created: short_datetime(context, &case.created_at),
+        created_at: iso(&case.created_at),
         reply_to: reply_to.map(|person| {
             if person.name.is_empty() {
                 person.address
@@ -650,7 +657,7 @@ async fn detail(
         }),
         assignee_id: case.assignee_id,
         staff: staff_choices().await?,
-        emails: thread_of(case_id).await?,
+        emails: thread_of(context, case_id).await?,
         verdict: verdict(locale, &case, &notices, &reports),
         notices: notices
             .into_iter()
