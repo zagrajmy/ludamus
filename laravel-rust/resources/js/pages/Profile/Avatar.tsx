@@ -10,7 +10,6 @@ import { ProfileLayout } from "../../layouts/Profile";
 import { Button, Pressable } from "../../tessera/Button";
 import { AvatarDropzone } from "../../tessera/FileInput";
 import { Legend } from "../../tessera/Label";
-import { Radio } from "../../tessera/Radio";
 
 const ACCEPT = "image/jpeg,image/png,image/webp,image/avif";
 
@@ -41,8 +40,9 @@ function Choice({
     <div
       className={`relative flex min-w-0 flex-col items-center gap-2 rounded-xl border border-border bg-bg-secondary px-2 py-4 text-center transition-colors duration-150 has-[input[type=radio]:checked]:border-primary has-[input[type=radio]:checked]:ring-1 has-[input[type=radio]:checked]:ring-primary has-[input[type=radio]:focus-visible]:ring-2 has-[input[type=radio]:focus-visible]:ring-primary/50 sm:px-4 ${available ? "hover:border-primary/40" : ""}`}
     >
-      <Radio
-        bare
+      {/* tessera-lint: native — the checked radio is what the card's has-[:checked] border reads; the label is the control */}
+      <input
+        type="radio"
         name="avatar_source"
         id={`avatar-source-${source}`}
         value={source}

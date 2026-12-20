@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { type ComponentProps, useEffect } from "react";
 
 import type { Convention } from "../generated/Convention";
 import type { SiteStats } from "../generated/SiteStats";
@@ -8,7 +8,6 @@ import { EncounterCard, type FeedItem } from "../components/FeedCard";
 import { translator, useT } from "../i18n";
 import { Shell, type ShellProps } from "../layouts/Shell";
 import { Copy } from "../tessera/Copy";
-import { Radio } from "../tessera/Radio";
 
 type Props = {
   shell: ShellProps;
@@ -20,6 +19,14 @@ type Props = {
 };
 
 /** Django's `landing/_convention_cards.html`. */
+/** The state a CSS-only toggle reads with `:checked`; its labels are the controls people see. */
+function StateRadio(props: Omit<ComponentProps<"input">, "type" | "className">) {
+  return (
+    // tessera-lint: native — the checked radio is the state the landing page's CSS reads with :has(); labels draw the controls
+    <input {...props} type="radio" className="sr-only" />
+  );
+}
+
 function ConventionCards({ conventions }: { conventions: Convention[] }) {
   return (
     <div className="grid grid-cols-3 max-[52rem]:grid-cols-1 gap-4 max-w-[58rem]">
@@ -123,8 +130,8 @@ export default function Landing({
   return (
     <Shell shell={shell} main="grow flex flex-col w-full mb-8">
       <div className="landing group/aud leading-[1.55]">
-        <Radio bare className="sr-only" name="landing-aud" id="aud-org" defaultChecked />{" "}
-        <Radio bare className="sr-only" name="landing-aud" id="aud-gracz" />
+        <StateRadio name="landing-aud" id="aud-org" defaultChecked />{" "}
+        <StateRadio name="landing-aud" id="aud-gracz" />
         <section
           className="pt-10 pb-[4.5rem] max-[30rem]:pt-6 group-has-[#aud-gracz:checked]/aud:hidden"
           aria-labelledby="landing-hero-heading"
@@ -495,12 +502,10 @@ export default function Landing({
             </p>
             <fieldset className="group/krok min-w-0">
               <legend className="sr-only">{t("Pick an act.")}</legend>{" "}
-              <Radio bare className="sr-only" name="landing-krok" id="k1" defaultChecked />{" "}
-              <Radio bare className="sr-only" name="landing-krok" id="k2" />{" "}
-              <Radio bare className="sr-only" name="landing-krok" id="k3" />{" "}
-              <Radio bare className="sr-only" name="landing-krok" id="k4" />{" "}
-              <Radio bare className="sr-only" name="landing-krok" id="k5" />{" "}
-              <Radio bare className="sr-only" name="landing-krok" id="k6" />
+              <StateRadio name="landing-krok" id="k1" defaultChecked />{" "}
+              <StateRadio name="landing-krok" id="k2" /> <StateRadio name="landing-krok" id="k3" />{" "}
+              <StateRadio name="landing-krok" id="k4" /> <StateRadio name="landing-krok" id="k5" />{" "}
+              <StateRadio name="landing-krok" id="k6" />
               <div className="sc">
                 <div className="ktabs">
                   <label htmlFor="k1">
