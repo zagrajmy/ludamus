@@ -1,6 +1,7 @@
 import { Link, router } from "@inertiajs/react";
 import { type FormEvent, useState } from "react";
 
+import type { IconData } from "../../components/Icon";
 import type { CaseChatReport } from "../../generated/CaseChatReport";
 import type { CaseDetail } from "../../generated/CaseDetail";
 import type { CaseKind } from "../../generated/CaseKind";
@@ -10,9 +11,7 @@ import type { InboxCase } from "../../generated/InboxCase";
 import type { Pages } from "../../generated/Pages";
 import type { Translate } from "../../i18n";
 
-import { Icon, type IconData } from "../../components/Icon";
 import {
-  arrowLeftMini,
   checkCircleOutline,
   clockOutline,
   inboxOutline,
@@ -22,12 +21,13 @@ import { Pagination } from "../../components/Pagination";
 import { translator } from "../../i18n";
 import { Shell, type ShellProps } from "../../layouts/Shell";
 import { Button } from "../../tessera/Button";
+import { EmptyState } from "../../tessera/EmptyState";
 import { Field, FormErrors } from "../../tessera/Field";
 import { Input } from "../../tessera/Input";
 import { Legend } from "../../tessera/Label";
 import { ChoiceList, ChoiceOption } from "../../tessera/Radio";
 import { Select } from "../../tessera/Select";
-import { SplitView, SplitViewList } from "../../tessera/SplitView";
+import { SPLIT_VIEW_ROW, SplitView, SplitViewBack, SplitViewList } from "../../tessera/SplitView";
 import { Tab, Tabs } from "../../tessera/Tabs";
 import { Textarea } from "../../tessera/Textarea";
 
@@ -108,7 +108,7 @@ function CaseList({
                 <Link
                   href={`${BASE}${row.id}/`}
                   aria-current={row.id === opened ? "page" : undefined}
-                  className="flex flex-col gap-1 rounded-xl px-3 py-2 hover:bg-bg-tertiary aria-[current=page]:bg-bg-tertiary"
+                  className={`${SPLIT_VIEW_ROW} flex flex-col gap-1`}
                 >
                   <span className="flex flex-wrap items-center gap-2 text-xs">
                     <span className="tabular-nums text-foreground-muted">{row.reference}</span>
@@ -139,10 +139,7 @@ function CaseList({
           <Pagination pages={pages} path={fullPath} translate={translate} />
         </>
       ) : (
-        <div className="flex flex-col items-center gap-2 rounded-2xl bg-bg-secondary p-8 text-center">
-          <Icon icon={inboxOutline} className="size-10 text-foreground-muted" />
-          <p className="font-semibold text-foreground">{t("No cases here")}</p>
-        </div>
+        <EmptyState icon={inboxOutline} title={t("No cases here")} />
       )}
     </section>
   );
@@ -263,13 +260,7 @@ function Detail({ detail, t }: { detail: CaseDetail; t: T }) {
   return (
     <div className="grid gap-6 items-start xl:grid-cols-[minmax(0,1fr)_24rem]">
       <article aria-labelledby="case-heading" className="flex flex-col gap-5 min-w-0">
-        <Link
-          href={`${BASE}?status=${detail.status}`}
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-foreground-muted hover:text-foreground"
-        >
-          <Icon icon={arrowLeftMini} className="size-4" />
-          {t("Cases")}
-        </Link>
+        <SplitViewBack href={`${BASE}?status=${detail.status}`} label={t("Cases")} />
         <header className="flex flex-col gap-2">
           <p className="text-sm tabular-nums text-foreground-muted">{detail.reference}</p>
           <h2

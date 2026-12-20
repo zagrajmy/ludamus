@@ -12,7 +12,8 @@ import {
 import { translator } from "../../i18n";
 import { PanelLayout, type SphereChrome } from "../../layouts/Panel";
 import { Button } from "../../tessera/Button";
-import { SplitView, SplitViewList } from "../../tessera/SplitView";
+import { EmptyState } from "../../tessera/EmptyState";
+import { SPLIT_VIEW_ROW, SplitView, SplitViewList } from "../../tessera/SplitView";
 
 /** Django's `sphere/panel/chats.html`: the chats to moderate, and the one opened beside them. */
 export default function Chats({
@@ -65,7 +66,7 @@ export default function Chats({
                             <a
                               href={`/multiverse/panel/chats/${room.kind}/${room.pk}/#parley:${room.id}`}
                               aria-current={opened?.room.id === room.id ? "page" : undefined}
-                              className="rounded-xl px-3 py-2.5 hover:bg-bg-tertiary aria-[current=page]:bg-primary-light focus-visible:outline-2 focus-visible:outline-border-focus flex items-center gap-3"
+                              className={`${SPLIT_VIEW_ROW} flex items-center gap-3`}
                             >
                               <Icon
                                 icon={
@@ -91,15 +92,13 @@ export default function Chats({
                   ))}
                 </>
               ) : (
-                <div className="flex flex-col items-center gap-2 px-6 py-10 text-center">
-                  <Icon icon={shieldCheckOutline} className="size-10 text-foreground-muted" />
-                  <p className="font-semibold text-foreground">{t("No chats to moderate")}</p>
-                  <p className="text-sm text-foreground-secondary">
-                    {t(
-                      "Chats of your sphere's events that you are not part of show up here while the chat keeps them.",
-                    )}
-                  </p>
-                </div>
+                <EmptyState
+                  icon={shieldCheckOutline}
+                  title={t("No chats to moderate")}
+                  text={t(
+                    "Chats of your sphere's events that you are not part of show up here while the chat keeps them.",
+                  )}
+                />
               )}
             </nav>
           </SplitViewList>
