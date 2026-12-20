@@ -7,7 +7,7 @@
     <div class="px-6 pt-5 pb-4">
         <h2 id="verify-email-modal-title"
             class="font-semibold text-foreground">{% translate "Verify email address" %}</h2>
-        <p class="mt-1 font-medium text-foreground break-all">{{ verification_email }}</p>
+        <p class="mt-1 font-medium text-foreground break-all" data-ph-mask>{{ verification_email }}</p>
         <div class="mt-3 space-y-3 text-sm text-foreground-secondary">
             {% if user.email_verification_sent_at %}
                 <p>{% translate "Click the link in your verification email." %}</p>
@@ -19,7 +19,7 @@
                 {% blocktranslate with sender=mailbox.sender subject=mail_subject %}Search for "{{ subject }}" from <span class="inline-block max-w-full break-all">{{ sender }}</span>. Check spam too.{% endblocktranslate %}
             </p>
             {% if user.pending_email and user.email %}
-                <p class="text-foreground-muted">
+                <p class="text-foreground-muted" data-ph-mask>
                     {% blocktranslate with current=user.email %}<span class="break-all">{{ current }}</span> stays active until you confirm.{% endblocktranslate %}
                 </p>
             {% endif %}
