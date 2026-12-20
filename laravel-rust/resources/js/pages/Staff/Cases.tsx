@@ -27,6 +27,7 @@ import { Input } from "../../tessera/Input";
 import { Legend } from "../../tessera/Label";
 import { ChoiceList, ChoiceOption } from "../../tessera/Radio";
 import { Select } from "../../tessera/Select";
+import { SplitView, SplitViewList } from "../../tessera/SplitView";
 import { Tab, Tabs } from "../../tessera/Tabs";
 import { Textarea } from "../../tessera/Textarea";
 
@@ -519,8 +520,8 @@ export default function Cases({
   const { t } = translator(shell.locale);
   return (
     <Shell shell={shell} parleyRoom={parleyRoom}>
-      <div className="grid gap-6 lg:grid-cols-[20rem_minmax(0,1fr)]">
-        <div className={detail ? "max-lg:hidden" : undefined}>
+      <SplitView opened={detail !== null}>
+        <SplitViewList opened={detail !== null}>
           <CaseList
             tabs={tabs}
             status={status}
@@ -530,9 +531,9 @@ export default function Cases({
             opened={detail?.id ?? null}
             translate={translator(shell.locale)}
           />
-        </div>
+        </SplitViewList>
         {detail && <Detail detail={detail} t={t} />}
-      </div>
+      </SplitView>
       <details className="mt-10 rounded-2xl border border-border bg-bg-secondary px-4 py-3">
         <summary className="cursor-pointer text-sm font-semibold text-foreground">
           {t("Moderation FAQ (internal guidance, not legal advice)")}

@@ -73,8 +73,21 @@ export function VisibilityIcon({ isPublic }: { isPublic: boolean }) {
 }
 
 /** Django's `components/dynamic-field-label.html`: icon, name, required mark, badge, question. */
-function FieldLabel({ field, badge }: { field: DynamicFieldData; badge: boolean }) {
+/**
+ * Django's `dynamic-field-label.html`: the field's name, then its question when that differs.
+ * `questionOnly` is its checkbox include, which passes no name, so only the question shows.
+ */
+function FieldLabel({
+  field,
+  badge,
+  questionOnly = false,
+}: {
+  field: DynamicFieldData;
+  badge: boolean;
+  questionOnly?: boolean;
+}) {
   const icon = field.icon ? FIELD_ICONS[field.icon] : undefined;
+  const name = questionOnly ? "" : field.name;
   return (
     <>
       <span>
@@ -84,7 +97,7 @@ function FieldLabel({ field, badge }: { field: DynamicFieldData; badge: boolean 
             className="inline size-[1.4cap] mr-1 align-[calc(-0.2cap_-_1px)] text-foreground-muted"
           />
         )}
-        {field.name || field.question}
+        {name || field.question}
         {field.isRequired && (
           <>
             {" "}
@@ -93,7 +106,7 @@ function FieldLabel({ field, badge }: { field: DynamicFieldData; badge: boolean 
         )}
         {badge && field.isPublic !== undefined && <VisibilityIcon isPublic={field.isPublic} />}
       </span>
-      {field.name && field.name !== field.question && (
+      {name && name !== field.question && (
         <span className="font-normal text-foreground-muted">{field.question}</span>
       )}
     </>
@@ -195,7 +208,9 @@ export function DynamicField({
     main = (
       <label className="inline-flex items-center cursor-pointer">
         <Checkbox value="true" defaultChecked={field.value === true} />
-        <span className="ml-2 text-sm text-foreground first-letter:uppercase">{label}</span>
+        <span className="ml-2 text-sm text-foreground first-letter:uppercase">
+          <FieldLabel field={field} badge={badge} questionOnly />
+        </span>
       </label>
     );
   } else {

@@ -12,6 +12,7 @@ import {
 import { translator } from "../../i18n";
 import { PanelLayout, type SphereChrome } from "../../layouts/Panel";
 import { Button } from "../../tessera/Button";
+import { SplitView, SplitViewList } from "../../tessera/SplitView";
 
 /** Django's `sphere/panel/chats.html`: the chats to moderate, and the one opened beside them. */
 export default function Chats({
@@ -36,10 +37,8 @@ export default function Chats({
       parleyRoom={opened?.room.id ?? ""}
     >
       <div className="panel-bleed">
-        <div
-          className={`grid gap-6 items-start ${opened ? "lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]" : "max-w-2xl"}`}
-        >
-          <div className={`flex flex-col ${opened ? "hidden lg:flex" : ""}`}>
+        <SplitView opened={opened !== null}>
+          <SplitViewList opened={opened !== null}>
             <nav aria-label={t("Chats to moderate")} className="flex flex-col gap-4">
               {events.length > 0 ? (
                 <>
@@ -103,7 +102,7 @@ export default function Chats({
                 </div>
               )}
             </nav>
-          </div>
+          </SplitViewList>
           {opened && (
             <article aria-labelledby="chat-heading" className="card p-6 flex flex-col gap-4">
               <a
@@ -142,7 +141,7 @@ export default function Chats({
               </div>
             </article>
           )}
-        </div>
+        </SplitView>
       </div>
     </PanelLayout>
   );
