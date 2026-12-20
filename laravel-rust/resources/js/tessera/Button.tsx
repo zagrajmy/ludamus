@@ -50,35 +50,47 @@ export function dismissClosestDialog(element: Element) {
   element.closest("dialog")?.dispatchEvent(new Event("cancel", { cancelable: true }));
 }
 
-export type ButtonProps = PressProps & {
-  /** Renders an `<a>`; a link button does not stretch on a phone unless told to. */
-  href?: string;
-  /**
-   * With `href`, an Inertia visit (`<Link>`): the next page of this app loads in place, as a
-   * page's own `<Link>` does. Without it the link is a plain `<a>` and the browser loads the
-   * page, which an address outside Inertia (sign-in, a download, another site) needs.
-   */
-  visit?: boolean;
-  /** With `href`: the `<a>`'s `target` and `rel` (`_blank`, `noopener`). */
-  target?: string;
-  rel?: string;
-  /** Django's `button_type`; `submit` as in `{% tessera_button %}`. */
-  type?: "submit" | "button" | "reset";
-  variant?: Variant;
-  /**
-   * `btn` is `.btn`'s own size and nothing else: what a Django template that writes
-   * `class="btn btn-primary"` by hand gets. `btn-sm` is the same with `text-sm`, the panel's
-   * hand-written `class="btn btn-secondary text-sm"`.
-   */
-  size?: Size | "btn" | "btn-sm";
-  icon?: IconData;
-  fullWidthMobile?: boolean;
-  /** Django's `data-modal-close` on a dialog's Cancel: a press closes the dialog it sits in. */
-  dismiss?: boolean;
-  /** Django's `extra_class`: page layout around the button, never its look. */
-  className?: string;
-  children: ReactNode;
-};
+type Handler = NonNullable<PressProps["onClick"]>;
+
+/**
+ * A `Button` is a submit button, as Django's tag is; one that acts on a press says which kind
+ * it is, so a `Pressable` turned `Button` never starts submitting the form around it.
+ */
+type Pressing =
+  | { onClick?: undefined }
+  | { onClick: Handler; type: "submit" | "button" | "reset" }
+  | { onClick?: Handler; href: string };
+
+export type ButtonProps = Omit<PressProps, "onClick"> &
+  Pressing & {
+    /** Renders an `<a>`; a link button does not stretch on a phone unless told to. */
+    href?: string;
+    /**
+     * With `href`, an Inertia visit (`<Link>`): the next page of this app loads in place, as a
+     * page's own `<Link>` does. Without it the link is a plain `<a>` and the browser loads the
+     * page, which an address outside Inertia (sign-in, a download, another site) needs.
+     */
+    visit?: boolean;
+    /** With `href`: the `<a>`'s `target` and `rel` (`_blank`, `noopener`). */
+    target?: string;
+    rel?: string;
+    /** Django's `button_type`; `submit` as in `{% tessera_button %}`. */
+    type?: "submit" | "button" | "reset";
+    variant?: Variant;
+    /**
+     * `btn` is `.btn`'s own size and nothing else: what a Django template that writes
+     * `class="btn btn-primary"` by hand gets. `btn-sm` is the same with `text-sm`, the panel's
+     * hand-written `class="btn btn-secondary text-sm"`.
+     */
+    size?: Size | "btn" | "btn-sm";
+    icon?: IconData;
+    fullWidthMobile?: boolean;
+    /** Django's `data-modal-close` on a dialog's Cancel: a press closes the dialog it sits in. */
+    dismiss?: boolean;
+    /** Django's `extra_class`: page layout around the button, never its look. */
+    className?: string;
+    children: ReactNode;
+  };
 
 /**
  * Django's `{% tessera_button %}`: a `<button>`, or an `<a>` with `href` (an Inertia `<Link>`
