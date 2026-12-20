@@ -13,10 +13,11 @@ import {
   usersMini,
 } from "../components/icons";
 import { MarkdownTextarea } from "../components/MarkdownTextarea";
-import { WriteInChips, useWriteInChips } from "../components/WriteInChips";
+import { useWriteInChips } from "../components/WriteInChips";
 import { translator, type Translate } from "../i18n";
 import { Shell, type ShellProps, HEADER_TITLE } from "../layouts/Shell";
 import { readControls, writeControls, type CopyValues } from "../propose-copy";
+import { DynamicField, EyeIcon } from "../tessera/DynamicField";
 import { Dropzone } from "../tessera/FileInput";
 
 type Step = "category" | "personal" | "days" | "details" | "review";
@@ -175,37 +176,6 @@ function Stepper({ t, steps, current }: { t: Translate; steps: Step[]; current: 
   );
 }
 
-function EyeIcon({ className }: { className: string }) {
-  return (
-    <svg className={className} viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-      <path d="M10 12.5a2.5 2.5 0 100-5 2.5 2.5 0 000 5z" />
-      <path
-        fillRule="evenodd"
-        clipRule="evenodd"
-        d="M.664 10.59a1.651 1.651 0 010-1.186A10.004 10.004 0 0110 3c4.257 0 7.893 2.66 9.336 6.41.147.381.146.804 0 1.186A10.004 10.004 0 0110 17c-4.257 0-7.893-2.66-9.336-6.41zM14 10a4 4 0 11-8 0 4 4 0 018 0z"
-      />
-    </svg>
-  );
-}
-
-/** Django's `visibility-icon.html`: an eye for public answers, a lock for the rest. */
-function Visibility({ t, isPublic }: { t: Translate; isPublic: boolean }) {
-  return isPublic ? (
-    <span className="ml-1 inline-flex align-middle text-success" title={t.t("Shown publicly")}>
-      <EyeIcon className="w-3 h-3" />
-      <span className="sr-only">{t.t("public")}</span>
-    </span>
-  ) : (
-    <span
-      className="ml-1 inline-flex align-middle text-foreground-muted"
-      title={t.t("Visible to organizers only")}
-    >
-      <Icon icon={lockClosedMini} className="w-3 h-3" />
-      <span className="sr-only">{t.t("organizers only")}</span>
-    </span>
-  );
-}
-
 /** Django's `visibility-header.html`: who reads the answers below it. */
 function VisibilityHeader({
   t,
@@ -226,203 +196,6 @@ function VisibilityHeader({
         <Icon icon={lockClosedMini} className="w-3.5 h-3.5" />
       )}
       {isPublic ? t.t("Public information") : t.t("For organizers")}
-    </div>
-  );
-}
-
-/** Django's `dynamic-field-label.html`: icon, name, required marker, badge, then the question. */
-function FieldLabel({ t, field, badge }: { t: Translate; field: Field; badge: boolean }) {
-  const icon = FIELD_ICONS[field.icon];
-  return (
-    <>
-      <span>
-        {icon && (
-          <Icon
-            icon={icon}
-            className="inline size-[1.4cap] mr-1 align-[calc(-0.2cap_-_1px)] text-foreground-muted"
-          />
-        )}
-        {field.name || field.question}
-        {field.isRequired && (
-          <>
-            {" "}
-            <span className="text-danger" aria-hidden="true">
-              *
-            </span>
-            <span className="sr-only">({t.t("required")})</span>
-          </>
-        )}
-        {badge && <Visibility t={t} isPublic={field.isPublic} />}
-      </span>
-      {field.name && field.name !== field.question && (
-        <span className="font-normal text-foreground-muted">{field.question}</span>
-      )}
-    </>
-  );
-}
-
-const labelClass =
-  "flex flex-wrap items-baseline justify-between gap-x-4 w-full text-sm font-medium text-foreground-secondary first-letter:uppercase";
-
-/** Django's `dynamic-field.html`, the one renderer for every organizer-defined field. */
-function DynamicField({ t, field, badge = true }: { t: Translate; field: Field; badge?: boolean }) {
-  const inputId = `id_${field.key}`;
-  const customId = `${inputId}_custom`;
-  const helpId = field.helpHtml ? `${inputId}_help` : "";
-  const errorId = field.errors.length > 0 ? `${inputId}_error` : "";
-  const customErrorId = field.customErrors.length > 0 ? `${customId}_error` : "";
-  const invalid = field.errors.length > 0;
-  const selected = Array.isArray(field.value)
-    ? field.value
-    : typeof field.value === "string" && field.value !== ""
-      ? [field.value]
-      : [];
-  const limit = field.maxLength > 0 ? field.maxLength : undefined;
-  let main: ReactNode;
-  if (field.fieldType === "select" && field.isMultiple) {
-    main = (
-      <fieldset aria-describedby={describedBy(helpId, errorId)}>
-        <legend className={labelClass}>
-          <FieldLabel t={t} field={field} badge={badge} />
-        </legend>
-        <div className="mt-2 space-y-1" aria-invalid={invalid || undefined}>
-          {field.options.map((option, index) => (
-            <label key={option.value} className="flex items-center cursor-pointer">
-              <input
-                type="checkbox"
-                id={`${inputId}_${index}`}
-                name={field.key}
-                data-multi=""
-                value={option.value}
-                defaultChecked={selected.includes(option.value)}
-                className={`w-4 h-4 rounded border ${border(invalid)} accent-primary`}
-              />
-              <span className="ml-2 text-sm text-foreground">{option.label}</span>
-            </label>
-          ))}
-        </div>
-      </fieldset>
-    );
-  } else if (field.fieldType === "select") {
-    main = (
-      <>
-        <label htmlFor={inputId} className={labelClass}>
-          <FieldLabel t={t} field={field} badge={badge} />
-        </label>
-        <select
-          id={inputId}
-          name={field.key}
-          defaultValue={selected[0] ?? ""}
-          required={field.controlRequired}
-          aria-invalid={invalid || undefined}
-          aria-describedby={describedBy(helpId, errorId)}
-          className={`${control} ${border(invalid)}`}
-        >
-          <option value="">—</option>
-          {field.options.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
-      </>
-    );
-  } else if (field.fieldType === "checkbox") {
-    main = (
-      <label className="inline-flex items-center cursor-pointer">
-        <input
-          type="checkbox"
-          id={inputId}
-          name={field.key}
-          value="true"
-          defaultChecked={field.value === true}
-          aria-describedby={describedBy(helpId, errorId)}
-          className="w-4 h-4 rounded border border-border accent-primary"
-        />
-        <span className="ml-2 text-sm text-foreground first-letter:uppercase">
-          <FieldLabel t={t} field={field} badge={badge} />
-        </span>
-      </label>
-    );
-  } else {
-    main = (
-      <>
-        <label htmlFor={inputId} className={labelClass}>
-          <FieldLabel t={t} field={field} badge={badge} />
-        </label>
-        <input
-          type="text"
-          id={inputId}
-          name={field.key}
-          defaultValue={selected[0] ?? ""}
-          maxLength={limit}
-          required={field.controlRequired}
-          aria-invalid={invalid || undefined}
-          aria-describedby={describedBy(helpId, errorId)}
-          className={`${control} ${border(invalid)}`}
-        />
-      </>
-    );
-  }
-  const customInvalid = field.customErrors.length > 0;
-  return (
-    <div className="flex flex-col gap-y-1 mb-4">
-      {main}
-      {field.offersCustom &&
-        (field.isMultiple ? (
-          <WriteInChips
-            t={t}
-            field={{
-              key: field.key,
-              value: field.customValue,
-              maxLength: field.maxLength,
-              label: t.t("Custom value for: %(question)s", { question: field.question }),
-              errors: field.customErrors,
-              describedBy: describedBy(helpId),
-              className: `${control} ${border(customInvalid)}`,
-            }}
-          />
-        ) : (
-          <>
-            <input
-              type="text"
-              id={customId}
-              name={`${field.key}_custom`}
-              defaultValue={field.customValue}
-              placeholder={t.t("Or type a custom value")}
-              maxLength={limit}
-              aria-label={t.t("Custom value for: %(question)s", { question: field.question })}
-              aria-invalid={customInvalid || undefined}
-              aria-describedby={describedBy(helpId, customErrorId)}
-              className={`${control} ${border(customInvalid)}`}
-            />
-            {customInvalid && (
-              <div id={customErrorId}>
-                {field.customErrors.map((error) => (
-                  <p key={error} className="text-sm text-danger">
-                    {error}
-                  </p>
-                ))}
-              </div>
-            )}
-          </>
-        ))}
-      {field.helpHtml && (
-        <div
-          id={helpId}
-          className="text-xs text-foreground-muted"
-          dangerouslySetInnerHTML={{ __html: field.helpHtml }}
-        />
-      )}
-      {invalid && (
-        <div id={errorId}>
-          {field.errors.map((error) => (
-            <p key={error} className="text-sm text-danger">
-              {error}
-            </p>
-          ))}
-        </div>
-      )}
     </div>
   );
 }
@@ -751,7 +524,7 @@ function DetailsStep({
           </div>
           <div className="mb-6" data-session-fields>
             {data.publicFields.map((field) => (
-              <DynamicField key={field.key} t={t} field={field} badge={false} />
+              <DynamicField key={field.key} field={field} badge={false} listNames={false} />
             ))}
             {data.tracks.length > 0 && (
               <fieldset
@@ -806,7 +579,7 @@ function DetailsStep({
             {t.t("Participants won't see this.")}
           </p>
           {data.privateFields.map((field) => (
-            <DynamicField key={field.key} t={t} field={field} badge={false} />
+            <DynamicField key={field.key} field={field} badge={false} listNames={false} />
           ))}
         </section>
       )}
@@ -1089,7 +862,7 @@ export default function Propose(props: Props) {
                 </p>
               </div>
               {data.fields.map((field) => (
-                <DynamicField key={field.key} t={translate} field={field} />
+                <DynamicField key={field.key} field={field} listNames={false} />
               ))}
             </div>
             {nav}

@@ -236,11 +236,7 @@ export default function FacilitatorForm({
                   <h3 className="text-lg font-semibold text-foreground mb-6">
                     {t("Personal Information")}
                   </h3>
-                  <PersonalFields
-                    fields={personal}
-                    errors={errors}
-                    customLabel={(question) => t("Custom value for: %(question)s", { question })}
-                  />
+                  <PersonalFields fields={personal} errors={errors} />
                 </div>
               )}
             </div>

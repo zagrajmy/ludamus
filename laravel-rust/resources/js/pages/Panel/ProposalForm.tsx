@@ -1,5 +1,5 @@
 import { Link, router, usePage } from "@inertiajs/react";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useRef, useState } from "react";
 
 import type { CategoryOption as Category } from "../../generated/CategoryOption";
 import type { Named } from "../../generated/Named";
@@ -13,11 +13,13 @@ import type { ShellProps } from "../../layouts/Shell";
 import { Icon } from "../../components/Icon";
 import { checkOutline, plusOutline } from "../../components/icons";
 import { MarkdownTextarea } from "../../components/MarkdownTextarea";
-import { PersonalFields } from "../../components/PersonalFields";
+import { PersonalFields, withRefusal } from "../../components/PersonalFields";
 import { required } from "../../components/RequiredMark";
+import { useWriteInChips } from "../../components/WriteInChips";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout } from "../../layouts/Panel";
 import { CheckboxToggle } from "../../tessera/Checkbox";
+import { DynamicField } from "../../tessera/DynamicField";
 import { Dropzone, type Picked } from "../../tessera/FileInput";
 import { Stepper } from "../../tessera/Stepper";
 
@@ -154,6 +156,8 @@ function SessionFields({
   const sameCategory = String(category?.id ?? "") === values.categoryId;
   const [duration, setDuration] = useState(sameCategory ? values.duration : "");
   const stepperErrors = [errors.duration_hours, errors.duration_minutes].filter(Boolean);
+  const sessionFields = useRef<HTMLDivElement>(null);
+  useWriteInChips(sessionFields, answers);
   return (
     <div id="proposal-session-fields" className="space-y-6">
       <div className="card">
@@ -240,13 +244,11 @@ function SessionFields({
       </div>
       {answers !== undefined && answers.fields.length > 0 && (
         <div className="card">
-          <div className="card-body">
+          <div className="card-body" ref={sessionFields}>
             <h3 className="text-lg font-semibold text-foreground mb-2">{t("Session Fields")}</h3>
-            <PersonalFields
-              fields={answers.fields}
-              errors={errors}
-              customLabel={(question) => t("Custom value for: %(question)s", { question })}
-            />
+            {answers.fields.map((field) => (
+              <DynamicField key={field.key} field={withRefusal(field, errors)} />
+            ))}
           </div>
         </div>
       )}
@@ -439,11 +441,7 @@ function PersonalData({
               </summary>
               <div className="px-4 pb-4 pt-2">
                 <input type="hidden" name="personal_data_facilitator_ids" value={card.id} />
-                <PersonalFields
-                  fields={card.fields}
-                  errors={errors}
-                  customLabel={(question) => t("Custom value for: %(question)s", { question })}
-                />
+                <PersonalFields fields={card.fields} errors={errors} />
               </div>
             </details>
           ))}

@@ -1,11 +1,13 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import type { SessionEditForm } from "../../generated/SessionEditForm";
 
 import { useT } from "../../i18n";
+import { DynamicField } from "../../tessera/DynamicField";
 import { Dropzone } from "../../tessera/FileInput";
 import { MarkdownTextarea } from "../MarkdownTextarea";
-import { PersonalFields } from "../PersonalFields";
+import { withRefusal } from "../PersonalFields";
+import { useWriteInChips } from "../WriteInChips";
 
 export type { SessionEditForm };
 export type EditErrors = Record<string, string | undefined>;
@@ -97,8 +99,10 @@ export function SessionEditFields({
 }) {
   const { t } = useT();
   const [coverCleared, setCoverCleared] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  useWriteInChips(root);
   return (
-    <div className="space-y-5">
+    <div className="space-y-5" ref={root}>
       <TextField
         name="title"
         label={t("Title")}
@@ -198,11 +202,9 @@ export function SessionEditFields({
       {form.fields.length > 0 && (
         <>
           <input type="hidden" name="session_fields_submitted" value="1" />
-          <PersonalFields
-            fields={form.fields}
-            errors={errors}
-            customLabel={(question) => t("Custom value for: %(question)s", { question })}
-          />
+          {form.fields.map((field) => (
+            <DynamicField key={field.key} field={withRefusal(field, errors)} />
+          ))}
         </>
       )}
     </div>
