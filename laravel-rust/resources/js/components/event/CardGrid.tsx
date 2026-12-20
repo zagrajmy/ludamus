@@ -243,7 +243,7 @@ export function CardGrid({
         return (
           <section key={day.key} className="mb-8" data-schedule-day={day.key}>
             {days.length > 1 && (
-              <h3 className="mb-4">
+              <h3 className="mb-2 border-b border-border pb-1 text-sm font-bold uppercase tracking-wide text-foreground-secondary print:break-after-avoid">
                 <DayFold day={day} open={open} controls={panel} onToggle={() => toggle(day.key)} />
               </h3>
             )}
@@ -258,6 +258,7 @@ export function CardGrid({
                         id={labelId}
                         className={`text-sm font-semibold tabular-nums ${ended ? "text-foreground-muted" : "text-foreground"}`}
                       >
+                        {days.length === 1 && `${slot.date} – `}
                         {slot.label}
                       </div>
                       {isLive && slot.hour === upNext && (

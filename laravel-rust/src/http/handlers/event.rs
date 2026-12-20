@@ -308,6 +308,8 @@ struct Tile {
     end_label: String,
     hour: i64,
     hour_label: String,
+    /// Django's `slot.hour|date:"l, j F"`, which a one-day schedule prints before the hour.
+    hour_date: String,
 }
 
 #[derive(Serialize, TS)]
@@ -1713,6 +1715,7 @@ fn lay_out_days(
                     end_label: dates::render(locale, &piece_end.to_zoned_datetime(context.zone.clone()), "H:i"),
                     hour: hour.timestamp().as_second(),
                     hour_label: dates::render(locale, &hour, "H:i"),
+                    hour_date: dates::render(locale, &hour, "l, j F"),
                 }
             })
             .collect();

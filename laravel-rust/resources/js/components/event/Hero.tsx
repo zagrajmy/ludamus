@@ -41,15 +41,15 @@ function Dates({ hero }: { hero: Hero }) {
   const { tc } = useT();
   if (hero.sameDay) {
     return (
-      <div className="font-medium leading-tight text-foreground">
-        <time dateTime={hero.startIso}>{hero.dayLabel}</time>
-        <div className="text-foreground-muted tabular-nums">
-          <time dateTime={hero.startIso}>{hero.startTime}</time>
-          <span aria-hidden="true">–</span>
-          <span className="sr-only">{tc("date range", "to")}</span>
+      <>
+        <div className="font-medium leading-none text-foreground">
+          <time dateTime={hero.startIso}>{hero.dayLabel}</time>
+        </div>
+        <div className="text-foreground-muted leading-none mt-0.5 tabular-nums">
+          <time dateTime={hero.startIso}>{hero.startTime}</time>–
           <time dateTime={hero.endIso}>{hero.endTime}</time>
         </div>
-      </div>
+      </>
     );
   }
   return (

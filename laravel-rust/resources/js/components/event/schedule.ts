@@ -51,14 +51,21 @@ export function placedByDay(sessions: Session[], days: Day[]): Placed[][] {
 }
 
 /** Consecutive pieces that share a start hour, as the ledger and card grid slot them. */
-export function slotsOf(placed: Placed[]): { hour: number; label: string; items: Placed[] }[] {
-  const slots: { hour: number; label: string; items: Placed[] }[] = [];
+export function slotsOf(
+  placed: Placed[],
+): { hour: number; label: string; date: string; items: Placed[] }[] {
+  const slots: { hour: number; label: string; date: string; items: Placed[] }[] = [];
   for (const item of placed) {
     const last = slots.at(-1);
     if (last?.hour === item.tile.hour) {
       last.items.push(item);
     } else {
-      slots.push({ hour: item.tile.hour, label: item.tile.hourLabel, items: [item] });
+      slots.push({
+        hour: item.tile.hour,
+        label: item.tile.hourLabel,
+        date: item.tile.hourDate,
+        items: [item],
+      });
     }
   }
   return slots;

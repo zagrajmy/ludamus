@@ -5,6 +5,7 @@ import { flushSync } from "react-dom";
 import { useBookmarksVersion } from "../bookmarks";
 import { AnonymousMode } from "../components/event/AnonymousMode";
 import { CardGrid } from "../components/event/CardGrid";
+import { DecorativeBlobs } from "../components/event/DecorativeBlobs";
 import {
   applyParams,
   choicesOf,
@@ -452,6 +453,7 @@ export default function Event({
       parleyRoom={parleyRoom}
       main="grow flex flex-col max-w-7xl mx-auto px-4 md:px-6 lg:px-8 py-6 w-full mb-8 max-sm:pt-0"
     >
+      <DecorativeBlobs />
       <EventHero
         hero={hero}
         sessionCount={sessions.length}

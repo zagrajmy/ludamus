@@ -7,6 +7,7 @@ import type { MapTreeNode } from "../generated/MapTreeNode";
 import type { VenueChoice } from "../generated/VenueChoice";
 import type { Translate } from "../i18n";
 
+import { DecorativeBlobs } from "../components/event/DecorativeBlobs";
 import { Icon } from "../components/Icon";
 import {
   arrowLeftMini,
@@ -490,6 +491,7 @@ export default function EventMaps({
   );
   return (
     <Shell shell={shell}>
+      <DecorativeBlobs />
       <div className="relative mb-6 sm:mb-8">
         <a
           href={scheduleUrl}

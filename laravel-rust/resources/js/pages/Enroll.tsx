@@ -5,6 +5,7 @@ import type { EnrollRow as Row } from "../generated/EnrollRow";
 import type { ShadowbanWarning } from "../generated/ShadowbanWarning";
 
 import { Avatar } from "../components/Avatar";
+import { DecorativeBlobs } from "../components/event/DecorativeBlobs";
 import { Icon } from "../components/Icon";
 import { arrowLeftMini, clockMini, mapPinMini, usersMini } from "../components/icons";
 import { translator } from "../i18n";
@@ -208,6 +209,7 @@ export default function Enroll({
         : t("Confirm");
   return (
     <Shell shell={shell} parleyRoom={parleyRoom}>
+      <DecorativeBlobs />
       <div className="max-w-5xl mx-auto w-full">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-10 items-start">
           <SessionCard title={session.title} seats={seats} card={card} t={t} />
