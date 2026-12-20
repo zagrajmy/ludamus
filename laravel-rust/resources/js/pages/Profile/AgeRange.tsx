@@ -4,6 +4,11 @@ import type { ShellProps } from "../../layouts/Shell";
 
 import { translator } from "../../i18n";
 import { ProfileLayout, postForm } from "../../layouts/Profile";
+import { Button } from "../../tessera/Button";
+import { FieldError, FieldScope } from "../../tessera/Field";
+import { HiddenInput } from "../../tessera/Input";
+import { Legend } from "../../tessera/Label";
+import { Radio } from "../../tessera/Radio";
 
 /** Django's `user/user/age_range.html`: the age range, with a second step for under 13. */
 export default function AgeRange({
@@ -65,14 +70,12 @@ export default function AgeRange({
             className="mt-4 flex flex-wrap gap-3"
             onSubmit={postForm}
           >
-            <input type="hidden" name="age_band" value="under_13" />
-            <input type="hidden" name="confirm" value="disable" />
-            <button type="submit" className="btn btn-danger px-4 py-2 text-sm">
-              {t("Disable my account")}
-            </button>
-            <a href="/crowd/profile/privacy/age/" className="btn btn-secondary px-4 py-2 text-sm">
+            <HiddenInput name="age_band" value="under_13" />
+            <HiddenInput name="confirm" value="disable" />
+            <Button variant="danger">{t("Disable my account")}</Button>
+            <Button href="/crowd/profile/privacy/age/" variant="secondary">
               {t("Choose again")}
-            </a>
+            </Button>
           </form>
         </div>
       ) : (
@@ -82,31 +85,24 @@ export default function AgeRange({
           className="mt-6 space-y-4"
           onSubmit={postForm}
         >
-          <fieldset aria-describedby={error !== null ? "age_band_error" : undefined}>
-            <legend className="block text-sm font-medium text-foreground-secondary mb-2">
-              {t("Age range")}
-            </legend>
+          <fieldset aria-describedby={error !== null ? "id_age_band_error" : undefined}>
+            <Legend>{t("Age range")}</Legend>
             {choices.map(([value, label]) => (
-              <label key={value} className="flex items-center gap-2 py-1 text-sm">
-                <input
-                  type="radio"
-                  name="age_band"
-                  value={value}
-                  required
-                  defaultChecked={chosen === value}
-                />
+              <Radio
+                key={value}
+                name="age_band"
+                value={value}
+                required
+                defaultChecked={chosen === value}
+              >
                 {label}
-              </label>
+              </Radio>
             ))}
-            {error !== null && (
-              <p id="age_band_error" className="mt-1 text-sm text-danger">
-                {error}
-              </p>
-            )}
+            <FieldScope name="age_band" error={error ?? undefined}>
+              <FieldError />
+            </FieldScope>
           </fieldset>
-          <button type="submit" className="btn btn-primary px-4 py-2 text-sm">
-            <span className="btn-label">{t("Continue")}</span>
-          </button>
+          <Button>{t("Continue")}</Button>
         </form>
       )}
     </ProfileLayout>

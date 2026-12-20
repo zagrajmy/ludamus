@@ -13,8 +13,10 @@ import {
   userMinusOutline,
 } from "../../components/icons";
 import { type Translate, translator } from "../../i18n";
-import { INPUT, ProfileLayout, postForm } from "../../layouts/Profile";
+import { ProfileLayout, postForm } from "../../layouts/Profile";
+import { Button, Pressable } from "../../tessera/Button";
 import { ConfirmDialog } from "../../tessera/Dialog";
+import { Input } from "../../tessera/Input";
 
 const SAFETY_URL = "/crowd/profile/safety/";
 
@@ -78,18 +80,21 @@ function Row({
         </div>
       </div>
       {candidate.isShadowbanned ? (
-        <button
+        <Button
           type="button"
-          className="btn btn-secondary text-sm px-3 py-1.5 shrink-0"
+          variant="secondary"
+          size="sm"
+          fullWidthMobile={false}
+          className="shrink-0"
           onClick={() => setBan(candidate.slug, false)}
         >
           {t("Remove shadowban")}
-        </button>
+        </Button>
       ) : (
-        <button type="button" className="icon-btn shrink-0" onClick={onBan}>
+        <Pressable className="icon-btn shrink-0" onClick={onBan}>
           <Icon icon={userMinusOutline} className="w-3.5 h-3.5" />
           <span className="sr-only">{t("Shadowban")}</span>
-        </button>
+        </Pressable>
       )}
     </div>
   );
@@ -162,18 +167,14 @@ export default function Safety({
               <label htmlFor="identifier" className="sr-only">
                 {t("Username or email")}
               </label>
-              <input
-                type="text"
+              <Input
                 name="identifier"
                 id="identifier"
                 placeholder={t("Username or email")}
                 required
-                className={INPUT}
               />
             </div>
-            <button type="submit" className="btn btn-primary px-4 py-2 text-sm">
-              <span className="btn-label">{t("Shadowban")}</span>
-            </button>
+            <Button>{t("Shadowban")}</Button>
           </div>
         </form>
       </div>

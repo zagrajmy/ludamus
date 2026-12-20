@@ -9,6 +9,7 @@ import {
 } from "../../components/icons";
 import { translator } from "../../i18n";
 import { Shell, type ShellProps } from "../../layouts/Shell";
+import { Pressable } from "../../tessera/Button";
 
 const PROFILE_URL = "/crowd/profile/";
 const ADDRESS = "<strong>%(address)s</strong>";
@@ -55,9 +56,9 @@ export default function EmailLink({
                 </p>
                 <form method="post" className="mt-6">
                   <CsrfField />
-                  <button type="submit" className="btn btn-primary w-full">
+                  <Pressable type="submit" className="btn btn-primary w-full">
                     {t("Confirm")}
-                  </button>
+                  </Pressable>
                 </form>
               </>
             )}
@@ -77,9 +78,9 @@ export default function EmailLink({
                 </p>
                 <form method="post" className="mt-6">
                   <CsrfField />
-                  <button type="submit" className="btn btn-primary w-full">
+                  <Pressable type="submit" className="btn btn-primary w-full">
                     {t("Cancel the change")}
-                  </button>
+                  </Pressable>
                 </form>
               </>
             )}

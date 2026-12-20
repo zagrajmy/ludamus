@@ -6,10 +6,13 @@ import type { PrintHeader } from "../generated/PrintHeader";
 import type { SheetNumber as Sheet } from "../generated/SheetNumber";
 import type { TimetableSheet } from "../generated/TimetableSheet";
 
-import { Icon } from "../components/Icon";
 import { printerMini } from "../components/icons";
 import { useT } from "../i18n";
 import { Shell, type ShellProps } from "../layouts/Shell";
+import { Button } from "../tessera/Button";
+import { Checkbox } from "../tessera/Checkbox";
+import { Input } from "../tessera/Input";
+import { Select } from "../tessera/Select";
 
 type Props = {
   shell: ShellProps;
@@ -141,7 +144,7 @@ function SheetHeader({
   );
 }
 
-function Select({
+function SelectField({
   id,
   name,
   label,
@@ -159,9 +162,9 @@ function Select({
       <label className={LABEL} htmlFor={id}>
         {label}
       </label>
-      <select id={id} name={name} defaultValue={value} className={FIELD}>
+      <Select id={id} name={name} defaultValue={value}>
         {children}
-      </select>
+      </Select>
     </div>
   );
 }
@@ -172,52 +175,57 @@ function Controls({ controls }: { controls: PrintControls }) {
     // Not a form: each control rewrites its own query parameter and reloads, so there is
     // nothing to submit or apply.
     <div id="print-controls" className="flex flex-col gap-4">
-      <Select id="id_material" name="material" label={t("Printable")} value={controls.material}>
+      <SelectField
+        id="id_material"
+        name="material"
+        label={t("Printable")}
+        value={controls.material}
+      >
         {controls.materials.map((option) => (
           <option key={option.value} value={option.value}>
             {option.label}
           </option>
         ))}
-      </Select>
+      </SelectField>
       {controls.scopes.length > 0 && (
-        <Select id="scope-select" name="scope" label={t("Scope")} value={controls.selectedScope}>
+        <SelectField
+          id="scope-select"
+          name="scope"
+          label={t("Scope")}
+          value={controls.selectedScope}
+        >
           <option value="">{t("Whole event")}</option>
           {controls.scopes.map((scope) => (
             <option key={scope.id} value={String(scope.id)}>
               {scope.name}
             </option>
           ))}
-        </Select>
+        </SelectField>
       )}
       {controls.tracks.length > 0 && (
-        <Select id="id_track" name="track" label={t("Track")} value={controls.selectedTrack}>
+        <SelectField id="id_track" name="track" label={t("Track")} value={controls.selectedTrack}>
           {controls.tracks.map((track) => (
             <option key={track.slug} value={track.slug}>
               {track.name}
             </option>
           ))}
-        </Select>
+        </SelectField>
       )}
-      <div className="flex items-center gap-2">
-        <input
-          type="checkbox"
-          id="id_descriptions"
-          name="descriptions"
-          value="1"
-          defaultChecked={controls.descriptions}
-          className="size-4 rounded border-border"
-        />
-        <label htmlFor="id_descriptions" className="text-sm text-foreground">
-          {t("With descriptions")}
-        </label>
-      </div>
+      <Checkbox
+        id="id_descriptions"
+        name="descriptions"
+        value="1"
+        defaultChecked={controls.descriptions}
+        label={t("With descriptions")}
+      />
       {controls.showRange && (
         <>
           <div className="flex flex-col gap-1">
             <label className={LABEL} htmlFor="id_start">
               {t("Start")}
             </label>
-            <input
+            <Input
+              bare
               type="datetime-local"
               id="id_start"
               name="start"
@@ -229,13 +237,14 @@ function Controls({ controls }: { controls: PrintControls }) {
             <label className={LABEL} htmlFor="id_hours">
               {t("Hours")}
             </label>
-            <input
+            <Input
+              bare
               type="number"
               id="id_hours"
               name="hours"
               min={1}
               max={72}
-              defaultValue={controls.rangeHours ?? ""}
+              defaultValue={String(controls.rangeHours ?? "")}
               placeholder={t("until event end")}
               className={FIELD}
             />
@@ -243,14 +252,9 @@ function Controls({ controls }: { controls: PrintControls }) {
         </>
       )}
       <div className="grid gap-2">
-        <button
-          type="button"
-          className="btn btn-primary inline-flex items-center justify-center gap-2"
-          onClick={() => globalThis.print()}
-        >
-          <Icon icon={printerMini} className="size-5" />
+        <Button type="button" icon={printerMini} onClick={() => globalThis.print()}>
           {t("Print")}
-        </button>
+        </Button>
       </div>
     </div>
   );
