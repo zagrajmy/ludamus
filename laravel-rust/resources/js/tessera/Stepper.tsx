@@ -74,7 +74,6 @@ export function Stepper({
   return (
     <NumberInput
       className="inline-flex self-start"
-      name={control.name}
       defaultValue={start}
       min={min}
       max={max}
@@ -91,8 +90,11 @@ export function Stepper({
         </NumberInputDecrement>
         <NumberInputControl
           id={control.id}
+          name={control.name}
           role="spinbutton"
           inputMode="numeric"
+          min={min}
+          max={max}
           aria-valuemin={min}
           aria-valuemax={max}
           aria-valuenow={value ?? undefined}
