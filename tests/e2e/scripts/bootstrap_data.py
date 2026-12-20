@@ -75,6 +75,7 @@ from ludamus.links.db.django.models import (
     Space,
     Sphere,
     SessionAvailability,
+    Listing,
     Tag,
     TagCategory,
     Ticket,
@@ -86,6 +87,7 @@ from ludamus.links.db.django.models import (
     User,
     tag_search_key,
 )
+from ludamus.pacts.listing import ListingContact, ListingSeeking, ListingStatus
 from ludamus.pacts.integrations import IntegrationImplementationId, IntegrationKind
 from ludamus.pacts.sessions import PROGRAMME_DAYS, SessionStatus
 from ludamus.pacts.user import AgeBand, UserType
@@ -3852,6 +3854,7 @@ def main() -> None:
 
     _seed_feed_cards_sphere(tester)
     _create_board_tags()
+    _create_board_archive(sphere)
     # Seeded accounts have browsed in English, the language the suite reads,
     # so a notification raised before their first request still reads in it.
     User.objects.update(language="en")
@@ -3868,6 +3871,26 @@ def _create_board_tags() -> None:
     ):
         Tag.objects.create(
             category=category, name=name, slug=slug, search_key=tag_search_key(name)
+        )
+
+
+def _create_board_archive(sphere: Sphere) -> None:
+    # More closed listings than the smallest page holds, driven by
+    # board-pagination.auth.spec.ts. Closed, so the board other specs read
+    # does not show them.
+    author = _flow_user("e2e-board-archivist", name="Archive Keeper")
+    opened = timezone.now() - timedelta(days=30)
+    for number in range(1, 13):
+        Listing.objects.create(
+            sphere=sphere,
+            author=author,
+            seeking=ListingSeeking.PLAYERS,
+            title=f"Archived table {number:02d}",
+            what="A table that already met.",
+            when_text="Last month",
+            contact=ListingContact.EMAIL,
+            status=ListingStatus.CLOSED,
+            opened_at=opened - timedelta(hours=number),
         )
 
 

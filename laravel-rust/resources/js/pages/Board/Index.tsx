@@ -5,6 +5,7 @@ import type { BoardCategoryFacet } from "../../generated/BoardCategoryFacet";
 import type { BoardFilters } from "../../generated/BoardFilters";
 import type { BoardTagFacet } from "../../generated/BoardTagFacet";
 import type { ListingCard } from "../../generated/ListingCard";
+import type { Pages } from "../../generated/Pages";
 import type { Translate } from "../../i18n";
 
 import { Icon } from "../../components/Icon";
@@ -17,6 +18,7 @@ import {
   plusMini,
   userMini,
 } from "../../components/icons";
+import { Pagination } from "../../components/Pagination";
 import { translator } from "../../i18n";
 import { Shell, type ShellProps } from "../../layouts/Shell";
 import { Checkbox } from "../../tessera/Checkbox";
@@ -163,8 +165,8 @@ export default function Index({
   filters,
   facets,
   filtered,
-  page,
   pages,
+  fullPath,
   signedIn,
 }: {
   shell: ShellProps;
@@ -172,11 +174,13 @@ export default function Index({
   filters: BoardFilters;
   facets: BoardCategoryFacet[];
   filtered: boolean;
-  page: number;
-  pages: number;
+  pages: Pages;
+  fullPath: string;
   signedIn: boolean;
 }) {
-  const { t } = translator(shell.locale);
+  const translate = translator(shell.locale);
+  const { t } = translate;
+  const pageSize = new URL(fullPath, "http://localhost").searchParams.get("page_size");
   const typing = useRef<number | undefined>(undefined);
   const submit = (form: HTMLFormElement) => {
     // The ticked tags travel as Django reads them, one repeated `tag` each.
@@ -239,6 +243,7 @@ export default function Index({
             }}
             className="flex flex-col gap-5 lg:w-72 lg:shrink-0"
           >
+            {pageSize !== null && <input type="hidden" name="page_size" value={pageSize} />}
             <fieldset>
               <legend className="text-sm font-medium text-foreground">
                 {t("What are you looking for?")}
@@ -305,12 +310,7 @@ export default function Index({
                     <Card key={card.id} card={card} t={t} />
                   ))}
                 </ul>
-                {pages > 1 && (
-                  <nav aria-label={t("Pagination")} className="mt-4 flex justify-between text-sm">
-                    {page > 1 ? <Link href={`?page=${page - 1}`}>{t("Previous")}</Link> : <span />}
-                    {page < pages && <Link href={`?page=${page + 1}`}>{t("Next")}</Link>}
-                  </nav>
-                )}
+                <Pagination pages={pages} path={fullPath} translate={translate} />
               </>
             ) : filtered ? (
               <div className="flex flex-col items-center gap-3 rounded-2xl bg-bg-secondary p-8 text-center">

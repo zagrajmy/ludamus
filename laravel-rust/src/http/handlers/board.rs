@@ -21,7 +21,7 @@ use ts_rs::TS;
 use crate::http::context::Context;
 use crate::http::handlers::panel_event_settings::{checked, media_url};
 use crate::http::handlers::{board_facets, board_responses};
-use crate::http::panel::{Choice, query_pairs};
+use crate::http::panel::{Choice, pages, query_pairs};
 use crate::http::shell::{Preview, page_title, set_preview, set_title, shell};
 use crate::stamp::Stamp;
 use crate::uploads;
@@ -31,7 +31,6 @@ const TITLE_MAX_LENGTH: usize = 255;
 const TEXT_MAX_LENGTH: usize = 255;
 const SEARCH_MAX_LENGTH: usize = 100;
 pub(crate) const OPEN_FOR_DAYS: i64 = 30;
-const PAGE_SIZE: i64 = 20;
 /// Django's `unique_upload_to` folder for a `Listing`'s files.
 const HEADER_IMAGE: (&str, &str) = ("header_image", "listings");
 
@@ -399,7 +398,6 @@ pub(crate) struct BoardQuery {
     looking_for: Option<String>,
     q: Option<String>,
     closed: Option<String>,
-    page: Option<i64>,
 }
 
 pub(crate) async fn index(Query(query): Query<BoardQuery>, request: Request) -> laravel::Result<Response> {
@@ -420,7 +418,8 @@ pub(crate) async fn index(Query(query): Query<BoardQuery>, request: Request) -> 
         .take(SEARCH_MAX_LENGTH)
         .collect();
     let closed = matches!(query.closed.as_deref(), Some("on" | "true" | "1"));
-    let tag_ids = board_facets::picked_tag_ids(&query_pairs(context.query.as_deref()));
+    let pairs = query_pairs(context.query.as_deref());
+    let tag_ids = board_facets::picked_tag_ids(&pairs);
     let sphere_id = context.sphere.id;
     let rows: Vec<ListingRow> = db::default_connection()?
         .query(listing_select!(
@@ -451,14 +450,12 @@ pub(crate) async fn index(Query(query): Query<BoardQuery>, request: Request) -> 
         .filter_map(|id| by_id.get(id).copied())
         .collect();
     let total = i64::try_from(matching.len()).unwrap_or(i64::MAX);
-    let pages = total.saturating_add(PAGE_SIZE - 1) / PAGE_SIZE;
-    let page = query.page.unwrap_or(1).clamp(1, pages.max(1));
-    let skip = usize::try_from(page.saturating_sub(1).saturating_mul(PAGE_SIZE)).unwrap_or_default();
+    let pages = pages(&pairs, total);
     let mut tags = picked_tags(sphere_id, None).await?;
     let listings: Vec<ListingCard> = matching
         .into_iter()
-        .skip(skip)
-        .take(usize::try_from(PAGE_SIZE).unwrap_or_default())
+        .skip(usize::try_from(pages.offset()).unwrap_or_default())
+        .take(usize::try_from(pages.per_page()).unwrap_or_default())
         .map(|row| card(&context, row, &mut tags))
         .collect();
     let filtered = seeking.is_some() || !q.is_empty() || closed || !tag_ids.is_empty();
@@ -477,7 +474,7 @@ pub(crate) async fn index(Query(query): Query<BoardQuery>, request: Request) -> 
     let shell = shell(&context).await?;
     Ok(inertia::render(
         "Board/Index",
-        props! { shell, listings, filters, facets, filtered, page, pages, signedIn => signed_in },
+        props! { shell, listings, filters, facets, filtered, pages, fullPath => context.full_path(), signedIn => signed_in },
     )
     .into_response())
 }

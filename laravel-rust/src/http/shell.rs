@@ -228,7 +228,18 @@ pub(crate) fn show_title(title: String) {
 
 /// [`page_title`] straight into the page's `<head>`.
 pub(crate) fn set_title(context: &Context, name: &str, sphere_suffix: bool) {
-    show_title(page_title(context, name, sphere_suffix));
+    let title = page_title(context, name, sphere_suffix);
+    // Django's `base.html` blocks: every page unfurls with its title and the default
+    // description unless it sets its own preview afterwards.
+    set_preview(
+        context,
+        &Preview {
+            title: &title,
+            description: &default_description(context),
+            image: None,
+        },
+    );
+    show_title(title);
 }
 
 /// Django's link-preview tags from `base.html`: what a crawler that runs no script unfurls.

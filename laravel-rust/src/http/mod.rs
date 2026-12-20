@@ -46,6 +46,7 @@ pub(crate) mod handlers {
     pub(crate) mod mcp;
     pub(crate) mod mcp_oauth;
     pub(crate) mod media;
+    pub(crate) mod not_found;
     pub(crate) mod notifications;
     pub(crate) mod offers;
     pub(crate) mod panel_bans;

@@ -274,6 +274,10 @@ pub(crate) async fn unrouted(request: Request) -> laravel::Result<Response> {
     if let Some(recovered) = crate::http::url_recovery::recover(&request).await? {
         return Ok(recovered);
     }
+    if request.method().as_str() == "GET" {
+        let context = Context::load(&request).await?;
+        return crate::http::handlers::not_found::page(&context).await;
+    }
     Err(laravel::abort(404))
 }
 

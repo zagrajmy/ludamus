@@ -78,11 +78,10 @@ area:
   spec covers that case: the seed has no sphere with exactly two events.
 - **Event page and enrollment.** The enroll page has no tally of seats
   and waiting places.
-- **Public pages.** Most pages send no description or link-preview tags
-  (the landing, the feed, the about page, the event and the encounter
-  do). The board's pagination drops the filters. The 404 page has no
-  navbar or footer, and the 404 and 500 pages always tell the same joke.
-  The account and command menus have no staging-only "Board" entry.
+- **Public pages.** A 404 that a handler raises (a missing listing, a
+  missing party) has no navbar or footer; an address no route answers
+  has both. The 404 and 500 pages always tell the same joke. The account
+  and command menus have no staging-only "Board" entry.
 - **Behaviour.** Back leaves the page instead of closing a dialog.
   Write-in chips work only on the public proposal form. The Markdown
   editor is missing on two descriptions. The landing walkthrough does not
