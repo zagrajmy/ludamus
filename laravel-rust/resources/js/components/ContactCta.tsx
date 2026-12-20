@@ -1,11 +1,9 @@
-import { useState } from "react";
-
 import { useT } from "../i18n";
-import { Pressable } from "../tessera/Button";
+import { Copy } from "../tessera/Copy";
 import { Icon } from "./Icon";
 import { clipboardOutline } from "./icons";
 
-/** The "write to us" buttons from Django's `components/contact_cta.html`, with a working copy button. */
+/** The "write to us" buttons from Django's `components/contact_cta.html`, the address in a `Copy`. */
 export function ContactCta({
   email,
   className = "",
@@ -16,13 +14,6 @@ export function ContactCta({
   noteClassName?: string;
 }) {
   const { t } = useT();
-  const [copied, setCopied] = useState(false);
-  const copy = () => {
-    void navigator.clipboard.writeText(email).then(() => {
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1600);
-    });
-  };
   return (
     <>
       <div className={`flex flex-wrap items-stretch gap-3 ${className}`}>
@@ -33,22 +24,11 @@ export function ContactCta({
           <span className="max-sm:hidden">{t("Run your event with Zagrajmy")}</span>
           <span className="sm:hidden">{t("Run your event")}</span>
         </a>{" "}
-        <Pressable
-          onClick={copy}
-          className="btn btn-secondary text-sm w-full w-auto! max-sm:grow max-sm:min-h-12 relative"
-        >
+        <Copy text={email} className="w-auto! max-sm:grow max-sm:min-h-12">
           <code className="text-[0.9375rem] text-box-trim-both">{email}</code>
           <Icon icon={clipboardOutline} className="size-4 opacity-60" />
           <span className="sr-only">{t("Copy the address")}</span>
-          <span
-            role="status"
-            aria-live="polite"
-            data-show={copied ? "" : undefined}
-            className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-2 -translate-x-1/2 whitespace-nowrap rounded-md bg-bg-secondary px-2 py-1 text-xs font-medium tracking-[0.01em] text-foreground shadow-(--shadow-card) ring-1 ring-border origin-bottom opacity-0 scale-90 translate-y-0.5 transition duration-150 ease-out data-[show]:opacity-100 data-[show]:scale-100 data-[show]:translate-y-0 data-[show]:duration-300 data-[show]:ease-spring-a-bit"
-          >
-            {copied ? t("Copied!") : ""}
-          </span>
-        </Pressable>
+        </Copy>
       </div>
       <p className={`mt-4 text-[0.95rem] text-foreground-muted ${noteClassName}`}>
         <svg

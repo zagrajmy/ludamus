@@ -3,7 +3,6 @@ import type { PlanCard } from "../../generated/PlanCard";
 import type { ShellProps } from "../../layouts/Shell";
 
 import { CsrfField } from "../../components/CsrfField";
-import { Icon } from "../../components/Icon";
 import {
   arrowTopRightOnSquareOutline,
   banknotesOutline,
@@ -89,15 +88,15 @@ export default function Billing({
           {canManage && (
             <div className="mt-5 flex flex-wrap gap-3">
               {status === "active" ? (
-                <a
+                <Button
                   href="https://dashboard.stripe.com/"
                   target="_blank"
                   rel="noopener"
-                  className="btn btn-secondary px-4 py-2 text-sm"
+                  variant="secondary"
+                  icon={arrowTopRightOnSquareOutline}
                 >
-                  <Icon icon={arrowTopRightOnSquareOutline} className="w-4 h-4" />
-                  <span className="btn-label">{t("Open Stripe dashboard")}</span>
-                </a>
+                  {t("Open Stripe dashboard")}
+                </Button>
               ) : (
                 <form method="post" action="/multiverse/panel/billing/do/connect">
                   <CsrfField />

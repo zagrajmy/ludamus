@@ -1,4 +1,4 @@
-import { Form, Link } from "@inertiajs/react";
+import { Form } from "@inertiajs/react";
 
 import type { GuildMark } from "../../generated/GuildMark";
 import type { PersonalField } from "../../generated/PersonalField";
@@ -43,9 +43,9 @@ export default function FacilitatorForm({
   const cancel = facilitator ? `${base}/${facilitator.slug}/` : `${base}/`;
   const actions = (
     <div className="flex items-center space-x-3">
-      <Link href={cancel} className="btn btn-secondary px-4 py-2 text-sm">
+      <Button href={cancel} visit variant="secondary">
         {t("Cancel")}
-      </Link>
+      </Button>
       <Button form={FORM_ID} icon={facilitator ? checkOutline : plusOutline}>
         {facilitator ? t("Save") : t("Create Facilitator")}
       </Button>

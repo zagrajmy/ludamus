@@ -452,26 +452,20 @@ function RecipeRow({
               </legend>
               <HiddenInput name={`droption_${index}`} value={duration.option} />
               <div className="flex items-center gap-2">
-                <label htmlFor={`drhours_${index}`} className="sr-only">
-                  {t("Hours")}
-                </label>
                 <Stepper
                   id={`drhours_${index}`}
                   name={`drhours_${index}`}
-                  label={t("Hours")}
+                  ariaLabel={t("Hours")}
                   initial={String(duration.hours)}
                   min={0}
                   max={maxHours}
                   t={t}
                 />
                 <span className="text-sm text-foreground-muted">{t("h")}</span>
-                <label htmlFor={`drminutes_${index}`} className="sr-only">
-                  {t("Minutes")}
-                </label>
                 <Stepper
                   id={`drminutes_${index}`}
                   name={`drminutes_${index}`}
-                  label={t("Minutes")}
+                  ariaLabel={t("Minutes")}
                   initial={String(duration.minutes)}
                   min={0}
                   max={maxMinutes}

@@ -44,9 +44,9 @@ export default function MentionUnsubscribe({
                     "It may have been cut off when the email was copied. You can turn mention emails off in your notification settings.",
                   )}
                 </p>
-                <a href={SETTINGS_URL} className="btn btn-primary w-full mt-6">
+                <Button href={SETTINGS_URL} className="w-full mt-6">
                   {t("Go to notification settings")}
-                </a>
+                </Button>
               </>
             )}
             {state === "done" && (
@@ -60,9 +60,9 @@ export default function MentionUnsubscribe({
                     "We won't email you when someone mentions you in a chat. You can turn these emails back on in your notification settings.",
                   )}
                 </p>
-                <a href={SETTINGS_URL} className="btn btn-secondary w-full mt-6">
+                <Button href={SETTINGS_URL} variant="secondary" className="w-full mt-6">
                   {t("Go to notification settings")}
-                </a>
+                </Button>
               </>
             )}
             {state === "confirm" && (

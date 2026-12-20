@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from "react";
 import type { CapturedEmail } from "../generated/CapturedEmail";
 import type { Inbox } from "../generated/Inbox";
 
-import { Icon } from "../components/Icon";
 import { arrowTopRightOnSquareOutline, magnifyingGlassOutline } from "../components/icons";
 import { translator } from "../i18n";
 import { Shell, type ShellProps } from "../layouts/Shell";
@@ -275,15 +274,16 @@ function Reader({ email, query, t }: { email: CapturedEmail; query: string; t: T
           <ul className="mt-5 space-y-2" aria-label={t("Links")}>
             {email.links.map((link, index) => (
               <li key={link} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
-                <a
+                <Button
                   href={link}
                   target="_blank"
                   rel="noopener"
-                  className={`btn ${index === 0 ? "btn-primary" : "btn-secondary"} shrink-0`}
+                  variant={index === 0 ? "primary" : "secondary"}
+                  icon={arrowTopRightOnSquareOutline}
+                  className="shrink-0"
                 >
-                  <Icon icon={arrowTopRightOnSquareOutline} className="w-4 h-4" />
-                  <span className="btn-label">{t("Open link")}</span>
-                </a>
+                  {t("Open link")}
+                </Button>
                 <code
                   className="min-w-0 flex-1 truncate text-xs text-foreground-muted"
                   title={link}

@@ -20,6 +20,7 @@ import {
 import { Grid } from "../../components/timetable/Grid";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout, TabShell } from "../../layouts/Panel";
+import { Button } from "../../tessera/Button";
 import { ConfirmDialog } from "../../tessera/Dialog";
 import { MultiselectFilter } from "../../tessera/MultiselectFilter";
 import { gridChanged, install, paneChanged } from "../../timetable-grid";
@@ -519,13 +520,14 @@ function DetailPane({
         )}
       </div>
       <div className="mb-3">
-        <a
+        <Button
           href={`/panel/event/${slug}/proposals/${detail.id}/`}
-          className="btn btn-secondary px-3 py-1.5 text-xs gap-1.5 rounded-xl"
+          variant="secondary"
+          size="sm"
+          icon={documentTextOutline}
         >
-          <Icon icon={documentTextOutline} className="size-4" />
           {t("View proposal")}
-        </a>
+        </Button>
       </div>
       <div className="flex flex-wrap gap-3 text-xs text-foreground-muted mb-3">
         <span>

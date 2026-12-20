@@ -5,6 +5,7 @@ import type { StatusPill } from "../../generated/StatusPill";
 import type { IconData } from "../Icon";
 
 import { useT } from "../../i18n";
+import { Button } from "../../tessera/Button";
 import { Icon } from "../Icon";
 import {
   arrowDownTrayMini,
@@ -13,12 +14,12 @@ import {
   checkCircleMini,
   clockMini,
   lightBulbMini,
-  mapPinMini,
   mapMini,
+  mapPinMini,
   printerMini,
   queueListMini,
+  ticketOutline,
   userPlusMini,
-  ticketMini,
 } from "../icons";
 
 export type { Hero, StatusPill };
@@ -275,48 +276,45 @@ export function EventHero({
             </div>
             <div className="flex flex-wrap gap-3 [&>.btn]:whitespace-nowrap max-sm:[&>.btn]:grow max-sm:[&>.btn]:basis-44 lg:row-start-3 print:hidden">
               {hero.tickets.onSale && (
-                <a
-                  href={`/event/${hero.slug}/tickets/`}
-                  className="btn btn-primary px-6 py-3 text-base"
-                >
-                  <Icon icon={ticketMini} className="w-5 h-5" />
-                  <span className="btn-label">{t("Buy tickets")}</span>
-                </a>
+                <Button href={`/event/${hero.slug}/tickets/`} size="lg" icon={ticketOutline}>
+                  {t("Buy tickets")}
+                </Button>
               )}
-              <a
+              <Button
                 href="#schedule-region"
-                className={`btn ${hero.tickets.onSale ? "btn-secondary" : "btn-primary"} px-6 py-3 text-base`}
+                size="lg"
+                variant={hero.tickets.onSale ? "secondary" : "primary"}
               >
-                <span className="btn-label">{t("View the program")}</span>
-              </a>
+                {t("View the program")}
+              </Button>
               {hero.tickets.viewerTickets > 0 ? (
-                <a href="/crowd/profile/tickets/" className="btn btn-secondary px-6 py-3 text-base">
-                  <Icon icon={ticketMini} className="w-5 h-5" />
-                  <span className="btn-label">
-                    {n("Your ticket", "Your tickets (%(counter)s)", hero.tickets.viewerTickets, {
-                      counter: hero.tickets.viewerTickets,
-                    })}
-                  </span>
-                </a>
+                <Button
+                  href="/crowd/profile/tickets/"
+                  size="lg"
+                  variant="secondary"
+                  icon={ticketOutline}
+                >
+                  {n("Your ticket", "Your tickets (%(counter)s)", hero.tickets.viewerTickets, {
+                    counter: hero.tickets.viewerTickets,
+                  })}
+                </Button>
               ) : (
                 hero.tickets.hasTickets &&
                 !hero.tickets.onSale && (
-                  <a
+                  <Button
                     href={`/event/${hero.slug}/tickets/`}
-                    className="btn btn-secondary px-6 py-3 text-base"
+                    size="lg"
+                    variant="secondary"
+                    icon={ticketOutline}
                   >
-                    <Icon icon={ticketMini} className="w-5 h-5" />
-                    <span className="btn-label">{t("Tickets")}</span>
-                  </a>
+                    {t("Tickets")}
+                  </Button>
                 )
               )}
               {hasEnrollableSessions && !hero.isEnded && (
-                <a
-                  href="?enrollment=1#schedule-region"
-                  className="btn btn-secondary px-6 py-3 text-base"
-                >
-                  <span className="btn-label">{t("Sign up for sessions")}</span>
-                </a>
+                <Button href="?enrollment=1#schedule-region" size="lg" variant="secondary">
+                  {t("Sign up for sessions")}
+                </Button>
               )}
               {hero.coverUrl === null && (
                 <HeroTools hero={hero} onCover={false} horizontal={false} />

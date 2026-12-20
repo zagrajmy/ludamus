@@ -1,4 +1,4 @@
-import { Link, router, usePage } from "@inertiajs/react";
+import { router, usePage } from "@inertiajs/react";
 import { type FormEvent, useRef, useState } from "react";
 
 import type { CategoryOption as Category } from "../../generated/CategoryOption";
@@ -434,9 +434,9 @@ export default function ProposalForm({
 
   const actions = (
     <div className="flex items-center space-x-3">
-      <Link href={cancel} className="btn btn-secondary px-4 py-2 text-sm">
+      <Button href={cancel} visit variant="secondary">
         {t("Cancel")}
-      </Link>
+      </Button>
       <Button form={FORM_ID} icon={proposal ? checkOutline : plusOutline} disabled={busy}>
         {proposal ? t("Save") : t("Create Proposal")}
       </Button>

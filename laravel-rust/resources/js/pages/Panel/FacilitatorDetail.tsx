@@ -52,7 +52,7 @@ export default function FacilitatorDetailPage({
   const base = `/panel/event/${chrome.event.slug}/facilitators`;
   const here = `${base}/${facilitator.slug}`;
   const edit = (
-    <Button href={`${here}/edit/`} icon={pencilSquareOutline}>
+    <Button href={`${here}/edit/`} visit icon={pencilSquareOutline}>
       {t("Edit")}
     </Button>
   );

@@ -24,42 +24,12 @@ import {
 import { translator } from "../i18n";
 import { useConfirm } from "../layouts/Profile";
 import { Shell, type ShellProps } from "../layouts/Shell";
-import { DisclosureMenu } from "../tessera/ActionDropdown";
+import { ActionDropdown, ActionDropdownItem } from "../tessera/ActionDropdown";
 import { Pressable } from "../tessera/Button";
-import { CopyChip } from "../tessera/Copy";
+import { Copy, CopyChip } from "../tessera/Copy";
 import { Dialog } from "../tessera/Dialog";
 
 type T = Translate["t"];
-
-const MENU_ITEM =
-  "relative flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-foreground rounded-lg hover:bg-bg-tertiary";
-
-/** Django's `tessera_copy` as a menu item: the confirmation floats above, the item keeps its size. */
-function CopyItem({ text, label, t }: { text: string; label: string; t: T }) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <Pressable
-      className={MENU_ITEM}
-      onClick={() => {
-        void navigator.clipboard.writeText(text).then(() => {
-          setCopied(true);
-          window.setTimeout(() => setCopied(false), 1600);
-        });
-      }}
-    >
-      <Icon icon={clipboardDocumentSolid} className="h-4 w-4" />
-      {label}
-      <span
-        role="status"
-        aria-live="polite"
-        data-show={copied ? "" : undefined}
-        className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-1 -translate-x-1/2 whitespace-nowrap rounded-md bg-bg-secondary px-2 py-1 text-xs font-medium text-foreground shadow-(--shadow-card) ring-1 ring-border opacity-0 transition duration-150 data-[show]:opacity-100"
-      >
-        {copied ? t("Copied!") : ""}
-      </span>
-    </Pressable>
-  );
-}
 
 /** Django's `encounter/_organizer_actions.html`: the share menu with its QR dialog, edit and delete. */
 function OrganizerShare({ encounter, t }: { encounter: EncounterDetail; t: T }) {
@@ -68,25 +38,30 @@ function OrganizerShare({ encounter, t }: { encounter: EncounterDetail; t: T }) 
   return (
     <div className="card">
       <div className="card-body space-y-2">
-        <DisclosureMenu
+        <ActionDropdown
           id="encounter-share-menu"
-          label={t("Share")}
-          buttonClass="btn btn-secondary w-full"
-          button={
+          hover={false}
+          triggerVariant="secondary"
+          triggerClassName="w-full"
+          trigger={
             <>
               <Icon icon={shareMini} className="h-4 w-4" />
               {t("Share")}
             </>
           }
-          surfaceClass="w-56 rounded-lg border border-border bg-bg-secondary p-1"
         >
-          <CopyItem text={encounter.shareUrl} label={t("Copy link")} t={t} />
-          <CopyItem text={encounter.shareInfo} label={t("Copy info")} t={t} />
-          <Pressable className={MENU_ITEM} onClick={() => setQrOpen(true)}>
-            <Icon icon={qrCodeMini} className="h-4 w-4" />
+          <Copy text={encounter.shareUrl} variant="menu-item">
+            <Icon icon={clipboardDocumentSolid} className="h-4 w-4 inline" />
+            {t("Copy link")}
+          </Copy>
+          <Copy text={encounter.shareInfo} variant="menu-item">
+            <Icon icon={clipboardDocumentSolid} className="h-4 w-4 inline" />
+            {t("Copy info")}
+          </Copy>
+          <ActionDropdownItem icon={qrCodeMini} onClick={() => setQrOpen(true)}>
             {t("Show QR code")}
-          </Pressable>
-        </DisclosureMenu>
+          </ActionDropdownItem>
+        </ActionDropdown>
         <Dialog
           id="qr-modal"
           open={qrOpen}
@@ -163,70 +138,46 @@ function CalendarMenu({
   t: T;
   onPick?: () => void;
 }) {
-  const [open, setOpen] = useState(false);
   const menuId = useId();
-  // NOTE: a picked entry closes the menu, so it no longer covers the card below it.
-  const close = () => {
-    setOpen(false);
-    if (onPick) window.setTimeout(onPick, SAVE_COLLAPSE_DELAY_MS);
-  };
-  const item =
-    "flex items-center gap-2 px-3 py-2 text-sm text-foreground rounded-lg hover:bg-bg-tertiary";
+  const picked = onPick && (() => window.setTimeout(onPick, SAVE_COLLAPSE_DELAY_MS));
   return (
-    <div className="relative">
-      <Pressable
-        className="btn btn-secondary w-full"
-        aria-expanded={open}
-        aria-controls={menuId}
-        onClick={() => setOpen((shown) => !shown)}
+    <ActionDropdown
+      id={menuId}
+      hover={false}
+      triggerVariant="secondary"
+      triggerClassName="w-full"
+      trigger={
+        <>
+          <Icon icon={calendarMini} className="h-4 w-4" />
+          {t("Add to calendar")}
+        </>
+      }
+    >
+      <ActionDropdownItem
+        href={encounter.googleUrl}
+        icon={calendarDaysMini}
+        external
+        onClick={picked}
       >
-        <Icon icon={calendarMini} className="h-4 w-4" />
-        {t("Add to calendar")}
-      </Pressable>
-      <ul
-        id={menuId}
-        hidden={!open}
-        className="absolute z-20 mt-1 w-full min-w-48 rounded-xl border border-border bg-bg-secondary p-1 shadow-lg"
+        Google Calendar
+      </ActionDropdownItem>
+      <ActionDropdownItem
+        href={encounter.outlookUrl}
+        icon={calendarDaysMini}
+        external
+        onClick={picked}
       >
-        <li>
-          <a
-            href={encounter.googleUrl}
-            className={item}
-            onClick={close}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Icon icon={calendarDaysMini} className="h-4 w-4" />
-            Google Calendar
-          </a>
-        </li>
-        <li>
-          <a
-            href={encounter.outlookUrl}
-            className={item}
-            onClick={close}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Icon icon={calendarDaysMini} className="h-4 w-4" />
-            Outlook
-          </a>
-        </li>
-        <li>
-          <a href={encounter.icsUrl} className={item} onClick={close} download>
-            <Icon icon={arrowDownTrayMini} className="h-4 w-4" />
-            {t("Download .ics")}
-          </a>
-        </li>
-      </ul>
-    </div>
+        Outlook
+      </ActionDropdownItem>
+      <ActionDropdownItem href={encounter.icsUrl} icon={arrowDownTrayMini} onClick={picked}>
+        {t("Download .ics")}
+      </ActionDropdownItem>
+    </ActionDropdown>
   );
 }
 
 /** Django's `encounter-detail.ts`: a picked calendar collapses the save prompt this much later. */
 const SAVE_COLLAPSE_DELAY_MS = 300;
-/** Django's `copy.ts` `FEEDBACK_MS`: how long "Copied!" stays up. */
-const COPY_FEEDBACK_MS = 1500;
 
 /**
  * Django's `encounter/_rsvp_copy_details.html`: the encounter's lines on the clipboard. `onDone`
@@ -241,31 +192,11 @@ function CopyDetails({
   t: T;
   onDone?: () => void;
 }) {
-  const [copied, setCopied] = useState(false);
   return (
-    <Pressable
-      className="btn btn-secondary text-sm w-full"
-      onClick={() => {
-        void navigator.clipboard.writeText(encounter.shareInfo).then(() => {
-          setCopied(true);
-          window.setTimeout(() => {
-            setCopied(false);
-            onDone?.();
-          }, COPY_FEEDBACK_MS);
-        });
-      }}
-    >
+    <Copy text={encounter.shareInfo} onDone={onDone}>
       <Icon icon={clipboardDocumentSolid} className="h-5 w-5" />
       {t("Copy details")}
-      <span
-        role="status"
-        aria-live="polite"
-        data-show={copied ? "" : undefined}
-        className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-2 -translate-x-1/2 whitespace-nowrap rounded-md bg-bg-secondary px-2 py-1 text-xs font-medium tracking-[0.01em] text-foreground shadow-(--shadow-card) ring-1 ring-border origin-bottom opacity-0 scale-90 translate-y-0.5 transition duration-150 ease-out data-[show]:opacity-100 data-[show]:scale-100 data-[show]:translate-y-0 data-[show]:duration-300 data-[show]:ease-spring-a-bit"
-      >
-        {copied ? t("Copied!") : ""}
-      </span>
-    </Pressable>
+    </Copy>
   );
 }
 

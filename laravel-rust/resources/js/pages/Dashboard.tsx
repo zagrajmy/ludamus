@@ -7,7 +7,6 @@ import type { DashboardSphere } from "../generated/DashboardSphere";
 
 import { CreateControl } from "../components/CreateControl";
 import { CsrfField } from "../components/CsrfField";
-import { Icon } from "../components/Icon";
 import { bellAlertOutline, checkMini, megaphoneOutline } from "../components/icons";
 import { translator, useT } from "../i18n";
 import { Shell, type ShellProps } from "../layouts/Shell";
@@ -210,10 +209,9 @@ export default function Dashboard({
       <div className="mb-8 flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-3xl font-bold tracking-tight text-foreground">{t("Your dashboard")}</h1>
         <div className="flex flex-wrap gap-2">
-          <a href="/board/" className="btn btn-secondary px-4 py-2 text-sm">
-            <Icon icon={megaphoneOutline} className="w-4 h-4" />
+          <Button href="/board/" variant="secondary" icon={megaphoneOutline}>
             {t("Board")}
-          </a>
+          </Button>
           <CreateControl kinds={createOptions} t={t} />
         </div>
       </div>

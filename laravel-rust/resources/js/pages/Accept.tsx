@@ -1,4 +1,4 @@
-import { Link, router, usePage } from "@inertiajs/react";
+import { router, usePage } from "@inertiajs/react";
 import { type ReactNode, useState } from "react";
 
 import type { AcceptProposal as Proposal } from "../generated/AcceptProposal";
@@ -241,13 +241,14 @@ export default function Accept(props: Props) {
             )}
             <div className="[&_.btn]:w-full space-y-3 pt-5">
               {props.blocked ? (
-                <Link
+                <Button
                   href={`/panel${props.eventUrl}venues/create/`}
-                  className="btn btn-primary px-4 py-2 text-sm"
+                  visit
+                  icon={mapPinOutline}
+                  fullWidthMobile
                 >
-                  <Icon icon={mapPinOutline} className="w-4 h-4" />
-                  <span className="btn-label">{t("Add a space")}</span>
-                </Link>
+                  {t("Add a space")}
+                </Button>
               ) : (
                 <Button form="accept-proposal-form" icon={calendarDaysOutline}>
                   {t("Accept and add to agenda")}
@@ -258,10 +259,9 @@ export default function Accept(props: Props) {
                 <span>{t("or")}</span>
                 <hr className="flex-1" />
               </div>
-              <Link href={props.eventUrl} className="btn btn-secondary px-4 py-2 text-sm">
-                <Icon icon={arrowLeftOutline} className="w-4 h-4" />
-                <span className="btn-label">{t("Back to event")}</span>
-              </Link>
+              <Button href={props.eventUrl} visit variant="secondary" icon={arrowLeftOutline}>
+                {t("Back to event")}
+              </Button>
             </div>
           </div>
         </div>

@@ -1,11 +1,10 @@
-import { Link } from "@inertiajs/react";
-
 import type { ListingCard } from "../../generated/ListingCard";
 
 import { Icon } from "../../components/Icon";
-import { megaphoneOutline, plusMini } from "../../components/icons";
+import { megaphoneOutline, plusOutline } from "../../components/icons";
 import { translator } from "../../i18n";
 import { Shell, type ShellProps } from "../../layouts/Shell";
+import { Button } from "../../tessera/Button";
 import { Card } from "./Index";
 
 /** Django's `board/mine.html`: the author's own listings, drafts and closed ones included. */
@@ -17,13 +16,12 @@ export default function Mine({ shell, listings }: { shell: ShellProps; listings:
         <div className="flex flex-wrap items-end justify-between gap-3 mb-6">
           <h1 className="text-2xl sm:text-3xl font-bold text-foreground">{t("My listings")}</h1>
           <div className="flex flex-wrap gap-2">
-            <Link href="/board/" className="btn btn-secondary px-4 py-2 text-sm">
+            <Button href="/board/" visit variant="secondary">
               {t("Board")}
-            </Link>
-            <Link href="/board/create/" className="btn btn-primary px-4 py-2 text-sm">
-              <Icon icon={plusMini} className="size-4" />
+            </Button>
+            <Button href="/board/create/" visit icon={plusOutline}>
               {t("Add listing")}
-            </Link>
+            </Button>
           </div>
         </div>
         {listings.length > 0 ? (

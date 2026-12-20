@@ -16,7 +16,7 @@ import { type Chrome, PanelLayout, TabShell, settingsTabs } from "../../layouts/
 import { Button } from "../../tessera/Button";
 import { Checkbox } from "../../tessera/Checkbox";
 import { Field, FieldError, FieldScope, HelpText } from "../../tessera/Field";
-import { Dropzone, type Picked } from "../../tessera/FileInput";
+import { Dropzone, HiddenFileInput, type Picked } from "../../tessera/FileInput";
 import { HiddenInput, Input } from "../../tessera/Input";
 import { Label, Legend } from "../../tessera/Label";
 import { Radio } from "../../tessera/Radio";
@@ -304,7 +304,7 @@ function Basics({
             </HelpText>
             {/* How the designer made the cover, posted beside it; kept for the next edition. */}
             <HiddenInput name="cover_design" />
-            <input type="file" name="cover_design_assets" multiple hidden tabIndex={-1} />
+            <HiddenFileInput name="cover_design_assets" accept={props.coverAccept} multiple />
           </div>
         </FieldScope>
         <TextField

@@ -10,6 +10,7 @@ import { chartBarOutline } from "../../components/icons";
 import { translator, useT } from "../../i18n";
 import { ProfileLayout } from "../../layouts/Profile";
 import { useConsent } from "../../prologue";
+import { Button } from "../../tessera/Button";
 
 /** Django's `prologue.ts` purge: under 16 or unconfirmed, no analytics identity survives. */
 function purgeAnalytics() {
@@ -72,9 +73,9 @@ export default function Privacy({
       <h2 className="font-semibold text-sm mb-1">{t("Age range")}</h2>
       <p className="text-sm text-foreground-secondary">{summary}</p>
       <div className="mt-3 mb-6">
-        <a href="/crowd/profile/privacy/age/" className="btn btn-secondary px-4 py-2 text-sm">
-          <span className="btn-label">{t("Update age range")}</span>
-        </a>
+        <Button href="/crowd/profile/privacy/age/" variant="secondary">
+          {t("Update age range")}
+        </Button>
       </div>
       <h2 className="flex items-center gap-1.5 font-semibold text-sm mb-1">
         <Icon icon={chartBarOutline} className="w-4 h-4" />
