@@ -2,11 +2,13 @@ import type { HistoryNotification } from "../generated/HistoryNotification";
 import type { Pages } from "../generated/Pages";
 
 import { CsrfField } from "../components/CsrfField";
+import { bellOutline } from "../components/icons";
 import { NotificationLink } from "../components/NotificationLink";
 import { Pagination } from "../components/Pagination";
 import { translator } from "../i18n";
 import { Shell, type ShellProps, HEADER_TITLE } from "../layouts/Shell";
 import { Button } from "../tessera/Button";
+import { EmptyState } from "../tessera/EmptyState";
 import { HiddenInput } from "../tessera/Input";
 
 /** Django's `notifications/index.html`: the full history, reached from the bell's View all. */
@@ -26,7 +28,11 @@ export default function Notifications({
     <Shell shell={shell} header={<h1 className={HEADER_TITLE}>{t("Notifications")}</h1>}>
       <div className="max-w-2xl w-full mx-auto">
         {items.length === 0 ? (
-          <p className="text-sm text-foreground-secondary">{t("No notifications yet.")}</p>
+          <EmptyState
+            icon={bellOutline}
+            title={t("No notifications yet")}
+            text={t("Anything that needs your attention will show up here.")}
+          />
         ) : (
           <>
             <div className="flex justify-end mb-3">

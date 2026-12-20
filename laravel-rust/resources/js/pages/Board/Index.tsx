@@ -23,6 +23,7 @@ import { translator } from "../../i18n";
 import { Shell, type ShellProps } from "../../layouts/Shell";
 import { Button, HiddenSubmit } from "../../tessera/Button";
 import { Checkbox, CheckboxField } from "../../tessera/Checkbox";
+import { EmptyState } from "../../tessera/EmptyState";
 import { Field } from "../../tessera/Field";
 import { HiddenInput, Input } from "../../tessera/Input";
 import { ChoiceField } from "../../tessera/Radio";
@@ -291,23 +292,20 @@ export default function Index({
                 <Pagination pages={pages} path={fullPath} translate={translate} />
               </>
             ) : filtered ? (
-              <div className="flex flex-col items-center gap-3 rounded-2xl bg-bg-secondary p-8 text-center">
-                <Icon icon={magnifyingGlassOutline} className="size-10 text-foreground-muted" />
-                <p className="font-semibold text-foreground">
-                  {t("No listings match these filters")}
-                </p>
+              <EmptyState
+                icon={magnifyingGlassOutline}
+                title={t("No listings match these filters")}
+              >
                 <Button href="/board/" visit variant="secondary">
                   {t("Clear filters")}
                 </Button>
-              </div>
+              </EmptyState>
             ) : (
-              <div className="flex flex-col items-center gap-3 rounded-2xl bg-bg-secondary p-8 text-center">
-                <Icon icon={megaphoneOutline} className="size-10 text-foreground-muted" />
-                <p className="font-semibold text-foreground">{t("No listings yet")}</p>
-                <p className="text-foreground-secondary">
-                  {t("Looking for players or a GM? Add the first listing.")}
-                </p>
-              </div>
+              <EmptyState
+                icon={megaphoneOutline}
+                title={t("No listings yet")}
+                text={t("Looking for players or a GM? Add the first listing.")}
+              />
             )}
           </div>
         </div>

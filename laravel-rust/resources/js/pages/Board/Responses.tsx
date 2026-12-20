@@ -8,10 +8,11 @@ import type { ListingResponseStage } from "../../generated/ListingResponseStage"
 import type { ResponseCounts } from "../../generated/ResponseCounts";
 
 import { Icon } from "../../components/Icon";
-import { arrowLeftMini } from "../../components/icons";
+import { arrowLeftMini, inboxOutline } from "../../components/icons";
 import { type Translate, translator } from "../../i18n";
 import { Shell, type ShellProps } from "../../layouts/Shell";
 import { Button } from "../../tessera/Button";
+import { EmptyState } from "../../tessera/EmptyState";
 import { Field } from "../../tessera/Field";
 import { HiddenInput } from "../../tessera/Input";
 import { Select } from "../../tessera/Select";
@@ -221,9 +222,8 @@ export default function Responses({
             ))}
           </ul>
         ) : (
-          <div className="mt-4 rounded-lg border border-dashed border-border p-8 text-center">
-            <p className="font-medium text-foreground">{emptyTitle}</p>
-            {emptyText && <p className="mt-1 text-sm text-foreground-secondary">{emptyText}</p>}
+          <div className="mt-4">
+            <EmptyState icon={inboxOutline} title={emptyTitle} text={emptyText} />
           </div>
         )}
       </div>

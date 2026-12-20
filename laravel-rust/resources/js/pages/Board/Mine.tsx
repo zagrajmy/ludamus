@@ -1,10 +1,10 @@
 import type { ListingCard } from "../../generated/ListingCard";
 
-import { Icon } from "../../components/Icon";
 import { megaphoneOutline, plusOutline } from "../../components/icons";
 import { translator } from "../../i18n";
 import { Shell, type ShellProps } from "../../layouts/Shell";
 import { Button } from "../../tessera/Button";
+import { EmptyState } from "../../tessera/EmptyState";
 import { Card } from "./Index";
 
 /** Django's `board/mine.html`: the author's own listings, drafts and closed ones included. */
@@ -31,13 +31,11 @@ export default function Mine({ shell, listings }: { shell: ShellProps; listings:
             ))}
           </ul>
         ) : (
-          <div className="flex flex-col items-center gap-3 rounded-2xl bg-bg-secondary p-8 text-center">
-            <Icon icon={megaphoneOutline} className="size-10 text-foreground-muted" />
-            <p className="font-semibold text-foreground">{t("You have no listings yet")}</p>
-            <p className="text-foreground-secondary">
-              {t("Add one, and people looking for the same thing will find you on the board.")}
-            </p>
-          </div>
+          <EmptyState
+            icon={megaphoneOutline}
+            title={t("You have no listings yet")}
+            text={t("Add one, and people looking for the same thing will find you on the board.")}
+          />
         )}
       </div>
     </Shell>
