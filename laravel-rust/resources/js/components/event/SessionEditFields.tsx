@@ -120,16 +120,15 @@ export function SessionEditFields({
         value={form.facilitatorName}
         errors={errors}
       />
-      <div>
-        <Field
-          name="description"
-          label={t("Description")}
-          help={t("Supports Markdown formatting.")}
-          error={errors.description}
-        >
-          <MarkdownTextarea defaultValue={form.description} published rows={5} />
-        </Field>
-      </div>
+      <Field
+        flush
+        name="description"
+        label={t("Description")}
+        help={t("Supports Markdown formatting.")}
+        error={errors.description}
+      >
+        <MarkdownTextarea defaultValue={form.description} published rows={5} />
+      </Field>
       <TextField
         name="contact_email"
         type="email"

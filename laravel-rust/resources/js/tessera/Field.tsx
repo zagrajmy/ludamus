@@ -148,6 +148,7 @@ export function Field({
   label,
   layout = "vertical",
   labelAction,
+  flush = false,
   className,
   children,
   ...scope
@@ -156,6 +157,11 @@ export function Field({
   layout?: "vertical" | "horizontal";
   /** Sits at the far end of the label's row, as `label_action_template` does. */
   labelAction?: ReactNode;
+  /**
+   * Drops `{% tessera_field %}`'s `not-last:mb-4`, so the stack or grid around it does the
+   * spacing (`space-y-*`, `gap-*`); a wrapper `<div>` did the same.
+   */
+  flush?: boolean;
   className?: string;
   children: ReactNode;
 }) {
@@ -179,7 +185,8 @@ export function Field({
     <FieldScope {...scope} help={listOf(scope.error).length === 0 ? scope.help : undefined}>
       <div
         className={cx(
-          "flex gap-y-0.5 not-last:mb-4",
+          "flex gap-y-0.5",
+          !flush && "not-last:mb-4",
           layout === "vertical" ? "flex-col" : "max-sm:flex-col",
           className,
         )}

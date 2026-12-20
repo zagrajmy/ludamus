@@ -113,16 +113,15 @@ function SessionFields({
             {t("Participants and duration")}
           </h3>
           <div className="space-y-4">
-            <div>
-              <Field
-                name="participants_limit"
-                label={t("Participants Limit")}
-                help={t("Empty or 0 = no enrollment")}
-                error={errors.participants_limit}
-              >
-                <Input type="number" min={0} defaultValue={values.participantsLimit} />
-              </Field>
-            </div>
+            <Field
+              flush
+              name="participants_limit"
+              label={t("Participants Limit")}
+              help={t("Empty or 0 = no enrollment")}
+              error={errors.participants_limit}
+            >
+              <Input type="number" min={0} defaultValue={values.participantsLimit} />
+            </Field>
             <div>
               {offered.length > 0 && (
                 <Field name="duration" label={t("Duration")} error={errors.duration}>
@@ -455,11 +454,9 @@ export default function ProposalForm({
           <div className="card-body">
             <h3 className="text-lg font-semibold text-foreground mb-2">{t("Proposal Details")}</h3>
             <div className="space-y-6">
-              <div>
-                <Field name="title" label={t("Title")} required error={errors.title}>
-                  <Input maxLength={255} defaultValue={values.title} />
-                </Field>
-              </div>
+              <Field flush name="title" label={t("Title")} required error={errors.title}>
+                <Input maxLength={255} defaultValue={values.title} />
+              </Field>
               {categories.length > 0 && (
                 <div>
                   <div className="flex items-center gap-1 mb-1">
@@ -513,41 +510,36 @@ export default function ProposalForm({
                 />
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <Field
-                    name="facilitator_name"
-                    label={t("Presenter name")}
-                    required
-                    error={errors.facilitator_name}
-                  >
-                    <Input maxLength={255} defaultValue={values.facilitatorName} />
-                  </Field>
-                </div>
-                <div>
-                  <Field
-                    name="contact_email"
-                    label={t("Contact Email")}
-                    error={errors.contact_email}
-                  >
-                    <Input type="email" defaultValue={values.contactEmail} />
-                  </Field>
-                </div>
-              </div>
-              <div>
                 <Field
-                  name="description"
-                  label={t("Description")}
-                  help={t("Supports Markdown formatting.")}
-                  error={errors.description}
+                  flush
+                  name="facilitator_name"
+                  label={t("Presenter name")}
+                  required
+                  error={errors.facilitator_name}
                 >
-                  <MarkdownTextarea rows={5} defaultValue={values.description} published />
+                  <Input maxLength={255} defaultValue={values.facilitatorName} />
+                </Field>
+                <Field
+                  flush
+                  name="contact_email"
+                  label={t("Contact Email")}
+                  error={errors.contact_email}
+                >
+                  <Input type="email" defaultValue={values.contactEmail} />
                 </Field>
               </div>
-              <div>
-                <Field name="min_age" label={t("Minimum Age")} error={errors.min_age}>
-                  <Input type="number" min={0} defaultValue={values.minAge} />
-                </Field>
-              </div>
+              <Field
+                flush
+                name="description"
+                label={t("Description")}
+                help={t("Supports Markdown formatting.")}
+                error={errors.description}
+              >
+                <MarkdownTextarea rows={5} defaultValue={values.description} published />
+              </Field>
+              <Field flush name="min_age" label={t("Minimum Age")} error={errors.min_age}>
+                <Input type="number" min={0} defaultValue={values.minAge} />
+              </Field>
             </div>
           </div>
         </div>
