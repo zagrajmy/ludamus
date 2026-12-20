@@ -9,7 +9,7 @@ rule:
   # name a person. A blocktranslate binding a person's name renders it too.
   # The organizer panel records its pages in replay, so its rows that name a
   # user (log authors, bans, confirmations) and staff notes are covered too.
-  regex: '\{\{[^}]*(full_name|\.email\s*[|}]|\.contact_email\s*[|}]|name_value\s*[|}]|\b(companion|claimable|manager|presenter|linked_user|member|participant|attendee|invitee)\.name\s*[|}]|\bmanager_names?\b|\b(user_name|organizer_name|internal_comment)\b)|\{%\s*blocktranslate\b[^%]*\b(full_name|manager_names?)\b'
+  regex: '\{\{[^}]*(full_name|\.email\s*[|}]|\.contact_email\s*[|}]|name_value\s*[|}]|\b(companion|claimable|manager|presenter|linked_user|member|participant|attendee|invitee)\.name\s*[|}]|\bmanager_names?\b|\b(user_name|organizer_name|internal_comment)\b)|\{%\s*blocktranslate\b[^%]*\b(full_name|manager_names?|user_name|organizer_name|assignee_name)\b'
   not:
     inside:
       stopBy: end

@@ -27,7 +27,7 @@
             </div>
             <h3 class="mt-3.5 text-lg font-semibold leading-tight text-foreground">{{ encounter.title }}</h3>
             {% if not is_mine and organizer_name %}
-                <p class="mt-1.5 text-sm text-foreground-secondary">
+                <p class="mt-1.5 text-sm text-foreground-secondary" data-ph-public>
                     {% blocktranslate with name=organizer_name %}Hosted by {{ name }}{% endblocktranslate %}
                 </p>
             {% elif is_mine and encounter.place %}
