@@ -727,17 +727,10 @@ function DesignBody() {
       </Tile>
       <Tile code='{% tabs variant="segment" %}'>
         <Tabs variant="segment">
-          <Tab tabKey="a" variant="segment" icon={listBulletOutline} href="#" active onClick={stay}>
+          <Tab tabKey="a" icon={listBulletOutline} href="#" active onClick={stay}>
             List
           </Tab>
-          <Tab
-            tabKey="b"
-            variant="segment"
-            icon={tableCellsOutline}
-            href="#"
-            active={false}
-            onClick={stay}
-          >
+          <Tab tabKey="b" icon={tableCellsOutline} href="#" active={false} onClick={stay}>
             Rooms
           </Tab>
         </Tabs>

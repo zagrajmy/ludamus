@@ -90,7 +90,6 @@ function CaseList({
           <Tab
             key={tab.status}
             tabKey={tab.status}
-            variant="segment"
             href={`${BASE}?status=${tab.status}`}
             active={tab.status === status}
             icon={TAB_ICONS[tab.status]}
