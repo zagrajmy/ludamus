@@ -25,9 +25,9 @@ import { Button, Pressable } from "../tessera/Button";
 import { Checkbox } from "../tessera/Checkbox";
 import { Dialog, dismissDialog } from "../tessera/Dialog";
 import { Field, FieldError, FieldScope, HelpText } from "../tessera/Field";
-import { Dropzone } from "../tessera/FileInput";
+import { FileField } from "../tessera/FileInput";
 import { Input } from "../tessera/Input";
-import { Label, Legend } from "../tessera/Label";
+import { Legend } from "../tessera/Label";
 
 type T = Translate["t"];
 
@@ -75,9 +75,6 @@ function MapDialog({
   const dialog = useUrlDialog(dialogKey, value);
   const { tc } = useT();
   const id = `${dialogKey}-${value}`;
-  const imageHelp = t(
-    "One picture, or several for a plan that comes with a legend. Max 8 MB each. JPG, PNG, WebP, or AVIF.",
-  );
   return (
     <Dialog
       ref={dialog.ref}
@@ -107,19 +104,19 @@ function MapDialog({
             >
               <Input maxLength={255} defaultValue={echo?.name ?? name} />
             </Field>
-            <FieldScope
+            <FileField
               name="image[]"
               id={`${id}_image`}
+              label={t("Map pages")}
               required={required}
-              help={echo?.imageError ? undefined : imageHelp}
+              help={t(
+                "One picture, or several for a plan that comes with a legend. Max 8 MB each. JPG, PNG, WebP, or AVIF.",
+              )}
               error={echo?.imageError ?? undefined}
-            >
-              <div className="flex flex-col gap-y-0.5 not-last:mb-4">
-                <Label>{t("Map pages")}</Label>
-                <Dropzone label={t("Map pages")} accept={imageAccept} multiple t={t} />
-                <HelpText />
-              </div>
-            </FieldScope>
+              accept={imageAccept}
+              multiple
+              t={t}
+            />
           </div>
         </div>
         <div className={FOOTER}>

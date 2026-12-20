@@ -9,6 +9,7 @@ import {
 } from "../components/event/SessionEditFields";
 import { translator } from "../i18n";
 import { Shell, type ShellProps, HEADER_TITLE } from "../layouts/Shell";
+import { Button } from "../tessera/Button";
 
 /** Django's `event/session-edit-page.html`: where a pending proposal's author edits it, since
  * an unscheduled proposal has no session dialog to edit it in. */
@@ -54,9 +55,9 @@ export default function SessionEdit({
             <Link href={form.eventUrl} className="btn btn-secondary px-4 py-2 text-sm">
               {t("Cancel")}
             </Link>
-            <button type="submit" className="btn btn-primary px-4 py-2 text-sm" disabled={busy}>
+            <Button fullWidthMobile={false} disabled={busy}>
               {t("Save changes")}
-            </button>
+            </Button>
           </div>
         </form>
       </div>

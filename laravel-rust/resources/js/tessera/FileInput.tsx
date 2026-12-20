@@ -1,12 +1,14 @@
-import { type MouseEvent, useContext, useEffect, useRef, useState } from "react";
+import { type MouseEvent, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 
 import { Icon } from "../components/Icon";
 import { arrowUpTrayOutline, documentOutline, xMarkOutline } from "../components/icons";
 import { useT } from "../i18n";
 import { Pressable } from "./Button";
 import { cx } from "./cx";
+import { FieldScope, HelpText } from "./Field";
 import { errorId, FieldContext, helpId } from "./field-context";
 import { INPLACE_DROPZONE_LOOK } from "./Inplace";
+import { Label } from "./Label";
 
 const KIB = 1024;
 
@@ -362,5 +364,66 @@ export function AvatarDropzone({
         </p>
       )}
     </>
+  );
+}
+
+/**
+ * Django's `render_file_help`: a file field's hint, ending with `designer` (the cover designer's
+ * link) when there is one. An error replaces the hint, never the link.
+ */
+export function FileHelp({ designer }: { designer?: ReactNode }) {
+  const field = useContext(FieldContext);
+  if (designer === undefined) {
+    return <HelpText />;
+  }
+  if (field?.help === undefined || field.error !== undefined) {
+    return <p className="mt-1 text-xs">{designer}</p>;
+  }
+  return (
+    <p className="mt-1 text-xs text-foreground-muted">
+      <span id={helpId(field.id)}>{field.help}</span> {designer}
+    </p>
+  );
+}
+
+/**
+ * Django's `{% tessera_field %}` for a file field: the label, the dropzone with its error, and
+ * the hint. `designer` ends the hint with the cover designer's link.
+ */
+export function FileField({
+  name,
+  id,
+  label,
+  required = false,
+  help,
+  error,
+  designer,
+  className,
+  ...dropzone
+}: Omit<Props, "id" | "name" | "label" | "required" | "error"> & {
+  name: string;
+  id?: string;
+  label: string;
+  required?: boolean;
+  help?: string;
+  error?: string | undefined;
+  designer?: ReactNode;
+  /** Django's `extra_class`: page layout around the field. */
+  className?: string;
+}) {
+  return (
+    <FieldScope
+      name={name}
+      id={id}
+      required={required}
+      help={error === undefined ? help : undefined}
+      error={error}
+    >
+      <div className={cx("flex flex-col gap-y-0.5 not-last:mb-4", className)}>
+        <Label>{label}</Label>
+        <Dropzone {...dropzone} label={label} />
+        <FileHelp designer={designer} />
+      </div>
+    </FieldScope>
   );
 }

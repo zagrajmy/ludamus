@@ -4,7 +4,12 @@ import type { SessionEditForm } from "../../generated/SessionEditForm";
 
 import { useT } from "../../i18n";
 import { DynamicField } from "../../tessera/DynamicField";
-import { Dropzone } from "../../tessera/FileInput";
+import { Field, FieldError, FieldScope, HelpText } from "../../tessera/Field";
+import { FileField } from "../../tessera/FileInput";
+import { HiddenInput, Input } from "../../tessera/Input";
+import { Label, Legend } from "../../tessera/Label";
+import { Stepper } from "../../tessera/Stepper";
+import { CoverDesignerLink } from "../CoverDesignerLink";
 import { MarkdownTextarea } from "../MarkdownTextarea";
 import { withRefusal } from "../PersonalFields";
 import { useWriteInChips } from "../WriteInChips";
@@ -22,18 +27,11 @@ export const editBody = (form: HTMLFormElement): FormData => {
 
 const COVER_ACCEPT = "image/jpeg,image/png,image/webp,image/avif";
 
+// NOTE: Django's `session-edit-form.html` writes these fields by hand, so their classes are the look.
 const labelClass = "block text-sm font-medium text-foreground-secondary mb-1";
 const inputClass = (invalid: boolean) =>
-  `w-full border ${invalid ? "border-danger" : "border-border"} rounded-lg px-4 py-2 bg-bg-secondary focus:outline-none focus:ring-2 focus:ring-primary`;
-
-function FieldError({ name, errors }: { name: string; errors: EditErrors }) {
-  const message = errors[name];
-  return message === undefined ? null : (
-    <p id={`id_${name}_errors`} className="mt-1 text-sm text-danger">
-      {message}
-    </p>
-  );
-}
+  `w-full border ${invalid ? "border-danger" : "border-border"} rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-primary`;
+const errorClass = "mt-1 text-sm text-danger";
 
 function TextField({
   name,
@@ -43,8 +41,6 @@ function TextField({
   type = "text",
   autoFocus = false,
   help,
-  min,
-  max,
 }: {
   name: string;
   label: string;
@@ -53,36 +49,33 @@ function TextField({
   type?: "text" | "email" | "number";
   autoFocus?: boolean;
   help?: string;
-  min?: number;
-  max?: number;
 }) {
-  const invalid = errors[name] !== undefined;
-  const described = [help ? `id_${name}_help` : "", invalid ? `id_${name}_errors` : ""]
-    .filter(Boolean)
-    .join(" ");
+  const error = errors[name];
   return (
-    <div>
-      <label className={labelClass} htmlFor={`id_${name}`}>
-        {label}
-      </label>
-      <input
-        type={type}
-        name={name}
-        id={`id_${name}`}
-        defaultValue={value}
-        autoFocus={autoFocus}
-        min={min}
-        max={max}
-        aria-invalid={invalid || undefined}
-        aria-describedby={described === "" ? undefined : described}
-        className={inputClass(invalid)}
-      />
-      {help && (
-        <p id={`id_${name}_help`} className="mt-1 text-xs text-foreground-muted">
-          {help}
-        </p>
-      )}
-      <FieldError name={name} errors={errors} />
+    <FieldScope name={name} help={help} error={error}>
+      <div>
+        <Label bare className={labelClass}>
+          {label}
+        </Label>
+        <Input
+          bare
+          type={type}
+          defaultValue={value}
+          autoFocus={autoFocus}
+          min={type === "number" ? 0 : undefined}
+          className={inputClass(error !== undefined)}
+        />
+        <HelpText bare className="mt-1 text-xs text-foreground-muted" />
+        <FieldError bare className={errorClass} />
+      </div>
+    </FieldScope>
+  );
+}
+
+function DurationError({ id, message }: { id: string; message: string | undefined }) {
+  return message === undefined ? null : (
+    <div id={id} role="alert">
+      <p className="text-xs mt-1 text-danger">{message}</p>
     </div>
   );
 }
@@ -97,7 +90,7 @@ export function SessionEditFields({
   errors: EditErrors;
   autoFocus: boolean;
 }) {
-  const { t } = useT();
+  const { t, locale } = useT();
   const [coverCleared, setCoverCleared] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   useWriteInChips(root);
@@ -111,9 +104,7 @@ export function SessionEditFields({
         autoFocus={autoFocus}
       />
       <div>
-        <span className={labelClass}>{t("Cover image")}</span>
-        <Dropzone
-          id="id_cover_image"
+        <FileField
           name="cover_image"
           label={t("Cover image")}
           accept={COVER_ACCEPT}
@@ -121,10 +112,16 @@ export function SessionEditFields({
           initialName={form.coverName}
           error={errors.cover_image}
           crop="card"
+          help={t(
+            "1280×720 (16:9) works best. Cards and shared links show roughly the middle 60% of its height, so keep what matters inside the dashed frame. Max 8 MB. JPG, PNG, WebP, or AVIF.",
+          )}
+          designer={
+            <CoverDesignerLink inputId="id_cover_image" locale={locale} crop="card" t={t} />
+          }
           onPick={(picked) => setCoverCleared(picked.clear)}
           t={t}
         />
-        {coverCleared && <input type="hidden" name="cover_image-clear" value="on" />}
+        {coverCleared && <HiddenInput name="cover_image-clear" value="on" />}
       </div>
       <TextField
         name="facilitator_name"
@@ -133,22 +130,21 @@ export function SessionEditFields({
         errors={errors}
       />
       <div>
-        <label className={labelClass} htmlFor="id_description">
-          {t("Description")}
-        </label>
-        <MarkdownTextarea
-          id="id_description"
+        <Field
           name="description"
-          defaultValue={form.description}
-          published
-          rows={5}
-          describedBy="id_description_help"
-          invalid={errors.description !== undefined}
-        />
-        <p id="id_description_help" className="mt-1 text-xs text-foreground-muted">
-          {t("Supports Markdown formatting.")}
-        </p>
-        <FieldError name="description" errors={errors} />
+          label={t("Description")}
+          help={t("Supports Markdown formatting.")}
+          error={errors.description}
+        >
+          <MarkdownTextarea
+            id="id_description"
+            name="description"
+            defaultValue={form.description}
+            published
+            rows={5}
+            invalid={errors.description !== undefined}
+          />
+        </Field>
       </div>
       <TextField
         name="contact_email"
@@ -161,7 +157,6 @@ export function SessionEditFields({
         <TextField
           name="participants_limit"
           type="number"
-          min={0}
           label={t("Participants Limit")}
           help={t("Empty or 0 = no enrollment")}
           value={form.participantsLimit}
@@ -170,43 +165,52 @@ export function SessionEditFields({
         <TextField
           name="min_age"
           type="number"
-          min={0}
           label={t("Minimum Age")}
           value={form.minAge}
           errors={errors}
         />
       </div>
-      <fieldset>
-        <legend className={labelClass}>{t("Duration")}</legend>
-        <div className="grid grid-cols-2 gap-4">
-          <TextField
-            name="duration_hours"
-            type="number"
-            min={0}
-            max={form.maxHours}
-            label={t("Hours")}
-            value={form.durationHours}
-            errors={errors}
-          />
-          <TextField
-            name="duration_minutes"
-            type="number"
-            min={0}
-            max={form.maxMinutes}
-            label={t("Minutes")}
-            value={form.durationMinutes}
-            errors={errors}
-          />
+      <div>
+        <div className="group">
+          <fieldset>
+            <Legend bare className={labelClass}>
+              {t("Duration")}
+            </Legend>
+            <div className="flex items-end gap-3">
+              <div className="flex flex-col gap-1">
+                <Label htmlFor="id_duration_hours">{t("Hours")}</Label>
+                <Stepper
+                  name="duration_hours"
+                  label={t("Hours")}
+                  initial={form.durationHours}
+                  max={form.maxHours}
+                  invalid={errors.duration_hours !== undefined}
+                  describedBy={errors.duration_hours ? "id_duration_hours_errors" : undefined}
+                  t={t}
+                />
+              </div>
+              <div className="flex flex-col gap-1">
+                <Label htmlFor="id_duration_minutes">{t("Minutes")}</Label>
+                <Stepper
+                  name="duration_minutes"
+                  label={t("Minutes")}
+                  initial={form.durationMinutes}
+                  max={form.maxMinutes}
+                  invalid={errors.duration_minutes !== undefined}
+                  describedBy={errors.duration_minutes ? "id_duration_minutes_errors" : undefined}
+                  t={t}
+                />
+              </div>
+            </div>
+            <DurationError id="id_duration_hours_errors" message={errors.duration_hours} />
+            <DurationError id="id_duration_minutes_errors" message={errors.duration_minutes} />
+          </fieldset>
         </div>
-      </fieldset>
-      {form.fields.length > 0 && (
-        <>
-          <input type="hidden" name="session_fields_submitted" value="1" />
-          {form.fields.map((field) => (
-            <DynamicField key={field.key} field={withRefusal(field, errors)} />
-          ))}
-        </>
-      )}
+      </div>
+      {form.fields.length > 0 && <HiddenInput name="session_fields_submitted" value="1" />}
+      {form.fields.map((field) => (
+        <DynamicField key={field.key} field={withRefusal(field, errors)} />
+      ))}
     </div>
   );
 }
