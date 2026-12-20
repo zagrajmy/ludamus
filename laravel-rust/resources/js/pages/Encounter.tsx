@@ -383,9 +383,14 @@ function Rsvp({ encounter, t }: { encounter: EncounterDetail; t: T }) {
     <div className="card">
       <div className="card-body p-5">
         {encounter.standing !== "guest" ? (
-          <Pressable className="btn btn-primary w-full" onClick={() => post(encounter.rsvpUrl)}>
+          <Button
+            type="button"
+            size="btn"
+            className="w-full"
+            onClick={() => post(encounter.rsvpUrl)}
+          >
             {t("Join")}
-          </Pressable>
+          </Button>
         ) : (
           <div className="space-y-3">
             <a href={encounter.loginUrl} className="btn btn-primary w-full text-center">

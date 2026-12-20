@@ -5,7 +5,7 @@ import { Icon } from "../../components/Icon";
 import { usersOutline } from "../../components/icons";
 import { translator } from "../../i18n";
 import { Shell, type ShellProps } from "../../layouts/Shell";
-import { Pressable } from "../../tessera/Button";
+import { Button } from "../../tessera/Button";
 
 /** Django's `user/user/party_join.html`: who invites, and a button that joins their party. */
 export default function PartyJoin({
@@ -39,9 +39,9 @@ export default function PartyJoin({
                 stays out of the markup. */}
             <form method="post" className="mt-6">
               <CsrfField />
-              <Pressable type="submit" className="btn btn-primary w-full">
+              <Button size="btn" className="w-full">
                 {t("Join party")}
-              </Pressable>
+              </Button>
             </form>
             <Link
               href="/crowd/profile/parties/"
