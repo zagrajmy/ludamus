@@ -7,53 +7,19 @@ import type { FacilitatorDetail } from "./FacilitatorDetail";
 import type { Choice } from "./Facilitators";
 
 import { GuildAttach, GuildMarkImage } from "../../components/GuildAttach";
-import { Icon } from "../../components/Icon";
 import { checkOutline, plusOutline } from "../../components/icons";
 import { PersonalFields } from "../../components/PersonalFields";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout } from "../../layouts/Panel";
+import { Button } from "../../tessera/Button";
+import { CheckboxField } from "../../tessera/Checkbox";
+import { Field, FieldError, FieldScope } from "../../tessera/Field";
+import { Input } from "../../tessera/Input";
+import { Label } from "../../tessera/Label";
+import { Select } from "../../tessera/Select";
+import { Textarea } from "../../tessera/Textarea";
 
 const FORM_ID = "facilitator-form";
-
-const input =
-  "w-full border rounded-lg px-4 py-2 bg-bg-secondary focus:outline-none focus:ring-2 focus:ring-primary";
-
-function FieldError({ message }: { message: string | undefined }) {
-  return message ? <p className="mt-1 text-sm text-danger">{message}</p> : null;
-}
-
-function Checkbox({
-  name,
-  label,
-  help,
-  checked,
-}: {
-  name: string;
-  label: string;
-  help: string;
-  checked: boolean;
-}) {
-  return (
-    <div className="flex items-start gap-3">
-      <input
-        id={`id_${name}`}
-        name={name}
-        type="checkbox"
-        defaultChecked={checked}
-        aria-describedby={`id_${name}_help`}
-        className="mt-1 size-4"
-      />
-      <div>
-        <label htmlFor={`id_${name}`} className="text-sm font-medium text-foreground-secondary">
-          {label}
-        </label>
-        <p id={`id_${name}_help`} className="text-xs text-foreground-muted">
-          {help}
-        </p>
-      </div>
-    </div>
-  );
-}
 
 /** Django's `facilitator-create.html` and `facilitator-edit.html`: one form, two pages. */
 export default function FacilitatorForm({
@@ -80,10 +46,9 @@ export default function FacilitatorForm({
       <Link href={cancel} className="btn btn-secondary px-4 py-2 text-sm">
         {t("Cancel")}
       </Link>
-      <button type="submit" form={FORM_ID} className="btn btn-primary px-4 py-2 text-sm">
-        <Icon icon={facilitator ? checkOutline : plusOutline} className="w-4 h-4" />
-        <span className="btn-label">{facilitator ? t("Save") : t("Create Facilitator")}</span>
-      </button>
+      <Button form={FORM_ID} icon={facilitator ? checkOutline : plusOutline}>
+        {facilitator ? t("Save") : t("Create Facilitator")}
+      </Button>
     </div>
   );
   return (
@@ -154,79 +119,58 @@ export default function FacilitatorForm({
                       </div>
                     </dl>
                   ) : (
-                    <div>
-                      <label
-                        className="block text-sm font-medium text-foreground-secondary mb-1"
-                        htmlFor="id_display_name"
-                      >
-                        {t("Display Name")}
-                      </label>
-                      <input
-                        type="text"
-                        name="display_name"
-                        id="id_display_name"
-                        aria-invalid={errors.display_name ? true : undefined}
-                        className={`${input} ${errors.display_name ? "border-danger" : "border-border"}`}
-                        placeholder={t("e.g., Jan Kowalski")}
-                      />
-                      <FieldError message={errors.display_name} />
-                    </div>
+                    <FieldScope name="display_name" error={errors.display_name}>
+                      <div>
+                        <Label
+                          bare
+                          className="block text-sm font-medium text-foreground-secondary mb-1"
+                        >
+                          {t("Display Name")}
+                        </Label>
+                        <Input
+                          bare
+                          className={`w-full border ${errors.display_name ? "border-danger" : "border-border"} rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-primary`}
+                          placeholder={t("e.g., Jan Kowalski")}
+                        />
+                        <FieldError bare className="mt-1 text-sm text-danger" />
+                      </div>
+                    </FieldScope>
                   )}
-                  <div>
-                    <label
-                      className="block text-sm font-medium text-foreground-secondary mb-1"
-                      htmlFor="id_accreditation_type"
-                    >
-                      {t("Accreditation type")}
-                    </label>
-                    <select
-                      id="id_accreditation_type"
-                      name="accreditation_type"
+                  <Field
+                    name="accreditation_type"
+                    label={t("Accreditation type")}
+                    error={errors.accreditation_type}
+                  >
+                    <Select
                       defaultValue={facilitator?.accreditationType ?? "none"}
-                      className={`${input} border-border`}
-                    >
-                      {accreditationTypes.map((choice) => (
-                        <option key={choice.value} value={choice.value}>
-                          {choice.label}
-                        </option>
-                      ))}
-                    </select>
-                    <FieldError message={errors.accreditation_type} />
-                  </div>
-                  <Checkbox
+                      options={accreditationTypes}
+                    />
+                  </Field>
+                  <CheckboxField
                     name="is_collective"
                     label={t("Runs program points in parallel")}
                     help={t(
                       "For a guild or the organizer crew — the timetable stops reporting this facilitator's overlapping program points as a clash.",
                     )}
-                    checked={facilitator?.isCollective ?? false}
+                    error={errors.is_collective}
+                    defaultChecked={facilitator?.isCollective ?? false}
                   />
                   {facilitator ? (
-                    <div>
-                      <label
-                        className="block text-sm font-medium text-foreground-secondary mb-1"
-                        htmlFor="id_internal_comment"
-                      >
-                        {t("Internal comment")}
-                      </label>
-                      <textarea
-                        id="id_internal_comment"
-                        name="internal_comment"
-                        rows={3}
-                        defaultValue={facilitator.internalComment}
-                        aria-describedby="id_internal_comment_help"
-                        className={`${input} border-border`}
-                      />
-                      <p id="id_internal_comment_help" className="text-xs text-foreground-muted">
-                        {t("Visible to organizers only.")}
-                      </p>
-                    </div>
+                    <Field
+                      name="internal_comment"
+                      label={t("Internal comment")}
+                      help={t("Visible to organizers only.")}
+                      error={errors.internal_comment}
+                    >
+                      <Textarea rows={3} defaultValue={facilitator.internalComment} />
+                    </Field>
                   ) : (
-                    <Checkbox
+                    <CheckboxField
                       name="assign_me"
                       label={t("Assign me as organizer")}
                       help={t("You handle this facilitator until you step down.")}
-                      checked
+                      error={errors.assign_me}
+                      defaultChecked
                     />
                   )}
                 </div>

@@ -2,6 +2,7 @@ import type { ComponentProps, ReactNode } from "react";
 
 import { Icon, type IconData } from "../components/Icon";
 import { cx, look } from "./cx";
+import { FieldError, FieldScope, HelpText } from "./Field";
 import { useControl } from "./field-context";
 
 const BOX =
@@ -81,5 +82,37 @@ export function IconToggle({
       <Icon icon={onIcon} className="w-4 h-4 hidden peer-checked:block" />
       <Icon icon={offIcon} className="w-4 h-4 peer-checked:hidden" />
     </label>
+  );
+}
+
+/**
+ * Django's `{% tessera_field %}` for a checkbox (`render_checkbox_field`): the box with its label
+ * inline, then the help text and the error, which the box is described by.
+ */
+export function CheckboxField({
+  name,
+  id,
+  label,
+  help,
+  error,
+  className,
+  ...rest
+}: Omit<BoxProps, "name" | "id"> & {
+  name: string;
+  id?: string;
+  label: ReactNode;
+  help?: string;
+  error?: string | undefined;
+  /** Django's `extra_class`: page layout around the field. */
+  className?: string;
+}) {
+  return (
+    <FieldScope name={name} id={id} help={error === undefined ? help : undefined} error={error}>
+      <div className={cx("flex gap-y-0.5 not-last:mb-4 flex-col", className)}>
+        <Checkbox {...rest} label={label} />
+        <HelpText />
+        <FieldError />
+      </div>
+    </FieldScope>
   );
 }
