@@ -10,10 +10,9 @@ import { checkOutline } from "../../components/icons";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout, TabShell, settingsTabs } from "../../layouts/Panel";
 import { Button } from "../../tessera/Button";
-import { Field, FieldError, FieldScope, FormErrors, HelpText } from "../../tessera/Field";
+import { Field, FormErrors } from "../../tessera/Field";
 import { Input } from "../../tessera/Input";
-import { Legend } from "../../tessera/Label";
-import { Radio } from "../../tessera/Radio";
+import { ChoiceField } from "../../tessera/Radio";
 
 type Errors = Record<string, string | undefined>;
 
@@ -133,32 +132,18 @@ export default function DiscountRuleForm({
             title={t("When the rule applies")}
             intro={t("Only program scheduled in the agenda counts towards the rule.")}
           >
-            <fieldset>
-              <Legend>{t("What counts")}</Legend>
-              <div className="mt-2 space-y-1" aria-describedby="id_method_help">
-                {methods.map((method, index) => (
-                  <label key={method.value} className="flex items-center cursor-pointer">
-                    <Radio
-                      bare
-                      id={`id_method_${index}`}
-                      className="w-4 h-4 rounded border border-border accent-primary focus:ring-1 focus:ring-offset-0"
-                      name="method"
-                      value={method.value}
-                      defaultChecked={form.method === method.value}
-                    />
-                    <span className="ml-2 text-sm text-foreground">{method.label}</span>
-                  </label>
-                ))}
-              </div>
-              <FieldScope name="method" error={errors.method}>
-                <HelpText>
-                  {t(
-                    "Started hours round the creator's total scheduled time up: 1 h 50 min counts as 2.",
-                  )}
-                </HelpText>
-                <FieldError />
-              </FieldScope>
-            </fieldset>
+            <ChoiceField
+              type="radio"
+              name="method"
+              label={t("What counts")}
+              required
+              options={methods}
+              checked={[form.method]}
+              help={t(
+                "Started hours round the creator's total scheduled time up: 1 h 50 min counts as 2.",
+              )}
+              error={errors.method}
+            />
             <NumberField
               name="quantity"
               label={t("At least")}

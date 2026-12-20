@@ -18,7 +18,7 @@ import { Field, FieldError, FieldScope, HelpText } from "../../tessera/Field";
 import { FileField, HiddenFileInput, type Picked } from "../../tessera/FileInput";
 import { HiddenInput, Input } from "../../tessera/Input";
 import { Label, Legend } from "../../tessera/Label";
-import { Radio } from "../../tessera/Radio";
+import { ChoiceList, ChoiceOption } from "../../tessera/Radio";
 import { Select } from "../../tessera/Select";
 import { Textarea } from "../../tessera/Textarea";
 
@@ -169,21 +169,20 @@ function Visibility({
       <div className="space-y-6">
         <fieldset>
           <Legend>{t("Who can see the event")}</Legend>
-          <div className="mt-2 space-y-1">
+          <ChoiceList>
             {props.publicationChoices.map((option) => (
-              <label key={option.value} className="flex items-center cursor-pointer">
-                <Radio
-                  bare
-                  name="publication"
-                  value={option.value}
-                  checked={choice === option.value}
-                  onChange={() => setChoice(option.value)}
-                  className="w-4 h-4 rounded border border-border accent-primary focus:ring-1 focus:ring-offset-0"
-                />
-                <span className="ml-2 text-sm text-foreground">{option.label}</span>
-              </label>
+              <ChoiceOption
+                key={option.value}
+                type="radio"
+                name="publication"
+                value={option.value}
+                checked={choice === option.value}
+                onChange={() => setChoice(option.value)}
+              >
+                {option.label}
+              </ChoiceOption>
             ))}
-          </div>
+          </ChoiceList>
           <FieldScope name="publication" error={errors.publication}>
             <FieldError />
           </FieldScope>
