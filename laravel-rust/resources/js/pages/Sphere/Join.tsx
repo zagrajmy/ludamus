@@ -4,6 +4,7 @@ import type { JoinPage } from "../../generated/JoinPage";
 
 import { translator } from "../../i18n";
 import { Shell, type ShellProps } from "../../layouts/Shell";
+import { Button } from "../../tessera/Button";
 import { roleCopy } from "./Team";
 
 /** Django's `sphere/join.html`: what an invitation link offers, and the way to accept it. */
@@ -24,9 +25,9 @@ export default function Join({ shell, page }: { shell: ShellProps; page: JoinPag
           </p>
         )}
         <div className="mt-6">
-          <a href="/multiverse/panel/team/" className="btn btn-secondary px-4 py-2 text-sm">
+          <Button href="/multiverse/panel/team/" variant="secondary">
             {t("Go to the team")}
-          </a>
+          </Button>
         </div>
       </>
     );
@@ -55,16 +56,16 @@ export default function Join({ shell, page }: { shell: ShellProps; page: JoinPag
               {t("You'll join as %(name)s.", { name: page.joiningAs })}
             </p>
             <Form method="post" action={shell.path} className="mt-6">
-              <button type="submit" className="btn btn-primary w-full">
+              <Button size="btn" className="w-full">
                 {t("Join the team")}
-              </button>
+              </Button>
             </Form>
           </>
         ) : (
           <div className="mt-6">
-            <a href={page.loginUrl} className="btn btn-primary w-full">
+            <Button href={page.loginUrl} size="btn" className="w-full">
               {t("Log in to join")}
-            </a>
+            </Button>
           </div>
         )}
       </>

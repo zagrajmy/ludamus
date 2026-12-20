@@ -4,10 +4,10 @@ import { type FormEvent, useState } from "react";
 import type { GuildDetail } from "../../generated/GuildDetail";
 import type { ShellProps } from "../../layouts/Shell";
 
-import { Icon } from "../../components/Icon";
 import { trashOutline } from "../../components/icons";
 import { translator } from "../../i18n";
 import { PanelLayout, type SphereChrome } from "../../layouts/Panel";
+import { Button } from "../../tessera/Button";
 
 /** Django's `sphere/panel/guilds/delete.html`. */
 export default function GuildDelete({
@@ -52,13 +52,12 @@ export default function GuildDelete({
             )}
           </p>
           <form onSubmit={submit} className="flex items-center gap-3">
-            <button type="submit" className="btn btn-danger px-4 py-2 text-sm" disabled={busy}>
-              <Icon icon={trashOutline} className="w-4 h-4" />
-              <span className="btn-label">{t("Delete guild")}</span>
-            </button>
-            <a href="/multiverse/panel/guilds/" className="btn btn-secondary px-4 py-2 text-sm">
-              <span className="btn-label">{t("Cancel")}</span>
-            </a>
+            <Button variant="danger" icon={trashOutline} fullWidthMobile={false} disabled={busy}>
+              {t("Delete guild")}
+            </Button>
+            <Button href="/multiverse/panel/guilds/" variant="secondary">
+              {t("Cancel")}
+            </Button>
           </form>
         </div>
       </div>

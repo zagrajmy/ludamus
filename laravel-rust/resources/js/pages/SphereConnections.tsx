@@ -7,6 +7,7 @@ import { pencilSquareOutline, plusOutline, trashOutline } from "../components/ic
 import { translator } from "../i18n";
 import { PanelLayout, type SphereChrome, TabShell, sphereTabs } from "../layouts/Panel";
 import { type ShellProps } from "../layouts/Shell";
+import { Button } from "../tessera/Button";
 
 const BASE = "/multiverse/panel/connections";
 const th = "px-6 py-3 text-xs font-semibold text-foreground uppercase tracking-wider";
@@ -36,10 +37,9 @@ export default function SphereConnections({
       title={t("Import connections")}
       subtitle={shell.sphereName}
       actions={
-        <a href={`${BASE}/create/`} className="btn btn-primary px-4 py-2 text-sm">
-          <Icon icon={plusOutline} className="w-4 h-4" />
-          <span className="btn-label">{t("New connection")}</span>
-        </a>
+        <Button href={`${BASE}/create/`} icon={plusOutline}>
+          {t("New connection")}
+        </Button>
       }
     >
       <TabShell tabs={sphereTabs("connections", t)} label={t("Sphere settings sections")}>

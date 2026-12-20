@@ -4,10 +4,13 @@ import { type FormEvent, useState } from "react";
 import type { TimeSlotForm as Slot } from "../../generated/TimeSlotForm";
 import type { ShellProps } from "../../layouts/Shell";
 
-import { Icon } from "../../components/Icon";
 import { checkOutline } from "../../components/icons";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout } from "../../layouts/Panel";
+import { Button } from "../../tessera/Button";
+import { FieldError, FieldScope, FormErrors } from "../../tessera/Field";
+import { Input } from "../../tessera/Input";
+import { Label } from "../../tessera/Label";
 
 const INPUT =
   "w-full border border-border aria-invalid:border-danger rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-primary";
@@ -45,18 +48,12 @@ export default function TimeSlotEdit({
   ];
   const actions = (
     <div className="flex items-center space-x-3">
-      <a href={`${base}/`} className="btn btn-secondary px-4 py-2 text-sm">
-        <span className="btn-label">{t("Cancel")}</span>
-      </a>
-      <button
-        type="submit"
-        form="time-slot-form"
-        className="btn btn-primary px-4 py-2 text-sm"
-        disabled={busy}
-      >
-        <Icon icon={checkOutline} className="w-4 h-4" />
-        <span className="btn-label">{t("Save")}</span>
-      </button>
+      <Button href={`${base}/`} variant="secondary">
+        {t("Cancel")}
+      </Button>
+      <Button form="time-slot-form" icon={checkOutline} disabled={busy}>
+        {t("Save")}
+      </Button>
     </div>
   );
   return (
@@ -80,32 +77,18 @@ export default function TimeSlotEdit({
                   {t("Timezone:")} {zone}
                 </span>
               </div>
-              {errors.__all__ !== undefined && (
-                <p role="alert" className="mb-4 text-sm text-danger">
-                  {errors.__all__}
-                </p>
-              )}
+              <FormErrors errors={[errors.__all__]} />
               <div className="grid grid-cols-2 gap-4">
                 {fields.map(([key, name, label, type]) => (
-                  <div key={name}>
-                    <label className={LABEL} htmlFor={`id_${name}`}>
-                      {label}
-                    </label>
-                    <input
-                      type={type}
-                      name={name}
-                      id={`id_${name}`}
-                      defaultValue={String(form[key])}
-                      aria-invalid={errors[name] !== undefined}
-                      aria-describedby={errors[name] !== undefined ? `id_${name}_error` : undefined}
-                      className={INPUT}
-                    />
-                    {errors[name] !== undefined && (
-                      <p id={`id_${name}_error`} className="mt-1 text-sm text-danger">
-                        {errors[name]}
-                      </p>
-                    )}
-                  </div>
+                  <FieldScope key={name} name={name} error={errors[name]}>
+                    <div>
+                      <Label bare className={LABEL}>
+                        {label}
+                      </Label>
+                      <Input bare type={type} defaultValue={String(form[key])} className={INPUT} />
+                      <FieldError bare className="mt-1 text-sm text-danger" />
+                    </div>
+                  </FieldScope>
                 ))}
               </div>
             </div>

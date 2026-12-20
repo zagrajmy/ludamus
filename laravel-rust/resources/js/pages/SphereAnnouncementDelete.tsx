@@ -6,6 +6,7 @@ import { CsrfField } from "../components/CsrfField";
 import { translator } from "../i18n";
 import { PanelLayout, type SphereChrome } from "../layouts/Panel";
 import { type ShellProps } from "../layouts/Shell";
+import { Button } from "../tessera/Button";
 
 const BASE = "/multiverse/panel/announcements";
 
@@ -43,9 +44,9 @@ export default function SphereAnnouncementDelete({
               <Link href={`${BASE}/`} className="btn btn-secondary">
                 {t("Cancel")}
               </Link>
-              <button type="submit" className="btn btn-danger">
+              <Button variant="danger" size="btn">
                 {t("Delete")}
-              </button>
+              </Button>
             </div>
           </form>
         </div>

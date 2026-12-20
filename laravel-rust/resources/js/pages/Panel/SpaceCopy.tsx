@@ -7,6 +7,10 @@ import type { ShellProps } from "../../layouts/Shell";
 import { CsrfField } from "../../components/CsrfField";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout } from "../../layouts/Panel";
+import { Button } from "../../tessera/Button";
+import { Field } from "../../tessera/Field";
+import { HiddenInput } from "../../tessera/Input";
+import { Select } from "../../tessera/Select";
 
 /** Django's `panel/space-copy.html`: a subtree copied into another event of the sphere. */
 export default function SpaceCopy({
@@ -64,43 +68,17 @@ export default function SpaceCopy({
           <form method="post" onSubmit={submit} className="space-y-4">
             <CsrfField />
             {sole === undefined ? (
-              <div>
-                <label
-                  htmlFor="id_target_event"
-                  className="block text-sm font-medium text-foreground-secondary mb-1"
-                >
-                  {t("Target Event")}
-                </label>
-                <select
-                  id="id_target_event"
-                  name="target_event"
-                  required
-                  aria-invalid={error !== undefined || undefined}
-                  aria-describedby={error !== undefined ? "id_target_event_error" : undefined}
-                  className="w-full px-3 py-2 rounded-lg border border-border bg-bg-secondary text-foreground"
-                >
-                  {targets.map((target) => (
-                    <option key={target.value} value={target.value}>
-                      {target.label}
-                    </option>
-                  ))}
-                </select>
-                {error !== undefined && (
-                  <p id="id_target_event_error" className="text-xs mt-1 text-danger">
-                    {error}
-                  </p>
-                )}
-              </div>
+              <Field name="target_event" label={t("Target Event")} error={error}>
+                <Select required options={targets} />
+              </Field>
             ) : (
-              <input type="hidden" name="target_event" value={sole.value} />
+              <HiddenInput name="target_event" value={sole.value} />
             )}
             <div className="flex justify-end gap-2 border-t border-border pt-4">
-              <a href={`${base}/`} className="btn btn-secondary px-4 py-2 text-sm">
-                <span className="btn-label">{t("Cancel")}</span>
-              </a>
-              <button type="submit" className="btn btn-primary px-4 py-2 text-sm" disabled={busy}>
-                <span className="btn-label">{t("Copy")}</span>
-              </button>
+              <Button href={`${base}/`} variant="secondary">
+                {t("Cancel")}
+              </Button>
+              <Button disabled={busy}>{t("Copy")}</Button>
             </div>
           </form>
         </div>

@@ -11,6 +11,7 @@ import {
 } from "../../components/icons";
 import { translator } from "../../i18n";
 import { PanelLayout, type SphereChrome } from "../../layouts/Panel";
+import { Button } from "../../tessera/Button";
 
 /** Django's `sphere/panel/chats.html`: the chats to moderate, and the one opened beside them. */
 export default function Chats({
@@ -133,11 +134,11 @@ export default function Chats({
                 )}
               </p>
               <div>
-                <a href={opened.publicUrl} className="btn btn-secondary">
+                <Button href={opened.publicUrl} variant="secondary">
                   {opened.room.kind === "event"
                     ? t("Open the event page")
                     : t("Open the programme point")}
-                </a>
+                </Button>
               </div>
             </article>
           )}
