@@ -348,8 +348,7 @@ function CompanionCard({
           </div>
           <div className="flex gap-1 shrink-0 -mr-1 -mt-1">
             <IconButton
-              bare
-              className="icon-btn"
+              look="plain"
               icon={pencilOutline}
               iconClassName="w-3.5 h-3.5"
               label={t("Edit")}
@@ -367,9 +366,8 @@ function CompanionCard({
             {row.claimToken === "" ? (
               <form method="post" action={claimLink} onSubmit={postForm}>
                 <IconButton
-                  bare
+                  look="plain"
                   type="submit"
-                  className="icon-btn"
                   icon={linkOutline}
                   iconClassName="w-3.5 h-3.5"
                   label={t("Create claim link")}
@@ -378,8 +376,7 @@ function CompanionCard({
               </form>
             ) : (
               <IconButton
-                bare
-                className="icon-btn"
+                look="plain"
                 icon={arrowPathOutline}
                 iconClassName="w-3.5 h-3.5"
                 label={t("Generate a new claim link")}
@@ -394,8 +391,7 @@ function CompanionCard({
               />
             )}
             <IconButton
-              bare
-              className="icon-btn"
+              look="plain"
               icon={trashOutline}
               iconClassName="w-3.5 h-3.5"
               label={t("Delete companion")}

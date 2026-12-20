@@ -25,7 +25,7 @@ import { translator } from "../i18n";
 import { useConfirm } from "../layouts/Profile";
 import { Shell, type ShellProps } from "../layouts/Shell";
 import { ActionDropdown, ActionDropdownItem } from "../tessera/ActionDropdown";
-import { Button, Pressable } from "../tessera/Button";
+import { Button, Pressable, TextAction } from "../tessera/Button";
 import { Copy } from "../tessera/Copy";
 import { Dialog } from "../tessera/Dialog";
 
@@ -358,12 +358,9 @@ function SignedUp({ encounter, t }: { encounter: EncounterDetail; t: T }) {
           </Pressable>
         </div>
         <div className="text-center mt-3 pt-3 border-t border-border">
-          <Pressable
-            className="text-xs text-foreground-secondary hover:text-danger transition-colors"
-            onClick={() => post(encounter.cancelUrl)}
-          >
+          <TextAction tone="muted-danger" size="xs" onClick={() => post(encounter.cancelUrl)}>
             {t("Cancel signup")}
-          </Pressable>
+          </TextAction>
         </div>
       </div>
     </div>

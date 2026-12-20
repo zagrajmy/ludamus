@@ -4,7 +4,7 @@ import { Link } from "@inertiajs/react";
 import { Button as Press } from "@ui-sdk/react/button";
 
 import { Icon, type IconData } from "../components/Icon";
-import { xMarkOutline } from "../components/icons";
+import { bars3Outline, xMarkOutline } from "../components/icons";
 import { useT } from "../i18n";
 import { cx, look } from "./cx";
 
@@ -188,6 +188,130 @@ export function Pressable({
   return <Press {...rest} type={type} />;
 }
 
+const TEXT_TONES = {
+  muted: "text-foreground-muted hover:text-foreground",
+  secondary: "text-foreground-secondary hover:text-foreground",
+  primary: "text-primary hover:underline",
+  danger: "text-danger hover:text-danger/80",
+  /** Muted until pointed at, then the danger colour: a quiet way out ("Cancel signup"). */
+  "muted-danger": "text-foreground-secondary hover:text-danger transition-colors",
+} as const;
+const TEXT_SIZES = { inherit: "", xs: "text-xs", sm: "text-sm" } as const;
+
+/**
+ * A quiet text button, the kind Django's templates write by hand beside a row or under a card
+ * (`text-sm text-foreground-muted hover:text-foreground`). `tone` is its colour and hover, `size`
+ * its type; a danger tone leaves the press to the person, not a browser agent. `type` is
+ * `button` unless given.
+ */
+export function TextAction({
+  tone = "muted",
+  size = "inherit",
+  medium = false,
+  type = "button",
+  className,
+  ...rest
+}: PressProps & {
+  tone?: keyof typeof TEXT_TONES;
+  size?: keyof typeof TEXT_SIZES;
+  /** `font-medium`, where the template sets it. */
+  medium?: boolean;
+  type?: "submit" | "button" | "reset";
+  /** Page layout around it (`mt-2`, `inline-flex items-center gap-1`), never its colour. */
+  className?: string;
+  children: ReactNode;
+}) {
+  const guarded = tone.includes("danger") ? { "data-agent-confirm": DANGER_CONFIRM } : undefined;
+  return (
+    <Press
+      {...guarded}
+      {...rest}
+      type={type}
+      className={cx(
+        "cursor-pointer",
+        TEXT_SIZES[size],
+        TEXT_TONES[tone],
+        medium && "font-medium",
+        className,
+      )}
+    />
+  );
+}
+
+/**
+ * Django's `components/_row_delete_action.html`: a panel row's Delete, or, for a row that
+ * cannot be deleted, the reason in its place as text a keyboard reaches. The press opens the
+ * page's confirmation (`confirm.ts`); `confirm` is its question, which a browser agent is shown
+ * instead of pressing.
+ */
+export function RowDeleteAction({
+  reason,
+  confirm,
+  onPress,
+}: {
+  /** Why the row cannot be deleted; null when it can. */
+  reason: string | null;
+  confirm?: string;
+  onPress: () => void;
+}) {
+  const { t } = useT();
+  if (reason !== null) {
+    return <span className="text-sm text-foreground-muted">{reason}</span>;
+  }
+  return (
+    <TextAction
+      tone="danger"
+      size="sm"
+      data-agent-confirm={confirm ?? t("Are you sure you want to delete this?")}
+      onClick={onPress}
+    >
+      {t("Delete")}
+    </TextAction>
+  );
+}
+
+/** Tessera's own submit, out of sight: Enter in a filter field submits its form, as Django's
+ * `<button type="submit" class="sr-only">` does, and a browser agent can press it by name. */
+export function HiddenSubmit({ children }: { children: ReactNode }) {
+  return (
+    <Press type="submit" className="sr-only">
+      {children}
+    </Press>
+  );
+}
+
+/**
+ * The grip a reorderable row is dragged by, which also takes the arrow keys the page reorders
+ * with (Django's venue tree and programme order). `pointerDrag` is `touch-none`, for a row the
+ * page drags by pointer events, so a finger on the grip drags instead of scrolling.
+ */
+export function DragHandle({
+  label,
+  pointerDrag = false,
+  className,
+  ...rest
+}: Omit<PressProps, "children"> & {
+  label: string;
+  pointerDrag?: boolean;
+  /** Page layout around it (`shrink-0`). */
+  className?: string;
+}) {
+  return (
+    <Press
+      {...rest}
+      type="button"
+      aria-label={label}
+      className={cx(
+        "icon-btn icon-btn-clear cursor-grab text-foreground-muted active:cursor-grabbing",
+        pointerDrag && "touch-none",
+        className,
+      )}
+    >
+      <Icon icon={bars3Outline} className="w-4 h-4" />
+    </Press>
+  );
+}
+
 const ICON_BUTTON =
   "inline-flex items-center justify-center shrink-0 rounded-lg cursor-pointer text-foreground-muted bg-transparent border border-transparent transition-[color,background-color,opacity] duration-150 hover:text-foreground hover:bg-bg-tertiary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50 disabled:cursor-not-allowed";
 const ICON_BUTTON_PAD = { sm: "p-1.5", md: "p-2", lg: "p-2.5" } as const;
@@ -202,6 +326,7 @@ export function IconButton({
   label,
   size = "md",
   type = "button",
+  look: shape = "tessera",
   className,
   bare,
   iconClassName,
@@ -211,18 +336,22 @@ export function IconButton({
   label: string;
   size?: Size;
   type?: "submit" | "button" | "reset";
+  /**
+   * `plain`: Django's `.icon-btn` (`app.css`), the icon button its templates write by hand;
+   * `clear` the same without its fill (`.icon-btn-clear`). `size` does not apply to them.
+   */
+  look?: "tessera" | "plain" | "clear";
   className?: string;
-  /** The page's own classes are the look (Django's `.icon-btn` buttons, written by hand). */
+  /** The page's own classes are the look. */
   bare?: boolean;
   iconClassName?: string;
 }) {
+  const own =
+    shape === "tessera"
+      ? cx(ICON_BUTTON, ICON_BUTTON_PAD[size])
+      : cx("icon-btn", shape === "clear" && "icon-btn-clear");
   return (
-    <Press
-      {...rest}
-      type={type}
-      aria-label={label}
-      className={look(cx(ICON_BUTTON, ICON_BUTTON_PAD[size]), className, bare)}
-    >
+    <Press {...rest} type={type} aria-label={label} className={look(own, className, bare)}>
       <Icon icon={icon} className={iconClassName ?? ICON_BUTTON_ICON[size]} />
     </Press>
   );

@@ -21,7 +21,7 @@ import {
 import { Pagination } from "../../components/Pagination";
 import { translator } from "../../i18n";
 import { Shell, type ShellProps } from "../../layouts/Shell";
-import { Button, Pressable } from "../../tessera/Button";
+import { Button, HiddenSubmit } from "../../tessera/Button";
 import { Checkbox } from "../../tessera/Checkbox";
 import { Field } from "../../tessera/Field";
 import { HiddenInput, Input } from "../../tessera/Input";
@@ -288,9 +288,7 @@ export default function Index({
                 </fieldset>
               ))}
             </div>
-            <Pressable type="submit" className="sr-only">
-              {t("Filter")}
-            </Pressable>
+            <HiddenSubmit>{t("Filter")}</HiddenSubmit>
           </form>
           <div className="min-w-0 grow">
             {listings.length > 0 ? (

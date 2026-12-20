@@ -7,7 +7,7 @@ import type { ShellProps } from "../../layouts/Shell";
 import { plusOutline } from "../../components/icons";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout, TabShell, cfpTabs } from "../../layouts/Panel";
-import { Button, Pressable } from "../../tessera/Button";
+import { Button, RowDeleteAction } from "../../tessera/Button";
 import { ConfirmDialog } from "../../tessera/Dialog";
 import { Table } from "../../tessera/Table";
 
@@ -91,16 +91,11 @@ export default function Cfp({
                     >
                       {t("Configure")}
                     </a>
-                    {category.undeletable !== null ? (
-                      <span className="text-sm text-foreground-muted">{category.undeletable}</span>
-                    ) : (
-                      <Pressable
-                        onClick={() => setPending(category.slug)}
-                        className="text-sm text-danger hover:text-danger/80"
-                      >
-                        {t("Delete")}
-                      </Pressable>
-                    )}
+                    <RowDeleteAction
+                      reason={category.undeletable}
+                      confirm={t("Are you sure you want to delete this category?")}
+                      onPress={() => setPending(category.slug)}
+                    />
                   </td>
                 </tr>
               ))}
