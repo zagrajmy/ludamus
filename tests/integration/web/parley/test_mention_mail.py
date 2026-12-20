@@ -494,3 +494,31 @@ class TestDeliveriesSerialisePerRecipient:
             HTTPStatus.NO_CONTENT,
             HTTPStatus.TOO_MANY_REQUESTS,
         ]
+
+    def test_the_slot_is_committed_before_the_mail_goes_out(
+        self, monkeypatch, client, ola, kuba
+    ):
+        crew = _group("Friday crew", ola, kuba)
+        token = _sign(_claims(ola, [_mention(crew, kuba, f"<@{ola.pk}> dice?")]))
+        seen_by_others = []
+
+        def slot_taken():
+            try:
+                return ParleyMentionMail.objects.filter(
+                    user=ola, last_sent_at__isnull=False
+                ).exists()
+            finally:
+                connection.close()
+
+        def watched_send(_digest):
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                seen_by_others.append(pool.submit(slot_taken).result())
+            return True
+
+        monkeypatch.setattr(
+            DjangoParleyMentionMailer, "send", staticmethod(watched_send)
+        )
+
+        _post(client, token)
+
+        assert seen_by_others == [True]
