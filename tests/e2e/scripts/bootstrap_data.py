@@ -1608,6 +1608,8 @@ def _create_proposal_cards_scenario(sphere: Sphere, *, tester: User) -> None:
             sphere=event.sphere, display_name="Cards Forms"
         ),
         display_name="Cards intake form",
+        # NOTE: the panel's import form never saves a puller without both ids.
+        config_json=json.dumps({"sheet_id": "cards-sheet", "form_id": "cards-form"}),
     )
     ImportLogEntry.objects.create(
         integration=intake,
