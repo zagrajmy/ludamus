@@ -1,4 +1,4 @@
-import { type ReactNode, type RefObject, useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, type Ref, useCallback, useEffect, useId, useRef, useState } from "react";
 
 import { Icon } from "../components/Icon";
 import { bellAlertOutline, exclamationTriangleOutline } from "../components/icons";
@@ -42,6 +42,9 @@ export function dismissDialog(dialog: HTMLDialogElement) {
  * Without `open` the caller opens it through `ref` (a dialog its address opens, as
  * `useUrlDialog` does); Escape and the backdrop still close it, and `onClose` follows.
  *
+ * `onDismiss` replaces `dismissDialog` for Escape and a press on the backdrop, for a dialog that
+ * leaves in its own motion (the session dialog morphs back into its card).
+ *
  * NOTE: the native element, not `@ui-sdk/react/dialog`: `modal.css` selects `dialog[open]` and
  * `::backdrop`, which only a `<dialog>` in the top layer has.
  */
@@ -49,6 +52,7 @@ export function Dialog({
   id,
   open,
   onClose,
+  onDismiss = dismissDialog,
   role,
   labelledBy,
   describedBy,
@@ -68,11 +72,25 @@ export function Dialog({
   capped?: boolean;
   /** The dialog's size and padding (`max-w-2xl p-0`), never its look. */
   className?: string;
-  ref?: RefObject<HTMLDialogElement | null>;
+  /** An object or a callback ref; the caller opens a dialog without `open` through it. */
+  ref?: Ref<HTMLDialogElement>;
+  /** How Escape and the backdrop close a dialog without `open`; `dismissDialog` unless given. */
+  onDismiss?: (dialog: HTMLDialogElement) => void;
   children: ReactNode;
 }) {
-  const own = useRef<HTMLDialogElement>(null);
-  const dialog = ref ?? own;
+  const dialog = useRef<HTMLDialogElement>(null);
+  const attach = useCallback(
+    (element: HTMLDialogElement | null) => {
+      dialog.current = element;
+      if (typeof ref === "function") {
+        const cleanup = ref(element);
+        return typeof cleanup === "function" ? cleanup : undefined;
+      }
+      if (ref) ref.current = element;
+      return undefined;
+    },
+    [ref],
+  );
   useEffect(() => {
     const element = dialog.current;
     if (element === null || open === undefined) {
@@ -84,10 +102,10 @@ export function Dialog({
     if (!open && element.open) {
       dismissDialog(element);
     }
-  }, [open, dialog]);
+  }, [open]);
   return (
     <dialog
-      ref={dialog}
+      ref={attach}
       id={id}
       role={role}
       className={cx("modal", capped && "modal-capped", className)}
@@ -95,7 +113,7 @@ export function Dialog({
       aria-describedby={describedBy}
       onCancel={(event) => {
         event.preventDefault();
-        if (open === undefined) dismissDialog(event.currentTarget);
+        if (open === undefined) onDismiss(event.currentTarget);
         else onClose();
       }}
       onClose={() => {
@@ -103,7 +121,7 @@ export function Dialog({
       }}
       onClick={(event) => {
         if (event.target !== event.currentTarget) return;
-        if (open === undefined) dismissDialog(event.currentTarget);
+        if (open === undefined) onDismiss(event.currentTarget);
         else onClose();
       }}
     >

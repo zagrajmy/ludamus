@@ -1,5 +1,5 @@
 import { Popover, PopoverContent, PopoverTrigger } from "@ui-sdk/react/popover";
-import { type FormEvent, useLayoutEffect, useRef, useState } from "react";
+import { type FormEvent, useCallback, useLayoutEffect, useRef, useState } from "react";
 
 import type { RosterSeat } from "../../generated/RosterSeat";
 import type { Sync } from "../../generated/Sync";
@@ -10,6 +10,7 @@ import { useT } from "../../i18n";
 import { closeSessionDialog, releaseCards, resetScroll, suppressCard } from "../../session-morph";
 import { Button, DialogCloseButton, Pressable } from "../../tessera/Button";
 import { CopyChip } from "../../tessera/Copy";
+import { Dialog } from "../../tessera/Dialog";
 import { Avatar } from "../Avatar";
 import { FieldAnswers } from "../FieldAnswers";
 import { GuildNotch } from "../GuildMark";
@@ -423,7 +424,7 @@ function Body({
 }
 
 /**
- * Django's session modal: a native `<dialog class="modal">`, filled in as the roster arrives.
+ * Django's session modal: Tessera's `Dialog` (`modal modal-capped`), filled in as the roster arrives.
  * One per session the page has opened, each kept in the page once closed, as Django's fetched
  * dialogs stay, so a reopen is instant and the morph has something to land on.
  */
@@ -448,6 +449,13 @@ export function SessionDialog({
 }) {
   const { t } = useT();
   const dialog = useRef<HTMLDialogElement>(null);
+  const attach = useCallback(
+    (node: HTMLDialogElement | null) => {
+      dialog.current = node;
+      nodeRef(node);
+    },
+    [nodeRef],
+  );
   const selected = open ? session : null;
   const loaded = roster?.sessionId === session.id ? roster : null;
   const fromProps = (): Live => ({
@@ -511,24 +519,14 @@ export function SessionDialog({
     }
   };
   return (
-    <dialog
-      ref={(node) => {
-        dialog.current = node;
-        nodeRef(node);
-      }}
+    <Dialog
+      ref={attach}
       id={dialogId}
-      className="modal modal-capped max-w-200 w-[calc(100%-0.5rem)]"
-      aria-labelledby={titleId}
+      labelledBy={titleId}
+      capped
+      className="max-w-200 w-[calc(100%-0.5rem)]"
       onClose={onClose}
-      onCancel={(event) => {
-        event.preventDefault();
-        closeSessionDialog(event.currentTarget);
-      }}
-      onClick={(event) => {
-        if (event.target === event.currentTarget) {
-          closeSessionDialog(event.currentTarget);
-        }
-      }}
+      onDismiss={closeSessionDialog}
     >
       {editing !== null ? (
         <>
@@ -639,7 +637,7 @@ export function SessionDialog({
           </div>
         </div>
       )}
-    </dialog>
+    </Dialog>
   );
 }
 
