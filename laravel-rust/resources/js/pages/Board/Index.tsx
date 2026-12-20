@@ -11,22 +11,21 @@ import type { Translate } from "../../i18n";
 import { Icon } from "../../components/Icon";
 import {
   chevronRightOutline,
-  clockMini,
+  clockOutline,
   magnifyingGlassOutline,
-  mapPinMini,
+  mapPinOutline,
   megaphoneOutline,
   plusOutline,
-  userMini,
+  userOutline,
 } from "../../components/icons";
 import { Pagination } from "../../components/Pagination";
 import { translator } from "../../i18n";
 import { Shell, type ShellProps } from "../../layouts/Shell";
 import { Button, HiddenSubmit } from "../../tessera/Button";
-import { Checkbox } from "../../tessera/Checkbox";
+import { Checkbox, CheckboxField } from "../../tessera/Checkbox";
 import { Field } from "../../tessera/Field";
 import { HiddenInput, Input } from "../../tessera/Input";
-import { Legend } from "../../tessera/Label";
-import { Radio } from "../../tessera/Radio";
+import { ChoiceField } from "../../tessera/Radio";
 
 type T = Translate["t"];
 
@@ -95,12 +94,12 @@ export function Card({
         )}
         <span className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-foreground-secondary">
           <span className="flex min-w-0 items-center gap-1.5">
-            <Icon icon={clockMini} className="size-4 shrink-0" />
+            <Icon icon={clockOutline} className="size-4 shrink-0" />
             <span className="truncate">{card.when}</span>
           </span>
           {(card.medium || card.place) && (
             <span className="flex min-w-0 items-center gap-1.5">
-              <Icon icon={mapPinMini} className="size-4 shrink-0" />
+              <Icon icon={mapPinOutline} className="size-4 shrink-0" />
               <span className="truncate">
                 {[card.medium, card.place].filter(Boolean).join(" · ")}
               </span>
@@ -108,7 +107,7 @@ export function Card({
           )}
           {!showStatus && (
             <span className="flex min-w-0 items-center gap-1.5">
-              <Icon icon={userMini} className="size-4 shrink-0" />
+              <Icon icon={userOutline} className="size-4 shrink-0" />
               <span className="truncate">{card.authorName}</span>
             </span>
           )}
@@ -246,27 +245,18 @@ export default function Index({
             className="flex flex-col gap-5 lg:w-72 lg:shrink-0"
           >
             {pageSize !== null && <HiddenInput name="page_size" value={pageSize} />}
-            <fieldset>
-              <Legend>{t("What are you looking for?")}</Legend>
-              <div className="mt-2 flex flex-wrap gap-3">
-                {(
-                  [
-                    ["any", t("Anything")],
-                    ["game", t("A game to join")],
-                    ["players", t("Players")],
-                  ] as const
-                ).map(([value, label]) => (
-                  <Radio
-                    key={value}
-                    name="looking_for"
-                    value={value}
-                    defaultChecked={filters.lookingFor === value}
-                  >
-                    {label}
-                  </Radio>
-                ))}
-              </div>
-            </fieldset>
+            <ChoiceField
+              type="radio"
+              name="looking_for"
+              label={t("What are you looking for?")}
+              toggle
+              options={[
+                { value: "any", label: t("Anything") },
+                { value: "game", label: t("A game to join") },
+                { value: "players", label: t("Players") },
+              ]}
+              checked={[filters.lookingFor]}
+            />
             <Field name="q" label={t("Search")}>
               <Input
                 type="search"
@@ -275,11 +265,11 @@ export default function Index({
                 placeholder={t("Title or what you'll do")}
               />
             </Field>
-            <Checkbox name="closed" defaultChecked={filters.closed} label={t("Show closed")} />
+            <CheckboxField name="closed" defaultChecked={filters.closed} label={t("Show closed")} />
             <div className="flex flex-col gap-5">
               {facets.map((category) => (
                 <fieldset key={category.slug}>
-                  <Legend>{category.name}</Legend>
+                  <legend className="text-sm font-medium text-foreground">{category.name}</legend>
                   <ul className="mt-2 flex flex-col gap-0.5">
                     {category.tags.map((tag) => (
                       <TagFacet key={tag.id} tag={tag} />

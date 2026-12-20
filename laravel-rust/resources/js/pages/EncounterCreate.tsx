@@ -161,7 +161,7 @@ export default function EncounterCreate({
                 <div className="flex flex-col">
                   {input("game", values.game)}
                   {input("place", values.place)}
-                  <div className="flex max-md:flex-col gap-2">
+                  <div className="flex max-md:flex-col gap-2 max-md:mb-4">
                     {input("start_time", values.startTime, "datetime-local", fillEnd)}
                     {input("end_time", values.endTime, "datetime-local")}
                   </div>
@@ -177,7 +177,7 @@ export default function EncounterCreate({
                     />
                   )}
                   <div className="mt-2 md:mt-auto md:ml-auto md:pt-4">
-                    <Button fullWidthMobile={false} disabled={busy}>
+                    <Button disabled={busy}>
                       {editing ? t("Save changes") : t("Create encounter")}
                     </Button>
                   </div>
