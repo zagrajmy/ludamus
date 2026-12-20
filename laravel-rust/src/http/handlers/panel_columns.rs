@@ -54,18 +54,25 @@ impl List {
     }
 }
 
-/// One column: its key and the header it shows.
+/// One column: its key, the header it shows, and whether its cells hold a person's data.
 #[derive(Clone, Serialize, TS)]
 #[ts(export, rename = "ListColumn")]
 pub(crate) struct Column {
     pub(crate) key: String,
     pub(crate) label: String,
+    /// Session replay records a cell unless it is personal: a private field, or the
+    /// organizer handling a facilitator.
+    pub(crate) personal: bool,
 }
+
+/// Django's `PERSONAL_BUILTIN_KEYS`: built-in columns that name a person.
+pub(crate) const PERSONAL_BUILTIN_KEYS: [&str; 1] = ["organizer"];
 
 #[derive(db::FromRow)]
 struct FieldRow {
     id: i64,
     name: String,
+    is_public: bool,
 }
 
 #[derive(db::FromRow)]
@@ -80,13 +87,13 @@ async fn all_columns(panel: &Panel, list: List) -> laravel::Result<Vec<Column>> 
     let fields: Vec<FieldRow> = match list {
         List::Facilitators => {
             db::query!(
-                "SELECT id, name FROM personal_data_field WHERE event_id = {event_id} ORDER BY \"order\", name, id"
+                "SELECT id, name, is_public FROM personal_data_field WHERE event_id = {event_id} ORDER BY \"order\", name, id"
             )
             .select_as()
             .await?
         }
         List::Proposals => {
-            db::query!("SELECT id, name FROM session_field WHERE event_id = {event_id} ORDER BY \"order\", name, id")
+            db::query!("SELECT id, name, is_public FROM session_field WHERE event_id = {event_id} ORDER BY \"order\", name, id")
                 .select_as()
                 .await?
         }
@@ -94,10 +101,12 @@ async fn all_columns(panel: &Panel, list: List) -> laravel::Result<Vec<Column>> 
     let builtins = list.builtins().iter().map(|(key, label)| Column {
         key: (*key).to_owned(),
         label: panel.t(label),
+        personal: PERSONAL_BUILTIN_KEYS.contains(key),
     });
     let fields = fields.into_iter().map(|field| Column {
         key: format!("{FIELD_PREFIX}{}", field.id),
         label: field.name,
+        personal: !field.is_public,
     });
     Ok(builtins.chain(fields).collect())
 }

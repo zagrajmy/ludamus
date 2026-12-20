@@ -25,7 +25,9 @@ export function ContactCta({
           <span className="sm:hidden">{t("Run your event")}</span>
         </a>{" "}
         <Copy text={email} className="w-auto! max-sm:grow max-sm:min-h-12">
-          <code className="text-[0.9375rem] text-box-trim-both">{email}</code>
+          <code className="text-[0.9375rem] text-box-trim-both" data-ph-public="">
+            {email}
+          </code>
           <Icon icon={clipboardOutline} className="size-4 opacity-60" />
           <span className="sr-only">{t("Copy the address")}</span>
         </Copy>

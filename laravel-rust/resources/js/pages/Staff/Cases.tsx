@@ -128,7 +128,7 @@ function CaseList({
                     {row.title || kindLabel(row.kind, t)}
                   </span>
                   {row.assigneeName && (
-                    <span className="text-xs text-foreground-muted">
+                    <span className="text-xs text-foreground-muted" data-ph-mask="">
                       {t("Handled by %(name)s", { name: row.assigneeName })}
                     </span>
                   )}

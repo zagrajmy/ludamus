@@ -283,7 +283,7 @@ function Heading({ encounter, t }: { encounter: EncounterDetail; t: T }) {
         t("You're attending this encounter")
       ) : (
         <>
-          <span data-ph-mask>{encounter.creator.name}</span> {t("invites you to an encounter")}
+          <span data-ph-public>{encounter.creator.name}</span> {t("invites you to an encounter")}
         </>
       )}
     </p>
@@ -537,7 +537,7 @@ export default function Encounter({
                   size="size-10"
                 />
                 <div>
-                  <div className="font-medium text-foreground" data-ph-mask>
+                  <div className="font-medium text-foreground" data-ph-public>
                     {encounter.creator.name}
                   </div>
                   {encounter.creatorDiscord !== "" && (

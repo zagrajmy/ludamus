@@ -53,7 +53,9 @@ function ChangeLine({ change, label }: { change: ProposalChange; label: string }
       <span className="text-foreground-muted whitespace-nowrap">{change.at}</span>
       <span className={`${CHANGE_TONE[change.action]} font-medium`}>{label}</span>
       <span className="text-foreground-secondary">{change.spaces}</span>
-      <span className="text-foreground-muted">· {change.user}</span>
+      <span className="text-foreground-muted" data-ph-mask="">
+        · {change.user}
+      </span>
     </li>
   );
 }
@@ -280,7 +282,9 @@ export default function ProposalDetail({
               {fieldValues.map((answer) => (
                 <div key={answer.name}>
                   <dt className="text-xs text-foreground-muted">{answer.name}</dt>
-                  <dd className="text-foreground">{answer.value}</dd>
+                  <dd className="text-foreground" data-ph-mask={answer.isPublic ? undefined : ""}>
+                    {answer.value}
+                  </dd>
                 </div>
               ))}
             </dl>

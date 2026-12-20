@@ -138,7 +138,7 @@ function ConfirmForm({ props, confirm }: { props: Props; confirm: MergeConfirm }
               </fieldset>
             )}
             {confirm.fields.map((field) => (
-              <fieldset key={field.id} className="py-4 first:pt-0 last:pb-0">
+              <fieldset key={field.id} className="py-4 first:pt-0 last:pb-0" data-ph-mask="">
                 <legend className={legend}>{field.name}</legend>
                 <Radios name={`personal_${field.id}`} picks={field.picks} />
               </fieldset>

@@ -582,10 +582,7 @@ export function PanelLayout({
       <div className="flex flex-1">
         <SidebarOverlay label={t("Close navigation")} open={open} onClose={() => setOpen(false)} />
         <Sidebar chrome={chrome} active={active} open={open} />
-        <main
-          data-ph-mask
-          className="flex min-h-0 min-w-0 flex-1 flex-col [&_.tab-shell]:rounded-t-none [&_.tab-shell-bar]:pt-1.5 max-sm:[&_.tab-shell-bar]:px-1.5 max-sm:[&_.tab-shell-body]:px-1.5"
-        >
+        <main className="flex min-h-0 min-w-0 flex-1 flex-col [&_.tab-shell]:rounded-t-none [&_.tab-shell-bar]:pt-1.5 max-sm:[&_.tab-shell-bar]:px-1.5 max-sm:[&_.tab-shell-body]:px-1.5">
           <header className="btn-strip-compact bg-bg-secondary border-border border-b px-3 sm:px-4 py-2 sm:py-3 sticky top-0 z-10">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <NavOpenButton label={t("Open navigation")} onOpen={() => setOpen(true)} />

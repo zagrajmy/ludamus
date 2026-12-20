@@ -135,7 +135,7 @@ export default function FacilitatorDetailPage({
                   "The organizer handling this facilitator. Take them on from the facilitator list.",
                 )}
               >
-                {facilitator.organizer ?? none}
+                <span data-ph-mask="">{facilitator.organizer ?? none}</span>
               </Term>
               <div>
                 <dt className="text-xs text-foreground-muted">{t("Slug")}</dt>
@@ -145,7 +145,7 @@ export default function FacilitatorDetailPage({
               </div>
               {facilitator.internalComment && (
                 <Term label={t("Internal comment")} hint={t("Visible to organizers only.")}>
-                  <span className="whitespace-pre-line break-words">
+                  <span className="whitespace-pre-line break-words" data-ph-mask="">
                     {facilitator.internalComment}
                   </span>
                 </Term>
@@ -198,7 +198,7 @@ export default function FacilitatorDetailPage({
                   {personal.map((item) => (
                     <div key={item.name}>
                       <dt className="text-xs text-foreground-muted">{item.name}</dt>
-                      <dd className="text-foreground">
+                      <dd className="text-foreground" data-ph-mask="">
                         {item.value === "" ? (
                           <span className="text-foreground-muted">—</span>
                         ) : (

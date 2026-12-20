@@ -115,7 +115,9 @@ function DashboardView({
                   <tr key={row.organizerId ?? 0} className="hover:bg-bg-tertiary">
                     <td className="py-2 pr-4">
                       {row.organizerId !== null ? (
-                        <span className="font-medium">{row.organizerName}</span>
+                        <span className="font-medium" data-ph-mask="">
+                          {row.organizerName}
+                        </span>
                       ) : (
                         <span className="text-warning-text">{t("Nobody yet")}</span>
                       )}
@@ -342,7 +344,7 @@ function Card({
         <span className="ml-auto flex flex-wrap items-center gap-2 text-sm">
           {facilitator.organizerId !== null ? (
             <>
-              <span className="text-foreground-secondary">
+              <span className="text-foreground-secondary" data-ph-mask="">
                 {t("Handled by %(name)s", { name: facilitator.organizerName })}
               </span>
               <form method="post" action={action("unassign-organizer")}>

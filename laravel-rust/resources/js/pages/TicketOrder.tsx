@@ -111,7 +111,7 @@ function Keep({ page, tr }: { page: OrderPage; tr: Translate }) {
         <h2 id="keep-tickets-heading" className="font-semibold text-foreground">
           {t("Keep your tickets safe")}
         </h2>
-        <p className="text-sm text-foreground-muted">
+        <p className="text-sm text-foreground-muted" data-ph-mask="">
           {t(
             "We've emailed a link to this page to %(email)s. Create a free account, or log in, to keep the tickets with your sign-ups and stop anyone else using the link.",
             { email: page.email },

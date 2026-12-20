@@ -56,7 +56,9 @@ export function ChangeLogTable({
             <td className="px-6 py-4 whitespace-nowrap text-sm text-foreground-muted">
               {entry.time}
             </td>
-            <td className="px-6 py-4 text-sm text-foreground">{entry.user}</td>
+            <td className="px-6 py-4 text-sm text-foreground" data-ph-mask="">
+              {entry.user}
+            </td>
             {itemHeader !== undefined && (
               <td className="px-6 py-4 text-sm font-medium text-foreground">{entry.item}</td>
             )}

@@ -360,7 +360,7 @@ function Body({
                   />
                 </span>
                 <div className="flex items-center gap-x-3 gap-y-0.5 flex-wrap min-w-0">
-                  <div className="font-medium text-foreground" data-morph="host" data-ph-mask="">
+                  <div className="font-medium text-foreground" data-morph="host" data-ph-public="">
                     {session.host}
                   </div>
                   {roster?.hostDiscord != null && (

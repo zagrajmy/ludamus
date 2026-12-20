@@ -74,7 +74,9 @@ function VerifyDialog({
         <h2 id="verify-email-modal-title" className="font-semibold text-foreground">
           {t("Verify email address")}
         </h2>
-        <p className="mt-1 font-medium text-foreground break-all">{verification.email}</p>
+        <p className="mt-1 font-medium text-foreground break-all" data-ph-mask="">
+          {verification.email}
+        </p>
         <div className="mt-3 space-y-3 text-sm text-foreground-secondary">
           <p>
             {verification.sent
@@ -92,6 +94,7 @@ function VerifyDialog({
           {verification.current !== null && (
             <p
               className="text-foreground-muted"
+              data-ph-mask=""
               dangerouslySetInnerHTML={{
                 __html: t(
                   '<span class="break-all">%(current)s</span> stays active until you confirm.',

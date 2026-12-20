@@ -587,14 +587,18 @@ struct AgendaRow {
 struct AnswerRow {
     name: String,
     value: String,
+    is_public: bool,
 }
 
 /// A session field's answer as the detail page shows it.
 #[derive(Serialize, TS)]
+#[serde(rename_all = "camelCase")]
 #[ts(export, rename = "ProposalFieldAnswer")]
 struct FieldAnswer {
     name: String,
     value: String,
+    /// A public field's answer shows on the schedule; a private one is masked in session replay.
+    is_public: bool,
 }
 
 /// Django's `format_field_value`: a list joined with commas, a flag as Yes or No.
@@ -617,7 +621,7 @@ pub(crate) fn value_text(panel: &Panel, value: &serde_json::Value) -> String {
 async fn field_answers(panel: &Panel, proposal_id: i64) -> laravel::Result<Vec<FieldAnswer>> {
     let event_id = panel.event.id;
     let answers: Vec<AnswerRow> = db::query!(
-        "SELECT f.name AS name, CAST(v.value AS TEXT) AS value
+        "SELECT f.name AS name, CAST(v.value AS TEXT) AS value, f.is_public AS is_public
          FROM session_field_value v JOIN session_field f ON f.id = v.field_id
          WHERE v.session_id = {proposal_id} AND f.event_id = {event_id}
          ORDER BY f.\"order\", f.name"
@@ -629,6 +633,7 @@ async fn field_answers(panel: &Panel, proposal_id: i64) -> laravel::Result<Vec<F
         .map(|answer| FieldAnswer {
             value: serde_json::from_str(&answer.value).map_or(answer.value, |parsed| value_text(panel, &parsed)),
             name: answer.name,
+            is_public: answer.is_public,
         })
         .collect())
 }

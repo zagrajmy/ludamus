@@ -200,7 +200,9 @@ export default function Responses({
             {responses.map((response) => (
               <li key={response.id} className="flex flex-col gap-3 p-4">
                 <div>
-                  <p className="font-medium text-foreground">{response.userName}</p>
+                  <p className="font-medium text-foreground" data-ph-mask="">
+                    {response.userName}
+                  </p>
                   <p className="text-xs text-foreground-muted">
                     <time dateTime={response.createdIso}>{response.created}</time>
                   </p>

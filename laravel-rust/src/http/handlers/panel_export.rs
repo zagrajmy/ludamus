@@ -64,6 +64,7 @@ async fn offered(panel: &Panel, list: List) -> laravel::Result<(Vec<Column>, Vec
             available.push(Column {
                 key: (*key).to_owned(),
                 label: panel.t(label),
+                personal: columns::PERSONAL_BUILTIN_KEYS.contains(key),
             });
         }
     }

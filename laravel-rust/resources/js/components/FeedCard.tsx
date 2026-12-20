@@ -233,7 +233,7 @@ export function EncounterCard({ card }: { card: Extract<FeedItem, { type: "encou
             {card.title}
           </h3>
           {card.organizerName !== null && (
-            <p className="mt-1.5 text-sm text-foreground-secondary">
+            <p className="mt-1.5 text-sm text-foreground-secondary" data-ph-public="">
               {t("Hosted by %(name)s", { name: card.organizerName })}
             </p>
           )}

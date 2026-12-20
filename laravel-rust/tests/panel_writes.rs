@@ -1781,6 +1781,53 @@ mod panel {
         Ok(())
     }
 
+    #[laravel::test(app = panel_app)]
+    async fn session_replay_hides_only_the_columns_that_hold_a_persons_data(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let ours = events.ours;
+        db::query!(
+            r#"INSERT INTO session_field (name, slug, field_type, "order", event_id, is_multiple, allow_custom,
+                   help_text, question, max_length, icon, is_public, show_on_cards)
+               VALUES ('Shown', 'shown', 'text', 0, {ours}, FALSE, FALSE, '', 'Shown?', 0, '', TRUE, FALSE),
+                      ('Kept', 'kept', 'text', 1, {ours}, FALSE, FALSE, '', 'Kept?', 0, '', FALSE, FALSE)"#
+        )
+        .insert()
+        .await?;
+
+        let page = app
+            .get("/panel/event/ours/proposals/columns/")
+            .cookie("sessionid", SESSION_KEY)
+            .await;
+        let props = page.assert_inertia().page().props.clone();
+        let columns: Vec<(String, bool)> = props["chosen"]
+            .as_array()
+            .into_iter()
+            .chain(props["available"].as_array())
+            .flatten()
+            .map(|column| {
+                (
+                    column["key"].as_str().unwrap_or_default().to_owned(),
+                    column["personal"].as_bool().unwrap_or_default(),
+                )
+            })
+            .collect();
+        let fields: Vec<bool> = columns
+            .iter()
+            .filter(|(key, _)| key.starts_with("field_"))
+            .map(|(_, personal)| *personal)
+            .collect();
+        assert_eq!(
+            fields,
+            [false, true],
+            "the public field's column is recorded, the private one's is not"
+        );
+        assert!(
+            columns.iter().any(|(key, personal)| key == "title" && !personal),
+            "a built-in column such as the title is recorded: {columns:?}"
+        );
+        Ok(())
+    }
+
     async fn insert_person(id: i64, name: &str, user_type: &str, manager_id: Option<i64>) -> laravel::Result<()> {
         let email = if user_type == "connected" {
             String::new()

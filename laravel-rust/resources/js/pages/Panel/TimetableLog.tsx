@@ -100,7 +100,9 @@ export default function TimetableLog({
                     <td className="py-2 pr-4 text-foreground-muted whitespace-nowrap">
                       {entry.time}
                     </td>
-                    <td className="py-2 pr-4">{entry.user}</td>
+                    <td className="py-2 pr-4" data-ph-mask="">
+                      {entry.user}
+                    </td>
                     <td className="py-2 pr-4">{actionLabel(entry)}</td>
                     <td className="py-2 pr-4">{entry.session}</td>
                     <td className="py-2 pr-4 text-foreground-secondary">{entry.change}</td>

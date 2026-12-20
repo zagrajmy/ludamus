@@ -310,37 +310,41 @@ export default function Facilitators(props: Props) {
     );
   };
   /** One list cell. The first column carries the link, whichever column the organizer put there. */
-  const listCell = (facilitator: Facilitator, key: string, first: boolean) => (
-    <td
-      key={key}
-      title={cell(facilitator, key) || undefined}
-      className={`px-6 py-4 whitespace-nowrap text-sm ${first ? "font-medium text-foreground" : "text-foreground-muted"}`}
-    >
-      {first ? (
-        <Link
-          href={`${base}/${facilitator.slug}/`}
-          aria-label={facilitator.displayName}
-          className="text-primary hover:text-primary/80"
-        >
-          {cellContent(facilitator, key, FIRST_CELL_LENGTH)}
-        </Link>
-      ) : (
-        cellContent(facilitator, key, CELL_LENGTH)
-      )}
-      {key === "guild" &&
-        !facilitator.guild && (
-          // Lit on row hover, keyboard focus, or while the menu is open.
-          <span className="inline-block align-middle opacity-0 transition group-hover/row:opacity-100 focus-within:opacity-100 has-[[aria-expanded=true]]:opacity-100">
-            <GuildAttach
-              action={`${base}/${facilitator.slug}/do/assign-guild`}
-              name={facilitator.displayName}
-              options={props.guildOptions}
-              t={t}
-            />
-          </span>
+  const listCell = (facilitator: Facilitator, column: ListColumn, first: boolean) => {
+    const key = column.key;
+    return (
+      <td
+        key={key}
+        data-ph-block={column.personal ? "" : undefined}
+        title={cell(facilitator, key) || undefined}
+        className={`px-6 py-4 whitespace-nowrap text-sm ${first ? "font-medium text-foreground" : "text-foreground-muted"}`}
+      >
+        {first ? (
+          <Link
+            href={`${base}/${facilitator.slug}/`}
+            aria-label={facilitator.displayName}
+            className="text-primary hover:text-primary/80"
+          >
+            {cellContent(facilitator, key, FIRST_CELL_LENGTH)}
+          </Link>
+        ) : (
+          cellContent(facilitator, key, CELL_LENGTH)
         )}
-    </td>
-  );
+        {key === "guild" &&
+          !facilitator.guild && (
+            // Lit on row hover, keyboard focus, or while the menu is open.
+            <span className="inline-block align-middle opacity-0 transition group-hover/row:opacity-100 focus-within:opacity-100 has-[[aria-expanded=true]]:opacity-100">
+              <GuildAttach
+                action={`${base}/${facilitator.slug}/do/assign-guild`}
+                name={facilitator.displayName}
+                options={props.guildOptions}
+                t={t}
+              />
+            </span>
+          )}
+      </td>
+    );
+  };
   const nameCell = (facilitator: Facilitator) => (
     <td key="name" className="px-6 py-4 whitespace-nowrap text-sm font-medium text-foreground">
       <Link
@@ -493,9 +497,7 @@ export default function Facilitators(props: Props) {
                       </td>
                     </>
                   ) : (
-                    shownColumns.map((column, index) =>
-                      listCell(facilitator, column.key, index === 0),
-                    )
+                    shownColumns.map((column, index) => listCell(facilitator, column, index === 0))
                   )}
                   <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
                     {isBin ? (

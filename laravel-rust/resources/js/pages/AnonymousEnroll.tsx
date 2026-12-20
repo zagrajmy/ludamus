@@ -121,7 +121,8 @@ export default function AnonymousEnroll({
               <CsrfField />
               {enrolled ? (
                 <p className="text-sm">
-                  <strong>{userName}</strong> {t("is already enrolled in this session.")}
+                  <strong data-ph-mask="">{userName}</strong>{" "}
+                  {t("is already enrolled in this session.")}
                   {held === "waiting" && (
                     <span className="block mt-1 text-foreground-muted">
                       {t("Status: On waiting list")}

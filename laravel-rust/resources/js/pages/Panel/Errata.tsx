@@ -177,7 +177,7 @@ export default function Errata({
                         <Change erratum={erratum} translate={translate} />
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-sm text-foreground-muted">
-                        {erratum.userName}
+                        <span data-ph-mask="">{erratum.userName}</span>
                         <span className="block text-xs">{erratum.created}</span>
                       </td>
                       <td className="px-6 py-4 text-sm">

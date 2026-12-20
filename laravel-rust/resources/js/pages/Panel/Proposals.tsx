@@ -392,6 +392,7 @@ export default function Proposals(props: Props) {
                     // The first column carries the link, whichever column the organizer put there.
                     <td
                       key={column.key}
+                      data-ph-block={column.personal ? "" : undefined}
                       className={`px-6 py-4 max-w-xs truncate text-sm ${index === 0 ? "font-medium text-foreground" : "text-foreground-muted"}`}
                       title={cellText(proposal, column.key) || undefined}
                     >

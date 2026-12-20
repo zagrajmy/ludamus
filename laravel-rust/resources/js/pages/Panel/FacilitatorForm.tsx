@@ -106,7 +106,7 @@ export default function FacilitatorForm({
                       </div>
                       <div>
                         <dt className="text-xs text-foreground-muted">{t("Organizer")}</dt>
-                        <dd className="text-foreground">
+                        <dd className="text-foreground" data-ph-mask="">
                           {facilitator.organizer ?? (
                             <span className="text-foreground-muted">—</span>
                           )}

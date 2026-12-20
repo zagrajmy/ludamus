@@ -120,8 +120,12 @@ export default function Bans({
             <tbody className="bg-bg-secondary divide-y divide-border">
               {bans.map((ban) => (
                 <tr key={ban.id}>
-                  <td className="px-6 py-3 text-sm font-medium text-foreground">{ban.userName}</td>
-                  <td className="px-6 py-3 text-sm text-foreground-muted">{ban.reason || "—"}</td>
+                  <td className="px-6 py-3 text-sm font-medium text-foreground" data-ph-mask="">
+                    {ban.userName}
+                  </td>
+                  <td className="px-6 py-3 text-sm text-foreground-muted" data-ph-mask="">
+                    {ban.reason || "—"}
+                  </td>
                   <td className="px-6 py-3 text-sm text-foreground-muted">{ban.bannedOn}</td>
                   <td className="px-6 py-3 text-right">
                     <Button
