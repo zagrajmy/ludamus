@@ -1,5 +1,5 @@
 import { router, usePage } from "@inertiajs/react";
-import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { type FormEvent, useState } from "react";
 
 import type { TimeSlotDay as Day } from "../../generated/TimeSlotDay";
 import type { TimeSlotEntry as Entry } from "../../generated/TimeSlotEntry";
@@ -8,22 +8,21 @@ import type { ShellProps } from "../../layouts/Shell";
 
 import { Icon } from "../../components/Icon";
 import { chevronLeftMini, chevronRightMini, plusOutline } from "../../components/icons";
-import { required } from "../../components/RequiredMark";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout, TabShell, settingsTabs } from "../../layouts/Panel";
-import { ConfirmDialog } from "../../tessera/Dialog";
+import { Button, Pressable } from "../../tessera/Button";
+import { ConfirmDialog, Dialog } from "../../tessera/Dialog";
+import { Field, FormErrors } from "../../tessera/Field";
+import { Input } from "../../tessera/Input";
 
 type Errors = Record<string, string | undefined>;
 
-const INPUT =
-  "w-full border border-border aria-invalid:border-danger rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-primary";
-const LABEL = "block text-sm font-medium text-foreground-secondary mb-1";
 const PAGER =
   "px-3 py-1.5 text-sm border border-border text-foreground-secondary rounded-lg hover:bg-bg-tertiary transition flex items-center";
 const MARKER =
   "flex items-center justify-center p-3 rounded-lg border border-dashed border-border bg-bg-tertiary/50";
 
-function Input({
+function SlotField({
   name,
   label,
   type,
@@ -31,33 +30,15 @@ function Input({
   error,
 }: {
   name: string;
-  label: ReactNode;
+  label: string;
   type: "date" | "time";
   value?: string;
   error: string | undefined;
 }) {
-  const id = `new_time_slot_${name}`;
   return (
-    <div>
-      <label htmlFor={id} className={LABEL}>
-        {label}
-      </label>
-      <input
-        id={id}
-        name={name}
-        type={type}
-        defaultValue={value}
-        required
-        aria-invalid={error !== undefined}
-        aria-describedby={error !== undefined ? `${id}_error` : undefined}
-        className={INPUT}
-      />
-      {error !== undefined && (
-        <p id={`${id}_error`} className="mt-1 text-sm text-danger">
-          {error}
-        </p>
-      )}
-    </div>
+    <Field name={name} id={`new_time_slot_${name}`} label={label} error={error} required>
+      <Input type={type} defaultValue={value} />
+    </Field>
   );
 }
 
@@ -82,14 +63,15 @@ export default function TimeSlots({
 }) {
   const { t } = translator(shell.locale);
   const errors = (usePage().props.errors ?? {}) as Errors;
-  const dialog = useRef<HTMLDialogElement>(null);
+  const [open, setOpen] = useState(create);
+  const [seen, setSeen] = useState(create);
   const [pending, setPending] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const base = `/panel/event/${chrome.event.slug}/settings/availability`;
-  useEffect(() => {
-    if (create && dialog.current?.open === false) dialog.current.showModal();
-    if (!create) dialog.current?.close();
-  }, [create]);
+  if (seen !== create) {
+    setSeen(create);
+    setOpen(create);
+  }
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     router.post(`${base}/create/`, Object.fromEntries(new FormData(event.currentTarget)), {
@@ -98,7 +80,7 @@ export default function TimeSlots({
       onFinish: () => setBusy(false),
       onSuccess: (page) => {
         if (page.props.errors === undefined || Object.keys(page.props.errors).length === 0) {
-          dialog.current?.close();
+          setOpen(false);
         }
       },
       // NOTE: Django answers a refused window at the address it was posted to; a reload of
@@ -115,26 +97,24 @@ export default function TimeSlots({
       {entry.undeletable !== null ? (
         <span className="text-sm text-foreground-muted">{entry.undeletable}</span>
       ) : (
-        <button
-          type="button"
+        <Pressable
           onClick={() => setPending(entry.id)}
           className="text-sm text-danger hover:text-danger/80"
         >
           {t("Delete")}
-        </button>
+        </Pressable>
       )}
     </div>
   );
   const header = (
-    <a
+    <Button
       href="?create=1"
-      className="btn btn-primary"
+      icon={plusOutline}
       aria-controls="time-slot-create-modal"
       aria-haspopup="dialog"
     >
-      <Icon icon={plusOutline} className="w-4 h-4" />
-      <span className="btn-label">{t("Add availability window")}</span>
-    </a>
+      {t("Add availability window")}
+    </Button>
   );
   const columns =
     days.length === 1 ? "md:grid-cols-1" : days.length === 2 ? "md:grid-cols-2" : "md:grid-cols-3";
@@ -273,11 +253,12 @@ export default function TimeSlots({
           </div>
         )}
       </TabShell>
-      <dialog
-        ref={dialog}
+      <Dialog
+        open={open}
+        onClose={() => setOpen(false)}
         id="time-slot-create-modal"
-        className="modal w-[calc(100%-2rem)] max-w-md p-0 m-auto rounded-xl border border-border bg-bg-secondary"
-        aria-labelledby="time-slot-create-modal-title"
+        labelledBy="time-slot-create-modal-title"
+        className="w-[calc(100%-2rem)] max-w-md p-0"
       >
         <form method="post" onSubmit={submit}>
           <div className="px-6 pt-5 pb-4">
@@ -285,53 +266,52 @@ export default function TimeSlots({
               {t("New availability window")}
             </h3>
             {errors.__all__ !== undefined && (
-              <p role="alert" className="mt-3 text-sm text-danger">
-                {errors.__all__}
-              </p>
+              <div className="mt-3">
+                <FormErrors errors={[errors.__all__]} />
+              </div>
             )}
             <div className="mt-4 space-y-4">
-              <Input
+              <SlotField
                 name="date"
-                label={required(t, t("Date"))}
+                label={t("Date")}
                 type="date"
                 value={date}
                 error={errors.date}
               />
-              <Input
+              <SlotField
                 name="end_date"
-                label={required(t, t("End date"))}
+                label={t("End date")}
                 type="date"
                 value={date}
                 error={errors.end_date}
               />
-              <Input
+              <SlotField
                 name="start_time"
-                label={required(t, t("Start time"))}
+                label={t("Start time")}
                 type="time"
                 error={errors.start_time}
               />
-              <Input
+              <SlotField
                 name="end_time"
-                label={required(t, t("End time"))}
+                label={t("End time")}
                 type="time"
                 error={errors.end_time}
               />
             </div>
           </div>
           <div className="modal-footer flex justify-end gap-2 border-t border-border px-6 py-3">
-            <button
+            <Button
               type="button"
-              className="btn btn-secondary"
-              onClick={() => dialog.current?.close()}
+              variant="secondary"
+              fullWidthMobile={false}
+              onClick={() => setOpen(false)}
             >
-              <span className="btn-label">{t("Cancel")}</span>
-            </button>
-            <button type="submit" className="btn btn-primary" disabled={busy}>
-              <span className="btn-label">{t("Add availability window")}</span>
-            </button>
+              {t("Cancel")}
+            </Button>
+            <Button disabled={busy}>{t("Add availability window")}</Button>
           </div>
         </form>
-      </dialog>
+      </Dialog>
       <ConfirmDialog
         open={pending !== null}
         message={t("Are you sure you want to delete this availability window?")}
