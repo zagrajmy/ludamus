@@ -160,7 +160,8 @@
                             {% for fv in field_values %}
                                 <div>
                                     <dt class="text-xs text-foreground-muted">{{ fv.field_name }}</dt>
-                                    <dd class="text-foreground">
+                                    <dd class="text-foreground"
+                                        {% if not fv.is_public %}data-ph-mask{% endif %}>
                                         {{ fv.value|format_field_value }}
                                     </dd>
                                 </div>
@@ -210,7 +211,8 @@
                                             {{ log.old_space_name }} →
                                         {% endif %}
                                     </span>
-                                    <span class="text-foreground-muted">· {{ log.user_name|default:"—" }}</span>
+                                    <span class="text-foreground-muted"
+                                          data-ph-mask>· {{ log.user_name|default:"—" }}</span>
                                 </li>
                             {% endfor %}
                         </ul>

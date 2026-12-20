@@ -81,6 +81,7 @@ class PanelFieldProtocol(Protocol):
     name: str
     slug: str
     order: int
+    is_public: bool
 
 
 FIELD_KEY_PREFIX = "field_"

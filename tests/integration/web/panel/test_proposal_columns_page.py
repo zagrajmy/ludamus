@@ -4,7 +4,10 @@ import pytest
 from django.contrib import messages
 from django.urls import reverse
 
-from ludamus.gates.web.django.event.panel.views.columns import PanelColumnView
+from ludamus.gates.web.django.event.panel.views.columns import (
+    PERSONAL_BUILTIN_KEYS,
+    PanelColumnView,
+)
 from ludamus.links.db.django.models import (
     EventPanelSettings,
     Session,
@@ -34,12 +37,20 @@ _BUILTIN_KINDS = {"status": "status", "created": "created"}
 
 def _builtin_column(key):
     return PanelColumnView(
-        key=key, label=_BUILTIN_LABELS[key], kind=_BUILTIN_KINDS.get(key, "text")
+        key=key,
+        label=_BUILTIN_LABELS[key],
+        kind=_BUILTIN_KINDS.get(key, "text"),
+        personal=key in PERSONAL_BUILTIN_KEYS,
     )
 
 
 def _field_column(field):
-    return PanelColumnView(key=f"field_{field.pk}", label=field.name, kind="text")
+    return PanelColumnView(
+        key=f"field_{field.pk}",
+        label=field.name,
+        kind="text",
+        personal=not field.is_public,
+    )
 
 
 _DEFAULT_COLUMNS = [_builtin_column(key) for key in _DEFAULT_KEYS]

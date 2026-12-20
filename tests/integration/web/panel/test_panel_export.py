@@ -11,7 +11,10 @@ from odf import teletype
 from odf.opendocument import load
 from odf.table import Table, TableCell, TableRow
 
-from ludamus.gates.web.django.event.panel.views.columns import PanelColumnView
+from ludamus.gates.web.django.event.panel.views.columns import (
+    PERSONAL_BUILTIN_KEYS,
+    PanelColumnView,
+)
 from ludamus.gates.web.django.event.panel.views.export import (
     ODS_CONTENT_TYPE,
     ProposalExportPageView,
@@ -96,7 +99,15 @@ _FACILITATOR_HELP_TEXT = (
 
 def _columns(labels, keys):
     # Every export cell is text, the badge and the guild mark included.
-    return [PanelColumnView(key=key, label=labels[key], kind="text") for key in keys]
+    return [
+        PanelColumnView(
+            key=key,
+            label=labels[key],
+            kind="text",
+            personal=key in PERSONAL_BUILTIN_KEYS,
+        )
+        for key in keys
+    ]
 
 
 def _sheet(response):
