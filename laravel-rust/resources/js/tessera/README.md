@@ -89,8 +89,9 @@ rename.
   make it visible to the agent bridge; it needs the chips behaviour of
   `combobox-chips.ts` rebuilt and `npm run motion`.
 
-`@ui-sdk/react` stays at 0.1.0-beta.24, the version Django's client pins. No
-primitive needed here is missing from it.
+`@ui-sdk/react` and `@ui-sdk/core` are at 0.1.0-beta.26. Django's client pins
+`@ui-sdk/web` 0.1.0-beta.24, and the combobox here loads that build from
+Django's source.
 
 ## A field
 
