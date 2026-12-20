@@ -3,7 +3,7 @@ import { router, usePage } from "@inertiajs/react";
 import type { GuildMark } from "../generated/GuildMark";
 
 import { type Translate } from "../i18n";
-import { DisclosureMenu } from "../tessera/ActionDropdown";
+import { ActionDropdown } from "../tessera/ActionDropdown";
 import { Pressable } from "../tessera/Button";
 import { Icon } from "./Icon";
 import { plusOutline } from "./icons";
@@ -51,13 +51,16 @@ export function GuildAttach({
 }) {
   const next = usePage().url;
   return (
-    <DisclosureMenu
-      id={`guild-attach-${action}`}
+    <ActionDropdown
       label={t("Attach %(name)s to a guild", { name })}
-      buttonClass="icon-btn"
-      button={<Icon icon={plusOutline} className="w-4 h-4" />}
-      surfaceClass="w-56 rounded-lg border border-border bg-bg-secondary py-1"
-      origin="origin-top-left"
+      haspopup
+      look={{
+        root: "relative inline-block align-middle",
+        trigger: "icon-btn",
+        panel: "absolute left-0 z-10 mt-2",
+        surface: "w-56 rounded-lg border border-border bg-bg-secondary py-1 shadow-lg",
+      }}
+      trigger={<Icon icon={plusOutline} className="w-4 h-4" />}
     >
       {options.length > 0 ? (
         options.map((option) => (
@@ -81,6 +84,6 @@ export function GuildAttach({
         <Icon icon={plusOutline} className="w-4 h-4" />
         {t("New guild")}
       </a>
-    </DisclosureMenu>
+    </ActionDropdown>
   );
 }

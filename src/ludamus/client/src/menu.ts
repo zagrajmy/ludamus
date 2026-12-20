@@ -6,7 +6,10 @@
 import { FOCUSABLE } from "./sheet-dialog";
 
 const HOVER_QUERY = globalThis.matchMedia("(hover: hover)");
-const wired = new WeakSet<HTMLElement>();
+
+export type MenuHandle = { close: () => void; destroy: () => void };
+const wired = new WeakMap<HTMLElement, MenuHandle>();
+const inert: MenuHandle = { close: () => {}, destroy: () => {} };
 
 // NOTE: a pinned panel no longer follows the page, so a resize or a scroll
 // outside it closes it. One pair of listeners serves every menu and holds only
@@ -83,13 +86,20 @@ const unpin = (panel: HTMLElement): void => {
   delete panel.dataset.menuPinned;
 };
 
-const init = (root: HTMLElement): void => {
-  if (wired.has(root)) return;
-  wired.add(root);
+// Wires one menu, once; a second call returns the same handle. `destroy` removes
+// its listeners, for a page that renders and removes menus itself.
+export const initMenu = (root: HTMLElement): MenuHandle => {
+  const known = wired.get(root);
+  if (known) return known;
   const button = root.querySelector<HTMLElement>("[data-menu-button]");
   const panel = root.querySelector<HTMLElement>("[data-menu-panel]");
   const surface = panel?.querySelector<HTMLElement>("[data-menu-surface]");
-  if (!button || !panel || !surface) return;
+  if (!button || !panel || !surface) {
+    wired.set(root, inert);
+    return inert;
+  }
+  const listening = new AbortController();
+  const { signal } = listening;
   const isOpen = (): boolean => button.getAttribute("aria-expanded") === "true";
 
   const closeIfPinned = (event: Event): void => {
@@ -150,53 +160,89 @@ const init = (root: HTMLElement): void => {
 
   setOpen(false);
 
-  button.addEventListener("click", (event: MouseEvent) => {
-    const open = !isOpen();
-    setOpen(open, event.detail > 0);
-    if (open) {
-      // NOTE: a pinned panel no longer moves with the page, so scrolling to the
-      // focused item would leave it hanging away from its trigger.
-      panel.querySelector<HTMLElement>(FOCUSABLE)?.focus({ preventScroll: isPinned(panel) });
-    }
-  });
+  const handle: MenuHandle = {
+    close: () => close(),
+    destroy: () => {
+      listening.abort();
+      release();
+      wired.delete(root);
+    },
+  };
+  wired.set(root, handle);
+
+  button.addEventListener(
+    "click",
+    (event: MouseEvent) => {
+      const open = !isOpen();
+      setOpen(open, event.detail > 0);
+      if (open) {
+        // NOTE: a pinned panel no longer moves with the page, so scrolling to the
+        // focused item would leave it hanging away from its trigger.
+        panel.querySelector<HTMLElement>(FOCUSABLE)?.focus({ preventScroll: isPinned(panel) });
+      }
+    },
+    { signal },
+  );
 
   if (Object.hasOwn(root.dataset, "menuHover")) {
-    button.addEventListener("pointerenter", () => {
-      if (!HOVER_QUERY.matches || isOpen()) return;
-      setOpen(true, true);
-    });
+    button.addEventListener(
+      "pointerenter",
+      () => {
+        if (!HOVER_QUERY.matches || isOpen()) return;
+        setOpen(true, true);
+      },
+      { signal },
+    );
 
-    root.addEventListener("pointerleave", () => {
-      if (HOVER_QUERY.matches && isOpen()) {
-        close(true);
-      }
-    });
+    root.addEventListener(
+      "pointerleave",
+      () => {
+        if (HOVER_QUERY.matches && isOpen()) {
+          close(true);
+        }
+      },
+      { signal },
+    );
   }
 
-  document.addEventListener("keydown", (event: KeyboardEvent) => {
-    if (event.key !== "Escape" || !isOpen()) return;
-    const hadFocus = root.contains(document.activeElement);
-    close(true);
-    if (hadFocus) button.focus();
-  });
+  document.addEventListener(
+    "keydown",
+    (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || !isOpen()) return;
+      const hadFocus = root.contains(document.activeElement);
+      close(true);
+      if (hadFocus) button.focus();
+    },
+    { signal },
+  );
 
-  document.addEventListener("click", (event: MouseEvent) => {
-    if (isOpen() && !root.contains(event.target as Node)) {
-      close(event.detail > 0);
-    }
-  });
+  document.addEventListener(
+    "click",
+    (event: MouseEvent) => {
+      if (isOpen() && !root.contains(event.target as Node)) {
+        close(event.detail > 0);
+      }
+    },
+    { signal },
+  );
 
-  document.addEventListener("focusin", (event: FocusEvent) => {
-    if (isOpen() && !root.contains(event.target as Node)) {
-      close();
-    }
-  });
+  document.addEventListener(
+    "focusin",
+    (event: FocusEvent) => {
+      if (isOpen() && !root.contains(event.target as Node)) {
+        close();
+      }
+    },
+    { signal },
+  );
+
+  return handle;
 };
 
 const wire = (scope: ParentNode = document): void => {
-  if (scope instanceof HTMLElement && scope.matches("[data-menu]")) init(scope);
+  if (scope instanceof HTMLElement && scope.matches("[data-menu]")) initMenu(scope);
   for (const root of scope.querySelectorAll<HTMLElement>("[data-menu]")) {
-    init(root);
+    initMenu(root);
   }
 };
 

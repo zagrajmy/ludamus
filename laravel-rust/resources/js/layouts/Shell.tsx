@@ -45,7 +45,7 @@ import { LocaleContext, loadCatalog, type Locale, type Translate, translator, us
 import { adoptParley, parleyLive } from "../parley";
 import { releaseEarlySessionClicks } from "../session-early";
 import { installSound, isEnabled as isSoundEnabled, setEnabled as setSoundEnabled } from "../sound";
-import { DisclosureMenu } from "../tessera/ActionDropdown";
+import { ActionDropdown } from "../tessera/ActionDropdown";
 import { Pressable } from "../tessera/Button";
 import { IconToggle } from "../tessera/Checkbox";
 import { HiddenInput } from "../tessera/Input";
@@ -73,12 +73,15 @@ function Notifications({
       ? `${t("Notifications")} (${notifications.unread} ${t("unread")})`
       : t("Notifications");
   return (
-    <DisclosureMenu
+    <ActionDropdown
       id="navbar-notifications-panel"
       label={label}
-      buttonClass={iconButton}
-      surfaceClass="w-72 rounded-lg shadow-lg border bg-bg-secondary border-border"
-      button={
+      look={{
+        trigger: iconButton,
+        surface: "w-72 rounded-lg shadow-lg border bg-bg-secondary border-border",
+        elevated: true,
+      }}
+      trigger={
         <>
           <Icon icon={bellOutline} className="w-5 h-5" />
           {notifications.unread > 0 && (
@@ -122,7 +125,7 @@ function Notifications({
       >
         {t("View all")}
       </a>
-    </DisclosureMenu>
+    </ActionDropdown>
   );
 }
 
@@ -133,21 +136,25 @@ function AccountMenu({ shell }: { shell: ShellProps }) {
     return null;
   }
   return (
-    <DisclosureMenu
+    <ActionDropdown
       id="navbar-profile-panel"
       label={t("Account menu")}
       hover
-      buttonClass="relative w-9 h-9 rounded-full flex items-center justify-center cursor-pointer transition-shadow duration-150 ring-2 ring-transparent hover:ring-coral-500/30 focus:outline-none focus:ring-coral-500/50 before:absolute before:-inset-1 before:content-['']"
-      button={<Avatar name={viewer.name} url={viewer.avatarUrl} size="size-8" />}
+      look={{
+        trigger:
+          "relative w-9 h-9 rounded-full flex items-center justify-center cursor-pointer transition-shadow duration-150 ring-2 ring-transparent hover:ring-coral-500/30 focus:outline-none focus:ring-coral-500/50 before:absolute before:-inset-1 before:content-['']",
+        // NOTE: grows out of the avatar: the w-48 surface less half the 2.25rem button, at its bottom edge.
+        origin: "origin-[10.875rem_-0.5rem]",
+        surface: "w-48 rounded-lg shadow-lg border bg-bg-secondary border-border",
+        elevated: true,
+      }}
+      trigger={<Avatar name={viewer.name} url={viewer.avatarUrl} size="size-8" />}
       corridor={
         <span
           aria-hidden="true"
           className="absolute right-0 -top-2 block h-2 w-48 pointer-events-auto [clip-path:polygon(81.25%_0,100%_0,100%_100%,0_100%)]"
         />
       }
-      // NOTE: grows out of the avatar: the w-48 surface less half the 2.25rem button, at its bottom edge.
-      origin="origin-[10.875rem_-0.5rem]"
-      surfaceClass="w-48 rounded-lg shadow-lg border bg-bg-secondary border-border"
     >
       <div className="px-3.5 py-2.5 border-b rounded-t-lg border-border">
         <p className="text-sm font-medium truncate text-foreground-primary" title={viewer.name}>
@@ -175,7 +182,7 @@ function AccountMenu({ shell }: { shell: ShellProps }) {
         <Icon icon={arrowRightOnRectangleOutline} className="w-4 h-4 opacity-60" />
         {t("Log out")}
       </a>
-    </DisclosureMenu>
+    </ActionDropdown>
   );
 }
 

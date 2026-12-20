@@ -32,7 +32,7 @@ import {
 } from "../../components/VenueTree";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout, TabShell } from "../../layouts/Panel";
-import { DisclosureMenu } from "../../tessera/ActionDropdown";
+import { ActionDropdown } from "../../tessera/ActionDropdown";
 import { Button, Pressable } from "../../tessera/Button";
 import { ConfirmDialog } from "../../tessera/Dialog";
 import { InfoPopover } from "../../tessera/InfoPopover";
@@ -67,15 +67,16 @@ function RowMenu({
   t: T;
 }) {
   return (
-    <DisclosureMenu
+    <ActionDropdown
       label={fill(t.t("More actions for %(name)s"), { name: node.name })}
-      rootClass="relative inline-block"
       haspopup
-      buttonClass={ICON_BUTTON}
-      button={<Icon icon={ellipsisHorizontalOutline} className="w-4 h-4" />}
-      panelClass="absolute right-0 z-10 mt-2"
-      surfaceClass="w-44 rounded-lg border border-border bg-bg-secondary shadow-lg"
-      elevated={false}
+      look={{
+        root: "relative inline-block",
+        trigger: ICON_BUTTON,
+        panel: "absolute right-0 z-10 mt-2",
+        surface: "w-44 rounded-lg border border-border bg-bg-secondary shadow-lg",
+      }}
+      trigger={<Icon icon={ellipsisHorizontalOutline} className="w-4 h-4" />}
     >
       <form
         method="post"
@@ -105,6 +106,7 @@ function RowMenu({
         </p>
       ) : (
         <Pressable
+          data-agent-confirm={t.t("Delete this space and everything inside it?")}
           onClick={() => onDelete(node)}
           className="flex w-full items-center rounded-b-lg px-4 py-2 text-sm text-danger hover:bg-danger-bg"
         >
@@ -112,7 +114,7 @@ function RowMenu({
           {t.t("Delete")}
         </Pressable>
       )}
-    </DisclosureMenu>
+    </ActionDropdown>
   );
 }
 

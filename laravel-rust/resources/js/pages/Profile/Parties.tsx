@@ -25,7 +25,7 @@ import {
 } from "../../components/icons";
 import { type Translate, translator } from "../../i18n";
 import { ProfileLayout, postForm, useConfirm, useUrlDialog } from "../../layouts/Profile";
-import { DisclosureMenu } from "../../tessera/ActionDropdown";
+import { ActionDropdown } from "../../tessera/ActionDropdown";
 import { Button, IconButton, Pressable } from "../../tessera/Button";
 import { CopyLinkButton } from "../../tessera/Copy";
 import { Dialog, dismissDialog } from "../../tessera/Dialog";
@@ -239,13 +239,16 @@ function PartyCard({
                 <Icon icon={userPlusOutline} className="w-4 h-4" />
                 {t("Invite")}
               </a>
-              <DisclosureMenu
+              <ActionDropdown
                 id={`party-menu-${party.id}`}
                 label={t("More actions")}
-                buttonClass="btn btn-secondary px-2 py-2 text-sm rounded-xl"
-                button={<Icon icon={ellipsisHorizontalOutline} className="w-5 h-5" />}
-                panelClass="absolute right-0 top-full mt-1 z-50"
-                surfaceClass="w-44 rounded-lg border border-border bg-bg-secondary overflow-hidden shadow-(--shadow-elevated)"
+                look={{
+                  trigger: "btn btn-secondary px-2 py-2 text-sm rounded-xl",
+                  panel: "absolute right-0 top-full mt-1 z-50",
+                  surface:
+                    "w-44 rounded-lg border border-border bg-bg-secondary overflow-hidden shadow-(--shadow-elevated)",
+                }}
+                trigger={<Icon icon={ellipsisHorizontalOutline} className="w-5 h-5" />}
               >
                 <a
                   href={`?rename=${party.id}`}
@@ -269,12 +272,13 @@ function PartyCard({
                 </a>
                 <Pressable
                   className="flex w-full items-center gap-2 px-3.5 py-2.5 text-sm text-left border-t border-border text-danger hover:bg-danger-bg"
+                  data-agent-confirm={t("Delete this party? Members keep their own accounts.")}
                   onClick={onDelete}
                 >
                   <Icon icon={trashOutline} className="w-4 h-4" />
                   {t("Remove")}
                 </Pressable>
-              </DisclosureMenu>
+              </ActionDropdown>
             </>
           ) : (
             <a href={url} className="btn btn-secondary px-3 py-2 text-sm rounded-xl">
