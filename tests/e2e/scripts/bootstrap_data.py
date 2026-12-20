@@ -1614,6 +1614,59 @@ def _create_proposal_cards_scenario(sphere: Sphere, *, tester: User) -> None:
     )
 
 
+# A pending proposal whose category asks a question with several answers and
+# a written-in one, driven by panel-write-in-chips.spec.ts, which never saves.
+def _create_chip_lab_scenario(sphere: Sphere) -> None:
+    event = _create_event(
+        sphere,
+        name="Chip Lab Convention",
+        slug="chip-lab",
+        description="One proposal with a written-in answer.",
+        start_offset=timedelta(days=28),
+        duration_hours=8,
+        publication_offset=timedelta(days=1),
+    )
+    category = ProposalCategory.objects.create(
+        event=event,
+        name="Chip Games",
+        slug="chip-games",
+        min_participants_limit=1,
+        max_participants_limit=8,
+        durations=["PT2H"],
+    )
+    needs = SessionField.objects.create(
+        event=event,
+        name="Table needs",
+        question="What do you need at the table?",
+        slug="table-needs",
+        field_type="select",
+        is_multiple=True,
+        allow_custom=True,
+        order=0,
+    )
+    for order, value in enumerate(("Dice", "Maps")):
+        SessionFieldOption.objects.create(
+            field=needs, value=value, label=value, order=order
+        )
+    SessionFieldRequirement.objects.create(
+        category=category, field=needs, is_required=False
+    )
+    trial = Session.objects.create(
+        event=event,
+        category=category,
+        facilitator_name="Chip GM",
+        title="Lantern Dice Trial",
+        slug="lantern-dice-trial",
+        description="A proposal with a written-in answer.",
+        duration="PT2H",
+        participants_limit=4,
+        status=SessionStatus.PENDING,
+    )
+    SessionFieldValue.objects.create(
+        session=trial, field=needs, value=["Dice", "own cards"]
+    )
+
+
 # A window that has not opened yet: the session dialog draws the way in where
 # it will appear, shut, beside the opening date. Driven by
 # session-dialog-opens-later.spec.ts.
@@ -3414,6 +3467,7 @@ def main() -> None:
     _create_proposal_answers_scenario(sphere)
     _create_roster_lab_scenario(sphere)
     _create_proposal_cards_scenario(sphere, tester=tester)
+    _create_chip_lab_scenario(sphere)
 
     # A session description full of hostile markup, for the sanitiser e2e.
     _create_markdown_sanitising_scenario(sphere)

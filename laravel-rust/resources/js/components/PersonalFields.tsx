@@ -1,4 +1,9 @@
+import { useRef } from "react";
+
 import type { PersonalField } from "../generated/PersonalField";
+
+import { useT } from "../i18n";
+import { WriteInChips, useWriteInChips } from "./WriteInChips";
 
 const control =
   "w-full border rounded-lg px-4 py-2 bg-bg-secondary focus:outline-none focus:ring-2 focus:ring-primary";
@@ -99,8 +104,11 @@ export function PersonalFields({
   errors: Partial<Record<string, string>>;
   customLabel: (question: string) => string;
 }) {
+  const translate = useT();
+  const root = useRef<HTMLDivElement>(null);
+  useWriteInChips(root);
   return (
-    <div className="space-y-6">
+    <div className="space-y-6" ref={root}>
       {fields.map((field) => {
         const errorId = `${field.key}_errors`;
         const refused = errors[field.key];
@@ -125,16 +133,32 @@ export function PersonalFields({
             </div>
           );
         }
-        const custom = field.offersCustom && (
-          <input
-            type="text"
-            name={`${field.key}_custom`}
-            defaultValue={field.customValue}
-            aria-label={customLabel(field.question || field.name)}
-            maxLength={field.maxLength > 0 ? field.maxLength : undefined}
-            className={`${control} border-border mt-2`}
-          />
-        );
+        const custom =
+          field.offersCustom &&
+          (field.isMultiple ? (
+            <WriteInChips
+              t={translate}
+              field={{
+                key: field.key,
+                value: field.customValue,
+                maxLength: field.maxLength,
+                label: customLabel(field.question || field.name),
+                errors: [],
+                describedBy: undefined,
+                className: `${control} border-border mt-2`,
+              }}
+            />
+          ) : (
+            <input
+              type="text"
+              name={`${field.key}_custom`}
+              defaultValue={field.customValue}
+              placeholder={translate.t("Or type a custom value")}
+              aria-label={customLabel(field.question || field.name)}
+              maxLength={field.maxLength > 0 ? field.maxLength : undefined}
+              className={`${control} border-border mt-2`}
+            />
+          ));
         if (field.fieldType === "select" && field.isMultiple) {
           return (
             <fieldset key={field.key} aria-describedby={describedBy}>

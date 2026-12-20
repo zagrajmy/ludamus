@@ -10,6 +10,7 @@ import type { ShellProps } from "../../layouts/Shell";
 import { CoverDesignerLink } from "../../components/CoverDesignerLink";
 import { Icon } from "../../components/Icon";
 import { checkOutline, trashMini } from "../../components/icons";
+import { MarkdownTextarea } from "../../components/MarkdownTextarea";
 import { RequiredMark, required } from "../../components/RequiredMark";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout, TabShell, settingsTabs } from "../../layouts/Panel";
@@ -156,6 +157,7 @@ function TextField({
   help,
   error,
   rows,
+  markdown = false,
 }: {
   name: string;
   label: ReactNode;
@@ -163,6 +165,8 @@ function TextField({
   help?: string;
   error: string | undefined;
   rows?: number;
+  /** Django's `MarkdownTextarea` widget. */
+  markdown?: boolean;
 }) {
   const id = `id_${name}`;
   const shared = {
@@ -178,7 +182,17 @@ function TextField({
       <label htmlFor={id} className={LABEL}>
         {label}
       </label>
-      {rows === undefined ? (
+      {markdown ? (
+        <MarkdownTextarea
+          id={id}
+          name={name}
+          rows={rows}
+          defaultValue={value}
+          describedBy={shared["aria-describedby"]}
+          invalid={error !== undefined}
+          published
+        />
+      ) : rows === undefined ? (
         <input type="text" {...shared} />
       ) : (
         <textarea rows={rows} {...shared} />
@@ -369,6 +383,7 @@ function Basics({
           help={t("Aim for about 230 characters.")}
           error={errors.description}
           rows={3}
+          markdown
         />
         <TextField
           name="address"

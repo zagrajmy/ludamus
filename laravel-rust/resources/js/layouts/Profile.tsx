@@ -16,6 +16,7 @@ import {
   userOutline,
   usersOutline,
 } from "../components/icons";
+import { onDialogTraverse, pushParam } from "../dialog-history";
 import { useT } from "../i18n";
 import { BottomSheet } from "../tessera/BottomSheet";
 import { ConfirmDialog } from "../tessera/Dialog";
@@ -189,27 +190,25 @@ export function useUrlDialog(
   const open = () => {
     const dialog = ref.current;
     if (dialog !== null && !dialog.open) dialog.showModal();
-    const url = new URL(window.location.href);
-    url.search = `?${key}=${value}`;
-    window.history.replaceState(window.history.state, "", url);
+    pushParam(key, value);
   };
   const close = () => ref.current?.close();
   const onClose = () => {
-    const url = new URL(window.location.href);
-    if (url.searchParams.get(key) === value) {
-      url.searchParams.delete(key);
-      window.history.replaceState(window.history.state, "", url);
-    }
+    if (new URLSearchParams(window.location.search).get(key) === value) pushParam(key, null);
   };
   // NOTE: each page Inertia lands on (a refused form renders at its own address) says
   // again whether the dialog is open, even when it lands on the same address.
   const landed = usePage();
   useEffect(() => {
-    const dialog = ref.current;
-    if (dialog === null) return;
-    const wanted = new URLSearchParams(window.location.search).get(key) === value;
-    if (wanted && !dialog.open) dialog.showModal();
-    if (!wanted && dialog.open) dialog.close();
+    const sync = () => {
+      const dialog = ref.current;
+      if (dialog === null) return;
+      const wanted = new URLSearchParams(window.location.search).get(key) === value;
+      if (wanted && !dialog.open) dialog.showModal();
+      if (!wanted && dialog.open) dialog.close();
+    };
+    sync();
+    return onDialogTraverse(key, sync);
   }, [key, value, landed]);
   return { ref, open, close, onClose };
 }

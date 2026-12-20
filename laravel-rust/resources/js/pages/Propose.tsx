@@ -1,5 +1,5 @@
 import { router } from "@inertiajs/react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 
 import { CoverDesignerLink } from "../components/CoverDesignerLink";
 import { FIELD_ICONS } from "../components/field-icons";
@@ -13,6 +13,7 @@ import {
   usersMini,
 } from "../components/icons";
 import { MarkdownTextarea } from "../components/MarkdownTextarea";
+import { WriteInChips, useWriteInChips } from "../components/WriteInChips";
 import { translator, type Translate } from "../i18n";
 import { Shell, type ShellProps, HEADER_TITLE } from "../layouts/Shell";
 import { readControls, writeControls, type CopyValues } from "../propose-copy";
@@ -260,42 +261,6 @@ function FieldLabel({ t, field, badge }: { t: Translate; field: Field; badge: bo
   );
 }
 
-const escape = (text: string) => text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
-
-const attributes = (pairs: Record<string, string | number | undefined>) =>
-  Object.entries(pairs)
-    .filter((pair): pair is [string, string | number] => pair[1] !== undefined)
-    .map(([name, value]) => ` ${name}="${escape(String(value))}"`)
-    .join("");
-
-/** A multi-value write-in as Django renders it, with the hint chips mode swaps in. */
-function chipsHtml(t: Translate, field: Field, helpId: string): string {
-  const customId = `id_${field.key}_custom`;
-  const errorId = field.customErrors.length > 0 ? `${customId}_error` : "";
-  const input = `<input${attributes({
-    type: "text",
-    id: customId,
-    name: `${field.key}_custom`,
-    value: field.customValue,
-    placeholder: t.t("Or type a custom value"),
-    maxlength: field.maxLength > 0 ? field.maxLength : undefined,
-    "aria-label": t.t("Custom value for: %(question)s", { question: field.question }),
-    "aria-invalid": errorId ? "true" : undefined,
-    "aria-describedby": describedBy(helpId, errorId),
-    "data-write-in-chips": "",
-    "data-chips-remove-label": t.t("Remove"),
-    "data-chips-limit-error": t.t("This value is too long to add here."),
-    class: `${control} ${border(Boolean(errorId))}`,
-  })}>`;
-  const errors = errorId
-    ? `<div id="${errorId}">${field.customErrors.map((error) => `<p class="text-sm text-danger">${escape(error)}</p>`).join("")}</div>`
-    : "";
-  const hint = `<span class="text-xs text-foreground-muted"${attributes({
-    "data-chips-hint": t.t("Type a value and press Enter to add it."),
-  })}>${escape(t.t("semicolon separated"))}</span>`;
-  return input + errors + hint;
-}
-
 const labelClass =
   "flex flex-wrap items-baseline justify-between gap-x-4 w-full text-sm font-medium text-foreground-secondary first-letter:uppercase";
 
@@ -405,11 +370,17 @@ function DynamicField({ t, field, badge = true }: { t: Translate; field: Field; 
       {main}
       {field.offersCustom &&
         (field.isMultiple ? (
-          // write-in-chips.ts rebuilds this input around its chips. React would put the moved
-          // input's `name` back on a re-render, so the markup is handed over as HTML it never diffs.
-          <div
-            className="contents"
-            dangerouslySetInnerHTML={{ __html: chipsHtml(t, field, helpId) }}
+          <WriteInChips
+            t={t}
+            field={{
+              key: field.key,
+              value: field.customValue,
+              maxLength: field.maxLength,
+              label: t.t("Custom value for: %(question)s", { question: field.question }),
+              errors: field.customErrors,
+              describedBy: describedBy(helpId),
+              className: `${control} ${border(customInvalid)}`,
+            }}
           />
         ) : (
           <>
@@ -994,15 +965,7 @@ export default function Propose(props: Props) {
   const isFirst = props.step === props.steps[0];
   const nav = <Nav t={translate} isFirst={isFirst} />;
   const content = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const root = content.current;
-    if (!root || !root.querySelector("input[data-write-in-chips]")) return;
-    // A separate file, so a write-in still works as plain text when it does not load.
-    import("../write-in-chips").then(
-      ({ initWriteInChips }) => initWriteInChips(root),
-      () => undefined,
-    );
-  }, [props.step]);
+  useWriteInChips(content, props.step);
   const description = props.descriptionHtml ? (
     <div
       className="prose prose-sm dark:prose-invert mb-6"

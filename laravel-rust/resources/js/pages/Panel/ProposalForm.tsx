@@ -12,6 +12,7 @@ import type { ShellProps } from "../../layouts/Shell";
 
 import { Icon } from "../../components/Icon";
 import { checkOutline, plusOutline } from "../../components/icons";
+import { MarkdownTextarea } from "../../components/MarkdownTextarea";
 import { PersonalFields } from "../../components/PersonalFields";
 import { required } from "../../components/RequiredMark";
 import { translator } from "../../i18n";
@@ -643,14 +644,14 @@ export default function ProposalForm({
                 help={t("Supports Markdown formatting.")}
               >
                 {(describedBy, invalid) => (
-                  <textarea
+                  <MarkdownTextarea
                     id="id_description"
                     name="description"
                     rows={5}
                     defaultValue={values.description}
-                    aria-describedby={describedBy}
-                    aria-invalid={invalid || undefined}
-                    className={`${input} ${border(invalid)}`}
+                    describedBy={describedBy}
+                    invalid={invalid}
+                    published
                   />
                 )}
               </Field>

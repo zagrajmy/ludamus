@@ -82,10 +82,9 @@ area:
   missing party) has no navbar or footer; an address no route answers
   has both. The 404 and 500 pages always tell the same joke. The account
   and command menus have no staging-only "Board" entry.
-- **Behaviour.** Back leaves the page instead of closing a dialog.
-  Write-in chips work only on the public proposal form. The Markdown
-  editor is missing on two descriptions. The landing walkthrough does not
-  advance by itself.
+- **Behaviour.** The landing walkthrough does not advance by itself. In
+  the panel forms and the session edit form a refused write-in shows no
+  error message beside its input.
 
 ## Data and schema ownership
 

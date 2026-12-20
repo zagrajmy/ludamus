@@ -33,6 +33,7 @@ import {
   plusMini,
   plusOutline,
 } from "../components/icons";
+import { onDialogTraverse, pushParam } from "../dialog-history";
 import { translator, useT } from "../i18n";
 import { Shell, type ShellProps } from "../layouts/Shell";
 import { mountScheduleNow } from "../schedule-now";
@@ -116,17 +117,6 @@ const URL_SYNC_DEBOUNCE_MS = 300;
 
 const viewOf = (search: string): View =>
   new URLSearchParams(search).get("view") === "rooms" ? "rooms" : "list";
-
-/** Set or drop one query parameter in the address bar without a navigation. */
-function replaceParam(name: string, value: string | null) {
-  const url = new URL(globalThis.location.href);
-  if (value === null) {
-    url.searchParams.delete(name);
-  } else {
-    url.searchParams.set(name, value);
-  }
-  globalThis.history.replaceState(globalThis.history.state, "", url);
-}
 
 const EDITING_TAGS = new Set(["INPUT", "SELECT", "TEXTAREA"]);
 
@@ -330,13 +320,13 @@ export default function Event({
         () => flushSync(() => setSelected(session)),
         () => {
           if (named()) {
-            replaceParam("session", null);
+            pushParam("session", null);
           }
         },
       );
     // The address names the open session at once, as Django's modal does, not when the roster
     // the reload fetches arrives.
-    replaceParam("session", String(session.id));
+    pushParam("session", String(session.id));
     const data = Object.fromEntries(new URLSearchParams(globalThis.location.search));
     // Django's modal.ts shows a dialog it has not drawn yet only once its fetch brings the whole
     // of it, enroll footer included, so whatever the open dialog offers is the viewer's real
@@ -368,8 +358,28 @@ export default function Event({
 
   const closeSession = useCallback(() => {
     setSelected(null);
-    replaceParam("session", null);
+    pushParam("session", null);
   }, []);
+
+  // Back or Forward between a session's address and the page's: the dialog follows.
+  const sessionsNow = useRef(sessions);
+  sessionsNow.current = sessions;
+  useEffect(
+    () =>
+      onDialogTraverse("session", () => {
+        const named = new URLSearchParams(globalThis.location.search).get("session");
+        for (const [id, dialog] of dialogNodes.current) {
+          if (dialog.open && String(id) !== named) closeSessionDialog(dialog);
+        }
+        const session = sessionsNow.current.find((candidate) => String(candidate.id) === named);
+        if (session === undefined) {
+          setSelected(null);
+        } else {
+          openSession(session);
+        }
+      }),
+    [openSession],
+  );
 
   // Django's `session-saved` (session-edit.ts): close the saved session's dialog, take it out of
   // the page so the next open reads it fresh, then refresh the schedule it changed.
