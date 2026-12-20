@@ -1,5 +1,3 @@
-import type { ReactNode } from "react";
-
 import type { ProfileForm } from "../../generated/ProfileForm";
 import type { ProfileSidebar } from "../../generated/ProfileSidebar";
 import type { Verification } from "../../generated/Verification";
@@ -7,82 +5,13 @@ import type { ShellProps } from "../../layouts/Shell";
 
 import { CsrfField } from "../../components/CsrfField";
 import { translator, useT } from "../../i18n";
-import { DIALOG, INPUT, ProfileLayout, postForm, useUrlDialog } from "../../layouts/Profile";
-
-function Field({
-  name,
-  label,
-  value,
-  error,
-  help,
-  type = "text",
-  required = false,
-  maxLength,
-  labelAction,
-}: {
-  name: string;
-  label: string;
-  value: string;
-  error: string | null;
-  help?: string;
-  type?: "text" | "email";
-  required?: boolean;
-  maxLength?: number;
-  /** Django's `label_action_template`: a control on the label's line. */
-  labelAction?: ReactNode;
-}) {
-  const { t } = useT();
-  const id = `id_${name}`;
-  const described = [
-    error !== null ? `${id}_error` : "",
-    help !== undefined ? `${id}_helptext` : "",
-  ]
-    .filter((part) => part !== "")
-    .join(" ");
-  return (
-    <div className="mb-4">
-      <div className="flex items-baseline justify-between gap-3 mb-1">
-        <label
-          htmlFor={id}
-          className="block text-sm font-medium text-foreground-secondary first-letter:uppercase"
-        >
-          {label}
-          {required && (
-            <>
-              {" "}
-              <span className="text-danger" aria-hidden="true">
-                *
-              </span>
-              <span className="sr-only">({t("required")})</span>
-            </>
-          )}
-        </label>
-        {labelAction}
-      </div>
-      <input
-        id={id}
-        name={name}
-        type={type}
-        defaultValue={value}
-        required={required}
-        maxLength={maxLength}
-        aria-invalid={error !== null}
-        aria-describedby={described === "" ? undefined : described}
-        className={INPUT}
-      />
-      {error !== null && (
-        <p id={`${id}_error`} className="mt-1 text-sm text-danger">
-          {error}
-        </p>
-      )}
-      {help !== undefined && (
-        <p id={`${id}_helptext`} className="mt-1 text-xs text-foreground-muted">
-          {help}
-        </p>
-      )}
-    </div>
-  );
-}
+import { ProfileLayout, postForm, useUrlDialog } from "../../layouts/Profile";
+import { Button } from "../../tessera/Button";
+import { Dialog, dismissDialog } from "../../tessera/Dialog";
+import { Field } from "../../tessera/Field";
+import { HiddenInput, Input } from "../../tessera/Input";
+import { Legend } from "../../tessera/Label";
+import { ChoiceButtons } from "../../tessera/Switcher";
 
 /** Django's `components/language_switcher.html`: a plain post, so the whole page reloads in
  * the chosen language. */
@@ -94,28 +23,28 @@ function LanguageSwitcher({ shell, t }: { shell: ShellProps; t: (msgid: string) 
   return (
     <form method="post" action="/language/" className="mt-8 pt-6 border-t border-border">
       <CsrfField />
-      <input type="hidden" name="next" value={shell.path} />
+      <HiddenInput name="next" value={shell.path} />
       <fieldset>
-        <legend className="font-semibold text-sm mb-1">{t("Language")}</legend>
+        <Legend bare className="font-semibold text-sm mb-1">
+          {t("Language")}
+        </Legend>
         <p className="text-sm text-foreground-secondary mb-3">
           {t("Used for this site in this browser and for the messages we send you.")}
         </p>
-        <div className="inline-flex items-center gap-0.5 rounded-lg p-0.5 bg-bg-tertiary">
-          {languages.map((language) => (
-            <button
-              key={language.code}
-              type="submit"
-              name="language"
-              value={language.code}
-              lang={language.code}
-              aria-pressed={shell.locale === language.code}
-              className="flex items-center gap-1.5 h-8 px-3 rounded-md text-sm font-medium cursor-pointer text-foreground-muted transition-colors hover:text-foreground aria-pressed:bg-bg-secondary aria-pressed:text-foreground aria-pressed:shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-            >
-              <span aria-hidden="true">{language.flag}</span>
-              {language.name}
-            </button>
-          ))}
-        </div>
+        <ChoiceButtons
+          name="language"
+          selected={shell.locale}
+          choices={languages.map((language) => ({
+            value: language.code,
+            lang: language.code,
+            label: (
+              <>
+                <span aria-hidden="true">{language.flag}</span>
+                {language.name}
+              </>
+            ),
+          }))}
+        />
       </fieldset>
     </form>
   );
@@ -134,11 +63,11 @@ function VerifyDialog({
   const { t } = useT();
   const subject = t("Confirm your email address");
   return (
-    <dialog
+    <Dialog
       ref={dialog.ref}
       id="verify-email-modal"
-      className={DIALOG}
-      aria-labelledby="verify-email-modal-title"
+      className="w-[calc(100%-2rem)] max-w-md p-0"
+      labelledBy="verify-email-modal-title"
       onClose={dialog.onClose}
     >
       <div className="px-6 pt-5 pb-4">
@@ -186,22 +115,23 @@ function VerifyDialog({
       </div>
       <form method="post" action="/crowd/profile/email/do/resend">
         <CsrfField />
-        <div className="modal-footer flex flex-wrap justify-end gap-2 border-t border-border px-6 pt-3 pb-4">
-          <button
+        <div className="modal-footer flex flex-wrap justify-end gap-2 border-t border-border px-6 pt-3">
+          <Button
             type="button"
-            className="btn btn-secondary px-4 py-2 text-sm"
-            onClick={dialog.close}
+            variant="secondary"
+            fullWidthMobile={false}
+            onClick={() => {
+              if (dialog.ref.current !== null) dismissDialog(dialog.ref.current);
+            }}
           >
-            <span className="btn-label">{t("Close")}</span>
-          </button>
-          <button type="submit" className="btn btn-primary">
-            <span className="btn-label">
-              {verification.sent ? t("Resend email") : t("Send email")}
-            </span>
-          </button>
+            {t("Close")}
+          </Button>
+          <Button fullWidthMobile={false}>
+            {verification.sent ? t("Resend email") : t("Send email")}
+          </Button>
         </div>
       </form>
-    </dialog>
+    </Dialog>
   );
 }
 
@@ -243,19 +173,18 @@ export default function Edit({
         <Field
           name="name"
           label={t("Display name")}
-          value={form.name}
-          error={form.nameError}
           required
           help={t(
             "Your public display name that others will see. This can be a nickname and does not need to be your legal name.",
           )}
-        />
+          error={form.nameError ?? undefined}
+        >
+          <Input defaultValue={form.name} />
+        </Field>
         <Field
           name="email"
-          type="email"
           label={t("email address")}
-          value={form.email}
-          error={form.emailError}
+          error={form.emailError ?? undefined}
           labelAction={
             verification !== null && (
               <a
@@ -272,18 +201,18 @@ export default function Edit({
               </a>
             )
           }
-        />
+        >
+          <Input type="email" defaultValue={form.email} />
+        </Field>
         <Field
           name="discord_username"
           label={t("Discord username")}
-          value={form.discordUsername}
-          error={form.discordUsernameError}
-          maxLength={150}
           help={t("Your Discord username for session coordination")}
-        />
-        <button type="submit" className="btn btn-primary px-4 py-2 text-sm">
-          <span className="btn-label">{t("Save")}</span>
-        </button>
+          error={form.discordUsernameError ?? undefined}
+        >
+          <Input maxLength={150} defaultValue={form.discordUsername} />
+        </Field>
+        <Button>{t("Save")}</Button>
       </form>
       {verification !== null && <VerifyDialog verification={verification} dialog={verifyDialog} />}
       <LanguageSwitcher shell={shell} t={t} />

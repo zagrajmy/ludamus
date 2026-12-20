@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 
 import { Icon } from "../components/Icon";
 import { clipboardDocumentOutline } from "../components/icons";
 import { useT } from "../i18n";
+import { Pressable } from "./Button";
 import { cx } from "./cx";
 
 const POPOVER =
@@ -83,5 +84,44 @@ export function CopyChip({ text }: { text: string }) {
       <span className="sr-only">{t("Copy to clipboard")}</span>
       <CopyPopover copied={copied} />
     </button>
+  );
+}
+
+const COPY_LOOKS = {
+  button: "btn btn-secondary text-sm w-full",
+  "menu-item":
+    "relative w-full px-3 py-2 rounded-lg text-sm text-left text-foreground hover:bg-bg-tertiary focus-visible:bg-bg-tertiary",
+} as const;
+
+/**
+ * Django's `{% tessera_copy %}`: a control that copies `text`, drawn as a secondary button or as
+ * a row of a dropdown menu, with the "Copied!" bubble. `origin` prefixes this site's address, for
+ * a `text` that is a path. The children are its icon and label.
+ */
+export function Copy({
+  text,
+  variant = "button",
+  origin = false,
+  className,
+  children,
+}: {
+  text: string;
+  variant?: keyof typeof COPY_LOOKS;
+  origin?: boolean;
+  /** Django's `class`: page layout around the control (`w-auto`). */
+  className?: string;
+  children: ReactNode;
+}) {
+  const [copied, copy] = useCopy();
+  return (
+    <Pressable
+      className={cx(COPY_LOOKS[variant], className)}
+      onClick={() => {
+        copy(origin ? `${window.location.origin}${text}` : text);
+      }}
+    >
+      {children}
+      <CopyPopover copied={copied} />
+    </Pressable>
   );
 }
