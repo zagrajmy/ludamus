@@ -139,12 +139,7 @@ export default function EncounterCreate({
                     error={errors.description}
                     help={t("Supports Markdown formatting.")}
                   >
-                    <MarkdownTextarea
-                      id="id_description"
-                      name="description"
-                      defaultValue={values.description}
-                      published
-                    />
+                    <MarkdownTextarea defaultValue={values.description} published />
                   </Field>
                   {canPublish && (
                     <Field

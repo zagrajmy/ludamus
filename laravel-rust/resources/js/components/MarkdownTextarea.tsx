@@ -10,9 +10,6 @@ const LOOK =
 /** What the field is: Django's `textarea.html` vars beyond the value. */
 type FieldProps = {
   rows?: number;
-  describedBy?: string;
-  invalid?: boolean;
-  required?: boolean;
   placeholder?: string;
   /** Django's `inplace_class`: the look of the text it writes, in place of the boxed field. */
   look?: string;
@@ -33,20 +30,16 @@ function Piece({ piece }: { piece: MarkdownPiece }): ReactNode {
 }
 
 /** Django's `components/textarea.html` with `markdown`: the text painted highlighted in a
- * `<pre>` sharing the textarea's grid cell, the textarea's own glyphs gone transparent. Inside a
- * `FieldScope` it is described by the field's help text and error, as any Tessera control. */
+ * `<pre>` sharing the textarea's grid cell, the textarea's own glyphs gone transparent. It sits
+ * in a `Field` or `FieldScope`, which gives it its id, name, `required`, `aria-invalid` and
+ * `aria-describedby`. */
 export function MarkdownTextarea({
-  id,
-  name,
   defaultValue,
   rows = 4,
-  describedBy,
-  invalid,
-  required,
   placeholder,
   look = LOOK,
   published = false,
-}: { id: string; name: string; defaultValue: string } & FieldProps) {
+}: { defaultValue: string } & FieldProps) {
   const [text, setText] = useState(defaultValue);
   const [ready, setReady] = useState(false);
   useEffect(() => setReady(true), []);
@@ -54,13 +47,8 @@ export function MarkdownTextarea({
     <div className="group/markdown grid grid-cols-1" data-ready={ready ? "" : undefined}>
       <Textarea
         bare
-        id={id}
-        name={name}
         rows={rows}
         defaultValue={defaultValue}
-        aria-describedby={describedBy}
-        aria-invalid={invalid || undefined}
-        required={required}
         placeholder={placeholder}
         data-ph-unmask={published ? "" : undefined}
         onInput={(event) => setText(event.currentTarget.value)}

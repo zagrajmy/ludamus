@@ -21,7 +21,7 @@ type Described = { "aria-describedby"?: string | undefined; "aria-invalid"?: unk
 /**
  * The attributes a control takes from the field around it: its id and name, `required`,
  * `aria-invalid` while the field has an error, and `aria-describedby` naming the help text and
- * the error that are on the page. What the caller passes wins.
+ * the error that are on the page, each id once. What the caller passes wins.
  */
 export function useControl<
   Props extends Described & {
@@ -36,12 +36,14 @@ export function useControl<
     return props;
   }
   const described = [
-    props["aria-describedby"],
-    field.help !== undefined && helpId(field.id),
-    field.error !== undefined && errorId(field.id),
-  ]
-    .filter(Boolean)
-    .join(" ");
+    ...new Set(
+      [
+        ...(props["aria-describedby"]?.split(/\s+/) ?? []),
+        field.help !== undefined ? helpId(field.id) : "",
+        field.error !== undefined ? errorId(field.id) : "",
+      ].filter(Boolean),
+    ),
+  ].join(" ");
   return {
     ...props,
     id: props.id ?? field.id,

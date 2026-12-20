@@ -280,12 +280,7 @@ export default function Create({
               <Label bare className={LABEL}>
                 {t("Description")}
               </Label>
-              <MarkdownTextarea
-                id="id_description"
-                name="description"
-                defaultValue={values?.description ?? ""}
-                rows={5}
-              />
+              <MarkdownTextarea defaultValue={values?.description ?? ""} rows={5} />
               <HelpText bare className={HELP} />
               <FieldError bare className={ERROR} />
             </FieldScope>

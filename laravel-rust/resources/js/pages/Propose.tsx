@@ -536,14 +536,10 @@ function DetailsStep({
             <FieldScope name="description" required error={error("description")}>
               <div className="text-sm leading-5 text-foreground">
                 <MarkdownTextarea
-                  id="id_description"
-                  name="description"
-                  required
                   defaultValue={values.description}
                   placeholder={t.t(
                     "What awaits participants: what it is about, how it goes, what to expect.",
                   )}
-                  invalid={errors.description.length > 0}
                   look={inplaceLook("textarea")}
                   published
                 />

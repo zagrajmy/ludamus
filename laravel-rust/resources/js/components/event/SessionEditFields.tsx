@@ -136,14 +136,7 @@ export function SessionEditFields({
           help={t("Supports Markdown formatting.")}
           error={errors.description}
         >
-          <MarkdownTextarea
-            id="id_description"
-            name="description"
-            defaultValue={form.description}
-            published
-            rows={5}
-            invalid={errors.description !== undefined}
-          />
+          <MarkdownTextarea defaultValue={form.description} published rows={5} />
         </Field>
       </div>
       <TextField

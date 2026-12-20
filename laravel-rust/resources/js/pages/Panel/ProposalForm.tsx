@@ -555,14 +555,7 @@ export default function ProposalForm({
                   help={t("Supports Markdown formatting.")}
                   error={errors.description}
                 >
-                  <MarkdownTextarea
-                    id="id_description"
-                    name="description"
-                    rows={5}
-                    defaultValue={values.description}
-                    invalid={errors.description !== undefined}
-                    published
-                  />
+                  <MarkdownTextarea rows={5} defaultValue={values.description} published />
                 </Field>
               </div>
               <div>
