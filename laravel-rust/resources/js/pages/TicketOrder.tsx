@@ -142,7 +142,7 @@ export default function TicketOrder({ shell, page }: { shell: ShellProps; page: 
   }, [page.state]);
   return (
     <Shell shell={shell}>
-      <div className="max-w-2xl mx-auto w-full space-y-6" aria-live="polite">
+      <div className="max-w-2xl mx-auto space-y-6" aria-live="polite">
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold text-foreground">{heading(page, tr)}</h1>
           <p className="mt-1 text-foreground-muted">
