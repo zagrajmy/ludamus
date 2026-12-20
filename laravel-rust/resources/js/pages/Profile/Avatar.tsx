@@ -5,37 +5,44 @@ import type { AvatarSource } from "../../generated/AvatarSource";
 import type { ProfileSidebar } from "../../generated/ProfileSidebar";
 import type { ShellProps } from "../../layouts/Shell";
 
-import { Icon } from "../../components/Icon";
-import { arrowUpTrayOutline } from "../../components/icons";
 import { translator } from "../../i18n";
 import { ProfileLayout } from "../../layouts/Profile";
+import { Button, Pressable } from "../../tessera/Button";
+import { AvatarDropzone } from "../../tessera/FileInput";
+import { Legend } from "../../tessera/Label";
+import { Radio } from "../../tessera/Radio";
 
 const ACCEPT = "image/jpeg,image/png,image/webp,image/avif";
 
 const send = (data: Record<string, string | File>) =>
   router.post("/crowd/profile/avatar/", data, { forceFormData: true, preserveScroll: true });
 
-/** One source as a card: the card is its radio's label, so a click anywhere picks it. */
+/**
+ * Django's `user/user/_avatar_choice.html`: one source as a card. The card is its radio's
+ * label, stretched over the card, so a click anywhere picks it.
+ */
 function Choice({
   source,
   avatar,
   title,
   caption,
+  picture,
   children,
 }: {
   source: AvatarSource;
   avatar: AvatarChoices;
   title: string;
   caption: string;
-  children: React.ReactNode;
+  picture: React.ReactNode;
+  children?: React.ReactNode;
 }) {
   const available = avatar[source] !== null;
   return (
     <div
       className={`relative flex min-w-0 flex-col items-center gap-2 rounded-xl border border-border bg-bg-secondary px-2 py-4 text-center transition-colors duration-150 has-[input[type=radio]:checked]:border-primary has-[input[type=radio]:checked]:ring-1 has-[input[type=radio]:checked]:ring-primary has-[input[type=radio]:focus-visible]:ring-2 has-[input[type=radio]:focus-visible]:ring-primary/50 sm:px-4 ${available ? "hover:border-primary/40" : ""}`}
     >
-      <input
-        type="radio"
+      <Radio
+        bare
         name="avatar_source"
         id={`avatar-source-${source}`}
         value={source}
@@ -44,7 +51,7 @@ function Choice({
         disabled={!available}
         onChange={() => send({ avatar_source: source })}
       />
-      {children}
+      {picture}
       <label
         htmlFor={`avatar-source-${source}`}
         className={`text-sm font-semibold ${available ? "cursor-pointer after:absolute after:inset-0 after:rounded-xl after:content-['']" : "text-foreground-muted"}`}
@@ -52,6 +59,7 @@ function Choice({
         {title}
       </label>
       <p className="text-xs text-pretty text-foreground-muted">{caption}</p>
+      {children}
     </div>
   );
 }
@@ -92,7 +100,9 @@ export default function Avatar({
         onSubmit={(event) => event.preventDefault()}
       >
         <fieldset className="grid auto-cols-fr grid-flow-col gap-2 sm:gap-4">
-          <legend className="sr-only">{t("Avatar")}</legend>
+          <Legend bare className="sr-only">
+            {t("Avatar")}
+          </Legend>
           <Choice
             source="uploaded"
             avatar={avatar}
@@ -102,54 +112,29 @@ export default function Avatar({
                 ? t("Click or drop a photo on it to replace it.")
                 : t("Click or drop a square photo. Max 8 MB.")
             }
-          >
-            <div className="relative z-10 flex flex-col items-center gap-1">
-              {/* NOTE: the file input fills the circle, so a photo dropped on it lands
-                  in the input (Django's `avatar-dropzone.html`). */}
-              <label
-                htmlFor="id_uploaded_avatar"
-                className="relative flex size-20 cursor-pointer items-center justify-center overflow-hidden rounded-full border border-dashed border-border bg-bg-tertiary"
-              >
-                <input
+            picture={
+              <div className="relative z-10">
+                <AvatarDropzone
                   id="id_uploaded_avatar"
-                  type="file"
                   name="uploaded_avatar"
+                  label={t("Upload a photo")}
                   accept={ACCEPT}
-                  aria-label={t("Upload a photo")}
-                  className="absolute inset-0 z-10 size-full cursor-pointer opacity-0"
-                  aria-invalid={error !== null}
-                  aria-describedby={error !== null ? "id_uploaded_avatar_error" : undefined}
-                  onChange={(event) => {
-                    const file = event.currentTarget.files?.[0];
-                    if (file !== undefined) send({ uploaded_avatar: file });
+                  initialUrl={avatar.uploaded ?? ""}
+                  error={error ?? undefined}
+                  onPick={({ file }) => {
+                    if (file !== null) send({ uploaded_avatar: file });
                   }}
                 />
-                {avatar.uploaded !== null ? (
-                  <img
-                    src={avatar.uploaded}
-                    alt=""
-                    width={80}
-                    height={80}
-                    className="size-full object-cover"
-                  />
-                ) : (
-                  <Icon icon={arrowUpTrayOutline} className="w-6 h-6 text-foreground-muted" />
-                )}
-              </label>
-              {error !== null && (
-                <p id="id_uploaded_avatar_error" className="text-xs text-danger">
-                  {error}
-                </p>
-              )}
-            </div>
+              </div>
+            }
+          >
             {avatar.uploaded !== null && (
-              <button
-                type="button"
-                className="relative z-10 order-last inline-flex min-h-8 items-center px-2 text-xs text-foreground-secondary underline hover:text-danger"
+              <Pressable
+                className="relative z-10 inline-flex min-h-8 items-center px-2 text-xs text-foreground-secondary underline hover:text-danger"
                 onClick={() => send({ "uploaded_avatar-clear": "on" })}
               >
                 {t("Remove photo")}
-              </button>
+              </Pressable>
             )}
           </Choice>
           {avatar.provider !== null && (
@@ -158,9 +143,8 @@ export default function Avatar({
               avatar={avatar}
               title={t("Social login")}
               caption={t("From the account you sign in with.")}
-            >
-              <Picture url={avatar.provider} />
-            </Choice>
+              picture={<Picture url={avatar.provider} />}
+            />
           )}
           <Choice
             source="gravatar"
@@ -171,10 +155,25 @@ export default function Avatar({
                 ? t("Based on your email address.")
                 : t("Add an email address to your profile to use Gravatar.")
             }
+            picture={<Picture url={avatar.gravatar} />}
           >
-            <Picture url={avatar.gravatar} />
+            {avatar.gravatar !== null && (
+              <a
+                href="https://gravatar.com"
+                target="_blank"
+                rel="noopener"
+                className="relative z-10 text-xs text-primary hover:underline"
+              >
+                {t("Change it on gravatar.com")}
+              </a>
+            )}
           </Choice>
         </fieldset>
+        <noscript>
+          <div className="mt-4">
+            <Button fullWidthMobile={false}>{t("Save")}</Button>
+          </div>
+        </noscript>
       </form>
     </ProfileLayout>
   );

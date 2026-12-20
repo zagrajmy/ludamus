@@ -1,7 +1,12 @@
-import { type MouseEvent, useEffect, useRef, useState } from "react";
+import { type MouseEvent, useContext, useEffect, useRef, useState } from "react";
 
 import { Icon } from "../components/Icon";
 import { arrowUpTrayOutline, documentOutline, xMarkOutline } from "../components/icons";
+import { useT } from "../i18n";
+import { Pressable } from "./Button";
+import { cx } from "./cx";
+import { FieldContext } from "./field-context";
+import { INPLACE_DROPZONE_LOOK } from "./Inplace";
 
 const KIB = 1024;
 
@@ -11,42 +16,42 @@ const formatBytes = (bytes: number): string => {
   return `${(bytes / (KIB * KIB)).toFixed(1)} MB`;
 };
 
-/** What the form posts for a dropzone: a new file, a removal of the stored one, or neither. */
-export type Picked = { file: File | null; clear: boolean };
+/**
+ * What the form posts for a dropzone: a new file, a removal of the stored one, or neither.
+ * `files` holds every file of a `multiple` pick, in the order chosen.
+ */
+export type Picked = { file: File | null; clear: boolean; files?: File[] };
 
-type Props = {
-  id: string;
-  name: string;
-  label: string;
-  accept: string;
-  initialUrl: string;
-  initialName: string;
-  error: string | undefined;
-  /** Which way a cover is cut; draws the safe zone over the preview. */
-  crop?: "top-and-bottom" | "edges" | "card";
-  contain?: boolean;
-  onPick: (picked: Picked) => void;
-  t: (msgid: string) => string;
+type DropState = "empty" | "image" | "file";
+
+const acceptsImages = (accept: string) => {
+  const types = accept.split(",").map((type) => type.trim());
+  return types.length > 0 && types.every((type) => type.startsWith("image/"));
 };
 
-/** Django's `components/file-dropzone.html` with `dropzone.ts`: pick, preview, remove. */
-export function Dropzone({
-  id,
-  name,
-  label,
+/**
+ * `dropzone.ts` as a hook: the state, preview, file name and size a pick shows, and the server
+ * error a new pick leaves behind.
+ */
+function usePick({
   accept,
   initialUrl,
   initialName,
   error,
-  crop,
-  contain = false,
   onPick,
-  t,
-}: Props) {
+}: {
+  accept: string;
+  initialUrl: string;
+  initialName: string;
+  error: string | undefined;
+  onPick: ((picked: Picked) => void) | undefined;
+}) {
   const input = useRef<HTMLInputElement>(null);
-  const [state, setState] = useState<"empty" | "image" | "file">(initialUrl ? "image" : "empty");
+  const [state, setState] = useState<DropState>(
+    initialUrl ? (acceptsImages(accept) ? "image" : "file") : "empty",
+  );
   const [src, setSrc] = useState(initialUrl);
-  const [shownName, setShownName] = useState(initialName);
+  const [name, setName] = useState(initialName);
   const [size, setSize] = useState("");
   const [serverError, setServerError] = useState(error);
   const blob = useRef<string | null>(null);
@@ -59,19 +64,21 @@ export function Dropzone({
 
   const onChange = () => {
     setServerError(undefined);
-    const file = input.current?.files?.[0];
+    const chosen = [...(input.current?.files ?? [])];
+    const [file] = chosen;
     revoke();
     if (!file) {
       // The picker was cancelled and the input holds no file: the form must not post the earlier one.
-      onPick({ file: null, clear: false });
+      onPick?.({ file: null, clear: false, files: [] });
       setSrc("");
       setState("empty");
       return;
     }
-    onPick({ file, clear: false });
-    setShownName(file.name);
-    setSize(formatBytes(file.size));
-    if (accept.split(",").includes(file.type)) {
+    onPick?.({ file, clear: false, files: chosen });
+    setName(chosen.length > 1 ? `${file.name} +${chosen.length - 1}` : file.name);
+    setSize(formatBytes(chosen.reduce((sum, one) => sum + one.size, 0)));
+    const accepted = new Set(accept.split(",").map((type) => type.trim()));
+    if (accepted.has(file.type) || accepted.has("image/*")) {
       blob.current = URL.createObjectURL(file);
       setSrc(blob.current);
       setState("image");
@@ -80,7 +87,7 @@ export function Dropzone({
       setState("file");
     }
   };
-  const clear = (event: MouseEvent<HTMLButtonElement>) => {
+  const clear = (event: MouseEvent) => {
     event.preventDefault();
     event.stopPropagation();
     if (input.current) input.current.value = "";
@@ -88,36 +95,107 @@ export function Dropzone({
     setSrc("");
     setState("empty");
     setServerError(undefined);
-    onPick({ file: null, clear: true });
+    onPick?.({ file: null, clear: true, files: [] });
   };
-  const invalid = serverError !== undefined;
-  const cropped =
-    crop !== undefined ? " data-[state=image]:min-h-0 data-[state=image]:aspect-video" : "";
+  return { input, state, src, name, size, serverError, onChange, clear };
+}
+
+type Props = {
+  /** Django's `id_<name>`; inside a `FieldScope` the field's own. */
+  id?: string;
+  /** The name the file posts under; inside a `FieldScope` the field's own. */
+  name?: string;
+  /** The input's accessible name: the field's label. */
+  label: string;
+  accept: string;
+  initialUrl?: string;
+  initialName?: string;
+  /** The server's error for the file that went up; a new pick takes it away. */
+  error?: string | undefined;
+  /** Which way a cover is cut; draws the safe zone over the preview. */
+  crop?: "top-and-bottom" | "edges" | "card";
+  contain?: boolean;
+  /** Takes several files at once (Django's `MultiImageField`); previews the first, counts the rest. */
+  multiple?: boolean;
+  /** The browser refuses the form while the zone holds no file and none is stored. */
+  required?: boolean;
+  /** Django's `{% tessera_inplace %}` dropzone: the strip a card shows while it has no cover. */
+  inplace?: boolean;
+  onPick?: (picked: Picked) => void;
+  t?: (msgid: string) => string;
+};
+
+/**
+ * Django's `components/file-dropzone.html` with `dropzone.ts`: pick, preview, remove.
+ *
+ * NOTE: the native `<input type="file">`, not `@ui-sdk/react/file-input`. Django's input lies over
+ * the whole zone, so a drop lands on it, the browser's own `required` bubble points at it, and its
+ * label names it; ui-sdk's keeps its input out of the tab order and the accessibility tree and
+ * names a trigger button instead.
+ */
+export function Dropzone({
+  id,
+  name,
+  label,
+  accept,
+  initialUrl = "",
+  initialName = "",
+  error,
+  crop,
+  contain = false,
+  multiple = false,
+  required,
+  inplace = false,
+  onPick,
+  t: given,
+}: Props) {
+  const field = useContext(FieldContext);
+  const { t: own } = useT();
+  const t = given ?? own;
+  const controlId = id ?? field?.id ?? `id_${name ?? ""}`;
+  const pick = usePick({
+    accept,
+    initialUrl,
+    initialName,
+    error: error ?? field?.error,
+    onPick,
+  });
+  const invalid = pick.serverError !== undefined;
+  const needed = (required ?? field?.required ?? false) && !initialUrl;
   return (
     <>
       <label
-        htmlFor={id}
+        htmlFor={controlId}
         data-dropzone=""
-        data-state={state}
-        className={`group relative flex flex-col w-full items-center justify-center cursor-pointer overflow-hidden min-h-44 sm:min-h-48 px-4 py-6 bg-bg-tertiary border rounded-lg transition-colors hover:bg-bg-secondary hover:border-primary/40 ${invalid ? "border-danger" : "border-border"}${cropped}`}
+        data-state={pick.state}
+        className={cx(
+          "group relative flex flex-col w-full items-center justify-center cursor-pointer overflow-hidden has-[input[aria-invalid=true]]:border-danger",
+          inplace
+            ? INPLACE_DROPZONE_LOOK
+            : "min-h-44 sm:min-h-48 px-4 py-6 bg-bg-tertiary border border-border rounded-lg transition-colors hover:bg-bg-secondary hover:border-primary/40",
+          crop !== undefined && "data-[state=image]:min-h-0 data-[state=image]:aspect-video",
+        )}
       >
         <input
-          ref={input}
+          ref={pick.input}
           type="file"
-          id={id}
-          name={name}
+          id={controlId}
+          name={name ?? field?.name}
+          data-dropzone-input=""
           aria-label={label}
           aria-invalid={invalid}
-          aria-describedby={invalid ? `${id}_error` : undefined}
-          accept={accept}
-          onChange={onChange}
+          aria-describedby={invalid ? `${controlId}_error` : undefined}
+          accept={accept || undefined}
+          multiple={multiple || undefined}
+          required={needed || undefined}
+          onChange={pick.onChange}
           className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
         />
         <div
-          hidden={state !== "empty"}
-          className="pointer-events-none flex flex-col items-center text-center"
+          data-dropzone-empty=""
+          className="pointer-events-none flex flex-col items-center text-center hidden group-data-[state=empty]:flex"
         >
-          <span className="mb-3 inline-flex items-center justify-center w-11 h-11 rounded-full bg-bg-secondary text-foreground-secondary border border-border">
+          <span className="mb-3 inline-flex items-center justify-center w-11 h-11 rounded-full bg-bg-secondary text-foreground-secondary border border-border transition-colors hover:duration-0 group-hover:text-primary group-hover:border-primary/30">
             <Icon icon={arrowUpTrayOutline} className="w-5 h-5" />
           </span>
           <p className="text-sm text-foreground">
@@ -125,60 +203,159 @@ export function Dropzone({
             <span className="text-foreground-secondary">{t("or drag and drop")}</span>
           </p>
         </div>
-        {state === "image" && (
-          <div className="pointer-events-none absolute -inset-px z-10 block rounded-[inherit] overflow-hidden">
+        <div
+          data-dropzone-selected=""
+          className="pointer-events-none hidden group-data-[state=image]:absolute group-data-[state=image]:-inset-px group-data-[state=image]:z-10 group-data-[state=image]:block group-data-[state=image]:rounded-[inherit] group-data-[state=image]:overflow-hidden group-data-[state=file]:relative group-data-[state=file]:z-10 group-data-[state=file]:flex group-data-[state=file]:items-center group-data-[state=file]:gap-3 group-data-[state=file]:w-full group-data-[state=file]:max-w-md"
+        >
+          <div className="pointer-events-none absolute inset-0 hidden group-data-[state=image]:block">
             <img
               data-dropzone-preview=""
-              src={src}
+              src={pick.src || undefined}
               alt=""
               width={800}
               height={400}
               className={`absolute inset-0 w-full h-full ${contain ? "object-contain p-6 pb-12" : "object-cover"}`}
             />
             <div className="absolute inset-x-0 bottom-0 flex items-baseline justify-between gap-3 pt-28 pb-2 px-3 scrim-t">
-              <p className="min-w-0 truncate text-sm font-medium text-white">{shownName}</p>
-              <p className="shrink-0 text-xs text-white">{size}</p>
+              <p data-dropzone-name="" className="min-w-0 truncate text-sm font-medium text-white">
+                {pick.name}
+              </p>
+              <p data-dropzone-size="" className="shrink-0 text-xs text-white">
+                {pick.size}
+              </p>
             </div>
             {crop !== undefined && (
               <div
                 data-dropzone-safe-zone=""
                 aria-hidden="true"
-                className={`pointer-events-none absolute ${crop === "card" ? "inset-y-[21%]" : "inset-y-[36%]"} rounded-sm border border-dashed border-white/70 ${crop === "edges" ? "inset-x-[15%]" : "inset-x-[2%]"}`}
+                className={`pointer-events-none absolute ${crop === "card" ? "inset-y-[21%]" : "inset-y-[36%]"} rounded-sm border border-dashed border-white/70 drop-shadow-[0_0_1px_rgba(0,0,0,0.7)] ${crop === "edges" ? "inset-x-[15%]" : "inset-x-[2%]"}`}
               />
             )}
-            <button
-              type="button"
-              onClick={clear}
+            <Pressable
+              data-dropzone-clear=""
+              onClick={pick.clear}
               aria-label={t("Remove image")}
-              className="pointer-events-auto absolute top-2 right-2 p-1.5 rounded-md text-white hover:bg-white/15 transition-colors"
+              className="pointer-events-auto absolute top-2 right-2 p-1.5 rounded-md text-white hover:bg-white/15 transition-colors shrink-0 [&_svg]:pointer-events-none"
             >
-              <Icon icon={xMarkOutline} className="w-4 h-4 pointer-events-none" />
-            </button>
+              <Icon icon={xMarkOutline} className="w-4 h-4" />
+            </Pressable>
           </div>
-        )}
-        {state === "file" && (
-          <div className="relative z-10 flex items-center gap-3 w-full max-w-md">
+          <div className="pointer-events-none hidden group-data-[state=file]:flex group-data-[state=file]:items-center group-data-[state=file]:gap-3 group-data-[state=file]:w-full group-data-[state=file]:max-w-md group-data-[state=file]:relative">
             <span className="inline-flex items-center justify-center w-16 h-16 rounded-lg bg-bg-secondary border border-border text-foreground-secondary shrink-0">
               <Icon icon={documentOutline} className="w-6 h-6" />
             </span>
             <div className="relative flex-1 min-w-0">
-              <p className="text-sm font-medium text-foreground truncate pr-10">{shownName}</p>
-              <p className="text-xs text-foreground-muted">{size}</p>
-              <button
-                type="button"
-                onClick={clear}
-                aria-label={t("Remove file")}
-                className="absolute top-0 right-0 p-1.5 rounded-md text-foreground-muted hover:text-danger"
+              <p
+                data-dropzone-name=""
+                className="text-sm font-medium text-foreground truncate pr-10"
               >
-                <Icon icon={xMarkOutline} className="w-4 h-4 pointer-events-none" />
-              </button>
+                {pick.name}
+              </p>
+              <p data-dropzone-size="" className="text-xs text-foreground-muted">
+                {pick.size}
+              </p>
+              <Pressable
+                data-dropzone-clear=""
+                onClick={pick.clear}
+                aria-label={t("Remove file")}
+                className="pointer-events-auto absolute top-0 right-0 p-1.5 rounded-md text-foreground-muted hover:text-danger hover:bg-bg-secondary transition-colors shrink-0 [&_svg]:pointer-events-none"
+              >
+                <Icon icon={xMarkOutline} className="w-4 h-4" />
+              </Pressable>
             </div>
           </div>
-        )}
+        </div>
+      </label>
+      {/* Outside the label: a dropzone showing its file hides its empty state, and the error must show in both. */}
+      {invalid && (
+        <p id={`${controlId}_error`} data-dropzone-error="" className="text-xs mt-1 text-danger">
+          {pick.serverError}
+        </p>
+      )}
+    </>
+  );
+}
+
+/**
+ * Django's `components/avatar-dropzone.html` (`{% tessera_inplace %}` of an avatar-shaped file
+ * field): the circle the avatar fills; click it or drop a photo on it. The pick shows at once;
+ * its name and size are for screen readers only, and there is no remove button: the page removes
+ * a stored photo with a control of its own.
+ *
+ * NOTE: the native `<input type="file">` over the circle, for the reasons `Dropzone` gives.
+ */
+export function AvatarDropzone({
+  id,
+  name,
+  label,
+  accept = "image/*",
+  initialUrl = "",
+  initialName = "",
+  error,
+  onPick,
+}: {
+  id: string;
+  name: string;
+  label: string;
+  accept?: string;
+  initialUrl?: string;
+  initialName?: string;
+  error?: string | undefined;
+  onPick?: (picked: Picked) => void;
+}) {
+  const pick = usePick({ accept, initialUrl, initialName, error, onPick });
+  const invalid = error !== undefined;
+  return (
+    <>
+      <label
+        htmlFor={id}
+        data-dropzone=""
+        data-state={pick.state}
+        className="group relative block size-20 shrink-0 cursor-pointer overflow-hidden rounded-full border border-dashed border-border bg-bg-tertiary transition-colors duration-150 hover:duration-0 hover:border-primary/40 hover:bg-bg-secondary data-[state=image]:border-solid has-[input[aria-invalid=true]]:border-danger has-focus-visible:ring-2 has-focus-visible:ring-primary/50 has-focus-visible:ring-offset-2"
+      >
+        <input
+          ref={pick.input}
+          type="file"
+          id={id}
+          name={name}
+          data-dropzone-input=""
+          aria-label={label}
+          aria-invalid={invalid}
+          aria-describedby={invalid ? `${id}-error` : undefined}
+          accept={accept}
+          onChange={pick.onChange}
+          className="absolute inset-0 z-10 size-full cursor-pointer opacity-0"
+        />
+        <span
+          data-dropzone-empty=""
+          className="pointer-events-none absolute inset-0 hidden items-center justify-center text-foreground-secondary group-hover:text-primary group-data-[state=empty]:flex group-data-[state=file]:flex"
+        >
+          <Icon icon={arrowUpTrayOutline} className="size-6" />
+        </span>
+        <img
+          data-dropzone-preview=""
+          src={pick.src || undefined}
+          alt=""
+          width={80}
+          height={80}
+          className="pointer-events-none absolute inset-0 hidden size-full object-cover group-data-[state=image]:block"
+        />
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 hidden items-center justify-center bg-black/45 text-white opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-has-focus-visible:opacity-100 group-data-[state=image]:flex"
+        >
+          <Icon icon={arrowUpTrayOutline} className="size-6" />
+        </span>
+        <span data-dropzone-name="" className="sr-only">
+          {pick.name}
+        </span>
+        <span data-dropzone-size="" className="sr-only">
+          {pick.size}
+        </span>
       </label>
       {invalid && (
-        <p id={`${id}_error`} className="text-xs mt-1 text-danger">
-          {serverError}
+        <p id={`${id}-error`} className="mt-2 text-xs font-medium text-danger">
+          {error}
         </p>
       )}
     </>
