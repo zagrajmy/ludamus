@@ -388,15 +388,12 @@ function DetailsStep({
             <div className="min-w-0">
               <div className="mb-4 text-lg font-semibold text-foreground">
                 <FieldScope name="title" required error={error("title")}>
-                  <Label bare className="sr-only">
-                    {t.t("Title")}
-                  </Label>
+                  <Label visuallyHidden>{t.t("Title")}</Label>
                   <Input
-                    bare
+                    inplace="text"
                     maxLength={255}
                     defaultValue={values.title}
                     placeholder={t.t("Session title")}
-                    className={inplaceLook("text")}
                   />
                   <FieldError />
                 </FieldScope>
@@ -407,15 +404,12 @@ function DetailsStep({
                 )}
                 <div className="flex flex-1 min-w-0 font-medium text-foreground">
                   <FieldScope name="facilitator_name" required error={error("facilitator_name")}>
-                    <Label bare className="sr-only">
-                      {t.t("Presenter name")}
-                    </Label>
+                    <Label visuallyHidden>{t.t("Presenter name")}</Label>
                     <Input
-                      bare
+                      inplace="fit"
                       maxLength={255}
                       defaultValue={values.facilitator_name}
                       placeholder={t.t("Your name or nickname")}
-                      className={inplaceLook("fit")}
                     />
                     <FieldError />
                   </FieldScope>
@@ -437,9 +431,8 @@ function DetailsStep({
                         <Fact icon={clockMini} label={t.t("Duration")} labelFor="id_duration">
                           <FieldScope name="duration" required error={error("duration")}>
                             <Select
-                              bare
+                              inplace="select"
                               defaultValue={values.duration}
-                              className={inplaceLook("select")}
                               options={[{ value: "", label: "–" }, ...data.durations]}
                             />
                             <FieldError />
@@ -458,13 +451,12 @@ function DetailsStep({
                         error={error("participants_limit")}
                       >
                         <Input
-                          bare
+                          inplace="number"
                           inputMode="numeric"
                           pattern={"\\s*\\d+(\\s*[\\-–—−]\\s*\\d+)?\\s*"}
                           title={t.t("A number of seats, or a range like 3–6.")}
                           placeholder={data.seats.placeholder}
                           defaultValue={values.participants_limit}
-                          className={inplaceLook("number")}
                         />
                         <FieldError />
                       </FieldScope>
@@ -473,12 +465,12 @@ function DetailsStep({
                       <FieldScope name="min_age" error={error("min_age")}>
                         <InplaceUnit unit="+">
                           <Input
-                            bare
+                            inplace="number"
+                            unit
                             type="number"
                             min={0}
                             max={80}
                             defaultValue={values.min_age}
-                            className={inplaceLook("number", true)}
                           />
                         </InplaceUnit>
                         <FieldError />

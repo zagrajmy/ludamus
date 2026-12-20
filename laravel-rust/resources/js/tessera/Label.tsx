@@ -8,6 +8,24 @@ import { look } from "./cx";
 import { FieldContext } from "./field-context";
 
 const LOOK = "block text-sm font-medium text-foreground-secondary first-letter:uppercase";
+/**
+ * Django's pre-Tessera label, written by hand in dozens of templates
+ * (`block text-sm font-medium text-foreground-secondary mb-1`): `look="legacy"`. It marks
+ * itself required only when told, as those templates do.
+ */
+const LEGACY = "block text-sm font-medium text-foreground-secondary mb-1";
+
+type Looks = {
+  /** `legacy`: Django's hand-written label (`LEGACY`). */
+  look?: "tessera" | "legacy";
+  /** A name only a screen reader reads (`sr-only`), as Django's hidden labels are; no automatic required mark. */
+  visuallyHidden?: boolean;
+  /** The page's own classes are the look: another Tessera part owns it. */
+  bare?: boolean;
+};
+
+const labelLook = ({ look: shape, visuallyHidden, bare }: Looks, className?: string) =>
+  look(visuallyHidden ? "sr-only" : shape === "legacy" ? LEGACY : LOOK, className, bare);
 
 /** Django's required mark: a red asterisk for the eye, "(required)" for a screen reader. */
 export function RequiredMark() {
@@ -30,20 +48,32 @@ export type LabelProps = Omit<
   children: ReactNode;
   /** Shows the required mark; inside a `Field` it follows the field unless given. */
   required?: boolean;
-  /** The page's own classes are the look: its Django template writes this label by hand. */
-  bare?: boolean;
-};
+} & Looks;
 
 /**
  * Django's `components/label.html`: the label of a field, with the required mark. Inside a
  * `Field` it points at the field's control.
  */
-export function Label({ required, className, bare, children, htmlFor, ...rest }: LabelProps) {
+export function Label({
+  required,
+  look: shape,
+  visuallyHidden,
+  className,
+  bare,
+  children,
+  htmlFor,
+  ...rest
+}: LabelProps) {
   const field = useContext(FieldContext);
+  const own = !bare && !visuallyHidden && shape !== "legacy";
   return (
-    <NamedLabel {...rest} htmlFor={htmlFor ?? field?.id} className={look(LOOK, className, bare)}>
+    <NamedLabel
+      {...rest}
+      htmlFor={htmlFor ?? field?.id}
+      className={labelLook({ look: shape, visuallyHidden, bare }, className)}
+    >
       {children}
-      {(required ?? (!bare && field?.required)) && (
+      {(required ?? (own && field?.required)) && (
         <>
           {" "}
           <RequiredMark />
@@ -56,13 +86,15 @@ export function Label({ required, className, bare, children, htmlFor, ...rest }:
 /** The `<legend>` naming a fieldset of choices, in the label's look. */
 export function Legend({
   required = false,
+  look: shape,
+  visuallyHidden,
   className,
   bare,
   children,
   ...rest
-}: ComponentProps<"legend"> & { required?: boolean; bare?: boolean }) {
+}: ComponentProps<"legend"> & { required?: boolean } & Looks) {
   return (
-    <legend {...rest} className={look(LOOK, className, bare)}>
+    <legend {...rest} className={labelLook({ look: shape, visuallyHidden, bare }, className)}>
       {children}
       {required && (
         <>

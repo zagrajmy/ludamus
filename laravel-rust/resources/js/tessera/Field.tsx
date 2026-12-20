@@ -50,13 +50,20 @@ export function FieldScope({
   return <FieldContext value={wiring}>{children}</FieldContext>;
 }
 
+const HELP_LOOKS = {
+  tessera: "text-xs mt-1 text-foreground-muted",
+  /** Django's pre-Tessera field: `<p class="mt-1 text-sm text-foreground-muted">`. */
+  legacy: "mt-1 text-sm text-foreground-muted",
+} as const;
+
 /** Django's `render_help_text`: the field's hint. Shows nothing without one. */
 export function HelpText({
+  look: shape = "tessera",
   className,
   bare,
   children,
   ...rest
-}: ComponentProps<"p"> & { bare?: boolean }) {
+}: ComponentProps<"p"> & { look?: keyof typeof HELP_LOOKS; bare?: boolean }) {
   const field = useContext(FieldContext);
   const text = children ?? field?.help;
   if (text === undefined || text === null || text === "") {
@@ -66,7 +73,7 @@ export function HelpText({
     <p
       id={field ? helpId(field.id) : undefined}
       {...rest}
-      className={look("text-xs mt-1 text-foreground-muted", className, bare)}
+      className={look(HELP_LOOKS[shape], className, bare)}
     >
       {text}
     </p>
@@ -78,6 +85,8 @@ const ERROR_LOOKS = {
   tessera: "text-xs mt-1 text-danger",
   /** `components/dynamic-field.html`'s error lines. */
   dynamic: "text-sm text-danger",
+  /** Django's pre-Tessera field: `<p class="mt-1 text-sm text-danger">`, written by hand. */
+  legacy: "mt-1 text-sm text-danger",
 } as const;
 
 /**
@@ -107,7 +116,7 @@ export function FieldError({
   }
   const id = field ? errorId(field.id) : undefined;
   const line = look(ERROR_LOOKS[shape], className, bare);
-  if (errors.length === 1 && !announce && shape === "tessera") {
+  if (errors.length === 1 && !announce && shape !== "dynamic") {
     return (
       <p id={id} {...rest} className={line}>
         {errors[0]}

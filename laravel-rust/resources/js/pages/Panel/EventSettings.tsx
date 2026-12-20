@@ -43,9 +43,6 @@ type Props = {
 
 type Errors = Record<string, string | undefined>;
 
-const INPUT =
-  "w-full border border-border rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-primary";
-const LABEL = "block text-sm font-medium text-foreground-secondary mb-1";
 const UNPICKED: Picked = { file: null, clear: false };
 
 const choiceOf = (value: boolean | null): string => (value === null ? "" : String(value));
@@ -252,12 +249,10 @@ function Basics({
   return (
     <Card title={t("Basic Information")}>
       <div className="space-y-6">
-        <FieldScope name="name" error={errors.name}>
+        <FieldScope name="name" required error={errors.name}>
           <div>
-            <Label bare className={LABEL}>
-              {t("Event Name")}
-            </Label>
-            <Input bare className={INPUT} defaultValue={settings.name} />
+            <Label look="legacy">{t("Event Name")}</Label>
+            <Input look="legacy" defaultValue={settings.name} />
             <FieldError />
           </div>
         </FieldScope>

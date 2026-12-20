@@ -100,9 +100,7 @@ export default function Avatar({
         onSubmit={(event) => event.preventDefault()}
       >
         <fieldset className="grid auto-cols-fr grid-flow-col gap-2 sm:gap-4">
-          <Legend bare className="sr-only">
-            {t("Avatar")}
-          </Legend>
+          <Legend visuallyHidden>{t("Avatar")}</Legend>
           <Choice
             source="uploaded"
             avatar={avatar}
