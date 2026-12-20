@@ -4,11 +4,12 @@ import { type FormEvent, useState } from "react";
 import type { ImportIntegration } from "../../generated/ImportIntegration";
 import type { ShellProps } from "../../layouts/Shell";
 
-import { Icon } from "../../components/Icon";
 import { checkOutline } from "../../components/icons";
 import { ImportShell, formFields } from "../../components/ImportShell";
 import { translator } from "../../i18n";
 import { type Chrome } from "../../layouts/Panel";
+import { Button } from "../../tessera/Button";
+import { Textarea } from "../../tessera/Textarea";
 
 /** Django's `panel/import-json.html`: the raw recipe, editable. */
 export default function ImportJson({
@@ -25,10 +26,9 @@ export default function ImportJson({
   const { t } = translator(shell.locale);
   const [busy, setBusy] = useState(false);
   const actions = (
-    <button type="submit" form="import-json-form" className="btn btn-primary" disabled={busy}>
-      <Icon icon={checkOutline} className="w-4 h-4" />
-      <span className="btn-label">{t("Save settings")}</span>
-    </button>
+    <Button form="import-json-form" icon={checkOutline} disabled={busy}>
+      {t("Save settings")}
+    </Button>
   );
   return (
     <ImportShell
@@ -53,7 +53,8 @@ export default function ImportJson({
               <label htmlFor="settings_json" className="block text-sm font-medium text-foreground">
                 {t("Import settings (JSON)")}
               </label>
-              <textarea
+              <Textarea
+                bare
                 key={settingsJson}
                 id="settings_json"
                 name="settings_json"

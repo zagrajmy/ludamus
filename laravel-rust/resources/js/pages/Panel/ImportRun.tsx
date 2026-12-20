@@ -17,7 +17,10 @@ import {
 import { ImportShell, formFields } from "../../components/ImportShell";
 import { type Translate, translator } from "../../i18n";
 import { type Chrome } from "../../layouts/Panel";
+import { Pressable } from "../../tessera/Button";
 import { ConfirmDialog } from "../../tessera/Dialog";
+import { HiddenInput, Input } from "../../tessera/Input";
+import { Select } from "../../tessera/Select";
 
 /** Django's `panel/_column_key_picker.html`: chips for a set of sheet columns. */
 function ColumnKeyPicker({
@@ -54,18 +57,17 @@ function ColumnKeyPicker({
                 key={column}
                 className="inline-flex max-w-full items-center gap-1 rounded-full border border-border bg-bg-secondary px-3 py-1 text-sm text-foreground-secondary"
               >
-                <input type="hidden" name={name} value={column} />
+                <HiddenInput name={name} value={column} />
                 <span className="truncate" title={column}>
                   {column}
                 </span>
-                <button
-                  type="button"
+                <Pressable
                   aria-label={t("Remove %(col)s", { col: column })}
                   onClick={() => setChosen((held) => held.filter((kept) => kept !== column))}
                   className="ml-1 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-foreground-muted hover:bg-bg-tertiary hover:text-foreground"
                 >
                   <Icon icon={xMarkOutline} className="w-3 h-3" />
-                </button>
+                </Pressable>
               </li>
             ))}
             {chosen.length === 0 && (
@@ -73,11 +75,11 @@ function ColumnKeyPicker({
             )}
           </ul>
           <div className="flex flex-wrap items-center gap-2">
-            <select
+            <Select
               aria-label={label}
               value={picked}
               onChange={(event) => setPicked(event.target.value)}
-              className="max-w-xs truncate rounded-lg border border-border bg-bg-secondary px-3 py-2 text-sm text-foreground"
+              className="max-w-xs truncate"
             >
               <option value="">{t("Add column…")}</option>
               {offered.map((column) => (
@@ -85,9 +87,8 @@ function ColumnKeyPicker({
                   {column}
                 </option>
               ))}
-            </select>
-            <button
-              type="button"
+            </Select>
+            <Pressable
               className="btn btn-secondary inline-flex items-center"
               onClick={() => {
                 if (picked === "" || chosen.includes(picked)) return;
@@ -97,7 +98,7 @@ function ColumnKeyPicker({
             >
               <Icon icon={plusOutline} className="w-4 h-4 mr-1" />
               {t("Add")}
-            </button>
+            </Pressable>
           </div>
         </div>
       )}
@@ -156,15 +157,14 @@ function RunTab({
     icon: typeof checkOutline,
     { primary = false, confirm = null }: { primary?: boolean; confirm?: string | null } = {},
   ) => (
-    <button
-      type="button"
+    <Pressable
       disabled={busy}
       className={`btn ${primary ? "btn-primary" : "btn-secondary"} flex items-center`}
       onClick={() => (confirm === null ? post(action) : setAsking({ action, message: confirm }))}
     >
       <Icon icon={icon} className="w-4 h-4 mr-2" />
       {label}
-    </button>
+    </Pressable>
   );
   return (
     <div className="space-y-6">
@@ -183,11 +183,12 @@ function RunTab({
               "The 1-indexed sheet row whose cells become the column keys. Row 1 is the first row in the sheet; everything above this row is ignored.",
             )}
           </p>
-          <input
+          <Input
+            bare
             type="number"
             id="header_row"
             name="header_row"
-            defaultValue={Number(state.headerRow)}
+            defaultValue={String(Number(state.headerRow))}
             min={1}
             required
             className="w-32 rounded-lg border border-border bg-bg-secondary px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
@@ -220,14 +221,14 @@ function RunTab({
           t={t}
         />
         <div className="flex justify-end">
-          <button
+          <Pressable
             type="submit"
             disabled={busy}
             className="btn btn-primary inline-flex items-center"
           >
             <Icon icon={checkOutline} className="w-4 h-4 mr-1" />
             {t("Save settings")}
-          </button>
+          </Pressable>
         </div>
       </form>
       <div className="card max-w-3xl divide-y divide-border">

@@ -11,6 +11,8 @@ import { arrowPathOutline } from "../../components/icons";
 import { ImportShell } from "../../components/ImportShell";
 import { type Translate, translator } from "../../i18n";
 import { type Chrome } from "../../layouts/Panel";
+import { Button, Pressable } from "../../tessera/Button";
+import { Input } from "../../tessera/Input";
 
 const STATUSES = ["all", "skipped", "success"] as const;
 
@@ -83,17 +85,17 @@ function LogTab({
           <label htmlFor="log-search" className="sr-only">
             {t("Search by title or display name")}
           </label>
-          <input
+          <Input
             type="search"
             id="log-search"
             name="search"
             defaultValue={state.search}
             placeholder={t("Search title or display name")}
-            className="w-auto rounded-lg border border-border bg-bg-secondary px-3 py-2 text-sm text-foreground placeholder:text-foreground-muted"
+            className="w-auto"
           />
-          <button type="submit" className="btn btn-secondary text-sm">
+          <Button variant="secondary" size="btn" className="text-sm">
             {t("Search")}
-          </button>
+          </Button>
           {state.search !== "" && (
             <Link
               className="text-sm text-foreground-muted underline"
@@ -139,15 +141,14 @@ function LogTab({
                       </pre>
                     </details>
                   </div>
-                  <button
-                    type="button"
+                  <Pressable
                     disabled={busy}
                     onClick={() => act("retry-entry", entry)}
                     className="btn btn-secondary inline-flex shrink-0 items-center"
                   >
                     <Icon icon={arrowPathOutline} className="w-4 h-4 mr-1" />
                     {t("Retry")}
-                  </button>
+                  </Pressable>
                 </div>
               </li>
             ))}
@@ -185,15 +186,14 @@ function LogTab({
                       >
                         {t("View proposal")}
                       </Link>
-                      <button
-                        type="button"
+                      <Pressable
                         disabled={busy}
                         onClick={() => act("reimport-entry", entry)}
                         className="btn btn-secondary inline-flex items-center"
                       >
                         <Icon icon={arrowPathOutline} className="w-4 h-4 mr-1" />
                         {t("Reimport")}
-                      </button>
+                      </Pressable>
                     </div>
                   )}
                 </div>
