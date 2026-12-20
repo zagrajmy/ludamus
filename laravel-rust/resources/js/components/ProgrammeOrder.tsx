@@ -3,6 +3,7 @@ import { type DragEvent, type KeyboardEvent, useRef, useState } from "react";
 
 import type { ProgrammeSpace as Row } from "../generated/ProgrammeSpace";
 
+import { Pressable } from "../tessera/Button";
 import { Icon } from "./Icon";
 import { bars3Outline, calendarDaysOutline, mapPinMini, userMini } from "./icons";
 
@@ -156,8 +157,7 @@ export function ProgrammeOrder({ rows, base, t }: { rows: Row[]; base: string; t
             onDragEnd={onDragEnd}
           >
             {movable ? (
-              <button
-                type="button"
+              <Pressable
                 className="icon-btn icon-btn-clear shrink-0 cursor-grab text-foreground-muted active:cursor-grabbing"
                 aria-label={fill(t("Reorder %(name)s in the programme — use the arrow keys"), {
                   name: row.name,
@@ -165,7 +165,7 @@ export function ProgrammeOrder({ rows, base, t }: { rows: Row[]; base: string; t
                 onKeyDown={(event) => onKeyDown(event, index)}
               >
                 <Icon icon={bars3Outline} className="size-4" />
-              </button>
+              </Pressable>
             ) : (
               <Icon icon={mapPinMini} className="size-4 shrink-0 text-foreground-muted" />
             )}
