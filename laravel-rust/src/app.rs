@@ -46,6 +46,7 @@ pub fn configure() -> ApplicationBuilder {
         })
         .with_errors(|errors, _| {
             errors.report_all(crate::analytics::keep_fault);
+            errors.respond(crate::http::middleware::mark_raised_not_found);
         })
         .with_migrations(migrations())
         .with_ticks(|ticks, config| schedule_ticks(ticks, crate::rollout::poll_interval(config)))
@@ -95,6 +96,7 @@ pub fn configure() -> ApplicationBuilder {
                 web.prepend(crate::wide_event::NoteRoute);
                 web.append(crate::http::middleware::KeepFlash);
                 web.append(inertia::middleware(HandleInertiaRequests));
+                web.append(crate::http::middleware::FramedNotFound);
                 web.append(crate::analytics::BrowserPrivacy);
             });
         })

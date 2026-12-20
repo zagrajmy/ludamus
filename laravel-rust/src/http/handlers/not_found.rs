@@ -1,6 +1,5 @@
-//! Django's `404_dynamic.html` for an address no route answers: the missing-page copy inside
-//! the navbar and the footer. A 404 a handler raises is drawn by the framework's error page,
-//! which has no request to load the navbar from.
+//! Django's `404_dynamic.html`: the missing-page copy inside the navbar and the footer, for an
+//! address no route answers and, through `FramedNotFound`, for a 404 a handler raises.
 
 use laravel::inertia::{self, props};
 use laravel::prelude::*;

@@ -4675,6 +4675,37 @@ mod panel {
     }
 
     #[laravel::test(app = panel_app)]
+    async fn a_404_a_page_raises_is_drawn_inside_the_navbar_and_footer(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        let missing = app
+            .get("/staff/cases/")
+            .header("host", HOST)
+            .cookie("sessionid", SESSION_KEY)
+            .await;
+        missing.assert_status(404);
+        let page = missing.assert_inertia().page().clone();
+        assert_eq!(page.component, "Error");
+        assert!(
+            page.props["shell"].is_object(),
+            "the missing-page copy comes with the shell, as Django's handler404 draws it"
+        );
+        assert!(
+            missing.headers().get_all("set-cookie").iter().any(|cookie| cookie
+                .to_str()
+                .is_ok_and(|cookie| cookie.starts_with("ludamus.privacy="))),
+            "the privacy band still reaches the browser, so the consent banner can ask"
+        );
+        app.get("/staff/cases/")
+            .header("host", HOST)
+            .header("accept", "application/json")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_status(404)
+            .assert_json_path("message", "Not Found");
+        Ok(())
+    }
+
+    #[laravel::test(app = panel_app)]
     async fn the_language_address_opened_without_a_choice_goes_to_a_page_of_this_host(
         app: Application,
     ) -> laravel::Result<()> {
