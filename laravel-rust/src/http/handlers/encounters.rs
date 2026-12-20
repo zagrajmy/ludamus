@@ -751,28 +751,30 @@ fn person(name: &str, email: &str) -> EncounterPerson {
     }
 }
 
-/// The encounter's time as the page states it: one date when it ends the day it starts.
+/// Django's `format_datetime_range`, or the start's `DATE_FORMAT, TIME_FORMAT` when there is no end.
 fn when(context: &Context, row: &EncounterRow) -> String {
     let locale = context.locale;
-    let local_start = context.local(&row.start_time);
-    match (
-        local_start.as_ref(),
-        row.end_time.as_deref().and_then(|end| context.local(end)),
-    ) {
-        (Some(start), Some(end)) if start.date() == end.date() => format!(
-            "{}, {}–{}",
-            crate::dates::render(locale, start, "j F Y"),
-            crate::dates::render(locale, start, "H:i"),
-            crate::dates::render(locale, &end, "H:i"),
+    let Some(start) = context.local(&row.start_time) else {
+        return String::new();
+    };
+    match row.end_time.as_deref().and_then(|end| context.local(end)) {
+        Some(end) => {
+            let now = context.now.to_zoned_datetime(context.zone.clone());
+            crate::dates::range_label(locale, &start, &end, &now)
+        }
+        None => format!(
+            "{}, {}",
+            crate::dates::render(locale, &start, crate::dates::date_format(locale)),
+            crate::dates::render(locale, &start, crate::dates::time_format(locale)),
         ),
-        (Some(start), Some(end)) => format!(
-            "{} – {}",
-            crate::dates::render(locale, start, "j F Y, H:i"),
-            crate::dates::render(locale, &end, "j F Y, H:i"),
-        ),
-        (Some(start), None) => crate::dates::render(locale, start, "j F Y, H:i"),
-        (None, _) => String::new(),
     }
+}
+
+/// Django's `start_time|date:"DATETIME_FORMAT"`, the time line of the "Copy info" text.
+fn share_when(context: &Context, row: &EncounterRow) -> String {
+    context.local(&row.start_time).map_or_else(String::new, |start| {
+        crate::dates::render(context.locale, &start, crate::dates::datetime_format(context.locale))
+    })
 }
 
 /// Where the viewer stands with the encounter: its organizer outranks a signup.
@@ -823,7 +825,7 @@ pub(crate) async fn show(Params(code): Params<String>, request: Request) -> lara
     let shell = shell(&context).await?;
     let encounter = EncounterDetail {
         creator_discord: discord_username(row.creator_id).await?,
-        share_info: share_info(&row, &when, &share_url),
+        share_info: share_info(&row, &share_when(&context, &row), &share_url),
         qr_url: format!("/e/{}/qr.svg", row.share_code),
         edit_url: format!("/encounters/{}/edit/", row.id),
         delete_url: format!("/encounters/{}/do/delete", row.id),

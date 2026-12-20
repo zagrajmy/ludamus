@@ -1344,14 +1344,6 @@ pub(crate) struct ImportLogState {
     error_count: usize,
 }
 
-/// Django's `DATETIME_FORMAT` in the reader's language.
-const fn datetime_format(locale: crate::http::context::Locale) -> &'static str {
-    match locale {
-        crate::http::context::Locale::En => "N j, Y, P",
-        crate::http::context::Locale::Pl => "j E Y H:i",
-    }
-}
-
 /// The integration's log entries whose title or display name holds `search` (Django's
 /// `icontains`), newest first.
 async fn log_rows(integration_id: i64, search: &str) -> laravel::Result<Vec<LogRow>> {
@@ -1387,7 +1379,7 @@ async fn log_state(panel: &Panel, integration_id: i64) -> laravel::Result<Import
     let search = query_value(&pairs, "search");
     let focus = parse_id(Some(&query_value(&pairs, "focus")));
     let rows = log_rows(integration_id, &search).await?;
-    let format = datetime_format(panel.context.locale);
+    let format = crate::dates::datetime_format(panel.context.locale);
     let item = |row: &LogRow| ImportLogItem {
         id: row.id,
         row_number: row.row_index.saturating_add(1),

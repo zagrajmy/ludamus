@@ -10,16 +10,17 @@ import {
   arrowDownTrayMini,
   calendarDaysMini,
   calendarMini,
-  checkCircleMini,
+  calendarOutline,
+  checkCircleOutline,
   checkMini,
   clipboardDocumentSolid,
-  mapPinMini,
+  mapPinOutline,
   pencilSquareMini,
-  puzzlePieceMini,
+  puzzlePieceOutline,
   qrCodeMini,
   shareMini,
   trashMini,
-  usersMini,
+  usersOutline,
 } from "../components/icons";
 import { translator } from "../i18n";
 import { useConfirm } from "../layouts/Profile";
@@ -336,7 +337,7 @@ function SignedUp({ encounter, t }: { encounter: EncounterDetail; t: T }) {
     <div className="card">
       <div className="card-body py-4">
         <div className="flex items-center justify-center gap-2 text-success">
-          <Icon icon={checkCircleMini} className="h-5 w-5" />
+          <Icon icon={checkCircleOutline} className="h-5 w-5" />
           <span className="font-medium text-sm">{t("You're signed up!")}</span>
         </div>
         <div className="mt-3" hidden={saved}>
@@ -464,19 +465,19 @@ export default function Encounter({
           <Heading encounter={encounter} t={t} />
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {encounter.game !== "" && (
-              <Fact icon={puzzlePieceMini} label={t("Game")}>
+              <Fact icon={puzzlePieceOutline} label={t("Game")}>
                 {encounter.game}
               </Fact>
             )}
-            <Fact icon={calendarMini} label={t("When")}>
+            <Fact icon={calendarOutline} label={t("When")}>
               <time dateTime={encounter.startIso}>{encounter.when}</time>
             </Fact>
             {encounter.place !== "" && (
-              <Fact icon={mapPinMini} label={t("Where")}>
+              <Fact icon={mapPinOutline} label={t("Where")}>
                 {encounter.place}
               </Fact>
             )}
-            <Fact icon={usersMini} label={t("Spots")} tone={spotsTone}>
+            <Fact icon={usersOutline} label={t("Spots")} tone={spotsTone}>
               {spots}
             </Fact>
           </div>

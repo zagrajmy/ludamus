@@ -138,6 +138,14 @@ pub(crate) const fn date_format(locale: Locale) -> &'static str {
     }
 }
 
+/// Django's `DATETIME_FORMAT`.
+pub(crate) const fn datetime_format(locale: Locale) -> &'static str {
+    match locale {
+        Locale::En => "N j, Y, P",
+        Locale::Pl => "j E Y H:i",
+    }
+}
+
 /// Django's `TIME_FORMAT`.
 pub(crate) const fn time_format(locale: Locale) -> &'static str {
     match locale {

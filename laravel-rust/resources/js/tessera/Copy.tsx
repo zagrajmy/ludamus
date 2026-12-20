@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { Icon } from "../components/Icon";
-import { clipboardDocumentOutline } from "../components/icons";
+import { clipboardDocumentOutline, clipboardOutline } from "../components/icons";
 import { useT } from "../i18n";
 import { Pressable } from "./Button";
 import { cx } from "./cx";
@@ -134,7 +134,7 @@ export function Copy({
       {variant === "chip" && (
         <>
           <code className="text-foreground text-box-trim-both">{text}</code>
-          <Icon icon={clipboardDocumentOutline} className="shrink-0 size-4 text-foreground-muted" />
+          <Icon icon={clipboardOutline} className="size-4 text-foreground-muted" />
         </>
       )}
       {variant === "icon" && <Icon icon={clipboardDocumentOutline} className={iconClassName} />}
