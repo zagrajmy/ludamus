@@ -309,6 +309,7 @@ export default function Enroll({
                     </label>
                     <span className="shrink-0">
                       <Stepper
+                        id="id_guests"
                         name="guests"
                         label={t("Guests without an account")}
                         initial={String(guests)}
