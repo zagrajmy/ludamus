@@ -4,7 +4,6 @@ import type { Session } from "./schedule";
 
 import { toggleBookmark, useBookmark } from "../../bookmarks";
 import { useT } from "../../i18n";
-import { ToggleButton } from "../../tessera/Toggle";
 import { Icon } from "../Icon";
 import { bookmarkOutline, bookmarkSolid } from "../icons";
 
@@ -23,11 +22,14 @@ export function Bookmark({ session, wrapper }: { session: Session; wrapper: stri
   if (signedIn) {
     return (
       <span className={`bookmark-affordance print:hidden ${wrapper}`}>
-        <ToggleButton
+        {/* tessera-lint: native — one per session on the public schedule; Django's `_bookmark` is
+            a plain button, and a ui-sdk toggle per session triples the server render's cost. */}
+        <button
+          type="button"
           data-bookmark-toggle=""
           data-session-id={session.id}
-          pressed={bookmarked}
-          onPressedChange={() => void toggleBookmark(session)}
+          aria-pressed={bookmarked}
+          onClick={() => void toggleBookmark(session)}
           className={`${TOGGLE}${bookmarked ? ` ${CORAL}` : ""}`}
         >
           <Icon
@@ -41,7 +43,7 @@ export function Bookmark({ session, wrapper }: { session: Session; wrapper: stri
           >
             {count}
           </span>
-        </ToggleButton>
+        </button>
       </span>
     );
   }

@@ -1,3 +1,4 @@
+import { Toggle } from "@ui-sdk/react/toggle";
 import { useState } from "react";
 
 import type { CategoryPromotionMode as PromotionMode } from "../generated/CategoryPromotionMode";
@@ -10,7 +11,6 @@ import { HiddenInput, Input } from "../tessera/Input";
 import { Legend } from "../tessera/Label";
 import { ChoiceList, ChoiceOption } from "../tessera/Radio";
 import { Select } from "../tessera/Select";
-import { ToggleButton } from "../tessera/Toggle";
 import { Icon } from "./Icon";
 import { chevronDownMini, chevronUpMini, plusMini, plusOutline, xMarkMini } from "./icons";
 
@@ -290,13 +290,13 @@ export function SessionFieldPicker({
                   {select(field)}
                   <div className="field-controls flex items-center gap-1">
                     {field.canBeRequired ? (
-                      <ToggleButton
+                      <Toggle
                         pressed={required}
                         onPressedChange={() => choose(field, required ? "optional" : "required")}
                         className={`toggle-req ${required ? BADGE_ON : BADGE_OFF} transition`}
                       >
                         {required ? t("Required") : t("Optional")}
-                      </ToggleButton>
+                      </Toggle>
                     ) : (
                       <span className={`optional-label ${BADGE_OFF}`}>{t("Optional")}</span>
                     )}
