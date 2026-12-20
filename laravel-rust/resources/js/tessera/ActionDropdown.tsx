@@ -1,3 +1,4 @@
+import { router } from "@inertiajs/react";
 import {
   type ComponentProps,
   type MouseEvent as ReactMouseEvent,
@@ -119,6 +120,13 @@ function wire(parts: Parts, hover: boolean) {
       toggle(parts, false, false);
     }
   };
+  // NOTE: Django's menus close when the next page loads; an Inertia visit keeps this one mounted.
+  const onVisit = () => {
+    if (!isOpen()) return;
+    if (panel.contains(document.activeElement)) button.focus({ preventScroll: true });
+    toggle(parts, false, false);
+  };
+  const stopListening = router.on("start", onVisit);
   button.addEventListener("click", onClick);
   button.addEventListener("pointerenter", onEnter);
   root.addEventListener("pointerleave", onLeave);
@@ -132,6 +140,7 @@ function wire(parts: Parts, hover: boolean) {
     document.removeEventListener("keydown", onKey);
     document.removeEventListener("click", onOutsideClick);
     document.removeEventListener("focusin", onFocusIn);
+    stopListening();
     release(panel);
   };
 }
@@ -158,7 +167,8 @@ function useMenu(hover: boolean) {
 }
 
 type Props = {
-  id: string;
+  /** The panel's id, which the button's `aria-controls` names; Django's row menus give none. */
+  id?: string;
   label: string;
   buttonClass: string;
   button: ReactNode;
@@ -166,6 +176,12 @@ type Props = {
   origin?: string;
   /** Where the panel sits under the button; `absolute right-0 top-full mt-2 z-50` unless given. */
   panelClass?: string;
+  /** The wrapper's classes; `relative` unless given. */
+  rootClass?: string;
+  /** Django's `aria-haspopup="true"` on the button, which some templates write. */
+  haspopup?: boolean;
+  /** The surface's `--shadow-elevated`; off where the template gives the surface its own. */
+  elevated?: boolean;
   /** Opens on hover-capable pointers; `corridor` bridges the gap down to the panel. */
   hover?: boolean;
   corridor?: ReactNode;
@@ -179,11 +195,12 @@ type Props = {
 export function DisclosureMenu(props: Props) {
   const { rootRef, buttonRef, panelRef, surfaceRef } = useMenu(props.hover ?? false);
   return (
-    <div ref={rootRef} className="relative">
+    <div ref={rootRef} className={props.rootClass ?? "relative"}>
       <button
         ref={buttonRef}
         type="button"
         aria-controls={props.id}
+        aria-haspopup={props.haspopup ? "true" : undefined}
         aria-expanded="false"
         aria-label={props.label}
         className={props.buttonClass}
@@ -200,7 +217,7 @@ export function DisclosureMenu(props: Props) {
         <div
           ref={surfaceRef}
           data-menu-surface=""
-          style={{ boxShadow: "var(--shadow-elevated)" }}
+          style={props.elevated === false ? undefined : { boxShadow: "var(--shadow-elevated)" }}
           className={`${props.surfaceClass} ${props.origin ?? "origin-top-right"} ${surfaceMotion}`}
         >
           {props.children}

@@ -1,13 +1,5 @@
 import { router } from "@inertiajs/react";
-import {
-  AlertDialog,
-  AlertDialogBackdrop,
-  AlertDialogClose,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogTitle,
-} from "@ui-sdk/react/alert-dialog";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useState } from "react";
 
 import type { ProgrammeSpace } from "../../generated/ProgrammeSpace";
 import type { VenueNode as Node } from "../../generated/VenueNode";
@@ -22,7 +14,6 @@ import {
   clipboardDocumentOutline,
   documentDuplicateOutline,
   ellipsisHorizontalOutline,
-  exclamationTriangleOutline,
   mapPinMini,
   pencilSquareOutline,
   plusOutline,
@@ -41,7 +32,9 @@ import {
 } from "../../components/VenueTree";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout, TabShell } from "../../layouts/Panel";
-import { pinIfClipped } from "../../menu-pin";
+import { DisclosureMenu } from "../../tessera/ActionDropdown";
+import { Button, Pressable } from "../../tessera/Button";
+import { ConfirmDialog } from "../../tessera/Dialog";
 import { InfoPopover } from "../../tessera/InfoPopover";
 
 type T = ReturnType<typeof translator>;
@@ -56,7 +49,10 @@ function fill(template: string, values: Record<string, string>) {
   );
 }
 
-/** Django's `data-menu`: a button that shows its panel until a click lands elsewhere. */
+const MENU_ITEM =
+  "flex items-center px-4 py-2 text-sm text-foreground-secondary hover:bg-bg-tertiary";
+
+/** Django's `data-menu` row menu of `panel/_space_tree_node.html`. */
 function RowMenu({
   node,
   base,
@@ -70,97 +66,53 @@ function RowMenu({
   onDelete: (node: Node) => void;
   t: T;
 }) {
-  const [open, setOpen] = useState(false);
-  const root = useRef<HTMLDivElement>(null);
-  const button = useRef<HTMLButtonElement>(null);
-  const panel = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    if (!open || !panel.current || !button.current) return undefined;
-    return pinIfClipped(panel.current, button.current, () => setOpen(false));
-  }, [open]);
-  useEffect(() => {
-    if (!open) return undefined;
-    const close = (event: Event) => {
-      if (
-        event instanceof KeyboardEvent
-          ? event.key === "Escape"
-          : !root.current?.contains(event.target as globalThis.Node)
-      ) {
-        setOpen(false);
-      }
-    };
-    document.addEventListener("click", close);
-    document.addEventListener("keydown", close);
-    return () => {
-      document.removeEventListener("click", close);
-      document.removeEventListener("keydown", close);
-    };
-  }, [open]);
   return (
-    <div className="relative inline-block" data-menu ref={root}>
-      <button
-        ref={button}
-        type="button"
-        data-menu-button
-        className={ICON_BUTTON}
-        aria-haspopup="true"
-        aria-expanded={open}
-        aria-label={fill(t.t("More actions for %(name)s"), { name: node.name })}
-        onClick={() => setOpen(!open)}
+    <DisclosureMenu
+      label={fill(t.t("More actions for %(name)s"), { name: node.name })}
+      rootClass="relative inline-block"
+      haspopup
+      buttonClass={ICON_BUTTON}
+      button={<Icon icon={ellipsisHorizontalOutline} className="w-4 h-4" />}
+      panelClass="absolute right-0 z-10 mt-2"
+      surfaceClass="w-44 rounded-lg border border-border bg-bg-secondary shadow-lg"
+      elevated={false}
+    >
+      <form
+        method="post"
+        action={`${base}/${node.id}/do/duplicate`}
+        onSubmit={(event) => {
+          event.preventDefault();
+          router.post(`${base}/${node.id}/do/duplicate`);
+        }}
       >
-        <Icon icon={ellipsisHorizontalOutline} className="w-4 h-4" />
-      </button>
-      <div ref={panel} data-menu-panel hidden={!open} className="absolute right-0 z-10 mt-2">
-        <div className="w-44 rounded-lg border border-border bg-bg-secondary shadow-lg">
-          <form
-            method="post"
-            action={`${base}/${node.id}/do/duplicate`}
-            onSubmit={(event) => {
-              event.preventDefault();
-              setOpen(false);
-              router.post(`${base}/${node.id}/do/duplicate`);
-            }}
-          >
-            <CsrfField />
-            <button
-              type="submit"
-              className="flex w-full items-center rounded-t-lg px-4 py-2 text-sm text-foreground-secondary hover:bg-bg-tertiary"
-            >
-              <Icon icon={documentDuplicateOutline} className="mr-2 w-4 h-4" />
-              {t.t("Duplicate")}
-            </button>
-          </form>
-          {canCopy && (
-            <a
-              href={`${base}/${node.id}/do/copy`}
-              className="flex items-center px-4 py-2 text-sm text-foreground-secondary hover:bg-bg-tertiary"
-            >
-              <Icon icon={clipboardDocumentOutline} className="mr-2 w-4 h-4" />
-              {t.t("Copy to event")}
-            </a>
-          )}
-          <hr className="my-1" />
-          {node.undeletable ? (
-            <p className="flex items-center px-4 py-2 text-sm text-foreground-muted">
-              <Icon icon={trashOutline} className="mr-2 w-4 h-4 opacity-60" />
-              {t.t("Has scheduled sessions")}
-            </p>
-          ) : (
-            <button
-              type="button"
-              onClick={() => {
-                setOpen(false);
-                onDelete(node);
-              }}
-              className="flex w-full items-center rounded-b-lg px-4 py-2 text-sm text-danger hover:bg-danger-bg"
-            >
-              <Icon icon={trashOutline} className="mr-2 w-4 h-4" />
-              {t.t("Delete")}
-            </button>
-          )}
-        </div>
-      </div>
-    </div>
+        <CsrfField />
+        <Pressable type="submit" className={`${MENU_ITEM} w-full rounded-t-lg`}>
+          <Icon icon={documentDuplicateOutline} className="mr-2 w-4 h-4" />
+          {t.t("Duplicate")}
+        </Pressable>
+      </form>
+      {canCopy && (
+        <a href={`${base}/${node.id}/do/copy`} className={MENU_ITEM}>
+          <Icon icon={clipboardDocumentOutline} className="mr-2 w-4 h-4" />
+          {t.t("Copy to event")}
+        </a>
+      )}
+      <hr className="my-1" />
+      {node.undeletable ? (
+        <p className="flex items-center px-4 py-2 text-sm text-foreground-muted">
+          <Icon icon={trashOutline} className="mr-2 w-4 h-4 opacity-60" />
+          {t.t("Has scheduled sessions")}
+        </p>
+      ) : (
+        <Pressable
+          onClick={() => onDelete(node)}
+          className="flex w-full items-center rounded-b-lg px-4 py-2 text-sm text-danger hover:bg-danger-bg"
+        >
+          <Icon icon={trashOutline} className="mr-2 w-4 h-4" />
+          {t.t("Delete")}
+        </Pressable>
+      )}
+    </DisclosureMenu>
   );
 }
 
@@ -208,8 +160,7 @@ function SpaceNode({
       <div className="group flex items-center justify-between gap-2 rounded-lg px-1.5 py-1 hover:bg-bg-tertiary">
         <div className="flex min-w-0 flex-1 items-center gap-2">
           {isLeaf ? (
-            <button
-              type="button"
+            <Pressable
               data-drag-handle
               className={HANDLE_CLASS}
               aria-describedby="space-reorder-keys"
@@ -217,10 +168,9 @@ function SpaceNode({
               {...keys}
             >
               <Icon icon={bars3Outline} className="w-4 h-4" />
-            </button>
+            </Pressable>
           ) : (
-            <button
-              type="button"
+            <Pressable
               data-drag-handle
               className={HANDLE_CLASS}
               aria-expanded={expanded}
@@ -231,7 +181,7 @@ function SpaceNode({
               {...keys}
             >
               <Icon icon={bars3Outline} className="w-4 h-4" />
-            </button>
+            </Pressable>
           )}
           {isLeaf ? (
             <>
@@ -303,16 +253,16 @@ function SpaceNode({
             </a>
           ) : (
             <>
-              <button
-                type="button"
+              <Pressable
                 className={ICON_BUTTON}
-                aria-disabled="true"
+                disabled
+                focusableWhenDisabled
                 title={context.noChildrenReason}
                 aria-describedby={`no-children-${node.id}`}
                 aria-label={fill(t.t("Add a space inside %(name)s"), { name: node.name })}
               >
                 <Icon icon={plusOutline} className="w-4 h-4" />
-              </button>
+              </Pressable>
               <span id={`no-children-${node.id}`} className="sr-only">
                 {context.noChildrenReason}
               </span>
@@ -374,10 +324,9 @@ export default function Venues({
   const base = `/panel/event/${chrome.event.slug}/venues`;
   const [doomed, setDoomed] = useState<Node | null>(null);
   const create = (
-    <a href={`${base}/create/`} className="btn btn-primary px-4 py-2 text-sm">
-      <Icon icon={plusOutline} className="w-4 h-4" />
-      <span className="btn-label">{t.t("New top-level space")}</span>
-    </a>
+    <Button href={`${base}/create/`} icon={plusOutline}>
+      {t.t("New top-level space")}
+    </Button>
   );
   const tabs = [
     { key: "layout", href: `${base}/`, label: t.t("Physical layout"), active: view === "layout" },
@@ -474,40 +423,15 @@ export default function Venues({
           <VenuePathPreviews path={preview} t={t.t} n={t.n} />
         )}
       </TabShell>
-      <AlertDialog
+      <ConfirmDialog
         open={doomed !== null}
-        onOpenChange={(open) => (open ? undefined : setDoomed(null))}
-      >
-        <AlertDialogBackdrop className="fixed inset-0 z-40 bg-neutral-950/50" />
-        <AlertDialogContent className="fixed left-1/2 top-1/3 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 rounded-xl border border-border bg-bg-secondary p-0 shadow-(--shadow-elevated)">
-          <div className="flex items-start gap-3 px-6 py-4">
-            <span className="mt-0.5 flex-shrink-0 text-danger">
-              <Icon icon={exclamationTriangleOutline} className="w-6 h-6" />
-            </span>
-            <div>
-              <AlertDialogTitle className="font-semibold text-foreground">
-                {t.t("Please confirm")}
-              </AlertDialogTitle>
-              <AlertDialogDescription className="mt-1 text-sm text-foreground-secondary text-pretty">
-                {t.t("Delete this space and everything inside it?")}
-              </AlertDialogDescription>
-            </div>
-          </div>
-          <div className="flex justify-end gap-2 px-6 pb-4">
-            <AlertDialogClose className="btn btn-secondary px-4 py-2 text-sm">
-              {t.t("Cancel")}
-            </AlertDialogClose>
-            <AlertDialogClose
-              className="btn btn-danger"
-              onClick={() => {
-                if (doomed) router.post(`${base}/${doomed.id}/do/delete`);
-              }}
-            >
-              {t.t("Confirm")}
-            </AlertDialogClose>
-          </div>
-        </AlertDialogContent>
-      </AlertDialog>
+        message={t.t("Delete this space and everything inside it?")}
+        labels={{ title: t.t("Please confirm"), cancel: t.t("Cancel"), confirm: t.t("Confirm") }}
+        onClose={() => setDoomed(null)}
+        onConfirm={() => {
+          if (doomed) router.post(`${base}/${doomed.id}/do/delete`);
+        }}
+      />
     </PanelLayout>
   );
 }
