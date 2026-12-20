@@ -84,7 +84,9 @@ class EncounterReplyService(EncounterReplyServiceProtocol):
             match reply.partstat:
                 case PartStat.ACCEPTED:
                     return self._accept(
-                        encounter=encounter, email=reply.attendee_email, user=user
+                        encounter=self._encounters.lock(encounter.pk),
+                        email=reply.attendee_email,
+                        user=user,
                     )
                 case PartStat.DECLINED:
                     return self._decline(

@@ -336,13 +336,12 @@ class EncounterService(EncounterServiceProtocol):
     def rsvp(
         self, *, share_code: str, sphere_id: int, user_id: int, ip_address: str
     ) -> RSVPOutcome:
-        # atomic() groups the checks and the insert in one transaction but
-        # does not serialize concurrent signups: two requests can both pass
-        # the capacity check and overshoot max_participants. Full enforcement
-        # needs a row lock (select_for_update) on the encounter, which needs
-        # a repo method in pacts/encounter.py — held by open PRs.
         with self._transaction.atomic():
-            encounter = self._encounters.read_by_share_code(share_code, sphere_id)
+            # NOTE: the row lock makes signups for one encounter take turns,
+            # so the room check and the insert see every earlier signup.
+            encounter = self._encounters.lock(
+                self._encounters.read_by_share_code(share_code, sphere_id).pk
+            )
             if self._guests.recently_rsvpd(ip_address):
                 return RSVPOutcome.THROTTLED
             if self._rsvps.user_has_rsvpd(encounter.pk, user_id):
