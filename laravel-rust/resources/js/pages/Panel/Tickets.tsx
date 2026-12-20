@@ -10,15 +10,16 @@ import type { TicketTypeRow } from "../../generated/TicketTypeRow";
 import type { ShellProps } from "../../layouts/Shell";
 
 import { CsrfField } from "../../components/CsrfField";
-import { Icon } from "../../components/Icon";
-import { plusOutline } from "../../components/icons";
+import { banknotesOutline, plusOutline } from "../../components/icons";
 import { type Translate, translator } from "../../i18n";
 import { type Chrome, PanelLayout } from "../../layouts/Panel";
+import { Button } from "../../tessera/Button";
 import { ConfirmDialog } from "../../tessera/Dialog";
+import { HiddenInput } from "../../tessera/Input";
+import { Table } from "../../tessera/Table";
 
 const th = "px-4 py-3 text-sm font-medium text-foreground-secondary";
 const cell = "px-4 py-4 text-sm";
-const small = "btn btn-secondary px-3 py-1.5 text-xs gap-1.5 rounded-xl";
 
 function Stat({ value, label }: { value: string | number; label: string }) {
   return (
@@ -52,10 +53,9 @@ function StatusBadge({ status, tr }: { status: LedgerStatus; tr: Translate }) {
 
 function AddLink({ href, label }: { href: string; label: string }) {
   return (
-    <a href={href} className="btn btn-primary">
-      <Icon icon={plusOutline} className="w-4 h-4" />
-      <span className="btn-label">{label}</span>
-    </a>
+    <Button href={href} icon={plusOutline}>
+      {label}
+    </Button>
   );
 }
 
@@ -118,12 +118,10 @@ export default function Tickets({
               {canManage && (
                 <form method="post" action="/multiverse/panel/billing/do/connect" className="mt-5">
                   <CsrfField />
-                  <input type="hidden" name="next" value={next} />
-                  <button type="submit" className="btn btn-secondary">
-                    <span className="btn-label">
-                      {incomplete ? t("Continue Stripe setup") : t("Connect Stripe")}
-                    </span>
-                  </button>
+                  <HiddenInput name="next" value={next} />
+                  <Button variant="secondary" icon={banknotesOutline}>
+                    {incomplete ? t("Continue Stripe setup") : t("Connect Stripe")}
+                  </Button>
                 </form>
               )}
             </div>
@@ -155,94 +153,97 @@ export default function Tickets({
             {t("Ticket types")}
           </h2>
           {rows.length > 0 ? (
-            <div className="overflow-x-auto rounded-lg border border-border">
-              <table className="min-w-full divide-y divide-border">
-                <thead className="bg-bg-secondary">
-                  <tr>
-                    <th scope="col" className={`${th} text-left`}>
-                      {t("Ticket")}
-                    </th>
-                    <th scope="col" className={`${th} text-right`}>
-                      {t("Price")}
-                    </th>
-                    <th scope="col" className={`${th} text-right`}>
-                      {t("You keep (est.)")}
-                    </th>
-                    <th scope="col" className={`${th} text-right`}>
-                      {t("Sold")}
-                    </th>
-                    <th scope="col" className={`${th} text-left`}>
-                      {t("On sale")}
-                    </th>
-                    <th scope="col" className="px-4 py-3 text-right">
-                      <span className="sr-only">{t("Actions")}</span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border bg-bg-primary">
-                  {rows.map((row) => (
-                    <tr key={row.id} className="hover:bg-bg-tertiary">
-                      <td className={`${cell} text-foreground`}>
-                        <div className="font-medium wrap-anywhere">{row.name}</div>
-                        {row.description !== "" && (
-                          <div className="mt-0.5 text-foreground-muted line-clamp-2">
-                            {row.description}
-                          </div>
-                        )}
-                      </td>
-                      <td className={`${cell} text-right tabular-nums whitespace-nowrap`}>
-                        {row.price}
-                      </td>
-                      <td
-                        className={`${cell} text-right tabular-nums whitespace-nowrap text-foreground-muted`}
-                      >
-                        {row.net}
-                      </td>
-                      <td className={`${cell} text-right tabular-nums whitespace-nowrap`}>
-                        {row.sold}
-                        {row.quantity !== null && ` / ${row.quantity}`}
-                        {row.held > 0 && (
-                          <div className="text-xs text-foreground-muted">
-                            {n("%(counter)s in checkout", "%(counter)s in checkout", row.held, {
-                              counter: row.held,
-                            })}
-                          </div>
-                        )}
-                      </td>
-                      <td className={`${cell} text-foreground-muted`}>
-                        {row.opens !== null && (
-                          <>
-                            {row.opens}
-                            <br />
-                          </>
-                        )}
-                        {row.closes}
-                      </td>
-                      <td className="px-4 py-4">
-                        <div className="flex items-center justify-end gap-2 whitespace-nowrap">
-                          <a href={`${base}/${row.id}/edit/`} className={small} data-row-action>
-                            <span className="btn-label">{t("Edit")}</span>
-                          </a>
-                          <form method="post" action={`${base}/${row.id}/do/archive`}>
-                            <CsrfField />
-                            <button
-                              type="submit"
-                              className={small}
-                              onClick={(event) => {
-                                event.preventDefault();
-                                router.post(`${base}/${row.id}/do/archive`);
-                              }}
-                            >
-                              <span className="btn-label">{t("Take off sale")}</span>
-                            </button>
-                          </form>
+            <Table>
+              <thead className="bg-bg-secondary">
+                <tr>
+                  <th scope="col" className={`${th} text-left`}>
+                    {t("Ticket")}
+                  </th>
+                  <th scope="col" className={`${th} text-right`}>
+                    {t("Price")}
+                  </th>
+                  <th scope="col" className={`${th} text-right`}>
+                    {t("You keep (est.)")}
+                  </th>
+                  <th scope="col" className={`${th} text-right`}>
+                    {t("Sold")}
+                  </th>
+                  <th scope="col" className={`${th} text-left`}>
+                    {t("On sale")}
+                  </th>
+                  <th scope="col" className="px-4 py-3 text-right">
+                    <span className="sr-only">{t("Actions")}</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border bg-bg-primary">
+                {rows.map((row) => (
+                  <tr key={row.id} className="hover:bg-bg-tertiary">
+                    <td className={`${cell} text-foreground`}>
+                      <div className="font-medium wrap-anywhere">{row.name}</div>
+                      {row.description !== "" && (
+                        <div className="mt-0.5 text-foreground-muted line-clamp-2">
+                          {row.description}
                         </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                      )}
+                    </td>
+                    <td className={`${cell} text-right tabular-nums whitespace-nowrap`}>
+                      {row.price}
+                    </td>
+                    <td
+                      className={`${cell} text-right tabular-nums whitespace-nowrap text-foreground-muted`}
+                    >
+                      {row.net}
+                    </td>
+                    <td className={`${cell} text-right tabular-nums whitespace-nowrap`}>
+                      {row.sold}
+                      {row.quantity !== null && ` / ${row.quantity}`}
+                      {row.held > 0 && (
+                        <div className="text-xs text-foreground-muted">
+                          {n("%(counter)s in checkout", "%(counter)s in checkout", row.held, {
+                            counter: row.held,
+                          })}
+                        </div>
+                      )}
+                    </td>
+                    <td className={`${cell} text-foreground-muted`}>
+                      {row.opens !== null && (
+                        <>
+                          {row.opens}
+                          <br />
+                        </>
+                      )}
+                      {row.closes}
+                    </td>
+                    <td className="px-4 py-4">
+                      <div className="flex items-center justify-end gap-2 whitespace-nowrap">
+                        <Button
+                          href={`${base}/${row.id}/edit/`}
+                          variant="secondary"
+                          size="sm"
+                          data-row-action
+                        >
+                          {t("Edit")}
+                        </Button>
+                        <form method="post" action={`${base}/${row.id}/do/archive`}>
+                          <CsrfField />
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={(event) => {
+                              event.preventDefault();
+                              router.post(`${base}/${row.id}/do/archive`);
+                            }}
+                          >
+                            {t("Take off sale")}
+                          </Button>
+                        </form>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
           ) : (
             <div className="card">
               <div className="card-body max-w-2xl">
@@ -285,13 +286,14 @@ export default function Tickets({
                         })}
                       </span>
                     </span>
-                    <button
+                    <Button
                       type="button"
-                      className={small}
+                      variant="secondary"
+                      size="sm"
                       onClick={() => router.post(`${base}/${type.id}/do/restore`)}
                     >
-                      <span className="btn-label">{t("Put back on sale")}</span>
-                    </button>
+                      {t("Put back on sale")}
+                    </Button>
                   </li>
                 ))}
               </ul>
@@ -303,74 +305,73 @@ export default function Tickets({
             <h2 id="orders-heading" className="text-lg font-semibold text-foreground">
               {t("Orders")}
             </h2>
-            <div className="overflow-x-auto rounded-lg border border-border">
-              <table className="min-w-full divide-y divide-border">
-                <thead className="bg-bg-secondary">
-                  <tr>
-                    <th scope="col" className={`${th} text-left`}>
-                      {t("Buyer")}
-                    </th>
-                    <th scope="col" className={`${th} text-left`}>
-                      {t("Tickets")}
-                    </th>
-                    <th scope="col" className={`${th} text-right`}>
-                      {t("Total")}
-                    </th>
-                    <th scope="col" className={`${th} text-left`}>
-                      {t("Status")}
-                    </th>
-                    <th scope="col" className="px-4 py-3 text-right">
-                      <span className="sr-only">{t("Actions")}</span>
-                    </th>
+            <Table>
+              <thead className="bg-bg-secondary">
+                <tr>
+                  <th scope="col" className={`${th} text-left`}>
+                    {t("Buyer")}
+                  </th>
+                  <th scope="col" className={`${th} text-left`}>
+                    {t("Tickets")}
+                  </th>
+                  <th scope="col" className={`${th} text-right`}>
+                    {t("Total")}
+                  </th>
+                  <th scope="col" className={`${th} text-left`}>
+                    {t("Status")}
+                  </th>
+                  <th scope="col" className="px-4 py-3 text-right">
+                    <span className="sr-only">{t("Actions")}</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border bg-bg-primary">
+                {orders.map((order) => (
+                  <tr key={order.id}>
+                    <td className={`${cell} text-foreground`} data-ph-mask>
+                      <div className="font-medium wrap-anywhere">
+                        {order.buyerName === "" ? order.email : order.buyerName}
+                      </div>
+                      {order.buyerName !== "" && (
+                        <div className="text-foreground-muted wrap-anywhere">{order.email}</div>
+                      )}
+                      <div className="text-xs text-foreground-muted">
+                        #{order.id} · <time dateTime={order.createdIso}>{order.created}</time>
+                      </div>
+                    </td>
+                    <td className={`${cell} text-foreground`}>
+                      <ul>
+                        {order.lines.map((line) => (
+                          <li key={line.name}>
+                            <span className="tabular-nums">{line.quantity}×</span> {line.name}
+                          </li>
+                        ))}
+                      </ul>
+                    </td>
+                    <td className={`${cell} text-right tabular-nums whitespace-nowrap`}>
+                      {order.total}
+                    </td>
+                    <td className={cell}>
+                      <StatusBadge status={order.status} tr={tr} />
+                    </td>
+                    <td className="px-4 py-4">
+                      {order.status === "paid" && (
+                        <div className="flex justify-end">
+                          <Button
+                            type="button"
+                            variant="danger"
+                            size="sm"
+                            onClick={() => setRefunding(order)}
+                          >
+                            {t("Refund order")}
+                          </Button>
+                        </div>
+                      )}
+                    </td>
                   </tr>
-                </thead>
-                <tbody className="divide-y divide-border bg-bg-primary">
-                  {orders.map((order) => (
-                    <tr key={order.id}>
-                      <td className={`${cell} text-foreground`} data-ph-mask>
-                        <div className="font-medium wrap-anywhere">
-                          {order.buyerName === "" ? order.email : order.buyerName}
-                        </div>
-                        {order.buyerName !== "" && (
-                          <div className="text-foreground-muted wrap-anywhere">{order.email}</div>
-                        )}
-                        <div className="text-xs text-foreground-muted">
-                          #{order.id} · <time dateTime={order.createdIso}>{order.created}</time>
-                        </div>
-                      </td>
-                      <td className={`${cell} text-foreground`}>
-                        <ul>
-                          {order.lines.map((line) => (
-                            <li key={line.name}>
-                              <span className="tabular-nums">{line.quantity}×</span> {line.name}
-                            </li>
-                          ))}
-                        </ul>
-                      </td>
-                      <td className={`${cell} text-right tabular-nums whitespace-nowrap`}>
-                        {order.total}
-                      </td>
-                      <td className={cell}>
-                        <StatusBadge status={order.status} tr={tr} />
-                      </td>
-                      <td className="px-4 py-4">
-                        {order.status === "paid" && (
-                          <div className="flex justify-end">
-                            <button
-                              type="button"
-                              className="btn btn-danger px-3 py-1.5 text-xs gap-1.5 rounded-xl"
-                              onClick={() => setRefunding(order)}
-                            >
-                              <span className="btn-label">{t("Refund order")}</span>
-                            </button>
-                          </div>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                ))}
+              </tbody>
+            </Table>
             {moreOrders && (
               <p className="text-sm text-foreground-muted">
                 {t(

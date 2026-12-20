@@ -6,6 +6,7 @@ import type { ShellProps } from "../../layouts/Shell";
 import { CsrfField } from "../../components/CsrfField";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout } from "../../layouts/Panel";
+import { Button } from "../../tessera/Button";
 
 /** Django's `event/panel/integrations/delete.html`: a native form. */
 export default function IntegrationDelete({
@@ -51,9 +52,9 @@ export default function IntegrationDelete({
             <Link href={`${base}/`} className="btn btn-secondary">
               {t("Cancel")}
             </Link>
-            <button type="submit" className="btn btn-danger">
+            <Button variant="danger" size="btn">
               {t("Delete")}
-            </button>
+            </Button>
           </div>
         </div>
       </form>

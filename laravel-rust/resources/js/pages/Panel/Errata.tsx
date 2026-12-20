@@ -10,7 +10,10 @@ import { megaphoneOutline, starOutline, starSolid } from "../../components/icons
 import { Pagination } from "../../components/Pagination";
 import { type Translate, translator } from "../../i18n";
 import { type Chrome, PanelLayout } from "../../layouts/Panel";
+import { Button, Pressable } from "../../tessera/Button";
+import { Checkbox } from "../../tessera/Checkbox";
 import { InfoPopover } from "../../tessera/InfoPopover";
+import { Table } from "../../tessera/Table";
 
 const th = "px-6 py-3 text-left text-xs font-medium text-foreground-muted uppercase tracking-wider";
 const TITLE = "<strong>%(title)s</strong>";
@@ -109,150 +112,146 @@ export default function Errata({
               <span className="text-sm text-foreground-muted mr-1">
                 {t("Selected:")} <span>{selected.length}</span>
               </span>
-              <button
-                type="button"
+              <Pressable
                 className="btn btn-primary text-sm"
                 disabled={selected.length === 0 || busy}
                 onClick={() => post("acknowledge", selected.join(","), { acknowledged: "1" })}
               >
                 {t("Mark as announced")}
-              </button>
-              <button
-                type="button"
+              </Pressable>
+              <Pressable
                 className="btn btn-secondary text-sm"
                 disabled={selected.length === 0 || busy}
                 onClick={() => post("acknowledge", selected.join(","), { acknowledged: "0" })}
               >
                 {t("Mark as not announced")}
-              </button>
+              </Pressable>
             </div>
-            <div className="card overflow-x-auto">
-              <table className="min-w-full divide-y divide-border">
-                <thead className="bg-bg-tertiary">
-                  <tr>
-                    <th scope="col" className="px-6 py-3 w-12">
-                      <input
-                        type="checkbox"
-                        aria-label={t("Select all changes")}
-                        checked={selected.length === errata.length}
-                        onChange={(event) =>
-                          setSelected(
-                            event.target.checked ? errata.map((erratum) => erratum.logPks) : [],
-                          )
-                        }
-                      />
-                    </th>
-                    <th scope="col" className={th}>
-                      {t("Change")}
-                    </th>
-                    <th scope="col" className={th}>
-                      {t("Changed by")}
-                    </th>
-                    <th scope="col" className={th}>
-                      {t("Status")}
-                    </th>
-                    <th scope="col" className={`${th} text-right`}>
-                      {t("Actions")}
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="bg-bg-secondary divide-y divide-border">
-                  {errata.map((erratum) => {
-                    const title = erratum.sessionTitle;
-                    const starLabel = erratum.important
-                      ? t("Stop showing %(title)s first", { title })
-                      : t("Show %(title)s first", { title });
-                    return (
-                      <tr key={erratum.logPks} className="hover:bg-bg-tertiary">
-                        <td className="px-6 py-4">
-                          <input
-                            type="checkbox"
-                            aria-label={t("Select %(title)s", { title })}
-                            checked={selected.includes(erratum.logPks)}
-                            onChange={(event) => toggle(erratum.logPks, event.target.checked)}
-                          />
-                        </td>
-                        <td className="px-6 py-4 text-sm text-foreground">
-                          <Change erratum={erratum} translate={translate} />
-                        </td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm text-foreground-muted">
-                          {erratum.userName}
-                          <span className="block text-xs">{erratum.created}</span>
-                        </td>
-                        <td className="px-6 py-4 text-sm">
-                          {erratum.important && (
-                            <span className="inline-flex items-center gap-1 mb-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-danger-bg text-danger-text">
-                              <Icon icon={starSolid} className="w-3 h-3" />
-                              {t("Important")}
+            <Table>
+              <thead className="bg-bg-tertiary">
+                <tr>
+                  <th scope="col" className="px-6 py-3 w-12">
+                    <Checkbox
+                      aria-label={t("Select all changes")}
+                      checked={selected.length === errata.length}
+                      onChange={(event) =>
+                        setSelected(
+                          event.target.checked ? errata.map((erratum) => erratum.logPks) : [],
+                        )
+                      }
+                    />
+                  </th>
+                  <th scope="col" className={th}>
+                    {t("Change")}
+                  </th>
+                  <th scope="col" className={th}>
+                    {t("Changed by")}
+                  </th>
+                  <th scope="col" className={th}>
+                    {t("Status")}
+                  </th>
+                  <th scope="col" className={`${th} text-right`}>
+                    {t("Actions")}
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="bg-bg-secondary divide-y divide-border">
+                {errata.map((erratum) => {
+                  const title = erratum.sessionTitle;
+                  const starLabel = erratum.important
+                    ? t("Stop showing %(title)s first", { title })
+                    : t("Show %(title)s first", { title });
+                  return (
+                    <tr key={erratum.logPks} className="hover:bg-bg-tertiary">
+                      <td className="px-6 py-4">
+                        <Checkbox
+                          aria-label={t("Select %(title)s", { title })}
+                          checked={selected.includes(erratum.logPks)}
+                          onChange={(event) => toggle(erratum.logPks, event.target.checked)}
+                        />
+                      </td>
+                      <td className="px-6 py-4 text-sm text-foreground">
+                        <Change erratum={erratum} translate={translate} />
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-foreground-muted">
+                        {erratum.userName}
+                        <span className="block text-xs">{erratum.created}</span>
+                      </td>
+                      <td className="px-6 py-4 text-sm">
+                        {erratum.important && (
+                          <span className="inline-flex items-center gap-1 mb-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-danger-bg text-danger-text">
+                            <Icon icon={starSolid} className="w-3 h-3" />
+                            {t("Important")}
+                          </span>
+                        )}
+                        {erratum.acknowledgedByName ? (
+                          <>
+                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-success-bg text-success-text">
+                              {t("Announced")}
                             </span>
-                          )}
+                            <span className="block mt-1 text-xs text-foreground-muted">
+                              {t("by %(who)s", { who: erratum.acknowledgedByName })}
+                            </span>
+                          </>
+                        ) : (
+                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-warning-bg text-warning-text">
+                            {t("To announce")}
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
+                        <div className="flex items-center justify-end gap-2">
+                          <Pressable
+                            aria-label={starLabel}
+                            title={starLabel}
+                            disabled={busy}
+                            className={`btn btn-secondary text-sm${erratum.important ? " text-danger-text" : ""}`}
+                            onClick={() =>
+                              post("important", erratum.logPks, {
+                                important: erratum.important ? "0" : "1",
+                              })
+                            }
+                          >
+                            <Icon
+                              icon={erratum.important ? starSolid : starOutline}
+                              className="w-4 h-4"
+                            />
+                          </Pressable>
                           {erratum.acknowledgedByName ? (
-                            <>
-                              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-success-bg text-success-text">
-                                {t("Announced")}
-                              </span>
-                              <span className="block mt-1 text-xs text-foreground-muted">
-                                {t("by %(who)s", { who: erratum.acknowledgedByName })}
-                              </span>
-                            </>
-                          ) : (
-                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-warning-bg text-warning-text">
-                              {t("To announce")}
-                            </span>
-                          )}
-                        </td>
-                        <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                          <div className="flex items-center justify-end gap-2">
-                            <button
+                            <Button
                               type="button"
-                              aria-label={starLabel}
-                              title={starLabel}
+                              variant="secondary"
+                              size="sm"
+                              fullWidthMobile={false}
+                              aria-label={t("Undo the announcement of %(title)s", { title })}
                               disabled={busy}
-                              className={`btn btn-secondary text-sm${erratum.important ? " text-danger-text" : ""}`}
                               onClick={() =>
-                                post("important", erratum.logPks, {
-                                  important: erratum.important ? "0" : "1",
-                                })
+                                post("acknowledge", erratum.logPks, { acknowledged: "0" })
                               }
                             >
-                              <Icon
-                                icon={erratum.important ? starSolid : starOutline}
-                                className="w-4 h-4"
-                              />
-                            </button>
-                            {erratum.acknowledgedByName ? (
-                              <button
-                                type="button"
-                                aria-label={t("Undo the announcement of %(title)s", { title })}
-                                disabled={busy}
-                                className="btn btn-secondary px-3 py-1.5 text-xs gap-1.5 rounded-xl"
-                                onClick={() =>
-                                  post("acknowledge", erratum.logPks, { acknowledged: "0" })
-                                }
-                              >
-                                {t("Undo")}
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                aria-label={t("Mark %(title)s as announced", { title })}
-                                disabled={busy}
-                                className="btn btn-primary px-3 py-1.5 text-xs gap-1.5 rounded-xl"
-                                onClick={() =>
-                                  post("acknowledge", erratum.logPks, { acknowledged: "1" })
-                                }
-                              >
-                                {t("Mark as announced")}
-                              </button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                              {t("Undo")}
+                            </Button>
+                          ) : (
+                            <Button
+                              type="button"
+                              size="sm"
+                              fullWidthMobile={false}
+                              aria-label={t("Mark %(title)s as announced", { title })}
+                              disabled={busy}
+                              onClick={() =>
+                                post("acknowledge", erratum.logPks, { acknowledged: "1" })
+                              }
+                            >
+                              {t("Mark as announced")}
+                            </Button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </Table>
             <Pagination pages={pages} path={fullPath} translate={translate} />
           </div>
         ) : published ? (
@@ -280,9 +279,9 @@ export default function Errata({
               )}
             </p>
             <div className="mt-4">
-              <a href={`${base}/settings/`} className="btn btn-secondary px-4 py-2 text-sm">
+              <Button href={`${base}/settings/`} variant="secondary">
                 {t("Open event settings")}
-              </a>
+              </Button>
             </div>
           </div>
         )}

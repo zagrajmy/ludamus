@@ -4,20 +4,20 @@ import { useState } from "react";
 import type { DiscountRuleRow } from "../../generated/DiscountRuleRow";
 import type { ShellProps } from "../../layouts/Shell";
 
-import { Icon } from "../../components/Icon";
 import { plusOutline } from "../../components/icons";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout, TabShell, settingsTabs } from "../../layouts/Panel";
+import { Button } from "../../tessera/Button";
 import { ConfirmDialog } from "../../tessera/Dialog";
+import { Table } from "../../tessera/Table";
 
 const th = "px-4 py-3 text-left text-sm font-medium text-foreground-secondary";
 
 function AddLink({ href, label }: { href: string; label: string }) {
   return (
-    <a href={href} className="btn btn-primary">
-      <Icon icon={plusOutline} className="w-4 h-4" />
-      <span className="btn-label">{label}</span>
-    </a>
+    <Button href={href} icon={plusOutline}>
+      {label}
+    </Button>
   );
 }
 
@@ -54,56 +54,57 @@ export default function DiscountRules({
             </p>
           </div>
           {rules.length > 0 ? (
-            <div className="overflow-x-auto rounded-lg border border-border">
-              <table className="min-w-full divide-y divide-border">
-                <thead className="bg-bg-secondary">
-                  <tr>
-                    <th scope="col" className={th}>
-                      {t("Order")}
-                    </th>
-                    <th scope="col" className={th}>
-                      {t("Condition")}
-                    </th>
-                    <th scope="col" className={th}>
-                      {t("Discount")}
-                    </th>
-                    <th scope="col" className="px-4 py-3 text-right">
-                      <span className="sr-only">{t("Actions")}</span>
-                    </th>
+            <Table>
+              <thead className="bg-bg-secondary">
+                <tr>
+                  <th scope="col" className={th}>
+                    {t("Order")}
+                  </th>
+                  <th scope="col" className={th}>
+                    {t("Condition")}
+                  </th>
+                  <th scope="col" className={th}>
+                    {t("Discount")}
+                  </th>
+                  <th scope="col" className="px-4 py-3 text-right">
+                    <span className="sr-only">{t("Actions")}</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border bg-bg-primary">
+                {rules.map((rule) => (
+                  <tr key={rule.id} className="hover:bg-bg-tertiary">
+                    <td className="px-4 py-4 text-sm text-foreground-muted tabular-nums whitespace-nowrap">
+                      {rule.order}
+                    </td>
+                    <td className="px-4 py-4 text-sm text-foreground">{rule.condition}</td>
+                    <td className="px-4 py-4 text-sm text-foreground tabular-nums whitespace-nowrap">
+                      {`${rule.percent}%`}
+                    </td>
+                    <td className="px-4 py-4">
+                      <div className="flex items-center justify-end gap-2 whitespace-nowrap">
+                        <Button
+                          href={`${base}/${rule.id}/edit/`}
+                          variant="secondary"
+                          size="sm"
+                          data-row-action
+                        >
+                          {t("Edit rule")}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="danger"
+                          size="sm"
+                          onClick={() => setDeleting(rule.id)}
+                        >
+                          {t("Delete rule")}
+                        </Button>
+                      </div>
+                    </td>
                   </tr>
-                </thead>
-                <tbody className="divide-y divide-border bg-bg-primary">
-                  {rules.map((rule) => (
-                    <tr key={rule.id} className="hover:bg-bg-tertiary">
-                      <td className="px-4 py-4 text-sm text-foreground-muted tabular-nums whitespace-nowrap">
-                        {rule.order}
-                      </td>
-                      <td className="px-4 py-4 text-sm text-foreground">{rule.condition}</td>
-                      <td className="px-4 py-4 text-sm text-foreground tabular-nums whitespace-nowrap">
-                        {`${rule.percent}%`}
-                      </td>
-                      <td className="px-4 py-4">
-                        <div className="flex items-center justify-end gap-2 whitespace-nowrap">
-                          <a
-                            href={`${base}/${rule.id}/edit/`}
-                            className="btn btn-secondary px-3 py-1.5 text-xs gap-1.5 rounded-xl"
-                          >
-                            <span className="btn-label">{t("Edit rule")}</span>
-                          </a>
-                          <button
-                            type="button"
-                            className="btn btn-danger px-3 py-1.5 text-xs gap-1.5 rounded-xl"
-                            onClick={() => setDeleting(rule.id)}
-                          >
-                            <span className="btn-label">{t("Delete rule")}</span>
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                ))}
+              </tbody>
+            </Table>
           ) : (
             <div className="card">
               <div className="card-body max-w-2xl">

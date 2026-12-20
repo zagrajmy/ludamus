@@ -6,10 +6,10 @@ import type { ListColumn } from "../../generated/ListColumn";
 import type { ShellProps } from "../../layouts/Shell";
 
 import { type PickedColumn, ColumnPicker } from "../../components/ColumnPicker";
-import { Icon } from "../../components/Icon";
 import { checkOutline } from "../../components/icons";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout, TabShell } from "../../layouts/Panel";
+import { Button } from "../../tessera/Button";
 import { facilitatorTabs } from "./Facilitators";
 import { proposalTabs } from "./Proposals";
 
@@ -50,15 +50,9 @@ export default function Columns({
     );
   };
   const save = (
-    <button
-      type="submit"
-      form="columns-form"
-      className="btn btn-primary px-4 py-2 text-sm"
-      disabled={busy}
-    >
-      <Icon icon={checkOutline} className="w-4 h-4" />
-      <span className="btn-label">{t("Save")}</span>
-    </button>
+    <Button form="columns-form" icon={checkOutline} disabled={busy}>
+      {t("Save")}
+    </Button>
   );
   const tabs = (facilitators ? facilitatorTabs(t, base, "list") : proposalTabs(t, base)).map(
     (tab) => ({ ...tab, active: tab.key === "columns" }),

@@ -3,10 +3,10 @@ import { Link } from "@inertiajs/react";
 import type { EventIntegration } from "../../generated/EventIntegration";
 import type { ShellProps } from "../../layouts/Shell";
 
-import { Icon } from "../../components/Icon";
 import { plusOutline } from "../../components/icons";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout, TabShell, settingsTabs } from "../../layouts/Panel";
+import { Button } from "../../tessera/Button";
 
 const th = "px-6 py-3 text-xs font-medium text-foreground-muted uppercase tracking-wider";
 
@@ -26,10 +26,9 @@ export default function Integrations({
   const slug = chrome.event.slug;
   const base = `/panel/event/${slug}/settings/integrations`;
   const create = (
-    <Link href={`${base}/add/`} className="btn btn-primary px-4 py-2 text-sm">
-      <Icon icon={plusOutline} className="w-4 h-4" />
-      <span className="btn-label">{t("New integration")}</span>
-    </Link>
+    <Button href={`${base}/add/`} icon={plusOutline}>
+      {t("New integration")}
+    </Button>
   );
   return (
     <PanelLayout

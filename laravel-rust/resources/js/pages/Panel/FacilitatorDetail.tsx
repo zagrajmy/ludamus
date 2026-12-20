@@ -7,11 +7,11 @@ import type { ShellProps } from "../../layouts/Shell";
 
 import { CsrfField } from "../../components/CsrfField";
 import { GuildMarkImage } from "../../components/GuildAttach";
-import { Icon } from "../../components/Icon";
 import { arrowUturnLeftOutline, pencilSquareOutline } from "../../components/icons";
 import { StatusBadge } from "../../components/StatusBadge";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout, TabShell } from "../../layouts/Panel";
+import { Button } from "../../tessera/Button";
 
 export type { FacilitatorDetail };
 
@@ -52,10 +52,9 @@ export default function FacilitatorDetailPage({
   const base = `/panel/event/${chrome.event.slug}/facilitators`;
   const here = `${base}/${facilitator.slug}`;
   const edit = (
-    <Link href={`${here}/edit/`} className="btn btn-primary">
-      <Icon icon={pencilSquareOutline} className="w-4 h-4" />
-      <span className="btn-label">{t("Edit")}</span>
-    </Link>
+    <Button href={`${here}/edit/`} icon={pencilSquareOutline}>
+      {t("Edit")}
+    </Button>
   );
   return (
     <PanelLayout
@@ -85,10 +84,9 @@ export default function FacilitatorDetailPage({
                 navigation right after the click cannot cancel it. */}
             <form method="post" action={`${here}/do/restore`}>
               <CsrfField />
-              <button type="submit" className="btn btn-secondary px-4 py-2 text-sm">
-                <Icon icon={arrowUturnLeftOutline} className="w-4 h-4" />
-                <span className="btn-label">{t("Restore")}</span>
-              </button>
+              <Button variant="secondary" icon={arrowUturnLeftOutline}>
+                {t("Restore")}
+              </Button>
             </form>
           </div>
         )}
