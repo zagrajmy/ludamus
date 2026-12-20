@@ -10,6 +10,8 @@ import {
 import { type ReactNode, useState } from "react";
 
 import type { FacilitatorLink } from "../../generated/FacilitatorLink";
+import type { ProposalCards } from "../../generated/ProposalCards";
+import type { ProposalChange } from "../../generated/ProposalChange";
 import type { ProposalDetailData as Proposal } from "../../generated/ProposalDetailData";
 import type { ProposalFieldAnswer } from "../../generated/ProposalFieldAnswer";
 import type { ShellProps } from "../../layouts/Shell";
@@ -32,6 +34,7 @@ type Props = {
   proposal: Proposal;
   facilitators: FacilitatorLink[];
   fieldValues: ProposalFieldAnswer[];
+  cards: ProposalCards;
   back: string;
 };
 
@@ -43,6 +46,25 @@ function Card({ title, children }: { title: string; children: ReactNode }) {
         {children}
       </div>
     </div>
+  );
+}
+
+const CHANGE_TONE: Record<ProposalChange["action"], string> = {
+  assign: "text-success-text",
+  unassign: "text-danger-text",
+  revert: "text-warning-text",
+  other: "",
+};
+
+/** One line of the "Schedule changes" card: when, what, between which rooms, by whom. */
+function ChangeLine({ change, label }: { change: ProposalChange; label: string }) {
+  return (
+    <li className="flex flex-wrap items-center gap-x-2 gap-y-1">
+      <span className="text-foreground-muted whitespace-nowrap">{change.at}</span>
+      <span className={`${CHANGE_TONE[change.action]} font-medium`}>{label}</span>
+      <span className="text-foreground-secondary">{change.spaces}</span>
+      <span className="text-foreground-muted">· {change.user}</span>
+    </li>
   );
 }
 
@@ -72,16 +94,23 @@ export default function ProposalDetail({
   proposal,
   facilitators,
   fieldValues,
+  cards,
   back,
 }: Props) {
   const { t } = translator(shell.locale);
+  const changeLabels: Record<ProposalChange["action"], string> = {
+    assign: t("Assigned"),
+    unassign: t("Removed"),
+    revert: t("Reverted"),
+    other: "",
+  };
   const [confirming, setConfirming] = useState(false);
   const base = `/panel/event/${chrome.event.slug}`;
   const here = `${base}/proposals/${proposal.id}`;
   const remove = () => router.post(`${here}/do/delete`, { next: back });
   const tabs = [
     { key: "details", href: `${here}/`, label: t("Details"), active: true },
-    { key: "history", href: `${here}/history/`, label: t("History"), active: false },
+    { key: "history", href: `${here}/history/`, label: t("Change history"), active: false },
   ];
   const subtitle = <HeaderCrumbs event={chrome.event} back={back} backLabel={t("Proposals")} />;
   const labels: Record<Action, string> = {
@@ -158,8 +187,26 @@ export default function ProposalDetail({
         </div>
         {proposal.scheduled !== null && (
           <div className="card mb-6">
-            <div className="card-body">
+            <div className="card-body flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               <p className="text-sm text-foreground">{proposal.scheduled}</p>
+              {cards.timetableDate !== null && (
+                <Link
+                  href={`${base}/timetable/?date=${cards.timetableDate}`}
+                  className="btn btn-secondary px-3 py-1.5 text-xs gap-1.5 rounded-xl"
+                >
+                  <span className="btn-label">{t("View on timetable")}</span>
+                </Link>
+              )}
+            </div>
+          </div>
+        )}
+        {cards.imported !== null && (
+          <div className="card mb-6">
+            <div className="card-body flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-sm text-foreground-muted">{cards.imported.text}</p>
+              <Link className="btn btn-secondary text-sm" href={`${base}/${cards.imported.path}`}>
+                {t("View import log")}
+              </Link>
             </div>
           </div>
         )}
@@ -181,6 +228,18 @@ export default function ProposalDetail({
             </dl>
           )}
         </Card>
+        {cards.coverUrl !== "" && (
+          <div className="card mb-6 p-1">
+            <img
+              src={cards.coverUrl}
+              alt={proposal.title}
+              width={960}
+              height={540}
+              data-session-cover=""
+              className="aspect-video w-full rounded-xl object-cover"
+            />
+          </div>
+        )}
         {proposal.description !== "" && (
           <Card title={t("Description")}>
             <p className="text-foreground whitespace-pre-wrap">{proposal.description}</p>
@@ -194,6 +253,32 @@ export default function ProposalDetail({
             {proposal.minAge > 0 && <Term label={t("Minimum Age")}>{proposal.minAge}</Term>}
           </dl>
         </Card>
+        {cards.tracks.length > 0 && (
+          <Card title={t("Tracks")}>
+            <div className="flex flex-wrap gap-2">
+              {cards.tracks.map((track) => (
+                <Link
+                  key={track.slug}
+                  href={`${base}/tracks/${track.slug}/edit/`}
+                  className="inline-flex items-center rounded-full border border-border px-3 py-1 text-sm text-foreground hover:border-primary hover:text-primary"
+                >
+                  {track.name}
+                </Link>
+              ))}
+            </div>
+          </Card>
+        )}
+        {cards.availability.length > 0 && (
+          <Card title={t("When the facilitator could host")}>
+            <ul className="space-y-1">
+              {cards.availability.map((offered) => (
+                <li key={offered} className="text-foreground text-sm">
+                  {offered}
+                </li>
+              ))}
+            </ul>
+          </Card>
+        )}
         {fieldValues.length > 0 && (
           <Card title={t("Session Fields")}>
             <dl className="space-y-3">
@@ -224,6 +309,20 @@ export default function ProposalDetail({
             <p className="text-foreground-muted text-sm">{t("No facilitators assigned.")}</p>
           )}
         </Card>
+        {cards.changes.length > 0 && (
+          <div className="card mb-6">
+            <div className="card-body">
+              <h3 className="text-sm font-medium text-foreground-muted mb-4">
+                {t("Schedule changes")}
+              </h3>
+              <ul className="space-y-2 text-sm">
+                {cards.changes.map((change) => (
+                  <ChangeLine key={change.id} change={change} label={changeLabels[change.action]} />
+                ))}
+              </ul>
+            </div>
+          </div>
+        )}
         <section className="mt-8 flex flex-col gap-3 border-t border-border pt-6 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h3 className="text-sm font-medium text-foreground">{t("Delete proposal")}</h3>

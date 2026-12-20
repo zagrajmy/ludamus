@@ -2,7 +2,9 @@ import { Link, router } from "@inertiajs/react";
 import { useState } from "react";
 
 import type { Choice } from "../../generated/Choice";
+import type { ListColumn } from "../../generated/ListColumn";
 import type { Named } from "../../generated/Named";
+import type { Pages } from "../../generated/Pages";
 import type { ProposalFieldFilter } from "../../generated/ProposalFieldFilter";
 import type { ProposalFilters as Filters } from "../../generated/ProposalFilters";
 import type { ProposalListItem as Proposal } from "../../generated/ProposalListItem";
@@ -11,6 +13,8 @@ import type { ShellProps } from "../../layouts/Shell";
 
 import { Icon } from "../../components/Icon";
 import { clockOutline, plusOutline } from "../../components/icons";
+import { Pagination } from "../../components/Pagination";
+import { SortTh } from "../../components/SortTh";
 import { StatusBadge } from "../../components/StatusBadge";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout, TabShell } from "../../layouts/Panel";
@@ -27,8 +31,27 @@ type Props = {
   categories: Named[];
   tracks: TrackOption[];
   sessionFields: ProposalFieldFilter[];
+  columns: ListColumn[];
+  pages: Pages;
   fullPath: string;
 };
+
+/** Django's `column_values`: a built-in column's text, or the answer to a `field_<pk>` column. */
+function cellText(proposal: Proposal, key: string): string {
+  switch (key) {
+    case "title":
+      return proposal.title;
+    case "host":
+      return proposal.host;
+    case "category":
+      return proposal.category;
+    case "status":
+    case "created":
+      return "";
+    default:
+      return proposal.cells[key] ?? "";
+  }
+}
 
 const th = "px-6 py-3 text-left text-xs font-medium text-foreground-muted uppercase tracking-wider";
 const field = "w-full px-3 py-2 border border-border rounded-lg text-sm truncate bg-bg-secondary";
@@ -69,14 +92,25 @@ function query(filters: Filters, fields: Record<string, string>) {
     params.set("category", filters.category);
   }
   params.set("status", filters.status);
+  if (filters.sort !== "") {
+    params.set("sort", filters.sort);
+  }
   return params.toString();
 }
 
 export default function Proposals(props: Props) {
   const { shell, chrome, proposals, deleted, filters } = props;
-  const { t } = translator(shell.locale);
+  const translate = translator(shell.locale);
+  const { t } = translate;
   const base = `/panel/event/${chrome.event.slug}/proposals`;
   const [selected, setSelected] = useState<number[]>([]);
+  /** Django's `_proposal_cell.html`: a badge, a date, or the column's text. */
+  const cellContent = (proposal: Proposal, key: string) => {
+    if (key === "status") {
+      return <StatusBadge t={t} status={proposal.status} isScheduled={proposal.isScheduled} />;
+    }
+    return key === "created" ? proposal.created : cellText(proposal, key);
+  };
   const [busy, setBusy] = useState(false);
   const toggle = (id: number, on: boolean) =>
     setSelected((current) => (on ? [...current, id] : current.filter((other) => other !== id)));
@@ -325,21 +359,15 @@ export default function Proposals(props: Props) {
                       }
                     />
                   </th>
-                  <th scope="col" className={th}>
-                    {t("Title")}
-                  </th>
-                  <th scope="col" className={th}>
-                    {t("Presenter name")}
-                  </th>
-                  <th scope="col" className={th}>
-                    {t("Category")}
-                  </th>
-                  <th scope="col" className={th}>
-                    {t("Status")}
-                  </th>
-                  <th scope="col" className={th}>
-                    {t("Created")}
-                  </th>
+                  {props.columns.map((column) => (
+                    <SortTh
+                      key={column.key}
+                      column={column.key}
+                      label={column.label}
+                      sort={filters.sort}
+                      path={props.fullPath}
+                    />
+                  ))}
                 </tr>
               </thead>
               <tbody className="bg-bg-secondary divide-y divide-border">
@@ -355,45 +383,34 @@ export default function Proposals(props: Props) {
                         onChange={(event) => toggle(proposal.id, event.target.checked)}
                       />
                     </td>
-                    <td
-                      className="px-6 py-4 max-w-xs truncate text-sm font-medium text-foreground"
-                      title={proposal.title}
-                    >
-                      <Link
-                        href={`${base}/${proposal.id}/?next=${encodeURIComponent(props.fullPath)}`}
-                        aria-label={proposal.title}
-                        className="text-primary hover:text-primary/80"
+                    {props.columns.map((column, index) => (
+                      // The first column carries the link, whichever column the organizer put there.
+                      <td
+                        key={column.key}
+                        className={`px-6 py-4 max-w-xs truncate text-sm ${index === 0 ? "font-medium text-foreground" : "text-foreground-muted"}`}
+                        title={cellText(proposal, column.key) || undefined}
                       >
-                        {proposal.title}
-                      </Link>
-                    </td>
-                    <td
-                      className="px-6 py-4 max-w-xs truncate text-sm text-foreground-muted"
-                      title={proposal.host}
-                    >
-                      {proposal.host}
-                    </td>
-                    <td
-                      className="px-6 py-4 max-w-xs truncate text-sm text-foreground-muted"
-                      title={proposal.category}
-                    >
-                      {proposal.category}
-                    </td>
-                    <td className="px-6 py-4 max-w-xs truncate text-sm text-foreground-muted">
-                      <StatusBadge
-                        t={t}
-                        status={proposal.status}
-                        isScheduled={proposal.isScheduled}
-                      />
-                    </td>
-                    <td className="px-6 py-4 max-w-xs truncate text-sm text-foreground-muted">
-                      {proposal.created}
-                    </td>
+                        {index === 0 ? (
+                          <Link
+                            href={`${base}/${proposal.id}/?next=${encodeURIComponent(props.fullPath)}`}
+                            aria-label={proposal.title}
+                            className="text-primary hover:text-primary/80"
+                          >
+                            {cellContent(proposal, column.key)}
+                          </Link>
+                        ) : (
+                          cellContent(proposal, column.key)
+                        )}
+                      </td>
+                    ))}
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
+        ) : null}
+        {proposals.length > 0 ? (
+          <Pagination pages={props.pages} path={props.fullPath} translate={translate} />
         ) : (
           <div className="card p-8 text-center">
             {props.hasProposals ? (

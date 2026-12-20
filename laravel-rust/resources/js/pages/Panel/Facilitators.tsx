@@ -11,21 +11,27 @@ import { useState } from "react";
 
 import type { Choice } from "../../generated/Choice";
 import type { Facilitator } from "../../generated/Facilitator";
+import type { FacilitatorFieldFilter } from "../../generated/FacilitatorFieldFilter";
 import type { FacilitatorFilters } from "../../generated/FacilitatorFilters";
 import type { GuildMark } from "../../generated/GuildMark";
 import type { ListColumn } from "../../generated/ListColumn";
+import type { Pages } from "../../generated/Pages";
 import type { ShellProps } from "../../layouts/Shell";
 
 import { GuildAttach, GuildMarkImage } from "../../components/GuildAttach";
 import { Icon } from "../../components/Icon";
 import {
   exclamationTriangleOutline,
+  handRaisedOutline,
   pencilSquareOutline,
   plusOutline,
   trashOutline,
+  userMinusOutline,
   userPlusOutline,
 } from "../../components/icons";
-import { translator } from "../../i18n";
+import { Pagination } from "../../components/Pagination";
+import { SortTh } from "../../components/SortTh";
+import { type Translate, translator } from "../../i18n";
 import { type Chrome, PanelLayout, TabShell } from "../../layouts/Panel";
 
 export type { Choice };
@@ -36,25 +42,70 @@ type Props = {
   tab: "list" | "bin";
   facilitators: Facilitator[];
   filters: FacilitatorFilters;
+  fieldFilters: FacilitatorFieldFilter[];
   filtersActive: boolean;
   accreditationTypes: Choice[];
   columns: ListColumn[];
   guildOptions: GuildMark[];
+  pages: Pages;
+  fullPath: string;
 };
 
-/** A built-in column's cell; a field column the list does not read yet shows a dash. */
-function cell(facilitator: Facilitator, key: string) {
+const DEFAULT_SORT = "name";
+const FIRST_CELL_LENGTH = 50;
+const CELL_LENGTH = 40;
+
+/** Django's `truncatechars`: at most `length` characters, the last one an ellipsis. */
+function truncate(value: string, length: number) {
+  const characters = [...value];
+  return characters.length > length ? `${characters.slice(0, length - 1).join("")}…` : value;
+}
+
+type Pending = {
+  facilitator: Facilitator;
+  action: "delete" | "assign-organizer" | "unassign-organizer";
+};
+
+/** What a row's confirm dialog asks and what its button says, as Django's `data-confirm` does. */
+function confirmCopy(t: Translate["t"], { facilitator, action }: Pending) {
+  const name = { name: facilitator.displayName };
+  switch (action) {
+    case "assign-organizer":
+      return {
+        message: t("Take %(name)s on? You handle them until you step down.", name),
+        accept: t("Assign to me"),
+      };
+    case "unassign-organizer":
+      return {
+        message: t("Step down from %(name)s? Anyone can take them on afterwards.", name),
+        accept: t("Step down"),
+      };
+    default:
+      return {
+        message: t(
+          "Delete %(name)s? They disappear from the program; you can restore them later.",
+          name,
+        ),
+        accept: t("Delete"),
+      };
+  }
+}
+
+/** Django's `column_values`: a built-in column's text, or the answer to a `field_<pk>` column. */
+function cell(facilitator: Facilitator, key: string): string {
   switch (key) {
+    case "name":
+      return facilitator.displayName;
     case "linked":
       return facilitator.linked;
     case "sessions":
-      return facilitator.sessions;
+      return String(facilitator.sessions);
     case "accreditation":
       return facilitator.accreditation;
     case "organizer":
       return facilitator.organizer ?? "—";
     default:
-      return "—";
+      return facilitator.cells[key] ?? "";
   }
 }
 
@@ -101,10 +152,13 @@ export function facilitatorTabs(
 }
 
 /** The list's filters as a query string, so the Export tab leaves with them. */
-function listSearch(filters: Props["filters"]) {
+function listSearch(filters: Props["filters"], fieldFilters: FacilitatorFieldFilter[]) {
   const params = new URLSearchParams();
   for (const [name, value] of Object.entries(filters ?? {})) {
-    if (value) params.set(name, value);
+    if (value && !(name === "sort" && value === DEFAULT_SORT)) params.set(name, value);
+  }
+  for (const field of fieldFilters) {
+    if (field.value) params.set(field.key, field.value);
   }
   const query = params.toString();
   return query === "" ? "" : `?${query}`;
@@ -134,6 +188,9 @@ function Filters({ props, base }: { props: Props; base: string }) {
         }}
         onChange={(event) => apply(event.currentTarget)}
       >
+        {props.filters.sort && props.filters.sort !== DEFAULT_SORT && (
+          <input type="hidden" name="sort" value={props.filters.sort} />
+        )}
         <div className="w-full sm:w-64 min-w-0">
           <label
             htmlFor="filter-search"
@@ -189,6 +246,42 @@ function Filters({ props, base }: { props: Props; base: string }) {
             <option value="unassigned">{t("Nobody")}</option>
           </select>
         </div>
+        {props.fieldFilters.map((field) => (
+          <div key={field.key} className="w-full sm:w-48 min-w-0">
+            <label
+              htmlFor={`filter-${field.key}`}
+              className="block text-sm font-medium text-foreground-secondary mb-1"
+            >
+              {field.name}
+            </label>
+            {field.isCheckbox ? (
+              <div className="flex items-center h-9">
+                <input
+                  id={`filter-${field.key}`}
+                  name={field.key}
+                  type="checkbox"
+                  value="true"
+                  defaultChecked={field.value !== ""}
+                  aria-label={field.name}
+                />
+              </div>
+            ) : (
+              <select
+                id={`filter-${field.key}`}
+                name={field.key}
+                defaultValue={field.value}
+                className="w-full truncate border border-border rounded-lg px-3 py-2 text-sm bg-bg-secondary"
+              >
+                <option value="">—</option>
+                {field.options.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+        ))}
         <div className="flex items-center gap-2">
           <button type="submit" className="sr-only">
             {t("Filter")}
@@ -204,10 +297,11 @@ function Filters({ props, base }: { props: Props; base: string }) {
 
 export default function Facilitators(props: Props) {
   const { shell, chrome, tab, facilitators, filtersActive } = props;
-  const { t } = translator(shell.locale);
+  const translate = translator(shell.locale);
+  const { t } = translate;
   const base = `/panel/event/${chrome.event.slug}/facilitators`;
-  const here = `${shell.path}`;
-  const [pending, setPending] = useState<Facilitator | null>(null);
+  const here = props.fullPath;
+  const [pending, setPending] = useState<Pending | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const toggle = (slug: string, on: boolean) =>
     setSelected((current) => (on ? [...current, slug] : current.filter((other) => other !== slug)));
@@ -230,25 +324,50 @@ export default function Facilitators(props: Props) {
     );
   const isBin = tab === "bin";
   const shownColumns = props.columns;
-  const guildCell = (facilitator: Facilitator) =>
-    facilitator.guild ? (
+  /** Django's `_facilitator_cell.html`: the guild's mark, or the column's text cut to fit. */
+  const cellContent = (facilitator: Facilitator, key: string, length: number) => {
+    if (key !== "guild") return truncate(cell(facilitator, key), length);
+    return facilitator.guild ? (
       <span className="inline-flex items-center gap-1.5">
         <GuildMarkImage guild={facilitator.guild} size="size-5" t={t} />
         {facilitator.guild.name}
       </span>
     ) : (
-      <>
-        — {/* Lit on row hover, keyboard focus, or while the menu is open. */}
-        <span className="inline-block align-middle opacity-0 transition group-hover/row:opacity-100 focus-within:opacity-100 has-[[aria-expanded=true]]:opacity-100">
-          <GuildAttach
-            action={`${base}/${facilitator.slug}/do/assign-guild`}
-            name={facilitator.displayName}
-            options={props.guildOptions}
-            t={t}
-          />
-        </span>
-      </>
+      "—"
     );
+  };
+  /** One list cell. The first column carries the link, whichever column the organizer put there. */
+  const listCell = (facilitator: Facilitator, key: string, first: boolean) => (
+    <td
+      key={key}
+      title={cell(facilitator, key) || undefined}
+      className={`px-6 py-4 whitespace-nowrap text-sm ${first ? "font-medium text-foreground" : "text-foreground-muted"}`}
+    >
+      {first ? (
+        <Link
+          href={`${base}/${facilitator.slug}/`}
+          aria-label={facilitator.displayName}
+          className="text-primary hover:text-primary/80"
+        >
+          {cellContent(facilitator, key, FIRST_CELL_LENGTH)}
+        </Link>
+      ) : (
+        cellContent(facilitator, key, CELL_LENGTH)
+      )}
+      {key === "guild" &&
+        !facilitator.guild && (
+          // Lit on row hover, keyboard focus, or while the menu is open.
+          <span className="inline-block align-middle opacity-0 transition group-hover/row:opacity-100 focus-within:opacity-100 has-[[aria-expanded=true]]:opacity-100">
+            <GuildAttach
+              action={`${base}/${facilitator.slug}/do/assign-guild`}
+              name={facilitator.displayName}
+              options={props.guildOptions}
+              t={t}
+            />
+          </span>
+        )}
+    </td>
+  );
   const nameCell = (facilitator: Facilitator) => (
     <td key="name" className="px-6 py-4 whitespace-nowrap text-sm font-medium text-foreground">
       <Link
@@ -277,7 +396,7 @@ export default function Facilitators(props: Props) {
       subtitle={`${chrome.event.name} · ${isBin ? t("Bin") : t("Facilitators")}`}
       actions={isBin ? undefined : newFacilitator}
     >
-      <TabShell tabs={facilitatorTabs(t, base, tab, listSearch(props.filters))}>
+      <TabShell tabs={facilitatorTabs(t, base, tab, listSearch(props.filters, props.fieldFilters))}>
         {!isBin && (facilitators.length > 0 || filtersActive) && (
           <Filters props={props} base={base} />
         )}
@@ -364,9 +483,13 @@ export default function Facilitators(props: Props) {
                     </>
                   ) : (
                     shownColumns.map((column) => (
-                      <th key={column.key} scope="col" className={th}>
-                        {column.label}
-                      </th>
+                      <SortTh
+                        key={column.key}
+                        column={column.key}
+                        label={column.label}
+                        sort={props.filters.sort ?? DEFAULT_SORT}
+                        path={props.fullPath}
+                      />
                     ))
                   )}
                   <th scope="col" className={`${th} text-right`}>
@@ -397,19 +520,8 @@ export default function Facilitators(props: Props) {
                         </td>
                       </>
                     ) : (
-                      shownColumns.map((column) =>
-                        column.key === "name" ? (
-                          nameCell(facilitator)
-                        ) : (
-                          <td
-                            key={column.key}
-                            className="px-6 py-4 whitespace-nowrap text-sm text-foreground-muted"
-                          >
-                            {column.key === "guild"
-                              ? guildCell(facilitator)
-                              : cell(facilitator, column.key)}
-                          </td>
-                        ),
+                      shownColumns.map((column, index) =>
+                        listCell(facilitator, column.key, index === 0),
                       )
                     )}
                     <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
@@ -426,6 +538,37 @@ export default function Facilitators(props: Props) {
                         </button>
                       ) : (
                         <div className="inline-flex items-center gap-3 justify-end">
+                          {facilitator.isUnassigned ? (
+                            <button
+                              type="button"
+                              title={t("Assign to me")}
+                              aria-label={t("Become the organizer of %(name)s", {
+                                name: facilitator.displayName,
+                              })}
+                              className="text-foreground-muted hover:text-foreground inline-flex items-center"
+                              onClick={() =>
+                                setPending({ facilitator, action: "assign-organizer" })
+                              }
+                            >
+                              <Icon icon={handRaisedOutline} className="w-4 h-4" />
+                            </button>
+                          ) : (
+                            facilitator.canStepDown && (
+                              <button
+                                type="button"
+                                title={t("Step down")}
+                                aria-label={t("Step down from %(name)s", {
+                                  name: facilitator.displayName,
+                                })}
+                                className="text-foreground-muted hover:text-foreground inline-flex items-center"
+                                onClick={() =>
+                                  setPending({ facilitator, action: "unassign-organizer" })
+                                }
+                              >
+                                <Icon icon={userMinusOutline} className="w-4 h-4" />
+                              </button>
+                            )
+                          )}
                           {facilitator.accreditationType !== "guest" && (
                             <button
                               type="button"
@@ -446,7 +589,7 @@ export default function Facilitators(props: Props) {
                               name: facilitator.displayName,
                             })}
                             className="text-foreground-muted hover:text-danger inline-flex items-center"
-                            onClick={() => setPending(facilitator)}
+                            onClick={() => setPending({ facilitator, action: "delete" })}
                           >
                             <Icon icon={trashOutline} className="w-4 h-4" />
                           </button>
@@ -467,6 +610,9 @@ export default function Facilitators(props: Props) {
               </tbody>
             </table>
           </div>
+        ) : null}
+        {facilitators.length > 0 ? (
+          <Pagination pages={props.pages} path={props.fullPath} translate={translate} />
         ) : (
           <div className="card p-8 text-center">
             {isBin ? (
@@ -506,14 +652,7 @@ export default function Facilitators(props: Props) {
                 {t("Please confirm")}
               </AlertDialogTitle>
               <AlertDialogDescription className="mt-1 text-sm text-foreground-secondary text-pretty">
-                {pending
-                  ? t(
-                      "Delete %(name)s? They disappear from the program; you can restore them later.",
-                      {
-                        name: pending.displayName,
-                      },
-                    )
-                  : ""}
+                {pending ? confirmCopy(t, pending).message : ""}
               </AlertDialogDescription>
             </div>
           </div>
@@ -525,11 +664,11 @@ export default function Facilitators(props: Props) {
               className="btn btn-danger"
               onClick={() => {
                 if (pending) {
-                  post(pending, "delete");
+                  post(pending.facilitator, pending.action);
                 }
               }}
             >
-              {t("Delete")}
+              {pending ? confirmCopy(t, pending).accept : ""}
             </AlertDialogClose>
           </div>
         </AlertDialogContent>

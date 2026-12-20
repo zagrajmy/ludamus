@@ -146,6 +146,11 @@ export default function FacilitatorForm({
                             <span className="text-foreground-muted">—</span>
                           )}
                         </dd>
+                        <p className="mt-1 text-xs text-foreground-muted">
+                          {t(
+                            "The organizer handling this facilitator. Take them on from the facilitator list.",
+                          )}
+                        </p>
                       </div>
                     </dl>
                   ) : (

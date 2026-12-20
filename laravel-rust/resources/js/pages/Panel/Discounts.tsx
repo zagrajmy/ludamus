@@ -50,7 +50,11 @@ function AssignDialog({
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const data = Object.fromEntries(new FormData(event.currentTarget));
-    router.post(action, { ...data, next: back }, { preserveScroll: true, onSuccess: onClose });
+    router.post(
+      action,
+      { ...data, next: back },
+      { preserveScroll: true, preserveState: true, onSuccess: onClose },
+    );
   };
   const field = (name: string, label: string, input: ReactNode) => (
     <div className="mb-4">
@@ -139,6 +143,7 @@ export default function Discounts({
   accreditations,
   kinds,
   back,
+  assign,
 }: {
   shell: ShellProps;
   chrome: Chrome;
@@ -147,10 +152,14 @@ export default function Discounts({
   accreditations: Choice[];
   kinds: Choice[];
   back: string;
+  /** The facilitator whose dialog the address asks for, as `?assign=<id>` does on Django. */
+  assign: number | null;
 }) {
   const { t } = translator(shell.locale);
   const base = `/panel/event/${chrome.event.slug}/discounts`;
-  const [assigning, setAssigning] = useState<DiscountRow | null>(null);
+  const [assigning, setAssigning] = useState<DiscountRow | null>(
+    () => rows.find((row) => row.facilitatorId === assign && !row.discount) ?? null,
+  );
   const [removing, setRemoving] = useState<number | null>(null);
   const [syncing, setSyncing] = useState(false);
   const filtered = accreditation !== "";

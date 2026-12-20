@@ -150,12 +150,14 @@ pub(crate) async fn index(Params(slug): Params<String>, request: Request) -> lar
         .collect();
     let kinds = kind_choices(&panel);
     let back = roster_url(&panel, &accreditation);
+    let pairs = query_pairs(panel.context.query.as_deref());
+    let assign = query_value(&pairs, "assign").parse::<i64>().ok();
     panel.set_title("Discounts");
     let chrome = panel.chrome().await?;
     let shell = panel.shell().await?;
     Ok(inertia::render(
         "Panel/Discounts",
-        props! { shell, chrome, rows, accreditation, accreditations, kinds, back },
+        props! { shell, chrome, rows, accreditation, accreditations, kinds, back, assign },
     )
     .into_response())
 }

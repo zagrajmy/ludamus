@@ -3,7 +3,9 @@ import { type FormEvent, useState } from "react";
 
 import type { CategoryOption as Category } from "../../generated/CategoryOption";
 import type { Named } from "../../generated/Named";
+import type { ProposalAvailabilityDay as AvailabilityDay } from "../../generated/ProposalAvailabilityDay";
 import type { ProposalCategoryAnswers as CategoryAnswers } from "../../generated/ProposalCategoryAnswers";
+import type { ProposalFacilitatorPersonal as FacilitatorPersonal } from "../../generated/ProposalFacilitatorPersonal";
 import type { ProposalFormValues as Values } from "../../generated/ProposalFormValues";
 import type { Translate } from "../../i18n";
 import type { ShellProps } from "../../layouts/Shell";
@@ -14,12 +16,19 @@ import { PersonalFields } from "../../components/PersonalFields";
 import { required } from "../../components/RequiredMark";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout } from "../../layouts/Panel";
+import { CheckboxToggle } from "../../tessera/Checkbox";
 import { Dropzone, type Picked } from "../../tessera/FileInput";
 import { Stepper } from "../../tessera/Stepper";
 
 const FORM_ID = "proposal-form";
 const CUSTOM = "custom";
-const LIST_KEYS = new Set(["facilitator_ids", "track_ids", "remove_field_ids"]);
+const LIST_KEYS = new Set([
+  "facilitator_ids",
+  "track_ids",
+  "remove_field_ids",
+  "availability",
+  "personal_data_facilitator_ids",
+]);
 const COVER_ACCEPT = "image/jpeg,image/png,image/webp,image/avif";
 const UNPICKED: Picked = { file: null, clear: false };
 
@@ -32,6 +41,8 @@ type Props = {
   facilitators: Named[];
   tracks: Named[];
   answers: CategoryAnswers[];
+  availability: AvailabilityDay[];
+  personalData: FacilitatorPersonal[];
   cancel: string;
   maxHours: number;
   maxMinutes: number;
@@ -355,6 +366,92 @@ function formData(form: HTMLFormElement): Record<string, string | string[]> {
   return data;
 }
 
+/** Django's `panel/parts/availability-picker.html`: one toggle per time the event offers. */
+function AvailabilityPicker({ days, t }: { days: AvailabilityDay[]; t: T }) {
+  return (
+    <div className="card">
+      <div className="card-body">
+        <input type="hidden" name="availability_submitted" value="1" />
+        <fieldset>
+          <legend className="text-lg font-semibold text-foreground mb-2">
+            {t("When the facilitator could host")}
+          </legend>
+          <p className="text-sm text-foreground-muted mb-4">
+            {t(
+              "Times that would work for this session. These are preferences, not a final schedule.",
+            )}
+          </p>
+          <div className="space-y-4">
+            {days.map((day) => (
+              <div key={day.label}>
+                <h4 className="text-sm font-medium text-foreground mb-2">{day.label}</h4>
+                <div className="flex flex-wrap gap-2">
+                  {day.parts.map((part) => (
+                    <CheckboxToggle
+                      key={part.value}
+                      id={`availability-${part.value}`}
+                      name="availability"
+                      value={part.value}
+                      label={part.label}
+                      defaultChecked={part.selected}
+                    />
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </fieldset>
+      </div>
+    </div>
+  );
+}
+
+/** Django's "Facilitator personal data" card: the event's questions, once per facilitator. */
+function PersonalData({
+  cards,
+  errors,
+  t,
+}: {
+  cards: FacilitatorPersonal[];
+  errors: Errors;
+  t: T;
+}) {
+  return (
+    <div className="card">
+      <div className="card-body">
+        <input type="hidden" name="personal_data_submitted" value="1" />
+        <h3 className="text-lg font-semibold text-foreground mb-2">
+          {t("Facilitator personal data")}
+        </h3>
+        <p className="text-sm text-foreground-muted mb-4">
+          {t("Personal-data answers for each assigned facilitator.")}
+        </p>
+        <div className="space-y-3">
+          {cards.map((card) => (
+            <details
+              key={card.id}
+              className="border border-border rounded-lg"
+              open={card.fields.some((field) => errors[field.key] !== undefined) || undefined}
+            >
+              <summary className="cursor-pointer px-4 py-2 text-sm font-medium text-foreground">
+                {card.name}
+              </summary>
+              <div className="px-4 pb-4 pt-2">
+                <input type="hidden" name="personal_data_facilitator_ids" value={card.id} />
+                <PersonalFields
+                  fields={card.fields}
+                  errors={errors}
+                  customLabel={(question) => t("Custom value for: %(question)s", { question })}
+                />
+              </div>
+            </details>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /** Django's `panel/proposal-form.html`: create a proposal by hand, or edit one. */
 export default function ProposalForm({
   shell,
@@ -365,6 +462,8 @@ export default function ProposalForm({
   facilitators,
   tracks,
   answers,
+  availability,
+  personalData,
   cancel,
   maxHours,
   maxMinutes,
@@ -643,6 +742,8 @@ export default function ProposalForm({
             </div>
           </div>
         )}
+        {availability.length > 0 && <AvailabilityPicker days={availability} t={t} />}
+        {personalData.length > 0 && <PersonalData cards={personalData} errors={errors} t={t} />}
       </form>
     </PanelLayout>
   );

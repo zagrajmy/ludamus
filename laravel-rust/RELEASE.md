@@ -73,16 +73,9 @@ suite did not catch these differences because no spec exercises them. Each
 one is ported with a spec that passes on Django first. Still to port, by
 area:
 
-- **Organizer panel.** The proposals and facilitators lists have no
-  pagination, page size or sorting, and ignore the Columns tab.
-  Facilitator rows lack "Assign to me" and "Step down". Personal-data
-  fields do not show in the list, its filters or its search, and the
-  facilitator detail has no "Personal Information" card. The proposal
-  detail lacks the cover, tracks, availability, schedule-changes and
-  import-source cards and the "View on timetable" link. The proposal edit
-  form lacks the availability picker and the facilitator personal data.
-  The discounts page does not open the assign dialog from its address and
-  loses the dialog's server errors.
+- **Organizer panel.** The copy page of a space leaves out the "Target
+  Event" select when only one other event exists, as Django does, but no
+  spec covers that case: the seed has no sphere with exactly two events.
 - **Event page and enrollment.** The enroll page has no tally of seats
   and waiting places.
 - **Account, parties and staff.** A party's "Sessions together" is never

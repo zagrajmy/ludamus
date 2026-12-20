@@ -67,13 +67,17 @@ pub(crate) mod handlers {
     pub(crate) mod panel_export;
     pub(crate) mod panel_facilitator_fields;
     pub(crate) mod panel_facilitator_guild;
+    pub(crate) mod panel_facilitator_list;
     pub(crate) mod panel_facilitator_merge;
     pub(crate) mod panel_facilitators;
     pub(crate) mod panel_import;
     pub(crate) mod panel_integrations;
     pub(crate) mod panel_konwencik;
+    pub(crate) mod panel_list_order;
     pub(crate) mod panel_personal_data;
     pub(crate) mod panel_proposal_answers;
+    pub(crate) mod panel_proposal_cards;
+    pub(crate) mod panel_proposal_extras;
     pub(crate) mod panel_proposal_form;
     pub(crate) mod panel_proposal_settings;
     pub(crate) mod panel_proposals;

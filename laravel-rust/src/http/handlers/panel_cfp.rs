@@ -343,7 +343,7 @@ pub(crate) async fn update(
     );
     if max > 0 && min > max {
         errors.add(
-            "min_participants_limit",
+            "participants_limits",
             panel.t("Minimum participants limit cannot exceed maximum."),
         );
     }

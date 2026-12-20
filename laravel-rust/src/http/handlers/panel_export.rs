@@ -11,7 +11,8 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use crate::http::handlers::panel_columns::{self as columns, Column};
-use crate::http::handlers::{panel_facilitators as facilitators, panel_proposals as proposals};
+use crate::http::handlers::panel_facilitator_list::{self as facilitators, Scope};
+use crate::http::handlers::panel_proposals as proposals;
 use crate::http::panel::{Panel, panel, query_pairs};
 use crate::stamp::Stamp;
 
@@ -107,12 +108,12 @@ struct ScheduleRow {
     end_time: Stamp,
 }
 
-type Cells = HashMap<i64, HashMap<String, String>>;
+pub(crate) type Cells = HashMap<i64, HashMap<String, String>>;
 /// One list row for a file: its id and its built-in cells by column key.
 pub(crate) type ExportRow = (i64, Vec<(&'static str, String)>);
 
 /// The field answers the picked `field_<pk>` columns read, by row then column key.
-async fn field_cells(
+pub(crate) async fn field_cells(
     panel: &Panel,
     list: List,
     ids: &[i64],
@@ -314,7 +315,7 @@ pub(crate) async fn facilitators(
     request: Request,
 ) -> laravel::Result<Response> {
     let panel = panel!(request, slug, false);
-    let rows = facilitators::export_rows(&panel, &filters).await?;
+    let rows = facilitators::export_rows(&panel, &filters, Scope::List).await?;
     export(&panel, List::Facilitators, rows).await
 }
 
@@ -325,7 +326,7 @@ pub(crate) async fn accreditation(
     request: Request,
 ) -> laravel::Result<Response> {
     let panel = panel!(request, slug, false);
-    let rows = facilitators::export_rows(&panel, &filters.accreditation_only()).await?;
+    let rows = facilitators::export_rows(&panel, &filters.accreditation_only(), Scope::AccreditationOnly).await?;
     let (chosen, available) = offered(&panel, List::Facilitators).await?;
     let keys: Vec<String> = ACCREDITATION_KEYS.iter().map(|key| (*key).to_owned()).collect();
     let offered: Vec<Column> = chosen.into_iter().chain(available).collect();

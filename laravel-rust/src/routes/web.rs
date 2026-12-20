@@ -6,10 +6,10 @@ use crate::http::handlers::sphere_announcements as announcements;
 use crate::http::handlers::{
     about, accept, anonymous, anonymous_enroll, bookmark, content, design, enroll, event, feed, landing, media,
     notifications, panel_cfp as cfp, panel_dashboard as dashboard, panel_event_create as event_create,
-    panel_event_settings as event_settings, panel_facilitators as facilitators, panel_personal_data as personal_data,
-    panel_proposal_form as proposal_form, panel_proposal_settings as proposal_settings, panel_proposals as proposals,
-    panel_session_fields as session_fields, panel_time_slots as time_slots, panel_venues as venues, print, propose,
-    sphere_settings,
+    panel_event_settings as event_settings, panel_facilitator_list as facilitator_list,
+    panel_facilitators as facilitators, panel_personal_data as personal_data, panel_proposal_form as proposal_form,
+    panel_proposal_settings as proposal_settings, panel_proposals as proposals, panel_session_fields as session_fields,
+    panel_time_slots as time_slots, panel_venues as venues, print, propose, sphere_settings,
 };
 use crate::http::handlers::{panel_columns as columns, panel_facilitator_merge as merge, panel_tracks as tracks};
 
@@ -273,10 +273,10 @@ fn panel_routes(route: &mut Router) {
     route.get("/panel/event/{slug}/", dashboard::index);
     timetable_routes(route);
     organiser_routes(route);
-    route.get("/panel/event/{slug}/facilitators/", facilitators::index);
+    route.get("/panel/event/{slug}/facilitators/", facilitator_list::index);
     route.get("/panel/event/{slug}/facilitators/create/", facilitators::create);
     route.post("/panel/event/{slug}/facilitators/create/", facilitators::store);
-    route.get("/panel/event/{slug}/facilitators/bin/", facilitators::bin);
+    route.get("/panel/event/{slug}/facilitators/bin/", facilitator_list::bin);
     route.post("/panel/event/{slug}/facilitators/do/bulk-action", facilitators::bulk);
     route.get("/panel/event/{slug}/facilitators/{facilitator}/", facilitators::show);
     route.get(

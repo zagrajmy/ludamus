@@ -34,7 +34,7 @@ from django.utils.crypto import get_random_string
 from django.utils.timezone import get_current_timezone
 from PIL import Image
 
-from ludamus.pacts.availability import DayPart, programme_date
+from ludamus.pacts.availability import DayPart, offered_parts_by_day, programme_date
 from ludamus.links.db.django.models import (
     CoverDesign,
     AgendaItem,
@@ -45,18 +45,23 @@ from ludamus.links.db.django.models import (
     Event,
     EventMap,
     EventMapPage,
+    EventPanelSettings,
     ExternalTool,
     EventIntegration,
     EventProposalSettings,
     Facilitator,
     Guild,
     GuildMembership,
+    ImportLogEntry,
     ModerationCase,
     Notification,
     ParleyReport,
     PayoutAccount,
     PersonalDataField,
+    PersonalDataFieldOption,
+    PersonalDataFieldValue,
     ProposalCategory,
+    ScheduleChangeLog,
     Session,
     SessionBookmark,
     SessionField,
@@ -1347,6 +1352,261 @@ def _create_proposal_answers_scenario(sphere: Sphere) -> None:
     )
     SessionFieldValue.objects.create(
         session=session, field=needs, value="A projector and a whiteboard"
+    )
+
+
+# A roster to sort, page, filter and read personal data on. Twelve facilitators
+# so a page of ten leaves two; the columns put "Shirt size" first, so the row's
+# link sits in a personal-data cell. Driven by panel-facilitators-list.spec.ts.
+# The same event holds twelve pending proposals whose list shows "Game system"
+# first and no Category column. Driven by panel-proposals-list.spec.ts and
+# panel-page-details.spec.ts.
+_ROSTER_LAB_PROPOSALS = (
+    # (title, presenter, game system), newest first on the list
+    ("Amber Road", "Mona Vale", "Mothership"),
+    ("Brass Lantern", "Nico Hart", "Wanderhome"),
+    ("Cinder Vault", "Orla Finch", ""),
+    ("Dusk Ferry", "Pax Rowan", "Mothership"),
+    ("Ember Lantern", "Quin Adler", ""),
+    ("Frost Gate", "Rhea Stone", "Wanderhome"),
+    ("Glass Orchard", "Sol Marrow", ""),
+    ("Hollow Crown", "Tess Birch", "Mothership"),
+    ("Iron Tide", "Ugo Lark", ""),
+    ("Jade Compass", "Vera Moss", ""),
+    ("Kestrel Run", "Wim Dale", "Wanderhome"),
+    ("Lantern Moth", "Xan Reed", ""),
+)
+_ROSTER_LAB = (
+    # (name, first time, shirt size, dietary notes)
+    ("Ada Quill", True, "M", "No peanuts please, and nothing with sesame in it"),
+    ("Basil Thorn", False, "L", ""),
+    ("Cleo Marsh", True, "S", "Vegetarian"),
+    ("Dov Larkin", None, "L", ""),
+    ("Esme Pike", True, "", ""),
+    ("Finn Oakes", None, "M", ""),
+    ("Greta Vane", False, "S", ""),
+    ("Hugo Brand", None, "", ""),
+    ("Ines Calder", True, "L", ""),
+    ("Jory Wren", None, "", ""),
+    ("Kit Sorrel", False, "M", ""),
+    ("Lux Tarn", None, "", ""),
+)
+
+
+def _create_roster_lab_scenario(sphere: Sphere) -> None:
+    event = _create_event(
+        sphere,
+        name="Roster Lab Convention",
+        slug="roster-lab",
+        description="A facilitator roster to sort, page and filter.",
+        start_offset=timedelta(days=24),
+        duration_hours=8,
+        publication_offset=timedelta(days=1),
+    )
+    shirt = PersonalDataField.objects.create(
+        event=event,
+        name="Shirt size",
+        question="Which shirt size do you wear?",
+        slug="shirt-size",
+        field_type="select",
+        order=0,
+    )
+    for order, size in enumerate(("S", "M", "L")):
+        PersonalDataFieldOption.objects.create(
+            field=shirt, value=size, label=size, order=order
+        )
+    first_time = PersonalDataField.objects.create(
+        event=event,
+        name="First time",
+        question="Is this your first time with us?",
+        slug="first-time",
+        field_type="checkbox",
+        order=1,
+    )
+    notes = PersonalDataField.objects.create(
+        event=event,
+        name="Dietary notes",
+        question="Anything the kitchen should know?",
+        slug="dietary-notes",
+        field_type="text",
+        order=2,
+    )
+    for name, is_first, size, diet in _ROSTER_LAB:
+        facilitator = Facilitator.objects.create(
+            event=event, slug=name.lower().replace(" ", "-"), display_name=name
+        )
+        answers = ((first_time, is_first), (shirt, size or None), (notes, diet or None))
+        for field, value in answers:
+            if value is not None:
+                PersonalDataFieldValue.objects.create(
+                    facilitator=facilitator, event=event, field=field, value=value
+                )
+    for number in range(1, 12):
+        Facilitator.objects.create(
+            event=event,
+            slug=f"binned-{number:02}",
+            display_name=f"Binned {number:02}",
+            deleted_at=timezone.now() - timedelta(hours=number),
+        )
+    category = ProposalCategory.objects.create(
+        event=event,
+        name="Roster Games",
+        slug="roster-games",
+        min_participants_limit=1,
+        max_participants_limit=8,
+        durations=["PT2H"],
+    )
+    system = SessionField.objects.create(
+        event=event,
+        name="Game system",
+        question="Which system do you run?",
+        slug="game-system",
+        field_type="select",
+        order=0,
+    )
+    for order, value in enumerate(("Mothership", "Wanderhome")):
+        SessionFieldOption.objects.create(
+            field=system, value=value, label=value, order=order
+        )
+    Track.objects.create(event=event, name="Roster Track", slug="roster-track")
+    created = timezone.now() - timedelta(days=2)
+    for position, (title, presenter, game) in enumerate(_ROSTER_LAB_PROPOSALS):
+        session = Session.objects.create(
+            event=event,
+            category=category,
+            facilitator_name=presenter,
+            title=title,
+            slug=title.lower().replace(" ", "-"),
+            description="A proposal on a list to sort and page.",
+            duration="PT2H",
+            participants_limit=4,
+            status=SessionStatus.PENDING,
+        )
+        # The list's default order is newest first; `creation_time` is set on
+        # insert, so it is spread afterwards to make that order known.
+        Session.objects.filter(pk=session.pk).update(
+            creation_time=created - timedelta(minutes=position)
+        )
+        if game:
+            SessionFieldValue.objects.create(session=session, field=system, value=game)
+    EventPanelSettings.objects.create(
+        event=event,
+        facilitator_columns=[
+            f"field_{shirt.pk}",
+            "name",
+            f"field_{first_time.pk}",
+            f"field_{notes.pk}",
+            "sessions",
+            "organizer",
+        ],
+        proposal_columns=[f"field_{system.pk}", "title", "host", "status", "created"],
+    )
+
+
+# One scheduled proposal that fills every optional card of the panel's proposal
+# detail page: cover, tracks, offered times, import provenance and the log of
+# schedule changes. Driven by panel-proposal-cards.spec.ts.
+def _create_proposal_cards_scenario(sphere: Sphere, *, tester: User) -> None:
+    event = _create_event(
+        sphere,
+        name="Proposal Cards Convention",
+        slug="proposal-cards",
+        description="One proposal with every detail card filled.",
+        start_offset=timedelta(days=26),
+        duration_hours=8,
+        publication_offset=timedelta(days=1),
+    )
+    venue = _create_venue(event, name="Cards Venue", slug="cards-venue")
+    area = _create_area(venue, name="Cards Floor", slug="cards-floor")
+    annex = _create_space(area, name="Cards Annex", slug="cards-annex", capacity=6)
+    room = _create_space(area, name="Cards Room", slug="cards-room", capacity=6)
+    session = _scheduled_session(
+        event,
+        room,
+        title="Glass Harbor Showcase",
+        slug="glass-harbor-showcase",
+        presenter="Cards GM",
+        description="A scheduled proposal with every detail card filled.",
+        seats=6,
+        hour=1,
+    )
+    session.category = ProposalCategory.objects.create(
+        event=event,
+        name="Card Games",
+        slug="card-games",
+        min_participants_limit=1,
+        max_participants_limit=8,
+        durations=["PT2H"],
+    )
+    session.save(update_fields=["category"])
+    session.cover_image.save("glass-harbor-showcase.png", _cover_png(), save=True)
+    session.tracks.add(
+        Track.objects.create(event=event, name="Cards Track", slug="cards-track")
+    )
+    # The first part the event's hours reach, so the edit form offers it too.
+    day, parts = offered_parts_by_day(
+        start=event.start_time, end=event.end_time, tz=get_current_timezone()
+    )[0]
+    SessionAvailability.objects.create(session=session, day=day, part=parts[0].value)
+    first = ScheduleChangeLog.objects.create(
+        event=event, session=session, action="assign", new_space=annex
+    )
+    ScheduleChangeLog.objects.filter(pk=first.pk).update(
+        creation_time=timezone.now() - timedelta(hours=2)
+    )
+    ScheduleChangeLog.objects.create(
+        event=event,
+        session=session,
+        user=tester,
+        action="assign",
+        old_space=annex,
+        new_space=room,
+    )
+    intake = EventIntegration.objects.create(
+        event=event,
+        kind=IntegrationKind.IMPORT.value,
+        implementation=IntegrationImplementationId.GOOGLE_PROPOSAL_PULLER.value,
+        connection=Connection.objects.create(
+            sphere=event.sphere, display_name="Cards Forms"
+        ),
+        display_name="Cards intake form",
+    )
+    ImportLogEntry.objects.create(
+        integration=intake,
+        row_index=0,
+        status="success",
+        title=session.title,
+        display_name="Cards GM",
+        session=session,
+    )
+    # A second, pending proposal for panel-proposal-edit-extras.spec.ts, which
+    # saves its offered times and its facilitator's personal data.
+    workshop = Session.objects.create(
+        event=event,
+        category=session.category,
+        facilitator_name="Workshop GM",
+        title="Glass Harbor Workshop",
+        slug="glass-harbor-workshop",
+        description="A proposal whose edit form is saved by a spec.",
+        duration="PT2H",
+        participants_limit=4,
+        status=SessionStatus.PENDING,
+    )
+    SessionAvailability.objects.create(session=workshop, day=day, part=parts[0].value)
+    host = Facilitator.objects.create(
+        event=event, slug="workshop-gm", display_name="Workshop GM"
+    )
+    workshop.facilitators.add(host)
+    pronouns = PersonalDataField.objects.create(
+        event=event,
+        name="Pronouns",
+        question="Which pronouns do you use?",
+        slug="pronouns",
+        field_type="text",
+        order=0,
+    )
+    PersonalDataFieldValue.objects.create(
+        facilitator=host, event=event, field=pronouns, value="they/them"
     )
 
 
@@ -3098,6 +3358,8 @@ def main() -> None:
     _create_guild_marks_scenario(sphere)
     _create_map_link_scenario(sphere)
     _create_proposal_answers_scenario(sphere)
+    _create_roster_lab_scenario(sphere)
+    _create_proposal_cards_scenario(sphere, tester=tester)
 
     # A session description full of hostile markup, for the sanitiser e2e.
     _create_markdown_sanitising_scenario(sphere)

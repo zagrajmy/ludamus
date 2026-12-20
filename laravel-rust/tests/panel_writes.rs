@@ -2250,6 +2250,67 @@ mod panel {
         Ok(())
     }
 
+    /// Django's `_collect_availability` and `set_availability`: the picker's ticks replace
+    /// the session's offered times, and a time the event does not offer is dropped.
+    #[laravel::test(app = panel_app)]
+    async fn the_panel_edit_saves_the_offered_times_the_form_ticks(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let event_id = events.ours;
+        db::query!(
+            "UPDATE event SET start_time = '2030-04-01 08:00:00.000000', end_time = '2030-04-01 16:00:00.000000'
+              WHERE id = {event_id}"
+        )
+        .update()
+        .await?;
+        let own = insert_presented_session(event_id, "own", Some(1)).await?;
+        let offered = "SELECT COUNT(*) FROM session_availability WHERE session_id = $1";
+
+        app.post(format!("/panel/event/ours/proposals/{own}/edit/"))
+            .cookie("sessionid", SESSION_KEY)
+            .form([
+                ("title", "Renamed"),
+                ("facilitator_name", "Host"),
+                ("availability_submitted", "1"),
+                ("availability[0]", "2030-04-01:morning"),
+                ("availability[1]", "2030-04-01:afternoon"),
+                ("availability[2]", "2031-01-01:morning"),
+            ])
+            .await
+            .assert_status(302);
+        assert_eq!(
+            count(offered, own).await?,
+            2,
+            "the two offered times are stored, the foreign one is not"
+        );
+
+        app.post(format!("/panel/event/ours/proposals/{own}/edit/"))
+            .cookie("sessionid", SESSION_KEY)
+            .form([("title", "Renamed"), ("facilitator_name", "Host")])
+            .await
+            .assert_status(302);
+        assert_eq!(
+            count(offered, own).await?,
+            2,
+            "a form without the picker leaves the times alone"
+        );
+
+        app.post(format!("/panel/event/ours/proposals/{own}/edit/"))
+            .cookie("sessionid", SESSION_KEY)
+            .form([
+                ("title", "Renamed"),
+                ("facilitator_name", "Host"),
+                ("availability_submitted", "1"),
+            ])
+            .await
+            .assert_status(302);
+        assert_eq!(
+            count(offered, own).await?,
+            0,
+            "a picker with nothing ticked clears them"
+        );
+        Ok(())
+    }
+
     async fn insert_genre(event_id: i64, max_length: i64) -> laravel::Result<i64> {
         let id = db::query!(
             r#"INSERT INTO session_field (name, slug, field_type, "order", event_id, is_multiple, allow_custom,

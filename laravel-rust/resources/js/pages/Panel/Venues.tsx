@@ -42,6 +42,7 @@ import {
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout, TabShell } from "../../layouts/Panel";
 import { pinIfClipped } from "../../menu-pin";
+import { InfoPopover } from "../../tessera/InfoPopover";
 
 type T = ReturnType<typeof translator>;
 
@@ -403,6 +404,14 @@ export default function Venues({
       chrome={chrome}
       active="venues"
       title={t.t("Venues")}
+      titleAdornment={
+        <InfoPopover
+          title={t.t("What are venues?")}
+          body={t.t(
+            "Build the physical hierarchy here, from buildings and floors down to rooms. Use Programme order to arrange scheduled rooms independently for participants and timetables.",
+          )}
+        />
+      }
       subtitle={`${chrome.event.name} · ${view === "programme" ? t.t("Programme order") : t.t("Physical layout")}`}
       actions={view === "layout" ? create : undefined}
     >

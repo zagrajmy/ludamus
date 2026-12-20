@@ -60,6 +60,7 @@ export default function ListExport({
     >
       <TabShell tabs={tabs}>
         <form id="export-form" method="get" action={`${base}/export/`} className="max-w-2xl">
+          <input type="hidden" name="columns" value="" />
           {hidden.map(([name, value]) => (
             <input key={`${name}=${value}`} type="hidden" name={name} value={value} />
           ))}

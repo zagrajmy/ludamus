@@ -44,7 +44,7 @@ export default function ItemHistory({
           {
             key: "history",
             href: `${here}history/`,
-            label: proposal ? t("History") : t("Change history"),
+            label: t("Change history"),
             active: true,
           },
         ]}

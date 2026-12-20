@@ -58,7 +58,7 @@ export default function CfpEdit({
   category: Category;
   config: CategoryConfig;
 }) {
-  const { t, tc } = translator(shell.locale);
+  const { t, tc, n } = translator(shell.locale);
   const errors = (usePage().props.errors ?? {}) as Record<string, string | undefined>;
   const [busy, setBusy] = useState(false);
   const base = `/panel/event/${chrome.event.slug}/cfp`;
@@ -205,6 +205,9 @@ export default function CfpEdit({
                   />
                 </Labelled>
               </div>
+              {errors.participants_limits !== undefined && (
+                <p className="mt-2 text-sm text-danger">{errors.participants_limits}</p>
+              )}
             </div>
           </div>
           <WaitingList
@@ -218,6 +221,12 @@ export default function CfpEdit({
             t={t}
             fields={config.sessionFields}
             proposalCount={config.proposalCount}
+            proposalNote={n(
+              "There is %(count)s existing proposal for this category.",
+              "There are %(count)s existing proposals for this category.",
+              config.proposalCount,
+              { count: config.proposalCount },
+            )}
             fieldsUrl={`${base}/session-fields/`}
           />
           <div className="card">

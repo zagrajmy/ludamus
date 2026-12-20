@@ -9,11 +9,10 @@ use laravel::inertia::{self, props};
 use laravel::prelude::*;
 use laravel::validation::InvalidInput;
 use serde::Serialize;
-use serde_json::Map;
+use serde_json::{Map, Value};
 use ts_rs::TS;
 
 use crate::http::context::{Context, stored};
-use crate::http::handlers::panel_columns as columns;
 use crate::http::handlers::panel_facilitator_fields::{self as personal, Shown};
 use crate::http::handlers::panel_facilitator_guild::{self as guilds, GuildMark};
 use crate::http::panel::{Choice, Panel, panel, safe_next};
@@ -33,7 +32,7 @@ const SLUG_MAX_LENGTH: usize = 50;
 const SLUG_ATTEMPTS: usize = 8;
 const SLUG_SUFFIX_LENGTH: usize = 5;
 const DELETED_LOG_VALUE: &str = "yes";
-fn accreditation_choices(context: &Context) -> Vec<Choice> {
+pub(crate) fn accreditation_choices(context: &Context) -> Vec<Choice> {
     ACCREDITATION_TYPES
         .iter()
         .map(|(value, label)| Choice {
@@ -43,7 +42,7 @@ fn accreditation_choices(context: &Context) -> Vec<Choice> {
         .collect()
 }
 
-fn accreditation_label(context: &Context, value: &str) -> String {
+pub(crate) fn accreditation_label(context: &Context, value: &str) -> String {
     let label = ACCREDITATION_TYPES
         .iter()
         .find(|(key, _)| *key == value)
@@ -102,229 +101,6 @@ async fn unique_slug(event_id: i64, name: &str) -> laravel::Result<String> {
         );
     }
     Err(laravel::abort(500))
-}
-
-#[derive(Serialize, db::FromRow)]
-#[serde(rename_all = "camelCase")]
-struct ListRow {
-    id: i64,
-    slug: String,
-    display_name: String,
-    linked: bool,
-    guild_id: Option<i64>,
-    guild_name: Option<String>,
-    guild_logo: Option<String>,
-    sessions: i64,
-    accreditation_type: String,
-    organizer_id: Option<i64>,
-    organizer_name: Option<String>,
-    organizer_email: Option<String>,
-    deleted_at: Option<Stamp>,
-}
-
-#[derive(Serialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export, rename = "Facilitator")]
-struct ListItem {
-    slug: String,
-    display_name: String,
-    linked: String,
-    guild: Option<GuildMark>,
-    sessions: i64,
-    accreditation_type: String,
-    accreditation: String,
-    organizer: Option<String>,
-    can_step_down: bool,
-    is_unassigned: bool,
-    deleted_at: Option<String>,
-}
-
-fn list_item(panel: &Panel, row: ListRow) -> ListItem {
-    let context = &panel.context;
-    let is_superuser = context.viewer.as_ref().is_some_and(|viewer| viewer.is_superuser);
-    ListItem {
-        linked: context.locale.t(if row.linked { "Linked" } else { "None" }),
-        accreditation: accreditation_label(context, &row.accreditation_type),
-        organizer: row
-            .organizer_name
-            .as_deref()
-            .map(|name| display_name(name, row.organizer_email.as_deref().unwrap_or_default())),
-        can_step_down: row.organizer_id.is_some_and(|id| id == panel.user_id || is_superuser),
-        is_unassigned: row.organizer_id.is_none(),
-        deleted_at: row
-            .deleted_at
-            .as_deref()
-            .and_then(|at| context.local(at))
-            .map(|at| crate::dates::render(context.locale, &at, "d.m.Y H:i")),
-        slug: row.slug,
-        display_name: row.display_name,
-        guild: GuildMark::from_columns(row.guild_id, row.guild_name, row.guild_logo),
-        sessions: row.sessions,
-        accreditation_type: row.accreditation_type,
-    }
-}
-
-#[laravel::query]
-#[derive(Default, Serialize, TS)]
-#[ts(export, rename = "FacilitatorFilters")]
-pub(crate) struct Filters {
-    #[serde(default)]
-    search: Option<String>,
-    #[serde(default)]
-    accreditation: Option<String>,
-    #[serde(default)]
-    organizer: Option<String>,
-}
-
-impl Filters {
-    /// Django's `read_discount_query`: the roster page renders one filter, so it reads one.
-    pub(crate) fn accreditation_only(self) -> Self {
-        Self {
-            accreditation: self.accreditation,
-            ..Self::default()
-        }
-    }
-}
-
-/// Django's `read_facilitator_query`: the one reader of the list's filters, for the list
-/// and its exports alike. Returns the rows and the filters as applied.
-async fn filtered(panel: &Panel, filters: &Filters) -> laravel::Result<(Vec<ListRow>, String, String, String)> {
-    let event_id = panel.event.id;
-    let search = filters.search.clone().unwrap_or_default();
-    let pattern = format!("%{search}%");
-    let accreditation = filters
-        .accreditation
-        .clone()
-        .filter(|value| ACCREDITATION_TYPES.iter().any(|(key, _)| key == value))
-        .unwrap_or_default();
-    let organizer = filters
-        .organizer
-        .clone()
-        .filter(|value| value == "mine" || value == "unassigned")
-        .unwrap_or_default();
-    let user_id = panel.user_id;
-    let rows: Vec<ListRow> = db::query!(
-        "SELECT f.id AS id, f.slug AS slug, f.display_name AS display_name, f.user_id IS NOT NULL AS linked,
-                guild.id AS guild_id, guild.name AS guild_name, guild.logo AS guild_logo,
-                (SELECT COUNT(DISTINCT s.id) FROM session_facilitators sf JOIN session s ON s.id = sf.session_id
-                 WHERE sf.facilitator_id = f.id AND s.deleted_at IS NULL) AS sessions, f.accreditation_type AS accreditation_type,
-                f.organizer_id AS organizer_id, organizer.name AS organizer_name,
-                organizer.email AS organizer_email, f.deleted_at AS deleted_at
-         FROM facilitator f
-         LEFT JOIN \"user\" organizer ON organizer.id = f.organizer_id
-         LEFT JOIN \"user\" linked ON linked.id = f.user_id
-         LEFT JOIN event fe ON fe.id = f.event_id
-         LEFT JOIN guild_membership gm
-                ON f.user_id IS NOT NULL AND gm.member_id = f.user_id AND gm.sphere_id = fe.sphere_id
-         LEFT JOIN guild ON guild.sphere_id = fe.sphere_id
-                AND guild.id = CASE WHEN f.user_id IS NULL THEN f.guild_id ELSE gm.guild_id END
-         WHERE f.event_id = {event_id} AND f.deleted_at IS NULL
-           AND ({search} = '' OR LOWER(f.display_name) LIKE LOWER({pattern}) OR LOWER(linked.name) LIKE LOWER({pattern}) OR LOWER(linked.email) LIKE LOWER({pattern}))
-           AND ({accreditation} = '' OR f.accreditation_type = {accreditation})
-           AND ({organizer} = '' OR ({organizer} = 'mine' AND f.organizer_id = {user_id})
-                OR ({organizer} = 'unassigned' AND f.organizer_id IS NULL))
-         ORDER BY f.display_name, f.id"
-    )
-    .select_as()
-    .await?;
-    Ok((rows, search, accreditation, organizer))
-}
-
-/// The filtered list's built-in cells by column key, with each facilitator's id.
-pub(crate) async fn export_rows(
-    panel: &Panel,
-    filters: &Filters,
-) -> laravel::Result<Vec<crate::http::handlers::panel_export::ExportRow>> {
-    let (rows, ..) = filtered(panel, filters).await?;
-    Ok(rows
-        .into_iter()
-        .map(|row| {
-            let id = row.id;
-            let item = list_item(panel, row);
-            let cells = vec![
-                ("name", item.display_name),
-                ("linked", item.linked),
-                ("guild", item.guild.map_or_default(|guild| guild.name)),
-                ("sessions", item.sessions.to_string()),
-                ("accreditation", item.accreditation),
-                ("organizer", item.organizer.unwrap_or_default()),
-            ];
-            (id, cells)
-        })
-        .collect())
-}
-
-pub(crate) async fn index(
-    Params(slug): Params<String>,
-    Query(filters): Query<Filters>,
-    request: Request,
-) -> laravel::Result<Response> {
-    let panel = panel!(request, slug, false);
-    let (rows, search, accreditation, organizer) = filtered(&panel, &filters).await?;
-    let filters_active = !(search.is_empty() && accreditation.is_empty() && organizer.is_empty());
-    let facilitators: Vec<ListItem> = rows.into_iter().map(|row| list_item(&panel, row)).collect();
-    panel.set_title("Facilitators");
-
-    let columns = columns::shown(&panel, columns::List::Facilitators).await?;
-    let guild_options = guilds::options(&panel).await?;
-    let chrome = panel.chrome().await?;
-    let shell = panel.shell().await?;
-    let shown_filters = Filters {
-        search: Some(search),
-        accreditation: Some(accreditation),
-        organizer: Some(organizer),
-    };
-    Ok(inertia::render(
-        "Panel/Facilitators",
-        props! {
-            shell,
-            chrome,
-            tab => "list",
-            facilitators,
-            filters => shown_filters,
-            filtersActive => filters_active,
-            accreditationTypes => accreditation_choices(&panel.context),
-            columns,
-            guildOptions => guild_options,
-        },
-    )
-    .into_response())
-}
-
-pub(crate) async fn bin(Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
-    let panel = panel!(request, slug, false);
-    let event_id = panel.event.id;
-    let rows: Vec<ListRow> = db::query!(
-        "SELECT f.id AS id, f.slug AS slug, f.display_name AS display_name, f.user_id IS NOT NULL AS linked,
-                NULL AS guild_id, NULL AS guild_name, NULL AS guild_logo, 0 AS sessions, f.accreditation_type AS accreditation_type,
-                f.organizer_id AS organizer_id, NULL AS organizer_name, NULL AS organizer_email,
-                f.deleted_at AS deleted_at
-         FROM facilitator f
-         WHERE f.event_id = {event_id} AND f.deleted_at IS NOT NULL
-         ORDER BY f.deleted_at DESC, f.display_name, f.id"
-    )
-    .select_as()
-    .await?;
-    let facilitators: Vec<ListItem> = rows.into_iter().map(|row| list_item(&panel, row)).collect();
-    panel.set_title_text(&format!("{} • {}", panel.t("Bin"), panel.t("Facilitators")));
-
-    let chrome = panel.chrome().await?;
-    let shell = panel.shell().await?;
-    Ok(inertia::render(
-        "Panel/Facilitators",
-        props! {
-            shell,
-            chrome,
-            tab => "bin",
-            facilitators,
-            filters => Filters::default(),
-            filtersActive => false,
-            accreditationTypes => accreditation_choices(&panel.context),
-            columns => Vec::<columns::Column>::new(),
-            guildOptions => Vec::<GuildMark>::new(),
-        },
-    )
-    .into_response())
 }
 
 #[derive(db::FromRow)]
@@ -443,6 +219,9 @@ pub(crate) async fn show(
     )
     .select_as()
     .await?;
+    let fields = personal::fields(panel.event.id).await?;
+    let answers = personal::stored(panel.event.id, facilitator_id).await?;
+    let personal = personal_items(&panel, &fields, &answers);
     let facilitator = detail(&panel.context, row);
     panel.set_title_text(&format!("{} • {}", facilitator.display_name, panel.t("Facilitators")));
 
@@ -450,9 +229,36 @@ pub(crate) async fn show(
     let shell = panel.shell().await?;
     Ok(inertia::render(
         "Panel/FacilitatorDetail",
-        props! { shell, chrome, facilitator, sessions },
+        props! { shell, chrome, facilitator, sessions, personal },
     )
     .into_response())
+}
+
+/// One row of Django's "Personal Information" card.
+#[derive(Serialize, TS)]
+#[ts(export, rename = "FacilitatorPersonalItem")]
+struct PersonalItem {
+    name: String,
+    /// Empty where the card shows a dash: no answer, or a box left unticked.
+    value: String,
+}
+
+/// Django's `personal_data_items` as `facilitator-detail.html` draws them.
+fn personal_items(panel: &Panel, fields: &[personal::Field], answers: &Map<String, Value>) -> Vec<PersonalItem> {
+    fields
+        .iter()
+        .map(|field| {
+            let field = field.field();
+            let value = match answers.get(&field.slug) {
+                None | Some(Value::Null | Value::Bool(false)) => String::new(),
+                Some(answer) => crate::http::handlers::panel_proposals::value_text(panel, answer),
+            };
+            PersonalItem {
+                name: field.name.clone(),
+                value,
+            }
+        })
+        .collect()
 }
 
 #[laravel::input]
@@ -584,7 +390,7 @@ pub(crate) async fn edit(
 }
 
 /// One change-log entry, in the shape Django's `log_facilitator_changes` stores.
-async fn log_changes(panel: &Panel, facilitator_id: i64, changes: &[serde_json::Value]) -> laravel::Result<()> {
+async fn log_changes(panel: &Panel, facilitator_id: i64, changes: &[Value]) -> laravel::Result<()> {
     log_changes_by((panel.event.id, panel.user_id), facilitator_id, changes).await
 }
 
@@ -592,12 +398,12 @@ async fn log_changes(panel: &Panel, facilitator_id: i64, changes: &[serde_json::
 async fn log_changes_by(
     (event_id, user_id): (i64, i64),
     facilitator_id: i64,
-    changes: &[serde_json::Value],
+    changes: &[Value],
 ) -> laravel::Result<()> {
     if changes.is_empty() {
         return Ok(());
     }
-    let changes = serde_json::Value::Array(changes.to_vec()).to_string();
+    let changes = Value::Array(changes.to_vec()).to_string();
     let now = stored(laravel::now().timestamp());
     let changes = crate::dialect::JsonText(&changes);
     db::query!(
@@ -613,13 +419,13 @@ async fn log_changes_by(
 pub(crate) async fn log_changes_in(
     tx: &mut db::AnyTransaction<'_>,
     (panel, facilitator_id): (&Panel, i64),
-    changes: &[serde_json::Value],
+    changes: &[Value],
     now: &Stamp,
 ) -> laravel::Result<()> {
     if changes.is_empty() {
         return Ok(());
     }
-    let changes = serde_json::Value::Array(changes.to_vec()).to_string();
+    let changes = Value::Array(changes.to_vec()).to_string();
     let (event_id, user_id) = (panel.event.id, panel.user_id);
     let changes = crate::dialect::JsonText(&changes);
     db::query!(
@@ -643,7 +449,7 @@ fn personal_errors(panel: &Panel, fields: &[personal::Field], typed: &Input, ref
     errors
 }
 
-fn change(field: &str, old: impl Serialize, new: impl Serialize) -> serde_json::Value {
+fn change(field: &str, old: impl Serialize, new: impl Serialize) -> Value {
     serde_json::json!({ "field": field, "field_id": null, "old": old, "new": new })
 }
 

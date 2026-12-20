@@ -146,12 +146,12 @@ struct Track {
 }
 
 /// One time a proposer can offer: a part of a programme day, or one of the event's slots.
-struct Offer {
-    day: Date,
-    value: String,
-    label: String,
-    slot: Option<i64>,
-    part: Option<&'static str>,
+pub(crate) struct Offer {
+    pub(crate) day: Date,
+    pub(crate) value: String,
+    pub(crate) label: String,
+    pub(crate) slot: Option<i64>,
+    pub(crate) part: Option<&'static str>,
 }
 
 /// One request's view of the wizard, everything a step needs read once.
@@ -256,14 +256,17 @@ pub(crate) fn part_window(day: Date, opens: i8, closes: i8, zone: &TimeZone) -> 
 
 /// Django's `offered_times`: the event's slots where it lists any, else the parts of each
 /// programme day its hours reach.
-async fn offers(event: &EventRow, context: &Context) -> laravel::Result<Vec<Offer>> {
+pub(crate) async fn offers(
+    event_id: i64,
+    (starts, ends): (&Stamp, &Stamp),
+    context: &Context,
+) -> laravel::Result<Vec<Offer>> {
     #[derive(db::FromRow)]
     struct Slot {
         id: i64,
         start_time: Stamp,
         end_time: Stamp,
     }
-    let event_id = event.id;
     let slots: Vec<Slot> = db::query!(
         "SELECT id, start_time, end_time FROM time_slot WHERE event_id = {event_id} ORDER BY start_time, end_time"
     )
@@ -293,7 +296,7 @@ async fn offers(event: &EventRow, context: &Context) -> laravel::Result<Vec<Offe
             })
             .collect());
     }
-    let (Some(start), Some(end)) = (parse_stored(&event.start_time), parse_stored(&event.end_time)) else {
+    let (Some(start), Some(end)) = (parse_stored(starts), parse_stored(ends)) else {
         return Ok(Vec::new());
     };
     if end <= start {
@@ -392,7 +395,7 @@ impl Wizard {
         .await?;
         let personal = organizer_fields(rows, "personal", event_id).await?;
         let (account_email, account_answers) = account_answers(&context, &personal).await?;
-        let offers = offers(&event, &context).await?;
+        let offers = offers(event.id, (&event.start_time, &event.end_time), &context).await?;
         let category = match categories.as_slice() {
             [only] => Some(only.clone()),
             _ => None,

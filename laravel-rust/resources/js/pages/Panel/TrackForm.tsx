@@ -104,7 +104,11 @@ export default function TrackForm({
       chrome={chrome}
       active="tracks"
       title={editing ? t("Edit Track") : t("New Track")}
-      subtitle={`${chrome.event.name} · ${t("Tracks")}`}
+      subtitle={
+        editing
+          ? `${chrome.event.name} · ${t("Tracks")} · ${track.name}`
+          : `${chrome.event.name} · ${t("Tracks")}`
+      }
       actions={actions}
     >
       <div className="panel-bleed">

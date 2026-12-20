@@ -3,6 +3,8 @@
 //! restore actions. Every id in a URL is read inside the event the URL names.
 
 use crate::write;
+use std::collections::HashMap;
+
 use laravel::db;
 use laravel::http::Redirect;
 use laravel::inertia::{self, props};
@@ -13,7 +15,11 @@ use ts_rs::TS;
 use crate::http::context::Locale;
 use crate::http::handlers::accept;
 use crate::http::handlers::event::duration_label;
-use crate::http::panel::{Choice, Named, Panel, panel, query_pairs, query_value, safe_next};
+use crate::http::handlers::panel_columns as columns;
+use crate::http::handlers::panel_export::{self as export, Cells};
+use crate::http::handlers::panel_list_order::{self as order, SortValue};
+use crate::http::handlers::panel_proposal_cards as cards;
+use crate::http::panel::{Choice, Named, Pages, Panel, pages, panel, query_pairs, query_value, safe_next};
 use crate::http::shell::encode_next;
 use crate::stamp::Stamp;
 
@@ -63,11 +69,14 @@ struct ListItem {
     status: String,
     is_scheduled: bool,
     created: String,
+    /// Django's `column_values` for the `field_<pk>` columns the list shows.
+    cells: HashMap<String, String>,
 }
 
-fn list_item(panel: &Panel, row: ListRow) -> ListItem {
+fn list_item(panel: &Panel, row: ListRow, cells: HashMap<String, String>) -> ListItem {
     let context = &panel.context;
     ListItem {
+        cells,
         created: context
             .local(&row.creation_time)
             .map_or_default(|at| crate::dates::render(context.locale, &at, "d M Y H:i")),
@@ -91,6 +100,8 @@ pub(crate) struct Filters {
     category: Option<String>,
     #[serde(default)]
     track: Option<String>,
+    #[serde(default)]
+    sort: Option<String>,
 }
 
 #[derive(Serialize, TS)]
@@ -101,6 +112,8 @@ struct Shown {
     status: String,
     category: String,
     track: String,
+    /// Django's `filter_sort`: empty when the list is in its own order, newest first.
+    sort: String,
 }
 
 /// Django's `TrackPanelService.track_filter`: an organizer who manages exactly one track
@@ -318,6 +331,50 @@ fn status_filter(raw: Option<String>) -> String {
     }
 }
 
+/// Django's `_SESSION_SORT_FIELDS`.
+fn builtin_sort_value(row: &ListRow, key: &str) -> Option<SortValue> {
+    match key {
+        "title" => Some(SortValue::text(&row.title)),
+        "host" => Some(SortValue::text(&row.facilitator_name)),
+        "category" => (!row.category_name.is_empty()).then(|| SortValue::text(&row.category_name)),
+        "status" => Some(SortValue::text(&row.status)),
+        "created" => Some(SortValue::text(row.creation_time.as_str())),
+        _ => None,
+    }
+}
+
+/// Django's `list_sessions_by_event` order: the asked column and then the newest id first;
+/// a key it does not know leaves the list as it came, newest first.
+async fn order_rows(rows: &mut [ListRow], sort: &str) -> laravel::Result<()> {
+    let (key, descending) = order::direction(sort);
+    let field_id = order::field_id(key);
+    let known = ["title", "host", "category", "status", "created"].contains(&key);
+    if field_id.is_none() && !known {
+        return Ok(());
+    }
+    let answers: Vec<Answered> =
+        match field_id {
+            Some(field_id) => db::query!(
+                "SELECT session_id, CAST(value AS TEXT) AS value FROM session_field_value WHERE field_id = {field_id}"
+            )
+            .select_as()
+            .await?,
+            None => Vec::new(),
+        };
+    let answered: HashMap<i64, String> = answers
+        .into_iter()
+        .map(|answer| (answer.session_id, answer.value))
+        .collect();
+    let value = |row: &ListRow| match field_id {
+        Some(_) => answered.get(&row.id).map(|answer| SortValue::text(answer)),
+        None => builtin_sort_value(row, key),
+    };
+    rows.sort_by(|left, right| {
+        order::by_value(value(left).as_ref(), value(right).as_ref(), descending).then_with(|| right.id.cmp(&left.id))
+    });
+    Ok(())
+}
+
 struct Filtered {
     tracks: Vec<TrackOption>,
     categories: Vec<Named>,
@@ -326,6 +383,7 @@ struct Filtered {
     category_id: Option<i64>,
     status: String,
     search: String,
+    sort: String,
     session_fields: Vec<FieldFilter>,
     rows: Vec<ListRow>,
 }
@@ -360,7 +418,9 @@ async fn filtered(panel: &Panel, filters: &Filters) -> laravel::Result<Filtered>
         multi,
     })
     .await?;
-    let (session_fields, rows) = field_filters(panel, rows).await?;
+    let (session_fields, mut rows) = field_filters(panel, rows).await?;
+    let sort = filters.sort.as_deref().map_or_default(|sort| sort.trim().to_owned());
+    order_rows(&mut rows, &sort).await?;
     Ok(Filtered {
         tracks,
         categories,
@@ -369,6 +429,7 @@ async fn filtered(panel: &Panel, filters: &Filters) -> laravel::Result<Filtered>
         category_id,
         status,
         search,
+        sort,
         session_fields,
         rows,
     })
@@ -407,6 +468,31 @@ pub(crate) async fn export_rows(
         .collect())
 }
 
+/// Django's `pagination_context` and `_build_column_values`: the rows of the asked page, each
+/// with the answers its `field_<pk>` columns show.
+async fn page_items(
+    panel: &Panel,
+    rows: Vec<ListRow>,
+    pages: &Pages,
+    shown: &[columns::Column],
+) -> laravel::Result<Vec<ListItem>> {
+    let rows: Vec<ListRow> = rows
+        .into_iter()
+        .skip(usize::try_from(pages.offset()).unwrap_or_default())
+        .take(usize::try_from(pages.per_page()).unwrap_or_default())
+        .collect();
+    let ids: Vec<i64> = rows.iter().map(|row| row.id).collect();
+    let mut cells = Cells::new();
+    export::field_cells(panel, export::List::Proposals, &ids, shown, &mut cells).await?;
+    Ok(rows
+        .into_iter()
+        .map(|row| {
+            let fields = cells.remove(&row.id).unwrap_or_default();
+            list_item(panel, row, fields)
+        })
+        .collect())
+}
+
 pub(crate) async fn index(
     Params(slug): Params<String>,
     Query(filters): Query<Filters>,
@@ -414,17 +500,7 @@ pub(crate) async fn index(
 ) -> laravel::Result<Response> {
     let panel = panel!(request, slug, false);
     let event_id = panel.event.id;
-    let Filtered {
-        tracks,
-        categories,
-        multi,
-        track_id,
-        category_id,
-        status,
-        search,
-        session_fields,
-        rows,
-    } = filtered(&panel, &filters).await?;
+    let found = filtered(&panel, &filters).await?;
     let deleted = deleted_rows(event_id).await?;
     let total = db::query!("SELECT COUNT(*) FROM session WHERE event_id = {event_id} AND deleted_at IS NULL")
         .scalar::<i64>()
@@ -432,26 +508,29 @@ pub(crate) async fn index(
         .unwrap_or(0);
 
     let shown = Shown {
-        status: if status.is_empty() {
+        status: if found.status.is_empty() {
             STATUS_ALL.to_owned()
         } else {
-            status.clone()
+            found.status.clone()
         },
-        category: category_id.map_or_default(|id| id.to_string()),
-        track: if multi {
+        category: found.category_id.map_or_default(|id| id.to_string()),
+        track: if found.multi {
             MULTI_TRACKS.to_owned()
         } else {
-            track_id.map_or_default(|id| id.to_string())
+            found.track_id.map_or_default(|id| id.to_string())
         },
-        search,
+        search: found.search,
+        sort: found.sort,
     };
-    let proposals: Vec<ListItem> = rows.into_iter().map(|row| list_item(&panel, row)).collect();
-    let deleted: Vec<ListItem> = deleted.into_iter().map(|row| list_item(&panel, row)).collect();
+    let matched = i64::try_from(found.rows.len()).unwrap_or(i64::MAX);
+    let pages = pages(&query_pairs(panel.context.query.as_deref()), matched);
+    let columns = columns::shown(&panel, columns::List::Proposals).await?;
+    let proposals = page_items(&panel, found.rows, &pages, &columns).await?;
+    let deleted: Vec<ListItem> = deleted
+        .into_iter()
+        .map(|row| list_item(&panel, row, HashMap::new()))
+        .collect();
     panel.set_title("Proposals");
-    let full_path = panel.context.query.as_ref().map_or_else(
-        || panel.context.path.clone(),
-        |query| format!("{}?{query}", panel.context.path),
-    );
 
     let chrome = panel.chrome().await?;
     let shell = panel.shell().await?;
@@ -463,13 +542,15 @@ pub(crate) async fn index(
             proposals,
             deleted,
             hasProposals => total > 0,
-            statusFiltered => !status.is_empty(),
+            statusFiltered => !found.status.is_empty(),
             filters => shown,
             statuses => status_choices(&panel),
-            categories,
-            tracks,
-            sessionFields => session_fields,
-            fullPath => full_path,
+            categories => found.categories,
+            tracks => found.tracks,
+            sessionFields => found.session_fields,
+            columns,
+            pages,
+            fullPath => panel.context.full_path(),
         },
     )
     .into_response())
@@ -489,6 +570,7 @@ struct DetailRow {
     duration: String,
     contact_email: String,
     facilitator_name: String,
+    cover_image: String,
     category_name: Option<String>,
     presenter_name: Option<String>,
     presenter_email: Option<String>,
@@ -581,14 +663,14 @@ struct Detail {
 }
 
 /// Django's `DATETIME_FORMAT` and `TIME_FORMAT` for the two languages the site speaks.
-const fn formats(locale: Locale) -> (&'static str, &'static str) {
+pub(crate) const fn formats(locale: Locale) -> (&'static str, &'static str) {
     match locale {
         Locale::En => ("N j, Y, P", "P"),
         Locale::Pl => ("j E Y H:i", "H:i"),
     }
 }
 
-fn local_label(panel: &Panel, stored: &str, format: &str) -> String {
+pub(crate) fn local_label(panel: &Panel, stored: &str, format: &str) -> String {
     panel
         .context
         .local(stored)
@@ -616,6 +698,7 @@ pub(crate) async fn show(
                 s.creation_time AS creation_time, s.modification_time AS modification_time,
                 s.participants_limit AS participants_limit, s.min_age AS min_age, s.duration AS duration,
                 s.contact_email AS contact_email, s.facilitator_name AS facilitator_name,
+                s.cover_image AS cover_image,
                 c.name AS category_name, u.name AS presenter_name, u.email AS presenter_email
          FROM session s
          LEFT JOIN proposal_category c ON c.id = s.category_id
@@ -642,6 +725,12 @@ pub(crate) async fn show(
     .select_as()
     .await?;
     let field_values = field_answers(&panel, proposal_id).await?;
+    let known = cards::Known {
+        id: proposal_id,
+        cover_image: &row.cover_image,
+        starts: agenda.as_ref().map(|item| &item.start_time),
+    };
+    let cards = cards::load(&panel, &known).await?;
 
     let (date_time, time) = formats(panel.context.locale);
     let scheduled = agenda.map(|item| {
@@ -678,7 +767,7 @@ pub(crate) async fn show(
     let shell = panel.shell().await?;
     Ok(inertia::render(
         "Panel/ProposalDetail",
-        props! { shell, chrome, proposal => detail, facilitators, fieldValues => field_values, back },
+        props! { shell, chrome, proposal => detail, facilitators, fieldValues => field_values, cards, back },
     )
     .into_response())
 }

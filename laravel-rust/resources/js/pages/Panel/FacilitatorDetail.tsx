@@ -1,6 +1,7 @@
 import { Link } from "@inertiajs/react";
 
 import type { FacilitatorDetail } from "../../generated/FacilitatorDetail";
+import type { FacilitatorPersonalItem } from "../../generated/FacilitatorPersonalItem";
 import type { FacilitatorSession as Session } from "../../generated/FacilitatorSession";
 import type { ShellProps } from "../../layouts/Shell";
 
@@ -39,11 +40,13 @@ export default function FacilitatorDetailPage({
   chrome,
   facilitator,
   sessions,
+  personal,
 }: {
   shell: ShellProps;
   chrome: Chrome;
   facilitator: FacilitatorDetail;
   sessions: Session[];
+  personal: FacilitatorPersonalItem[];
 }) {
   const { t } = translator(shell.locale);
   const base = `/panel/event/${chrome.event.slug}/facilitators`;
@@ -186,6 +189,43 @@ export default function FacilitatorDetailPage({
             )}
           </div>
         </div>
+        {personal.length > 0 && (
+          <div className="card mb-6">
+            <div className="card-body">
+              <h3 className="text-sm font-medium text-foreground-muted mb-4">
+                {t("Personal Information")}
+              </h3>
+              {personal.some((item) => item.value !== "") ? (
+                <dl className="space-y-3">
+                  {personal.map((item) => (
+                    <div key={item.name}>
+                      <dt className="text-xs text-foreground-muted">{item.name}</dt>
+                      <dd className="text-foreground">
+                        {item.value === "" ? (
+                          <span className="text-foreground-muted">—</span>
+                        ) : (
+                          item.value
+                        )}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              ) : (
+                <p className="text-sm text-foreground-muted">
+                  {t("No personal information provided.")}
+                  {!facilitator.isDeleted && (
+                    <a
+                      href={`/panel/event/${chrome.event.slug}/facilitators/${facilitator.slug}/edit/`}
+                      className="text-primary hover:underline ml-1"
+                    >
+                      {t("Edit")}
+                    </a>
+                  )}
+                </p>
+              )}
+            </div>
+          </div>
+        )}
       </TabShell>
     </PanelLayout>
   );

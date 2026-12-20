@@ -20,6 +20,7 @@ use crate::http::handlers::enroll;
 use crate::http::handlers::event::duration_label;
 use crate::http::handlers::panel_event_settings::{checked, media_url};
 use crate::http::handlers::panel_proposal_answers as answers;
+use crate::http::handlers::panel_proposal_extras as extras;
 use crate::http::panel::{Named, Panel, panel, safe_next};
 use crate::http::shell::encode_next;
 use crate::import::session::{NewSession, insert_session};
@@ -252,32 +253,37 @@ fn duration_values(duration: &str, category: Option<&CategoryOption>) -> (String
     (selected, blank_zero(hours), blank_zero(minutes))
 }
 
+/// A new proposal's form: nothing typed, the event's first category picked.
+fn blank(categories: &[CategoryOption]) -> Values {
+    Values {
+        title: String::new(),
+        category_id: categories.first().map_or_default(|category| category.id.to_string()),
+        facilitator_name: String::new(),
+        contact_email: String::new(),
+        description: String::new(),
+        min_age: String::new(),
+        participants_limit: String::new(),
+        duration: String::new(),
+        duration_hours: String::new(),
+        duration_minutes: String::new(),
+        facilitator_ids: Vec::new(),
+        track_ids: Vec::new(),
+        cover_url: None,
+        cover_name: String::new(),
+    }
+}
+
 async fn render(panel: &Panel, proposal: Option<(SessionRow, String)>, cancel: String) -> laravel::Result<Response> {
     let event_id = panel.event.id;
     let answers = answers::shown(panel.context.locale, event_id, proposal.as_ref().map(|(row, _)| row.id)).await?;
     let categories = categories(event_id).await?;
     let facilitators = facilitators(event_id).await?;
     let tracks = tracks(event_id).await?;
+    let proposal_id = proposal.as_ref().map(|(row, _)| row.id);
+    let availability = extras::days(panel, proposal_id).await?;
+    let personal_data = extras::cards(panel, proposal_id).await?;
     let (values, saved) = match proposal {
-        None => (
-            Values {
-                title: String::new(),
-                category_id: categories.first().map_or_default(|category| category.id.to_string()),
-                facilitator_name: String::new(),
-                contact_email: String::new(),
-                description: String::new(),
-                min_age: String::new(),
-                participants_limit: String::new(),
-                duration: String::new(),
-                duration_hours: String::new(),
-                duration_minutes: String::new(),
-                facilitator_ids: Vec::new(),
-                track_ids: Vec::new(),
-                cover_url: None,
-                cover_name: String::new(),
-            },
-            None,
-        ),
+        None => (blank(&categories), None),
         Some((row, next)) => {
             let category = categories.iter().find(|category| Some(category.id) == row.category_id);
             let (duration, duration_hours, duration_minutes) = duration_values(&row.duration, category);
@@ -322,6 +328,8 @@ async fn render(panel: &Panel, proposal: Option<(SessionRow, String)>, cancel: S
             facilitators,
             tracks,
             answers,
+            availability,
+            personalData => personal_data,
             cancel,
             maxHours => MAX_DURATION_HOURS,
             maxMinutes => MAX_DURATION_MINUTES,
@@ -626,6 +634,7 @@ pub(crate) async fn store(Params(slug): Params<String>, request: Request) -> lar
     };
     let event_id = panel.event.id;
     let now = panel.context.now_stored();
+    let offered = extras::picked(&typed, extras::offers(&panel).await?).unwrap_or_default();
     let (cover_image, cover_name) = cleaned.cover.clone().unwrap_or_default();
     let row = NewSession {
         title: &cleaned.title,
@@ -647,6 +656,7 @@ pub(crate) async fn store(Params(slug): Params<String>, request: Request) -> lar
     let session_id = write::transaction(async |tx| {
         let id = insert_session(tx, event_id, &now, &row).await?;
         answers::save(tx, id, &cleaned.answers, &[]).await?;
+        extras::save_times(tx, id, &offered).await?;
         Ok(id)
     })
     .await?;
@@ -796,6 +806,27 @@ async fn relink(
     Ok((before != after).then(|| change(field, before, after)))
 }
 
+/// The edit's entry in the proposal's change history; nothing when nothing changed.
+async fn log_changes(
+    tx: &mut db::AnyTransaction<'_>,
+    (event_id, proposal_id, user_id): (i64, i64, i64),
+    changes: Vec<Value>,
+    now: &Stamp,
+) -> laravel::Result<()> {
+    if changes.is_empty() {
+        return Ok(());
+    }
+    let changes = crate::dialect::JsonText(Value::Array(changes).to_string());
+    db::query!(
+        tx,
+        "INSERT INTO content_change_log (changes, creation_time, event_id, session_id, user_id)
+         VALUES ({changes}, {now}, {event_id}, {proposal_id}, {user_id})"
+    )
+    .insert()
+    .await?;
+    Ok(())
+}
+
 pub(crate) async fn update(
     Params((slug, proposal_id)): Params<(String, i64)>,
     request: Request,
@@ -812,7 +843,8 @@ pub(crate) async fn update(
         .filter(|path| crate::http::panel::is_same_site_path(path))
         .unwrap_or_default();
     let typed: Input = request.parse()?;
-    let cleaned = match clean(&panel, input, &typed).await? {
+    let sent = extras::sent(&panel, proposal_id, &typed).await?;
+    let cleaned = match sent.accept(&panel, clean(&panel, input, &typed).await?) {
         Ok(cleaned) => cleaned,
         Err(errors) => return Err(errors.into()),
     };
@@ -855,16 +887,8 @@ pub(crate) async fn update(
         changes.extend(relink(tx, proposal_id, &cleaned.facilitator_ids, Link::Facilitators).await?);
         changes.extend(relink(tx, proposal_id, &cleaned.track_ids, Link::Tracks).await?);
         changes.extend(answers::save(tx, proposal_id, &cleaned.answers, &cleaned.removed).await?);
-        if !changes.is_empty() {
-            let changes = crate::dialect::JsonText(Value::Array(changes).to_string());
-            db::query!(
-                tx,
-                "INSERT INTO content_change_log (changes, creation_time, event_id, session_id, user_id)
-                 VALUES ({changes}, {now}, {event_id}, {proposal_id}, {user_id})"
-            )
-            .insert()
-            .await?;
-        }
+        sent.save(tx, &panel, (proposal_id, &now)).await?;
+        log_changes(tx, (event_id, proposal_id, user_id), changes, &now).await?;
         Ok(Some(
             cleaned.participants_limit == 0 || cleaned.participants_limit > old.participants_limit,
         ))

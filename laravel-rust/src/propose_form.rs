@@ -81,11 +81,20 @@ pub(crate) fn text(input: &Input, name: &str) -> String {
     }
 }
 
-/// The values a checkbox group sent, as `name[]` or as one value.
+/// The values a checkbox group sent: a JSON list, one value, or the `name[0]`, `name[1]`
+/// keys a multipart form sends a list as, which arrive as a map and are read in index order.
 pub(crate) fn values(input: &Input, name: &str) -> Vec<String> {
     match input.get(name) {
         Some(Value::Array(items)) => items.iter().filter_map(Value::as_str).map(str::to_owned).collect(),
         Some(Value::String(value)) if !value.is_empty() => vec![value.clone()],
+        Some(Value::Object(indexed)) => {
+            let mut entries: Vec<(usize, &str)> = indexed
+                .iter()
+                .filter_map(|(index, value)| Some((index.parse().ok()?, value.as_str()?)))
+                .collect();
+            entries.sort_by_key(|(index, _)| *index);
+            entries.into_iter().map(|(_, value)| value.to_owned()).collect()
+        }
         _ => Vec::new(),
     }
 }
@@ -288,6 +297,17 @@ pub(crate) fn display(field: &OrgField, value: &Value) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_list_sent_as_indexed_keys_reads_in_index_order() {
+        let input: Input = [(
+            "picked".to_owned(),
+            json!({ "10": "last", "0": "first", "2": "second" }),
+        )]
+        .into();
+
+        assert_eq!(values(&input, "picked"), ["first", "second", "last"]);
+    }
 
     fn triggers() -> OrgField {
         OrgField {

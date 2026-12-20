@@ -194,11 +194,14 @@ export function SessionFieldPicker({
   t,
   fields,
   proposalCount,
+  proposalNote,
   fieldsUrl,
 }: {
   t: T;
   fields: PickerField[];
   proposalCount: number;
+  /** How many proposals the category has, in a sentence; shown when it has any. */
+  proposalNote: string;
   fieldsUrl: string;
 }) {
   const [asked, setAsked] = useState<Record<number, Requirement>>(() =>
@@ -269,6 +272,7 @@ export function SessionFieldPicker({
         <p className="text-sm text-foreground-muted mb-6">
           {t("Select which session fields hosts must provide.")}
         </p>
+        {proposalCount > 0 && <p className="text-sm font-medium mb-1">{proposalNote}</p>}
         {proposalCount > 0 && (
           <p className="text-sm text-foreground-muted mb-6">
             {t(

@@ -10,6 +10,7 @@ import { translator } from "../../i18n";
 import { type Chrome, PanelLayout } from "../../layouts/Panel";
 import { Button, Pressable } from "../../tessera/Button";
 import { ConfirmDialog } from "../../tessera/Dialog";
+import { InfoPopover } from "../../tessera/InfoPopover";
 import { Table } from "../../tessera/Table";
 
 const th = "px-6 py-3 text-left text-xs font-medium text-foreground-muted uppercase tracking-wider";
@@ -78,6 +79,14 @@ export default function Tracks({
       chrome={chrome}
       active="tracks"
       title={t("Tracks")}
+      titleAdornment={
+        <InfoPopover
+          title={t("What are tracks?")}
+          body={t(
+            "Tracks let you group proposals by thematic area. Public tracks are shown to proposers in the submission wizard and their sessions appear on the event schedule; sessions in private tracks stay off it.",
+          )}
+        />
+      }
       subtitle={`${chrome.event.name} · ${t("Tracks")}`}
       actions={newTrack}
     >

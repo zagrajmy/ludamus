@@ -199,6 +199,9 @@ export default function PersonalDataFieldForm({
                   <div>
                     <span className={label}>{t("Field Type")}</span>
                     {isSelect ? t("Select") : t("Checkbox")}
+                    <p className="mt-1 text-sm text-foreground-muted">
+                      {t("Field type cannot be changed after creation.")}
+                    </p>
                   </div>
                 )}
                 <div id="options-container" hidden={!isSelect}>
