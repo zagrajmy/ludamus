@@ -4,7 +4,7 @@
 
 use crate::parley_owned::Owner;
 use crate::write;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use laravel::db;
 use laravel::http::Redirect;
@@ -17,6 +17,7 @@ use crate::dates;
 use crate::http::context::{Context, Viewer};
 use crate::http::handlers::board_responses;
 use crate::http::handlers::crowd::{AvatarRow, ProfileTab, fields, sidebar, signed_in};
+use crate::http::handlers::event::{Card, closed_cards};
 use crate::http::shell::{display_name, set_title, shell};
 use crate::stamp::Stamp;
 
@@ -391,6 +392,63 @@ pub(crate) async fn index(request: Request) -> laravel::Result<Response> {
     parties_page(&context, viewer, (None, None), None).await
 }
 
+/// One event's sessions the party sat at together.
+#[derive(Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+struct PartyHistoryGroup {
+    event_name: String,
+    event_slug: String,
+    cards: Vec<Card>,
+}
+
+#[derive(db::FromRow)]
+struct SharedSessionRow {
+    session_id: i64,
+    event_id: i64,
+    event_name: String,
+    event_slug: String,
+}
+
+/// Django's `list_for_party`: the scheduled sessions where the party holds a confirmed seat,
+/// grouped by event, the event of the latest session first.
+async fn history(context: &Context, party_id: i64) -> laravel::Result<Vec<PartyHistoryGroup>> {
+    let rows: Vec<SharedSessionRow> = db::query!(
+        "SELECT s.id AS session_id, e.id AS event_id, e.name AS event_name, e.slug AS event_slug
+           FROM session s
+           JOIN agenda_item a ON a.session_id = s.id
+           JOIN event e ON e.id = s.event_id
+          WHERE s.deleted_at IS NULL
+            AND EXISTS (SELECT 1 FROM session_participant p
+                         WHERE p.session_id = s.id AND p.party_id = {party_id} AND p.status = 'confirmed')
+          ORDER BY a.start_time DESC, s.id DESC"
+    )
+    .select_as()
+    .await?;
+    let mut groups: Vec<(SharedSessionRow, HashSet<i64>)> = Vec::new();
+    for row in rows {
+        let session_id = row.session_id;
+        match groups.iter_mut().find(|(first, _)| first.event_id == row.event_id) {
+            Some((_, session_ids)) => {
+                session_ids.insert(session_id);
+            }
+            None => groups.push((row, HashSet::from([session_id]))),
+        }
+    }
+    let mut history = Vec::with_capacity(groups.len());
+    for (event, session_ids) in groups {
+        let cards = closed_cards(context, event.event_id, &session_ids).await?;
+        if !cards.is_empty() {
+            history.push(PartyHistoryGroup {
+                event_name: event.event_name,
+                event_slug: event.event_slug,
+                cards,
+            });
+        }
+    }
+    Ok(history)
+}
+
 async fn detail_page(
     context: &Context,
     viewer: &Viewer,
@@ -415,6 +473,7 @@ async fn detail_page(
     let join_url =
         (!invite_token.is_empty()).then(|| format!("{}/crowd/parties/join/{invite_token}/", context.root_origin()));
     let (listings, contacts) = board_responses::party_listings(party_id, viewer_id).await?;
+    let history = history(context, party_id).await?;
     let sidebar = sidebar(context, viewer, ProfileTab::Parties).await?;
     let title = if party.name.is_empty() {
         context.locale.t("Your party")
@@ -425,7 +484,7 @@ async fn detail_page(
     let shell = shell(context).await?;
     let mut page = inertia::render(
         "Profile/PartyDetail",
-        props! { shell, sidebar, party, joinUrl => join_url, companion, listings, contacts, rootOrigin => context.root_origin() },
+        props! { shell, sidebar, party, joinUrl => join_url, companion, listings, contacts, history, rootOrigin => context.root_origin() },
     );
     if let Some((level, message)) = flash {
         page = page.flash(level, message);

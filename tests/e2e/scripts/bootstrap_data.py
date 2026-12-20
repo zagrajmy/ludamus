@@ -55,6 +55,8 @@ from ludamus.links.db.django.models import (
     ImportLogEntry,
     ModerationCase,
     Notification,
+    Party,
+    PartyMembership,
     ParleyReport,
     PayoutAccount,
     PersonalDataField,
@@ -2709,6 +2711,56 @@ def _create_anonymous_signup_event(sphere: Sphere) -> None:
 
 # A member signs a companion up with them. One session seats both; the other
 # has one chair left. Driven by party-enrollment.auth.spec.ts.
+# A party whose two members hold seats at one session together, and a session
+# only its leader sits at. Driven by party-sessions-together.auth.spec.ts.
+def _create_party_history_scenario(sphere: Sphere) -> None:
+    event = _create_event(
+        sphere,
+        name="History Hall Convention",
+        slug="history-hall",
+        description="Where the Lantern Crew sat together.",
+        start_offset=timedelta(days=27),
+        duration_hours=8,
+        publication_offset=timedelta(days=1),
+    )
+    venue = _create_venue(event, name="History Venue", slug="history-venue")
+    area = _create_area(venue, name="History Floor", slug="history-floor")
+    space = _create_space(area, name="History Room", slug="history-room", capacity=6)
+    leader = _flow_user_state("e2e-history-leader", name="Rowan Tally")
+    member = _flow_user("e2e-history-member", name="Linden Tally")
+    party = Party.objects.create(name="Lantern Crew", leader=leader)
+    for user in (leader, member):
+        PartyMembership.objects.create(party=party, member=user)
+    shared = _scheduled_session(
+        event,
+        space,
+        title="Shared Lantern Tale",
+        slug="shared-lantern-tale",
+        presenter="History GM",
+        description="The party sat here together.",
+        seats=4,
+        hour=0,
+    )
+    for user in (leader, member):
+        SessionParticipation.objects.create(
+            session=shared,
+            user=user,
+            party=party,
+            status=SessionParticipationStatus.CONFIRMED.value,
+        )
+    solo = _scheduled_session(
+        event,
+        space,
+        title="Solo Lantern Tale",
+        slug="solo-lantern-tale",
+        presenter="History GM",
+        description="Only the leader sat here.",
+        seats=4,
+        hour=3,
+    )
+    _seat(solo, leader, SessionParticipationStatus.CONFIRMED)
+
+
 def _create_party_seats_event(sphere: Sphere) -> None:
     event = _create_event(
         sphere,
@@ -3637,6 +3689,7 @@ def main() -> None:
     _create_slot_states_event(sphere)
     _create_anonymous_signup_event(sphere)
     _create_party_seats_event(sphere)
+    _create_party_history_scenario(sphere)
     _create_capacity_lab_event(sphere)
     _create_review_desk_event(sphere)
     _create_window_lab_event(sphere)

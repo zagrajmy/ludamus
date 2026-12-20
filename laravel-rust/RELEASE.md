@@ -78,8 +78,6 @@ area:
   spec covers that case: the seed has no sphere with exactly two events.
 - **Event page and enrollment.** The enroll page has no tally of seats
   and waiting places.
-- **Account, parties and staff.** A party's "Sessions together" is never
-  filled.
 - **Public pages.** Most pages send no description or link-preview tags
   (the landing, the feed, the about page, the event and the encounter
   do). The board's pagination drops the filters. The 404 page has no

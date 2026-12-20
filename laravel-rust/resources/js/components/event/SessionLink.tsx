@@ -11,23 +11,26 @@ export function SessionLink({
   onOpen,
   className,
   describedBy,
+  base = "",
 }: {
   session: Session;
   onOpen: (session: Session) => void;
   className: string;
   describedBy?: string;
+  /** Django's `session_link_base`: the event page, when the link sits on another page. */
+  base?: string;
 }) {
   const { t } = useT();
   return (
     <a
-      href={`?session=${session.id}`}
+      href={`${base}?session=${session.id}`}
       className={`session-link absolute inset-0 z-10 ${className}`}
-      aria-haspopup="dialog"
-      aria-controls={`session-${session.id}`}
+      aria-haspopup={base === "" ? "dialog" : undefined}
+      aria-controls={base === "" ? `session-${session.id}` : undefined}
       aria-label={t("Open details for %(title)s", { title: session.title })}
       aria-describedby={describedBy}
       onClick={(event) => {
-        if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) {
+        if (base !== "" || event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) {
           return;
         }
         event.preventDefault();

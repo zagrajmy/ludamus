@@ -1,5 +1,6 @@
 import type { FieldEcho } from "../../generated/FieldEcho";
 import type { MemberContact } from "../../generated/MemberContact";
+import type { PartyHistoryGroup } from "../../generated/PartyHistoryGroup";
 import type { PartyListing } from "../../generated/PartyListing";
 import type { PartyMember } from "../../generated/PartyMember";
 import type { PartySummary } from "../../generated/PartySummary";
@@ -7,6 +8,7 @@ import type { ProfileSidebar } from "../../generated/ProfileSidebar";
 import type { ShellProps } from "../../layouts/Shell";
 
 import { Avatar } from "../../components/Avatar";
+import { Card } from "../../components/event/CardGrid";
 import { Icon } from "../../components/Icon";
 import {
   arrowLeftOutline,
@@ -32,6 +34,9 @@ type T = (msgid: string, vars?: Record<string, string | number>) => string;
 
 const FOOTER = "modal-footer flex justify-end gap-2 border-t border-border px-6 py-3";
 const SMALL_BUTTON = "btn btn-secondary px-3 py-2 text-sm rounded-xl";
+
+/** The cards here are plain links to the event page; nothing opens in place. */
+function ignoreOpen() {}
 
 function roleLine(party: PartySummary, member: PartyMember, t: T) {
   if (member.isLeader) return t("leader");
@@ -137,6 +142,7 @@ export default function PartyDetail({
   companion,
   listings,
   contacts,
+  history,
   rootOrigin,
 }: {
   shell: ShellProps;
@@ -146,6 +152,7 @@ export default function PartyDetail({
   companion: FieldEcho | null;
   listings: PartyListing[];
   contacts: MemberContact[];
+  history: PartyHistoryGroup[];
   rootOrigin: string;
 }) {
   const { t } = translator(shell.locale);
@@ -510,9 +517,34 @@ export default function PartyDetail({
       )}
       <section className="border-t border-border pt-6">
         <h2 className="font-semibold">{t("Sessions together")}</h2>
-        <p className="mt-2 text-sm text-foreground-muted">
-          {t("No sessions together yet — pick a session at an event and enroll as a party.")}
-        </p>
+        {history.length > 0 ? (
+          <div className="mt-4 flex flex-col gap-5">
+            {history.map((group) => (
+              <div key={group.eventSlug}>
+                <h3 className="font-semibold text-sm mb-2">
+                  <a href={`/event/${group.eventSlug}/`} className="hover:underline">
+                    {group.eventName}
+                  </a>
+                </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {group.cards.map((session) => (
+                    <Card
+                      key={session.id}
+                      session={session}
+                      slug={group.eventSlug}
+                      onOpen={ignoreOpen}
+                      linkBase={`/event/${group.eventSlug}/`}
+                    />
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="mt-2 text-sm text-foreground-muted">
+            {t("No sessions together yet — pick a session at an event and enroll as a party.")}
+          </p>
+        )}
       </section>
       {confirm.dialog}
     </ProfileLayout>

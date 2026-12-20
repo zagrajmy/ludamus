@@ -77,10 +77,12 @@ export function Card({
   session,
   slug,
   onOpen,
+  linkBase,
 }: {
   session: Session;
   slug: string;
   onOpen: (session: Session) => void;
+  linkBase?: string;
 }) {
   const { n } = useT();
   return (
@@ -93,7 +95,7 @@ export function Card({
         className="session relative flex h-full w-full flex-col rounded-2xl border duration-100 ring-offset-background ring-offset-[.5px] bg-(--card-surface) [--card-surface:var(--color-neutral-50)] dark:[--card-surface:var(--color-neutral-800)] border-border hover:ring-1 hover:ring-neutral-200 dark:hover:ring-neutral-600"
         {...sessionAttributes(session)}
       >
-        <SessionLink session={session} onOpen={onOpen} className="rounded-2xl" />
+        <SessionLink session={session} onOpen={onOpen} className="rounded-2xl" base={linkBase} />
         {session.coverUrl !== null && (
           <CoverHeading
             url={session.coverUrl}

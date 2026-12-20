@@ -313,7 +313,7 @@ struct Tile {
 #[derive(Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename = "Session")]
-struct Card {
+pub(crate) struct Card {
     data: BTreeMap<&'static str, String>,
     id: i64,
     title: String,
@@ -1751,6 +1751,33 @@ fn cards_and_days(
     let mut cards: Vec<Card> = rows.into_iter().map(|row| shaper.card(row)).collect();
     let days = lay_out_days(context, &mut cards, pieces_by_card);
     (cards, days)
+}
+
+/// Django's `present_party_history` cards: these sessions of one event, with enrollment shown
+/// closed whatever the event's windows say.
+pub(crate) async fn closed_cards(
+    context: &Context,
+    event_id: i64,
+    session_ids: &HashSet<i64>,
+) -> laravel::Result<Vec<Card>> {
+    let placeholder_covers = db::query!("SELECT use_session_cover_placeholders FROM event WHERE id = {event_id}")
+        .scalar::<bool>()
+        .await?
+        .unwrap_or(false);
+    let mut programme = programme(context, event_id).await?;
+    programme.access.open_window_ids.clear();
+    if programme.compact {
+        // A long programme is a ledger on the event page and loads no seats; these cards show faces.
+        for session_id in session_ids.iter().filter(|id| !programme.masked.contains(id)) {
+            let seated = seats(event_id, Some(*session_id)).await?;
+            programme.seats.insert(*session_id, seated);
+        }
+    }
+    let rows = std::mem::take(&mut programme.rows)
+        .into_iter()
+        .filter(|row| session_ids.contains(&row.id))
+        .collect();
+    Ok(cards_and_days(context, rows, &programme, placeholder_covers).0)
 }
 
 /// The tag filters worth offering: fields whose options at least two sessions tell apart.
