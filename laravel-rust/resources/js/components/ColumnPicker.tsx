@@ -2,9 +2,8 @@ import type { Dispatch, SetStateAction } from "react";
 
 import type { ListColumn } from "../generated/ListColumn";
 
-import { Pressable } from "../tessera/Button";
+import { IconButton } from "../tessera/Button";
 import { Checkbox } from "../tessera/Checkbox";
-import { Icon } from "./Icon";
 import { chevronDownOutline, chevronUpOutline } from "./icons";
 
 export type PickedColumn = ListColumn & { shown: boolean };
@@ -50,22 +49,24 @@ export function ColumnPicker({
             />
           </div>
           <div className="flex items-center gap-1">
-            <Pressable
-              className="icon-btn h-11 w-11 justify-center"
-              aria-label={t("Move up")}
+            <IconButton
+              look="plain"
+              className="h-11 w-11 justify-center"
+              icon={chevronUpOutline}
+              iconClassName="w-4 h-4"
+              label={t("Move up")}
               disabled={index === 0}
               onClick={() => move(index, -1)}
-            >
-              <Icon icon={chevronUpOutline} className="w-4 h-4" />
-            </Pressable>
-            <Pressable
-              className="icon-btn h-11 w-11 justify-center"
-              aria-label={t("Move down")}
+            />
+            <IconButton
+              look="plain"
+              className="h-11 w-11 justify-center"
+              icon={chevronDownOutline}
+              iconClassName="w-4 h-4"
+              label={t("Move down")}
               disabled={index === rows.length - 1}
               onClick={() => move(index, 1)}
-            >
-              <Icon icon={chevronDownOutline} className="w-4 h-4" />
-            </Pressable>
+            />
           </div>
         </li>
       ))}

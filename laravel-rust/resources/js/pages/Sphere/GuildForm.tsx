@@ -5,11 +5,10 @@ import type { GuildDetail } from "../../generated/GuildDetail";
 import type { RosterRow } from "../../generated/RosterRow";
 import type { ShellProps } from "../../layouts/Shell";
 
-import { Icon } from "../../components/Icon";
 import { checkOutline, plusOutline, xMarkOutline } from "../../components/icons";
 import { type Translate, translator } from "../../i18n";
 import { PanelLayout, type SphereChrome } from "../../layouts/Panel";
-import { Button, Pressable } from "../../tessera/Button";
+import { Button, IconButton } from "../../tessera/Button";
 import { Field, FormErrors } from "../../tessera/Field";
 import { Dropzone, type Picked } from "../../tessera/FileInput";
 import { Input } from "../../tessera/Input";
@@ -155,15 +154,14 @@ function Roster({
                   </span>
                 )}
               </span>
-              <Pressable
+              <IconButton
+                look="plain"
+                className="text-danger hover:text-danger/80"
+                icon={xMarkOutline}
+                iconClassName="w-4 h-4"
+                label={t("Remove %(name)s from this guild", { name: row.name })}
                 onClick={() => remove(row)}
-                className="icon-btn text-danger hover:text-danger/80"
-              >
-                <Icon icon={xMarkOutline} className="w-4 h-4" />
-                <span className="sr-only">
-                  {t("Remove %(name)s from this guild", { name: row.name })}
-                </span>
-              </Pressable>
+              />
             </li>
           ))}
         </ul>

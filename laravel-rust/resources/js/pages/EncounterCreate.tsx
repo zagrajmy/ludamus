@@ -7,7 +7,7 @@ import type { EncounterFormValues } from "../generated/EncounterFormValues";
 import { MarkdownTextarea } from "../components/MarkdownTextarea";
 import { translator } from "../i18n";
 import { Shell, type ShellProps, HEADER_TITLE } from "../layouts/Shell";
-import { Button, Pressable } from "../tessera/Button";
+import { Button, TextAction } from "../tessera/Button";
 import { CheckboxField } from "../tessera/Checkbox";
 import { Field } from "../tessera/Field";
 import { Dropzone, type Picked } from "../tessera/FileInput";
@@ -196,12 +196,9 @@ export default function EncounterCreate({
                     }
                   }}
                 >
-                  <Pressable
-                    type="submit"
-                    className="text-xs text-foreground-secondary hover:text-danger transition-colors"
-                  >
+                  <TextAction tone="muted-danger" size="xs" type="submit">
                     {t("Delete encounter")}
-                  </Pressable>
+                  </TextAction>
                 </form>
               </div>
             )}

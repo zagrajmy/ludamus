@@ -14,7 +14,7 @@ import {
 } from "../../components/icons";
 import { type Translate, translator } from "../../i18n";
 import { ProfileLayout, postForm } from "../../layouts/Profile";
-import { Button, Pressable } from "../../tessera/Button";
+import { Button, IconButton } from "../../tessera/Button";
 import { ConfirmDialog } from "../../tessera/Dialog";
 import { Input } from "../../tessera/Input";
 
@@ -91,10 +91,14 @@ function Row({
           {t("Remove shadowban")}
         </Button>
       ) : (
-        <Pressable className="icon-btn shrink-0" onClick={onBan}>
-          <Icon icon={userMinusOutline} className="w-3.5 h-3.5" />
-          <span className="sr-only">{t("Shadowban")}</span>
-        </Pressable>
+        <IconButton
+          look="plain"
+          className="shrink-0"
+          icon={userMinusOutline}
+          iconClassName="w-3.5 h-3.5"
+          label={t("Shadowban")}
+          onClick={onBan}
+        />
       )}
     </div>
   );
