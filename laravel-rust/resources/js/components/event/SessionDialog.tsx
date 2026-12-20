@@ -566,10 +566,15 @@ export function SessionDialog({
           data-session-edit-footer={session.id}
         >
           <div className="btn-strip-compact">
-            <Pressable className="btn btn-secondary text-sm" onClick={() => void openEditor()}>
-              <Icon icon={pencilSquareMini} className="w-4 h-4" />
-              <span className="btn-label">{t("Edit session")}</span>
-            </Pressable>
+            <Button
+              type="button"
+              variant="secondary"
+              size="btn-sm"
+              icon={pencilSquareMini}
+              onClick={() => void openEditor()}
+            >
+              {t("Edit session")}
+            </Button>
           </div>
         </div>
       )}

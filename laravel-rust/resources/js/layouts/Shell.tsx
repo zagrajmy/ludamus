@@ -1,4 +1,5 @@
 import { router } from "@inertiajs/react";
+import { Button as Press } from "@ui-sdk/react/button";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import type { CommandData, CommandItem, EntryGroups } from "../command-menu/menu";
@@ -46,10 +47,8 @@ import { adoptParley, parleyLive } from "../parley";
 import { releaseEarlySessionClicks } from "../session-early";
 import { installSound, isEnabled as isSoundEnabled, setEnabled as setSoundEnabled } from "../sound";
 import { ActionDropdown } from "../tessera/ActionDropdown";
-import { Pressable } from "../tessera/Button";
 import { IconToggle } from "../tessera/Checkbox";
 import { HiddenInput } from "../tessera/Input";
-import { Radio } from "../tessera/Radio";
 
 export type { ShellProps };
 
@@ -98,12 +97,7 @@ function Notifications({
           <form method="post" action="/notifications/do/mark-read">
             <CsrfField />
             <HiddenInput name="next" value={path} />
-            <Pressable
-              type="submit"
-              className="text-xs transition-colors duration-150 text-foreground-secondary hover:text-foreground-primary"
-            >
-              {t("Mark all read")}
-            </Pressable>
+            <MarkAllRead>{t("Mark all read")}</MarkAllRead>
           </form>
         )}
       </div>
@@ -301,6 +295,18 @@ function commandData(
   };
 }
 
+/** `components/notifications.html`'s quiet submit in the bell's header. */
+function MarkAllRead({ children }: { children: ReactNode }) {
+  return (
+    <Press
+      type="submit"
+      className="text-xs transition-colors duration-150 text-foreground-secondary hover:text-foreground-primary"
+    >
+      {children}
+    </Press>
+  );
+}
+
 function CommandMenuButton() {
   const { t } = useT();
   const [shortcut, setShortcut] = useState("Ctrl K");
@@ -308,7 +314,7 @@ function CommandMenuButton() {
     if (/Mac|iPhone|iPad/.test(navigator.userAgent)) setShortcut("⌘K");
   }, []);
   return (
-    <Pressable
+    <Press
       aria-haspopup="dialog"
       aria-keyshortcuts="Control+K Meta+K"
       onClick={toggleCommandMenu}
@@ -327,7 +333,7 @@ function CommandMenuButton() {
       >
         {shortcut}
       </kbd>
-    </Pressable>
+    </Press>
   );
 }
 
@@ -472,8 +478,10 @@ function ThemeSwitcher({ theme, setTheme }: { theme: Theme; setTheme: (theme: Th
       />
       {themes.map((choice) => (
         <span key={choice} className="relative h-full z-10">
-          <Radio
-            bare
+          {/* tessera-lint: native — Django's `theme_switcher.html`: a visually hidden radio whose
+              `peer` label is the segment; a fieldset of radios is what a screen reader hears. */}
+          <input
+            type="radio"
             name="theme"
             value={choice}
             id={`theme-${choice}`}
@@ -606,7 +614,7 @@ function ParleyRoot({ pageRoom }: { pageRoom: string }) {
       data-retry={t("Try again")}
       data-page-room={pageRoom}
     >
-      <Pressable
+      <Press
         data-parley-launcher
         aria-controls="parley-panel"
         aria-expanded="false"
@@ -614,7 +622,7 @@ function ParleyRoot({ pageRoom }: { pageRoom: string }) {
         aria-label={t("Open chat")}
       >
         <Icon icon={chatBubbleOvalLeftEllipsisMini} className="shrink-0 size-5.5" />
-      </Pressable>
+      </Press>
     </div>
   );
 }

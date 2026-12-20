@@ -2,6 +2,7 @@
 // Command. Its rows come from the shell (command-menu.ts holds the latest); picking a link row
 // goes there, picking a button row runs it.
 
+import { Button } from "@ui-sdk/react/button";
 import { Command, defaultFilter } from "cmdk";
 import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
@@ -16,7 +17,6 @@ import {
   chevronRightMini,
   magnifyingGlassMini,
 } from "../components/icons";
-import { Pressable } from "../tessera/Button";
 
 type Entry = { label: string; hint?: string; glyph: IconData | string; keywords?: string[] };
 
@@ -81,6 +81,19 @@ function Glyph({ glyph, className }: { glyph: IconData | string; className: stri
     <span aria-hidden="true" className={className}>
       {typeof glyph === "string" ? glyph : <Icon icon={glyph} className="size-4" />}
     </span>
+  );
+}
+
+/** The search field's way back from a submenu to the top list. */
+function BackButton({ label, onBack }: { label: string; onBack: () => void }) {
+  return (
+    <Button
+      aria-label={label}
+      className="-ml-1 grid size-6 shrink-0 cursor-pointer place-items-center rounded-md text-foreground-secondary hover:bg-bg-secondary"
+      onClick={onBack}
+    >
+      <Glyph className="size-4" glyph={arrowLeftMini} />
+    </Button>
   );
 }
 
@@ -222,13 +235,7 @@ function Palette({
           says what Enter runs. */}
       <div className="m-1 mb-0 flex h-9 items-center gap-2 rounded-lg border border-border/60 bg-bg-tertiary px-2.5">
         {page ? (
-          <Pressable
-            aria-label={copy.back}
-            className="-ml-1 grid size-6 shrink-0 cursor-pointer place-items-center rounded-md text-foreground-secondary hover:bg-bg-secondary"
-            onClick={leave}
-          >
-            <Glyph className="size-4" glyph={arrowLeftMini} />
-          </Pressable>
+          <BackButton label={copy.back} onBack={leave} />
         ) : (
           <Glyph className="size-4 shrink-0 opacity-50" glyph={magnifyingGlassMini} />
         )}

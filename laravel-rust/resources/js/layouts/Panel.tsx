@@ -1,4 +1,5 @@
 import { router } from "@inertiajs/react";
+import { Button as Press } from "@ui-sdk/react/button";
 import { type ReactNode, useEffect, useState } from "react";
 
 import type { EventOption } from "../generated/EventOption";
@@ -31,8 +32,6 @@ import {
   userGroupOutline,
 } from "../components/icons";
 import { translator, useT } from "../i18n";
-import { Pressable } from "../tessera/Button";
-import { Select } from "../tessera/Select";
 import { Tab, Tabs, TabShell as Shelled } from "../tessera/Tabs";
 import { Shell, type ShellProps } from "./Shell";
 
@@ -130,19 +129,12 @@ function SidebarCategory({
   return (
     <div className={className} data-cat={foldable ? name : undefined}>
       {foldable ? (
-        <Pressable
-          aria-controls={bodyId}
-          aria-expanded={!folded}
-          onClick={() => onToggle(name)}
-          className="lg:folded:hidden flex w-full items-center justify-between px-2 pt-2 pb-1 text-xs font-semibold uppercase tracking-wider text-foreground-muted hover:text-foreground active:scale-100!"
-        >
-          <span>{label}</span>
-          <span
-            className={`sidebar-cat-chevron transition-transform duration-150 ${folded ? "-rotate-90" : ""}`}
-          >
-            <Icon icon={chevronDownOutline} className="w-4 h-4" />
-          </span>
-        </Pressable>
+        <CategoryFoldToggle
+          label={label}
+          bodyId={bodyId}
+          folded={folded}
+          onToggle={() => onToggle(name)}
+        />
       ) : (
         <p className="lg:folded:hidden px-2 pt-2 pb-1 text-xs font-semibold uppercase tracking-wider text-foreground-muted">
           {label}
@@ -157,6 +149,83 @@ function SidebarCategory({
         ))}
       </div>
     </div>
+  );
+}
+
+/** A sidebar category's heading that folds its links away (`panel/parts/sidebar.html`). */
+function CategoryFoldToggle({
+  label,
+  bodyId,
+  folded,
+  onToggle,
+}: {
+  label: string;
+  bodyId: string;
+  folded: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <Press
+      aria-controls={bodyId}
+      aria-expanded={!folded}
+      onClick={onToggle}
+      className="lg:folded:hidden flex w-full items-center justify-between px-2 pt-2 pb-1 text-xs font-semibold uppercase tracking-wider text-foreground-muted hover:text-foreground active:scale-100!"
+    >
+      <span>{label}</span>
+      <span
+        className={`sidebar-cat-chevron transition-transform duration-150 ${folded ? "-rotate-90" : ""}`}
+      >
+        <Icon icon={chevronDownOutline} className="w-4 h-4" />
+      </span>
+    </Press>
+  );
+}
+
+/** `#sidebarFoldBtn`: narrows the sidebar to its icons on a wide screen. */
+function SidebarFoldButton({ label, onFold }: { label: string; onFold: () => void }) {
+  return (
+    <Press
+      id="sidebarFoldBtn"
+      title={label}
+      aria-label={label}
+      onClick={onFold}
+      className="hidden lg:inline-flex items-center justify-center p-2 text-foreground-muted hover:text-foreground hover:bg-bg-secondary dark:hover:bg-bg-tertiary rounded-lg transition flex-shrink-0"
+    >
+      <SidebarGlyph className="size-5" />
+    </Press>
+  );
+}
+
+/** `#sidebarOverlay`: the dimmed page behind the phone's open sidebar; a press closes it. */
+function SidebarOverlay({
+  label,
+  open,
+  onClose,
+}: {
+  label: string;
+  open: boolean;
+  onClose: () => void;
+}) {
+  return (
+    <Press
+      id="sidebarOverlay"
+      aria-label={label}
+      onClick={onClose}
+      className={`transition-opacity duration-300 ease-in-out fixed inset-0 bg-neutral-950/50 z-40 lg:hidden w-full h-full cursor-default ${open ? "" : "hidden"}`}
+    />
+  );
+}
+
+/** The panel header's sidebar button on a phone. */
+function NavOpenButton({ label, onOpen }: { label: string; onOpen: () => void }) {
+  return (
+    <Press
+      aria-label={label}
+      onClick={onOpen}
+      className="lg:hidden p-2 -ml-2 text-foreground-secondary hover:text-foreground hover:bg-bg-tertiary rounded-lg flex-shrink-0"
+    >
+      <SidebarGlyph className="size-6" />
+    </Press>
   );
 }
 
@@ -193,8 +262,9 @@ function EventSelector({ chrome }: { chrome: SphereChrome }) {
       <label htmlFor="eventSelector" className="sr-only">
         {t("Event")}
       </label>
-      <Select
-        bare
+      {/* tessera-lint: native — the platform's picker, as Django's sidebar draws it; ui-sdk's
+          select draws its own listbox, and Tessera's Select carries the form field's look. */}
+      <select
         id="eventSelector"
         className="w-full appearance-none text-ellipsis bg-bg-secondary border border-border text-foreground rounded-lg pl-3 pr-8 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary dark:bg-bg-tertiary"
         value={chrome.event?.slug ?? ""}
@@ -210,7 +280,7 @@ function EventSelector({ chrome }: { chrome: SphereChrome }) {
             {option.name}
           </option>
         ))}
-      </Select>
+      </select>
       <svg
         className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-foreground-muted"
         viewBox="0 0 20 20"
@@ -407,15 +477,7 @@ function Sidebar({
           <Icon icon={plusOutline} className="size-5" />
           {!iconOnly && <span className="lg:folded:hidden">{newEvent}</span>}
         </a>
-        <Pressable
-          id="sidebarFoldBtn"
-          title={t("Toggle sidebar")}
-          aria-label={t("Toggle sidebar")}
-          onClick={fold}
-          className="hidden lg:inline-flex items-center justify-center p-2 text-foreground-muted hover:text-foreground hover:bg-bg-secondary dark:hover:bg-bg-tertiary rounded-lg transition flex-shrink-0"
-        >
-          <SidebarGlyph className="size-5" />
-        </Pressable>
+        <SidebarFoldButton label={t("Toggle sidebar")} onFold={fold} />
       </div>
       <nav aria-label={t("Panel sections")} className="px-2 pb-2 gap-0.5 flex flex-col">
         {chrome.event !== null && (
@@ -518,12 +580,7 @@ export function PanelLayout({
   return (
     <Shell shell={shell} main={null} panel parleyRoom={parleyRoom}>
       <div className="flex flex-1">
-        <Pressable
-          id="sidebarOverlay"
-          aria-label={t("Close navigation")}
-          onClick={() => setOpen(false)}
-          className={`transition-opacity duration-300 ease-in-out fixed inset-0 bg-neutral-950/50 z-40 lg:hidden w-full h-full cursor-default ${open ? "" : "hidden"}`}
-        />
+        <SidebarOverlay label={t("Close navigation")} open={open} onClose={() => setOpen(false)} />
         <Sidebar chrome={chrome} active={active} open={open} />
         <main
           data-ph-mask
@@ -531,13 +588,7 @@ export function PanelLayout({
         >
           <header className="btn-strip-compact bg-bg-secondary border-border border-b px-3 sm:px-4 py-2 sm:py-3 sticky top-0 z-10">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <Pressable
-                aria-label={t("Open navigation")}
-                onClick={() => setOpen(true)}
-                className="lg:hidden p-2 -ml-2 text-foreground-secondary hover:text-foreground hover:bg-bg-tertiary rounded-lg flex-shrink-0"
-              >
-                <SidebarGlyph className="size-6" />
-              </Pressable>
+              <NavOpenButton label={t("Open navigation")} onOpen={() => setOpen(true)} />
               <div className="min-w-0 grow basis-48">
                 <div className="flex items-center gap-2 min-w-0">
                   <h2 className="text-[1.0625rem]/tight sm:text-xl font-bold text-foreground line-clamp-2 wrap-anywhere">
