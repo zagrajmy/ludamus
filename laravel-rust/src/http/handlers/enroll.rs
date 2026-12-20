@@ -716,6 +716,8 @@ fn row(page: &Page, person: &PersonRow, field: &rules::Field, locale: Locale) ->
 /// Where a refused request goes, and what it is told (Django's `RedirectError`).
 enum Refusal {
     NotFound,
+    /// Django's `NO_ENROLLMENT_CONFIG`: a session off the agenda that the viewer is not on.
+    NoConfig,
     NoWindow,
     InvalidParty,
     Nothing {
@@ -750,7 +752,9 @@ impl Refusal {
     fn message(&self, locale: Locale) -> (&'static str, String) {
         match self {
             Self::NotFound => ("error", locale.t("Session not found.")),
-            Self::NoWindow => ("error", locale.t("No enrollment configuration is available for this session.")),
+            Self::NoConfig | Self::NoWindow => {
+                ("error", locale.t("No enrollment configuration is available for this session."))
+            }
             Self::InvalidParty => ("error", locale.t("Choose one of your parties or enroll by yourself.")),
             Self::Nothing { quiet: true } => ("warning", locale.t("No changes.")),
             Self::Nothing { quiet: false } => ("warning", locale.t("Please select at least one user to enroll.")),
@@ -1936,14 +1940,14 @@ pub(crate) async fn show(
         return Ok(Redirect::to("/".to_owned()).into_response());
     };
     if let Some(viewer) = context.viewer.as_ref()
+        && off_agenda_for(&session, viewer.id).await?
+    {
+        return refuse(&context, Some(&session), &Refusal::NoConfig, false, viewer.id).await;
+    }
+    if let Some(viewer) = context.viewer.as_ref()
         && banned(session.event_id, viewer.id).await?
     {
         return Ok(Redirect::to(format!("/event/{slug}/")).into_response());
-    }
-    if let Some(viewer) = context.viewer.as_ref()
-        && off_agenda_for(&session, viewer.id).await?
-    {
-        return refuse(&context, Some(&session), &Refusal::NoWindow, false, viewer.id).await;
     }
     let requested = context.query.as_deref().and_then(|query| {
         query.split('&').find_map(|pair| {
@@ -2175,6 +2179,9 @@ pub(crate) async fn submit(
     let Some(session) = read_listed_session(&context, &slug, session_id).await? else {
         return refuse(&context, None, &Refusal::NotFound, footer, viewer_id).await;
     };
+    if off_agenda_for(&session, viewer_id).await? {
+        return refuse(&context, Some(&session), &Refusal::NoConfig, footer, viewer_id).await;
+    }
     if banned(session.event_id, viewer_id).await? {
         crate::note!(
             event_id = session.event_id,
@@ -2182,9 +2189,6 @@ pub(crate) async fn submit(
             "enrollment refused: banned from the event"
         );
         return Ok(Redirect::to(format!("/event/{slug}/")).into_response());
-    }
-    if off_agenda_for(&session, viewer_id).await? {
-        return refuse(&context, Some(&session), &Refusal::NoWindow, footer, viewer_id).await;
     }
     let form: HashMap<String, String> = request.parse()?;
     let desired = form.get("enroll_mode").map(String::as_str) == Some("desired");
@@ -2278,7 +2282,7 @@ async fn refuse(
     }
     inertia::flash(if level == "warning" { "error" } else { level }, message)?;
     let to = match (refusal, session) {
-        (Refusal::NotFound, _) | (_, None) => "/".to_owned(),
+        (Refusal::NotFound | Refusal::NoConfig, _) | (_, None) => "/".to_owned(),
         (Refusal::NoWindow, Some(session)) => format!("/event/{}/", session.event_slug),
         (_, Some(session)) => enroll_url(session),
     };
