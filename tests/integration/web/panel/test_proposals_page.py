@@ -5,10 +5,6 @@ import pytest
 from django.contrib import messages
 from django.urls import reverse
 
-from ludamus.gates.web.django.event.panel.views.columns import (
-    PERSONAL_BUILTIN_KEYS,
-    PanelColumnView,
-)
 from ludamus.links.db.django.models import (
     ProposalCategory,
     Session,
@@ -40,6 +36,7 @@ from tests.integration.web.panel.helpers import (
     assert_event_not_found,
     assert_not_a_manager,
     panel_context,
+    proposal_builtin_column,
     proposal_detail_context,
 )
 
@@ -49,36 +46,9 @@ _STATUSES = PROPOSAL_STATUSES
 
 _TRACK_FILTER_CONTEXT = PROPOSAL_FILTER_CONTEXT
 
-_BUILTIN_LABELS = {
-    "title": "Title",
-    "host": "Presenter name",
-    "category": "Category",
-    "status": "Status",
-    "created": "Created",
-}
-_BUILTIN_KINDS = {"status": "status", "created": "created"}
-
-
-def _builtin_column(key):
-    return PanelColumnView(
-        key=key,
-        label=_BUILTIN_LABELS[key],
-        kind=_BUILTIN_KINDS.get(key, "text"),
-        personal=key in PERSONAL_BUILTIN_KEYS,
-    )
-
-
-def _field_column(field):
-    return PanelColumnView(
-        key=f"field_{field.pk}",
-        label=field.name,
-        kind="text",
-        personal=not field.is_public,
-    )
-
-
 _DEFAULT_COLUMNS = [
-    _builtin_column(key) for key in ("title", "host", "category", "status", "created")
+    proposal_builtin_column(key)
+    for key in ("title", "host", "category", "status", "created")
 ]
 
 

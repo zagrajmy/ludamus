@@ -8,6 +8,10 @@ from django.contrib import messages
 from django.urls import reverse
 from django.utils.timezone import get_current_timezone, localtime
 
+from ludamus.gates.web.django.event.panel.views.columns import (
+    PERSONAL_BUILTIN_KEYS,
+    PanelColumnView,
+)
 from ludamus.links.db.django.agenda_item import AgendaItemRepository
 from ludamus.links.db.django.models import (
     EventIntegration,
@@ -82,6 +86,34 @@ PROPOSAL_STATUSES = [
 
 # Filter/pagination keys the proposal list renders with no query string: the
 # status filter defaults to pending.
+_PROPOSAL_COLUMN_LABELS = {
+    "title": "Title",
+    "host": "Presenter name",
+    "category": "Category",
+    "status": "Status",
+    "created": "Created",
+}
+_PROPOSAL_COLUMN_KINDS = {"status": "status", "created": "created"}
+
+
+def proposal_builtin_column(key: str) -> PanelColumnView:
+    return PanelColumnView(
+        key=key,
+        label=_PROPOSAL_COLUMN_LABELS[key],
+        kind=_PROPOSAL_COLUMN_KINDS.get(key, "text"),
+        personal=key in PERSONAL_BUILTIN_KEYS,
+    )
+
+
+def field_column(field) -> PanelColumnView:
+    return PanelColumnView(
+        key=f"field_{field.pk}",
+        label=field.name,
+        kind="text",
+        personal=not field.is_public,
+    )
+
+
 PROPOSAL_FILTER_CONTEXT = {
     "all_tracks": [],
     "managed_track_pks": set(),
