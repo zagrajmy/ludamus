@@ -20,14 +20,14 @@ import { Shell, type ShellProps, HEADER_TITLE } from "../layouts/Shell";
 import { readControls, writeControls, type CopyValues } from "../propose-copy";
 import { ActionDropdown, ActionDropdownItem } from "../tessera/ActionDropdown";
 import { Button, Pressable } from "../tessera/Button";
-import { Checkbox, CheckboxToggle } from "../tessera/Checkbox";
+import { CheckboxToggle } from "../tessera/Checkbox";
 import { DynamicField, EyeIcon } from "../tessera/DynamicField";
 import { FieldError, FieldScope, HelpText } from "../tessera/Field";
 import { Dropzone, FileHelp } from "../tessera/FileInput";
 import { InplaceUnit, inplaceLook } from "../tessera/Inplace";
 import { HiddenInput, Input } from "../tessera/Input";
-import { Label, Legend, RequiredMark } from "../tessera/Label";
-import { Radio } from "../tessera/Radio";
+import { Label, RequiredMark } from "../tessera/Label";
+import { ChoiceList, ChoiceOption } from "../tessera/Radio";
 import { Select } from "../tessera/Select";
 
 type Step = "category" | "personal" | "days" | "details" | "review";
@@ -251,9 +251,9 @@ function Fact({
   }
   return (
     <div className="grid gap-0.5 min-w-0">
-      <Label bare htmlFor={labelFor} className="text-xs text-foreground-muted">
+      <label htmlFor={labelFor} className="text-xs text-foreground-muted">
         {label}
-      </Label>
+      </label>
       <span className="inline-flex items-center gap-3 min-w-0">
         {glyph}
         {children}
@@ -520,9 +520,7 @@ function DetailsStep({
               className="text-sm font-semibold mb-2 text-foreground-secondary"
               data-morph="desc-label"
             >
-              <Label bare htmlFor="id_description">
-                {t.t("About this session")}
-              </Label>
+              <label htmlFor="id_description">{t.t("About this session")}</label>
             </h3>
             <FieldScope name="description" required error={error("description")}>
               <div className="text-sm leading-5 text-foreground">
@@ -549,29 +547,26 @@ function DetailsStep({
                     className="flex flex-col gap-y-1 mb-4"
                     aria-describedby={data.trackError ? "propose-track-error" : undefined}
                   >
-                    <Legend bare className="text-sm font-medium text-foreground-secondary">
+                    <legend className="text-sm font-medium text-foreground-secondary">
                       <span>
                         {t.t("Tracks")} <RequiredMark />
                       </span>
-                    </Legend>
-                    <div
-                      className="mt-2 space-y-1"
-                      aria-invalid={data.trackError ? true : undefined}
-                    >
+                    </legend>
+                    <ChoiceList invalid={Boolean(data.trackError)}>
                       {data.tracks.map((track) => (
-                        <label key={track.id} className="flex items-center cursor-pointer">
-                          <Checkbox
-                            bare
-                            id={`id_track_${track.id}`}
-                            name="track_pks[]"
-                            value={track.id}
-                            defaultChecked={track.checked}
-                            className={`w-4 h-4 rounded border ${data.trackError ? "border-danger" : "border-border"} accent-primary focus:ring-1 focus:ring-offset-0`}
-                          />
-                          <span className="ml-2 text-sm text-foreground">{track.name}</span>
-                        </label>
+                        <ChoiceOption
+                          key={track.id}
+                          type="checkbox"
+                          invalid={Boolean(data.trackError)}
+                          id={`id_track_${track.id}`}
+                          name="track_pks[]"
+                          value={track.id}
+                          defaultChecked={track.checked}
+                        >
+                          {track.name}
+                        </ChoiceOption>
                       ))}
-                    </div>
+                    </ChoiceList>
                     {data.trackError && (
                       <p id="propose-track-error" className="text-sm text-danger">
                         {data.trackError}
@@ -804,8 +799,9 @@ export default function Propose(props: Props) {
           <div className="space-y-3">
             {data.categories.map((category) => (
               <label key={category.id} className="block cursor-pointer">
-                <Radio
-                  bare
+                {/* tessera-lint: native — the checked radio is what the card's peer-checked border reads; the card is the control */}
+                <input
+                  type="radio"
                   name="category_id"
                   value={category.id}
                   defaultChecked={data.selected === category.id}
@@ -859,22 +855,18 @@ export default function Propose(props: Props) {
                 error={data.contactError ?? undefined}
               >
                 <div>
-                  <Label bare className="block text-sm font-medium text-foreground-secondary mb-1">
-                    {t("Contact Email")}{" "}
-                    <span className="text-danger" aria-hidden="true">
-                      *
-                    </span>
-                    <span className="sr-only">{t("(required)")}</span>
+                  <Label look="legacy" required>
+                    {t("Contact Email")}
                   </Label>
                   <Input
-                    bare
+                    look="legacy"
                     type="email"
                     defaultValue={data.contactEmail}
-                    className={`w-full px-4 py-2 text-sm rounded-lg border ${data.contactError ? "border-danger" : "border-border"} bg-bg-secondary text-foreground placeholder:text-foreground-muted focus:outline-none focus:ring-2 focus:ring-primary`}
+                    className="text-sm bg-bg-secondary text-foreground placeholder:text-foreground-muted"
                     placeholder={t("Email address for notifications about this proposal")}
                   />
-                  <FieldError bare className="text-sm text-danger mt-1" />
-                  <HelpText bare className="text-xs text-foreground-muted mt-1" />
+                  <FieldError look="legacy" />
+                  <HelpText />
                 </div>
               </FieldScope>
               {data.fields.map((field) => (

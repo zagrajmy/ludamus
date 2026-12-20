@@ -10,13 +10,12 @@ import type { ShellProps } from "../../layouts/Shell";
 import { linkOutline } from "../../components/icons";
 import { translator } from "../../i18n";
 import { PanelLayout, type SphereChrome } from "../../layouts/Panel";
-import { Button, Pressable } from "../../tessera/Button";
+import { Button, TextAction } from "../../tessera/Button";
 import { CopyField } from "../../tessera/Copy";
 import { ConfirmDialog } from "../../tessera/Dialog";
 import { Field } from "../../tessera/Field";
 import { Input } from "../../tessera/Input";
-import { Legend } from "../../tessera/Label";
-import { Radio } from "../../tessera/Radio";
+import { ChoiceField } from "../../tessera/Radio";
 
 const BASE = "/multiverse/panel/team";
 
@@ -86,21 +85,23 @@ function Invitation({
         )}
         <div className="ml-auto flex items-center gap-x-3">
           {!invitation.link && (
-            <Pressable
-              className="text-foreground-secondary hover:text-foreground font-medium"
+            <TextAction
+              tone="secondary"
+              medium
               aria-label={t("Get a new link for %(label)s", { label })}
               onClick={() => ask({ kind: "reissue", id: invitation.id })}
             >
               {t("New link")}
-            </Pressable>
+            </TextAction>
           )}
-          <Pressable
-            className="text-danger hover:text-danger/80 font-medium"
+          <TextAction
+            tone="danger"
+            medium
             aria-label={t("Withdraw the invitation for %(label)s", { label })}
             onClick={() => ask({ kind: "revoke", id: invitation.id })}
           >
             {t("Withdraw")}
-          </Pressable>
+          </TextAction>
         </div>
       </div>
     </li>
@@ -183,25 +184,14 @@ export default function Team({
               )}
             </p>
             <Form action={`${BASE}/do/invite`} method="post" resetOnSuccess>
-              <fieldset className="mb-4">
-                <Legend>{t("Role")}</Legend>
-                <div className="mt-2 space-y-1">
-                  {ROLES.map((role) => (
-                    <label key={role} className="flex items-center cursor-pointer">
-                      <Radio
-                        bare
-                        name="role"
-                        value={role}
-                        defaultChecked={role === "manager"}
-                        className="w-4 h-4 rounded border border-border accent-primary focus:ring-1 focus:ring-offset-0"
-                      />
-                      <span className="ml-2 text-sm text-foreground">
-                        {roleCopy(t, role).choice}
-                      </span>
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
+              <ChoiceField
+                type="radio"
+                name="role"
+                label={t("Role")}
+                required
+                options={ROLES.map((role) => ({ value: role, label: roleCopy(t, role).choice }))}
+                checked={["manager"]}
+              />
               <Field
                 name="note"
                 label={t("Who is it for?")}

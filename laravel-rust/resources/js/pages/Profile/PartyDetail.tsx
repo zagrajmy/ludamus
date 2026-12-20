@@ -83,8 +83,7 @@ function MemberActions({
           />
         )}
         <IconButton
-          bare
-          className="icon-btn"
+          look="plain"
           icon={trashOutline}
           iconClassName="w-3.5 h-3.5"
           label={t("Delete companion")}
@@ -118,8 +117,7 @@ function MemberActions({
     const label = invited ? t("Withdraw invitation") : t("Remove member");
     return (
       <IconButton
-        bare
-        className="icon-btn"
+        look="plain"
         icon={userMinusOutline}
         iconClassName="w-3.5 h-3.5"
         label={label}
@@ -209,8 +207,7 @@ export default function PartyDetail({
                   <span className="sr-only">{t("Rename party")}</span>
                 </a>
                 <IconButton
-                  bare
-                  className="icon-btn"
+                  look="plain"
                   icon={trashOutline}
                   iconClassName="w-3.5 h-3.5"
                   label={t("Delete party")}

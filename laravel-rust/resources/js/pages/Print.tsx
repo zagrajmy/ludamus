@@ -1,3 +1,4 @@
+import { Input as PlainInput } from "@ui-sdk/react/input";
 import { type ReactNode, useEffect } from "react";
 
 import type { PrintControls } from "../generated/PrintControls";
@@ -11,7 +12,6 @@ import { useT } from "../i18n";
 import { Shell, type ShellProps } from "../layouts/Shell";
 import { Button } from "../tessera/Button";
 import { Checkbox } from "../tessera/Checkbox";
-import { Input } from "../tessera/Input";
 import { Select } from "../tessera/Select";
 
 type Props = {
@@ -224,8 +224,7 @@ function Controls({ controls }: { controls: PrintControls }) {
             <label className={LABEL} htmlFor="id_start">
               {t("Start")}
             </label>
-            <Input
-              bare
+            <PlainInput
               type="datetime-local"
               id="id_start"
               name="start"
@@ -237,8 +236,7 @@ function Controls({ controls }: { controls: PrintControls }) {
             <label className={LABEL} htmlFor="id_hours">
               {t("Hours")}
             </label>
-            <Input
-              bare
+            <PlainInput
               type="number"
               id="id_hours"
               name="hours"

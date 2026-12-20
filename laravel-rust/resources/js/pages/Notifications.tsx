@@ -6,7 +6,7 @@ import { NotificationLink } from "../components/NotificationLink";
 import { Pagination } from "../components/Pagination";
 import { translator } from "../i18n";
 import { Shell, type ShellProps, HEADER_TITLE } from "../layouts/Shell";
-import { Pressable } from "../tessera/Button";
+import { Button } from "../tessera/Button";
 import { HiddenInput } from "../tessera/Input";
 
 /** Django's `notifications/index.html`: the full history, reached from the bell's View all. */
@@ -33,9 +33,9 @@ export default function Notifications({
               <form method="post" action="/notifications/do/mark-read">
                 <CsrfField />
                 <HiddenInput name="next" value={fullPath} />
-                <Pressable type="submit" className="btn btn-secondary text-sm">
+                <Button variant="secondary" size="btn-sm">
                   {t("Mark all read")}
-                </Pressable>
+                </Button>
               </form>
             </div>
             <ul className="rounded-lg border border-border bg-bg-secondary divide-y divide-border overflow-hidden">

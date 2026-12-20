@@ -6,7 +6,7 @@ import { Icon } from "../../components/Icon";
 import { checkCircleOutline } from "../../components/icons";
 import { translator } from "../../i18n";
 import { Shell, type ShellProps } from "../../layouts/Shell";
-import { Pressable } from "../../tessera/Button";
+import { Button } from "../../tessera/Button";
 
 /** Django's `user/claim.html`: a companion's profile, offered to whoever opened the link. */
 export default function Claim({
@@ -36,9 +36,9 @@ export default function Claim({
             </p>
             <form method="post" action={`/crowd/claim/${token}/`} className="mt-6">
               <CsrfField />
-              <Pressable type="submit" className="btn btn-primary w-full">
+              <Button size="btn" className="w-full">
                 {t("Sign in and claim")}
-              </Pressable>
+              </Button>
             </form>
             <ul className="mt-6 space-y-2 text-left text-sm text-foreground-muted">
               <li className="flex gap-2">

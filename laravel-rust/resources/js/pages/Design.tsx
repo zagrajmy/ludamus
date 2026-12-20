@@ -35,7 +35,7 @@ import {
 import { useT } from "../i18n";
 import { Shell, type ShellProps, HEADER_TITLE } from "../layouts/Shell";
 import { BottomSheet } from "../tessera/BottomSheet";
-import { Button, DialogCloseButton, IconButton, Pressable } from "../tessera/Button";
+import { Button, DialogCloseButton, IconButton } from "../tessera/Button";
 import { Checkbox, CheckboxField, CheckboxToggle } from "../tessera/Checkbox";
 import { TesseraCombobox } from "../tessera/Combobox";
 import { Copy } from "../tessera/Copy";
@@ -352,8 +352,7 @@ function DesignBody() {
       <Tile code=".icon-btn">
         <div className="flex flex-wrap items-center justify-center gap-0.5">
           <IconButton
-            bare
-            className="icon-btn"
+            look="plain"
             icon={adjustmentsHorizontalOutline}
             iconClassName="w-3.5 h-3.5"
             label="Neutral"
@@ -531,7 +530,7 @@ function DesignBody() {
       </Tile>
       <Tile code="{% tessera_combobox %}">
         <div className="w-full max-w-xs">
-          <Label bare htmlFor="t-combobox" className="sr-only">
+          <Label visuallyHidden htmlFor="t-combobox">
             Fruit
           </Label>
           <TesseraCombobox
@@ -549,7 +548,7 @@ function DesignBody() {
       </Tile>
       <Tile code="{% tessera_combobox %} — disabled placeholder">
         <div className="w-full max-w-xs">
-          <Label bare htmlFor="t-combobox-placeholder" className="sr-only">
+          <Label visuallyHidden htmlFor="t-combobox-placeholder">
             Fruit, unset
           </Label>
           <TesseraCombobox
@@ -565,7 +564,7 @@ function DesignBody() {
       </Tile>
       <Tile code="tessera_combobox multiple=True">
         <form className="w-full max-w-xs" aria-label={t("Multiple fruit")}>
-          <Label bare htmlFor="t-combobox-multiple" className="sr-only">
+          <Label visuallyHidden htmlFor="t-combobox-multiple">
             {t("Multiple fruit")}
           </Label>
           <TesseraCombobox
@@ -582,7 +581,7 @@ function DesignBody() {
       </Tile>
       <Tile code="tessera_combobox multiple=True, disabled option">
         <form className="w-full max-w-xs" aria-label={t("Fruit with disabled options")}>
-          <Label bare htmlFor="t-combobox-disabled-options" className="sr-only">
+          <Label visuallyHidden htmlFor="t-combobox-disabled-options">
             {t("Fruit with disabled options")}
           </Label>
           <TesseraCombobox
@@ -751,13 +750,17 @@ function DesignBody() {
         </p>
         <div className="flex flex-wrap items-center justify-center gap-2">
           {SOUNDS.map((sound) => (
-            <Pressable
+            <Button
               key={sound}
+              type="button"
+              variant="secondary"
+              size="btn"
+              fullWidthMobile={false}
               data-sound-play={sound.toLowerCase()}
-              className="btn btn-secondary px-3 py-1.5 text-xs"
+              className="px-3 py-1.5 text-xs"
             >
               {sound}
-            </Pressable>
+            </Button>
           ))}
         </div>
       </Tile>

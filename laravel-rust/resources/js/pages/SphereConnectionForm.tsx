@@ -1,4 +1,4 @@
-import { Link, router, usePage } from "@inertiajs/react";
+import { router, usePage } from "@inertiajs/react";
 import { type FormEvent, useState } from "react";
 
 import type { PanelConnection as Connection } from "../generated/PanelConnection";
@@ -145,9 +145,9 @@ export default function SphereConnectionForm({
             </div>
           )}
           <div className="flex justify-end gap-2 pt-4 border-t border-border">
-            <Link href={`${BASE}/`} className="btn btn-secondary">
+            <Button href={`${BASE}/`} visit variant="secondary" size="btn">
               {t("Cancel")}
-            </Link>
+            </Button>
             <Button size="btn" disabled={busy}>
               {creating ? t("Create") : t("Save")}
             </Button>

@@ -15,7 +15,6 @@ import { Shell, type ShellProps, HEADER_TITLE } from "../layouts/Shell";
 import { Button } from "../tessera/Button";
 import { FieldScope, HelpText } from "../tessera/Field";
 import { Input } from "../tessera/Input";
-import { Label } from "../tessera/Label";
 
 type Props = {
   shell: ShellProps;
@@ -144,9 +143,9 @@ export default function AnonymousEnroll({
                           "Your public display name that others will see. This can be a nickname and does not need to be your legal name.",
                         )}
                       >
-                        <Label bare className="block text-sm font-medium mb-1">
+                        <label htmlFor="name" className="block text-sm font-medium mb-1">
                           {t("Name")} <span className="text-danger">*</span>
-                        </Label>
+                        </label>
                         <Input defaultValue={userName} />
                         <HelpText />
                       </FieldScope>

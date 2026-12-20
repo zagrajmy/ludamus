@@ -9,7 +9,7 @@ import { Icon } from "../components/Icon";
 import { arrowLeftMini, clockMini, mapPinMini, usersMini } from "../components/icons";
 import { translator } from "../i18n";
 import { Shell, type ShellProps } from "../layouts/Shell";
-import { Pressable } from "../tessera/Button";
+import { Button } from "../tessera/Button";
 import { Checkbox } from "../tessera/Checkbox";
 import { HiddenInput } from "../tessera/Input";
 import { Stepper } from "../tessera/Stepper";
@@ -345,9 +345,7 @@ export default function Enroll({
                       </span>
                     </span>
                   </span>
-                  <Pressable type="submit" className="btn btn-primary">
-                    {cta}
-                  </Pressable>
+                  <Button size="btn">{cta}</Button>
                 </div>
               </div>
             </form>

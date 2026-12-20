@@ -5,7 +5,7 @@ import type { OfferClaimPage } from "../generated/OfferClaimPage";
 
 import { translator } from "../i18n";
 import { Shell, type ShellProps } from "../layouts/Shell";
-import { Pressable } from "../tessera/Button";
+import { Button } from "../tessera/Button";
 import { ConfirmDialog } from "../tessera/Dialog";
 
 /** Django's `event/offer_claim.html`: a held seat, claimed or declined from its token link. */
@@ -33,19 +33,22 @@ export default function OfferClaim({ shell, page }: { shell: ShellProps; page: O
               <strong>{t("Claim by:")}</strong> {page.deadline}
             </p>
             <div className="flex flex-wrap gap-2">
-              <Pressable
-                className="btn btn-primary"
+              <Button
+                type="button"
+                size="btn"
                 onClick={() => router.post(window.location.pathname)}
               >
-                <span className="btn-label">{t("Claim my spot")}</span>
-              </Pressable>
-              <Pressable
-                className="btn btn-secondary"
+                {t("Claim my spot")}
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                size="btn"
                 data-ph-no-capture
                 onClick={() => setDeclining(true)}
               >
-                <span className="btn-label">{t("Decline offer")}</span>
-              </Pressable>
+                {t("Decline offer")}
+              </Button>
             </div>
           </div>
         </section>

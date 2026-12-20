@@ -21,7 +21,7 @@ import {
 import { translator, useT } from "../i18n";
 import { useConfirm, useUrlDialog } from "../layouts/Profile";
 import { Shell, type ShellProps } from "../layouts/Shell";
-import { Button, Pressable } from "../tessera/Button";
+import { Button, IconButton, Pressable } from "../tessera/Button";
 import { Checkbox } from "../tessera/Checkbox";
 import { Dialog } from "../tessera/Dialog";
 import { Field, FieldError, FieldScope, HelpText } from "../tessera/Field";
@@ -345,10 +345,13 @@ function MapCard({
                 <Icon icon={pencilSquareMini} className="size-4" />
                 <span className="sr-only">{t("Edit %(name)s", { name: map.name })}</span>
               </a>
-              <Pressable className="icon-btn" onClick={() => editing.onDelete(map)}>
-                <Icon icon={trashMini} className="size-4" />
-                <span className="sr-only">{t("Delete %(name)s", { name: map.name })}</span>
-              </Pressable>
+              <IconButton
+                look="plain"
+                icon={trashMini}
+                iconClassName="size-4"
+                label={t("Delete %(name)s", { name: map.name })}
+                onClick={() => editing.onDelete(map)}
+              />
             </div>
           )}
         </div>
