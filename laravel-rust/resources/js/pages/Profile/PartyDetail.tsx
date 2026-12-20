@@ -27,7 +27,7 @@ import {
   useUrlDialog,
 } from "../../layouts/Profile";
 import { Button, IconButton, Pressable } from "../../tessera/Button";
-import { CopyLinkButton } from "../../tessera/Copy";
+import { Copy, CopyField } from "../../tessera/Copy";
 import { Dialog } from "../../tessera/Dialog";
 import { Field } from "../../tessera/Field";
 import { HiddenInput, Input } from "../../tessera/Input";
@@ -74,8 +74,10 @@ function MemberActions({
     return (
       <>
         {member.claimToken !== "" && (
-          <CopyLinkButton
-            path={`/crowd/claim/${member.claimToken}/`}
+          <Copy
+            variant="icon"
+            origin
+            text={`/crowd/claim/${member.claimToken}/`}
             label={t("Copy claim link")}
             iconClassName="w-3.5 h-3.5"
           />
@@ -413,21 +415,7 @@ export default function PartyDetail({
                     {t("or share a link")}
                     <span className="h-px flex-1 bg-border" />
                   </div>
-                  <div className="flex items-center gap-2">
-                    <Input
-                      bare
-                      data-ph-no-capture=""
-                      readOnly
-                      value={joinUrl}
-                      className="w-full min-w-0 rounded-lg border border-border bg-bg-tertiary px-3 py-2 text-sm text-foreground-muted"
-                    />
-                    <CopyLinkButton
-                      path={new URL(joinUrl).pathname}
-                      label={t("Copy invite link")}
-                      iconClassName="w-4 h-4"
-                      className="shrink-0"
-                    />
-                  </div>
+                  <CopyField url={joinUrl} copyLabel={t("Copy invite link")} />
                   <p className="mt-2 text-xs text-foreground-muted">
                     {t("Anyone signed in who opens this link joins the party.")}
                   </p>

@@ -27,7 +27,7 @@ import { type Translate, translator } from "../../i18n";
 import { ProfileLayout, postForm, useConfirm, useUrlDialog } from "../../layouts/Profile";
 import { ActionDropdown } from "../../tessera/ActionDropdown";
 import { Button, IconButton, Pressable } from "../../tessera/Button";
-import { CopyLinkButton } from "../../tessera/Copy";
+import { Copy } from "../../tessera/Copy";
 import { Dialog } from "../../tessera/Dialog";
 import { Field } from "../../tessera/Field";
 import { Input } from "../../tessera/Input";
@@ -356,8 +356,10 @@ function CompanionCard({
               onClick={() => setEditing(true)}
             />
             {row.claimToken !== "" && (
-              <CopyLinkButton
-                path={`/crowd/claim/${row.claimToken}/`}
+              <Copy
+                variant="icon"
+                origin
+                text={`/crowd/claim/${row.claimToken}/`}
                 label={t("Copy claim link")}
                 iconClassName="w-3.5 h-3.5"
               />

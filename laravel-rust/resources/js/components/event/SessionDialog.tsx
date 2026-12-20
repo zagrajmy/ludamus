@@ -9,7 +9,7 @@ import { csrfToken } from "../../csrf";
 import { useT } from "../../i18n";
 import { closeSessionDialog, releaseCards, resetScroll, suppressCard } from "../../session-morph";
 import { Button, DialogCloseButton, Pressable } from "../../tessera/Button";
-import { CopyChip } from "../../tessera/Copy";
+import { Copy } from "../../tessera/Copy";
 import { Dialog } from "../../tessera/Dialog";
 import { Avatar } from "../Avatar";
 import { FieldAnswers } from "../FieldAnswers";
@@ -59,7 +59,7 @@ function ConfirmedRow({ seat }: { seat: RosterSeat }) {
         <span className="font-medium text-foreground">{seat.name}</span>
       </div>
       <div className="flex items-center gap-2">
-        {seat.discord !== null && <CopyChip text={`@${seat.discord}`} />}
+        {seat.discord !== null && <Copy variant="chip" text={`@${seat.discord}`} />}
         {seat.me && <You />}
       </div>
     </div>
@@ -364,7 +364,7 @@ function Body({
                       <span className="text-foreground-muted/70 select-none" aria-hidden="true">
                         ·
                       </span>
-                      <CopyChip text={`@${roster.hostDiscord}`} />
+                      <Copy variant="chip" text={`@${roster.hostDiscord}`} />
                     </>
                   )}
                 </div>

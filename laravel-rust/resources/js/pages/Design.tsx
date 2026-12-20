@@ -38,7 +38,7 @@ import { BottomSheet } from "../tessera/BottomSheet";
 import { Button, DialogCloseButton, IconButton, Pressable } from "../tessera/Button";
 import { Checkbox, CheckboxField, CheckboxToggle } from "../tessera/Checkbox";
 import { TesseraCombobox } from "../tessera/Combobox";
-import { Copy, CopyChip } from "../tessera/Copy";
+import { Copy } from "../tessera/Copy";
 import { cx } from "../tessera/cx";
 import { VisibilityIcon } from "../tessera/DynamicField";
 import { Field } from "../tessera/Field";
@@ -408,7 +408,7 @@ function DesignBody() {
       </Tile>
       <Tile code="{% tessera_copy %}">
         <div className="flex w-56 flex-col items-center gap-4">
-          <CopyChip text="@ada" />
+          <Copy variant="chip" text="@ada" />
           <Copy text="https://ludamus.example/e/abc123/">
             <Icon icon={clipboardDocumentSolid} className="h-4 w-4 flex-shrink-0" />
             Copy link

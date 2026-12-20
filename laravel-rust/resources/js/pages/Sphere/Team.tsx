@@ -7,11 +7,11 @@ import type { TeamRole } from "../../generated/TeamRole";
 import type { Translate } from "../../i18n";
 import type { ShellProps } from "../../layouts/Shell";
 
-import { Icon } from "../../components/Icon";
-import { clipboardDocumentOutline, linkOutline } from "../../components/icons";
+import { linkOutline } from "../../components/icons";
 import { translator } from "../../i18n";
 import { PanelLayout, type SphereChrome } from "../../layouts/Panel";
 import { Button, Pressable } from "../../tessera/Button";
+import { CopyField } from "../../tessera/Copy";
 import { ConfirmDialog } from "../../tessera/Dialog";
 import { Field } from "../../tessera/Field";
 import { Input } from "../../tessera/Input";
@@ -67,27 +67,13 @@ function Invitation({
       </div>
       {invitation.link && (
         <>
-          <div className="mt-2 flex items-center gap-2">
-            <Input
-              bare
-              readOnly
-              aria-label={t("Invitation link for %(label)s", { label })}
-              value={invitation.link}
-              className="w-full min-w-0 rounded-lg border border-border bg-bg-tertiary px-3 py-2 text-sm text-foreground-muted"
-            />
-            <Pressable
-              // oxlint-disable-next-line jsx-a11y/no-autofocus -- Django's template focuses it: the one thing to do next.
-              autoFocus
-              className="icon-btn relative shrink-0"
-              title={t("Copy the invitation link for %(label)s", { label })}
-              onClick={() => void navigator.clipboard?.writeText(invitation.link ?? "")}
-            >
-              <Icon icon={clipboardDocumentOutline} className="w-4 h-4" />
-              <span className="sr-only">
-                {t("Copy the invitation link for %(label)s", { label })}
-              </span>
-            </Pressable>
-          </div>
+          <CopyField
+            className="mt-2"
+            url={invitation.link}
+            fieldLabel={t("Invitation link for %(label)s", { label })}
+            copyLabel={t("Copy the invitation link for %(label)s", { label })}
+            autoFocus
+          />
           <p className="mt-2 text-xs font-medium text-foreground-secondary">
             {t("Copy it now: it won't be shown again.")}
           </p>

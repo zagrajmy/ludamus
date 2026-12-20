@@ -26,7 +26,7 @@ import { useConfirm } from "../layouts/Profile";
 import { Shell, type ShellProps } from "../layouts/Shell";
 import { ActionDropdown, ActionDropdownItem } from "../tessera/ActionDropdown";
 import { Button, Pressable } from "../tessera/Button";
-import { Copy, CopyChip } from "../tessera/Copy";
+import { Copy } from "../tessera/Copy";
 import { Dialog } from "../tessera/Dialog";
 
 type T = Translate["t"];
@@ -531,7 +531,7 @@ export default function Encounter({
                   </div>
                   {encounter.creatorDiscord !== "" && (
                     <div className="mt-1">
-                      <CopyChip text={`@${encounter.creatorDiscord}`} />
+                      <Copy variant="chip" text={`@${encounter.creatorDiscord}`} />
                     </div>
                   )}
                 </div>
