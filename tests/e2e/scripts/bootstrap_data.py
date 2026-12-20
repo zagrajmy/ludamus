@@ -2764,8 +2764,6 @@ def _create_anonymous_signup_event(sphere: Sphere) -> None:
     )
 
 
-# A member signs a companion up with them. One session seats both; the other
-# has one chair left. Driven by party-enrollment.auth.spec.ts.
 # A party whose two members hold seats at one session together, and a session
 # only its leader sits at. Driven by party-sessions-together.auth.spec.ts.
 def _create_party_history_scenario(sphere: Sphere) -> None:
@@ -2816,6 +2814,56 @@ def _create_party_history_scenario(sphere: Sphere) -> None:
     _seat(solo, leader, SessionParticipationStatus.CONFIRMED)
 
 
+# The enroll page's tally of seats and waiting places, driven by
+# enroll-tally.auth.spec.ts, which never saves. One stool for two people, and a
+# window that takes guests without an account.
+def _create_tally_night_event(sphere: Sphere) -> None:
+    event = _create_event(
+        sphere,
+        name="Tally Night",
+        slug="tally-night",
+        description="Count who gets a seat.",
+        start_offset=timedelta(days=29),
+        duration_hours=8,
+        publication_offset=timedelta(days=1),
+        enrollment_banner="Enrollment is open",
+        allow_anonymous=True,
+    )
+    venue = _create_venue(event, name="Tally Hall", slug="tally-hall")
+    area = _create_area(venue, name="Tally Floor", slug="tally-floor")
+    space = _create_space(area, name="Tally Table", slug="tally-table", capacity=4)
+    host = _flow_user_state("e2e-tally-host", name="Corin Abacus")
+    User.objects.create_user(
+        username="connected|e2e-tally-companion",
+        slug="e2e-tally-companion",
+        name="Pim Abacus",
+        user_type=UserType.CONNECTED,
+        manager=host,
+    )
+    _scheduled_session(
+        event,
+        space,
+        title="One Stool Story",
+        slug="one-stool-story",
+        presenter="Tally GM",
+        description="One stool for the two of you.",
+        seats=1,
+        hour=0,
+    )
+    _scheduled_session(
+        event,
+        space,
+        title="Long Bench Story",
+        slug="long-bench-story",
+        presenter="Tally GM",
+        description="Room for guests.",
+        seats=6,
+        hour=3,
+    )
+
+
+# A member signs a companion up with them. One session seats both; the other
+# has one chair left. Driven by party-enrollment.auth.spec.ts.
 def _create_party_seats_event(sphere: Sphere) -> None:
     event = _create_event(
         sphere,
@@ -3746,6 +3794,7 @@ def main() -> None:
     _create_anonymous_signup_event(sphere)
     _create_party_seats_event(sphere)
     _create_party_history_scenario(sphere)
+    _create_tally_night_event(sphere)
     _create_capacity_lab_event(sphere)
     _create_review_desk_event(sphere)
     _create_window_lab_event(sphere)

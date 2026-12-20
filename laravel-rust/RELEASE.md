@@ -76,8 +76,10 @@ area:
 - **Organizer panel.** The copy page of a space leaves out the "Target
   Event" select when only one other event exists, as Django does, but no
   spec covers that case: the seed has no sphere with exactly two events.
-- **Event page and enrollment.** The enroll page has no tally of seats
-  and waiting places.
+- **Event page and enrollment.** Nothing is left to port. The enroll
+  page's tally of seats and waiting places is hidden from assistive
+  technology, as in Django, so `enroll-tally.auth.spec.ts` finds it by its
+  `data-enroll-tally` attributes, not by role.
 - **Public pages.** A 404 that a handler raises (a missing listing, a
   missing party) has no navbar or footer; an address no route answers
   has both. The 404 and 500 pages always tell the same joke. The account

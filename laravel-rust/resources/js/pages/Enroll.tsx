@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 
 import type { EnrollCard } from "../generated/EnrollCard";
 import type { EnrollRow as Row } from "../generated/EnrollRow";
@@ -6,7 +6,7 @@ import type { ShadowbanWarning } from "../generated/ShadowbanWarning";
 
 import { Avatar } from "../components/Avatar";
 import { Icon } from "../components/Icon";
-import { arrowLeftMini, clockMini, mapPinMini } from "../components/icons";
+import { arrowLeftMini, clockMini, mapPinMini, usersMini } from "../components/icons";
 import { translator } from "../i18n";
 import { Shell, type ShellProps } from "../layouts/Shell";
 import { Stepper } from "../tessera/Stepper";
@@ -184,6 +184,13 @@ export default function Enroll({
     Object.fromEntries(rows.map((row) => [row.userId, row.boxChecked])),
   );
   const hints = project(rows, ticked, seats.left);
+  // Django's footer tally: added guests take seats after the people; removed ones free
+  // theirs only for the next submit.
+  const [guestsNow, setGuestsNow] = useState(guests ?? 0);
+  const seated =
+    hints.filter((hint) => hint === "seat").length + Math.max(0, guestsNow - (guests ?? 0));
+  const waiting = hints.filter((hint) => hint === "wait").length;
+  const readGuests = useCallback((value: string) => setGuestsNow(Number(value) || 0), []);
   const viewerHint = hints[rows.findIndex((row) => row.isViewer)];
   const hintText = {
     seat: t("Gets a seat"),
@@ -304,6 +311,7 @@ export default function Enroll({
                         label={t("Guests without an account")}
                         initial={String(guests)}
                         max={maxGuests}
+                        onValue={readGuests}
                         t={t}
                       />
                     </span>
@@ -317,6 +325,25 @@ export default function Enroll({
                     <Icon icon={arrowLeftMini} className="w-4 h-4" />
                     {t("Back to event")}
                   </a>
+                  <span
+                    data-enroll-tally=""
+                    hidden={seated + waiting === 0}
+                    aria-hidden="true"
+                    className="inline-flex items-center gap-x-2.5 text-xs text-foreground-muted tabular-nums"
+                  >
+                    <span className="inline-flex items-center gap-1">
+                      <Icon icon={usersMini} className="w-3.5 h-3.5" />
+                      <span data-enroll-tally-seats="" className="font-medium">
+                        {seated}
+                      </span>
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <Icon icon={clockMini} className="w-3.5 h-3.5" />
+                      <span data-enroll-tally-wait="" className="font-medium">
+                        {waiting}
+                      </span>
+                    </span>
+                  </span>
                   <button type="submit" className="btn btn-primary">
                     {cta}
                   </button>

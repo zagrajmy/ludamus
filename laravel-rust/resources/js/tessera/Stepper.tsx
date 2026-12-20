@@ -1,4 +1,4 @@
-import { type KeyboardEvent, useState } from "react";
+import { type KeyboardEvent, useEffect, useState } from "react";
 
 import type { Translate } from "../i18n";
 
@@ -22,6 +22,8 @@ export type StepperProps = {
   max: number;
   invalid?: boolean;
   describedBy?: string;
+  /** Told the value as it changes, for a page that counts with it. */
+  onValue?: (value: string) => void;
   t: T;
 };
 
@@ -38,9 +40,11 @@ export function Stepper({
   max,
   invalid = false,
   describedBy,
+  onValue,
   t,
 }: StepperProps) {
   const [value, setValue] = useState(initial);
+  useEffect(() => onValue?.(value), [value, onValue]);
   const number = value.trim() === "" ? null : Number(value);
   const known = number !== null && Number.isFinite(number);
   const clamp = (next: number) => String(Math.min(max, Math.max(min, Math.round(next))));
