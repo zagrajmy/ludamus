@@ -49,7 +49,7 @@
                             {% for log in logs %}
                                 <tr class="hover:bg-bg-tertiary">
                                     <td class="py-2 pr-4 text-foreground-muted whitespace-nowrap">{{ log.creation_time|date:"d.m H:i:s" }}</td>
-                                    <td class="py-2 pr-4">{{ log.user_name|default:"—" }}</td>
+                                    <td class="py-2 pr-4" data-ph-mask>{{ log.user_name|default:"—" }}</td>
                                     <td class="py-2 pr-4">
                                         {% if log.action == "assign" %}
                                             <span class="text-success-text font-medium">{% translate "Assigned" %}</span>

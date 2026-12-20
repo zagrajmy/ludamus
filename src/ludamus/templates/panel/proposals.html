@@ -204,7 +204,8 @@
                                         {% with value=column_values|get_item:proposal.pk|get_item:column.key %}
                                             {# The first column carries the link to the proposal, whichever column the organizer put there. #}
                                             <td class="px-6 py-4 max-w-xs truncate text-sm {% if forloop.first %}font-medium text-foreground{% else %}text-foreground-muted{% endif %}"
-                                                title="{{ value }}">
+                                                title="{{ value }}"
+                                                {% if column.personal %}data-ph-block{% endif %}>
                                                 {% if forloop.first %}
                                                     <a href="{% url 'panel:proposal-detail' slug=current_event.slug proposal_id=proposal.pk %}?next={{ request.get_full_path|urlencode }}"
                                                        data-row-action

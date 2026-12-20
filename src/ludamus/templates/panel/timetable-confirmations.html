@@ -88,7 +88,8 @@
                                         <tr class="hover:bg-bg-tertiary">
                                             <td class="py-2 pr-4">
                                                 {% if row.organizer_id %}
-                                                    <span class="font-medium">{{ row.organizer_name }}</span>
+                                                    <span class="font-medium"
+                                                          data-ph-mask>{{ row.organizer_name }}</span>
                                                 {% else %}
                                                     <span class="text-warning-text">{% translate "Nobody yet" %}</span>
                                                 {% endif %}

@@ -97,7 +97,7 @@
                                         </fieldset>
                                     {% endif %}
                                     {% for field, choices in field_choices %}
-                                        <fieldset class="py-4 first:pt-0 last:pb-0">
+                                        <fieldset class="py-4 first:pt-0 last:pb-0" data-ph-mask>
                                             <legend class="text-xs font-medium text-foreground-muted mb-1">{{ field.name }}</legend>
                                             {% with pk_str=field.pk|stringformat:"s" %}
                                                 {% for holder_pk, label, sources, checked in choices %}

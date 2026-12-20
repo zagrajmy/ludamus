@@ -50,7 +50,7 @@
                                         {% firstof case.title case.kind|kind_label %}
                                     </span>
                                     {% if case.assignee_name %}
-                                        <span class="text-xs text-foreground-muted">
+                                        <span class="text-xs text-foreground-muted" data-ph-mask>
                                             {% blocktranslate with name=case.assignee_name %}Handled by {{ name }}{% endblocktranslate %}
                                         </span>
                                     {% endif %}
