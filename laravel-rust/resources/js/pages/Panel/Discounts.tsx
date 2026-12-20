@@ -1,28 +1,30 @@
-import { Link, router, usePage } from "@inertiajs/react";
-import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { router, usePage } from "@inertiajs/react";
+import { type FormEvent, useState } from "react";
 
 import type { Choice } from "../../generated/Choice";
 import type { DiscountRow } from "../../generated/DiscountRow";
 import type { ShellProps } from "../../layouts/Shell";
 
-import { Icon } from "../../components/Icon";
 import {
   adjustmentsHorizontalOutline,
   arrowDownTrayOutline,
   arrowPathOutline,
   pencilSquareOutline,
+  plusOutline,
+  trashOutline,
 } from "../../components/icons";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout } from "../../layouts/Panel";
-import { ConfirmDialog } from "../../tessera/Dialog";
+import { Button } from "../../tessera/Button";
+import { ConfirmDialog, Dialog } from "../../tessera/Dialog";
+import { Field } from "../../tessera/Field";
+import { Input } from "../../tessera/Input";
+import { Label } from "../../tessera/Label";
+import { Select } from "../../tessera/Select";
+import { Table } from "../../tessera/Table";
+import { Textarea } from "../../tessera/Textarea";
 
 const th = "px-6 py-3 text-left text-xs font-medium text-foreground-muted uppercase tracking-wider";
-const control =
-  "w-full border border-border rounded-lg px-4 py-2 bg-bg-secondary focus:outline-none focus:ring-2 focus:ring-primary";
-const button =
-  "inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium";
-const secondary = `${button} border border-border bg-bg-secondary hover:bg-bg-tertiary`;
-
 type T = (msgid: string) => string;
 
 /** Django's assign dialog: the `DiscountForm` for one facilitator without a discount. */
@@ -41,12 +43,8 @@ function AssignDialog({
   onClose: () => void;
   t: T;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
   const errors = (usePage().props.errors ?? {}) as Record<string, string | undefined>;
   const id = `discount-assign-modal-${row.facilitatorId}`;
-  useEffect(() => {
-    dialog.current?.showModal();
-  }, []);
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const data = Object.fromEntries(new FormData(event.currentTarget));
@@ -56,24 +54,13 @@ function AssignDialog({
       { preserveScroll: true, preserveState: true, onSuccess: onClose },
     );
   };
-  const field = (name: string, label: string, input: ReactNode) => (
-    <div className="mb-4">
-      <label
-        htmlFor={`discount_${row.facilitatorId}_${name}`}
-        className="block text-sm font-medium mb-1"
-      >
-        {label}
-      </label>
-      {input}
-      {errors[name] && <p className="text-xs mt-1 text-danger">{errors[name]}</p>}
-    </div>
-  );
+  const fieldId = (name: string) => `discount_${row.facilitatorId}_${name}`;
   return (
-    <dialog
-      ref={dialog}
+    <Dialog
+      open
       id={id}
-      className="modal w-[calc(100%-2rem)] max-w-md p-0"
-      aria-labelledby={`${id}-title`}
+      className="w-[calc(100%-2rem)] max-w-md p-0"
+      labelledBy={`${id}-title`}
       onClose={onClose}
     >
       <form method="post" action={action} onSubmit={submit}>
@@ -83,54 +70,25 @@ function AssignDialog({
           </h3>
           <p className="mt-1 text-sm text-foreground-muted">{row.name}</p>
           <div className="mt-4">
-            {field(
-              "kind",
-              t("Kind"),
-              <select id={`discount_${row.facilitatorId}_kind`} name="kind" className={control}>
-                {kinds.map((kind) => (
-                  <option key={kind.value} value={kind.value}>
-                    {kind.label}
-                  </option>
-                ))}
-              </select>,
-            )}
-            {field(
-              "value",
-              t("Value"),
-              <input
-                id={`discount_${row.facilitatorId}_value`}
-                name="value"
-                type="number"
-                inputMode="decimal"
-                step="any"
-                min="0.01"
-                required
-                className={control}
-              />,
-            )}
-            {field(
-              "note",
-              t("Note"),
-              <textarea
-                id={`discount_${row.facilitatorId}_note`}
-                name="note"
-                rows={3}
-                maxLength={255}
-                className={control}
-              />,
-            )}
+            <Field name="kind" id={fieldId("kind")} label={t("Kind")} error={errors.kind}>
+              <Select options={kinds} />
+            </Field>
+            <Field name="value" id={fieldId("value")} label={t("Value")} error={errors.value}>
+              <Input type="number" inputMode="decimal" step="any" min="0.01" required />
+            </Field>
+            <Field name="note" id={fieldId("note")} label={t("Note")} error={errors.note}>
+              <Textarea rows={3} maxLength={255} />
+            </Field>
           </div>
         </div>
         <div className="modal-footer flex justify-end gap-2 border-t border-border px-6 py-3">
-          <button type="button" className={secondary} onClick={() => dialog.current?.close()}>
+          <Button type="button" variant="secondary" fullWidthMobile={false} onClick={onClose}>
             {t("Cancel")}
-          </button>
-          <button type="submit" className={`${button} bg-primary text-white hover:opacity-90`}>
-            {t("Assign discount")}
-          </button>
+          </Button>
+          <Button>{t("Assign discount")}</Button>
         </div>
       </form>
-    </dialog>
+    </Dialog>
   );
 }
 
@@ -176,14 +134,12 @@ export default function Discounts({
         <div className="panel-bleed">
           <div className="flex flex-wrap items-end justify-between gap-2 max-sm:p-3">
             <form method="get" className="w-full sm:w-48 min-w-0">
-              <label htmlFor="filter-accreditation" className="block text-sm font-medium mb-1">
-                {t("Accreditation")}
-              </label>
-              <select
+              <Label htmlFor="filter-accreditation">{t("Accreditation")}</Label>
+              <Select
                 id="filter-accreditation"
                 name="accreditation"
                 defaultValue={accreditation}
-                className={`${control} truncate`}
+                className="truncate"
                 onChange={(event) => event.currentTarget.form?.requestSubmit()}
               >
                 <option value="">{t("All accreditations")}</option>
@@ -192,121 +148,132 @@ export default function Discounts({
                     {choice.label}
                   </option>
                 ))}
-              </select>
+              </Select>
             </form>
             <div className="flex flex-wrap items-center gap-2 max-sm:w-full">
-              <button
+              <Button
                 type="button"
-                className={`${secondary} max-sm:w-full`}
+                size="sm"
+                icon={arrowPathOutline}
                 onClick={() => setSyncing(true)}
               >
-                <Icon icon={arrowPathOutline} className="w-4 h-4" />
-                <span className="btn-label">{t("Apply agenda")}</span>
-              </button>
-              <a
+                {t("Apply agenda")}
+              </Button>
+              <Button
                 href={`/panel/event/${chrome.event.slug}/settings/discounts/`}
-                className={`${secondary} max-sm:w-full`}
+                variant="secondary"
+                size="sm"
+                icon={adjustmentsHorizontalOutline}
+                fullWidthMobile
               >
-                <Icon icon={adjustmentsHorizontalOutline} className="w-4 h-4" />
-                <span className="btn-label">{t("Discount rules")}</span>
-              </a>
-              <a
+                {t("Discount rules")}
+              </Button>
+              <Button
                 href={`${base}/export/${filtered ? `?accreditation=${encodeURIComponent(accreditation)}` : ""}`}
-                className={`${secondary} max-sm:w-full`}
+                variant="secondary"
+                size="sm"
+                icon={arrowDownTrayOutline}
+                fullWidthMobile
               >
-                <Icon icon={arrowDownTrayOutline} className="w-4 h-4" />
-                <span className="btn-label">{t("Export accreditation sheet")}</span>
-              </a>
+                {t("Export accreditation sheet")}
+              </Button>
             </div>
           </div>
         </div>
       )}
       {rows.length > 0 ? (
-        <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-border">
-            <thead className="bg-bg-tertiary">
-              <tr>
-                <th scope="col" className={th}>
-                  {t("Facilitator")}
-                </th>
-                <th scope="col" className={th}>
-                  {t("Accreditation type")}
-                </th>
-                <th scope="col" className={th}>
-                  {t("Discount")}
-                </th>
-                <th scope="col" className={th}>
-                  {t("Note")}
-                </th>
-                <th scope="col" className={`${th} text-right`}>
-                  {t("Actions")}
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {rows.map((row) => (
-                <tr key={row.facilitatorId} className="hover:bg-bg-tertiary">
-                  <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-foreground">
-                    {row.name.length > 50 ? `${row.name.slice(0, 49)}…` : row.name}
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm text-foreground-muted">
-                    {row.accreditation}
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm text-foreground">
-                    {row.discount ? (
-                      <>
-                        {row.discount.kind === "percent"
-                          ? `${row.discount.value}%`
-                          : row.discount.value}
-                        {row.discount.fromRules && (
-                          <span className="ml-2 inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-bg-tertiary text-foreground-muted">
-                            {t("From rules")}
-                          </span>
-                        )}
-                      </>
-                    ) : (
-                      <span className="text-foreground-muted">{t("None")}</span>
-                    )}
-                  </td>
-                  <td className="px-6 py-4 text-sm text-foreground-muted">{row.discount?.note}</td>
-                  <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                    {row.discount ? (
-                      <div className="flex items-center justify-end gap-2">
-                        <a
-                          href={`${base}/${row.discount.id}/edit/?next=${encodeURIComponent(back)}`}
-                          className={secondary}
-                        >
-                          <Icon icon={pencilSquareOutline} className="w-4 h-4" />
-                          <span className="btn-label">{t("Edit")}</span>
-                        </a>
-                        <button
-                          type="button"
-                          className={`${button} bg-danger text-white hover:opacity-90`}
-                          onClick={() => setRemoving(row.discount?.id ?? null)}
-                        >
-                          {t("Remove")}
-                        </button>
-                      </div>
-                    ) : (
-                      <a
-                        href={`?assign=${row.facilitatorId}${query}`}
-                        className={secondary}
-                        aria-haspopup="dialog"
-                        aria-controls={`discount-assign-modal-${row.facilitatorId}`}
-                        onClick={(event) => {
-                          event.preventDefault();
-                          setAssigning(row);
-                        }}
+        <Table flush>
+          <thead className="bg-bg-tertiary">
+            <tr>
+              <th scope="col" className={th}>
+                {t("Facilitator")}
+              </th>
+              <th scope="col" className={th}>
+                {t("Accreditation type")}
+              </th>
+              <th scope="col" className={th}>
+                {t("Discount")}
+              </th>
+              <th scope="col" className={th}>
+                {t("Note")}
+              </th>
+              <th scope="col" className={`${th} text-right`}>
+                {t("Actions")}
+              </th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border">
+            {rows.map((row) => (
+              <tr key={row.facilitatorId} className="hover:bg-bg-tertiary">
+                <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-foreground">
+                  {row.name.length > 50 ? `${row.name.slice(0, 49)}…` : row.name}
+                </td>
+                <td className="px-6 py-4 whitespace-nowrap text-sm text-foreground-muted">
+                  {row.accreditation}
+                </td>
+                <td className="px-6 py-4 whitespace-nowrap text-sm text-foreground">
+                  {row.discount ? (
+                    <>
+                      {row.discount.kind === "percent"
+                        ? `${row.discount.value}%`
+                        : row.discount.value}
+                      {row.discount.fromRules && (
+                        <span className="ml-2 inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-bg-tertiary text-foreground-muted">
+                          {t("From rules")}
+                        </span>
+                      )}
+                    </>
+                  ) : (
+                    <span className="text-foreground-muted">{t("None")}</span>
+                  )}
+                </td>
+                <td className="px-6 py-4 text-sm text-foreground-muted">{row.discount?.note}</td>
+                <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
+                  {row.discount ? (
+                    <div className="flex items-center justify-end gap-2">
+                      <Button
+                        href={`${base}/${row.discount.id}/edit/?next=${encodeURIComponent(back)}`}
+                        variant="secondary"
+                        size="sm"
+                        icon={pencilSquareOutline}
+                        fullWidthMobile={false}
+                        data-row-action
                       >
-                        {t("Assign")}
-                      </a>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                        {t("Edit")}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="danger"
+                        size="sm"
+                        icon={trashOutline}
+                        fullWidthMobile={false}
+                        onClick={() => setRemoving(row.discount?.id ?? null)}
+                      >
+                        {t("Remove")}
+                      </Button>
+                    </div>
+                  ) : (
+                    <Button
+                      href={`?assign=${row.facilitatorId}${query}`}
+                      variant="secondary"
+                      size="sm"
+                      icon={plusOutline}
+                      fullWidthMobile={false}
+                      aria-haspopup="dialog"
+                      aria-controls={`discount-assign-modal-${row.facilitatorId}`}
+                      onClick={(event) => {
+                        event.preventDefault();
+                        setAssigning(row);
+                      }}
+                    >
+                      {t("Assign")}
+                    </Button>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </Table>
       ) : (
         <div className="panel-bleed">
           <div className="card p-8 text-center">
@@ -315,9 +282,9 @@ export default function Discounts({
                 <p className="text-foreground-muted mb-4">
                   {t("No facilitators match your filters.")}
                 </p>
-                <Link href={`${base}/`} className={secondary}>
+                <Button href={`${base}/`} variant="secondary">
                   {t("Clear filters")}
-                </Link>
+                </Button>
               </>
             ) : (
               <p className="text-foreground-muted">{t("No facilitators yet.")}</p>

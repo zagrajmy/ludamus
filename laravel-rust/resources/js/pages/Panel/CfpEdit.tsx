@@ -7,41 +7,44 @@ import type { ShellProps } from "../../layouts/Shell";
 
 import { Durations, SessionFieldPicker, WaitingList } from "../../components/CategoryConfig";
 import { CsrfField } from "../../components/CsrfField";
-import { Icon } from "../../components/Icon";
 import { checkOutline } from "../../components/icons";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout } from "../../layouts/Panel";
+import { Button } from "../../tessera/Button";
+import { CheckboxToggle } from "../../tessera/Checkbox";
+import { FieldError, FieldScope } from "../../tessera/Field";
+import { Input } from "../../tessera/Input";
+import { Label } from "../../tessera/Label";
+import { Textarea } from "../../tessera/Textarea";
 
 const INPUT =
   "w-full border border-border aria-invalid:border-danger rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-primary";
 const LABEL = "block text-sm font-medium text-foreground-secondary mb-1";
 
 function Labelled({
-  id,
+  name,
   label,
   error,
   note,
   children,
 }: {
-  id: string;
+  name: string;
   label: string;
   error: string | undefined;
   note?: string;
   children: ReactNode;
 }) {
   return (
-    <div>
-      <label className={LABEL} htmlFor={id}>
-        {label}
-      </label>
-      {children}
-      {note !== undefined && <p className="mt-1 text-sm text-foreground-muted">{note}</p>}
-      {error !== undefined && (
-        <p id={`${id}_error`} className="mt-1 text-sm text-danger">
-          {error}
-        </p>
-      )}
-    </div>
+    <FieldScope name={name} error={error}>
+      <div>
+        <Label bare className={LABEL}>
+          {label}
+        </Label>
+        {children}
+        {note !== undefined && <p className="mt-1 text-sm text-foreground-muted">{note}</p>}
+        <FieldError bare className="mt-1 text-sm text-danger" />
+      </div>
+    </FieldScope>
   );
 }
 
@@ -73,24 +76,14 @@ export default function CfpEdit({
       onFinish: () => setBusy(false),
     });
   };
-  const invalid = (field: string) =>
-    errors[field] !== undefined
-      ? { "aria-invalid": true, "aria-describedby": `id_${field}_error` }
-      : {};
   const actions = (
     <div className="flex items-center space-x-3">
-      <a href={`${base}/`} className="btn btn-secondary px-4 py-2 text-sm">
-        <span className="btn-label">{t("Cancel")}</span>
-      </a>
-      <button
-        type="submit"
-        form="cfp-edit-form"
-        className="btn btn-primary px-4 py-2 text-sm"
-        disabled={busy}
-      >
-        <Icon icon={checkOutline} className="w-4 h-4" />
-        <span className="btn-label">{t("Save")}</span>
-      </button>
+      <Button href={`${base}/`} variant="secondary">
+        {t("Cancel")}
+      </Button>
+      <Button form="cfp-edit-form" icon={checkOutline} disabled={busy}>
+        {t("Save")}
+      </Button>
     </div>
   );
   return (
@@ -111,21 +104,18 @@ export default function CfpEdit({
                 {t("Category Details")}
               </h3>
               <div className="space-y-6">
-                <Labelled id="id_name" label={tc("place", "Name")} error={errors.name}>
-                  <input
+                <Labelled name="name" label={tc("place", "Name")} error={errors.name}>
+                  <Input
+                    bare
                     type="text"
-                    name="name"
-                    id="id_name"
                     defaultValue={category.name}
                     className={INPUT}
                     placeholder={t("e.g., RPG Sessions, Workshops, Lectures")}
-                    {...invalid("name")}
                   />
                 </Labelled>
-                <Labelled id="id_description" label={t("Description")} error={errors.description}>
-                  <textarea
-                    name="description"
-                    id="id_description"
+                <Labelled name="description" label={t("Description")} error={errors.description}>
+                  <Textarea
+                    bare
                     rows={3}
                     defaultValue={category.description}
                     className={INPUT}
@@ -134,27 +124,23 @@ export default function CfpEdit({
                 </Labelled>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
                   <Labelled
-                    id="id_start_time"
+                    name="start_time"
                     label={t("Submissions open")}
                     error={errors.start_time}
                   >
-                    <input
+                    <Input
+                      bare
                       type="datetime-local"
-                      name="start_time"
-                      id="id_start_time"
                       defaultValue={category.startTime}
                       className={INPUT}
-                      {...invalid("start_time")}
                     />
                   </Labelled>
-                  <Labelled id="id_end_time" label={t("Submissions close")} error={errors.end_time}>
-                    <input
+                  <Labelled name="end_time" label={t("Submissions close")} error={errors.end_time}>
+                    <Input
+                      bare
                       type="datetime-local"
-                      name="end_time"
-                      id="id_end_time"
                       defaultValue={category.endTime}
                       className={INPUT}
-                      {...invalid("end_time")}
                     />
                   </Labelled>
                 </div>
@@ -173,35 +159,31 @@ export default function CfpEdit({
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
                 <Labelled
-                  id="id_min_participants_limit"
+                  name="min_participants_limit"
                   label={t("Minimum participants")}
                   error={errors.min_participants_limit}
                   note={t("0 = no minimum")}
                 >
-                  <input
+                  <Input
+                    bare
                     type="number"
                     min={0}
-                    name="min_participants_limit"
-                    id="id_min_participants_limit"
-                    defaultValue={category.minParticipantsLimit}
+                    defaultValue={String(category.minParticipantsLimit)}
                     className={INPUT}
-                    {...invalid("min_participants_limit")}
                   />
                 </Labelled>
                 <Labelled
-                  id="id_max_participants_limit"
+                  name="max_participants_limit"
                   label={t("Maximum participants")}
                   error={errors.max_participants_limit}
                   note={t("0 = no limit")}
                 >
-                  <input
+                  <Input
+                    bare
                     type="number"
                     min={0}
-                    name="max_participants_limit"
-                    id="id_max_participants_limit"
-                    defaultValue={category.maxParticipantsLimit}
+                    defaultValue={String(category.maxParticipantsLimit)}
                     className={INPUT}
-                    {...invalid("max_participants_limit")}
                   />
                 </Labelled>
               </div>
@@ -237,18 +219,12 @@ export default function CfpEdit({
                   "Ask proposers when they could run this. Where the event has availability windows, they pick from those; otherwise they pick parts of a day (a morning, an evening, and so on) taken from the event's own dates, so there is nothing else to set up.",
                 )}
               </p>
-              <div className="flex items-center gap-3">
-                <input
-                  id="asks-availability"
-                  name="asks_availability"
-                  type="checkbox"
-                  defaultChecked={category.asksAvailability}
-                  className="size-4 rounded border-border"
-                />
-                <label htmlFor="asks-availability" className="text-sm text-foreground-secondary">
-                  {t("Ask when they could host")}
-                </label>
-              </div>
+              <CheckboxToggle
+                id="asks-availability"
+                name="asks_availability"
+                defaultChecked={category.asksAvailability}
+                label={t("Ask when they could host")}
+              />
             </div>
           </div>
         </form>

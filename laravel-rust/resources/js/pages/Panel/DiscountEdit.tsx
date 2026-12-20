@@ -8,9 +8,11 @@ import type { ShellProps } from "../../layouts/Shell";
 import { CsrfField } from "../../components/CsrfField";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout } from "../../layouts/Panel";
-
-const control =
-  "w-full border border-border rounded-lg px-4 py-2 bg-bg-secondary focus:outline-none focus:ring-2 focus:ring-primary";
+import { Button } from "../../tessera/Button";
+import { Field } from "../../tessera/Field";
+import { Input } from "../../tessera/Input";
+import { Select } from "../../tessera/Select";
+import { Textarea } from "../../tessera/Textarea";
 
 /** Django's `panel/discounts/edit.html`: one facilitator's discount. */
 export default function DiscountEdit({
@@ -42,12 +44,6 @@ export default function DiscountEdit({
       },
     );
   };
-  const error = (name: string) =>
-    errors[name] !== undefined && (
-      <p id={`id_${name}_error`} className="mt-1 text-sm text-danger">
-        {errors[name]}
-      </p>
-    );
   return (
     <PanelLayout
       shell={shell}
@@ -59,59 +55,28 @@ export default function DiscountEdit({
       <form method="post" action={action} onSubmit={submit} className="card max-w-xl">
         <CsrfField />
         <div className="card-body space-y-4">
-          <div>
-            <label htmlFor="id_kind" className="block text-sm font-medium mb-1">
-              {t("Kind")}
-            </label>
-            <select id="id_kind" name="kind" defaultValue={form.kind} className={control}>
-              {kinds.map((kind) => (
-                <option key={kind.value} value={kind.value}>
-                  {kind.label}
-                </option>
-              ))}
-            </select>
-            {error("kind")}
-          </div>
-          <div>
-            <label htmlFor="id_value" className="block text-sm font-medium mb-1">
-              {t("Value")}
-            </label>
-            <input
-              id="id_value"
-              name="value"
+          <Field name="kind" label={t("Kind")} error={errors.kind}>
+            <Select defaultValue={form.kind} options={kinds} />
+          </Field>
+          <Field name="value" label={t("Value")} error={errors.value}>
+            <Input
               type="number"
               inputMode="decimal"
               step="any"
               min="0.01"
               required
               defaultValue={form.value}
-              aria-invalid={errors.value !== undefined}
-              className={control}
             />
-            {error("value")}
-          </div>
-          <div>
-            <label htmlFor="id_note" className="block text-sm font-medium mb-1">
-              {t("Note")}
-            </label>
-            <textarea
-              id="id_note"
-              name="note"
-              rows={3}
-              maxLength={255}
-              defaultValue={form.note}
-              className={control}
-            />
-            {error("note")}
-          </div>
+          </Field>
+          <Field name="note" label={t("Note")} error={errors.note}>
+            <Textarea rows={3} maxLength={255} defaultValue={form.note} />
+          </Field>
         </div>
         <div className="flex justify-end gap-2 border-t border-border px-6 py-3">
-          <a href={back} className="btn btn-secondary px-4 py-2 text-sm">
-            <span className="btn-label">{t("Cancel")}</span>
-          </a>
-          <button type="submit" className="btn btn-primary px-4 py-2 text-sm" disabled={busy}>
-            <span className="btn-label">{t("Save")}</span>
-          </button>
+          <Button href={back} variant="secondary">
+            {t("Cancel")}
+          </Button>
+          <Button disabled={busy}>{t("Save")}</Button>
         </div>
       </form>
     </PanelLayout>

@@ -4,11 +4,12 @@ import { useState } from "react";
 import type { CfpCategory as Category } from "../../generated/CfpCategory";
 import type { ShellProps } from "../../layouts/Shell";
 
-import { Icon } from "../../components/Icon";
 import { plusOutline } from "../../components/icons";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout, TabShell, cfpTabs } from "../../layouts/Panel";
+import { Button, Pressable } from "../../tessera/Button";
 import { ConfirmDialog } from "../../tessera/Dialog";
+import { Table } from "../../tessera/Table";
 
 const BADGE = {
   muted: "bg-bg-tertiary text-foreground-muted",
@@ -32,10 +33,9 @@ export default function Cfp({
   const [pending, setPending] = useState<string | null>(null);
   const base = `/panel/event/${chrome.event.slug}/cfp`;
   const create = (
-    <a href={`${base}/create/`} className="btn btn-primary px-4 py-2 text-sm">
-      <Icon icon={plusOutline} className="w-4 h-4" />
-      <span className="btn-label">{t("New Category")}</span>
-    </a>
+    <Button href={`${base}/create/`} icon={plusOutline}>
+      {t("New Category")}
+    </Button>
   );
   const tabs = cfpTabs(chrome.event.slug, "types", t);
   return (
@@ -49,67 +49,63 @@ export default function Cfp({
     >
       <TabShell tabs={tabs}>
         {categories.length > 0 ? (
-          <div className="overflow-x-auto rounded-lg border border-border">
-            <table className="min-w-full divide-y divide-border">
-              <thead className="bg-bg-tertiary">
-                <tr>
-                  <th scope="col" className={th}>
-                    {tc("place", "Name")}
-                  </th>
-                  <th scope="col" className={th}>
-                    {t("Accepted")}
-                  </th>
-                  <th scope="col" className={th}>
-                    {t("Submission window")}
-                  </th>
-                  <th scope="col" className={`${th} text-right`}>
-                    {t("Actions")}
-                  </th>
+          <Table>
+            <thead className="bg-bg-tertiary">
+              <tr>
+                <th scope="col" className={th}>
+                  {tc("place", "Name")}
+                </th>
+                <th scope="col" className={th}>
+                  {t("Accepted")}
+                </th>
+                <th scope="col" className={th}>
+                  {t("Submission window")}
+                </th>
+                <th scope="col" className={`${th} text-right`}>
+                  {t("Actions")}
+                </th>
+              </tr>
+            </thead>
+            <tbody className="bg-bg-secondary divide-y divide-border">
+              {categories.map((category) => (
+                <tr key={category.slug} className="hover:bg-bg-tertiary">
+                  <td className="px-6 py-4 text-sm font-medium text-foreground max-w-xs truncate">
+                    {category.name}
+                  </td>
+                  <td className="px-6 py-4 whitespace-nowrap text-sm text-foreground-muted">
+                    {category.accepted} / {category.proposals}
+                  </td>
+                  <td className="px-6 py-4 text-sm text-foreground-muted">
+                    <span
+                      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${BADGE[category.status]}`}
+                    >
+                      {category.statusLabel}
+                    </span>
+                    {category.window !== null && <span className="ml-2">{category.window}</span>}
+                  </td>
+                  <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
+                    <a
+                      href={`${base}/${category.slug}/`}
+                      data-row-action
+                      className="text-primary hover:text-primary/80 mr-4"
+                    >
+                      {t("Configure")}
+                    </a>
+                    {category.undeletable !== null ? (
+                      <span className="text-sm text-foreground-muted">{category.undeletable}</span>
+                    ) : (
+                      <Pressable
+                        onClick={() => setPending(category.slug)}
+                        className="text-sm text-danger hover:text-danger/80"
+                      >
+                        {t("Delete")}
+                      </Pressable>
+                    )}
+                  </td>
                 </tr>
-              </thead>
-              <tbody className="bg-bg-secondary divide-y divide-border">
-                {categories.map((category) => (
-                  <tr key={category.slug} className="hover:bg-bg-tertiary">
-                    <td className="px-6 py-4 text-sm font-medium text-foreground max-w-xs truncate">
-                      {category.name}
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-foreground-muted">
-                      {category.accepted} / {category.proposals}
-                    </td>
-                    <td className="px-6 py-4 text-sm text-foreground-muted">
-                      <span
-                        className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${BADGE[category.status]}`}
-                      >
-                        {category.statusLabel}
-                      </span>
-                      {category.window !== null && <span className="ml-2">{category.window}</span>}
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                      <a
-                        href={`${base}/${category.slug}/`}
-                        className="text-primary hover:text-primary/80 mr-4"
-                      >
-                        {t("Configure")}
-                      </a>
-                      {category.undeletable !== null ? (
-                        <span className="text-sm text-foreground-muted">
-                          {category.undeletable}
-                        </span>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => setPending(category.slug)}
-                          className="text-sm text-danger hover:text-danger/80"
-                        >
-                          {t("Delete")}
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+              ))}
+            </tbody>
+          </Table>
         ) : (
           <div className="card p-8 text-center">
             <p className="text-foreground-muted mb-4">

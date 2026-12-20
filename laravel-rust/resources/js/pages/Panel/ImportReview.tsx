@@ -18,6 +18,12 @@ import {
 import { ImportShell, formFields } from "../../components/ImportShell";
 import { type Translate, translator } from "../../i18n";
 import { type Chrome } from "../../layouts/Panel";
+import { Pressable } from "../../tessera/Button";
+import { Checkbox } from "../../tessera/Checkbox";
+import { HiddenInput, Input } from "../../tessera/Input";
+import { Select } from "../../tessera/Select";
+import { Stepper } from "../../tessera/Stepper";
+import { Textarea } from "../../tessera/Textarea";
 
 const input =
   "w-full rounded-lg border border-border bg-bg-secondary px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary";
@@ -70,8 +76,8 @@ function NameSlug({
   if (layout === "inline") {
     return (
       <div className="flex items-center gap-2">
-        <input
-          type="text"
+        <Input
+          bare
           name={names[0]}
           value={name}
           onChange={(event) => onName(event.target.value)}
@@ -79,8 +85,8 @@ function NameSlug({
           placeholder={t("Field name")}
           className={small}
         />
-        <input
-          type="text"
+        <Input
+          bare
           name={names[1]}
           value={slug}
           onChange={(event) => onSlug(event.target.value)}
@@ -100,8 +106,8 @@ function NameSlug({
         >
           {t("Field name")}
         </label>
-        <input
-          type="text"
+        <Input
+          bare
           id={names[0]}
           name={names[0]}
           value={name}
@@ -117,8 +123,8 @@ function NameSlug({
         >
           {t("Slug")}
         </label>
-        <input
-          type="text"
+        <Input
+          bare
           id={names[1]}
           name={names[1]}
           value={slug}
@@ -169,48 +175,44 @@ function TimeOption({
       <div className="space-y-2">
         {rows.map(({ key, row }) => (
           <div key={key} className="flex items-center gap-2">
-            <input type="hidden" name={`timeoption_${index}`} value={option} />
+            <HiddenInput name={`timeoption_${index}`} value={option} />
             <div className="min-w-0 flex-1">
-              <input
+              <Input
                 type="date"
                 name={`timeday_${index}`}
                 defaultValue={row.day}
                 aria-label={t("Day")}
-                className={input}
               />
             </div>
             <div className="min-w-0 flex-1">
-              <select
+              <Select
                 name={`timepart_${index}`}
                 defaultValue={row.part === "" ? "morning" : row.part}
                 aria-label={t("Part of day")}
-                className={input}
               >
                 <option value="morning">{t("Morning")}</option>
                 <option value="afternoon">{t("Afternoon")}</option>
                 <option value="evening">{t("Evening")}</option>
                 <option value="night">{t("Night")}</option>
-              </select>
+              </Select>
             </div>
-            <button
-              type="button"
+            <Pressable
               onClick={() => remove(key)}
               className="shrink-0 text-foreground-muted hover:text-foreground"
               aria-label={t("Remove time")}
             >
               <Icon icon={xMarkOutline} className="w-4 h-4" />
-            </button>
+            </Pressable>
           </div>
         ))}
       </div>
-      <button
-        type="button"
+      <Pressable
         onClick={add}
         className="mt-2 inline-flex items-center text-sm text-primary hover:underline"
       >
         <Icon icon={plusOutline} className="w-4 h-4 mr-1" />
         {t("Add time")}
-      </button>
+      </Pressable>
     </fieldset>
   );
 }
@@ -222,8 +224,8 @@ function Overrides({ row, t }: { row: ImportRecipeRow; t: Translate["t"] }) {
       <div className="space-y-2">
         {rows.map(({ key, row: override }) => (
           <div key={key} className="flex items-center gap-2">
-            <input
-              type="text"
+            <Input
+              bare
               name={`ovraw_${row.index}`}
               defaultValue={override.raw}
               aria-label={t("Raw answer")}
@@ -233,33 +235,31 @@ function Overrides({ row, t }: { row: ImportRecipeRow; t: Translate["t"] }) {
             <span className="shrink-0 text-foreground-muted" aria-hidden="true">
               →
             </span>
-            <input
-              type="text"
+            <Input
+              bare
               name={`ovreplacement_${row.index}`}
               defaultValue={override.replacement}
               aria-label={t("Replacement")}
               placeholder={t("Replacement")}
               className={small}
             />
-            <button
-              type="button"
+            <Pressable
               onClick={() => remove(key)}
               className="shrink-0 text-foreground-muted hover:text-foreground"
               aria-label={t("Remove override")}
             >
               <Icon icon={xMarkOutline} className="w-4 h-4" />
-            </button>
+            </Pressable>
           </div>
         ))}
       </div>
-      <button
-        type="button"
+      <Pressable
         onClick={add}
         className="inline-flex items-center text-sm text-primary hover:underline"
       >
         <Icon icon={plusOutline} className="w-4 h-4 mr-1" />
         {t("Add override")}
-      </button>
+      </Pressable>
     </>
   );
 }
@@ -285,7 +285,7 @@ function RecipeRow({
   return (
     <div className="p-4 sm:p-5">
       <p className="text-sm font-medium text-foreground">{row.question}</p>
-      <input type="hidden" name={`question_${index}`} value={row.question} />
+      <HiddenInput name={`question_${index}`} value={row.question} />
       <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">
         <label
           className="shrink-0 text-sm text-foreground-muted sm:w-20"
@@ -293,7 +293,8 @@ function RecipeRow({
         >
           {t("Maps to")}
         </label>
-        <select
+        <Select
+          bare
           id={`target_${index}`}
           name={`target_${index}`}
           value={target}
@@ -312,7 +313,7 @@ function RecipeRow({
           <option value="category">{t("Category")}</option>
           <option value="personal-field">{t("New personal field…")}</option>
           <option value="session-field">{t("New session field…")}</option>
-        </select>
+        </Select>
       </div>
       {NEW_FIELD.has(target) && (
         <div className="mt-3 max-w-md space-y-3 rounded-lg border border-border bg-bg-tertiary p-4 sm:ml-20">
@@ -331,7 +332,8 @@ function RecipeRow({
             >
               {t("Field type")}
             </label>
-            <select
+            <Select
+              bare
               id={`fieldtype_${index}`}
               name={`fieldtype_${index}`}
               value={fieldType}
@@ -341,10 +343,11 @@ function RecipeRow({
               <option value="text">{t("Text")}</option>
               <option value="select">{t("Select")}</option>
               <option value="checkbox">{t("Checkbox")}</option>
-            </select>
+            </Select>
           </div>
           <div className={`${fieldType === "text" ? "hidden" : ""} space-y-3`}>
-            <textarea
+            <Textarea
+              bare
               name={`options_${index}`}
               rows={3}
               aria-label={t("One option per line")}
@@ -353,8 +356,8 @@ function RecipeRow({
               className={input}
             />
             <label className="flex items-center">
-              <input
-                type="checkbox"
+              <Checkbox
+                bare
                 name={`multiple_${index}`}
                 defaultChecked={row.isMultiple}
                 className="rounded border-border text-primary focus:ring-primary"
@@ -364,8 +367,8 @@ function RecipeRow({
               </span>
             </label>
             <label className="flex items-center">
-              <input
-                type="checkbox"
+              <Checkbox
+                bare
                 name={`allowcustom_${index}`}
                 defaultChecked={row.allowCustom}
                 className="rounded border-border text-primary focus:ring-primary"
@@ -402,7 +405,7 @@ function RecipeRow({
               <p className="mb-2 text-xs font-medium text-foreground-secondary" aria-hidden="true">
                 {entity.option}
               </p>
-              <input type="hidden" name={`entoption_${index}`} value={entity.option} />
+              <HiddenInput name={`entoption_${index}`} value={entity.option} />
               <NameSlug
                 names={[`entname_${index}`, `entslug_${index}`]}
                 initialName={entity.name}
@@ -447,26 +450,32 @@ function RecipeRow({
               <legend className="mb-2 text-xs font-medium text-foreground-secondary">
                 {duration.option}
               </legend>
-              <input type="hidden" name={`droption_${index}`} value={duration.option} />
+              <HiddenInput name={`droption_${index}`} value={duration.option} />
               <div className="flex items-center gap-2">
-                <input
-                  type="number"
+                <label htmlFor={`drhours_${index}`} className="sr-only">
+                  {t("Hours")}
+                </label>
+                <Stepper
+                  id={`drhours_${index}`}
                   name={`drhours_${index}`}
-                  defaultValue={duration.hours}
+                  label={t("Hours")}
+                  initial={String(duration.hours)}
                   min={0}
                   max={maxHours}
-                  aria-label={t("Hours")}
-                  className="w-20 rounded-lg border border-border bg-bg-secondary px-2 py-1 text-sm text-foreground"
+                  t={t}
                 />
                 <span className="text-sm text-foreground-muted">{t("h")}</span>
-                <input
-                  type="number"
+                <label htmlFor={`drminutes_${index}`} className="sr-only">
+                  {t("Minutes")}
+                </label>
+                <Stepper
+                  id={`drminutes_${index}`}
                   name={`drminutes_${index}`}
-                  defaultValue={duration.minutes}
+                  label={t("Minutes")}
+                  initial={String(duration.minutes)}
                   min={0}
                   max={maxMinutes}
-                  aria-label={t("Minutes")}
-                  className="w-20 rounded-lg border border-border bg-bg-secondary px-2 py-1 text-sm text-foreground"
+                  t={t}
                 />
                 <span className="text-sm text-foreground-muted">{t("min")}</span>
               </div>
@@ -529,8 +538,7 @@ function Editor({
         {t("Back to summary")}
       </Link>
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <button
-          type="button"
+        <Pressable
           disabled={nav.prevIndex === null}
           onClick={() => nav.prevIndex !== null && go(nav.prevIndex)}
           aria-label={t("Previous")}
@@ -538,8 +546,9 @@ function Editor({
           className="btn btn-secondary inline-flex items-center disabled:cursor-not-allowed disabled:opacity-50"
         >
           <Icon icon={chevronLeftOutline} className="w-4 h-4" />
-        </button>
-        <select
+        </Pressable>
+        <Select
+          bare
           aria-label={t("Jump to question")}
           value={nav.index}
           onChange={(event) => go(Number(event.target.value))}
@@ -554,9 +563,8 @@ function Editor({
               })}
             </option>
           ))}
-        </select>
-        <button
-          type="button"
+        </Select>
+        <Pressable
           disabled={nav.nextIndex === null}
           onClick={() => nav.nextIndex !== null && go(nav.nextIndex)}
           aria-label={t("Next")}
@@ -564,8 +572,8 @@ function Editor({
           className="btn btn-secondary inline-flex items-center disabled:cursor-not-allowed disabled:opacity-50"
         >
           <Icon icon={chevronRightOutline} className="w-4 h-4" />
-        </button>
-        <button
+        </Pressable>
+        <Pressable
           type="submit"
           form="review-row-form"
           name="stay"
@@ -575,8 +583,8 @@ function Editor({
         >
           <Icon icon={checkOutline} className="w-4 h-4 mr-1" />
           {t("Save")}
-        </button>
-        <button
+        </Pressable>
+        <Pressable
           type="submit"
           form="review-row-form"
           disabled={busy}
@@ -584,10 +592,10 @@ function Editor({
         >
           <Icon icon={checkOutline} className="w-4 h-4 mr-1" />
           {nav.nextIndex === null ? t("Save and finish") : t("Save and next")}
-        </button>
+        </Pressable>
       </div>
       <form id="review-row-form" method="post" onSubmit={save}>
-        <input type="hidden" name="index" value={row.index} />
+        <HiddenInput name="index" value={row.index} />
         <div className="card">
           <RecipeRow
             row={row}

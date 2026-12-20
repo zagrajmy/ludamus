@@ -7,7 +7,9 @@ import type { ShellProps } from "../../layouts/Shell";
 
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout, TabShell } from "../../layouts/Panel";
+import { Button } from "../../tessera/Button";
 import { ConfirmDialog } from "../../tessera/Dialog";
+import { Select } from "../../tessera/Select";
 import { timetableTabs } from "../../timetable-tabs";
 
 const th = "py-2 pr-4 font-medium text-foreground-secondary";
@@ -56,7 +58,8 @@ export default function TimetableLog({
             <label htmlFor="space-filter" className="block text-xs text-foreground-muted mb-1">
               {t("Room")}
             </label>
-            <select
+            <Select
+              bare
               id="space-filter"
               name="space"
               defaultValue={space ?? ""}
@@ -69,7 +72,7 @@ export default function TimetableLog({
                   {option.name}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
           {space !== null && (
             <a href={`${base}/log/`} className="text-xs text-foreground-muted hover:underline">
@@ -104,13 +107,15 @@ export default function TimetableLog({
                     <td className="py-2 pr-4 text-foreground-secondary">{entry.change}</td>
                     <td className="py-2">
                       {entry.revertible && (
-                        <button
+                        <Button
                           type="button"
-                          className="btn btn-danger px-3 py-1.5 text-xs gap-1.5 rounded-xl"
+                          variant="danger"
+                          size="sm"
+                          fullWidthMobile={false}
                           onClick={() => setPending(entry.id)}
                         >
                           {t("Revert")}
-                        </button>
+                        </Button>
                       )}
                     </td>
                   </tr>

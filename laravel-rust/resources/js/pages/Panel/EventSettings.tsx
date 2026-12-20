@@ -8,13 +8,20 @@ import type { Publication } from "../../generated/Publication";
 import type { ShellProps } from "../../layouts/Shell";
 
 import { CoverDesignerLink } from "../../components/CoverDesignerLink";
-import { Icon } from "../../components/Icon";
 import { checkOutline, trashMini } from "../../components/icons";
 import { MarkdownTextarea } from "../../components/MarkdownTextarea";
-import { RequiredMark, required } from "../../components/RequiredMark";
+import { required } from "../../components/RequiredMark";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout, TabShell, settingsTabs } from "../../layouts/Panel";
+import { Button } from "../../tessera/Button";
+import { Checkbox } from "../../tessera/Checkbox";
+import { Field, FieldError, FieldScope, HelpText } from "../../tessera/Field";
 import { Dropzone, type Picked } from "../../tessera/FileInput";
+import { HiddenInput, Input } from "../../tessera/Input";
+import { Label, Legend } from "../../tessera/Label";
+import { Radio } from "../../tessera/Radio";
+import { Select } from "../../tessera/Select";
+import { Textarea } from "../../tessera/Textarea";
 
 type Props = {
   shell: ShellProps;
@@ -44,28 +51,6 @@ const UNPICKED: Picked = { file: null, clear: false };
 
 const choiceOf = (value: boolean | null): string => (value === null ? "" : String(value));
 
-function Help({ id, children }: { id: string; children: ReactNode }) {
-  return (
-    <p id={`${id}_help`} className="text-xs text-foreground-muted mt-1">
-      {children}
-    </p>
-  );
-}
-
-function FieldError({ id, error }: { id: string; error: string | undefined }) {
-  if (error === undefined) return null;
-  return (
-    <p id={`${id}_error`} className="text-xs mt-1 text-danger">
-      {error}
-    </p>
-  );
-}
-
-function described(id: string, help: boolean, error: string | undefined): string | undefined {
-  const ids = [help ? `${id}_help` : "", error !== undefined ? `${id}_error` : ""].filter(Boolean);
-  return ids.length > 0 ? ids.join(" ") : undefined;
-}
-
 function Card({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="card">
@@ -92,29 +77,10 @@ function Override({
   value: boolean | null;
   error: string | undefined;
 }) {
-  const id = `id_${name}`;
   return (
-    <div>
-      <label htmlFor={id} className={LABEL}>
-        {label}
-      </label>
-      <select
-        id={id}
-        name={name}
-        defaultValue={choiceOf(value)}
-        aria-invalid={error !== undefined}
-        aria-describedby={described(id, help !== undefined, error)}
-        className={INPUT}
-      >
-        {choices.map((choice) => (
-          <option key={choice.value} value={choice.value}>
-            {choice.label}
-          </option>
-        ))}
-      </select>
-      {help !== undefined && <Help id={id}>{help}</Help>}
-      <FieldError id={id} error={error} />
-    </div>
+    <Field name={name} label={label} help={help} error={error}>
+      <Select defaultValue={choiceOf(value)} options={choices} />
+    </Field>
   );
 }
 
@@ -129,24 +95,13 @@ function Switch({
   help: string;
   checked: boolean;
 }) {
-  const id = `id_${name}`;
   return (
-    <div className="flex items-start gap-3">
-      <input
-        id={id}
-        name={name}
-        type="checkbox"
-        defaultChecked={checked}
-        aria-describedby={`${id}_help`}
-        className="mt-1 size-4 rounded border-border"
-      />
-      <div>
-        <label htmlFor={id} className="text-sm font-medium text-foreground-secondary">
-          {label}
-        </label>
-        <Help id={id}>{help}</Help>
+    <FieldScope name={name} help={help}>
+      <div className="flex flex-col gap-y-0.5 not-last:mb-4">
+        <Checkbox label={label} defaultChecked={checked} />
+        <HelpText />
       </div>
-    </div>
+    </FieldScope>
   );
 }
 
@@ -169,37 +124,31 @@ function TextField({
   markdown?: boolean;
 }) {
   const id = `id_${name}`;
-  const shared = {
-    id,
-    name,
-    defaultValue: value,
-    "aria-invalid": error !== undefined,
-    "aria-describedby": described(id, help !== undefined, error),
-    className: INPUT,
-  };
+  const describedBy =
+    [
+      help !== undefined && error === undefined ? `${id}_help` : "",
+      error !== undefined ? `${id}_error` : "",
+    ]
+      .filter(Boolean)
+      .join(" ") || undefined;
   return (
-    <div>
-      <label htmlFor={id} className={LABEL}>
-        {label}
-      </label>
+    <Field name={name} label={label} help={help} error={error}>
       {markdown ? (
         <MarkdownTextarea
           id={id}
           name={name}
           rows={rows}
           defaultValue={value}
-          describedBy={shared["aria-describedby"]}
+          describedBy={describedBy}
           invalid={error !== undefined}
           published
         />
       ) : rows === undefined ? (
-        <input type="text" {...shared} />
+        <Input defaultValue={value} />
       ) : (
-        <textarea rows={rows} {...shared} />
+        <Textarea rows={rows} defaultValue={value} />
       )}
-      {help !== undefined && <Help id={id}>{help}</Help>}
-      <FieldError id={id} error={error} />
-    </div>
+    </Field>
   );
 }
 
@@ -210,28 +159,14 @@ function DateField({
   error,
 }: {
   name: string;
-  label: ReactNode;
+  label: string;
   value: string;
   error: string | undefined;
 }) {
-  const id = `id_${name}`;
   return (
-    <div>
-      <label htmlFor={id} className={LABEL}>
-        {label}
-      </label>
-      <input
-        id={id}
-        name={name}
-        type="datetime-local"
-        required
-        defaultValue={value}
-        aria-invalid={error !== undefined}
-        aria-describedby={described(id, false, error)}
-        className={INPUT}
-      />
-      <FieldError id={id} error={error} />
-    </div>
+    <Field name={name} label={label} error={error} required>
+      <Input type="datetime-local" defaultValue={value} />
+    </Field>
   );
 }
 
@@ -247,46 +182,39 @@ function Visibility({
   t: (msgid: string) => string;
 }) {
   const [choice, setChoice] = useState<string>(props.publication);
-  const id = "id_publication_time";
   return (
     <Card title={t("Visibility")}>
       <div className="space-y-6">
         <fieldset>
-          <legend className={LABEL}>{t("Who can see the event")}</legend>
-          <div className="space-y-2">
+          <Legend>{t("Who can see the event")}</Legend>
+          <div className="mt-2 space-y-1">
             {props.publicationChoices.map((option) => (
-              <label key={option.value} className="flex items-start gap-2 text-sm text-foreground">
-                <input
-                  type="radio"
+              <label key={option.value} className="flex items-center cursor-pointer">
+                <Radio
+                  bare
                   name="publication"
                   value={option.value}
                   checked={choice === option.value}
                   onChange={() => setChoice(option.value)}
-                  className="mt-1"
+                  className="w-4 h-4 rounded border border-border accent-primary focus:ring-1 focus:ring-offset-0"
                 />
-                {option.label}
+                <span className="ml-2 text-sm text-foreground">{option.label}</span>
               </label>
             ))}
           </div>
-          <FieldError id="id_publication" error={errors.publication} />
+          <FieldScope name="publication" error={errors.publication}>
+            <FieldError />
+          </FieldScope>
         </fieldset>
         {choice === "scheduled" && (
-          <div>
-            <label htmlFor={id} className={LABEL}>
-              {t("Publish at")}
-            </label>
-            <input
-              id={id}
-              name="publication_time"
-              type="datetime-local"
-              defaultValue={props.publicationTime}
-              aria-invalid={errors.publication_time !== undefined}
-              aria-describedby={described(id, true, errors.publication_time)}
-              className={INPUT}
-            />
-            <Help id={id}>{t("Leave empty to keep the event hidden until you pick a time.")}</Help>
-            <FieldError id={id} error={errors.publication_time} />
-          </div>
+          <Field
+            name="publication_time"
+            label={t("Publish at")}
+            help={t("Leave empty to keep the event hidden until you pick a time.")}
+            error={errors.publication_time}
+          >
+            <Input type="datetime-local" defaultValue={props.publicationTime} />
+          </Field>
         )}
       </div>
     </Card>
@@ -307,13 +235,13 @@ function Dates({
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
         <DateField
           name="start_time"
-          label={required(t, t("Start time"))}
+          label={t("Start time")}
           value={props.startTime}
           error={errors.start_time}
         />
         <DateField
           name="end_time"
-          label={required(t, t("End time"))}
+          label={t("End time")}
           value={props.endTime}
           error={errors.end_time}
         />
@@ -339,36 +267,46 @@ function Basics({
   return (
     <Card title={t("Basic Information")}>
       <div className="space-y-6">
-        <TextField name="name" label={t("Event Name")} value={settings.name} error={errors.name} />
-        <div>
-          <p className={LABEL}>{t("Cover image")}</p>
-          <Dropzone
-            id="id_cover_image"
-            name="cover_image"
-            label={t("Cover image")}
-            accept={props.coverAccept}
-            initialUrl={props.coverUrl ?? ""}
-            initialName={settings.coverImageOriginalName}
-            error={errors.cover_image}
-            crop="top-and-bottom"
-            onPick={onCover}
-            t={t}
-          />
-          <Help id="id_cover_image">
-            {t(
-              "1920×1080 (16:9) works best. We crop the top and bottom, so keep the subject in the middle and leave text out. Max 8 MB. JPG, PNG, WebP, or AVIF.",
-            )}{" "}
-            <CoverDesignerLink
-              inputId="id_cover_image"
-              locale={props.shell.locale}
-              designsUrl={`/panel/event/${props.chrome.event.slug}/settings/cover-designs/`}
+        <FieldScope name="name" error={errors.name}>
+          <div>
+            <Label bare className={LABEL}>
+              {t("Event Name")}
+            </Label>
+            <Input bare className={INPUT} defaultValue={settings.name} />
+            <FieldError />
+          </div>
+        </FieldScope>
+        <FieldScope name="cover_image">
+          <div>
+            <p className={LABEL}>{t("Cover image")}</p>
+            <Dropzone
+              id="id_cover_image"
+              name="cover_image"
+              label={t("Cover image")}
+              accept={props.coverAccept}
+              initialUrl={props.coverUrl ?? ""}
+              initialName={settings.coverImageOriginalName}
+              error={errors.cover_image}
+              crop="top-and-bottom"
+              onPick={onCover}
               t={t}
             />
-          </Help>
-          {/* How the designer made the cover, posted beside it; kept for the next edition. */}
-          <input type="hidden" name="cover_design" />
-          <input type="file" name="cover_design_assets" multiple hidden tabIndex={-1} />
-        </div>
+            <HelpText>
+              {t(
+                "1920×1080 (16:9) works best. We crop the top and bottom, so keep the subject in the middle and leave text out. Max 8 MB. JPG, PNG, WebP, or AVIF.",
+              )}{" "}
+              <CoverDesignerLink
+                inputId="id_cover_image"
+                locale={props.shell.locale}
+                designsUrl={`/panel/event/${props.chrome.event.slug}/settings/cover-designs/`}
+                t={t}
+              />
+            </HelpText>
+            {/* How the designer made the cover, posted beside it; kept for the next edition. */}
+            <HiddenInput name="cover_design" />
+            <input type="file" name="cover_design_assets" multiple hidden tabIndex={-1} />
+          </div>
+        </FieldScope>
         <TextField
           name="slug"
           label={required(t, t("Slug"))}
@@ -393,24 +331,26 @@ function Basics({
           error={errors.address}
           rows={2}
         />
-        <div>
-          <p className={LABEL}>{t("Logo")}</p>
-          <Dropzone
-            id="id_logo"
-            name="logo"
-            label={t("Logo")}
-            accept={props.logoAccept}
-            initialUrl={props.logoUrl ?? ""}
-            initialName={settings.logoOriginalName}
-            error={errors.logo}
-            contain
-            onPick={onLogo}
-            t={t}
-          />
-          <Help id="id_logo">
-            {t("Shown on the printable schedule. Max 8 MB. JPG, PNG, WebP, AVIF, or SVG.")}
-          </Help>
-        </div>
+        <FieldScope name="logo">
+          <div>
+            <p className={LABEL}>{t("Logo")}</p>
+            <Dropzone
+              id="id_logo"
+              name="logo"
+              label={t("Logo")}
+              accept={props.logoAccept}
+              initialUrl={props.logoUrl ?? ""}
+              initialName={settings.logoOriginalName}
+              error={errors.logo}
+              contain
+              onPick={onLogo}
+              t={t}
+            />
+            <HelpText>
+              {t("Shown on the printable schedule. Max 8 MB. JPG, PNG, WebP, AVIF, or SVG.")}
+            </HelpText>
+          </div>
+        </FieldScope>
       </div>
     </Card>
   );
@@ -607,9 +547,9 @@ function DeletionCard({
               post(ballot.withdrawUrl, {});
             }}
           >
-            <button type="submit" className="btn btn-secondary px-4 py-2 text-sm" disabled={busy}>
+            <Button variant="secondary" disabled={busy}>
               {t("Withdraw my approval")}
-            </button>
+            </Button>
           </form>
         ) : (
           <form
@@ -622,28 +562,12 @@ function DeletionCard({
             noValidate
           >
             <p className="text-sm text-foreground-secondary">{message}</p>
-            <div>
-              <label htmlFor="id_event_name" className={LABEL}>
-                {label}
-                <RequiredMark t={t} />
-              </label>
-              <input
-                id="id_event_name"
-                name="event_name"
-                type="text"
-                autoComplete="off"
-                spellCheck={false}
-                required
-                className={INPUT}
-                aria-invalid={error !== undefined || undefined}
-                aria-describedby={error === undefined ? undefined : "id_event_name_error"}
-              />
-              <FieldError id="id_event_name" error={error} />
-            </div>
-            <button type="submit" className="btn btn-danger" disabled={busy}>
-              <Icon icon={trashMini} className="w-4 h-4" />
-              <span className="btn-label">{button}</span>
-            </button>
+            <Field name="event_name" label={label} error={error} required>
+              <Input autoComplete="off" spellCheck={false} />
+            </Field>
+            <Button variant="danger" icon={trashMini} disabled={busy}>
+              {button}
+            </Button>
           </form>
         )}
       </div>
@@ -691,15 +615,9 @@ export default function EventSettings(props: Props) {
   };
 
   const save = (
-    <button
-      type="submit"
-      form="settings-form"
-      className="btn btn-primary px-4 py-2 text-sm"
-      disabled={busy}
-    >
-      <Icon icon={checkOutline} className="w-4 h-4" />
-      <span className="btn-label">{t("Save Settings")}</span>
-    </button>
+    <Button form="settings-form" icon={checkOutline} disabled={busy}>
+      {t("Save Settings")}
+    </Button>
   );
   return (
     <PanelLayout

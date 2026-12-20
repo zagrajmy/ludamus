@@ -4,10 +4,13 @@ import { type FormEvent, useState } from "react";
 import type { ShellProps } from "../../layouts/Shell";
 
 import { CsrfField } from "../../components/CsrfField";
-import { Icon } from "../../components/Icon";
 import { cog6ToothOutline, plusOutline } from "../../components/icons";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout } from "../../layouts/Panel";
+import { Button } from "../../tessera/Button";
+import { FieldError, FieldScope } from "../../tessera/Field";
+import { Input } from "../../tessera/Input";
+import { Label } from "../../tessera/Label";
 
 /** Django's `panel/cfp-create.html`: a new proposal category, by name. */
 export default function CfpCreate({ shell, chrome }: { shell: ShellProps; chrome: Chrome }) {
@@ -27,31 +30,28 @@ export default function CfpCreate({ shell, chrome }: { shell: ShellProps; chrome
   };
   const actions = (
     <div className="flex items-center space-x-3">
-      <a href={`${base}/`} className="btn btn-secondary px-4 py-2 text-sm">
-        <span className="btn-label">{t("Cancel")}</span>
-      </a>
-      <button
-        type="submit"
+      <Button href={`${base}/`} variant="secondary">
+        {t("Cancel")}
+      </Button>
+      <Button
         form="cfp-create-form"
         name="action"
         value="create"
-        className="btn btn-secondary px-4 py-2 text-sm"
+        variant="secondary"
+        icon={plusOutline}
         disabled={busy}
       >
-        <Icon icon={plusOutline} className="w-4 h-4" />
-        <span className="btn-label">{t("Create")}</span>
-      </button>
-      <button
-        type="submit"
+        {t("Create")}
+      </Button>
+      <Button
         form="cfp-create-form"
         name="action"
         value="create_and_configure"
-        className="btn btn-primary px-4 py-2 text-sm"
+        icon={cog6ToothOutline}
         disabled={busy}
       >
-        <Icon icon={cog6ToothOutline} className="w-4 h-4" />
-        <span className="btn-label">{t("Add and configure")}</span>
-      </button>
+        {t("Add and configure")}
+      </Button>
     </div>
   );
   const error = errors.name;
@@ -72,26 +72,17 @@ export default function CfpCreate({ shell, chrome }: { shell: ShellProps; chrome
               <h3 className="text-lg font-semibold text-foreground mb-6">
                 {t("Category Details")}
               </h3>
-              <label
-                className="block text-sm font-medium text-foreground-secondary mb-1"
-                htmlFor="id_name"
-              >
-                {tc("place", "Name")}
-              </label>
-              <input
-                type="text"
-                name="name"
-                id="id_name"
-                aria-invalid={error !== undefined || undefined}
-                aria-describedby={error !== undefined ? "id_name_error" : undefined}
-                className={`w-full border ${error !== undefined ? "border-danger" : "border-border"} rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-primary`}
-                placeholder={t("e.g., RPG Sessions, Workshops, Lectures")}
-              />
-              {error !== undefined && (
-                <p id="id_name_error" className="mt-1 text-sm text-danger">
-                  {error}
-                </p>
-              )}
+              <FieldScope name="name" error={error}>
+                <Label bare className="block text-sm font-medium text-foreground-secondary mb-1">
+                  {tc("place", "Name")}
+                </Label>
+                <Input
+                  bare
+                  className={`w-full border ${error !== undefined ? "border-danger" : "border-border"} rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-primary`}
+                  placeholder={t("e.g., RPG Sessions, Workshops, Lectures")}
+                />
+                <FieldError bare className="mt-1 text-sm text-danger" />
+              </FieldScope>
             </div>
           </div>
         </form>

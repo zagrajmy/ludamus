@@ -8,7 +8,9 @@ import { Icon } from "../../components/Icon";
 import { lockClosedMicro, plusOutline } from "../../components/icons";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout, TabShell, cfpTabs } from "../../layouts/Panel";
+import { Button, Pressable } from "../../tessera/Button";
 import { ConfirmDialog } from "../../tessera/Dialog";
+import { Table } from "../../tessera/Table";
 
 const th = "px-6 py-3 text-left text-xs font-medium text-foreground-muted uppercase tracking-wider";
 const tag = "ml-1 inline-flex items-center px-2 py-0.5 rounded text-xs font-medium";
@@ -34,10 +36,9 @@ export default function PersonalDataFields({
       discord: t("Discord username"),
     })[field.fieldType];
   const actions = (
-    <a href={`${base}/create/`} className="btn btn-primary px-4 py-2 text-sm">
-      <Icon icon={plusOutline} className="w-4 h-4" />
-      <span className="btn-label">{t("New Field")}</span>
-    </a>
+    <Button href={`${base}/create/`} icon={plusOutline}>
+      {t("New Field")}
+    </Button>
   );
   return (
     <PanelLayout
@@ -58,96 +59,93 @@ export default function PersonalDataFields({
           </p>
         </div>
         {fields.length > 0 ? (
-          <div className="overflow-x-auto rounded-lg border border-border">
-            <table className="min-w-full divide-y divide-border">
-              <thead className="bg-bg-tertiary">
-                <tr>
-                  <th scope="col" className={th}>
-                    {tc("place", "Name")}
-                  </th>
-                  <th scope="col" className={th}>
-                    {t("Type")}
-                  </th>
-                  <th scope="col" className={th}>
-                    {t("Answers")}
-                  </th>
-                  <th scope="col" className={`${th} text-right`}>
-                    {t("Actions")}
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="bg-bg-secondary divide-y divide-border">
-                {fields.map((field) => (
-                  <tr key={field.slug} className="hover:bg-bg-tertiary">
-                    <td className="px-6 py-4 text-sm font-medium text-foreground max-w-xs truncate">
-                      {field.name}
-                      {field.flags.includes("public") ? (
-                        <span className="ml-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-success-bg text-success-text">
-                          {t("public")}
-                        </span>
-                      ) : (
-                        <span className="ml-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-bg-tertiary text-foreground-muted">
-                          <Icon icon={lockClosedMicro} className="w-3 h-3" />
-                          {t("organizers only")}
-                        </span>
-                      )}
-                      {field.flags.includes("required") && (
-                        <span className={`${tag} bg-warning-bg text-warning-text`}>
-                          {t("Required")}
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-foreground-muted">
-                      {typeLabel(field)}
-                      {field.fieldType === "select" && (
-                        <>
-                          {" "}
-                          <span className="text-foreground-muted">({field.options})</span>
-                          {field.flags.includes("multiple") && (
-                            <span className={`${tag} bg-info-bg text-info-text`}>
-                              {t("Multiple")}
-                            </span>
-                          )}
-                          {field.flags.includes("custom") && (
-                            <span className={`${tag} bg-success-bg text-success-text`}>
-                              {t("Custom")}
-                            </span>
-                          )}
-                        </>
-                      )}
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-foreground-muted">
-                      {field.answers > 0 ? (
-                        field.answers
-                      ) : (
-                        <span className="text-foreground-muted italic">{t("No answers yet")}</span>
-                      )}
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                      <a
-                        href={`${base}/${field.slug}/edit/`}
-                        data-row-action
-                        className="text-primary hover:text-primary/80 mr-4"
+          <Table>
+            <thead className="bg-bg-tertiary">
+              <tr>
+                <th scope="col" className={th}>
+                  {tc("place", "Name")}
+                </th>
+                <th scope="col" className={th}>
+                  {t("Type")}
+                </th>
+                <th scope="col" className={th}>
+                  {t("Answers")}
+                </th>
+                <th scope="col" className={`${th} text-right`}>
+                  {t("Actions")}
+                </th>
+              </tr>
+            </thead>
+            <tbody className="bg-bg-secondary divide-y divide-border">
+              {fields.map((field) => (
+                <tr key={field.slug} className="hover:bg-bg-tertiary">
+                  <td className="px-6 py-4 text-sm font-medium text-foreground max-w-xs truncate">
+                    {field.name}
+                    {field.flags.includes("public") ? (
+                      <span className="ml-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-success-bg text-success-text">
+                        {t("public")}
+                      </span>
+                    ) : (
+                      <span className="ml-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-bg-tertiary text-foreground-muted">
+                        <Icon icon={lockClosedMicro} className="w-3 h-3" />
+                        {t("organizers only")}
+                      </span>
+                    )}
+                    {field.flags.includes("required") && (
+                      <span className={`${tag} bg-warning-bg text-warning-text`}>
+                        {t("Required")}
+                      </span>
+                    )}
+                  </td>
+                  <td className="px-6 py-4 whitespace-nowrap text-sm text-foreground-muted">
+                    {typeLabel(field)}
+                    {field.fieldType === "select" && (
+                      <>
+                        {" "}
+                        <span className="text-foreground-muted">({field.options})</span>
+                        {field.flags.includes("multiple") && (
+                          <span className={`${tag} bg-info-bg text-info-text`}>
+                            {t("Multiple")}
+                          </span>
+                        )}
+                        {field.flags.includes("custom") && (
+                          <span className={`${tag} bg-success-bg text-success-text`}>
+                            {t("Custom")}
+                          </span>
+                        )}
+                      </>
+                    )}
+                  </td>
+                  <td className="px-6 py-4 whitespace-nowrap text-sm text-foreground-muted">
+                    {field.answers > 0 ? (
+                      field.answers
+                    ) : (
+                      <span className="text-foreground-muted italic">{t("No answers yet")}</span>
+                    )}
+                  </td>
+                  <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
+                    <a
+                      href={`${base}/${field.slug}/edit/`}
+                      data-row-action
+                      className="text-primary hover:text-primary/80 mr-4"
+                    >
+                      {t("Edit")}
+                    </a>
+                    {field.undeletable !== null ? (
+                      <span className="text-sm text-foreground-muted">{field.undeletable}</span>
+                    ) : (
+                      <Pressable
+                        onClick={() => setPending(field.slug)}
+                        className="text-sm text-danger hover:text-danger/80"
                       >
-                        {t("Edit")}
-                      </a>
-                      {field.undeletable !== null ? (
-                        <span className="text-sm text-foreground-muted">{field.undeletable}</span>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => setPending(field.slug)}
-                          className="text-sm text-danger hover:text-danger/80"
-                        >
-                          {t("Delete")}
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                        {t("Delete")}
+                      </Pressable>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
         ) : (
           <div className="card p-8 text-center">
             <p className="text-foreground-muted">
