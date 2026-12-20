@@ -3,9 +3,7 @@ import { flushSync } from "react-dom";
 
 import type { Day } from "./schedule";
 
-import { Pressable } from "../../tessera/Button";
-import { Icon } from "../Icon";
-import { chevronDownMini } from "../icons";
+import { DayFoldToggle } from "../../tessera/DayFoldToggle";
 
 const DAY_SECONDS = 24 * 60 * 60;
 
@@ -68,7 +66,7 @@ export function useDayFolds(days: Day[]) {
   return { folded, toggle };
 }
 
-/** Django's day heading button: the weekday, the date, and a chevron that folds the day away. */
+/** Django's `components/day-fold-toggle.html` over a day the page folds itself. */
 export function DayFold({
   day,
   open,
@@ -83,23 +81,13 @@ export function DayFold({
   block?: boolean;
 }) {
   return (
-    <Pressable
-      className={`items-center gap-2 rounded-md px-2 py-1 text-left text-sm font-bold uppercase tracking-wide text-foreground-secondary transition-colors hover:bg-foreground/5 hover:text-foreground active:scale-100! ${block ? "flex w-full" : "inline-flex"}`}
-      aria-controls={controls}
-      aria-expanded={open}
-      onClick={onToggle}
-    >
-      <span className="flex items-baseline gap-2">
-        <span>{day.name}</span>{" "}
-        <span className="text-xs font-medium normal-case tracking-normal text-foreground-muted">
-          {day.date}
-        </span>
-      </span>
-      <span
-        className={`ms-auto text-foreground-muted print:hidden transition-transform ${open ? "" : "-rotate-90"}`}
-      >
-        <Icon icon={chevronDownMini} className="size-4" />
-      </span>
-    </Pressable>
+    <DayFoldToggle
+      name={day.name}
+      date={day.date}
+      expanded={open}
+      onToggle={onToggle}
+      controls={controls}
+      className={block ? "flex w-full" : "inline-flex"}
+    />
   );
 }
