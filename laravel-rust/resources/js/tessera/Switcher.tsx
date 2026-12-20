@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import { Icon, type IconData } from "../components/Icon";
+import { Pressable } from "./Button";
 
 export type Segment = { value: string; label: ReactNode; title?: string; icon?: IconData };
 
@@ -65,5 +66,44 @@ export function Switcher({
         </label>
       ))}
     </fieldset>
+  );
+}
+
+export type Choice = { value: string; label: ReactNode; lang?: string };
+
+const CHOICE_BUTTON =
+  "flex items-center gap-1.5 h-8 px-3 rounded-md text-sm font-medium cursor-pointer text-foreground-muted transition-colors hover:text-foreground aria-pressed:bg-bg-secondary aria-pressed:text-foreground aria-pressed:shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
+
+/**
+ * Django's `{% tessera_choice_buttons %}` with its `{% tessera_choice_button %}`s: the switcher's
+ * track for a choice that takes effect at once. Each choice submits the surrounding form with
+ * `name=value`, and `aria-pressed` marks the current one. The group's name comes from the
+ * `<fieldset>` and `<legend>` around it.
+ */
+export function ChoiceButtons({
+  name,
+  selected,
+  choices,
+}: {
+  name: string;
+  selected: string;
+  choices: Choice[];
+}) {
+  return (
+    <div className="inline-flex items-center gap-0.5 rounded-lg p-0.5 bg-bg-tertiary">
+      {choices.map((choice) => (
+        <Pressable
+          key={choice.value}
+          type="submit"
+          name={name}
+          value={choice.value}
+          lang={choice.lang}
+          aria-pressed={selected === choice.value}
+          className={CHOICE_BUTTON}
+        >
+          {choice.label}
+        </Pressable>
+      ))}
+    </div>
   );
 }

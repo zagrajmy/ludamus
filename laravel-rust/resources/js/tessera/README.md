@@ -43,27 +43,38 @@ names the files not migrated yet; it only shrinks.
 | `Select` (`Select.tsx`) | `{% select %}`, `render_select` | native `<select>` | the field look; `<optgroup>` for groups |
 | `Combobox` (`Combobox.tsx`) | `{% tessera_combobox %}` | Django's own `@ui-sdk/web/combobox` custom elements and `combobox-chips.ts` | Django's markup, byte for byte |
 | `Checkbox`, `CheckboxToggle`, `IconToggle` (`Checkbox.tsx`) | `components/checkbox-field.html`, `{% tessera_checkbox_toggle %}`, `{% tessera_icon_toggle %}` | native `<input type="checkbox">` | `accent-primary` box; `has-checked:` on the label |
+| `CheckboxField` (`Checkbox.tsx`) | `{% tessera_field %}` of a checkbox (`render_checkbox_field`) | `Checkbox` in a `FieldScope` | the box with its label inline, then help text and error |
 | `Radio`, `Swatch`, `ChoiceButton` (`Radio.tsx`) | `{% radio %}`, `{% tessera_swatch %}`, `components/choice-group.html` | native `<input type="radio">` | as Django |
 | `Switcher` (`Switcher.tsx`) | `{% tessera_switcher %}` | native radios in a `role="radiogroup"` | `peer-checked:` segments |
+| `ChoiceButtons` (`Switcher.tsx`) | `{% tessera_choice_buttons %}`, `{% tessera_choice_button %}` | `@ui-sdk/react/button` (`Pressable`), one submit button per choice | the switcher's track; `aria-pressed` on the current choice |
 | `Range` (`Range.tsx`) | `{% tessera_range %}` | native `<input type="range">` | `data-range`, `--fill` |
-| `Dropzone` (`FileInput.tsx`) | `render_file_input`, `components/file-dropzone.html` | native `<input type="file">` | `data-dropzone`, `data-state` |
+| `Dropzone` (`FileInput.tsx`) | `render_file_input`, `components/file-dropzone.html` | native `<input type="file">`; its remove buttons are `Pressable` | `data-dropzone`, `data-state`, `data-dropzone-*` parts; `multiple` (Django's `MultiImageField`: the first file previewed, `name +n`, the total size), `inplace` (`INPLACE_DROPZONE_LOOK`), `required`; inside a `FieldScope` it takes the field's id, name, error and help |
+| `FileField`, `FileHelp` (`FileInput.tsx`) | `{% tessera_field %}` of a file field, `render_file_help` | `Dropzone` in a `FieldScope` | label, dropzone with its error, the hint ending with the cover designer's link (`designer`) |
+| `AvatarDropzone` (`FileInput.tsx`) | `components/avatar-dropzone.html` (`{% tessera_inplace %}` of an avatar-shaped file field) | native `<input type="file">` over the circle | `data-dropzone`, `data-state`; hover and focus overlay, solid border once a picture is set, the picked photo at once, its name and size `sr-only`, the error `id_<name>-error` |
 | `Tabs`, `Tab`, `TabShell` (`Tabs.tsx`) | `{% tabs %}`, `{% tab %}`, `{% tab_shell %}` | Inertia `<Link role="tab">` | `tab-nav-scroll`, `tab-nav`, `tab-nav-link`, `aria-selected`, `tab-shell*` (`tabs.css`) |
 | `Table` (`Table.tsx`) | `{% tessera_table %}` | native `<table>` | `card overflow-hidden` or the flush wrapper |
-| `Dialog`, `ConfirmDialog` (`Dialog.tsx`) | `<dialog class="modal">`, `components/confirm-dialog.html` | native `<dialog>` | `modal`, `modal-capped`, `[open]`, `::backdrop`, `vt-page-live` (`modal.css`) |
+| `Dialog`, `ConfirmDialog`, `dismissDialog` (`Dialog.tsx`) | `<dialog class="modal">`, `components/confirm-dialog.html`, `modal.ts`'s `dismissDialog` | native `<dialog>` | `modal`, `modal-capped`, `[open]`, `::backdrop`, `vt-page-live` (`modal.css`); without `open` the caller opens it through `ref` (`useUrlDialog`), and Escape, the backdrop and `dismissDialog` close it with the exit motion |
 | `BottomSheet` (`BottomSheet.tsx`) | `{% bottom_sheet %}` | `bottom-sheet.ts` on a `<section>` | `bottom-sheet*`, `data-bottom-sheet`, `data-height`, `data-open` |
 | `ActionDropdown`, `ActionDropdownItem`, `DisclosureMenu` (`ActionDropdown.tsx`) | `{% tessera_action_dropdown %}`, `components/menu_surface.html` | Django's `menu.ts` behaviour on a native button | `data-menu*`, `aria-expanded`, `data-menu-visible` |
 | `InfoPopover` (`InfoPopover.tsx`) | `components/info_popover.html` | `<details>` | `data-info-popover` |
 | `MultiselectFilter` (`MultiselectFilter.tsx`) | `components/multiselect-filter.html` | native | as Django |
 | `CopyChip` (`Copy.tsx`) | `{% tessera_copy_chip %}` | native button | `icon-btn`, the `data-[show]` bubble |
+| `Copy` (`Copy.tsx`) | `{% tessera_copy %}`, `variant="button"` and `"menu-item"`, `origin` | `@ui-sdk/react/button` (`Pressable`) | `btn btn-secondary text-sm w-full` or the menu row; the children are its icon and label, then the bubble |
+| `DynamicField`, `VisibilityIcon`, `EyeIcon` (`DynamicField.tsx`) | `{% dynamic_field %}` (`components/dynamic-field.html`, `dynamic-field-label.html`), `visibility-icon.html`, `icon-eye.html` | `Input`, `Select`, `Checkbox`, `Label`, `Legend`, `components/WriteInChips` | one organizer-defined field by type (text, select, checkbox group, checkbox), its write-in, help and errors; ids `id_<key>`, `id_<key>_custom`, `_help`, `_error` |
 | `LinkTile` (`LinkTile.tsx`) | `{% tessera_link_tile %}` | `<a>` | as Django |
 | `inplaceLook`, `InplaceUnit` (`Inplace.tsx`) | `{% tessera_inplace %}`, `inplace_look` | a `bare` `Input`, `Textarea` or `Select` | the in-place look per shape |
 | `Icon` (`../components/Icon.tsx`) | `{% icon %}` | `<svg>` | Heroicon paths |
 
-Not here yet: `{% dynamic_field %}` (it is `DynamicField` inside
-`pages/Propose.tsx`), the `menu-item` and `button` variants of `{% tessera_copy
-%}`, `{% tessera_choice_buttons %}`. `Icon` and `icons.ts` stay in `components/`
-until the pages that import them (124 files) are migrated; moving them is one
-rename.
+Not here yet: `components/checkbox-tree.html` (the venue tree on
+`pages/EventMaps.tsx` draws it with `Checkbox` and `Pressable`), the plain list
+of `components/choice-group.html` (`DynamicField` and the propose tracks draw it
+with `bare` checkboxes), `_session_fact.html` (a local `Fact` in
+`pages/Propose.tsx`), and the `<name>-clear` checkbox of `file-dropzone.html`:
+`Dropzone` reports a removal through `onPick` instead, and each page posts it.
+`PersonalField` carries no `isPublic`, so `DynamicField` draws no visibility
+badge on the panel's personal-data and session fields, where Django does. `Icon`
+and `icons.ts` stay in `components/` until the pages that import them (124
+files) are migrated; moving them is one rename.
 
 ## Where ui-sdk is not the element, and why
 
@@ -71,6 +82,14 @@ rename.
   controls (`accent-primary`, the platform's picker, `::-webkit-slider-*`).
   `@ui-sdk/react`'s are a `<button role="checkbox">` beside a hidden input, a
   listbox it draws, a track of `<div>`s. No CSS makes them the same pixels.
+- **`Dropzone`, `AvatarDropzone`**: Django's `<input type="file">` lies over the
+  whole zone, so a file dropped on it lands in the input, the browser's
+  `required` bubble points at it, its label names it, and Playwright's
+  `setInputFiles` and a drop through CDP reach it by that name.
+  `@ui-sdk/react/file-input` keeps its input out of the tab order and the
+  accessibility tree and names a trigger button instead, which a drop zone must
+  sit beside; and it shows its files as a list, where Django previews the one
+  picked.
 - **`Field`**: `@ui-sdk/react/field` points its label at an id it generates, so
   a control given Django's `id_<name>` is no longer the label's target, and its
   error part replaces the browser's validation bubble, which Django's pages
@@ -139,12 +158,12 @@ What the caller passes wins.
 has that API. Django's pages expose nothing to agents today, so this is all new.
 
 - Seen by the agent: everything built on a ui-sdk primitive, so `Button`,
-  `Pressable`, `IconButton`, `Input`, `Textarea`. It names them by their
-  accessible name.
-- Not seen: `Select`, `Checkbox`, `Radio`, `Range`, `Dropzone`, `Combobox`
-  (native elements, or the web-component build). Exposing them takes a
-  `definePrimitive` wrapper with an `agent` key around the native element; that
-  is the next step, not a restyle.
+  `Pressable`, `IconButton`, `Input`, `Textarea`, `ChoiceButtons`, `Copy` and a
+  `Dropzone`'s remove buttons. It names them by their accessible name.
+- Not seen: `Select`, `Checkbox`, `Radio`, `Range`, the file input of `Dropzone`
+  and `AvatarDropzone`, `Combobox` (native elements, or the web-component
+  build). Exposing them takes a `definePrimitive` wrapper with an `agent` key
+  around the native element; that is the next step, not a restyle.
 - Left to the person: a `danger` `Button` and the buttons of a `ConfirmDialog`
   carry `data-agent-confirm`, and the registered `allow` refuses any step that
   needs confirming. A password `Input` is `data-agent-secret`.
@@ -250,8 +269,7 @@ mise run rust:e2e -- <specs>
   `Panel/ProposalSettings`, `Panel/KonwencikExport`, `pages/EncounterCreate`,
   `SphereConnectionForm`, `SphereSettings`, `Sphere/*`, `Profile/Edit`,
   `components/PersonalFields`, `components/event/SessionEditFields`.
-- **hard**: `pages/Propose.tsx` (in-place controls, `DynamicField` to extract
-  here, write-in chips); `components/event/Filters.tsx`, `Combobox.tsx`,
+- **hard**: `components/event/Filters.tsx`, `Combobox.tsx`,
   `SessionDialog.tsx` (session-morph view transition; needs a `dialog` motion
   scenario on the event page); `pages/Profile/Parties.tsx`, `PartyDetail.tsx`
   (hand-written dialogs; then drop `known` from the `dialog` scenario);

@@ -5,7 +5,8 @@ import { Input as TextInput } from "@ui-sdk/react/input";
 import { cx, look } from "./cx";
 import { useControl } from "./field-context";
 
-const LOOK =
+/** Django's `components/text-field.html` look, for a text input drawn outside React (write-in chips). */
+export const INPUT_LOOK =
   "w-full px-3 py-2 text-base sm:text-sm rounded-lg border border-border aria-invalid:border-danger bg-bg-secondary text-foreground placeholder:text-foreground-muted disabled:opacity-50 disabled:cursor-not-allowed";
 /** NOTE: iOS Safari sizes its native date and time controls to their text and ignores w-full. */
 const TEMPORAL = "min-w-0 max-w-full appearance-none";
@@ -59,7 +60,7 @@ export function Input({ type = "text", className, bare, ...rest }: InputProps) {
       data-agent-secret={type === "password" ? "" : undefined}
       {...props}
       type={type}
-      className={look(cx(LOOK, TEMPORAL_TYPES.has(type) && TEMPORAL), className, bare)}
+      className={look(cx(INPUT_LOOK, TEMPORAL_TYPES.has(type) && TEMPORAL), className, bare)}
     />
   );
 }

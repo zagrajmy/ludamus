@@ -15,7 +15,7 @@ const isAppleTouchDevice = () =>
  * stays live (`vt-page-live`). No transition under reduced motion, on Apple touch devices,
  * where its capture holds every tap for about a second, or where the browser has none.
  */
-function dismiss(dialog: HTMLDialogElement) {
+export function dismissDialog(dialog: HTMLDialogElement) {
   const plain =
     typeof document.startViewTransition !== "function" ||
     globalThis.matchMedia("(prefers-reduced-motion: reduce)").matches ||
@@ -39,6 +39,9 @@ function dismiss(dialog: HTMLDialogElement) {
  * dialog shows must not change in the render that shuts it. Escape and a press on the backdrop
  * close it, and focus goes back to whatever opened it.
  *
+ * Without `open` the caller opens it through `ref` (a dialog its address opens, as
+ * `useUrlDialog` does); Escape and the backdrop still close it, and `onClose` follows.
+ *
  * NOTE: the native element, not `@ui-sdk/react/dialog`: `modal.css` selects `dialog[open]` and
  * `::backdrop`, which only a `<dialog>` in the top layer has.
  */
@@ -55,7 +58,7 @@ export function Dialog({
   children,
 }: {
   id?: string;
-  open: boolean;
+  open?: boolean;
   onClose: () => void;
   role?: "alertdialog";
   /** The id of the heading that names the dialog. */
@@ -72,14 +75,14 @@ export function Dialog({
   const dialog = ref ?? own;
   useEffect(() => {
     const element = dialog.current;
-    if (element === null) {
+    if (element === null || open === undefined) {
       return;
     }
     if (open && !element.open) {
       element.showModal();
     }
     if (!open && element.open) {
-      dismiss(element);
+      dismissDialog(element);
     }
   }, [open, dialog]);
   return (
@@ -92,13 +95,16 @@ export function Dialog({
       aria-describedby={describedBy}
       onCancel={(event) => {
         event.preventDefault();
-        onClose();
+        if (open === undefined) dismissDialog(event.currentTarget);
+        else onClose();
       }}
       onClose={() => {
-        if (open) onClose();
+        if (open !== false) onClose();
       }}
       onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
+        if (event.target !== event.currentTarget) return;
+        if (open === undefined) dismissDialog(event.currentTarget);
+        else onClose();
       }}
     >
       {children}

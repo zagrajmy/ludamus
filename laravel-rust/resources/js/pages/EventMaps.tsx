@@ -15,16 +15,29 @@ import {
   mapPinMini,
   pencilSquareMini,
   plusMini,
+  plusOutline,
   trashMini,
 } from "../components/icons";
-import { translator } from "../i18n";
-import { DIALOG, INPUT, useConfirm, useUrlDialog } from "../layouts/Profile";
+import { translator, useT } from "../i18n";
+import { useConfirm, useUrlDialog } from "../layouts/Profile";
 import { Shell, type ShellProps } from "../layouts/Shell";
+import { Button, Pressable } from "../tessera/Button";
+import { Checkbox } from "../tessera/Checkbox";
+import { Dialog, dismissDialog } from "../tessera/Dialog";
+import { Field, FieldError, FieldScope, HelpText } from "../tessera/Field";
+import { FileField } from "../tessera/FileInput";
+import { Input } from "../tessera/Input";
+import { Legend } from "../tessera/Label";
 
 type T = Translate["t"];
 
-const FOOTER = "modal-footer flex justify-end gap-2 border-t border-border px-6 py-3";
-const LABEL = "block text-sm font-medium text-foreground-secondary mb-1";
+const DIALOG = "w-[calc(100%-2rem)] max-w-md p-0";
+const FOOTER = "modal-footer flex justify-end gap-2 border-t border-border px-6 pt-3";
+
+/** Django's `data-modal-close`: the dialog leaves the way Escape would send it. */
+const closeDialog = (dialog: { ref: { current: HTMLDialogElement | null } }) => {
+  if (dialog.ref.current !== null) dismissDialog(dialog.ref.current);
+};
 
 /** Posts a dialog's form as multipart through Inertia, every chosen page kept in order. */
 const postMultipart = (event: FormEvent<HTMLFormElement>) => {
@@ -60,13 +73,14 @@ function MapDialog({
   t: T;
 }) {
   const dialog = useUrlDialog(dialogKey, value);
+  const { tc } = useT();
   const id = `${dialogKey}-${value}`;
   return (
-    <dialog
+    <Dialog
       ref={dialog.ref}
       id={`${id}-modal`}
       className={DIALOG}
-      aria-labelledby={`${id}-modal-title`}
+      labelledBy={`${id}-modal-title`}
       onClose={dialog.onClose}
     >
       <form
@@ -79,61 +93,45 @@ function MapDialog({
           <h3 id={`${id}-modal-title`} className="font-semibold text-foreground">
             {title}
           </h3>
-          <div className="mt-4 space-y-4">
-            <div>
-              <label htmlFor={`${id}_name`} className={LABEL}>
-                {t("Name")}
-              </label>
-              <input
-                id={`${id}_name`}
-                name="name"
-                type="text"
-                required
-                maxLength={255}
-                defaultValue={echo?.name ?? name}
-                aria-invalid={echo?.nameError ? true : undefined}
-                aria-describedby={`${id}_name_help`}
-                className={INPUT}
-              />
-              {echo?.nameError && <p className="mt-1 text-sm text-danger">{echo.nameError}</p>}
-              <p id={`${id}_name_help`} className="mt-1 text-xs text-foreground-muted">
-                {t("What the picture shows: a building, a floor, the whole site.")}
-              </p>
-            </div>
-            <div>
-              <label htmlFor={`${id}_image`} className={LABEL}>
-                {t("Map pages")}
-              </label>
-              <input
-                id={`${id}_image`}
-                name="image[]"
-                type="file"
-                multiple
-                required={required}
-                accept={imageAccept}
-                aria-invalid={echo?.imageError ? true : undefined}
-                aria-describedby={`${id}_image_help`}
-                className="block w-full text-sm text-foreground-secondary file:btn file:btn-secondary file:mr-3"
-              />
-              {echo?.imageError && <p className="mt-1 text-sm text-danger">{echo.imageError}</p>}
-              <p id={`${id}_image_help`} className="mt-1 text-xs text-foreground-muted">
-                {t(
-                  "One picture, or several for a plan that comes with a legend. Max 8 MB each. JPG, PNG, WebP, or AVIF.",
-                )}
-              </p>
-            </div>
+          <div className="mt-4">
+            <Field
+              name="name"
+              id={`${id}_name`}
+              label={tc("place", "Name")}
+              required
+              help={t("What the picture shows: a building, a floor, the whole site.")}
+              error={echo?.nameError ?? undefined}
+            >
+              <Input maxLength={255} defaultValue={echo?.name ?? name} />
+            </Field>
+            <FileField
+              name="image[]"
+              id={`${id}_image`}
+              label={t("Map pages")}
+              required={required}
+              help={t(
+                "One picture, or several for a plan that comes with a legend. Max 8 MB each. JPG, PNG, WebP, or AVIF.",
+              )}
+              error={echo?.imageError ?? undefined}
+              accept={imageAccept}
+              multiple
+              t={t}
+            />
           </div>
         </div>
         <div className={FOOTER}>
-          <button type="button" className="btn btn-secondary" onClick={dialog.close}>
+          <Button
+            type="button"
+            variant="secondary"
+            fullWidthMobile={false}
+            onClick={() => closeDialog(dialog)}
+          >
             {t("Cancel")}
-          </button>
-          <button type="submit" className="btn btn-primary">
-            {submit}
-          </button>
+          </Button>
+          <Button>{submit}</Button>
         </div>
       </form>
-    </dialog>
+    </Dialog>
   );
 }
 
@@ -166,25 +164,22 @@ function ChoiceNode({
     <li>
       <div className="flex items-center gap-2">
         <label className="flex min-w-0 grow cursor-pointer items-center gap-2 rounded-md px-1 py-1 hover:bg-bg-tertiary">
-          <input
-            type="checkbox"
+          <Checkbox
             name="spaces"
             value={node.id}
             checked={picked.has(node.id)}
             onChange={(event) => toggle([node.id], event.currentTarget.checked)}
-            className="checkbox"
           />
           <span className="truncate text-sm text-foreground">{node.name}</span>
         </label>
         {node.children.length > 0 && (
-          <button
-            type="button"
+          <Pressable
             onClick={() => toggle(below, !allPicked)}
             className="shrink-0 rounded-md px-1.5 py-0.5 text-xs font-medium text-foreground-muted hover:bg-bg-tertiary hover:text-foreground"
           >
             <span className="sr-only">{t("Venues under %(name)s:", { name: node.name })} </span>
             <span>{allPicked ? t("none") : t("all")}</span>
-          </button>
+          </Pressable>
         )}
       </div>
       {node.children.length > 0 && (
@@ -221,11 +216,11 @@ function AttachDialog({
     router.post(`${action}?attach=${value}`, { spaces: [...picked] }, { preserveScroll: true });
   };
   return (
-    <dialog
+    <Dialog
       ref={dialog.ref}
       id={`${id}-modal`}
       className={DIALOG}
-      aria-labelledby={`${id}-modal-title`}
+      labelledBy={`${id}-modal-title`}
       onClose={dialog.onClose}
     >
       <form method="post" action={`${action}?attach=${value}`} onSubmit={submit}>
@@ -234,24 +229,40 @@ function AttachDialog({
             {t("Attach or detach venue")}
           </h3>
           {venues.length > 0 ? (
-            <fieldset className="mt-4" aria-describedby={`${id}_help`}>
-              <legend className={LABEL}>{t("Venues on this map")}</legend>
-              <ul className="flex flex-col gap-0.5">
-                {venues.map((node) => (
-                  <ChoiceNode
-                    key={node.id}
-                    node={node}
-                    picked={picked}
-                    setPicked={setPicked}
-                    t={t}
-                  />
-                ))}
-              </ul>
-              {echo?.spacesError && <p className="mt-1 text-sm text-danger">{echo.spacesError}</p>}
-              <p id={`${id}_help`} className="mt-1 text-xs text-foreground-muted">
-                {t("Each venue listed beside the map links to its sessions on the schedule.")}
-              </p>
-            </fieldset>
+            <FieldScope
+              name="spaces"
+              id={id}
+              help={
+                echo?.spacesError
+                  ? undefined
+                  : t("Each venue listed beside the map links to its sessions on the schedule.")
+              }
+              error={echo?.spacesError ?? undefined}
+            >
+              <div className="mt-4 flex flex-col gap-y-0.5 not-last:mb-4">
+                <fieldset aria-describedby={echo?.spacesError ? undefined : `${id}_help`}>
+                  <Legend>{t("Venues on this map")}</Legend>
+                  <div
+                    data-checkbox-tree=""
+                    className="mt-2 max-h-80 overflow-y-auto rounded-lg border border-border bg-bg-tertiary/40 p-2"
+                  >
+                    <ul className="flex flex-col gap-0.5">
+                      {venues.map((node) => (
+                        <ChoiceNode
+                          key={node.id}
+                          node={node}
+                          picked={picked}
+                          setPicked={setPicked}
+                          t={t}
+                        />
+                      ))}
+                    </ul>
+                  </div>
+                  <HelpText />
+                  <FieldError />
+                </fieldset>
+              </div>
+            </FieldScope>
           ) : (
             <p className="mt-2 text-sm text-foreground-muted">
               {t(
@@ -261,15 +272,18 @@ function AttachDialog({
           )}
         </div>
         <div className={FOOTER}>
-          <button type="button" className="btn btn-secondary" onClick={dialog.close}>
+          <Button
+            type="button"
+            variant="secondary"
+            fullWidthMobile={false}
+            onClick={() => closeDialog(dialog)}
+          >
             {t("Cancel")}
-          </button>
-          <button type="submit" className="btn btn-primary px-4 py-2 text-sm">
-            {t("Save venues")}
-          </button>
+          </Button>
+          <Button>{t("Save venues")}</Button>
         </div>
       </form>
-    </dialog>
+    </Dialog>
   );
 }
 
@@ -348,10 +362,10 @@ function MapCard({
                 <Icon icon={pencilSquareMini} className="size-4" />
                 <span className="sr-only">{t("Edit %(name)s", { name: map.name })}</span>
               </a>
-              <button type="button" className="icon-btn" onClick={() => editing.onDelete(map)}>
+              <Pressable className="icon-btn" onClick={() => editing.onDelete(map)}>
                 <Icon icon={trashMini} className="size-4" />
                 <span className="sr-only">{t("Delete %(name)s", { name: map.name })}</span>
-              </button>
+              </Pressable>
             </div>
           )}
         </div>
@@ -477,16 +491,16 @@ export default function EventMaps({
     : null;
   // NOTE: the path is spelled out: a refused post renders this page at the action's
   // address, and a bare "?add-map=1" would then resolve against that path.
-  const addLink = (extra: string) => (
-    <a
+  const addLink = (extra?: string) => (
+    <Button
       href={`${mapsUrl}?add-map=1`}
-      className={`btn btn-primary px-4 py-2 text-sm ${extra}`}
+      icon={plusOutline}
+      className={extra}
       aria-controls="add-map-1-modal"
       aria-haspopup="dialog"
     >
-      <Icon icon={plusMini} className="size-4" />
       {t("Add map")}
-    </a>
+    </Button>
   );
   return (
     <Shell shell={shell}>
@@ -528,16 +542,16 @@ export default function EventMaps({
                   "No maps yet. Upload a site plan or a floor plan so participants can find their rooms.",
                 )}
               </p>
-              {addLink("")}
+              {addLink()}
             </>
           ) : (
             <>
               <p className="text-foreground-muted mb-4">
                 {t("The organizers haven't added any maps yet.")}
               </p>
-              <a href={scheduleUrl} className="btn btn-secondary px-4 py-2 text-sm">
+              <Button href={scheduleUrl} variant="secondary">
                 {t("Back to the program")}
-              </a>
+              </Button>
             </>
           )}
         </div>
