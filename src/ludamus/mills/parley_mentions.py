@@ -104,8 +104,7 @@ class ParleyMentionMailService(ParleyMentionMailServiceProtocol):
         # NOTE: the lock makes deliveries to one person take turns, so a
         # report the Worker sends twice at once mails once.
         with self._transaction.atomic():
-            last_sent_at = self._repository.lock_last_sent(user_id)
-            if last_sent_at is not None:
+            if (last_sent_at := self._repository.lock_last_sent(user_id)) is not None:
                 wait = last_sent_at + PARLEY_MENTION_MAIL_INTERVAL - now
                 if wait.total_seconds() > 0:
                     return ParleyMentionDelivery(
