@@ -8,6 +8,7 @@ import { EncounterCard, type FeedItem } from "../components/FeedCard";
 import { translator, useT } from "../i18n";
 import { Shell, type ShellProps } from "../layouts/Shell";
 import { CopyChip } from "../tessera/Copy";
+import { Radio } from "../tessera/Radio";
 
 type Props = {
   shell: ShellProps;
@@ -122,8 +123,8 @@ export default function Landing({
   return (
     <Shell shell={shell} main="grow flex flex-col w-full mb-8">
       <div className="landing group/aud leading-[1.55]">
-        <input className="sr-only" type="radio" name="landing-aud" id="aud-org" defaultChecked />{" "}
-        <input className="sr-only" type="radio" name="landing-aud" id="aud-gracz" />
+        <Radio bare className="sr-only" name="landing-aud" id="aud-org" defaultChecked />{" "}
+        <Radio bare className="sr-only" name="landing-aud" id="aud-gracz" />
         <section
           className="pt-10 pb-[4.5rem] max-[30rem]:pt-6 group-has-[#aud-gracz:checked]/aud:hidden"
           aria-labelledby="landing-hero-heading"
@@ -494,12 +495,12 @@ export default function Landing({
             </p>
             <fieldset className="group/krok min-w-0">
               <legend className="sr-only">{t("Pick an act.")}</legend>{" "}
-              <input className="sr-only" type="radio" name="landing-krok" id="k1" defaultChecked />{" "}
-              <input className="sr-only" type="radio" name="landing-krok" id="k2" />{" "}
-              <input className="sr-only" type="radio" name="landing-krok" id="k3" />{" "}
-              <input className="sr-only" type="radio" name="landing-krok" id="k4" />{" "}
-              <input className="sr-only" type="radio" name="landing-krok" id="k5" />{" "}
-              <input className="sr-only" type="radio" name="landing-krok" id="k6" />
+              <Radio bare className="sr-only" name="landing-krok" id="k1" defaultChecked />{" "}
+              <Radio bare className="sr-only" name="landing-krok" id="k2" />{" "}
+              <Radio bare className="sr-only" name="landing-krok" id="k3" />{" "}
+              <Radio bare className="sr-only" name="landing-krok" id="k4" />{" "}
+              <Radio bare className="sr-only" name="landing-krok" id="k5" />{" "}
+              <Radio bare className="sr-only" name="landing-krok" id="k6" />
               <div className="sc">
                 <div className="ktabs">
                   <label htmlFor="k1">

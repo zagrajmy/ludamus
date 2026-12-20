@@ -9,6 +9,9 @@ import { Icon } from "../components/Icon";
 import { arrowLeftMini, clockMini, mapPinMini, usersMini } from "../components/icons";
 import { translator } from "../i18n";
 import { Shell, type ShellProps } from "../layouts/Shell";
+import { Pressable } from "../tessera/Button";
+import { Checkbox } from "../tessera/Checkbox";
+import { HiddenInput } from "../tessera/Input";
 import { Stepper } from "../tessera/Stepper";
 
 type Props = {
@@ -231,8 +234,8 @@ export default function Enroll({
               </div>
             )}
             <form method="post" action={`/event/${event.slug}/session/${session.id}/enrollment/`}>
-              <input type="hidden" name="enroll_mode" value="desired" />
-              {party !== null && <input type="hidden" name="party" value={party} />}
+              <HiddenInput name="enroll_mode" value="desired" />
+              {party !== null && <HiddenInput name="party" value={party} />}
               <div className="rounded-2xl border border-border bg-bg-secondary overflow-hidden shadow-(--shadow-elevated)">
                 <div className="px-4 pt-4 pb-3">
                   <h2 className="text-lg font-semibold">{t("Who should be in this session?")}</h2>
@@ -278,11 +281,10 @@ export default function Enroll({
                           <span id={`enroll-include-${row.userId}`} className="sr-only">
                             {t("Include")}
                           </span>
-                          <input
-                            type="checkbox"
+                          <Checkbox
                             name={`user_${row.userId}`}
                             value="include"
-                            className="w-5 h-5"
+                            size="w-5 h-5"
                             aria-labelledby={`enroll-include-${row.userId} enroll-name-${row.userId}`}
                             checked={ticked[row.userId] ?? false}
                             disabled={row.disabled}
@@ -344,9 +346,9 @@ export default function Enroll({
                       </span>
                     </span>
                   </span>
-                  <button type="submit" className="btn btn-primary">
+                  <Pressable type="submit" className="btn btn-primary">
                     {cta}
-                  </button>
+                  </Pressable>
                 </div>
               </div>
             </form>
