@@ -1,12 +1,4 @@
 import { Link, router } from "@inertiajs/react";
-import {
-  AlertDialog,
-  AlertDialogBackdrop,
-  AlertDialogClose,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogTitle,
-} from "@ui-sdk/react/alert-dialog";
 import { useState } from "react";
 
 import type { Choice } from "../../generated/Choice";
@@ -21,7 +13,6 @@ import type { ShellProps } from "../../layouts/Shell";
 import { GuildAttach, GuildMarkImage } from "../../components/GuildAttach";
 import { Icon } from "../../components/Icon";
 import {
-  exclamationTriangleOutline,
   handRaisedOutline,
   pencilSquareOutline,
   plusOutline,
@@ -33,6 +24,13 @@ import { Pagination } from "../../components/Pagination";
 import { SortTh } from "../../components/SortTh";
 import { type Translate, translator } from "../../i18n";
 import { type Chrome, PanelLayout, TabShell } from "../../layouts/Panel";
+import { Button, IconButton, Pressable } from "../../tessera/Button";
+import { Checkbox } from "../../tessera/Checkbox";
+import { ConfirmDialog } from "../../tessera/Dialog";
+import { HiddenInput, Input } from "../../tessera/Input";
+import { Label } from "../../tessera/Label";
+import { Select } from "../../tessera/Select";
+import { Table } from "../../tessera/Table";
 
 export type { Choice };
 
@@ -189,36 +187,24 @@ function Filters({ props, base }: { props: Props; base: string }) {
         onChange={(event) => apply(event.currentTarget)}
       >
         {props.filters.sort && props.filters.sort !== DEFAULT_SORT && (
-          <input type="hidden" name="sort" value={props.filters.sort} />
+          <HiddenInput name="sort" value={props.filters.sort} />
         )}
         <div className="w-full sm:w-64 min-w-0">
-          <label
-            htmlFor="filter-search"
-            className="block text-sm font-medium text-foreground-secondary mb-1"
-          >
-            {t("Search")}
-          </label>
-          <input
+          <Label htmlFor="filter-search">{t("Search")}</Label>
+          <Input
             id="filter-search"
             name="search"
-            type="text"
             defaultValue={props.filters.search ?? ""}
             placeholder={t("Name, linked user or field values")}
-            className="w-full border border-border rounded-lg px-3 py-2 text-sm bg-bg-secondary"
           />
         </div>
         <div className="w-full sm:w-48 min-w-0">
-          <label
-            htmlFor="filter-accreditation"
-            className="block text-sm font-medium text-foreground-secondary mb-1"
-          >
-            {t("Accreditation")}
-          </label>
-          <select
+          <Label htmlFor="filter-accreditation">{t("Accreditation")}</Label>
+          <Select
             id="filter-accreditation"
             name="accreditation"
             defaultValue={props.filters.accreditation ?? ""}
-            className="w-full truncate border border-border rounded-lg px-3 py-2 text-sm bg-bg-secondary"
+            className="truncate"
           >
             <option value="">{t("All accreditations")}</option>
             {props.accreditationTypes.map((choice) => (
@@ -226,51 +212,40 @@ function Filters({ props, base }: { props: Props; base: string }) {
                 {choice.label}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
         <div className="w-full sm:w-48 min-w-0">
-          <label
-            htmlFor="filter-organizer"
-            className="block text-sm font-medium text-foreground-secondary mb-1"
-          >
-            {t("Organizer")}
-          </label>
-          <select
+          <Label htmlFor="filter-organizer">{t("Organizer")}</Label>
+          <Select
             id="filter-organizer"
             name="organizer"
             defaultValue={props.filters.organizer ?? ""}
-            className="w-full truncate border border-border rounded-lg px-3 py-2 text-sm bg-bg-secondary"
+            className="truncate"
           >
             <option value="">{t("All organizers")}</option>
             <option value="mine">{t("Mine")}</option>
             <option value="unassigned">{t("Nobody")}</option>
-          </select>
+          </Select>
         </div>
         {props.fieldFilters.map((field) => (
           <div key={field.key} className="w-full sm:w-48 min-w-0">
-            <label
-              htmlFor={`filter-${field.key}`}
-              className="block text-sm font-medium text-foreground-secondary mb-1"
-            >
-              {field.name}
-            </label>
+            <Label htmlFor={`filter-${field.key}`}>{field.name}</Label>
             {field.isCheckbox ? (
               <div className="flex items-center h-9">
-                <input
+                <Checkbox
                   id={`filter-${field.key}`}
                   name={field.key}
-                  type="checkbox"
                   value="true"
                   defaultChecked={field.value !== ""}
                   aria-label={field.name}
                 />
               </div>
             ) : (
-              <select
+              <Select
                 id={`filter-${field.key}`}
                 name={field.key}
                 defaultValue={field.value}
-                className="w-full truncate border border-border rounded-lg px-3 py-2 text-sm bg-bg-secondary"
+                className="truncate"
               >
                 <option value="">—</option>
                 {field.options.map((option) => (
@@ -278,17 +253,17 @@ function Filters({ props, base }: { props: Props; base: string }) {
                     {option.label}
                   </option>
                 ))}
-              </select>
+              </Select>
             )}
           </div>
         ))}
         <div className="flex items-center gap-2">
-          <button type="submit" className="sr-only">
+          <Pressable type="submit" className="sr-only">
             {t("Filter")}
-          </button>
-          <Link href={`${base}/`} className="btn btn-secondary px-4 py-2 text-sm">
+          </Pressable>
+          <Button href={`${base}/`} visit variant="secondary">
             {t("Clear")}
-          </Link>
+          </Button>
         </div>
       </form>
     </div>
@@ -381,10 +356,9 @@ export default function Facilitators(props: Props) {
   );
 
   const newFacilitator = (
-    <Link href={`${base}/create/`} className="btn btn-primary px-4 py-2 text-sm">
-      <Icon icon={plusOutline} className="w-4 h-4" />
-      <span className="btn-label">{t("New Facilitator")}</span>
-    </Link>
+    <Button href={`${base}/create/`} visit icon={plusOutline}>
+      {t("New Facilitator")}
+    </Button>
   );
 
   return (
@@ -410,14 +384,16 @@ export default function Facilitators(props: Props) {
             <span className="text-sm text-foreground-muted mr-1">
               {t("Selected:")} <span>{selected.length}</span>
             </span>
-            <button
+            <Button
               type="button"
-              className="btn btn-secondary text-sm"
+              variant="secondary"
+              size="btn"
+              className="text-sm"
               disabled={selected.length === 0}
               onClick={() => bulk("restore")}
             >
               {t("Restore")}
-            </button>
+            </Button>
           </div>
         )}
         {!isBin && facilitators.length > 0 && (
@@ -425,191 +401,193 @@ export default function Facilitators(props: Props) {
             <span className="text-sm text-foreground-muted mr-1">
               {t("Selected:")} <span>{selected.length}</span>
             </span>
-            <button
+            <Button
               type="button"
-              className="btn btn-danger text-sm"
+              variant="danger"
+              size="btn"
+              className="text-sm"
               disabled={selected.length === 0}
               onClick={() => bulk("delete")}
             >
               {t("Delete")}
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
-              className="btn btn-secondary text-sm"
+              variant="secondary"
+              size="btn"
+              className="text-sm"
               disabled={selected.length === 0}
               onClick={() => bulk("mark-guest")}
             >
               {t("Mark as guest")}
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
-              className="btn btn-secondary text-sm"
+              variant="secondary"
+              size="btn"
+              className="text-sm"
               disabled={selected.length === 0}
               onClick={mergeSelected}
             >
               {t("Merge selected")}
-            </button>
+            </Button>
           </div>
         )}
         {facilitators.length > 0 ? (
-          <div className="card overflow-x-auto">
-            <table className="min-w-full divide-y divide-border">
-              <thead className="bg-bg-tertiary">
-                <tr>
-                  {
-                    <th scope="col" className="px-6 py-3 w-12">
-                      <input
-                        type="checkbox"
-                        aria-label={t("Select all facilitators")}
-                        checked={selected.length === facilitators.length}
-                        onChange={(event) =>
-                          setSelected(
-                            event.target.checked
-                              ? facilitators.map((facilitator) => facilitator.slug)
-                              : [],
-                          )
-                        }
-                      />
+          <Table>
+            <thead className="bg-bg-tertiary">
+              <tr>
+                {
+                  <th scope="col" className="px-6 py-3 w-12">
+                    <Checkbox
+                      aria-label={t("Select all facilitators")}
+                      checked={selected.length === facilitators.length}
+                      onChange={(event) =>
+                        setSelected(
+                          event.target.checked
+                            ? facilitators.map((facilitator) => facilitator.slug)
+                            : [],
+                        )
+                      }
+                    />
+                  </th>
+                }
+                {isBin ? (
+                  <>
+                    <th scope="col" className={th}>
+                      {t("Name")}
                     </th>
+                    <th scope="col" className={th}>
+                      {t("Deleted")}
+                    </th>
+                  </>
+                ) : (
+                  shownColumns.map((column) => (
+                    <SortTh
+                      key={column.key}
+                      column={column.key}
+                      label={column.label}
+                      sort={props.filters.sort ?? DEFAULT_SORT}
+                      path={props.fullPath}
+                    />
+                  ))
+                )}
+                <th scope="col" className={`${th} text-right`}>
+                  {t("Actions")}
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {facilitators.map((facilitator) => (
+                <tr key={facilitator.slug} className="group/row hover:bg-bg-tertiary">
+                  {
+                    <td className="px-6 py-4">
+                      <Checkbox
+                        aria-label={t("Select %(name)s", {
+                          name: facilitator.displayName,
+                        })}
+                        checked={selected.includes(facilitator.slug)}
+                        onChange={(event) => toggle(facilitator.slug, event.target.checked)}
+                      />
+                    </td>
                   }
                   {isBin ? (
                     <>
-                      <th scope="col" className={th}>
-                        {t("Name")}
-                      </th>
-                      <th scope="col" className={th}>
-                        {t("Deleted")}
-                      </th>
+                      {nameCell(facilitator)}
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-foreground-muted">
+                        {facilitator.deletedAt}
+                      </td>
                     </>
                   ) : (
-                    shownColumns.map((column) => (
-                      <SortTh
-                        key={column.key}
-                        column={column.key}
-                        label={column.label}
-                        sort={props.filters.sort ?? DEFAULT_SORT}
-                        path={props.fullPath}
-                      />
-                    ))
+                    shownColumns.map((column, index) =>
+                      listCell(facilitator, column.key, index === 0),
+                    )
                   )}
-                  <th scope="col" className={`${th} text-right`}>
-                    {t("Actions")}
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {facilitators.map((facilitator) => (
-                  <tr key={facilitator.slug} className="group/row hover:bg-bg-tertiary">
-                    {
-                      <td className="px-6 py-4">
-                        <input
-                          type="checkbox"
-                          aria-label={t("Select %(name)s", {
-                            name: facilitator.displayName,
-                          })}
-                          checked={selected.includes(facilitator.slug)}
-                          onChange={(event) => toggle(facilitator.slug, event.target.checked)}
-                        />
-                      </td>
-                    }
+                  <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
                     {isBin ? (
-                      <>
-                        {nameCell(facilitator)}
-                        <td className="px-6 py-4 whitespace-nowrap text-sm text-foreground-muted">
-                          {facilitator.deletedAt}
-                        </td>
-                      </>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="btn"
+                        className="text-sm"
+                        aria-label={t("Restore %(name)s", {
+                          name: facilitator.displayName,
+                        })}
+                        onClick={() => post(facilitator, "restore")}
+                      >
+                        {t("Restore")}
+                      </Button>
                     ) : (
-                      shownColumns.map((column, index) =>
-                        listCell(facilitator, column.key, index === 0),
-                      )
-                    )}
-                    <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                      {isBin ? (
-                        <button
-                          type="button"
-                          className="btn btn-secondary text-sm"
-                          aria-label={t("Restore %(name)s", {
-                            name: facilitator.displayName,
-                          })}
-                          onClick={() => post(facilitator, "restore")}
-                        >
-                          {t("Restore")}
-                        </button>
-                      ) : (
-                        <div className="inline-flex items-center gap-3 justify-end">
-                          {facilitator.isUnassigned ? (
-                            <button
-                              type="button"
-                              title={t("Assign to me")}
-                              aria-label={t("Become the organizer of %(name)s", {
+                      <div className="inline-flex items-center gap-3 justify-end">
+                        {facilitator.isUnassigned ? (
+                          <IconButton
+                            title={t("Assign to me")}
+                            label={t("Become the organizer of %(name)s", {
+                              name: facilitator.displayName,
+                            })}
+                            className="text-foreground-muted hover:text-foreground inline-flex items-center"
+                            onClick={() => setPending({ facilitator, action: "assign-organizer" })}
+                            icon={handRaisedOutline}
+                            iconClassName="w-4 h-4"
+                            bare
+                          />
+                        ) : (
+                          facilitator.canStepDown && (
+                            <IconButton
+                              title={t("Step down")}
+                              label={t("Step down from %(name)s", {
                                 name: facilitator.displayName,
                               })}
                               className="text-foreground-muted hover:text-foreground inline-flex items-center"
                               onClick={() =>
-                                setPending({ facilitator, action: "assign-organizer" })
+                                setPending({ facilitator, action: "unassign-organizer" })
                               }
-                            >
-                              <Icon icon={handRaisedOutline} className="w-4 h-4" />
-                            </button>
-                          ) : (
-                            facilitator.canStepDown && (
-                              <button
-                                type="button"
-                                title={t("Step down")}
-                                aria-label={t("Step down from %(name)s", {
-                                  name: facilitator.displayName,
-                                })}
-                                className="text-foreground-muted hover:text-foreground inline-flex items-center"
-                                onClick={() =>
-                                  setPending({ facilitator, action: "unassign-organizer" })
-                                }
-                              >
-                                <Icon icon={userMinusOutline} className="w-4 h-4" />
-                              </button>
-                            )
-                          )}
-                          {facilitator.accreditationType !== "guest" && (
-                            <button
-                              type="button"
-                              title={t("Mark as guest")}
-                              aria-label={t("Mark %(name)s as guest", {
-                                name: facilitator.displayName,
-                              })}
-                              className="text-foreground-muted hover:text-foreground inline-flex items-center"
-                              onClick={() => post(facilitator, "mark-guest")}
-                            >
-                              <Icon icon={userPlusOutline} className="w-4 h-4" />
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            title={t("Delete")}
-                            aria-label={t("Delete %(name)s", {
+                              icon={userMinusOutline}
+                              iconClassName="w-4 h-4"
+                              bare
+                            />
+                          )
+                        )}
+                        {facilitator.accreditationType !== "guest" && (
+                          <IconButton
+                            title={t("Mark as guest")}
+                            label={t("Mark %(name)s as guest", {
                               name: facilitator.displayName,
                             })}
-                            className="text-foreground-muted hover:text-danger inline-flex items-center"
-                            onClick={() => setPending({ facilitator, action: "delete" })}
-                          >
-                            <Icon icon={trashOutline} className="w-4 h-4" />
-                          </button>
-                          {/* NOTE: a full page load, as Django's link is: the form reads the
+                            className="text-foreground-muted hover:text-foreground inline-flex items-center"
+                            onClick={() => post(facilitator, "mark-guest")}
+                            icon={userPlusOutline}
+                            iconClassName="w-4 h-4"
+                            bare
+                          />
+                        )}
+                        <IconButton
+                          title={t("Delete")}
+                          label={t("Delete %(name)s", {
+                            name: facilitator.displayName,
+                          })}
+                          className="text-foreground-muted hover:text-danger inline-flex items-center"
+                          onClick={() => setPending({ facilitator, action: "delete" })}
+                          icon={trashOutline}
+                          iconClassName="w-4 h-4"
+                          bare
+                        />
+                        {/* NOTE: a full page load, as Django's link is: the form reads the
                               stored answers fresh, and nothing of the list lingers while it loads. */}
-                          <a
-                            href={`${base}/${facilitator.slug}/edit/`}
-                            className="text-primary hover:text-primary/80 inline-flex items-center"
-                          >
-                            <Icon icon={pencilSquareOutline} className="w-4 h-4 mr-1" />
-                            {t("Edit")}
-                          </a>
-                        </div>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                        <a
+                          href={`${base}/${facilitator.slug}/edit/`}
+                          className="text-primary hover:text-primary/80 inline-flex items-center"
+                        >
+                          <Icon icon={pencilSquareOutline} className="w-4 h-4 mr-1" />
+                          {t("Edit")}
+                        </a>
+                      </div>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
         ) : null}
         {facilitators.length > 0 ? (
           <Pagination pages={props.pages} path={props.fullPath} translate={translate} />
@@ -624,9 +602,9 @@ export default function Facilitators(props: Props) {
                 <p className="text-foreground-muted mb-4">
                   {t("No facilitators match your filters.")}
                 </p>
-                <Link href={`${base}/`} className="btn btn-secondary text-sm">
+                <Button href={`${base}/`} visit variant="secondary" size="btn" className="text-sm">
                   {t("Clear filters")}
-                </Link>
+                </Button>
               </>
             ) : (
               <>
@@ -637,42 +615,19 @@ export default function Facilitators(props: Props) {
           </div>
         )}
       </TabShell>
-      <AlertDialog
+      <ConfirmDialog
         open={pending !== null}
-        onOpenChange={(open) => (open ? undefined : setPending(null))}
-      >
-        <AlertDialogBackdrop className="fixed inset-0 z-40 bg-neutral-950/50" />
-        <AlertDialogContent className="fixed left-1/2 top-1/3 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 rounded-xl border border-border bg-bg-secondary p-0 shadow-(--shadow-elevated)">
-          <div className="flex items-start gap-3 px-6 py-4">
-            <span className="mt-0.5 flex-shrink-0 text-danger">
-              <Icon icon={exclamationTriangleOutline} className="w-6 h-6" />
-            </span>
-            <div>
-              <AlertDialogTitle className="font-semibold text-foreground text-base">
-                {t("Please confirm")}
-              </AlertDialogTitle>
-              <AlertDialogDescription className="mt-1 text-sm text-foreground-secondary text-pretty">
-                {pending ? confirmCopy(t, pending).message : ""}
-              </AlertDialogDescription>
-            </div>
-          </div>
-          <div className="flex justify-end gap-2 px-6 pb-4">
-            <AlertDialogClose className="btn btn-secondary px-4 py-2 text-sm">
-              {t("Cancel")}
-            </AlertDialogClose>
-            <AlertDialogClose
-              className="btn btn-danger"
-              onClick={() => {
-                if (pending) {
-                  post(pending.facilitator, pending.action);
-                }
-              }}
-            >
-              {pending ? confirmCopy(t, pending).accept : ""}
-            </AlertDialogClose>
-          </div>
-        </AlertDialogContent>
-      </AlertDialog>
+        message={pending ? confirmCopy(t, pending).message : ""}
+        labels={{
+          title: t("Please confirm"),
+          cancel: t("Cancel"),
+          confirm: pending ? confirmCopy(t, pending).accept : "",
+        }}
+        onClose={() => setPending(null)}
+        onConfirm={() => {
+          if (pending) post(pending.facilitator, pending.action);
+        }}
+      />
     </PanelLayout>
   );
 }
