@@ -59,12 +59,11 @@ export default function TimetableLog({
               {t("Room")}
             </label>
             <Select
-              bare
+              size="sm"
               id="space-filter"
               name="space"
               defaultValue={space ?? ""}
               onChange={(event) => event.currentTarget.form?.requestSubmit()}
-              className="text-sm border border-border rounded-lg px-3 py-1.5 bg-bg-secondary text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
             >
               <option value="">{t("All")}</option>
               {spaces.map((option) => (
