@@ -232,7 +232,7 @@ async fn render_page(
 }
 
 fn unavailable(context: &Context) -> laravel::Result<Response> {
-    inertia::flash("warning", context.locale.t("That event isn't available."))?;
+    inertia::flash("info", context.locale.t("That event isn't available."))?;
     Ok(Redirect::to("/".to_owned()).into_response())
 }
 

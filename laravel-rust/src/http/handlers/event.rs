@@ -1902,7 +1902,7 @@ fn preview_page(context: &Context, event: &EventRow, title: &str, shared: Option
 pub(crate) async fn show(Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
     let context = Context::load(&request).await?;
     let Some(event) = open_event(&context, &slug).await? else {
-        laravel::inertia::flash("warning", context.locale.t("That event isn't available."))?;
+        laravel::inertia::flash("info", context.locale.t("That event isn't available."))?;
         return Ok(Redirect::to("/".to_owned()).into_response());
     };
     let wants_roster_only = request.header("x-inertia-partial-data") == Some("roster");

@@ -56,6 +56,6 @@ pub(crate) async fn recover(request: &Request) -> laravel::Result<Option<Respons
             Redirect::to(format!("/event/{slug}/")).permanent().into_response(),
         ));
     }
-    laravel::inertia::flash("warning", context.locale.t("That event isn't available."))?;
+    laravel::inertia::flash("info", context.locale.t("That event isn't available."))?;
     Ok(Some(Redirect::to("/".to_owned()).into_response()))
 }
