@@ -5,10 +5,11 @@ import type { ListColumn } from "../../generated/ListColumn";
 import type { ShellProps } from "../../layouts/Shell";
 
 import { type PickedColumn, ColumnPicker } from "../../components/ColumnPicker";
-import { Icon } from "../../components/Icon";
 import { arrowDownTrayOutline } from "../../components/icons";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout, TabShell } from "../../layouts/Panel";
+import { Button } from "../../tessera/Button";
+import { HiddenInput } from "../../tessera/Input";
 import { facilitatorTabs } from "./Facilitators";
 import { proposalTabs } from "./Proposals";
 
@@ -41,10 +42,9 @@ export default function ListExport({
   const search = new URLSearchParams(hidden).toString();
   const query = search === "" ? "" : `?${search}`;
   const download = (
-    <button type="submit" form="export-form" className="btn btn-primary px-4 py-2 text-sm">
-      <Icon icon={arrowDownTrayOutline} className="w-4 h-4" />
-      <span className="btn-label">{t("Download .ods")}</span>
-    </button>
+    <Button form="export-form" icon={arrowDownTrayOutline}>
+      {t("Download .ods")}
+    </Button>
   );
   const tabs = (
     facilitators ? facilitatorTabs(t, base, "list", query) : proposalTabs(t, base, query)
@@ -60,9 +60,9 @@ export default function ListExport({
     >
       <TabShell tabs={tabs}>
         <form id="export-form" method="get" action={`${base}/export/`} className="max-w-2xl">
-          <input type="hidden" name="columns" value="" />
+          <HiddenInput name="columns" value="" />
           {hidden.map(([name, value]) => (
-            <input key={`${name}=${value}`} type="hidden" name={name} value={value} />
+            <HiddenInput key={`${name}=${value}`} name={name} value={value} />
           ))}
           <div className="card">
             <div className="card-body">

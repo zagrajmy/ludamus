@@ -6,10 +6,14 @@ import type { TrackForm as Track } from "../../generated/TrackForm";
 import type { ShellProps } from "../../layouts/Shell";
 
 import { CsrfField } from "../../components/CsrfField";
-import { Icon } from "../../components/Icon";
 import { checkOutline, plusOutline } from "../../components/icons";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout } from "../../layouts/Panel";
+import { Button } from "../../tessera/Button";
+import { Checkbox } from "../../tessera/Checkbox";
+import { FieldError, FieldScope } from "../../tessera/Field";
+import { Input } from "../../tessera/Input";
+import { Label, Legend } from "../../tessera/Label";
 
 const label = "block text-sm font-medium text-foreground-secondary mb-1";
 const box = "w-4 h-4 rounded border-border text-primary focus:ring-primary";
@@ -28,12 +32,14 @@ function Choices({
   if (options.length === 0) return null;
   return (
     <fieldset>
-      <legend className={label}>{title}</legend>
+      <Legend bare className={label}>
+        {title}
+      </Legend>
       <div className="border border-border rounded-lg p-3 max-h-48 overflow-y-auto">
         {options.map((option) => (
           <label key={option.id} className="flex items-center gap-2 py-1 cursor-pointer">
-            <input
-              type="checkbox"
+            <Checkbox
+              bare
               name={name}
               value={option.id}
               defaultChecked={chosen.includes(option.id)}
@@ -84,18 +90,12 @@ export default function TrackForm({
   };
   const actions = (
     <div className="flex items-center gap-3">
-      <a href={`${base}/`} className="btn btn-secondary px-4 py-2 text-sm">
-        <span className="btn-label">{t("Cancel")}</span>
-      </a>
-      <button
-        type="submit"
-        form="track-form"
-        className="btn btn-primary px-4 py-2 text-sm"
-        disabled={busy}
-      >
-        <Icon icon={editing ? checkOutline : plusOutline} className="w-4 h-4" />
-        <span className="btn-label">{editing ? t("Save Changes") : t("Create Track")}</span>
-      </button>
+      <Button href={`${base}/`} variant="secondary">
+        {t("Cancel")}
+      </Button>
+      <Button form="track-form" icon={editing ? checkOutline : plusOutline} disabled={busy}>
+        {editing ? t("Save Changes") : t("Create Track")}
+      </Button>
     </div>
   );
   return (
@@ -126,30 +126,24 @@ export default function TrackForm({
                 </div>
               )}
               <div className="space-y-6">
-                <div>
-                  <label className={label} htmlFor="id_name">
-                    {tc("place", "Name")}
-                  </label>
-                  <input
-                    type="text"
-                    name="name"
-                    id="id_name"
-                    defaultValue={track.name}
-                    className={`w-full border ${errors.name === undefined ? "border-border" : "border-danger"} rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-primary`}
-                    placeholder={t("e.g., RPG, Board Games, LARP")}
-                    aria-invalid={errors.name !== undefined}
-                    aria-describedby={errors.name === undefined ? undefined : "id_name_error"}
-                  />
-                  {errors.name !== undefined && (
-                    <p id="id_name_error" className="mt-1 text-sm text-danger">
-                      {errors.name}
-                    </p>
-                  )}
-                </div>
+                <FieldScope name="name" error={errors.name}>
+                  <div>
+                    <Label bare className={label}>
+                      {tc("place", "Name")}
+                    </Label>
+                    <Input
+                      bare
+                      defaultValue={track.name}
+                      className={`w-full border ${errors.name === undefined ? "border-border" : "border-danger"} rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-primary`}
+                      placeholder={t("e.g., RPG, Board Games, LARP")}
+                    />
+                    <FieldError bare className="mt-1 text-sm text-danger" />
+                  </div>
+                </FieldScope>
                 <div>
                   <label className="flex items-center gap-2 cursor-pointer">
-                    <input
-                      type="checkbox"
+                    <Checkbox
+                      bare
                       name="is_public"
                       id="id_is_public"
                       defaultChecked={track.isPublic}
