@@ -3,6 +3,7 @@ import { flushSync } from "react-dom";
 
 import type { Day } from "./schedule";
 
+import { Pressable } from "../../tessera/Button";
 import { Icon } from "../Icon";
 import { chevronDownMini } from "../icons";
 
@@ -82,8 +83,7 @@ export function DayFold({
   block?: boolean;
 }) {
   return (
-    <button
-      type="button"
+    <Pressable
       className={`items-center gap-2 rounded-md px-2 py-1 text-left text-sm font-bold uppercase tracking-wide text-foreground-secondary transition-colors hover:bg-foreground/5 hover:text-foreground active:scale-100! ${block ? "flex w-full" : "inline-flex"}`}
       aria-controls={controls}
       aria-expanded={open}
@@ -100,6 +100,6 @@ export function DayFold({
       >
         <Icon icon={chevronDownMini} className="size-4" />
       </span>
-    </button>
+    </Pressable>
   );
 }

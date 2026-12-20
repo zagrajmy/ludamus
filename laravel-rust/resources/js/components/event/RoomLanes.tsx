@@ -2,6 +2,7 @@ import { memo, useLayoutEffect, useMemo, useRef } from "react";
 
 import { useT } from "../../i18n";
 import { mountRoomLanes } from "../../room-lanes";
+import { Pressable } from "../../tessera/Button";
 import { Avatar } from "../Avatar";
 import { GuildMark } from "../GuildMark";
 import { Icon } from "../Icon";
@@ -291,8 +292,7 @@ function placementRules(rows: Row[], cells: Cell[], rooms: Room[]): string {
 /** Django's `components/day-fold-toggle.html`; room-lanes.ts folds the day it names. */
 function DayToggle({ day, bar = false }: { day: Day; bar?: boolean }) {
   return (
-    <button
-      type="button"
+    <Pressable
       className="inline-flex items-center gap-2 rounded-md px-2 py-1 text-left text-sm font-bold uppercase tracking-wide text-foreground-secondary transition-colors hover:bg-foreground/5 hover:text-foreground active:scale-100!"
       data-day-fold=""
       data-room-lanes-day-current={bar ? "" : undefined}
@@ -311,7 +311,7 @@ function DayToggle({ day, bar = false }: { day: Day; bar?: boolean }) {
       <span className="day-fold-chevron ms-auto text-foreground-muted print:hidden">
         <Icon icon={chevronDownMini} className="w-4 h-4" />
       </span>
-    </button>
+    </Pressable>
   );
 }
 

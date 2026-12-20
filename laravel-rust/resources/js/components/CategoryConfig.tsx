@@ -4,6 +4,13 @@ import type { CategoryPromotionMode as PromotionMode } from "../generated/Catego
 import type { CategorySessionField as PickerField } from "../generated/CategorySessionField";
 import type { SessionFieldRequirement as Requirement } from "../generated/SessionFieldRequirement";
 
+import { Pressable } from "../tessera/Button";
+import { Field } from "../tessera/Field";
+import { HiddenInput, Input } from "../tessera/Input";
+import { Legend } from "../tessera/Label";
+import { ChoiceList, ChoiceOption } from "../tessera/Radio";
+import { Select } from "../tessera/Select";
+import { ToggleButton } from "../tessera/Toggle";
 import { Icon } from "./Icon";
 import { chevronDownMini, chevronUpMini, plusMini, plusOutline, xMarkMini } from "./icons";
 
@@ -59,49 +66,32 @@ export function WaitingList({
         </p>
         <div className="space-y-6">
           <fieldset>
-            <legend className="block text-sm font-medium text-foreground-secondary mb-2">
-              {t("When a seat becomes available")}
-            </legend>
-            <div className="space-y-2">
-              {choices.map(([value, label]) => (
-                <label key={value} className="flex items-center gap-2 text-sm">
-                  <input
-                    type="radio"
-                    name="promotion_mode"
-                    value={value}
-                    checked={chosen === value}
-                    onChange={() => setChosen(value)}
-                  />
+            <Legend>{t("When a seat becomes available")}</Legend>
+            <ChoiceList>
+              {choices.map(([value, label], index) => (
+                <ChoiceOption
+                  key={value}
+                  type="radio"
+                  id={`id_promotion_mode_${index}`}
+                  name="promotion_mode"
+                  value={value}
+                  checked={chosen === value}
+                  onChange={() => setChosen(value)}
+                >
                   {label}
-                </label>
+                </ChoiceOption>
               ))}
-            </div>
+            </ChoiceList>
           </fieldset>
           <div hidden={chosen !== "offer_claim"}>
-            <label
-              htmlFor="id_offer_claim_window_minutes"
-              className="block text-sm font-medium text-foreground-secondary mb-1"
-            >
-              {t("Time to confirm the seat")}
-            </label>
-            <input
-              type="number"
+            <Field
               name="offer_claim_window_minutes"
-              id="id_offer_claim_window_minutes"
-              min={1}
-              max={10080}
-              defaultValue={minutes}
-              aria-invalid={error !== undefined}
-              aria-describedby="id_offer_claim_window_minutes_help"
-              className="w-40 border border-border aria-invalid:border-danger rounded-lg px-4 py-2"
-            />
-            <p
-              id="id_offer_claim_window_minutes_help"
-              className="mt-1 text-sm text-foreground-muted"
+              label={t("Time to confirm the seat")}
+              help={t("Minutes before an unconfirmed seat goes to the next person.")}
+              error={error}
             >
-              {t("Minutes before an unconfirmed seat goes to the next person.")}
-            </p>
-            {error !== undefined && <p className="mt-1 text-sm text-danger">{error}</p>}
+              <Input type="number" min={1} max={10080} defaultValue={String(minutes)} />
+            </Field>
           </div>
         </div>
       </div>
@@ -126,7 +116,8 @@ export function Durations({ t, initial }: { t: T; initial: string[] }) {
           {t("Define how long sessions of this category can be.")}
         </p>
         <div className="flex items-center gap-2 mb-4">
-          <input
+          <Input
+            bare
             type="number"
             id="duration-hours"
             min={0}
@@ -137,7 +128,8 @@ export function Durations({ t, initial }: { t: T; initial: string[] }) {
             className={STEPPER}
           />
           <span className="text-sm text-foreground-muted">{t("h")}</span>
-          <input
+          <Input
+            bare
             type="number"
             id="duration-minutes"
             min={0}
@@ -148,15 +140,14 @@ export function Durations({ t, initial }: { t: T; initial: string[] }) {
             className={STEPPER}
           />
           <span className="text-sm text-foreground-muted">{t("min")}</span>
-          <button
-            type="button"
+          <Pressable
             id="add-duration-btn"
             onClick={add}
             className="btn btn-primary text-sm flex items-center"
           >
             <Icon icon={plusOutline} className="w-4 h-4 mr-1" />
             {t("Add")}
-          </button>
+          </Pressable>
         </div>
         <div id="durations-list" className="space-y-2">
           {durations.length === 0 && (
@@ -171,15 +162,14 @@ export function Durations({ t, initial }: { t: T; initial: string[] }) {
               className="flex items-center justify-between py-2 px-3 bg-bg-tertiary rounded-lg"
             >
               <span className="text-sm text-foreground-secondary">{durationLabel(iso)}</span>
-              <input type="hidden" name="durations" value={iso} />
-              <button
-                type="button"
+              <HiddenInput name="durations" value={iso} />
+              <Pressable
                 aria-label={`${t("Remove")} ${durationLabel(iso)}`}
                 onClick={() => setDurations(durations.filter((other) => other !== iso))}
                 className="text-foreground-muted hover:text-danger transition"
               >
                 <Icon icon={xMarkMini} className="w-4 h-4" />
-              </button>
+              </Pressable>
             </div>
           ))}
         </div>
@@ -242,7 +232,8 @@ export function SessionFieldPicker({
     setOrder(next);
   };
   const select = (field: PickerField) => (
-    <select
+    <Select
+      bare
       name={`session_field_${field.id}`}
       data-field-select=""
       className="hidden"
@@ -252,7 +243,7 @@ export function SessionFieldPicker({
       <option value="none">{t("Not included")}</option>
       {field.canBeRequired && <option value="required">{t("Required")}</option>}
       <option value="optional">{t("Optional")}</option>
-    </select>
+    </Select>
   );
   const heading = (label: string, count: number, extra: string) => (
     <div className={`flex items-center gap-2 mb-2${extra}`}>
@@ -280,7 +271,7 @@ export function SessionFieldPicker({
             )}
           </p>
         )}
-        <input type="hidden" name="session_field_order" value={order.join(",")} />
+        <HiddenInput name="session_field_order" value={order.join(",")} />
         <div id="session-fields-list" className="space-y-2">
           {heading(t("Chosen"), chosen.length, "")}
           <div className="chosen-list space-y-2 min-h-[2rem]">
@@ -299,43 +290,39 @@ export function SessionFieldPicker({
                   {select(field)}
                   <div className="field-controls flex items-center gap-1">
                     {field.canBeRequired ? (
-                      <button
-                        type="button"
-                        aria-pressed={required}
-                        onClick={() => choose(field, required ? "optional" : "required")}
+                      <ToggleButton
+                        pressed={required}
+                        onPressedChange={() => choose(field, required ? "optional" : "required")}
                         className={`toggle-req ${required ? BADGE_ON : BADGE_OFF} transition`}
                       >
                         {required ? t("Required") : t("Optional")}
-                      </button>
+                      </ToggleButton>
                     ) : (
                       <span className={`optional-label ${BADGE_OFF}`}>{t("Optional")}</span>
                     )}
-                    <button
-                      type="button"
+                    <Pressable
                       aria-label={`${t("Move up")}: ${field.name}`}
                       disabled={index === 0}
                       onClick={() => move(index, -1)}
                       className={MOVE}
                     >
                       <Icon icon={chevronUpMini} className="w-4 h-4" />
-                    </button>
-                    <button
-                      type="button"
+                    </Pressable>
+                    <Pressable
                       aria-label={`${t("Move down")}: ${field.name}`}
                       disabled={index === chosen.length - 1}
                       onClick={() => move(index, 1)}
                       className={MOVE}
                     >
                       <Icon icon={chevronDownMini} className="w-4 h-4" />
-                    </button>
-                    <button
-                      type="button"
+                    </Pressable>
+                    <Pressable
                       aria-label={`${t("Remove")}: ${field.name}`}
                       onClick={() => choose(field, "none")}
                       className="remove-field p-1 text-foreground-muted hover:text-danger transition"
                     >
                       <Icon icon={xMarkMini} className="w-4 h-4" />
-                    </button>
+                    </Pressable>
                   </div>
                 </div>
               );
@@ -350,14 +337,13 @@ export function SessionFieldPicker({
                 </span>
                 {select(field)}
                 <div className="field-controls flex items-center gap-1">
-                  <button
-                    type="button"
+                  <Pressable
                     aria-label={`${t("Add")}: ${field.name}`}
                     onClick={() => choose(field, field.canBeRequired ? "required" : "optional")}
                     className="add-field p-1 text-foreground-muted hover:text-primary transition"
                   >
                     <Icon icon={plusMini} className="w-4 h-4" />
-                  </button>
+                  </Pressable>
                 </div>
               </div>
             ))}

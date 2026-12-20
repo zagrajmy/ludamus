@@ -1,9 +1,13 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 
 import { useT } from "../../i18n";
+import { Button, DialogCloseButton } from "../../tessera/Button";
+import { Dialog } from "../../tessera/Dialog";
+import { Input } from "../../tessera/Input";
+import { Label } from "../../tessera/Label";
 import { CsrfField } from "../CsrfField";
 import { Icon } from "../Icon";
-import { checkCircleMini, keyMini, xMarkMini } from "../icons";
+import { checkCircleMini, keyMini } from "../icons";
 
 const PARAM = "enter-code";
 
@@ -23,21 +27,7 @@ function setParam(on: boolean) {
 /** Django's anonymous-mode box on the event page, and the dialog that swaps the code. */
 export function AnonymousMode({ code }: { code: string }) {
   const { t } = useT();
-  const dialog = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(wantsDialog);
-
-  useEffect(() => {
-    const element = dialog.current;
-    if (element === null) {
-      return;
-    }
-    if (open && !element.open) {
-      element.showModal();
-    }
-    if (!open && element.open) {
-      element.close();
-    }
-  }, [open]);
 
   const show = (next: boolean) => {
     setOpen(next);
@@ -73,52 +63,36 @@ export function AnonymousMode({ code }: { code: string }) {
           </a>
         </div>
       </div>
-      <dialog
-        ref={dialog}
+      <Dialog
         id="anonymousCodeModal"
-        className="modal p-0"
-        aria-labelledby="anonymousCodeModal-title"
-        onCancel={(event) => {
-          event.preventDefault();
-          show(false);
-        }}
-        onClick={(event) => {
-          if (event.target === event.currentTarget) {
-            show(false);
-          }
-        }}
+        open={open}
+        onClose={() => show(false)}
+        labelledBy="anonymousCodeModal-title"
+        className="p-0"
       >
         <div className="px-6 py-4 border-b border-border flex items-center justify-between">
           <h3 id="anonymousCodeModal-title" className="font-semibold text-foreground">
             {t("Enter Different Code")}
           </h3>
-          <button
-            type="button"
-            className="icon-btn icon-btn-clear size-11 shrink-0 justify-center"
-            aria-label={t("Close")}
-            onClick={() => show(false)}
-          >
-            <Icon icon={xMarkMini} className="w-5 h-5" />
-          </button>
+          <DialogCloseButton dialogId="anonymousCodeModal" onClick={() => show(false)} />
         </div>
         <form method="post" action="/anonymous/do/load">
           <div className="px-6 py-4">
             <CsrfField />
             <div className="mb-3">
-              <label
+              <Label
+                bare
                 htmlFor="modalCode"
                 className="block text-sm font-medium text-foreground-secondary mb-1"
               >
                 {t("Anonymous Code")}
-              </label>
-              <input
-                type="text"
+              </Label>
+              <Input
                 id="modalCode"
                 name="code"
                 placeholder={t("Enter your code")}
                 maxLength={6}
                 required
-                className="w-full px-3 py-2 text-base sm:text-sm rounded-lg border border-border bg-bg-secondary text-foreground placeholder:text-foreground-muted"
               />
               <p className="text-xs mt-1 text-foreground-muted">
                 {t("This will replace your current anonymous session")}
@@ -126,15 +100,13 @@ export function AnonymousMode({ code }: { code: string }) {
             </div>
           </div>
           <div className="modal-footer-lg px-6 pt-4 border-t border-border flex justify-end gap-2">
-            <button type="button" className="btn btn-secondary" onClick={() => show(false)}>
+            <Button type="button" variant="secondary" size="btn" onClick={() => show(false)}>
               {t("Cancel")}
-            </button>
-            <button type="submit" className="btn btn-primary">
-              {t("Switch to This Code")}
-            </button>
+            </Button>
+            <Button size="btn">{t("Switch to This Code")}</Button>
           </div>
         </form>
-      </dialog>
+      </Dialog>
     </>
   );
 }

@@ -13,23 +13,24 @@ import { CsrfField } from "../../components/CsrfField";
 import { Icon } from "../../components/Icon";
 import {
   calendarOutline,
-  clipboardDocumentOutline,
+  clipboardDocumentSolid,
   clockOutline,
   exclamationTriangleOutline,
 } from "../../components/icons";
 import { StatusBadge } from "../../components/StatusBadge";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout, TabShell } from "../../layouts/Panel";
-import { CopyChip } from "../../tessera/Copy";
+import { Button } from "../../tessera/Button";
+import { Checkbox } from "../../tessera/Checkbox";
+import { Copy, CopyChip } from "../../tessera/Copy";
+import { HiddenInput } from "../../tessera/Input";
+import { Label } from "../../tessera/Label";
+import { Select } from "../../tessera/Select";
 import { timetableTabs } from "../../timetable-tabs";
 
 type Tr = Translate;
 
 const th = "py-2 pr-4 font-medium text-foreground-secondary";
-const button =
-  "inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium";
-const secondary = `${button} border border-border bg-bg-secondary hover:bg-bg-tertiary`;
-const primary = `${button} bg-primary text-white hover:opacity-90`;
 
 /** Django's `components/stat_card.html`. */
 function Stat({
@@ -228,19 +229,6 @@ function useConfirm(slug: string, facilitator: number, track: number, next: stri
     );
 }
 
-function CopyButton({ text, label }: { text: string; label: string }) {
-  return (
-    <button
-      type="button"
-      className={`${secondary} w-auto`}
-      onClick={() => void navigator.clipboard.writeText(text)}
-    >
-      <Icon icon={clipboardDocumentOutline} className="size-4" />
-      {label}
-    </button>
-  );
-}
-
 function Group({
   group,
   confirm,
@@ -261,16 +249,20 @@ function Group({
         )}
         {group.confirmableCount > 0 && (
           <span className="ml-auto flex items-center gap-2">
-            <CopyButton text={group.copyText} label={t("Copy details")} />
-            <button
+            <Copy text={group.copyText} className="w-auto">
+              <Icon icon={clipboardDocumentSolid} className="size-4" />
+              {t("Copy details")}
+            </Copy>
+            <Button
               type="button"
-              className={secondary}
+              variant="secondary"
+              size="sm"
               onClick={() =>
                 confirm({ scope: "email", contact_email: group.contactEmail, confirmed: "true" })
               }
             >
               {n("Confirm this one", "Confirm these %(count)s", group.confirmableCount)}
-            </button>
+            </Button>
           </span>
         )}
       </div>
@@ -288,10 +280,10 @@ function Group({
               className="flex items-start gap-2.5 rounded-xl px-2.5 py-2 hover:bg-bg-tertiary"
             >
               {session.isScheduled && (
-                <input
+                <Checkbox
                   // Left to the browser while the write is in flight; the answer remounts it.
                   key={String(session.isConfirmed)}
-                  type="checkbox"
+                  bare
                   className="mt-0.5 size-4 accent-primary"
                   aria-label={t("Schedule confirmed")}
                   defaultChecked={session.isConfirmed}
@@ -383,10 +375,10 @@ function Card({
               </span>
               <form method="post" action={action("unassign-organizer")}>
                 <CsrfField />
-                <input type="hidden" name="next" value={next} />
-                <button type="submit" className={secondary}>
+                <HiddenInput name="next" value={next} />
+                <Button variant="secondary" size="sm">
                   {t("Step down")}
-                </button>
+                </Button>
               </form>
             </>
           ) : (
@@ -394,21 +386,20 @@ function Card({
               <span className="text-warning-text">{t("Nobody handles this facilitator")}</span>
               <form method="post" action={action("assign-organizer")}>
                 <CsrfField />
-                <input type="hidden" name="next" value={next} />
-                <button type="submit" className={primary}>
-                  {t("Take this on")}
-                </button>
+                <HiddenInput name="next" value={next} />
+                <Button size="sm">{t("Take this on")}</Button>
               </form>
             </>
           )}
           {facilitator.scheduledCount > 0 && !done && (
-            <button
+            <Button
               type="button"
-              className={secondary}
+              variant="secondary"
+              size="sm"
               onClick={() => confirm({ scope: "facilitator", confirmed: "true" })}
             >
               {t("Confirm everything")}
-            </button>
+            </Button>
           )}
         </span>
       </summary>
@@ -491,9 +482,9 @@ function BlockView({
           <p className="max-w-prose text-sm text-foreground-muted">
             {t("Confirmations show up here once you place this track's program items.")}
           </p>
-          <a className={primary} href={`/panel/event/${slug}/timetable/`}>
+          <Button href={`/panel/event/${slug}/timetable/`} size="sm">
             {t("Open the schedule")}
-          </a>
+          </Button>
         </div>
       )}
       <OrphanWarning count={view.withoutFacilitatorCount} slug={slug} tr={tr} />
@@ -536,13 +527,13 @@ export default function TimetableConfirmations({
         <div className="mb-5 flex flex-wrap items-center gap-3">
           {tracks.length > 0 && (
             <form method="get" action={base} className="flex items-center gap-2">
-              <label htmlFor="confirmations-track" className="text-sm text-foreground-muted">
+              <Label bare htmlFor="confirmations-track" className="text-sm text-foreground-muted">
                 {t("Track:")}
-              </label>
-              <select
+              </Label>
+              <Select
                 id="confirmations-track"
                 name="track"
-                className="h-9 rounded-lg border border-border bg-bg-secondary px-3 text-sm sm:w-56"
+                className="h-9 sm:w-56"
                 value={picked}
                 onChange={(event) => {
                   setPicked(event.currentTarget.value);
@@ -556,7 +547,7 @@ export default function TimetableConfirmations({
                     {option.name}
                   </option>
                 ))}
-              </select>
+              </Select>
             </form>
           )}
         </div>

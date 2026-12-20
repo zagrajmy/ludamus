@@ -6,6 +6,9 @@ import type { TimetableGrid as GridData } from "../../generated/TimetableGrid";
 import type { TimetableGridDay as Day } from "../../generated/TimetableGridDay";
 import type { Translate } from "../../i18n";
 
+import { Pressable } from "../../tessera/Button";
+import { Label } from "../../tessera/Label";
+import { Range } from "../../tessera/Range";
 import { Icon } from "../Icon";
 import { chevronLeftMini, chevronRightMini, lockClosedMini } from "../icons";
 
@@ -51,8 +54,7 @@ function SessionBlock({
     "--lane-width": `${block.laneWidth}%`,
   };
   return (
-    <button
-      type="button"
+    <Pressable
       className={`timetable-session absolute flex flex-col text-left rounded-md overflow-hidden cursor-pointer border text-xs opacity-85 hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${tone.surface}`}
       draggable
       data-session-pk={block.sessionId}
@@ -86,7 +88,7 @@ function SessionBlock({
           {block.duration} min
         </div>
       </div>
-    </button>
+    </Pressable>
   );
 }
 
@@ -223,42 +225,39 @@ function Pager({
 }) {
   return (
     <div className="mb-4 flex items-center gap-2">
-      <label htmlFor="timetable-room-page" className="text-sm text-foreground-muted">
+      <Label bare htmlFor="timetable-room-page" className="text-sm text-foreground-muted">
         {t("Rooms %(first)s–%(last)s of %(total)s", {
           first: grid.firstSpaceNumber,
           last: grid.lastSpaceNumber,
           total: grid.totalSpaces,
         })}
-      </label>
-      <button
-        type="button"
+      </Label>
+      <Pressable
         className="icon-btn"
         disabled={grid.page === 1}
         onClick={() => goTo(grid.page - 1)}
       >
         <Icon icon={chevronLeftMini} className="size-4" />
         <span className="sr-only">{t("Previous rooms")}</span>
-      </button>
-      <input
-        type="range"
+      </Pressable>
+      <Range
         id="timetable-room-page"
         name="room_page"
         min={1}
         max={grid.totalPages}
         step={1}
         defaultValue={grid.page}
-        className="range w-40 max-w-full"
+        className="w-40 max-w-full"
         onChange={(event) => goTo(Number(event.currentTarget.value))}
       />
-      <button
-        type="button"
+      <Pressable
         className="icon-btn"
         disabled={grid.page === grid.totalPages}
         onClick={() => goTo(grid.page + 1)}
       >
         <Icon icon={chevronRightMini} className="size-4" />
         <span className="sr-only">{t("Next rooms")}</span>
-      </button>
+      </Pressable>
     </div>
   );
 }
