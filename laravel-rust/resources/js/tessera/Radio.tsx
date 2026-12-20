@@ -1,6 +1,10 @@
 import type { ComponentProps, CSSProperties, ReactNode } from "react";
 
 import { cx, look } from "./cx";
+import { FieldError, FieldScope, HelpText } from "./Field";
+import { errorId, helpId } from "./field-context";
+import { HiddenInput } from "./Input";
+import { Legend } from "./Label";
 
 type RadioProps = Omit<ComponentProps<"input">, "type"> & {
   /** The page's own classes are the look: its Django template writes this radio by hand. */
@@ -106,17 +110,20 @@ export function ChoiceButton({
  */
 export function ChoiceList({
   invalid = false,
+  toggle = false,
   describedBy,
   children,
 }: {
   /** Django's `has_errors`: the group is `aria-invalid` and its boxes take the danger border. */
   invalid?: boolean;
+  /** Django's `toggle`: a short row of `ChoiceButton`s, wrapped, rather than one option a row. */
+  toggle?: boolean;
   describedBy?: string;
   children: ReactNode;
 }) {
   return (
     <div
-      className="mt-2 space-y-1"
+      className={cx("mt-2", toggle ? "flex flex-wrap gap-2" : "space-y-1")}
       aria-invalid={invalid || undefined}
       aria-describedby={describedBy}
     >
@@ -149,5 +156,79 @@ export function ChoiceOption({
       />
       <span className="ml-2 text-sm text-foreground">{children}</span>
     </label>
+  );
+}
+
+export type ChoiceFieldOption = { value: string; label: ReactNode };
+
+/**
+ * Django's `{% tessera_field %}` for a radio or checkbox group (`render_multi_choice_field`): a
+ * `<fieldset>` named by its legend, the options (as `ChoiceButton`s with `toggle`), then the help
+ * text and the error. A radio group with an answer picked marks no requirement, since it cannot be
+ * left empty; a required radio group with one option is not asked (`_sole_choice_input`).
+ */
+export function ChoiceField({
+  type,
+  name,
+  label,
+  options,
+  checked = [],
+  toggle = false,
+  required = false,
+  help,
+  error,
+  className,
+}: {
+  type: "radio" | "checkbox";
+  name: string;
+  label: ReactNode;
+  options: ChoiceFieldOption[];
+  /** The values picked when the page loads. */
+  checked?: readonly string[];
+  toggle?: boolean;
+  required?: boolean;
+  help?: string;
+  error?: string | undefined;
+  /** Django's `extra_class`: page layout around the field. */
+  className?: string;
+}) {
+  if (type === "radio" && required && options.length === 1) {
+    return <HiddenInput name={name} value={options[0].value} />;
+  }
+  const answered = type === "radio" && options.some((option) => checked.includes(option.value));
+  const id = `id_${name}`;
+  const shown = error === undefined ? help : undefined;
+  return (
+    <FieldScope name={name} required={required} help={shown} error={error}>
+      <div className={cx("flex gap-y-0.5 not-last:mb-4 flex-col", className)}>
+        <fieldset>
+          <Legend required={required && !answered}>{label}</Legend>
+          <ChoiceList
+            toggle={toggle}
+            describedBy={error === undefined ? (shown && helpId(id)) || undefined : errorId(id)}
+          >
+            {options.map((option, at) => {
+              const own = {
+                id: `${id}_${at}`,
+                name,
+                value: option.value,
+                defaultChecked: checked.includes(option.value),
+              };
+              return toggle ? (
+                <ChoiceButton key={option.value} {...own} type={type}>
+                  {option.label}
+                </ChoiceButton>
+              ) : (
+                <ChoiceOption key={option.value} {...own} type={type}>
+                  {option.label}
+                </ChoiceOption>
+              );
+            })}
+          </ChoiceList>
+          <HelpText />
+          <FieldError />
+        </fieldset>
+      </div>
+    </FieldScope>
   );
 }

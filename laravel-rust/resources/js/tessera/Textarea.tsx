@@ -4,6 +4,8 @@ import { Textarea as TextArea } from "@ui-sdk/react/textarea";
 
 import { cx, look } from "./cx";
 import { useControl } from "./field-context";
+import { type InplaceShape, inplaceLook } from "./Inplace";
+import { LEGACY_FIELD_LOOK } from "./Input";
 
 const LOOK =
   "w-full px-3 py-2 rounded-lg border border-border aria-invalid:border-danger bg-bg-secondary text-foreground placeholder:text-foreground-muted disabled:opacity-50 disabled:cursor-not-allowed";
@@ -16,7 +18,11 @@ export type TextareaProps = Omit<
 > & {
   className?: string;
   monospace?: boolean;
-  /** The page's own classes are the look: its Django template writes this textarea by hand. */
+  /** `legacy`: Django's pre-Tessera field (`LEGACY_FIELD_LOOK`). */
+  look?: "tessera" | "legacy";
+  /** Django's `{% tessera_inplace %}` textarea: dressed as the text it writes. */
+  inplace?: Extract<InplaceShape, "textarea">;
+  /** The page's own classes are the whole look (the Markdown editor's mirror). */
   bare?: boolean;
 };
 
@@ -24,13 +30,20 @@ export type TextareaProps = Omit<
  * Django's `components/textarea.html`, four rows unless told otherwise. The Markdown editor is
  * `components/MarkdownTextarea`, which wraps this.
  */
-export function Textarea({ rows = 4, monospace = false, className, bare, ...rest }: TextareaProps) {
+export function Textarea({
+  rows = 4,
+  monospace = false,
+  look: shape = "tessera",
+  inplace,
+  className,
+  bare,
+  ...rest
+}: TextareaProps) {
   const props = useControl(rest);
-  return (
-    <TextArea
-      {...props}
-      rows={rows}
-      className={look(cx(LOOK, monospace ? MONOSPACE : PROSE), className, bare)}
-    />
-  );
+  const own = inplace
+    ? inplaceLook(inplace)
+    : shape === "legacy"
+      ? cx(LEGACY_FIELD_LOOK, monospace && "font-mono")
+      : cx(LOOK, monospace ? MONOSPACE : PROSE);
+  return <TextArea {...props} rows={rows} className={look(own, className, bare)} />;
 }

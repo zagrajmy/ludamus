@@ -67,13 +67,7 @@ export default function ProposalSettings({
                   label={t("Proposal Description")}
                   help={t("Shown above every step of the proposal form.")}
                 >
-                  <MarkdownTextarea
-                    id="id_proposal_description"
-                    name="proposal_description"
-                    defaultValue={settings.description}
-                    describedBy="id_proposal_description_help"
-                    published
-                  />
+                  <MarkdownTextarea defaultValue={settings.description} published />
                 </Field>
               </div>
             </div>

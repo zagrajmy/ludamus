@@ -1,11 +1,13 @@
-import type { MouseEvent, ReactNode } from "react";
-
 import { Link } from "@inertiajs/react";
+import { createContext, type MouseEvent, type ReactNode, useContext } from "react";
 
 import { Icon, type IconData } from "../components/Icon";
 import { cx } from "./cx";
 
 type Variant = "underline" | "segment";
+
+/** Django's `tabs.py` puts the variant in the context once; each `{% tab %}` reads it. */
+const VariantContext = createContext<Variant>("underline");
 
 const TAB = {
   underline:
@@ -35,16 +37,18 @@ export function Tabs({
 }) {
   if (variant === "segment") {
     return (
-      <nav
-        role="tablist"
-        aria-label={label}
-        className={cx(
-          "inline-flex items-stretch gap-0.5 rounded-2xl border border-border bg-bg-tertiary p-1",
-          className,
-        )}
-      >
-        {children}
-      </nav>
+      <VariantContext value={variant}>
+        <nav
+          role="tablist"
+          aria-label={label}
+          className={cx(
+            "inline-flex items-stretch gap-0.5 rounded-2xl border border-border bg-bg-tertiary p-1",
+            className,
+          )}
+        >
+          {children}
+        </nav>
+      </VariantContext>
     );
   }
   return (
@@ -60,16 +64,19 @@ export function Tabs({
   );
 }
 
+const modified = (event: MouseEvent) =>
+  event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
+
 /**
- * Django's `{% tab %}`: one tab of `Tabs`, a link to the tab's page, an Inertia visit. A tab that
- * switches a view in place (`pushState`) passes `onClick` and calls `preventDefault()`, which
- * stops the visit.
+ * Django's `{% tab %}`: one tab of `Tabs`, in its variant, a link to the tab's page, an Inertia
+ * visit. A tab that switches a view in place (`pushState`) passes `onClick` and calls
+ * `preventDefault()`, which stops the visit; a modified click (a new tab, a new window) never
+ * reaches `onClick`, so the browser opens the address.
  */
 export function Tab({
   tabKey,
   href,
   active,
-  variant = "underline",
   icon,
   onClick,
   children,
@@ -77,11 +84,11 @@ export function Tab({
   tabKey: string;
   href: string;
   active: boolean;
-  variant?: Variant;
   icon?: IconData;
   onClick?: (event: MouseEvent) => void;
   children: ReactNode;
 }) {
+  const variant = useContext(VariantContext);
   return (
     <Link
       href={href}
@@ -89,7 +96,7 @@ export function Tab({
       aria-selected={active}
       data-tab={tabKey}
       className={TAB[variant]}
-      onClick={onClick}
+      onClick={onClick && ((event) => modified(event) || onClick(event))}
     >
       {icon && <Icon icon={icon} className="w-4 h-4" />}
       {children}

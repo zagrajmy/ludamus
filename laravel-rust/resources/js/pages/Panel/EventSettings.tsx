@@ -10,13 +10,12 @@ import type { ShellProps } from "../../layouts/Shell";
 import { CoverDesignerLink } from "../../components/CoverDesignerLink";
 import { checkOutline, trashMini } from "../../components/icons";
 import { MarkdownTextarea } from "../../components/MarkdownTextarea";
-import { required } from "../../components/RequiredMark";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout, TabShell, settingsTabs } from "../../layouts/Panel";
 import { Button } from "../../tessera/Button";
 import { Checkbox } from "../../tessera/Checkbox";
 import { Field, FieldError, FieldScope, HelpText } from "../../tessera/Field";
-import { Dropzone, HiddenFileInput, type Picked } from "../../tessera/FileInput";
+import { FileField, HiddenFileInput, type Picked } from "../../tessera/FileInput";
 import { HiddenInput, Input } from "../../tessera/Input";
 import { Label, Legend } from "../../tessera/Label";
 import { Radio } from "../../tessera/Radio";
@@ -44,9 +43,6 @@ type Props = {
 
 type Errors = Record<string, string | undefined>;
 
-const INPUT =
-  "w-full border border-border rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-primary";
-const LABEL = "block text-sm font-medium text-foreground-secondary mb-1";
 const UNPICKED: Picked = { file: null, clear: false };
 
 const choiceOf = (value: boolean | null): string => (value === null ? "" : String(value));
@@ -112,6 +108,7 @@ function TextField({
   help,
   error,
   rows,
+  required = false,
   markdown = false,
 }: {
   name: string;
@@ -120,29 +117,14 @@ function TextField({
   help?: string;
   error: string | undefined;
   rows?: number;
+  required?: boolean;
   /** Django's `MarkdownTextarea` widget. */
   markdown?: boolean;
 }) {
-  const id = `id_${name}`;
-  const describedBy =
-    [
-      help !== undefined && error === undefined ? `${id}_help` : "",
-      error !== undefined ? `${id}_error` : "",
-    ]
-      .filter(Boolean)
-      .join(" ") || undefined;
   return (
-    <Field name={name} label={label} help={help} error={error}>
+    <Field name={name} label={label} help={help} error={error} required={required}>
       {markdown ? (
-        <MarkdownTextarea
-          id={id}
-          name={name}
-          rows={rows}
-          defaultValue={value}
-          describedBy={describedBy}
-          invalid={error !== undefined}
-          published
-        />
+        <MarkdownTextarea rows={rows} defaultValue={value} published />
       ) : rows === undefined ? (
         <Input defaultValue={value} />
       ) : (
@@ -267,49 +249,41 @@ function Basics({
   return (
     <Card title={t("Basic Information")}>
       <div className="space-y-6">
-        <FieldScope name="name" error={errors.name}>
+        <FieldScope name="name" required error={errors.name}>
           <div>
-            <Label bare className={LABEL}>
-              {t("Event Name")}
-            </Label>
-            <Input bare className={INPUT} defaultValue={settings.name} />
+            <Label look="legacy">{t("Event Name")}</Label>
+            <Input look="legacy" defaultValue={settings.name} />
             <FieldError />
           </div>
         </FieldScope>
-        <FieldScope name="cover_image">
-          <div>
-            <p className={LABEL}>{t("Cover image")}</p>
-            <Dropzone
-              id="id_cover_image"
-              name="cover_image"
-              label={t("Cover image")}
-              accept={props.coverAccept}
-              initialUrl={props.coverUrl ?? ""}
-              initialName={settings.coverImageOriginalName}
-              error={errors.cover_image}
-              crop="top-and-bottom"
-              onPick={onCover}
+        <FileField
+          name="cover_image"
+          label={t("Cover image")}
+          accept={props.coverAccept}
+          initialUrl={props.coverUrl ?? ""}
+          initialName={settings.coverImageOriginalName}
+          help={t(
+            "1920×1080 (16:9) works best. We crop the top and bottom, so keep the subject in the middle and leave text out. Max 8 MB. JPG, PNG, WebP, or AVIF.",
+          )}
+          error={errors.cover_image}
+          crop="top-and-bottom"
+          onPick={onCover}
+          designer={
+            <CoverDesignerLink
+              inputId="id_cover_image"
+              locale={props.shell.locale}
+              designsUrl={`/panel/event/${props.chrome.event.slug}/settings/cover-designs/`}
               t={t}
             />
-            <HelpText>
-              {t(
-                "1920×1080 (16:9) works best. We crop the top and bottom, so keep the subject in the middle and leave text out. Max 8 MB. JPG, PNG, WebP, or AVIF.",
-              )}{" "}
-              <CoverDesignerLink
-                inputId="id_cover_image"
-                locale={props.shell.locale}
-                designsUrl={`/panel/event/${props.chrome.event.slug}/settings/cover-designs/`}
-                t={t}
-              />
-            </HelpText>
-            {/* How the designer made the cover, posted beside it; kept for the next edition. */}
-            <HiddenInput name="cover_design" />
-            <HiddenFileInput name="cover_design_assets" accept={props.coverAccept} multiple />
-          </div>
-        </FieldScope>
+          }
+        />
+        {/* How the designer made the cover, posted beside it; kept for the next edition. */}
+        <HiddenInput name="cover_design" />
+        <HiddenFileInput name="cover_design_assets" accept={props.coverAccept} multiple />
         <TextField
           name="slug"
-          label={required(t, t("Slug"))}
+          label={t("Slug")}
+          required
           value={settings.slug}
           help={t("URL identifier for this event. Must be unique.")}
           error={errors.slug}
@@ -331,26 +305,17 @@ function Basics({
           error={errors.address}
           rows={2}
         />
-        <FieldScope name="logo">
-          <div>
-            <p className={LABEL}>{t("Logo")}</p>
-            <Dropzone
-              id="id_logo"
-              name="logo"
-              label={t("Logo")}
-              accept={props.logoAccept}
-              initialUrl={props.logoUrl ?? ""}
-              initialName={settings.logoOriginalName}
-              error={errors.logo}
-              contain
-              onPick={onLogo}
-              t={t}
-            />
-            <HelpText>
-              {t("Shown on the printable schedule. Max 8 MB. JPG, PNG, WebP, AVIF, or SVG.")}
-            </HelpText>
-          </div>
-        </FieldScope>
+        <FileField
+          name="logo"
+          label={t("Logo")}
+          accept={props.logoAccept}
+          initialUrl={props.logoUrl ?? ""}
+          initialName={settings.logoOriginalName}
+          help={t("Shown on the printable schedule. Max 8 MB. JPG, PNG, WebP, AVIF, or SVG.")}
+          error={errors.logo}
+          contain
+          onPick={onLogo}
+        />
       </div>
     </Card>
   );

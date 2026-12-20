@@ -29,6 +29,7 @@ type T = (msgid: string) => string;
 
 /** Django's assign dialog: the `DiscountForm` for one facilitator without a discount. */
 function AssignDialog({
+  open,
   row,
   kinds,
   action,
@@ -36,6 +37,7 @@ function AssignDialog({
   onClose,
   t,
 }: {
+  open: boolean;
   row: DiscountRow;
   kinds: Choice[];
   action: string;
@@ -56,13 +58,7 @@ function AssignDialog({
   };
   const fieldId = (name: string) => `discount_${row.facilitatorId}_${name}`;
   return (
-    <Dialog
-      open
-      id={id}
-      className="w-[calc(100%-2rem)] max-w-md p-0"
-      labelledBy={`${id}-title`}
-      onClose={onClose}
-    >
+    <Dialog open={open} id={id} size="md" labelledBy={`${id}-title`} onClose={onClose}>
       <form method="post" action={action} onSubmit={submit}>
         <div className="px-6 pt-5 pb-4">
           <h3 id={`${id}-title`} className="font-semibold text-foreground">
@@ -118,6 +114,11 @@ export default function Discounts({
   const [assigning, setAssigning] = useState<DiscountRow | null>(
     () => rows.find((row) => row.facilitatorId === assign && !row.discount) ?? null,
   );
+  // NOTE: the dialog keeps the last row while it leaves; its exit motion snapshots it.
+  const [assigned, setAssigned] = useState(assigning);
+  if (assigning !== null && assigning !== assigned) {
+    setAssigned(assigning);
+  }
   const [removing, setRemoving] = useState<number | null>(null);
   const [syncing, setSyncing] = useState(false);
   const filtered = accreditation !== "";
@@ -292,12 +293,13 @@ export default function Discounts({
           </div>
         </div>
       )}
-      {assigning !== null && (
+      {assigned !== null && (
         <AssignDialog
-          key={assigning.facilitatorId}
-          row={assigning}
+          key={assigned.facilitatorId}
+          open={assigning !== null}
+          row={assigned}
           kinds={kinds}
-          action={`${base}/${assigning.facilitatorId}/assign/`}
+          action={`${base}/${assigned.facilitatorId}/assign/`}
           back={back}
           onClose={() => setAssigning(null)}
           t={t}

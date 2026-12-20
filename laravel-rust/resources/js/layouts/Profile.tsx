@@ -19,7 +19,7 @@ import {
 import { onDialogTraverse, pushParam } from "../dialog-history";
 import { useT } from "../i18n";
 import { BottomSheet } from "../tessera/BottomSheet";
-import { ConfirmDialog } from "../tessera/Dialog";
+import { ConfirmDialog, dismissDialog } from "../tessera/Dialog";
 import { Shell } from "./Shell";
 
 function NavLink({
@@ -183,7 +183,6 @@ export function useUrlDialog(
 ): {
   ref: RefObject<HTMLDialogElement | null>;
   open: () => void;
-  close: () => void;
   onClose: () => void;
 } {
   const ref = useRef<HTMLDialogElement>(null);
@@ -192,7 +191,6 @@ export function useUrlDialog(
     if (dialog !== null && !dialog.open) dialog.showModal();
     pushParam(key, value);
   };
-  const close = () => ref.current?.close();
   const onClose = () => {
     if (new URLSearchParams(window.location.search).get(key) === value) pushParam(key, null);
   };
@@ -205,12 +203,12 @@ export function useUrlDialog(
       if (dialog === null) return;
       const wanted = new URLSearchParams(window.location.search).get(key) === value;
       if (wanted && !dialog.open) dialog.showModal();
-      if (!wanted && dialog.open) dialog.close();
+      if (!wanted && dialog.open) dismissDialog(dialog);
     };
     sync();
     return onDialogTraverse(key, sync);
   }, [key, value, landed]);
-  return { ref, open, close, onClose };
+  return { ref, open, onClose };
 }
 
 /** Posts a form through Inertia, so the answer's flash and page arrive without a reload. */
@@ -250,8 +248,3 @@ export function useConfirm(): {
     ),
   };
 }
-
-export const DIALOG =
-  "modal w-[calc(100%-2rem)] max-w-md p-0 m-auto rounded-xl border border-border bg-bg-secondary";
-export const INPUT =
-  "w-full border border-border aria-invalid:border-danger rounded-lg px-4 py-2 bg-bg-primary focus:outline-none focus:ring-2 focus:ring-primary";

@@ -258,7 +258,7 @@ export default function TimeSlots({
         onClose={() => setOpen(false)}
         id="time-slot-create-modal"
         labelledBy="time-slot-create-modal-title"
-        className="w-[calc(100%-2rem)] max-w-md p-0"
+        size="md"
       >
         <form method="post" onSubmit={submit}>
           <div className="px-6 pt-5 pb-4">

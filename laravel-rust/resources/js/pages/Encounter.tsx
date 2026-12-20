@@ -25,8 +25,8 @@ import { translator } from "../i18n";
 import { useConfirm } from "../layouts/Profile";
 import { Shell, type ShellProps } from "../layouts/Shell";
 import { ActionDropdown, ActionDropdownItem } from "../tessera/ActionDropdown";
-import { Pressable } from "../tessera/Button";
-import { Copy, CopyChip } from "../tessera/Copy";
+import { Button, Pressable, TextAction } from "../tessera/Button";
+import { Copy } from "../tessera/Copy";
 import { Dialog } from "../tessera/Dialog";
 
 type T = Translate["t"];
@@ -69,7 +69,14 @@ function OrganizerShare({ encounter, t }: { encounter: EncounterDetail; t: T }) 
           labelledBy="qr-modal-image"
           className="rounded-2xl p-6"
         >
-          <img id="qr-modal-image" src={encounter.qrUrl} alt={t("QR Code")} className="size-64" />
+          <img
+            id="qr-modal-image"
+            src={encounter.qrUrl}
+            alt={t("QR Code")}
+            width={240}
+            height={240}
+            className="rounded-lg"
+          />
         </Dialog>
         <a href={encounter.editUrl} className="btn btn-secondary text-sm w-full text-center">
           <Icon icon={pencilSquareMini} className="h-4 w-4" />
@@ -87,10 +94,9 @@ function OrganizerShare({ encounter, t }: { encounter: EncounterDetail; t: T }) 
             });
           }}
         >
-          <Pressable type="submit" className="btn text-sm w-full text-danger hover:bg-danger-bg">
-            <Icon icon={trashMini} className="h-4 w-4" />
+          <Button variant="danger-quiet" size="btn-sm" icon={trashMini} className="w-full">
             {t("Delete encounter")}
-          </Pressable>
+          </Button>
         </form>
         {confirm.dialog}
       </div>
@@ -352,12 +358,9 @@ function SignedUp({ encounter, t }: { encounter: EncounterDetail; t: T }) {
           </Pressable>
         </div>
         <div className="text-center mt-3 pt-3 border-t border-border">
-          <Pressable
-            className="text-xs text-foreground-secondary hover:text-danger transition-colors"
-            onClick={() => post(encounter.cancelUrl)}
-          >
+          <TextAction tone="muted-danger" size="xs" onClick={() => post(encounter.cancelUrl)}>
             {t("Cancel signup")}
-          </Pressable>
+          </TextAction>
         </div>
       </div>
     </div>
@@ -532,7 +535,7 @@ export default function Encounter({
                   </div>
                   {encounter.creatorDiscord !== "" && (
                     <div className="mt-1">
-                      <CopyChip text={`@${encounter.creatorDiscord}`} />
+                      <Copy variant="chip" text={`@${encounter.creatorDiscord}`} />
                     </div>
                   )}
                 </div>

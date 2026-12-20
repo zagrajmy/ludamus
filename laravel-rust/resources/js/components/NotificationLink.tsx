@@ -82,7 +82,7 @@ export function NotificationOverlay() {
             >
               {item.title}
             </h3>
-            <DialogCloseButton dialogId={OVERLAY_ID} onClick={() => setOpen(false)} />
+            <DialogCloseButton dialogId={OVERLAY_ID} />
           </div>
           {item.body !== "" && (
             <div className="px-6 py-5 overflow-y-auto text-foreground-secondary whitespace-pre-line">

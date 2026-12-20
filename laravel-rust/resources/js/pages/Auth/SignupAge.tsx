@@ -8,7 +8,7 @@ import { Button } from "../../tessera/Button";
 import { Field, FieldError, FieldScope } from "../../tessera/Field";
 import { HiddenInput, Input } from "../../tessera/Input";
 import { Legend } from "../../tessera/Label";
-import { Radio } from "../../tessera/Radio";
+import { ChoiceList, ChoiceOption } from "../../tessera/Radio";
 
 /** Django's `user/signup_age.html`: a first sign-in names itself and answers its age range. */
 export default function SignupAge({
@@ -68,18 +68,21 @@ export default function SignupAge({
             <Input maxLength={255} defaultValue={name} />
           </Field>
           <fieldset aria-describedby={errors.age_band === null ? undefined : "id_age_band_error"}>
-            <Legend>{t("Age range")}</Legend>
-            {choices.map(([value, label]) => (
-              <Radio
-                key={value}
-                name="age_band"
-                value={value}
-                required
-                defaultChecked={chosen === value}
-              >
-                {label}
-              </Radio>
-            ))}
+            <Legend required={chosen === null}>{t("Age range")}</Legend>
+            <ChoiceList>
+              {choices.map(([value, label], at) => (
+                <ChoiceOption
+                  key={value}
+                  type="radio"
+                  id={`id_age_band_${at}`}
+                  name="age_band"
+                  value={value}
+                  defaultChecked={chosen === value}
+                >
+                  {label}
+                </ChoiceOption>
+              ))}
+            </ChoiceList>
             <FieldScope name="age_band" error={errors.age_band ?? undefined}>
               <FieldError />
             </FieldScope>

@@ -387,7 +387,6 @@ function ViewTabs({
           <Tab
             key={tab.key}
             tabKey={tab.key}
-            variant="segment"
             href={tab.href}
             active={view === tab.key}
             icon={tab.icon}

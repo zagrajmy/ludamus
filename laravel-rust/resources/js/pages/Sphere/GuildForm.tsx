@@ -69,7 +69,6 @@ function DetailsForm({
             error={errors.logo}
             contain
             onPick={setLogo}
-            t={t}
           />
           <p className="mt-1 text-xs text-foreground-muted">
             {t(

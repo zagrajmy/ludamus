@@ -9,7 +9,7 @@ import { csrfToken } from "../../csrf";
 import { useT } from "../../i18n";
 import { closeSessionDialog, releaseCards, resetScroll, suppressCard } from "../../session-morph";
 import { Button, DialogCloseButton, Pressable } from "../../tessera/Button";
-import { CopyChip } from "../../tessera/Copy";
+import { Copy } from "../../tessera/Copy";
 import { Dialog } from "../../tessera/Dialog";
 import { Avatar } from "../Avatar";
 import { FieldAnswers } from "../FieldAnswers";
@@ -59,7 +59,7 @@ function ConfirmedRow({ seat }: { seat: RosterSeat }) {
         <span className="font-medium text-foreground">{seat.name}</span>
       </div>
       <div className="flex items-center gap-2">
-        {seat.discord !== null && <CopyChip text={`@${seat.discord}`} />}
+        {seat.discord !== null && <Copy variant="chip" text={`@${seat.discord}`} />}
         {seat.me && <You />}
       </div>
     </div>
@@ -260,21 +260,6 @@ function About({ session, roster }: { session: Session; roster: Roster | null })
   );
 }
 
-function CloseButton({ dialogId, onCover }: { dialogId: string; onCover: boolean }) {
-  return (
-    <DialogCloseButton
-      dialogId={dialogId}
-      onCover={onCover}
-      onClick={(event) => {
-        const dialog = event.currentTarget.closest("dialog");
-        if (dialog !== null) {
-          closeSessionDialog(dialog);
-        }
-      }}
-    />
-  );
-}
-
 /**
  * Django's `components/cover-heading.html`: the cover with the title printed on it. The card and
  * the dialog's hero are this one component, so the card-to-dialog morph only moves and grows it.
@@ -321,7 +306,7 @@ export function CoverHeading({
         </h3>
       </div>
       <div className="absolute top-1 right-1 size-11" data-morph="close">
-        {dialogId !== undefined && <CloseButton dialogId={dialogId} onCover />}
+        {dialogId !== undefined && <DialogCloseButton dialogId={dialogId} onCover />}
       </div>
     </div>
   );
@@ -379,7 +364,7 @@ function Body({
                       <span className="text-foreground-muted/70 select-none" aria-hidden="true">
                         ·
                       </span>
-                      <CopyChip text={`@${roster.hostDiscord}`} />
+                      <Copy variant="chip" text={`@${roster.hostDiscord}`} />
                     </>
                   )}
                 </div>
@@ -537,7 +522,7 @@ export function SessionDialog({
             >
               {session.title}
             </h3>
-            <CloseButton dialogId={dialogId} onCover={false} />
+            <DialogCloseButton dialogId={dialogId} />
           </div>
           <EditPane form={editing} onCancel={() => setEditing(null)} />
         </>
@@ -551,7 +536,7 @@ export function SessionDialog({
             >
               {session.title}
             </h3>
-            <CloseButton dialogId={dialogId} onCover={false} />
+            <DialogCloseButton dialogId={dialogId} />
           </div>
           <Body session={session} roster={loaded} live={live} slug={slug} covered={false} />
         </>
@@ -926,12 +911,16 @@ function EnrollFooter({
           {enrolled ? t("You're enrolled") : t("On the waiting list")}
         </span>
         <div className="flex items-center gap-1">
-          <Pressable
-            className="btn btn-secondary text-sm"
+          <Button
+            type="button"
+            variant="secondary"
+            size="btn-sm"
+            icon={xMarkMini}
+            data-agent-confirm={confirmation || (enrolled ? t("Cancel") : t("Leave"))}
             onClick={() => void act("cancel", confirmation)}
           >
-            <Icon icon={xMarkMini} className="w-4 h-4" /> {enrolled ? t("Cancel") : t("Leave")}
-          </Pressable>
+            {enrolled ? t("Cancel") : t("Leave")}
+          </Button>
           <a href={url} className="btn btn-secondary text-sm px-2.5" title={groupLabel}>
             <Icon icon={userGroupMini} className="w-4 h-4" />
             <span className="sr-only">{groupLabel}</span>

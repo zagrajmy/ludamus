@@ -212,7 +212,6 @@ export default function SphereSettings({
                   error={errors.logo}
                   contain
                   onPick={setLogo}
-                  t={t}
                 />
               </div>
               <Heading>{t("Encounters")}</Heading>

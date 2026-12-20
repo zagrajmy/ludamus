@@ -38,9 +38,8 @@ import { BottomSheet } from "../tessera/BottomSheet";
 import { Button, DialogCloseButton, IconButton, Pressable } from "../tessera/Button";
 import { Checkbox, CheckboxField, CheckboxToggle } from "../tessera/Checkbox";
 import { TesseraCombobox } from "../tessera/Combobox";
-import { Copy, CopyChip } from "../tessera/Copy";
+import { Copy } from "../tessera/Copy";
 import { cx } from "../tessera/cx";
-import { Dialog } from "../tessera/Dialog";
 import { VisibilityIcon } from "../tessera/DynamicField";
 import { Field } from "../tessera/Field";
 import { Dropzone } from "../tessera/FileInput";
@@ -287,7 +286,6 @@ const SHELL_TABS = [
   { key: "safety", icon: shieldExclamationOutline, label: "Safety" },
 ];
 const stay = (event: MouseEvent) => event.preventDefault();
-const stayShut = () => undefined;
 
 /** Django's `tessera_form` of `design_fixtures.mock_form`. */
 function DesignForm() {
@@ -369,9 +367,6 @@ function DesignBody() {
           </span>
           <DialogCloseButton dialogId="design-dialog" />
         </div>
-        <Dialog id="design-dialog" open={false} labelledBy="design-dialog-title" onClose={stayShut}>
-          {null}
-        </Dialog>
       </Tile>
       <Tile code="{% tessera_link_tile %}">
         <div className="w-64">
@@ -413,7 +408,7 @@ function DesignBody() {
       </Tile>
       <Tile code="{% tessera_copy %}">
         <div className="flex w-56 flex-col items-center gap-4">
-          <CopyChip text="@ada" />
+          <Copy variant="chip" text="@ada" />
           <Copy text="https://ludamus.example/e/abc123/">
             <Icon icon={clipboardDocumentSolid} className="h-4 w-4 flex-shrink-0" />
             Copy link
@@ -727,17 +722,10 @@ function DesignBody() {
       </Tile>
       <Tile code='{% tabs variant="segment" %}'>
         <Tabs variant="segment">
-          <Tab tabKey="a" variant="segment" icon={listBulletOutline} href="#" active onClick={stay}>
+          <Tab tabKey="a" icon={listBulletOutline} href="#" active onClick={stay}>
             List
           </Tab>
-          <Tab
-            tabKey="b"
-            variant="segment"
-            icon={tableCellsOutline}
-            href="#"
-            active={false}
-            onClick={stay}
-          >
+          <Tab tabKey="b" icon={tableCellsOutline} href="#" active={false} onClick={stay}>
             Rooms
           </Tab>
         </Tabs>

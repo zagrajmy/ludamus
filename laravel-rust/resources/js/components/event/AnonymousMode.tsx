@@ -74,7 +74,7 @@ export function AnonymousMode({ code }: { code: string }) {
           <h3 id="anonymousCodeModal-title" className="font-semibold text-foreground">
             {t("Enter Different Code")}
           </h3>
-          <DialogCloseButton dialogId="anonymousCodeModal" onClick={() => show(false)} />
+          <DialogCloseButton dialogId="anonymousCodeModal" />
         </div>
         <form method="post" action="/anonymous/do/load">
           <div className="px-6 py-4">

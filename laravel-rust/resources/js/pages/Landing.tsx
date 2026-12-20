@@ -7,7 +7,7 @@ import { ContactCta } from "../components/ContactCta";
 import { EncounterCard, type FeedItem } from "../components/FeedCard";
 import { translator, useT } from "../i18n";
 import { Shell, type ShellProps } from "../layouts/Shell";
-import { CopyChip } from "../tessera/Copy";
+import { Copy } from "../tessera/Copy";
 import { Radio } from "../tessera/Radio";
 
 type Props = {
@@ -823,7 +823,7 @@ export default function Landing({
               {t("Run your event with Zagrajmy")}
             </a>
             <p className="mt-3 text-sm text-foreground-muted">
-              {t("or write to")} <CopyChip text={contactEmail} />
+              {t("or write to")} <Copy variant="chip" text={contactEmail} />
             </p>
           </div>
         </section>

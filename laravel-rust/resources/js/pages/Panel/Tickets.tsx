@@ -228,6 +228,7 @@ export default function Tickets({
                         <form method="post" action={`${base}/${row.id}/do/archive`}>
                           <CsrfField />
                           <Button
+                            type="submit"
                             variant="secondary"
                             size="sm"
                             onClick={(event) => {

@@ -22,7 +22,7 @@ import { translator } from "../../i18n";
 import { type Chrome, PanelLayout, TabShell } from "../../layouts/Panel";
 import { Button } from "../../tessera/Button";
 import { Checkbox } from "../../tessera/Checkbox";
-import { Copy, CopyChip } from "../../tessera/Copy";
+import { Copy } from "../../tessera/Copy";
 import { HiddenInput } from "../../tessera/Input";
 import { Label } from "../../tessera/Label";
 import { Select } from "../../tessera/Select";
@@ -243,7 +243,7 @@ function Group({
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2" data-ph-block>
         {group.contactEmail ? (
-          <CopyChip text={group.contactEmail} />
+          <Copy variant="chip" text={group.contactEmail} />
         ) : (
           <span className="text-sm italic text-warning-text">{t("No contact address")}</span>
         )}

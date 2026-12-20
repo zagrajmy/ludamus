@@ -1,0 +1,27 @@
+# Files whose Pressable or ui-sdk Button still draws a Tessera button look (btn, btn-*, icon-btn)
+# by hand, named from resources/js/. scripts/tessera-lint.mjs reads this. The list only shrinks: use
+# Button, IconButton, TextAction or another Tessera part and delete the line. Never add one.
+components/CategoryConfig.tsx
+components/ColumnPicker.tsx
+components/event/SessionDialog.tsx
+components/timetable/Grid.tsx
+pages/Design.tsx
+pages/Encounter.tsx
+pages/Enroll.tsx
+pages/Error.tsx
+pages/EventMaps.tsx
+pages/Notifications.tsx
+pages/OfferClaim.tsx
+pages/Panel/Errata.tsx
+pages/Panel/ImportLog.tsx
+pages/Panel/ImportReview.tsx
+pages/Panel/ImportRun.tsx
+pages/Panel/IntegrationForm.tsx
+pages/Panel/Venues.tsx
+pages/Profile/Claim.tsx
+pages/Profile/EmailLink.tsx
+pages/Profile/PartyDetail.tsx
+pages/Profile/PartyJoin.tsx
+pages/Profile/Safety.tsx
+pages/Sphere/GuildForm.tsx
+pages/SphereSettings.tsx

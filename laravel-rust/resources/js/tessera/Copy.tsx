@@ -1,10 +1,11 @@
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { Icon } from "../components/Icon";
 import { clipboardDocumentOutline } from "../components/icons";
 import { useT } from "../i18n";
 import { Pressable } from "./Button";
 import { cx } from "./cx";
+import { Input } from "./Input";
 
 const POPOVER =
   "pointer-events-none absolute bottom-full left-1/2 z-10 mb-2 -translate-x-1/2 whitespace-nowrap rounded-md bg-bg-secondary px-2 py-1 text-xs font-medium tracking-[0.01em] text-foreground shadow-(--shadow-card) ring-1 ring-border origin-bottom opacity-0 scale-90 translate-y-0.5 transition duration-150 ease-out data-[show]:opacity-100 data-[show]:scale-100 data-[show]:translate-y-0 data-[show]:duration-300 data-[show]:ease-spring-a-bit";
@@ -41,11 +42,13 @@ function CopyPopover({ copied }: { copied: boolean }) {
 /**
  * Django's `copy.ts`: write to the clipboard, then show the bubble for `FEEDBACK_MS`; a copy
  * while it shows starts the time again. A clipboard that is missing (an insecure context) or
- * refuses shows nothing and leaves a trace in the console. `onDone` runs when the bubble goes.
+ * refuses shows nothing and leaves a trace in the console. `onDone` runs when the bubble goes,
+ * never after the control is gone.
  */
 function useCopy(onDone?: () => void): [boolean, (text: string) => void] {
   const [copied, setCopied] = useState(false);
   const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
   const copy = (text: string) => {
     if (!("clipboard" in navigator)) {
       console.error("Clipboard API unavailable");
@@ -68,99 +71,119 @@ function useCopy(onDone?: () => void): [boolean, (text: string) => void] {
   return [copied, copy];
 }
 
-/**
- * Django's bespoke `<button class="icon-btn relative" data-copy data-copy-origin>` with
- * `tessera_copy_popover`: an icon that copies this site's `path` as a full address.
- */
-export function CopyLinkButton({
-  path,
-  label,
-  iconClassName,
-  className,
-}: {
-  path: string;
-  label: string;
-  iconClassName: string;
-  /** Django's `extra_class`: page layout around the button. */
-  className?: string;
-}) {
-  const [copied, copy] = useCopy();
-  return (
-    <button
-      type="button"
-      className={cx("icon-btn relative", className)}
-      data-ph-no-capture=""
-      title={label}
-      onClick={() => {
-        copy(`${window.location.origin}${path}`);
-      }}
-    >
-      <Icon icon={clipboardDocumentOutline} className={iconClassName} />
-      <span className="sr-only">{label}</span>
-      <CopyPopover copied={copied} />
-    </button>
-  );
-}
-
-/** Django's `tessera_copy_chip`: inline code that copies itself, with a "Copied!" bubble. */
-export function CopyChip({ text }: { text: string }) {
-  const { t } = useT();
-  const [copied, copy] = useCopy();
-  return (
-    <button
-      type="button"
-      className="icon-btn gap-1.5 px-2 py-1 text-sm"
-      title={t("Copy to clipboard")}
-      onClick={() => {
-        copy(text);
-      }}
-    >
-      <code className="text-foreground text-box-trim-both">{text}</code>
-      <Icon icon={clipboardDocumentOutline} className="shrink-0 size-4 text-foreground-muted" />
-      <span className="sr-only">{t("Copy to clipboard")}</span>
-      <CopyPopover copied={copied} />
-    </button>
-  );
-}
-
 const COPY_LOOKS = {
   button: "btn btn-secondary text-sm w-full",
   "menu-item":
     "relative w-full px-3 py-2 rounded-lg text-sm text-left text-foreground hover:bg-bg-tertiary focus-visible:bg-bg-tertiary",
+  chip: "icon-btn gap-1.5 px-2 py-1 text-sm",
+  icon: "icon-btn relative",
 } as const;
 
+type CopyProps = {
+  text: string;
+  /**
+   * `button` and `menu-item`: `{% tessera_copy %}`, the children are its icon and label.
+   * `chip`: `{% tessera_copy_chip %}`, the text as inline code. `icon`: Django's hand-written
+   * `<button class="icon-btn relative" data-copy>`, named by `label`.
+   */
+  variant?: keyof typeof COPY_LOOKS;
+  /** Prefixes this site's address, for a `text` that is a path (`data-copy-origin`). */
+  origin?: boolean;
+  /** The accessible name of a `chip` or an `icon`, and its tooltip. */
+  label?: string;
+  /** The size of an `icon`'s glyph. */
+  iconClassName?: string;
+  /** Runs when the "Copied!" bubble goes, so never after a failed copy (Django's save prompt). */
+  onDone?: () => void;
+  /** Django's `class`: page layout around the control (`w-auto`, `shrink-0`). */
+  className?: string;
+  /** Django's `autofocus`: the one thing to do next (a link shown once). */
+  autoFocus?: boolean;
+  children?: ReactNode;
+};
+
 /**
- * Django's `{% tessera_copy %}`: a control that copies `text`, drawn as a secondary button or as
- * a row of a dropdown menu, with the "Copied!" bubble. `origin` prefixes this site's address, for
- * a `text` that is a path. The children are its icon and label.
+ * Django's copy controls (`copy.ts`): a control that copies `text`, with the "Copied!" bubble.
+ * Every look is one ui-sdk button, so a browser agent sees each of them.
  */
 export function Copy({
   text,
   variant = "button",
   origin = false,
+  label,
+  iconClassName = "w-4 h-4",
   onDone,
   className,
+  autoFocus,
   children,
-}: {
-  text: string;
-  variant?: keyof typeof COPY_LOOKS;
-  origin?: boolean;
-  /** Runs when the "Copied!" bubble goes, so never after a failed copy (Django's save prompt). */
-  onDone?: () => void;
-  /** Django's `class`: page layout around the control (`w-auto`). */
-  className?: string;
-  children: ReactNode;
-}) {
+}: CopyProps) {
+  const { t } = useT();
   const [copied, copy] = useCopy(onDone);
+  const name = label ?? t("Copy to clipboard");
+  const named = variant === "chip" || variant === "icon";
   return (
     <Pressable
       className={cx(COPY_LOOKS[variant], className)}
+      title={named ? name : undefined}
+      data-ph-no-capture={variant === "icon" ? "" : undefined}
+      autoFocus={autoFocus}
       onClick={() => {
         copy(origin ? `${window.location.origin}${text}` : text);
       }}
     >
-      {children}
+      {variant === "chip" && (
+        <>
+          <code className="text-foreground text-box-trim-both">{text}</code>
+          <Icon icon={clipboardDocumentOutline} className="shrink-0 size-4 text-foreground-muted" />
+        </>
+      )}
+      {variant === "icon" && <Icon icon={clipboardDocumentOutline} className={iconClassName} />}
+      {named ? <span className="sr-only">{name}</span> : children}
       <CopyPopover copied={copied} />
     </Pressable>
+  );
+}
+
+const FIELD_LOOK =
+  "w-full min-w-0 rounded-lg border border-border bg-bg-tertiary px-3 py-2 text-sm text-foreground-muted";
+
+/**
+ * A link shown read-only with its copy button beside it: Django's party invite
+ * (`party_detail.html`) and team invitation (`sphere/panel/team.html`).
+ */
+export function CopyField({
+  url,
+  copyLabel,
+  fieldLabel,
+  autoFocus,
+  className,
+}: {
+  url: string;
+  /** The copy button's name. */
+  copyLabel: string;
+  /** The field's own name, where the template gives one. */
+  fieldLabel?: string;
+  autoFocus?: boolean;
+  /** Django's `extra_class`: page layout around the row (`mt-2`). */
+  className?: string;
+}) {
+  return (
+    <div className={cx("flex items-center gap-2", className)}>
+      <Input
+        bare
+        data-ph-no-capture=""
+        readOnly
+        aria-label={fieldLabel}
+        value={url}
+        className={FIELD_LOOK}
+      />
+      <Copy
+        variant="icon"
+        text={url}
+        label={copyLabel}
+        autoFocus={autoFocus}
+        className="shrink-0"
+      />
+    </div>
   );
 }

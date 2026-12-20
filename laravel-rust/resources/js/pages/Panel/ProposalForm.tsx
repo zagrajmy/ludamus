@@ -20,7 +20,7 @@ import { type Chrome, PanelLayout } from "../../layouts/Panel";
 import { Button } from "../../tessera/Button";
 import { Checkbox, CheckboxToggle } from "../../tessera/Checkbox";
 import { DynamicField } from "../../tessera/DynamicField";
-import { Field, FormErrors } from "../../tessera/Field";
+import { Field, FieldError, FieldScope, FormErrors } from "../../tessera/Field";
 import { FileField, type Picked } from "../../tessera/FileInput";
 import { HiddenInput, Input } from "../../tessera/Input";
 import { Label, Legend } from "../../tessera/Label";
@@ -64,37 +64,21 @@ function StepperField({
   label,
   initial,
   max,
-  invalid,
-  t,
+  error,
 }: {
   name: string;
   label: string;
   initial: string;
   max: number;
-  invalid: boolean;
-  t: T;
+  error: string | undefined;
 }) {
   return (
-    <div className="flex flex-col gap-1">
-      <Label htmlFor={`id_${name}`}>{label}</Label>
-      <Stepper
-        name={name}
-        label={label}
-        initial={initial}
-        max={max}
-        invalid={invalid}
-        describedBy={invalid ? `id_${name}_errors` : undefined}
-        t={t}
-      />
-    </div>
-  );
-}
-
-function StepperError({ name, message }: { name: string; message: string | undefined }) {
-  return message === undefined ? null : (
-    <div id={`id_${name}_errors`} role="alert">
-      <p className="text-xs mt-1 text-danger">{message}</p>
-    </div>
+    <FieldScope name={name} error={error}>
+      <div className="flex flex-col gap-1">
+        <Label>{label}</Label>
+        <Stepper label={label} initial={initial} max={max} />
+      </div>
+    </FieldScope>
   );
 }
 
@@ -129,16 +113,15 @@ function SessionFields({
             {t("Participants and duration")}
           </h3>
           <div className="space-y-4">
-            <div>
-              <Field
-                name="participants_limit"
-                label={t("Participants Limit")}
-                help={t("Empty or 0 = no enrollment")}
-                error={errors.participants_limit}
-              >
-                <Input type="number" min={0} defaultValue={values.participantsLimit} />
-              </Field>
-            </div>
+            <Field
+              flush
+              name="participants_limit"
+              label={t("Participants Limit")}
+              help={t("Empty or 0 = no enrollment")}
+              error={errors.participants_limit}
+            >
+              <Input type="number" min={0} defaultValue={values.participantsLimit} />
+            </Field>
             <div>
               {offered.length > 0 && (
                 <Field name="duration" label={t("Duration")} error={errors.duration}>
@@ -170,20 +153,22 @@ function SessionFields({
                     label={t("Hours")}
                     initial={sameCategory ? values.durationHours : ""}
                     max={maxHours}
-                    invalid={errors.duration_hours !== undefined}
-                    t={t}
+                    error={errors.duration_hours}
                   />
                   <StepperField
                     name="duration_minutes"
                     label={t("Minutes")}
                     initial={sameCategory ? values.durationMinutes : ""}
                     max={maxMinutes}
-                    invalid={errors.duration_minutes !== undefined}
-                    t={t}
+                    error={errors.duration_minutes}
                   />
                 </div>
-                <StepperError name="duration_hours" message={errors.duration_hours} />
-                <StepperError name="duration_minutes" message={errors.duration_minutes} />
+                <FieldScope name="duration_hours" error={errors.duration_hours}>
+                  <FieldError announce />
+                </FieldScope>
+                <FieldScope name="duration_minutes" error={errors.duration_minutes}>
+                  <FieldError announce />
+                </FieldScope>
               </fieldset>
             </div>
           </div>
@@ -469,11 +454,9 @@ export default function ProposalForm({
           <div className="card-body">
             <h3 className="text-lg font-semibold text-foreground mb-2">{t("Proposal Details")}</h3>
             <div className="space-y-6">
-              <div>
-                <Field name="title" label={t("Title")} required error={errors.title}>
-                  <Input maxLength={255} defaultValue={values.title} />
-                </Field>
-              </div>
+              <Field flush name="title" label={t("Title")} required error={errors.title}>
+                <Input maxLength={255} defaultValue={values.title} />
+              </Field>
               {categories.length > 0 && (
                 <div>
                   <div className="flex items-center gap-1 mb-1">
@@ -524,52 +507,39 @@ export default function ProposalForm({
                     />
                   }
                   onPick={setCover}
-                  t={t}
                 />
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <Field
-                    name="facilitator_name"
-                    label={t("Presenter name")}
-                    required
-                    error={errors.facilitator_name}
-                  >
-                    <Input maxLength={255} defaultValue={values.facilitatorName} />
-                  </Field>
-                </div>
-                <div>
-                  <Field
-                    name="contact_email"
-                    label={t("Contact Email")}
-                    error={errors.contact_email}
-                  >
-                    <Input type="email" defaultValue={values.contactEmail} />
-                  </Field>
-                </div>
-              </div>
-              <div>
                 <Field
-                  name="description"
-                  label={t("Description")}
-                  help={t("Supports Markdown formatting.")}
-                  error={errors.description}
+                  flush
+                  name="facilitator_name"
+                  label={t("Presenter name")}
+                  required
+                  error={errors.facilitator_name}
                 >
-                  <MarkdownTextarea
-                    id="id_description"
-                    name="description"
-                    rows={5}
-                    defaultValue={values.description}
-                    invalid={errors.description !== undefined}
-                    published
-                  />
+                  <Input maxLength={255} defaultValue={values.facilitatorName} />
+                </Field>
+                <Field
+                  flush
+                  name="contact_email"
+                  label={t("Contact Email")}
+                  error={errors.contact_email}
+                >
+                  <Input type="email" defaultValue={values.contactEmail} />
                 </Field>
               </div>
-              <div>
-                <Field name="min_age" label={t("Minimum Age")} error={errors.min_age}>
-                  <Input type="number" min={0} defaultValue={values.minAge} />
-                </Field>
-              </div>
+              <Field
+                flush
+                name="description"
+                label={t("Description")}
+                help={t("Supports Markdown formatting.")}
+                error={errors.description}
+              >
+                <MarkdownTextarea rows={5} defaultValue={values.description} published />
+              </Field>
+              <Field flush name="min_age" label={t("Minimum Age")} error={errors.min_age}>
+                <Input type="number" min={0} defaultValue={values.minAge} />
+              </Field>
             </div>
           </div>
         </div>

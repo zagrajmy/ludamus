@@ -25,20 +25,14 @@ import {
 } from "../../components/icons";
 import { type Translate, translator } from "../../i18n";
 import { ProfileLayout, postForm, useConfirm, useUrlDialog } from "../../layouts/Profile";
-import { DisclosureMenu } from "../../tessera/ActionDropdown";
+import { ActionDropdown } from "../../tessera/ActionDropdown";
 import { Button, IconButton, Pressable } from "../../tessera/Button";
-import { CopyLinkButton } from "../../tessera/Copy";
-import { Dialog, dismissDialog } from "../../tessera/Dialog";
+import { Copy } from "../../tessera/Copy";
+import { Dialog } from "../../tessera/Dialog";
 import { Field } from "../../tessera/Field";
 import { Input } from "../../tessera/Input";
 
 const FOOTER = "modal-footer flex justify-end gap-2 border-t border-border px-6 pt-3";
-const DIALOG_SIZE = "w-[calc(100%-2rem)] max-w-md p-0";
-
-/** Closes a dialog its address opened, with Django's exit motion (`data-modal-close`). */
-const shut = (dialog: ReturnType<typeof useUrlDialog>) => () => {
-  if (dialog.ref.current !== null) dismissDialog(dialog.ref.current);
-};
 
 /** Django's `_party_create_modal.html`. */
 export function CreatePartyDialog({ t }: { t: (msgid: string) => string }) {
@@ -48,7 +42,7 @@ export function CreatePartyDialog({ t }: { t: (msgid: string) => string }) {
       <Dialog
         ref={dialog.ref}
         id="new-party-modal"
-        className={DIALOG_SIZE}
+        size="md"
         labelledBy="new-party-modal-title"
         onClose={dialog.onClose}
       >
@@ -69,7 +63,7 @@ export function CreatePartyDialog({ t }: { t: (msgid: string) => string }) {
             </div>
           </div>
           <div className={FOOTER}>
-            <Button type="button" variant="secondary" size="btn" onClick={shut(dialog)}>
+            <Button type="button" variant="secondary" size="btn" dismiss>
               {t("Cancel")}
             </Button>
             <Button size="btn">{t("Create party")}</Button>
@@ -111,7 +105,7 @@ function LeaderDialogs({
       <Dialog
         ref={invite.ref}
         id={`invite-modal-${party.id}`}
-        className={DIALOG_SIZE}
+        size="md"
         labelledBy={`invite-modal-${party.id}-title`}
         onClose={invite.onClose}
       >
@@ -131,7 +125,7 @@ function LeaderDialogs({
             </label>
           </div>
           <div className={FOOTER}>
-            <Button variant="secondary" size="btn" type="button" onClick={shut(invite)}>
+            <Button variant="secondary" size="btn" type="button" dismiss>
               {t("Cancel")}
             </Button>
             <Button size="btn">{t("Send invite")}</Button>
@@ -141,7 +135,7 @@ function LeaderDialogs({
       <Dialog
         ref={rename.ref}
         id={`rename-modal-${party.id}`}
-        className={DIALOG_SIZE}
+        size="md"
         labelledBy={`rename-modal-${party.id}-title`}
         onClose={rename.onClose}
       >
@@ -158,7 +152,7 @@ function LeaderDialogs({
             </label>
           </div>
           <div className={FOOTER}>
-            <Button variant="secondary" size="btn" type="button" onClick={shut(rename)}>
+            <Button variant="secondary" size="btn" type="button" dismiss>
               {t("Cancel")}
             </Button>
             <Button size="btn">{t("Save name")}</Button>
@@ -239,13 +233,16 @@ function PartyCard({
                 <Icon icon={userPlusOutline} className="w-4 h-4" />
                 {t("Invite")}
               </a>
-              <DisclosureMenu
+              <ActionDropdown
                 id={`party-menu-${party.id}`}
                 label={t("More actions")}
-                buttonClass="btn btn-secondary px-2 py-2 text-sm rounded-xl"
-                button={<Icon icon={ellipsisHorizontalOutline} className="w-5 h-5" />}
-                panelClass="absolute right-0 top-full mt-1 z-50"
-                surfaceClass="w-44 rounded-lg border border-border bg-bg-secondary overflow-hidden shadow-(--shadow-elevated)"
+                look={{
+                  trigger: "btn btn-secondary px-2 py-2 text-sm rounded-xl",
+                  panel: "absolute right-0 top-full mt-1 z-50",
+                  surface:
+                    "w-44 rounded-lg border border-border bg-bg-secondary overflow-hidden shadow-(--shadow-elevated)",
+                }}
+                trigger={<Icon icon={ellipsisHorizontalOutline} className="w-5 h-5" />}
               >
                 <a
                   href={`?rename=${party.id}`}
@@ -269,12 +266,13 @@ function PartyCard({
                 </a>
                 <Pressable
                   className="flex w-full items-center gap-2 px-3.5 py-2.5 text-sm text-left border-t border-border text-danger hover:bg-danger-bg"
+                  data-agent-confirm={t("Delete this party? Members keep their own accounts.")}
                   onClick={onDelete}
                 >
                   <Icon icon={trashOutline} className="w-4 h-4" />
                   {t("Remove")}
                 </Pressable>
-              </DisclosureMenu>
+              </ActionDropdown>
             </>
           ) : (
             <a href={url} className="btn btn-secondary px-3 py-2 text-sm rounded-xl">
@@ -350,16 +348,17 @@ function CompanionCard({
           </div>
           <div className="flex gap-1 shrink-0 -mr-1 -mt-1">
             <IconButton
-              bare
-              className="icon-btn"
+              look="plain"
               icon={pencilOutline}
               iconClassName="w-3.5 h-3.5"
               label={t("Edit")}
               onClick={() => setEditing(true)}
             />
             {row.claimToken !== "" && (
-              <CopyLinkButton
-                path={`/crowd/claim/${row.claimToken}/`}
+              <Copy
+                variant="icon"
+                origin
+                text={`/crowd/claim/${row.claimToken}/`}
                 label={t("Copy claim link")}
                 iconClassName="w-3.5 h-3.5"
               />
@@ -367,9 +366,8 @@ function CompanionCard({
             {row.claimToken === "" ? (
               <form method="post" action={claimLink} onSubmit={postForm}>
                 <IconButton
-                  bare
+                  look="plain"
                   type="submit"
-                  className="icon-btn"
                   icon={linkOutline}
                   iconClassName="w-3.5 h-3.5"
                   label={t("Create claim link")}
@@ -378,8 +376,7 @@ function CompanionCard({
               </form>
             ) : (
               <IconButton
-                bare
-                className="icon-btn"
+                look="plain"
                 icon={arrowPathOutline}
                 iconClassName="w-3.5 h-3.5"
                 label={t("Generate a new claim link")}
@@ -394,8 +391,7 @@ function CompanionCard({
               />
             )}
             <IconButton
-              bare
-              className="icon-btn"
+              look="plain"
               icon={trashOutline}
               iconClassName="w-3.5 h-3.5"
               label={t("Delete companion")}
@@ -580,7 +576,7 @@ export default function Parties({
         <Dialog
           ref={companionDialog.ref}
           id="add-companion-modal"
-          className={DIALOG_SIZE}
+          size="md"
           labelledBy="add-companion-modal-title"
           onClose={companionDialog.onClose}
         >
@@ -614,7 +610,7 @@ export default function Parties({
               </div>
             </div>
             <div className={FOOTER}>
-              <Button type="button" variant="secondary" size="btn" onClick={shut(companionDialog)}>
+              <Button type="button" variant="secondary" size="btn" dismiss>
                 {t("Cancel")}
               </Button>
               <Button size="btn">{t("Add companion")}</Button>
