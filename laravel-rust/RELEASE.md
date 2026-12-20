@@ -83,19 +83,10 @@ area:
   form lacks the availability picker and the facilitator personal data.
   The discounts page does not open the assign dialog from its address and
   loses the dialog's server errors.
-- **Event page and enrollment.** The dialog does not show "Your
-  enrollment opens …" with a shut Enroll button. The shadowban warning on
-  the enroll page and flagged avatars are missing. The roster lacks the
-  "You" row, waiting positions, join times and Discord names. Guild marks
-  on presenters, "Show on map" in the dialog, field pills on proposal
-  cards and field answers on the accept page are missing. The enroll page has no
-  tally of seats and waiting places.
+- **Event page and enrollment.** The enroll page has no tally of seats
+  and waiting places.
 - **Account, parties and staff.** A party's "Sessions together" is never
-  filled. A managed companion in another person's party has no "Copy
-  claim link" or "Delete companion". Staff chat-report cases lack the
-  message time, the author's age band and the account's age. The
-  notifications page has no "Mark all read", unread marker or time.
-  `/auth-error/` answers 404.
+  filled.
 - **Public pages.** Most pages send no description or link-preview tags
   (the landing, the feed, the about page, the event and the encounter
   do). The board's pagination drops the filters. The 404 page has no
