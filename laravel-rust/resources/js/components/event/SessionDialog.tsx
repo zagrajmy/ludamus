@@ -8,7 +8,7 @@ import type { EnrollFooterState, Roster, Session } from "./schedule";
 import { csrfToken } from "../../csrf";
 import { useT } from "../../i18n";
 import { closeSessionDialog, releaseCards, resetScroll, suppressCard } from "../../session-morph";
-import { Button } from "../../tessera/Button";
+import { Button, DialogCloseButton, Pressable } from "../../tessera/Button";
 import { CopyChip } from "../../tessera/Copy";
 import { Avatar } from "../Avatar";
 import { FieldAnswers } from "../FieldAnswers";
@@ -259,27 +259,18 @@ function About({ session, roster }: { session: Session; roster: Roster | null })
   );
 }
 
-const CLOSE = "icon-btn icon-btn-clear size-11 shrink-0 justify-center";
-const ON_COVER =
-  " text-white hover:text-white hover:bg-white/15 drop-shadow-[0_1px_2px_rgba(0,0,0,0.7)]";
-
 function CloseButton({ dialogId, onCover }: { dialogId: string; onCover: boolean }) {
-  const { t } = useT();
   return (
-    <button
-      type="button"
-      className={`${CLOSE}${onCover ? ON_COVER : ""}`}
-      data-modal-close={dialogId}
-      aria-label={t("Close")}
+    <DialogCloseButton
+      dialogId={dialogId}
+      onCover={onCover}
       onClick={(event) => {
         const dialog = event.currentTarget.closest("dialog");
         if (dialog !== null) {
           closeSessionDialog(dialog);
         }
       }}
-    >
-      <Icon icon={xMarkMini} className="w-5 h-5" />
-    </button>
+    />
   );
 }
 
@@ -592,14 +583,10 @@ export function SessionDialog({
           data-session-edit-footer={session.id}
         >
           <div className="btn-strip-compact">
-            <button
-              type="button"
-              className="btn btn-secondary text-sm"
-              onClick={() => void openEditor()}
-            >
+            <Pressable className="btn btn-secondary text-sm" onClick={() => void openEditor()}>
               <Icon icon={pencilSquareMini} className="w-4 h-4" />
               <span className="btn-label">{t("Edit session")}</span>
-            </button>
+            </Pressable>
           </div>
         </div>
       )}
@@ -720,12 +707,12 @@ function EditPane({ form, onCancel }: { form: SessionEditForm; onCancel: () => v
         <SessionEditFields form={form} errors={errors} autoFocus />
       </div>
       <div className="modal-footer-lg px-6 pt-4 flex items-center justify-end gap-2 border-t border-border shrink-0">
-        <button type="button" className="btn btn-secondary" onClick={onCancel}>
+        <Button type="button" variant="secondary" fullWidthMobile={false} onClick={onCancel}>
           {t("Cancel")}
-        </button>
-        <button type="submit" className="btn btn-primary" disabled={busy}>
+        </Button>
+        <Button fullWidthMobile={false} disabled={busy}>
           {t("Save changes")}
-        </button>
+        </Button>
       </div>
     </form>
   );
@@ -941,13 +928,12 @@ function EnrollFooter({
           {enrolled ? t("You're enrolled") : t("On the waiting list")}
         </span>
         <div className="flex items-center gap-1">
-          <button
-            type="button"
+          <Pressable
             className="btn btn-secondary text-sm"
             onClick={() => void act("cancel", confirmation)}
           >
             <Icon icon={xMarkMini} className="w-4 h-4" /> {enrolled ? t("Cancel") : t("Leave")}
-          </button>
+          </Pressable>
           <a href={url} className="btn btn-secondary text-sm px-2.5" title={groupLabel}>
             <Icon icon={userGroupMini} className="w-4 h-4" />
             <span className="sr-only">{groupLabel}</span>
@@ -960,13 +946,12 @@ function EnrollFooter({
     const variant = full ? "btn-secondary" : "btn-primary";
     content = (
       <span className="inline-flex items-stretch">
-        <button
-          type="button"
+        <Pressable
           className={`btn text-sm rounded-r-none ${variant}`}
           onClick={() => void act(value, "")}
         >
           {full ? t("Join waiting list") : t("Enroll")}
-        </button>
+        </Pressable>
         <a
           href={url}
           className={`btn text-sm rounded-l-none border-l-0 ${variant}`}

@@ -3,6 +3,12 @@ import { type KeyboardEvent, type ReactNode, type RefObject, useLayoutEffect, us
 import type { TagField } from "./schedule";
 
 import { useT } from "../../i18n";
+import { Button, IconButton, Pressable } from "../../tessera/Button";
+import { CheckboxToggle } from "../../tessera/Checkbox";
+import { Input } from "../../tessera/Input";
+import { Label } from "../../tessera/Label";
+import { Select } from "../../tessera/Select";
+import { Tabs } from "../../tessera/Tabs";
 import { Icon } from "../Icon";
 import {
   adjustmentsHorizontalMini,
@@ -24,16 +30,9 @@ import {
 export type View = "list" | "rooms";
 
 const LABEL = "text-xs font-bold uppercase tracking-widest text-foreground-muted";
-const CONTROL =
-  "w-full px-3 py-2 text-base sm:text-sm rounded-lg border border-border bg-bg-secondary text-foreground filter-input transition-[border-color,box-shadow] duration-150";
-const FLAG =
-  "inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-bg-tertiary text-sm font-medium text-foreground whitespace-nowrap cursor-pointer select-none transition-colors duration-150 hover:bg-border has-checked:bg-primary-light has-checked:text-primary";
-const CHECKBOX =
-  "w-4 h-4 rounded border border-border accent-primary shrink-0 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:ring-offset-2";
+const FILTER_INPUT = "filter-input transition-[border-color,box-shadow] duration-150";
 const TAB =
   "flex items-center gap-1.5 rounded-xl px-3 py-1.5 sm:py-2 text-sm font-semibold whitespace-nowrap text-foreground-muted transition-colors hover:text-foreground aria-selected:bg-bg-secondary aria-selected:text-foreground aria-selected:shadow-sm";
-const ICON_BUTTON =
-  "inline-flex items-center justify-center shrink-0 rounded-lg cursor-pointer text-foreground-muted bg-transparent border border-transparent transition-[color,background-color,opacity] duration-150 hover:text-foreground hover:bg-bg-tertiary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary p-2";
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled], [type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -64,15 +63,15 @@ function Field({
       id={groupId}
       className={`flex flex-col gap-1.5${grow ? " grow" : ""}${hidden ? " hidden" : ""}`}
     >
-      <label className={LABEL} htmlFor={id} id={`${id.replace(/-input$/, "")}-label`}>
+      <Label bare className={LABEL} htmlFor={id} id={`${id.replace(/-input$/, "")}-label`}>
         {label}
-      </label>
+      </Label>
       {children}
     </div>
   );
 }
 
-function Select({
+function FilterSelect({
   id,
   value,
   allLabel,
@@ -88,19 +87,13 @@ function Select({
   className?: string;
 }) {
   return (
-    <select
+    <Select
       id={id}
-      className={`${CONTROL}${className}`}
+      className={`${FILTER_INPUT}${className}`}
       value={value}
+      options={[{ value: "", label: allLabel }, ...options]}
       onChange={(event) => onChange(event.target.value)}
-    >
-      <option value="">{allLabel}</option>
-      {options.map((option) => (
-        <option key={option.value} value={option.value}>
-          {option.label}
-        </option>
-      ))}
-    </select>
+    />
   );
 }
 
@@ -116,16 +109,12 @@ function Flag({
   onChange: (checked: boolean) => void;
 }) {
   return (
-    <label className={FLAG}>
-      <input
-        type="checkbox"
-        id={id}
-        className={CHECKBOX}
-        checked={checked}
-        onChange={(event) => onChange(event.target.checked)}
-      />
-      <span>{label}</span>
-    </label>
+    <CheckboxToggle
+      id={id}
+      label={label}
+      checked={checked}
+      onChange={(event) => onChange(event.target.checked)}
+    />
   );
 }
 
@@ -186,7 +175,7 @@ function PanelBody({
         />
       </div>
       <Field id="status-filter" label={t("Status")} grow={false}>
-        <Select
+        <FilterSelect
           id="status-filter"
           value={filters.status}
           allLabel={t("All statuses")}
@@ -212,13 +201,13 @@ function PanelBody({
       </Field>
       <div className="flex gap-3">
         <Field id="age-filter" label={t("Participant age")}>
-          <input
+          <Input
             type="number"
             id="age-filter"
             name="age"
             min={0}
             max={99}
-            className={CONTROL}
+            className={FILTER_INPUT}
             value={filters.age}
             onChange={(event) => set({ age: event.target.value })}
           />
@@ -229,7 +218,7 @@ function PanelBody({
           label={t("Age from")}
           hidden={choices.ageCount <= 1}
         >
-          <Select
+          <FilterSelect
             id="min-age-filter"
             value={filters.ageMin}
             allLabel={t("Any age")}
@@ -243,7 +232,7 @@ function PanelBody({
         className={`flex gap-3 grow${showDays || showHours ? "" : " hidden"}`}
       >
         <Field id="day-filter" groupId="day-filter-group" label={t("Day")} hidden={!showDays}>
-          <Select
+          <FilterSelect
             id="day-filter"
             value={filters.day}
             allLabel={t("All days")}
@@ -252,7 +241,7 @@ function PanelBody({
           />
         </Field>
         <Field id="hour-filter" groupId="hour-filter-group" label={t("Hour")} hidden={!showHours}>
-          <Select
+          <FilterSelect
             id="hour-filter"
             value={filters.hour}
             allLabel={t("All hours")}
@@ -288,7 +277,7 @@ function PanelBody({
       <div id="tag-filters" className="contents">
         {tagFields.map((field) => (
           <Field key={field.slug} id={`tag-filter-${field.slug}`} label={field.name}>
-            <Select
+            <FilterSelect
               id={`tag-filter-${field.slug}`}
               className=" tag-filter"
               value={filters.tags[field.slug] ?? ""}
@@ -353,23 +342,21 @@ function ChipsBar({
           {chips.map((chip) => (
             <span key={chip.key} className="filter-chip">
               {chip.label}
-              <button
-                type="button"
+              <Pressable
                 aria-label={`${removeLabel}: ${chip.label}`}
                 onClick={() => setFilters(chip.clear)}
               >
                 ×
-              </button>
+              </Pressable>
             </span>
           ))}
           {chips.length > 0 && (
-            <button
-              type="button"
+            <Pressable
               className="filter-chips-clear"
               onClick={() => setFilters(() => ({ ...emptyFilters }))}
             >
               {t("Clear all")}
-            </button>
+            </Pressable>
           )}
         </div>
       </div>
@@ -393,11 +380,7 @@ function ViewTabs({
   ];
   return (
     <div className="flex">
-      <nav
-        className="inline-flex items-stretch gap-0.5 rounded-2xl border border-border bg-bg-tertiary p-1"
-        role="tablist"
-        aria-label={t("Schedule view")}
-      >
+      <Tabs variant="segment" label={t("Schedule view")}>
         {tabs.map((tab) => (
           <a
             key={tab.key}
@@ -414,7 +397,7 @@ function ViewTabs({
             <span className="sr-only sm:not-sr-only">{tab.label}</span>
           </a>
         ))}
-      </nav>
+      </Tabs>
     </div>
   );
 }
@@ -569,8 +552,8 @@ export function ScheduleControls({
           <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-foreground-muted">
             <Icon icon={magnifyingGlassMini} className="size-5" />
           </span>
-          <input
-            type="text"
+          <Input
+            bare
             className="filter-input w-full pl-11 pr-4 py-2.5 sm:py-3 rounded-2xl border border-border text-sm font-medium bg-bg-secondary text-foreground placeholder:text-foreground-muted placeholder:font-normal transition-[border-color,box-shadow] duration-150"
             id="session-filter"
             placeholder={t("Search by name or text...")}
@@ -584,9 +567,8 @@ export function ScheduleControls({
           />
         </div>
         <div ref={wrapper} className="filters-popover-wrapper relative overflow-visible">
-          <button
+          <Pressable
             ref={toggle}
-            type="button"
             id="filter-toggle"
             className="filter-toggle filter-toggle-anchor inline-flex h-full items-center gap-2 p-2.5 sm:p-3 rounded-2xl text-sm font-semibold border border-border whitespace-nowrap cursor-pointer bg-bg-secondary text-foreground-muted transition-[color,background-color,border-color,box-shadow] duration-150"
             aria-expanded={open}
@@ -602,7 +584,7 @@ export function ScheduleControls({
             >
               {chipCount > 0 ? chipCount : ""}
             </span>
-          </button>
+          </Pressable>
           <div
             ref={panel}
             id="filter-panel"
@@ -613,15 +595,12 @@ export function ScheduleControls({
               <h2 id="filter-sheet-title" className={LABEL}>
                 {t("Filters")}
               </h2>
-              <button
-                type="button"
+              <IconButton
                 id="filter-close"
-                className={ICON_BUTTON}
-                aria-label={t("Close filters")}
+                icon={xMarkMini}
+                label={t("Close filters")}
                 onClick={closeAndReturn}
-              >
-                <Icon icon={xMarkMini} className="size-5" />
-              </button>
+              />
             </div>
             <PanelBody
               filters={filters}
@@ -632,14 +611,9 @@ export function ScheduleControls({
               bookmarkable={bookmarkable}
             />
             <div className="filter-sheet-footer px-6 py-4 border-t border-border">
-              <button
-                type="button"
-                id="filter-apply"
-                className="btn btn-primary px-4 py-2 text-sm max-md:w-full"
-                onClick={closeAndReturn}
-              >
-                <span className="btn-label">{t("Apply filters")}</span>
-              </button>
+              <Button type="button" id="filter-apply" onClick={closeAndReturn}>
+                {t("Apply filters")}
+              </Button>
             </div>
           </div>
           <div className="filter-sheet-backdrop" data-filter-backdrop="" onClick={closeAndReturn} />

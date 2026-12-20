@@ -20,9 +20,12 @@ import {
 import { Grid } from "../../components/timetable/Grid";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout, TabShell } from "../../layouts/Panel";
-import { Button } from "../../tessera/Button";
+import { Button, Pressable } from "../../tessera/Button";
 import { ConfirmDialog } from "../../tessera/Dialog";
+import { HiddenInput, Input } from "../../tessera/Input";
+import { Label } from "../../tessera/Label";
 import { MultiselectFilter } from "../../tessera/MultiselectFilter";
+import { Select } from "../../tessera/Select";
 import { gridChanged, install, paneChanged } from "../../timetable-grid";
 import { timetableTabs } from "../../timetable-tabs";
 
@@ -143,13 +146,12 @@ function ConflictPanel({
                             )}
                           </div>
                         )}
-                        <button
-                          type="button"
+                        <Pressable
                           className={`mt-1 text-xs underline ${error ? "text-danger hover:text-danger-text" : "text-warning hover:text-warning-text"}`}
                           onClick={() => onOpen(conflict.subjectId)}
                         >
                           {t("Show session")}
-                        </button>
+                        </Pressable>
                       </div>
                     </div>
                   </div>
@@ -200,43 +202,39 @@ function Chips({
       {filters.categories.length > 0 && (
         <div className="flex flex-wrap items-center gap-1">
           <span className="text-xs text-foreground-muted mr-1">{t("Category:")}</span>
-          <button
-            type="button"
+          <Pressable
             className={chip(query.category === null, "bg-primary text-white")}
             onClick={() => setQuery({ ...query, category: null })}
           >
             {t("All")}
-          </button>
+          </Pressable>
           {filters.categories.map((category) => (
-            <button
-              type="button"
+            <Pressable
               key={category.id}
               className={chip(query.category === category.id, "bg-primary text-white")}
               onClick={() => setQuery({ ...query, category: category.id })}
             >
               {category.name}
-            </button>
+            </Pressable>
           ))}
         </div>
       )}
       <div className="flex flex-wrap items-center gap-1">
         <span className="text-xs text-foreground-muted mr-1">{t("Duration:")}</span>
-        <button
-          type="button"
+        <Pressable
           className={chip(query.maxDuration === null, "bg-secondary text-background")}
           onClick={() => setQuery({ ...query, maxDuration: null })}
         >
           {t("Any")}
-        </button>
+        </Pressable>
         {DURATION_CHIPS.map((minutes) => (
-          <button
-            type="button"
+          <Pressable
             key={minutes}
             className={chip(query.maxDuration === minutes, "bg-secondary text-background")}
             onClick={() => setQuery({ ...query, maxDuration: minutes })}
           >
             ≤{minutes} min
-          </button>
+          </Pressable>
         ))}
       </div>
     </div>
@@ -267,16 +265,16 @@ function FilterBar({
         action={`${base}/`}
         className="grid w-full grid-cols-[auto_1fr] items-center gap-2 sm:flex sm:w-auto sm:flex-nowrap"
       >
-        {filters.roomPage > 1 && <input type="hidden" name="room_page" value={filters.roomPage} />}
+        {filters.roomPage > 1 && <HiddenInput name="room_page" value={filters.roomPage} />}
         {filters.tracks.length > 0 && (
           <>
-            <label htmlFor="timetable-track" className="text-sm text-foreground-muted">
+            <Label bare htmlFor="timetable-track" className="text-sm text-foreground-muted">
               {t("Track:")}
-            </label>
-            <select
+            </Label>
+            <Select
               id="timetable-track"
               name="track"
-              className="select h-9 sm:w-44"
+              className="h-9 sm:w-44"
               defaultValue={filters.track ?? ""}
               onChange={submit}
             >
@@ -287,21 +285,22 @@ function FilterBar({
                   {track.name}
                 </option>
               ))}
-            </select>
+            </Select>
           </>
         )}
         {grid.dates.length > 1 && (
           <>
-            <label
+            <Label
+              bare
               htmlFor="timetable-date"
               className={`text-sm text-foreground-muted ${filters.tracks.length > 0 ? "sm:ml-2" : ""}`}
             >
               {t("Day:")}
-            </label>
-            <select
+            </Label>
+            <Select
               id="timetable-date"
               name="date"
-              className="select h-9 sm:w-40"
+              className="h-9 sm:w-40"
               defaultValue={grid.date}
               onChange={submit}
             >
@@ -311,7 +310,7 @@ function FilterBar({
                   {day.label}
                 </option>
               ))}
-            </select>
+            </Select>
           </>
         )}
         {filters.spaces.length > 1 && (
@@ -378,8 +377,8 @@ function BrowsePane({
   return (
     <div id="left-pane" className="card w-full lg:w-72 flex-none p-3 flex flex-col gap-2">
       <div className="font-medium text-sm text-foreground-secondary">{t("Sessions to assign")}</div>
-      <input
-        type="text"
+      <Input
+        bare
         name="search"
         value={typed}
         aria-label={t("Search sessions")}
@@ -425,8 +424,7 @@ function SessionCards({
       ) : (
         <div className="space-y-2">
           {list.sessions.map((session) => (
-            <button
-              type="button"
+            <Pressable
               key={session.id}
               className="card p-3 cursor-pointer transition block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               draggable
@@ -460,7 +458,7 @@ function SessionCards({
                   </>
                 )}
               </span>
-            </button>
+            </Pressable>
           ))}
         </div>
       )}
@@ -498,13 +496,12 @@ function DetailPane({
   return (
     <div id="left-pane" className="card w-full lg:w-72 flex-none p-3">
       <div className="flex items-center justify-between mb-3">
-        <button
-          type="button"
+        <Pressable
           className="text-sm text-foreground-muted hover:text-foreground"
           onClick={actions.back}
         >
           ← {t("Back")}
-        </button>
+        </Pressable>
         <h3 className="font-semibold text-foreground text-sm">{t("Session details")}</h3>
       </div>
       <div className="mb-3">
@@ -557,9 +554,9 @@ function DetailPane({
         {placement === null ? (
           <>
             <div className="text-sm text-neutral-400 mb-2">{t("Not assigned")}</div>
-            <button type="button" className="btn btn-secondary text-sm w-full" {...armData}>
+            <Pressable className="btn btn-secondary text-sm w-full" {...armData}>
               {t("Assign")}
-            </button>
+            </Pressable>
           </>
         ) : (
           <>
@@ -570,41 +567,34 @@ function DetailPane({
               </div>
             </div>
             <div className="flex gap-2">
-              <button type="button" className="btn btn-secondary text-sm flex-1" {...armData}>
+              <Pressable className="btn btn-secondary text-sm flex-1" {...armData}>
                 {t("Reassign")}
-              </button>
-              <button
-                type="button"
-                className="btn btn-danger text-sm flex-1"
-                onClick={actions.unassign}
-              >
+              </Pressable>
+              <Pressable className="btn btn-danger text-sm flex-1" onClick={actions.unassign}>
                 {t("Unassign")}
-              </button>
+              </Pressable>
             </div>
             <div className="mt-2">
               {placement.confirmed ? (
                 <>
                   <div className="text-xs text-success mb-2">✓ {t("Schedule confirmed")}</div>
-                  <button
+                  <Button
                     type="button"
-                    className="btn btn-secondary px-3 py-1.5 text-xs gap-1.5 rounded-xl"
+                    variant="secondary"
+                    size="sm"
                     onClick={() => actions.confirm(false)}
                   >
                     {t("Undo confirmation")}
-                  </button>
+                  </Button>
                 </>
               ) : (
                 <>
                   <div className="text-xs text-foreground-muted mb-2">
                     {t("Schedule not confirmed")}
                   </div>
-                  <button
-                    type="button"
-                    className="btn btn-primary px-3 py-1.5 text-xs gap-1.5 rounded-xl"
-                    onClick={() => actions.confirm(true)}
-                  >
+                  <Button type="button" size="sm" onClick={() => actions.confirm(true)}>
                     {t("Confirm schedule")}
-                  </button>
+                  </Button>
                 </>
               )}
             </div>
@@ -784,13 +774,12 @@ export default function Timetable({
           <span className="text-sm font-medium">
             {t("Click a position on the grid to place the session")}
           </span>
-          <button
+          <Pressable
             id="assign-mode-cancel"
-            type="button"
             className="whitespace-nowrap rounded border border-primary/40 px-2 py-1 text-xs font-medium hover:bg-primary/20 transition"
           >
             {t("Cancel")} (Esc)
-          </button>
+          </Pressable>
         </div>
       }
     >

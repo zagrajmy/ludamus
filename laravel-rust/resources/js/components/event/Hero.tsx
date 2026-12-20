@@ -1,15 +1,13 @@
-import { useEffect, useState } from "react";
-
 import type { Hero } from "../../generated/Hero";
 import type { StatusPill } from "../../generated/StatusPill";
 import type { IconData } from "../Icon";
 
 import { useT } from "../../i18n";
+import { ActionDropdown, ActionDropdownItem } from "../../tessera/ActionDropdown";
 import { Button } from "../../tessera/Button";
 import { Icon } from "../Icon";
 import {
   arrowDownTrayMini,
-  arrowTopRightOnSquareMicro,
   calendarDaysMini,
   checkCircleMini,
   clockMini,
@@ -38,9 +36,6 @@ const PILL_ICONS: Record<string, IconData> = {
   "light-bulb": lightBulbMini,
   "user-plus": userPlusMini,
 };
-
-const MENU_ITEM =
-  "flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap cursor-pointer text-foreground-secondary transition-colors duration-150 hover:bg-bg-tertiary hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary";
 
 function Dates({ hero }: { hero: Hero }) {
   const { tc } = useT();
@@ -74,64 +69,30 @@ function Dates({ hero }: { hero: Hero }) {
 
 function CalendarMenu({ hero }: { hero: Hero }) {
   const { t } = useT();
-  const [open, setOpen] = useState(false);
-  useEffect(() => {
-    if (!open) {
-      return;
-    }
-    const escape = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !event.defaultPrevented) {
-        setOpen(false);
-      }
-    };
-    document.addEventListener("keydown", escape);
-    return () => document.removeEventListener("keydown", escape);
-  }, [open]);
   return (
-    <div
-      className="relative"
-      onMouseEnter={() => setOpen(true)}
-      onMouseLeave={() => setOpen(false)}
+    <ActionDropdown
+      id="event-calendar-menu"
+      label={t("Add to calendar")}
+      align="center"
+      triggerClassName="flex items-center gap-2 text-left"
+      trigger={
+        <>
+          <div className="w-8 h-8 bg-coral-100 dark:bg-coral-900/30 rounded-lg flex items-center justify-center shrink-0">
+            <Icon icon={calendarDaysMini} className="w-4 h-4 text-coral-600" />
+          </div>
+          <div className="text-box-trim-both" data-event-dates="">
+            <Dates hero={hero} />
+          </div>
+        </>
+      }
     >
-      <button
-        type="button"
-        aria-controls="event-calendar-menu"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-        className="cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary rounded-lg flex items-center gap-2 text-left"
-      >
-        <div className="w-8 h-8 bg-coral-100 dark:bg-coral-900/30 rounded-lg flex items-center justify-center shrink-0">
-          <Icon icon={calendarDaysMini} className="w-4 h-4 text-coral-600" />
-        </div>
-        <div className="text-box-trim-both" data-event-dates="">
-          <Dates hero={hero} />
-        </div>
-        <span className="sr-only">{t("Add to calendar")}</span>
-      </button>
-      <div
-        id="event-calendar-menu"
-        hidden={!open}
-        className="absolute top-full z-50 pt-2 left-1/2 -translate-x-1/2"
-      >
-        <div className="min-w-52 p-1 rounded-xl border border-border bg-bg-secondary shadow-(--shadow-elevated)">
-          <a href={hero.googleCalendarUrl} className={MENU_ITEM} target="_blank" rel="noopener">
-            <span aria-hidden="true" className="shrink-0 opacity-60">
-              <Icon icon={calendarDaysMini} className="size-4" />
-            </span>
-            <span>{t("Google Calendar")}</span>
-            <span aria-hidden="true" className="shrink-0 ml-auto pl-3 opacity-40">
-              <Icon icon={arrowTopRightOnSquareMicro} className="size-3" />
-            </span>
-          </a>
-          <a href={`/event/${hero.slug}/calendar.ics`} className={MENU_ITEM}>
-            <span aria-hidden="true" className="shrink-0 opacity-60">
-              <Icon icon={arrowDownTrayMini} className="size-4" />
-            </span>
-            <span>{t("Other calendars (.ics)")}</span>
-          </a>
-        </div>
-      </div>
-    </div>
+      <ActionDropdownItem href={hero.googleCalendarUrl} icon={calendarDaysMini} external>
+        {t("Google Calendar")}
+      </ActionDropdownItem>
+      <ActionDropdownItem href={`/event/${hero.slug}/calendar.ics`} icon={arrowDownTrayMini}>
+        {t("Other calendars (.ics)")}
+      </ActionDropdownItem>
+    </ActionDropdown>
   );
 }
 

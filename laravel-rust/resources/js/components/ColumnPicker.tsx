@@ -2,6 +2,8 @@ import type { Dispatch, SetStateAction } from "react";
 
 import type { ListColumn } from "../generated/ListColumn";
 
+import { Pressable } from "../tessera/Button";
+import { Checkbox } from "../tessera/Checkbox";
 import { Icon } from "./Icon";
 import { chevronDownOutline, chevronUpOutline } from "./icons";
 
@@ -33,12 +35,12 @@ export function ColumnPicker({
           key={row.key}
           className="flex items-center gap-3 rounded-xl border border-border bg-bg-secondary px-3 py-2 opacity-60 has-checked:opacity-100"
         >
-          <label className="flex flex-1 items-center gap-2 text-sm text-foreground">
-            <input
-              type="checkbox"
+          <div className="flex-1">
+            <Checkbox
               name="columns"
               value={row.key}
               checked={row.shown}
+              label={row.label}
               onChange={(event) => {
                 const shown = event.target.checked;
                 setRows((current) =>
@@ -46,27 +48,24 @@ export function ColumnPicker({
                 );
               }}
             />
-            {row.label}
-          </label>
+          </div>
           <div className="flex items-center gap-1">
-            <button
-              type="button"
+            <Pressable
               className="icon-btn h-11 w-11 justify-center"
               aria-label={t("Move up")}
               disabled={index === 0}
               onClick={() => move(index, -1)}
             >
               <Icon icon={chevronUpOutline} className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
+            </Pressable>
+            <Pressable
               className="icon-btn h-11 w-11 justify-center"
               aria-label={t("Move down")}
               disabled={index === rows.length - 1}
               onClick={() => move(index, 1)}
             >
               <Icon icon={chevronDownOutline} className="w-4 h-4" />
-            </button>
+            </Pressable>
           </div>
         </li>
       ))}

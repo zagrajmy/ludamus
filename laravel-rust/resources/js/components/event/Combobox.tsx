@@ -10,6 +10,8 @@ import {
 import type { Option } from "./filtering";
 
 import { useT } from "../../i18n";
+import { Pressable } from "../../tessera/Button";
+import { Input } from "../../tessera/Input";
 import { Icon } from "../Icon";
 import { checkMini, chevronUpDownMini } from "../icons";
 import { normalizeText } from "./schedule";
@@ -286,9 +288,9 @@ export function Combobox({
   return (
     <div ref={root} className="relative" data-combobox="" data-combobox-multiple="">
       <div data-combobox-shell="" data-results-label={t("Results")}>
-        <input
+        <Input
+          bare
           ref={input}
-          type="text"
           id={`${id}-input`}
           role="combobox"
           aria-autocomplete="list"
@@ -318,8 +320,7 @@ export function Combobox({
             event.currentTarget.select();
           }}
         />
-        <button
-          type="button"
+        <Pressable
           tabIndex={-1}
           aria-label={toggleLabel ?? t("Show options")}
           aria-expanded={open}
@@ -338,7 +339,7 @@ export function Combobox({
           }}
         >
           <Icon icon={chevronUpDownMini} className="size-4" />
-        </button>
+        </Pressable>
         <div
           ref={popup}
           data-combobox-popup=""

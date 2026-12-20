@@ -4,6 +4,7 @@ import type { Session } from "./schedule";
 
 import { toggleBookmark, useBookmark } from "../../bookmarks";
 import { useT } from "../../i18n";
+import { ToggleButton } from "../../tessera/Toggle";
 import { Icon } from "../Icon";
 import { bookmarkOutline, bookmarkSolid } from "../icons";
 
@@ -22,13 +23,12 @@ export function Bookmark({ session, wrapper }: { session: Session; wrapper: stri
   if (signedIn) {
     return (
       <span className={`bookmark-affordance print:hidden ${wrapper}`}>
-        <button
-          type="button"
+        <ToggleButton
           data-bookmark-toggle=""
           data-session-id={session.id}
-          aria-pressed={bookmarked}
+          pressed={bookmarked}
+          onPressedChange={() => void toggleBookmark(session)}
           className={`${TOGGLE}${bookmarked ? ` ${CORAL}` : ""}`}
-          onClick={() => void toggleBookmark(session)}
         >
           <Icon
             icon={bookmarked ? bookmarkSolid : bookmarkOutline}
@@ -41,7 +41,7 @@ export function Bookmark({ session, wrapper }: { session: Session; wrapper: stri
           >
             {count}
           </span>
-        </button>
+        </ToggleButton>
       </span>
     );
   }
