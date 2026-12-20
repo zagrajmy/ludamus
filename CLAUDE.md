@@ -163,6 +163,15 @@ constructor, and own transactional boundaries.
   name the proxy; the helper reads `CF-Connecting-IP`. Never read those
   headers directly. Topology in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
+## ui-sdk
+
+`laravel-rust/` builds its React controls on `@ui-sdk/react` and
+`@ui-sdk/core`. Before using ui-sdk, follow the `ui-sdk` skill
+(`.agents/skills/ui-sdk/`) if it is installed, and read
+`laravel-rust/node_modules/@ui-sdk/react/docs/llms.txt`. To build a new
+component, also search `laravel-rust/node_modules/@ui-sdk/react/docs/core.md`
+by heading, and read `rendering.md` next to it.
+
 ## Details
 
 - [Maintainer MCP server](docs/agents/mcp.md) — `/mcp/` endpoint, token auth,
