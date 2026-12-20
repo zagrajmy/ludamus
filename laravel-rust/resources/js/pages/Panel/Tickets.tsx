@@ -16,21 +16,11 @@ import { type Chrome, PanelLayout } from "../../layouts/Panel";
 import { Button } from "../../tessera/Button";
 import { ConfirmDialog } from "../../tessera/Dialog";
 import { HiddenInput } from "../../tessera/Input";
+import { StatCard } from "../../tessera/StatCard";
 import { Table } from "../../tessera/Table";
 
 const th = "px-4 py-3 text-sm font-medium text-foreground-secondary";
 const cell = "px-4 py-4 text-sm";
-
-function Stat({ value, label }: { value: string | number; label: string }) {
-  return (
-    <div className="card">
-      <div className="card-body">
-        <div className="text-2xl font-semibold tabular-nums text-foreground">{value}</div>
-        <div className="mt-1 text-sm text-foreground-muted">{label}</div>
-      </div>
-    </div>
-  );
-}
 
 function StatusBadge({ status, tr }: { status: LedgerStatus; tr: Translate }) {
   const badge = "inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium";
@@ -133,13 +123,13 @@ export default function Tickets({
               {t("Sales so far")}
             </h2>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <Stat value={summary.tickets} label={t("tickets sold")} />
-              <Stat value={summary.gross} label={t("paid by buyers")} />
-              <Stat
+              <StatCard value={summary.tickets} label={t("tickets sold")} />
+              <StatCard value={summary.gross} label={t("paid by buyers")} />
+              <StatCard
                 value={summary.fees}
                 label={t("Zagrajmy %(percent)s%% and Stripe fees (est.)", { percent: feePercent })}
               />
-              <Stat value={summary.net} label={t("you keep (est.)")} />
+              <StatCard value={summary.net} label={t("you keep (est.)")} />
             </div>
             <p className="text-xs text-foreground-muted max-w-2xl">
               {t(

@@ -62,7 +62,9 @@ function Invitation({
         {invitation.note && (
           <p className="text-sm font-medium text-foreground min-w-0 truncate">{invitation.note}</p>
         )}
-        <span className={pill}>{roleCopy(t, invitation.role).label}</span>
+        <span className="rounded-full bg-bg-tertiary px-2.5 py-0.5 text-xs font-medium text-foreground-secondary">
+          {roleCopy(t, invitation.role).label}
+        </span>
       </div>
       {invitation.link && (
         <>

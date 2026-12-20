@@ -261,10 +261,15 @@ in `KNOWN_CSS_DIFFERENCES`. The report is `storage/motion/report.json`.
 ## Tessera
 
 Controls come from `resources/js/tessera/`
-([README](resources/js/tessera/README.md)). `npm run lint:tessera` (in
-`scripts/lint.sh`) fails on a raw `<button>`, `<input>`, `<select>`,
-`<textarea>` or `<dialog>` anywhere else in `resources/js`, except in the files
-`scripts/tessera-allowlist.txt` still lists; that list only shrinks.
+([README](resources/js/tessera/README.md)), which builds them on
+`@ui-sdk/react`. A look that repeats is a Tessera component. A control that
+exists once is a small component beside its page, built on a ui-sdk primitive.
+`npm run lint:tessera` (in `scripts/lint.sh`) fails on a raw `<button>`,
+`<input>`, `<select>`, `<textarea>` or `<dialog>` outside `tessera/` unless a
+`tessera-lint: native` comment gives the reason, and on a ui-sdk button that
+carries hand-written button classes outside the files
+`scripts/tessera-hand-looks.txt` still lists; that list only shrinks.
+`node scripts/tessera-lint.mjs --stats` prints the counts.
 
 ## Benchmark
 

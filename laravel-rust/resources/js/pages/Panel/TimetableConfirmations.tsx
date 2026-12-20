@@ -25,37 +25,12 @@ import { Button } from "../../tessera/Button";
 import { Copy } from "../../tessera/Copy";
 import { HiddenInput } from "../../tessera/Input";
 import { Select } from "../../tessera/Select";
+import { StatCard } from "../../tessera/StatCard";
 import { timetableTabs } from "../../timetable-tabs";
 
 type Tr = Translate;
 
 const th = "py-2 pr-4 font-medium text-foreground-secondary";
-
-/** Django's `components/stat_card.html`. */
-function Stat({
-  value,
-  of,
-  suffix,
-  label,
-}: {
-  value: number;
-  of?: number;
-  suffix?: string;
-  label: string;
-}) {
-  return (
-    <div className="card">
-      <div className="card-body">
-        <div className="text-2xl font-semibold tabular-nums">
-          {value}
-          {suffix}
-          {of !== undefined && <span className="text-foreground-muted">/{of}</span>}
-        </div>
-        <div className="text-sm text-foreground-muted">{label}</div>
-      </div>
-    </div>
-  );
-}
 
 /** Django's `parts/confirmation-progress-bar.html`. */
 function Progress({ pct }: { pct: number }) {
@@ -110,14 +85,14 @@ function DashboardView({
   return (
     <>
       <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Stat
+        <StatCard
           value={dashboard.confirmedCount}
           of={dashboard.scheduledCount}
           label={t("program items with a confirmed schedule")}
         />
-        <Stat value={dashboard.progressPct} suffix="%" label={t("confirmation progress")} />
-        <Stat value={dashboard.claimedFacilitatorCount} label={t("facilitators taken on")} />
-        <Stat
+        <StatCard value={dashboard.progressPct} suffix="%" label={t("confirmation progress")} />
+        <StatCard value={dashboard.claimedFacilitatorCount} label={t("facilitators taken on")} />
+        <StatCard
           value={dashboard.unclaimedFacilitatorCount}
           label={t("facilitators nobody handles")}
         />
@@ -450,13 +425,13 @@ function BlockView({
   return (
     <>
       <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3">
-        <Stat
+        <StatCard
           value={view.confirmedCount}
           of={view.scheduledCount}
           label={t("program items with a confirmed schedule in this track")}
         />
-        <Stat value={view.facilitatorCount} label={t("facilitators in this track")} />
-        <Stat value={view.unclaimedFacilitatorCount} label={t("facilitators nobody handles")} />
+        <StatCard value={view.facilitatorCount} label={t("facilitators in this track")} />
+        <StatCard value={view.unclaimedFacilitatorCount} label={t("facilitators nobody handles")} />
       </div>
       {view.facilitators.length > 0 ? (
         <div className="flex flex-col gap-3">
