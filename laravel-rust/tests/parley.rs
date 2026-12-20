@@ -814,6 +814,21 @@ mod chat {
             again.json()["retryAfter"].as_i64().is_some_and(|wait| wait > 3500),
             "an hour between mails"
         );
+        let two_hours_ago = app::stamp::Stamp::at(
+            laravel::now()
+                .timestamp()
+                .checked_sub(laravel::time::SignedDuration::from_hours(2))
+                .map_err(|error| laravel::Error::msg(error.to_string()))?,
+        );
+        db::query!("UPDATE parley_mention_mail SET last_sent_at = {two_hours_ago}")
+            .update()
+            .await?;
+        let later = mention_token(&mentions_of("conversation:7", "ludamus-mentions"), MENTIONS_SECRET);
+        post(later).await.assert_status(204);
+        let mails = db::query!("SELECT COUNT(*) FROM rust_job WHERE kind = 'mail'")
+            .scalar::<i64>()
+            .await?;
+        assert_eq!(mails, Some(2), "after the hour the next report is mailed");
         Ok(())
     }
 

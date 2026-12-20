@@ -363,17 +363,30 @@ async fn deliver(user_id: i64, mentions: &[Mention], root_domain: &str, now: Tim
         now,
     });
     let at = stored(now);
-    write::transaction(async |_| {
-        jobs::dispatch(&Job::Mail(mail)).await?;
-        db::query!(
+    let free_since = stored(
+        now.checked_sub(laravel::time::SignedDuration::from_secs(MAIL_INTERVAL_SECONDS))
+            .map_err(|error| laravel::Error::msg(error.to_string()))?,
+    );
+    // Two deliveries at once both pass the read above; only one of them moves the stamp.
+    let sent = write::transaction(async |_| {
+        let claimed = db::query!(
             "INSERT INTO parley_mention_mail (user_id, enabled, last_sent_at) VALUES ({user_id}, TRUE, {at})
-             ON CONFLICT (user_id) DO UPDATE SET last_sent_at = excluded.last_sent_at"
+             ON CONFLICT (user_id) DO UPDATE SET last_sent_at = excluded.last_sent_at
+              WHERE parley_mention_mail.last_sent_at IS NULL
+                 OR parley_mention_mail.last_sent_at <= {free_since}"
         )
         .update()
         .await?;
-        Ok(())
+        if claimed == 0 {
+            return Ok(false);
+        }
+        jobs::dispatch(&Job::Mail(mail)).await?;
+        Ok(true)
     })
     .await?;
+    if !sent {
+        return Ok(Delivery::Throttled(MAIL_INTERVAL_SECONDS));
+    }
     Ok(Delivery::Sent)
 }
 
