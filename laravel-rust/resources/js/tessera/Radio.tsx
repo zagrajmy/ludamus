@@ -99,3 +99,55 @@ export function ChoiceButton({
     </label>
   );
 }
+
+/**
+ * Django's `components/choice-group.html` as a plain list: one radio or checkbox per row, each
+ * labelled by its text. The `<fieldset>` around it names the group with a `Legend`.
+ */
+export function ChoiceList({
+  invalid = false,
+  describedBy,
+  children,
+}: {
+  /** Django's `has_errors`: the group is `aria-invalid` and its boxes take the danger border. */
+  invalid?: boolean;
+  describedBy?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      className="mt-2 space-y-1"
+      aria-invalid={invalid || undefined}
+      aria-describedby={describedBy}
+    >
+      {children}
+    </div>
+  );
+}
+
+/** One row of a `ChoiceList`: the box, then its label. */
+export function ChoiceOption({
+  type,
+  invalid = false,
+  children,
+  ...rest
+}: Omit<ComponentProps<"input">, "type" | "className"> & {
+  type: "radio" | "checkbox";
+  invalid?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <label className="flex items-center cursor-pointer">
+      <input
+        {...rest}
+        type={type}
+        className={cx(
+          "w-4 h-4 rounded border",
+          invalid ? "border-danger" : "border-border",
+          "accent-primary focus:ring-1 focus:ring-offset-0",
+        )}
+      />
+      <span className="ml-2 text-sm text-foreground">{children}</span>
+    </label>
+  );
+}
