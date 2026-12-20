@@ -195,10 +195,11 @@ type Props = {
 export function DisclosureMenu(props: Props) {
   const { rootRef, buttonRef, panelRef, surfaceRef } = useMenu(props.hover ?? false);
   return (
-    <div ref={rootRef} className={props.rootClass ?? "relative"}>
+    <div ref={rootRef} className={props.rootClass ?? "relative"} data-menu="">
       <button
         ref={buttonRef}
         type="button"
+        data-menu-button=""
         aria-controls={props.id}
         aria-haspopup={props.haspopup ? "true" : undefined}
         aria-expanded="false"
@@ -210,6 +211,7 @@ export function DisclosureMenu(props: Props) {
       <div
         ref={panelRef}
         id={props.id}
+        data-menu-panel=""
         hidden
         className={props.panelClass ?? "absolute right-0 top-full mt-2 z-50"}
       >

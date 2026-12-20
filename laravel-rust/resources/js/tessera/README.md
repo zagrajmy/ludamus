@@ -124,9 +124,9 @@ files) are migrated; moving them is one rename.
   make it visible to the agent bridge; it needs the chips behaviour of
   `combobox-chips.ts` rebuilt and `npm run motion`.
 
-`@ui-sdk/react` and `@ui-sdk/core` are at 0.1.0-beta.26. Django's client pins
-`@ui-sdk/web` 0.1.0-beta.24, and the combobox here loads that build from
-Django's source.
+`@ui-sdk/react`, `@ui-sdk/core` and Django's `@ui-sdk/web` are all at
+0.1.0-beta.26, and must move together: the combobox here loads Django's
+`@ui-sdk/web` build from Django's source on this package's core.
 
 ## A field
 

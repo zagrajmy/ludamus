@@ -37,8 +37,7 @@ const konwencikIconStyles = Object.fromEntries(
 
 // NOTE: Django's client scripts (the chat, the combobox), imported where they live rather than
 // copied. Their bare imports resolve from this package (`dedupe`), which pins the versions
-// Django's client pins. `@ui-sdk/core` is not deduped: Django's `@ui-sdk/web` build needs the
-// core it was released with, and this package's `@ui-sdk/react` is on a newer one.
+// Django's client pins.
 const client = fileURLToPath(new URL("../src/ludamus/client/src", import.meta.url));
 
 export default defineConfig({
@@ -90,7 +89,7 @@ export default defineConfig({
   ]),
   resolve: {
     alias: { "@client": client },
-    dedupe: ["react", "react-dom", "agents", "@shadcn/react", "frimousse"],
+    dedupe: ["react", "react-dom", "agents", "@shadcn/react", "@ui-sdk/core", "frimousse"],
   },
   server: {
     host: "localhost",
