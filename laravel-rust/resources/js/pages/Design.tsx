@@ -1,11 +1,14 @@
 import { type MouseEvent, type ReactNode, useState } from "react";
 
+import type { DesignPreview } from "../generated/DesignPreview";
 import type { Pill } from "../generated/Pill";
 import type { Session } from "../generated/Session";
 
 import { Avatar } from "../components/Avatar";
 import { LogoLockup, LogoMark } from "../components/Brand";
 import { Card } from "../components/event/CardGrid";
+import { Proposal, type ProposalCard } from "../components/event/ReviewQueue";
+import { FeedGrid } from "../components/FeedCard";
 import { pushFlash } from "../components/FlashRegion";
 import { Icon } from "../components/Icon";
 import {
@@ -40,7 +43,6 @@ import { Checkbox, CheckboxField, CheckboxToggle } from "../tessera/Checkbox";
 import { TesseraCombobox } from "../tessera/Combobox";
 import { Copy } from "../tessera/Copy";
 import { cx } from "../tessera/cx";
-import { VisibilityIcon } from "../tessera/DynamicField";
 import { Field } from "../tessera/Field";
 import { Dropzone } from "../tessera/FileInput";
 import { Input } from "../tessera/Input";
@@ -53,6 +55,12 @@ import { ChoiceButtons, Switcher } from "../tessera/Switcher";
 import { Table } from "../tessera/Table";
 import { Tab, Tabs, TabShell } from "../tessera/Tabs";
 import { Textarea } from "../tessera/Textarea";
+import {
+  VisibilityBadge,
+  VisibilityHeader,
+  VisibilityIcon,
+  VisibilityLegend,
+} from "../tessera/Visibility";
 
 /** Django's `design_fixtures.py`: two select fields that overflow the card's tags cloud. */
 const OVERFLOW_SYSTEMS = [
@@ -97,30 +105,31 @@ const pillsOf = (values: string[], icon: string) => ({
   folded: values.slice(VISIBLE_PILLS).map((value): Pill => ({ value, icon })),
 });
 
-function overflowSession(): Session {
-  const systems = pillsOf(OVERFLOW_SYSTEMS, "book-open");
-  const triggers = pillsOf(OVERFLOW_TRIGGERS, "exclamation-triangle");
+/** Django's `mock_session_data`: a scheduled session with two short select fields. */
+function designSession(systems: string[], triggers: string[]): Session {
+  const system = pillsOf(systems, "book-open");
+  const trigger = pillsOf(triggers, "exclamation-triangle");
   return {
     data: {},
-    id: 3,
-    title: "Overflow Tags (Design Preview)",
+    id: 1,
+    title: "Design System Session Card",
     host: "Alex Designer",
     hostAvatar: null,
     hostFlagged: false,
     guild: null,
-    description: "Two overflowing fields share one +N on the tags cloud.",
+    description: "A sample session for the design page. Host and tags are mock data.",
     coverUrl: null,
-    minAge: 12,
+    minAge: 16,
     duration: "",
     spaceId: 0,
     tracks: [],
     category: "",
     tags: [
-      ...OVERFLOW_SYSTEMS.map((value) => ({ slug: "system", value })),
-      ...OVERFLOW_TRIGGERS.map((value) => ({ slug: "triggers", value })),
+      ...systems.map((value) => ({ slug: "system", value })),
+      ...triggers.map((value) => ({ slug: "triggers", value })),
     ],
-    pills: [...systems.shown, ...triggers.shown],
-    overflow: [...systems.folded, ...triggers.folded],
+    pills: [...system.shown, ...trigger.shown],
+    overflow: [...system.folded, ...trigger.folded],
     start: 0,
     end: 0,
     startLabel: "",
@@ -151,6 +160,60 @@ function overflowSession(): Session {
     venueId: 0,
     venueName: "",
     roomOrder: [false, 0, ""],
+  };
+}
+
+const SYSTEMS = OVERFLOW_SYSTEMS.slice(0, 3);
+const TRIGGERS = OVERFLOW_TRIGGERS.slice(0, 2);
+
+/** Django's `mock_session_data_ended`: a full session that already ended. */
+function endedSession(): Session {
+  const session = designSession(SYSTEMS, []);
+  return {
+    ...session,
+    id: 2,
+    title: "Ended Session (Design Preview)",
+    description: "Ended session for design preview.",
+    minAge: 0,
+    status: "ended",
+    availability: "ended",
+    enrollmentOpen: false,
+    enrolled: 6,
+    spotsLeft: 0,
+    ended: true,
+    faces: [...session.faces, { name: "Casey Demo", url: null, flagged: false }],
+  };
+}
+
+/** Django's `mock_session_data_overflow`: two overflowing fields share one +N. */
+function overflowSession(): Session {
+  return {
+    ...designSession(OVERFLOW_SYSTEMS, OVERFLOW_TRIGGERS),
+    id: 3,
+    title: "Overflow Tags (Design Preview)",
+    description: "Two overflowing fields share one +N on the tags cloud.",
+    minAge: 12,
+  };
+}
+
+/** Django's `mock_session_proposal`: the first card unscheduled, with the times it offers. */
+function proposalCard(preview: DesignPreview): ProposalCard {
+  const session = designSession(SYSTEMS, TRIGGERS);
+  return {
+    id: session.id,
+    title: session.title,
+    host: session.host,
+    hostAvatar: null,
+    description: session.description,
+    coverUrl: null,
+    duration: "",
+    limit: session.limit,
+    pills: session.pills,
+    overflow: session.overflow,
+    minAge: session.minAge,
+    url: "#",
+    firstOffer: preview.firstOffer,
+    moreOffers: preview.moreOffers,
   };
 }
 
@@ -189,15 +252,11 @@ const WIDE = "sm:col-span-2 lg:col-span-3";
 const VARIANTS = ["primary", "secondary", "danger"] as const;
 const LABELS = { primary: "Primary", secondary: "Secondary", danger: "Danger" } as const;
 
-/**
- * Django's `design.html`, the Tessera preview: each component drawn by Tessera, in Django's
- * order. The event card, the visibility badge, header and legend, and the ended and proposal
- * session cards have no React component yet.
- */
-export default function Design({ shell }: { shell: ShellProps }) {
+/** Django's `design.html`, the Tessera preview: each component drawn by Tessera, in Django's order. */
+export default function Design({ shell, preview }: { shell: ShellProps; preview: DesignPreview }) {
   return (
     <Shell shell={shell} header={<h1 className={HEADER_TITLE}>Tessera</h1>}>
-      <DesignBody />
+      <DesignBody preview={preview} />
     </Shell>
   );
 }
@@ -315,9 +374,8 @@ function DesignForm() {
   );
 }
 
-function DesignBody() {
+function DesignBody({ preview }: { preview: DesignPreview }) {
   const { t } = useT();
-  const session = overflowSession();
   const [view, setView] = useState("b");
   const [coral, setCoral] = useState(true);
   return (
@@ -729,16 +787,32 @@ function DesignBody() {
           </Tab>
         </Tabs>
       </Tile>
-      <Tile code="visibility-icon.html">
-        <div className="flex items-center gap-2 text-sm">
-          <span className="text-foreground-muted text-xs">icon:</span>
-          <VisibilityIcon isPublic />
-          <VisibilityIcon isPublic={false} />
+      <Tile code="visibility-*">
+        <div className="w-full flex flex-col gap-3 text-sm">
+          <div className="flex items-center gap-2">
+            <span className="text-foreground-muted text-xs">badge:</span>
+            <VisibilityBadge isPublic />
+            <VisibilityBadge isPublic={false} />
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-foreground-muted text-xs">icon:</span>
+            <VisibilityIcon isPublic />
+            <VisibilityIcon isPublic={false} />
+          </div>
+          <VisibilityHeader isPublic first />
+          <VisibilityHeader isPublic={false} />
+          <VisibilityLegend />
         </div>
+      </Tile>
+      <Tile code="event_card.html" span={WIDE}>
+        <FeedGrid items={[preview.event]} showHidden={false} className="w-full" />
       </Tile>
       <Tile code="event/_session_card.html" span={WIDE}>
         <div className="session-grid w-full grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4">
-          <Card session={session} slug="" onOpen={() => undefined} />
+          {[designSession(SYSTEMS, TRIGGERS), endedSession(), overflowSession()].map((session) => (
+            <Card key={session.id} session={session} slug="" onOpen={() => undefined} />
+          ))}
+          <Proposal card={proposalCard(preview)} own={false} />
         </div>
       </Tile>
       <Tile code="sound.ts" span={WIDE} className="flex flex-col items-center justify-center gap-4">

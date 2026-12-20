@@ -6,12 +6,13 @@ import type { ShellProps } from "../../layouts/Shell";
 
 import { FIELD_ICONS } from "../../components/field-icons";
 import { Icon } from "../../components/Icon";
-import { lockClosedMicro, plusOutline } from "../../components/icons";
+import { plusOutline } from "../../components/icons";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout, TabShell, cfpTabs } from "../../layouts/Panel";
 import { Button, RowDeleteAction } from "../../tessera/Button";
 import { ConfirmDialog } from "../../tessera/Dialog";
 import { Table } from "../../tessera/Table";
+import { VisibilityBadge } from "../../tessera/Visibility";
 
 const th = "px-6 py-3 text-left text-xs font-medium text-foreground-muted uppercase tracking-wider";
 const tag = "ml-1 inline-flex items-center px-2 py-0.5 rounded text-xs font-medium";
@@ -92,16 +93,7 @@ export default function SessionFields({
                       />
                     )}
                     {field.name}
-                    {field.isPublic ? (
-                      <span className="ml-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-success-bg text-success-text">
-                        {t("public")}
-                      </span>
-                    ) : (
-                      <span className="ml-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-bg-tertiary text-foreground-muted">
-                        <Icon icon={lockClosedMicro} className="w-3 h-3" />
-                        {t("organizers only")}
-                      </span>
-                    )}
+                    <VisibilityBadge isPublic={field.isPublic} />
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-foreground-muted">
                     {typeLabel(field)}

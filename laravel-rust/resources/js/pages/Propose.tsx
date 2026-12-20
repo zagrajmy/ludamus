@@ -21,7 +21,7 @@ import { readControls, writeControls, type CopyValues } from "../propose-copy";
 import { ActionDropdown, ActionDropdownItem } from "../tessera/ActionDropdown";
 import { Button, Pressable } from "../tessera/Button";
 import { CheckboxToggle } from "../tessera/Checkbox";
-import { DynamicField, EyeIcon } from "../tessera/DynamicField";
+import { DynamicField } from "../tessera/DynamicField";
 import { FieldError, FieldScope, HelpText } from "../tessera/Field";
 import { Dropzone, FileHelp } from "../tessera/FileInput";
 import { InplaceUnit, inplaceLook } from "../tessera/Inplace";
@@ -29,6 +29,7 @@ import { HiddenInput, Input } from "../tessera/Input";
 import { Label, RequiredMark } from "../tessera/Label";
 import { ChoiceList, ChoiceOption } from "../tessera/Radio";
 import { Select } from "../tessera/Select";
+import { VisibilityHeader } from "../tessera/Visibility";
 
 type Step = "category" | "personal" | "days" | "details" | "review";
 
@@ -173,30 +174,6 @@ function Stepper({ t, steps, current }: { t: Translate; steps: Step[]; current: 
         })}
       </ol>
     </nav>
-  );
-}
-
-/** Django's `visibility-header.html`: who reads the answers below it. */
-function VisibilityHeader({
-  t,
-  isPublic,
-  first,
-}: {
-  t: Translate;
-  isPublic: boolean;
-  first?: boolean;
-}) {
-  return (
-    <div
-      className={`flex items-center gap-2 text-xs font-medium mb-2 ${first ? "" : "mt-4"} ${isPublic ? "text-success-text" : "text-foreground-muted"}`}
-    >
-      {isPublic ? (
-        <EyeIcon className="w-3.5 h-3.5" />
-      ) : (
-        <Icon icon={lockClosedMini} className="w-3.5 h-3.5" />
-      )}
-      {isPublic ? t.t("Public information") : t.t("For organizers")}
-    </div>
   );
 }
 
@@ -664,7 +641,7 @@ function ReviewStep({ t, data }: { t: Translate; data: ReviewData }) {
         )}
         <div className={card}>
           <h3 className={sectionHeading}>{t.tc("proposal review heading", "Session")}</h3>
-          <VisibilityHeader t={t} isPublic first />
+          <VisibilityHeader isPublic first />
           <dl className="space-y-2">
             <div>
               <dt className="text-xs text-foreground-muted">{t.t("Presenter name")}</dt>
@@ -703,7 +680,7 @@ function ReviewStep({ t, data }: { t: Translate; data: ReviewData }) {
           </dl>
           {data.privateSessionFields.length > 0 && (
             <>
-              <VisibilityHeader t={t} isPublic={false} />
+              <VisibilityHeader isPublic={false} />
               <dl className="space-y-2">
                 <ReviewList t={t} fields={data.privateSessionFields} />
               </dl>
@@ -714,13 +691,13 @@ function ReviewStep({ t, data }: { t: Translate; data: ReviewData }) {
           <h3 className={sectionHeading}>{t.t("Your Information")}</h3>
           {data.publicPersonalFields.length > 0 && (
             <>
-              <VisibilityHeader t={t} isPublic first />
+              <VisibilityHeader isPublic first />
               <dl className="space-y-2">
                 <ReviewList t={t} fields={data.publicPersonalFields} />
               </dl>
             </>
           )}
-          <VisibilityHeader t={t} isPublic={false} first={data.publicPersonalFields.length === 0} />
+          <VisibilityHeader isPublic={false} first={data.publicPersonalFields.length === 0} />
           <dl className="space-y-2">
             {data.contactEmail && (
               <div>

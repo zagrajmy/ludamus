@@ -30,7 +30,7 @@ function OfferedSlot({ card }: { card: ProposalCard }) {
   );
 }
 
-function Proposal({ card, own }: { card: ProposalCard; own: boolean }) {
+export function Proposal({ card, own }: { card: ProposalCard; own: boolean }) {
   const { t, n } = useT();
   const label = own
     ? t("Edit proposal %(title)s", { title: card.title })

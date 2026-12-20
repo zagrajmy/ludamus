@@ -92,18 +92,18 @@ why.
 | `MultiselectFilter` (`MultiselectFilter.tsx`) | `components/multiselect-filter.html` | native | as Django |
 | `Copy` (`Copy.tsx`) | `{% tessera_copy %}` (`variant="button"`, `"menu-item"`), `{% tessera_copy_chip %}` (`"chip"`), the icon copy button beside a link (`"icon"`); `origin` | `@ui-sdk/react/button` (`Pressable`) | `btn btn-secondary text-sm w-full`, the menu row, `icon-btn gap-1.5 …` with the text in `<code>`, or `icon-btn`; `label` names a chip or icon; the bubble says "Copied!" for `copy.ts`'s 1.5 s and keeps the words through its fade; `onDone` runs when it goes (the encounter page's save prompt) |
 | `CopyField` (`Copy.tsx`) | a read-only link with its copy button (`party_detail.html`'s invite, `sphere/panel/team.html`'s invitation) | `Input` and `Copy variant="icon"` | the muted read-only field, `data-ph-no-capture`; `copyLabel`, `fieldLabel` |
-| `DynamicField`, `VisibilityIcon`, `EyeIcon` (`DynamicField.tsx`) | `{% dynamic_field %}` (`components/dynamic-field.html`, `dynamic-field-label.html`), `visibility-icon.html`, `icon-eye.html` | `Input`, `Select`, `Checkbox`, `Label`, `Legend`, `components/WriteInChips` | one organizer-defined field by type (text, select, checkbox group, checkbox), its write-in, help and errors; ids `id_<key>`, `id_<key>_custom`, `_help`, `_error` |
+| `DynamicField` (`DynamicField.tsx`) | `{% dynamic_field %}` (`components/dynamic-field.html`, `dynamic-field-label.html`) | `Input`, `Select`, `Checkbox`, `Label`, `Legend`, `VisibilityIcon`, `components/WriteInChips` | one organizer-defined field by type (text, select, checkbox group, checkbox), its write-in, help and errors; ids `id_<key>`, `id_<key>_custom`, `_help`, `_error` |
 | `SplitView`, `SplitViewList` (`SplitView.tsx`) | `{% split_view %}`, `{% split_view_list %}` | `<div>` | `grid gap-6 items-start`, two columns (`minmax(0,20rem)` and the rest) on a wide screen while an item is opened, else `max-w-2xl`; the list column hides on a narrow screen while an item is opened |
 | `StatCard` (`StatCard.tsx`) | `components/stat_card.html` | `<div>` | `rounded-xl border border-border bg-bg-tertiary p-3`, the number `text-2xl font-semibold tabular-nums` with `/of` and `suffix`, the label `mt-0.5 text-xs text-foreground-muted` |
+| `VisibilityBadge`, `VisibilityIcon`, `VisibilityHeader`, `VisibilityLegend`, `EyeIcon` (`Visibility.tsx`) | `components/visibility-badge.html`, `visibility-icon.html`, `visibility-header.html`, `visibility-legend.html`, `icon-eye.html` | `<span>`, `<div>` | who reads a field: an eye in `success` for the public, a lock in `foreground-muted` for organizers; the badge is a `rounded-full` pill, the header a `text-xs font-medium` line above a group of answers |
 | `LinkTile` (`LinkTile.tsx`) | `{% tessera_link_tile %}` | `<a>` | as Django |
 | `inplaceLook`, `InplaceUnit` (`Inplace.tsx`) | `{% tessera_inplace %}`, `inplace_look` | the `inplace` prop of `Input`, `Textarea` and `Select` | the in-place look per shape |
 | `Icon` (`../components/Icon.tsx`) | `{% icon %}` | `<svg>` | Heroicon paths |
 
 Not here yet: `components/checkbox-tree.html` (the venue tree on
 `pages/EventMaps.tsx` draws it with `Checkbox` and `Pressable`),
-`components/visibility-badge.html`, `visibility-header.html` and
-`visibility-legend.html` (a local `VisibilityHeader` in `pages/Propose.tsx`),
-`components/event_card.html`, `_session_fact.html` (a local `Fact` in
+`components/event_card.html` (drawn by `components/FeedCard.tsx`),
+`_session_fact.html` (a local `Fact` in
 `pages/Propose.tsx`), and the `<name>-clear` checkbox of `file-dropzone.html`:
 `Dropzone` reports a removal through `onPick` instead, and each page posts it.
 `PersonalField` carries no `isPublic`, so `DynamicField` draws no visibility
