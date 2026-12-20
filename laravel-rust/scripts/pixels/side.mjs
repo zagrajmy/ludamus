@@ -243,14 +243,21 @@ const settle = async (page) => {
 
 const MAX_HEIGHT = 12_000;
 
-// NOTE: rows with `content-visibility: auto` take their real height only once the taller
-// viewport shows them, so a long page can grow on each pass; it stops when the height holds.
+// NOTE: rows with `content-visibility: auto` keep a guessed height until they come into view,
+// so a full-page capture of a long schedule depends on how far the capture grew. Both sides
+// draw every row before the height is taken; the guess only ever spares off-screen work.
+const RENDER_ALL = "*, *::before, *::after { content-visibility: visible !important; }";
+
 const fitHeight = async (page, job) => {
-  for (let pass = 0; pass < 6; pass += 1) {
-    const wanted = Math.min(MAX_HEIGHT, await page.evaluate(heightWithoutScrolling));
-    if (wanted <= page.viewportSize().height) {
-      return;
-    }
+  // A constructed sheet, because a page's CSP may refuse an inline <style>.
+  await page.evaluate((rule) => {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(rule);
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+  }, RENDER_ALL);
+  await page.evaluate(twoFrames);
+  const wanted = Math.min(MAX_HEIGHT, await page.evaluate(heightWithoutScrolling));
+  if (wanted > page.viewportSize().height) {
     await page.setViewportSize({ height: wanted, width: job.width });
     await page.evaluate(twoFrames);
   }

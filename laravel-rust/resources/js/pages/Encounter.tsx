@@ -63,22 +63,6 @@ function OrganizerShare({ encounter, t }: { encounter: EncounterDetail; t: T }) 
             {t("Show QR code")}
           </ActionDropdownItem>
         </ActionDropdown>
-        <Dialog
-          id="qr-modal"
-          open={qrOpen}
-          onClose={() => setQrOpen(false)}
-          labelledBy="qr-modal-image"
-          className="rounded-2xl p-6"
-        >
-          <img
-            id="qr-modal-image"
-            src={encounter.qrUrl}
-            alt={t("QR Code")}
-            width={240}
-            height={240}
-            className="rounded-lg"
-          />
-        </Dialog>
         <a href={encounter.editUrl} className="btn btn-secondary text-sm w-full text-center">
           <Icon icon={pencilSquareMini} className="h-4 w-4" />
           {t("Edit encounter")}
@@ -99,8 +83,25 @@ function OrganizerShare({ encounter, t }: { encounter: EncounterDetail; t: T }) 
             {t("Delete encounter")}
           </Button>
         </form>
-        {confirm.dialog}
       </div>
+      {/* NOTE: the dialogs sit outside card-body, whose space-y-2 spaces every child but the last. */}
+      <Dialog
+        id="qr-modal"
+        open={qrOpen}
+        onClose={() => setQrOpen(false)}
+        labelledBy="qr-modal-image"
+        className="rounded-2xl p-6"
+      >
+        <img
+          id="qr-modal-image"
+          src={encounter.qrUrl}
+          alt={t("QR Code")}
+          width={240}
+          height={240}
+          className="rounded-lg"
+        />
+      </Dialog>
+      {confirm.dialog}
     </div>
   );
 }
