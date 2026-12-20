@@ -69,7 +69,14 @@ function OrganizerShare({ encounter, t }: { encounter: EncounterDetail; t: T }) 
           labelledBy="qr-modal-image"
           className="rounded-2xl p-6"
         >
-          <img id="qr-modal-image" src={encounter.qrUrl} alt={t("QR Code")} className="size-64" />
+          <img
+            id="qr-modal-image"
+            src={encounter.qrUrl}
+            alt={t("QR Code")}
+            width={240}
+            height={240}
+            className="rounded-lg"
+          />
         </Dialog>
         <a href={encounter.editUrl} className="btn btn-secondary text-sm w-full text-center">
           <Icon icon={pencilSquareMini} className="h-4 w-4" />
