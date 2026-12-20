@@ -2,10 +2,10 @@ import { router } from "@inertiajs/react";
 
 import type { ClaimPage } from "../generated/ClaimPage";
 
-import { Icon } from "../components/Icon";
 import { ticketMini } from "../components/icons";
 import { translator } from "../i18n";
 import { Shell, type ShellProps } from "../layouts/Shell";
+import { Button } from "../tessera/Button";
 
 /** Django's `event/ticket-order-claim.html`: the mailed link's last step, one button. */
 export default function TicketClaim({ shell, page }: { shell: ShellProps; page: ClaimPage }) {
@@ -32,14 +32,14 @@ export default function TicketClaim({ shell, page }: { shell: ShellProps; page: 
             { account: page.account },
           )}
         </p>
-        <button
+        <Button
           type="button"
-          className="btn btn-primary px-4 py-2 text-sm"
+          icon={ticketMini}
+          fullWidthMobile={false}
           onClick={() => router.post(window.location.pathname)}
         >
-          <Icon icon={ticketMini} className="w-5 h-5" />
-          <span className="btn-label">{t("Add to my account")}</span>
-        </button>
+          {t("Add to my account")}
+        </Button>
       </div>
     </Shell>
   );

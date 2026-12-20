@@ -5,9 +5,11 @@ import type { CapturedEmail } from "../generated/CapturedEmail";
 import type { Inbox } from "../generated/Inbox";
 
 import { Icon } from "../components/Icon";
-import { arrowTopRightOnSquareOutline } from "../components/icons";
+import { arrowTopRightOnSquareOutline, magnifyingGlassOutline } from "../components/icons";
 import { translator } from "../i18n";
 import { Shell, type ShellProps } from "../layouts/Shell";
+import { Button } from "../tessera/Button";
+import { Input } from "../tessera/Input";
 
 const POLL_MS = 3000;
 const BASE = "/dev/emails/";
@@ -83,18 +85,22 @@ export default function StagingInbox({ shell, inbox }: { shell: ShellProps; inbo
             <label htmlFor="inbox-search" className="sr-only">
               {t("Search emails")}
             </label>
-            <input
+            <Input
               id="inbox-search"
               name="q"
               type="search"
               defaultValue={query}
               spellCheck={false}
               placeholder={t("Address, subject or text")}
-              className="w-full border border-border rounded-lg px-3 py-2 bg-bg-secondary text-sm"
             />
-            <button type="submit" className="btn btn-secondary shrink-0">
+            <Button
+              variant="secondary"
+              icon={magnifyingGlassOutline}
+              fullWidthMobile={false}
+              className="shrink-0"
+            >
               {t("Search")}
-            </button>
+            </Button>
           </form>
         )}
       </div>

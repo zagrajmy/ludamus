@@ -8,6 +8,7 @@ import { ticketMini, userPlusMini } from "../components/icons";
 import { TicketCard } from "../components/TicketCard";
 import { type Translate, translator } from "../i18n";
 import { Shell, type ShellProps } from "../layouts/Shell";
+import { Button } from "../tessera/Button";
 
 function heading(page: OrderPage, { t }: Translate) {
   switch (page.state) {
@@ -96,16 +97,16 @@ function Keep({ page, tr }: { page: OrderPage; tr: Translate }) {
               "They'll wait for you under My tickets, next to your sign-ups, and this link stops working for anyone else. If you bought them with another email address, we'll send a confirmation link there first.",
             )}
           </p>
-          <button
+          <Button
             type="button"
-            className="btn btn-primary px-4 py-2 text-sm"
+            icon={ticketMini}
+            fullWidthMobile={false}
             onClick={() =>
               router.post(`/event/${page.eventSlug}/tickets/orders/${page.reference}/do/claim`)
             }
           >
-            <Icon icon={ticketMini} className="w-5 h-5" />
-            <span className="btn-label">{t("Add to my account")}</span>
-          </button>
+            {t("Add to my account")}
+          </Button>
         </div>
       </section>
     );
