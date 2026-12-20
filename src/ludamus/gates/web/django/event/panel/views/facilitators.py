@@ -212,7 +212,10 @@ class FacilitatorDetailPageView(EventPanelMixin, View):
         context["accreditation_type_display"] = ACCREDITATION_TYPE_LABELS[
             AccreditationType(detail.facilitator.accreditation_type)
         ]
-        context["personal_data_items"] = detail.personal_data_items
+        context["personal_data_items"] = [
+            (field, ", ".join(value) if isinstance(value, list) else value)
+            for field, value in detail.personal_data_items
+        ]
         context["has_personal_data"] = any(v for _, v in detail.personal_data_items)
         context["sessions"] = detail.sessions
         return TemplateResponse(self.request, "panel/facilitator-detail.html", context)

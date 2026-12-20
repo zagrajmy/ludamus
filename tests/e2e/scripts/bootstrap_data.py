@@ -50,6 +50,8 @@ from ludamus.links.db.django.models import (
     Notification,
     PayoutAccount,
     PersonalDataField,
+    PersonalDataFieldOption,
+    PersonalDataFieldValue,
     ProposalCategory,
     Session,
     SessionBookmark,
@@ -2468,6 +2470,40 @@ def _create_reuse_proposal_scenario(sphere: Sphere) -> None:
         )
 
 
+def _create_answer_lab_scenario(sphere: Sphere) -> None:
+    event = _create_event(
+        sphere,
+        name="Answer Lab Convention",
+        slug="answer-lab",
+        description="A facilitator whose answer holds several choices.",
+        start_offset=timedelta(days=26),
+        duration_hours=8,
+        publication_offset=timedelta(days=1),
+    )
+    languages = PersonalDataField.objects.create(
+        event=event,
+        name="Languages",
+        question="Which languages do you run games in?",
+        slug="languages",
+        field_type="select",
+        is_multiple=True,
+        order=0,
+    )
+    for order, language in enumerate(("Polish", "English", "German")):
+        PersonalDataFieldOption.objects.create(
+            field=languages, value=language, label=language, order=order
+        )
+    facilitator = Facilitator.objects.create(
+        event=event, slug="nora-vex", display_name="Nora Vex"
+    )
+    PersonalDataFieldValue.objects.create(
+        facilitator=facilitator,
+        event=event,
+        field=languages,
+        value=["Polish", "English"],
+    )
+
+
 def _create_discord_proposal_scenario(sphere: Sphere) -> None:
     """Seed an event asking proposers for their Discord handle, for discord-proposal.
 
@@ -2904,6 +2940,7 @@ def main() -> None:
     _create_anon_proposals_event(sphere)
     _create_slot_availability_event(sphere, tester=tester)
     _create_discord_proposal_scenario(sphere)
+    _create_answer_lab_scenario(sphere)
     _create_reuse_proposal_scenario(sphere)
     _create_accept_lab_event(sphere)
     _create_meetup_without_rooms_event(sphere)
