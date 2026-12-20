@@ -101,24 +101,27 @@ class ParleyMentionMailService(ParleyMentionMailServiceProtocol):
         names = self._names(kept)
         if not (chats := self._chats(user_id=user_id, mentions=kept, names=names)):
             return _skipped("nothing_left")
-        if recipient.last_sent_at is not None:
-            wait = recipient.last_sent_at + PARLEY_MENTION_MAIL_INTERVAL - now
-            if wait.total_seconds() > 0:
-                return ParleyMentionDelivery(
-                    status=ParleyMentionDeliveryStatus.THROTTLED,
-                    retry_after=math.ceil(wait.total_seconds()),
-                )
-        digest = ParleyMentionDigest(
-            user_id=user_id,
-            chats=chats,
-            names=names,
-            unsubscribe_token=self._tokens.dumps(
-                ParleyMentionUnsubscribePayload(user_id=user_id)
-            ),
-        )
-        if not self._mailer.send(digest):
-            return _skipped("unsent")
+        # NOTE: the lock makes deliveries to one person take turns, so a
+        # report the Worker sends twice at once mails once.
         with self._transaction.atomic():
+            last_sent_at = self._repository.lock_last_sent(user_id)
+            if last_sent_at is not None:
+                wait = last_sent_at + PARLEY_MENTION_MAIL_INTERVAL - now
+                if wait.total_seconds() > 0:
+                    return ParleyMentionDelivery(
+                        status=ParleyMentionDeliveryStatus.THROTTLED,
+                        retry_after=math.ceil(wait.total_seconds()),
+                    )
+            digest = ParleyMentionDigest(
+                user_id=user_id,
+                chats=chats,
+                names=names,
+                unsubscribe_token=self._tokens.dumps(
+                    ParleyMentionUnsubscribePayload(user_id=user_id)
+                ),
+            )
+            if not self._mailer.send(digest):
+                return _skipped("unsent")
             self._repository.record_sent(user_id=user_id, at=now)
         return ParleyMentionDelivery(status=ParleyMentionDeliveryStatus.SENT)
 

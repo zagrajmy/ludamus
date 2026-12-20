@@ -100,6 +100,9 @@ class ParleyMentionRepositoryProtocol(Protocol):
     def read_names(user_ids: set[int]) -> dict[int, str]: ...
 
     @staticmethod
+    def lock_last_sent(user_id: int) -> datetime | None: ...
+
+    @staticmethod
     def record_sent(*, user_id: int, at: datetime) -> None: ...
 
     @staticmethod

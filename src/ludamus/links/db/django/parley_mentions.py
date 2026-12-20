@@ -38,6 +38,21 @@ class ParleyMentionRepository(ParleyMentionRepositoryProtocol):
             for user in User.objects.filter(pk__in=user_ids).only("name", "email")
         }
 
+    # NOTE: the lock is on the user's row, which always exists; the mail row
+    # appears only with the first mail sent or the first switch-off.
+    @staticmethod
+    def lock_last_sent(user_id: int) -> datetime | None:
+        list(
+            User.objects.select_for_update(of=("self",), no_key=True)
+            .filter(pk=user_id)
+            .values_list("pk", flat=True)
+        )
+        return (
+            ParleyMentionMail.objects.filter(user_id=user_id)
+            .values_list("last_sent_at", flat=True)
+            .first()
+        )
+
     @staticmethod
     def record_sent(*, user_id: int, at: datetime) -> None:
         ParleyMentionMail.objects.update_or_create(

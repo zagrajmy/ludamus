@@ -87,6 +87,9 @@ class Repository:
     def read_names(self, user_ids):
         return {pk: name for pk, name in self.names.items() if pk in user_ids}
 
+    def lock_last_sent(self, user_id):
+        return self.recipient.last_sent_at if user_id == OLA else None
+
     def record_sent(self, *, user_id, at):
         self.sent.append((user_id, at))
 
