@@ -1,6 +1,7 @@
 import { router } from "@inertiajs/react";
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
+import { Avatar } from "../components/Avatar";
 import { CoverDesignerLink } from "../components/CoverDesignerLink";
 import { FIELD_ICONS } from "../components/field-icons";
 import { Icon, type IconData } from "../components/Icon";
@@ -17,8 +18,17 @@ import { useWriteInChips } from "../components/WriteInChips";
 import { translator, type Translate } from "../i18n";
 import { Shell, type ShellProps, HEADER_TITLE } from "../layouts/Shell";
 import { readControls, writeControls, type CopyValues } from "../propose-copy";
+import { ActionDropdown, ActionDropdownItem } from "../tessera/ActionDropdown";
+import { Button, Pressable } from "../tessera/Button";
+import { Checkbox, CheckboxToggle } from "../tessera/Checkbox";
 import { DynamicField, EyeIcon } from "../tessera/DynamicField";
-import { Dropzone } from "../tessera/FileInput";
+import { FieldError, FieldScope, HelpText } from "../tessera/Field";
+import { Dropzone, FileHelp } from "../tessera/FileInput";
+import { InplaceUnit, inplaceLook } from "../tessera/Inplace";
+import { HiddenInput, Input } from "../tessera/Input";
+import { Label, Legend, RequiredMark } from "../tessera/Label";
+import { Radio } from "../tessera/Radio";
+import { Select } from "../tessera/Select";
 
 type Step = "category" | "personal" | "days" | "details" | "review";
 
@@ -100,19 +110,9 @@ type Props = {
   loginUrl: string | null;
 };
 
-const control =
-  "w-full px-4 py-2 text-sm rounded-lg border bg-bg-secondary text-foreground placeholder:text-foreground-muted focus:outline-none focus:ring-2 focus:ring-primary";
-const border = (invalid: boolean) => (invalid ? "border-danger" : "border-border");
-const inplace =
-  "rounded-md border border-dashed border-border bg-transparent px-2 py-1 text-foreground placeholder:text-foreground-muted hover:border-foreground-muted focus:outline-none focus:ring-2 focus:ring-primary aria-invalid:border-danger";
 const COVER_ACCEPT = "image/jpeg,image/png,image/webp,image/avif";
-// Django's `inplace_look(shape="textarea")`: a control dressed as the text it writes.
-const INPLACE_TEXTAREA =
-  "[font:inherit] [color:inherit] [letter-spacing:inherit] bg-transparent border-0 rounded-md px-1.5 py-0.5 -mx-1.5 -my-0.5 max-sm:text-base transition-[background-color,box-shadow] duration-150 hover:duration-0 hover:bg-foreground/5 focus:outline-none focus:ring-2 focus:ring-primary/40 placeholder:text-foreground-muted not-focus:outline-1 not-focus:outline-warm-400 dark:not-focus:outline-neutral-600 aria-invalid:outline-danger not-focus:outline-dashed block w-[calc(100%+0.75rem)] [@supports(field-sizing:content)]:resize-none field-sizing-content placeholder-shown:min-h-[3lh]";
 const sectionHeading = "text-sm font-medium text-foreground-muted mb-2";
 const card = "border border-border rounded-2xl p-5";
-
-const describedBy = (...ids: string[]) => ids.filter(Boolean).join(" ") || undefined;
 
 // HACK: Django names every box of a checkbox group alike; the form parser here keeps only the
 // last of a repeated name, so a group posts as `name[]`. Every wizard form with a multi-select
@@ -208,48 +208,82 @@ function Nav({ t, isFirst, submit }: { t: Translate; isFirst: boolean; submit?: 
         isFirst ? "flex justify-end pt-6" : "flex flex-col sm:grid sm:grid-cols-2 gap-3 pt-6"
       }
     >
-      <button type="submit" className="btn btn-primary">
+      <Button size="btn" fullWidthMobile={false}>
         {submit ?? `${t.t("Continue")} →`}
-      </button>
+      </Button>
       {!isFirst && (
-        <button
-          type="submit"
+        <Button
+          variant="secondary"
+          size="btn"
+          fullWidthMobile={false}
           name="back"
           value="1"
           formNoValidate
-          className="btn btn-secondary sm:order-first"
+          className="sm:order-first"
         >
           ← {t.t("Back")}
-        </button>
+        </Button>
       )}
     </div>
   );
 }
 
-function Errors({ id, errors }: { id: string; errors: string[] }) {
-  return errors.length > 0 ? (
-    <div id={id}>
-      {errors.map((error) => (
-        <p key={error} className="text-sm text-danger mt-1">
-          {error}
-        </p>
-      ))}
+/** Django's `_session_fact.html`: one fact of the session, named above it when it is a field. */
+function Fact({
+  label,
+  labelFor,
+  icon,
+  children,
+}: {
+  label?: string;
+  labelFor?: string;
+  icon?: IconData;
+  children: ReactNode;
+}) {
+  const glyph = icon && <Icon icon={icon} className="size-4 shrink-0 text-foreground-muted/80" />;
+  if (label === undefined) {
+    return (
+      <span className="inline-flex items-center gap-1.5 min-w-0">
+        {glyph}
+        {children}
+      </span>
+    );
+  }
+  return (
+    <div className="grid gap-0.5 min-w-0">
+      <Label bare htmlFor={labelFor} className="text-xs text-foreground-muted">
+        {label}
+      </Label>
+      <span className="inline-flex items-center gap-3 min-w-0">
+        {glyph}
+        {children}
+      </span>
     </div>
-  ) : null;
+  );
 }
 
 /** Django's `_copy_from.html`: fill the step from an earlier session, and undo it. */
 function CopyFrom({ t, data }: { t: Translate; data: DetailsData }) {
-  const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const snapshot = useRef<CopyValues | null>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const moved = useRef(false);
   const form = () => document.getElementById("propose-details-form");
+  // NOTE: as `propose-copy.ts`: focus goes to Undo after a copy, which closes the menu
+  // (`menu.ts` closes on focus leaving it), and back to the menu's button after an undo.
+  useEffect(() => {
+    if (!moved.current) return;
+    moved.current = false;
+    panel.current
+      ?.querySelector<HTMLElement>(copied ? "[data-propose-copy-undo]" : "[data-menu-button]")
+      ?.focus();
+  }, [copied]);
   const pick = (values: CopyValues) => {
     const target = form();
     if (!(target instanceof HTMLFormElement)) return;
     snapshot.current ??= readControls(target, Object.keys(values));
     writeControls(target, values);
-    setOpen(false);
+    moved.current = true;
     setCopied(true);
   };
   const undo = () => {
@@ -257,59 +291,60 @@ function CopyFrom({ t, data }: { t: Translate; data: DetailsData }) {
     if (target instanceof HTMLFormElement && snapshot.current)
       writeControls(target, snapshot.current);
     snapshot.current = null;
+    moved.current = true;
     setCopied(false);
   };
   return (
-    <div className="relative flex flex-wrap items-center justify-end gap-x-3 gap-y-1 mb-2 text-sm">
-      {copied && (
-        <>
-          <span className="inline-flex items-center gap-1 font-medium text-success-text">
-            <Icon icon={checkMini} className="size-3.5" />
-            <span className="max-sm:sr-only">{t.t("Copied")}</span>
-          </span>
-          <button
-            type="button"
-            className="font-medium text-primary underline underline-offset-3"
-            onClick={undo}
-          >
-            {t.t("Undo")}
-          </button>
-        </>
-      )}
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-controls="propose-copy-menu"
-        onClick={() => setOpen(!open)}
-        className="inline-flex items-center gap-1 min-h-11 font-medium text-foreground-muted hover:text-foreground aria-expanded:text-foreground"
+    <div
+      ref={panel}
+      className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 mb-2 text-sm"
+      data-propose-copy="propose-details-form"
+    >
+      <span
+        className="inline-flex items-center gap-1 font-medium text-success-text"
+        hidden={!copied}
+        data-propose-copied=""
       >
-        <Icon icon={documentDuplicateMini} className="size-4" />
-        {t.t("Copy from an earlier session")}
-        <Icon icon={chevronDownMini} className="size-4" />
-      </button>
-      <div
+        <Icon icon={checkMini} className="size-3.5" />
+        <span className="max-sm:sr-only">{t.t("Copied")}</span>
+      </span>
+      <Pressable
+        className="font-medium text-primary underline underline-offset-3"
+        hidden={!copied}
+        data-propose-copy-undo=""
+        onClick={undo}
+      >
+        {t.t("Undo")}
+      </Pressable>
+      <ActionDropdown
         id="propose-copy-menu"
-        hidden={!open}
-        className="absolute right-0 top-full z-20 mt-1 min-w-64 rounded-xl border border-border bg-bg-secondary py-1 shadow-lg"
+        align="end"
+        hover={false}
+        triggerClassName="inline-flex items-center gap-1 min-h-11 font-medium text-foreground-muted transition-colors duration-150 hover:duration-0 hover:text-foreground aria-expanded:text-foreground"
+        trigger={
+          <>
+            <Icon icon={documentDuplicateMini} className="size-4 shrink-0" />
+            {t.t("Copy from an earlier session")}
+            <Icon icon={chevronDownMini} className="size-4 shrink-0" />
+          </>
+        }
       >
         {data.reusable.map((session) => (
-          <button
+          <ActionDropdownItem
             key={session.id}
-            type="button"
+            detail={session.eventName}
             onClick={() => pick(session.values)}
-            className="flex w-full flex-col items-start px-3 py-2 text-left hover:bg-bg-tertiary"
           >
-            <span className="font-medium text-foreground">{session.title}</span>
-            <span className="text-xs text-foreground-muted">{session.eventName}</span>
-          </button>
+            {session.title}
+          </ActionDropdownItem>
         ))}
         <p className="max-w-72 px-3 pt-2 pb-1 border-t border-border text-xs text-foreground-muted whitespace-normal">
           {t.t(
             "Copies the title, description and answers. Time slots, tracks and the cover stay as they are.",
           )}
         </p>
-      </div>
-      <p className="sr-only" role="status">
+      </ActionDropdown>
+      <p className="sr-only" role="status" data-propose-copy-status="">
         {copied ? t.t("Copied") : ""}
       </p>
     </div>
@@ -320,12 +355,14 @@ function CopyFrom({ t, data }: { t: Translate; data: DetailsData }) {
 function DetailsStep({
   t,
   data,
+  viewer,
   action,
   stepper,
   nav,
 }: {
   t: Translate;
   data: DetailsData;
+  viewer: ShellProps["viewer"];
   action: string;
   stepper: ReactNode;
   nav: ReactNode;
@@ -333,17 +370,7 @@ function DetailsStep({
   const { values, errors } = data;
   const [coverCleared, setCoverCleared] = useState(false);
   const sole = data.durations.length === 1 ? data.durations[0] : null;
-  const invalid = (key: Builtin) => errors[key].length > 0 || undefined;
-  const errorId = (key: Builtin) => (errors[key].length > 0 ? `id_${key}_error` : "");
-  const fact = (label: ReactNode, body: ReactNode, icon?: IconData) => (
-    <div className="flex flex-col items-start gap-1 text-sm text-foreground-secondary">
-      {label}
-      <span className="inline-flex items-center gap-1.5">
-        {icon && <Icon icon={icon} className="size-4 text-foreground-muted" />}
-        {body}
-      </span>
-    </div>
-  );
+  const error = (key: Builtin) => errors[key].join(" ") || undefined;
   return (
     <form
       id="propose-details-form"
@@ -360,142 +387,141 @@ function DetailsStep({
           <div className="grid md:grid-cols-2 md:items-start gap-x-6">
             <div className="min-w-0">
               <div className="mb-4 text-lg font-semibold text-foreground">
-                <label htmlFor="id_title" className="sr-only">
-                  {t.t("Title")}
-                </label>
-                <input
-                  type="text"
-                  id="id_title"
-                  name="title"
-                  maxLength={255}
-                  required
-                  defaultValue={values.title}
-                  placeholder={t.t("Session title")}
-                  aria-invalid={invalid("title")}
-                  aria-describedby={describedBy(errorId("title"))}
-                  className={`${inplace} w-full text-lg font-semibold`}
-                />
-                <Errors id={errorId("title")} errors={errors.title} />
+                <FieldScope name="title" required error={error("title")}>
+                  <Label bare className="sr-only">
+                    {t.t("Title")}
+                  </Label>
+                  <Input
+                    bare
+                    maxLength={255}
+                    defaultValue={values.title}
+                    placeholder={t.t("Session title")}
+                    className={inplaceLook("text")}
+                  />
+                  <FieldError />
+                </FieldScope>
               </div>
-              <div className="flex items-center gap-3 mb-4 font-medium text-foreground">
-                <label htmlFor="id_facilitator_name" className="sr-only">
-                  {t.t("Presenter name")}
-                </label>
-                <input
-                  type="text"
-                  id="id_facilitator_name"
-                  name="facilitator_name"
-                  maxLength={255}
-                  required
-                  defaultValue={values.facilitator_name}
-                  placeholder={t.t("Your name or nickname")}
-                  aria-invalid={invalid("facilitator_name")}
-                  aria-describedby={describedBy(errorId("facilitator_name"))}
-                  className={`${inplace} [field-sizing:content] min-w-48 max-w-full`}
-                />
-                <Errors id={errorId("facilitator_name")} errors={errors.facilitator_name} />
-              </div>
-              <div className="grid grid-flow-col auto-cols-auto items-end justify-between sm:justify-start gap-x-4 sm:gap-x-6 w-full mb-4">
-                {sole ? (
-                  <>
-                    <input type="hidden" name="duration" value={sole.value} />
-                    {fact(
-                      null,
-                      <>
-                        <span className="sr-only">{t.t("Duration")}:</span>
-                        {sole.label}
-                      </>,
-                      clockMini,
-                    )}
-                  </>
-                ) : (
-                  data.durations.length > 1 &&
-                  fact(
-                    <label htmlFor="id_duration" className="text-xs">
-                      {t.t("Duration")}
-                    </label>,
-                    <select
-                      id="id_duration"
-                      name="duration"
-                      required
-                      defaultValue={values.duration}
-                      aria-invalid={invalid("duration")}
-                      className={inplace}
-                    >
-                      <option value="">–</option>
-                      {data.durations.map((duration) => (
-                        <option key={duration.value} value={duration.value}>
-                          {duration.label}
-                        </option>
-                      ))}
-                    </select>,
-                    clockMini,
-                  )
+              <div className="flex items-center justify-between gap-3 mb-4 flex-wrap text-sm">
+                {viewer !== null && (
+                  <Avatar name={viewer.name} url={viewer.avatarUrl} size="size-9" />
                 )}
-                {fact(
-                  <label htmlFor="id_participants_limit" className="text-xs">
-                    {t.tc("session capacity", "Seats")}
-                  </label>,
-                  <input
-                    type="text"
-                    id="id_participants_limit"
-                    name="participants_limit"
-                    inputMode="numeric"
-                    pattern={"\\s*\\d+(\\s*[\\-–—−]\\s*\\d+)?\\s*"}
-                    title={t.t("A number of seats, or a range like 3–6.")}
-                    placeholder={data.seats.placeholder}
-                    required={data.seats.required}
-                    defaultValue={values.participants_limit}
-                    aria-invalid={invalid("participants_limit")}
-                    aria-describedby={describedBy(errorId("participants_limit"))}
-                    className={`${inplace} w-20 text-center`}
-                  />,
-                  usersMini,
-                )}
-                {fact(
-                  <label htmlFor="id_min_age" className="text-xs">
-                    {t.t("Minimum age")}
-                  </label>,
-                  <span className="inline-flex items-center">
-                    <input
-                      type="number"
-                      id="id_min_age"
-                      name="min_age"
-                      min={0}
-                      max={80}
-                      defaultValue={values.min_age}
-                      aria-invalid={invalid("min_age")}
-                      aria-describedby={describedBy(errorId("min_age"))}
-                      className={`${inplace} [field-sizing:content] min-w-[4ch] text-center [appearance:textfield]`}
+                <div className="flex flex-1 min-w-0 font-medium text-foreground">
+                  <FieldScope name="facilitator_name" required error={error("facilitator_name")}>
+                    <Label bare className="sr-only">
+                      {t.t("Presenter name")}
+                    </Label>
+                    <Input
+                      bare
+                      maxLength={255}
+                      defaultValue={values.facilitator_name}
+                      placeholder={t.t("Your name or nickname")}
+                      className={inplaceLook("fit")}
                     />
-                    <span aria-hidden="true">+</span>
-                  </span>,
-                )}
+                    <FieldError />
+                  </FieldScope>
+                </div>
               </div>
-              <Errors id={errorId("participants_limit")} errors={errors.participants_limit} />
-              <Errors id={errorId("min_age")} errors={errors.min_age} />
-              <Errors id={errorId("duration")} errors={errors.duration} />
+              <div className="flex items-end gap-3 mb-6" data-session-facts>
+                <div className="flex flex-1 min-w-0 flex-wrap items-end gap-x-5 gap-y-2 text-sm text-foreground-secondary">
+                  <div className="grid grid-flow-col auto-cols-auto items-end justify-between sm:justify-start gap-x-4 sm:gap-x-6 w-full">
+                    {sole ? (
+                      <>
+                        <HiddenInput name="duration" value={sole.value} />
+                        <Fact icon={clockMini}>
+                          <span className="sr-only">{t.t("Duration")}:</span>
+                          {sole.label}
+                        </Fact>
+                      </>
+                    ) : (
+                      data.durations.length > 1 && (
+                        <Fact icon={clockMini} label={t.t("Duration")} labelFor="id_duration">
+                          <FieldScope name="duration" required error={error("duration")}>
+                            <Select
+                              bare
+                              defaultValue={values.duration}
+                              className={inplaceLook("select")}
+                              options={[{ value: "", label: "–" }, ...data.durations]}
+                            />
+                            <FieldError />
+                          </FieldScope>
+                        </Fact>
+                      )
+                    )}
+                    <Fact
+                      icon={usersMini}
+                      label={t.tc("session capacity", "Seats")}
+                      labelFor="id_participants_limit"
+                    >
+                      <FieldScope
+                        name="participants_limit"
+                        required={data.seats.required}
+                        error={error("participants_limit")}
+                      >
+                        <Input
+                          bare
+                          inputMode="numeric"
+                          pattern={"\\s*\\d+(\\s*[\\-–—−]\\s*\\d+)?\\s*"}
+                          title={t.t("A number of seats, or a range like 3–6.")}
+                          placeholder={data.seats.placeholder}
+                          defaultValue={values.participants_limit}
+                          className={inplaceLook("number")}
+                        />
+                        <FieldError />
+                      </FieldScope>
+                    </Fact>
+                    <Fact label={t.t("Minimum age")} labelFor="id_min_age">
+                      <FieldScope name="min_age" error={error("min_age")}>
+                        <InplaceUnit unit="+">
+                          <Input
+                            bare
+                            type="number"
+                            min={0}
+                            max={80}
+                            defaultValue={values.min_age}
+                            className={inplaceLook("number", true)}
+                          />
+                        </InplaceUnit>
+                        <FieldError />
+                      </FieldScope>
+                    </Fact>
+                  </div>
+                </div>
+              </div>
             </div>
             <div className="mb-6 min-w-0">
-              <Dropzone
-                id="id_cover_image"
+              <FieldScope
                 name="cover_image"
-                label={t.t("Cover image")}
-                accept={COVER_ACCEPT}
-                initialUrl={data.cover.url ?? ""}
-                initialName={data.cover.name}
+                help={
+                  data.cover.error
+                    ? undefined
+                    : t.t(
+                        "1280×720 (16:9) works best. Cards and shared links show roughly the middle 60% of its height, so keep what matters inside the dashed frame. Max 8 MB. JPG, PNG, WebP, or AVIF.",
+                      )
+                }
                 error={data.cover.error ?? undefined}
-                crop="card"
-                onPick={(picked) => setCoverCleared(picked.clear)}
-                t={t.t}
-              />
-              {coverCleared && <input type="hidden" name="cover_image-clear" value="on" />}
-              <p id="id_cover_image_help" className="mt-1 text-xs text-foreground-muted">
-                {t.t(
-                  "1280×720 (16:9) works best. Cards and shared links show roughly the middle 60% of its height, so keep what matters inside the dashed frame. Max 8 MB. JPG, PNG, WebP, or AVIF.",
-                )}{" "}
-                <CoverDesignerLink inputId="id_cover_image" locale={t.locale} crop="card" t={t.t} />
-              </p>
+              >
+                <Dropzone
+                  label={t.t("Cover image")}
+                  accept={COVER_ACCEPT}
+                  initialUrl={data.cover.url ?? ""}
+                  initialName={data.cover.name}
+                  crop="card"
+                  inplace
+                  onPick={(picked) => setCoverCleared(picked.clear)}
+                  t={t.t}
+                />
+                <FileHelp
+                  designer={
+                    <CoverDesignerLink
+                      inputId="id_cover_image"
+                      locale={t.locale}
+                      crop="card"
+                      t={t.t}
+                    />
+                  }
+                />
+              </FieldScope>
+              {coverCleared && <HiddenInput name="cover_image-clear" value="on" />}
             </div>
           </div>
           <div className="mb-6">
@@ -503,69 +529,77 @@ function DetailsStep({
               className="text-sm font-semibold mb-2 text-foreground-secondary"
               data-morph="desc-label"
             >
-              <label htmlFor="id_description">{t.t("About this session")}</label>
+              <Label bare htmlFor="id_description">
+                {t.t("About this session")}
+              </Label>
             </h3>
-            <div className="text-sm leading-5 text-foreground">
-              <MarkdownTextarea
-                id="id_description"
-                name="description"
-                required
-                defaultValue={values.description}
-                placeholder={t.t(
-                  "What awaits participants: what it is about, how it goes, what to expect.",
+            <FieldScope name="description" required error={error("description")}>
+              <div className="text-sm leading-5 text-foreground">
+                <MarkdownTextarea
+                  id="id_description"
+                  name="description"
+                  required
+                  defaultValue={values.description}
+                  placeholder={t.t(
+                    "What awaits participants: what it is about, how it goes, what to expect.",
+                  )}
+                  invalid={errors.description.length > 0}
+                  look={inplaceLook("textarea")}
+                  published
+                />
+                <FieldError />
+              </div>
+            </FieldScope>
+          </div>
+          {(data.publicFields.length > 0 || data.tracks.length > 0) && (
+            <div className="mb-6" data-session-fields>
+              <div>
+                {data.publicFields.map((field) => (
+                  <DynamicField key={field.key} field={field} badge={false} listNames={false} />
+                ))}
+                {data.tracks.length > 0 && (
+                  <fieldset
+                    className="flex flex-col gap-y-1 mb-4"
+                    aria-describedby={data.trackError ? "propose-track-error" : undefined}
+                  >
+                    <Legend bare className="text-sm font-medium text-foreground-secondary">
+                      <span>
+                        {t.t("Tracks")} <RequiredMark />
+                      </span>
+                    </Legend>
+                    <div
+                      className="mt-2 space-y-1"
+                      aria-invalid={data.trackError ? true : undefined}
+                    >
+                      {data.tracks.map((track) => (
+                        <label key={track.id} className="flex items-center cursor-pointer">
+                          <Checkbox
+                            bare
+                            id={`id_track_${track.id}`}
+                            name="track_pks[]"
+                            value={track.id}
+                            defaultChecked={track.checked}
+                            className={`w-4 h-4 rounded border ${data.trackError ? "border-danger" : "border-border"} accent-primary focus:ring-1 focus:ring-offset-0`}
+                          />
+                          <span className="ml-2 text-sm text-foreground">{track.name}</span>
+                        </label>
+                      ))}
+                    </div>
+                    {data.trackError && (
+                      <p id="propose-track-error" className="text-sm text-danger">
+                        {data.trackError}
+                      </p>
+                    )}
+                  </fieldset>
                 )}
-                invalid={invalid("description") === true}
-                describedBy={describedBy(errorId("description"))}
-                look={INPLACE_TEXTAREA}
-                published
-              />
+              </div>
             </div>
-            <Errors id={errorId("description")} errors={errors.description} />
-          </div>
-          <div className="mb-6" data-session-fields>
-            {data.publicFields.map((field) => (
-              <DynamicField key={field.key} field={field} badge={false} listNames={false} />
-            ))}
-            {data.tracks.length > 0 && (
-              <fieldset
-                className="flex flex-col gap-y-1 mb-4"
-                aria-describedby={data.trackError ? "propose-track-error" : undefined}
-              >
-                <legend className="text-sm font-medium text-foreground-secondary">
-                  {t.t("Tracks")}{" "}
-                  <span className="text-danger" aria-hidden="true">
-                    *
-                  </span>
-                  <span className="sr-only">({t.t("required")})</span>
-                </legend>
-                <div className="mt-2 space-y-1">
-                  {data.tracks.map((track) => (
-                    <label key={track.id} className="flex items-center cursor-pointer">
-                      <input
-                        type="checkbox"
-                        id={`id_track_${track.id}`}
-                        name="track_pks[]"
-                        value={track.id}
-                        defaultChecked={track.checked}
-                        className="w-4 h-4 rounded border border-border accent-primary"
-                      />
-                      <span className="ml-2 text-sm text-foreground">{track.name}</span>
-                    </label>
-                  ))}
-                </div>
-                {data.trackError && (
-                  <p id="propose-track-error" className="text-sm text-danger">
-                    {data.trackError}
-                  </p>
-                )}
-              </fieldset>
-            )}
-          </div>
+          )}
         </div>
       </div>
       {data.privateFields.length > 0 && (
         <section
-          className="border-t border-border bg-proposal-surface dark:bg-neutral-950/25 px-6 py-4"
+          className="border-t border-border bg-proposal-surface dark:bg-black/25 px-6 py-4"
           aria-labelledby="propose-private-heading"
         >
           <h3
@@ -757,6 +791,7 @@ export default function Propose(props: Props) {
           <DetailsStep
             t={translate}
             data={data}
+            viewer={props.shell.viewer}
             action={`${parts}/details`}
             stepper={stepper}
             nav={nav}
@@ -782,8 +817,8 @@ export default function Propose(props: Props) {
           <div className="space-y-3">
             {data.categories.map((category) => (
               <label key={category.id} className="block cursor-pointer">
-                <input
-                  type="radio"
+                <Radio
+                  bare
                   name="category_id"
                   value={category.id}
                   defaultChecked={data.selected === category.id}
@@ -830,37 +865,31 @@ export default function Propose(props: Props) {
             onSubmit={(event) => postGroupsAsLists(event.currentTarget)}
           >
             <div className="space-y-6">
-              <div>
-                <label
-                  htmlFor="id_contact_email"
-                  className="block text-sm font-medium text-foreground-secondary mb-1"
-                >
-                  {t("Contact Email")}{" "}
-                  <span className="text-danger" aria-hidden="true">
-                    *
-                  </span>
-                  <span className="sr-only">{t("(required)")}</span>
-                </label>
-                <input
-                  type="email"
-                  name="contact_email"
-                  id="id_contact_email"
-                  defaultValue={data.contactEmail}
-                  className={`${control} ${border(Boolean(data.contactError))}`}
-                  placeholder={t("Email address for notifications about this proposal")}
-                  aria-invalid={data.contactError ? true : undefined}
-                  aria-describedby={data.contactError ? "id_contact_email_error" : undefined}
-                  required
-                />
-                {data.contactError && (
-                  <p id="id_contact_email_error" className="text-sm text-danger mt-1">
-                    {data.contactError}
-                  </p>
-                )}
-                <p className="text-xs text-foreground-muted mt-1">
-                  {t("We'll use this email to notify you about your proposal status.")}
-                </p>
-              </div>
+              <FieldScope
+                name="contact_email"
+                required
+                help={t("We'll use this email to notify you about your proposal status.")}
+                error={data.contactError ?? undefined}
+              >
+                <div>
+                  <Label bare className="block text-sm font-medium text-foreground-secondary mb-1">
+                    {t("Contact Email")}{" "}
+                    <span className="text-danger" aria-hidden="true">
+                      *
+                    </span>
+                    <span className="sr-only">{t("(required)")}</span>
+                  </Label>
+                  <Input
+                    bare
+                    type="email"
+                    defaultValue={data.contactEmail}
+                    className={`w-full px-4 py-2 text-sm rounded-lg border ${data.contactError ? "border-danger" : "border-border"} bg-bg-secondary text-foreground placeholder:text-foreground-muted focus:outline-none focus:ring-2 focus:ring-primary`}
+                    placeholder={t("Email address for notifications about this proposal")}
+                  />
+                  <FieldError bare className="text-sm text-danger mt-1" />
+                  <HelpText bare className="text-xs text-foreground-muted mt-1" />
+                </div>
+              </FieldScope>
               {data.fields.map((field) => (
                 <DynamicField key={field.key} field={field} listNames={false} />
               ))}
@@ -892,20 +921,14 @@ export default function Propose(props: Props) {
                 <h3 className="text-sm font-medium text-foreground mb-2">{day.label}</h3>
                 <div className="flex flex-wrap gap-2">
                   {day.parts.map((part) => (
-                    <label
+                    <CheckboxToggle
                       key={part.value}
-                      className="relative inline-flex items-center px-3 py-2 rounded-lg bg-bg-tertiary text-sm font-medium text-foreground whitespace-nowrap cursor-pointer select-none transition-colors hover:bg-border has-checked:bg-primary-light has-checked:text-primary has-focus-visible:ring-2 has-focus-visible:ring-primary/50"
-                    >
-                      <input
-                        type="checkbox"
-                        id={`availability-${part.value}`}
-                        name="availability[]"
-                        value={part.value}
-                        defaultChecked={part.selected}
-                        className="absolute inset-0 opacity-0 cursor-pointer"
-                      />
-                      <span>{part.label}</span>
-                    </label>
+                      id={`availability-${part.value}`}
+                      name="availability[]"
+                      value={part.value}
+                      label={part.label}
+                      defaultChecked={part.selected}
+                    />
                   ))}
                 </div>
               </div>
@@ -931,18 +954,20 @@ export default function Propose(props: Props) {
             }}
           >
             <div className="flex flex-col sm:grid sm:grid-cols-2 gap-3 pt-6">
-              <button type="submit" className="btn btn-primary">
+              <Button size="btn" fullWidthMobile={false}>
                 {t("Submit Proposal")}
-              </button>
-              <button
-                type="submit"
+              </Button>
+              <Button
+                variant="secondary"
+                size="btn"
+                fullWidthMobile={false}
                 formAction={`${parts}/review`}
                 name="back"
                 value="1"
-                className="btn btn-secondary sm:order-first"
+                className="sm:order-first"
               >
                 ← {t("Back")}
-              </button>
+              </Button>
             </div>
           </form>
         </>
