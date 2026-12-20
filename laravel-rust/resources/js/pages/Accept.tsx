@@ -15,6 +15,10 @@ import {
 } from "../components/icons";
 import { translator } from "../i18n";
 import { Shell, type ShellProps, HEADER_TITLE } from "../layouts/Shell";
+import { Button } from "../tessera/Button";
+import { Field } from "../tessera/Field";
+import { Input } from "../tessera/Input";
+import { Select } from "../tessera/Select";
 
 type Props = {
   shell: ShellProps;
@@ -192,22 +196,16 @@ export default function Accept(props: Props) {
                   </dl>
                 )}
                 {props.asksSpace && sole === undefined && (
-                  <div className="flex flex-col gap-y-0.5">
-                    <label
-                      htmlFor="id_space"
-                      className="block text-sm font-medium text-foreground-secondary"
-                    >
-                      {t("Space")}
-                    </label>
-                    <select
-                      id="id_space"
-                      name="space"
+                  <Field
+                    name="space"
+                    label={t("Space")}
+                    help={t("Select the space where this session will take place")}
+                    error={errors.space}
+                  >
+                    <Select
                       value={space}
                       onChange={(event) => setSpace(event.target.value)}
                       required={props.spaceRequired}
-                      aria-invalid={errors.space ? true : undefined}
-                      aria-describedby="id_space_helptext"
-                      className="w-full px-3 py-2 text-base sm:text-sm rounded-lg border border-border aria-invalid:border-danger bg-bg-secondary text-foreground"
                     >
                       <option value="">
                         {props.spaceRequired ? t("Select a space...") : t("No space")}
@@ -223,38 +221,22 @@ export default function Accept(props: Props) {
                           ))}
                         </optgroup>
                       ))}
-                    </select>
-                    <p id="id_space_helptext" className="mt-1 text-xs text-foreground-muted">
-                      {t("Select the space where this session will take place")}
-                    </p>
-                    {errors.space && <p className="mt-1 text-sm text-danger">{errors.space}</p>}
-                  </div>
+                    </Select>
+                  </Field>
                 )}
-                <div className="flex flex-col gap-y-0.5">
-                  <label
-                    htmlFor="id_start_time"
-                    className="block text-sm font-medium text-foreground-secondary"
-                  >
-                    {t("Starts at")}
-                  </label>
-                  <input
+                <Field
+                  name="start_time"
+                  label={t("Starts at")}
+                  help={props.hint}
+                  error={errors.start_time}
+                >
+                  <Input
                     type="datetime-local"
-                    id="id_start_time"
-                    name="start_time"
                     value={start}
                     onChange={(event) => setStart(event.target.value)}
                     required
-                    aria-invalid={errors.start_time ? true : undefined}
-                    aria-describedby="id_start_time_helptext"
-                    className="w-full px-3 py-2 text-base sm:text-sm rounded-lg border border-border aria-invalid:border-danger bg-bg-secondary text-foreground"
                   />
-                  <p id="id_start_time_helptext" className="mt-1 text-xs text-foreground-muted">
-                    {props.hint}
-                  </p>
-                  {errors.start_time && (
-                    <p className="mt-1 text-sm text-danger">{errors.start_time}</p>
-                  )}
-                </div>
+                </Field>
               </form>
             )}
             <div className="[&_.btn]:w-full space-y-3 pt-5">
@@ -267,14 +249,9 @@ export default function Accept(props: Props) {
                   <span className="btn-label">{t("Add a space")}</span>
                 </Link>
               ) : (
-                <button
-                  type="submit"
-                  form="accept-proposal-form"
-                  className="btn btn-primary px-4 py-2 text-sm"
-                >
-                  <Icon icon={calendarDaysOutline} className="w-4 h-4" />
-                  <span className="btn-label">{t("Accept and add to agenda")}</span>
-                </button>
+                <Button form="accept-proposal-form" icon={calendarDaysOutline}>
+                  {t("Accept and add to agenda")}
+                </Button>
               )}
               <div className="flex items-center gap-3 text-xs text-foreground-muted">
                 <hr className="flex-1" />

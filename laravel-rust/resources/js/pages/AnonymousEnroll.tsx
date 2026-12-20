@@ -12,6 +12,10 @@ import {
 } from "../components/icons";
 import { translator } from "../i18n";
 import { Shell, type ShellProps, HEADER_TITLE } from "../layouts/Shell";
+import { Pressable } from "../tessera/Button";
+import { FieldScope, HelpText } from "../tessera/Field";
+import { Input } from "../tessera/Input";
+import { Label } from "../tessera/Label";
 
 type Props = {
   shell: ShellProps;
@@ -132,23 +136,20 @@ export default function AnonymousEnroll({
                       {t("Please provide your name to complete the enrollment.")}
                     </p>
                     <div className="max-w-md mb-4">
-                      <label htmlFor="name" className="block text-sm font-medium mb-1">
-                        {t("Name")} <span className="text-danger">*</span>
-                      </label>
-                      <input
-                        id="name"
+                      <FieldScope
                         name="name"
-                        type="text"
+                        id="name"
                         required
-                        defaultValue={userName}
-                        aria-describedby="name-help"
-                        className="w-full px-3 py-2 text-base sm:text-sm rounded-lg border border-border bg-bg-secondary text-foreground placeholder:text-foreground-muted"
-                      />
-                      <p id="name-help" className="mt-1 text-xs text-foreground-muted">
-                        {t(
+                        help={t(
                           "Your public display name that others will see. This can be a nickname and does not need to be your legal name.",
                         )}
-                      </p>
+                      >
+                        <Label bare className="block text-sm font-medium mb-1">
+                          {t("Name")} <span className="text-danger">*</span>
+                        </Label>
+                        <Input defaultValue={userName} />
+                        <HelpText bare className="mt-1 text-xs text-foreground-muted" />
+                      </FieldScope>
                     </div>
                   </>
                 )
@@ -159,15 +160,15 @@ export default function AnonymousEnroll({
                   {t("Back to Event")}
                 </a>
                 {enrolled ? (
-                  <button type="submit" name="action" value="cancel" className="btn btn-danger">
+                  <Pressable type="submit" name="action" value="cancel" className="btn btn-danger">
                     <Icon icon={userMinusMini} className="w-4 h-4" />
                     {t("Cancel Enrollment")}
-                  </button>
+                  </Pressable>
                 ) : (
-                  <button type="submit" name="action" value="enroll" className="btn btn-primary">
+                  <Pressable type="submit" name="action" value="enroll" className="btn btn-primary">
                     <Icon icon={userPlusMini} className="w-4 h-4" />
                     {needsName ? t("Complete Enrollment") : t("Enroll Now")}
-                  </button>
+                  </Pressable>
                 )}
               </div>
             </form>

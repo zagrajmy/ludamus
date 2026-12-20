@@ -4,9 +4,11 @@ import type { SignupErrors } from "../../generated/SignupErrors";
 import { translator } from "../../i18n";
 import { postForm } from "../../layouts/Profile";
 import { Shell, type ShellProps } from "../../layouts/Shell";
-
-const input =
-  "w-full border border-border rounded-lg px-4 py-2 bg-bg-secondary focus:outline-none focus:ring-2 focus:ring-primary";
+import { Button } from "../../tessera/Button";
+import { Field, FieldError, FieldScope } from "../../tessera/Field";
+import { HiddenInput, Input } from "../../tessera/Input";
+import { Legend } from "../../tessera/Label";
+import { Radio } from "../../tessera/Radio";
 
 /** Django's `user/signup_age.html`: a first sign-in names itself and answers its age range. */
 export default function SignupAge({
@@ -28,7 +30,6 @@ export default function SignupAge({
     ["13_15", t("13–15")],
     ["under_13", t("Under 13")],
   ];
-  const nameHelp = errors.name === null ? "id_name_help" : "id_name_help id_name_error";
   return (
     <Shell shell={shell} header={null}>
       <div className="max-w-md mx-auto">
@@ -56,60 +57,35 @@ export default function SignupAge({
           data-ph-no-capture
           onSubmit={postForm}
         >
-          <div>
-            <label
-              htmlFor="id_name"
-              className="block text-sm font-medium text-foreground-secondary mb-1"
-            >
-              {t("Display name")}
-            </label>
-            <input
-              id="id_name"
-              name="name"
-              type="text"
-              maxLength={255}
-              defaultValue={name}
-              aria-invalid={errors.name === null ? undefined : true}
-              aria-describedby={nameHelp}
-              className={input}
-            />
-            <p id="id_name_help" className="mt-1 text-xs text-foreground-muted">
-              {t(
-                "How others see you on sessions and your profile. A nickname is fine — not an email address.",
-              )}
-            </p>
-            {errors.name !== null && (
-              <p id="id_name_error" className="mt-1 text-sm text-danger">
-                {errors.name}
-              </p>
+          <Field
+            name="name"
+            label={t("Display name")}
+            help={t(
+              "How others see you on sessions and your profile. A nickname is fine — not an email address.",
             )}
-          </div>
+            error={errors.name ?? undefined}
+          >
+            <Input maxLength={255} defaultValue={name} />
+          </Field>
           <fieldset aria-describedby={errors.age_band === null ? undefined : "id_age_band_error"}>
-            <legend className="block text-sm font-medium text-foreground-secondary mb-2">
-              {t("Age range")}
-            </legend>
+            <Legend>{t("Age range")}</Legend>
             {choices.map(([value, label]) => (
-              <label key={value} className="flex items-center gap-2 py-1 text-sm">
-                <input
-                  type="radio"
-                  name="age_band"
-                  value={value}
-                  required
-                  defaultChecked={chosen === value}
-                />
+              <Radio
+                key={value}
+                name="age_band"
+                value={value}
+                required
+                defaultChecked={chosen === value}
+              >
                 {label}
-              </label>
+              </Radio>
             ))}
-            {errors.age_band !== null && (
-              <p id="id_age_band_error" className="mt-1 text-sm text-danger">
-                {errors.age_band}
-              </p>
-            )}
+            <FieldScope name="age_band" error={errors.age_band ?? undefined}>
+              <FieldError />
+            </FieldScope>
           </fieldset>
-          <input type="hidden" name="confirmation_token" value={token} />
-          <button type="submit" className="btn btn-primary w-full">
-            <span className="btn-label">{t("Continue")}</span>
-          </button>
+          <HiddenInput name="confirmation_token" value={token} />
+          <Button className="w-full">{t("Continue")}</Button>
         </form>
         <p
           className="text-xs text-foreground-muted mt-6 [&_a]:text-primary [&_a]:hover:underline"
