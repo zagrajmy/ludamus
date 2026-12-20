@@ -15,7 +15,6 @@ import { FieldError, FieldScope } from "../../tessera/Field";
 import { Input } from "../../tessera/Input";
 import { Label, Legend } from "../../tessera/Label";
 
-const label = "block text-sm font-medium text-foreground-secondary mb-1";
 const box = "w-4 h-4 rounded border-border text-primary focus:ring-primary";
 
 function Choices({
@@ -32,9 +31,7 @@ function Choices({
   if (options.length === 0) return null;
   return (
     <fieldset>
-      <Legend bare className={label}>
-        {title}
-      </Legend>
+      <Legend look="legacy">{title}</Legend>
       <div className="border border-border rounded-lg p-3 max-h-48 overflow-y-auto">
         {options.map((option) => (
           <label key={option.id} className="flex items-center gap-2 py-1 cursor-pointer">
@@ -128,16 +125,13 @@ export default function TrackForm({
               <div className="space-y-6">
                 <FieldScope name="name" error={errors.name}>
                   <div>
-                    <Label bare className={label}>
-                      {tc("place", "Name")}
-                    </Label>
+                    <Label look="legacy">{tc("place", "Name")}</Label>
                     <Input
-                      bare
+                      look="legacy"
                       defaultValue={track.name}
-                      className={`w-full border ${errors.name === undefined ? "border-border" : "border-danger"} rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-primary`}
                       placeholder={t("e.g., RPG, Board Games, LARP")}
                     />
-                    <FieldError bare className="mt-1 text-sm text-danger" />
+                    <FieldError look="legacy" />
                   </div>
                 </FieldScope>
                 <div>

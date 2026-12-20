@@ -121,18 +121,9 @@ export default function FacilitatorForm({
                   ) : (
                     <FieldScope name="display_name" error={errors.display_name}>
                       <div>
-                        <Label
-                          bare
-                          className="block text-sm font-medium text-foreground-secondary mb-1"
-                        >
-                          {t("Display Name")}
-                        </Label>
-                        <Input
-                          bare
-                          className={`w-full border ${errors.display_name ? "border-danger" : "border-border"} rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-primary`}
-                          placeholder={t("e.g., Jan Kowalski")}
-                        />
-                        <FieldError bare className="mt-1 text-sm text-danger" />
+                        <Label look="legacy">{t("Display Name")}</Label>
+                        <Input look="legacy" placeholder={t("e.g., Jan Kowalski")} />
+                        <FieldError look="legacy" />
                       </div>
                     </FieldScope>
                   )}

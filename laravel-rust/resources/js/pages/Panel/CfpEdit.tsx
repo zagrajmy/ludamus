@@ -17,10 +17,6 @@ import { Input } from "../../tessera/Input";
 import { Label } from "../../tessera/Label";
 import { Textarea } from "../../tessera/Textarea";
 
-const INPUT =
-  "w-full border border-border aria-invalid:border-danger rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-primary";
-const LABEL = "block text-sm font-medium text-foreground-secondary mb-1";
-
 function Labelled({
   name,
   label,
@@ -37,12 +33,10 @@ function Labelled({
   return (
     <FieldScope name={name} error={error}>
       <div>
-        <Label bare className={LABEL}>
-          {label}
-        </Label>
+        <Label look="legacy">{label}</Label>
         {children}
         {note !== undefined && <p className="mt-1 text-sm text-foreground-muted">{note}</p>}
-        <FieldError bare className="mt-1 text-sm text-danger" />
+        <FieldError look="legacy" />
       </div>
     </FieldScope>
   );
@@ -106,19 +100,17 @@ export default function CfpEdit({
               <div className="space-y-6">
                 <Labelled name="name" label={tc("place", "Name")} error={errors.name}>
                   <Input
-                    bare
+                    look="legacy"
                     type="text"
                     defaultValue={category.name}
-                    className={INPUT}
                     placeholder={t("e.g., RPG Sessions, Workshops, Lectures")}
                   />
                 </Labelled>
                 <Labelled name="description" label={t("Description")} error={errors.description}>
                   <Textarea
-                    bare
+                    look="legacy"
                     rows={3}
                     defaultValue={category.description}
-                    className={INPUT}
                     placeholder={t("Describe this category for proposers.")}
                   />
                 </Labelled>
@@ -128,20 +120,10 @@ export default function CfpEdit({
                     label={t("Submissions open")}
                     error={errors.start_time}
                   >
-                    <Input
-                      bare
-                      type="datetime-local"
-                      defaultValue={category.startTime}
-                      className={INPUT}
-                    />
+                    <Input look="legacy" type="datetime-local" defaultValue={category.startTime} />
                   </Labelled>
                   <Labelled name="end_time" label={t("Submissions close")} error={errors.end_time}>
-                    <Input
-                      bare
-                      type="datetime-local"
-                      defaultValue={category.endTime}
-                      className={INPUT}
-                    />
+                    <Input look="legacy" type="datetime-local" defaultValue={category.endTime} />
                   </Labelled>
                 </div>
               </div>
@@ -165,11 +147,10 @@ export default function CfpEdit({
                   note={t("0 = no minimum")}
                 >
                   <Input
-                    bare
+                    look="legacy"
                     type="number"
                     min={0}
                     defaultValue={String(category.minParticipantsLimit)}
-                    className={INPUT}
                   />
                 </Labelled>
                 <Labelled
@@ -179,11 +160,10 @@ export default function CfpEdit({
                   note={t("0 = no limit")}
                 >
                   <Input
-                    bare
+                    look="legacy"
                     type="number"
                     min={0}
                     defaultValue={String(category.maxParticipantsLimit)}
-                    className={INPUT}
                   />
                 </Labelled>
               </div>

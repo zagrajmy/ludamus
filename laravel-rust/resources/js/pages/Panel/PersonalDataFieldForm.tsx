@@ -16,14 +16,9 @@ import { Label } from "../../tessera/Label";
 import { Select } from "../../tessera/Select";
 import { Textarea } from "../../tessera/Textarea";
 
-const input =
-  "w-full border rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-primary aria-invalid:border-danger border-border";
-const label = "block text-sm font-medium text-foreground-secondary mb-1";
 const hint = "mt-1 text-sm text-foreground-muted";
 const box = "rounded border-border text-primary focus:ring-primary";
 const TEXT_KINDS = ["text", "discord"];
-
-const errorClass = "mt-1 text-sm text-danger";
 
 function Check({
   name,
@@ -116,48 +111,40 @@ export default function PersonalDataFieldForm({
               <div className="space-y-6">
                 <FieldScope name="name" error={errors.name}>
                   <div>
-                    <Label bare className={label}>
-                      {tc("place", "Name")}
-                    </Label>
+                    <Label look="legacy">{tc("place", "Name")}</Label>
                     <Input
-                      bare
+                      look="legacy"
                       defaultValue={field.name}
-                      className={input}
                       placeholder={t("e.g., Email, Phone, Bio")}
                     />
-                    <FieldError bare className={errorClass} />
+                    <FieldError look="legacy" />
                   </div>
                 </FieldScope>
                 <FieldScope name="question" error={errors.question}>
                   <div>
-                    <Label bare className={label}>
-                      {t("Question")}
-                    </Label>
+                    <Label look="legacy">{t("Question")}</Label>
                     <Textarea
-                      bare
+                      look="legacy"
                       rows={2}
                       defaultValue={field.question}
-                      className={input}
                       placeholder={t("e.g., What is your email address?")}
                     />
                     <p className={hint}>
                       {t("Full question text shown as the form label in the proposal wizard.")}
                     </p>
-                    <FieldError bare className={errorClass} />
+                    <FieldError look="legacy" />
                   </div>
                 </FieldScope>
                 {switchable ? (
                   <FieldScope name="field_type" error={errors.field_type}>
                     <div>
-                      <Label bare className={label}>
-                        {t("Field Type")}
-                      </Label>
+                      <Label look="legacy">{t("Field Type")}</Label>
                       <Select
                         value={fieldType}
                         onChange={(event) => setFieldType(event.target.value)}
                         options={choices.map(([value, text]) => ({ value, label: text }))}
                       />
-                      <FieldError bare className={errorClass} />
+                      <FieldError look="legacy" />
                       {editing && (
                         <p className={hint}>
                           {t(
@@ -169,7 +156,9 @@ export default function PersonalDataFieldForm({
                   </FieldScope>
                 ) : (
                   <div>
-                    <span className={label}>{t("Field Type")}</span>
+                    <span className="block text-sm font-medium text-foreground-secondary mb-1">
+                      {t("Field Type")}
+                    </span>
                     {isSelect ? t("Select") : t("Checkbox")}
                     <p className="mt-1 text-sm text-foreground-muted">
                       {t("Field type cannot be changed after creation.")}
@@ -178,18 +167,15 @@ export default function PersonalDataFieldForm({
                 )}
                 <div id="options-container" hidden={!isSelect}>
                   <FieldScope name="options" error={errors.options}>
-                    <Label bare className={label}>
-                      {t("Options")}
-                    </Label>
+                    <Label look="legacy">{t("Options")}</Label>
                     <Textarea
-                      bare
+                      look="legacy"
                       rows={5}
                       defaultValue={field.options}
                       disabled={!isSelect}
-                      className={input}
                       placeholder={t("One option per line")}
                     />
-                    <FieldError bare className={errorClass} />
+                    <FieldError look="legacy" />
                   </FieldScope>
                   <p className={hint}>{t("Enter one option per line (for Select fields only).")}</p>
                   <fieldset className="mt-4 space-y-3" disabled={!isSelect}>
@@ -203,35 +189,29 @@ export default function PersonalDataFieldForm({
                 </div>
                 <div id="max-length-container" hidden={isCheckbox}>
                   <FieldScope name="max_length" error={errors.max_length}>
-                    <Label bare className={label}>
-                      {t("Max Length")}
-                    </Label>
+                    <Label look="legacy">{t("Max Length")}</Label>
                     <Input
-                      bare
+                      look="legacy"
                       type="number"
                       min={0}
                       defaultValue={String(field.maxLength)}
                       disabled={isCheckbox}
-                      className={input}
                     />
                     <p className={hint}>
                       {t(
                         "Maximum number of characters allowed (0 = no limit). Applies to text fields and custom value inputs.",
                       )}
                     </p>
-                    <FieldError bare className={errorClass} />
+                    <FieldError look="legacy" />
                   </FieldScope>
                 </div>
                 <FieldScope name="help_text">
                   <div>
-                    <Label bare className={label}>
-                      {t("Help Text")}
-                    </Label>
+                    <Label look="legacy">{t("Help Text")}</Label>
                     <Textarea
-                      bare
+                      look="legacy"
                       rows={2}
                       defaultValue={field.helpText}
-                      className={input}
                       placeholder={t("Optional guidance for proposal submitters")}
                     />
                     <p className={hint}>
@@ -249,14 +229,12 @@ export default function PersonalDataFieldForm({
                     {t("Required")}
                   </Check>
                   <FieldScope name="is_required" error={errors.is_required}>
-                    <FieldError bare className={errorClass} />
+                    <FieldError look="legacy" />
                   </FieldScope>
                 </fieldset>
                 <FieldScope name="order" error={errors.order}>
                   <div>
-                    <Label bare className={label}>
-                      {t("Order")}
-                    </Label>
+                    <Label look="legacy">{t("Order")}</Label>
                     <Input
                       bare
                       type="number"
@@ -265,7 +243,7 @@ export default function PersonalDataFieldForm({
                       className="w-32 border border-border rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-primary aria-invalid:border-danger"
                     />
                     <p className={hint}>{t("Lower numbers are asked first.")}</p>
-                    <FieldError bare className={errorClass} />
+                    <FieldError look="legacy" />
                   </div>
                 </FieldScope>
               </div>
