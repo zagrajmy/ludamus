@@ -12,5 +12,5 @@ declare module "@client/combobox-chips" {}
 
 declare module "@client/menu" {
   export type MenuHandle = { close: () => void; destroy: () => void };
-  export function initMenu(root: HTMLElement): MenuHandle;
+  export function initMenu(root: HTMLElement): MenuHandle | null;
 }

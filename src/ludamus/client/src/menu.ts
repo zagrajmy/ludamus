@@ -8,8 +8,8 @@ import { FOCUSABLE } from "./sheet-dialog";
 const HOVER_QUERY = globalThis.matchMedia("(hover: hover)");
 
 export type MenuHandle = { close: () => void; destroy: () => void };
-const wired = new WeakMap<HTMLElement, MenuHandle>();
-const inert: MenuHandle = { close: () => {}, destroy: () => {} };
+// A root missing its button, panel or surface maps to null: it is never wired.
+const wired = new WeakMap<HTMLElement, MenuHandle | null>();
 
 // NOTE: a pinned panel no longer follows the page, so a resize or a scroll
 // outside it closes it. One pair of listeners serves every menu and holds only
@@ -86,18 +86,11 @@ const unpin = (panel: HTMLElement): void => {
   delete panel.dataset.menuPinned;
 };
 
-// Wires one menu, once; a second call returns the same handle. `destroy` removes
-// its listeners, for a page that renders and removes menus itself.
-export const initMenu = (root: HTMLElement): MenuHandle => {
-  const known = wired.get(root);
-  if (known) return known;
+const wireMenu = (root: HTMLElement): MenuHandle | null => {
   const button = root.querySelector<HTMLElement>("[data-menu-button]");
   const panel = root.querySelector<HTMLElement>("[data-menu-panel]");
   const surface = panel?.querySelector<HTMLElement>("[data-menu-surface]");
-  if (!button || !panel || !surface) {
-    wired.set(root, inert);
-    return inert;
-  }
+  if (!button || !panel || !surface) return null;
   const listening = new AbortController();
   const { signal } = listening;
   const isOpen = (): boolean => button.getAttribute("aria-expanded") === "true";
@@ -168,7 +161,6 @@ export const initMenu = (root: HTMLElement): MenuHandle => {
       wired.delete(root);
     },
   };
-  wired.set(root, handle);
 
   button.addEventListener(
     "click",
@@ -237,6 +229,13 @@ export const initMenu = (root: HTMLElement): MenuHandle => {
   );
 
   return handle;
+};
+
+// Wires one menu, once; a second call returns the same handle. `destroy` removes
+// its listeners, for a page that renders and removes menus itself.
+export const initMenu = (root: HTMLElement): MenuHandle | null => {
+  if (!wired.has(root)) wired.set(root, wireMenu(root));
+  return wired.get(root) ?? null;
 };
 
 const wire = (scope: ParentNode = document): void => {

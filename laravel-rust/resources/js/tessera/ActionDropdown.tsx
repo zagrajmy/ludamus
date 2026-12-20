@@ -35,7 +35,7 @@ function useMenu() {
     let gone = false;
     void import("@client/menu").then(({ initMenu }) => {
       handle = initMenu(root);
-      if (gone) handle.destroy();
+      if (gone) handle?.destroy();
     });
     const stopListening = router.on("start", () => {
       const button = buttonRef.current;
