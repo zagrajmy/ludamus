@@ -8,7 +8,7 @@ import { Button } from "../../tessera/Button";
 import { FieldError, FieldScope } from "../../tessera/Field";
 import { HiddenInput } from "../../tessera/Input";
 import { Legend } from "../../tessera/Label";
-import { Radio } from "../../tessera/Radio";
+import { ChoiceList, ChoiceOption } from "../../tessera/Radio";
 
 /** Django's `user/user/age_range.html`: the age range, with a second step for under 13. */
 export default function AgeRange({
@@ -86,18 +86,21 @@ export default function AgeRange({
           onSubmit={postForm}
         >
           <fieldset aria-describedby={error !== null ? "id_age_band_error" : undefined}>
-            <Legend>{t("Age range")}</Legend>
-            {choices.map(([value, label]) => (
-              <Radio
-                key={value}
-                name="age_band"
-                value={value}
-                required
-                defaultChecked={chosen === value}
-              >
-                {label}
-              </Radio>
-            ))}
+            <Legend required={chosen === null}>{t("Age range")}</Legend>
+            <ChoiceList>
+              {choices.map(([value, label], at) => (
+                <ChoiceOption
+                  key={value}
+                  type="radio"
+                  id={`id_age_band_${at}`}
+                  name="age_band"
+                  value={value}
+                  defaultChecked={chosen === value}
+                >
+                  {label}
+                </ChoiceOption>
+              ))}
+            </ChoiceList>
             <FieldScope name="age_band" error={error ?? undefined}>
               <FieldError />
             </FieldScope>
