@@ -5,71 +5,16 @@ import type { EnrollmentWindowForm as Form } from "../../generated/EnrollmentWin
 import type { ShellProps } from "../../layouts/Shell";
 
 import { CsrfField } from "../../components/CsrfField";
-import { Icon } from "../../components/Icon";
 import { checkOutline } from "../../components/icons";
-import { required } from "../../components/RequiredMark";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout, TabShell, settingsTabs } from "../../layouts/Panel";
-
-const control =
-  "w-full border rounded-lg px-4 py-2 bg-bg-primary focus:outline-none focus:ring-2 focus:ring-primary";
-const box = "w-4 h-4 rounded border-border text-primary focus:ring-primary";
+import { Button } from "../../tessera/Button";
+import { Checkbox } from "../../tessera/Checkbox";
+import { Field, FormErrors, HelpText } from "../../tessera/Field";
+import { Input } from "../../tessera/Input";
+import { Textarea } from "../../tessera/Textarea";
 
 type Errors = Record<string, string | undefined>;
-type FieldProps = {
-  id: string;
-  name: string;
-  className: string;
-  "aria-invalid": boolean;
-  "aria-describedby"?: string;
-};
-
-function Field({
-  name,
-  label,
-  help,
-  errors,
-  children,
-}: {
-  name: string;
-  label: ReactNode;
-  help?: string;
-  errors: Errors;
-  children: (props: FieldProps) => ReactNode;
-}) {
-  const id = `id_${name}`;
-  const error = errors[name];
-  const described = [
-    error === undefined ? "" : `${id}_error`,
-    help === undefined ? "" : `${id}_help`,
-  ]
-    .filter(Boolean)
-    .join(" ");
-  return (
-    <div>
-      <label htmlFor={id} className="block text-sm font-medium text-foreground-secondary mb-1">
-        {label}
-      </label>
-      {children({
-        id,
-        name,
-        className: `${control} ${error === undefined ? "border-border" : "border-danger"}`,
-        "aria-invalid": error !== undefined,
-        "aria-describedby": described === "" ? undefined : described,
-      })}
-      {error !== undefined && (
-        <p id={`${id}_error`} className="mt-1 text-sm text-danger">
-          {error}
-        </p>
-      )}
-      {help !== undefined && (
-        <p id={`${id}_help`} className="mt-1 text-xs text-foreground-muted">
-          {help}
-        </p>
-      )}
-    </div>
-  );
-}
 
 function Check({
   name,
@@ -83,18 +28,9 @@ function Check({
   checked: boolean;
 }) {
   return (
-    <div>
-      <label className="flex items-center gap-2 cursor-pointer">
-        <input
-          type="checkbox"
-          name={name}
-          id={`id_${name}`}
-          defaultChecked={checked}
-          className={box}
-        />
-        <span className="text-sm font-medium text-foreground">{label}</span>
-      </label>
-      {help !== undefined && <p className="mt-1 text-xs text-foreground-muted">{help}</p>}
+    <div className="flex flex-col gap-y-0.5 not-last:mb-4">
+      <Checkbox id={`id_${name}`} name={name} label={label} defaultChecked={checked} />
+      {help !== undefined && <HelpText>{help}</HelpText>}
     </div>
   );
 }
@@ -148,18 +84,12 @@ export default function EnrollmentWindowForm({
   };
   const actions = (
     <div className="flex items-center gap-3">
-      <a href={`${base}/`} className="btn btn-secondary px-4 py-2 text-sm">
-        <span className="btn-label">{t("Cancel")}</span>
-      </a>
-      <button
-        type="submit"
-        form="enrollment-window-form"
-        className="btn btn-primary px-4 py-2 text-sm"
-        disabled={busy}
-      >
-        <Icon icon={checkOutline} className="w-4 h-4" />
-        <span className="btn-label">{t("Save window")}</span>
-      </button>
+      <Button href={`${base}/`} variant="secondary">
+        {t("Cancel")}
+      </Button>
+      <Button form="enrollment-window-form" icon={checkOutline} disabled={busy}>
+        {t("Save window")}
+      </Button>
     </div>
   );
   return (
@@ -180,25 +110,27 @@ export default function EnrollmentWindowForm({
           className="max-w-2xl space-y-6"
         >
           <CsrfField />
-          {errors.__all__ !== undefined && (
-            <div role="alert" className="rounded-lg bg-danger-bg p-3 text-sm text-danger-text">
-              {errors.__all__}
-            </div>
-          )}
+          <FormErrors errors={[errors.__all__]} />
           <Card
             title={t("Enrollment period")}
             intro={t("Participants can enroll while this window is active.")}
           >
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-              <Field name="start_time" label={required(t, t("Enrollment opens"))} errors={errors}>
-                {(props) => (
-                  <input type="datetime-local" required defaultValue={form.startTime} {...props} />
-                )}
+              <Field
+                name="start_time"
+                label={t("Enrollment opens")}
+                error={errors.start_time}
+                required
+              >
+                <Input type="datetime-local" defaultValue={form.startTime} />
               </Field>
-              <Field name="end_time" label={required(t, t("Enrollment closes"))} errors={errors}>
-                {(props) => (
-                  <input type="datetime-local" required defaultValue={form.endTime} {...props} />
-                )}
+              <Field
+                name="end_time"
+                label={t("Enrollment closes")}
+                error={errors.end_time}
+                required
+              >
+                <Input type="datetime-local" defaultValue={form.endTime} />
               </Field>
             </div>
             <div className="mt-6">
@@ -216,36 +148,21 @@ export default function EnrollmentWindowForm({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
               <Field
                 name="percentage_slots"
-                label={required(t, t("Seats available during this window"))}
+                label={t("Seats available during this window")}
                 help={t("Percentage of each session's capacity available for enrollment.")}
-                errors={errors}
+                error={errors.percentage_slots}
+                required
               >
-                {(props) => (
-                  <input
-                    type="number"
-                    min="1"
-                    max="100"
-                    required
-                    defaultValue={form.percentageSlots}
-                    {...props}
-                  />
-                )}
+                <Input type="number" min="1" max="100" defaultValue={form.percentageSlots} />
               </Field>
               <Field
                 name="max_waitlist_sessions"
-                label={required(t, t("Waiting-list limit per person"))}
+                label={t("Waiting-list limit per person")}
                 help={t("Use 0 to disable waiting lists during this window.")}
-                errors={errors}
+                error={errors.max_waitlist_sessions}
+                required
               >
-                {(props) => (
-                  <input
-                    type="number"
-                    min="0"
-                    required
-                    defaultValue={form.maxWaitlistSessions}
-                    {...props}
-                  />
-                )}
+                <Input type="number" min="0" defaultValue={form.maxWaitlistSessions} />
               </Field>
             </div>
           </Card>
@@ -274,9 +191,9 @@ export default function EnrollmentWindowForm({
               name="banner_text"
               label={t("Enrollment notice")}
               help={t("Shown to participants while this enrollment window is active.")}
-              errors={errors}
+              error={errors.banner_text}
             >
-              {(props) => <textarea rows={3} defaultValue={form.bannerText} {...props} />}
+              <Textarea rows={3} defaultValue={form.bannerText} />
             </Field>
           </Card>
         </form>

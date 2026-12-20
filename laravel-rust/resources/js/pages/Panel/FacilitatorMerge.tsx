@@ -8,7 +8,10 @@ import type { ShellProps } from "../../layouts/Shell";
 
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout, TabShell } from "../../layouts/Panel";
+import { Button, Pressable } from "../../tessera/Button";
 import { ConfirmDialog } from "../../tessera/Dialog";
+import { HiddenInput, Input } from "../../tessera/Input";
+import { Radio } from "../../tessera/Radio";
 import { facilitatorTabs } from "./Facilitators";
 
 type Props = {
@@ -41,19 +44,16 @@ function Radios({
   onChange?: (value: string) => void;
 }) {
   return picks.map((pick) => (
-    <label key={pick.value} className="flex items-center gap-2 py-1 text-sm text-foreground">
-      <input
-        type="radio"
-        name={name}
-        value={pick.value}
-        defaultChecked={pick.checked}
-        onChange={onChange === undefined ? undefined : () => onChange(pick.value)}
-      />
-      <span>
-        {pick.label}
-        {pick.sources !== null && <span className="text-foreground-muted"> · {pick.sources}</span>}
-      </span>
-    </label>
+    <Radio
+      key={pick.value}
+      name={name}
+      value={pick.value}
+      defaultChecked={pick.checked}
+      onChange={onChange === undefined ? undefined : () => onChange(pick.value)}
+    >
+      {pick.label}
+      {pick.sources !== null && <span className="text-foreground-muted"> · {pick.sources}</span>}
+    </Radio>
   ));
 }
 
@@ -147,9 +147,7 @@ function ConfirmForm({ props, confirm }: { props: Props; confirm: MergeConfirm }
         </Card>
       )}
       <div className="flex items-center gap-3">
-        <button type="submit" className="btn btn-danger px-4 py-2 text-sm">
-          <span className="btn-label">{t("Merge")}</span>
-        </button>
+        <Button variant="danger">{t("Merge")}</Button>
         <a href={`${base}?${slugsQuery(props.basket)}`} className="btn btn-secondary">
           {t("Back")}
         </a>
@@ -174,9 +172,9 @@ function SearchForm({ props }: { props: Props }) {
   return (
     <form method="get" className="max-w-2xl space-y-6">
       {/* NOTE: first in the form, so Enter in the search box searches rather than removes. */}
-      <button type="submit" className="sr-only">
+      <Pressable type="submit" className="sr-only">
         {t("Search")}
-      </button>
+      </Pressable>
       <Card>
         <h3 className="text-lg font-semibold text-foreground mb-2">
           {t("Selected for merge")} ({props.basket.length})
@@ -188,16 +186,17 @@ function SearchForm({ props }: { props: Props }) {
                 key={item.slug}
                 className="flex items-center justify-between gap-3 text-sm text-foreground"
               >
-                <input type="hidden" name="facilitator_slugs" value={item.slug} />
+                <HiddenInput name="facilitator_slugs" value={item.slug} />
                 <Name candidate={item} linked={linked} />
-                <button
-                  type="submit"
+                <Button
+                  variant="secondary"
+                  size="btn"
                   name="remove"
                   value={item.slug}
-                  className="btn btn-secondary text-sm"
+                  className="text-sm"
                 >
                   {t("Remove")}
-                </button>
+                </Button>
               </li>
             ))}
           </ul>
@@ -208,9 +207,9 @@ function SearchForm({ props }: { props: Props }) {
         )}
         {props.basket.length >= 2 && (
           <div className="mt-4">
-            <button type="submit" name="confirm" value="1" className="btn btn-primary">
+            <Button size="btn" name="confirm" value="1">
               {t("Review and merge")}
-            </button>
+            </Button>
           </div>
         )}
       </Card>
@@ -222,17 +221,17 @@ function SearchForm({ props }: { props: Props }) {
           {t("Search")}
         </label>
         <div className="flex gap-2">
-          <input
-            type="text"
+          <Input
+            bare
             id="merge-search"
             name="q"
             defaultValue={props.query}
             placeholder={t("Name, linked user or field values")}
             className="w-full px-3 py-2 border border-border rounded-lg text-sm"
           />
-          <button type="submit" className="btn btn-secondary">
+          <Button variant="secondary" size="btn">
             {t("Search")}
-          </button>
+          </Button>
         </div>
         {props.query !== "" &&
           (props.results.length > 0 ? (
@@ -243,14 +242,15 @@ function SearchForm({ props }: { props: Props }) {
                   className="flex items-center justify-between gap-3 text-sm text-foreground"
                 >
                   <Name candidate={item} linked={linked} />
-                  <button
-                    type="submit"
+                  <Button
+                    variant="secondary"
+                    size="btn"
                     name="add"
                     value={item.slug}
-                    className="btn btn-secondary text-sm"
+                    className="text-sm"
                   >
                     {t("Add")}
-                  </button>
+                  </Button>
                 </li>
               ))}
             </ul>
