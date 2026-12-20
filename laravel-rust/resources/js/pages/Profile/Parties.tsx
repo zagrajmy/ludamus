@@ -28,17 +28,11 @@ import { ProfileLayout, postForm, useConfirm, useUrlDialog } from "../../layouts
 import { ActionDropdown } from "../../tessera/ActionDropdown";
 import { Button, IconButton, Pressable } from "../../tessera/Button";
 import { CopyLinkButton } from "../../tessera/Copy";
-import { Dialog, dismissDialog } from "../../tessera/Dialog";
+import { Dialog } from "../../tessera/Dialog";
 import { Field } from "../../tessera/Field";
 import { Input } from "../../tessera/Input";
 
 const FOOTER = "modal-footer flex justify-end gap-2 border-t border-border px-6 pt-3";
-const DIALOG_SIZE = "w-[calc(100%-2rem)] max-w-md p-0";
-
-/** Closes a dialog its address opened, with Django's exit motion (`data-modal-close`). */
-const shut = (dialog: ReturnType<typeof useUrlDialog>) => () => {
-  if (dialog.ref.current !== null) dismissDialog(dialog.ref.current);
-};
 
 /** Django's `_party_create_modal.html`. */
 export function CreatePartyDialog({ t }: { t: (msgid: string) => string }) {
@@ -48,7 +42,7 @@ export function CreatePartyDialog({ t }: { t: (msgid: string) => string }) {
       <Dialog
         ref={dialog.ref}
         id="new-party-modal"
-        className={DIALOG_SIZE}
+        size="md"
         labelledBy="new-party-modal-title"
         onClose={dialog.onClose}
       >
@@ -69,7 +63,7 @@ export function CreatePartyDialog({ t }: { t: (msgid: string) => string }) {
             </div>
           </div>
           <div className={FOOTER}>
-            <Button type="button" variant="secondary" size="btn" onClick={shut(dialog)}>
+            <Button type="button" variant="secondary" size="btn" dismiss>
               {t("Cancel")}
             </Button>
             <Button size="btn">{t("Create party")}</Button>
@@ -111,7 +105,7 @@ function LeaderDialogs({
       <Dialog
         ref={invite.ref}
         id={`invite-modal-${party.id}`}
-        className={DIALOG_SIZE}
+        size="md"
         labelledBy={`invite-modal-${party.id}-title`}
         onClose={invite.onClose}
       >
@@ -131,7 +125,7 @@ function LeaderDialogs({
             </label>
           </div>
           <div className={FOOTER}>
-            <Button variant="secondary" size="btn" type="button" onClick={shut(invite)}>
+            <Button variant="secondary" size="btn" type="button" dismiss>
               {t("Cancel")}
             </Button>
             <Button size="btn">{t("Send invite")}</Button>
@@ -141,7 +135,7 @@ function LeaderDialogs({
       <Dialog
         ref={rename.ref}
         id={`rename-modal-${party.id}`}
-        className={DIALOG_SIZE}
+        size="md"
         labelledBy={`rename-modal-${party.id}-title`}
         onClose={rename.onClose}
       >
@@ -158,7 +152,7 @@ function LeaderDialogs({
             </label>
           </div>
           <div className={FOOTER}>
-            <Button variant="secondary" size="btn" type="button" onClick={shut(rename)}>
+            <Button variant="secondary" size="btn" type="button" dismiss>
               {t("Cancel")}
             </Button>
             <Button size="btn">{t("Save name")}</Button>
@@ -584,7 +578,7 @@ export default function Parties({
         <Dialog
           ref={companionDialog.ref}
           id="add-companion-modal"
-          className={DIALOG_SIZE}
+          size="md"
           labelledBy="add-companion-modal-title"
           onClose={companionDialog.onClose}
         >
@@ -618,7 +612,7 @@ export default function Parties({
               </div>
             </div>
             <div className={FOOTER}>
-              <Button type="button" variant="secondary" size="btn" onClick={shut(companionDialog)}>
+              <Button type="button" variant="secondary" size="btn" dismiss>
                 {t("Cancel")}
               </Button>
               <Button size="btn">{t("Add companion")}</Button>

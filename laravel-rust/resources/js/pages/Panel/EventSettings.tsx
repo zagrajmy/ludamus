@@ -10,7 +10,6 @@ import type { ShellProps } from "../../layouts/Shell";
 import { CoverDesignerLink } from "../../components/CoverDesignerLink";
 import { checkOutline, trashMini } from "../../components/icons";
 import { MarkdownTextarea } from "../../components/MarkdownTextarea";
-import { required } from "../../components/RequiredMark";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout, TabShell, settingsTabs } from "../../layouts/Panel";
 import { Button } from "../../tessera/Button";
@@ -112,6 +111,7 @@ function TextField({
   help,
   error,
   rows,
+  required = false,
   markdown = false,
 }: {
   name: string;
@@ -120,11 +120,12 @@ function TextField({
   help?: string;
   error: string | undefined;
   rows?: number;
+  required?: boolean;
   /** Django's `MarkdownTextarea` widget. */
   markdown?: boolean;
 }) {
   return (
-    <Field name={name} label={label} help={help} error={error}>
+    <Field name={name} label={label} help={help} error={error} required={required}>
       {markdown ? (
         <MarkdownTextarea rows={rows} defaultValue={value} published />
       ) : rows === undefined ? (
@@ -286,7 +287,8 @@ function Basics({
         <HiddenFileInput name="cover_design_assets" accept={props.coverAccept} multiple />
         <TextField
           name="slug"
-          label={required(t, t("Slug"))}
+          label={t("Slug")}
+          required
           value={settings.slug}
           help={t("URL identifier for this event. Must be unique.")}
           error={errors.slug}

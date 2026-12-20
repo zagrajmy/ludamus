@@ -58,13 +58,7 @@ function AssignDialog({
   };
   const fieldId = (name: string) => `discount_${row.facilitatorId}_${name}`;
   return (
-    <Dialog
-      open={open}
-      id={id}
-      className="w-[calc(100%-2rem)] max-w-md p-0"
-      labelledBy={`${id}-title`}
-      onClose={onClose}
-    >
+    <Dialog open={open} id={id} size="md" labelledBy={`${id}-title`} onClose={onClose}>
       <form method="post" action={action} onSubmit={submit}>
         <div className="px-6 pt-5 pb-4">
           <h3 id={`${id}-title`} className="font-semibold text-foreground">

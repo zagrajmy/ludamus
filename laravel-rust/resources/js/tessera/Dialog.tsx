@@ -5,6 +5,8 @@ import { bellAlertOutline, exclamationTriangleOutline } from "../components/icon
 import { Button } from "./Button";
 import { cx } from "./cx";
 
+const MD = "w-[calc(100%-2rem)] max-w-md p-0";
+
 const isAppleTouchDevice = () =>
   /iPhone|iPad|iPod/.test(navigator.userAgent) ||
   (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
@@ -57,6 +59,7 @@ export function Dialog({
   labelledBy,
   describedBy,
   capped = false,
+  size,
   className,
   ref,
   children,
@@ -70,6 +73,8 @@ export function Dialog({
   describedBy?: string;
   /** Django's `.modal-capped`: no taller than the visible viewport allows. */
   capped?: boolean;
+  /** `md`: Django's `w-[calc(100%-2rem)] max-w-md p-0`, the size of a form or a question. */
+  size?: "md";
   /** The dialog's size and padding (`max-w-2xl p-0`), never its look. */
   className?: string;
   /** An object or a callback ref; the caller opens a dialog without `open` through it. */
@@ -108,7 +113,7 @@ export function Dialog({
       ref={attach}
       id={id}
       role={role}
-      className={cx("modal", capped && "modal-capped", className)}
+      className={cx("modal", capped && "modal-capped", size === "md" && MD, className)}
       aria-labelledby={labelledBy}
       aria-describedby={describedBy}
       onCancel={(event) => {
@@ -179,7 +184,7 @@ export function ConfirmDialog({
       role="alertdialog"
       labelledBy={`${id}-title`}
       describedBy={`${id}-message`}
-      className="p-0 w-[calc(100%-2rem)] max-w-md"
+      size="md"
     >
       <div className="flex items-start gap-3 px-6 py-4">
         <span className={cx("mt-0.5 flex-shrink-0", ICONS[icon].tone)} data-confirm-icon={icon}>

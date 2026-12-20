@@ -23,7 +23,7 @@ import { useConfirm, useUrlDialog } from "../layouts/Profile";
 import { Shell, type ShellProps } from "../layouts/Shell";
 import { Button, Pressable } from "../tessera/Button";
 import { Checkbox } from "../tessera/Checkbox";
-import { Dialog, dismissDialog } from "../tessera/Dialog";
+import { Dialog } from "../tessera/Dialog";
 import { Field, FieldError, FieldScope, HelpText } from "../tessera/Field";
 import { FileField } from "../tessera/FileInput";
 import { Input } from "../tessera/Input";
@@ -31,13 +31,7 @@ import { Legend } from "../tessera/Label";
 
 type T = Translate["t"];
 
-const DIALOG = "w-[calc(100%-2rem)] max-w-md p-0";
 const FOOTER = "modal-footer flex justify-end gap-2 border-t border-border px-6 pt-3";
-
-/** Django's `data-modal-close`: the dialog leaves the way Escape would send it. */
-const closeDialog = (dialog: { ref: { current: HTMLDialogElement | null } }) => {
-  if (dialog.ref.current !== null) dismissDialog(dialog.ref.current);
-};
 
 /** Posts a dialog's form as multipart through Inertia, every chosen page kept in order. */
 const postMultipart = (event: FormEvent<HTMLFormElement>) => {
@@ -79,7 +73,7 @@ function MapDialog({
     <Dialog
       ref={dialog.ref}
       id={`${id}-modal`}
-      className={DIALOG}
+      size="md"
       labelledBy={`${id}-modal-title`}
       onClose={dialog.onClose}
     >
@@ -120,12 +114,7 @@ function MapDialog({
           </div>
         </div>
         <div className={FOOTER}>
-          <Button
-            type="button"
-            variant="secondary"
-            fullWidthMobile={false}
-            onClick={() => closeDialog(dialog)}
-          >
+          <Button type="button" variant="secondary" fullWidthMobile={false} dismiss>
             {t("Cancel")}
           </Button>
           <Button>{submit}</Button>
@@ -219,7 +208,7 @@ function AttachDialog({
     <Dialog
       ref={dialog.ref}
       id={`${id}-modal`}
-      className={DIALOG}
+      size="md"
       labelledBy={`${id}-modal-title`}
       onClose={dialog.onClose}
     >
@@ -272,12 +261,7 @@ function AttachDialog({
           )}
         </div>
         <div className={FOOTER}>
-          <Button
-            type="button"
-            variant="secondary"
-            fullWidthMobile={false}
-            onClick={() => closeDialog(dialog)}
-          >
+          <Button type="button" variant="secondary" fullWidthMobile={false} dismiss>
             {t("Cancel")}
           </Button>
           <Button>{t("Save venues")}</Button>

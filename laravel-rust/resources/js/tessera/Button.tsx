@@ -42,6 +42,14 @@ export const DANGER_CONFIRM = "This cannot be undone";
 
 type PressProps = Omit<ComponentProps<typeof Press>, "render" | "type" | "className" | "children">;
 
+/**
+ * Django's `data-modal-close`: the dialog `element` sits in leaves the way Escape sends it, so
+ * `Dialog`'s `onDismiss` (or, for a dialog with `open`, its `onClose`) runs with the exit motion.
+ */
+export function dismissClosestDialog(element: Element) {
+  element.closest("dialog")?.dispatchEvent(new Event("cancel", { cancelable: true }));
+}
+
 export type ButtonProps = PressProps & {
   /** Renders an `<a>`; a link button does not stretch on a phone unless told to. */
   href?: string;
@@ -65,6 +73,8 @@ export type ButtonProps = PressProps & {
   size?: Size | "btn" | "btn-sm";
   icon?: IconData;
   fullWidthMobile?: boolean;
+  /** Django's `data-modal-close` on a dialog's Cancel: a press closes the dialog it sits in. */
+  dismiss?: boolean;
   /** Django's `extra_class`: page layout around the button, never its look. */
   className?: string;
   children: ReactNode;
@@ -85,8 +95,10 @@ export function Button({
   size = "md",
   icon,
   fullWidthMobile,
+  dismiss = false,
   disabled = false,
   className,
+  onClick,
   children,
   ...rest
 }: ButtonProps) {
@@ -119,6 +131,7 @@ export function Button({
         {...rest}
         disabled={disabled}
         className={classes}
+        onClick={onClick}
         render={visit ? <Link href={href} /> : <a href={href} target={target} rel={rel} />}
       >
         {body}
@@ -126,7 +139,22 @@ export function Button({
     );
   }
   return (
-    <Press {...guarded} {...rest} type={type} disabled={disabled} className={classes}>
+    <Press
+      {...guarded}
+      {...rest}
+      type={type}
+      disabled={disabled}
+      className={classes}
+      onClick={
+        dismiss
+          ? (event, details) => {
+              const result = onClick?.(event, details);
+              dismissClosestDialog(event.currentTarget);
+              return result;
+            }
+          : onClick
+      }
+    >
       {body}
     </Press>
   );
@@ -190,13 +218,14 @@ export function IconButton({
 
 /**
  * Django's `{% tessera_dialog_close_button %}`: the × in a dialog's header, a 44px touch target.
- * `onCover` draws it white, for a button on a cover picture.
+ * A press closes the dialog it sits in, as `modal.ts` does for `data-modal-close`. `onCover`
+ * draws it white, for a button on a cover picture.
  */
 export function DialogCloseButton({
   dialogId,
   onCover = false,
   ...rest
-}: PressProps & { dialogId: string; onCover?: boolean }) {
+}: Omit<PressProps, "onClick"> & { dialogId: string; onCover?: boolean }) {
   const { t } = useT();
   return (
     <Press
@@ -209,6 +238,7 @@ export function DialogCloseButton({
       )}
       data-modal-close={dialogId}
       aria-label={t("Close")}
+      onClick={(event) => dismissClosestDialog(event.currentTarget)}
     >
       <Icon icon={xMarkOutline} className="w-5 h-5" />
     </Press>

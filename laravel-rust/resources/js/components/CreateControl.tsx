@@ -94,7 +94,7 @@ export function CreateControl({
           <h2 id="organize-modal-title" className="text-lg font-semibold text-foreground">
             {t("What do you want to organize?")}
           </h2>
-          <DialogCloseButton dialogId="organize-modal" onClick={() => setOpen(false)} />
+          <DialogCloseButton dialogId="organize-modal" />
         </div>
         <div className="grid gap-3 px-6 pt-4 pb-6 sm:grid-cols-2">
           {choices.map((choice, index) => (

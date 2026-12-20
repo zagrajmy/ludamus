@@ -260,21 +260,6 @@ function About({ session, roster }: { session: Session; roster: Roster | null })
   );
 }
 
-function CloseButton({ dialogId, onCover }: { dialogId: string; onCover: boolean }) {
-  return (
-    <DialogCloseButton
-      dialogId={dialogId}
-      onCover={onCover}
-      onClick={(event) => {
-        const dialog = event.currentTarget.closest("dialog");
-        if (dialog !== null) {
-          closeSessionDialog(dialog);
-        }
-      }}
-    />
-  );
-}
-
 /**
  * Django's `components/cover-heading.html`: the cover with the title printed on it. The card and
  * the dialog's hero are this one component, so the card-to-dialog morph only moves and grows it.
@@ -321,7 +306,7 @@ export function CoverHeading({
         </h3>
       </div>
       <div className="absolute top-1 right-1 size-11" data-morph="close">
-        {dialogId !== undefined && <CloseButton dialogId={dialogId} onCover />}
+        {dialogId !== undefined && <DialogCloseButton dialogId={dialogId} onCover />}
       </div>
     </div>
   );
@@ -537,7 +522,7 @@ export function SessionDialog({
             >
               {session.title}
             </h3>
-            <CloseButton dialogId={dialogId} onCover={false} />
+            <DialogCloseButton dialogId={dialogId} />
           </div>
           <EditPane form={editing} onCancel={() => setEditing(null)} />
         </>
@@ -551,7 +536,7 @@ export function SessionDialog({
             >
               {session.title}
             </h3>
-            <CloseButton dialogId={dialogId} onCover={false} />
+            <DialogCloseButton dialogId={dialogId} />
           </div>
           <Body session={session} roster={loaded} live={live} slug={slug} covered={false} />
         </>

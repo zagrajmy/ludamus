@@ -66,7 +66,7 @@ function VerifyDialog({
     <Dialog
       ref={dialog.ref}
       id="verify-email-modal"
-      className="w-[calc(100%-2rem)] max-w-md p-0"
+      size="md"
       labelledBy="verify-email-modal-title"
       onClose={dialog.onClose}
     >

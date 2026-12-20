@@ -28,19 +28,14 @@ import {
 } from "../../layouts/Profile";
 import { Button, IconButton, Pressable } from "../../tessera/Button";
 import { CopyLinkButton } from "../../tessera/Copy";
-import { Dialog, dismissDialog } from "../../tessera/Dialog";
+import { Dialog } from "../../tessera/Dialog";
 import { Field } from "../../tessera/Field";
 import { HiddenInput, Input } from "../../tessera/Input";
 
 type T = (msgid: string, vars?: Record<string, string | number>) => string;
 
 const FOOTER = "modal-footer flex justify-end gap-2 border-t border-border px-6 pt-3";
-const DIALOG_SIZE = "w-[calc(100%-2rem)] max-w-md p-0";
 
-/** Closes a dialog its address opened, with Django's exit motion (`data-modal-close`). */
-const shut = (dialog: ReturnType<typeof useUrlDialog>) => () => {
-  if (dialog.ref.current !== null) dismissDialog(dialog.ref.current);
-};
 const SMALL_BUTTON = "btn btn-secondary px-3 py-2 text-sm rounded-xl";
 
 /** The cards here are plain links to the event page; nothing opens in place. */
@@ -318,7 +313,7 @@ export default function PartyDetail({
         <Dialog
           ref={renameDialog.ref}
           id="party-rename-modal"
-          className={DIALOG_SIZE}
+          size="md"
           labelledBy="party-rename-modal-title"
           onClose={renameDialog.onClose}
         >
@@ -334,7 +329,7 @@ export default function PartyDetail({
               </div>
             </div>
             <div className={FOOTER}>
-              <Button type="button" variant="secondary" size="btn" onClick={shut(renameDialog)}>
+              <Button type="button" variant="secondary" size="btn" dismiss>
                 {t("Cancel")}
               </Button>
               <Button size="btn">{t("Save name")}</Button>
@@ -347,7 +342,7 @@ export default function PartyDetail({
           <Dialog
             ref={companionDialog.ref}
             id="party-companion-modal"
-            className={DIALOG_SIZE}
+            size="md"
             labelledBy="party-companion-modal-title"
             onClose={companionDialog.onClose}
           >
@@ -377,12 +372,7 @@ export default function PartyDetail({
                 </div>
               </div>
               <div className={FOOTER}>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="btn"
-                  onClick={shut(companionDialog)}
-                >
+                <Button type="button" variant="secondary" size="btn" dismiss>
                   {t("Cancel")}
                 </Button>
                 <Button size="btn">{t("Add companion")}</Button>
@@ -392,7 +382,7 @@ export default function PartyDetail({
           <Dialog
             ref={inviteDialog.ref}
             id="party-invite-modal"
-            className={DIALOG_SIZE}
+            size="md"
             labelledBy="party-invite-modal-title"
             onClose={inviteDialog.onClose}
           >
@@ -457,7 +447,7 @@ export default function PartyDetail({
               )}
             </div>
             <div className="modal-footer flex justify-end border-t border-border px-6 pt-3">
-              <Button type="button" variant="secondary" size="btn" onClick={shut(inviteDialog)}>
+              <Button type="button" variant="secondary" size="btn" dismiss>
                 {t("Close")}
               </Button>
             </div>

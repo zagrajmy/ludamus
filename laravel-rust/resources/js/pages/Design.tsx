@@ -40,7 +40,6 @@ import { Checkbox, CheckboxField, CheckboxToggle } from "../tessera/Checkbox";
 import { TesseraCombobox } from "../tessera/Combobox";
 import { Copy, CopyChip } from "../tessera/Copy";
 import { cx } from "../tessera/cx";
-import { Dialog } from "../tessera/Dialog";
 import { VisibilityIcon } from "../tessera/DynamicField";
 import { Field } from "../tessera/Field";
 import { Dropzone } from "../tessera/FileInput";
@@ -287,7 +286,6 @@ const SHELL_TABS = [
   { key: "safety", icon: shieldExclamationOutline, label: "Safety" },
 ];
 const stay = (event: MouseEvent) => event.preventDefault();
-const stayShut = () => undefined;
 
 /** Django's `tessera_form` of `design_fixtures.mock_form`. */
 function DesignForm() {
@@ -369,9 +367,6 @@ function DesignBody() {
           </span>
           <DialogCloseButton dialogId="design-dialog" />
         </div>
-        <Dialog id="design-dialog" open={false} labelledBy="design-dialog-title" onClose={stayShut}>
-          {null}
-        </Dialog>
       </Tile>
       <Tile code="{% tessera_link_tile %}">
         <div className="w-64">
