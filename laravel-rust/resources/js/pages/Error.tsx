@@ -89,7 +89,8 @@ export default function Error({ error, locale = "pl", shell }: Props) {
   );
   if (shell !== undefined) {
     return (
-      <Shell shell={shell} header={null}>
+      // NOTE: `404_dynamic.html` empties `header_section`, so no band sits above the body.
+      <Shell shell={shell}>
         <div className="flex-1 flex items-center justify-center">{body}</div>
       </Shell>
     );
