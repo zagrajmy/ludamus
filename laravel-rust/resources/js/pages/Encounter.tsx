@@ -33,14 +33,22 @@ import { Dialog } from "../tessera/Dialog";
 type T = Translate["t"];
 
 /** Django's `encounter/_organizer_actions.html`: the share menu with its QR dialog, edit and delete. */
-function OrganizerShare({ encounter, t }: { encounter: EncounterDetail; t: T }) {
+function OrganizerShare({
+  encounter,
+  t,
+  onQr,
+}: {
+  encounter: EncounterDetail;
+  t: T;
+  onQr: () => void;
+}) {
   const confirm = useConfirm();
-  const [qrOpen, setQrOpen] = useState(false);
+  const menuId = useId();
   return (
     <div className="card">
       <div className="card-body space-y-2">
         <ActionDropdown
-          id="encounter-share-menu"
+          id={menuId}
           hover={false}
           triggerVariant="secondary"
           triggerClassName="w-full"
@@ -59,7 +67,7 @@ function OrganizerShare({ encounter, t }: { encounter: EncounterDetail; t: T }) 
             <Icon icon={clipboardDocumentSolid} className="h-4 w-4 inline" />
             {t("Copy info")}
           </Copy>
-          <ActionDropdownItem icon={qrCodeMini} onClick={() => setQrOpen(true)}>
+          <ActionDropdownItem icon={qrCodeMini} onClick={onQr}>
             {t("Show QR code")}
           </ActionDropdownItem>
         </ActionDropdown>
@@ -84,23 +92,7 @@ function OrganizerShare({ encounter, t }: { encounter: EncounterDetail; t: T }) 
           </Button>
         </form>
       </div>
-      {/* NOTE: the dialogs sit outside card-body, whose space-y-2 spaces every child but the last. */}
-      <Dialog
-        id="qr-modal"
-        open={qrOpen}
-        onClose={() => setQrOpen(false)}
-        labelledBy="qr-modal-image"
-        className="rounded-2xl p-6"
-      >
-        <img
-          id="qr-modal-image"
-          src={encounter.qrUrl}
-          alt={t("QR Code")}
-          width={240}
-          height={240}
-          className="rounded-lg"
-        />
-      </Dialog>
+      {/* NOTE: the dialog sits outside card-body, whose space-y-2 spaces every child but the last. */}
       {confirm.dialog}
     </div>
   );
@@ -117,7 +109,7 @@ function Invitees({ encounter, t }: { encounter: EncounterDetail; t: T }) {
           id="encounter-invited"
           className="text-xs text-foreground-secondary uppercase tracking-wide mb-3"
         >
-          {t("Invited")} ({encounter.invitees.length})
+          {`${t("Invited")} (${encounter.invitees.length})`}
         </h3>
         <ul className="space-y-2">
           {encounter.invitees.map((invitee) => (
@@ -417,18 +409,25 @@ function Fact({
   label,
   children,
   tone = "bg-bg-tertiary",
+  ink = "text-primary",
+  value = "font-medium text-foreground",
 }: {
   icon: typeof calendarMini;
   label: string;
   children: React.ReactNode;
+  /** The tile's background. */
   tone?: string;
+  /** The icon's colour. */
+  ink?: string;
+  /** The value's weight and colour. */
+  value?: string;
 }) {
   return (
     <div className={`flex items-center gap-2.5 p-3 rounded-lg ${tone}`}>
-      <Icon icon={icon} className="h-5 w-5 text-primary" />
+      <Icon icon={icon} className={`h-5 w-5 ${ink}`} />
       <div>
         <div className="text-xs text-foreground-secondary uppercase tracking-wide">{label}</div>
-        <div className="font-medium text-foreground">{children}</div>
+        <div className={value}>{children}</div>
       </div>
     </div>
   );
@@ -445,6 +444,7 @@ export default function Encounter({
   parleyRoom: string;
 }) {
   const { t } = translator(shell.locale);
+  const [qrOpen, setQrOpen] = useState(false);
   const spots =
     encounter.maxParticipants > 0
       ? encounter.isFull
@@ -458,7 +458,27 @@ export default function Encounter({
     : encounter.spotsRemaining === 1
       ? "bg-warning-bg"
       : "bg-bg-tertiary";
+  const spotsInk = encounter.isFull
+    ? "text-danger"
+    : encounter.spotsRemaining === 1
+      ? "text-warning-text"
+      : "text-primary";
   const showCalendar = encounter.standing === "visitor" || encounter.standing === "creator";
+  const actions = (shown: string) => (
+    <>
+      <div className={shown}>
+        <Rsvp encounter={encounter} t={t} />
+        {encounter.standing === "creator" && (
+          <OrganizerShare encounter={encounter} t={t} onQr={() => setQrOpen(true)} />
+        )}
+      </div>
+      {showCalendar && (
+        <div className={shown}>
+          <CalendarMenu encounter={encounter} t={t} />
+        </div>
+      )}
+    </>
+  );
   return (
     <Shell shell={shell} parleyRoom={parleyRoom} header={null}>
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 max-w-5xl mx-auto">
@@ -478,10 +498,19 @@ export default function Encounter({
                 {encounter.place}
               </Fact>
             )}
-            <Fact icon={usersOutline} label={t("Spots")} tone={spotsTone}>
+            <Fact
+              icon={usersOutline}
+              label={t("Spots")}
+              tone={spotsTone}
+              ink={spotsInk}
+              value={`font-semibold ${encounter.isFull || encounter.spotsRemaining === 1 ? spotsInk : "text-foreground"}`}
+            >
               {spots}
             </Fact>
           </div>
+          {/* NOTE: Django draws the actions twice, here for phones and in the side column for
+              wide screens, so on a phone they come before the description. */}
+          {actions("lg:hidden")}
           {encounter.descriptionHtml !== "" && (
             <>
               <hr className="border-border" />
@@ -493,16 +522,14 @@ export default function Encounter({
           )}
         </div>
         <div className="space-y-4">
-          {encounter.standing === "creator" && <OrganizerShare encounter={encounter} t={t} />}
-          <Rsvp encounter={encounter} t={t} />
-          {showCalendar && <CalendarMenu encounter={encounter} t={t} />}
+          {actions("hidden lg:block")}
           <section className="card" aria-labelledby="encounter-attending">
             <div className="card-body">
               <h3
                 id="encounter-attending"
                 className="text-xs text-foreground-secondary uppercase tracking-wide mb-3"
               >
-                {t("Attending")} ({encounter.rsvpCount})
+                {`${t("Attending")} (${encounter.rsvpCount})`}
               </h3>
               {encounter.attendees.length > 0 ? (
                 <ul className="space-y-2">
@@ -550,6 +577,25 @@ export default function Encounter({
             </div>
           </div>
           <Countdown startUtc={encounter.startUtc} t={t} />
+          {/* NOTE: last in the column, as Django's, so space-y-4 keeps the countdown's margin. */}
+          {encounter.standing === "creator" && (
+            <Dialog
+              id="qr-modal"
+              open={qrOpen}
+              onClose={() => setQrOpen(false)}
+              labelledBy="qr-modal-image"
+              className="rounded-2xl p-6"
+            >
+              <img
+                id="qr-modal-image"
+                src={encounter.qrUrl}
+                alt={t("QR Code")}
+                width={240}
+                height={240}
+                className="rounded-lg"
+              />
+            </Dialog>
+          )}
         </div>
       </div>
     </Shell>

@@ -175,7 +175,7 @@ function SearchForm({ props }: { props: Props }) {
       <HiddenSubmit>{t("Search")}</HiddenSubmit>
       <Card>
         <h3 className="text-lg font-semibold text-foreground mb-2">
-          {t("Selected for merge")} ({props.basket.length})
+          {`${t("Selected for merge")} (${props.basket.length})`}
         </h3>
         {props.basket.length > 0 ? (
           <ul className="space-y-2">

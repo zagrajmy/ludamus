@@ -10,10 +10,10 @@ const palette = (name: string) => {
     return ["bg-coral-400", "text-neutral-900"];
   }
   if (length % 3 === 0) {
-    return ["bg-teal-400", "text-teal-900"];
+    return ["bg-teal-400", "text-neutral-900"];
   }
   if (length % 2 === 0) {
-    return ["bg-teal-500", "text-teal-900"];
+    return ["bg-teal-500", "text-neutral-900"];
   }
   return ["bg-warm-400 dark:bg-warm-800", "text-neutral-900 dark:text-neutral-50"];
 };
