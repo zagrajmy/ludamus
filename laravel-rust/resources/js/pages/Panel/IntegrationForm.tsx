@@ -6,12 +6,11 @@ import type { EventIntegration } from "../../generated/EventIntegration";
 import type { IntegrationFormOptions } from "../../generated/IntegrationFormOptions";
 import type { ShellProps } from "../../layouts/Shell";
 
-import { Icon } from "../../components/Icon";
 import { checkOutline, playOutline, plusOutline } from "../../components/icons";
 import { csrfToken } from "../../csrf";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout } from "../../layouts/Panel";
-import { Button, Pressable } from "../../tessera/Button";
+import { Button } from "../../tessera/Button";
 import { FormErrors } from "../../tessera/Field";
 import { Input } from "../../tessera/Input";
 import { Label } from "../../tessera/Label";
@@ -207,15 +206,18 @@ export default function IntegrationForm({
               <FieldErrors id="id_config_json_errors" error={errors.config_json} />
             </div>
             <div className="flex items-center justify-between gap-3 pt-4 border-t border-border sticky bottom-0 bg-bg-secondary py-3">
-              <Pressable
-                className="btn btn-secondary flex items-center"
+              <Button
+                type="button"
+                variant="secondary"
+                size="btn"
+                icon={playOutline}
+                className="flex gap-4"
                 disabled={checking}
                 onClick={(event) => void check(event.currentTarget.closest("form"))}
               >
-                <Icon icon={playOutline} className="w-4 h-4 mr-2" />
                 {t("Check integration")}
-                {checking && <span className="ml-2">{t("Checking…")}</span>}
-              </Pressable>
+                {checking && <span className="ml-4">{t("Checking…")}</span>}
+              </Button>
               <div className="text-sm flex-1 mx-4" aria-live="polite">
                 {result !== null &&
                   (result.passed ? (

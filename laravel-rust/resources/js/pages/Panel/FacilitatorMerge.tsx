@@ -8,7 +8,7 @@ import type { ShellProps } from "../../layouts/Shell";
 
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout, TabShell } from "../../layouts/Panel";
-import { Button, Pressable } from "../../tessera/Button";
+import { Button, HiddenSubmit } from "../../tessera/Button";
 import { ConfirmDialog } from "../../tessera/Dialog";
 import { HiddenInput, Input } from "../../tessera/Input";
 import { Radio } from "../../tessera/Radio";
@@ -148,9 +148,9 @@ function ConfirmForm({ props, confirm }: { props: Props; confirm: MergeConfirm }
       )}
       <div className="flex items-center gap-3">
         <Button variant="danger">{t("Merge")}</Button>
-        <a href={`${base}?${slugsQuery(props.basket)}`} className="btn btn-secondary">
+        <Button href={`${base}?${slugsQuery(props.basket)}`} variant="secondary" size="btn">
           {t("Back")}
-        </a>
+        </Button>
       </div>
       <ConfirmDialog
         open={asking}
@@ -172,9 +172,7 @@ function SearchForm({ props }: { props: Props }) {
   return (
     <form method="get" className="max-w-2xl space-y-6">
       {/* NOTE: first in the form, so Enter in the search box searches rather than removes. */}
-      <Pressable type="submit" className="sr-only">
-        {t("Search")}
-      </Pressable>
+      <HiddenSubmit>{t("Search")}</HiddenSubmit>
       <Card>
         <h3 className="text-lg font-semibold text-foreground mb-2">
           {t("Selected for merge")} ({props.basket.length})
@@ -188,13 +186,7 @@ function SearchForm({ props }: { props: Props }) {
               >
                 <HiddenInput name="facilitator_slugs" value={item.slug} />
                 <Name candidate={item} linked={linked} />
-                <Button
-                  variant="secondary"
-                  size="btn"
-                  name="remove"
-                  value={item.slug}
-                  className="text-sm"
-                >
+                <Button variant="secondary" size="btn-sm" name="remove" value={item.slug}>
                   {t("Remove")}
                 </Button>
               </li>
@@ -242,13 +234,7 @@ function SearchForm({ props }: { props: Props }) {
                   className="flex items-center justify-between gap-3 text-sm text-foreground"
                 >
                   <Name candidate={item} linked={linked} />
-                  <Button
-                    variant="secondary"
-                    size="btn"
-                    name="add"
-                    value={item.slug}
-                    className="text-sm"
-                  >
+                  <Button variant="secondary" size="btn-sm" name="add" value={item.slug}>
                     {t("Add")}
                   </Button>
                 </li>

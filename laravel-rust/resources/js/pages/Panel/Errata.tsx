@@ -10,7 +10,7 @@ import { megaphoneOutline, starOutline, starSolid } from "../../components/icons
 import { Pagination } from "../../components/Pagination";
 import { type Translate, translator } from "../../i18n";
 import { type Chrome, PanelLayout } from "../../layouts/Panel";
-import { Button, Pressable } from "../../tessera/Button";
+import { Button } from "../../tessera/Button";
 import { Checkbox } from "../../tessera/Checkbox";
 import { InfoPopover } from "../../tessera/InfoPopover";
 import { Table } from "../../tessera/Table";
@@ -112,20 +112,23 @@ export default function Errata({
               <span className="text-sm text-foreground-muted mr-1">
                 {t("Selected:")} <span>{selected.length}</span>
               </span>
-              <Pressable
-                className="btn btn-primary text-sm"
+              <Button
+                type="button"
+                size="btn-sm"
                 disabled={selected.length === 0 || busy}
                 onClick={() => post("acknowledge", selected.join(","), { acknowledged: "1" })}
               >
                 {t("Mark as announced")}
-              </Pressable>
-              <Pressable
-                className="btn btn-secondary text-sm"
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                size="btn-sm"
                 disabled={selected.length === 0 || busy}
                 onClick={() => post("acknowledge", selected.join(","), { acknowledged: "0" })}
               >
                 {t("Mark as not announced")}
-              </Pressable>
+              </Button>
             </div>
             <Table>
               <thead className="bg-bg-tertiary">
@@ -201,11 +204,14 @@ export default function Errata({
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
                         <div className="flex items-center justify-end gap-2">
-                          <Pressable
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="btn-sm"
                             aria-label={starLabel}
                             title={starLabel}
                             disabled={busy}
-                            className={`btn btn-secondary text-sm${erratum.important ? " text-danger-text" : ""}`}
+                            className={erratum.important ? "text-danger-text" : undefined}
                             onClick={() =>
                               post("important", erratum.logPks, {
                                 important: erratum.important ? "0" : "1",
@@ -216,7 +222,7 @@ export default function Errata({
                               icon={erratum.important ? starSolid : starOutline}
                               className="w-4 h-4"
                             />
-                          </Pressable>
+                          </Button>
                           {erratum.acknowledgedByName ? (
                             <Button
                               type="button"

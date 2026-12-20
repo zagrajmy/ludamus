@@ -8,7 +8,7 @@ import { Icon, type IconData } from "../../components/Icon";
 import { mapPinMini, plusOutline, userMini } from "../../components/icons";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout } from "../../layouts/Panel";
-import { Button, Pressable } from "../../tessera/Button";
+import { Button, TextAction } from "../../tessera/Button";
 import { ConfirmDialog } from "../../tessera/Dialog";
 import { InfoPopover } from "../../tessera/InfoPopover";
 import { Table } from "../../tessera/Table";
@@ -161,12 +161,13 @@ export default function Tracks({
                   >
                     {t("Edit")}
                   </a>
-                  <Pressable
+                  <TextAction
+                    tone="danger"
+                    data-agent-confirm={t("Are you sure you want to delete this track?")}
                     onClick={() => setPending(track.slug)}
-                    className="text-danger hover:text-danger/80"
                   >
                     {t("Delete")}
-                  </Pressable>
+                  </TextAction>
                 </td>
               </tr>
             ))}

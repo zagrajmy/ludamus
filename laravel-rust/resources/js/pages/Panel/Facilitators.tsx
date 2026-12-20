@@ -24,7 +24,7 @@ import { Pagination } from "../../components/Pagination";
 import { SortTh } from "../../components/SortTh";
 import { type Translate, translator } from "../../i18n";
 import { type Chrome, PanelLayout, TabShell } from "../../layouts/Panel";
-import { Button, IconButton, Pressable } from "../../tessera/Button";
+import { Button, HiddenSubmit, IconButton } from "../../tessera/Button";
 import { Checkbox } from "../../tessera/Checkbox";
 import { ConfirmDialog } from "../../tessera/Dialog";
 import { HiddenInput, Input } from "../../tessera/Input";
@@ -258,9 +258,7 @@ function Filters({ props, base }: { props: Props; base: string }) {
           </div>
         ))}
         <div className="flex items-center gap-2">
-          <Pressable type="submit" className="sr-only">
-            {t("Filter")}
-          </Pressable>
+          <HiddenSubmit>{t("Filter")}</HiddenSubmit>
           <Button href={`${base}/`} visit variant="secondary">
             {t("Clear")}
           </Button>
@@ -387,8 +385,7 @@ export default function Facilitators(props: Props) {
             <Button
               type="button"
               variant="secondary"
-              size="btn"
-              className="text-sm"
+              size="btn-sm"
               disabled={selected.length === 0}
               onClick={() => bulk("restore")}
             >
@@ -404,8 +401,7 @@ export default function Facilitators(props: Props) {
             <Button
               type="button"
               variant="danger"
-              size="btn"
-              className="text-sm"
+              size="btn-sm"
               disabled={selected.length === 0}
               onClick={() => bulk("delete")}
             >
@@ -414,8 +410,7 @@ export default function Facilitators(props: Props) {
             <Button
               type="button"
               variant="secondary"
-              size="btn"
-              className="text-sm"
+              size="btn-sm"
               disabled={selected.length === 0}
               onClick={() => bulk("mark-guest")}
             >
@@ -424,8 +419,7 @@ export default function Facilitators(props: Props) {
             <Button
               type="button"
               variant="secondary"
-              size="btn"
-              className="text-sm"
+              size="btn-sm"
               disabled={selected.length === 0}
               onClick={mergeSelected}
             >
@@ -508,8 +502,7 @@ export default function Facilitators(props: Props) {
                       <Button
                         type="button"
                         variant="secondary"
-                        size="btn"
-                        className="text-sm"
+                        size="btn-sm"
                         aria-label={t("Restore %(name)s", {
                           name: facilitator.displayName,
                         })}
@@ -602,7 +595,7 @@ export default function Facilitators(props: Props) {
                 <p className="text-foreground-muted mb-4">
                   {t("No facilitators match your filters.")}
                 </p>
-                <Button href={`${base}/`} visit variant="secondary" size="btn" className="text-sm">
+                <Button href={`${base}/`} visit variant="secondary" size="btn-sm">
                   {t("Clear filters")}
                 </Button>
               </>

@@ -10,7 +10,7 @@ import { Icon } from "../../components/Icon";
 import { chevronLeftMini, chevronRightMini, plusOutline } from "../../components/icons";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout, TabShell, settingsTabs } from "../../layouts/Panel";
-import { Button, Pressable } from "../../tessera/Button";
+import { Button, RowDeleteAction } from "../../tessera/Button";
 import { ConfirmDialog, Dialog } from "../../tessera/Dialog";
 import { Field, FormErrors } from "../../tessera/Field";
 import { Input } from "../../tessera/Input";
@@ -94,16 +94,11 @@ export default function TimeSlots({
       <a href={`${base}/${entry.id}/edit/`} className="text-sm text-primary hover:text-primary/80">
         {t("Edit")}
       </a>
-      {entry.undeletable !== null ? (
-        <span className="text-sm text-foreground-muted">{entry.undeletable}</span>
-      ) : (
-        <Pressable
-          onClick={() => setPending(entry.id)}
-          className="text-sm text-danger hover:text-danger/80"
-        >
-          {t("Delete")}
-        </Pressable>
-      )}
+      <RowDeleteAction
+        reason={entry.undeletable}
+        confirm={t("Are you sure you want to delete this availability window?")}
+        onPress={() => setPending(entry.id)}
+      />
     </div>
   );
   const header = (

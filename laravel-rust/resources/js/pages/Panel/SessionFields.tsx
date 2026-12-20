@@ -9,7 +9,7 @@ import { Icon } from "../../components/Icon";
 import { lockClosedMicro, plusOutline } from "../../components/icons";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout, TabShell, cfpTabs } from "../../layouts/Panel";
-import { Button, Pressable } from "../../tessera/Button";
+import { Button, RowDeleteAction } from "../../tessera/Button";
 import { ConfirmDialog } from "../../tessera/Dialog";
 import { Table } from "../../tessera/Table";
 
@@ -142,16 +142,11 @@ export default function SessionFields({
                     >
                       {t("Edit")}
                     </a>
-                    {field.undeletable !== null ? (
-                      <span className="text-sm text-foreground-muted">{field.undeletable}</span>
-                    ) : (
-                      <Pressable
-                        onClick={() => setPending(field.slug)}
-                        className="text-sm text-danger hover:text-danger/80"
-                      >
-                        {t("Delete")}
-                      </Pressable>
-                    )}
+                    <RowDeleteAction
+                      reason={field.undeletable}
+                      confirm={t("Are you sure you want to delete this field?")}
+                      onPress={() => setPending(field.slug)}
+                    />
                   </td>
                 </tr>
               ))}
