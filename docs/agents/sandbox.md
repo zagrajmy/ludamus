@@ -40,7 +40,7 @@ are permanent.
   Missing host libraries (notably WebKit) can be warnings even after a
   successful install.
 - Node/Python may not resolve `*.localhost` automatically. The hook maps
-  `ludamus`, `another`, `foreign`, `feed`, `crew` in `/etc/hosts` so
+  `ludamus`, `another`, `foreign`, `feed`, `crew`, `council` in `/etc/hosts` so
   Node-side requests to them (a spec's `request.get`, a followed redirect)
   resolve. Add new fixed subdomains used by Node/Python there; portless
   manages its own routes.
