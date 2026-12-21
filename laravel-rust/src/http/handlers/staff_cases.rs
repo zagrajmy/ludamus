@@ -723,8 +723,8 @@ async fn render(context: &Context, status: CaseStatus, detail: Option<CaseDetail
     );
     let title = context.locale.t("Cases");
     match &detail {
-        Some(case) => set_title(context, &format!("{} · {title}", case.reference), false),
-        None => set_title(context, &title, false),
+        Some(case) => set_title(context, &format!("{} · {title}", case.reference), true),
+        None => set_title(context, &title, true),
     }
     let parley_room = match &detail {
         Some(case) => heading(case.id)

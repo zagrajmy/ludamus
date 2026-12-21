@@ -379,7 +379,7 @@ pub(crate) async fn page(context: &Context) -> laravel::Result<Page> {
     let discover = discover(user_id, &now).await?;
     let past = cards(past_events(user_id, &now).await?, PAST_FORMAT);
     let optional_features = viewer.age_band == OPTIONAL_FEATURES_BAND;
-    set_title(context, &context.locale.t("Your dashboard"), false);
+    set_title(context, &context.locale.t("Your dashboard"), true);
     let shell = shell(context).await?;
     Ok(inertia::render(
         "Dashboard",

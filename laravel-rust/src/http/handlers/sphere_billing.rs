@@ -107,7 +107,7 @@ pub(crate) async fn show(request: Request) -> laravel::Result<Response> {
         .viewer
         .as_ref()
         .is_some_and(|viewer| viewer.is_superuser || viewer.sphere_role.as_deref() == Some("manager"));
-    set_title(context, &panel.t("Plan & payouts"), false);
+    set_title(context, &panel.t("Plan & payouts"), true);
     let shell = shell(context).await?;
     let chrome = panel.chrome().await?;
     Ok(inertia::render(

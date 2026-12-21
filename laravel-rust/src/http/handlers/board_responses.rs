@@ -583,7 +583,7 @@ pub(crate) async fn index(
         .locale
         .t("Responses to %(title)s")
         .replace("%(title)s", &listing.title);
-    set_title(&context, &title, false);
+    set_title(&context, &title, true);
     let shell = shell(&context).await?;
     Ok(inertia::render(
         "Board/Responses",

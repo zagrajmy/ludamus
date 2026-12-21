@@ -260,7 +260,7 @@ pub(crate) async fn show(
     set_title(
         &context,
         &format!("{} • {}", context.locale.t("Anonymous Enrollment"), session.title),
-        false,
+        true,
     );
     let shell = shell(&context).await?;
     Ok(inertia::render(

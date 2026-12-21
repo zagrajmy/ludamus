@@ -258,7 +258,7 @@ pub(crate) async fn show(Query(query): Query<InboxQuery>, request: Request) -> l
         selected,
         requested,
     };
-    set_title(&context, &context.locale.t("Captured emails"), false);
+    set_title(&context, &context.locale.t("Captured emails"), true);
     let shell = shell(&context).await?;
     Ok(inertia::render("StagingInbox", props! { shell, inbox }).into_response())
 }

@@ -145,7 +145,7 @@ pub(crate) async fn index(request: Request) -> laravel::Result<Response> {
     )
     .select_as()
     .await?;
-    set_title(&panel.context, &panel.t("Guilds"), false);
+    set_title(&panel.context, &panel.t("Guilds"), true);
     let shell = shell(&panel.context).await?;
     let chrome = panel.chrome().await?;
     Ok(inertia::render("Sphere/Guilds", props! { shell, chrome, guilds }).into_response())
@@ -156,7 +156,7 @@ pub(crate) async fn create(request: Request) -> laravel::Result<Response> {
         Ok(panel) => panel,
         Err(response) => return Ok(response),
     };
-    set_title(&panel.context, &panel.t("New guild"), false);
+    set_title(&panel.context, &panel.t("New guild"), true);
     let shell = shell(&panel.context).await?;
     let chrome = panel.chrome().await?;
     let guild: Option<GuildDetail> = None;
@@ -187,7 +187,7 @@ pub(crate) async fn edit(Params(id): Params<i64>, request: Request) -> laravel::
     .select_as()
     .await?;
     let names: Vec<String> = names.into_iter().map(|row| row.name).collect();
-    set_title(&panel.context, &guild.name, false);
+    set_title(&panel.context, &guild.name, true);
     let shell = shell(&panel.context).await?;
     let chrome = panel.chrome().await?;
     let guild = Some(guild);
@@ -331,7 +331,7 @@ pub(crate) async fn confirm_delete(Params(id): Params<i64>, request: Request) ->
         return not_found(&panel.context);
     };
     let members = i64::try_from(roster(sphere_id, id).await?.len()).unwrap_or(i64::MAX);
-    set_title(&panel.context, &panel.t("Delete guild"), false);
+    set_title(&panel.context, &panel.t("Delete guild"), true);
     let shell = shell(&panel.context).await?;
     let chrome = panel.chrome().await?;
     Ok(inertia::render("Sphere/GuildDelete", props! { shell, chrome, guild, members }).into_response())

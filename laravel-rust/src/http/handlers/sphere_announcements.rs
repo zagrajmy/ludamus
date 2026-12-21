@@ -53,7 +53,7 @@ pub(crate) async fn index(request: Request) -> laravel::Result<Response> {
     )
     .select_as()
     .await?;
-    set_title(&context, &context.locale.t("Organization announcements"), false);
+    set_title(&context, &context.locale.t("Organization announcements"), true);
     let shell = shell(&context).await?;
     let chrome = SpherePanel { context }.chrome().await?;
     Ok(inertia::render("SphereAnnouncements", props! { shell, chrome, announcements }).into_response())
@@ -65,7 +65,7 @@ async fn form_page(context: Context, announcement: Option<AnnouncementRow>) -> l
     } else {
         "New announcement"
     };
-    set_title(&context, &context.locale.t(title), false);
+    set_title(&context, &context.locale.t(title), true);
     let shell = shell(&context).await?;
     let chrome = SpherePanel { context }.chrome().await?;
     Ok(inertia::render("SphereAnnouncementForm", props! { shell, chrome, announcement }).into_response())
@@ -98,7 +98,7 @@ pub(crate) async fn confirm_delete(Params(id): Params<i64>, request: Request) ->
     let Some(announcement) = find(context.sphere.id, id).await? else {
         return not_found(&context);
     };
-    set_title(&context, &context.locale.t("Delete announcement"), false);
+    set_title(&context, &context.locale.t("Delete announcement"), true);
     let shell = shell(&context).await?;
     let chrome = SpherePanel { context }.chrome().await?;
     Ok(inertia::render("SphereAnnouncementDelete", props! { shell, chrome, announcement }).into_response())

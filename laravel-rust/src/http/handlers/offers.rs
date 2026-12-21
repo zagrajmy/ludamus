@@ -298,7 +298,7 @@ pub(crate) async fn show(Params(token): Params<String>, request: Request) -> lar
         .and_then(parse_stored)
         .map_or_else(String::new, |at| deadline_label(context.locale, at));
     let title = format!("{} • {}", context.locale.t("Claim your spot"), session.title);
-    set_title(&context, &title, false);
+    set_title(&context, &title, true);
     let shell = shell(&context).await?;
     let page = OfferClaimPage {
         session_title: session.title,

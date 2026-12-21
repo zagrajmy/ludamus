@@ -99,7 +99,7 @@ fn mention_token_user(token: &str) -> Option<i64> {
 }
 
 async fn mention_page(context: &Context, token: &str, state: MentionUnsubscribe) -> laravel::Result<Response> {
-    set_title(context, &context.locale.t("Chat mention emails"), false);
+    set_title(context, &context.locale.t("Chat mention emails"), true);
     let shell = shell(context).await?;
     let mut response = inertia::render(
         "Parley/MentionUnsubscribe",
@@ -359,7 +359,7 @@ async fn moderation_page(request: Request, room: Option<(String, i64)>) -> larav
     if let Some(opened) = opened.as_ref() {
         crate::note!(user_id, room = opened.room.id, "chat moderation room opened");
     }
-    set_title(&panel.context, &title, false);
+    set_title(&panel.context, &title, true);
     let shell = shell(&panel.context).await?;
     let chrome = panel.chrome().await?;
     Ok(inertia::render("Sphere/Chats", props! { shell, chrome, events, opened }).into_response())

@@ -98,7 +98,7 @@ pub(crate) async fn show(Query(query): Query<ReportQuery>, request: Request) -> 
             label: moderation_mail::category_label(context.locale, value),
         })
         .collect();
-    set_title(&context, &context.locale.t("Report illegal content"), false);
+    set_title(&context, &context.locale.t("Report illegal content"), true);
     head::merge(Head::new().meta("robots", "noindex"));
     let shell = shell(&context).await?;
     Ok(inertia::render(

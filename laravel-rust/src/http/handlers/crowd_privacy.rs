@@ -67,7 +67,7 @@ pub(crate) async fn show(request: Request) -> laravel::Result<Response> {
     };
     let age = age_band(viewer.id).await?;
     let sidebar = sidebar(&context, viewer, ProfileTab::Privacy).await?;
-    set_title(&context, &context.locale.t("Privacy"), false);
+    set_title(&context, &context.locale.t("Privacy"), true);
     let shell = shell(&context).await?;
     Ok(inertia::render("Profile/Privacy", props! { shell, sidebar, age }).into_response())
 }
@@ -80,7 +80,7 @@ async fn age_page(
 ) -> laravel::Result<Response> {
     let viewer = context.viewer.as_ref().ok_or_else(|| laravel::abort(404))?;
     let sidebar = sidebar(context, viewer, ProfileTab::Privacy).await?;
-    set_title(context, &context.locale.t("Confirm age range"), false);
+    set_title(context, &context.locale.t("Confirm age range"), true);
     let shell = shell(context).await?;
     Ok(inertia::render(
         "Profile/AgeRange",

@@ -98,7 +98,7 @@ pub(crate) async fn index(request: Request) -> laravel::Result<Response> {
         return Ok(response);
     }
     let connections = list(context.sphere.id).await?;
-    set_title(&context, &context.locale.t("Import connections"), false);
+    set_title(&context, &context.locale.t("Import connections"), true);
     let shell = shell(&context).await?;
     let chrome = SpherePanel { context }.chrome().await?;
     Ok(inertia::render("SphereConnections", props! { shell, chrome, connections }).into_response())
@@ -110,7 +110,7 @@ async fn form_page(context: Context, connection: Option<ConnectionRow>) -> larav
     } else {
         "New connection"
     };
-    set_title(&context, &context.locale.t(title), false);
+    set_title(&context, &context.locale.t(title), true);
     let shell = shell(&context).await?;
     let chrome = SpherePanel { context }.chrome().await?;
     Ok(inertia::render("SphereConnectionForm", props! { shell, chrome, connection }).into_response())
@@ -143,7 +143,7 @@ pub(crate) async fn confirm_delete(Params(id): Params<i64>, request: Request) ->
     let Some(connection) = find(context.sphere.id, id).await? else {
         return not_found(&context);
     };
-    set_title(&context, &context.locale.t("Delete connection"), false);
+    set_title(&context, &context.locale.t("Delete connection"), true);
     let shell = shell(&context).await?;
     let chrome = SpherePanel { context }.chrome().await?;
     Ok(inertia::render("SphereConnectionDelete", props! { shell, chrome, connection }).into_response())

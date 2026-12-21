@@ -371,9 +371,9 @@ async fn link_page(context: &Context, page: EmailLinkPage, address: &str) -> lar
     let title = match page {
         EmailLinkPage::Confirm => "Confirm email address",
         EmailLinkPage::Cancel => "Cancel email change",
-        EmailLinkPage::Invalid | EmailLinkPage::AddressTaken => "This link no longer works",
+        EmailLinkPage::Invalid | EmailLinkPage::AddressTaken => "Link no longer works",
     };
-    crate::http::shell::set_title(context, &context.locale.t(title), false);
+    crate::http::shell::set_title(context, &context.locale.t(title), true);
     let shell = crate::http::shell::shell(context).await?;
     Ok(inertia::render(
         "Profile/EmailLink",

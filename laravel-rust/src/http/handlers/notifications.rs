@@ -83,7 +83,7 @@ pub(crate) async fn index(request: Request) -> laravel::Result<Response> {
             has_url: row.has_url,
         })
         .collect();
-    set_title(&context, &context.locale.t("Notifications"), false);
+    set_title(&context, &context.locale.t("Notifications"), true);
     let shell = shell(&context).await?;
     let full_path = context.full_path();
     Ok(inertia::render("Notifications", props! { shell, items, pages, fullPath => full_path }).into_response())

@@ -143,7 +143,7 @@ pub(crate) async fn create(request: Request) -> laravel::Result<Response> {
     if let Err(response) = signed_in(&context) {
         return Ok(response);
     }
-    set_title(&context, &context.locale.t("Create encounter"), false);
+    set_title(&context, &context.locale.t("Create encounter"), true);
     let shell = shell(&context).await?;
     let values = EncounterFormValues {
         max_participants: "0".to_owned(),
@@ -822,7 +822,7 @@ pub(crate) async fn show(Params(code): Params<String>, request: Request) -> lara
     let share_url = format!("{}/e/{}/", context.sphere_origin(), row.share_code);
     let (google_url, outlook_url) = calendar_links(&row, &share_url);
     let when = when(&context, &row);
-    set_title(&context, &row.title, false);
+    set_title(&context, &row.title, true);
     set_encounter_preview(&context, &row);
     let shell = shell(&context).await?;
     let encounter = EncounterDetail {
@@ -904,7 +904,7 @@ fn set_encounter_preview(context: &Context, row: &EncounterRow) {
     set_preview(
         context,
         &Preview {
-            title: &page_title(context, &row.title, false),
+            title: &page_title(context, &row.title, true),
             description: &preview_description(context, row),
             image: image.as_deref(),
         },

@@ -207,7 +207,7 @@ pub(crate) async fn show(request: Request) -> laravel::Result<Response> {
             label: context.locale.t(label),
         })
         .collect();
-    set_title(&context, &context.locale.t("Sphere settings"), false);
+    set_title(&context, &context.locale.t("Sphere settings"), true);
     let shell = shell(&context).await?;
     let chrome = SpherePanel { context }.chrome().await?;
     Ok(inertia::render(

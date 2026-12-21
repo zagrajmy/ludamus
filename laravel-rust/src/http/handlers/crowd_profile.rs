@@ -92,7 +92,7 @@ async fn page(
     flash: Option<String>,
 ) -> laravel::Result<Response> {
     let sidebar = sidebar(context, viewer, ProfileTab::Profile).await?;
-    set_title(context, &context.locale.t("Edit profile"), false);
+    set_title(context, &context.locale.t("Edit profile"), true);
     let shell = shell(context).await?;
     let next = safe_next(context);
     let verification = crowd_email::verification(viewer.id).await?;

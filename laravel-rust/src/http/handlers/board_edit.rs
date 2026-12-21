@@ -103,7 +103,7 @@ pub(crate) async fn edit(Params(id): Params<i64>, request: Request) -> laravel::
     let contacts = contact_choices(&context, &channels);
     let tag_categories = tag_categories().await?;
     let parties = led_parties(&context, viewer.id).await?;
-    set_title(&context, &context.locale.t("Edit listing"), false);
+    set_title(&context, &context.locale.t("Edit listing"), true);
     let shell = shell(&context).await?;
     Ok(inertia::render(
         "Board/Create",

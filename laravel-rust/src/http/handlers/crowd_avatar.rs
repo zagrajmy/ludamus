@@ -100,7 +100,7 @@ async fn page(context: &Context, user_id: i64, error: Option<String>) -> laravel
     let viewer = context.viewer.as_ref().ok_or_else(|| laravel::abort(404))?;
     let avatar = fields(user_id).await?.choices();
     let sidebar = sidebar(context, viewer, ProfileTab::Avatar).await?;
-    set_title(context, &context.locale.t("Avatar"), false);
+    set_title(context, &context.locale.t("Avatar"), true);
     let shell = shell(context).await?;
     let refused = error.is_some();
     let mut page = inertia::render("Profile/Avatar", props! { shell, sidebar, avatar, error });

@@ -287,7 +287,7 @@ pub(crate) async fn show(
     set_title(
         &context,
         &format!("{} • {}", context.locale.t("Accept Proposal"), row.title),
-        false,
+        true,
     );
     let shell = shell(&context).await?;
     Ok(inertia::render(

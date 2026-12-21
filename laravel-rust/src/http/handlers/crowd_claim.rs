@@ -65,7 +65,7 @@ pub(crate) async fn show(Params(token): Params<String>, request: Request) -> lar
     let Some(claimable) = claimable(&token).await? else {
         return invalid_link(&context);
     };
-    set_title(&context, &context.locale.t("Claim your profile"), false);
+    set_title(&context, &context.locale.t("Claim your profile"), true);
     let shell = shell(&context).await?;
     Ok(inertia::render("Profile/Claim", props! { shell, claimable, token }).into_response())
 }

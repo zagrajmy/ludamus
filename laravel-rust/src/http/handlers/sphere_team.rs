@@ -214,7 +214,7 @@ pub(crate) async fn index(request: Request) -> laravel::Result<Response> {
     } else {
         Vec::new()
     };
-    set_title(context, &panel.t("Team"), false);
+    set_title(context, &panel.t("Team"), true);
     let shell = shell(context).await?;
     let chrome = panel.chrome().await?;
     let response = inertia::render(
@@ -421,7 +421,7 @@ async fn render_join(context: &Context, token: &str) -> laravel::Result<Response
     // NOTE: rendered in place, never redirected: in a private sphere every other page is a 404
     // to someone not on the team yet. A link that grants nothing is gone.
     let gone = page.offered_role.is_none() && page.member_role.is_none();
-    set_title(context, &context.locale.t("Join the team"), false);
+    set_title(context, &context.locale.t("Join the team"), true);
     let shell = shell(context).await?;
     let mut response = inertia::render("Sphere/Join", props! { shell, page }).into_response();
     if gone {

@@ -104,7 +104,7 @@ pub(crate) async fn edit(Params(encounter_id): Params<i64>, request: Request) ->
         delete_action: format!("/encounters/{encounter_id}/do/delete"),
     };
     let can_publish = can_create(&context);
-    set_title(&context, &context.locale.t("Edit Encounter"), false);
+    set_title(&context, &context.locale.t("Edit Encounter"), true);
     let shell = shell(&context).await?;
     Ok(inertia::render(
         "EncounterCreate",

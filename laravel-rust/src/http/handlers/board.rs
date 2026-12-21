@@ -469,7 +469,7 @@ pub(crate) async fn index(Query(query): Query<BoardQuery>, request: Request) -> 
         q,
         closed,
     };
-    set_title(&context, &context.locale.t("Board"), false);
+    set_title(&context, &context.locale.t("Board"), true);
     let signed_in = context.viewer.is_some();
     let shell = shell(&context).await?;
     Ok(inertia::render(
@@ -498,7 +498,7 @@ pub(crate) async fn mine(request: Request) -> laravel::Result<Response> {
         .await?;
     let mut tags = picked_tags(sphere_id, None).await?;
     let listings: Vec<ListingCard> = rows.iter().map(|row| card(&context, row, &mut tags)).collect();
-    set_title(&context, &context.locale.t("My listings"), false);
+    set_title(&context, &context.locale.t("My listings"), true);
     let shell = shell(&context).await?;
     Ok(inertia::render("Board/Mine", props! { shell, listings }).into_response())
 }
@@ -554,7 +554,7 @@ pub(crate) async fn create(request: Request) -> laravel::Result<Response> {
     let contacts = contact_choices(&context, &channels);
     let tag_categories = tag_categories().await?;
     let parties = led_parties(&context, viewer.id).await?;
-    set_title(&context, &context.locale.t("Add listing"), false);
+    set_title(&context, &context.locale.t("Add listing"), true);
     let shell = shell(&context).await?;
     Ok(inertia::render(
         "Board/Create",
@@ -862,7 +862,7 @@ pub(crate) async fn show(Params(id): Params<i64>, request: Request) -> laravel::
         waiting_count,
         party_members,
     };
-    set_title(&context, &row.title, false);
+    set_title(&context, &row.title, true);
     // Django's `board/detail.html`: the header image is the link preview's, beside the root
     // sphere's own description.
     let description = context.locale.t(
@@ -871,7 +871,7 @@ pub(crate) async fn show(Params(id): Params<i64>, request: Request) -> laravel::
     set_preview(
         &context,
         &Preview {
-            title: &page_title(&context, &row.title, false),
+            title: &page_title(&context, &row.title, true),
             description: &description,
             image: header_image_url.as_deref(),
         },

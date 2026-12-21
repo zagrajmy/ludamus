@@ -221,7 +221,7 @@ async fn render_page(
     } else {
         Vec::new()
     };
-    set_title(context, &format!("{event_name} • {}", context.locale.t("Maps")), false);
+    set_title(context, &format!("{event_name} • {}", context.locale.t("Maps")), true);
     let shell = shell(context).await?;
     Ok(inertia::render(
         "EventMaps",

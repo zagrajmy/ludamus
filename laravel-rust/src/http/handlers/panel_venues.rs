@@ -753,7 +753,7 @@ pub(crate) async fn copy_form(
         inertia::flash("warning", panel.t("No other events available to copy to."))?;
         return Ok(Redirect::to(panel.url("venues/")).into_response());
     }
-    panel.set_title("Copy to event");
+    panel.set_title("Copy space");
     let chrome = panel.chrome().await?;
     let shell = panel.shell().await?;
     Ok(inertia::render(

@@ -198,6 +198,7 @@ fn last_run(panel: &Panel, raw: &str) -> Option<KonwencikLastRun> {
 }
 
 async fn render(panel: &Panel, pk: Option<i64>) -> laravel::Result<Response> {
+    panel.set_title("Konwencik export");
     let event_id = panel.event.id;
     let found = integration(event_id, pk).await?;
     let Some(row) = found else {

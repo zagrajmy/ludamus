@@ -44,7 +44,7 @@ pub(crate) async fn show(request: Request) -> laravel::Result<Response> {
             .unwrap_or(0)
             == 0;
     let sidebar = sidebar(&context, viewer, ProfileTab::Notifications).await?;
-    set_title(&context, &context.locale.t("Notifications"), false);
+    set_title(&context, &context.locale.t("Notifications"), true);
     let shell = shell(&context).await?;
     Ok(inertia::render(
         "Profile/Notifications",

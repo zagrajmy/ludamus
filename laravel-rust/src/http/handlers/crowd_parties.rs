@@ -368,7 +368,7 @@ async fn parties_page(
     let invites = invites(viewer_id).await?;
     let companions = companions(viewer_id).await?;
     let sidebar = sidebar(context, viewer, ProfileTab::Parties).await?;
-    set_title(context, &context.locale.t("Parties"), false);
+    set_title(context, &context.locale.t("Parties"), true);
     let shell = shell(context).await?;
     let max_companions = MAX_COMPANIONS;
     let stack_limit = STACK_LIMIT;
@@ -480,7 +480,7 @@ async fn detail_page(
     } else {
         party.name.clone()
     };
-    set_title(context, &title, false);
+    set_title(context, &title, true);
     let shell = shell(context).await?;
     let mut page = inertia::render(
         "Profile/PartyDetail",
@@ -1076,7 +1076,7 @@ pub(crate) async fn join_page(Params(token): Params<String>, request: Request) -
         return Ok(go(party_url(party.id)));
     }
     let leader = crate::http::handlers::parley_api::full_name(&party.leader_name, &party.leader_email);
-    set_title(&context, &context.locale.t("Join party"), false);
+    set_title(&context, &context.locale.t("Join party"), true);
     let shell = shell(&context).await?;
     Ok(inertia::render("Profile/PartyJoin", props! { shell, name => party.name, leader }).into_response())
 }

@@ -247,7 +247,7 @@ async fn page(
     sphere_name: Option<String>,
     state: SphereUnsubscribe,
 ) -> laravel::Result<Response> {
-    set_title(context, &context.locale.t("Email subscription"), false);
+    set_title(context, &context.locale.t("Email subscription"), true);
     let shell = shell(context).await?;
     let mut response = inertia::render(
         "Dashboard/Unsubscribe",

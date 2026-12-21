@@ -556,7 +556,7 @@ async fn age_page(
     chosen: Option<AgeAnswer>,
     errors: SignupErrors,
 ) -> laravel::Result<Response> {
-    set_title(context, &context.locale.t("Create your account"), false);
+    set_title(context, &context.locale.t("Create your account"), true);
     let shell = shell(context).await?;
     Ok(inertia::render("Auth/SignupAge", props! { shell, name, token, chosen, errors }).into_response())
 }
@@ -699,7 +699,7 @@ async fn guardian_page(request: &Request, context: &Context, store: Store) -> la
         django_session::flush(key).await?;
     }
     crate::note!("independent signup declined: below minimum age");
-    set_title(context, &context.locale.t("Join with a parent or guardian"), false);
+    set_title(context, &context.locale.t("Join with a parent or guardian"), true);
     let shell = shell(context).await?;
     let guardian_url = logout_url(request, context, None, LOGIN_PATH);
     let page = inertia::render(
