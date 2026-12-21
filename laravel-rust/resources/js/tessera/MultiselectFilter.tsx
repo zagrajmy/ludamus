@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useRef, useState } from "react";
 
 import type { MultiselectOption as Option } from "../generated/MultiselectOption";
 import type { TimetableFacilitatorOptions as Found } from "../generated/TimetableFacilitatorOptions";
@@ -6,8 +6,17 @@ import type { Translate } from "../i18n";
 
 import { Icon } from "../components/Icon";
 import { chevronDownMini } from "../components/icons";
+import { Button } from "./Button";
+import { INPUT_LOOK } from "./Input";
 
 const DEBOUNCE_MS = 300;
+
+type DepthVar = CSSProperties & Record<"--depth", number>;
+
+/** filters.css indents an option row by its `--depth`, as Django's option rows. */
+function depthStyle(depth: number): DepthVar {
+  return { "--depth": depth };
+}
 
 /** Django's `normalizeText`: case and diacritics do not decide a match. */
 const normalize = (text: string) =>
@@ -145,7 +154,7 @@ export function MultiselectFilter({
             aria-label={searchLabel}
             autoComplete="off"
             onChange={(event) => setQuery(event.currentTarget.value)}
-            className="w-full rounded-lg border border-border bg-bg-secondary px-3 py-1.5 text-sm"
+            className={INPUT_LOOK}
           />
           <div
             id={`${id}-options`}
@@ -158,7 +167,7 @@ export function MultiselectFilter({
               <label
                 key={row.value}
                 className="multiselect-option flex items-center gap-2 rounded-md py-2 pe-2 text-sm hover:bg-foreground/5"
-                style={{ paddingInlineStart: `${row.depth}rem` }}
+                style={depthStyle(row.depth)}
               >
                 <input
                   type="checkbox"
@@ -191,12 +200,9 @@ export function MultiselectFilter({
             >
               {t("Clear")}
             </a>
-            <button
-              type="submit"
-              className="btn btn-primary px-3 py-1.5 text-xs gap-1.5 rounded-xl"
-            >
+            <Button type="submit" size="sm">
               {t("Apply filters")}
-            </button>
+            </Button>
           </div>
         </div>
       </div>

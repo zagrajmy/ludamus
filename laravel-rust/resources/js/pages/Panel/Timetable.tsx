@@ -764,7 +764,7 @@ export default function Timetable({
       active="timetable"
       title={t("Schedule")}
       subtitle={chrome.event.name}
-      actions={
+      assist={
         <div
           id="assign-mode-banner"
           className="hidden flex items-center gap-3 rounded-lg bg-primary/10 px-3 py-1.5 text-primary"
@@ -772,7 +772,7 @@ export default function Timetable({
           <span className="text-sm font-medium">
             {t("Click a position on the grid to place the session")}
           </span>
-          <AssignModeCancel>{t("Cancel")} (Esc)</AssignModeCancel>
+          <AssignModeCancel>{`${t("Cancel")} (Esc)`}</AssignModeCancel>
         </div>
       }
     >

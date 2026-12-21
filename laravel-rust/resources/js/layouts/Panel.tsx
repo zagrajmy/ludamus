@@ -551,6 +551,7 @@ export function PanelLayout({
   title,
   subtitle,
   actions,
+  assist,
   titleAdornment,
   parleyRoom,
   children,
@@ -561,6 +562,8 @@ export function PanelLayout({
   title: string;
   subtitle: ReactNode;
   actions?: ReactNode;
+  // Django's `header_assist` block: a hint shown before the header actions, which stay.
+  assist?: ReactNode;
   // Django's `page_title_adornment` block: what sits beside the title, such as an info popover.
   titleAdornment?: ReactNode;
   // Django's `parley_room` block: the chat this page belongs to.
@@ -597,6 +600,7 @@ export function PanelLayout({
                   {subtitle}
                 </p>
               </div>
+              {assist}
               {actions ?? <EventStatusStrip status={chrome.eventStatus} />}
             </div>
           </header>
