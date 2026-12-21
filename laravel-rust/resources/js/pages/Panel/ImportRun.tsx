@@ -173,127 +173,130 @@ function RunTab({
     </Button>
   );
   return (
-    <div className="space-y-6">
-      <form
-        method="post"
-        onSubmit={saveSettings}
-        className="card max-w-3xl space-y-6 p-4 sm:p-5"
-        aria-label={t("Save settings")}
-      >
-        <div>
-          <label className="mb-1 block text-sm font-medium text-foreground" htmlFor="header_row">
-            {t("Header row")}
-          </label>
-          <p className="mb-2 text-xs text-foreground-muted">
-            {t(
-              "The 1-indexed sheet row whose cells become the column keys. Row 1 is the first row in the sheet; everything above this row is ignored.",
+    <>
+      {/* NOTE: the dialog sits outside the stack, as its closed box would still take a gap. */}
+      <div className="space-y-6">
+        <form
+          method="post"
+          onSubmit={saveSettings}
+          className="card max-w-3xl space-y-6 p-4 sm:p-5"
+          aria-label={t("Save settings")}
+        >
+          <div>
+            <label className="mb-1 block text-sm font-medium text-foreground" htmlFor="header_row">
+              {t("Header row")}
+            </label>
+            <p className="mb-2 text-xs text-foreground-muted">
+              {t(
+                "The 1-indexed sheet row whose cells become the column keys. Row 1 is the first row in the sheet; everything above this row is ignored.",
+              )}
+            </p>
+            <Input
+              bare
+              type="number"
+              id="header_row"
+              name="header_row"
+              defaultValue={String(Number(state.headerRow))}
+              min={1}
+              required
+              className="w-32 rounded-lg border border-border bg-bg-secondary px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+            />
+          </div>
+          <ColumnKeyPicker
+            name="unique_key_columns"
+            label={t("Unique key columns")}
+            help={t(
+              "Columns whose values together identify a row uniquely. Retry uses them to find the same row again after the sheet shifts.",
             )}
-          </p>
-          <Input
-            bare
-            type="number"
-            id="header_row"
-            name="header_row"
-            defaultValue={String(Number(state.headerRow))}
-            min={1}
-            required
-            className="w-32 rounded-lg border border-border bg-bg-secondary px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+            initial={state.uniqueKeyColumns}
+            available={state.availableColumns}
+            noCandidates={t(
+              "Map the form's questions first — the saved columns will appear here as unique-key candidates.",
+            )}
+            t={t}
           />
+          <ColumnKeyPicker
+            name="facilitator_key_columns"
+            label={t("Facilitator identity columns")}
+            help={t(
+              "Columns whose values identify a facilitator across rows (e.g. an email). Import dedupes on them, so a renamed facilitator stays one record. Leave empty to match by display name.",
+            )}
+            initial={state.facilitatorKeyColumns}
+            available={state.availableColumns}
+            noCandidates={t(
+              "Map the form's questions first — the saved columns will appear here as facilitator-key candidates.",
+            )}
+            t={t}
+          />
+          <div className="flex justify-end">
+            <Button size="btn" icon={checkOutline} disabled={busy} className="gap-3">
+              {t("Save settings")}
+            </Button>
+          </div>
+        </form>
+        <div className="card max-w-3xl divide-y divide-border">
+          <ActionRow
+            title={t("Form fields")}
+            help={
+              <>
+                {state.fieldsImported
+                  ? n(
+                      "Imported: %(count)s question.",
+                      "Imported: %(count)s questions.",
+                      state.fieldsCount,
+                    )
+                  : t("Not imported yet.")}{" "}
+                {state.mappingTotal > 0 &&
+                  t("%(confirmed)s of %(total)s mapped questions confirmed.", {
+                    confirmed: state.mappingConfirmed,
+                    total: state.mappingTotal,
+                  })}
+              </>
+            }
+          >
+            {state.fieldsImported &&
+              button("do/import-missing-fields/", t("Import missing fields"), plusOutline)}
+            {button(
+              "do/refetch/",
+              state.fieldsImported ? t("Reimport fields") : t("Import fields"),
+              arrowPathOutline,
+              {
+                confirm: state.fieldsImported
+                  ? t(
+                      "Reimport the form? This drops every confirmation (%(confirmed)s of %(mappings)s confirmed) and rebuilds the question list. Mappings and field definitions are preserved.",
+                      { confirmed: state.mappingConfirmed, mappings: state.mappingTotal },
+                    )
+                  : null,
+              },
+            )}
+          </ActionRow>
+          <ActionRow
+            title={t("Test import (one row)")}
+            help={t(
+              "Import one random response so you can eyeball the recipe. Delete it before the full run.",
+            )}
+          >
+            {button("do/test/", t("Test import (one row)"), beakerOutline)}
+          </ActionRow>
+          <ActionRow
+            title={t("Run import")}
+            help={t("Create a proposal from every response using the saved recipe.")}
+          >
+            {button("do/run/", t("Run import"), arrowDownTrayOutline, { primary: true })}
+          </ActionRow>
+          <ActionRow
+            title={t("Apply field layout")}
+            help={t(
+              "Add newly mapped fields and drop values for fields removed from the recipe across every imported proposal. Existing values for retained fields are left untouched. Orphan field definitions on the event are pruned at the end.",
+            )}
+          >
+            {button("do/apply-field-layout/", t("Apply field layout"), arrowPathOutline, {
+              confirm: t(
+                "Apply the current field layout to every imported proposal? Values for fields no longer mapped will be deleted.",
+              ),
+            })}
+          </ActionRow>
         </div>
-        <ColumnKeyPicker
-          name="unique_key_columns"
-          label={t("Unique key columns")}
-          help={t(
-            "Columns whose values together identify a row uniquely. Retry uses them to find the same row again after the sheet shifts.",
-          )}
-          initial={state.uniqueKeyColumns}
-          available={state.availableColumns}
-          noCandidates={t(
-            "Map the form's questions first — the saved columns will appear here as unique-key candidates.",
-          )}
-          t={t}
-        />
-        <ColumnKeyPicker
-          name="facilitator_key_columns"
-          label={t("Facilitator identity columns")}
-          help={t(
-            "Columns whose values identify a facilitator across rows (e.g. an email). Import dedupes on them, so a renamed facilitator stays one record. Leave empty to match by display name.",
-          )}
-          initial={state.facilitatorKeyColumns}
-          available={state.availableColumns}
-          noCandidates={t(
-            "Map the form's questions first — the saved columns will appear here as facilitator-key candidates.",
-          )}
-          t={t}
-        />
-        <div className="flex justify-end">
-          <Button size="btn" icon={checkOutline} disabled={busy} className="gap-3">
-            {t("Save settings")}
-          </Button>
-        </div>
-      </form>
-      <div className="card max-w-3xl divide-y divide-border">
-        <ActionRow
-          title={t("Form fields")}
-          help={
-            <>
-              {state.fieldsImported
-                ? n(
-                    "Imported: %(count)s question.",
-                    "Imported: %(count)s questions.",
-                    state.fieldsCount,
-                  )
-                : t("Not imported yet.")}{" "}
-              {state.mappingTotal > 0 &&
-                t("%(confirmed)s of %(total)s mapped questions confirmed.", {
-                  confirmed: state.mappingConfirmed,
-                  total: state.mappingTotal,
-                })}
-            </>
-          }
-        >
-          {state.fieldsImported &&
-            button("do/import-missing-fields/", t("Import missing fields"), plusOutline)}
-          {button(
-            "do/refetch/",
-            state.fieldsImported ? t("Reimport fields") : t("Import fields"),
-            arrowPathOutline,
-            {
-              confirm: state.fieldsImported
-                ? t(
-                    "Reimport the form? This drops every confirmation (%(confirmed)s of %(mappings)s confirmed) and rebuilds the question list. Mappings and field definitions are preserved.",
-                    { confirmed: state.mappingConfirmed, mappings: state.mappingTotal },
-                  )
-                : null,
-            },
-          )}
-        </ActionRow>
-        <ActionRow
-          title={t("Test import (one row)")}
-          help={t(
-            "Import one random response so you can eyeball the recipe. Delete it before the full run.",
-          )}
-        >
-          {button("do/test/", t("Test import (one row)"), beakerOutline)}
-        </ActionRow>
-        <ActionRow
-          title={t("Run import")}
-          help={t("Create a proposal from every response using the saved recipe.")}
-        >
-          {button("do/run/", t("Run import"), arrowDownTrayOutline, { primary: true })}
-        </ActionRow>
-        <ActionRow
-          title={t("Apply field layout")}
-          help={t(
-            "Add newly mapped fields and drop values for fields removed from the recipe across every imported proposal. Existing values for retained fields are left untouched. Orphan field definitions on the event are pruned at the end.",
-          )}
-        >
-          {button("do/apply-field-layout/", t("Apply field layout"), arrowPathOutline, {
-            confirm: t(
-              "Apply the current field layout to every imported proposal? Values for fields no longer mapped will be deleted.",
-            ),
-          })}
-        </ActionRow>
       </div>
       <ConfirmDialog
         open={asking !== null}
@@ -304,7 +307,7 @@ function RunTab({
           if (asking !== null) post(asking.action);
         }}
       />
-    </div>
+    </>
   );
 }
 
