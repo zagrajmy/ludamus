@@ -87,7 +87,6 @@ struct ItemRow {
     session_id: i64,
     title: String,
     presenter: String,
-    duration: String,
     participants_limit: i64,
     confirmed: bool,
     space_id: Option<i64>,
@@ -109,7 +108,7 @@ pub(crate) async fn load_items(event_id: i64, scope: &ItemScope<'_>) -> laravel:
     let facilitators = crate::dialect::id_list(scope.facilitators);
     let rows: Vec<ItemRow> = db::query!(
         "SELECT a.session_id AS session_id, s.title AS title, s.facilitator_name AS presenter,
-                s.duration AS duration, s.participants_limit AS participants_limit,
+                s.participants_limit AS participants_limit,
                 s.schedule_confirmed AS confirmed, a.space_id AS space_id,
                 a.start_time AS start_time, a.end_time AS end_time
            FROM agenda_item a JOIN session s ON s.id = a.session_id
@@ -126,13 +125,17 @@ pub(crate) async fn load_items(event_id: i64, scope: &ItemScope<'_>) -> laravel:
     Ok(rows
         .into_iter()
         .filter_map(|row| {
+            let start = parse_stored(&row.start_time)?;
+            let end = parse_stored(&row.end_time)?;
             Some(Item {
-                start: parse_stored(&row.start_time)?,
-                end: parse_stored(&row.end_time)?,
+                // NOTE: the placed length, as Django's `session_duration_minutes`: the block's
+                // label and a drag keep what the grid shows, not the proposal's declared length.
+                minutes: start.duration_until(end).as_mins(),
+                start,
+                end,
                 session_id: row.session_id,
                 title: row.title,
                 presenter: row.presenter,
-                minutes: duration_minutes(&row.duration),
                 participants_limit: row.participants_limit,
                 confirmed: row.confirmed,
                 space_id: row.space_id,
