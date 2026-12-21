@@ -10,12 +10,11 @@ import { type Translate, translator } from "../../i18n";
 import { PanelLayout, type SphereChrome } from "../../layouts/Panel";
 import { Button, IconButton } from "../../tessera/Button";
 import { Field, FormErrors } from "../../tessera/Field";
-import { Dropzone, type Picked } from "../../tessera/FileInput";
+import { FileField, type Picked } from "../../tessera/FileInput";
 import { Input } from "../../tessera/Input";
 
 type T = Translate["t"];
 
-const LABEL = "block text-sm font-medium text-foreground-secondary mb-1";
 const BASE = "/multiverse/panel/guilds";
 
 function DetailsForm({
@@ -47,7 +46,7 @@ function DetailsForm({
     });
   };
   return (
-    <form onSubmit={submit} className="card p-6">
+    <form onSubmit={submit} className={guild ? "card p-6" : "card p-6 max-w-2xl"}>
       {guild && (
         <h2 className="text-lg font-semibold text-foreground mb-4">{t("Guild details")}</h2>
       )}
@@ -56,30 +55,30 @@ function DetailsForm({
         <Field name="name" label={t("Guild name")} error={errors.name || undefined} required>
           <Input maxLength={255} defaultValue={guild?.name ?? ""} />
         </Field>
-        <div>
-          <p className={LABEL}>{t("Logo")}</p>
-          <Dropzone
-            id="id_logo"
-            name="logo"
-            label={t("Logo")}
-            accept={logoAccept}
-            initialUrl={guild?.logo ? `/media/${guild.logo}` : ""}
-            initialName={guild?.logoOriginalName ?? ""}
-            error={errors.logo}
-            contain
-            onPick={setLogo}
-          />
-          <p className="mt-1 text-xs text-foreground-muted">
-            {t(
-              "The mark shown beside members' names on programme cards. Square, one colour, no lettering — it renders as small as 14 px. Max 8 MB. SVG, PNG, WebP, JPG, or AVIF.",
-            )}
-          </p>
-        </div>
+        <FileField
+          id="id_logo"
+          name="logo"
+          label={t("Logo")}
+          accept={logoAccept}
+          initialUrl={guild?.logo ? `/media/${guild.logo}` : ""}
+          initialName={guild?.logoOriginalName ?? ""}
+          help={t(
+            "The mark shown beside members' names on programme cards. Square, one colour, no lettering — it renders as small as 14 px. Max 8 MB. SVG, PNG, WebP, JPG, or AVIF.",
+          )}
+          error={errors.logo}
+          contain
+          onPick={setLogo}
+        />
       </div>
-      <div className="mt-6">
+      <div className={guild ? "mt-6" : "mt-6 flex items-center gap-3"}>
         <Button icon={guild ? checkOutline : plusOutline} fullWidthMobile={false} disabled={busy}>
           {guild ? t("Save") : t("Create guild")}
         </Button>
+        {!guild && (
+          <Button href={`${BASE}/`} visit variant="secondary">
+            {t("Cancel")}
+          </Button>
+        )}
       </div>
     </form>
   );
@@ -202,8 +201,8 @@ export default function GuildForm({
       chrome={chrome}
       active="guilds"
       title={guild ? guild.name : t("New guild")}
-      subtitle={`${shell.sphereName} · ${t("Guilds")}`}
-      actions={back}
+      subtitle={guild ? `${shell.sphereName} · ${t("Guilds")}` : shell.sphereName}
+      actions={guild ? back : undefined}
     >
       {guild ? (
         <div className="panel-bleed grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
@@ -211,7 +210,7 @@ export default function GuildForm({
           <Roster guild={guild} roster={roster} presenterNames={presenterNames} t={t} />
         </div>
       ) : (
-        <div className="panel-bleed max-w-2xl">
+        <div className="panel-bleed">
           <DetailsForm guild={null} logoAccept={logoAccept} t={t} />
         </div>
       )}
