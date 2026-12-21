@@ -1,12 +1,12 @@
 import { Link, router, usePage } from "@inertiajs/react";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, type ReactNode, useState } from "react";
 
 import type { Choice } from "../../generated/Choice";
 import type { ListingDetail } from "../../generated/ListingDetail";
 import type { OwnResponse } from "../../generated/OwnResponse";
 
 import { Icon } from "../../components/Icon";
-import { arrowLeftMini, clockMini, mapPinMini, userMini } from "../../components/icons";
+import { arrowLeftOutline } from "../../components/icons";
 import { type Translate, translator } from "../../i18n";
 import { Shell, type ShellProps } from "../../layouts/Shell";
 import { Button } from "../../tessera/Button";
@@ -19,7 +19,7 @@ import { StatusBadge, TagPill, seekingLabel } from "./Index";
 /** Django's `board/_respond.html`: the viewer's side of a listing they did not write. */
 function OwnResponseNote({ id, own, t }: { id: number; own: OwnResponse; t: Translate["t"] }) {
   const [busy, setBusy] = useState(false);
-  const note = (text: string) => <p className="text-sm text-foreground">{text}</p>;
+  const note = (text: string) => <p className="text-sm text-foreground-primary">{text}</p>;
   if (own.stage === "joined" && own.authorContact) {
     const { contact, address } = own.authorContact;
     return (
@@ -50,7 +50,7 @@ function OwnResponseNote({ id, own, t }: { id: number; own: OwnResponse; t: Tran
         <Button
           type="button"
           variant="secondary"
-          fullWidthMobile={false}
+          className="w-full"
           disabled={busy}
           onClick={() =>
             router.post(`/board/${id}/do/withdraw`, undefined, {
@@ -91,7 +91,7 @@ function RespondForm({ id, contacts, t }: { id: number; contacts: Choice[]; t: T
     });
   };
   return (
-    <form onSubmit={submit} className="flex flex-col gap-4">
+    <form onSubmit={submit} className="flex flex-col border-t border-border pt-4">
       <Field
         name="message"
         label={t("Message")}
@@ -123,7 +123,7 @@ function RespondForm({ id, contacts, t }: { id: number; contacts: Choice[]; t: T
           <FieldError />
         </FieldScope>
       </fieldset>
-      <Button disabled={busy} fullWidthMobile={false}>
+      <Button disabled={busy} className="w-full">
         {t("I'm interested")}
       </Button>
     </form>
@@ -157,118 +157,99 @@ export default function Detail({
     <Button
       type="button"
       variant={primary ? "primary" : "secondary"}
-      fullWidthMobile={false}
+      className="w-full"
       disabled={busy}
       onClick={() => act(verb)}
     >
       {label}
     </Button>
   );
+  const fact = (term: string, value: ReactNode) => (
+    <div>
+      <dt className="text-foreground-muted">{term}</dt>
+      <dd className="text-foreground-primary">{value}</dd>
+    </div>
+  );
+  const responds =
+    listing.ownResponse || listing.canRespond || (!signedIn && card.status === "open");
   return (
     <Shell shell={shell} header={null}>
-      <article className="max-w-3xl w-full mx-auto">
+      <div className="max-w-5xl mx-auto">
         <Link
           href="/board/"
-          className="inline-flex items-center gap-1 text-sm text-foreground-secondary hover:text-foreground"
+          className="inline-flex items-center gap-1 mb-4 text-sm text-foreground-muted hover:text-foreground-secondary"
         >
-          <Icon icon={arrowLeftMini} className="size-4" />
+          <Icon icon={arrowLeftOutline} className="w-3.5 h-3.5" />
           {t("Board")}
         </Link>
-        {listing.headerImageUrl && (
-          <img
-            src={listing.headerImageUrl}
-            alt=""
-            width={800}
-            height={400}
-            className="mt-4 aspect-[2/1] w-full rounded-2xl object-cover"
-          />
-        )}
-        <p className="mt-4 flex flex-wrap items-center gap-3 text-sm font-medium text-coral-700 dark:text-coral-300">
-          {seekingLabel(card, t)}
-          <StatusBadge card={card} t={t} />
-        </p>
-        <h1 className="mt-1 break-words text-2xl sm:text-3xl font-bold text-foreground">
-          {card.title}
-        </h1>
-        <p className="mt-2 break-words text-foreground-secondary">{card.what}</p>
-        {card.tags.length > 0 && (
-          <ul className="mt-3 flex flex-wrap gap-1" aria-label={t("Tags")}>
-            {card.tags.map((tag) => (
-              <li key={tag} className="flex">
-                <TagPill name={tag} />
-              </li>
-            ))}
-          </ul>
-        )}
-        <dl className="mt-4 grid gap-2 text-sm text-foreground-secondary">
-          <div className="flex min-w-0 items-start gap-2">
-            <dt>
-              <Icon icon={clockMini} className="size-4 mt-0.5" />
-              <span className="sr-only">{t("When")}</span>
-            </dt>
-            <dd className="min-w-0 break-words">{card.when}</dd>
+      </div>
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 max-w-5xl mx-auto">
+        <article className="lg:col-span-2 card card-body flex min-w-0 flex-col gap-4 self-start">
+          {listing.headerImageUrl && (
+            <img
+              src={listing.headerImageUrl}
+              alt=""
+              width={800}
+              height={400}
+              className="aspect-[2/1] w-full rounded-2xl object-cover"
+            />
+          )}
+          <div>
+            <p className="flex flex-wrap items-center gap-x-3 text-sm font-medium text-coral-700 dark:text-coral-300">
+              {seekingLabel(card, t)}
+              <StatusBadge card={card} t={t} />
+            </p>
+            <h1 className="mt-1 break-words text-2xl font-bold text-foreground">{card.title}</h1>
+            <p className="mt-2 break-words text-lg text-foreground-secondary">{card.what}</p>
           </div>
-          {(card.medium || card.place) && (
-            <div className="flex min-w-0 items-start gap-2">
-              <dt>
-                <Icon icon={mapPinMini} className="size-4 mt-0.5" />
-                <span className="sr-only">{t("Where")}</span>
-              </dt>
-              <dd className="min-w-0 break-words">
-                {[card.medium, card.place].filter(Boolean).join(" · ")}
-              </dd>
-            </div>
+          {card.tags.length > 0 && (
+            <ul className="flex flex-wrap gap-1" aria-label={t("Tags")}>
+              {card.tags.map((tag) => (
+                <li key={tag} className="flex">
+                  <TagPill name={tag} />
+                </li>
+              ))}
+            </ul>
           )}
-          <div className="flex min-w-0 items-start gap-2">
-            <dt>
-              <Icon icon={userMini} className="size-4 mt-0.5" />
-              <span className="sr-only">{t("Author")}</span>
-            </dt>
-            <dd className="min-w-0 break-words">{card.authorName}</dd>
-          </div>
-          {listing.seats !== null && (
-            <div className="flex gap-2">
-              <dt>{t("Seats")}:</dt>
-              <dd>{listing.seats}</dd>
-            </div>
+          {listing.description && (
+            <div
+              className="prose prose-sm max-w-none dark:prose-invert"
+              dangerouslySetInnerHTML={{ __html: listing.description }}
+            />
           )}
-          {listing.partyMembers.length > 0 && (
-            <div className="flex gap-2">
-              <dt>{t("Already in the party")}:</dt>
-              <dd className="min-w-0 break-words">{listing.partyMembers.join(", ")}</dd>
-            </div>
-          )}
+        </article>
+        <aside className="card card-body flex min-w-0 flex-col gap-4 self-start">
+          <dl className="grid gap-3 text-sm break-words">
+            {fact(t("When"), card.when)}
+            {(card.medium || card.place) &&
+              fact(t("Where"), [card.medium, card.place].filter(Boolean).join(" · "))}
+            {listing.seats !== null && listing.seats > 0 && fact(t("Seats"), listing.seats)}
+            {fact(t("Posted by"), card.authorName)}
+            {listing.partyMembers.length > 0 &&
+              fact(t("Already in the party"), listing.partyMembers.join(", "))}
+            {listing.isAuthor &&
+              fact(
+                t("Contact for your party"),
+                listing.contact === "discord" ? t("Discord") : t("Account email"),
+              )}
+          </dl>
           {listing.isAuthor && (
-            <div className="flex gap-2">
-              <dt>{t("Contact for your party")}:</dt>
-              <dd>{listing.contact === "discord" ? t("Discord") : t("Account email")}</dd>
-            </div>
-          )}
-        </dl>
-        {listing.description && (
-          <div
-            className="prose mt-6 max-w-none break-words"
-            dangerouslySetInnerHTML={{ __html: listing.description }}
-          />
-        )}
-        {listing.isAuthor && (
-          <section
-            aria-label={t("Your listing")}
-            className="mt-8 flex flex-col gap-3 rounded-lg border border-border bg-bg-secondary p-4"
-          >
-            {card.status === "draft" && button("publish", t("Publish listing"), true)}
-            {card.status === "open" && (
-              <>
-                <p className="text-sm text-foreground-secondary">
-                  {t("Open listings close %(days)s days after publishing; you can reopen yours.", {
-                    days: openForDays,
-                  })}
-                </p>
-                <div>{button("close", t("Close listing"))}</div>
-              </>
-            )}
-            {card.status === "closed" && <div>{button("reopen", t("Reopen listing"))}</div>}
-            <div>
+            <div className="flex flex-col gap-2 border-t border-border pt-4">
+              {card.status === "draft" && button("publish", t("Publish listing"), true)}
+              {card.status === "open" && (
+                <>
+                  {button("close", t("Close listing"))}
+                  <p className="text-xs text-foreground-muted">
+                    {t(
+                      "Open listings close %(days)s days after publishing; you can reopen yours.",
+                      {
+                        days: openForDays,
+                      },
+                    )}
+                  </p>
+                </>
+              )}
+              {card.status === "closed" && button("reopen", t("Reopen listing"), true)}
               <Button
                 href={`/board/${card.id}/edit/`}
                 visit
@@ -277,9 +258,7 @@ export default function Detail({
               >
                 {t("Edit listing")}
               </Button>
-            </div>
-            {card.status !== "draft" && (
-              <div>
+              {card.status !== "draft" && (
                 <Button
                   href={`/board/${card.id}/responses/`}
                   visit
@@ -288,31 +267,29 @@ export default function Detail({
                 >
                   {t("Interested (%(count)s)", { count: listing.waitingCount ?? 0 })}
                 </Button>
-              </div>
-            )}
-          </section>
-        )}
-        {!listing.isAuthor &&
-          (listing.ownResponse || listing.canRespond || (!signedIn && card.status === "open")) && (
-            <section
-              aria-label={t("Your response")}
-              className="mt-8 flex flex-col gap-3 rounded-lg border border-border bg-bg-secondary p-4"
-            >
-              {listing.ownResponse ? (
-                <OwnResponseNote id={card.id} own={listing.ownResponse} t={t} />
-              ) : listing.canRespond ? (
-                <RespondForm id={card.id} contacts={responseContacts} t={t} />
-              ) : (
-                <a
-                  href={`/crowd/auth0/do/login?next=${encodeURIComponent(`/board/${card.id}/`)}`}
-                  className="btn btn-primary px-4 py-2 text-sm justify-center"
-                >
-                  {t("Log in to respond")}
-                </a>
               )}
-            </section>
+            </div>
           )}
-      </article>
+          {!listing.isAuthor && responds && listing.ownResponse && (
+            <div className="flex flex-col gap-2 border-t border-border pt-4">
+              <OwnResponseNote id={card.id} own={listing.ownResponse} t={t} />
+            </div>
+          )}
+          {!listing.isAuthor && !listing.ownResponse && listing.canRespond && (
+            <RespondForm id={card.id} contacts={responseContacts} t={t} />
+          )}
+          {!listing.isAuthor && !listing.ownResponse && !listing.canRespond && responds && (
+            <div className="border-t border-border pt-4">
+              <a
+                href={`/crowd/auth0/do/login?next=${encodeURIComponent(`/board/${card.id}/`)}`}
+                className="btn btn-primary w-full justify-center"
+              >
+                {t("Log in to respond")}
+              </a>
+            </div>
+          )}
+        </aside>
+      </div>
     </Shell>
   );
 }

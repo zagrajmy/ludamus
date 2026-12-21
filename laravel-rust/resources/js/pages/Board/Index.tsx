@@ -8,6 +8,7 @@ import type { ListingCard } from "../../generated/ListingCard";
 import type { Pages } from "../../generated/Pages";
 import type { Translate } from "../../i18n";
 
+import { FeedTag } from "../../components/FeedCard";
 import { Icon } from "../../components/Icon";
 import {
   chevronRightOutline,
@@ -43,11 +44,8 @@ export function StatusBadge({ card, t }: { card: ListingCard; t: T }) {
           ? t("Party formed")
           : t("Ended")
         : null;
-  return label === null ? null : (
-    <span className="rounded-md bg-bg-tertiary px-1.5 py-0.5 text-xs font-medium text-foreground-muted">
-      {label}
-    </span>
-  );
+  // Django's `board/_status.html`: a quiet feed tag; an open listing needs none.
+  return label === null ? null : <FeedTag label={label} tone="quiet" />;
 }
 
 /** Django's `components/_field_pill.html`, one per picked tag. */

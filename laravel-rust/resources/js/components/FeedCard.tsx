@@ -109,7 +109,8 @@ const toneClass: Record<Tone, string> = {
   state: "text-coral-700 dark:text-coral-300",
 };
 
-function FeedTag({
+/** Django's `components/feed_tag.html`: one plain-text tag in a feed card's tag row. */
+export function FeedTag({
   label,
   icon,
   tone = "secondary",
