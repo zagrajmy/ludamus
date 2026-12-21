@@ -383,6 +383,27 @@ mod runner {
         Ok(())
     }
 
+    #[laravel::test(app = jobs_app)]
+    async fn a_tick_missed_while_down_runs_once_at_restart(_app: Application) -> laravel::Result<()> {
+        seed().await?;
+        jobs::schedule_sweeps(at(0)).await?;
+        let day = 24 * 60;
+        // A restart two days on: every daily tick in between was missed. Django's scheduler
+        // drops such ticks; here each sweep's work is done once, and its schedule goes on.
+        jobs::schedule_sweeps(at(2 * day)).await?;
+        assert_eq!(
+            jobs::run_due("worker", at(2 * day)).await?,
+            Sweep::ALL.len(),
+            "each sweep catches up once, not once per missed tick"
+        );
+        assert_eq!(
+            jobs::run_due("worker", at(2 * day)).await?,
+            0,
+            "and then waits for its next tick"
+        );
+        Ok(())
+    }
+
     async fn insert_user(id: i64, language: &str) -> laravel::Result<()> {
         let (email, slug) = (format!("user{id}@example.com"), format!("user{id}"));
         db::query!(
