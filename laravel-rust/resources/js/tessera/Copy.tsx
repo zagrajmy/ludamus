@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
-import { Icon } from "../components/Icon";
+import { Icon, type IconData } from "../components/Icon";
 import { clipboardDocumentOutline, clipboardOutline } from "../components/icons";
 import { useT } from "../i18n";
 import { Pressable } from "./Button";
@@ -93,6 +93,8 @@ type CopyProps = {
   label?: string;
   /** The size of an `icon`'s glyph. */
   iconClassName?: string;
+  /** An `icon`'s glyph, where Django's template picks another than the document. */
+  glyph?: IconData;
   /** Runs when the "Copied!" bubble goes, so never after a failed copy (Django's save prompt). */
   onDone?: () => void;
   /** Django's `class`: page layout around the control (`w-auto`, `shrink-0`). */
@@ -112,6 +114,7 @@ export function Copy({
   origin = false,
   label,
   iconClassName = "w-4 h-4",
+  glyph = clipboardDocumentOutline,
   onDone,
   className,
   autoFocus,
@@ -137,7 +140,7 @@ export function Copy({
           <Icon icon={clipboardOutline} className="size-4 text-foreground-muted" />
         </>
       )}
-      {variant === "icon" && <Icon icon={clipboardDocumentOutline} className={iconClassName} />}
+      {variant === "icon" && <Icon icon={glyph} className={iconClassName} />}
       {named ? <span className="sr-only">{name}</span> : children}
       <CopyPopover copied={copied} />
     </Pressable>

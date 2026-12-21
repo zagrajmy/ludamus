@@ -59,7 +59,7 @@ export default function Unsubscribe({
                     "It may have been cut off when the email was copied. You can manage what you follow on your dashboard.",
                   )}
                 </p>
-                <Button href={DASHBOARD_URL} size="btn" className="w-full mt-6">
+                <Button href={DASHBOARD_URL} className="w-full mt-6">
                   {t("Go to dashboard")}
                 </Button>
               </>
@@ -97,9 +97,7 @@ export default function Unsubscribe({
                 <form method="post" data-ph-no-capture action={action} className="mt-6">
                   <CsrfField />
                   <HiddenInput name="List-Unsubscribe" value="One-Click" />
-                  <Button size="btn" className="w-full">
-                    {t("Unsubscribe")}
-                  </Button>
+                  <Button className="w-full">{t("Unsubscribe")}</Button>
                 </form>
               </>
             )}

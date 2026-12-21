@@ -4,10 +4,17 @@ import { useEffect, useRef, useState } from "react";
 import type { CapturedEmail } from "../generated/CapturedEmail";
 import type { Inbox } from "../generated/Inbox";
 
-import { arrowTopRightOnSquareOutline, magnifyingGlassOutline } from "../components/icons";
+import { Icon } from "../components/Icon";
+import {
+  arrowTopRightOnSquareOutline,
+  clipboardOutline,
+  inboxOutline,
+  magnifyingGlassOutline,
+} from "../components/icons";
 import { translator } from "../i18n";
 import { Shell, type ShellProps } from "../layouts/Shell";
 import { Button } from "../tessera/Button";
+import { Copy } from "../tessera/Copy";
 import { Input } from "../tessera/Input";
 
 const POLL_MS = 3000;
@@ -108,6 +115,7 @@ export default function StagingInbox({ shell, inbox }: { shell: ShellProps; inbo
       </div>
       {inbox.total === 0 ? (
         <section className="card mx-auto w-full max-w-xl px-6 py-14 text-center">
+          <Icon icon={inboxOutline} className="mx-auto size-7 text-foreground-muted" />
           <h2 className="mt-3 font-semibold text-foreground">{t("Nothing sent yet")}</h2>
           <p className="mx-auto mt-1.5 max-w-sm text-sm text-foreground-secondary text-pretty">
             {t(
@@ -285,11 +293,19 @@ function Reader({ email, query, t }: { email: CapturedEmail; query: string; t: T
                   {t("Open link")}
                 </Button>
                 <code
-                  className="min-w-0 flex-1 truncate text-xs text-foreground-muted"
+                  className="min-w-0 flex-1 truncate text-xs text-foreground-muted max-sm:order-last max-sm:basis-full"
                   title={link}
                 >
                   {link.replace(/^https?:\/\//u, "")}
                 </code>
+                <Copy
+                  text={link}
+                  variant="icon"
+                  glyph={clipboardOutline}
+                  iconClassName="size-4"
+                  label={t("Copy link")}
+                  className="shrink-0 max-sm:ms-auto"
+                />
               </li>
             ))}
           </ul>
