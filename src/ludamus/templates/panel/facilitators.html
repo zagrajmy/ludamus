@@ -135,7 +135,8 @@
                                         {% with value=column_values|get_item:facilitator.pk|get_item:column.key %}
                                             {# The first column carries the link to the facilitator, whichever column the organizer put there. #}
                                             <td class="px-6 py-4 whitespace-nowrap text-sm {% if forloop.first %}font-medium text-foreground{% else %}text-foreground-muted{% endif %}"
-                                                title="{{ value }}">
+                                                title="{{ value }}"
+                                                {% if column.personal %}data-ph-block{% endif %}>
                                                 {% if forloop.first %}
                                                     <a href="{% url 'panel:facilitator-detail' slug=current_event.slug facilitator_slug=facilitator.slug %}"
                                                        data-row-action

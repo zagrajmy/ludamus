@@ -20,7 +20,7 @@ set once here and inherited by the forms below.
         </span>
         <span class="ml-auto flex flex-wrap items-center gap-2 text-sm">
             {% if facilitator.organizer_id %}
-                <span class="text-foreground-secondary">
+                <span class="text-foreground-secondary" data-ph-mask>
                     {% blocktranslate with name=facilitator.organizer_name %}Handled by {{ name }}{% endblocktranslate %}
                 </span>
                 <form method="post"

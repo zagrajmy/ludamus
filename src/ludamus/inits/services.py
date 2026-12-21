@@ -148,10 +148,10 @@ from ludamus.mills.tracks import TracksPanelService
 from ludamus.mills.user import (
     ClaimService,
     CompanionsService,
-    CrowdAuthService,
     EmailVerificationService,
     ProfileService,
 )
+from ludamus.mills.user_auth import CrowdAuthService
 from ludamus.mills.venues import SpaceTreeService, VenuesService
 from ludamus.pacts.enrollment import EnrollmentRepos
 from ludamus.pacts.event_settings import EventSettingsRepos

@@ -1,3 +1,4 @@
+from django.db.transaction import non_atomic_requests
 from django.urls import path
 
 from ludamus.gates.web.django.parley import conversations, mentions
@@ -6,7 +7,9 @@ from ludamus.gates.web.django.parley.views import bootstrap, report
 urlpatterns = [
     path("bootstrap/", bootstrap, name="parley_bootstrap"),
     path("reports/", report, name="parley_report"),
-    path("mentions/", mentions.unread, name="parley_mentions"),
+    # NOTE: the delivery commits its slot before it sends, so no row stays
+    # locked while the mail server answers.
+    path("mentions/", non_atomic_requests(mentions.unread), name="parley_mentions"),
     path(
         "mentions/unsubscribe/<str:token>/",
         mentions.UnsubscribePageView.as_view(),

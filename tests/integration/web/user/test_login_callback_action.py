@@ -407,6 +407,8 @@ class TestLoginCallbackActionView:
                 "https://www.testserver/a/b/c",
                 "https://www.testserver/crowd/profile/?next=%2F",
             ),
+            ("/a/b/c", "http://testserver/crowd/profile/?next=%2F"),
+            ("//www.testserver/a/b/c", "http://www.testserver/crowd/profile/?next=%2F"),
         ),
     )
     def test_nameless_account_is_sent_to_complete_profile(
@@ -507,6 +509,31 @@ class TestLoginCallbackActionView:
         )
         user = User.objects.get(username=username)
         assert (user.email, user.email_verified) == ("chosen@example.com", True)
+
+    def test_ok_replaced_address_drops_the_pending_one(
+        self, authenticate, client, complete_user_factory, workos_id
+    ):
+        username = f"workos|{workos_id}"
+        complete_user_factory(
+            username=username,
+            slug="me",
+            email="old@example.com",
+            email_verified=False,
+            pending_email="new@example.com",
+            email_verification_sent_at=datetime.now(UTC),
+        )
+        authenticate.return_value = authenticate_response(
+            workos_id, email="new@example.com", email_verified=True
+        )
+
+        response = client.get(self.URL, {"state": _valid_state(), "code": "abc"})
+
+        assert_response(
+            response, HTTPStatus.FOUND, url="http://testserver/", messages=[]
+        )
+        user = User.objects.get(username=username)
+        assert (user.email, user.email_verified) == ("new@example.com", True)
+        assert not user.pending_email
 
     def test_ok_new_account_keeps_provider_verification(
         self, authenticate, client, workos_id

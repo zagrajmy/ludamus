@@ -51,6 +51,7 @@ if TYPE_CHECKING:
     )
 
 TEXT_KIND = "text"
+PERSONAL_BUILTIN_KEYS = frozenset({"organizer"})
 
 
 class PanelRowProtocol(Protocol):
@@ -88,6 +89,9 @@ class PanelColumnView:
     key: str
     label: str
     kind: str
+    # SAFETY: session replay records a cell unless it is personal: a
+    # non-public field's answer, or the organizer handling a facilitator.
+    personal: bool
 
 
 def builtin_columns[RowT: PanelRowProtocol](
@@ -156,6 +160,11 @@ def column_views(
                 else str(builtins[column.key].label)
             ),
             kind=(TEXT_KIND if column.field is not None else builtins[column.key].kind),
+            personal=(
+                not column.field.is_public
+                if column.field is not None
+                else column.key in PERSONAL_BUILTIN_KEYS
+            ),
         )
         for column in columns
     ]

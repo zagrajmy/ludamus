@@ -83,7 +83,7 @@
                     {% else %}
                         <h2 id="keep-tickets-heading"
                             class="font-semibold text-foreground">{% translate "Keep your tickets safe" %}</h2>
-                        <p class="text-sm text-foreground-muted">
+                        <p class="text-sm text-foreground-muted" data-ph-mask>
                             {% blocktranslate trimmed with email=order.email %}
                                 We've emailed a link to this page to {{ email }}. Create a free account, or log in, to keep the tickets with your sign-ups and stop anyone else using the link.
                             {% endblocktranslate %}

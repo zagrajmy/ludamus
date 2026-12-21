@@ -108,6 +108,18 @@ class ParleyMentionMailService(ParleyMentionMailServiceProtocol):
                     status=ParleyMentionDeliveryStatus.THROTTLED,
                     retry_after=math.ceil(wait.total_seconds()),
                 )
+        # NOTE: two deliveries at once both pass the check above; the slot is
+        # taken in one statement, so only one of them goes on to send. The
+        # mail goes out after the transaction, so no lock is held meanwhile.
+        with self._transaction.atomic():
+            reserved = self._repository.reserve_send(
+                user_id=user_id, at=now, interval=PARLEY_MENTION_MAIL_INTERVAL
+            )
+        if not reserved:
+            return ParleyMentionDelivery(
+                status=ParleyMentionDeliveryStatus.THROTTLED,
+                retry_after=math.ceil(PARLEY_MENTION_MAIL_INTERVAL.total_seconds()),
+            )
         digest = ParleyMentionDigest(
             user_id=user_id,
             chats=chats,
@@ -117,9 +129,11 @@ class ParleyMentionMailService(ParleyMentionMailServiceProtocol):
             ),
         )
         if not self._mailer.send(digest):
+            with self._transaction.atomic():
+                self._repository.release_send(
+                    user_id=user_id, at=now, previous=recipient.last_sent_at
+                )
             return _skipped("unsent")
-        with self._transaction.atomic():
-            self._repository.record_sent(user_id=user_id, at=now)
         return ParleyMentionDelivery(status=ParleyMentionDeliveryStatus.SENT)
 
     def _kept(self, user_id: int, mentions: list[ParleyMention]) -> list[ParleyMention]:

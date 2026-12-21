@@ -4,7 +4,6 @@ import pytest
 from django.contrib import messages
 from django.urls import reverse
 
-from ludamus.gates.web.django.event.panel.views.columns import PanelColumnView
 from ludamus.links.db.django.models import (
     EventPanelSettings,
     Session,
@@ -16,33 +15,18 @@ from ludamus.pacts.proposal_categories import ProposalCategoryDTO
 from ludamus.pacts.sessions import SessionListItemDTO, SessionStatus
 from tests.integration.conftest import EventFactory
 from tests.integration.utils import assert_response
-from tests.integration.web.panel.helpers import PROPOSAL_FILTER_CONTEXT, panel_context
+from tests.integration.web.panel.helpers import (
+    PROPOSAL_FILTER_CONTEXT,
+    field_column,
+    panel_context,
+    proposal_builtin_column,
+)
 
 PERMISSION_ERROR = "You don't have permission to access the backoffice panel."
 
 _DEFAULT_KEYS = ["title", "host", "category", "status", "created"]
 
-_BUILTIN_LABELS = {
-    "title": "Title",
-    "host": "Presenter name",
-    "category": "Category",
-    "status": "Status",
-    "created": "Created",
-}
-_BUILTIN_KINDS = {"status": "status", "created": "created"}
-
-
-def _builtin_column(key):
-    return PanelColumnView(
-        key=key, label=_BUILTIN_LABELS[key], kind=_BUILTIN_KINDS.get(key, "text")
-    )
-
-
-def _field_column(field):
-    return PanelColumnView(key=f"field_{field.pk}", label=field.name, kind="text")
-
-
-_DEFAULT_COLUMNS = [_builtin_column(key) for key in _DEFAULT_KEYS]
+_DEFAULT_COLUMNS = [proposal_builtin_column(key) for key in _DEFAULT_KEYS]
 
 
 def _field_dto(field):
@@ -171,7 +155,7 @@ class TestProposalColumnsPageView:
             context_data={
                 **_base_context(event),
                 "chosen_columns": _DEFAULT_COLUMNS,
-                "available_columns": [_field_column(field)],
+                "available_columns": [field_column(field)],
                 "error": None,
             },
         )
@@ -231,9 +215,9 @@ class TestProposalColumnsPageView:
             template_name="panel/proposal-columns.html",
             context_data={
                 **_base_context(event),
-                "chosen_columns": [_builtin_column("title")],
+                "chosen_columns": [proposal_builtin_column("title")],
                 "available_columns": [
-                    _builtin_column(key)
+                    proposal_builtin_column(key)
                     for key in ("host", "category", "status", "created")
                 ],
                 "error": "Pick at least one column to show.",
@@ -277,7 +261,7 @@ class TestProposalColumnsPageView:
                 event,
                 category=proposal_category,
                 session=session,
-                columns=[_builtin_column("status")],
+                columns=[proposal_builtin_column("status")],
                 # A status column renders as a badge, so it contributes no
                 # text cell at all — not an empty string standing in for one.
                 column_values={session.pk: {}},
@@ -316,7 +300,7 @@ class TestProposalColumnsPageView:
                 event,
                 category=proposal_category,
                 session=session,
-                columns=[_builtin_column("title"), _field_column(field)],
+                columns=[proposal_builtin_column("title"), field_column(field)],
                 column_values={
                     session.pk: {"title": "Dragon Heist", f"field_{field.pk}": "D&D 5e"}
                 },
@@ -361,7 +345,7 @@ class TestProposalColumnsPageView:
                 event,
                 category=proposal_category,
                 session=session,
-                columns=[_builtin_column("title"), _field_column(checkbox)],
+                columns=[proposal_builtin_column("title"), field_column(checkbox)],
                 column_values={
                     session.pk: {"title": "Dragon Heist", f"field_{checkbox.pk}": "Yes"}
                 },

@@ -83,7 +83,7 @@
                     {% csrf_token %}
                     {% if is_enrolled %}
                         <p class="text-sm">
-                            <strong>{{ user_name }}</strong> {% translate "is already enrolled in this session." %}
+                            <strong data-ph-mask>{{ user_name }}</strong> {% translate "is already enrolled in this session." %}
                             {% if enrollment_status == "waiting" %}
                                 <span class="block mt-1 text-foreground-muted">{% translate "Status: On waiting list" %}</span>
                             {% endif %}

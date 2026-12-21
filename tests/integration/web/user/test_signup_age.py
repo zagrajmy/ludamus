@@ -12,8 +12,10 @@ from django.core.cache import cache
 from django.test import Client
 from django.urls import reverse
 
+from ludamus.inits.services import Services
 from ludamus.links.db.django.models import SphereSubscription, User
-from ludamus.pacts.user import UserType
+from ludamus.pacts.services import DatabaseConstraintError
+from ludamus.pacts.user import AgeBand, AgeBandRequiredError, UserType
 from tests.integration.conftest import SessionParticipationFactory, UserFactory
 from tests.integration.utils import (
     FormErrorsMatcher,
@@ -287,6 +289,22 @@ class TestSignupAgeGate:
         assert client.session["_auth_user_id"] == str(user.pk)
         assert_response(replay, HTTPStatus.FOUND, url=reverse("web:index"))
 
+    def test_identity_a_managed_profile_already_holds_surfaces_the_database_error(
+        self, client, faker
+    ):
+        sub = faker.uuid4()
+        UserFactory(
+            username=f"workos|{sub}",
+            user_type=UserType.CONNECTED,
+            manager=UserFactory(),
+        )
+        _reach_gate(client, sub)
+
+        with pytest.raises(DatabaseConstraintError):
+            _answer(client, "16_plus")
+
+        assert not User.objects.filter(user_type=UserType.ACTIVE, slug=sub).exists()
+
     def test_invalid_choice_preserves_the_pending_sign_in(self, client, faker):
         _reach_gate(client, faker.uuid4())
 
@@ -490,6 +508,83 @@ class TestProfileAgeRange:
         active_user.refresh_from_db()
         assert active_user.age_band == "16_plus"
         assert not SphereSubscription.objects.filter(user=active_user).exists()
+
+    def test_a_16_plus_account_reconfirming_keeps_consent_and_subscriptions(
+        self, authenticated_client, active_user, non_root_sphere
+    ):
+        User.objects.filter(pk=active_user.pk).update(age_band="16_plus")
+        active_user.refresh_from_db()
+        revision = active_user.privacy_revision
+        SphereSubscription.objects.create(user=active_user, sphere=non_root_sphere)
+
+        response = _update(authenticated_client, "16_plus")
+
+        assert_response(
+            response,
+            HTTPStatus.FOUND,
+            url=reverse("user:profile-privacy"),
+            messages=[
+                (messages.SUCCESS, "Age range saved. Your bookings are unchanged.")
+            ],
+        )
+        active_user.refresh_from_db()
+        assert active_user.privacy_revision == revision
+        assert SphereSubscription.objects.filter(user=active_user).exists()
+
+    def test_reconfirming_a_range_below_16_drops_subscriptions_and_keeps_consent(
+        self, authenticated_client, active_user, non_root_sphere
+    ):
+        User.objects.filter(pk=active_user.pk).update(age_band="13_15")
+        active_user.refresh_from_db()
+        revision = active_user.privacy_revision
+        SphereSubscription.objects.create(user=active_user, sphere=non_root_sphere)
+
+        response = _update(authenticated_client, "13_15")
+
+        assert_response(
+            response,
+            HTTPStatus.FOUND,
+            url=reverse("user:profile-privacy"),
+            messages=[
+                (
+                    messages.SUCCESS,
+                    (
+                        "Age range saved. Your bookings are unchanged. Sphere "
+                        "announcement subscriptions were cleared."
+                    ),
+                )
+            ],
+        )
+        active_user.refresh_from_db()
+        assert active_user.privacy_revision == revision
+        assert not SphereSubscription.objects.filter(user=active_user).exists()
+
+    def test_a_different_range_asks_the_browser_for_consent_again(
+        self, authenticated_client, active_user
+    ):
+        User.objects.filter(pk=active_user.pk).update(age_band="16_plus")
+        active_user.refresh_from_db()
+        revision = active_user.privacy_revision
+
+        response = _update(authenticated_client, "13_15")
+
+        assert_response(
+            response,
+            HTTPStatus.FOUND,
+            url=reverse("user:profile-privacy"),
+            messages=[
+                (messages.SUCCESS, "Age range saved. Your bookings are unchanged.")
+            ],
+        )
+        active_user.refresh_from_db()
+        assert active_user.age_band == "13_15"
+        assert active_user.privacy_revision != revision
+
+    def test_unknown_is_not_an_age_confirmation(self, active_user):
+        with pytest.raises(AgeBandRequiredError):
+            Services().crowd_auth.confirm_age(
+                user_slug=active_user.slug, age_band=AgeBand.UNKNOWN
+            )
 
     def test_under_thirteen_asks_before_disabling(
         self, authenticated_client, active_user

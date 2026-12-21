@@ -4,7 +4,8 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from ludamus.mills.user import ClaimService, CrowdAuthService
+from ludamus.mills.user import ClaimService
+from ludamus.mills.user_auth import CrowdAuthService
 from ludamus.pacts.errors import NotFoundError
 from ludamus.pacts.services import DatabaseConstraintError
 from ludamus.pacts.user import (
