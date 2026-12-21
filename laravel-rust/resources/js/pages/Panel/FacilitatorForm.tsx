@@ -60,7 +60,7 @@ export default function FacilitatorForm({
       subtitle={`${chrome.event.name} · ${t("Facilitators")}`}
       actions={actions}
     >
-      <div className="panel-bleed p-3 sm:p-4 lg:p-6">
+      <div className="panel-bleed">
         <Form id={FORM_ID} action={action} method="post" className="max-w-2xl">
           {({ errors }) => (
             <div className="card">
