@@ -12,7 +12,7 @@ import { PanelLayout, type SphereChrome, TabShell, sphereTabs } from "../layouts
 import { Pressable } from "../tessera/Button";
 import { Checkbox } from "../tessera/Checkbox";
 import { FieldScope, HelpText } from "../tessera/Field";
-import { Dropzone, type Picked } from "../tessera/FileInput";
+import { FileField, type Picked } from "../tessera/FileInput";
 import { ChoiceField } from "../tessera/Radio";
 
 type Props = {
@@ -199,16 +199,15 @@ export default function SphereSettings({
             <div className="card-body">
               <Toggles settings={settings} chat={chat} t={t} />
               <div className="mt-6">
-                <p className="block text-sm font-medium text-foreground-secondary mb-1">
-                  {t("Logo")}
-                </p>
-                <Dropzone
-                  id="id_logo"
+                <FileField
                   name="logo"
                   label={t("Logo")}
                   accept={logoAccept}
                   initialUrl={logoUrl ?? ""}
                   initialName={settings.logoOriginalName}
+                  help={t(
+                    "Shown on the printable schedule. Max 8 MB. JPG, PNG, WebP, AVIF, or SVG.",
+                  )}
                   error={errors.logo}
                   contain
                   onPick={setLogo}
