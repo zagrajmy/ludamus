@@ -90,69 +90,76 @@ export default function SphereConnectionForm({
       actions={false}
     >
       <div className="panel-bleed">
-        <form onSubmit={submit} className="card card-body max-w-xl space-y-4" noValidate>
-          <FormErrors errors={[errors.__all__]} />
-          <div className="space-y-1">
-            <Label bare className={LABEL} htmlFor="id_display_name">
-              {t("Display name")}
-            </Label>
-            <Input
-              id="id_display_name"
-              name="display_name"
-              required
-              maxLength={255}
-              defaultValue={connection?.displayName ?? ""}
-              aria-invalid={errors.display_name !== undefined}
-              aria-describedby="id_display_name_errors"
-            />
-            <FieldErrors id="id_display_name_errors" error={errors.display_name} />
-          </div>
-          {creating ? (
-            <div className="space-y-1 pt-2 border-t border-border">{secretField}</div>
-          ) : (
-            <div className="space-y-2 pt-2 border-t border-border">
-              <p className="flex items-center gap-2 text-sm">
-                {connection.hasSecret ? (
-                  <>
-                    <Icon
-                      icon={checkCircleOutline}
-                      className="w-4 h-4 flex-shrink-0 text-success"
-                    />
-                    <span className="text-foreground-secondary">{t("Secret configured")}</span>
-                  </>
-                ) : (
-                  <>
-                    <Icon
-                      icon={exclamationTriangleOutline}
-                      className="w-4 h-4 flex-shrink-0 text-foreground-muted"
-                    />
-                    <span className="text-foreground-muted">{t("No secret configured yet.")}</span>
-                  </>
-                )}
-              </p>
-              <Checkbox
-                id="id_replace_secret"
-                name="replace_secret"
-                label={t("Replace secret")}
-                checked={replace}
-                onChange={(event) => setReplace(event.currentTarget.checked)}
-                aria-controls="secret-section"
-                aria-expanded={replace}
+        <div className="card card-body max-w-xl">
+          <form onSubmit={submit} className="space-y-4" noValidate>
+            <FormErrors errors={[errors.__all__]} />
+            <div className="space-y-1">
+              <Label bare className={LABEL} htmlFor="id_display_name">
+                {t("Display name")}
+              </Label>
+              <Input
+                id="id_display_name"
+                name="display_name"
+                required
+                maxLength={255}
+                defaultValue={connection?.displayName ?? ""}
+                aria-invalid={errors.display_name !== undefined}
+                aria-describedby="id_display_name_errors"
               />
-              <div id="secret-section" hidden={!replace} className="space-y-1">
-                {secretField}
-              </div>
+              <FieldErrors id="id_display_name_errors" error={errors.display_name} />
             </div>
-          )}
-          <div className="flex justify-end gap-2 pt-4 border-t border-border">
-            <Button href={`${BASE}/`} visit variant="secondary" size="btn">
-              {t("Cancel")}
-            </Button>
-            <Button size="btn" disabled={busy}>
-              {creating ? t("Create") : t("Save")}
-            </Button>
-          </div>
-        </form>
+            {creating ? (
+              <div className="space-y-1 pt-2 border-t border-border">{secretField}</div>
+            ) : (
+              <div className="space-y-2 pt-2 border-t border-border">
+                <p className="flex items-center gap-2 text-sm">
+                  {connection.hasSecret ? (
+                    <>
+                      <Icon
+                        icon={checkCircleOutline}
+                        className="w-4 h-4 flex-shrink-0 text-success"
+                      />
+                      <span className="text-foreground-secondary">{t("Secret configured")}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Icon
+                        icon={exclamationTriangleOutline}
+                        className="w-4 h-4 flex-shrink-0 text-foreground-muted"
+                      />
+                      <span className="text-foreground-muted">
+                        {t("No secret configured yet.")}
+                      </span>
+                    </>
+                  )}
+                </p>
+                {/* NOTE: Django wraps the box in a block, whose line box is 4px taller than the label. */}
+                <div>
+                  <Checkbox
+                    id="id_replace_secret"
+                    name="replace_secret"
+                    label={t("Replace secret")}
+                    checked={replace}
+                    onChange={(event) => setReplace(event.currentTarget.checked)}
+                    aria-controls="secret-section"
+                    aria-expanded={replace}
+                  />
+                </div>
+                <div id="secret-section" hidden={!replace} className="space-y-1">
+                  {secretField}
+                </div>
+              </div>
+            )}
+            <div className="flex justify-end gap-2 pt-4 border-t border-border">
+              <Button href={`${BASE}/`} visit variant="secondary" size="btn">
+                {t("Cancel")}
+              </Button>
+              <Button size="btn" disabled={busy}>
+                {creating ? t("Create") : t("Save")}
+              </Button>
+            </div>
+          </form>
+        </div>
       </div>
     </PanelLayout>
   );

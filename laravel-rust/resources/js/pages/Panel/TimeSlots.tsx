@@ -176,12 +176,13 @@ export default function TimeSlots({
                       key={`${entry.id}-end`}
                       className="flex items-center p-3 rounded-lg border border-dashed border-border bg-bg-tertiary/50"
                     >
-                      <span className="text-sm text-foreground-muted">
-                        → {entry.end}{" "}
-                        <span className="ml-1">
-                          ({t("continues from")} {entry.continuesFrom})
+                      <div className="flex items-center gap-3">
+                        <div className="w-1 h-8 bg-neutral-300 rounded-full" />
+                        <span className="text-sm text-foreground-muted">
+                          {`→ ${entry.end} `}
+                          <span className="ml-1">{`(${t("continues from")} ${entry.continuesFrom})`}</span>
                         </span>
-                      </span>
+                      </div>
                     </div>
                   ) : (
                     <div
@@ -294,7 +295,7 @@ export default function TimeSlots({
               />
             </div>
           </div>
-          <div className="modal-footer flex justify-end gap-2 border-t border-border px-6 py-3">
+          <div className="modal-footer flex justify-end gap-2 border-t border-border px-6 pt-3">
             <Button
               type="button"
               variant="secondary"

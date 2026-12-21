@@ -90,7 +90,7 @@ export default function Cfp({
                       className="text-primary hover:text-primary/80 mr-4"
                     >
                       {t("Configure")}
-                    </a>
+                    </a>{" "}
                     <RowDeleteAction
                       reason={category.undeletable}
                       confirm={t("Are you sure you want to delete this category?")}

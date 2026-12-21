@@ -4,7 +4,7 @@ import { useState } from "react";
 import type { SessionFieldSummary as Field } from "../../generated/SessionFieldSummary";
 import type { ShellProps } from "../../layouts/Shell";
 
-import { FIELD_ICONS } from "../../components/field-icons";
+import { FIELD_OUTLINE_ICONS } from "../../components/field-icons";
 import { Icon } from "../../components/Icon";
 import { plusOutline } from "../../components/icons";
 import { translator } from "../../i18n";
@@ -86,14 +86,13 @@ export default function SessionFields({
               {fields.map((field) => (
                 <tr key={field.slug} className="hover:bg-bg-tertiary">
                   <td className="px-6 py-4 text-sm font-medium text-foreground max-w-xs truncate">
-                    {FIELD_ICONS[field.icon] !== undefined && (
+                    {FIELD_OUTLINE_ICONS[field.icon] !== undefined && (
                       <Icon
-                        icon={FIELD_ICONS[field.icon]}
+                        icon={FIELD_OUTLINE_ICONS[field.icon]}
                         className="w-4 h-4 inline mr-1 text-foreground-muted"
                       />
-                    )}
-                    {field.name}
-                    <VisibilityBadge isPublic={field.isPublic} />
+                    )}{" "}
+                    {field.name} <VisibilityBadge isPublic={field.isPublic} />
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-foreground-muted">
                     {typeLabel(field)}
@@ -102,14 +101,20 @@ export default function SessionFields({
                         {" "}
                         <span className="text-foreground-muted">({field.options})</span>
                         {field.isMultiple && (
-                          <span className={`${tag} bg-info-bg text-info-text`}>
-                            {t("Multiple")}
-                          </span>
+                          <>
+                            {" "}
+                            <span className={`${tag} bg-info-bg text-info-text`}>
+                              {t("Multiple")}
+                            </span>
+                          </>
                         )}
                         {field.allowCustom && (
-                          <span className={`${tag} bg-success-bg text-success-text`}>
-                            {t("Custom")}
-                          </span>
+                          <>
+                            {" "}
+                            <span className={`${tag} bg-success-bg text-success-text`}>
+                              {t("Custom")}
+                            </span>
+                          </>
                         )}
                       </>
                     )}
@@ -133,7 +138,7 @@ export default function SessionFields({
                       className="text-primary hover:text-primary/80 mr-4"
                     >
                       {t("Edit")}
-                    </a>
+                    </a>{" "}
                     <RowDeleteAction
                       reason={field.undeletable}
                       confirm={t("Are you sure you want to delete this field?")}

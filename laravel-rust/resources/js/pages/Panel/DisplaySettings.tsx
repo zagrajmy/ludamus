@@ -4,7 +4,7 @@ import { type FormEvent, useState } from "react";
 import type { DisplayField } from "../../generated/DisplayField";
 import type { ShellProps } from "../../layouts/Shell";
 
-import { FIELD_ICONS } from "../../components/field-icons";
+import { FIELD_OUTLINE_ICONS } from "../../components/field-icons";
 import { Icon } from "../../components/Icon";
 import { checkOutline } from "../../components/icons";
 import { translator } from "../../i18n";
@@ -74,12 +74,12 @@ export default function DisplaySettings({
                         className="rounded border-border text-primary focus:ring-primary"
                       />
                       <span className="ml-2 text-sm text-foreground-secondary">
-                        {FIELD_ICONS[field.icon] !== undefined && (
+                        {FIELD_OUTLINE_ICONS[field.icon] !== undefined && (
                           <Icon
-                            icon={FIELD_ICONS[field.icon]}
+                            icon={FIELD_OUTLINE_ICONS[field.icon]}
                             className="w-4 h-4 inline mr-1 text-foreground-muted"
                           />
-                        )}
+                        )}{" "}
                         {field.name}
                       </span>
                     </label>

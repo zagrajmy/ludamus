@@ -77,7 +77,7 @@ function AssignDialog({
             </Field>
           </div>
         </div>
-        <div className="modal-footer flex justify-end gap-2 border-t border-border px-6 py-3">
+        <div className="modal-footer flex justify-end gap-2 border-t border-border px-6 pt-3">
           <Button type="button" variant="secondary" fullWidthMobile={false} onClick={onClose}>
             {t("Cancel")}
           </Button>

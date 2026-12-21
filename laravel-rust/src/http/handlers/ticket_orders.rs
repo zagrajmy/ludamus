@@ -655,7 +655,7 @@ pub(crate) fn qr_data_url(code: &str) -> String {
         let image = qr
             .render::<svg::Color<'_>>()
             .module_dimensions(5, 5)
-            .dark_color(svg::Color("#000000"))
+            .dark_color(svg::Color("#111827"))
             .light_color(svg::Color("#ffffff"))
             .build();
         let svg = image.find("<svg").and_then(|at| image.get(at..)).unwrap_or_default();

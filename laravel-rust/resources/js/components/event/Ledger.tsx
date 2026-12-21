@@ -1,4 +1,5 @@
-import { memo, useEffect, useMemo, useRef } from "react";
+import { play } from "cuelume";
+import { Fragment, memo, useEffect, useMemo, useRef } from "react";
 
 import { useBookmark } from "../../bookmarks";
 import { useT } from "../../i18n";
@@ -90,10 +91,13 @@ const LedgerRow = memo(function LedgerRow({
 });
 
 /**
- * Django's `event-timeline.ts`: the rail is a slider. A pointer pressed on it follows the
- * pointer's height to the nearest hour marker until it lets go, wherever it has strayed to.
+ * Django's `event-timeline.ts`: the rail is a slider and the phone's scrollbar. A pointer
+ * pressed on it follows the pointer's height to the nearest hour marker until it lets go,
+ * wherever it has strayed to. The markers thin to every 2nd, 3rd, … hour of a day until they
+ * fit the screen, and the marker for the hour in view is marked active as the page scrolls.
+ * `shape` changes whenever the rail's markers do, so the fit runs again.
  */
-function useScrub(rail: React.RefObject<HTMLElement | null>) {
+function useRail(rail: React.RefObject<HTMLElement | null>, shape: string) {
   useEffect(() => {
     const element = rail.current;
     if (element === null) {
@@ -101,20 +105,161 @@ function useScrub(rail: React.RefObject<HTMLElement | null>) {
     }
     const abort = new AbortController();
     const { signal } = abort;
-    let pointer: number | null = null;
+    const hourLinks = [...element.querySelectorAll<HTMLAnchorElement>("[data-schedule-rail-hour]")];
+    if (hourLinks.length === 0) {
+      return undefined;
+    }
     let active: HTMLAnchorElement | null = null;
-    let swallow = false;
-    const links = () => [...element.querySelectorAll<HTMLAnchorElement>("a[href^='#slot-']")];
+    const setActive = (link: HTMLAnchorElement | null) => {
+      if (link === active) {
+        return;
+      }
+      if (active !== null) {
+        delete active.dataset.active;
+      }
+      active = link;
+      if (active !== null) {
+        active.dataset.active = "";
+      }
+    };
+
+    // The rail owns its markers' visibility. React leaves out the hours a filter empties;
+    // this shows every `step`-th of the rest in each day, and hides a day left without one.
+    let visibleLinks = hourLinks;
+    const linkByHour = new Map<string, HTMLAnchorElement>();
+    const showEveryNth = (step: number) => {
+      let indexInDay = -1;
+      let dayLabel: HTMLElement | null = null;
+      let dayHasHours = false;
+      const closeDay = () => {
+        if (dayLabel !== null) {
+          dayLabel.hidden = !dayHasHours;
+        }
+      };
+      for (const child of element.children) {
+        if (!(child instanceof HTMLElement)) {
+          continue;
+        }
+        if (Object.hasOwn(child.dataset, "scheduleRailHour")) {
+          indexInDay += 1;
+          const shown = indexInDay % step === 0;
+          child.hidden = !shown;
+          if (shown) {
+            dayHasHours = true;
+          }
+        } else {
+          closeDay();
+          dayLabel = child;
+          dayHasHours = false;
+          indexInDay = -1;
+        }
+      }
+      closeDay();
+    };
+    const fit = () => {
+      let step = 1;
+      showEveryNth(step);
+      // One measurement, not one per step, as Django's: the overflow in marker heights says
+      // how many markers must go, and the smallest step that hides that many is applied once.
+      const overflow = element.scrollHeight - element.clientHeight;
+      const markerHeight = hourLinks[0].getBoundingClientRect().height;
+      if (overflow > 0 && markerHeight > 0) {
+        const perDay: number[] = [];
+        for (const child of element.children) {
+          if (!(child instanceof HTMLElement)) {
+            continue;
+          }
+          if (Object.hasOwn(child.dataset, "scheduleRailHour")) {
+            perDay[perDay.length - 1] += 1;
+          } else {
+            perDay.push(0);
+          }
+        }
+        const hiddenAt = (k: number) =>
+          perDay.reduce((hidden, count) => hidden + count - Math.ceil(count / k), 0);
+        const mustHide = Math.ceil(overflow / markerHeight);
+        while (hiddenAt(step) < mustHide && step < hourLinks.length) {
+          step += 1;
+        }
+        showEveryNth(step);
+      }
+      while (element.scrollHeight > element.clientHeight && step < hourLinks.length) {
+        step += 1;
+        showEveryNth(step);
+      }
+      visibleLinks = hourLinks.filter((link) => !link.hidden);
+      const shown = new Set(visibleLinks);
+      linkByHour.clear();
+      let nearest: HTMLAnchorElement | undefined = visibleLinks[0];
+      for (const link of hourLinks) {
+        if (shown.has(link)) {
+          nearest = link;
+        }
+        const hour = link.dataset.railHour;
+        if (hour !== undefined && nearest !== undefined) {
+          linkByHour.set(hour, nearest);
+        }
+      }
+      if (active !== null && !shown.has(active)) {
+        const hour = active.dataset.railHour;
+        setActive((hour === undefined ? undefined : linkByHour.get(hour)) ?? null);
+      }
+    };
+    fit();
+    globalThis.addEventListener("resize", fit, { signal });
+
     const jump = (link: HTMLAnchorElement) => {
       const target = document.getElementById(link.getAttribute("href")?.slice(1) ?? "");
       target?.dispatchEvent(new Event("schedule:jump", { bubbles: true }));
       target?.scrollIntoView({ behavior: "auto", block: "start" });
-      active = link;
+      setActive(link);
     };
+
+    // Scroll-spy: the hour whose section sits in the band 12% to 30% down the scroller.
+    const sections = [
+      ...document.querySelectorAll<HTMLElement>(".time-slot-section[data-slot-hour]"),
+    ];
+    const inView = new Set<HTMLElement>();
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            inView.add(entry.target as HTMLElement);
+          } else {
+            inView.delete(entry.target as HTMLElement);
+          }
+        }
+        let topmost: HTMLElement | null = null;
+        let topY = Number.POSITIVE_INFINITY;
+        for (const section of inView) {
+          const { top } = section.getBoundingClientRect();
+          if (top < topY) {
+            topY = top;
+            topmost = section;
+          }
+        }
+        const hour = topmost?.dataset.slotHour;
+        const link = hour === undefined ? undefined : linkByHour.get(hour);
+        if (link !== undefined) {
+          setActive(link);
+        }
+      },
+      {
+        root: document.getElementById("app-scroll"),
+        rootMargin: "-12% 0px -70% 0px",
+        threshold: 0,
+      },
+    );
+    for (const section of sections) {
+      observer.observe(section);
+    }
+
+    let pointer: number | null = null;
+    let swallow = false;
     const scrubTo = (clientY: number) => {
       let nearest: HTMLAnchorElement | null = null;
       let best = Number.POSITIVE_INFINITY;
-      for (const link of links()) {
+      for (const link of visibleLinks) {
         const rect = link.getBoundingClientRect();
         const distance = Math.abs(rect.top + rect.height / 2 - clientY);
         if (distance < best) {
@@ -123,17 +268,32 @@ function useScrub(rail: React.RefObject<HTMLElement | null>) {
         }
       }
       if (nearest !== null && nearest !== active) {
+        play("tick");
         jump(nearest);
       }
     };
-    element.addEventListener("pointerdown", (event) => {
-      if ((event.pointerType === "mouse" && event.button !== 0) || pointer !== null) {
-        return;
-      }
-      pointer = event.pointerId;
-      swallow = true;
-      scrubTo(event.clientY);
-    });
+    for (const link of hourLinks) {
+      link.addEventListener(
+        "click",
+        (event) => {
+          event.preventDefault();
+          jump(link);
+        },
+        { signal },
+      );
+    }
+    element.addEventListener(
+      "pointerdown",
+      (event) => {
+        if ((event.pointerType === "mouse" && event.button !== 0) || pointer !== null) {
+          return;
+        }
+        pointer = event.pointerId;
+        swallow = true;
+        scrubTo(event.clientY);
+      },
+      { signal },
+    );
     globalThis.addEventListener(
       "pointermove",
       (event) => {
@@ -159,7 +319,7 @@ function useScrub(rail: React.RefObject<HTMLElement | null>) {
     globalThis.addEventListener("pointerup", end, { signal });
     globalThis.addEventListener("pointercancel", end, { signal });
     // A long press must not open the current page in a new tab.
-    element.addEventListener("contextmenu", (event) => event.preventDefault());
+    element.addEventListener("contextmenu", (event) => event.preventDefault(), { signal });
     element.addEventListener(
       "click",
       (event) => {
@@ -169,11 +329,17 @@ function useScrub(rail: React.RefObject<HTMLElement | null>) {
           event.stopPropagation();
         }
       },
-      { capture: true },
+      { capture: true, signal },
     );
-    return () => abort.abort();
-  }, [rail]);
+    return () => {
+      abort.abort();
+      observer.disconnect();
+    };
+  }, [rail, shape]);
 }
+
+const RAIL_HOUR =
+  "block rounded px-1.5 py-px text-center text-xs tabular-nums leading-snug [-webkit-touch-callout:none] hover:text-foreground data-active:bg-white data-active:font-bold data-active:text-coral-600 data-active:ring-1 data-active:ring-inset data-active:ring-coral-300/60 dark:data-active:bg-black dark:data-active:text-coral-400 dark:data-active:ring-coral-700/60";
 
 export function HourRail({
   days,
@@ -184,23 +350,27 @@ export function HourRail({
 }) {
   const { t } = useT();
   const rail = useRef<HTMLElement>(null);
-  useScrub(rail);
+  useRail(rail, slots.map((day) => day.map((slot) => slot.hour).join(",")).join(";"));
+  // NOTE: overflow-hidden, not -auto, as Django's: the rail is a scrubber, never a scroll
+  // container. The fit thins the markers until they fit, and wheel input chains to the page.
   return (
     <nav
       ref={rail}
-      className="schedule-rail print:hidden sticky top-14.5 max-h-[calc(100dvh-6rem)] shrink-0 select-none self-start overflow-y-auto py-1 text-foreground-muted max-sm:hidden"
+      className="schedule-rail print:hidden sticky top-14.5 max-h-[calc(100dvh-6rem)] shrink-0 touch-none select-none self-start overflow-hidden py-1 text-foreground-muted"
       aria-label={t("Jump to time")}
     >
       {days.map((day, index) =>
         slots[index].length === 0 ? null : (
-          <div key={day.key}>
-            <span className="block px-1.5 pt-2 pb-0.5 text-center text-[0.625rem] font-bold uppercase text-foreground-secondary">
+          <Fragment key={day.key}>
+            <span className="block px-1.5 pt-2 pb-0.5 text-center text-[0.625rem] font-bold uppercase text-foreground-secondary first:pt-0">
               {day.abbreviation}
             </span>
             {slots[index].map((slot) => (
               <a
                 key={slot.hour}
-                className="block rounded px-1.5 py-px text-center text-xs tabular-nums leading-snug hover:text-foreground"
+                data-schedule-rail-hour=""
+                data-rail-hour={slot.hour}
+                className={RAIL_HOUR}
                 href={`#slot-${slot.hour}`}
                 draggable={false}
                 aria-label={t("Jump to %(day)s %(time)s", { day: day.name, time: slot.label })}
@@ -208,7 +378,7 @@ export function HourRail({
                 {slot.label.split(":")[0]}
               </a>
             ))}
-          </div>
+          </Fragment>
         ),
       )}
     </nav>
@@ -269,6 +439,7 @@ export function Ledger({
                       hidden={!slot.items.some(({ session }) => visible.has(session.id))}
                       className="time-slot-section scroll-mt-24 [content-visibility:auto] [contain-intrinsic-size:auto_7.5rem] [overflow-clip-margin:1rem]"
                       id={`slot-${slot.hour}`}
+                      data-slot-hour={slot.hour}
                     >
                       <div className="px-2 pt-3 pb-1 text-[0.7rem] font-bold tabular-nums tracking-wide text-foreground-muted">
                         {slot.label}

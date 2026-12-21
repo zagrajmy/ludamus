@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { Avatar } from "../components/Avatar";
 import { CoverDesignerLink } from "../components/CoverDesignerLink";
-import { FIELD_ICONS } from "../components/field-icons";
+import { FIELD_OUTLINE_ICONS } from "../components/field-icons";
 import { Icon, type IconData } from "../components/Icon";
 import {
   checkMini,
@@ -587,12 +587,12 @@ function ReviewList({ t, fields }: { t: Translate; fields: Shown[] }) {
       {fields.map((field) => (
         <div key={field.name}>
           <dt className="text-xs text-foreground-muted">
-            {FIELD_ICONS[field.icon] && (
+            {FIELD_OUTLINE_ICONS[field.icon] && (
               <Icon
-                icon={FIELD_ICONS[field.icon]}
+                icon={FIELD_OUTLINE_ICONS[field.icon]}
                 className="w-3.5 h-3.5 inline mr-0.5 text-foreground-muted"
               />
-            )}
+            )}{" "}
             {field.name}
           </dt>
           <dd className="text-foreground">{field.value || t.t("—")}</dd>

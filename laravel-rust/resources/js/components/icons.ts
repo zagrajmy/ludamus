@@ -2546,6 +2546,15 @@ export const moonMicro: IconData = {
   variant: "micro",
 };
 
+export const musicalNoteOutline: IconData = {
+  paths: [
+    {
+      d: "m9 9 10.5-3m0 6.553v3.75a2.25 2.25 0 0 1-1.632 2.163l-1.32.377a1.803 1.803 0 1 1-.99-3.467l2.31-.66a2.25 2.25 0 0 0 1.632-2.163Zm0 0V2.25L9 5.25v10.303m0 0v3.75a2.25 2.25 0 0 1-1.632 2.163l-1.32.377a1.803 1.803 0 0 1-.99-3.467l2.31-.66A2.25 2.25 0 0 0 9 15.553Z",
+    },
+  ],
+  variant: "outline",
+};
+
 export const musicalNoteMini: IconData = {
   paths: [
     {
@@ -3934,6 +3943,18 @@ export const usersMicro: IconData = {
     },
   ],
   variant: "micro",
+};
+
+export const wrenchOutline: IconData = {
+  paths: [
+    {
+      d: "M21.75 6.75a4.5 4.5 0 0 1-4.884 4.484c-1.076-.091-2.264.071-2.95.904l-7.152 8.684a2.548 2.548 0 1 1-3.586-3.586l8.684-7.152c.833-.686.995-1.874.904-2.95a4.5 4.5 0 0 1 6.336-4.486l-3.276 3.276a3.004 3.004 0 0 0 2.25 2.25l3.276-3.276c.256.565.398 1.192.398 1.852Z",
+    },
+    {
+      d: "M4.867 19.125h.008v.008h-.008v-.008Z",
+    },
+  ],
+  variant: "outline",
 };
 
 export const wrenchMini: IconData = {

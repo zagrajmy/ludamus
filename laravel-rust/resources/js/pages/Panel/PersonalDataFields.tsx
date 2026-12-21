@@ -121,7 +121,7 @@ export default function PersonalDataFields({
                       className="text-primary hover:text-primary/80 mr-4"
                     >
                       {t("Edit")}
-                    </a>
+                    </a>{" "}
                     <RowDeleteAction
                       reason={field.undeletable}
                       confirm={t("Are you sure you want to delete this field?")}
