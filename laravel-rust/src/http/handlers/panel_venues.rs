@@ -40,11 +40,11 @@ struct SpaceRow {
     order: i64,
 }
 
-/// The event's spaces, siblings in Django's `order`, then by id.
+/// The event's spaces, siblings in Django's `order`, then by name and id.
 async fn event_spaces(event_id: i64) -> laravel::Result<Vec<SpaceRow>> {
     db::query!(
         r#"SELECT id, parent_id, name, capacity, description, location, "order" AS "order"
-           FROM space WHERE event_id = {event_id} ORDER BY "order", id"#
+           FROM space WHERE event_id = {event_id} ORDER BY "order", name, id"#
     )
     .select_as()
     .await

@@ -4,56 +4,17 @@ import { useState } from "react";
 import type { TrackSummary as Track } from "../../generated/TrackSummary";
 import type { ShellProps } from "../../layouts/Shell";
 
-import { Icon, type IconData } from "../../components/Icon";
 import { mapPinMini, plusOutline, userMini } from "../../components/icons";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout } from "../../layouts/Panel";
 import { Button, TextAction } from "../../tessera/Button";
 import { ConfirmDialog } from "../../tessera/Dialog";
 import { InfoPopover } from "../../tessera/InfoPopover";
+import { PillList } from "../../tessera/PillList";
 import { Table } from "../../tessera/Table";
 
 const th = "px-6 py-3 text-left text-xs font-medium text-foreground-muted uppercase tracking-wider";
 const badge = "inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium";
-
-/** Django's `components/pill_list.html`: three pills, then a "+N" that names the rest. */
-function PillList({ items, icon, none }: { items: string[]; icon: IconData; none: string }) {
-  if (items.length === 0) {
-    return (
-      <span className="text-foreground-muted">
-        <span aria-hidden="true">—</span>
-        <span className="sr-only">{none}</span>
-      </span>
-    );
-  }
-  const rest = items.slice(3);
-  return (
-    <ul className="flex min-w-0 flex-wrap items-center gap-1">
-      {items.slice(0, 3).map((value) => (
-        <li key={value} className="flex min-w-0">
-          <span
-            className="inline-flex min-w-0 items-center gap-1 rounded-2xl font-medium max-w-[200px] bg-warm-200/80 dark:bg-neutral-700 text-warm-700 dark:text-neutral-300 text-xs px-2 py-0.5"
-            title={value}
-          >
-            <Icon icon={icon} className="size-3.5 shrink-0 opacity-80" />
-            <span className="truncate">{value}</span>
-          </span>
-        </li>
-      ))}
-      {rest.length > 0 && (
-        <li className="flex">
-          <span
-            className="inline-flex items-center rounded-2xl bg-warm-200/80 dark:bg-neutral-700 text-warm-700 dark:text-neutral-300 text-xs px-2 py-0.5 font-medium"
-            title={rest.join(", ")}
-          >
-            +{rest.length}
-            <span className="sr-only">: {rest.join(", ")}</span>
-          </span>
-        </li>
-      )}
-    </ul>
-  );
-}
 
 /** Django's `panel/tracks.html`: each track with its visibility, spaces and organizers. */
 export default function Tracks({

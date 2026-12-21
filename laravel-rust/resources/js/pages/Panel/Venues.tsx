@@ -18,7 +18,7 @@ import {
   plusOutline,
   rectangleGroupOutline,
   square3Stack3dOutline,
-  tagOutline,
+  tagMini,
   trashOutline,
 } from "../../components/icons";
 import { ProgrammeOrder, VenuePathPreviews } from "../../components/ProgrammeOrder";
@@ -35,6 +35,7 @@ import { ActionDropdown } from "../../tessera/ActionDropdown";
 import { Button, DragHandle, IconButton, Pressable } from "../../tessera/Button";
 import { ConfirmDialog } from "../../tessera/Dialog";
 import { InfoPopover } from "../../tessera/InfoPopover";
+import { PillList } from "../../tessera/PillList";
 
 type T = ReturnType<typeof translator>;
 
@@ -211,30 +212,7 @@ function SpaceNode({
               </span>
             )}
             {node.tracks.length > 0 && (
-              <ul className="flex min-w-0 flex-wrap items-center gap-1">
-                {node.tracks.slice(0, 3).map((track) => (
-                  <li key={track} className="flex min-w-0">
-                    <span
-                      className="inline-flex min-w-0 items-center gap-1 rounded-full bg-bg-tertiary px-2 py-0.5 text-xs text-foreground-secondary"
-                      title={track}
-                    >
-                      <Icon icon={tagOutline} className="w-3 h-3 shrink-0" />
-                      <span className="truncate">{track}</span>
-                    </span>
-                  </li>
-                ))}
-                {node.tracks.length > 3 && (
-                  <li className="flex">
-                    <span
-                      className="inline-flex items-center rounded-2xl bg-warm-200/80 dark:bg-neutral-700 text-warm-700 dark:text-neutral-300 text-xs px-2 py-0.5 font-medium"
-                      title={node.tracks.slice(3).join(", ")}
-                    >
-                      +{node.tracks.length - 3}
-                      <span className="sr-only">: {node.tracks.slice(3).join(", ")}</span>
-                    </span>
-                  </li>
-                )}
-              </ul>
+              <PillList items={node.tracks} icon={tagMini} none={t.t("None")} />
             )}
           </div>
         </div>
