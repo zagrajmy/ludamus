@@ -242,13 +242,18 @@ export function CardGrid({
         const open = !folded.has(day.key);
         const panel = `schedule-day-${day.key}`;
         return (
-          <section key={day.key} className="mb-8" data-schedule-day={day.key}>
+          <section
+            key={day.key}
+            data-schedule-day={day.key}
+            data-day={day.key}
+            data-folded={open ? undefined : ""}
+          >
             {days.length > 1 && (
               <h3 className="mb-2 border-b border-border pb-1 text-sm font-bold uppercase tracking-wide text-foreground-secondary print:break-after-avoid">
                 <DayFold day={day} open={open} controls={panel} onToggle={() => toggle(day.key)} />
               </h3>
             )}
-            <div id={panel} hidden={!open}>
+            <div id={panel} data-day-panel hidden={!open}>
               {slots.map((slot, slotIndex) => {
                 const labelId = `${panel}-slot-${slotIndex + 1}`;
                 const ended = slot.items.every((item) => item.session.ended);
