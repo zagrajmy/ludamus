@@ -28,11 +28,22 @@ type Props = {
   back: string;
 };
 
-function Card({ title, children }: { title: string; children: ReactNode }) {
+function Card({
+  title,
+  // NOTE: Django's Facilitators card sits its list further under the heading.
+  spaced = false,
+  children,
+}: {
+  title: string;
+  spaced?: boolean;
+  children: ReactNode;
+}) {
   return (
     <div className="card mb-6">
       <div className="card-body">
-        <h3 className="text-sm font-medium text-foreground-muted mb-2">{title}</h3>
+        <h3 className={`text-sm font-medium text-foreground-muted ${spaced ? "mb-4" : "mb-2"}`}>
+          {title}
+        </h3>
         {children}
       </div>
     </div>
@@ -162,14 +173,11 @@ export default function ProposalDetail({
       <TabShell tabs={tabs}>
         <div className="mb-4 flex flex-wrap gap-x-4 gap-y-1 text-xs text-foreground-muted">
           <span>
-            {t("Slug")}: <span className="font-mono select-all">{proposal.slug}</span>
+            {`${t("Slug")}: `}
+            <span className="font-mono select-all">{proposal.slug}</span>
           </span>
-          <span>
-            {t("Created")}: {proposal.created}
-          </span>
-          <span>
-            {t("Last modified")}: {proposal.modified}
-          </span>
+          <span>{`${t("Created")}: ${proposal.created}`}</span>
+          <span>{`${t("Last modified")}: ${proposal.modified}`}</span>
         </div>
         {proposal.scheduled !== null && (
           <div className="card mb-6">
@@ -290,7 +298,7 @@ export default function ProposalDetail({
             </dl>
           </Card>
         )}
-        <Card title={t("Facilitators")}>
+        <Card title={t("Facilitators")} spaced>
           {facilitators.length > 0 ? (
             <ul className="space-y-1">
               {facilitators.map((facilitator) => (
@@ -331,15 +339,18 @@ export default function ProposalDetail({
               )}
             </p>
           </div>
-          <Button
-            type="button"
-            variant="danger"
-            size="sm"
-            fullWidthMobile={false}
-            onClick={() => setConfirming(true)}
-          >
-            {t("Delete proposal")}
-          </Button>
+          {/* Django's delete `<form>`: a block, so the flex column does not stretch the button. */}
+          <div>
+            <Button
+              type="button"
+              variant="danger"
+              size="sm"
+              fullWidthMobile={false}
+              onClick={() => setConfirming(true)}
+            >
+              {t("Delete proposal")}
+            </Button>
+          </div>
         </section>
       </TabShell>
       <ConfirmDialog

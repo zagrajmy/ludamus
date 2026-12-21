@@ -82,7 +82,7 @@ export default function Accept(props: Props) {
       header={<h1 className={HEADER_TITLE}>{t("Accept Proposal")}</h1>}
       description={t("Review the proposal, then add it to the agenda.")}
     >
-      <div className="max-w-5xl mx-auto w-full grid gap-6 lg:grid-cols-[1fr_22rem] lg:items-start">
+      <div className="max-w-5xl mx-auto grid gap-6 lg:grid-cols-[1fr_22rem] lg:items-start">
         <div className="card">
           {proposal.coverUrl !== null && (
             <div className="p-1">
@@ -200,6 +200,7 @@ export default function Accept(props: Props) {
                   <Field
                     name="space"
                     label={t("Space")}
+                    required={props.spaceRequired}
                     help={t("Select the space where this session will take place")}
                     error={errors.space}
                   >
@@ -228,6 +229,7 @@ export default function Accept(props: Props) {
                 <Field
                   name="start_time"
                   label={t("Starts at")}
+                  required
                   help={props.hint}
                   error={errors.start_time}
                 >

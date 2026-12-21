@@ -35,7 +35,7 @@ export function RequiredMark() {
       <span className="text-danger" aria-hidden="true">
         *
       </span>
-      <span className="sr-only">({t("required")})</span>
+      <span className="sr-only">{`(${t("required")})`}</span>
     </>
   );
 }
