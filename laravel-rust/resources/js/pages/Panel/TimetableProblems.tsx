@@ -53,7 +53,7 @@ export default function TimetableProblems({
               return (
                 <section
                   key={kind}
-                  className="mb-4 border border-danger bg-bg-secondary rounded-lg p-4"
+                  className="mb-4 border-l-4 border-danger bg-bg-secondary rounded-lg p-4"
                   aria-labelledby={`problems-conflicts-${kind}`}
                 >
                   <h3

@@ -930,7 +930,7 @@ export default function Propose(props: Props) {
       );
     }
     body = (
-      <div id="wizard-content" ref={content} className="card card-body max-w-2xl mx-auto w-full">
+      <div id="wizard-content" ref={content} className="card card-body max-w-2xl mx-auto">
         {description}
         {stepper}
         {inner}
