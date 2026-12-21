@@ -163,31 +163,33 @@ function Visibility({
   errors: Errors;
   t: (msgid: string) => string;
 }) {
-  const [choice, setChoice] = useState<string>(props.publication);
   return (
     <Card title={t("Visibility")}>
-      <div className="space-y-6">
-        <fieldset>
-          <Legend>{t("Who can see the event")}</Legend>
-          <ChoiceList>
-            {props.publicationChoices.map((option) => (
-              <ChoiceOption
-                key={option.value}
-                type="radio"
-                name="publication"
-                value={option.value}
-                checked={choice === option.value}
-                onChange={() => setChoice(option.value)}
-              >
-                {option.label}
-              </ChoiceOption>
-            ))}
-          </ChoiceList>
-          <FieldScope name="publication" error={errors.publication}>
-            <FieldError />
-          </FieldScope>
-        </fieldset>
-        {choice === "scheduled" && (
+      {/* NOTE: as Django's `group/visibility`: the time field is always in the form and CSS
+          shows it while "Publish at" is picked, so a typed time survives a change of mind. */}
+      <div className="group/visibility space-y-6">
+        <div className="flex gap-y-0.5 not-last:mb-4 flex-col">
+          <fieldset>
+            <Legend>{t("Who can see the event")}</Legend>
+            <ChoiceList>
+              {props.publicationChoices.map((option) => (
+                <ChoiceOption
+                  key={option.value}
+                  type="radio"
+                  name="publication"
+                  value={option.value}
+                  defaultChecked={props.publication === option.value}
+                >
+                  {option.label}
+                </ChoiceOption>
+              ))}
+            </ChoiceList>
+            <FieldScope name="publication" error={errors.publication}>
+              <FieldError />
+            </FieldScope>
+          </fieldset>
+        </div>
+        <div className="hidden group-has-[input[value=scheduled]:checked]/visibility:block">
           <Field
             name="publication_time"
             label={t("Publish at")}
@@ -196,7 +198,7 @@ function Visibility({
           >
             <Input type="datetime-local" defaultValue={props.publicationTime} />
           </Field>
-        )}
+        </div>
       </div>
     </Card>
   );
