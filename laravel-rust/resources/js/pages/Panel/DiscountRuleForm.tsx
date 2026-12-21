@@ -100,14 +100,14 @@ export default function DiscountRuleForm({
   };
   const title = form.id === null ? t("Add discount rule") : t("Edit discount rule");
   const actions = (
-    <div className="flex items-center gap-3">
+    <>
       <Button href={`${base}/`} variant="secondary">
         {t("Cancel")}
       </Button>
       <Button form="discount-rule-form" icon={checkOutline} disabled={busy}>
         {t("Save rule")}
       </Button>
-    </div>
+    </>
   );
   return (
     <PanelLayout

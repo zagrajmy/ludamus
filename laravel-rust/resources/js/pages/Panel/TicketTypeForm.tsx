@@ -41,14 +41,14 @@ export default function TicketTypeForm({
     });
   };
   const actions = (
-    <div className="flex items-center gap-3">
+    <>
       <Button href={`${base}/`} variant="secondary">
         {t("Cancel")}
       </Button>
       <Button form="ticket-type-form" icon={checkOutline} disabled={busy}>
         {t("Save ticket type")}
       </Button>
-    </div>
+    </>
   );
   return (
     <PanelLayout

@@ -164,7 +164,7 @@ export default function Proposals(props: Props) {
     </Button>
   );
   const actions = (
-    <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
+    <>
       {create}
       <Button href={`${base}/log/`} visit variant="secondary" icon={clockOutline}>
         {t("Activity Log")}
@@ -200,7 +200,7 @@ export default function Proposals(props: Props) {
           </Select>
         </div>
       )}
-    </div>
+    </>
   );
 
   return (

@@ -83,14 +83,14 @@ export default function EnrollmentWindowForm({
     );
   };
   const actions = (
-    <div className="flex items-center gap-3">
+    <>
       <Button href={`${base}/`} variant="secondary">
         {t("Cancel")}
       </Button>
       <Button form="enrollment-window-form" icon={checkOutline} disabled={busy}>
         {t("Save window")}
       </Button>
-    </div>
+    </>
   );
   return (
     <PanelLayout
