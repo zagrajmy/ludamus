@@ -6,7 +6,7 @@ import type { EventIntegration } from "../../generated/EventIntegration";
 import type { IntegrationFormOptions } from "../../generated/IntegrationFormOptions";
 import type { ShellProps } from "../../layouts/Shell";
 
-import { checkOutline, playOutline, plusOutline } from "../../components/icons";
+import { playOutline, plusOutline } from "../../components/icons";
 import { csrfToken } from "../../csrf";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout } from "../../layouts/Panel";
@@ -99,10 +99,17 @@ export default function IntegrationForm({
   };
   const header = (
     <div className="flex items-center gap-3">
-      <Button href={`${base}/`} visit variant="secondary">
+      {/* NOTE: `edit.html` draws plain `btn` links, a size up from `create.html`'s
+          `tessera_button`s. */}
+      <Button href={`${base}/`} visit variant="secondary" size={creating ? undefined : "btn"}>
         {t("Cancel")}
       </Button>
-      <Button form="integration-form" icon={creating ? plusOutline : checkOutline} disabled={busy}>
+      <Button
+        form="integration-form"
+        icon={creating ? plusOutline : undefined}
+        size={creating ? undefined : "btn"}
+        disabled={busy}
+      >
         {creating ? t("Create") : t("Save")}
       </Button>
     </div>
@@ -216,7 +223,11 @@ export default function IntegrationForm({
                 onClick={(event) => void check(event.currentTarget.closest("form"))}
               >
                 {t("Check integration")}
-                {checking && <span className="ml-4">{t("Checking…")}</span>}
+                {/* NOTE: Django's `htmx-indicator` keeps its room while hidden, so the button is as wide
+                    idle as while checking. */}
+                <span className={`ml-4 ${checking ? "" : "opacity-0"}`} aria-hidden={!checking}>
+                  {t("Checking…")}
+                </span>
               </Button>
               <div className="text-sm flex-1 mx-4" aria-live="polite">
                 {result !== null &&
