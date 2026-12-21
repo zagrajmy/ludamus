@@ -84,12 +84,15 @@ export type ButtonProps = Omit<PressProps, "onClick"> &
      */
     size?: Size | "btn" | "btn-sm";
     icon?: IconData;
+    /** The icon's own classes, where Django's hand-written `.btn` sizes or spaces it. */
+    iconClassName?: string;
     fullWidthMobile?: boolean;
     /** Django's `data-modal-close` on a dialog's Cancel: a press closes the dialog it sits in. */
     dismiss?: boolean;
     /** Django's `extra_class`: page layout around the button, never its look. */
     className?: string;
-    children: ReactNode;
+    /** The label. Without one the button is its icon alone, named by `aria-label`. */
+    children?: ReactNode;
   };
 
 /**
@@ -106,6 +109,7 @@ export function Button({
   variant = "primary",
   size = "md",
   icon,
+  iconClassName,
   fullWidthMobile,
   dismiss = false,
   disabled = false,
@@ -128,8 +132,10 @@ export function Button({
   );
   const body = (
     <>
-      {icon && <Icon icon={icon} className={cx(ICON_SIZES[sized ?? "md"], chosen.icon)} />}
-      <span className="btn-label">{children}</span>
+      {icon && (
+        <Icon icon={icon} className={iconClassName ?? cx(ICON_SIZES[sized ?? "md"], chosen.icon)} />
+      )}
+      {children !== undefined && <span className="btn-label">{children}</span>}
     </>
   );
   // SAFETY: a browser agent does not press a danger button; the person does (agent.ts).

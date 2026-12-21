@@ -23,7 +23,7 @@ import {
 import { ImportShell, formFields } from "../../components/ImportShell";
 import { type Translate, translator } from "../../i18n";
 import { type Chrome } from "../../layouts/Panel";
-import { Button, Pressable, TextAction } from "../../tessera/Button";
+import { Button, TextAction } from "../../tessera/Button";
 import { Checkbox } from "../../tessera/Checkbox";
 import { HiddenInput, Input } from "../../tessera/Input";
 import { Select } from "../../tessera/Select";
@@ -500,15 +500,18 @@ function Editor({
         {t("Back to summary")}
       </Link>
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <Pressable
+        <Button
+          type="button"
+          variant="secondary"
+          size="btn"
+          icon={chevronLeftOutline}
+          iconClassName="w-4 h-4"
           disabled={nav.prevIndex === null}
           onClick={() => nav.prevIndex !== null && go(nav.prevIndex)}
           aria-label={t("Previous")}
           title={t("Previous")}
-          className="btn btn-secondary inline-flex items-center disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          <Icon icon={chevronLeftOutline} className="w-4 h-4" />
-        </Pressable>
+          className="inline-flex items-center disabled:cursor-not-allowed disabled:opacity-50"
+        />
         <RecipeSelect
           aria-label={t("Jump to question")}
           value={nav.index}
@@ -525,15 +528,18 @@ function Editor({
             </option>
           ))}
         </RecipeSelect>
-        <Pressable
+        <Button
+          type="button"
+          variant="secondary"
+          size="btn"
+          icon={chevronRightOutline}
+          iconClassName="w-4 h-4"
           disabled={nav.nextIndex === null}
           onClick={() => nav.nextIndex !== null && go(nav.nextIndex)}
           aria-label={t("Next")}
           title={t("Next")}
-          className="btn btn-secondary inline-flex items-center disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          <Icon icon={chevronRightOutline} className="w-4 h-4" />
-        </Pressable>
+          className="inline-flex items-center disabled:cursor-not-allowed disabled:opacity-50"
+        />
         <Button
           variant="secondary"
           size="btn"

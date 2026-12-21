@@ -8,7 +8,7 @@ import type { EnrollFooterState, Roster, Session } from "./schedule";
 import { csrfToken } from "../../csrf";
 import { useT } from "../../i18n";
 import { closeSessionDialog, releaseCards, resetScroll, suppressCard } from "../../session-morph";
-import { Button, DialogCloseButton, Pressable } from "../../tessera/Button";
+import { Button, DialogCloseButton } from "../../tessera/Button";
 import { Copy } from "../../tessera/Copy";
 import { Dialog } from "../../tessera/Dialog";
 import { Avatar } from "../Avatar";
@@ -942,12 +942,15 @@ function EnrollFooter({
     const variant = full ? "btn-secondary" : "btn-primary";
     content = (
       <span className="inline-flex items-stretch">
-        <Pressable
-          className={`btn text-sm rounded-r-none ${variant}`}
+        <Button
+          type="button"
+          variant={full ? "secondary" : "primary"}
+          size="btn-sm"
+          className="rounded-r-none"
           onClick={() => void act(value, "")}
         >
           {full ? t("Join waiting list") : t("Enroll")}
-        </Pressable>
+        </Button>
         <a
           href={url}
           className={`btn text-sm rounded-l-none border-l-0 ${variant}`}

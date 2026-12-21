@@ -36,7 +36,8 @@ type T = (msgid: string, vars?: Record<string, string | number>) => string;
 
 const FOOTER = "modal-footer flex justify-end gap-2 border-t border-border px-6 pt-3";
 
-const SMALL_BUTTON = "btn btn-secondary px-3 py-2 text-sm rounded-xl";
+// NOTE: Django's party page writes this small secondary button by hand.
+const SMALL_BUTTON = "px-3 py-2 rounded-xl";
 
 /** The cards here are plain links to the event page; nothing opens in place. */
 function ignoreOpen() {}
@@ -106,9 +107,9 @@ function MemberActions({
     return (
       <form method="post" action={`${base}/do/consent`} onSubmit={postForm}>
         <HiddenInput name="mode" value={next} />
-        <Pressable type="submit" className={SMALL_BUTTON}>
+        <Button variant="secondary" size="btn-sm" className={SMALL_BUTTON}>
           {next === "accept_by_default" ? t("Allow direct signup") : t("Ask me before each signup")}
-        </Pressable>
+        </Button>
       </form>
     );
   }
@@ -221,7 +222,10 @@ export default function PartyDetail({
                 />
               </>
             ) : (
-              <Pressable
+              <Button
+                type="button"
+                variant="secondary"
+                size="btn-sm"
                 className={SMALL_BUTTON}
                 onClick={() =>
                   confirm.ask({
@@ -232,7 +236,7 @@ export default function PartyDetail({
                 }
               >
                 {t("Leave party")}
-              </Pressable>
+              </Button>
             )}
           </div>
         </div>

@@ -5,11 +5,10 @@ import type { SphereChatSettings } from "../generated/SphereChatSettings";
 import type { SphereSettings as Settings } from "../generated/SphereSettings";
 import type { ShellProps } from "../layouts/Shell";
 
-import { Icon } from "../components/Icon";
 import { checkOutline } from "../components/icons";
 import { translator } from "../i18n";
 import { PanelLayout, type SphereChrome, TabShell, sphereTabs } from "../layouts/Panel";
-import { Pressable } from "../tessera/Button";
+import { Button } from "../tessera/Button";
 import { Checkbox } from "../tessera/Checkbox";
 import { FieldScope, HelpText } from "../tessera/Field";
 import { FileField, type Picked } from "../tessera/FileInput";
@@ -235,10 +234,9 @@ export default function SphereSettings({
                 </div>
               )}
               <div className="mt-6">
-                <Pressable type="submit" className="btn btn-primary" disabled={busy}>
-                  <Icon icon={checkOutline} className="w-4 h-4 mr-2" />
+                <Button size="btn" icon={checkOutline} iconClassName="w-4 h-4 mr-2" disabled={busy}>
                   {confirming ? t("Save anyway") : t("Save Settings")}
-                </Pressable>
+                </Button>
               </div>
             </div>
           </form>
