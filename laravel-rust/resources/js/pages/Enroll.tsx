@@ -106,7 +106,12 @@ function SessionCard({
           {card.when !== null && (
             <span className="inline-flex items-center gap-1.5">
               <Icon icon={clockMini} className="size-4 shrink-0 opacity-80" />
-              <span className="tabular-nums">{card.when}</span>
+              {/* NOTE: Django's `_session_when.html` leaves the day as bare text, its own flex item,
+                  and only the times in tabular figures. */}
+              {`${card.when.slice(0, card.when.lastIndexOf(" · "))} ·`}
+              <span className="tabular-nums">
+                {card.when.slice(card.when.lastIndexOf(" · ") + 3)}
+              </span>
             </span>
           )}
           {seats.limit > 0 && (
