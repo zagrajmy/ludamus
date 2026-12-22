@@ -1,6 +1,6 @@
 //! Django's `auth_pages`: `login_required_page` (`LOGIN_URL`), where the handlers that need a
 //! signed-in person send a visitor, with the page they asked for in `next`; and
-//! `auth_error_page`, where the Auth0 tenant's error page setting sends a failed login.
+//! `auth_error_page`, where the login callback sends a sign-in `AuthKit` reports as failed.
 
 use laravel::inertia::{self, props};
 use laravel::prelude::*;
@@ -22,7 +22,11 @@ pub(crate) async fn show(Query(query): Query<LoginQuery>, request: Request) -> l
         .next
         .filter(|next| !next.is_empty())
         .unwrap_or_else(|| context.absolute_url());
-    let login = format!("/crowd/auth0/do/login?next={}", encode_next(&next));
+    let login = format!(
+        "{}?next={}",
+        crate::http::handlers::auth::LOGIN_PATH,
+        encode_next(&next)
+    );
     Ok(inertia::render("LoginRequired", props! { shell, login }).into_response())
 }
 
@@ -32,8 +36,9 @@ pub(crate) struct AuthErrorQuery {
     tracking: Option<String>,
 }
 
-/// Django's `_vetted_token`: Auth0 sends short machine tokens; anything else on these
-/// attacker-suppliable parameters is dropped rather than rendered or logged.
+/// Django's `_vetted_token`: `AuthKit`'s error codes and old Auth0 tracking ids are short machine
+/// tokens; anything else on these attacker-suppliable parameters is dropped rather than
+/// rendered or logged.
 fn vetted_token(value: Option<&str>) -> String {
     value
         .filter(|value| {
@@ -46,8 +51,8 @@ fn vetted_token(value: Option<&str>) -> String {
         .to_owned()
 }
 
-/// Django's `auth_error_page`: the path stays `/auth-error/` because the Auth0 tenant's
-/// error page setting points there.
+/// Django's `auth_error_page`: the login callback forwards `AuthKit`'s `error` here, and old
+/// Auth0 error links still carry `tracking`.
 pub(crate) async fn auth_error(Query(query): Query<AuthErrorQuery>, request: Request) -> laravel::Result<Response> {
     let context = Context::load(&request).await?;
     let tracking = vetted_token(query.tracking.as_deref());
@@ -60,11 +65,11 @@ pub(crate) async fn auth_error(Query(query): Query<AuthErrorQuery>, request: Req
                 error_code.as_str()
             },
             tracking = if tracking.is_empty() { "-" } else { tracking.as_str() },
-            "Auth0 error redirect"
+            "Login error redirect"
         );
     }
     set_title(&context, &context.locale.t("Login failed"), true);
     let shell = shell(&context).await?;
-    let login = format!("/crowd/auth0/do/login?next={}", encode_next("/"));
+    let login = format!("{}?next={}", crate::http::handlers::auth::LOGIN_PATH, encode_next("/"));
     Ok(inertia::render("AuthError", props! { shell, login, tracking }).into_response())
 }

@@ -4326,7 +4326,7 @@ mod panel {
         assert_eq!(asked.component, "LoginRequired");
         assert_eq!(
             asked.props["login"].as_str(),
-            Some("/crowd/auth0/do/login?next=/board/mine/"),
+            Some("/crowd/auth/do/login?next=/board/mine/"),
             "the page's button signs in and comes back to what was asked for"
         );
         let bare = app.get("/crowd/login-required/").await;
@@ -4402,7 +4402,7 @@ mod panel {
         app.post("/crowd/claim/not-a-token/").await.assert_redirect_to("/");
         app.post(format!("/crowd/claim/{token}/"))
             .await
-            .assert_redirect_to("/crowd/auth0/do/login?next=%2Fcrowd%2Fprofile%2F");
+            .assert_redirect_to("/crowd/auth/do/login?next=%2Fcrowd%2Fprofile%2F");
 
         app.post("/crowd/profile/companions/theirs/do/delete")
             .cookie("sessionid", SESSION_KEY)

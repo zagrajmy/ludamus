@@ -9,7 +9,7 @@ pub(crate) mod handlers {
     pub(crate) mod accept;
     pub(crate) mod anonymous;
     pub(crate) mod anonymous_enroll;
-    pub(crate) mod auth0;
+    pub(crate) mod auth;
     pub(crate) mod billing_hook;
     pub(crate) mod board;
     pub(crate) mod board_edit;

@@ -286,7 +286,7 @@ pub(crate) async fn update(request: Request) -> laravel::Result<Response> {
 fn language_next(request: &Request, next: Option<&String>) -> String {
     next.filter(|next| crate::http::panel::is_same_site_path(next))
         .cloned()
-        .or_else(|| crate::http::handlers::auth0::same_site_referer(request))
+        .or_else(|| crate::http::handlers::auth::same_site_referer(request))
         .unwrap_or_else(|| "/".to_owned())
 }
 

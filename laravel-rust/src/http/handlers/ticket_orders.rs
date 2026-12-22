@@ -681,7 +681,7 @@ fn sign_in_url(next: &str, signup: bool) -> String {
         })
         .collect();
     let hint = if signup { "&screen_hint=signup" } else { "" };
-    format!("/crowd/auth0/do/login?next={encoded}{hint}")
+    format!("/crowd/auth/do/login?next={encoded}{hint}")
 }
 
 #[derive(db::FromRow)]

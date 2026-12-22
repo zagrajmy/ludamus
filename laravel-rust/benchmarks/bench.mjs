@@ -216,9 +216,6 @@ const rustEnv = () => ({
   APP_ENV: "production",
   APP_KEY: `base64:${randomBytes(32).toString("base64")}`,
   APP_URL: origin,
-  AUTH0_CLIENT_ID: e2eEnv.AUTH0_CLIENT_ID,
-  AUTH0_CLIENT_SECRET: e2eEnv.AUTH0_CLIENT_SECRET,
-  AUTH0_DOMAIN: e2eEnv.AUTH0_DOMAIN,
   ...(database === "sqlite"
     ? { DATABASE_URL: `sqlite://${runDb}?mode=rw`, DB_CONNECTION: "sqlite" }
     : { DATABASE_URL: `${PG}/${pgRunName}`, DB_CONNECTION: "pgsql" }),
@@ -239,6 +236,9 @@ const rustEnv = () => ({
   ...(frontDoor
     ? { DJANGO_UPSTREAM: `http://127.0.0.1:${UPSTREAM_PORT}`, ROLLOUT_FORCE: "django" }
     : {}),
+  WORKOS_API_KEY: e2eEnv.WORKOS_API_KEY,
+  WORKOS_BASE_URL: e2eEnv.WORKOS_BASE_URL,
+  WORKOS_CLIENT_ID: e2eEnv.WORKOS_CLIENT_ID,
   ...extraEnv,
 });
 const djangoEnv = () => ({

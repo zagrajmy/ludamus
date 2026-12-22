@@ -79,9 +79,6 @@ const rustEnvironment = (file) => ({
   APP_ENV: "production",
   APP_KEY: `base64:${randomBytes(32).toString("base64")}`,
   APP_URL: origin,
-  AUTH0_CLIENT_ID: file.AUTH0_CLIENT_ID ?? "",
-  AUTH0_CLIENT_SECRET: file.AUTH0_CLIENT_SECRET ?? "",
-  AUTH0_DOMAIN: file.AUTH0_DOMAIN ?? "",
   CREDENTIALS_ENCRYPTION_KEY: file.CREDENTIALS_ENCRYPTION_KEY ?? "",
   DATABASE_URL: `sqlite://${database}?mode=rw`,
   DB_CONNECTION: "sqlite",
@@ -103,6 +100,9 @@ const rustEnvironment = (file) => ({
   STAFF_MAIL_WEBHOOK_SECRET: file.STAFF_MAIL_WEBHOOK_SECRET ?? "",
   STRIPE_CONNECT_WEBHOOK_SECRET: file.STRIPE_CONNECT_WEBHOOK_SECRET ?? "",
   STRIPE_SECRET_KEY: file.STRIPE_SECRET_KEY ?? "",
+  WORKOS_API_KEY: file.WORKOS_API_KEY ?? "",
+  WORKOS_BASE_URL: file.WORKOS_BASE_URL ?? "",
+  WORKOS_CLIENT_ID: file.WORKOS_CLIENT_ID ?? "",
 });
 
 let children = [];

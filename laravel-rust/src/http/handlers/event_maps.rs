@@ -251,7 +251,7 @@ fn refused(request: &Request, context: &Context) -> laravel::Result<Option<Respo
         return Ok(None);
     }
     let (message, back) = if context.has_panel_access() {
-        let back = crate::http::handlers::auth0::same_site_referer(request).unwrap_or_else(|| "/".to_owned());
+        let back = crate::http::handlers::auth::same_site_referer(request).unwrap_or_else(|| "/".to_owned());
         (
             context
                 .locale

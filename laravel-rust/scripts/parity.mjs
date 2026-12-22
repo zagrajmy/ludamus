@@ -543,7 +543,7 @@ const settingRows = settingNames.map((name) => {
 
 // Outbound integrations: every module that imports an HTTP, mail or cloud client.
 const clients =
-  /^(?:import|from) (requests|urllib3|httpx|stripe|smtplib|authlib|google\.oauth2|google\.auth|googleapiclient|posthog|opentelemetry\.exporter\.\w+|storages|urllib\.request)\b/gm;
+  /^(?:import|from) (requests|urllib3|httpx|stripe|smtplib|authlib|google\.oauth2|google\.auth|googleapiclient|posthog|opentelemetry\.exporter\.\w+|storages|urllib\.request|workos)\b/gm;
 const outboundRows = pythonSources
   .map(({ file, text }) => ({
     file: file.replaceAll(path.sep, "/").replace(/^src\/ludamus\//, ""),

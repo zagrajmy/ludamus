@@ -204,7 +204,7 @@ fn admit(request: &Request, context: Context, writes: Writes) -> laravel::Result
         let message = context
             .locale
             .t("Your role can read the panel, but not make changes here.");
-        let back = crate::http::handlers::auth0::same_site_referer(request).unwrap_or_else(|| "/".to_owned());
+        let back = crate::http::handlers::auth::same_site_referer(request).unwrap_or_else(|| "/".to_owned());
         return refuse(message, &back).map(Err);
     }
     let user_id = viewer.id;

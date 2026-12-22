@@ -1,6 +1,7 @@
-//! Django's `CrowdAuthService` (`mills/user.py`) on the `user` table: an Auth0 identity finds
-//! its account, takes over a claimed profile, or gets a new account; an under-13 answer leaves
-//! a disabled one; each later sign-in copies what the provider proves.
+//! Django's `CrowdAuthService` (`mills/user_auth.py`) on the `user` table: a `WorkOS` identity
+//! finds its account (adopting the Auth0-era one the `WorkOS` import points at), takes over a
+//! claimed profile, or gets a new account; an under-13 answer leaves a disabled one; each later
+//! sign-in copies what the provider proves.
 //!
 //! A disabled account's chat passes are revoked (`ParleyRevocationService.revoke_user`), and
 //! its conversations hear their member lists again, by jobs queued with the write.
@@ -8,8 +9,8 @@
 use crate::write;
 use laravel::db;
 
-use crate::auth0::{UserInfo, looks_like_email};
 use crate::http::handlers::panel_facilitators::slugify;
+use crate::workos::{Identity, LEGACY_USERNAME_PREFIX, looks_like_email};
 
 /// Django's `AgeBand.SIXTEEN_PLUS`, the only range that allows optional features.
 const SIXTEEN_PLUS: &str = "16_plus";
@@ -52,9 +53,69 @@ pub(crate) struct Provisioned {
     pub(crate) email_conflict: bool,
 }
 
-/// Django's `has_account`: an active-type row with this username.
-pub(crate) async fn has_account(username: &str) -> laravel::Result<bool> {
-    Ok(by_username(username).await?.is_some())
+/// Django's `has_account`: an active-type row with the identity's username, or the Auth0-era
+/// account it would adopt.
+pub(crate) async fn has_account(identity: &Identity) -> laravel::Result<bool> {
+    if by_username(&identity.username()).await?.is_some() {
+        return Ok(true);
+    }
+    write::transaction(async |tx| Ok(find_legacy(tx, identity).await?.is_some())).await
+}
+
+/// Django's `find_legacy_account`: the account the `WorkOS` import's `external_id` names, else,
+/// with no `external_id`, the Auth0-era account holding the identity's verified address.
+///
+/// TODO: <https://github.com/zagrajmy/ludamus/issues/1402> — delete this and [`adopt_legacy`]
+/// once no active account is left on an `auth0|` username.
+async fn find_legacy(tx: &mut db::AnyTransaction<'_>, identity: &Identity) -> laravel::Result<Option<Account>> {
+    // NOTE: the import's external_id is authoritative: when it is set but its account is gone,
+    // an email match would land on someone else's row.
+    if !identity.legacy_id.is_empty() {
+        let legacy = format!("{LEGACY_USERNAME_PREFIX}{}", identity.legacy_id);
+        return by_username_in(tx, &legacy).await;
+    }
+    if !identity.email_verified || identity.email.is_empty() {
+        return Ok(None);
+    }
+    let email = identity.email.as_str();
+    let found: Option<LegacyRow> = db::query!(
+        tx,
+        "SELECT username, slug FROM \"user\" WHERE lower(email) = lower({email}) AND user_type = 'active'
+          ORDER BY id LIMIT 1"
+    )
+    .select_one_as()
+    .await?;
+    let Some(found) = found.filter(|row| row.username.starts_with(LEGACY_USERNAME_PREFIX)) else {
+        return Ok(None);
+    };
+    // SAFETY: Auth0 never verified the stored address, so this match is weaker than
+    // external_id; keep it visible.
+    tracing::warn!(slug = %found.slug, "linking legacy account by verified email");
+    by_username_in(tx, &found.username).await
+}
+
+#[derive(Debug, db::FromRow)]
+struct LegacyRow {
+    username: String,
+    slug: String,
+}
+
+/// Django's `adopt_legacy_account`: the Auth0-era account behind a first `WorkOS` sign-in takes
+/// the identity's username, so every later sign-in finds it directly.
+async fn adopt_legacy(
+    tx: &mut db::AnyTransaction<'_>,
+    identity: &Identity,
+    username: &str,
+) -> laravel::Result<Option<Account>> {
+    let Some(legacy) = find_legacy(tx, identity).await? else {
+        return Ok(None);
+    };
+    let id = legacy.id;
+    db::query!(tx, "UPDATE \"user\" SET username = {username} WHERE id = {id}")
+        .update()
+        .await?;
+    crate::note!(user_id = id, "legacy account linked to its WorkOS identity");
+    by_username_in(tx, username).await
 }
 
 async fn by_username(username: &str) -> laravel::Result<Option<Account>> {
@@ -279,17 +340,25 @@ pub(crate) async fn invite(invitation: &Invitation<'_>, now: i64) -> laravel::Re
 /// What a new account starts with.
 #[derive(Debug)]
 pub(crate) struct NewAccount<'a> {
-    pub(crate) info: &'a UserInfo,
+    pub(crate) identity: &'a Identity,
     pub(crate) age_band: &'a str,
+    /// False only for [`reject`]: the disabled account keeps none of the identity's personal
+    /// data, though the identity still finds an existing account by it.
     pub(crate) active: bool,
 }
 
-/// Django's `provision_user` (and, with `active` false, the first half of `reject_signup`):
-/// a claim token is redeemed first; else the identity's account is found, or created.
+/// Django's `complete_login` (and, with `active` false, the first half of `reject_signup`):
+/// the identity's account is found (an Auth0-era one adopted); a claim token is redeemed; else
+/// a new account is made.
 pub(crate) async fn provision(new: &NewAccount<'_>, claim_token: &str, now: i64) -> laravel::Result<Provisioned> {
-    let username = new.info.username();
+    let identity = new.identity;
+    let username = identity.username();
     write::transaction_with_attempts(WRITE_ATTEMPTS, async |tx| {
         lock_identity(tx, &username).await?;
+        let found = match by_username_in(tx, &username).await? {
+            Some(account) => Some(account),
+            None => adopt_legacy(tx, identity, &username).await?,
+        };
         let mut claim = None;
         if !claim_token.is_empty() {
             let (outcome, account) = redeem(tx, claim_token, &username, new.age_band).await?;
@@ -302,29 +371,30 @@ pub(crate) async fn provision(new: &NewAccount<'_>, claim_token: &str, now: i64)
                 });
             }
         }
-        if let Some(account) = by_username_in(tx, &username).await? {
+        if let Some(account) = found {
             return Ok(Provisioned {
                 account,
                 claim,
                 email_conflict: false,
             });
         }
-        let email_conflict = email_unavailable(tx, &new.info.email, now, None).await?;
+        let blank = Identity::default();
+        let data = if new.active { identity } else { &blank };
+        let email_conflict = email_unavailable(tx, &data.email, now, None).await?;
         let (email, verified) = if email_conflict {
             ("", false)
         } else {
-            (
-                new.info.email.as_str(),
-                !new.info.email.is_empty() && new.info.email_verified,
-            )
+            (data.email.as_str(), !data.email.is_empty() && data.email_verified)
         };
-        let slug = unique_slug(tx, &slugify(&username)).await?;
+        // NOTE: the slug is unique table-wide, so a connected or anonymous row can own the one
+        // the provider id slugifies to; uniquifying also caps it to the column width.
+        let slug = unique_slug(tx, &identity.provider_user_id).await?;
         let password = unusable_password();
         let joined = crate::http::context::stored(
             laravel::time::Timestamp::from_second(now).unwrap_or(laravel::time::Timestamp::MIN),
         );
-        let name = new.info.display_name().unwrap_or_default();
-        let picture = new.info.picture.as_str();
+        let name = data.display_name();
+        let picture = data.avatar_url();
         let band = new.age_band;
         let active = new.active;
         let revision = crate::dialect::DjangoUuid::random();
@@ -356,12 +426,9 @@ pub(crate) async fn provision(new: &NewAccount<'_>, claim_token: &str, now: i64)
 
 /// Django's `reject_signup`: an under-13 answer leaves the identity a disabled account, so a
 /// later sign-in cannot skip the question.
-pub(crate) async fn reject(info: &UserInfo, now: i64) -> laravel::Result<()> {
+pub(crate) async fn reject(identity: &Identity, now: i64) -> laravel::Result<()> {
     let new = NewAccount {
-        info: &UserInfo {
-            sub: info.sub.clone(),
-            ..UserInfo::default()
-        },
+        identity,
         age_band: UNKNOWN,
         active: false,
     };
@@ -383,31 +450,30 @@ pub(crate) async fn reject(info: &UserInfo, now: i64) -> laravel::Result<()> {
 /// An email-shaped stored name gives way to the claim; a chosen one stays. A verified stored
 /// address is the person's choice and stays; a claim for an address another account holds is
 /// dropped; a new address clears a pending change.
-pub(crate) async fn sync_identity(account: &Account, info: &UserInfo, now: i64) -> laravel::Result<()> {
+pub(crate) async fn sync_identity(account: &Account, identity: &Identity, now: i64) -> laravel::Result<()> {
     let user_id = account.id;
     let slug = account.slug.as_str();
     write::transaction_with_attempts(WRITE_ATTEMPTS, async |tx| {
-        lock_identity(tx, &info.username()).await?;
-        if !info.picture.is_empty() && info.picture != account.avatar_url {
-            let picture = info.picture.as_str();
+        lock_identity(tx, &identity.username()).await?;
+        let picture = identity.avatar_url();
+        if !picture.is_empty() && picture != account.avatar_url {
             db::query!(tx, "UPDATE \"user\" SET avatar_url = {picture} WHERE id = {user_id}")
                 .update()
                 .await?;
         }
         let stored_name = account.name.trim();
-        if let Some(name) = info.display_name()
-            && (stored_name.is_empty() || looks_like_email(stored_name))
-        {
+        let name = identity.display_name();
+        if !name.is_empty() && (stored_name.is_empty() || looks_like_email(stored_name)) {
             db::query!(tx, "UPDATE \"user\" SET name = {name} WHERE id = {user_id}")
                 .update()
                 .await?;
         }
-        let claim = info.email.as_str();
+        let claim = identity.email.as_str();
         if claim.is_empty() {
             return Ok(());
         }
         if claim == account.email {
-            if info.email_verified && !account.email_verified {
+            if identity.email_verified && !account.email_verified {
                 db::query!(tx, "UPDATE \"user\" SET email_verified = TRUE WHERE id = {user_id}")
                     .update()
                     .await?;
@@ -418,7 +484,7 @@ pub(crate) async fn sync_identity(account: &Account, info: &UserInfo, now: i64) 
         if keep_stored || email_unavailable(tx, claim, now, Some(slug)).await? {
             return Ok(());
         }
-        let verified = info.email_verified;
+        let verified = identity.email_verified;
         db::query!(
             tx,
             "UPDATE \"user\" SET email = {claim}, email_verified = {verified}, pending_email = '' WHERE id = {user_id}"

@@ -83,7 +83,7 @@ export async function toggleBookmark(session: Session): Promise<void> {
     if (response.status === 401) {
       paint(session, previous);
       const next = encodeURIComponent(globalThis.location.pathname + globalThis.location.search);
-      globalThis.location.assign(`/crowd/auth0/do/login?next=${next}`);
+      globalThis.location.assign(`/crowd/auth/do/login?next=${next}`);
       return;
     }
     if (!response.ok) {

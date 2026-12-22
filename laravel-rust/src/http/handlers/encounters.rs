@@ -853,7 +853,7 @@ pub(crate) async fn show(Params(code): Params<String>, request: Request) -> lara
         google_url,
         outlook_url,
         login_url: format!(
-            "/crowd/auth0/do/login?next={}",
+            "/crowd/auth/do/login?next={}",
             encode_next(&format!("/e/{}/", row.share_code))
         ),
         share_url,

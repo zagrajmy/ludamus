@@ -82,7 +82,7 @@ pub(crate) fn routes(route: &mut Router) {
     public_routes(route);
     crowd_routes(route);
     sphere_mail_routes(route);
-    auth0_routes(route);
+    auth_routes(route);
 
     panel_routes(route);
     sales_and_tools_routes(route);
@@ -913,15 +913,15 @@ fn mcp_routes(route: &mut Router) {
     route.post("/panel/event/{slug}/settings/mcp/", mcp::event_token_mint);
 }
 
-/// Django's `web:crowd:auth0:*` URLs: sign-in, its callback, the first sign-in's age
-/// question, and sign-out.
-fn auth0_routes(route: &mut Router) {
-    use crate::http::handlers::auth0;
-    route.get("/crowd/auth0/do/login", auth0::login);
-    route.get("/crowd/auth0/do/login/callback", auth0::callback);
-    route.get("/crowd/auth0/signup/age", auth0::signup_age);
-    route.post("/crowd/auth0/signup/age", auth0::submit_signup_age);
-    route.get("/crowd/auth0/do/logout", auth0::logout);
-    route.post("/crowd/auth0/do/logout", auth0::logout);
-    route.get("/crowd/auth0/do/logout/redirect", auth0::logout_redirect);
+/// Django's `web:crowd:auth:*` URLs: sign-in, its callback, the first sign-in's age question,
+/// and sign-out.
+fn auth_routes(route: &mut Router) {
+    use crate::http::handlers::auth;
+    route.get("/crowd/auth/do/login", auth::login);
+    route.get("/crowd/auth/do/login/callback", auth::callback);
+    route.get("/crowd/auth/signup/age", auth::signup_age);
+    route.post("/crowd/auth/signup/age", auth::submit_signup_age);
+    route.get("/crowd/auth/do/logout", auth::logout);
+    route.post("/crowd/auth/do/logout", auth::logout);
+    route.get("/crowd/auth/do/logout/redirect", auth::logout_redirect);
 }

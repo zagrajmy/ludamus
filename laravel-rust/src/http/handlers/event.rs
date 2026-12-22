@@ -2106,7 +2106,7 @@ async fn roster(context: &Context, event: &EventRow, code: Option<&str>) -> lara
         },
         report_url: format!("/report/?url={}", form_encode(&session_url)),
         login_url: format!(
-            "/crowd/auth0/do/login?next=/event/{}/%3Fsession%3D{session_id}",
+            "/crowd/auth/do/login?next=/event/{}/%3Fsession%3D{session_id}",
             event.slug
         ),
         footer,
