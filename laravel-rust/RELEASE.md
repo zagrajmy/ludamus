@@ -21,7 +21,7 @@ it. Where something was not checked, it says so.
 | --- | --- | --- | --- |
 | 1 | Runs on Postgres 16, as production does. | Done. `Cargo.toml` enables `database-postgres`; CI's `gates` job runs every integration test on Postgres 16 (`TEST_POSTGRES_URL`) and the e2e matrix runs every spec on Postgres as well as SQLite. | `.github/workflows/laravel-rust.yml`, `tests/support/mod.rs` |
 | 2 | Every page and action users reach has a Rust route. | Not done. Done for routes, not for what the pages hold. `PARITY.md` compares Django's resolver with `src/routes/web.rs` one route and method at a time: none is missing, and the routes not carried over are the Django admin, htmx partials the React pages replaced, and legacy redirects. That count is of routes, not of what each page does: behaviour is what the Playwright suite (row 11) and the code review of 19 December checked. The review found two features missing inside ported pages, both ported since: +N guests on the enroll page, and the board's tag filter and listing header image. A comparison of page contents with Django's templates and client scripts then found about 80 more differences, about 40 of them missing features; see [Missing inside ported pages](#missing-inside-ported-pages). What the review left open is listed under [Open review findings](#open-review-findings). | `PARITY.md`, `scripts/parity.mjs`, `src/routes/web.rs` |
-| 3 | Every reaction Django runs after a write, and every periodic sweep, runs here. | Done. `PARITY.md` lists every sweep, DBOS workflow, `on_commit` hook and signal receiver of Django against `Job` and `Sweep`: none is missing. `rust_job` runs mail, announcement fan-out, offer expiry, chat membership and revocation, staff thread posts, Stripe refunds, promotional mail, fault reports, the Konwencik export and the sweeps in `Job::kind`. Encounter mails (with ICS), the shadowban signup notice, listing-changed notices, and the party-enrolled and seat-held notices run here; encounter mail bodies match Django's for 32 of 32 compared cases. A job that runs longer than its lease renews it, so a second worker does not run it again. | `src/jobs.rs`, `src/encounter_mail.rs`, `tests/jobs.rs` (`a_renewed_lease_…`) |
+| 3 | Every reaction Django runs after a write, and every periodic sweep, runs here. | Done. `PARITY.md` lists every sweep, DBOS workflow, `on_commit` hook and signal receiver of Django against `Job` and `Sweep`: none is missing. `rust_job` runs mail, announcement fan-out, offer expiry, chat membership and revocation, staff thread posts, Stripe refunds, promotional mail, fault reports, the Konwencik export and the sweeps in `Job::kind`. Encounter mails (with ICS), the shadowban signup notice, listing-changed notices, and the party-enrolled and seat-held notices run here; encounter mail bodies match Django's for 32 of 32 compared cases. A job that runs longer than its lease renews it, so a second worker does not run it again. | `src/jobs/`, `src/encounter_mail.rs`, `tests/jobs.rs` (`a_renewed_lease_…`) |
 | 4 | Sign-in works without Django. | Done. Auth0 login, callback and logout; sessions in Django's `django_session`, signed with `SECRET_KEY`. | `tests/auth0_callback.rs` |
 | 5 | Behind Cloudflare and the reverse proxy: right client IP, scheme and host. | Done. `CF-Connecting-IP` for the client; production trusts `X-Forwarded-Proto` and, as `USE_X_FORWARDED_HOST`, `X-Forwarded-Host`; a host outside `ALLOWED_HOSTS` gets 400. | `tests/production.rs` (`a_host_outside_allowed_hosts_…`) |
 | 6 | Uploaded media in production storage. | Done. With `GS_BUCKET_NAME`, `GS_CREDENTIALS_JSON` and `GS_LOCATION` set, uploads go to the same bucket, object names (`GS_LOCATION/<name>`), content types and public URLs as django-storages, over the GCS JSON API. Checked against a local fake of that API, not against Google. | `src/gcs.rs`, `tests/media.rs` |
@@ -30,7 +30,7 @@ it. Where something was not checked, it says so.
 | 9 | Builds without the Django tree. | Not done. The image build still copies Django's client scripts and `locale/` (`vite.config.ts`, `scripts/catalog.mjs`). | `docker/rust.Dockerfile` |
 | 10 | Wizard state survives more than one instance. | Not done. The framework's own session (wizard state, CSRF token) is in files on a volume, so one instance only, as Coolify runs today. | `docker/compose/rust.prod.yaml` (`sessions_volume`) |
 | 11 | The Playwright suite passes against this server alone. | Done in CI. The `e2e` jobs run the whole suite against this server on SQLite and on Postgres 16, four shards each; all eight pass on the branch head. Playwright retries a failed test twice in CI, so a test that passes on a retry does not fail the job. | CI `e2e` jobs, `harness/e2e.ts` |
-| 12 | Admin work has a home. | Done. `PARITY.md` lists each add, change, delete and list of Django's admin against a maintainer MCP tool: none is missing (permission groups and fields only sign-in writes are not carried over). Beside the tools for staff, superuser and active flags, team roles, notices, chat reports and statements of reasons, `records.rs` answers `list_*`, `create_*` and `update_*` for the models no page edits, and `deletes.rs` has `soft_delete`, `restore_deleted`, `preview_hard_delete` and `hard_delete`; a hard delete also removes the media files and chat rooms the rows leave behind. | `src/mcp/tools/`, `src/cascade.rs`, `tests/mcp.rs` |
+| 12 | Admin work has a home. | Done. `PARITY.md` lists each add, change, delete and list of Django's admin against a maintainer MCP tool: none is missing (permission groups and fields only sign-in writes are not carried over). Beside the tools for staff, superuser and active flags, team roles, notices, chat reports and statements of reasons, `records/` answers `list_*`, `create_*` and `update_*` for the models no page edits, and `deletes.rs` has `soft_delete`, `restore_deleted`, `preview_hard_delete` and `hard_delete`; a hard delete also removes the media files and chat rooms the rows leave behind. | `src/mcp/tools/`, `src/cascade.rs`, `tests/mcp.rs` |
 | 13 | Every production setting is honoured or refused by name. | Done, with the mismatches listed under [Production settings](#production-settings). The server reads Django's env file and will not start on a setting it cannot honour, naming the variable, never its value. | `src/django_env.rs`, `tests/production.rs` |
 | 14 | Cookies match Django's byte for byte. | Done for `sessionid`, `csrftoken`'s flags on `XSRF-TOKEN`, `django_language` and `ludamus.privacy` under production settings. The framework also sets its own `zagrajmy_session`. | `src/django_cookie.rs`, `tests/production.rs` |
 | 15 | `/healthz/` answers as Django's does. | Done. `SELECT 1`, kept 5 s, `{"status":"ok"}` or 503 `{"status":"error"}`, `never_cache`, no HTTPS redirect, `ALLOWED_HOSTS` still applies. | `src/http/handlers/healthz.rs`, `tests/server.rs` |
@@ -52,11 +52,11 @@ a test. Still open:
   test needs port 13714 free, so it fails beside a running sidecar.
 - **The OAuth code store runs `CREATE TABLE IF NOT EXISTS` on every token
   call.** Token calls are rare; it stays as it is.
-- **Structure:** business rules live in HTTP handler files that jobs, MCP
-  tools and console commands import; more than ten files are over 1,000 lines;
-  several helpers exist in drifting copies (notification inserts, avatar
-  URL expressions, email validators). None is a known bug. They make the
-  next bug more likely.
+- **Structure:** some business rules live in HTTP handler files that jobs,
+  MCP tools and console commands import (seats and waitlist promotion have
+  moved out, to `src/seats.rs` and `src/promotion.rs`); several helpers exist
+  in drifting copies (notification inserts, avatar URL expressions, email
+  validators). None is a known bug. They make the next bug more likely.
 
 ### Missing inside ported pages
 
@@ -170,7 +170,7 @@ and the equivalent here:
 | `downloadvendor`, `collectstatic` | Not needed: the image carries its built assets and Django's static files |
 | `compilemessages` (image build) | `npm run build:ssr` builds the catalog from `django.po` |
 | `gunicorn` | `zagrajmy-rust serve`; the image's command, `node scripts/container.mjs`, runs it with the SSR sidecar beside it |
-| DBOS schedules (`expire_offers`, reminders, sweeps) | In-process sweeps in `src/jobs.rs`; under `SCHEDULER_MODE=cron`, `zagrajmy-rust expire_offers` and the rest by Django's names |
+| DBOS schedules (`expire_offers`, reminders, sweeps) | In-process sweeps in `src/jobs/`; under `SCHEDULER_MODE=cron`, `zagrajmy-rust expire_offers` and the rest by Django's names |
 | `import_tags`, `monthly_active_recipients` | `zagrajmy-rust import_tags <file> [--force]`, `zagrajmy-rust monthly_active_recipients` |
 
 ## Rollout
@@ -383,7 +383,7 @@ Workers' real calls through it; a sphere flip under real traffic.
   `user:staff`) bring the staff case threads in step, and switching an
   account off takes back its chat passes.
 - **Django's management commands** (`gates/cli`). Their periodic work is a
-  sweep in `src/jobs.rs` or a console command (`PARITY.md`, Management commands).
+  sweep in `src/jobs/` or a console command (`PARITY.md`, Management commands).
 - **`SERVE_ROUTES` and the shadow stage** of the earlier plan. The proxy
   to Django is back, for the rollout only: which backend answers is decided
   per sphere by the flag, not by a route list, and nothing is sent to both.

@@ -612,17 +612,17 @@ src/routes/web.rs.
 ## Scheduled and after-commit work
 
 Sweeps, DBOS workflows, `on_commit` hooks and signal receivers, against `Job`
-and `Sweep` in src/jobs.rs.
+and `Sweep` in src/jobs/kinds.rs.
 
 | Django | Status | Where / why |
 | --- | --- | --- |
 | `signal src/ludamus/gates/web/django/templatetags/vite_tags.py:request_started->reset_emitted_assets` | not needed | Django template asset bookkeeping; Vite assets are served by the Rust build |
 | `on_commit src/ludamus/inits/dbos_scheduler.py:post` | ported | `src/http/handlers/staff_thread.rs` a job enqueued in the write's transaction runs after it commits |
-| `on_commit src/ludamus/inits/dbos_scheduler.py:schedule` | ported | `src/jobs.rs` a job enqueued in the write's transaction runs after it commits |
+| `on_commit src/ludamus/inits/dbos_scheduler.py:schedule` | ported | `src/jobs/kinds.rs` a job enqueued in the write's transaction runs after it commits |
 | `on_commit src/ludamus/inits/dbos_scheduler.py:schedule_fanout` | ported | `src/http/handlers/sphere_announcements.rs` |
-| `on_commit src/ludamus/inits/parley.py:deliver` | ported | `src/jobs.rs` a job enqueued in the write's transaction runs after it commits |
+| `on_commit src/ludamus/inits/parley.py:deliver` | ported | `src/jobs/kinds.rs` a job enqueued in the write's transaction runs after it commits |
 | `on_commit src/ludamus/inits/parley.py:post` | ported | `src/http/handlers/staff_thread.rs` a job enqueued in the write's transaction runs after it commits |
-| `on_commit src/ludamus/inits/parley.py:schedule` | ported | `src/jobs.rs` a job enqueued in the write's transaction runs after it commits |
+| `on_commit src/ludamus/inits/parley.py:schedule` | ported | `src/jobs/kinds.rs` a job enqueued in the write's transaction runs after it commits |
 | `on_commit src/ludamus/links/db/django/encounter_invites.py:send` | ported | `src/http/handlers/crowd_email.rs` the mail is a job enqueued in the write's transaction |
 | `on_commit src/ludamus/links/db/django/moderation_mail.py:_send_after_commit` | ported | `src/http/handlers/crowd_email.rs` the mail is a job enqueued in the write's transaction |
 | `on_commit src/ludamus/links/db/django/moderation_mail.py:send_reply` | ported | `src/http/handlers/crowd_email.rs` the mail is a job enqueued in the write's transaction |
@@ -632,20 +632,20 @@ and `Sweep` in src/jobs.rs.
 | `on_commit src/ludamus/links/db/django/repositories/storage.py:delete_stored_file_on_commit` | ported | `src/uploads.rs` a replaced upload's old file is removed once the write commits |
 | `on_commit src/ludamus/links/db/django/tickets.py:_send_after_commit` | ported | `src/http/handlers/crowd_email.rs` the mail is a job enqueued in the write's transaction |
 | `signal src/ludamus/links/analytics/apps.py:got_request_exception->report_request_exception` | ported | `src/analytics.rs` |
-| `sweep announcement_fanout_sweep` (`inits/sweeps.py`) | ported | `src/jobs.rs (Sweep)` |
-| `sweep case_mail_forget_tick` (`inits/sweeps.py`) | ported | `src/jobs.rs (Sweep)` |
-| `sweep encounter_invitee_purge_tick` (`inits/sweeps.py`) | ported | `src/jobs.rs (Sweep)` |
-| `sweep expire_offers_sweep` (`inits/sweeps.py`) | ported | `src/jobs.rs (Sweep)` |
-| `sweep konwencik_export_tick` (`inits/sweeps.py`) | ported | `src/jobs.rs (Sweep)` |
-| `sweep listing_close_tick` (`inits/sweeps.py`) | ported | `src/jobs.rs (Sweep)` |
-| `sweep parley_report_copy_forget_tick` (`inits/sweeps.py`) | ported | `src/jobs.rs (Sweep)` |
-| `sweep printables_reminders_tick` (`inits/sweeps.py`) | ported | `src/jobs.rs (Sweep)` |
-| `sweep sphere_announcements_tick` (`inits/sweeps.py`) | ported | `src/jobs.rs (Sweep)` |
-| `sweep verification_reminders_tick` (`inits/sweeps.py`) | ported | `src/jobs.rs (Sweep)` |
-| `workflow _expire_offer_workflow` (`inits/dbos_scheduler.py`) | ported | `src/http/handlers/enroll.rs` |
+| `sweep announcement_fanout_sweep` (`inits/sweeps.py`) | ported | `src/jobs/kinds.rs (Sweep)` |
+| `sweep case_mail_forget_tick` (`inits/sweeps.py`) | ported | `src/jobs/kinds.rs (Sweep)` |
+| `sweep encounter_invitee_purge_tick` (`inits/sweeps.py`) | ported | `src/jobs/kinds.rs (Sweep)` |
+| `sweep expire_offers_sweep` (`inits/sweeps.py`) | ported | `src/jobs/kinds.rs (Sweep)` |
+| `sweep konwencik_export_tick` (`inits/sweeps.py`) | ported | `src/jobs/kinds.rs (Sweep)` |
+| `sweep listing_close_tick` (`inits/sweeps.py`) | ported | `src/jobs/kinds.rs (Sweep)` |
+| `sweep parley_report_copy_forget_tick` (`inits/sweeps.py`) | ported | `src/jobs/kinds.rs (Sweep)` |
+| `sweep printables_reminders_tick` (`inits/sweeps.py`) | ported | `src/jobs/kinds.rs (Sweep)` |
+| `sweep sphere_announcements_tick` (`inits/sweeps.py`) | ported | `src/jobs/kinds.rs (Sweep)` |
+| `sweep verification_reminders_tick` (`inits/sweeps.py`) | ported | `src/jobs/kinds.rs (Sweep)` |
+| `workflow _expire_offer_workflow` (`inits/dbos_scheduler.py`) | ported | `src/http/handlers/enroll/seating.rs` |
 | `workflow _fanout_announcement_workflow` (`inits/dbos_scheduler.py`) | ported | `src/http/handlers/sphere_announcements.rs` |
-| `workflow _parley_membership_workflow` (`inits/dbos_scheduler.py`) | ported | `src/jobs.rs` |
-| `workflow _parley_revocation_workflow` (`inits/dbos_scheduler.py`) | ported | `src/jobs.rs` |
+| `workflow _parley_membership_workflow` (`inits/dbos_scheduler.py`) | ported | `src/jobs/kinds.rs` |
+| `workflow _parley_revocation_workflow` (`inits/dbos_scheduler.py`) | ported | `src/jobs/kinds.rs` |
 | `workflow _staff_thread_workflow` (`inits/dbos_scheduler.py`) | ported | `src/http/handlers/staff_thread.rs` |
 
 ## Mails and notifications
@@ -672,17 +672,17 @@ that writes or sends it.
 | `notification listing_changed` (`pacts/notifications.py`) | ported | `src/http/handlers/board_edit.rs` |
 | `notification listing_declined` (`pacts/notifications.py`) | ported | `src/http/handlers/board_responses.rs` |
 | `notification listing_interested` (`pacts/notifications.py`) | ported | `src/http/handlers/board_responses.rs` |
-| `notification listing_not_chosen` (`pacts/notifications.py`) | ported | `src/jobs.rs` |
+| `notification listing_not_chosen` (`pacts/notifications.py`) | ported | `src/jobs/sweeps.rs` |
 | `notification offer_expired` (`pacts/notifications.py`) | ported | `src/http/handlers/offers.rs` |
-| `notification party_enrolled` (`pacts/notifications.py`) | ported | `src/http/handlers/enroll.rs` |
+| `notification party_enrolled` (`pacts/notifications.py`) | ported | `src/http/handlers/enroll/seating.rs` |
 | `notification party_invite` (`pacts/notifications.py`) | ported | `src/http/handlers/board_responses.rs` |
-| `notification party_seat_held` (`pacts/notifications.py`) | ported | `src/http/handlers/enroll.rs` |
-| `notification printables_ready` (`pacts/notifications.py`) | ported | `src/jobs.rs` |
+| `notification party_seat_held` (`pacts/notifications.py`) | ported | `src/http/handlers/enroll/seating.rs` |
+| `notification printables_ready` (`pacts/notifications.py`) | ported | `src/jobs/sweeps.rs` |
 | `notification proposal_accepted` (`pacts/notifications.py`) | ported | `src/http/handlers/accept.rs` |
 | `notification shadowbanned_signup` (`pacts/notifications.py`) | ported | `src/shadowban_notice.rs` |
 | `notification sphere_event_published` (`pacts/notifications.py`) | ported | `src/http/handlers/sphere_mail.rs` |
 | `notification waitlist_offer` (`pacts/notifications.py`) | ported | `src/http/handlers/offers.rs` |
-| `notification waitlist_promoted` (`pacts/notifications.py`) | ported | `src/http/handlers/enroll.rs` |
+| `notification waitlist_promoted` (`pacts/notifications.py`) | ported | `src/promotion.rs` |
 
 ## Management commands
 
@@ -1163,34 +1163,34 @@ action, against the MCP tool that does it on the maintainer endpoint.
 | `admin AgendaItem list` (`agenda_item`) | ported | `src/mcp/tools/record_models.rs` list_agenda_items |
 | `admin ContentNotice action decide_notices` (`content_notice`) | ported | `src/mcp/tools/mod.rs` decide_notice |
 | `admin ContentNotice delete` (`content_notice`) | ported | `src/mcp/tools/deletes.rs` hard_delete |
-| `admin ContentNotice list` (`content_notice`) | ported | `src/mcp/tools/records.rs` list_content_notices |
-| `admin DomainEnrollmentConfig add` (`domain_enrollment_config`) | ported | `src/mcp/tools/records.rs` create_domain_enrollment_config |
-| `admin DomainEnrollmentConfig change allowed_slots_per_user` (`domain_enrollment_config`) | ported | `src/mcp/tools/records.rs` update_domain_enrollment_config |
-| `admin DomainEnrollmentConfig change domain` (`domain_enrollment_config`) | ported | `src/mcp/tools/records.rs` update_domain_enrollment_config |
-| `admin DomainEnrollmentConfig change enrollment_config` (`domain_enrollment_config`) | ported | `src/mcp/tools/records.rs` update_domain_enrollment_config |
+| `admin ContentNotice list` (`content_notice`) | ported | `src/mcp/tools/records/models.rs` list_content_notices |
+| `admin DomainEnrollmentConfig add` (`domain_enrollment_config`) | ported | `src/mcp/tools/records/models.rs` create_domain_enrollment_config |
+| `admin DomainEnrollmentConfig change allowed_slots_per_user` (`domain_enrollment_config`) | ported | `src/mcp/tools/records/models.rs` update_domain_enrollment_config |
+| `admin DomainEnrollmentConfig change domain` (`domain_enrollment_config`) | ported | `src/mcp/tools/records/models.rs` update_domain_enrollment_config |
+| `admin DomainEnrollmentConfig change enrollment_config` (`domain_enrollment_config`) | ported | `src/mcp/tools/records/models.rs` update_domain_enrollment_config |
 | `admin DomainEnrollmentConfig delete` (`domain_enrollment_config`) | ported | `src/mcp/tools/deletes.rs` hard_delete |
-| `admin DomainEnrollmentConfig list` (`domain_enrollment_config`) | ported | `src/mcp/tools/records.rs` list_domain_enrollment_configs |
-| `admin Encounter add` (`encounter`) | ported | `src/mcp/tools/records.rs` create_encounter |
-| `admin Encounter change creator` (`encounter`) | ported | `src/mcp/tools/records.rs` update_encounter |
-| `admin Encounter change description` (`encounter`) | ported | `src/mcp/tools/records.rs` update_encounter |
-| `admin Encounter change end_time` (`encounter`) | ported | `src/mcp/tools/records.rs` update_encounter |
-| `admin Encounter change game` (`encounter`) | ported | `src/mcp/tools/records.rs` update_encounter |
+| `admin DomainEnrollmentConfig list` (`domain_enrollment_config`) | ported | `src/mcp/tools/records/models.rs` list_domain_enrollment_configs |
+| `admin Encounter add` (`encounter`) | ported | `src/mcp/tools/records/models.rs` create_encounter |
+| `admin Encounter change creator` (`encounter`) | ported | `src/mcp/tools/records/models.rs` update_encounter |
+| `admin Encounter change description` (`encounter`) | ported | `src/mcp/tools/records/models.rs` update_encounter |
+| `admin Encounter change end_time` (`encounter`) | ported | `src/mcp/tools/records/models.rs` update_encounter |
+| `admin Encounter change game` (`encounter`) | ported | `src/mcp/tools/records/models.rs` update_encounter |
 | `admin Encounter change header_image` (`encounter`) | ported | `src/mcp/tools/mod.rs` set_admin_image |
 | `admin Encounter change header_image_original_name` (`encounter`) | ported | `src/mcp/tools/mod.rs` set_admin_image |
-| `admin Encounter change is_public` (`encounter`) | ported | `src/mcp/tools/records.rs` update_encounter |
-| `admin Encounter change max_participants` (`encounter`) | ported | `src/mcp/tools/records.rs` update_encounter |
-| `admin Encounter change place` (`encounter`) | ported | `src/mcp/tools/records.rs` update_encounter |
-| `admin Encounter change share_code` (`encounter`) | ported | `src/mcp/tools/records.rs` update_encounter |
-| `admin Encounter change sphere` (`encounter`) | ported | `src/mcp/tools/records.rs` update_encounter |
-| `admin Encounter change start_time` (`encounter`) | ported | `src/mcp/tools/records.rs` update_encounter |
-| `admin Encounter change title` (`encounter`) | ported | `src/mcp/tools/records.rs` update_encounter |
+| `admin Encounter change is_public` (`encounter`) | ported | `src/mcp/tools/records/models.rs` update_encounter |
+| `admin Encounter change max_participants` (`encounter`) | ported | `src/mcp/tools/records/models.rs` update_encounter |
+| `admin Encounter change place` (`encounter`) | ported | `src/mcp/tools/records/models.rs` update_encounter |
+| `admin Encounter change share_code` (`encounter`) | ported | `src/mcp/tools/records/models.rs` update_encounter |
+| `admin Encounter change sphere` (`encounter`) | ported | `src/mcp/tools/records/models.rs` update_encounter |
+| `admin Encounter change start_time` (`encounter`) | ported | `src/mcp/tools/records/models.rs` update_encounter |
+| `admin Encounter change title` (`encounter`) | ported | `src/mcp/tools/records/models.rs` update_encounter |
 | `admin Encounter delete` (`encounter`) | ported | `src/mcp/tools/deletes.rs` hard_delete |
-| `admin Encounter list` (`encounter`) | ported | `src/mcp/tools/records.rs` list_encounters |
-| `admin EncounterRSVP add` (`encounter_rsvp`) | ported | `src/mcp/tools/records.rs` create_encounter_rsvp |
-| `admin EncounterRSVP change encounter` (`encounter_rsvp`) | ported | `src/mcp/tools/records.rs` update_encounter_rsvp |
-| `admin EncounterRSVP change user` (`encounter_rsvp`) | ported | `src/mcp/tools/records.rs` update_encounter_rsvp |
+| `admin Encounter list` (`encounter`) | ported | `src/mcp/tools/records/models.rs` list_encounters |
+| `admin EncounterRSVP add` (`encounter_rsvp`) | ported | `src/mcp/tools/records/models.rs` create_encounter_rsvp |
+| `admin EncounterRSVP change encounter` (`encounter_rsvp`) | ported | `src/mcp/tools/records/models.rs` update_encounter_rsvp |
+| `admin EncounterRSVP change user` (`encounter_rsvp`) | ported | `src/mcp/tools/records/models.rs` update_encounter_rsvp |
 | `admin EncounterRSVP delete` (`encounter_rsvp`) | ported | `src/mcp/tools/deletes.rs` hard_delete |
-| `admin EncounterRSVP list` (`encounter_rsvp`) | ported | `src/mcp/tools/records.rs` list_encounter_rsvps |
+| `admin EncounterRSVP list` (`encounter_rsvp`) | ported | `src/mcp/tools/records/models.rs` list_encounter_rsvps |
 | `admin EnrollmentConfig add` (`enrollment_config`) | ported | `src/mcp/tools/mod.rs` create_enrollment_config |
 | `admin EnrollmentConfig change allow_anonymous_enrollment` (`enrollment_config`) | ported | `src/mcp/tools/mod.rs` update_enrollment_config |
 | `admin EnrollmentConfig change banner_text` (`enrollment_config`) | ported | `src/mcp/tools/mod.rs` update_enrollment_config |
@@ -1234,50 +1234,50 @@ action, against the MCP tool that does it on the maintainer endpoint.
 | `admin EventProposalSettings change event` (`event_proposal_settings`) | ported | `src/mcp/tools/record_models.rs` move_proposal_settings |
 | `admin EventProposalSettings delete` (`event_proposal_settings`) | ported | `src/mcp/tools/deletes.rs` hard_delete |
 | `admin EventProposalSettings list` (`event_proposal_settings`) | ported | `src/mcp/tools/record_models.rs` list_proposal_settings |
-| `admin ExternalTool add` (`external_tool`) | ported | `src/mcp/tools/records.rs` create_external_tool |
-| `admin ExternalTool change allowed_domains` (`external_tool`) | ported | `src/mcp/tools/records.rs` update_external_tool |
-| `admin ExternalTool change is_active` (`external_tool`) | ported | `src/mcp/tools/records.rs` update_external_tool |
-| `admin ExternalTool change name` (`external_tool`) | ported | `src/mcp/tools/records.rs` update_external_tool |
-| `admin ExternalTool change slug` (`external_tool`) | ported | `src/mcp/tools/records.rs` update_external_tool |
-| `admin ExternalTool change url` (`external_tool`) | ported | `src/mcp/tools/records.rs` update_external_tool |
+| `admin ExternalTool add` (`external_tool`) | ported | `src/mcp/tools/records/models.rs` create_external_tool |
+| `admin ExternalTool change allowed_domains` (`external_tool`) | ported | `src/mcp/tools/records/models.rs` update_external_tool |
+| `admin ExternalTool change is_active` (`external_tool`) | ported | `src/mcp/tools/records/models.rs` update_external_tool |
+| `admin ExternalTool change name` (`external_tool`) | ported | `src/mcp/tools/records/models.rs` update_external_tool |
+| `admin ExternalTool change slug` (`external_tool`) | ported | `src/mcp/tools/records/models.rs` update_external_tool |
+| `admin ExternalTool change url` (`external_tool`) | ported | `src/mcp/tools/records/models.rs` update_external_tool |
 | `admin ExternalTool delete` (`external_tool`) | ported | `src/mcp/tools/deletes.rs` hard_delete |
-| `admin ExternalTool list` (`external_tool`) | ported | `src/mcp/tools/records.rs` list_external_tools |
+| `admin ExternalTool list` (`external_tool`) | ported | `src/mcp/tools/records/models.rs` list_external_tools |
 | `admin Facilitator add` (`facilitator`) | ported | `src/mcp/tools/mod.rs` find_or_create_facilitator |
-| `admin Facilitator change accreditation_type` (`facilitator`) | ported | `src/mcp/tools/records.rs` update_facilitator |
-| `admin Facilitator change deleted_at` (`facilitator`) | ported | `src/mcp/tools/records.rs` update_facilitator |
-| `admin Facilitator change display_name` (`facilitator`) | ported | `src/mcp/tools/records.rs` update_facilitator |
-| `admin Facilitator change event` (`facilitator`) | ported | `src/mcp/tools/records.rs` update_facilitator |
-| `admin Facilitator change guild` (`facilitator`) | ported | `src/mcp/tools/records.rs` update_facilitator |
-| `admin Facilitator change ident` (`facilitator`) | ported | `src/mcp/tools/records.rs` update_facilitator |
-| `admin Facilitator change internal_comment` (`facilitator`) | ported | `src/mcp/tools/records.rs` update_facilitator |
-| `admin Facilitator change is_collective` (`facilitator`) | ported | `src/mcp/tools/records.rs` update_facilitator |
-| `admin Facilitator change organizer` (`facilitator`) | ported | `src/mcp/tools/records.rs` update_facilitator |
-| `admin Facilitator change slug` (`facilitator`) | ported | `src/mcp/tools/records.rs` update_facilitator |
-| `admin Facilitator change user` (`facilitator`) | ported | `src/mcp/tools/records.rs` update_facilitator |
+| `admin Facilitator change accreditation_type` (`facilitator`) | ported | `src/mcp/tools/records/models.rs` update_facilitator |
+| `admin Facilitator change deleted_at` (`facilitator`) | ported | `src/mcp/tools/records/models.rs` update_facilitator |
+| `admin Facilitator change display_name` (`facilitator`) | ported | `src/mcp/tools/records/models.rs` update_facilitator |
+| `admin Facilitator change event` (`facilitator`) | ported | `src/mcp/tools/records/models.rs` update_facilitator |
+| `admin Facilitator change guild` (`facilitator`) | ported | `src/mcp/tools/records/models.rs` update_facilitator |
+| `admin Facilitator change ident` (`facilitator`) | ported | `src/mcp/tools/records/models.rs` update_facilitator |
+| `admin Facilitator change internal_comment` (`facilitator`) | ported | `src/mcp/tools/records/models.rs` update_facilitator |
+| `admin Facilitator change is_collective` (`facilitator`) | ported | `src/mcp/tools/records/models.rs` update_facilitator |
+| `admin Facilitator change organizer` (`facilitator`) | ported | `src/mcp/tools/records/models.rs` update_facilitator |
+| `admin Facilitator change slug` (`facilitator`) | ported | `src/mcp/tools/records/models.rs` update_facilitator |
+| `admin Facilitator change user` (`facilitator`) | ported | `src/mcp/tools/records/models.rs` update_facilitator |
 | `admin Facilitator delete` (`facilitator`) | ported | `src/mcp/tools/deletes.rs` hard_delete |
 | `admin Facilitator list` (`facilitator`) | ported | `src/mcp/tools/mod.rs` list_facilitators |
 | `admin ParleyReport action decide_chat_reports` (`parley_report`) | ported | `src/mcp/tools/mod.rs` decide_chat_report |
 | `admin ParleyReport action delete_reported_messages` (`parley_report`) | ported | `src/mcp/tools/mod.rs` delete_reported_messages |
 | `admin ParleyReport add` (`parley_report`) | ported | `src/mcp/tools/record_models.rs` create_chat_report |
 | `admin ParleyReport delete` (`parley_report`) | ported | `src/mcp/tools/deletes.rs` hard_delete |
-| `admin ParleyReport list` (`parley_report`) | ported | `src/mcp/tools/records.rs` list_chat_reports |
-| `admin PayoutAccount add` (`payout_account`) | ported | `src/mcp/tools/records.rs` create_payout_account |
-| `admin PayoutAccount change sphere` (`payout_account`) | ported | `src/mcp/tools/records.rs` update_payout_account |
+| `admin ParleyReport list` (`parley_report`) | ported | `src/mcp/tools/records/models.rs` list_chat_reports |
+| `admin PayoutAccount add` (`payout_account`) | ported | `src/mcp/tools/records/models.rs` create_payout_account |
+| `admin PayoutAccount change sphere` (`payout_account`) | ported | `src/mcp/tools/records/models.rs` update_payout_account |
 | `admin PayoutAccount delete` (`payout_account`) | ported | `src/mcp/tools/deletes.rs` hard_delete |
-| `admin PayoutAccount list` (`payout_account`) | ported | `src/mcp/tools/records.rs` list_payout_accounts |
+| `admin PayoutAccount list` (`payout_account`) | ported | `src/mcp/tools/records/models.rs` list_payout_accounts |
 | `admin ProposalCategory add` (`proposal_category`) | ported | `src/mcp/tools/mod.rs` create_proposal_category |
-| `admin ProposalCategory change asks_availability` (`proposal_category`) | ported | `src/mcp/tools/records.rs` update_proposal_category |
-| `admin ProposalCategory change description` (`proposal_category`) | ported | `src/mcp/tools/records.rs` update_proposal_category |
-| `admin ProposalCategory change durations` (`proposal_category`) | ported | `src/mcp/tools/records.rs` update_proposal_category |
-| `admin ProposalCategory change end_time` (`proposal_category`) | ported | `src/mcp/tools/records.rs` update_proposal_category |
-| `admin ProposalCategory change event` (`proposal_category`) | ported | `src/mcp/tools/records.rs` update_proposal_category |
-| `admin ProposalCategory change max_participants_limit` (`proposal_category`) | ported | `src/mcp/tools/records.rs` update_proposal_category |
-| `admin ProposalCategory change min_participants_limit` (`proposal_category`) | ported | `src/mcp/tools/records.rs` update_proposal_category |
-| `admin ProposalCategory change name` (`proposal_category`) | ported | `src/mcp/tools/records.rs` update_proposal_category |
-| `admin ProposalCategory change offer_claim_window` (`proposal_category`) | ported | `src/mcp/tools/records.rs` update_proposal_category |
-| `admin ProposalCategory change promotion_mode` (`proposal_category`) | ported | `src/mcp/tools/records.rs` update_proposal_category |
-| `admin ProposalCategory change slug` (`proposal_category`) | ported | `src/mcp/tools/records.rs` update_proposal_category |
-| `admin ProposalCategory change start_time` (`proposal_category`) | ported | `src/mcp/tools/records.rs` update_proposal_category |
+| `admin ProposalCategory change asks_availability` (`proposal_category`) | ported | `src/mcp/tools/records/models.rs` update_proposal_category |
+| `admin ProposalCategory change description` (`proposal_category`) | ported | `src/mcp/tools/records/models.rs` update_proposal_category |
+| `admin ProposalCategory change durations` (`proposal_category`) | ported | `src/mcp/tools/records/models.rs` update_proposal_category |
+| `admin ProposalCategory change end_time` (`proposal_category`) | ported | `src/mcp/tools/records/models.rs` update_proposal_category |
+| `admin ProposalCategory change event` (`proposal_category`) | ported | `src/mcp/tools/records/models.rs` update_proposal_category |
+| `admin ProposalCategory change max_participants_limit` (`proposal_category`) | ported | `src/mcp/tools/records/models.rs` update_proposal_category |
+| `admin ProposalCategory change min_participants_limit` (`proposal_category`) | ported | `src/mcp/tools/records/models.rs` update_proposal_category |
+| `admin ProposalCategory change name` (`proposal_category`) | ported | `src/mcp/tools/records/models.rs` update_proposal_category |
+| `admin ProposalCategory change offer_claim_window` (`proposal_category`) | ported | `src/mcp/tools/records/models.rs` update_proposal_category |
+| `admin ProposalCategory change promotion_mode` (`proposal_category`) | ported | `src/mcp/tools/records/models.rs` update_proposal_category |
+| `admin ProposalCategory change slug` (`proposal_category`) | ported | `src/mcp/tools/records/models.rs` update_proposal_category |
+| `admin ProposalCategory change start_time` (`proposal_category`) | ported | `src/mcp/tools/records/models.rs` update_proposal_category |
 | `admin ProposalCategory delete` (`proposal_category`) | ported | `src/mcp/tools/deletes.rs` hard_delete |
 | `admin ProposalCategory list` (`proposal_category`) | ported | `src/mcp/tools/mod.rs` list_proposal_categories |
 | `admin Session add` (`session`) | ported | `src/mcp/tools/mod.rs` create_session |
@@ -1307,11 +1307,11 @@ action, against the MCP tool that does it on the maintainer endpoint.
 | `admin Session inline SessionFieldValue.field` (`session_field_value`) | ported | `src/mcp/tools/mod.rs` set_session_field_value |
 | `admin Session inline SessionFieldValue.value` (`session_field_value`) | ported | `src/mcp/tools/mod.rs` set_session_field_value |
 | `admin Session list` (`session`) | ported | `src/mcp/tools/mod.rs` list_sessions |
-| `admin Site add` (`django_site`) | ported | `src/mcp/tools/records.rs` create_site |
-| `admin Site change domain` (`django_site`) | ported | `src/mcp/tools/records.rs` update_site |
-| `admin Site change name` (`django_site`) | ported | `src/mcp/tools/records.rs` update_site |
+| `admin Site add` (`django_site`) | ported | `src/mcp/tools/records/models.rs` create_site |
+| `admin Site change domain` (`django_site`) | ported | `src/mcp/tools/records/models.rs` update_site |
+| `admin Site change name` (`django_site`) | ported | `src/mcp/tools/records/models.rs` update_site |
 | `admin Site delete` (`django_site`) | ported | `src/mcp/tools/deletes.rs` hard_delete |
-| `admin Site list` (`django_site`) | ported | `src/mcp/tools/records.rs` list_sites |
+| `admin Site list` (`django_site`) | ported | `src/mcp/tools/records/models.rs` list_sites |
 | `admin Space add` (`space`) | ported | `src/mcp/tools/mod.rs` create_space |
 | `admin Space change capacity` (`space`) | ported | `src/mcp/tools/mod.rs` update_space |
 | `admin Space change description` (`space`) | ported | `src/mcp/tools/mod.rs` update_space |
@@ -1330,49 +1330,49 @@ action, against the MCP tool that does it on the maintainer endpoint.
 | `admin Sphere change event_cover_buttons_at_bottom` (`sphere`) | ported | `src/mcp/tools/mod.rs` update_sphere_settings |
 | `admin Sphere change logo` (`sphere`) | ported | `src/mcp/tools/mod.rs` set_sphere_logo |
 | `admin Sphere change logo_original_name` (`sphere`) | ported | `src/mcp/tools/mod.rs` set_sphere_logo |
-| `admin Sphere change name` (`sphere`) | ported | `src/mcp/tools/records.rs` update_sphere |
+| `admin Sphere change name` (`sphere`) | ported | `src/mcp/tools/records/models.rs` update_sphere |
 | `admin Sphere change parley_enabled` (`sphere`) | ported | `src/mcp/tools/mod.rs` update_sphere_settings |
 | `admin Sphere change parley_events_enabled` (`sphere`) | ported | `src/mcp/tools/mod.rs` update_sphere_settings |
 | `admin Sphere change parley_organizers_enabled` (`sphere`) | ported | `src/mcp/tools/mod.rs` update_sphere_settings |
 | `admin Sphere change require_session_space` (`sphere`) | ported | `src/mcp/tools/mod.rs` update_sphere_settings |
-| `admin Sphere change site` (`sphere`) | ported | `src/mcp/tools/records.rs` update_sphere |
+| `admin Sphere change site` (`sphere`) | ported | `src/mcp/tools/records/models.rs` update_sphere |
 | `admin Sphere change visibility` (`sphere`) | ported | `src/mcp/tools/mod.rs` update_sphere_settings |
 | `admin Sphere delete` (`sphere`) | ported | `src/mcp/tools/deletes.rs` hard_delete |
 | `admin Sphere inline SphereMembership.role` (`sphere_managers`) | ported | `src/mcp/tools/mod.rs` set_sphere_role |
 | `admin Sphere inline SphereMembership.sphere` (`sphere_managers`) | ported | `src/mcp/tools/mod.rs` set_sphere_role |
 | `admin Sphere inline SphereMembership.user` (`sphere_managers`) | ported | `src/mcp/tools/mod.rs` set_sphere_role |
 | `admin Sphere list` (`sphere`) | ported | `src/mcp/tools/mod.rs` list_spheres |
-| `admin SpherePlan add` (`sphere_plan`) | ported | `src/mcp/tools/records.rs` create_sphere_plan |
-| `admin SpherePlan change paid_until` (`sphere_plan`) | ported | `src/mcp/tools/records.rs` update_sphere_plan |
-| `admin SpherePlan change source` (`sphere_plan`) | ported | `src/mcp/tools/records.rs` update_sphere_plan |
-| `admin SpherePlan change sphere` (`sphere_plan`) | ported | `src/mcp/tools/records.rs` update_sphere_plan |
-| `admin SpherePlan change stripe_customer_id` (`sphere_plan`) | ported | `src/mcp/tools/records.rs` update_sphere_plan |
-| `admin SpherePlan change stripe_subscription_id` (`sphere_plan`) | ported | `src/mcp/tools/records.rs` update_sphere_plan |
-| `admin SpherePlan change technical_partner` (`sphere_plan`) | ported | `src/mcp/tools/records.rs` update_sphere_plan |
-| `admin SpherePlan change ticket_fee_bps` (`sphere_plan`) | ported | `src/mcp/tools/records.rs` update_sphere_plan |
-| `admin SpherePlan change yearly_price` (`sphere_plan`) | ported | `src/mcp/tools/records.rs` update_sphere_plan |
+| `admin SpherePlan add` (`sphere_plan`) | ported | `src/mcp/tools/records/models.rs` create_sphere_plan |
+| `admin SpherePlan change paid_until` (`sphere_plan`) | ported | `src/mcp/tools/records/models.rs` update_sphere_plan |
+| `admin SpherePlan change source` (`sphere_plan`) | ported | `src/mcp/tools/records/models.rs` update_sphere_plan |
+| `admin SpherePlan change sphere` (`sphere_plan`) | ported | `src/mcp/tools/records/models.rs` update_sphere_plan |
+| `admin SpherePlan change stripe_customer_id` (`sphere_plan`) | ported | `src/mcp/tools/records/models.rs` update_sphere_plan |
+| `admin SpherePlan change stripe_subscription_id` (`sphere_plan`) | ported | `src/mcp/tools/records/models.rs` update_sphere_plan |
+| `admin SpherePlan change technical_partner` (`sphere_plan`) | ported | `src/mcp/tools/records/models.rs` update_sphere_plan |
+| `admin SpherePlan change ticket_fee_bps` (`sphere_plan`) | ported | `src/mcp/tools/records/models.rs` update_sphere_plan |
+| `admin SpherePlan change yearly_price` (`sphere_plan`) | ported | `src/mcp/tools/records/models.rs` update_sphere_plan |
 | `admin SpherePlan delete` (`sphere_plan`) | ported | `src/mcp/tools/deletes.rs` hard_delete |
-| `admin SpherePlan list` (`sphere_plan`) | ported | `src/mcp/tools/records.rs` list_sphere_plans |
+| `admin SpherePlan list` (`sphere_plan`) | ported | `src/mcp/tools/records/models.rs` list_sphere_plans |
 | `admin StatementOfReasons delete` (`statement_of_reasons`) | ported | `src/mcp/tools/deletes.rs` hard_delete |
-| `admin StatementOfReasons list` (`statement_of_reasons`) | ported | `src/mcp/tools/records.rs` list_statements_of_reasons |
-| `admin Tag add` (`tag`) | ported | `src/mcp/tools/records.rs` create_tag |
-| `admin Tag change category` (`tag`) | ported | `src/mcp/tools/records.rs` update_tag |
-| `admin Tag change name` (`tag`) | ported | `src/mcp/tools/records.rs` update_tag |
-| `admin Tag change parent` (`tag`) | ported | `src/mcp/tools/records.rs` update_tag |
-| `admin Tag change slug` (`tag`) | ported | `src/mcp/tools/records.rs` update_tag |
+| `admin StatementOfReasons list` (`statement_of_reasons`) | ported | `src/mcp/tools/records/models.rs` list_statements_of_reasons |
+| `admin Tag add` (`tag`) | ported | `src/mcp/tools/records/models.rs` create_tag |
+| `admin Tag change category` (`tag`) | ported | `src/mcp/tools/records/models.rs` update_tag |
+| `admin Tag change name` (`tag`) | ported | `src/mcp/tools/records/models.rs` update_tag |
+| `admin Tag change parent` (`tag`) | ported | `src/mcp/tools/records/models.rs` update_tag |
+| `admin Tag change slug` (`tag`) | ported | `src/mcp/tools/records/models.rs` update_tag |
 | `admin Tag delete` (`tag`) | ported | `src/mcp/tools/deletes.rs` hard_delete |
-| `admin Tag list` (`tag`) | ported | `src/mcp/tools/records.rs` list_tags |
-| `admin TagCategory add` (`tag_category`) | ported | `src/mcp/tools/records.rs` create_tag_category |
-| `admin TagCategory change name` (`tag_category`) | ported | `src/mcp/tools/records.rs` update_tag_category |
-| `admin TagCategory change slug` (`tag_category`) | ported | `src/mcp/tools/records.rs` update_tag_category |
+| `admin Tag list` (`tag`) | ported | `src/mcp/tools/records/models.rs` list_tags |
+| `admin TagCategory add` (`tag_category`) | ported | `src/mcp/tools/records/models.rs` create_tag_category |
+| `admin TagCategory change name` (`tag_category`) | ported | `src/mcp/tools/records/models.rs` update_tag_category |
+| `admin TagCategory change slug` (`tag_category`) | ported | `src/mcp/tools/records/models.rs` update_tag_category |
 | `admin TagCategory delete` (`tag_category`) | ported | `src/mcp/tools/deletes.rs` hard_delete |
-| `admin TagCategory list` (`tag_category`) | ported | `src/mcp/tools/records.rs` list_tag_categories |
+| `admin TagCategory list` (`tag_category`) | ported | `src/mcp/tools/records/models.rs` list_tag_categories |
 | `admin TicketOrder add` (`ticket_order`) | ported | `src/mcp/tools/record_models.rs` create_ticket_order |
-| `admin TicketOrder change claim_mailed_at` (`ticket_order`) | ported | `src/mcp/tools/records.rs` update_ticket_order |
-| `admin TicketOrder change guest_client` (`ticket_order`) | ported | `src/mcp/tools/records.rs` update_ticket_order |
-| `admin TicketOrder change reference` (`ticket_order`) | ported | `src/mcp/tools/records.rs` update_ticket_order |
+| `admin TicketOrder change claim_mailed_at` (`ticket_order`) | ported | `src/mcp/tools/records/models.rs` update_ticket_order |
+| `admin TicketOrder change guest_client` (`ticket_order`) | ported | `src/mcp/tools/records/models.rs` update_ticket_order |
+| `admin TicketOrder change reference` (`ticket_order`) | ported | `src/mcp/tools/records/models.rs` update_ticket_order |
 | `admin TicketOrder delete` (`ticket_order`) | ported | `src/mcp/tools/deletes.rs` hard_delete |
-| `admin TicketOrder list` (`ticket_order`) | ported | `src/mcp/tools/records.rs` list_ticket_orders |
+| `admin TicketOrder list` (`ticket_order`) | ported | `src/mcp/tools/records/models.rs` list_ticket_orders |
 | `admin TicketType add` (`ticket_type`) | ported | `src/mcp/tools/mod.rs` create_ticket_type |
 | `admin TicketType change currency` (`ticket_type`) | ported | `src/mcp/tools/record_models.rs` admin_update_ticket_type |
 | `admin TicketType change description` (`ticket_type`) | ported | `src/mcp/tools/mod.rs` update_ticket_type |
@@ -1390,34 +1390,34 @@ action, against the MCP tool that does it on the maintainer endpoint.
 | `admin User action send_statement_of_reasons` (`user`) | ported | `src/mcp/tools/mod.rs` send_statement_of_reasons |
 | `admin User add` (`user`) | ported | `src/mcp/tools/mod.rs` create_user |
 | `admin User change age_band` (`user`) | ported | `src/mcp/tools/mod.rs` set_user_age_band |
-| `admin User change avatar_source` (`user`) | ported | `src/mcp/tools/records.rs` update_user |
-| `admin User change avatar_url` (`user`) | ported | `src/mcp/tools/records.rs` update_user |
-| `admin User change claim_token` (`user`) | ported | `src/mcp/tools/records.rs` update_user |
-| `admin User change discord_username` (`user`) | ported | `src/mcp/tools/records.rs` update_user |
-| `admin User change email` (`user`) | ported | `src/mcp/tools/records.rs` update_user |
-| `admin User change email_verification_sent_at` (`user`) | ported | `src/mcp/tools/records.rs` update_user |
-| `admin User change email_verified` (`user`) | ported | `src/mcp/tools/records.rs` update_user |
+| `admin User change avatar_source` (`user`) | ported | `src/mcp/tools/records/models.rs` update_user |
+| `admin User change avatar_url` (`user`) | ported | `src/mcp/tools/records/models.rs` update_user |
+| `admin User change claim_token` (`user`) | ported | `src/mcp/tools/records/models.rs` update_user |
+| `admin User change discord_username` (`user`) | ported | `src/mcp/tools/records/models.rs` update_user |
+| `admin User change email` (`user`) | ported | `src/mcp/tools/records/models.rs` update_user |
+| `admin User change email_verification_sent_at` (`user`) | ported | `src/mcp/tools/records/models.rs` update_user |
+| `admin User change email_verified` (`user`) | ported | `src/mcp/tools/records/models.rs` update_user |
 | `admin User change is_active` (`user`) | ported | `src/mcp/tools/mod.rs` set_user_active |
 | `admin User change is_staff` (`user`) | ported | `src/mcp/tools/mod.rs` set_user_staff |
 | `admin User change is_superuser` (`user`) | ported | `src/mcp/tools/mod.rs` set_user_superuser |
-| `admin User change language` (`user`) | ported | `src/mcp/tools/records.rs` update_user |
-| `admin User change manager` (`user`) | ported | `src/mcp/tools/records.rs` update_user |
-| `admin User change name` (`user`) | ported | `src/mcp/tools/records.rs` update_user |
-| `admin User change pending_email` (`user`) | ported | `src/mcp/tools/records.rs` update_user |
-| `admin User change slug` (`user`) | ported | `src/mcp/tools/records.rs` update_user |
-| `admin User change uploaded_avatar` (`user`) | ported | `src/mcp/tools/records.rs` update_user |
-| `admin User change user_type` (`user`) | ported | `src/mcp/tools/records.rs` update_user |
-| `admin User change username` (`user`) | ported | `src/mcp/tools/records.rs` update_user |
+| `admin User change language` (`user`) | ported | `src/mcp/tools/records/models.rs` update_user |
+| `admin User change manager` (`user`) | ported | `src/mcp/tools/records/models.rs` update_user |
+| `admin User change name` (`user`) | ported | `src/mcp/tools/records/models.rs` update_user |
+| `admin User change pending_email` (`user`) | ported | `src/mcp/tools/records/models.rs` update_user |
+| `admin User change slug` (`user`) | ported | `src/mcp/tools/records/models.rs` update_user |
+| `admin User change uploaded_avatar` (`user`) | ported | `src/mcp/tools/records/models.rs` update_user |
+| `admin User change user_type` (`user`) | ported | `src/mcp/tools/records/models.rs` update_user |
+| `admin User change username` (`user`) | ported | `src/mcp/tools/records/models.rs` update_user |
 | `admin User delete` (`user`) | ported | `src/mcp/tools/deletes.rs` hard_delete |
 | `admin User list` (`user`) | ported | `src/mcp/tools/mod.rs` find_users |
-| `admin UserEnrollmentConfig add` (`user_enrollment_config`) | ported | `src/mcp/tools/records.rs` create_user_enrollment_config |
-| `admin UserEnrollmentConfig change allowed_slots` (`user_enrollment_config`) | ported | `src/mcp/tools/records.rs` update_user_enrollment_config |
-| `admin UserEnrollmentConfig change enrollment_config` (`user_enrollment_config`) | ported | `src/mcp/tools/records.rs` update_user_enrollment_config |
-| `admin UserEnrollmentConfig change fetched_from_api` (`user_enrollment_config`) | ported | `src/mcp/tools/records.rs` update_user_enrollment_config |
-| `admin UserEnrollmentConfig change last_check` (`user_enrollment_config`) | ported | `src/mcp/tools/records.rs` update_user_enrollment_config |
-| `admin UserEnrollmentConfig change user_email` (`user_enrollment_config`) | ported | `src/mcp/tools/records.rs` update_user_enrollment_config |
+| `admin UserEnrollmentConfig add` (`user_enrollment_config`) | ported | `src/mcp/tools/records/models.rs` create_user_enrollment_config |
+| `admin UserEnrollmentConfig change allowed_slots` (`user_enrollment_config`) | ported | `src/mcp/tools/records/models.rs` update_user_enrollment_config |
+| `admin UserEnrollmentConfig change enrollment_config` (`user_enrollment_config`) | ported | `src/mcp/tools/records/models.rs` update_user_enrollment_config |
+| `admin UserEnrollmentConfig change fetched_from_api` (`user_enrollment_config`) | ported | `src/mcp/tools/records/models.rs` update_user_enrollment_config |
+| `admin UserEnrollmentConfig change last_check` (`user_enrollment_config`) | ported | `src/mcp/tools/records/models.rs` update_user_enrollment_config |
+| `admin UserEnrollmentConfig change user_email` (`user_enrollment_config`) | ported | `src/mcp/tools/records/models.rs` update_user_enrollment_config |
 | `admin UserEnrollmentConfig delete` (`user_enrollment_config`) | ported | `src/mcp/tools/deletes.rs` hard_delete |
-| `admin UserEnrollmentConfig list` (`user_enrollment_config`) | ported | `src/mcp/tools/records.rs` list_user_enrollment_configs |
+| `admin UserEnrollmentConfig list` (`user_enrollment_config`) | ported | `src/mcp/tools/records/models.rs` list_user_enrollment_configs |
 
 ## Account deletion cascade
 
@@ -1509,7 +1509,7 @@ module that makes the same calls.
 | Django | Status | Where / why |
 | --- | --- | --- |
 | `outbound gates/cli/django/management/commands/downloadvendor.py` (`requests`) | not needed | fetches Django's vendored static files at build time; the Rust build bundles its own |
-| `outbound inits/dbos_scheduler.py` (`requests`) | not needed | reads `requests.HTTPError` to tell a retryable job failure; Rust's jobs retry in `src/jobs.rs` |
+| `outbound inits/dbos_scheduler.py` (`requests`) | not needed | reads `requests.HTTPError` to tell a retryable job failure; Rust's jobs retry in `src/jobs/mod.rs` |
 | `outbound edges/settings.py` (`google`) | ported | `src/gcs.rs` media on Google Cloud Storage (`GS_*`) |
 | `outbound gates/web/django/user/auth0_client.py` (`authlib`) | ported | `src/auth0.rs` Auth0 sign-in: the code exchange and the ID token check |
 | `outbound links/analytics/log_shipping.py` (`opentelemetry`) | ported | `src/log_shipping.rs` wide events and INFO+ records to PostHog Logs over OTLP/HTTP, tail-sampled (src/log_shipping.rs) |
