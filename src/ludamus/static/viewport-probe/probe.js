@@ -3,6 +3,7 @@
 const readout = document.getElementById("readout");
 const scroller = document.getElementById("app-scroll");
 const footer = document.getElementById("footer");
+const fixedBottom = document.getElementById("fixed-bottom");
 const rows = document.getElementById("rows");
 const ruler = document.getElementById("ruler");
 
@@ -19,6 +20,18 @@ for (let y = 0; y <= 1400; y += 50) {
   ruler.append(tick);
 }
 
+// Links rather than buttons: viewport-fit is only sure to apply on a fresh load.
+for (const link of document.querySelectorAll("[data-switch]")) {
+  const { switch: name, value } = link.dataset;
+  const params = new URLSearchParams(location.search);
+  const isOn = name === "extend" ? params.has(name) : (params.get(name) ?? "") === value;
+  if (isOn) link.setAttribute("aria-current", "true");
+  if (name === "extend" && !isOn) params.set(name, "1");
+  else if (value) params.set(name, value);
+  else params.delete(name);
+  link.href = `?${params}`;
+}
+
 const round = (n) => Math.round(n * 10) / 10;
 const rect = (el) => el.getBoundingClientRect();
 
@@ -32,19 +45,24 @@ const iosVersion = () => {
   return m ? `${m[1]}.${m[2]}${m[3] ? `.${m[3]}` : ""}` : "not iOS?";
 };
 
+// Meta's in-app browsers sign the user agent with FBAN/FBAV; Instagram by name.
+const inApp = () => /FBAN\/\w+|FBAV|Instagram/.exec(navigator.userAgent)?.[0] ?? "no";
+
 const measure = () => {
   const vv = window.visualViewport;
   const shell = rect(scroller);
+  const viewportBottom = rect(fixedBottom).bottom;
   const footerBottom = rect(footer).bottom;
   const standalone =
     window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
   readout.textContent = [
-    `iOS ${iosVersion()}  standalone=${standalone}  dpr=${window.devicePixelRatio}`,
+    `iOS ${iosVersion()}  in-app=${inApp()}  standalone=${standalone}  dpr=${window.devicePixelRatio}`,
     `screen ${screen.width}x${screen.height}  inner ${window.innerWidth}x${window.innerHeight}  outer ${window.outerHeight}`,
     `visualViewport h=${vv ? round(vv.height) : "n/a"} top=${vv ? round(vv.offsetTop) : "n/a"} scale=${vv ? vv.scale : "n/a"}`,
     `html.clientHeight ${document.documentElement.clientHeight}  body.clientHeight ${document.body.clientHeight}`,
     probes(),
     `shell top=${round(shell.top)} bottom=${round(shell.bottom)} h=${round(shell.height)}`,
+    `scroller bottom vs fixed bottom:0 (y=${round(viewportBottom)}) → ${round(shell.bottom - viewportBottom)}px (negative = cut short)`,
     `#app-scroll clientH=${scroller.clientHeight} scrollH=${scroller.scrollHeight} scrollTop=${round(scroller.scrollTop)}`,
     `toolbar cover (footer ::after) ${getComputedStyle(footer, "::after").height}`,
     `page end (footer bottom) at y=${round(footerBottom)}  vs innerHeight ${window.innerHeight}  → ${round(window.innerHeight - footerBottom)}px of room below it`,
