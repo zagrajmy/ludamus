@@ -7,6 +7,7 @@ import { byTop, fieldNamed, listBox, listSwipeVerdict, optionNodes, rowsInBox } 
 import { fetchReadyPage, namesFrom } from "./page";
 import {
   centreOf,
+  centreOnScreen,
   describeNode,
   labelOf,
   medianShift,
@@ -40,6 +41,8 @@ const MIN_VISIBLE_ROWS = 3;
 const SWIPE_DURATION_MS = 250;
 const SETTLE_MS = 800;
 const WAIT_MS = 15_000;
+const MAX_SCROLL_GESTURES = 4;
+const SCROLL_GESTURE_PX = 300;
 const LABELS_IN_ERROR = 30;
 const KEYBOARD = /keyboard/i;
 const shotsDir = `${process.env.RUNNER_TEMP ?? "/tmp"}/ios-shots`;
@@ -153,6 +156,35 @@ const describeList = (state: ListState): string =>
   `box=${describeBox(state.box)} shown=${describeRows(state.shown)} ` +
   `rendered=${describeRows(byTop(placed(state.options)))}`;
 
+// The event's cover leaves the button below the fold, where a tap at its
+// centre lands on nothing.
+const scrollToFilters = async (): Promise<Rect> => {
+  for (let gestures = 0; ; gestures += 1) {
+    const { rect, screen } = await waitFor(
+      `The ${JSON.stringify(FILTERS_LABEL)} button`,
+      (snapshot) => {
+        const button = snapshot.nodes.find((node) => labelOf(node) === FILTERS_LABEL);
+        return button
+          ? { rect: rectOf(button, "the Filters button"), screen: viewportOf(snapshot) }
+          : null;
+      },
+    );
+    if (centreOnScreen(rect, screen)) return rect;
+    if (gestures === MAX_SCROLL_GESTURES) {
+      throw new Error(
+        `The Filters button is still off screen after ${gestures} scroll gestures: ` +
+          `y=${Math.round(rect.y)} on a ${Math.round(screen.height)}pt screen.`,
+      );
+    }
+    await client.interactions.scroll({
+      ...deviceOptions,
+      direction: "down",
+      pixels: SCROLL_GESTURE_PX,
+    });
+    await wait(SETTLE_MS);
+  }
+};
+
 let issue: string | null = null;
 
 beforeAll(async () => {
@@ -168,11 +200,7 @@ beforeAll(async () => {
   console.log(`Opening Safari at ${eventUrl.toString()}...`);
   await openUrl(eventUrl.toString(), { expectedLabels: [FILTERS_LABEL], scope: FILTERS_LABEL });
 
-  const filters = await waitFor(
-    `The ${JSON.stringify(FILTERS_LABEL)} button`,
-    (snapshot) => snapshot.nodes.find((node) => labelOf(node) === FILTERS_LABEL) ?? null,
-  );
-  await tapCentre(rectOf(filters, "the Filters button"), "the Filters button");
+  await tapCentre(await scrollToFilters(), "the Filters button");
 
   const field = await waitFor(
     `The ${JSON.stringify(HOST_FIELD_LABEL)} field`,

@@ -111,6 +111,7 @@ def mock_event_info() -> EventInfo:
         is_proposal_active=True,
         is_published=True,
         name="Design Preview Event",
+        pk=1,
         session_count=12,
         start_time=start,
         slug="design-preview",

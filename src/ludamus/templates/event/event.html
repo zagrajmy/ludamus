@@ -4,6 +4,7 @@
 {% load tessera %}
 {% load cfp_tags %}
 {% load date_tags %}
+{% load feed_tags %}
 {% load vite_tags %}
 {% load markdown_tags %}
 {% load schedule_tags %}
@@ -44,20 +45,18 @@
     {# restating main's gutter. #}
     <div class="relative mb-6 bg-bg-secondary max-sm:breakout sm:mb-8 sm:rounded-3xl sm:shadow-(--shadow-elevated) print:mb-4 print:shadow-none print:bg-transparent"
          data-event-hero>
-        {% if event.cover_image_url %}
-            {# NOTE: phones show the whole cover at its natural aspect ratio. From #}
-            {# sm upward, this becomes a fixed-height banner and crops vertically. #}
-            <div class="relative sm:h-72 print:hidden" data-event-cover>
-                {% blocktranslate with event_name=event.name asvar event_cover_alt %}Cover image for {{ event_name }}{% endblocktranslate %}
-                <img src="{{ event.cover_image_url }}"
-                     alt="{{ event_cover_alt }}"
-                     class="block h-auto w-full sm:h-full sm:rounded-t-3xl sm:object-cover">
-                {# On the gutter the body below keeps. #}
-                <div class="absolute right-4 sm:right-8 {% if current_sphere.event_cover_buttons_at_bottom %}bottom-4 sm:bottom-8{% else %}top-4 sm:top-8{% endif %}">
-                    {% include "event/_hero_tools.html" with maps_url=maps_url print_url=print_url on_cover=True horizontal=current_sphere.event_cover_buttons_at_bottom only %}
-                </div>
+        {# NOTE: phones show the whole cover at its natural aspect ratio. From #}
+        {# sm upward, this becomes a fixed-height banner and crops vertically. #}
+        <div class="relative sm:h-72 print:hidden" data-event-cover>
+            {% blocktranslate with event_name=event.name asvar event_cover_alt %}Cover image for {{ event_name }}{% endblocktranslate %}
+            <img src="{{ event.cover_image_url|cover_or_placeholder:event.pk }}"
+                 alt="{% if event.cover_image_url %}{{ event_cover_alt }}{% endif %}"
+                 class="block h-auto w-full sm:h-full sm:rounded-t-3xl sm:object-cover">
+            {# On the gutter the body below keeps. #}
+            <div class="absolute right-4 sm:right-8 {% if current_sphere.event_cover_buttons_at_bottom %}bottom-4 sm:bottom-8{% else %}top-4 sm:top-8{% endif %}">
+                {% include "event/_hero_tools.html" with maps_url=maps_url print_url=print_url horizontal=current_sphere.event_cover_buttons_at_bottom only %}
             </div>
-        {% endif %}
+        </div>
         <div class="px-4 py-6 sm:p-8 print:p-0">
             <div class="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-6">
                 <div class="flex-1 grid gap-y-5 lg:grid-cols-[1fr_auto] lg:gap-x-8">
@@ -169,11 +168,6 @@
                         {% if has_enrollable_sessions and not event.is_ended %}
                             {% translate "Sign up for sessions" as t_sign_up_sessions %}
                             {% tessera_button t_sign_up_sessions href="?enrollment=1#schedule-region" variant="secondary" size="lg" %}
-                        {% endif %}
-                        {# The hero tools have one home: the cover when there is #}
-                        {# one, this row when there is not. #}
-                        {% if not event.cover_image_url %}
-                            {% include "event/_hero_tools.html" with maps_url=maps_url print_url=print_url only %}
                         {% endif %}
                     </div>
                 </div>
