@@ -67,7 +67,10 @@ pub(crate) fn trusted_hosts(settings: &Deployment) -> Vec<String> {
 /// from the account and command menus on staging only.
 #[must_use]
 pub(crate) fn board_public(settings: &Deployment) -> bool {
-    matches!(settings.is_staging.trim().to_lowercase().as_str(), "true" | "on" | "ok" | "y" | "yes" | "1")
+    matches!(
+        settings.is_staging.trim().to_lowercase().as_str(),
+        "true" | "on" | "ok" | "y" | "yes" | "1"
+    )
 }
 
 #[must_use]
