@@ -54,6 +54,18 @@ jobs:
           ref: ${{ inputs.sha }}
           persist-credentials: false
 
+      # NOTE: main holds these workflows only so GitHub offers them for a
+      # manual run; the Rust server lives on the laravel-rust branch. A run
+      # from main stops here instead of failing in the image build.
+      - name: Refuse to build a commit without the Rust server
+        run: |
+          set -euo pipefail
+          if [ ! -f docker/rust.Dockerfile ]; then
+            echo "This commit has no docker/rust.Dockerfile." >&2
+            echo "Run the workflow from the laravel-rust branch, or pass a sha from it." >&2
+            exit 1
+          fi
+
       # NOTE: an Environment without the app's id would otherwise sync and
       # deploy to ".../applications//…", which Coolify answers with a 404
       # only after the image is built and pushed.
