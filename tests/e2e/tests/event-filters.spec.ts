@@ -186,15 +186,20 @@ test.describe("Event filter panel", () => {
     await page.goto("/event/autumn-open/");
 
     const trigger = page.getByRole("button", { exact: true, name: "Filters" });
+    const backdrop = page.locator("[data-filter-backdrop]");
+    // A backdrop left rendered while closed cuts the page off at Safari's toolbar.
+    await expect(backdrop).toBeHidden();
     await trigger.click();
+    await expect(backdrop).toBeVisible();
     await page.getByRole("button", { name: "Close filters" }).click();
     await expect(trigger).toHaveAttribute("aria-expanded", "false");
+    await expect(backdrop).toBeHidden();
 
     // The dialog stops short of the edges, which puts an "outside" back on the
     // screen — so tapping it has to mean what it looks like it means.
     await trigger.click();
     await expect(trigger).toHaveAttribute("aria-expanded", "true");
-    await page.locator("[data-filter-backdrop]").click({ position: { x: 5, y: 5 } });
+    await backdrop.click({ position: { x: 5, y: 5 } });
     await expect(trigger).toHaveAttribute("aria-expanded", "false");
 
     // And by Escape from inside the combobox, which is where a phone keyboard
