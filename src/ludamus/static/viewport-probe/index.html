@@ -107,6 +107,14 @@
 
             height: calc(100lvh + var(--shell-overrun));
         }
+
+        body:has(input:focus-visible) .app-shell {
+            --shell-tail: 42lvh;
+
+            box-sizing: border-box;
+            height: calc(100lvh + var(--shell-overrun, 0px) + var(--shell-tail));
+            padding-bottom: var(--shell-tail);
+        }
     }
 
     .extend .app-shell {
@@ -174,7 +182,7 @@
     .shell-bottom {
         position: absolute;
         right: 0;
-        bottom: 0;
+        bottom: var(--shell-tail, 0px);
         left: 0;
         height: 4px;
         background: #0050ff;
