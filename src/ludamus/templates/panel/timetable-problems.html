@@ -14,7 +14,7 @@
                 <h2 id="problems-conflicts" class="text-base font-semibold mb-3">{% translate "Conflicts" %}</h2>
                 {% if conflicts_grouped %}
                     {% for conflict_type, conflicts in conflicts_grouped.items %}
-                        <section class="mb-4 border-l-4 border-danger bg-bg-secondary rounded-lg p-4"
+                        <section class="mb-4 border border-danger-light bg-danger-bg rounded-lg p-4"
                                  aria-labelledby="problems-conflicts-{{ conflict_type }}">
                             <h3 id="problems-conflicts-{{ conflict_type }}"
                                 class="flex items-center gap-2 text-sm font-medium text-foreground-secondary mb-2">
@@ -42,7 +42,7 @@
                                             {% blocktranslate with name=conflict.facilitator_name title=conflict.session_title %}{{ name }} facilitates simultaneously: {{ title }}{% endblocktranslate %}
                                         {% endif %}
                                         {% if conflict.track_name %}
-                                            <span class="text-neutral-400">({% translate "track:" %} {{ conflict.track_name }})</span>
+                                            <span class="text-foreground-muted">({% translate "track:" %} {{ conflict.track_name }})</span>
                                         {% endif %}
                                     </li>
                                 {% endfor %}
