@@ -6,7 +6,8 @@ use laravel::inertia::{self, props};
 use laravel::prelude::*;
 
 use crate::http::context::Context;
-use crate::http::shell::{encode_next, set_title, shell};
+use crate::http::shell::{set_title, shell};
+use crate::percent;
 
 #[laravel::query]
 pub(crate) struct LoginQuery {
@@ -22,7 +23,7 @@ pub(crate) async fn show(Query(query): Query<LoginQuery>, request: Request) -> l
         .next
         .filter(|next| !next.is_empty())
         .unwrap_or_else(|| context.absolute_url());
-    let login = format!("/crowd/auth0/do/login?next={}", encode_next(&next));
+    let login = format!("/crowd/auth0/do/login?next={}", percent::path(&next));
     Ok(inertia::render("LoginRequired", props! { shell, login }).into_response())
 }
 
@@ -65,6 +66,6 @@ pub(crate) async fn auth_error(Query(query): Query<AuthErrorQuery>, request: Req
     }
     set_title(&context, &context.locale.t("Login failed"), true);
     let shell = shell(&context).await?;
-    let login = format!("/crowd/auth0/do/login?next={}", encode_next("/"));
+    let login = format!("/crowd/auth0/do/login?next={}", percent::path("/"));
     Ok(inertia::render("AuthError", props! { shell, login, tracking }).into_response())
 }

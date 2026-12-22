@@ -4,7 +4,6 @@
 //! offer and rolls the seat on. The token is the credential, so the claim page needs no
 //! sign-in.
 
-use crate::write;
 use laravel::db;
 use laravel::http::Redirect;
 use laravel::inertia::{self, props};
@@ -13,21 +12,17 @@ use laravel::time::Timestamp;
 use serde::Serialize;
 use ts_rs::TS;
 
-use crate::enrollment as rules;
+use crate::bell::{self, Bell};
 use crate::http::context::{Context, Locale, parse_stored, stored};
 use crate::http::handlers::crowd_dashboard::{self, Claim};
-use crate::http::handlers::enroll::{self, SessionRow};
 use crate::http::shell::{set_title, shell};
 use crate::jobs::{self, Job};
+use crate::seats::{self, SessionRow};
 use crate::stamp::Stamp;
+use crate::{enrollment as rules, promotion, write};
 
 /// Django's `mint_claim_token` length: `token_urlsafe(48)` is 64 characters.
 pub(crate) const TOKEN_LENGTH: usize = 64;
-const NOTIFICATION_TITLE_MAX_LENGTH: usize = 255;
-
-fn locale_of(language: &str) -> Locale {
-    if language == "en" { Locale::En } else { Locale::Pl }
-}
 
 /// Django's `date_format(localtime(...), "DATETIME_FORMAT")` in the reader's language.
 pub(crate) fn deadline_label(locale: Locale, at: Timestamp) -> String {
@@ -37,40 +32,6 @@ pub(crate) fn deadline_label(locale: Locale, at: Timestamp) -> String {
         Locale::Pl => "j E Y H:i",
     };
     crate::dates::render(locale, &at.to_zoned_datetime(zone), format)
-}
-
-#[derive(db::FromRow)]
-struct Reader {
-    language: String,
-}
-
-pub(crate) async fn language(user_id: i64) -> laravel::Result<Locale> {
-    let reader: Option<Reader> = db::query!("SELECT language FROM \"user\" WHERE id = {user_id}")
-        .select_one_as()
-        .await?;
-    Ok(reader.map_or(Locale::Pl, |reader| locale_of(&reader.language)))
-}
-
-/// One bell and, to a proven address, one mail (Django's `_deliver`), in the caller's
-/// transaction.
-pub(crate) async fn deliver(
-    recipient_id: i64,
-    kind: &str,
-    copy: (&str, &str),
-    url: &str,
-    payload: &str,
-) -> laravel::Result<()> {
-    let (title, body) = copy;
-    let title: String = title.chars().take(NOTIFICATION_TITLE_MAX_LENGTH).collect();
-    let now = stored(laravel::now().timestamp());
-    let payload = crate::dialect::JsonText(&payload);
-    db::query!(
-        "INSERT INTO notification (kind, title, body, url, payload, creation_time, read_at, recipient_id)
-         VALUES ({kind}, {title}, {body}, {url}, {payload}, {now}, NULL, {recipient_id})"
-    )
-    .insert()
-    .await?;
-    jobs::mail_account(recipient_id, &title, body, url).await
 }
 
 /// Django's `_offer` for one party: its rows are held under one claim token until `expires`,
@@ -111,7 +72,7 @@ pub(crate) async fn offer_party(
             continue;
         }
         told.push(recipient);
-        let locale = language(recipient).await?;
+        let locale = bell::language(recipient).await?;
         let deadline = deadline_label(locale, expires);
         let title = locale
             .t("A spot opened in %(session)s — claim it by %(deadline)s")
@@ -120,7 +81,18 @@ pub(crate) async fn offer_party(
         let body = locale
             .t("A spot opened up — claim it before %(deadline)s using the link below, or it will go to the next person on the waiting list.")
             .replace("%(deadline)s", &deadline);
-        deliver(recipient, "waitlist_offer", (&title, &body), &url, &payload).await?;
+        bell::deliver(
+            recipient,
+            Bell {
+                kind: "waitlist_offer",
+                title: &title,
+                body: &body,
+                url: &url,
+                payload: &payload,
+            },
+            &stored(laravel::now().timestamp()),
+        )
+        .await?;
     }
     jobs::enqueue_at(
         &Job::ExpireOffer {
@@ -174,8 +146,8 @@ async fn drop_rows(rows: &[OfferedRow]) -> laravel::Result<u64> {
 
 /// Rolls a session's freed seats on, as Django re-enters `fill_freed_seats`.
 async fn roll_on(session_id: i64) -> laravel::Result<()> {
-    if let Some((session, domain)) = enroll::read_session_anywhere(session_id).await? {
-        enroll::fill_freed_seats(&session, &domain).await?;
+    if let Some((session, domain)) = seats::read_session_anywhere(session_id).await? {
+        promotion::fill_freed_seats(&session, &domain).await?;
     }
     Ok(())
 }
@@ -207,7 +179,7 @@ pub(crate) async fn expire_offer(participation_id: i64, now: Timestamp) -> larav
     if drop_rows(&rows).await? == 0 {
         return Ok(0);
     }
-    let (title, slug, domain) = match enroll::read_session_anywhere(session_id).await? {
+    let (title, slug, domain) = match seats::read_session_anywhere(session_id).await? {
         Some((session, domain)) => (session.title, session.event_slug, domain),
         None => return Ok(rows.len()),
     };
@@ -227,14 +199,25 @@ pub(crate) async fn expire_offer(participation_id: i64, now: Timestamp) -> larav
             continue;
         }
         told.push(recipient);
-        let locale = language(recipient).await?;
+        let locale = bell::language(recipient).await?;
         let heading = locale
             .t("Your offer for %(session)s expired")
             .replace("%(session)s", &title);
         let body = locale.t(
             "The seat was not claimed in time and has been released. You can sign up again if you are still interested.",
         );
-        deliver(recipient, "offer_expired", (&heading, &body), &url, &payload).await?;
+        bell::deliver(
+            recipient,
+            Bell {
+                kind: "offer_expired",
+                title: &heading,
+                body: &body,
+                url: &url,
+                payload: &payload,
+            },
+            &stored(laravel::now().timestamp()),
+        )
+        .await?;
     }
     crate::note!(session_id, participation_id, dropped = rows.len(), "offer expired");
     roll_on(session_id).await?;
@@ -289,7 +272,7 @@ pub(crate) async fn show(Params(token): Params<String>, request: Request) -> lar
     let Some(first) = rows.first() else {
         return gone(&context);
     };
-    let Some((session, _)) = enroll::read_session_anywhere(first.session_id).await? else {
+    let Some((session, _)) = seats::read_session_anywhere(first.session_id).await? else {
         return gone(&context);
     };
     let deadline = first
@@ -313,21 +296,21 @@ pub(crate) async fn claim(Params(token): Params<String>, request: Request) -> la
     let now = context.now_stored();
     let session_id = offered_party(&token).await?.first().map(|row| row.session_id);
     let session = match session_id {
-        Some(session_id) => enroll::read_session_anywhere(session_id).await?,
+        Some(session_id) => seats::read_session_anywhere(session_id).await?,
         None => None,
     };
     let claim = match session.as_ref() {
         None => Claim::Gone,
         Some((session, _)) => {
             write::transaction(async |tx| {
-                enroll::lock_session(tx, session.id).await?;
+                seats::lock_session(tx, session.id).await?;
                 crowd_dashboard::claim_party(tx, session, &token, &now).await
             })
             .await?
         }
     };
     if let (Claim::Host | Claim::Conflict, Some((session, domain))) = (&claim, session.as_ref()) {
-        enroll::fill_freed_seats(session, domain).await?;
+        promotion::fill_freed_seats(session, domain).await?;
     }
     let (level, message, outcome) = claim.report();
     crate::note!(session_id, outcome, "offer claimed by token");
@@ -353,7 +336,7 @@ pub(crate) async fn decline(Params(token): Params<String>, request: Request) -> 
     }
     crate::note!(session_id, dropped = rows.len(), "offer declined");
     roll_on(session_id).await?;
-    let slug = enroll::read_session_anywhere(session_id)
+    let slug = seats::read_session_anywhere(session_id)
         .await?
         .map(|(session, _)| session.event_slug);
     let Some(slug) = slug else {

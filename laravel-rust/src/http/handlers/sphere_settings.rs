@@ -6,6 +6,7 @@
 //! chat off (revoking the passes already issued) or flips the sphere's chat (resyncing
 //! encounter chats): those run in Django's background worker.
 
+use crate::http::forms::checked;
 use crate::write;
 use laravel::db;
 use laravel::http::{Redirect, UploadedFile};
@@ -20,7 +21,6 @@ use crate::http::panel::{Choice, SpherePanel};
 use crate::http::shell::{set_title, shell};
 use crate::uploads;
 
-const MANAGER_ROLE: &str = "manager";
 const POLICIES: [(&str, &str); 3] = [
     ("none", "Nobody (encounters are off here)"),
     ("managers", "Sphere managers only"),
@@ -179,7 +179,7 @@ pub(crate) fn refusal(context: &Context, request: &Request, writes: bool) -> lar
         )?;
         return Ok(Some(Redirect::to("/".to_owned()).into_response()));
     }
-    if writes && !viewer.is_superuser && viewer.sphere_role.as_deref() != Some(MANAGER_ROLE) {
+    if writes && !viewer.may_write_panel() {
         inertia::flash(
             "error",
             context
@@ -233,10 +233,6 @@ pub(crate) struct SettingsInput {
     logo: Option<UploadedFile>,
     #[serde(rename = "logo-clear")]
     logo_clear: Option<String>,
-}
-
-fn checked(value: Option<&str>) -> bool {
-    matches!(value, Some("on" | "1" | "true"))
 }
 
 /// The logo to store: a checked upload, `""` to remove the stored one, or `None` to keep it.

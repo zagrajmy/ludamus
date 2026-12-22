@@ -4,6 +4,8 @@
 //! sphere's defaults, the event chat among them: closing it takes back every pass on the
 //! sphere in the same transaction (`parley_push::revoke_sphere`).
 
+use crate::http::forms::{checked, too_long};
+use crate::slugs;
 use crate::write;
 use laravel::db;
 use laravel::http::{Redirect, UploadedFile};
@@ -20,7 +22,6 @@ use crate::stamp::Stamp;
 use crate::uploads;
 
 const NAME_MAX_LENGTH: usize = 255;
-const SLUG_MAX_LENGTH: usize = 50;
 const ADDRESS_MAX_LENGTH: usize = 255;
 const MAX_ADDRESS_LINES: usize = 2;
 const COVER_ACCEPT: &str = "image/jpeg,image/png,image/webp,image/avif";
@@ -323,10 +324,6 @@ async fn clean_design(
     Ok(Some(PostedDesign { raw, assets: images }))
 }
 
-pub(crate) fn checked(value: Option<&str>) -> bool {
-    matches!(value, Some("on" | "1" | "true"))
-}
-
 /// Django's `_choice_to_override`: empty follows the sphere.
 fn override_value(panel: &Panel, errors: &mut InvalidInput, field: &str, value: Option<&str>) -> Option<bool> {
     match value.unwrap_or_default() {
@@ -341,14 +338,6 @@ fn override_value(panel: &Panel, errors: &mut InvalidInput, field: &str, value: 
             None
         }
     }
-}
-
-pub(crate) fn too_long(context: &Context, limit: usize, length: usize) -> String {
-    context
-        .locale
-        .t("Ensure this value has at most %(limit_value)d characters (it has %(show_value)d).")
-        .replace("%(limit_value)d", &limit.to_string())
-        .replace("%(show_value)d", &length.to_string())
 }
 
 pub(crate) fn clean_name(context: &Context, errors: &mut InvalidInput, value: Option<&str>) -> String {
@@ -377,8 +366,8 @@ pub(crate) fn clean_slug(context: &Context, errors: &mut InvalidInput, value: Op
                 .locale
                 .t("Enter a valid “slug” consisting of letters, numbers, underscores or hyphens."),
         );
-    } else if length > SLUG_MAX_LENGTH {
-        errors.add("slug", too_long(context, SLUG_MAX_LENGTH, length));
+    } else if length > slugs::MAX_LENGTH {
+        errors.add("slug", too_long(context.locale, slugs::MAX_LENGTH, length));
     }
     slug
 }
@@ -396,7 +385,7 @@ fn clean_address(panel: &Panel, errors: &mut InvalidInput, value: Option<&str>) 
     if kept.len() > MAX_ADDRESS_LINES {
         errors.add("address", panel.t("An address can have at most two lines."));
     } else if length > ADDRESS_MAX_LENGTH {
-        errors.add("address", too_long(&panel.context, ADDRESS_MAX_LENGTH, length));
+        errors.add("address", too_long(panel.context.locale, ADDRESS_MAX_LENGTH, length));
     }
     address
 }

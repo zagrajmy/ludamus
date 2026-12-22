@@ -2,6 +2,8 @@
 //! the timetable at a time (and, where the event has rooms, a space) they pick. Accepting
 //! places it, logs the placement, widens the event's dates to fit and tells its people.
 
+use crate::avatar::gravatar;
+use crate::bell::{self, Bell};
 use crate::write;
 use std::collections::BTreeMap;
 
@@ -18,12 +20,11 @@ use ts_rs::TS;
 use crate::http::context::{Context, Locale, parse_stored, stored};
 use crate::http::handlers::event::duration_label;
 use crate::http::handlers::review_queue::offers_of;
-use crate::http::shell::{display_name, gravatar, set_title, shell};
+use crate::http::shell::{display_name, set_title, shell};
 use crate::jobs::{self, Mail};
 use crate::stamp::Stamp;
 
 const DEFAULT_DURATION_MINUTES: i64 = 60;
-const MANAGER_ROLE: &str = "manager";
 const WALL_CLOCK: &str = "%Y-%m-%dT%H:%M";
 
 #[derive(db::FromRow)]
@@ -114,13 +115,6 @@ fn wall_clock(context: &Context, at: Timestamp) -> String {
         .to_string()
 }
 
-fn can_accept(context: &Context) -> bool {
-    context
-        .viewer
-        .as_ref()
-        .is_some_and(|viewer| viewer.is_superuser || viewer.sphere_role.as_deref() == Some(MANAGER_ROLE))
-}
-
 async fn session(context: &Context, slug: &str, session_id: i64) -> laravel::Result<Option<SessionRow>> {
     let sphere_id = context.sphere.id;
     db::query!(
@@ -175,7 +169,7 @@ async fn load(
         inertia::flash("error", context.locale.t("This proposal has already been accepted."))?;
         return Ok(Err(Redirect::to(event_url).into_response()));
     }
-    if !can_accept(&context) {
+    if !context.may_write_panel() {
         let message = context
             .locale
             .t("You don't have permission to accept proposals for this event.");
@@ -394,10 +388,8 @@ pub(crate) struct Accepted<'a> {
 /// Django's `_acceptance_copy`, in the recipient's language: the title cut as `Truncator.chars`
 /// cuts it, ending in an ellipsis.
 pub(crate) fn acceptance_copy(language: &str, accepted: &Accepted<'_>) -> (String, String) {
-    let locale = if language == "en" { Locale::En } else { Locale::Pl };
-    let title = crate::http::handlers::board_responses::truncate(
-        &locale.t("Accepted: %(session)s").replace("%(session)s", accepted.title),
-    );
+    let locale = Locale::of(language);
+    let title = bell::title(&locale.t("Accepted: %(session)s").replace("%(session)s", accepted.title));
     let body = if accepted.placed {
         locale.t("Your proposal for %(event)s was accepted and added to the agenda.")
     } else {
@@ -475,13 +467,17 @@ async fn announcements(
         }
         let (title, body) = acceptance_copy(&recipient.language, row);
         let payload = serde_json::json!({ "session_id": session_id }).to_string();
-        let payload = crate::dialect::JsonText(&payload);
-        db::query!(
-            tx,
-            "INSERT INTO notification (kind, title, body, url, payload, creation_time, read_at, recipient_id)
-             VALUES ('proposal_accepted', {title}, {body}, {url}, {payload}, {now}, NULL, {recipient_id})"
+        bell::ring(
+            recipient_id,
+            Bell {
+                kind: "proposal_accepted",
+                title: &title,
+                body: &body,
+                url,
+                payload: &payload,
+            },
+            now,
         )
-        .insert()
         .await?;
         if recipient.email_verified && !recipient.email.is_empty() {
             mails.push(Mail::new(recipient.email, title, format!("{body}\n\n{url}")));

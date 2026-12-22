@@ -6,6 +6,7 @@
 //! status it moves from, so a redelivered or reordered webhook finds the order already past it
 //! and changes nothing. Stripe's ids arrive only in the signed payload.
 
+use crate::percent;
 use crate::write;
 use hmac::{Hmac, KeyInit, Mac};
 use laravel::db;
@@ -353,7 +354,7 @@ async fn send_link(tx: &mut db::AnyTransaction<'_>, order_id: i64, typed: &str, 
         .unwrap_or_default();
         (address, language)
     };
-    let locale = if language == "en" { Locale::En } else { Locale::Pl };
+    let locale = Locale::of(&language);
     let scheme = if order.domain.contains("localhost") {
         "http"
     } else {
@@ -668,18 +669,7 @@ pub(crate) fn qr_data_url(code: &str) -> String {
 
 /// Django's `_sign_in_url`: slashes left as they are, so analytics redaction finds the reference.
 fn sign_in_url(next: &str, signup: bool) -> String {
-    let encoded: String = next
-        .chars()
-        .map(|character| match character {
-            'A'..='Z' | 'a'..='z' | '0'..='9' | '-' | '_' | '.' | '~' | '/' => character.to_string(),
-            other => other.to_string().bytes().fold(String::new(), |mut escaped, byte| {
-                escaped.push('%');
-                escaped.extend(char::from_digit(u32::from(byte >> 4), 16).map(|digit| digit.to_ascii_uppercase()));
-                escaped.extend(char::from_digit(u32::from(byte & 0xF), 16).map(|digit| digit.to_ascii_uppercase()));
-                escaped
-            }),
-        })
-        .collect();
+    let encoded = percent::path(next);
     let hint = if signup { "&screen_hint=signup" } else { "" };
     format!("/crowd/auth0/do/login?next={encoded}{hint}")
 }
@@ -704,9 +694,7 @@ async fn public_event(context: &Context, slug: &str) -> laravel::Result<OrderEve
     .select_one_as()
     .await?
     .or_abort(404)?;
-    let now = context.now_stored();
-    let published = event.publication_time.as_deref().is_some_and(|at| at <= now.as_str());
-    if !(published || event.visibility == "unlisted" || context.has_panel_access()) {
+    if !context.may_open(event.publication_time.as_deref(), &event.visibility) {
         return Err(laravel::abort(404));
     }
     Ok(event)

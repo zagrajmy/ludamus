@@ -2,13 +2,14 @@
 //! what their settings page offers, and a patch of their track colours and category icons,
 //! through the panel page's scoping and readers.
 
+use crate::http::panel::Named;
 use crate::write;
 use laravel::db;
 use laravel::time::tz::TimeZone;
 use serde_json::{Map, Value, json};
 
 use crate::http::handlers::panel_konwencik::{
-    self, KONWENCIK, Named, categories, combinations, public_tracks, session_fields,
+    self, KONWENCIK, categories, combinations, public_tracks, session_fields,
 };
 use crate::konwencik::ZONE;
 use crate::mcp::args::Args;

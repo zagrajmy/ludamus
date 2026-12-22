@@ -12,6 +12,8 @@ use hmac::{KeyInit, Mac};
 use laravel::config::Env;
 use sha2::{Digest, Sha256};
 
+use crate::percent;
+
 /// Django's `environ` booleans.
 fn truthy(value: &str) -> bool {
     matches!(
@@ -37,24 +39,6 @@ fn app_key(secret_key: &str) -> Option<String> {
     Some(format!("base64:{}", STANDARD.encode(mac.finalize().into_bytes())))
 }
 
-/// `quote(value, safe="")`, as Django builds the DBOS URL from the same variables.
-fn quoted(value: &str) -> String {
-    value.bytes().fold(String::new(), |mut quoted, byte| {
-        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~') {
-            quoted.push(char::from(byte));
-        } else {
-            quoted.push('%');
-            quoted.extend(
-                [byte >> 4, byte & 0x0f]
-                    .into_iter()
-                    .filter_map(|nibble| char::from_digit(u32::from(nibble), 16))
-                    .map(|digit| digit.to_ascii_uppercase()),
-            );
-        }
-        quoted
-    })
-}
-
 const POSTGRES_PARTS: [&str; 4] = ["DB_USER", "DB_HOST", "DB_NAME", "DB_PASSWORD"];
 
 /// Django's `DATABASES`: Postgres from `DB_*` when `USE_POSTGRES`, else the SQLite file `DB_NAME`.
@@ -64,10 +48,10 @@ fn database(env: &Env) -> Vec<(&'static str, String)> {
         let port = get(env, "DB_PORT").map_or_else(String::new, |port| format!(":{port}"));
         let url = format!(
             "postgres://{}:{}@{}{port}/{}",
-            quoted(&var("DB_USER")),
-            quoted(&var("DB_PASSWORD")),
+            percent::component(&var("DB_USER")),
+            percent::component(&var("DB_PASSWORD")),
             var("DB_HOST"),
-            quoted(&var("DB_NAME")),
+            percent::component(&var("DB_NAME")),
         );
         return vec![("DB_CONNECTION", "pgsql".to_owned()), ("DATABASE_URL", url)];
     }

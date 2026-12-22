@@ -6,6 +6,7 @@
 //! write names the order by its secret reference, scoped to the event and to an order that
 //! is still a guest's or already the viewer's.
 
+use crate::percent;
 use crate::write;
 use laravel::db;
 use laravel::http::Redirect;
@@ -18,7 +19,7 @@ use ts_rs::TS;
 
 use crate::django_session::{self, Django};
 use crate::http::context::{Context, Locale, Viewer, stored};
-use crate::http::shell::{display_name, encode_next, set_title, shell};
+use crate::http::shell::{display_name, set_title, shell};
 use crate::stamp::Stamp;
 
 /// Django's `SIGNING_SALT` in `links/order_claim_tokens.py`.
@@ -57,9 +58,7 @@ async fn public_event(context: &Context, slug: &str) -> laravel::Result<ClaimEve
     .select_one_as()
     .await?
     .or_abort(404)?;
-    let now = context.now_stored();
-    let published = event.publication_time.as_deref().is_some_and(|at| at <= now.as_str());
-    if published || event.visibility == "unlisted" || context.has_panel_access() {
+    if context.may_open(event.publication_time.as_deref(), &event.visibility) {
         Ok(event)
     } else {
         Err(laravel::abort(404))
@@ -90,7 +89,7 @@ fn order_url(slug: &str, reference: &str) -> String {
 }
 
 fn to_login(next: &str) -> Response {
-    Redirect::to(format!("{LOGIN_URL}?next={}", encode_next(next))).into_response()
+    Redirect::to(format!("{LOGIN_URL}?next={}", percent::path(next))).into_response()
 }
 
 /// Django's `OrderTicketRepository.claim`: the order and its tickets move to the account,

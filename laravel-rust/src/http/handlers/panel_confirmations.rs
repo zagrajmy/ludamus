@@ -7,14 +7,16 @@
 use std::collections::{BTreeMap, HashMap};
 
 use laravel::db;
-use laravel::http::{Redirect, StatusCode};
+use laravel::http::Redirect;
 use laravel::inertia::{self, props};
 use laravel::prelude::*;
 use serde::Serialize;
 use ts_rs::TS;
 
 use crate::dates;
+use crate::http::forms::positive_id;
 use crate::http::handlers::panel_proposals::{TrackOption, selected_track, track_options};
+use crate::http::handlers::panel_timetable_writes::unprocessable;
 use crate::http::panel::{Panel, panel, query_pairs, safe_next};
 use crate::stamp::Stamp;
 
@@ -667,14 +669,6 @@ pub(crate) struct ConfirmInput {
     confirmed: Option<String>,
 }
 
-fn id_of(raw: Option<&str>) -> Option<i64> {
-    raw.and_then(|raw| raw.trim().parse::<i64>().ok()).filter(|id| *id > 0)
-}
-
-fn unprocessable() -> Response {
-    StatusCode::UNPROCESSABLE_ENTITY.into_response()
-}
-
 /// What one confirm request names, every id still to be scoped to the event.
 struct Confirm {
     facilitator: i64,
@@ -688,13 +682,13 @@ struct Confirm {
 impl Confirm {
     fn read(input: ConfirmInput) -> Option<Self> {
         let scope = input.scope.unwrap_or_default();
-        let session = id_of(input.session_pk.as_deref()).filter(|_| scope == "session");
+        let session = positive_id(input.session_pk.as_deref()).filter(|_| scope == "session");
         if !matches!(scope.as_str(), "session" | "email" | "facilitator") || (scope == "session" && session.is_none()) {
             return None;
         }
         Some(Self {
-            facilitator: id_of(input.facilitator_pk.as_deref())?,
-            track: id_of(input.track_pk.as_deref())?,
+            facilitator: positive_id(input.facilitator_pk.as_deref())?,
+            track: positive_id(input.track_pk.as_deref())?,
             session,
             email: (scope == "email").then(|| input.contact_email.unwrap_or_default()),
             // An unchecked checkbox sends nothing: the "no longer confirmed" case.

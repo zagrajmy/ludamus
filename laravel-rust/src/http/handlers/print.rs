@@ -16,6 +16,7 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use crate::http::context::{Context, Locale, parse_stored};
+use crate::http::forms::parse_id;
 use crate::http::shell::{page_title, shell, show_title};
 use crate::printing::{
     AreaSpace, Clock, DoorCard, Item, ScopeOption, Selection, SessionListSheet, Space, TimetableSheet, area_schedule,
@@ -27,9 +28,6 @@ use crate::stamp::Stamp;
 const DEFAULT_RANGE_HOURS: i64 = 6;
 /// Django's `MAX_RANGE_HOURS`.
 const MAX_RANGE_HOURS: i64 = 72;
-/// Django's `MAX_ID_DIGITS` for an id read from the request.
-const MAX_ID_DIGITS: usize = 18;
-const MANAGER_ROLE: &str = "manager";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "kebab-case")]
@@ -344,15 +342,6 @@ async fn mark_printed(context: &Context, event_id: i64) -> laravel::Result<()> {
     Ok(())
 }
 
-/// Django's `parse_id`: ASCII digits only, at most 18 of them.
-fn parse_id(raw: Option<&str>) -> Option<i64> {
-    let text = raw?.trim();
-    if text.is_empty() || text.len() > MAX_ID_DIGITS || !text.bytes().all(|byte| byte.is_ascii_digit()) {
-        return None;
-    }
-    text.parse().ok()
-}
-
 /// Python's `int()` on the hours field: surrounding blanks and a sign are allowed.
 fn parse_hours(raw: Option<&str>) -> Option<i64> {
     let text = raw?.trim();
@@ -454,16 +443,10 @@ fn header(context: &Context, event: &EventRow, slug: &str, clock: &Clock) -> Pri
 /// Who may open the page: anyone while the event is published or unlisted, the panel's
 /// people always. Returns whether the viewer manages the event.
 fn admit(context: &Context, event: &EventRow) -> laravel::Result<bool> {
-    let now = context.now_stored();
-    let published = event.publication_time.as_deref().is_some_and(|at| at <= now.as_str());
-    let is_open = published || event.visibility == "unlisted";
-    if !is_open && !context.has_panel_access() {
+    if !context.may_open(event.publication_time.as_deref(), &event.visibility) {
         return Err(laravel::abort(404));
     }
-    Ok(context
-        .viewer
-        .as_ref()
-        .is_some_and(|viewer| viewer.is_superuser || viewer.sphere_role.as_deref() == Some(MANAGER_ROLE)))
+    Ok(context.may_write_panel())
 }
 
 /// What the query asks for, after every fallback.

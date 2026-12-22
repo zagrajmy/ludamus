@@ -334,7 +334,7 @@ const signals = unique(
 );
 
 const rustSweeps = [
-  ...read(path.join(rust, "src/jobs.rs")).matchAll(/Self::\w+ => "([a-z_]+)"/g),
+  ...read(path.join(rust, "src/jobs/kinds.rs")).matchAll(/Self::\w+ => "([a-z_]+)"/g),
 ].map(([, name]) => name);
 const jobRows = [
   ...sweeps.map((name) => ({
@@ -343,7 +343,7 @@ const jobRows = [
     ...verdict(
       "job",
       `sweep ${name}`,
-      rustSweeps.includes(name) ? "src/jobs.rs (Sweep)" : undefined,
+      rustSweeps.includes(name) ? "src/jobs/kinds.rs (Sweep)" : undefined,
     ),
   })),
   ...workflows.map((name) => ({
@@ -564,7 +564,7 @@ const sections = [
   ],
   [
     "Scheduled and after-commit work",
-    "Sweeps, DBOS workflows, `on_commit` hooks and signal receivers, against `Job` and `Sweep` in src/jobs.rs.",
+    "Sweeps, DBOS workflows, `on_commit` hooks and signal receivers, against `Job` and `Sweep` in src/jobs/kinds.rs.",
     jobRows,
   ],
   [
@@ -594,7 +594,7 @@ const sections = [
   ],
   [
     "Account deletion cascade",
-    "Every foreign key Django's `Collector` follows from a deleted account, with its `on_delete`, against `LINKS` in src/account_deletion.rs.",
+    "Every foreign key Django's `Collector` follows from a deleted account, with its `on_delete`, against `LINKS` in src/cascade.rs.",
     cascadeRows,
   ],
   [

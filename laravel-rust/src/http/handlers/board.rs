@@ -7,6 +7,7 @@
 //! Responding, the responses page and party invites live in `board_responses`; editing in
 //! `board_edit`; the tag facets in `board_facets`.
 
+use crate::http::forms::checked;
 use crate::write;
 use std::collections::BTreeMap;
 
@@ -19,7 +20,7 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use crate::http::context::Context;
-use crate::http::handlers::panel_event_settings::{checked, media_url};
+use crate::http::handlers::panel_event_settings::media_url;
 use crate::http::handlers::{board_facets, board_responses};
 use crate::http::panel::{Choice, pages, query_pairs};
 use crate::http::shell::{Preview, page_title, set_preview, set_title, shell};

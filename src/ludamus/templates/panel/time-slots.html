@@ -61,7 +61,7 @@
                             <div class="p-4 space-y-2 flex-1">
                                 {% if day|date:"Y-m-d" == current_event.start_time|date:"Y-m-d" %}
                                     <div class="flex items-center justify-center p-3 rounded-lg border border-dashed border-border bg-bg-tertiary/50">
-                                        <span class="text-sm text-neutral-400">{% translate "Event starts at" %} {{ current_event.start_time|time:"H:i" }}</span>
+                                        <span class="text-sm text-foreground-muted">{% translate "Event starts at" %} {{ current_event.start_time|time:"H:i" }}</span>
                                     </div>
                                 {% endif %}
                                 {% for slot in days|get_item:day.isoformat %}
@@ -72,12 +72,12 @@
                                                     <div class="w-1 h-8 bg-neutral-300 rounded-full"></div>
                                                     <span class="text-sm text-foreground-muted">
                                                         → {{ slot.end_time|time:"H:i" }}
-                                                        <span class="text-neutral-400 ml-1">({% translate "continues from" %} {{ slot.start_time|date:"D, M d" }})</span>
+                                                        <span class="text-foreground-muted ml-1">({% translate "continues from" %} {{ slot.start_time|date:"D, M d" }})</span>
                                                     </span>
                                                 </div>
                                             </div>
                                         {% else %}
-                                            <div class="flex items-center justify-between p-3 rounded-lg border border-neutral-100 hover:border-neutral-200 transition">
+                                            <div class="flex items-center justify-between p-3 rounded-lg border border-border transition">
                                                 <div class="flex items-center gap-3">
                                                     <div class="w-1 h-8 bg-primary rounded-full"></div>
                                                     <span class="text-sm font-medium text-foreground">
@@ -89,11 +89,11 @@
                                         {% endif %}
                                     {% endwith %}
                                 {% empty %}
-                                    <p class="text-sm text-neutral-400 text-center py-4">{% translate "No availability windows" %}</p>
+                                    <p class="text-sm text-foreground-muted text-center py-4">{% translate "No availability windows" %}</p>
                                 {% endfor %}
                                 {% if day|date:"Y-m-d" == current_event.end_time|date:"Y-m-d" %}
                                     <div class="flex items-center justify-center p-3 rounded-lg border border-dashed border-border bg-bg-tertiary/50">
-                                        <span class="text-sm text-neutral-400">{% translate "Event ends at" %} {{ current_event.end_time|time:"H:i" }}</span>
+                                        <span class="text-sm text-foreground-muted">{% translate "Event ends at" %} {{ current_event.end_time|time:"H:i" }}</span>
                                     </div>
                                 {% endif %}
                             </div>

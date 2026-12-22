@@ -2,6 +2,8 @@
 //! categories with their accepted counts and submission windows, and the delete action,
 //! which refuses a category that still holds proposals.
 
+use crate::http::forms::{below_minimum, checked};
+use crate::slugs::{self, InEvent};
 use crate::write;
 use laravel::db;
 use laravel::http::Redirect;
@@ -176,7 +178,7 @@ pub(crate) struct CreateInput {
 /// slug free in the event. Its id and slug.
 pub(crate) async fn create_category(event_id: i64, name: &str) -> laravel::Result<(i64, String)> {
     let category_slug =
-        crate::http::handlers::propose::unique_slug(event_id, name, "proposal_category", "category").await?;
+        slugs::unique_in_event(InEvent::ProposalCategory, event_id, slugs::base(name, "category")).await?;
     let id = db::query!(
         "INSERT INTO proposal_category (name, slug, start_time, end_time, max_participants_limit,
              min_participants_limit, event_id, durations, description, offer_claim_window,
@@ -294,9 +296,7 @@ pub(crate) fn limit(panel: &Panel, errors: &mut InvalidInput, field: &str, value
     match raw.parse::<i64>() {
         Ok(number) if number >= 0 => number,
         Ok(_) => {
-            let message = panel
-                .t("Ensure this value is greater than or equal to %(limit_value)s.")
-                .replace("%(limit_value)s", "0");
+            let message = below_minimum(panel.context.locale, 0);
             errors.add(field, message);
             0
         }
@@ -352,7 +352,7 @@ pub(crate) async fn update(
         return Err(errors.into());
     }
     let description = input.description.unwrap_or_default();
-    let asks = matches!(input.asks_availability.as_deref(), Some("on" | "1" | "true"));
+    let asks = checked(input.asks_availability.as_deref());
     let event_id = panel.event.id;
     let category_id =
         db::query!("SELECT id FROM proposal_category WHERE event_id = {event_id} AND slug = {category_slug}")

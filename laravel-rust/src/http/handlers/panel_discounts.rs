@@ -75,7 +75,7 @@ struct DiscountRow {
     discount: Option<HeldDiscount>,
 }
 
-fn accreditation_label(panel: &Panel, value: &str) -> String {
+pub(crate) fn accreditation_label(panel: &Panel, value: &str) -> String {
     ACCREDITATION_TYPES
         .iter()
         .find(|(key, _)| *key == value)

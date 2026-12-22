@@ -23,7 +23,6 @@ use crate::uploads;
 
 const IMAGE_ACCEPT: &str = "image/jpeg,image/png,image/webp,image/avif";
 const NAME_MAX_LENGTH: usize = 255;
-const MANAGER_ROLE: &str = "manager";
 
 #[derive(Serialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -199,14 +198,6 @@ async fn venue_choices(event_id: i64) -> laravel::Result<Vec<VenueChoice>> {
     Ok(choices(&spaces, None))
 }
 
-/// Django's `Capability.PANEL_WRITE`: the sphere's manager role, or a superuser.
-fn can_edit(context: &Context) -> bool {
-    context
-        .viewer
-        .as_ref()
-        .is_some_and(|viewer| viewer.is_superuser || viewer.sphere_role.as_deref() == Some(MANAGER_ROLE))
-}
-
 async fn render_page(
     context: &Context,
     event: (i64, String),
@@ -215,7 +206,7 @@ async fn render_page(
 ) -> laravel::Result<Response> {
     let (event_id, event_name) = event;
     let maps = maps(event_id).await?;
-    let can_edit = can_edit(context);
+    let can_edit = context.may_write_panel();
     let venues = if can_edit {
         venue_choices(event_id).await?
     } else {
@@ -247,7 +238,7 @@ pub(crate) async fn show(Params(slug): Params<String>, request: Request) -> lara
 /// Django's `_refused`: the page is open to everyone, so each write checks the write role
 /// on arrival rather than sending a visitor to sign in.
 fn refused(request: &Request, context: &Context) -> laravel::Result<Option<Response>> {
-    if can_edit(context) {
+    if context.may_write_panel() {
         return Ok(None);
     }
     let (message, back) = if context.has_panel_access() {

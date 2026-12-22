@@ -12,10 +12,11 @@ use laravel::db;
 use laravel::http::client;
 use laravel::time::{Timestamp, ToSpan};
 use ring::rand::{SecureRandom, SystemRandom};
-use ring::signature::{RSA_PKCS1_SHA256, RsaKeyPair};
+use ring::signature::RsaKeyPair;
 use serde::Serialize;
 
 use crate::jobs::{self, Job};
+use crate::jwt;
 
 /// Django's `REVOKE_EVERYONE`: the revocation's subject when every pass on the sphere goes.
 pub const REVOKE_EVERYONE: &str = "*";
@@ -105,19 +106,7 @@ pub(crate) fn load_key(pem: &str) -> laravel::Result<RsaKeyPair> {
 
 /// `JwtSigner.sign`: RS256 over Django's own header bytes.
 fn sign(key: &RsaKeyPair, claims: &impl Serialize) -> laravel::Result<String> {
-    let header = URL_SAFE_NO_PAD.encode(br#"{"alg": "RS256", "typ": "JWT"}"#);
-    let payload =
-        URL_SAFE_NO_PAD.encode(serde_json::to_vec(claims).map_err(|error| laravel::Error::msg(error.to_string()))?);
-    let unsigned = format!("{header}.{payload}");
-    let mut signature = vec![0; key.public().modulus_len()];
-    key.sign(
-        &RSA_PKCS1_SHA256,
-        &SystemRandom::new(),
-        unsigned.as_bytes(),
-        &mut signature,
-    )
-    .map_err(|error| laravel::Error::msg(format!("RSA signing failed: {error}")))?;
-    Ok(format!("{unsigned}.{}", URL_SAFE_NO_PAD.encode(signature)))
+    jwt::sign(key, br#"{"alg": "RS256", "typ": "JWT"}"#, claims)
 }
 
 /// Django's `JwtSigner` with the Worker's address: what signs a pass, where the chat is set up.

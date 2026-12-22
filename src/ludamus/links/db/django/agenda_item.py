@@ -24,6 +24,9 @@ if TYPE_CHECKING:
     from django.db.models import QuerySet
 
 _SELECT_RELATED = ("session", "session__category", "space")
+# NOTE: without an order the database picks one, so the timetable's problem list
+# reshuffled between SQLite and Postgres and after edits.
+_TIME_ORDER = ("start_time", "pk")
 
 
 @dataclass
@@ -107,7 +110,7 @@ class AgendaItemRepository(AgendaItemRepositoryProtocol):
                 session_id__in=public_scheduled_sessions(event_pk).values("pk")
             )
         items = _by_facilitators(qs, facilitator_pks).select_related(*_SELECT_RELATED)
-        return [_to_dto(item) for item in items]
+        return [_to_dto(item) for item in items.order_by(*_TIME_ORDER)]
 
     @staticmethod
     def list_by_track(
@@ -129,7 +132,7 @@ class AgendaItemRepository(AgendaItemRepositoryProtocol):
                 session_id__in=public_scheduled_sessions(event_pk).values("pk")
             )
         items = _by_facilitators(qs, facilitator_pks).select_related(*_SELECT_RELATED)
-        return [_to_dto(item) for item in items]
+        return [_to_dto(item) for item in items.order_by(*_TIME_ORDER)]
 
     @staticmethod
     def read_by_session(session_pk: int) -> AgendaItemDTO | None:

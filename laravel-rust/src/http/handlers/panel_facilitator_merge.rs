@@ -1,6 +1,7 @@
 //! The facilitators' merge tab (Django's `FacilitatorMergePageView`): collect facilitators
 //! into a basket by search, then pick the target and reconcile what they disagree on.
 
+use crate::http::handlers::panel_discounts::accreditation_label;
 use crate::write;
 use laravel::db;
 use laravel::http::Redirect;
@@ -103,13 +104,6 @@ fn unique(values: impl IntoIterator<Item = String>) -> Vec<String> {
         }
     }
     seen
-}
-
-fn accreditation_label(panel: &Panel, value: &str) -> String {
-    ACCREDITATION_TYPES
-        .iter()
-        .find(|(key, _)| *key == value)
-        .map_or_else(|| value.to_owned(), |(_, label)| panel.t(label))
 }
 
 #[derive(db::FromRow)]

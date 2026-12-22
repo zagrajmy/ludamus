@@ -26,6 +26,7 @@ use crate::mcp::oauth::{
 };
 use crate::mcp::tokens::{self, TOKEN_MAX_AGE_DAYS};
 use crate::mcp::tools::Scope;
+use crate::percent;
 use crate::stamp::Stamp;
 
 const PENDING_SESSION_KEY: &str = "mcp_oauth_pending_v2";
@@ -234,7 +235,7 @@ fn redirect_to_client(request: &Request, redirect_uri: &str, state: Option<&str>
     }
     let encoded = pairs
         .iter()
-        .map(|(key, value)| format!("{key}={}", form_encode(value)))
+        .map(|(key, value)| format!("{key}={}", percent::plus(value)))
         .collect::<Vec<_>>()
         .join("&");
     let (base, fragment) = redirect_uri
@@ -251,18 +252,6 @@ fn redirect_to_client(request: &Request, redirect_uri: &str, state: Option<&str>
         response.headers_mut().insert(laravel::http::header::LOCATION, value);
     }
     response
-}
-
-/// Python's `urlencode` of one value (`quote_plus`).
-fn form_encode(value: &str) -> String {
-    value
-        .bytes()
-        .map(|byte| match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'_' | b'.' | b'-' | b'~' => char::from(byte).to_string(),
-            b' ' => "+".to_owned(),
-            _ => format!("%{byte:02X}"),
-        })
-        .collect()
 }
 
 #[laravel::query]
@@ -384,7 +373,7 @@ fn login(context: &Context) -> Response {
         .query
         .as_ref()
         .map_or_else(|| context.path.clone(), |query| format!("{}?{query}", context.path));
-    Redirect::to(format!("/crowd/login-required/?next={}", form_encode(&next))).into_response()
+    Redirect::to(format!("/crowd/login-required/?next={}", percent::plus(&next))).into_response()
 }
 
 /// Django's `McpAuthorizeView.get`: vet the request, then ask.

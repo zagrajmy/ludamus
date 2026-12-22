@@ -3,6 +3,8 @@
 //! encrypted cookie the invite action hands to the next Team page render. Every invitation
 //! id and token is read against the sphere the host serves.
 
+use crate::admin::Role;
+use crate::percent;
 use crate::write;
 use laravel::cookie::Cookie;
 use laravel::db;
@@ -15,8 +17,8 @@ use ts_rs::TS;
 
 use crate::django_session::hex;
 use crate::http::context::{Context, parse_stored, stored};
-use crate::http::panel::{Refusal, SpherePanel};
-use crate::http::shell::{encode_next, set_title, shell};
+use crate::http::panel::SpherePanel;
+use crate::http::shell::{set_title, shell};
 use crate::stamp::Stamp;
 
 const TEAM_URL: &str = "/multiverse/panel/team/";
@@ -28,32 +30,6 @@ const LIFETIME_SECONDS: i64 = 7 * 24 * 60 * 60;
 const SECONDS_PER_DAY: i64 = 24 * 60 * 60;
 const SECONDS_PER_HOUR: i64 = 60 * 60;
 const SECONDS_PER_MINUTE: i64 = 60;
-
-/// Django's `SphereRole`.
-#[derive(Serialize, TS, Clone, Copy, PartialEq, Eq)]
-#[serde(rename_all = "lowercase")]
-#[ts(export, rename = "TeamRole")]
-pub(crate) enum Role {
-    Manager,
-    Comms,
-}
-
-impl Role {
-    fn parse(value: &str) -> Option<Self> {
-        match value {
-            "manager" => Some(Self::Manager),
-            "comms" => Some(Self::Comms),
-            _ => None,
-        }
-    }
-
-    const fn stored(self) -> &'static str {
-        match self {
-            Self::Manager => "manager",
-            Self::Comms => "comms",
-        }
-    }
-}
 
 #[derive(Serialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -132,19 +108,6 @@ fn expires_in(context: &Context, expires_at: &str) -> String {
         .replace("%(num)d", &count.to_string())
 }
 
-async fn admitted(request: &Request, writes: bool) -> laravel::Result<Result<SpherePanel, Response>> {
-    Ok(SpherePanel::load(request, writes)
-        .await?
-        .map_err(|refusal: Refusal| Response::from(refusal)))
-}
-
-fn can_invite(context: &Context) -> bool {
-    context
-        .viewer
-        .as_ref()
-        .is_some_and(|viewer| viewer.is_superuser || viewer.sphere_role.as_deref() == Some("manager"))
-}
-
 /// The `pk:token` the invite action left for this render, if it is still fresh.
 fn issued(request: &Request) -> Option<(i64, String)> {
     let value = request.cookie(ISSUED_COOKIE)?;
@@ -158,7 +121,7 @@ fn issued(request: &Request) -> Option<(i64, String)> {
 }
 
 pub(crate) async fn index(request: Request) -> laravel::Result<Response> {
-    let panel = match admitted(&request, false).await? {
+    let panel = match SpherePanel::admit(&request, false).await? {
         Ok(panel) => panel,
         Err(response) => return Ok(response),
     };
@@ -182,7 +145,7 @@ pub(crate) async fn index(request: Request) -> laravel::Result<Response> {
             })
         })
         .collect();
-    let invites = can_invite(context);
+    let invites = context.may_write_panel();
     let issued = if invites { issued(&request) } else { None };
     let invitations: Vec<OpenInvitation> = if invites {
         let now = context.now_stored();
@@ -247,7 +210,7 @@ pub(crate) struct InviteInput {
 }
 
 pub(crate) async fn invite(request: Request) -> laravel::Result<Response> {
-    let panel = match admitted(&request, true).await? {
+    let panel = match SpherePanel::admit(&request, true).await? {
         Ok(panel) => panel,
         Err(response) => return Ok(response),
     };
@@ -276,7 +239,7 @@ pub(crate) async fn invite(request: Request) -> laravel::Result<Response> {
             .unwrap_or(context.now),
     );
     let user_id = context.viewer.as_ref().map(|viewer| viewer.id);
-    let role_value = role.stored();
+    let role_value = role.as_str();
     let id = db::query!(
         "INSERT INTO sphere_invitation (role, token_hash, note, creation_time, expires_at, created_by_id, sphere_id)
          VALUES ({role_value}, {hash}, {note}, {now}, {expires}, {user_id}, {sphere_id}) RETURNING id"
@@ -304,7 +267,7 @@ pub(crate) async fn invite(request: Request) -> laravel::Result<Response> {
 
 /// Django's `reissue`: same role and note, a new token, issuer and week; the old link dies.
 pub(crate) async fn reissue(Params(id): Params<i64>, request: Request) -> laravel::Result<Response> {
-    let panel = match admitted(&request, true).await? {
+    let panel = match SpherePanel::admit(&request, true).await? {
         Ok(panel) => panel,
         Err(response) => return Ok(response),
     };
@@ -345,7 +308,7 @@ pub(crate) async fn reissue(Params(id): Params<i64>, request: Request) -> larave
 }
 
 pub(crate) async fn revoke(Params(id): Params<i64>, request: Request) -> laravel::Result<Response> {
-    let panel = match admitted(&request, true).await? {
+    let panel = match SpherePanel::admit(&request, true).await? {
         Ok(panel) => panel,
         Err(response) => return Ok(response),
     };
@@ -416,7 +379,7 @@ async fn render_join(context: &Context, token: &str) -> laravel::Result<Response
                 format!("{} ({})", viewer.name, viewer.email)
             }
         }),
-        login_url: format!("/crowd/auth0/do/login?next={}", encode_next(&context.path)),
+        login_url: format!("/crowd/auth0/do/login?next={}", percent::path(&context.path)),
     };
     // NOTE: rendered in place, never redirected: in a private sphere every other page is a 404
     // to someone not on the team yet. A link that grants nothing is gone.
@@ -439,7 +402,9 @@ pub(crate) async fn join(Params(token): Params<String>, request: Request) -> lar
 pub(crate) async fn accept(Params(token): Params<String>, request: Request) -> laravel::Result<Response> {
     let context = Context::load(&request).await?;
     let Some(user_id) = context.viewer.as_ref().map(|viewer| viewer.id) else {
-        return Ok(Redirect::to(format!("/crowd/auth0/do/login?next={}", encode_next(&context.path))).into_response());
+        return Ok(
+            Redirect::to(format!("/crowd/auth0/do/login?next={}", percent::path(&context.path))).into_response(),
+        );
     };
     let sphere_id = context.sphere.id;
     let now = context.now_stored();

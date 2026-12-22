@@ -3,6 +3,8 @@
 //! reparenting it, duplicating a subtree, copying it to another event of the sphere,
 //! deleting it, and reordering siblings. Every space id is read within the URL's event.
 
+use crate::http::forms::too_long;
+use crate::slugs;
 use crate::write;
 use std::collections::{HashMap, HashSet};
 
@@ -15,12 +17,10 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use crate::http::context::Locale;
-use crate::http::handlers::panel_facilitators::slugify;
 use crate::http::handlers::panel_venue_programme as programme;
 use crate::http::panel::{Choice, Panel, panel, query_pairs, query_value};
 
 const TEXT_MAX_LENGTH: usize = 255;
-const SLUG_MAX_LENGTH: usize = 50;
 const MAX_DEPTH: usize = 7;
 const DELETE_REFUSED: &str = "Cannot delete a space with scheduled sessions.";
 
@@ -56,7 +56,7 @@ struct Id {
 }
 
 /// The spaces an agenda item is placed in: they hold sessions, so they take no children.
-async fn spaces_with_sessions(event_id: i64) -> laravel::Result<HashSet<i64>> {
+pub(crate) async fn spaces_with_sessions(event_id: i64) -> laravel::Result<HashSet<i64>> {
     let rows: Vec<Id> = db::query!(
         "SELECT DISTINCT a.space_id AS id FROM agenda_item a JOIN space sp ON sp.id = a.space_id
          WHERE sp.event_id = {event_id}"
@@ -308,10 +308,7 @@ fn clean(panel: &Panel, input: &SpaceInput, errors: &mut InvalidInput) -> Cleane
     let location = input.location.as_deref().unwrap_or_default().trim().to_owned();
     let length = location.chars().count();
     if length > TEXT_MAX_LENGTH {
-        let message = panel
-            .t("Ensure this value has at most %(limit_value)d characters (it has %(show_value)d).")
-            .replace("%(limit_value)d", &TEXT_MAX_LENGTH.to_string())
-            .replace("%(show_value)d", &length.to_string());
+        let message = too_long(panel.context.locale, TEXT_MAX_LENGTH, length);
         errors.add("location", message);
     }
     Cleaned {
@@ -343,27 +340,17 @@ fn check_parent(
 
 /// A slug free among the parent's children: the name's, then `-2`, `-3` and so on.
 async fn free_slug(event_id: i64, parent: Option<i64>, name: &str, except: Option<i64>) -> laravel::Result<String> {
-    let base = Some(slugify(name))
-        .filter(|slug| !slug.is_empty())
-        .unwrap_or_else(|| "space".to_owned());
     let except = except.unwrap_or(0);
-    let mut candidate = base.clone();
-    for attempt in 2_u32.. {
+    slugs::numbered(slugs::base(name, "space"), |slug| async move {
         let taken = db::query!(
             "SELECT COUNT(*) FROM space WHERE event_id = {event_id} AND parent_id IS NOT DISTINCT FROM {parent}
-               AND slug = {candidate} AND id != {except}"
+               AND slug = {slug} AND id != {except}"
         )
         .scalar::<i64>()
-        .await?
-        .unwrap_or(0);
-        if taken == 0 {
-            break;
-        }
-        let suffix = format!("-{attempt}");
-        let room = SLUG_MAX_LENGTH.saturating_sub(suffix.len());
-        candidate = format!("{}{suffix}", base.chars().take(room).collect::<String>());
-    }
-    Ok(candidate)
+        .await?;
+        Ok(taken.unwrap_or(0) > 0)
+    })
+    .await
 }
 
 fn next_order<'a>(spaces: impl Iterator<Item = &'a SpaceRow>) -> i64 {

@@ -12,11 +12,11 @@ use crate::mcp::tools::events::{event_in_sphere, event_json, event_view, token_e
 use crate::mcp::tools::sphere::sphere_row;
 use crate::mcp::tools::{Actor, Outcome, ToolError, refuse};
 use crate::mcp::upload;
+use crate::slugs;
 use crate::uploads;
 
 /// Django's `LANGUAGE_CODE`, the language a tool call's refusals are in.
 pub(super) const TOOL_LOCALE: Locale = Locale::Pl;
-const SLUG_MAX_LENGTH: usize = 50;
 const ADDRESS_MAX_LENGTH: usize = 255;
 const VISIBILITIES: [&str; 2] = ["public", "unlisted"];
 const SPHERE_VISIBILITIES: [&str; 3] = ["public", "unlisted", "private"];
@@ -48,11 +48,11 @@ fn slug(args: &mut Args, required: bool) -> Option<String> {
         return None;
     }
     let raw = if required {
-        args.text("slug", SLUG_MAX_LENGTH)
+        args.text("slug", slugs::MAX_LENGTH)
     } else {
         let value = args.optional_string("slug")?;
-        if value.chars().count() > SLUG_MAX_LENGTH {
-            args.invalid_length("slug", SLUG_MAX_LENGTH);
+        if value.chars().count() > slugs::MAX_LENGTH {
+            args.invalid_length("slug", slugs::MAX_LENGTH);
             return Some(value);
         }
         value
@@ -62,7 +62,7 @@ fn slug(args: &mut Args, required: bool) -> Option<String> {
         && stripped
             .chars()
             .all(|character| character.is_ascii_alphanumeric() || matches!(character, '-' | '_'));
-    if args.is_string("slug") && raw.chars().count() <= SLUG_MAX_LENGTH && !routable {
+    if args.is_string("slug") && raw.chars().count() <= slugs::MAX_LENGTH && !routable {
         args.invalid(
             "slug",
             "slug must contain only letters, numbers, hyphens, or underscores",

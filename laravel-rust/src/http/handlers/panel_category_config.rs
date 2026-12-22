@@ -10,6 +10,7 @@ use laravel::validation::InvalidInput;
 use serde::Serialize;
 use ts_rs::TS;
 
+use crate::http::forms::{above_maximum, below_minimum};
 use crate::http::handlers::panel_session_fields::Requirement;
 use crate::http::panel::Panel;
 
@@ -203,16 +204,12 @@ pub(crate) async fn clean(panel: &Panel, request: &Request, errors: &mut Invalid
         Some(raw) => match raw.parse::<i64>() {
             Ok(value) if (1..=MAX_CLAIM_MINUTES).contains(&value) => Some(value),
             Ok(value) if value < 1 => {
-                let message = panel
-                    .t("Ensure this value is greater than or equal to %(limit_value)s.")
-                    .replace("%(limit_value)s", "1");
+                let message = below_minimum(panel.context.locale, 1);
                 errors.add("offer_claim_window_minutes", message);
                 None
             }
             Ok(_) => {
-                let message = panel
-                    .t("Ensure this value is less than or equal to %(limit_value)s.")
-                    .replace("%(limit_value)s", &MAX_CLAIM_MINUTES.to_string());
+                let message = above_maximum(panel.context.locale, MAX_CLAIM_MINUTES);
                 errors.add("offer_claim_window_minutes", message);
                 None
             }

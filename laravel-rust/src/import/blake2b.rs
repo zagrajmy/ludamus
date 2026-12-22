@@ -121,22 +121,14 @@ pub(crate) fn digest16(input: &[u8]) -> [u8; OUT] {
     out
 }
 
-/// The digest as lowercase hex, as `hexdigest()` writes it.
-pub(crate) fn hex(bytes: [u8; OUT]) -> String {
-    bytes
-        .iter()
-        .flat_map(|byte| [byte >> 4, byte & 0x0f])
-        .filter_map(|nibble| char::from_digit(u32::from(nibble), 16))
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::django_session::hex;
 
     #[test]
     fn matches_hashlib() {
-        assert_eq!(hex(digest16(b"")), "cae66941d9efbd404e4d88758ea67670");
-        assert_eq!(hex(digest16(&[b'x'; 200])), "a838c58b985551205df88cdbb16ec53d");
+        assert_eq!(hex(&digest16(b"")), "cae66941d9efbd404e4d88758ea67670");
+        assert_eq!(hex(&digest16(&[b'x'; 200])), "a838c58b985551205df88cdbb16ec53d");
     }
 }

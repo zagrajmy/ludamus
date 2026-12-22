@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use laravel::db;
 
 use crate::http::handlers::board::search_key;
-use crate::http::handlers::panel_facilitators::slugify;
+use crate::slugs::slugify;
 use crate::write;
 
 /// Django's `TAG_NAME_MAX_LENGTH`.

@@ -322,7 +322,7 @@ mod tests {
         let admin: Vec<String> = ADMIN_CATALOG
             .lines()
             .filter_map(|line| line.split('"').nth(3).map(str::to_owned))
-            .chain(records::names().map(str::to_owned))
+            .chain(records::schema::names().map(str::to_owned))
             .chain(deletes::NAMES.map(str::to_owned))
             .collect();
         let django_end = maintainer.len().saturating_sub(admin.len());
@@ -337,7 +337,7 @@ mod tests {
             organizer.len().saturating_add(own.len()).saturating_add(admin.len()),
             TOOLS
                 .len()
-                .saturating_add(records::names().count())
+                .saturating_add(records::schema::names().count())
                 .saturating_add(deletes::NAMES.len())
         );
         let django_order: Vec<&str> = ORGANIZER_CATALOG

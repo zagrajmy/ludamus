@@ -12,16 +12,16 @@ use laravel::validation::InvalidInput;
 use serde::Serialize;
 use ts_rs::TS;
 
+use crate::bell::{self, Bell};
 use crate::http::context::Context;
 use crate::http::handlers::board::{
     BOARD_URL, Cleaned, ListingInput, ListingRow, OPEN_FOR_DAYS, clean, contact_channels, contact_choices,
     contact_missing, contact_name, discard_header, gate, led_parties, read, sign_in, tag_categories, tag_ids,
 };
 use crate::http::handlers::board_responses::waiting_user_ids;
-use crate::http::handlers::offers;
 use crate::http::handlers::panel_event_settings::media_url;
 use crate::http::shell::{set_title, shell};
-use crate::jobs::{NOTIFICATION_TITLE_MAX_LENGTH, root_origin};
+use crate::jobs::root_origin;
 use crate::write;
 
 /// The listing form's values as the author left them, for the edit page.
@@ -202,22 +202,22 @@ async fn ring_waiting(listing_id: i64, title: &str) -> laravel::Result<usize> {
     let waiting = waiting_user_ids(listing_id).await?;
     let url = format!("{}{BOARD_URL}{listing_id}/", root_origin().await?);
     let payload = serde_json::json!({ "listing_id": listing_id }).to_string();
-    let payload = crate::dialect::JsonText(&payload);
     let at = crate::http::context::stored(laravel::now().timestamp());
     for user_id in &waiting {
-        let locale = offers::language(*user_id).await?;
-        let heading: String = locale
-            .t("%(listing)s has changed")
-            .replace("%(listing)s", title)
-            .chars()
-            .take(NOTIFICATION_TITLE_MAX_LENGTH)
-            .collect();
+        let locale = bell::language(*user_id).await?;
+        let heading = locale.t("%(listing)s has changed").replace("%(listing)s", title);
         let body = locale.t("The author edited the listing you responded to.");
-        db::query!(
-            "INSERT INTO notification (kind, title, body, url, payload, creation_time, read_at, recipient_id)
-             VALUES ('listing_changed', {heading}, {body}, {url}, {payload}, {at}, NULL, {user_id})"
+        bell::ring(
+            *user_id,
+            Bell {
+                kind: "listing_changed",
+                title: &heading,
+                body: &body,
+                url: &url,
+                payload: &payload,
+            },
+            &at,
         )
-        .insert()
         .await?;
     }
     Ok(waiting.len())

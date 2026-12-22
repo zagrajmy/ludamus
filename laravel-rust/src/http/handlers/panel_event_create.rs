@@ -1,6 +1,7 @@
 //! Django's `EventCreatePageView` (POST) and `EventService.create`: a sphere's next event,
 //! optionally based on one of its events, whose setup it copies in the same transaction.
 
+use crate::slugs;
 use crate::stamp::Stamp;
 use crate::write;
 use laravel::db;
@@ -12,12 +13,8 @@ use laravel::validation::InvalidInput;
 use crate::http::context::{Context, parse_stored};
 use crate::http::handlers::event_setup;
 use crate::http::handlers::panel_event_settings::{clean_name, clean_slug};
-use crate::http::handlers::panel_facilitators::slugify;
 use crate::http::handlers::panel_venues::ensure_default_space;
 use crate::http::panel::SpherePanel;
-
-const SLUG_MAX_LENGTH: usize = 50;
-const SLUG_ATTEMPTS: usize = 8;
 
 #[laravel::input]
 pub(crate) struct EventCreateInput {
@@ -50,19 +47,10 @@ pub(crate) async fn slug_taken(sphere_id: i64, slug: &str) -> laravel::Result<bo
 
 /// Django's `unique_slug` with the `event` fallback, among the sphere's events.
 async fn derived_slug(sphere_id: i64, name: &str) -> laravel::Result<Option<String>> {
-    let base = Some(slugify(name))
-        .filter(|slug| !slug.is_empty())
-        .unwrap_or_else(|| "event".to_owned());
-    let mut slug = base.clone();
-    for _ in 0..SLUG_ATTEMPTS {
-        if !slug_taken(sphere_id, &slug).await? {
-            return Ok(Some(slug));
-        }
-        let suffix = laravel::str::random(5).to_lowercase();
-        let kept: String = base.chars().take(SLUG_MAX_LENGTH.saturating_sub(6)).collect();
-        slug = format!("{}-{suffix}", kept.trim_end_matches('-'));
-    }
-    Ok(None)
+    slugs::unique(slugs::base(name, "event"), |slug| async move {
+        slug_taken(sphere_id, &slug).await
+    })
+    .await
 }
 
 fn read_time(context: &Context, errors: &mut InvalidInput, field: &str, value: Option<&str>) -> Option<Stamp> {

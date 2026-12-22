@@ -15,6 +15,7 @@ use ts_rs::TS;
 
 use crate::dates;
 use crate::http::context::Locale;
+use crate::http::forms::{above_maximum, below_minimum, too_long};
 use crate::http::panel::{Panel, panel};
 use crate::stamp::Stamp;
 use crate::ticket_checkout::{self, RefundOutcome};
@@ -429,14 +430,10 @@ fn clean_price(panel: &Panel, typed: &str) -> Result<i64, String> {
     let cents: i64 = format!("{places:0<2}").parse().unwrap_or(0);
     let minor = units.saturating_mul(100).saturating_add(cents);
     if minor < MIN_PRICE {
-        return Err(panel
-            .t("Ensure this value is greater than or equal to %(limit_value)s.")
-            .replace("%(limit_value)s", "2.00"));
+        return Err(below_minimum(panel.context.locale, "2.00"));
     }
     if minor > MAX_PRICE {
-        return Err(panel
-            .t("Ensure this value is less than or equal to %(limit_value)s.")
-            .replace("%(limit_value)s", "99999.99"));
+        return Err(above_maximum(panel.context.locale, "99999.99"));
     }
     Ok(minor)
 }
@@ -447,14 +444,10 @@ fn clean_quantity(panel: &Panel, typed: &str) -> Result<Option<i64>, String> {
     }
     let quantity: i64 = typed.parse().map_err(|_unparsed| panel.t("Enter a whole number."))?;
     if quantity < 1 {
-        return Err(panel
-            .t("Ensure this value is greater than or equal to %(limit_value)s.")
-            .replace("%(limit_value)s", "1"));
+        return Err(below_minimum(panel.context.locale, 1));
     }
     if quantity > MAX_QUANTITY {
-        return Err(panel
-            .t("Ensure this value is less than or equal to %(limit_value)s.")
-            .replace("%(limit_value)s", &MAX_QUANTITY.to_string()));
+        return Err(above_maximum(panel.context.locale, MAX_QUANTITY));
     }
     Ok(Some(quantity))
 }
@@ -466,22 +459,13 @@ fn clean(panel: &Panel, input: TicketTypeInput) -> Result<Cleaned, InvalidInput>
     if name.is_empty() {
         errors.add("name", panel.t("This field is required."));
     } else if name.chars().count() > NAME_MAX {
-        errors.add(
-            "name",
-            panel
-                .t("Ensure this value has at most %(limit_value)d characters (it has %(show_value)d).")
-                .replace("%(limit_value)d", &NAME_MAX.to_string())
-                .replace("%(show_value)d", &name.chars().count().to_string()),
-        );
+        errors.add("name", too_long(panel.context.locale, NAME_MAX, name.chars().count()));
     }
     let description = input.description.unwrap_or_default().trim().to_owned();
     if description.chars().count() > DESCRIPTION_MAX {
         errors.add(
             "description",
-            panel
-                .t("Ensure this value has at most %(limit_value)d characters (it has %(show_value)d).")
-                .replace("%(limit_value)d", &DESCRIPTION_MAX.to_string())
-                .replace("%(show_value)d", &description.chars().count().to_string()),
+            too_long(panel.context.locale, DESCRIPTION_MAX, description.chars().count()),
         );
     }
     let price = clean_price(panel, input.price.unwrap_or_default().trim())

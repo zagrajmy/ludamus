@@ -13,15 +13,16 @@ use laravel::time::Timestamp;
 use serde::Serialize;
 use ts_rs::TS;
 
+use crate::bell::{self, Bell};
 use crate::django_session::{self, Django};
 use crate::http::context::{Context, Locale, stored};
 use crate::http::shell::{set_title, shell};
 use crate::jobs::{self, Job, Mail};
+use crate::percent;
 use crate::write;
 
 /// Django's `SPHERE_UNSUBSCRIBE_SALT`.
 const SALT: &str = "ludamus.sphere-unsubscribe";
-const NOTIFICATION_TITLE_MAX_LENGTH: usize = 255;
 
 /// Django's `SphereUnsubscribeTokenPayload`: whose mail from which sphere the link stops.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -158,13 +159,12 @@ pub(crate) async fn announce_published_events(now: Timestamp) -> laravel::Result
 
 /// The bell's title and body for a published event, in `locale`.
 pub(crate) fn announcement(locale: Locale, sphere_name: &str, event_name: &str) -> (String, String) {
-    let title: String = locale
-        .t("%(sphere)s announced %(event)s")
-        .replace("%(sphere)s", sphere_name)
-        .replace("%(event)s", event_name)
-        .chars()
-        .take(NOTIFICATION_TITLE_MAX_LENGTH)
-        .collect();
+    let title = bell::title(
+        &locale
+            .t("%(sphere)s announced %(event)s")
+            .replace("%(sphere)s", sphere_name)
+            .replace("%(event)s", event_name),
+    );
     let body = locale
         .t("You subscribe to %(sphere)s. Its programme for %(event)s is up — open it to see what is on and sign up.")
         .replace("%(sphere)s", sphere_name)
@@ -181,19 +181,21 @@ async fn tell(event: &Pending, recipient: Recipient, (root_domain, now): (&str, 
         crate::deployment::link_origin(&event.domain),
         event.slug
     );
-    let payload = crate::dialect::JsonText(serde_json::json!({ "event_slug": event.slug }).to_string());
-    let locale = if recipient.language == "en" {
-        Locale::En
-    } else {
-        Locale::Pl
-    };
+    let payload = serde_json::json!({ "event_slug": event.slug }).to_string();
+    let locale = Locale::of(&recipient.language);
     let (title, body) = announcement(locale, &event.sphere_name, &event.name);
     let user_id = recipient.user_id;
-    db::query!(
-        "INSERT INTO notification (kind, title, body, url, payload, creation_time, read_at, recipient_id)
-         VALUES ('sphere_event_published', {title}, {body}, {url}, {payload}, {at}, NULL, {user_id})"
+    bell::ring(
+        user_id,
+        Bell {
+            kind: "sphere_event_published",
+            title: &title,
+            body: &body,
+            url: &url,
+            payload: &payload,
+        },
+        &at,
     )
-    .insert()
     .await?;
     if !recipient.email_verified || recipient.email.is_empty() {
         crate::note!(user_id, "No deliverable address for promotional notification");
@@ -269,7 +271,7 @@ async fn page(
 /// Django's `UnsubscribeActionView.get`: a prefetch or a pasted action link changes nothing
 /// and lands on the page that asks.
 pub(crate) async fn to_page(Params(token): Params<String>) -> laravel::Result<Response> {
-    let token = crate::http::shell::encode_next(&token);
+    let token = percent::path(&token);
     Ok(Redirect::to(format!("/dashboard/unsubscribe/{token}/")).into_response())
 }
 

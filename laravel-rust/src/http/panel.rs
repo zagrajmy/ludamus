@@ -10,8 +10,9 @@ use ts_rs::TS;
 
 use crate::http::context::Context;
 use crate::http::shell::{Shell, set_title, shell};
+use crate::percent;
 
-const MANAGER_ROLE: &str = "manager";
+pub(crate) const MANAGER_ROLE: &str = "manager";
 
 /// Who may change something on a panel page (Django's `write_capability`): nobody but a
 /// superuser on a read-only page, the manager for `PANEL_WRITE`, and the manager or a comms
@@ -146,6 +147,11 @@ pub(crate) struct SpherePanel {
 }
 
 impl SpherePanel {
+    /// [`SpherePanel::load`], with a refusal as the response that says it.
+    pub(crate) async fn admit(request: &Request, writes: impl Into<Writes>) -> laravel::Result<Result<Self, Response>> {
+        Ok(Self::load(request, writes).await?.map_err(Response::from))
+    }
+
     pub(crate) async fn load(request: &Request, writes: impl Into<Writes>) -> laravel::Result<Result<Self, Refusal>> {
         let context = Context::load(request).await?;
         Ok(admit(request, context, writes.into())?.map(|(context, _)| Self { context }))
@@ -226,11 +232,9 @@ pub(crate) enum Refusal {
 impl From<Refusal> for Response {
     fn from(refusal: Refusal) -> Self {
         match refusal {
-            Refusal::SignIn(next) => Redirect::to(format!(
-                "/crowd/login-required/?next={}",
-                crate::http::shell::encode_next(&next)
-            ))
-            .into_response(),
+            Refusal::SignIn(next) => {
+                Redirect::to(format!("/crowd/login-required/?next={}", percent::path(&next))).into_response()
+            }
             Refusal::Elsewhere(response) => response,
         }
     }
@@ -410,36 +414,9 @@ pub(crate) fn query_pairs(query: Option<&str>) -> Vec<(String, String)> {
         .filter(|pair| !pair.is_empty())
         .map(|pair| {
             let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
-            (url_decode(key), url_decode(value))
+            (percent::decode(key), percent::decode(value))
         })
         .collect()
-}
-
-fn url_decode(raw: &str) -> String {
-    let bytes = raw.as_bytes();
-    let mut decoded = Vec::with_capacity(bytes.len());
-    let mut index = 0;
-    while let Some(&byte) = bytes.get(index) {
-        let escaped = bytes
-            .get(index.saturating_add(1)..index.saturating_add(3))
-            .and_then(|hex| std::str::from_utf8(hex).ok())
-            .and_then(|hex| u8::from_str_radix(hex, 16).ok());
-        match (byte, escaped) {
-            (b'%', Some(value)) => {
-                decoded.push(value);
-                index = index.saturating_add(3);
-            }
-            (b'+', _) => {
-                decoded.push(b' ');
-                index = index.saturating_add(1);
-            }
-            _ => {
-                decoded.push(byte);
-                index = index.saturating_add(1);
-            }
-        }
-    }
-    String::from_utf8_lossy(&decoded).into_owned()
 }
 
 /// The last value a query string gives `key`, trimmed; empty when it gives none.

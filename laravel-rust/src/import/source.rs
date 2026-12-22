@@ -11,6 +11,7 @@ use crate::google;
 use crate::import::mapping::ImportRow;
 use crate::import::settings::{ImportSettings, SourceQuestion};
 use crate::integrations::IMPORT_SCOPES;
+use crate::percent;
 
 /// Django's `_BoundImport`: an import integration's ids, its secret and its recipe.
 pub(crate) struct Bound {
@@ -88,7 +89,10 @@ async fn tab_title(token: &str, sheet_id: &str) -> String {
 
 async fn values(token: &str, sheet_id: &str, range: &str, what: &str, timeout: i64) -> Vec<Vec<String>> {
     let sheets = google::api_root("sheets");
-    let url = format!("{sheets}/v4/spreadsheets/{sheet_id}/values/{}", google::quote(range));
+    let url = format!(
+        "{sheets}/v4/spreadsheets/{sheet_id}/values/{}",
+        percent::component(range)
+    );
     let Some(answer) = google::get_json(token, &url, what, timeout).await else {
         return Vec::new();
     };
