@@ -7,19 +7,29 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use crate::http::context::Context;
+use crate::http::handlers::feed::placeholder_cover_url;
 use crate::http::shell::{Preview, set_preview, shell};
 
 pub(crate) const CONTACT_EMAIL: &str = "kontakt@zagrajmy.net";
 const CONVENTION_SUBDOMAINS: [&str; 3] = ["kapitularz", "bachanalia", "o2f"];
 
-#[derive(Serialize, TS, db::FromRow)]
+#[derive(db::FromRow)]
+struct ConventionRow {
+    name: String,
+    domain: String,
+    event_id: i64,
+    event_slug: String,
+    cover_image: String,
+}
+
+#[derive(Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub(crate) struct Convention {
     pub(crate) name: String,
     pub(crate) domain: String,
     pub(crate) event_slug: String,
-    pub(crate) cover_image: Option<String>,
+    pub(crate) cover_url: String,
 }
 
 #[derive(Serialize, TS, db::FromRow)]
@@ -36,10 +46,10 @@ pub(crate) async fn conventions(context: &Context) -> laravel::Result<Vec<Conven
         .map(|subdomain| format!("{subdomain}.{}", context.root_sphere.domain))
         .collect();
     let now = context.now_stored();
-    let mut rows: Vec<Convention> = db::query!(
+    let mut rows: Vec<ConventionRow> = db::query!(
         "SELECT sphere.name AS name, django_site.domain AS domain,
-                newest.slug AS event_slug,
-                CASE WHEN newest.cover_image = '' THEN NULL ELSE '/media/' || newest.cover_image END AS cover_image
+                newest.id AS event_id, newest.slug AS event_slug,
+                newest.cover_image AS cover_image
          FROM sphere
          JOIN django_site ON django_site.id = sphere.site_id
          JOIN event newest ON newest.id = (
@@ -47,14 +57,26 @@ pub(crate) async fn conventions(context: &Context) -> laravel::Result<Vec<Conven
            WHERE event.sphere_id = sphere.id AND event.publication_time IS NOT NULL
              AND event.publication_time <= {now} AND event.visibility = 'public'
              AND event.deleted_at IS NULL
-           ORDER BY event.start_time DESC LIMIT 1
+           ORDER BY event.start_time DESC, event.id DESC LIMIT 1
          )
          WHERE sphere.visibility = 'public' AND django_site.domain IN ({...domains})"
     )
     .select_as()
     .await?;
     rows.sort_by_key(|row| domains.iter().position(|domain| *domain == row.domain));
-    Ok(rows)
+    Ok(rows
+        .into_iter()
+        .map(|row| Convention {
+            cover_url: if row.cover_image.is_empty() {
+                placeholder_cover_url(row.event_id)
+            } else {
+                crate::uploads::url(&row.cover_image)
+            },
+            name: row.name,
+            domain: row.domain,
+            event_slug: row.event_slug,
+        })
+        .collect())
 }
 
 pub(crate) async fn stats() -> laravel::Result<Stats> {

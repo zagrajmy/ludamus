@@ -400,7 +400,9 @@ struct Hero {
     name: String,
     slug: String,
     description_html: String,
-    cover_url: Option<String>,
+    cover_url: String,
+    /// False when `cover_url` is stock art, which says nothing about the event.
+    has_own_cover: bool,
     cover_tools: CoverTools,
     #[serde(flatten)]
     when: HeroWhen,
@@ -1833,7 +1835,12 @@ fn hero(context: &Context, event: &EventRow, moment: &EventMoment, access: &Acce
         } else {
             markdown::to_html(&event.description)
         },
-        cover_url: (!event.cover_image.is_empty()).then(|| crate::uploads::url(&event.cover_image)),
+        cover_url: if event.cover_image.is_empty() {
+            placeholder_cover_url(event.id)
+        } else {
+            crate::uploads::url(&event.cover_image)
+        },
+        has_own_cover: !event.cover_image.is_empty(),
         cover_tools: if event.cover_buttons_at_bottom {
             CoverTools::Bottom
         } else {
@@ -1897,7 +1904,7 @@ fn preview_page(context: &Context, event: &EventRow, title: &str, shared: Option
         &Preview {
             title,
             description: &description,
-            image: hero.cover_url.as_deref(),
+            image: hero.has_own_cover.then_some(hero.cover_url.as_str()),
         },
     );
 }
